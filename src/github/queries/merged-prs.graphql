@@ -1,0 +1,9 @@
+query MergedPrs($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(states: MERGED, first: 30, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      nodes {
+        ...PrFields
+      }
+    }
+  }
+}

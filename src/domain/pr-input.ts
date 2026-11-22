@@ -15,7 +15,18 @@ export interface GqlContext {
 }
 
 export interface GqlPullRequest {
+  databaseId?: number;
   number: number;
+  state?: 'OPEN' | 'CLOSED' | 'MERGED';
+  createdAt?: string;
+  closedAt?: string | null;
+  mergedAt?: string | null;
+  additions?: number;
+  deletions?: number;
+  headRefName?: string;
+  headRefOid?: string;
+  baseRefName?: string;
+  headRepository?: { nameWithOwner: string } | null;
   title: string;
   url: string;
   isDraft: boolean;
@@ -34,8 +45,18 @@ export interface GqlPullRequest {
       };
     }[];
   };
-  authored?: { nodes: { commit: { committedDate: string; parents: { totalCount: number } } }[] } | null;
-  comments?: { nodes: { body: string | null; createdAt: string }[] } | null;
+  authored?: {
+    nodes: { commit: { oid?: string; committedDate: string; parents: { totalCount: number } } }[];
+  } | null;
+  comments?: {
+    nodes: {
+      databaseId?: number;
+      body: string | null;
+      createdAt: string;
+      updatedAt?: string;
+      author?: { login: string } | null;
+    }[];
+  } | null;
 }
 
 function toContext(c: GqlContext): CheckContext {
@@ -69,7 +90,7 @@ export function fromGraphQl(p: GqlPullRequest): PrInput {
       committedAt: n.commit.committedDate,
       parentCount: n.commit.parents.totalCount,
     })),
-    comments: p.comments?.nodes ?? [],
+    comments: (p.comments?.nodes ?? []).map((c) => ({ body: c.body, createdAt: c.createdAt })),
     reviewDecision: p.reviewDecision ?? null,
     updatedAt: p.updatedAt,
   };

@@ -12,6 +12,7 @@ const MAX_ATTEMPTS = 5;
 export interface Processed {
   id: string;
   event: string;
+  repoId: number | null;
   prs: number[];
 }
 
@@ -43,7 +44,9 @@ export async function processOne(db: Db): Promise<Processed | null> {
       .update(webhookDeliveries)
       .set({ status: 'done', processedAt: new Date().toISOString(), error: null })
       .where(eq(webhookDeliveries.id, claimed.id));
-    return { id: claimed.id, event: claimed.event, prs };
+    // biome-ignore lint/suspicious/noExplicitAny: stored webhook JSON
+    const repoId = (claimed.payload as any)?.repository?.id ?? null;
+    return { id: claimed.id, event: claimed.event, repoId, prs };
   } catch (e) {
     await db
       .update(webhookDeliveries)

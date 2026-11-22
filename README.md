@@ -12,8 +12,8 @@ GitHub App webhooks, with a GraphQL reconcile on the App's own quota.
 | 1    | Skeleton: compose, `/healthz`, migrations, config, CI      | done  |
 | 2    | Webhook intake: signature, dedupe, queue, PR event storage | done  |
 | 3    | PR rules (`src/domain/pr-state.ts`), parity with `prs.ps1` | done  |
-| 4    | Backfill and reconcile                                     | next  |
-| 5    | Sign-in (OAuth, `Devs` team gate)                          |       |
+| 4    | Backfill and reconcile                                     | done  |
+| 5    | Sign-in (OAuth, `Devs` team gate)                          | next  |
 | 6    | MVP widgets and websocket push                             |       |
 | 7    | Phase 2 widgets, calendar feed, Discord notifications      |       |
 | 8    | PWA, personal API tokens, themes                           |       |
@@ -34,14 +34,17 @@ scripts/npm.sh run db:generate   # after changing src/db/schema.ts
 
 ## Layout
 
-| Path            | What                                                         |
-| --------------- | ------------------------------------------------------------ |
-| `src/domain/`   | Pure rules: PR classification (port of `prs.ps1`), CI rollup |
-| `src/webhooks/` | Signature check, intake route, payload handlers              |
-| `src/worker/`   | The webhook queue worker                                     |
-| `src/db/`       | Drizzle schema and client; migrations in `drizzle/`          |
-| `src/config/`   | `hub.config.yaml` and environment loading                    |
-| `test/parity/`  | Runs the real `prs.ps1` on the same fixtures as the port     |
+| Path            | What                                                             |
+| --------------- | ---------------------------------------------------------------- |
+| `src/domain/`   | Pure rules: PR classification (port of `prs.ps1`), CI rollup     |
+| `src/webhooks/` | Signature check, intake route, payload handlers                  |
+| `src/worker/`   | The webhook queue worker                                         |
+| `src/github/`   | GitHub client (App token, or replay) and the GraphQL queries     |
+| `src/sync/`     | Backfill, per-PR refresh, 10-minute reconcile, redelivery        |
+| `src/state/`    | Rebuilds each PR's rule input from the tables, stores `pr_state` |
+| `src/db/`       | Drizzle schema and client; migrations in `drizzle/`              |
+| `src/config/`   | `hub.config.yaml` and environment loading                        |
+| `test/parity/`  | Runs the real `prs.ps1` on the same fixtures as the port         |
 
 ## Deploy
 

@@ -1,0 +1,89 @@
+# Everything the Hub keeps about a PR. The parts prs.ps1 reads use its exact
+# limits (labels 20, contexts 20, last 20 commits, last 10 comments), so the
+# rules see the same data.
+fragment PrFields on PullRequest {
+  databaseId
+  number
+  title
+  url
+  state
+  isDraft
+  createdAt
+  updatedAt
+  closedAt
+  mergedAt
+  additions
+  deletions
+  reviewDecision
+  headRefName
+  headRefOid
+  baseRefName
+  headRepository {
+    nameWithOwner
+  }
+  author {
+    __typename
+    login
+  }
+  labels(first: 20) {
+    nodes {
+      name
+    }
+  }
+  mergeQueueEntry {
+    position
+    state
+    enqueuedAt
+  }
+  autoMergeRequest {
+    enabledAt
+  }
+  commits(last: 1) {
+    nodes {
+      commit {
+        oid
+        committedDate
+        statusCheckRollup {
+          state
+          contexts(first: 20) {
+            nodes {
+              __typename
+              ... on CheckRun {
+                name
+                status
+                conclusion
+                startedAt
+              }
+              ... on StatusContext {
+                context
+                state
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  authored: commits(last: 20) {
+    nodes {
+      commit {
+        oid
+        committedDate
+        parents {
+          totalCount
+        }
+      }
+    }
+  }
+  comments(last: 10) {
+    nodes {
+      databaseId
+      body
+      createdAt
+      updatedAt
+      author {
+        login
+      }
+    }
+  }
+}

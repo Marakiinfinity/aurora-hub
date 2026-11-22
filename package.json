@@ -10,14 +10,15 @@
   },
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && cp -r src/github/queries dist/github/",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
     "format": "biome check --write .",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "backfill": "node dist/jobs/backfill-cli.js"
+    "backfill": "node dist/jobs/backfill-cli.js",
+    "backfill:dev": "tsx src/jobs/backfill-cli.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.8",

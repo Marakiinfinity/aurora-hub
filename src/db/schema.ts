@@ -47,6 +47,7 @@ export const pullRequests = pgTable(
     isDraft: boolean('is_draft').notNull().default(false),
     labels: jsonb('labels').$type<string[]>().notNull().default([]),
     headSha: text('head_sha'),
+    headCommittedAt: ts('head_committed_at'),
     headRef: text('head_ref'),
     headRepoFullName: text('head_repo_full_name'),
     baseRef: text('base_ref'),
@@ -139,3 +140,31 @@ export const prState = pgTable(
   },
   (t) => [primaryKey({ columns: [t.repoId, t.prNumber] })],
 );
+
+export const issues = pgTable(
+  'issues',
+  {
+    repoId: bigint('repo_id', { mode: 'number' }).notNull(),
+    number: integer('number').notNull(),
+    githubId: bigint('github_id', { mode: 'number' }),
+    title: text('title').notNull(),
+    url: text('url').notNull(),
+    state: text('state', { enum: ['open', 'closed'] }).notNull(),
+    authorLogin: text('author_login'),
+    authorType: text('author_type'),
+    assignees: jsonb('assignees').$type<string[]>().notNull().default([]),
+    labels: jsonb('labels').$type<string[]>().notNull().default([]),
+    milestoneNumber: integer('milestone_number'),
+    createdAt: ts('created_at'),
+    updatedAt: ts('updated_at').notNull(),
+    closedAt: ts('closed_at'),
+  },
+  (t) => [primaryKey({ columns: [t.repoId, t.number] })],
+);
+
+/** Small key/value facts about syncing: when the backfill ran, the last reconcile. */
+export const syncMeta = pgTable('sync_meta', {
+  key: text('key').primaryKey(),
+  value: jsonb('value'),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});

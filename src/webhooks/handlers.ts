@@ -5,11 +5,23 @@
 
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { checkRollups, mergeQueueEntries, prComments, pullRequests, repos, type StoredContext } from '../db/schema.js';
+import {
+  checkRollups,
+  issues,
+  mergeQueueEntries,
+  prComments,
+  pullRequests,
+  repos,
+  type StoredContext,
+} from '../db/schema.js';
 import { rollupState, upsertContext } from '../domain/rollup.js';
 
-/** Comments prs.ps1 reads the body of; any other comment only keeps its time. */
-export const REVIEW_RELEVANT = /^\s*## (Review|Relecture|Maintainer review|Changes requested)/i;
+/**
+ * Comments prs.ps1 may read the body of; any other comment only keeps its
+ * time. Wider than the rules' headings on purpose (both JavaScript's and
+ * .NET's whitespace), so no body the rules could match is ever dropped.
+ */
+export const REVIEW_RELEVANT = /^[\s\u0085]*## (Review|Relecture|Maintainer review|Changes requested)/i;
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 // biome-ignore lint/suspicious/noExplicitAny: webhook payloads are untyped JSON
@@ -191,7 +203,41 @@ const mergeGroup: Handler = async (tx, p) => {
   return numbers;
 };
 
+/** Issues (not PRs): kept for the "My queue" widget. Returns no PR numbers. */
+const issuesEvent: Handler = async (tx, p) => {
+  const repoId = await upsertRepo(tx, p);
+  const i = p.issue;
+  if (!repoId || !i || i.pull_request) return [];
+  if (p.action === 'deleted' || p.action === 'transferred') {
+    await tx.delete(issues).where(and(eq(issues.repoId, repoId), eq(issues.number, i.number)));
+    return [];
+  }
+  const row = {
+    repoId,
+    number: i.number,
+    githubId: i.id ?? null,
+    title: i.title,
+    url: i.html_url,
+    state: (i.state === 'closed' ? 'closed' : 'open') as 'open' | 'closed',
+    authorLogin: i.user?.login ?? null,
+    authorType: i.user?.type ?? null,
+    assignees: (i.assignees ?? []).map((a: { login: string }) => a.login),
+    labels: (i.labels ?? []).map((l: { name: string }) => l.name),
+    milestoneNumber: i.milestone?.number ?? null,
+    createdAt: i.created_at ?? null,
+    updatedAt: i.updated_at ?? now(),
+    closedAt: i.closed_at ?? null,
+  };
+  const { repoId: _r, number: _n, ...set } = row;
+  await tx
+    .insert(issues)
+    .values(row)
+    .onConflictDoUpdate({ target: [issues.repoId, issues.number], set });
+  return [];
+};
+
 export const handlers: Record<string, Handler> = {
+  issues: issuesEvent,
   pull_request: pullRequest,
   issue_comment: issueComment,
   check_run: checkRun,

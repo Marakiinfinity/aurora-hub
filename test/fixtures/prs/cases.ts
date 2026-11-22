@@ -24,7 +24,9 @@ interface Opts {
 export function pr(number: number, o: Opts = {}): GqlPullRequest {
   const head = o.head ?? T0;
   return {
+    databaseId: 900000 + number,
     number,
+    state: 'OPEN',
     title: `PR ${number}`,
     url: `https://github.com/Aurora-Viewer/Aurora-Viewer/pull/${number}`,
     isDraft: o.draft ?? false,
@@ -38,6 +40,7 @@ export function pr(number: number, o: Opts = {}): GqlPullRequest {
       nodes: [
         {
           commit: {
+            oid: `head-${number}`,
             committedDate: head,
             statusCheckRollup:
               o.rollup === undefined || o.rollup === null
@@ -48,11 +51,13 @@ export function pr(number: number, o: Opts = {}): GqlPullRequest {
       ],
     },
     authored: {
-      nodes: (o.commits ?? [[head, 1]]).map(([committedDate, totalCount]) => ({
-        commit: { committedDate, parents: { totalCount } },
+      nodes: (o.commits ?? [[head, 1]]).map(([committedDate, totalCount], i) => ({
+        commit: { oid: `c-${number}-${i}`, committedDate, parents: { totalCount } },
       })),
     },
-    comments: { nodes: (o.comments ?? []).map(([createdAt, body]) => ({ createdAt, body })) },
+    comments: {
+      nodes: (o.comments ?? []).map(([createdAt, body], i) => ({ databaseId: number * 100 + i, createdAt, body })),
+    },
   };
 }
 
@@ -209,6 +214,16 @@ export const cases: Case[] = [
     'review: heading not at the start',
     { comments: [[T0, 'See below.\n## Review\n**Verdict: ✅**']] },
     { review: { state: 'Pending' } },
+  ),
+  c(
+    'review: a byte-order mark is not whitespace',
+    { comments: [[T0, '\uFEFF## Review\n**Verdict: ✅**']] },
+    { review: { state: 'Pending' } },
+  ),
+  c(
+    'review: U+0085 is whitespace',
+    { comments: [[T0, '\u0085## Review\n**Verdict: ✅**']] },
+    { review: { state: 'Ok' } },
   ),
   c('review: heading case ignored', { comments: [[T0, '## review\n**verdict: ❌**']] }, { review: { state: 'Fail' } }),
 

@@ -13,5 +13,8 @@ if [ -x "$pwsh_dir/pwsh" ]; then
   args+=(-v "$pwsh_dir:/opt/pwsh:ro" -e PATH=/opt/pwsh:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin -e DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1)
 fi
 [ -n "${PRS_PS1:-}" ] && args+=(-e PRS_PS1)
+# Extra docker run arguments, e.g. NPM_DOCKER_ARGS="--network host -e DATABASE_URL=..."
+# shellcheck disable=SC2206
+[ -n "${NPM_DOCKER_ARGS:-}" ] && args+=($NPM_DOCKER_ARGS)
 if [ "${1:-}" = npx ]; then shift; exec docker run "${args[@]}" "$image" npx "$@"; fi
 exec docker run "${args[@]}" "$image" npm "$@"

@@ -58,9 +58,15 @@ export interface PrState {
 
 export const DEFAULT_HIDDEN_LABELS = ['on-hold', 'waiting-for-slot'];
 
-const REVIEW_HEADING = /^\s*## (Review|Relecture)/i;
-const LAST_WORD_HEADING = /^\s*## (Review|Relecture|Maintainer review|Changes requested)/i;
-const ASK_HEADING = /^\s*## (Maintainer review|Changes requested)/i;
+// .NET's \s, not JavaScript's: JavaScript also counts U+FEFF (a byte-order
+// mark) as whitespace, .NET does not, and counts U+0085 where JavaScript does
+// not. A review body written by Windows PowerShell 5.1 can start with a BOM:
+// prs.ps1 then does not see the heading, and neither must the port.
+const WS = '(?:[^\\S\\uFEFF]|\\u0085)';
+const heading = (names: string) => new RegExp(`^${WS}*## (${names})`, 'i');
+const REVIEW_HEADING = heading('Review|Relecture');
+const LAST_WORD_HEADING = heading('Review|Relecture|Maintainer review|Changes requested');
+const ASK_HEADING = heading('Maintainer review|Changes requested');
 const VERDICT_OK = /Verdict ?: ✅/i;
 const VERDICT_WARN = /Verdict ?: ⚠/i;
 const VERDICT_FAIL = /Verdict ?: ❌/i;

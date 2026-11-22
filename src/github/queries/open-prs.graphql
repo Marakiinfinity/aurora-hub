@@ -1,0 +1,25 @@
+query OpenPrs($owner: String!, $name: String!, $endCursor: String) {
+  rateLimit {
+    cost
+    remaining
+  }
+  repository(owner: $owner, name: $name) {
+    databaseId
+    name
+    owner {
+      login
+    }
+    defaultBranchRef {
+      name
+    }
+    pullRequests(states: OPEN, first: 50, after: $endCursor, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      nodes {
+        ...PrFields
+      }
+    }
+  }
+}
