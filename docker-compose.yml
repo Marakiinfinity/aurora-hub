@@ -1,0 +1,71 @@
+# Aurora Hub: hub (API, jobs, frontend), postgres and redis.
+# Secrets are files in ./secrets on the host (see .env.example), never in git.
+services:
+  hub:
+    image: ${HUB_IMAGE:-ghcr.io/marakiinfinity/aurora-hub:latest}
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL_FILE: /run/secrets/database_url
+      REDIS_URL: redis://redis:6379
+      GITHUB_WEBHOOK_SECRET_FILE: /run/secrets/github_webhook_secret
+      GITHUB_APP_PRIVATE_KEY_FILE: /run/secrets/github_app_private_key
+      GITHUB_CLIENT_SECRET_FILE: /run/secrets/github_client_secret
+      SESSION_SECRET_FILE: /run/secrets/session_secret
+      CALENDAR_TOKEN_FILE: /run/secrets/calendar_token
+      NOTIFY_WEBHOOK_URLS_FILE: /run/secrets/notify_webhook_urls
+    secrets:
+      - database_url
+      - github_webhook_secret
+      - github_app_private_key
+      - github_client_secret
+      - session_secret
+      - calendar_token
+      - notify_webhook_urls
+    volumes:
+      - ./hub.config.yaml:/config/hub.config.yaml:ro
+    ports:
+      - "${HUB_PORT:-8080}:8080"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: hub
+      POSTGRES_USER: hub
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hub -d hub"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+secrets:
+  database_url: { file: ./secrets/database_url }
+  postgres_password: { file: ./secrets/postgres_password }
+  github_webhook_secret: { file: ./secrets/github_webhook_secret }
+  github_app_private_key: { file: ./secrets/github_app_private_key.pem }
+  github_client_secret: { file: ./secrets/github_client_secret }
+  session_secret: { file: ./secrets/session_secret }
+  calendar_token: { file: ./secrets/calendar_token }
+  notify_webhook_urls: { file: ./secrets/notify_webhook_urls }
+
+volumes:
+  pgdata:

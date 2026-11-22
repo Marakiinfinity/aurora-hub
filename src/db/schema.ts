@@ -1,0 +1,141 @@
+// Raw GitHub entities, the derived PR state and the webhook queue.
+// Migrations in drizzle/ are generated from this file (npm run db:generate)
+// and run on startup.
+
+import { bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+
+const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'string' });
+
+/** Every delivery received; doubles as the work queue (status pending → done). */
+export const webhookDeliveries = pgTable(
+  'webhook_deliveries',
+  {
+    id: text('id').primaryKey(), // X-GitHub-Delivery
+    event: text('event').notNull(),
+    action: text('action'),
+    payload: jsonb('payload'),
+    status: text('status', { enum: ['pending', 'processing', 'done', 'failed'] })
+      .notNull()
+      .default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    error: text('error'),
+    receivedAt: ts('received_at').notNull().defaultNow(),
+    processedAt: ts('processed_at'),
+  },
+  (t) => [index('webhook_deliveries_status_idx').on(t.status, t.receivedAt)],
+);
+
+export const repos = pgTable('repos', {
+  id: bigint('id', { mode: 'number' }).primaryKey(),
+  owner: text('owner').notNull(),
+  name: text('name').notNull(),
+  defaultBranch: text('default_branch').notNull().default('main'),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+export const pullRequests = pgTable(
+  'pull_requests',
+  {
+    repoId: bigint('repo_id', { mode: 'number' }).notNull(),
+    number: integer('number').notNull(),
+    githubId: bigint('github_id', { mode: 'number' }),
+    title: text('title').notNull(),
+    url: text('url').notNull(),
+    authorLogin: text('author_login'),
+    authorType: text('author_type'),
+    state: text('state', { enum: ['open', 'closed', 'merged'] }).notNull(),
+    isDraft: boolean('is_draft').notNull().default(false),
+    labels: jsonb('labels').$type<string[]>().notNull().default([]),
+    headSha: text('head_sha'),
+    headRef: text('head_ref'),
+    headRepoFullName: text('head_repo_full_name'),
+    baseRef: text('base_ref'),
+    autoMerge: boolean('auto_merge').notNull().default(false),
+    reviewDecision: text('review_decision'),
+    additions: integer('additions'),
+    deletions: integer('deletions'),
+    createdAt: ts('created_at'),
+    updatedAt: ts('updated_at').notNull(),
+    closedAt: ts('closed_at'),
+    mergedAt: ts('merged_at'),
+    /** Set when a webhook changed something only a GraphQL refresh can complete. */
+    refreshRequestedAt: ts('refresh_requested_at'),
+    refreshedAt: ts('refreshed_at'),
+  },
+  (t) => [primaryKey({ columns: [t.repoId, t.number] }), index('pull_requests_head_sha_idx').on(t.headSha)],
+);
+
+/**
+ * Issue comments on PRs. prs.ps1 reads the last 10 comments of any kind, so
+ * every comment keeps its id and time; only review-relevant ones keep a body.
+ */
+export const prComments = pgTable(
+  'pr_comments',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey(),
+    repoId: bigint('repo_id', { mode: 'number' }).notNull(),
+    prNumber: integer('pr_number').notNull(),
+    authorLogin: text('author_login'),
+    body: text('body'),
+    createdAt: ts('created_at').notNull(),
+    updatedAt: ts('updated_at'),
+  },
+  (t) => [index('pr_comments_pr_idx').on(t.repoId, t.prNumber, t.createdAt)],
+);
+
+/** The last 20 commits of each open PR, with parent counts. */
+export const prCommits = pgTable(
+  'pr_commits',
+  {
+    repoId: bigint('repo_id', { mode: 'number' }).notNull(),
+    prNumber: integer('pr_number').notNull(),
+    sha: text('sha').notNull(),
+    committedAt: ts('committed_at').notNull(),
+    parentCount: integer('parent_count').notNull(),
+    position: integer('position').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.repoId, t.prNumber, t.sha] })],
+);
+
+export type StoredContext =
+  | { kind: 'CheckRun'; name: string; status: string | null; conclusion: string | null; startedAt: string | null }
+  | { kind: 'StatusContext'; context: string; state: string };
+
+/** Combined CI of a commit: its contexts, and the rollup state. */
+export const checkRollups = pgTable(
+  'check_rollups',
+  {
+    repoId: bigint('repo_id', { mode: 'number' }).notNull(),
+    sha: text('sha').notNull(),
+    state: text('state'),
+    contexts: jsonb('contexts').$type<StoredContext[]>().notNull().default([]),
+    /** 'graphql' when the state came from GitHub's own rollup, 'webhook' when computed here. */
+    source: text('source').notNull().default('webhook'),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.repoId, t.sha] })],
+);
+
+export const mergeQueueEntries = pgTable(
+  'merge_queue_entries',
+  {
+    repoId: bigint('repo_id', { mode: 'number' }).notNull(),
+    prNumber: integer('pr_number').notNull(),
+    position: integer('position'),
+    state: text('state'),
+    enqueuedAt: ts('enqueued_at'),
+  },
+  (t) => [primaryKey({ columns: [t.repoId, t.prNumber] })],
+);
+
+/** Output of src/domain/pr-state.ts per open PR. */
+export const prState = pgTable(
+  'pr_state',
+  {
+    repoId: bigint('repo_id', { mode: 'number' }).notNull(),
+    prNumber: integer('pr_number').notNull(),
+    state: jsonb('state').notNull(),
+    computedAt: ts('computed_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.repoId, t.prNumber] })],
+);

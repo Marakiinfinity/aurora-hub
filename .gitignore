@@ -1,0 +1,11 @@
+node_modules/
+dist/
+web/dist/
+.env
+hub.config.yaml
+secrets/
+test/parity/.cache/
+coverage/
+playwright-report/
+test-results/
+.npm-cache/

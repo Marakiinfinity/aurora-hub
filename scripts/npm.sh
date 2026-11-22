@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Runs npm/npx in a throwaway Node container, so a dev PC needs only Docker.
+# Usage: scripts/npm.sh install | scripts/npm.sh test | scripts/npm.sh npx tsc --noEmit
+# PWSH_DIR (default /usr/lib/powershell-7) is mounted when present, for the
+# parity test against prs.ps1.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+image="${NODE_IMAGE:-node:26-bookworm-slim}"
+args=(--rm -i -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/work/.npm-cache -v "$PWD:/work" -w /work)
+[ -t 0 ] && args+=(-t)
+pwsh_dir="${PWSH_DIR:-/usr/lib/powershell-7}"
+if [ -x "$pwsh_dir/pwsh" ]; then
+  args+=(-v "$pwsh_dir:/opt/pwsh:ro" -e PATH=/opt/pwsh:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin -e DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1)
+fi
+[ -n "${PRS_PS1:-}" ] && args+=(-e PRS_PS1)
+if [ "${1:-}" = npx ]; then shift; exec docker run "${args[@]}" "$image" npx "$@"; fi
+exec docker run "${args[@]}" "$image" npm "$@"

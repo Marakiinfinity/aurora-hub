@@ -1,0 +1,24 @@
+# Copy to hub.config.yaml (mounted into the container). No secrets here.
+repo:
+  owner: Aurora-Viewer
+  name: Aurora-Viewer
+signIn:
+  org: Aurora-Viewer
+  team: Devs
+# Logins ignored everywhere, besides any author of type Bot or ending in [bot].
+bots: []
+# PRs carrying one of these, and not in the merge queue, are hidden.
+hiddenLabels: [on-hold, waiting-for-slot]
+project:
+  name: Aurora Team Planning
+staleDays: 7
+calendar:
+  includeNightlies: false
+notifications:
+  rules:
+    - verdict-warn-fail
+    - main-ci-red
+    - main-ci-recovered
+    - queue-unmergeable
+    - release-published
+    - fork-run-awaiting-approval

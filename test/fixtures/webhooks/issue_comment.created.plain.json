@@ -1,0 +1,44 @@
+{
+  "action": "created",
+  "issue": {
+    "number": 42,
+    "title": "feat(ui): sample change",
+    "pull_request": {
+      "url": "https://api.github.com/repos/Aurora-Viewer/Aurora-Viewer/pulls/42",
+      "html_url": "https://github.com/Aurora-Viewer/Aurora-Viewer/pull/42"
+    },
+    "user": {
+      "login": "contributor-a",
+      "id": 7613632,
+      "type": "User"
+    }
+  },
+  "comment": {
+    "id": 3000002,
+    "user": {
+      "login": "contributor-a",
+      "id": 7613632,
+      "type": "User"
+    },
+    "created_at": "2026-11-20T10:40:00Z",
+    "updated_at": "2026-11-20T10:40:00Z",
+    "body": "Thanks, I will look at it."
+  },
+  "repository": {
+    "id": 1000001,
+    "name": "Aurora-Viewer",
+    "full_name": "Aurora-Viewer/Aurora-Viewer",
+    "private": false,
+    "owner": {
+      "login": "Aurora-Viewer",
+      "type": "Organization"
+    },
+    "default_branch": "main",
+    "html_url": "https://github.com/Aurora-Viewer/Aurora-Viewer"
+  },
+  "sender": {
+    "login": "contributor-a",
+    "id": 7613632,
+    "type": "User"
+  }
+}

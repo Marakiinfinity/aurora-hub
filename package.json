@@ -1,0 +1,42 @@
+{
+  "name": "aurora-hub",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Real-time team dashboard for Aurora Viewer, fed by GitHub webhooks",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "backfill": "node dist/jobs/backfill-cli.js"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.8",
+    "@electric-sql/pglite": "^0.5.17",
+    "@types/node": "^26.6.6",
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.1"
+  },
+  "dependencies": {
+    "@fastify/websocket": "^11.3.7",
+    "@octokit/app": "^16.1.4",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.8",
+    "ioredis": "^6.0.0",
+    "pino": "^10.4.0",
+    "postgres": "^4.1.1",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  }
+}

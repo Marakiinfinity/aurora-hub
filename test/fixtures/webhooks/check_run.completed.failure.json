@@ -1,0 +1,30 @@
+{
+  "action": "completed",
+  "check_run": {
+    "id": 4000001,
+    "name": "clippy",
+    "head_sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+    "status": "completed",
+    "conclusion": "failure",
+    "started_at": "2026-11-20T10:05:00Z",
+    "completed_at": "2026-11-20T10:09:00Z",
+    "pull_requests": []
+  },
+  "repository": {
+    "id": 1000001,
+    "name": "Aurora-Viewer",
+    "full_name": "Aurora-Viewer/Aurora-Viewer",
+    "private": false,
+    "owner": {
+      "login": "Aurora-Viewer",
+      "type": "Organization"
+    },
+    "default_branch": "main",
+    "html_url": "https://github.com/Aurora-Viewer/Aurora-Viewer"
+  },
+  "sender": {
+    "login": "github-actions[bot]",
+    "id": 1970820,
+    "type": "Bot"
+  }
+}

@@ -1,0 +1,101 @@
+// Configuration: hub.config.yaml (team settings, mounted into the container)
+// plus environment variables. Secrets come from VAR or VAR_FILE (a Docker
+// secret or a file on the host), never from the YAML or the repo.
+
+import { readFileSync } from 'node:fs';
+import { parse } from 'yaml';
+import { z } from 'zod';
+
+const NotificationRule = z.enum([
+  'verdict-warn-fail',
+  'main-ci-red',
+  'main-ci-recovered',
+  'queue-unmergeable',
+  'release-published',
+  'fork-run-awaiting-approval',
+]);
+
+export const FileConfig = z.object({
+  repo: z.object({ owner: z.string(), name: z.string() }),
+  signIn: z.object({ org: z.string(), team: z.string() }),
+  /** Logins to ignore besides any author of type Bot or ending in [bot]. */
+  bots: z.array(z.string()).default([]),
+  hiddenLabels: z.array(z.string()).default(['on-hold', 'waiting-for-slot']),
+  project: z.object({ name: z.string() }).default({ name: 'Aurora Team Planning' }),
+  staleDays: z.number().int().positive().default(7),
+  calendar: z.object({ includeNightlies: z.boolean().default(false) }).default({ includeNightlies: false }),
+  notifications: z
+    .object({ rules: z.array(NotificationRule).default(NotificationRule.options) })
+    .default({ rules: NotificationRule.options }),
+});
+export type FileConfig = z.infer<typeof FileConfig>;
+
+export interface Config extends FileConfig {
+  port: number;
+  publicUrl: string;
+  databaseUrl: string;
+  redisUrl: string;
+  github: {
+    appId: string | null;
+    privateKey: string | null;
+    webhookSecret: string;
+    clientId: string | null;
+    clientSecret: string | null;
+  };
+  sessionSecret: string | null;
+  calendarToken: string | null;
+  /** Discord (or Slack-compatible) incoming webhook URLs. */
+  notifyWebhookUrls: string[];
+}
+
+type Env = Record<string, string | undefined>;
+
+/** VAR, or the contents of the file named by VAR_FILE. */
+export function secret(env: Env, name: string): string | null {
+  if (env[name]) return env[name] as string;
+  const file = env[`${name}_FILE`];
+  if (file) return readFileSync(file, 'utf8').trim();
+  return null;
+}
+
+function required(env: Env, name: string): string {
+  const v = secret(env, name);
+  if (!v) throw new Error(`missing ${name} (or ${name}_FILE)`);
+  return v;
+}
+
+export function loadConfig(env: Env = process.env): Config {
+  const path = env.HUB_CONFIG ?? 'hub.config.yaml';
+  let raw: unknown;
+  try {
+    raw = parse(readFileSync(path, 'utf8'));
+  } catch (e) {
+    throw new Error(`reading ${path}: ${(e as Error).message}`);
+  }
+  const file = FileConfig.parse(raw);
+  return {
+    ...file,
+    port: Number(env.PORT ?? 8080),
+    publicUrl: (env.PUBLIC_URL ?? 'http://localhost:8080').replace(/\/$/, ''),
+    databaseUrl: required(env, 'DATABASE_URL'),
+    redisUrl: env.REDIS_URL ?? 'redis://redis:6379',
+    github: {
+      appId: env.GITHUB_APP_ID ?? null,
+      privateKey: secret(env, 'GITHUB_APP_PRIVATE_KEY'),
+      webhookSecret: required(env, 'GITHUB_WEBHOOK_SECRET'),
+      clientId: env.GITHUB_CLIENT_ID ?? null,
+      clientSecret: secret(env, 'GITHUB_CLIENT_SECRET'),
+    },
+    sessionSecret: secret(env, 'SESSION_SECRET'),
+    calendarToken: secret(env, 'CALENDAR_TOKEN'),
+    notifyWebhookUrls: (secret(env, 'NOTIFY_WEBHOOK_URLS') ?? '').split(/[\s,]+/).filter(Boolean),
+  };
+}
+
+/** Bots are excluded everywhere: type Bot, a [bot] login, or a configured login. */
+export function isBot(config: Pick<FileConfig, 'bots'>, login: string | null | undefined, type?: string | null) {
+  if (type === 'Bot') return true;
+  if (!login) return false;
+  const l = login.toLowerCase();
+  return l.endsWith('[bot]') || config.bots.some((b) => b.toLowerCase() === l);
+}

@@ -1,0 +1,10 @@
+node_modules
+dist
+.npm-cache
+.git
+.env
+secrets
+hub.config.yaml
+test
+web/node_modules
+web/dist

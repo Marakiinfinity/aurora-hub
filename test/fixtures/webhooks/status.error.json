@@ -1,0 +1,25 @@
+{
+  "id": 5000001,
+  "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+  "context": "ci/legacy",
+  "state": "error",
+  "description": "Build errored",
+  "target_url": null,
+  "repository": {
+    "id": 1000001,
+    "name": "Aurora-Viewer",
+    "full_name": "Aurora-Viewer/Aurora-Viewer",
+    "private": false,
+    "owner": {
+      "login": "Aurora-Viewer",
+      "type": "Organization"
+    },
+    "default_branch": "main",
+    "html_url": "https://github.com/Aurora-Viewer/Aurora-Viewer"
+  },
+  "sender": {
+    "login": "maintainer-b",
+    "id": 3656190,
+    "type": "User"
+  }
+}

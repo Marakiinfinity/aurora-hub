@@ -1,0 +1,176 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { and, eq } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '../../src/db/client.js';
+import { checkRollups, mergeQueueEntries, prComments, pullRequests, webhookDeliveries } from '../../src/db/schema.js';
+import { buildServer } from '../../src/http/server.js';
+import { sign } from '../../src/webhooks/signature.js';
+import { processOne } from '../../src/worker/queue.js';
+import { testDb } from '../helpers/db.js';
+
+const SECRET = 'test-webhook-secret';
+const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'webhooks');
+const fixture = (name: string) => readFileSync(join(dir, `${name}.json`), 'utf8');
+const REPO = 1000001;
+
+let db: Db;
+let close: () => Promise<void>;
+let app: FastifyInstance;
+let wakes = 0;
+
+beforeEach(async () => {
+  ({ db, close } = await testDb());
+  wakes = 0;
+  app = await buildServer({ db, webhookSecret: SECRET, onEnqueued: () => wakes++ });
+});
+afterEach(async () => {
+  await app.close();
+  await close();
+});
+
+function deliver(event: string, body: string, id: string, signature = sign(SECRET, body)) {
+  return app.inject({
+    method: 'POST',
+    url: '/api/github/webhook',
+    headers: {
+      'content-type': 'application/json',
+      'x-github-event': event,
+      'x-github-delivery': id,
+      'x-hub-signature-256': signature,
+    },
+    payload: body,
+  });
+}
+
+async function drain() {
+  while (await processOne(db)) {}
+}
+
+describe('webhook intake', () => {
+  it('accepts a valid delivery, queues it and wakes the worker', async () => {
+    const res = await deliver('pull_request', fixture('pull_request.opened'), 'd-1');
+    expect(res.statusCode).toBe(202);
+    const [row] = await db.select().from(webhookDeliveries).where(eq(webhookDeliveries.id, 'd-1'));
+    expect(row).toMatchObject({ event: 'pull_request', action: 'opened', status: 'pending' });
+    expect(wakes).toBe(1);
+  });
+
+  it('refuses a bad signature with 401 and stores nothing', async () => {
+    const body = fixture('pull_request.opened');
+    const res = await deliver('pull_request', body, 'd-2', sign('wrong-secret', body));
+    expect(res.statusCode).toBe(401);
+    expect(await db.select().from(webhookDeliveries)).toHaveLength(0);
+  });
+
+  it('refuses a missing signature and a body changed after signing', async () => {
+    const body = fixture('pull_request.opened');
+    expect((await deliver('pull_request', body, 'd-3', '')).statusCode).toBe(401);
+    expect(
+      (await deliver('pull_request', body.replace('sample change', 'other'), 'd-4', sign(SECRET, body))).statusCode,
+    ).toBe(401);
+    expect(await db.select().from(webhookDeliveries)).toHaveLength(0);
+  });
+
+  it('ignores a repeated delivery id', async () => {
+    const body = fixture('pull_request.opened');
+    expect((await deliver('pull_request', body, 'd-5')).statusCode).toBe(202);
+    const again = await deliver('pull_request', body, 'd-5');
+    expect(again.statusCode).toBe(200);
+    expect(again.json()).toEqual({ duplicate: true });
+    expect(await db.select().from(webhookDeliveries)).toHaveLength(1);
+    expect(wakes).toBe(1);
+  });
+
+  it('answers a ping without queueing work', async () => {
+    const body = JSON.stringify({ zen: 'Keep it logically awesome.', hook_id: 1 });
+    expect((await deliver('ping', body, 'd-6')).statusCode).toBe(202);
+    expect(await processOne(db)).toBeNull();
+  });
+
+  it('serves /healthz', async () => {
+    const res = await app.inject({ method: 'GET', url: '/healthz' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ ok: true, checks: { db: 'ok' } });
+  });
+});
+
+describe('storage of PR events', () => {
+  it('stores a pull request and marks it for a GraphQL refresh', async () => {
+    await deliver('pull_request', fixture('pull_request.opened'), 'p-1');
+    await drain();
+    const [pr] = await db.select().from(pullRequests);
+    expect(pr).toMatchObject({
+      repoId: REPO,
+      number: 42,
+      state: 'open',
+      isDraft: false,
+      labels: ['feature', 'ui'],
+      authorLogin: 'contributor-a',
+      headSha: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678',
+      headRepoFullName: 'contributor-a/Aurora-Viewer',
+      autoMerge: false,
+    });
+    expect(pr.refreshRequestedAt).not.toBeNull();
+    const [d] = await db.select().from(webhookDeliveries);
+    expect(d.status).toBe('done');
+  });
+
+  it('records the merge queue entry and auto-merge on enqueued', async () => {
+    await deliver('pull_request', fixture('pull_request.opened'), 'p-2');
+    await deliver('pull_request', fixture('pull_request.enqueued'), 'p-3');
+    await drain();
+    const [pr] = await db.select().from(pullRequests);
+    expect(pr.autoMerge).toBe(true);
+    expect(await db.select().from(mergeQueueEntries)).toHaveLength(1);
+  });
+
+  it('keeps review bodies, only the time of other comments, and skips plain issues', async () => {
+    await deliver('issue_comment', fixture('issue_comment.created.review'), 'c-1');
+    await deliver('issue_comment', fixture('issue_comment.created.plain'), 'c-2');
+    await deliver('issue_comment', fixture('issue_comment.created.issue'), 'c-3');
+    await drain();
+    const rows = await db.select().from(prComments).orderBy(prComments.createdAt);
+    expect(rows).toHaveLength(2);
+    expect(rows[0].body).toMatch(/^## Review/);
+    expect(rows[1].body).toBeNull();
+    expect(rows[1].createdAt).toBeTruthy();
+  });
+
+  it('folds check runs and statuses into the commit rollup', async () => {
+    await deliver('pull_request', fixture('pull_request.opened'), 'k-0');
+    await deliver('check_run', fixture('check_run.completed.failure'), 'k-1');
+    await deliver('status', fixture('status.error'), 'k-2');
+    await drain();
+    const [rollup] = await db
+      .select()
+      .from(checkRollups)
+      .where(and(eq(checkRollups.repoId, REPO), eq(checkRollups.sha, 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678')));
+    expect(rollup.state).toBe('FAILURE');
+    expect(rollup.contexts).toEqual([
+      {
+        kind: 'CheckRun',
+        name: 'clippy',
+        status: 'COMPLETED',
+        conclusion: 'FAILURE',
+        startedAt: '2026-11-20T10:05:00Z',
+      },
+      { kind: 'StatusContext', context: 'ci/legacy', state: 'ERROR' },
+    ]);
+  });
+
+  it('retries a failing delivery, then marks it failed', async () => {
+    const body = JSON.stringify({
+      action: 'opened',
+      repository: { id: REPO, name: 'x', owner: { login: 'y' } },
+      pull_request: { number: 'not-a-number' },
+    });
+    await deliver('pull_request', body, 'f-1');
+    for (let i = 0; i < 5; i++) await expect(processOne(db)).rejects.toThrow();
+    const [d] = await db.select().from(webhookDeliveries);
+    expect(d).toMatchObject({ status: 'failed', attempts: 5 });
+    expect(await processOne(db)).toBeNull();
+  });
+});
