@@ -2,6 +2,9 @@
 // worker, the GitHub sync jobs and the HTTP server, in one process.
 
 import pino from 'pino';
+import { githubOAuth } from './auth/github-oauth.js';
+import { purgeExpiredSessions } from './auth/sessions.js';
+import { teamMembership } from './auth/team.js';
 import { loadConfig } from './config/config.js';
 import { openDb } from './db/client.js';
 import { type AppClient, createAppClient } from './github/client.js';
@@ -31,13 +34,6 @@ const worker = new QueueWorker(
   },
   (msg, err) => log.error({ err }, msg),
 );
-const app = await buildServer({
-  db,
-  bus,
-  webhookSecret: config.github.webhookSecret,
-  onEnqueued: () => worker.wake(),
-  logger: log,
-});
 
 let gh: AppClient | null = null;
 let jobs: SyncJobs | null = null;
@@ -75,12 +71,39 @@ if (config.github.appId && config.github.privateKey) {
   log.warn('GITHUB_APP_ID or the App private key is missing: no backfill, refresh or reconcile');
 }
 
+const app = await buildServer({
+  db,
+  bus,
+  webhookSecret: config.github.webhookSecret,
+  onEnqueued: () => worker.wake(),
+  logger: log,
+  auth: {
+    publicUrl: config.publicUrl,
+    org: config.signIn.org,
+    team: config.signIn.team,
+    sessionSecret: config.sessionSecret,
+    oauth:
+      config.github.clientId && config.github.clientSecret
+        ? githubOAuth({ clientId: config.github.clientId, clientSecret: config.github.clientSecret })
+        : null,
+    isMember: gh ? teamMembership(gh, config.signIn.org, config.signIn.team) : null,
+  },
+});
+if (!config.github.clientId || !config.github.clientSecret || !config.sessionSecret || !gh) {
+  log.warn('sign-in is off: it needs the App, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET and SESSION_SECRET');
+}
+const purge = () => purgeExpiredSessions(db, new Date()).catch((err) => log.error({ err }, 'session purge failed'));
+void purge();
+const purgeTimer = setInterval(purge, 86_400_000);
+purgeTimer.unref();
+
 worker.start();
 await app.listen({ host: '0.0.0.0', port: config.port });
 
 async function shutdown(signal: string) {
   log.info(`${signal}: shutting down`);
   jobs?.stop();
+  clearInterval(purgeTimer);
   await app.close();
   await worker.stop();
   await bus.close();

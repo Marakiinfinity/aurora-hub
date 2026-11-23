@@ -1,0 +1,274 @@
+import { eq } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { GitHubOAuth, GitHubUser } from '../../src/auth/github-oauth.js';
+import { SESSION_COOKIE, safeNext } from '../../src/auth/routes.js';
+import type { Membership } from '../../src/auth/team.js';
+import type { Db } from '../../src/db/client.js';
+import { sessions, users } from '../../src/db/schema.js';
+import { buildServer } from '../../src/http/server.js';
+import { testDb } from '../helpers/db.js';
+
+const SECRET = 'a-session-secret-of-at-least-32-characters';
+const PUBLIC = 'https://hub.example.test';
+const ALICE: GitHubUser = { id: 101, login: 'alice', name: 'Alice', avatarUrl: null };
+const MALLORY: GitHubUser = { id: 202, login: 'mallory', name: null, avatarUrl: null };
+const PAT: GitHubUser = { id: 303, login: 'pat', name: null, avatarUrl: null };
+
+let db: Db;
+let close: () => Promise<void>;
+let app: FastifyInstance;
+let clock: Date;
+/** Team members as GitHub would answer; `throw` simulates an outage. */
+let team: Record<string, Membership | 'throw'>;
+let membershipCalls: string[];
+let exchanges: { code: string; codeVerifier: string; redirectUri: string }[];
+const byCode: Record<string, GitHubUser> = { 'code-alice': ALICE, 'code-mallory': MALLORY, 'code-pat': PAT };
+
+const oauth: GitHubOAuth = {
+  authorizeUrl: ({ state, codeChallenge, redirectUri }) =>
+    `https://github.test/authorize?state=${state}&challenge=${codeChallenge}&redirect_uri=${encodeURIComponent(redirectUri)}`,
+  async userFromCode(o) {
+    exchanges.push(o);
+    const u = byCode[o.code];
+    if (!u) throw new Error('bad code');
+    return u;
+  },
+};
+
+async function build(withAuth = true) {
+  app = await buildServer({
+    db,
+    webhookSecret: 'x',
+    auth: withAuth
+      ? {
+          publicUrl: PUBLIC,
+          org: 'Aurora-Viewer',
+          team: 'Devs',
+          sessionSecret: SECRET,
+          oauth,
+          isMember: async (login) => {
+            membershipCalls.push(login);
+            const m = team[login] ?? 'none';
+            if (m === 'throw') throw Object.assign(new Error('GitHub is down'), { status: 502 });
+            return m;
+          },
+          now: () => clock,
+        }
+      : undefined,
+  });
+}
+
+beforeEach(async () => {
+  ({ db, close } = await testDb());
+  clock = new Date('2026-11-22T10:00:00Z');
+  team = { alice: 'active', pat: 'pending' };
+  membershipCalls = [];
+  exchanges = [];
+  await build();
+});
+afterEach(async () => {
+  await app.close();
+  await close();
+});
+
+/** Every cookie the response sets, by name, with its attributes. */
+function setCookies(res: { headers: Record<string, unknown> }) {
+  const raw = res.headers['set-cookie'];
+  const list = Array.isArray(raw) ? raw : raw ? [raw as string] : [];
+  return Object.fromEntries(list.map((c: string) => [c.slice(0, c.indexOf('=')), c]));
+}
+const cookieValue = (cookie: string) => cookie.slice(cookie.indexOf('=') + 1, cookie.indexOf(';'));
+
+/** Runs the OAuth dance as `code`'s user; returns the callback response. */
+async function signIn(code: string, next = '/') {
+  const login = await app.inject({ method: 'GET', url: `/auth/login?next=${encodeURIComponent(next)}` });
+  expect(login.statusCode).toBe(302);
+  const state = new URL(login.headers.location as string).searchParams.get('state') as string;
+  const stateCookie = setCookies(login)['__Host-hub_oauth'];
+  return app.inject({
+    method: 'GET',
+    url: `/auth/callback?code=${code}&state=${state}`,
+    cookies: { '__Host-hub_oauth': cookieValue(stateCookie) },
+  });
+}
+
+function me(token?: string) {
+  return app.inject({ method: 'GET', url: '/api/me', cookies: token ? { [SESSION_COOKIE]: token } : {} });
+}
+
+describe('sign-in', () => {
+  it('sends the browser to GitHub with state, PKCE and the public callback URL', async () => {
+    const res = await app.inject({ method: 'GET', url: '/auth/login' });
+    expect(res.statusCode).toBe(302);
+    const url = new URL(res.headers.location as string);
+    expect(url.searchParams.get('state')).toMatch(/^[\w-]{43}$/);
+    expect(url.searchParams.get('challenge')).toMatch(/^[\w-]{43}$/);
+    expect(url.searchParams.get('redirect_uri')).toBe(`${PUBLIC}/auth/callback`);
+    const c = setCookies(res)['__Host-hub_oauth'];
+    expect(c).toMatch(/HttpOnly/);
+    expect(c).toMatch(/Secure/);
+    expect(c).toMatch(/SameSite=Lax/);
+    expect(c).toMatch(/Path=\//);
+  });
+
+  it('lets a team member in with a secure session cookie', async () => {
+    const res = await signIn('code-alice', '/widgets?x=1');
+    expect(res.statusCode).toBe(302);
+    expect(res.headers.location).toBe('/widgets?x=1');
+    const c = setCookies(res)[SESSION_COOKIE];
+    expect(c).toMatch(/HttpOnly/);
+    expect(c).toMatch(/Secure/);
+    expect(c).toMatch(/SameSite=Lax/);
+    expect(c).toMatch(/Max-Age=2592000/);
+    expect(exchanges[0].redirectUri).toBe(`${PUBLIC}/auth/callback`);
+
+    const r = await me(cookieValue(c));
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ id: 101, login: 'alice', name: 'Alice' });
+    // Only the token's hash is stored.
+    const [row] = await db.select().from(sessions);
+    expect(row.tokenHash).not.toBe(cookieValue(c));
+    expect(row.tokenHash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('refuses someone who is not on the team', async () => {
+    const res = await signIn('code-mallory');
+    expect(res.statusCode).toBe(403);
+    expect(res.body).toContain('mallory');
+    expect(res.body).toContain('Aurora-Viewer/Devs');
+    expect(setCookies(res)[SESSION_COOKIE]).toBeUndefined();
+    expect(await db.select().from(sessions)).toHaveLength(0);
+    expect(await db.select().from(users)).toHaveLength(0);
+    expect(membershipCalls).toEqual(['mallory']);
+  });
+
+  it('refuses a pending invitation', async () => {
+    const res = await signIn('code-pat');
+    expect(res.statusCode).toBe(403);
+    expect(res.body).toContain('Accept the invitation');
+    expect(await db.select().from(sessions)).toHaveLength(0);
+  });
+
+  it('refuses when GitHub cannot say whether the user is a member', async () => {
+    team.alice = 'throw';
+    const res = await signIn('code-alice');
+    expect(res.statusCode).toBe(503);
+    expect(await db.select().from(sessions)).toHaveLength(0);
+  });
+
+  it('refuses a callback whose state does not match, or comes without the state cookie', async () => {
+    const login = await app.inject({ method: 'GET', url: '/auth/login' });
+    const stateCookie = cookieValue(setCookies(login)['__Host-hub_oauth']);
+    const wrong = await app.inject({
+      method: 'GET',
+      url: '/auth/callback?code=code-alice&state=forged',
+      cookies: { '__Host-hub_oauth': stateCookie },
+    });
+    expect(wrong.statusCode).toBe(400);
+    const state = new URL(login.headers.location as string).searchParams.get('state');
+    const noCookie = await app.inject({ method: 'GET', url: `/auth/callback?code=code-alice&state=${state}` });
+    expect(noCookie.statusCode).toBe(400);
+    // A state cookie not signed by the Hub.
+    const unsigned = await app.inject({
+      method: 'GET',
+      url: `/auth/callback?code=code-alice&state=${state}`,
+      cookies: { '__Host-hub_oauth': JSON.stringify({ s: state, v: 'v', n: '/' }) },
+    });
+    expect(unsigned.statusCode).toBe(400);
+    expect(exchanges).toHaveLength(0);
+  });
+
+  it('shows the cancellation when the user declines on GitHub', async () => {
+    const res = await app.inject({ method: 'GET', url: '/auth/callback?error=access_denied&state=x' });
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toContain('Sign-in cancelled');
+  });
+
+  it('refuses the API without a session, or with an unknown one', async () => {
+    expect((await me()).statusCode).toBe(401);
+    expect((await me('made-up-token')).statusCode).toBe(401);
+  });
+
+  it('ends the session when it expires', async () => {
+    const token = cookieValue(setCookies(await signIn('code-alice'))[SESSION_COOKIE]);
+    clock = new Date(clock.getTime() + 31 * 86_400_000);
+    team.alice = 'active';
+    expect((await me(token)).statusCode).toBe(401);
+    expect(await db.select().from(sessions)).toHaveLength(0);
+  });
+
+  it('rechecks membership after an hour and signs out someone removed from the team', async () => {
+    const token = cookieValue(setCookies(await signIn('code-alice'))[SESSION_COOKIE]);
+    clock = new Date(clock.getTime() + 30 * 60_000);
+    expect((await me(token)).statusCode).toBe(200);
+    expect(membershipCalls).toEqual(['alice']); // only at sign-in
+
+    clock = new Date(clock.getTime() + 31 * 60_000);
+    expect((await me(token)).statusCode).toBe(200);
+    expect(membershipCalls).toEqual(['alice', 'alice']);
+
+    delete team.alice;
+    clock = new Date(clock.getTime() + 61 * 60_000);
+    const r = await me(token);
+    expect(r.statusCode).toBe(403);
+    expect(await db.select().from(sessions).where(eq(sessions.userId, 101))).toHaveLength(0);
+    expect((await me(token)).statusCode).toBe(401);
+  });
+
+  it('keeps the session through a GitHub outage and retries in 5 minutes', async () => {
+    const token = cookieValue(setCookies(await signIn('code-alice'))[SESSION_COOKIE]);
+    team.alice = 'throw';
+    clock = new Date(clock.getTime() + 61 * 60_000);
+    expect((await me(token)).statusCode).toBe(200);
+    expect((await me(token)).statusCode).toBe(200);
+    expect(membershipCalls).toHaveLength(2); // sign-in, then one failed recheck
+    clock = new Date(clock.getTime() + 5 * 60_000);
+    team.alice = 'none';
+    expect((await me(token)).statusCode).toBe(403);
+  });
+
+  it('signs out', async () => {
+    const token = cookieValue(setCookies(await signIn('code-alice'))[SESSION_COOKIE]);
+    const res = await app.inject({ method: 'POST', url: '/auth/logout', cookies: { [SESSION_COOKIE]: token } });
+    expect(res.statusCode).toBe(303);
+    expect(res.headers.location).toBe('/signin');
+    expect(setCookies(res)[SESSION_COOKIE]).toMatch(/Max-Age=0|Expires=Thu, 01 Jan 1970/);
+    expect((await me(token)).statusCode).toBe(401);
+  });
+
+  it('sends a visitor without a session from / to the sign-in page', async () => {
+    const res = await app.inject({ method: 'GET', url: '/' });
+    expect(res.statusCode).toBe(302);
+    expect(res.headers.location).toBe('/signin');
+    const page = await app.inject({ method: 'GET', url: '/signin' });
+    expect(page.statusCode).toBe(200);
+    expect(page.headers['content-security-policy']).toContain("default-src 'none'");
+  });
+
+  it('refuses everything while sign-in is not configured', async () => {
+    await app.close();
+    await build(false);
+    expect((await app.inject({ method: 'GET', url: '/auth/login' })).statusCode).toBe(503);
+    expect((await me('anything')).statusCode).toBe(401);
+    // Health and the webhook stay open.
+    expect((await app.inject({ method: 'GET', url: '/healthz' })).statusCode).toBe(200);
+  });
+
+  it('only follows local paths after sign-in', () => {
+    expect(safeNext('/prs?x=1')).toBe('/prs?x=1');
+    for (const bad of ['//evil.test', '/\\evil.test', 'https://evil.test', 'evil', '/a\nb', undefined, ['/']]) {
+      expect(safeNext(bad)).toBe('/');
+    }
+  });
+
+  it('refuses a short session secret', async () => {
+    await expect(
+      buildServer({
+        db,
+        webhookSecret: 'x',
+        auth: { publicUrl: PUBLIC, org: 'o', team: 't', sessionSecret: 'short', oauth, isMember: async () => 'active' },
+      }),
+    ).rejects.toThrow(/32 characters/);
+  });
+});

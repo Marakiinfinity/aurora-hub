@@ -15,6 +15,13 @@
       "when": 1795390561881,
       "tag": "0001_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795402686898,
+      "tag": "0002_auth",
+      "breakpoints": true
     }
   ]
 }

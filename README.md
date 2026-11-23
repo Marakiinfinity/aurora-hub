@@ -13,8 +13,8 @@ GitHub App webhooks, with a GraphQL reconcile on the App's own quota.
 | 2    | Webhook intake: signature, dedupe, queue, PR event storage | done  |
 | 3    | PR rules (`src/domain/pr-state.ts`), parity with `prs.ps1` | done  |
 | 4    | Backfill and reconcile                                     | done  |
-| 5    | Sign-in (OAuth, `Devs` team gate)                          | next  |
-| 6    | MVP widgets and websocket push                             |       |
+| 5    | Sign-in (OAuth, `Devs` team gate)                          | done  |
+| 6    | MVP widgets and websocket push                             | next  |
 | 7    | Phase 2 widgets, calendar feed, Discord notifications      |       |
 | 8    | PWA, personal API tokens, themes                           |       |
 
@@ -40,6 +40,7 @@ scripts/npm.sh run db:generate   # after changing src/db/schema.ts
 | `src/webhooks/` | Signature check, intake route, payload handlers                  |
 | `src/worker/`   | The webhook queue worker                                         |
 | `src/github/`   | GitHub client (App token, or replay) and the GraphQL queries     |
+| `src/auth/`     | GitHub sign-in, the team gate, sessions                          |
 | `src/sync/`     | Backfill, per-PR refresh, 10-minute reconcile, redelivery        |
 | `src/state/`    | Rebuilds each PR's rule input from the tables, stores `pr_state` |
 | `src/db/`       | Drizzle schema and client; migrations in `drizzle/`              |

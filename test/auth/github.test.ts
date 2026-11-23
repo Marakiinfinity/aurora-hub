@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest';
+import { githubOAuth, OAuthError, pkceChallenge } from '../../src/auth/github-oauth.js';
+import { teamMembership } from '../../src/auth/team.js';
+
+type Call = { url: string; init?: RequestInit };
+
+function fakeFetch(answers: Record<string, { status?: number; body: unknown }>, calls: Call[]): typeof fetch {
+  return (async (url: string, init?: RequestInit) => {
+    calls.push({ url, init });
+    const a = answers[url];
+    if (!a) return new Response('not found', { status: 404 });
+    return new Response(JSON.stringify(a.body), { status: a.status ?? 200 });
+  }) as typeof fetch;
+}
+
+describe('GitHub OAuth client', () => {
+  const base = { clientId: 'Iv1.client', clientSecret: 'client-secret' };
+
+  it('builds the authorize URL with S256 PKCE and no sign-up', () => {
+    const url = new URL(
+      githubOAuth(base).authorizeUrl({ state: 's', codeChallenge: 'c', redirectUri: 'https://h/cb' }),
+    );
+    expect(url.origin + url.pathname).toBe('https://github.com/login/oauth/authorize');
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: 'Iv1.client',
+      redirect_uri: 'https://h/cb',
+      state: 's',
+      code_challenge: 'c',
+      code_challenge_method: 'S256',
+      allow_signup: 'false',
+    });
+  });
+
+  it('trades the code for a token and asks who the user is', async () => {
+    const calls: Call[] = [];
+    const oauth = githubOAuth({
+      ...base,
+      fetch: fakeFetch(
+        {
+          'https://github.com/login/oauth/access_token': { body: { access_token: 'ghu_token' } },
+          'https://api.github.com/user': { body: { id: 7, login: 'alice', name: 'Alice', avatar_url: 'https://a/7' } },
+        },
+        calls,
+      ),
+    });
+    const user = await oauth.userFromCode({ code: 'c0de', codeVerifier: 'ver', redirectUri: 'https://h/cb' });
+    expect(user).toEqual({ id: 7, login: 'alice', name: 'Alice', avatarUrl: 'https://a/7' });
+    expect(JSON.parse(calls[0].init?.body as string)).toEqual({
+      client_id: 'Iv1.client',
+      client_secret: 'client-secret',
+      code: 'c0de',
+      redirect_uri: 'https://h/cb',
+      code_verifier: 'ver',
+    });
+    expect((calls[1].init?.headers as Record<string, string> | undefined)?.authorization).toBe('Bearer ghu_token');
+  });
+
+  it('fails on the error GitHub returns with status 200', async () => {
+    const oauth = githubOAuth({
+      ...base,
+      fetch: fakeFetch(
+        { 'https://github.com/login/oauth/access_token': { body: { error: 'bad_verification_code' } } },
+        [],
+      ),
+    });
+    await expect(oauth.userFromCode({ code: 'x', codeVerifier: 'v', redirectUri: 'r' })).rejects.toThrow(OAuthError);
+  });
+
+  it('computes the RFC 7636 S256 challenge', () => {
+    // RFC 7636, appendix B.
+    expect(pkceChallenge('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk')).toBe(
+      'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
+    );
+  });
+});
+
+describe('team membership', () => {
+  const gh = (answer: () => unknown) => ({
+    get: async <T>(route: string, params?: Record<string, unknown>) => {
+      expect(route).toBe('/orgs/{org}/teams/{team_slug}/memberships/{username}');
+      expect(params).toEqual({ org: 'Aurora-Viewer', team_slug: 'Devs', username: 'alice' });
+      return answer() as T;
+    },
+  });
+
+  it('reads active, pending and not found', async () => {
+    expect(
+      await teamMembership(
+        gh(() => ({ state: 'active' })),
+        'Aurora-Viewer',
+        'Devs',
+      )('alice'),
+    ).toBe('active');
+    expect(
+      await teamMembership(
+        gh(() => ({ state: 'pending' })),
+        'Aurora-Viewer',
+        'Devs',
+      )('alice'),
+    ).toBe('pending');
+    const notFound = gh(() => {
+      throw Object.assign(new Error('Not Found'), { status: 404 });
+    });
+    expect(await teamMembership(notFound, 'Aurora-Viewer', 'Devs')('alice')).toBe('none');
+  });
+
+  it('passes on other errors instead of guessing', async () => {
+    const forbidden = gh(() => {
+      throw Object.assign(new Error('Resource not accessible by integration'), { status: 403 });
+    });
+    await expect(teamMembership(forbidden, 'Aurora-Viewer', 'Devs')('alice')).rejects.toThrow(/not accessible/);
+  });
+});

@@ -82,8 +82,31 @@ After `docker compose up -d` on the server:
 - a delivery answered `401` means the webhook secret on the server differs
   from the App's.
 
+- open `https://hub.maraki-infinity.com`, **Sign in with GitHub**, and
+  authorise the App: a member of `Devs` lands on the Hub; anyone else gets
+  "Not a team member" and no session. `docker compose logs hub | grep sign`
+  shows `signed in` or `sign-in refused` with the login.
+
 On every start the Hub asks GitHub to redeliver what failed in its newest
 100 deliveries and never reached it (set `REDELIVER_ON_START=false` to skip).
+
+## Sign-in
+
+The App's user authorization (OAuth web flow, with PKCE) only tells the Hub
+who signed in: the user token is dropped right after, never stored. Team
+membership (`signIn.org` / `signIn.team` in `hub.config.yaml`, `Devs` of
+`Aurora-Viewer` by default) is asked with the installation token, so the App
+needs organisation **Members: Read**. An invitation not yet accepted does not
+count.
+
+- The session cookie (`__Host-hub_session`) is `HttpOnly`, `Secure`,
+  `SameSite=Lax`, and lasts 30 days; the database keeps only its SHA-256.
+- Membership is checked again every hour while a session is used: someone
+  removed from the team is signed out within the hour. If GitHub can't
+  answer, the session goes on and the check is retried 5 minutes later; at
+  sign-in, no answer means no session.
+- Sign-in stays off (every page and API refuses) until the App, its client ID,
+  its client secret and `SESSION_SECRET` (32 characters or more) are all set.
 
 ## Without the App (development)
 

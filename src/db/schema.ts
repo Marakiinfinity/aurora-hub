@@ -168,3 +168,34 @@ export const syncMeta = pgTable('sync_meta', {
   value: jsonb('value'),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
+
+/** People who signed in: members of the sign-in team when they did. */
+export const users = pgTable('users', {
+  githubId: bigint('github_id', { mode: 'number' }).primaryKey(),
+  login: text('login').notNull(),
+  name: text('name'),
+  avatarUrl: text('avatar_url'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  lastSignInAt: ts('last_sign_in_at').notNull().defaultNow(),
+});
+
+/**
+ * Sign-in sessions. The cookie holds a random token; only its SHA-256 is
+ * stored, so a database dump can't be replayed as a cookie. The GitHub user
+ * token is never kept: team membership is rechecked with the App's
+ * installation token.
+ */
+export const sessions = pgTable(
+  'sessions',
+  {
+    tokenHash: text('token_hash').primaryKey(),
+    userId: bigint('user_id', { mode: 'number' })
+      .notNull()
+      .references(() => users.githubId, { onDelete: 'cascade' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    expiresAt: ts('expires_at').notNull(),
+    /** Last time team membership was confirmed. */
+    checkedAt: ts('checked_at').notNull(),
+  },
+  (t) => [index('sessions_user_idx').on(t.userId)],
+);
