@@ -12,6 +12,7 @@ services:
       GITHUB_WEBHOOK_SECRET_FILE: /run/secrets/github_webhook_secret
       GITHUB_APP_PRIVATE_KEY_FILE: /run/secrets/github_app_private_key
       GITHUB_CLIENT_SECRET_FILE: /run/secrets/github_client_secret
+      GITHUB_TOKEN_FILE: /run/secrets/github_token
       SESSION_SECRET_FILE: /run/secrets/session_secret
       CALENDAR_TOKEN_FILE: /run/secrets/calendar_token
       NOTIFY_WEBHOOK_URLS_FILE: /run/secrets/notify_webhook_urls
@@ -20,6 +21,7 @@ services:
       - github_webhook_secret
       - github_app_private_key
       - github_client_secret
+      - github_token
       - session_secret
       - calendar_token
       - notify_webhook_urls
@@ -63,6 +65,7 @@ secrets:
   github_webhook_secret: { file: ./secrets/github_webhook_secret }
   github_app_private_key: { file: ./secrets/github_app_private_key.pem }
   github_client_secret: { file: ./secrets/github_client_secret }
+  github_token: { file: ./secrets/github_token }
   session_secret: { file: ./secrets/session_secret }
   calendar_token: { file: ./secrets/calendar_token }
   notify_webhook_urls: { file: ./secrets/notify_webhook_urls }

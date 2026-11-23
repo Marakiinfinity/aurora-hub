@@ -1,11 +1,13 @@
 // Access to GitHub, read-only. In production: the App's installation token
-// (its own rate limit, not the agents' shared quota). In tests and for the
-// offline acceptance check: replayed responses recorded by
+// (its own rate limit, not the agents' shared quota), or a personal access
+// token when there is no App (docs/github-app.md, "Without the App"). In
+// tests and for the offline acceptance check: replayed responses recorded by
 // scripts/record-github.sh.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { App } from '@octokit/app';
+import { Octokit } from '@octokit/core';
 import { operationName } from './queries.js';
 
 export interface GitHubApi {
@@ -69,6 +71,57 @@ export async function createAppClient(o: AppClientOptions): Promise<AppClient> {
     redeliver: async (id: number) => {
       await app.octokit.request('POST /app/hook/deliveries/{delivery_id}/attempts', { delivery_id: id });
     },
+  };
+}
+
+/**
+ * Classic token scopes that allow writing: anything but the `read:` ones (and
+ * `user:email`, which only reads). An empty list (no scope) reads public data.
+ */
+export function writeScopes(header: string): string[] {
+  return header
+    .split(',')
+    .map((x) => x.trim())
+    .filter((x) => x && !x.startsWith('read:') && x !== 'user:email');
+}
+
+export interface TokenClient extends GitHubApi {
+  /** Whose token it is, for the start-up log. */
+  login: string;
+  /** Classic token scopes, or null for a fine-grained token (not readable). */
+  scopes: string[] | null;
+}
+
+/**
+ * A personal access token, when the team has no App. It must be read-only:
+ * a classic token with any write scope is refused, so the Hub can't write to
+ * GitHub even by mistake. A fine-grained token's permissions can't be read
+ * back; docs/github-app.md says which to grant.
+ */
+export async function createTokenClient(token: string, o: { baseUrl?: string } = {}): Promise<TokenClient> {
+  const octokit = new Octokit({ auth: token, userAgent: 'aurora-hub', ...(o.baseUrl ? { baseUrl: o.baseUrl } : {}) });
+  const res = await octokit.request('GET /user');
+  const header = res.headers['x-oauth-scopes'];
+  const scopes =
+    typeof header === 'string'
+      ? header
+          .split(',')
+          .map((x) => x.trim())
+          .filter(Boolean)
+      : null;
+  const writes = writeScopes(typeof header === 'string' ? header : '');
+  if (writes.length) {
+    throw new Error(
+      `GITHUB_TOKEN has write scopes (${writes.join(', ')}): create one with only read:org and read:project`,
+    );
+  }
+  return {
+    login: res.data.login,
+    scopes,
+    graphql: <T>(query: string, variables: Record<string, unknown>) =>
+      octokit.graphql<T>(query, variables as Record<string, never>),
+    get: async <T>(route: string, params?: Record<string, unknown>) =>
+      (await octokit.request(`GET ${route}`, params)).data as T,
   };
 }
 

@@ -39,6 +39,8 @@ export interface Config extends FileConfig {
     appId: string | null;
     privateKey: string | null;
     webhookSecret: string;
+    /** A read-only personal access token: used only when the App isn't configured. */
+    token: string | null;
     clientId: string | null;
     clientSecret: string | null;
   };
@@ -83,6 +85,7 @@ export function loadConfig(env: Env = process.env): Config {
       appId: env.GITHUB_APP_ID ?? null,
       privateKey: secret(env, 'GITHUB_APP_PRIVATE_KEY'),
       webhookSecret: required(env, 'GITHUB_WEBHOOK_SECRET'),
+      token: secret(env, 'GITHUB_TOKEN') || null,
       clientId: env.GITHUB_CLIENT_ID ?? null,
       clientSecret: secret(env, 'GITHUB_CLIENT_SECRET'),
     },
@@ -90,6 +93,13 @@ export function loadConfig(env: Env = process.env): Config {
     calendarToken: secret(env, 'CALENDAR_TOKEN'),
     notifyWebhookUrls: (secret(env, 'NOTIFY_WEBHOOK_URLS') ?? '').split(/[\s,]+/).filter(Boolean),
   };
+}
+
+/** How the Hub reads GitHub: the App when it is configured, else a token, else not at all. */
+export function githubAccess(config: Pick<Config, 'github'>): 'app' | 'token' | 'none' {
+  if (config.github.appId && config.github.privateKey) return 'app';
+  if (config.github.token) return 'token';
+  return 'none';
 }
 
 /** Bots are excluded everywhere: type Bot, a [bot] login, or a configured login. */

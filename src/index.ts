@@ -5,9 +5,9 @@ import pino from 'pino';
 import { githubOAuth } from './auth/github-oauth.js';
 import { purgeExpiredSessions } from './auth/sessions.js';
 import { teamMembership } from './auth/team.js';
-import { loadConfig } from './config/config.js';
+import { githubAccess, loadConfig } from './config/config.js';
 import { openDb } from './db/client.js';
-import { type AppClient, createAppClient } from './github/client.js';
+import { type AppClient, createAppClient, createTokenClient, type GitHubApi } from './github/client.js';
 import { buildServer } from './http/server.js';
 import { openRedis } from './redis.js';
 import { recomputePrStates } from './state/pr-state-store.js';
@@ -35,15 +35,32 @@ const worker = new QueueWorker(
   (msg, err) => log.error({ err }, msg),
 );
 
-let gh: AppClient | null = null;
-let jobs: SyncJobs | null = null;
-if (config.github.appId && config.github.privateKey) {
-  gh = await createAppClient({
-    appId: config.github.appId,
-    privateKey: config.github.privateKey,
+// GitHub access: the App's installation token, or a read-only personal token.
+let gh: GitHubApi | null = null;
+let appClient: AppClient | null = null;
+const access = githubAccess(config);
+if (access === 'app') {
+  appClient = await createAppClient({
+    appId: config.github.appId as string,
+    privateKey: config.github.privateKey as string,
     owner: config.repo.owner,
     repo: config.repo.name,
   });
+  gh = appClient;
+  log.info('GitHub access: the App installation');
+} else if (access === 'token') {
+  const t = await createTokenClient(config.github.token as string);
+  gh = t;
+  log.info(
+    { login: t.login, scopes: t.scopes ?? 'fine-grained' },
+    'GitHub access: a personal token (no App); missed webhooks wait for the reconcile',
+  );
+} else {
+  log.warn('no GitHub access (App or GITHUB_TOKEN): no backfill, refresh or reconcile');
+}
+
+let jobs: SyncJobs | null = null;
+if (gh) {
   const ctx: SyncContext = {
     db,
     gh,
@@ -54,21 +71,20 @@ if (config.github.appId && config.github.privateKey) {
     log: (msg, extra) => log.info({ extra }, msg),
   };
   jobs = new SyncJobs(ctx);
-  const appClient = gh;
   // In the background: the webhook endpoint answers from the first second.
   void (async () => {
     try {
       // First start: the full backfill. A restart: catch up on what changed while down.
       if (!(await getMeta(db, 'backfill'))) await backfill(ctx);
       else await reconcile(ctx);
-      if (process.env.REDELIVER_ON_START !== 'false') await redeliverFailed(db, appClient, 24, ctx.log);
+      // Only the App can ask GitHub to resend failed deliveries; with a
+      // token, the reconcile catches up instead.
+      if (appClient && process.env.REDELIVER_ON_START !== 'false') await redeliverFailed(db, appClient, 24, ctx.log);
     } catch (err) {
       log.error({ err }, 'start-up sync failed; the reconcile will retry');
     }
     jobs?.start();
   })();
-} else {
-  log.warn('GITHUB_APP_ID or the App private key is missing: no backfill, refresh or reconcile');
 }
 
 const app = await buildServer({
@@ -90,7 +106,9 @@ const app = await buildServer({
   },
 });
 if (!config.github.clientId || !config.github.clientSecret || !config.sessionSecret || !gh) {
-  log.warn('sign-in is off: it needs the App, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET and SESSION_SECRET');
+  log.warn(
+    'sign-in is off: it needs GitHub access (App or token), GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET and SESSION_SECRET',
+  );
 }
 const purge = () => purgeExpiredSessions(db, new Date()).catch((err) => log.error({ err }, 'session purge failed'));
 void purge();

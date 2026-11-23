@@ -96,7 +96,7 @@ The App's user authorization (OAuth web flow, with PKCE) only tells the Hub
 who signed in: the user token is dropped right after, never stored. Team
 membership (`signIn.org` / `signIn.team` in `hub.config.yaml`, `Devs` of
 `Aurora-Viewer` by default) is asked with the installation token, so the App
-needs organisation **Members: Read**. An invitation not yet accepted does not
+needs organisation **Members: Read** (without an App, with the token: below). An invitation not yet accepted does not
 count.
 
 - The session cookie (`__Host-hub_session`) is `HttpOnly`, `Secure`,
@@ -105,10 +105,69 @@ count.
   removed from the team is signed out within the hour. If GitHub can't
   answer, the session goes on and the check is retried 5 minutes later; at
   sign-in, no answer means no session.
-- Sign-in stays off (every page and API refuses) until the App, its client ID,
-  its client secret and `SESSION_SECRET` (32 characters or more) are all set.
+- Sign-in stays off (every page and API refuses) until GitHub access (the
+  App or a token), the client ID, the client secret and `SESSION_SECRET`
+  (32 characters or more) are all set.
 
-## Without the App (development)
+## Without the App: a personal token
+
+When no organisation owner can install the App, three things replace it.
+
+### 1. A read-only token
+
+Put it in `secrets/github_token` and leave `GITHUB_APP_ID` empty: the Hub
+uses the App when it is configured, the token otherwise.
+
+- **Whose:** best a machine account (GitHub allows one per person) that is a
+  member of Aurora-Viewer, and of `Devs` if that team is secret. It has its
+  own 5,000 points an hour. On your own account, the Hub shares your quota
+  with the agents: about 12 points for the first fill, then a few tens an
+  hour for the reconcile and the refreshes.
+- **Classic token** (Settings › Developer settings › Personal access tokens ›
+  Tokens (classic)): scopes `read:org` and `read:project` only. The repo is
+  public, so no `repo` scope is needed. **The Hub refuses to start with any
+  scope that can write** (`repo`, `public_repo`, `workflow`, `project`,
+  `admin:*`…), and logs the token's account and scopes when it starts.
+- **Fine-grained token:** resource owner Aurora-Viewer, public repositories
+  (read-only), organisation **Members: Read** and **Projects: Read**. The org
+  may require an owner's approval. The Hub can't read its permissions back:
+  give it nothing more.
+- A token that expires stops the sync and sign-in: note its date.
+
+### 2. A webhook on the repository
+
+A repository admin: Aurora-Viewer › Settings › Webhooks › **Add webhook**.
+
+| Field        | Value                                                                   |
+| ------------ | ----------------------------------------------------------------------- |
+| Payload URL  | `https://hub.maraki-infinity.com/api/github/webhook`                    |
+| Content type | `application/json`                                                      |
+| Secret       | the value of `secrets/github_webhook_secret`                            |
+| Events       | "Let me select individual events": the same list as for the App (above) |
+
+The Hub checks and stores these deliveries exactly like the App's. The
+board's `projects_v2_item` event only exists as an organisation webhook (an
+owner again); without it the board is polled every 5 minutes (step 7).
+
+Without any webhook the Hub still works, kept right by the 10-minute
+reconcile alone: lists can then be up to 10 minutes late.
+
+### 3. An OAuth App for sign-in
+
+Your account › Settings › Developer settings › OAuth Apps › **New OAuth
+App**: homepage `https://hub.maraki-infinity.com`, callback URL
+`https://hub.maraki-infinity.com/auth/callback`. Its client ID goes to
+`GITHUB_CLIENT_ID`, a generated client secret to
+`secrets/github_client_secret`. The `Devs` check uses the token, so its
+account must be able to see the team.
+
+### What is lost
+
+- Asking GitHub to resend failed deliveries needs the App: the reconcile
+  catches up instead.
+- The App's own rate limit, unless the token belongs to a machine account.
+
+## Recorded data (development)
 
 `scripts/record-github.sh <dir>` records the backfill queries with your own
 `gh` login (a few points of your quota, once), and

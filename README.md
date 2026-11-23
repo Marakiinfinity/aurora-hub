@@ -3,7 +3,8 @@
 A self-hosted, real-time dashboard of the Aurora Viewer team's GitHub work:
 PRs and their review state, the merge queue, CI and builds, the project
 board, milestones and `TASKS.md`. Read-only toward GitHub; state comes from
-GitHub App webhooks, with a GraphQL reconcile on the App's own quota.
+webhooks, with a GraphQL reconcile on the GitHub App's own quota (or a
+read-only token's, without an App: `docs/github-app.md`).
 
 ## Status
 
