@@ -1,0 +1,223 @@
+// Widget view models: pure functions from a snapshot of the database to what
+// each widget shows. The browser only draws them (no business logic there).
+//
+// How they map to the aurora-tools PR panel (prs.ps1), for the one-week
+// comparison: its MERGE QUEUE section is `queue`'s queued rows; WAITING ON
+// THE AUTHOR is `waiting`; READY TO REVIEW / MERGE is `review`, plus the rows
+// of `queue` not in the queue (verdict ✅), plus the rows of `decisions` not
+// waiting. Unlike the panel, bots' PRs are left out everywhere.
+
+import type { AwaitingRun } from '../db/schema.js';
+import { orderPrs, type PrState } from '../domain/pr-state.js';
+import { humanDecisions, verdictNote } from './findings.js';
+
+/** OWNER, MEMBER and COLLABORATOR are the team: Test-PrSlotTeam in scripts/tools/pr-slots.ps1. */
+export const TEAM_ASSOCIATIONS = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+
+export const SHARED_WIDGETS = ['decisions', 'queue', 'waiting', 'review', 'outside'] as const;
+export const WIDGETS = [...SHARED_WIDGETS, 'me'] as const;
+export type SharedWidgetId = (typeof SHARED_WIDGETS)[number];
+export type WidgetId = (typeof WIDGETS)[number];
+
+/** One open PR as the database holds it, with its computed state. */
+export interface SnapshotPr {
+  number: number;
+  title: string;
+  url: string;
+  author: string | null;
+  authorAssociation: string | null;
+  isBot: boolean;
+  isDraft: boolean;
+  additions: number | null;
+  deletions: number | null;
+  labels: string[];
+  headSha: string | null;
+  headRef: string | null;
+  headRepoFullName: string | null;
+  updatedAt: string;
+  state: PrState;
+  /** Runs on the head commit waiting for a maintainer's approval. */
+  awaitingApproval: AwaitingRun[];
+  /** The comment the verdict was read from, when it is Warn or Fail. */
+  review?: { id: number; body: string | null } | null;
+}
+
+export interface SnapshotIssue {
+  number: number;
+  title: string;
+  url: string;
+  assignees: string[];
+  labels: string[];
+  updatedAt: string;
+}
+
+export interface Snapshot {
+  prs: SnapshotPr[];
+  issues: SnapshotIssue[];
+  computedAt: string;
+}
+
+/** A PR as every widget shows it. */
+export interface PrView {
+  number: number;
+  title: string;
+  url: string;
+  author: string | null;
+  outside: boolean;
+  draft: boolean;
+  additions: number | null;
+  deletions: number | null;
+  labels: string[];
+  updatedAt: string;
+  status: PrState['status'];
+  ci: { state: PrState['ci']['state']; label: string; since: string | null };
+  queue: { state: PrState['queue']['state']; label: string; position: number; since: string | null };
+  review: { state: PrState['review']['state']; label: string };
+  waiting: PrState['waiting'];
+  hidden: boolean;
+}
+
+export interface PrListModel {
+  items: PrView[];
+}
+export interface DecisionsModel {
+  /** `note`: the reason after the verdict; `decisions`: the Findings bullets for a human. */
+  items: { pr: PrView; note: string | null; decisions: string[]; reviewUrl: string | null }[];
+}
+export interface OutsideModel {
+  /** PRs whose head commit has runs waiting for approval, longest waiting first. */
+  awaitingApproval: { pr: PrView; runs: AwaitingRun[]; since: string | null }[];
+  needsDescription: PrView[];
+  waitingForSlot: number;
+  /** Outside contributors' open PRs that are not hidden. */
+  inReview: number;
+}
+export interface MeModel {
+  login: string;
+  decisions: PrView[];
+  queue: PrView[];
+  waiting: PrView[];
+  review: PrView[];
+  /** On hold or waiting for a slot. */
+  hidden: PrView[];
+  issues: SnapshotIssue[];
+}
+
+export type WidgetModel = { id: WidgetId; computedAt: string } & (
+  | ({ id: 'decisions' } & DecisionsModel)
+  | ({ id: 'queue' | 'waiting' | 'review' } & PrListModel)
+  | ({ id: 'outside' } & OutsideModel)
+  | ({ id: 'me' } & MeModel)
+);
+
+/** Not yet known (a row stored before the field existed) counts as the team, until the next reconcile. */
+export const isOutside = (p: Pick<SnapshotPr, 'authorAssociation'>) =>
+  !!p.authorAssociation && !TEAM_ASSOCIATIONS.includes(p.authorAssociation.toUpperCase());
+
+export function prView(p: SnapshotPr): PrView {
+  const s = p.state;
+  return {
+    number: p.number,
+    title: p.title,
+    url: p.url,
+    author: p.author,
+    outside: isOutside(p),
+    draft: p.isDraft,
+    additions: p.additions,
+    deletions: p.deletions,
+    labels: p.labels,
+    updatedAt: p.updatedAt,
+    status: s.status,
+    ci: { state: s.ci.state, label: s.ci.label, since: s.ci.since },
+    queue: { state: s.queue.state, label: s.queue.label, position: s.queue.position, since: s.queue.since },
+    review: s.review,
+    waiting: s.waiting,
+    hidden: s.hidden,
+  };
+}
+
+/** Bots are left out; the rest in panel order (queue, then not waiting, then waiting). */
+function visible(prs: SnapshotPr[]): SnapshotPr[] {
+  return orderPrs(prs.filter((p) => !p.isBot).map((p) => ({ input: p, state: p.state }))).map((r) => r.input);
+}
+
+const isDecision = (p: SnapshotPr) => p.state.review.state === 'Warn' || p.state.review.state === 'Fail';
+const isQueue = (p: SnapshotPr) => !!p.state.queue.state || (p.state.review.state === 'Ok' && !p.state.waiting);
+const isWaiting = (p: SnapshotPr) => !!p.state.waiting;
+const isReview = (p: SnapshotPr) =>
+  !p.state.waiting && !p.state.queue.state && (p.state.review.state === 'Pending' || p.state.review.state === 'Done');
+
+function decisions(prs: SnapshotPr[]): DecisionsModel {
+  return {
+    items: prs.filter(isDecision).map((p) => ({
+      pr: prView(p),
+      note: verdictNote(p.review?.body),
+      decisions: humanDecisions(p.review?.body),
+      reviewUrl: p.review ? `${p.url}#issuecomment-${p.review.id}` : null,
+    })),
+  };
+}
+
+function outside(all: SnapshotPr[]): OutsideModel {
+  const humans = all.filter((p) => !p.isBot);
+  const theirs = humans.filter(isOutside);
+  const hasLabel = (p: SnapshotPr, l: string) => p.labels.some((x) => x.toLowerCase() === l);
+  const since = (p: SnapshotPr) =>
+    p.awaitingApproval
+      .map((r) => r.createdAt)
+      .filter((t): t is string => !!t)
+      .sort()[0] ?? null;
+  return {
+    // Any PR, not only outside ones: whoever's run waits, a maintainer must
+    // approve it. Hidden PRs (on hold, waiting for a slot) wait anyway.
+    awaitingApproval: humans
+      .filter((p) => p.awaitingApproval.length && !p.state.hidden)
+      .map((p) => ({ pr: prView(p), runs: p.awaitingApproval, since: since(p) }))
+      .sort((a, b) => (a.since ?? '').localeCompare(b.since ?? '')),
+    needsDescription: visible(theirs.filter((p) => hasLabel(p, 'needs-description'))).map(prView),
+    waitingForSlot: theirs.filter((p) => hasLabel(p, 'waiting-for-slot')).length,
+    inReview: theirs.filter((p) => !p.state.hidden).length,
+  };
+}
+
+export function buildShared(id: SharedWidgetId, snap: Snapshot): WidgetModel {
+  const prs = visible(snap.prs).filter((p) => !p.state.hidden);
+  const base = { computedAt: snap.computedAt };
+  switch (id) {
+    case 'decisions':
+      return { id, ...base, ...decisions(prs) };
+    case 'queue':
+      return { id, ...base, items: prs.filter(isQueue).map(prView) };
+    case 'waiting':
+      return { id, ...base, items: prs.filter(isWaiting).map(prView) };
+    case 'review':
+      return { id, ...base, items: prs.filter(isReview).map(prView) };
+    case 'outside':
+      return { id, ...base, ...outside(snap.prs) };
+  }
+}
+
+/** The signed-in user's PRs, grouped like the shared widgets, and the issues assigned to them. */
+export function buildMe(login: string, snap: Snapshot): WidgetModel {
+  const l = login.toLowerCase();
+  const shown = visible(snap.prs.filter((p) => p.author?.toLowerCase() === l));
+  return {
+    id: 'me',
+    computedAt: snap.computedAt,
+    login,
+    decisions: shown.filter(isDecision).map(prView),
+    queue: shown.filter(isQueue).map(prView),
+    waiting: shown.filter(isWaiting).map(prView),
+    review: shown.filter(isReview).map(prView),
+    hidden: snap.prs.filter((p) => p.author?.toLowerCase() === l && p.state.hidden).map(prView),
+    issues: snap.issues
+      .filter((i) => i.assignees.some((a) => a.toLowerCase() === l))
+      .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
+  };
+}
+
+/** Every open PR, bots left out: the visible ones in panel order, then the hidden ones. */
+export function allPrs(snap: Snapshot): PrView[] {
+  const humans = snap.prs.filter((p) => !p.isBot);
+  return [...visible(humans), ...humans.filter((p) => p.state.hidden)].map(prView);
+}

@@ -141,8 +141,13 @@ const REVIEW_LABELS: Record<ReviewState, string> = {
   Pending: 'REVIEW PENDING',
 };
 
+/** The review comment the verdict is read from: the last `## Review` (or `## Relecture`). */
+export function lastReviewComment<T extends { body: string | null }>(comments: T[]): T | undefined {
+  return lastMatching(comments, REVIEW_HEADING);
+}
+
 export function reviewState(pr: PrInput): PrState['review'] {
-  const review = lastMatching(pr.comments, REVIEW_HEADING);
+  const review = lastReviewComment(pr.comments);
   let state: ReviewState = 'Pending';
   if (review) {
     state = matches(review.body, VERDICT_OK)
@@ -224,7 +229,7 @@ export function classify(pr: PrInput, hiddenLabels: string[] = DEFAULT_HIDDEN_LA
  * position with auto-merge requests after (as position 1000); then PRs not
  * waiting, then waiting ones, each by last updated, newest first.
  */
-export function orderPrs<T extends { input: PrInput; state: PrState }>(rows: T[]): T[] {
+export function orderPrs<T extends { input: Pick<PrInput, 'updatedAt'>; state: PrState }>(rows: T[]): T[] {
   const visible = rows.filter((r) => !r.state.hidden);
   const byUpdated = (a: T, b: T) => time(b.input.updatedAt) - time(a.input.updatedAt);
   const pos = (r: T) => (r.state.queue.state === 'Auto' ? 1000 : r.state.queue.position);

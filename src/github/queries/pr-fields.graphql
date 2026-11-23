@@ -25,6 +25,7 @@ fragment PrFields on PullRequest {
     __typename
     login
   }
+  authorAssociation
   labels(first: 20) {
     nodes {
       name
@@ -57,6 +58,21 @@ fragment PrFields on PullRequest {
               ... on StatusContext {
                 context
                 state
+              }
+            }
+          }
+        }
+        # Fork PRs: a run awaiting approval is a suite ACTION_REQUIRED
+        # (GitHub's rollup still says SUCCESS, as prs.ps1 shows it).
+        checkSuites(first: 20) {
+          nodes {
+            conclusion
+            workflowRun {
+              databaseId
+              url
+              createdAt
+              workflow {
+                name
               }
             }
           }

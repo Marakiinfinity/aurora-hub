@@ -49,6 +49,7 @@ export async function storePrNode(tx: Tx, repoId: number, p: GqlPullRequest, fet
     url: p.url,
     authorLogin: p.author?.login ?? null,
     authorType: p.author?.__typename ?? null,
+    authorAssociation: p.authorAssociation ?? null,
     state: lower(p.state),
     isDraft: p.isDraft,
     labels: (p.labels?.nodes ?? []).map((l) => l.name),
@@ -58,6 +59,14 @@ export async function storePrNode(tx: Tx, repoId: number, p: GqlPullRequest, fet
     headRepoFullName: p.headRepository?.nameWithOwner ?? null,
     baseRef: p.baseRefName ?? null,
     autoMerge: !!p.autoMergeRequest,
+    awaitingApproval: (head?.checkSuites?.nodes ?? [])
+      .filter((s) => s.conclusion === 'ACTION_REQUIRED')
+      .map((s) => ({
+        id: s.workflowRun?.databaseId ?? null,
+        name: s.workflowRun?.workflow?.name ?? null,
+        url: s.workflowRun?.url ?? null,
+        createdAt: s.workflowRun?.createdAt ?? null,
+      })),
     reviewDecision: p.reviewDecision ?? null,
     additions: p.additions ?? null,
     deletions: p.deletions ?? null,

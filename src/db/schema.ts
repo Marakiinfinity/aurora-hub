@@ -33,6 +33,13 @@ export const repos = pgTable('repos', {
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
 
+export interface AwaitingRun {
+  id: number | null;
+  name: string | null;
+  url: string | null;
+  createdAt: string | null;
+}
+
 export const pullRequests = pgTable(
   'pull_requests',
   {
@@ -43,6 +50,8 @@ export const pullRequests = pgTable(
     url: text('url').notNull(),
     authorLogin: text('author_login'),
     authorType: text('author_type'),
+    /** OWNER, MEMBER or COLLABORATOR is the team (pr-slots.ps1); anything else is an outside contributor. */
+    authorAssociation: text('author_association'),
     state: text('state', { enum: ['open', 'closed', 'merged'] }).notNull(),
     isDraft: boolean('is_draft').notNull().default(false),
     labels: jsonb('labels').$type<string[]>().notNull().default([]),
@@ -52,6 +61,8 @@ export const pullRequests = pgTable(
     headRepoFullName: text('head_repo_full_name'),
     baseRef: text('base_ref'),
     autoMerge: boolean('auto_merge').notNull().default(false),
+    /** Workflow runs on the head commit waiting for a maintainer's approval (fork PRs). */
+    awaitingApproval: jsonb('awaiting_approval').$type<AwaitingRun[]>().notNull().default([]),
     reviewDecision: text('review_decision'),
     additions: integer('additions'),
     deletions: integer('deletions'),

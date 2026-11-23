@@ -2,13 +2,21 @@ import { sql } from 'drizzle-orm';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import { type AuthOptions, registerAuth } from '../auth/routes.js';
 import type { Db } from '../db/client.js';
+import type { Bus } from '../redis.js';
 import { webhookRoute } from '../webhooks/route.js';
+import type { WidgetService } from '../widgets/service.js';
+import { registerApi } from './api.js';
+import { registerWeb } from './web.js';
 
 export interface ServerDeps {
   db: Db;
   webhookSecret: string;
-  /** Redis; health reports it when given. */
-  bus?: { ping(): Promise<unknown> };
+  /** Redis; health reports it when given, and the websocket listens to it. */
+  bus?: Bus;
+  /** The widgets; without them (some tests) there is no read API or websocket. */
+  widgets?: WidgetService;
+  /** Folder of the built web app (dist/web); without it `/` shows a bare page. */
+  webRoot?: string;
   onEnqueued?: () => void;
   /** A pino logger; none in tests. */
   logger?: FastifyBaseLogger;
@@ -43,6 +51,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
   });
 
   // Encapsulated: its raw-body parser applies to the webhook route only.
+  const web = deps.webRoot ? await registerWeb(app, deps.webRoot) : null;
   await registerAuth(app, {
     db: deps.db,
     publicUrl: 'http://localhost:8080',
@@ -52,7 +61,15 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     oauth: null,
     isMember: null,
     ...deps.auth,
+    serveApp: web ?? undefined,
   });
+  if (deps.widgets && deps.bus) {
+    await registerApi(app, {
+      widgets: deps.widgets,
+      bus: deps.bus,
+      publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
+    });
+  }
 
   await app.register(webhookRoute, { db: deps.db, secret: deps.webhookSecret, onEnqueued: deps.onEnqueued });
 

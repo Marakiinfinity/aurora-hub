@@ -1,0 +1,341 @@
+/* Aurora palette (docs/BRANDING.md of Aurora Viewer): flat surfaces, one
+   violet accent, almost square corners. */
+:root {
+  --violet: #8b5cf6;
+  --violet-light: #a78bfa;
+  --indigo: #4f46e5;
+  --teal: #5eead4;
+  --navy: #070b1f;
+  --panel: #252830;
+  --bar: #1b1e26;
+  --field: #181b23;
+  --raised: #363b47;
+  --ink: #e8edfb;
+  --muted: #9aa6c6;
+  --muted-dim: #6f7ba0;
+  --success: #4ade80;
+  --warn: #fb923c;
+  --danger: #f87171;
+  --amber: #fcd34d;
+  --radius: 3px;
+  color-scheme: dark;
+  font:
+    14px / 1.45 system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  color: var(--ink);
+  background: var(--navy);
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at top, #13183a 0%, var(--navy) 60%);
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+a:hover {
+  color: var(--violet-light);
+}
+
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--bar);
+}
+.bar h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.spacer {
+  flex: 1;
+}
+.live {
+  font-size: 12px;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.live::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted-dim);
+}
+.live-live::before {
+  background: var(--teal);
+}
+.live-offline::before {
+  background: var(--amber);
+}
+.user {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+.user img {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+.icon-button {
+  display: inline-flex;
+  padding: 6px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--ink);
+  cursor: pointer;
+}
+.icon-button:hover {
+  background: var(--violet);
+}
+
+.grid {
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+  align-items: start;
+}
+@media (max-width: 720px) {
+  .grid {
+    grid-template-columns: 1fr;
+    padding: 8px;
+    gap: 8px;
+  }
+  .bar .user {
+    display: none;
+  }
+}
+
+.card {
+  background: var(--panel);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--bar);
+}
+.card-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.card-head .count {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+.card-body {
+  padding: 6px 0 10px;
+  max-height: 70vh;
+  overflow: auto;
+}
+.card-body h3 {
+  margin: 12px 14px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.empty,
+.footnote {
+  margin: 10px 14px;
+  color: var(--muted-dim);
+}
+
+.prs,
+.runs,
+.issues,
+.decisions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pr {
+  padding: 6px 14px 6px 11px;
+  border-left: 3px solid var(--muted-dim);
+}
+.pr + .pr {
+  margin-top: 2px;
+}
+.pr:hover {
+  background: var(--field);
+}
+.status-muted {
+  border-left-color: var(--muted-dim);
+}
+.status-danger {
+  border-left-color: var(--danger);
+}
+.status-teal {
+  border-left-color: var(--teal);
+}
+.status-amber {
+  border-left-color: var(--amber);
+}
+.status-warn {
+  border-left-color: var(--warn);
+}
+.status-success {
+  border-left-color: var(--success);
+}
+.status-neutral {
+  border-left-color: var(--violet-light);
+}
+.pr-head {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+.pr-number {
+  color: var(--violet-light);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.pr-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pr-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 2px;
+  font-size: 12px;
+}
+.author {
+  color: var(--muted-dim);
+}
+.outside-mark {
+  color: var(--teal);
+}
+.diff {
+  font-variant-numeric: tabular-nums;
+}
+.add {
+  color: var(--success);
+}
+.del {
+  color: var(--danger);
+}
+.ago {
+  margin-left: auto;
+  color: var(--muted-dim);
+}
+.tag {
+  padding: 0 6px;
+  border-radius: var(--radius);
+  background: var(--field);
+  font-weight: 600;
+  font-size: 11px;
+}
+.tone-muted {
+  color: var(--muted);
+}
+.tone-success {
+  color: var(--success);
+}
+.tone-danger {
+  color: var(--danger);
+}
+.tone-amber {
+  color: var(--amber);
+}
+.tone-warn {
+  color: var(--warn);
+}
+.tone-teal {
+  color: var(--teal);
+}
+.tone-violet {
+  color: var(--violet-light);
+}
+.card-head.tone-warn svg {
+  color: var(--warn);
+}
+.decisions {
+  margin: 6px 0 2px;
+}
+.decisions li {
+  margin-top: 4px;
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  background: var(--field);
+  color: var(--ink);
+  font-size: 13px;
+}
+.review-link {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--violet-light);
+}
+.issues li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 5px 14px;
+}
+.issues li:hover {
+  background: var(--field);
+}
+.muted {
+  color: var(--muted-dim);
+}
+.pr.dim .pr-title {
+  color: var(--muted);
+}
+.runs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.decisions li.note {
+  background: none;
+  padding: 0 0 2px;
+  color: var(--muted);
+}
+.decisions code {
+  font:
+    12px ui-monospace,
+    monospace;
+  color: var(--violet-light);
+}
+.issues li .issue-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.issues li {
+  flex-wrap: nowrap;
+}

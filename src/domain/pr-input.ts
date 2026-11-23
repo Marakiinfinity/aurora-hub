@@ -33,6 +33,7 @@ export interface GqlPullRequest {
   updatedAt: string;
   reviewDecision?: string | null;
   author?: { login: string; __typename?: string } | null;
+  authorAssociation?: string | null;
   labels?: { nodes: { name: string }[] } | null;
   mergeQueueEntry?: { position: number; state: string; enqueuedAt: string } | null;
   autoMergeRequest?: { enabledAt: string | null } | null;
@@ -42,6 +43,17 @@ export interface GqlPullRequest {
         oid?: string;
         committedDate: string;
         statusCheckRollup?: { state: string; contexts?: { nodes: GqlContext[] } | null } | null;
+        checkSuites?: {
+          nodes: {
+            conclusion: string | null;
+            workflowRun?: {
+              databaseId: number;
+              url: string;
+              createdAt: string;
+              workflow?: { name: string } | null;
+            } | null;
+          }[];
+        } | null;
       };
     }[];
   };

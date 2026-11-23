@@ -49,6 +49,8 @@ export interface AuthOptions {
   isMember: MembershipCheck | null;
   recheckMs?: number;
   now?: () => Date;
+  /** Sends the web app's page to a signed-in user at `/`. */
+  serveApp?: (reply: FastifyReply) => Promise<unknown> | unknown;
 }
 
 const cookieBase = { path: '/', httpOnly: true, secure: true, sameSite: 'lax' } as const;
@@ -212,12 +214,13 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
 
   app.get('/api/me', { preHandler: app.requireUser }, async (req) => req.user);
 
-  // The dashboard arrives in step 6; until then the root says who is signed in.
+  // The dashboard for a signed-in member; a bare page when the web app isn't built (tests, dev).
   app.get('/', async (req, reply) => {
     const r = await resolve(req, reply);
     if (!r) return reply.redirect('/signin');
     if ('refused' in r)
       return page(reply, 403, 'Not a team member', `<p>You are no longer on team <b>${teamHtml}</b>.</p>`);
+    if (o.serveApp) return o.serveApp(reply);
     return page(
       reply,
       200,

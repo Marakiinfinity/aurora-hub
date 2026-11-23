@@ -8,3 +8,4 @@ hub.config.yaml
 test
 web/node_modules
 web/dist
+.scratch

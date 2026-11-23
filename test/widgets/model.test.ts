@@ -1,0 +1,137 @@
+import { describe, expect, it } from 'vitest';
+import { fromGraphQl, type GqlPullRequest } from '../../src/domain/pr-input.js';
+import { classify } from '../../src/domain/pr-state.js';
+import { buildMe, buildShared, type Snapshot, type SnapshotPr } from '../../src/widgets/model.js';
+import { pr } from '../fixtures/prs/cases.js';
+
+const OK = '## Review\n**Verdict: ✅ ready to merge**';
+const WARN = '## Review\n**Verdict: ⚠️**\n### Findings\n- For the human to decide: A or B';
+
+function snap(
+  node: GqlPullRequest,
+  o: { author?: string; association?: string; bot?: boolean; review?: boolean; awaiting?: string[] } = {},
+): SnapshotPr {
+  const state = classify(fromGraphQl(node));
+  const last = node.comments?.nodes.at(-1);
+  return {
+    number: node.number,
+    title: node.title,
+    url: node.url,
+    author: o.author ?? 'alice',
+    authorAssociation: o.association ?? 'MEMBER',
+    isBot: o.bot ?? false,
+    isDraft: node.isDraft,
+    additions: 10,
+    deletions: 2,
+    labels: (node.labels?.nodes ?? []).map((l) => l.name),
+    headSha: `head-${node.number}`,
+    headRef: `branch-${node.number}`,
+    headRepoFullName: o.association === 'CONTRIBUTOR' ? 'fork/Aurora-Viewer' : 'Aurora-Viewer/Aurora-Viewer',
+    updatedAt: node.updatedAt,
+    state,
+    awaitingApproval: (o.awaiting ?? []).map((at, i) => ({
+      id: i,
+      name: i ? 'macOS' : 'CI',
+      url: `run-${i}`,
+      createdAt: at,
+    })),
+    review: o.review && last ? { id: last.databaseId ?? 0, body: last.body } : null,
+  };
+}
+
+const T = (h: number) => `2026-11-20T${String(h).padStart(2, '0')}:00:00Z`;
+
+const prs: SnapshotPr[] = [
+  snap(pr(1, { rollup: 'SUCCESS', updatedAt: T(1) }), { awaiting: [T(22)] }), // review: pending, a run to approve
+  snap(pr(2, { rollup: 'SUCCESS', comments: [[T(11), OK]], updatedAt: T(2) })), // queue: ✅ not queued
+  snap(pr(3, { rollup: 'SUCCESS', queue: { position: 2, state: 'AWAITING_CHECKS' }, updatedAt: T(3) })), // queue #2
+  snap(pr(4, { rollup: 'SUCCESS', queue: { position: 1, state: 'MERGEABLE' }, updatedAt: T(4) })), // queue #1
+  snap(pr(5, { rollup: 'FAILURE', updatedAt: T(5) })), // waiting: CI FAIL
+  snap(pr(6, { rollup: 'SUCCESS', comments: [[T(11), WARN]], updatedAt: T(6) }), { review: true }), // decisions
+  snap(pr(7, { rollup: 'FAILURE', comments: [[T(11), WARN]], updatedAt: T(7) }), { review: true }), // decisions + waiting
+  snap(pr(8, { labels: ['on-hold'], comments: [[T(11), WARN]], updatedAt: T(8) }), { review: true }), // hidden
+  snap(pr(9, { rollup: 'SUCCESS', updatedAt: T(9) }), { author: 'dependabot[bot]', bot: true }), // a bot
+  snap(pr(10, { draft: true, updatedAt: T(10) }), { author: 'bob' }), // waiting: DRAFT
+  snap(pr(11, { labels: ['needs-description'], updatedAt: T(11) }), {
+    author: 'zed',
+    association: 'CONTRIBUTOR',
+    awaiting: [T(21), T(20)],
+  }),
+  snap(pr(12, { labels: ['waiting-for-slot'], updatedAt: T(12) }), {
+    author: 'zed',
+    association: 'FIRST_TIME_CONTRIBUTOR',
+    awaiting: [T(19)],
+  }),
+];
+
+const s: Snapshot = {
+  prs,
+  computedAt: T(23),
+  issues: [
+    { number: 500, title: 'Mine', url: 'u500', assignees: ['Alice'], labels: [], updatedAt: T(5) },
+    { number: 501, title: 'Not mine', url: 'u501', assignees: ['bob'], labels: [], updatedAt: T(6) },
+  ],
+};
+
+const numbers = (m: { items: { number: number }[] } | { items: { pr: { number: number } }[] }) =>
+  m.items.map((i) => ('pr' in i ? i.pr.number : i.number));
+
+describe('widgets', () => {
+  it('decisions: Warn or Fail verdicts, not hidden, with the review lines to decide', () => {
+    const m = buildShared('decisions', s);
+    if (m.id !== 'decisions') throw new Error();
+    expect(numbers(m)).toEqual([6, 7]);
+    expect(m.items[0].decisions).toEqual(['For the human to decide: A or B']);
+    expect(m.items[0].reviewUrl).toBe(`${prs[5].url}#issuecomment-600`);
+  });
+
+  it('queue: the merge queue by position, then ✅ PRs not waiting', () => {
+    const m = buildShared('queue', s);
+    if (m.id !== 'queue') throw new Error();
+    expect(numbers(m)).toEqual([4, 3, 2]);
+    expect(m.items[0].queue.label).toBe('QUEUE #1 MERGING');
+  });
+
+  it('waiting: every PR waiting on its author, with the reason', () => {
+    const m = buildShared('waiting', s);
+    if (m.id !== 'waiting') throw new Error();
+    expect(numbers(m)).toEqual([10, 7, 5]);
+    expect(m.items.map((i) => i.waiting)).toEqual(['DRAFT', 'CI FAIL', 'CI FAIL']);
+  });
+
+  it('review: not waiting, not queued, verdict pending or done; bots left out', () => {
+    const m = buildShared('review', s);
+    if (m.id !== 'review') throw new Error();
+    expect(numbers(m)).toEqual([11, 1]);
+  });
+
+  it('outside: PRs with runs awaiting approval, longest waiting first; labels and slots', () => {
+    const m = buildShared('outside', s);
+    if (m.id !== 'outside') throw new Error();
+    // #12 waits for a slot (hidden): its run waits too.
+    expect(m.awaitingApproval.map((r) => [r.pr.number, r.runs.length, r.since])).toEqual([
+      [11, 2, T(20)],
+      [1, 1, T(22)],
+    ]);
+    expect(m.needsDescription.map((p) => p.number)).toEqual([11]);
+    expect(m.waitingForSlot).toBe(1);
+    expect(m.inReview).toBe(1);
+  });
+
+  it('me: my PRs grouped like the shared widgets, hidden apart, and the issues assigned to me', () => {
+    const m = buildMe('ALICE', s);
+    if (m.id !== 'me') throw new Error();
+    expect(m.decisions.map((p) => p.number)).toEqual([6, 7]);
+    expect(m.queue.map((p) => p.number)).toEqual([4, 3, 2]);
+    expect(m.waiting.map((p) => p.number)).toEqual([7, 5]);
+    expect(m.review.map((p) => p.number)).toEqual([1]);
+    expect(m.hidden.map((p) => p.number)).toEqual([8]);
+    expect(m.issues.map((i) => i.number)).toEqual([500]);
+  });
+
+  it('bots appear nowhere', () => {
+    const all = ['decisions', 'queue', 'waiting', 'review'] as const;
+    for (const id of all) expect(JSON.stringify(buildShared(id, s))).not.toContain('dependabot');
+    expect(JSON.stringify(buildMe('dependabot[bot]', s))).not.toContain('"number":9');
+  });
+});

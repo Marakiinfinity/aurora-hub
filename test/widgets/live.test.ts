@@ -1,0 +1,189 @@
+// The read API and the websocket, end to end in one process: a review
+// comment webhook moves a PR from "To review" to "Needs a decision" on an
+// open websocket (the step 6 acceptance, minus GitHub's own delivery time).
+
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { FastifyInstance } from 'fastify';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { SESSION_COOKIE } from '../../src/auth/routes.js';
+import { createSession } from '../../src/auth/sessions.js';
+import type { Db } from '../../src/db/client.js';
+import { buildServer } from '../../src/http/server.js';
+import { localBus } from '../../src/redis.js';
+import { recomputePrStates } from '../../src/state/pr-state-store.js';
+import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
+import { sign } from '../../src/webhooks/signature.js';
+import type { WidgetModel } from '../../src/widgets/model.js';
+import { WidgetService } from '../../src/widgets/service.js';
+import { processOne } from '../../src/worker/queue.js';
+import { pr } from '../fixtures/prs/cases.js';
+import { testDb } from '../helpers/db.js';
+
+const PUBLIC = 'https://hub.example.test';
+const SECRET = 'webhook-secret';
+const REPO = { id: 1000001, owner: 'Aurora-Viewer', name: 'Aurora-Viewer', defaultBranch: 'main' };
+const HIDDEN = ['on-hold', 'waiting-for-slot'];
+const fixture = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'webhooks', 'issue_comment.created.review.json'),
+  'utf8',
+);
+
+let db: Db;
+let close: () => Promise<void>;
+let app: FastifyInstance;
+let widgets: WidgetService;
+let token: string;
+
+beforeEach(async () => {
+  ({ db, close } = await testDb());
+  await upsertRepoInfo(db, REPO);
+  const at = '2026-11-20T09:00:00Z';
+  await db.transaction(async (tx) => {
+    await storePrNode(tx, REPO.id, { ...pr(42, { rollup: 'SUCCESS' }), author: { login: 'alice' } }, at);
+    await storePrNode(tx, REPO.id, { ...pr(43, { rollup: 'FAILURE' }), author: { login: 'bob' } }, at);
+  });
+  await recomputePrStates(db, REPO.id, HIDDEN);
+
+  const bus = localBus();
+  widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] }, debounceMs: 10 });
+  app = await buildServer({
+    db,
+    bus,
+    widgets,
+    webhookSecret: SECRET,
+    auth: {
+      publicUrl: PUBLIC,
+      org: 'Aurora-Viewer',
+      team: 'Devs',
+      sessionSecret: 'a-session-secret-of-at-least-32-characters',
+      oauth: {
+        authorizeUrl: () => '',
+        userFromCode: async () => ({ id: 1, login: 'alice', name: null, avatarUrl: null }),
+      },
+      isMember: async () => 'active',
+    },
+  });
+  await app.ready();
+  token = await createSession(db, { id: 1, login: 'alice', name: null, avatarUrl: null }, new Date());
+});
+afterEach(async () => {
+  widgets.stop();
+  await app.close();
+  await close();
+});
+
+const cookie = () => `${SESSION_COOKIE}=${token}`;
+const get = (url: string, withCookie = true) =>
+  app.inject({ method: 'GET', url, headers: withCookie ? { cookie: cookie() } : {} });
+
+describe('read API', () => {
+  it('needs a session', async () => {
+    for (const url of ['/api/widgets/review', '/api/prs', '/api/me/queue']) {
+      expect((await get(url, false)).statusCode).toBe(401);
+    }
+  });
+
+  it('serves each widget, every PR, and my queue', async () => {
+    const review = (await get('/api/widgets/review')).json();
+    expect(review.items.map((p: { number: number }) => p.number)).toEqual([42]);
+    const waiting = (await get('/api/widgets/waiting')).json();
+    expect(waiting.items.map((p: { number: number; waiting: string }) => [p.number, p.waiting])).toEqual([
+      [43, 'CI FAIL'],
+    ]);
+    const prs = (await get('/api/prs')).json();
+    expect(prs.items).toHaveLength(2);
+    const me = (await get('/api/me/queue')).json();
+    expect(me).toMatchObject({ id: 'me', login: 'alice' });
+    expect(me.review.map((p: { number: number }) => p.number)).toEqual([42]);
+    expect((await get('/api/widgets/nope')).statusCode).toBe(404);
+  });
+});
+
+/** Collects the websocket's widget messages, by widget id. */
+async function openSocket(origin = PUBLIC) {
+  const ws = await app.injectWS('/api/ws', { headers: { origin, cookie: cookie() } });
+  const seen: { id: string; data: WidgetModel; at: number }[] = [];
+  ws.on('message', (raw: Buffer) => {
+    const m = JSON.parse(String(raw));
+    if (m.type === 'widget') seen.push({ id: m.id, data: m.data, at: Date.now() });
+  });
+  return { ws, seen };
+}
+
+async function until<T>(f: () => T | undefined, ms = 5000): Promise<T> {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = f();
+    if (v !== undefined) return v;
+    if (Date.now() > end) throw new Error('timed out');
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
+describe('websocket', () => {
+  it('refuses another site and a visitor without a session', async () => {
+    await expect(
+      app.injectWS('/api/ws', { headers: { origin: 'https://evil.test', cookie: cookie() } }),
+    ).rejects.toThrow();
+    await expect(app.injectWS('/api/ws', { headers: { origin: PUBLIC } })).rejects.toThrow();
+  });
+
+  it('sends each subscribed widget at once', async () => {
+    const { ws, seen } = await openSocket();
+    ws.send(JSON.stringify({ type: 'subscribe', widgets: ['review', 'me', 'bogus'] }));
+    await until(() => (seen.length >= 2 ? true : undefined));
+    expect(seen.map((s) => s.id).sort()).toEqual(['me', 'review']);
+    ws.terminate();
+  });
+
+  it('pushes a review comment to the open page in well under 5 seconds', async () => {
+    const { ws, seen } = await openSocket();
+    ws.send(JSON.stringify({ type: 'subscribe', widgets: ['decisions', 'review', 'me'] }));
+    await until(() => (seen.length >= 3 ? true : undefined));
+    seen.length = 0;
+
+    // As index.ts does: webhook in, worker stores it, PR state, widgets.
+    const posted = Date.now();
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/github/webhook',
+      headers: {
+        'content-type': 'application/json',
+        'x-github-event': 'issue_comment',
+        'x-github-delivery': 'live-1',
+        'x-hub-signature-256': sign(SECRET, fixture),
+      },
+      payload: fixture,
+    });
+    expect(res.statusCode).toBe(202);
+    const done = await processOne(db);
+    await recomputePrStates(db, REPO.id, HIDDEN, done?.prs);
+    widgets.schedule();
+
+    const decisions = await until(() => seen.find((s) => s.id === 'decisions'));
+    expect(decisions.at - posted).toBeLessThan(5000);
+    if (decisions.data.id !== 'decisions') throw new Error();
+    expect(decisions.data.items.map((i) => i.pr.number)).toEqual([42]);
+    expect(decisions.data.items[0].decisions[0]).toMatch(/^For the human to decide/);
+    const review = await until(() => seen.find((s) => s.id === 'review'));
+    if (review.data.id !== 'review') throw new Error();
+    expect(review.data.items).toEqual([]);
+    const me = await until(() => seen.find((s) => s.id === 'me'));
+    if (me.data.id !== 'me') throw new Error();
+    expect(me.data.decisions.map((p) => p.number)).toEqual([42]);
+    ws.terminate();
+  });
+
+  it('pushes nothing when nothing changed', async () => {
+    const { ws, seen } = await openSocket();
+    ws.send(JSON.stringify({ type: 'subscribe', widgets: ['decisions', 'review'] }));
+    await until(() => (seen.length >= 2 ? true : undefined));
+    seen.length = 0;
+    await widgets.refresh();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(seen).toEqual([]);
+    ws.terminate();
+  });
+});

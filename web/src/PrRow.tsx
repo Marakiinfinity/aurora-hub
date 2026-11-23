@@ -1,0 +1,69 @@
+import type { ReactNode } from 'react';
+import { Ago } from './time';
+import type { PrView } from './types';
+
+const ciTone = { None: 'muted', Ok: 'success', Fail: 'danger', Run: 'amber' } as const;
+const reviewTone = { Pending: 'muted', Ok: 'success', Warn: 'warn', Fail: 'danger', Done: 'violet' } as const;
+const waitingTone = { '': 'muted', DRAFT: 'muted', 'CI FAIL': 'danger', 'CHANGES ASKED': 'warn' } as const;
+
+function Tag({ tone, children }: { tone: string; children: ReactNode }) {
+  return <span className={`tag tone-${tone}`}>{children}</span>;
+}
+
+/** One PR: status edge, number and title (to GitHub), then its tags. */
+export function PrRow({ pr, children, dim }: { pr: PrView; children?: ReactNode; dim?: boolean }) {
+  return (
+    <li className={`pr status-${pr.status}${dim ? ' dim' : ''}`}>
+      <div className="pr-head">
+        <a className="pr-number" href={pr.url} target="_blank" rel="noreferrer">
+          #{pr.number}
+        </a>
+        <a className="pr-title" href={pr.url} target="_blank" rel="noreferrer" title={pr.title}>
+          {pr.title}
+        </a>
+      </div>
+      <div className="pr-meta">
+        <span className="author">
+          {pr.author ?? 'ghost'}
+          {pr.draft ? ', draft' : ''}
+          {pr.outside ? (
+            <span className="outside-mark" title="Outside contributor">
+              {' '}
+              · outside
+            </span>
+          ) : null}
+        </span>
+        {pr.additions != null ? (
+          <span className="diff">
+            <span className="add">+{pr.additions}</span> <span className="del">−{pr.deletions ?? 0}</span>
+          </span>
+        ) : null}
+        {pr.queue.state ? (
+          <Tag tone={pr.queue.state === 'Blocked' ? 'danger' : 'teal'}>{pr.queue.label}</Tag>
+        ) : pr.waiting ? (
+          <Tag tone={waitingTone[pr.waiting]}>{pr.waiting}</Tag>
+        ) : (
+          <>
+            <Tag tone={ciTone[pr.ci.state]}>{pr.ci.label}</Tag>
+            <Tag tone={reviewTone[pr.review.state]}>{pr.review.label}</Tag>
+          </>
+        )}
+        <span className="ago">
+          <Ago at={pr.updatedAt} />
+        </span>
+      </div>
+      {children}
+    </li>
+  );
+}
+
+export function PrList({ items, empty, dim }: { items: PrView[]; empty: string; dim?: boolean }) {
+  if (!items.length) return <p className="empty">{empty}</p>;
+  return (
+    <ul className="prs">
+      {items.map((pr) => (
+        <PrRow key={pr.number} pr={pr} dim={dim} />
+      ))}
+    </ul>
+  );
+}

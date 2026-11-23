@@ -71,6 +71,7 @@ const pullRequest: Handler = async (tx, p) => {
     url: pr.html_url,
     authorLogin: pr.user?.login ?? null,
     authorType: pr.user?.type ?? null,
+    authorAssociation: pr.author_association ?? null,
     state: (pr.merged_at ? 'merged' : pr.state) as 'open' | 'closed' | 'merged',
     isDraft: !!pr.draft,
     labels: (pr.labels ?? []).map((l: { name: string }) => l.name),
@@ -236,7 +237,22 @@ const issuesEvent: Handler = async (tx, p) => {
   return [];
 };
 
+/**
+ * A workflow run started, awaits approval, or was approved: the refresh
+ * reads the head commit's check suites again (runs awaiting approval).
+ */
+const workflowRun: Handler = async (tx, p) => {
+  const repoId = await upsertRepo(tx, p);
+  const r = p.workflow_run;
+  if (!repoId || !r || r.event !== 'pull_request') return [];
+  const named = (r.pull_requests ?? []).map((x: { number: number }) => x.number);
+  const numbers = [...new Set([...named, ...(r.head_sha ? await prsWithHead(tx, repoId, r.head_sha) : [])])];
+  await requestRefresh(tx, repoId, numbers);
+  return numbers;
+};
+
 export const handlers: Record<string, Handler> = {
+  workflow_run: workflowRun,
   issues: issuesEvent,
   pull_request: pullRequest,
   issue_comment: issueComment,

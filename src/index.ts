@@ -1,6 +1,7 @@
 // Entry point: config, database (migrations on start), Redis, the webhook
 // worker, the GitHub sync jobs and the HTTP server, in one process.
 
+import { fileURLToPath } from 'node:url';
 import pino from 'pino';
 import { githubOAuth } from './auth/github-oauth.js';
 import { purgeExpiredSessions } from './auth/sessions.js';
@@ -12,6 +13,7 @@ import { buildServer } from './http/server.js';
 import { openRedis } from './redis.js';
 import { recomputePrStates } from './state/pr-state-store.js';
 import { backfill, getMeta, reconcile, redeliverFailed, type SyncContext, SyncJobs } from './sync/sync.js';
+import { WidgetService } from './widgets/service.js';
 import { QueueWorker } from './worker/queue.js';
 
 const log = pino({ level: process.env.LOG_LEVEL ?? 'info' });
@@ -20,8 +22,12 @@ const { db, close: closeDb } = await openDb(config.databaseUrl);
 log.info('database migrated');
 const bus = openRedis(config.redisUrl);
 
-// Step 6 recomputes widgets here and publishes widget:<id> on Redis.
-const onPrsChanged = (repoId: number, numbers: number[]) => log.debug({ repoId, numbers }, 'prs changed');
+// Widgets recompute after any change and publish widget:<id> on Redis.
+const widgets = new WidgetService({ db, bus, config, log: (msg, err) => log.error({ err }, msg) });
+const onPrsChanged = (repoId: number, numbers: number[]) => {
+  log.debug({ repoId, numbers }, 'prs changed');
+  widgets.schedule();
+};
 
 const worker = new QueueWorker(
   db,
@@ -30,6 +36,8 @@ const worker = new QueueWorker(
     if (p.repoId && p.prs.length) {
       await recomputePrStates(db, p.repoId, config.hiddenLabels, p.prs);
       await onPrsChanged(p.repoId, p.prs);
+    } else {
+      widgets.schedule(); // issues, workflow runs
     }
   },
   (msg, err) => log.error({ err }, msg),
@@ -93,6 +101,9 @@ const app = await buildServer({
   webhookSecret: config.github.webhookSecret,
   onEnqueued: () => worker.wake(),
   logger: log,
+  widgets,
+  // dist/web next to dist/index.js; absent under `npm run dev` (bare page then).
+  webRoot: fileURLToPath(new URL('./web', import.meta.url)),
   auth: {
     publicUrl: config.publicUrl,
     org: config.signIn.org,
@@ -121,6 +132,7 @@ await app.listen({ host: '0.0.0.0', port: config.port });
 async function shutdown(signal: string) {
   log.info(`${signal}: shutting down`);
   jobs?.stop();
+  widgets.stop();
   clearInterval(purgeTimer);
   await app.close();
   await worker.stop();

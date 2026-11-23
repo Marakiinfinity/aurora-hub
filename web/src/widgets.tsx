@@ -1,0 +1,263 @@
+import {
+  IconAlertTriangleFilled,
+  IconEyeFilled,
+  IconGitMerge,
+  IconHourglassFilled,
+  IconUserFilled,
+  IconUsers,
+} from '@tabler/icons-react';
+import { useQuery } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
+import { PrList, PrRow } from './PrRow';
+import { Ago } from './time';
+import type { DecisionsModel, MeModel, OutsideModel, PrView, WidgetId, WidgetModel } from './types';
+
+async function fetchWidget(id: WidgetId): Promise<WidgetModel> {
+  const r = await fetch(`/api/widgets/${id}`);
+  if (r.status === 401 || r.status === 403) location.assign('/signin');
+  if (!r.ok) throw new Error(`${r.status}`);
+  return r.json();
+}
+
+/** A widget's model: fetched once, then replaced by every websocket push. */
+function useWidget<T>(id: WidgetId) {
+  return useQuery({
+    queryKey: ['widget', id],
+    queryFn: () => fetchWidget(id),
+    staleTime: Number.POSITIVE_INFINITY,
+  }) as {
+    data: (WidgetModel & T) | undefined;
+    error: unknown;
+  };
+}
+
+function Card({
+  title,
+  icon,
+  count,
+  tone,
+  children,
+}: {
+  title: string;
+  icon: ReactNode;
+  count?: number;
+  tone: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="card">
+      <header className={`card-head tone-${tone}`}>
+        {icon}
+        <h2>{title}</h2>
+        {count != null ? <span className="count">{count}</span> : null}
+      </header>
+      <div className="card-body">{children}</div>
+    </section>
+  );
+}
+
+const loading = <p className="empty">Loading…</p>;
+
+/** Review text with its `code` spans and **bold** shown, nothing else interpreted. */
+function InlineCode({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(`[^`]+`)/).map((part, i) =>
+        part.startsWith('`') && part.endsWith('`') && part.length > 1 ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: fixed split of one string
+          <code key={i}>{part.slice(1, -1)}</code>
+        ) : (
+          part.replace(/\*\*/g, '')
+        ),
+      )}
+    </>
+  );
+}
+
+export function Decisions() {
+  const { data } = useWidget<DecisionsModel>('decisions');
+  return (
+    <Card title="Needs a decision" icon={<IconAlertTriangleFilled size={18} />} tone="warn" count={data?.items.length}>
+      {!data ? (
+        loading
+      ) : !data.items.length ? (
+        <p className="empty">Nothing waits on a human decision.</p>
+      ) : (
+        <ul className="prs">
+          {data.items.map(({ pr, note, decisions, reviewUrl }) => (
+            <PrRow key={pr.number} pr={pr}>
+              {note || decisions.length ? (
+                <ul className="decisions">
+                  {note ? (
+                    <li className="note">
+                      <InlineCode text={note} />
+                    </li>
+                  ) : null}
+                  {decisions.map((d) => (
+                    <li key={d}>
+                      <InlineCode text={d} />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {reviewUrl ? (
+                <a className="review-link" href={reviewUrl} target="_blank" rel="noreferrer">
+                  Read the review
+                </a>
+              ) : null}
+            </PrRow>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+function ListWidget({
+  id,
+  title,
+  icon,
+  tone,
+  empty,
+  dim,
+}: {
+  id: 'queue' | 'waiting' | 'review';
+  title: string;
+  icon: ReactNode;
+  tone: string;
+  empty: string;
+  dim?: boolean;
+}) {
+  const { data } = useWidget<{ items: PrView[] }>(id);
+  return (
+    <Card title={title} icon={icon} tone={tone} count={data?.items.length}>
+      {data ? <PrList items={data.items} empty={empty} dim={dim} /> : loading}
+    </Card>
+  );
+}
+
+export const Queue = () => (
+  <ListWidget
+    id="queue"
+    title="Ready and in queue"
+    icon={<IconGitMerge size={18} />}
+    tone="teal"
+    empty="No PR is ready or queued."
+  />
+);
+export const Review = () => (
+  <ListWidget
+    id="review"
+    title="To review"
+    icon={<IconEyeFilled size={18} />}
+    tone="violet"
+    empty="Nothing to review."
+  />
+);
+export const Waiting = () => (
+  <ListWidget
+    id="waiting"
+    title="Waiting on the author"
+    icon={<IconHourglassFilled size={18} />}
+    tone="muted"
+    empty="No PR waits on its author."
+    dim
+  />
+);
+
+export function Outside() {
+  const { data } = useWidget<OutsideModel>('outside');
+  return (
+    <Card title="Outside contributors" icon={<IconUsers size={18} />} tone="teal" count={data?.inReview}>
+      {!data ? (
+        loading
+      ) : (
+        <>
+          <h3>Runs awaiting approval</h3>
+          {data.awaitingApproval.length ? (
+            <ul className="prs">
+              {data.awaitingApproval.map(({ pr, runs, since }) => (
+                <PrRow key={pr.number} pr={pr}>
+                  <div className="runs">
+                    {runs.map((r) => (
+                      <a
+                        key={r.id ?? r.name}
+                        className="tag tone-amber"
+                        href={r.url ?? pr.url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {r.name ?? 'workflow'}
+                      </a>
+                    ))}
+                    <span className="muted">
+                      waiting <Ago at={since} />
+                    </span>
+                  </div>
+                </PrRow>
+              ))}
+            </ul>
+          ) : (
+            <p className="empty">None.</p>
+          )}
+          <h3>Needs a description</h3>
+          <PrList items={data.needsDescription} empty="None." />
+          <p className="footnote">
+            {data.waitingForSlot} PR{data.waitingForSlot === 1 ? '' : 's'} waiting for a review slot.
+          </p>
+        </>
+      )}
+    </Card>
+  );
+}
+
+export function Me() {
+  const { data } = useWidget<MeModel>('me');
+  const count = data
+    ? data.decisions.length + data.queue.length + data.waiting.length + data.review.length + data.issues.length
+    : undefined;
+  const group = (title: string, items: PrView[], dim?: boolean) =>
+    items.length ? (
+      <>
+        <h3>{title}</h3>
+        <PrList items={items} empty="" dim={dim} />
+      </>
+    ) : null;
+  return (
+    <Card title="My queue" icon={<IconUserFilled size={18} />} tone="violet" count={count}>
+      {!data ? (
+        loading
+      ) : count === 0 && !data.hidden.length ? (
+        <p className="empty">Nothing of yours is open.</p>
+      ) : (
+        <>
+          {group('Needs a decision', data.decisions)}
+          {group('Ready and in queue', data.queue)}
+          {group('In review', data.review)}
+          {group('Waiting on me', data.waiting, true)}
+          {group('On hold', data.hidden, true)}
+          {data.issues.length ? (
+            <>
+              <h3>Issues assigned to me</h3>
+              <ul className="issues">
+                {data.issues.map((i) => (
+                  <li key={i.number}>
+                    <a className="pr-number" href={i.url} target="_blank" rel="noreferrer">
+                      #{i.number}
+                    </a>
+                    <a className="issue-title" href={i.url} target="_blank" rel="noreferrer" title={i.title}>
+                      {i.title}
+                    </a>
+                    <span className="ago">
+                      <Ago at={i.updatedAt} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+        </>
+      )}
+    </Card>
+  );
+}
