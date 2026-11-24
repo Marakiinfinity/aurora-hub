@@ -1,0 +1,171 @@
+// Keeping the non-PR parts in step with GitHub:
+// - repo state (backfill, every reconcile; 1 point): the default branch's
+//   head and GitHub's rollup of its CI, milestones, the latest releases,
+//   and TASKS.md's blob id, re-reading the 2.7 MB file only when it changed;
+//   plus the latest merge-queue runs (one REST request);
+// - open issues and their board Status (backfill, then on their own timer:
+//   3 points per 100 issues);
+// - refreshes asked by webhooks: issues a board change named (by node id),
+//   the default branch's rollup after checks on it, TASKS.md after a push.
+
+import { and, eq, isNotNull, lt } from 'drizzle-orm';
+import { issues, repos, syncMeta } from '../db/schema.js';
+import { parseTasks } from '../domain/tasks.js';
+import { paginate } from '../github/client.js';
+import { ISSUES_BY_NODE, MAIN_HEAD, OPEN_ISSUES, REPO_STATE } from '../github/queries.js';
+import {
+  closeIssuesNotIn,
+  type GqlHead,
+  type GqlIssue,
+  type GqlMilestone,
+  type GqlRelease,
+  keepOnlyMilestones,
+  pruneQueueRuns,
+  storeHead,
+  storeIssueNode,
+  storeMilestoneNode,
+  storeQueueRun,
+  storeReleaseNode,
+} from './repo-store.js';
+import { getMeta, type SyncContext, setMeta } from './sync.js';
+
+interface RepoStateData {
+  repository: {
+    databaseId: number;
+    defaultBranchRef: { name: string; target: GqlHead | null } | null;
+    tasks: { oid: string } | null;
+    milestones: { nodes: GqlMilestone[] };
+    releases: { nodes: GqlRelease[] };
+  };
+}
+
+export async function syncRepoState(ctx: SyncContext, repoId: number) {
+  const data = await ctx.gh.graphql<RepoStateData>(REPO_STATE, { owner: ctx.owner, name: ctx.name });
+  const r = data.repository;
+  await ctx.db.transaction(async (tx) => {
+    await storeHead(tx, repoId, r.defaultBranchRef?.target);
+    for (const m of r.milestones.nodes) await storeMilestoneNode(tx, repoId, m);
+    await keepOnlyMilestones(
+      tx,
+      repoId,
+      r.milestones.nodes.map((m) => m.number),
+    );
+    for (const rel of r.releases.nodes) await storeReleaseNode(tx, repoId, rel);
+  });
+  const stored = (await getMeta(ctx.db, 'tasks')) as { oid?: string } | null;
+  if (r.tasks?.oid && r.tasks.oid !== stored?.oid) await syncTasks(ctx, r.tasks.oid);
+  await syncQueueRuns(ctx, repoId);
+  await ctx.onPrsChanged?.(repoId, []);
+}
+
+/** Reads TASKS.md and keeps its summary (sync_meta "tasks"). */
+export async function syncTasks(ctx: SyncContext, oid: string | null) {
+  try {
+    const text = await ctx.gh.getFile(ctx.owner, ctx.name, 'TASKS.md');
+    await setMeta(ctx.db, 'tasks', { oid, fetchedAt: new Date().toISOString(), ...parseTasks(text) });
+  } catch (err) {
+    ctx.log?.('reading TASKS.md failed', String((err as Error).message ?? err));
+  }
+}
+
+async function syncQueueRuns(ctx: SyncContext, repoId: number) {
+  try {
+    const res = await ctx.gh.get<{ workflow_runs: Record<string, unknown>[] }>('/repos/{owner}/{repo}/actions/runs', {
+      owner: ctx.owner,
+      repo: ctx.name,
+      event: 'merge_group',
+      per_page: 10,
+    });
+    for (const run of res.workflow_runs ?? []) await storeQueueRun(ctx.db, repoId, run);
+    await pruneQueueRuns(ctx.db, repoId);
+  } catch (err) {
+    ctx.log?.('listing merge-queue runs failed', String((err as Error).message ?? err));
+  }
+}
+
+type IssuesPage = {
+  repository: { issues: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: GqlIssue[] } };
+};
+
+/** Every open issue with its board Status; those no longer open are marked closed. */
+export async function syncOpenIssues(ctx: SyncContext, repoId: number) {
+  const nodes = await paginate<IssuesPage, GqlIssue>(
+    ctx.gh,
+    OPEN_ISSUES,
+    { owner: ctx.owner, name: ctx.name },
+    (d) => d.repository.issues,
+  );
+  await ctx.db.transaction(async (tx) => {
+    for (const i of nodes) await storeIssueNode(tx, repoId, i, ctx.projectName);
+    await closeIssuesNotIn(
+      tx,
+      repoId,
+      nodes.map((i) => i.number),
+    );
+  });
+  await ctx.onPrsChanged?.(repoId, []);
+  return nodes.length;
+}
+
+/** Issues a board change asked for, by node id, 50 per request. */
+export async function refreshIssues(ctx: SyncContext, repoId: number, debounceMs: number) {
+  const before = new Date(Date.now() - debounceMs).toISOString();
+  const due = await ctx.db
+    .select({ nodeId: issues.nodeId })
+    .from(issues)
+    .where(and(eq(issues.repoId, repoId), isNotNull(issues.refreshRequestedAt), lt(issues.refreshRequestedAt, before)))
+    .limit(200);
+  const unknown = ((await getMeta(ctx.db, 'issue-nodes')) as string[] | null) ?? [];
+  const ids = [...new Set([...due.map((d) => d.nodeId).filter((x): x is string => !!x), ...unknown])];
+  if (!ids.length) return 0;
+  for (let i = 0; i < ids.length; i += 50) {
+    const batch = ids.slice(i, i + 50);
+    const data = await ctx.gh.graphql<{ nodes: (GqlIssue | null)[] }>(ISSUES_BY_NODE, { ids: batch });
+    await ctx.db.transaction(async (tx) => {
+      for (const n of data.nodes) {
+        // A board holds other repositories' issues too: only ours are kept.
+        if (n?.number && n.repository?.databaseId === repoId) await storeIssueNode(tx, repoId, n, ctx.projectName);
+      }
+      // Whatever GitHub answered, these were read.
+      await tx
+        .update(issues)
+        .set({ refreshRequestedAt: null })
+        .where(
+          and(eq(issues.repoId, repoId), isNotNull(issues.refreshRequestedAt), lt(issues.refreshRequestedAt, before)),
+        );
+    });
+  }
+  if (unknown.length) await ctx.db.delete(syncMeta).where(eq(syncMeta.key, 'issue-nodes'));
+  await ctx.onPrsChanged?.(repoId, []);
+  return ids.length;
+}
+
+/** The default branch's head after checks on it changed, once they are quiet for `debounceMs`. */
+export async function refreshMain(ctx: SyncContext, repoId: number, debounceMs: number) {
+  const before = new Date(Date.now() - debounceMs).toISOString();
+  const [due] = await ctx.db
+    .select({ id: repos.id })
+    .from(repos)
+    .where(
+      and(eq(repos.id, repoId), isNotNull(repos.headRefreshRequestedAt), lt(repos.headRefreshRequestedAt, before)),
+    );
+  if (!due) return false;
+  const data = await ctx.gh.graphql<{ repository: { defaultBranchRef: { target: GqlHead | null } | null } }>(
+    MAIN_HEAD,
+    {
+      owner: ctx.owner,
+      name: ctx.name,
+    },
+  );
+  await storeHead(ctx.db, repoId, data.repository.defaultBranchRef?.target);
+  await ctx.onPrsChanged?.(repoId, []);
+  return true;
+}
+
+/** After a push that touched TASKS.md: the repo state, which reads it again (its blob id changed). */
+export async function refreshTasksIfAsked(ctx: SyncContext, repoId: number) {
+  if (!(await getMeta(ctx.db, 'tasks-requested'))) return false;
+  await setMeta(ctx.db, 'tasks-requested', false);
+  await syncRepoState(ctx, repoId);
+  return true;
+}

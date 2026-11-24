@@ -1,16 +1,20 @@
 // Keeps the widget models current. Any change (a webhook handled, a refresh,
 // the reconcile) calls schedule(); a short debounce folds bursts into one
 // recompute, and each shared widget whose model changed is published on
-// `widget:<id>`. `widget:me` only says "something changed": each connection
-// rebuilds its user's own model from the latest snapshot.
+// `widget:<id>`. For the per-user widgets (`me`, `board`) the message only
+// says "something changed": each connection rebuilds its user's own model
+// from the latest snapshot. Each snapshot is also handed to `onSnapshot`
+// (the notifications).
 
 import type { FileConfig } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import type { Bus } from '../redis.js';
 import {
   allPrs,
-  buildMe,
+  buildPerUser,
   buildShared,
+  PER_USER_WIDGETS,
+  type PerUserWidgetId,
   type PrView,
   SHARED_WIDGETS,
   type SharedWidgetId,
@@ -26,6 +30,7 @@ export interface WidgetServiceOptions {
   config: Pick<FileConfig, 'repo' | 'bots'>;
   debounceMs?: number;
   log?: (msg: string, err?: unknown) => void;
+  onSnapshot?: (snap: Snapshot) => Promise<void> | void;
 }
 
 /** A model without its computedAt, to tell a real change from a recompute. */
@@ -34,7 +39,7 @@ const content = (m: { computedAt?: string }) => JSON.stringify({ ...m, computedA
 export class WidgetService {
   private snapshot: Snapshot | null = null;
   private shared = new Map<SharedWidgetId, { model: WidgetModel; key: string }>();
-  private meKey = '';
+  private perUserKeys = new Map<PerUserWidgetId, string>();
   private repoId: number | null = null;
   private timer: NodeJS.Timeout | null = null;
   private running: Promise<void> | null = null;
@@ -79,10 +84,17 @@ export class WidgetService {
       this.shared.set(id, { model, key });
       await this.o.bus.publish(`widget:${id}`, JSON.stringify(model));
     }
-    const meKey = JSON.stringify([snap.prs, snap.issues]);
-    if (meKey !== this.meKey) {
-      this.meKey = meKey;
-      await this.o.bus.publish('widget:me', snap.computedAt);
+    const inputs: Record<PerUserWidgetId, unknown> = { me: [snap.prs, snap.issues], board: snap.board };
+    for (const id of PER_USER_WIDGETS) {
+      const key = JSON.stringify(inputs[id]);
+      if (this.perUserKeys.get(id) === key) continue;
+      this.perUserKeys.set(id, key);
+      await this.o.bus.publish(`widget:${id}`, snap.computedAt);
+    }
+    try {
+      await this.o.onSnapshot?.(snap);
+    } catch (err) {
+      this.o.log?.('snapshot listener failed', err);
     }
   }
 
@@ -93,8 +105,8 @@ export class WidgetService {
 
   async get(id: WidgetId, login: string): Promise<WidgetModel> {
     const snap = await this.ready();
-    if (id === 'me') return buildMe(login, snap);
-    return this.shared.get(id)?.model ?? buildShared(id, snap);
+    if ((PER_USER_WIDGETS as readonly string[]).includes(id)) return buildPerUser(id as PerUserWidgetId, login, snap);
+    return this.shared.get(id as SharedWidgetId)?.model ?? buildShared(id as SharedWidgetId, snap);
   }
 
   async prs(): Promise<{ computedAt: string; items: PrView[] }> {

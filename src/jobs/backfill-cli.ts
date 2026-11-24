@@ -32,6 +32,7 @@ const summary = await backfill({
   owner: config.repo.owner,
   name: config.repo.name,
   hiddenLabels: config.hiddenLabels,
+  projectName: config.project.name,
   log: (m, e) => console.log(m, e ?? ''),
 });
 console.log(JSON.stringify(summary));

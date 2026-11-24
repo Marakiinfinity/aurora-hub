@@ -1,0 +1,146 @@
+# Deploying Aurora Hub
+
+One VM runs three containers: `hub` (API, background jobs, web app),
+`postgres` and `redis`. Nginx Proxy Manager (NPM) in front gives it HTTPS at
+`hub.maraki-infinity.com`.
+
+## 1. The VM
+
+- Ubuntu LTS on Proxmox: 2 vCPU, 4 GB RAM, 20 GB disk.
+- Docker Engine and its Compose plugin, from Docker's own apt repository
+  (docs.docker.com/engine/install/ubuntu).
+- A static address NPM can reach. Only port 8080 needs to be open to NPM.
+
+## 2. The files
+
+```bash
+git clone git@github.com:Marakiinfinity/aurora-hub.git
+cd aurora-hub
+cp .env.example .env                       # PUBLIC_URL, GITHUB_APP_ID, GITHUB_CLIENT_ID
+cp hub.config.example.yaml hub.config.yaml # repo, sign-in team, bots, rules
+scripts/init-secrets.sh                    # random values; empty files for GitHub's
+```
+
+Then fill in `secrets/` (each a file, never in git):
+
+| File                         | What                                                                    |
+| ---------------------------- | ----------------------------------------------------------------------- |
+| `github_webhook_secret`      | the App's webhook secret (`docs/github-app.md`)                         |
+| `github_app_private_key.pem` | the App's private key; or leave it empty and use `github_token` instead |
+| `github_token`               | only without an App: a read-only token ("Without the App" in the guide) |
+| `github_client_secret`       | the App's (or OAuth App's) client secret, for sign-in                   |
+| `notify_webhook_urls`        | the Discord webhook URL(s), one per line (section 5)                    |
+
+`session_secret`, `calendar_token` and the database password are random
+values `init-secrets.sh` made: keep them.
+
+## 3. Start
+
+```bash
+docker compose up -d --build
+docker compose ps                 # three services, healthy
+curl -s localhost:8080/healthz    # {"ok":true,"checks":{"db":"ok","redis":"ok"}}
+docker compose logs -f hub        # "backfill done" on the first start
+```
+
+Migrations run on every start. The first start fills the database from
+GitHub (about a minute); a restart catches up on what changed while down.
+
+## 4. Nginx Proxy Manager
+
+Proxy host `hub.maraki-infinity.com` → `http://<vm address>:8080`:
+
+- **Websockets Support: on** (the live updates).
+- Block Common Exploits: on.
+- SSL tab: a Let's Encrypt certificate, Force SSL, HTTP/2.
+
+**Webhook endpoint, GitHub only.** Custom location `/api/github/webhook`,
+same forward host and port, and in its gear (advanced) box the `hooks`
+address ranges from GitHub's meta API, then `deny all;`:
+
+```bash
+curl -s https://api.github.com/meta | jq -r '.hooks[] | "allow \(.);"'; echo 'deny all;'
+```
+
+GitHub changes these ranges rarely; run it again if deliveries start being
+refused with 403. The signature check stays the Hub's main protection.
+
+## 5. Discord
+
+Channel settings › Integrations › Webhooks › **New Webhook** › copy its URL
+into `secrets/notify_webhook_urls`, then `docker compose up -d`. Any
+Slack-compatible URL works too (a Discord URL ending in `/slack` included).
+
+Which messages go out is `notifications.rules` in `hub.config.yaml`:
+
+| Rule                         | Message when                                               |
+| ---------------------------- | ---------------------------------------------------------- |
+| `verdict-warn-fail`          | a PR's review verdict becomes ⚠️ or ❌                     |
+| `main-ci-red`                | `main` CI fails (from the first failed check)              |
+| `main-ci-recovered`          | `main` CI is green again (from GitHub's own rollup)        |
+| `queue-unmergeable`          | a merge queue entry becomes unmergeable                    |
+| `release-published`          | a release or nightly is published                          |
+| `fork-run-awaiting-approval` | new workflow runs on a PR wait for a maintainer's approval |
+
+One message per change: the Hub remembers the last state of each rule per
+PR. Its first run only records what it finds, so nothing old is announced.
+
+## 6. Nextcloud calendar
+
+The feed's address holds the calendar token:
+
+```bash
+echo "https://hub.maraki-infinity.com/calendar/$(cat secrets/calendar_token).ics"
+```
+
+Nextcloud Calendar › **New subscription** › that address. Milestones with a
+due date and stable releases appear as all-day events (nightlies too with
+`calendar.includeNightlies: true`). Nextcloud reads subscriptions once a day
+by default; for hourly:
+
+```bash
+sudo -u www-data php occ config:app:set dav calendarSubscriptionRefreshRate --value "PT1H"
+```
+
+Anyone with the address can read the feed (milestones and releases are
+public anyway). To change the address, put a new value in
+`secrets/calendar_token` and restart.
+
+## 7. Updating
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+Migrations run on start. The image never needs the database emptied.
+
+## 8. Backups
+
+Proxmox Backup Server backs the VM up nightly. Everything in the database
+also lives on GitHub: to rebuild it, remove the volume and start again, and
+the first start fills it (only the notification states are lost, and the
+first run records them again without sending anything).
+
+```bash
+docker compose down
+docker volume rm aurora-hub_pgdata
+docker compose up -d
+```
+
+`docker compose exec hub npm run backfill` fills it again in place.
+
+## GitHub quota
+
+With the App, everything runs on the App's own rate limit, roughly:
+
+| Job                                     | Cost                                        |
+| --------------------------------------- | ------------------------------------------- |
+| Reconcile, every 10 minutes             | 4 points (open PRs) + 1 (repo state)        |
+| Open issues and the board, every 10 min | 3 points per 100 open issues (about 24)     |
+| Refresh after webhooks                  | 1 point per 25 PRs, 50 issues, or main's CI |
+| TASKS.md                                | 1 REST request, only when it changed        |
+| Merge-queue runs                        | 1 REST request per reconcile                |
+
+With a token instead of the App, the issues are read every 30 minutes, and
+all of it comes out of that account's 5,000 points an hour.

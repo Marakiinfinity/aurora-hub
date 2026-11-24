@@ -20,7 +20,7 @@ async function fetchWidget(id: WidgetId): Promise<WidgetModel> {
 }
 
 /** A widget's model: fetched once, then replaced by every websocket push. */
-function useWidget<T>(id: WidgetId) {
+export function useWidget<T>(id: WidgetId) {
   return useQuery({
     queryKey: ['widget', id],
     queryFn: () => fetchWidget(id),
@@ -31,7 +31,7 @@ function useWidget<T>(id: WidgetId) {
   };
 }
 
-function Card({
+export function Card({
   title,
   icon,
   count,
@@ -56,10 +56,10 @@ function Card({
   );
 }
 
-const loading = <p className="empty">Loading…</p>;
+export const loading = <p className="empty">Loading…</p>;
 
 /** Review text with its `code` spans and **bold** shown, nothing else interpreted. */
-function InlineCode({ text }: { text: string }) {
+export function InlineCode({ text }: { text: string }) {
   return (
     <>
       {text.split(/(`[^`]+`)/).map((part, i) =>

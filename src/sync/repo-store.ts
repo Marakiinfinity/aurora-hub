@@ -1,0 +1,363 @@
+// Rows for everything that is not a PR: issues (with their board Status),
+// milestones, releases, the default branch's head and its CI, merge-queue
+// runs. Each has a GraphQL shape (backfill, reconcile, refresh) and, where a
+// webhook carries it, the REST shape of the payload.
+
+import { and, desc, eq, notInArray, sql } from 'drizzle-orm';
+import type { Db } from '../db/client.js';
+import {
+  checkRollups,
+  issues,
+  milestones,
+  type ReleaseAsset,
+  releases,
+  repos,
+  type StoredContext,
+  workflowRuns,
+} from '../db/schema.js';
+import type { GqlContext } from '../domain/pr-input.js';
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+type Conn = Db | Tx;
+// biome-ignore lint/suspicious/noExplicitAny: REST payloads are untyped JSON
+type Rest = Record<string, any>;
+
+const now = () => new Date().toISOString();
+
+// --- CI rollups -------------------------------------------------------------
+
+export interface GqlRollup {
+  state: string;
+  contexts?: { nodes: GqlContext[] } | null;
+}
+
+/** GitHub's own rollup of a commit (authoritative over the one webhooks build). */
+export async function storeGraphqlRollup(db: Conn, repoId: number, sha: string, rollup: GqlRollup | null | undefined) {
+  const key = and(eq(checkRollups.repoId, repoId), eq(checkRollups.sha, sha));
+  if (!rollup) {
+    await db.delete(checkRollups).where(key);
+    return;
+  }
+  const contexts: StoredContext[] = (rollup.contexts?.nodes ?? []).map((c) =>
+    c.__typename === 'StatusContext' || (!c.__typename && 'context' in c)
+      ? { kind: 'StatusContext', context: c.context ?? '', state: c.state ?? '' }
+      : {
+          kind: 'CheckRun',
+          name: c.name ?? '',
+          status: c.status ?? null,
+          conclusion: c.conclusion ?? null,
+          startedAt: c.startedAt ?? null,
+        },
+  );
+  await db
+    .insert(checkRollups)
+    .values({ repoId, sha, state: rollup.state, contexts, source: 'graphql' })
+    .onConflictDoUpdate({
+      target: [checkRollups.repoId, checkRollups.sha],
+      set: { state: rollup.state, contexts, source: 'graphql', updatedAt: now() },
+    });
+}
+
+// --- The default branch's head ----------------------------------------------
+
+export interface GqlHead {
+  oid: string;
+  committedDate: string;
+  messageHeadline: string;
+  statusCheckRollup?: GqlRollup | null;
+}
+
+export async function storeHead(db: Conn, repoId: number, head: GqlHead | null | undefined) {
+  if (!head?.oid) return;
+  await db
+    .update(repos)
+    .set({
+      headSha: head.oid,
+      headCommittedAt: head.committedDate,
+      headMessage: head.messageHeadline,
+      headRefreshRequestedAt: null,
+      updatedAt: now(),
+    })
+    .where(eq(repos.id, repoId));
+  await storeGraphqlRollup(db, repoId, head.oid, head.statusCheckRollup);
+}
+
+/** A check on the default branch's head changed: read GitHub's rollup again soon. */
+export async function requestHeadRefresh(db: Conn, repoId: number, sha: string) {
+  await db
+    .update(repos)
+    .set({ headRefreshRequestedAt: now() })
+    .where(and(eq(repos.id, repoId), eq(repos.headSha, sha)));
+}
+
+// --- Issues -----------------------------------------------------------------
+
+export interface GqlIssue {
+  id?: string;
+  databaseId?: number;
+  number: number;
+  title: string;
+  url: string;
+  state: 'OPEN' | 'CLOSED';
+  createdAt?: string;
+  updatedAt: string;
+  closedAt?: string | null;
+  author?: { login: string; __typename?: string } | null;
+  assignees?: { nodes: { login: string }[] };
+  labels?: { nodes: { name: string }[] };
+  milestone?: { number: number } | null;
+  projectItems?: {
+    nodes: { createdAt: string; project: { title: string } | null; status?: { name?: string } | null }[];
+  } | null;
+  repository?: { databaseId: number };
+}
+
+/** Stores an issue node; its board Status is the one on project `projectName`. */
+export async function storeIssueNode(db: Conn, repoId: number, i: GqlIssue, projectName: string) {
+  const item = (i.projectItems?.nodes ?? []).find((n) => n.project?.title.toLowerCase() === projectName.toLowerCase());
+  const row = {
+    repoId,
+    number: i.number,
+    githubId: i.databaseId ?? null,
+    nodeId: i.id ?? null,
+    title: i.title,
+    url: i.url,
+    state: i.state.toLowerCase() as 'open' | 'closed',
+    authorLogin: i.author?.login ?? null,
+    authorType: i.author?.__typename ?? null,
+    assignees: (i.assignees?.nodes ?? []).map((a) => a.login),
+    labels: (i.labels?.nodes ?? []).map((l) => l.name),
+    milestoneNumber: i.milestone?.number ?? null,
+    createdAt: i.createdAt ?? null,
+    updatedAt: i.updatedAt,
+    closedAt: i.closedAt ?? null,
+    boardStatus: item ? (item.status?.name ?? null) : null,
+    boardAddedAt: item?.createdAt ?? null,
+    refreshRequestedAt: null,
+  };
+  const { repoId: _r, number: _n, ...set } = row;
+  await db
+    .insert(issues)
+    .values(row)
+    .onConflictDoUpdate({ target: [issues.repoId, issues.number], set });
+}
+
+/** Issues stored open that GitHub no longer lists open: closed (or moved) meanwhile. */
+export async function closeIssuesNotIn(db: Conn, repoId: number, openNumbers: number[]) {
+  const where = openNumbers.length
+    ? and(eq(issues.repoId, repoId), eq(issues.state, 'open'), notInArray(issues.number, openNumbers))
+    : and(eq(issues.repoId, repoId), eq(issues.state, 'open'));
+  const gone = await db.update(issues).set({ state: 'closed' }).where(where).returning({ n: issues.number });
+  return gone.map((g) => g.n);
+}
+
+/** A board item changed: its issue is read again by node id (see the refresh). */
+export async function requestIssueRefresh(db: Conn, nodeId: string) {
+  const hit = await db
+    .update(issues)
+    .set({ refreshRequestedAt: now() })
+    .where(eq(issues.nodeId, nodeId))
+    .returning({ n: issues.number });
+  if (hit.length) return;
+  // An issue the Hub has not seen yet (just added to the board): remember the node.
+  await db.execute(sql`
+    insert into sync_meta (key, value) values ('issue-nodes', ${JSON.stringify([nodeId])}::jsonb)
+    on conflict (key) do update set value = (
+      select coalesce(jsonb_agg(distinct x), '[]'::jsonb)
+      from jsonb_array_elements(coalesce(sync_meta.value, '[]'::jsonb) || excluded.value) x
+    ), updated_at = now()`);
+}
+
+/** The issue part of an `issues` payload. Board Status is left as it is: payloads don't carry it. */
+export async function storeIssueRest(db: Conn, repoId: number, i: Rest) {
+  const row = {
+    repoId,
+    number: i.number,
+    githubId: i.id ?? null,
+    nodeId: i.node_id ?? null,
+    title: i.title,
+    url: i.html_url,
+    state: (i.state === 'closed' ? 'closed' : 'open') as 'open' | 'closed',
+    authorLogin: i.user?.login ?? null,
+    authorType: i.user?.type ?? null,
+    assignees: (i.assignees ?? []).map((a: { login: string }) => a.login),
+    labels: (i.labels ?? []).map((l: { name: string }) => l.name),
+    milestoneNumber: i.milestone?.number ?? null,
+    createdAt: i.created_at ?? null,
+    updatedAt: i.updated_at ?? now(),
+    closedAt: i.closed_at ?? null,
+  };
+  const { repoId: _r, number: _n, ...set } = row;
+  await db
+    .insert(issues)
+    .values(row)
+    .onConflictDoUpdate({ target: [issues.repoId, issues.number], set });
+  if (i.milestone) await storeMilestoneRest(db, repoId, i.milestone);
+}
+
+// --- Milestones ---------------------------------------------------------------
+
+export interface GqlMilestone {
+  number: number;
+  title: string;
+  state: 'OPEN' | 'CLOSED';
+  url: string;
+  dueOn: string | null;
+  closedAt: string | null;
+  updatedAt: string;
+  openIssues: { totalCount: number };
+  closedIssues: { totalCount: number };
+}
+
+async function upsertMilestone(db: Conn, row: typeof milestones.$inferInsert) {
+  const { repoId: _r, number: _n, ...set } = row;
+  await db
+    .insert(milestones)
+    .values(row)
+    .onConflictDoUpdate({ target: [milestones.repoId, milestones.number], set });
+}
+
+export async function storeMilestoneNode(db: Conn, repoId: number, m: GqlMilestone) {
+  await upsertMilestone(db, {
+    repoId,
+    number: m.number,
+    title: m.title,
+    state: m.state === 'CLOSED' ? 'closed' : 'open',
+    url: m.url,
+    dueOn: m.dueOn,
+    openIssues: m.openIssues.totalCount,
+    closedIssues: m.closedIssues.totalCount,
+    closedAt: m.closedAt,
+    updatedAt: m.updatedAt,
+  });
+}
+
+/** A milestone object from a `milestone` or `issues` payload (they carry the counts). */
+export async function storeMilestoneRest(db: Conn, repoId: number, m: Rest) {
+  await upsertMilestone(db, {
+    repoId,
+    number: m.number,
+    title: m.title,
+    state: m.state === 'closed' ? 'closed' : 'open',
+    url: m.html_url ?? null,
+    dueOn: m.due_on ?? null,
+    openIssues: m.open_issues ?? 0,
+    closedIssues: m.closed_issues ?? 0,
+    closedAt: m.closed_at ?? null,
+    updatedAt: m.updated_at ?? now(),
+  });
+}
+
+/** The milestones GitHub lists are all there are: drop the others (deleted). */
+export async function keepOnlyMilestones(db: Conn, repoId: number, numbers: number[]) {
+  const where = numbers.length
+    ? and(eq(milestones.repoId, repoId), notInArray(milestones.number, numbers))
+    : eq(milestones.repoId, repoId);
+  await db.delete(milestones).where(where);
+}
+
+// --- Releases -----------------------------------------------------------------
+
+export interface GqlRelease {
+  databaseId: number;
+  tagName: string;
+  name: string | null;
+  isPrerelease: boolean;
+  isDraft: boolean;
+  url: string;
+  publishedAt: string | null;
+  updatedAt: string;
+  releaseAssets?: {
+    nodes: { name: string; size: number; downloadCount: number; downloadUrl: string }[];
+  } | null;
+}
+
+async function upsertRelease(db: Conn, row: typeof releases.$inferInsert) {
+  const { id: _i, ...set } = row;
+  await db.insert(releases).values(row).onConflictDoUpdate({ target: releases.id, set });
+}
+
+export async function storeReleaseNode(db: Conn, repoId: number, r: GqlRelease) {
+  await upsertRelease(db, {
+    id: r.databaseId,
+    repoId,
+    tag: r.tagName,
+    name: r.name,
+    prerelease: r.isPrerelease,
+    draft: r.isDraft,
+    url: r.url,
+    publishedAt: r.publishedAt,
+    updatedAt: r.updatedAt,
+    assets: (r.releaseAssets?.nodes ?? []).map(
+      (a): ReleaseAsset => ({ name: a.name, size: a.size, downloads: a.downloadCount, url: a.downloadUrl }),
+    ),
+  });
+}
+
+export async function storeReleaseRest(db: Conn, repoId: number, r: Rest) {
+  await upsertRelease(db, {
+    id: r.id,
+    repoId,
+    tag: r.tag_name,
+    name: r.name ?? null,
+    prerelease: !!r.prerelease,
+    draft: !!r.draft,
+    url: r.html_url ?? null,
+    publishedAt: r.published_at ?? null,
+    updatedAt: r.updated_at ?? r.published_at ?? now(),
+    assets: (r.assets ?? []).map(
+      (a: Rest): ReleaseAsset => ({
+        name: a.name,
+        size: a.size ?? null,
+        downloads: a.download_count ?? null,
+        url: a.browser_download_url ?? null,
+      }),
+    ),
+  });
+}
+
+export async function deleteRelease(db: Conn, id: number) {
+  await db.delete(releases).where(eq(releases.id, id));
+}
+
+// --- Merge-queue runs ---------------------------------------------------------
+
+/** Keeps a merge_group workflow run (REST shape: webhook or the runs list). */
+export async function storeQueueRun(db: Conn, repoId: number, r: Rest) {
+  if (r.event !== 'merge_group' || !r.id) return;
+  const row = {
+    id: r.id,
+    repoId,
+    name: r.name ?? null,
+    event: r.event,
+    status: r.status ?? null,
+    conclusion: r.conclusion ?? null,
+    headSha: r.head_sha ?? null,
+    headBranch: r.head_branch ?? null,
+    url: r.html_url ?? null,
+    createdAt: r.created_at ?? null,
+    updatedAt: r.updated_at ?? null,
+  };
+  const { id: _i, ...set } = row;
+  await db.insert(workflowRuns).values(row).onConflictDoUpdate({ target: workflowRuns.id, set });
+}
+
+/** Only the newest runs matter. */
+export async function pruneQueueRuns(db: Conn, repoId: number, keep = 30) {
+  const newest = await db
+    .select({ id: workflowRuns.id })
+    .from(workflowRuns)
+    .where(eq(workflowRuns.repoId, repoId))
+    .orderBy(desc(workflowRuns.createdAt))
+    .limit(keep);
+  if (!newest.length) return;
+  await db.delete(workflowRuns).where(
+    and(
+      eq(workflowRuns.repoId, repoId),
+      notInArray(
+        workflowRuns.id,
+        newest.map((n) => n.id),
+      ),
+    ),
+  );
+}

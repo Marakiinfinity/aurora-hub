@@ -275,6 +275,10 @@ a:hover {
 .tone-violet {
   color: var(--violet-light);
 }
+.issues li svg {
+  flex: none;
+  align-self: center;
+}
 .card-head.tone-warn svg {
   color: var(--warn);
 }
@@ -338,4 +342,75 @@ a:hover {
 }
 .issues li {
   flex-wrap: nowrap;
+}
+.kv {
+  display: flex;
+  gap: 10px;
+  padding: 3px 14px;
+}
+.kv .k {
+  width: 56px;
+  flex: none;
+  color: var(--muted);
+}
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 14px 2px;
+}
+.count-chip {
+  padding: 2px 8px;
+  border-radius: var(--radius);
+  background: var(--field);
+  color: var(--muted);
+  font-size: 12px;
+}
+.count-chip b {
+  color: var(--ink);
+}
+.milestones {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.milestones li {
+  padding: 8px 14px;
+}
+.milestones li.dim .pr-title {
+  color: var(--muted);
+}
+.milestones .ago .tag {
+  margin-left: 6px;
+}
+.meter {
+  height: 4px;
+  margin: 6px 0 2px;
+  border-radius: var(--radius);
+  background: var(--field);
+  overflow: hidden;
+}
+.meter span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--violet), var(--teal));
+}
+.sections {
+  width: calc(100% - 28px);
+  margin: 0 14px;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.sections th {
+  font-weight: 400;
+  text-align: right;
+}
+.sections td {
+  padding: 2px 0;
+  text-align: right;
+}
+.sections td:first-child {
+  text-align: left;
+  color: var(--ink);
 }

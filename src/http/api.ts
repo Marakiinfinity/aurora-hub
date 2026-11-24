@@ -10,7 +10,7 @@ import type { WebSocket } from '@fastify/websocket';
 import websocket from '@fastify/websocket';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Bus } from '../redis.js';
-import { WIDGETS, type WidgetId } from '../widgets/model.js';
+import { PER_USER_WIDGETS, WIDGETS, type WidgetId } from '../widgets/model.js';
 import type { WidgetService } from '../widgets/service.js';
 
 export interface ApiOptions {
@@ -63,8 +63,8 @@ export async function registerApi(app: FastifyInstance, o: ApiOptions) {
     if (!isWidget(id)) return;
     for (const c of clients) {
       if (!c.subs.has(id)) continue;
-      // Shared models arrive whole; `me` is rebuilt for each user.
-      if (id === 'me') void sendModel(c, id);
+      // Shared models arrive whole; per-user ones are rebuilt for each user.
+      if ((PER_USER_WIDGETS as readonly string[]).includes(id)) void sendModel(c, id);
       else send(c, id, message);
     }
   });

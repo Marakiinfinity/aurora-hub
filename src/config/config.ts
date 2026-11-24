@@ -15,6 +15,8 @@ const NotificationRule = z.enum([
   'fork-run-awaiting-approval',
 ]);
 
+export type NotificationRule = z.infer<typeof NotificationRule>;
+
 export const FileConfig = z.object({
   repo: z.object({ owner: z.string(), name: z.string() }),
   signIn: z.object({ org: z.string(), team: z.string() }),

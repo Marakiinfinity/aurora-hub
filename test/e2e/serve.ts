@@ -6,6 +6,7 @@
 import { buildServer } from '../../src/http/server.js';
 import { localBus } from '../../src/redis.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
+import { storeHead } from '../../src/sync/repo-store.js';
 import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
 import { WidgetService } from '../../src/widgets/service.js';
 import { QueueWorker } from '../../src/worker/queue.js';
@@ -39,6 +40,12 @@ await db.transaction(async (tx) => {
   for (const n of nodes) await storePrNode(tx, REPO.id, { ...n, authorAssociation: 'MEMBER' }, at);
 });
 await recomputePrStates(db, REPO.id, hidden);
+await storeHead(db, REPO.id, {
+  oid: 'e2e-main',
+  committedDate: at,
+  messageHeadline: 'feat: the main branch',
+  statusCheckRollup: { state: 'SUCCESS', contexts: { nodes: [] } },
+});
 
 const bus = localBus();
 const widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] } });

@@ -51,8 +51,10 @@ Organisation:
 Subscribe to: Pull request, Pull request review, Issue comment, Issues,
 Check run, Check suite, Status, Workflow run, Workflow job, Merge group,
 Milestone, Push, Release, Label. With organisation Projects read, also
-**Projects v2 item** if GitHub offers it; if it doesn't, the Hub polls the
-board every 5 minutes instead (step 7).
+**Projects v2 item**: a board change then reaches the Board widget within
+seconds (the Hub reads that one issue again). Without it, the board's Status
+comes with the open issues, read again every 10 minutes (3 points per 100
+issues).
 
 ## 2. Keys and IDs
 
@@ -147,7 +149,8 @@ A repository admin: Aurora-Viewer › Settings › Webhooks › **Add webhook**.
 
 The Hub checks and stores these deliveries exactly like the App's. The
 board's `projects_v2_item` event only exists as an organisation webhook (an
-owner again); without it the board is polled every 5 minutes (step 7).
+owner again); without it the board's Status comes with the open issues,
+read again every 30 minutes with a token (to spare its quota).
 
 Without any webhook the Hub still works, kept right by the 10-minute
 reconcile alone: lists can then be up to 10 minutes late.

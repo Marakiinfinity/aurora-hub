@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import { type AuthOptions, registerAuth } from '../auth/routes.js';
+import { type CalendarRouteOptions, registerCalendar } from '../calendar/route.js';
 import type { Db } from '../db/client.js';
 import type { Bus } from '../redis.js';
 import { webhookRoute } from '../webhooks/route.js';
@@ -17,6 +18,8 @@ export interface ServerDeps {
   widgets?: WidgetService;
   /** Folder of the built web app (dist/web); without it `/` shows a bare page. */
   webRoot?: string;
+  /** The calendar feed; off without a CALENDAR_TOKEN. */
+  calendar?: Omit<CalendarRouteOptions, 'db'>;
   onEnqueued?: () => void;
   /** A pino logger; none in tests. */
   logger?: FastifyBaseLogger;
@@ -49,6 +52,8 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     const ok = Object.values(checks).every((v) => v === 'ok');
     return reply.code(ok ? 200 : 503).send({ ok, checks });
   });
+
+  if (deps.calendar) await registerCalendar(app, { db: deps.db, ...deps.calendar });
 
   // Encapsulated: its raw-body parser applies to the webhook route only.
   const web = deps.webRoot ? await registerWeb(app, deps.webRoot) : null;

@@ -1,0 +1,25 @@
+fragment HeadFields on GitObject {
+  ... on Commit {
+    oid
+    committedDate
+    messageHeadline
+    statusCheckRollup {
+      state
+      contexts(first: 50) {
+        nodes {
+          __typename
+          ... on CheckRun {
+            name
+            status
+            conclusion
+            startedAt
+          }
+          ... on StatusContext {
+            context
+            state
+          }
+        }
+      }
+    }
+  }
+}

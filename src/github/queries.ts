@@ -11,7 +11,20 @@ const read = (name: string) => readFileSync(join(dir, `${name}.graphql`), 'utf8'
 export const PR_FIELDS = read('pr-fields');
 export const OPEN_PRS = `${read('open-prs')}\n${PR_FIELDS}`;
 export const MERGED_PRS = `${read('merged-prs')}\n${PR_FIELDS}`;
-export const OPEN_ISSUES = read('open-issues');
+export const ISSUE_FIELDS = read('issue-fields');
+export const OPEN_ISSUES = `${read('open-issues')}\n${ISSUE_FIELDS}`;
+const HEAD_FIELDS = read('head-fields');
+export const REPO_STATE = `${read('repo-state')}\n${HEAD_FIELDS}`;
+export const MAIN_HEAD = `${read('main-head')}\n${HEAD_FIELDS}`;
+
+/** Issues by node id (a board change names the item's issue by its node id). */
+export const ISSUES_BY_NODE = `query IssuesByNode($ids: [ID!]!) {
+  rateLimit { cost remaining }
+  nodes(ids: $ids) {
+    ... on Issue { ...IssueFields repository { databaseId } }
+  }
+}
+${ISSUE_FIELDS}`;
 
 /** Several PRs by number in one request, as aliases p<number>. */
 export function prsByNumber(numbers: number[]): string {

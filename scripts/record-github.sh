@@ -14,5 +14,10 @@ gh api graphql --paginate --slurp -F owner="$owner" -F name="$name" \
 gh api graphql -F owner="$owner" -F name="$name" \
   -f query="$(cat $q/merged-prs.graphql $q/pr-fields.graphql)" | jq '[.data]' > "$out/MergedPrs.json"
 gh api graphql --paginate --slurp -F owner="$owner" -F name="$name" \
-  -f query="$(cat $q/open-issues.graphql)" | jq 'map(.data)' > "$out/OpenIssues.json"
+  -f query="$(cat $q/open-issues.graphql $q/issue-fields.graphql)" | jq 'map(.data)' > "$out/OpenIssues.json"
+gh api graphql -F owner="$owner" -F name="$name" \
+  -f query="$(cat $q/repo-state.graphql $q/head-fields.graphql)" | jq '[.data]' > "$out/RepoState.json"
+# Two REST requests (core quota): the latest merge-queue runs and TASKS.md.
+gh api "repos/$owner/$name/actions/runs?event=merge_group&per_page=10" > "$out/QueueRuns.json"
+gh api -H 'Accept: application/vnd.github.raw+json' "repos/$owner/$name/contents/TASKS.md" > "$out/TASKS.md"
 jq -r '"open PRs: \(map(.repository.pullRequests.nodes|length)|add), cost \(map(.rateLimit.cost)|add), remaining \(.[-1].rateLimit.remaining)"' "$out/OpenPrs.json"

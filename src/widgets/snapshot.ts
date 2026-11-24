@@ -3,10 +3,23 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { type FileConfig, isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
-import { issues, prComments, prState, pullRequests, repos } from '../db/schema.js';
-import { lastReviewComment, type PrState } from '../domain/pr-state.js';
+import {
+  checkRollups,
+  issues,
+  milestones,
+  prComments,
+  prState,
+  pullRequests,
+  releases,
+  repos,
+  syncMeta,
+  workflowRuns,
+} from '../db/schema.js';
+import { type CheckContext, lastReviewComment, type PrState } from '../domain/pr-state.js';
+import type { TasksSummary } from '../domain/tasks.js';
 import { iso } from '../state/pr-state-store.js';
 import type { Snapshot, SnapshotPr } from './model.js';
+import { EMPTY_PHASE2, type Phase2Snapshot } from './phase2.js';
 
 /** The configured repository's id, once the backfill or a webhook has stored it. */
 export async function findRepoId(db: Db, owner: string, name: string): Promise<number | null> {
@@ -24,7 +37,9 @@ export async function loadSnapshot(
   now = new Date(),
 ): Promise<Snapshot> {
   const computedAt = now.toISOString();
-  if (repoId == null) return { prs: [], issues: [], computedAt };
+  if (repoId == null) {
+    return { prs: [], issues: [], computedAt, ...EMPTY_PHASE2 };
+  }
 
   const rows = await db
     .select({ pr: pullRequests, state: prState.state })
@@ -70,18 +85,147 @@ export async function loadSnapshot(
     .from(issues)
     .where(and(eq(issues.repoId, repoId), eq(issues.state, 'open')));
 
+  const humanIssues = open.filter((i) => !isBot(config, i.authorLogin, i.authorType));
   return {
     computedAt,
     prs,
-    issues: open
-      .filter((i) => !isBot(config, i.authorLogin, i.authorType))
-      .map((i) => ({
+    issues: humanIssues.map((i) => ({
+      number: i.number,
+      title: i.title,
+      url: i.url,
+      assignees: i.assignees,
+      labels: i.labels,
+      updatedAt: iso(i.updatedAt),
+    })),
+    board: humanIssues.map((i) => ({
+      number: i.number,
+      title: i.title,
+      url: i.url,
+      assignees: i.assignees,
+      labels: i.labels,
+      createdAt: iso(i.createdAt),
+      boardStatus: i.boardStatus,
+    })),
+    ...(await loadPhase2(db, repoId, config)),
+  };
+}
+
+async function loadPhase2(
+  db: Db,
+  repoId: number,
+  config: Pick<FileConfig, 'bots'>,
+): Promise<Omit<Phase2Snapshot, 'board'>> {
+  const [repo] = await db.select().from(repos).where(eq(repos.id, repoId));
+  const [rollup] = repo?.headSha
+    ? await db
+        .select()
+        .from(checkRollups)
+        .where(and(eq(checkRollups.repoId, repoId), eq(checkRollups.sha, repo.headSha)))
+    : [];
+  const rels = await db
+    .select()
+    .from(releases)
+    .where(and(eq(releases.repoId, repoId), eq(releases.draft, false)))
+    .orderBy(desc(releases.publishedAt))
+    .limit(20);
+  const ms = await db.select().from(milestones).where(eq(milestones.repoId, repoId));
+  const runs = await db
+    .select()
+    .from(workflowRuns)
+    .where(eq(workflowRuns.repoId, repoId))
+    .orderBy(desc(workflowRuns.createdAt))
+    .limit(10);
+  const [tasks] = await db.select().from(syncMeta).where(eq(syncMeta.key, 'tasks'));
+  const merged = await db
+    .select()
+    .from(pullRequests)
+    .where(and(eq(pullRequests.repoId, repoId), eq(pullRequests.state, 'merged')))
+    .orderBy(desc(pullRequests.mergedAt))
+    .limit(60);
+  const opened = await db
+    .select()
+    .from(issues)
+    .where(eq(issues.repoId, repoId))
+    .orderBy(desc(issues.createdAt))
+    .limit(60);
+  const human = <T extends { authorLogin: string | null; authorType: string | null }>(rows: T[]) =>
+    rows.filter((r) => !isBot(config, r.authorLogin, r.authorType)).slice(0, 50);
+
+  return {
+    repo: repo
+      ? {
+          owner: repo.owner,
+          name: repo.name,
+          defaultBranch: repo.defaultBranch,
+          head: repo.headSha
+            ? { sha: repo.headSha, committedAt: iso(repo.headCommittedAt), message: repo.headMessage }
+            : null,
+          headRollup: rollup
+            ? {
+                state: rollup.state,
+                source: rollup.source,
+                contexts: rollup.contexts.map(
+                  (c): CheckContext =>
+                    c.kind === 'CheckRun'
+                      ? {
+                          kind: 'CheckRun',
+                          name: c.name,
+                          status: c.status,
+                          conclusion: c.conclusion,
+                          startedAt: c.startedAt,
+                        }
+                      : { kind: 'StatusContext', context: c.context, state: c.state },
+                ),
+              }
+            : null,
+        }
+      : null,
+    releases: rels.map((r) => ({
+      id: r.id,
+      tag: r.tag,
+      name: r.name,
+      prerelease: r.prerelease,
+      url: r.url,
+      publishedAt: iso(r.publishedAt),
+      updatedAt: iso(r.updatedAt),
+      assets: r.assets,
+    })),
+    milestones: ms.map((m) => ({
+      number: m.number,
+      title: m.title,
+      state: m.state,
+      url: m.url,
+      dueOn: iso(m.dueOn),
+      openIssues: m.openIssues,
+      closedIssues: m.closedIssues,
+      closedAt: iso(m.closedAt),
+      updatedAt: iso(m.updatedAt),
+    })),
+    queueRuns: runs.map((r) => ({
+      id: r.id,
+      name: r.name,
+      status: r.status,
+      conclusion: r.conclusion,
+      headBranch: r.headBranch,
+      url: r.url,
+      createdAt: iso(r.createdAt),
+    })),
+    tasks: (tasks?.value as (TasksSummary & { fetchedAt?: string }) | null) ?? null,
+    activity: {
+      merged: human(merged.filter((p) => p.mergedAt)).map((p) => ({
+        number: p.number,
+        title: p.title,
+        url: p.url,
+        author: p.authorLogin,
+        at: iso(p.mergedAt as string),
+      })),
+      opened: human(opened.filter((i) => i.createdAt)).map((i) => ({
         number: i.number,
         title: i.title,
         url: i.url,
-        assignees: i.assignees,
-        labels: i.labels,
-        updatedAt: iso(i.updatedAt),
+        author: i.authorLogin,
+        at: iso(i.createdAt as string),
       })),
+    },
   };
 }

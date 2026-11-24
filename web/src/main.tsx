@@ -3,11 +3,24 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useLive } from './live';
+import { Activity, Board, Builds, Milestones, Tasks } from './phase2';
 import type { SessionUser, WidgetId } from './types';
 import { Decisions, Me, Outside, Queue, Review, Waiting } from './widgets';
 import './style.css';
 
-const WIDGETS: WidgetId[] = ['decisions', 'me', 'queue', 'review', 'waiting', 'outside'];
+const WIDGETS: WidgetId[] = [
+  'decisions',
+  'me',
+  'queue',
+  'review',
+  'waiting',
+  'outside',
+  'builds',
+  'board',
+  'milestones',
+  'tasks',
+  'activity',
+];
 const client = new QueryClient({ defaultOptions: { queries: { retry: 2, refetchOnWindowFocus: false } } });
 
 function App() {
@@ -37,12 +50,17 @@ function App() {
         </form>
       </header>
       <main className="grid">
+        <Builds />
         <Decisions />
         <Me />
         <Queue />
         <Review />
         <Waiting />
+        <Board />
         <Outside />
+        <Milestones />
+        <Tasks />
+        <Activity />
       </main>
     </>
   );

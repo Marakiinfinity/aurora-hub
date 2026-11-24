@@ -10,6 +10,7 @@ import { githubAccess, loadConfig } from './config/config.js';
 import { openDb } from './db/client.js';
 import { type AppClient, createAppClient, createTokenClient, type GitHubApi } from './github/client.js';
 import { buildServer } from './http/server.js';
+import { Notifier } from './notify/notifier.js';
 import { openRedis } from './redis.js';
 import { recomputePrStates } from './state/pr-state-store.js';
 import { backfill, getMeta, reconcile, redeliverFailed, type SyncContext, SyncJobs } from './sync/sync.js';
@@ -23,7 +24,24 @@ log.info('database migrated');
 const bus = openRedis(config.redisUrl);
 
 // Widgets recompute after any change and publish widget:<id> on Redis.
-const widgets = new WidgetService({ db, bus, config, log: (msg, err) => log.error({ err }, msg) });
+// Chat notifications ride on the same snapshots (Discord, or Slack-compatible).
+const notifier = config.notifyWebhookUrls.length
+  ? new Notifier({
+      db,
+      urls: config.notifyWebhookUrls,
+      rules: config.notifications.rules,
+      hubUrl: config.publicUrl,
+      log: (msg, extra) => log.warn({ extra }, msg),
+    })
+  : null;
+if (!notifier) log.warn('no NOTIFY_WEBHOOK_URLS: chat notifications are off');
+const widgets = new WidgetService({
+  db,
+  bus,
+  config,
+  log: (msg, err) => log.error({ err }, msg),
+  onSnapshot: notifier ? (snap) => notifier.onSnapshot(snap) : undefined,
+});
 const onPrsChanged = (repoId: number, numbers: number[]) => {
   log.debug({ repoId, numbers }, 'prs changed');
   widgets.schedule();
@@ -75,16 +93,20 @@ if (gh) {
     owner: config.repo.owner,
     name: config.repo.name,
     hiddenLabels: config.hiddenLabels,
+    projectName: config.project.name,
     onPrsChanged,
     log: (msg, extra) => log.info({ extra }, msg),
   };
-  jobs = new SyncJobs(ctx);
+  // With a token (no App), open issues are read less often: they cost the user's own quota.
+  jobs = new SyncJobs(ctx, access === 'token' ? { issuesEveryMs: 30 * 60_000 } : {});
   // In the background: the webhook endpoint answers from the first second.
   void (async () => {
     try {
       // First start: the full backfill. A restart: catch up on what changed while down.
       if (!(await getMeta(db, 'backfill'))) await backfill(ctx);
       else await reconcile(ctx);
+      // Once the backfill is recorded, the notifier may take its first states.
+      widgets.schedule();
       // Only the App can ask GitHub to resend failed deliveries; with a
       // token, the reconcile catches up instead.
       if (appClient && process.env.REDELIVER_ON_START !== 'false') await redeliverFailed(db, appClient, 24, ctx.log);
@@ -104,6 +126,14 @@ const app = await buildServer({
   widgets,
   // dist/web next to dist/index.js; absent under `npm run dev` (bare page then).
   webRoot: fileURLToPath(new URL('./web', import.meta.url)),
+  calendar: config.calendarToken
+    ? {
+        token: config.calendarToken,
+        repo: config.repo,
+        publicUrl: config.publicUrl,
+        includeNightlies: config.calendar.includeNightlies,
+      }
+    : undefined,
   auth: {
     publicUrl: config.publicUrl,
     org: config.signIn.org,
@@ -133,6 +163,7 @@ async function shutdown(signal: string) {
   log.info(`${signal}: shutting down`);
   jobs?.stop();
   widgets.stop();
+  await notifier?.idle();
   clearInterval(purgeTimer);
   await app.close();
   await worker.stop();

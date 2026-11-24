@@ -6,15 +6,18 @@
 // - reconcile: every 10 minutes, every open PR again, which corrects any
 //   missed webhook (PRs that left the open list are refreshed by number);
 // - redelivery: on start, failed deliveries of the last day are requested again.
+// The non-PR parts (issues and the board, milestones, releases, main's CI,
+// TASKS.md) are in ./repo-sync.ts.
 
-import { and, eq, gt, inArray, isNotNull, isNull, lt, or } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { pullRequests, syncMeta, webhookDeliveries } from '../db/schema.js';
+import { pullRequests, repos, syncMeta, webhookDeliveries } from '../db/schema.js';
 import type { GqlPullRequest } from '../domain/pr-input.js';
 import { type AppClient, type GitHubApi, paginate } from '../github/client.js';
-import { MERGED_PRS, OPEN_ISSUES, OPEN_PRS, prsByNumber } from '../github/queries.js';
+import { MERGED_PRS, OPEN_PRS, prsByNumber } from '../github/queries.js';
 import { recomputePrStates } from '../state/pr-state-store.js';
-import { type GqlIssue, type RepoInfo, storeIssueNode, storePrNode, upsertRepoInfo } from './store.js';
+import { refreshIssues, refreshMain, refreshTasksIfAsked, syncOpenIssues, syncRepoState } from './repo-sync.js';
+import { type RepoInfo, storePrNode, upsertRepoInfo } from './store.js';
 
 export interface SyncContext {
   db: Db;
@@ -22,7 +25,9 @@ export interface SyncContext {
   owner: string;
   name: string;
   hiddenLabels: string[];
-  /** Called with the PRs whose state may have changed (step 6 pushes widgets). */
+  /** The project board whose Status the issues carry (hub.config.yaml `project.name`). */
+  projectName: string;
+  /** Called with the PRs whose state may have changed, or [] after other changes: the widgets recompute. */
   onPrsChanged?: (repoId: number, numbers: number[]) => Promise<void> | void;
   log?: (msg: string, extra?: unknown) => void;
 }
@@ -38,7 +43,7 @@ interface OpenPrsPage {
   };
 }
 
-async function setMeta(db: Db, key: string, value: unknown) {
+export async function setMeta(db: Db, key: string, value: unknown) {
   const now = new Date().toISOString();
   await db
     .insert(syncMeta)
@@ -103,16 +108,8 @@ export async function backfill(ctx: SyncContext) {
     for (const n of merged.repository.pullRequests.nodes) await storePrNode(tx, repo.id, n, fetchedAt);
   });
 
-  type IssuesPage = {
-    repository: { issues: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: GqlIssue[] } };
-  };
-  const issues = await paginate<IssuesPage, GqlIssue>(
-    ctx.gh,
-    OPEN_ISSUES,
-    { owner: ctx.owner, name: ctx.name },
-    (d) => d.repository.issues,
-  );
-  for (const i of issues) await storeIssueNode(ctx.db, repo.id, i);
+  const openIssues = await syncOpenIssues(ctx, repo.id);
+  await syncRepoState(ctx, repo.id);
 
   const gone = await markVanished(ctx, repo.id, numbers);
   await recomputePrStates(ctx.db, repo.id, ctx.hiddenLabels);
@@ -120,7 +117,7 @@ export async function backfill(ctx: SyncContext) {
   const summary = {
     openPrs: numbers.length,
     mergedPrs: merged.repository.pullRequests.nodes.length,
-    openIssues: issues.length,
+    openIssues,
     ms: Date.now() - started,
   };
   await setMeta(ctx.db, 'backfill', { ...summary, at: new Date().toISOString() });
@@ -133,6 +130,7 @@ export async function reconcile(ctx: SyncContext) {
   const gone = await markVanished(ctx, repo.id, numbers);
   await recomputePrStates(ctx.db, repo.id, ctx.hiddenLabels);
   await ctx.onPrsChanged?.(repo.id, [...numbers, ...gone]);
+  await syncRepoState(ctx, repo.id);
   await setMeta(ctx.db, 'reconcile', { openPrs: numbers.length, closedSince: gone, at: new Date().toISOString() });
   return { openPrs: numbers.length, closedSince: gone };
 }
@@ -215,18 +213,39 @@ export async function redeliverFailed(db: Db, app: AppClient, hours = 24, log?: 
   return asked;
 }
 
+export interface SyncJobOptions {
+  refreshEveryMs: number;
+  debounceMs: number;
+  reconcileEveryMs: number;
+  /** Open issues and their board Status: 3 points per 100 issues. */
+  issuesEveryMs: number;
+  /** The default branch's CI is read again once its checks are quiet this long. */
+  mainDebounceMs: number;
+}
+
 export class SyncJobs {
   private timers: NodeJS.Timeout[] = [];
   private busy = false;
+  private opts: SyncJobOptions;
 
   constructor(
     private ctx: SyncContext,
-    private opts = { refreshEveryMs: 2000, debounceMs: 2000, reconcileEveryMs: 10 * 60_000 },
-  ) {}
+    opts: Partial<SyncJobOptions> = {},
+  ) {
+    this.opts = {
+      refreshEveryMs: 2000,
+      debounceMs: 2000,
+      reconcileEveryMs: 10 * 60_000,
+      issuesEveryMs: 10 * 60_000,
+      mainDebounceMs: 15_000,
+      ...opts,
+    };
+  }
 
   start() {
     this.timers.push(setInterval(() => void this.tick('refresh'), this.opts.refreshEveryMs));
     this.timers.push(setInterval(() => void this.tick('reconcile'), this.opts.reconcileEveryMs));
+    this.timers.push(setInterval(() => void this.tick('issues'), this.opts.issuesEveryMs));
   }
 
   stop() {
@@ -234,17 +253,40 @@ export class SyncJobs {
     this.timers = [];
   }
 
-  /** One job at a time: a reconcile and a refresh never write the same PR together. */
-  private async tick(kind: 'refresh' | 'reconcile') {
+  private async repoId(): Promise<number | null> {
+    const [r] = await this.ctx.db
+      .select({ id: repos.id })
+      .from(repos)
+      .where(
+        and(
+          sql`lower(${repos.owner}) = ${this.ctx.owner.toLowerCase()}`,
+          sql`lower(${repos.name}) = ${this.ctx.name.toLowerCase()}`,
+        ),
+      );
+    return r?.id ?? null;
+  }
+
+  /** One job at a time: a reconcile and a refresh never write the same rows together. */
+  private async tick(kind: 'refresh' | 'reconcile' | 'issues') {
     if (this.busy) return;
     this.busy = true;
     try {
       if (kind === 'reconcile') await reconcile(this.ctx);
       else {
-        const due = await duePrRefreshes(this.ctx.db, this.opts.debounceMs);
-        const byRepo = new Map<number, number[]>();
-        for (const r of due) byRepo.set(r.repoId, [...(byRepo.get(r.repoId) ?? []), r.number]);
-        for (const [repoId, numbers] of byRepo) await refreshPrs(this.ctx, repoId, numbers);
+        const repoId = await this.repoId();
+        if (kind === 'issues') {
+          if (repoId) await syncOpenIssues(this.ctx, repoId);
+        } else {
+          const due = await duePrRefreshes(this.ctx.db, this.opts.debounceMs);
+          const byRepo = new Map<number, number[]>();
+          for (const r of due) byRepo.set(r.repoId, [...(byRepo.get(r.repoId) ?? []), r.number]);
+          for (const [id, numbers] of byRepo) await refreshPrs(this.ctx, id, numbers);
+          if (repoId) {
+            await refreshIssues(this.ctx, repoId, this.opts.debounceMs);
+            await refreshMain(this.ctx, repoId, this.opts.mainDebounceMs);
+            await refreshTasksIfAsked(this.ctx, repoId);
+          }
+        }
       }
     } catch (e) {
       this.ctx.log?.(`${kind} failed`, e);

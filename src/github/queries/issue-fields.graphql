@@ -1,0 +1,43 @@
+# What the Hub keeps about an issue, with its Status on the project boards
+# (the Board widget reads the configured one).
+fragment IssueFields on Issue {
+  id
+  databaseId
+  number
+  title
+  url
+  state
+  createdAt
+  updatedAt
+  closedAt
+  author {
+    __typename
+    login
+  }
+  assignees(first: 10) {
+    nodes {
+      login
+    }
+  }
+  labels(first: 20) {
+    nodes {
+      name
+    }
+  }
+  milestone {
+    number
+  }
+  projectItems(first: 5) {
+    nodes {
+      createdAt
+      project {
+        title
+      }
+      status: fieldValueByName(name: "Status") {
+        ... on ProjectV2ItemFieldSingleSelectValue {
+          name
+        }
+      }
+    }
+  }
+}

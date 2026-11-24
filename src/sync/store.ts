@@ -1,21 +1,13 @@
-// Writes GraphQL PR and issue nodes into the raw tables. A GraphQL node is
+// Writes GraphQL PR nodes into the raw tables. A GraphQL node is
 // authoritative at the time it was fetched: it replaces the PR's commits,
 // last comments, rollup and queue entry that webhooks wrote before.
 
 import { and, eq } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import {
-  checkRollups,
-  issues,
-  mergeQueueEntries,
-  prComments,
-  prCommits,
-  pullRequests,
-  repos,
-  type StoredContext,
-} from '../db/schema.js';
+import { mergeQueueEntries, prComments, prCommits, pullRequests, repos } from '../db/schema.js';
 import type { GqlPullRequest } from '../domain/pr-input.js';
 import { REVIEW_RELEVANT } from '../webhooks/handlers.js';
+import { storeGraphqlRollup } from './repo-store.js';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
@@ -110,32 +102,7 @@ export async function storePrNode(tx: Tx, repoId: number, p: GqlPullRequest, fet
   if (comments.length) await tx.insert(prComments).values(comments).onConflictDoNothing();
 
   // GitHub's own rollup of the head commit.
-  if (row.headSha) {
-    const rollup = head?.statusCheckRollup;
-    const key = and(eq(checkRollups.repoId, repoId), eq(checkRollups.sha, row.headSha));
-    if (!rollup) {
-      await tx.delete(checkRollups).where(key);
-    } else {
-      const contexts: StoredContext[] = (rollup.contexts?.nodes ?? []).map((c) =>
-        c.__typename === 'StatusContext' || (!c.__typename && 'context' in c)
-          ? { kind: 'StatusContext', context: c.context ?? '', state: c.state ?? '' }
-          : {
-              kind: 'CheckRun',
-              name: c.name ?? '',
-              status: c.status ?? null,
-              conclusion: c.conclusion ?? null,
-              startedAt: c.startedAt ?? null,
-            },
-      );
-      await tx
-        .insert(checkRollups)
-        .values({ repoId, sha: row.headSha, state: rollup.state, contexts, source: 'graphql' })
-        .onConflictDoUpdate({
-          target: [checkRollups.repoId, checkRollups.sha],
-          set: { state: rollup.state, contexts, source: 'graphql', updatedAt: fetchedAt },
-        });
-    }
-  }
+  if (row.headSha) await storeGraphqlRollup(tx, repoId, row.headSha, head?.statusCheckRollup);
 
   const entry = and(eq(mergeQueueEntries.repoId, repoId), eq(mergeQueueEntries.prNumber, p.number));
   const q = p.mergeQueueEntry;
@@ -148,43 +115,4 @@ export async function storePrNode(tx: Tx, repoId: number, p: GqlPullRequest, fet
   } else {
     await tx.delete(mergeQueueEntries).where(entry);
   }
-}
-
-export interface GqlIssue {
-  databaseId?: number;
-  number: number;
-  title: string;
-  url: string;
-  state: 'OPEN' | 'CLOSED';
-  createdAt?: string;
-  updatedAt: string;
-  closedAt?: string | null;
-  author?: { login: string; __typename?: string } | null;
-  assignees?: { nodes: { login: string }[] };
-  labels?: { nodes: { name: string }[] };
-  milestone?: { number: number } | null;
-}
-
-export async function storeIssueNode(db: Db | Tx, repoId: number, i: GqlIssue) {
-  const row = {
-    repoId,
-    number: i.number,
-    githubId: i.databaseId ?? null,
-    title: i.title,
-    url: i.url,
-    state: i.state.toLowerCase() as 'open' | 'closed',
-    authorLogin: i.author?.login ?? null,
-    authorType: i.author?.__typename ?? null,
-    assignees: (i.assignees?.nodes ?? []).map((a) => a.login),
-    labels: (i.labels?.nodes ?? []).map((l) => l.name),
-    milestoneNumber: i.milestone?.number ?? null,
-    createdAt: i.createdAt ?? null,
-    updatedAt: i.updatedAt,
-    closedAt: i.closedAt ?? null,
-  };
-  const { repoId: _r, number: _n, ...set } = row;
-  await db
-    .insert(issues)
-    .values(row)
-    .onConflictDoUpdate({ target: [issues.repoId, issues.number], set });
 }

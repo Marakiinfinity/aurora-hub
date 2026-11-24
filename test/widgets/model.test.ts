@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fromGraphQl, type GqlPullRequest } from '../../src/domain/pr-input.js';
 import { classify } from '../../src/domain/pr-state.js';
 import { buildMe, buildShared, type Snapshot, type SnapshotPr } from '../../src/widgets/model.js';
+import { EMPTY_PHASE2 } from '../../src/widgets/phase2.js';
 import { pr } from '../fixtures/prs/cases.js';
 
 const OK = '## Review\n**Verdict: ✅ ready to merge**';
@@ -65,6 +66,7 @@ const prs: SnapshotPr[] = [
 ];
 
 const s: Snapshot = {
+  ...EMPTY_PHASE2,
   prs,
   computedAt: T(23),
   issues: [

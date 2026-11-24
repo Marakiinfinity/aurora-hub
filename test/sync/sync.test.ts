@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '../../src/db/client.js';
-import { issues, prState, pullRequests, syncMeta } from '../../src/db/schema.js';
+import { issues, milestones, prState, pullRequests, releases, repos, syncMeta } from '../../src/db/schema.js';
 import { fromGraphQl, type GqlPullRequest } from '../../src/domain/pr-input.js';
 import { classify, type PrState } from '../../src/domain/pr-state.js';
 import type { GitHubApi } from '../../src/github/client.js';
@@ -33,6 +33,53 @@ function normalise(s: PrState): PrState {
   };
 }
 
+/** The default branch, a milestone, a release and the TASKS.md blob id. */
+const repoState = () => ({
+  repository: {
+    databaseId: REPO.id,
+    defaultBranchRef: {
+      name: 'main',
+      target: {
+        oid: 'main-1',
+        committedDate: '2026-11-21T00:00:00Z',
+        messageHeadline: 'a commit',
+        statusCheckRollup: { state: 'SUCCESS', contexts: { nodes: [] } },
+      },
+    },
+    tasks: { oid: 'blob-1' },
+    milestones: {
+      nodes: [
+        {
+          number: 1,
+          title: '1.0 Release',
+          state: 'OPEN',
+          url: 'm1',
+          dueOn: '2026-12-31T00:00:00Z',
+          closedAt: null,
+          updatedAt: '2026-11-21T00:00:00Z',
+          openIssues: { totalCount: 5 },
+          closedIssues: { totalCount: 7 },
+        },
+      ],
+    },
+    releases: {
+      nodes: [
+        {
+          databaseId: 70,
+          tagName: 'v0.9.13',
+          name: 'Aurora Viewer 0.9.13',
+          isPrerelease: false,
+          isDraft: false,
+          url: 'r70',
+          publishedAt: '2026-11-21T00:00:00Z',
+          updatedAt: '2026-11-21T00:00:00Z',
+          releaseAssets: { nodes: [{ name: 'a.zip', size: 10, downloadCount: 3, downloadUrl: 'd' }] },
+        },
+      ],
+    },
+  },
+});
+
 /** A fake GitHub answering by operation name. */
 function fakeGitHub(answers: Record<string, (vars: Record<string, unknown>, query: string) => unknown>) {
   const calls: string[] = [];
@@ -40,12 +87,16 @@ function fakeGitHub(answers: Record<string, (vars: Record<string, unknown>, quer
     async graphql<T>(query: string, vars: Record<string, unknown>) {
       const op = operationName(query);
       calls.push(op);
-      const answer = answers[op];
+      const answer = answers[op] ?? (op === 'RepoState' ? repoState : undefined);
       if (!answer) throw new Error(`unexpected query ${op}`);
       return answer(vars, query) as T;
     },
     async get() {
       throw new Error('no REST');
+    },
+    async getFile(_o: string, _r: string, path: string) {
+      calls.push(`file:${path}`);
+      return '## Priority\n- ⬜ First\n  - ✅ part\n## Rendering\n- 🟡 Fog\n';
     },
   };
   return { gh, calls };
@@ -68,6 +119,7 @@ function ctx(gh: GitHubApi, changed: number[][] = []): SyncContext {
     owner: REPO.owner,
     name: REPO.name,
     hiddenLabels: HIDDEN,
+    projectName: 'Aurora Team Planning',
     onPrsChanged: (_r, n) => {
       changed.push(n);
     },
@@ -132,7 +184,7 @@ describe('backfill', () => {
     });
     const summary = await backfill(ctx(gh));
     expect(summary).toMatchObject({ openPrs: 3, mergedPrs: 1, openIssues: 1 });
-    expect(calls).toEqual(['OpenPrs', 'OpenPrs', 'MergedPrs', 'OpenIssues']);
+    expect(calls).toEqual(['OpenPrs', 'OpenPrs', 'MergedPrs', 'OpenIssues', 'RepoState', 'file:TASKS.md']);
 
     const prs = await db.select().from(pullRequests).orderBy(pullRequests.number);
     expect(prs.map((p) => [p.number, p.state])).toEqual([
@@ -146,6 +198,21 @@ describe('backfill', () => {
     expect((states[1].state as PrState).waiting).toBe('DRAFT');
     expect(await db.select().from(issues)).toMatchObject([{ number: 50, assignees: ['dev-a'], labels: ['render'] }]);
     expect(await db.select().from(syncMeta).where(eq(syncMeta.key, 'backfill'))).toHaveLength(1);
+
+    // The repo state: main's head and CI, milestones, releases, TASKS.md.
+    const [repo] = await db.select().from(repos);
+    expect(repo).toMatchObject({ headSha: 'main-1', headMessage: 'a commit', headRefreshRequestedAt: null });
+    expect(await db.select().from(milestones)).toMatchObject([{ number: 1, openIssues: 5, closedIssues: 7 }]);
+    expect(await db.select().from(releases)).toMatchObject([{ id: 70, tag: 'v0.9.13', prerelease: false }]);
+    const tasks = (await db.select().from(syncMeta).where(eq(syncMeta.key, 'tasks')))[0].value;
+    expect(tasks).toMatchObject({
+      oid: 'blob-1',
+      sections: [
+        { name: 'Priority', open: 1, done: 1 },
+        { name: 'Rendering', toVerify: 1 },
+      ],
+      priority: [{ marker: '⬜', text: 'First' }],
+    });
   });
 });
 

@@ -1,0 +1,17 @@
+# The default branch's head and GitHub's own rollup of its CI (the main
+# refresh, after checks on it changed).
+query MainHead($owner: String!, $name: String!) {
+  rateLimit {
+    cost
+    remaining
+  }
+  repository(owner: $owner, name: $name) {
+    databaseId
+    defaultBranchRef {
+      name
+      target {
+        ...HeadFields
+      }
+    }
+  }
+}

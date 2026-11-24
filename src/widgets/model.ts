@@ -10,12 +10,38 @@
 import type { AwaitingRun } from '../db/schema.js';
 import { orderPrs, type PrState } from '../domain/pr-state.js';
 import { humanDecisions, verdictNote } from './findings.js';
+import {
+  type ActivityModel,
+  type BoardModel,
+  type BuildsModel,
+  buildActivity,
+  buildBoard,
+  buildBuilds,
+  buildMilestones,
+  buildTasks,
+  type MilestonesModel,
+  type Phase2Snapshot,
+  type TasksModel,
+} from './phase2.js';
 
 /** OWNER, MEMBER and COLLABORATOR are the team: Test-PrSlotTeam in scripts/tools/pr-slots.ps1. */
 export const TEAM_ASSOCIATIONS = ['OWNER', 'MEMBER', 'COLLABORATOR'];
 
-export const SHARED_WIDGETS = ['decisions', 'queue', 'waiting', 'review', 'outside'] as const;
-export const WIDGETS = [...SHARED_WIDGETS, 'me'] as const;
+export const SHARED_WIDGETS = [
+  'decisions',
+  'queue',
+  'waiting',
+  'review',
+  'outside',
+  'builds',
+  'milestones',
+  'tasks',
+  'activity',
+] as const;
+/** Built for each signed-in user. */
+export const PER_USER_WIDGETS = ['me', 'board'] as const;
+export const WIDGETS = [...SHARED_WIDGETS, ...PER_USER_WIDGETS] as const;
+export type PerUserWidgetId = (typeof PER_USER_WIDGETS)[number];
 export type SharedWidgetId = (typeof SHARED_WIDGETS)[number];
 export type WidgetId = (typeof WIDGETS)[number];
 
@@ -51,7 +77,7 @@ export interface SnapshotIssue {
   updatedAt: string;
 }
 
-export interface Snapshot {
+export interface Snapshot extends Phase2Snapshot {
   prs: SnapshotPr[];
   issues: SnapshotIssue[];
   computedAt: string;
@@ -108,6 +134,11 @@ export type WidgetModel = { id: WidgetId; computedAt: string } & (
   | ({ id: 'queue' | 'waiting' | 'review' } & PrListModel)
   | ({ id: 'outside' } & OutsideModel)
   | ({ id: 'me' } & MeModel)
+  | ({ id: 'builds' } & BuildsModel)
+  | ({ id: 'board' } & BoardModel)
+  | ({ id: 'milestones' } & MilestonesModel)
+  | ({ id: 'tasks' } & { tasks: TasksModel | null })
+  | ({ id: 'activity' } & ActivityModel)
 );
 
 /** Not yet known (a row stored before the field existed) counts as the team, until the next reconcile. */
@@ -194,7 +225,20 @@ export function buildShared(id: SharedWidgetId, snap: Snapshot): WidgetModel {
       return { id, ...base, items: prs.filter(isReview).map(prView) };
     case 'outside':
       return { id, ...base, ...outside(snap.prs) };
+    case 'builds':
+      return { id, ...base, ...buildBuilds(snap) };
+    case 'milestones':
+      return { id, ...base, ...buildMilestones(snap, new Date(snap.computedAt)) };
+    case 'tasks':
+      return { id, ...base, tasks: buildTasks(snap) };
+    case 'activity':
+      return { id, ...base, ...buildActivity(snap) };
   }
+}
+
+export function buildPerUser(id: PerUserWidgetId, login: string, snap: Snapshot): WidgetModel {
+  if (id === 'board') return { id, computedAt: snap.computedAt, ...buildBoard(login, snap) };
+  return buildMe(login, snap);
 }
 
 /** The signed-in user's PRs, grouped like the shared widgets, and the issues assigned to them. */

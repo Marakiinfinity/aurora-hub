@@ -1,0 +1,60 @@
+# Everything about the repository that is not a PR or an issue, in one
+# request: the default branch's head and CI, the TASKS.md blob id (re-read
+# only when it changes), milestones and the latest releases.
+query RepoState($owner: String!, $name: String!) {
+  rateLimit {
+    cost
+    remaining
+  }
+  repository(owner: $owner, name: $name) {
+    databaseId
+    defaultBranchRef {
+      name
+      target {
+        ...HeadFields
+      }
+    }
+    tasks: object(expression: "HEAD:TASKS.md") {
+      ... on Blob {
+        oid
+      }
+    }
+    milestones(first: 100, states: [OPEN, CLOSED], orderBy: { field: NUMBER, direction: DESC }) {
+      nodes {
+        number
+        title
+        state
+        url
+        dueOn
+        closedAt
+        updatedAt
+        openIssues: issues(states: OPEN) {
+          totalCount
+        }
+        closedIssues: issues(states: CLOSED) {
+          totalCount
+        }
+      }
+    }
+    releases(first: 20, orderBy: { field: CREATED_AT, direction: DESC }) {
+      nodes {
+        databaseId
+        tagName
+        name
+        isPrerelease
+        isDraft
+        url
+        publishedAt
+        updatedAt
+        releaseAssets(first: 30) {
+          nodes {
+            name
+            size
+            downloadCount
+            downloadUrl
+          }
+        }
+      }
+    }
+  }
+}

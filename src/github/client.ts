@@ -14,7 +14,11 @@ export interface GitHubApi {
   graphql<T>(query: string, variables: Record<string, unknown>): Promise<T>;
   /** GET only: the Hub never writes to GitHub. */
   get<T>(route: string, params?: Record<string, unknown>): Promise<T>;
+  /** A file's raw text (the contents API's raw media type: files up to 100 MB). */
+  getFile(owner: string, repo: string, path: string): Promise<string>;
 }
+
+const RAW = { accept: 'application/vnd.github.raw+json' };
 
 type Gql = { pageInfo?: { hasNextPage: boolean; endCursor: string | null } };
 
@@ -66,6 +70,10 @@ export async function createAppClient(o: AppClientOptions): Promise<AppClient> {
       octokit.graphql<T>(query, variables as Record<string, never>),
     get: async <T>(route: string, params?: Record<string, unknown>) =>
       (await octokit.request(`GET ${route}`, params)).data as T,
+    getFile: async (owner, repo, path) =>
+      String(
+        (await octokit.request('GET /repos/{owner}/{repo}/contents/{path}', { owner, repo, path, headers: RAW })).data,
+      ),
     appGet: async <T>(route: string, params?: Record<string, unknown>) =>
       (await app.octokit.request(`GET ${route}`, params)).data as T,
     redeliver: async (id: number) => {
@@ -122,6 +130,10 @@ export async function createTokenClient(token: string, o: { baseUrl?: string } =
       octokit.graphql<T>(query, variables as Record<string, never>),
     get: async <T>(route: string, params?: Record<string, unknown>) =>
       (await octokit.request(`GET ${route}`, params)).data as T,
+    getFile: async (owner, repo, path) =>
+      String(
+        (await octokit.request('GET /repos/{owner}/{repo}/contents/{path}', { owner, repo, path, headers: RAW })).data,
+      ),
   };
 }
 
@@ -145,8 +157,14 @@ export function replayClient(dir: string): GitHubApi {
       if (i < 0 || i + 1 >= list.length) throw new Error(`no recorded page after cursor ${String(cursor)}`);
       return list[i + 1] as T;
     },
-    async get() {
-      throw new Error('replay client: REST not recorded');
+    async get<T>(route: string) {
+      // The merge-queue runs, when recorded; no other REST request is.
+      if (route === '/repos/{owner}/{repo}/actions/runs')
+        return JSON.parse(readFileSync(join(dir, 'QueueRuns.json'), 'utf8')) as T;
+      throw new Error(`replay client: ${route} not recorded`);
+    },
+    async getFile(_owner, _repo, path) {
+      return readFileSync(join(dir, path), 'utf8');
     },
   };
 }

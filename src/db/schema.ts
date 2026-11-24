@@ -30,6 +30,12 @@ export const repos = pgTable('repos', {
   owner: text('owner').notNull(),
   name: text('name').notNull(),
   defaultBranch: text('default_branch').notNull().default('main'),
+  /** The default branch's head commit: its CI is the Build health widget's `main`. */
+  headSha: text('head_sha'),
+  headCommittedAt: ts('head_committed_at'),
+  headMessage: text('head_message'),
+  /** A check on the head commit changed: the main refresh reads GitHub's own rollup. */
+  headRefreshRequestedAt: ts('head_refresh_requested_at'),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
 
@@ -169,9 +175,85 @@ export const issues = pgTable(
     createdAt: ts('created_at'),
     updatedAt: ts('updated_at').notNull(),
     closedAt: ts('closed_at'),
+    nodeId: text('node_id'),
+    /** Status on the configured project board (Projects v2), null when not on it. */
+    boardStatus: text('board_status'),
+    boardAddedAt: ts('board_added_at'),
+    /** A board change (projects_v2_item) asked for this issue to be read again. */
+    refreshRequestedAt: ts('refresh_requested_at'),
+  },
+  (t) => [primaryKey({ columns: [t.repoId, t.number] }), index('issues_node_idx').on(t.nodeId)],
+);
+
+export const milestones = pgTable(
+  'milestones',
+  {
+    repoId: bigint('repo_id', { mode: 'number' }).notNull(),
+    number: integer('number').notNull(),
+    title: text('title').notNull(),
+    state: text('state', { enum: ['open', 'closed'] }).notNull(),
+    url: text('url'),
+    dueOn: ts('due_on'),
+    openIssues: integer('open_issues').notNull().default(0),
+    closedIssues: integer('closed_issues').notNull().default(0),
+    closedAt: ts('closed_at'),
+    updatedAt: ts('updated_at').notNull(),
   },
   (t) => [primaryKey({ columns: [t.repoId, t.number] })],
 );
+
+export interface ReleaseAsset {
+  name: string;
+  size: number | null;
+  downloads: number | null;
+  url: string | null;
+}
+
+export const releases = pgTable(
+  'releases',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey(),
+    repoId: bigint('repo_id', { mode: 'number' }).notNull(),
+    tag: text('tag').notNull(),
+    name: text('name'),
+    prerelease: boolean('prerelease').notNull().default(false),
+    draft: boolean('draft').notNull().default(false),
+    url: text('url'),
+    publishedAt: ts('published_at'),
+    assets: jsonb('assets').$type<ReleaseAsset[]>().notNull().default([]),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('releases_published_idx').on(t.repoId, t.publishedAt)],
+);
+
+/** Recent merge-queue workflow runs, for the Build health widget. */
+export const workflowRuns = pgTable(
+  'workflow_runs',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey(),
+    repoId: bigint('repo_id', { mode: 'number' }).notNull(),
+    name: text('name'),
+    event: text('event').notNull(),
+    status: text('status'),
+    conclusion: text('conclusion'),
+    headSha: text('head_sha'),
+    headBranch: text('head_branch'),
+    url: text('url'),
+    createdAt: ts('created_at'),
+    updatedAt: ts('updated_at'),
+  },
+  (t) => [index('workflow_runs_event_idx').on(t.repoId, t.event, t.createdAt)],
+);
+
+/**
+ * The last state each notification rule saw, per key ("pr:42:verdict",
+ * "main-ci", "release:123"): a message goes out only when it changes.
+ */
+export const notifications = pgTable('notifications', {
+  key: text('key').primaryKey(),
+  state: text('state').notNull(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
 
 /** Small key/value facts about syncing: when the backfill ran, the last reconcile. */
 export const syncMeta = pgTable('sync_meta', {

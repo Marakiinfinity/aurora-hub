@@ -9,12 +9,23 @@ import {
   checkRollups,
   issues,
   mergeQueueEntries,
+  milestones,
   prComments,
   pullRequests,
   repos,
   type StoredContext,
+  syncMeta,
 } from '../db/schema.js';
 import { rollupState, upsertContext } from '../domain/rollup.js';
+import {
+  deleteRelease,
+  requestHeadRefresh,
+  requestIssueRefresh,
+  storeIssueRest,
+  storeMilestoneRest,
+  storeQueueRun,
+  storeReleaseRest,
+} from '../sync/repo-store.js';
 
 /**
  * Comments prs.ps1 may read the body of; any other comment only keeps its
@@ -156,6 +167,7 @@ const checkRun: Handler = async (tx, p) => {
     conclusion: run.conclusion ? String(run.conclusion).toUpperCase() : null,
     startedAt: run.started_at ?? null,
   });
+  await requestHeadRefresh(tx, repoId, run.head_sha);
   const numbers = await prsWithHead(tx, repoId, run.head_sha);
   await requestRefresh(tx, repoId, numbers);
   return numbers;
@@ -169,6 +181,7 @@ const status: Handler = async (tx, p) => {
     context: p.context,
     state: String(p.state).toUpperCase(),
   });
+  await requestHeadRefresh(tx, repoId, p.sha);
   const numbers = await prsWithHead(tx, repoId, p.sha);
   await requestRefresh(tx, repoId, numbers);
   return numbers;
@@ -178,6 +191,7 @@ const checkSuite: Handler = async (tx, p) => {
   const repoId = await upsertRepo(tx, p);
   const sha = p.check_suite?.head_sha;
   if (!repoId || !sha) return [];
+  await requestHeadRefresh(tx, repoId, sha);
   const numbers = await prsWithHead(tx, repoId, sha);
   await requestRefresh(tx, repoId, numbers);
   return numbers;
@@ -204,7 +218,7 @@ const mergeGroup: Handler = async (tx, p) => {
   return numbers;
 };
 
-/** Issues (not PRs): kept for the "My queue" widget. Returns no PR numbers. */
+/** Issues (not PRs), with the milestone counts their payload carries. Returns no PR numbers. */
 const issuesEvent: Handler = async (tx, p) => {
   const repoId = await upsertRepo(tx, p);
   const i = p.issue;
@@ -213,27 +227,63 @@ const issuesEvent: Handler = async (tx, p) => {
     await tx.delete(issues).where(and(eq(issues.repoId, repoId), eq(issues.number, i.number)));
     return [];
   }
-  const row = {
-    repoId,
-    number: i.number,
-    githubId: i.id ?? null,
-    title: i.title,
-    url: i.html_url,
-    state: (i.state === 'closed' ? 'closed' : 'open') as 'open' | 'closed',
-    authorLogin: i.user?.login ?? null,
-    authorType: i.user?.type ?? null,
-    assignees: (i.assignees ?? []).map((a: { login: string }) => a.login),
-    labels: (i.labels ?? []).map((l: { name: string }) => l.name),
-    milestoneNumber: i.milestone?.number ?? null,
-    createdAt: i.created_at ?? null,
-    updatedAt: i.updated_at ?? now(),
-    closedAt: i.closed_at ?? null,
-  };
-  const { repoId: _r, number: _n, ...set } = row;
+  await storeIssueRest(tx, repoId, i);
+  // Demilestoned: the old milestone's counts changed too.
+  if (p.milestone && p.milestone.number !== i.milestone?.number) await storeMilestoneRest(tx, repoId, p.milestone);
+  return [];
+};
+
+const milestone: Handler = async (tx, p) => {
+  const repoId = await upsertRepo(tx, p);
+  const m = p.milestone;
+  if (!repoId || !m) return [];
+  if (p.action === 'deleted') {
+    await tx.delete(milestones).where(and(eq(milestones.repoId, repoId), eq(milestones.number, m.number)));
+  } else {
+    await storeMilestoneRest(tx, repoId, m);
+  }
+  return [];
+};
+
+const release: Handler = async (tx, p) => {
+  const repoId = await upsertRepo(tx, p);
+  const r = p.release;
+  if (!repoId || !r?.id) return [];
+  if (p.action === 'deleted') await deleteRelease(tx, r.id);
+  else await storeReleaseRest(tx, repoId, r);
+  return [];
+};
+
+/** A push to the default branch moves its head; one touching TASKS.md has it read again. */
+const push: Handler = async (tx, p) => {
+  const repoId = await upsertRepo(tx, p);
+  const branch = p.repository?.default_branch ?? 'main';
+  if (!repoId || p.ref !== `refs/heads/${branch}` || !p.after || p.deleted) return [];
   await tx
-    .insert(issues)
-    .values(row)
-    .onConflictDoUpdate({ target: [issues.repoId, issues.number], set });
+    .update(repos)
+    .set({
+      headSha: p.after,
+      headCommittedAt: p.head_commit?.timestamp ?? now(),
+      headMessage: String(p.head_commit?.message ?? '').split('\n')[0],
+      headRefreshRequestedAt: now(),
+    })
+    .where(eq(repos.id, repoId));
+  const touched = (p.commits ?? []).some((c: Record<string, string[]>) =>
+    [...(c.added ?? []), ...(c.modified ?? []), ...(c.removed ?? [])].includes('TASKS.md'),
+  );
+  if (touched) {
+    await tx
+      .insert(syncMeta)
+      .values({ key: 'tasks-requested', value: true })
+      .onConflictDoUpdate({ target: syncMeta.key, set: { value: true, updatedAt: now() } });
+  }
+  return [];
+};
+
+/** Organisation event: a board item changed. Its issue is read again by node id. */
+const projectsV2Item: Handler = async (tx, p) => {
+  const item = p.projects_v2_item;
+  if (item?.content_type === 'Issue' && item.content_node_id) await requestIssueRefresh(tx, item.content_node_id);
   return [];
 };
 
@@ -244,7 +294,9 @@ const issuesEvent: Handler = async (tx, p) => {
 const workflowRun: Handler = async (tx, p) => {
   const repoId = await upsertRepo(tx, p);
   const r = p.workflow_run;
-  if (!repoId || !r || r.event !== 'pull_request') return [];
+  if (!repoId || !r) return [];
+  if (r.event === 'merge_group') await storeQueueRun(tx, repoId, r);
+  if (r.event !== 'pull_request') return [];
   const named = (r.pull_requests ?? []).map((x: { number: number }) => x.number);
   const numbers = [...new Set([...named, ...(r.head_sha ? await prsWithHead(tx, repoId, r.head_sha) : [])])];
   await requestRefresh(tx, repoId, numbers);
@@ -253,6 +305,10 @@ const workflowRun: Handler = async (tx, p) => {
 
 export const handlers: Record<string, Handler> = {
   workflow_run: workflowRun,
+  milestone,
+  release,
+  push,
+  projects_v2_item: projectsV2Item,
   issues: issuesEvent,
   pull_request: pullRequest,
   issue_comment: issueComment,

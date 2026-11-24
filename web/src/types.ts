@@ -10,3 +10,11 @@ export type {
   WidgetId,
   WidgetModel,
 } from '../../src/widgets/model.js';
+export type {
+  ActivityModel,
+  BoardModel,
+  BuildsModel,
+  MilestonesModel,
+  ReleaseView,
+  TasksModel,
+} from '../../src/widgets/phase2.js';
