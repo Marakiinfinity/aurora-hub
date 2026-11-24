@@ -2,7 +2,8 @@
 # Secrets are files in ./secrets on the host (see .env.example), never in git.
 services:
   hub:
-    image: ${HUB_IMAGE:-ghcr.io/marakiinfinity/aurora-hub:latest}
+    # Built on the server from this checkout (`docker compose up -d --build`).
+    image: ${HUB_IMAGE:-aurora-hub:local}
     build: .
     restart: unless-stopped
     env_file: .env

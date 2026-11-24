@@ -13,8 +13,22 @@ One VM runs three containers: `hub` (API, background jobs, web app),
 
 ## 2. The files
 
+The repository is private: give the VM a read-only deploy key.
+
 ```bash
-git clone git@github.com:Marakiinfinity/aurora-hub.git
+ssh-keygen -t ed25519 -f ~/.ssh/aurora-hub -N "" -C "aurora-hub VM"
+cat ~/.ssh/aurora-hub.pub   # GitHub: aurora-hub › Settings › Deploy keys › Add, write access off
+cat >> ~/.ssh/config <<'CFG'
+Host github-aurora-hub
+  HostName github.com
+  User git
+  IdentityFile ~/.ssh/aurora-hub
+  IdentitiesOnly yes
+CFG
+```
+
+```bash
+git clone git@github-aurora-hub:Marakiinfinity/aurora-hub.git
 cd aurora-hub
 cp .env.example .env                       # PUBLIC_URL, GITHUB_APP_ID, GITHUB_CLIENT_ID
 cp hub.config.example.yaml hub.config.yaml # repo, sign-in team, bots, rules
@@ -25,14 +39,17 @@ Then fill in `secrets/` (each a file, never in git):
 
 | File                         | What                                                                    |
 | ---------------------------- | ----------------------------------------------------------------------- |
-| `github_webhook_secret`      | the App's webhook secret (`docs/github-app.md`)                         |
+| `github_webhook_secret`      | made by `init-secrets.sh`: paste it into the App's or webhook's form    |
 | `github_app_private_key.pem` | the App's private key; or leave it empty and use `github_token` instead |
 | `github_token`               | only without an App: a read-only token ("Without the App" in the guide) |
 | `github_client_secret`       | the App's (or OAuth App's) client secret, for sign-in                   |
 | `notify_webhook_urls`        | the Discord webhook URL(s), one per line (section 5)                    |
 
-`session_secret`, `calendar_token` and the database password are random
-values `init-secrets.sh` made: keep them.
+`session_secret`, `calendar_token`, `github_webhook_secret` and the
+database password are random values `init-secrets.sh` made: keep them.
+
+Edit them with `nano secrets/<file>`: a value never goes through a chat,
+a ticket or the shell history.
 
 ## 3. Start
 
