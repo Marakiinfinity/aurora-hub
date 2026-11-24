@@ -1,6 +1,7 @@
 // The server's view models, shared with it (type-only: nothing of the
 // server is bundled).
 
+export type { ApiTokenInfo } from '../../src/auth/api-tokens.js';
 export type { SessionUser } from '../../src/auth/sessions.js';
 export type {
   DecisionsModel,

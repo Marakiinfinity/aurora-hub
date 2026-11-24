@@ -17,7 +17,7 @@ read-only token's, without an App: `docs/github-app.md`).
 | 5    | Sign-in (OAuth, `Devs` team gate)                          | done  |
 | 6    | MVP widgets and websocket push                             | done  |
 | 7    | Phase 2 widgets, calendar feed, Discord notifications      | done  |
-| 8    | PWA, personal API tokens, themes                           | next  |
+| 8    | PWA, personal API tokens, themes                           | done  |
 
 ## Develop
 
@@ -54,12 +54,12 @@ sends the rest to a hub on :8080 (`HUB_URL` to change it).
 | `src/webhooks/` | Signature check, intake route, payload handlers                                                                                 |
 | `src/worker/`   | The webhook queue worker                                                                                                        |
 | `src/github/`   | GitHub client (App token, or replay) and the GraphQL queries                                                                    |
-| `src/auth/`     | GitHub sign-in, the team gate, sessions                                                                                         |
+| `src/auth/`     | GitHub sign-in, the team gate, sessions, personal API tokens                                                                    |
 | `src/widgets/`  | Widget view models (pure), their snapshot of the database, push                                                                 |
 | `src/calendar/` | The iCalendar feed (`/calendar/<token>.ics`)                                                                                    |
 | `src/notify/`   | Chat notification rules (pure), Discord/Slack payloads, sending                                                                 |
 | `src/http/`     | Server, read API and websocket, the built web app                                                                               |
-| `web/`          | The web app: React, Vite and TanStack Query; draws the models                                                                   |
+| `web/`          | The web app: React, Vite and TanStack Query; draws the models. `web/public/`: manifest, icons, service worker, theme script     |
 | `src/sync/`     | Backfill, refreshes, 10-minute reconcile, redelivery; `repo-*`: issues and the board, milestones, releases, main's CI, TASKS.md |
 | `src/state/`    | Rebuilds each PR's rule input from the tables, stores `pr_state`                                                                |
 | `src/db/`       | Drizzle schema and client; migrations in `drizzle/`                                                                             |
@@ -97,22 +97,51 @@ doesn't.
 
 ## API
 
-Everything but the calendar feed needs a session (personal API tokens: step 8).
+Everything but the calendar feed needs a session or a personal API token.
 
-| Request                     | Returns                                                        |
-| --------------------------- | -------------------------------------------------------------- |
-| `GET /api/widgets/:id`      | One widget's model (`me` and `board` are the signed-in user's) |
-| `GET /api/prs`              | Every open PR, bots left out: panel order, hidden last         |
-| `GET /api/me/queue`         | The `me` model                                                 |
-| `GET /api/me`               | Who is signed in                                               |
-| `GET /api/ws` (websocket)   | Live models, below                                             |
-| `GET /calendar/<token>.ics` | The calendar feed (no session: the token is the key)           |
+| Request                     | Returns                                                        | Token |
+| --------------------------- | -------------------------------------------------------------- | ----- |
+| `GET /api/widgets/:id`      | One widget's model (`me` and `board` are the signed-in user's) | yes   |
+| `GET /api/prs`              | Every open PR, bots left out: panel order, hidden last         | yes   |
+| `GET /api/me/queue`         | The `me` model                                                 | yes   |
+| `GET /api/me`               | Who is signed in                                               | yes   |
+| `GET /api/ws` (websocket)   | Live models, below                                             | no    |
+| `GET /api/tokens`           | Your tokens (name, first characters, created, last used)       | no    |
+| `POST /api/tokens`          | `{"name":"…"}` → a new token, shown this once                  | no    |
+| `DELETE /api/tokens/:id`    | Revokes one of your tokens                                     | no    |
+| `GET /calendar/<token>.ics` | The calendar feed (no session: the token is the key)           | —     |
+
+Tokens are made in **Settings** (the gear at the top right): for scripts and
+tools such as the aurora-tools panel or a task-manager sync, so they read the
+Hub instead of spending GitHub quota.
+
+```bash
+curl -H "Authorization: Bearer hub_…" https://hub.example.org/api/prs
+```
+
+A token reads as its owner and nothing else: it can't open the page, the
+websocket or manage tokens, so a leaked one mints no others. Only its SHA-256
+is stored. It ends when revoked, or with the owner's sessions when they
+leave the team (checked hourly while it is used). At most 20 per person.
 
 The websocket only accepts the Hub's own origin. The client sends
 `{"type":"subscribe","widgets":["decisions","me"]}`; the server answers with
 `{"type":"widget","id":"decisions","data":<model>}` for each, then again
 whenever a model changes (after a webhook, a refresh or the reconcile, in a
 150 ms debounce), through Redis channel `widget:<id>`.
+
+## Install, themes
+
+The Hub installs as an app (Chrome, Edge, Safari's "Add to Dock" or "Add to
+Home Screen", Android): `web/public/manifest.webmanifest` and its icons (the
+Aurora logo), and a service worker (`sw.js`) that keeps only the build files
+and icons, and shows an offline page with no network. The dashboard and the
+API are never cached.
+
+Settings has the theme: System (the default, following the OS), Dark or
+Light. The choice is kept in the browser (`localStorage`); `theme.js` applies
+it before the first paint, in every open tab. The light palette is the dark
+one's roles moved in lightness, every text colour at 4.5:1 or more.
 
 ## Deploy
 

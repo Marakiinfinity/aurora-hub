@@ -1,5 +1,6 @@
-// The read API and the live websocket. Everything needs a session (personal
-// API tokens come in step 8).
+// The read API and the live websocket. The read API takes a session or a
+// personal API token (`Authorization: Bearer hub_…`); the websocket is for
+// the Hub's own page, so a session only.
 //
 // Websocket protocol, JSON both ways:
 //   client → {"type":"subscribe","widgets":["decisions","me",...]}
@@ -75,7 +76,7 @@ export async function registerApi(app: FastifyInstance, o: ApiOptions) {
     if (req.headers.origin !== origin) return reply.code(403).send({ error: 'cross-origin websocket refused' });
   };
 
-  app.get('/api/ws', { websocket: true, preHandler: [sameOrigin, app.requireUser] }, (socket, req) => {
+  app.get('/api/ws', { websocket: true, preHandler: [sameOrigin, app.requireSession] }, (socket, req) => {
     const c: Client = { socket, login: login(req), subs: new Set() };
     const asked = new Set<WidgetId>();
     clients.add(c);

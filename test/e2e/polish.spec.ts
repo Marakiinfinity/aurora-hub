@@ -1,0 +1,103 @@
+// Step 8: the theme switch, personal API tokens from the Settings dialog,
+// and what makes the Hub installable.
+
+import { expect, type Page, test } from '@playwright/test';
+
+async function signIn(page: Page) {
+  await page.goto('/auth/login');
+  await expect(page.locator('.live')).toHaveText('Live');
+}
+const theme = (page: Page) => page.locator('html').getAttribute('data-theme');
+const settings = (page: Page) => page.getByRole('dialog', { name: 'Settings' });
+
+test('the theme follows the system until one is chosen, and the choice survives a reload', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await signIn(page);
+  expect(await theme(page)).toBe('light');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect.poll(() => theme(page)).toBe('dark');
+
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await settings(page).getByText('Light', { exact: true }).click();
+  await expect.poll(() => theme(page)).toBe('light');
+  const bg = await page
+    .locator('section.card')
+    .first()
+    .evaluate((e) => getComputedStyle(e).backgroundColor);
+  expect(bg).toBe('rgb(255, 255, 255)');
+
+  await page.reload();
+  await expect.poll(() => theme(page)).toBe('light');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await settings(page).getByText('System', { exact: true }).click();
+  await expect.poll(() => theme(page)).toBe('dark');
+});
+
+test('a token is created in Settings, shown once, reads the API, and is revoked', async ({ page, request }) => {
+  await signIn(page);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const dialog = settings(page);
+  await expect(dialog.getByText('No tokens yet.')).toBeVisible();
+  await dialog.getByLabel('Token name').fill('e2e script');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  const token = (await dialog.getByTestId('new-token').textContent()) ?? '';
+  expect(token).toMatch(/^hub_[A-Za-z0-9_-]{43}$/);
+  await expect(dialog.locator('.tokens li')).toContainText('e2e script');
+  await expect(dialog.locator('.tokens li')).toContainText('never used');
+
+  // A script with the token and no cookie.
+  const prs = await request.get('/api/prs', { headers: { authorization: `Bearer ${token}` } });
+  expect(prs.status()).toBe(200);
+  expect(JSON.stringify(await prs.json())).toContain('a PR to review');
+  const queue = await request.get('/api/me/queue', { headers: { authorization: `Bearer ${token}` } });
+  expect(queue.status()).toBe(200);
+
+  // Reopened: the token itself is gone, its use is shown.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(dialog.getByTestId('new-token')).toHaveCount(0);
+  await expect(dialog.locator('.tokens li')).toContainText('used now');
+
+  page.once('dialog', (d) => d.accept());
+  await dialog.getByRole('button', { name: 'Revoke e2e script' }).click();
+  await expect(dialog.getByText('No tokens yet.')).toBeVisible();
+  const after = await request.get('/api/prs', { headers: { authorization: `Bearer ${token}` } });
+  expect(after.status()).toBe(401);
+});
+
+test('the Hub is installable: manifest, icons and a service worker', async ({ page, request }) => {
+  await signIn(page);
+  const href = await page.locator('link[rel="manifest"]').getAttribute('href');
+  expect(href).toBe('/manifest.webmanifest');
+  const res = await request.get(href as string);
+  expect(res.headers()['content-type']).toContain('application/manifest+json');
+  expect(res.headers()['cache-control']).toBe('no-cache');
+  const manifest = await res.json();
+  expect(manifest).toMatchObject({ name: 'Aurora Hub', start_url: '/', display: 'standalone' });
+  for (const icon of manifest.icons as { src: string }[]) {
+    expect((await request.get(icon.src)).status(), icon.src).toBe(200);
+  }
+  expect(manifest.icons.some((i: { purpose: string }) => i.purpose === 'maskable')).toBe(true);
+
+  const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
+  expect(scope).toBe('http://localhost:18087/');
+  const sw = await request.get('/sw.js');
+  expect(sw.headers()['cache-control']).toBe('no-cache');
+
+  // Offline, a navigation gets the offline page instead of the browser's error.
+  await page.reload();
+  await page.context().setOffline(true);
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'No connection' })).toBeVisible();
+  await page.context().setOffline(false);
+});
+
+test('the sign-in page links the manifest and follows the theme', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/signin');
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/manifest.webmanifest');
+  expect(await theme(page)).toBe('light');
+  const bg = await page.locator('main').evaluate((e) => getComputedStyle(e).backgroundColor);
+  expect(bg).toBe('rgb(255, 255, 255)');
+});

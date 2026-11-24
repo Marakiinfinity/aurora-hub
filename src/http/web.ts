@@ -1,11 +1,15 @@
 // The built web app (Vite output in dist/web). Its assets are public (no
-// data in them); the page itself is only sent to a signed-in member, by the
-// `/` route of src/auth/routes.ts.
+// data in them: the build files, the icons, the manifest, the service worker
+// and the offline page); the page itself is only sent to a signed-in member,
+// by the `/` route of src/auth/routes.ts.
 
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import fastifyStatic from '@fastify/static';
 import type { FastifyInstance, FastifyReply } from 'fastify';
+
+/** Files from web/public whose name never changes. */
+const NO_CACHE = new Set(['sw.js', 'theme.js', 'manifest.webmanifest', 'offline.html']);
 
 export async function registerWeb(app: FastifyInstance, root: string) {
   const indexFile = join(root, 'index.html');
@@ -19,9 +23,13 @@ export async function registerWeb(app: FastifyInstance, root: string) {
     root,
     wildcard: false,
     index: false,
-    // Vite fingerprints asset names: they never change once built.
     setHeaders: (res, path) => {
-      if (path.includes(`${join(root, 'assets')}`)) res.header('cache-control', 'public, max-age=31536000, immutable');
+      // Vite fingerprints asset names: they never change once built.
+      const file = relative(root, path).split(sep).join('/');
+      if (file.startsWith('assets/')) res.header('cache-control', 'public, max-age=31536000, immutable');
+      // Fixed names: asked again on every load, so an update reaches everyone.
+      else if (NO_CACHE.has(file)) res.header('cache-control', 'no-cache');
+      if (path.endsWith('.webmanifest')) res.header('content-type', 'application/manifest+json');
     },
   });
   return (reply: FastifyReply) =>

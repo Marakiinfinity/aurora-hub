@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#1b1e26" />
+    <title>Aurora Hub is offline</title>
+    <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml" />
+    <script src="/theme.js"></script>
+    <style>
+      :root {
+        --navy: #070b1f;
+        --ink: #e8edfb;
+        --muted: #9aa6c6;
+        --violet: #8b5cf6;
+        color-scheme: dark;
+      }
+      :root[data-theme="light"] {
+        --navy: #eceef6;
+        --ink: #171b2e;
+        --muted: #4a5470;
+        --violet: #7c3aed;
+        color-scheme: light;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+        background: var(--navy);
+        color: var(--ink);
+        text-align: center;
+      }
+      img {
+        width: 72px;
+        height: 72px;
+      }
+      p {
+        color: var(--muted);
+      }
+      a {
+        display: inline-block;
+        padding: 8px 16px;
+        border-radius: 3px;
+        background: var(--violet);
+        color: #fff;
+        text-decoration: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icons/favicon.svg" alt="" />
+      <h1>No connection</h1>
+      <p>The Hub needs the network for its live data.</p>
+      <a href="/">Try again</a>
+    </main>
+  </body>
+</html>

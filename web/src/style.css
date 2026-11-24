@@ -1,6 +1,10 @@
 /* Aurora palette (docs/BRANDING.md of Aurora Viewer): flat surfaces, one
-   violet accent, almost square corners. */
+   violet accent, almost square corners. Dark by default; public/theme.js
+   sets data-theme on <html> before the first paint, from the choice saved
+   in Settings or the system's. */
 :root {
+  --on-accent: #ffffff;
+  --glow: #13183a;
   --violet: #8b5cf6;
   --violet-light: #a78bfa;
   --indigo: #4f46e5;
@@ -18,6 +22,7 @@
   --danger: #f87171;
   --amber: #fcd34d;
   --radius: 3px;
+  --shadow: 0 12px 40px rgb(0 0 0 / 0.5);
   color-scheme: dark;
   font:
     14px / 1.45 system-ui,
@@ -28,13 +33,37 @@
   background: var(--navy);
 }
 
+:root[data-theme="light"] {
+  /* The same roles, moved in lightness so every text colour reads at 4.5:1
+     on the panels, the bars and the fields. */
+  --glow: #dfe3f7;
+  --violet: #7c3aed;
+  --violet-light: #6d28d9;
+  --indigo: #4338ca;
+  --teal: #0f766e;
+  --navy: #eceef6;
+  --panel: #ffffff;
+  --bar: #f3f4f9;
+  --field: #eef0f6;
+  --raised: #e2e5ee;
+  --ink: #171b2e;
+  --muted: #4a5470;
+  --muted-dim: #5f6987;
+  --success: #11713a;
+  --warn: #c2410c;
+  --danger: #d42020;
+  --amber: #946000;
+  --shadow: 0 12px 40px rgb(23 27 46 / 0.18);
+  color-scheme: light;
+}
+
 * {
   box-sizing: border-box;
 }
 body {
   margin: 0;
   min-height: 100vh;
-  background: radial-gradient(ellipse at top, #13183a 0%, var(--navy) 60%);
+  background: radial-gradient(ellipse at top, var(--glow) 0%, var(--navy) 60%);
 }
 a {
   color: inherit;
@@ -104,6 +133,7 @@ a:hover {
 }
 .icon-button:hover {
   background: var(--violet);
+  color: var(--on-accent);
 }
 
 .grid {
@@ -413,4 +443,185 @@ a:hover {
 .sections td:first-child {
   text-align: left;
   color: var(--ink);
+}
+
+/* Settings dialog */
+.dialog {
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.dialog::backdrop {
+  background: rgb(7 11 31 / 0.55);
+  backdrop-filter: blur(4px);
+}
+.dialog-body {
+  padding: 0 0 16px;
+}
+.dialog-head {
+  display: flex;
+  align-items: center;
+  padding: 10px 14px;
+  background: var(--bar);
+}
+.dialog-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.setting {
+  padding: 4px 16px 0;
+}
+.setting h3 {
+  margin: 14px 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.hint {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.setting code {
+  font:
+    12px ui-monospace,
+    monospace;
+}
+.hint code {
+  color: var(--violet-light);
+}
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius);
+  background: var(--field);
+}
+.segmented label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.segmented input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.segmented label:hover {
+  color: var(--ink);
+}
+.segmented label.active {
+  background: var(--violet);
+  color: var(--on-accent);
+}
+.token-form {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.token-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+}
+.token-form input:focus-visible,
+.button:focus-visible,
+.icon-button:focus-visible,
+.segmented label:has(input:focus-visible) {
+  outline: 2px solid var(--violet-light);
+  outline-offset: 1px;
+}
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.button.primary {
+  background: var(--violet);
+  color: var(--on-accent);
+}
+.button:disabled,
+.icon-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.icon-button.danger:hover {
+  background: var(--danger);
+  color: var(--on-accent);
+}
+.new-token {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--teal);
+  border-radius: var(--radius);
+  background: var(--field);
+}
+.new-token p {
+  margin: 0 0 6px;
+}
+.token-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.token {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: all;
+  color: var(--ink);
+}
+.tokens {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tokens li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+}
+.token-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.token-used {
+  font-size: 12px;
+}
+.tokens svg.muted {
+  flex: none;
+  color: var(--muted-dim);
 }

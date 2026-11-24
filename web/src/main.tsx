@@ -1,9 +1,10 @@
-import { IconLogout } from '@tabler/icons-react';
+import { IconLogout, IconSettingsFilled } from '@tabler/icons-react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { StrictMode } from 'react';
+import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useLive } from './live';
 import { Activity, Board, Builds, Milestones, Tasks } from './phase2';
+import { Settings } from './Settings';
 import type { SessionUser, WidgetId } from './types';
 import { Decisions, Me, Outside, Queue, Review, Waiting } from './widgets';
 import './style.css';
@@ -25,6 +26,7 @@ const client = new QueryClient({ defaultOptions: { queries: { retry: 2, refetchO
 
 function App() {
   const live = useLive(WIDGETS);
+  const [settings, setSettings] = useState(false);
   const { data: me } = useQuery<SessionUser>({
     queryKey: ['me'],
     queryFn: () => fetch('/api/me').then((r) => r.json()),
@@ -43,6 +45,9 @@ function App() {
             {me.login}
           </span>
         ) : null}
+        <button type="button" className="icon-button" title="Settings" onClick={() => setSettings(true)}>
+          <IconSettingsFilled size={18} />
+        </button>
         <form method="post" action="/auth/logout">
           <button type="submit" className="icon-button" title="Sign out">
             <IconLogout size={18} />
@@ -62,8 +67,18 @@ function App() {
         <Tasks />
         <Activity />
       </main>
+      <Settings open={settings} onClose={() => setSettings(false)} />
     </>
   );
+}
+
+// Installable app and offline page; not in `npm run web:dev`, where Vite serves the files.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      // No service worker (a private window, an old browser): the page works without it.
+    });
+  });
 }
 
 createRoot(document.getElementById('root') as HTMLElement).render(

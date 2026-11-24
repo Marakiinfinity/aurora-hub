@@ -2,7 +2,18 @@
 // Migrations in drizzle/ are generated from this file (npm run db:generate)
 // and run on startup.
 
-import { bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  serial,
+  text,
+  timestamp,
+} from 'drizzle-orm/pg-core';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'string' });
 
@@ -291,4 +302,29 @@ export const sessions = pgTable(
     checkedAt: ts('checked_at').notNull(),
   },
   (t) => [index('sessions_user_idx').on(t.userId)],
+);
+
+/**
+ * Personal API tokens, for scripts and tools reading the API (the
+ * aurora-tools panel, a task-manager sync). Like sessions, only the SHA-256
+ * is stored; the token is shown once, when created. A token acts as its
+ * owner, read-only, and stops working when they leave the team.
+ */
+export const apiTokens = pgTable(
+  'api_tokens',
+  {
+    id: serial('id').primaryKey(),
+    userId: bigint('user_id', { mode: 'number' })
+      .notNull()
+      .references(() => users.githubId, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    tokenHash: text('token_hash').notNull().unique(),
+    /** The token's first characters, so its owner can tell their tokens apart. */
+    prefix: text('prefix').notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    lastUsedAt: ts('last_used_at'),
+    /** Last time the owner's team membership was confirmed. */
+    checkedAt: ts('checked_at').notNull(),
+  },
+  (t) => [index('api_tokens_user_idx').on(t.userId)],
 );

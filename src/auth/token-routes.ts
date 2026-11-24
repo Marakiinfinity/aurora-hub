@@ -1,0 +1,59 @@
+// Managing one's personal API tokens, from the signed-in page only: a token
+// can't list, create or revoke tokens, so a leaked one can't mint more.
+//
+//   GET    /api/tokens        → [{id, name, prefix, createdAt, lastUsedAt}]
+//   POST   /api/tokens {name} → the same plus `token`, shown this once
+//   DELETE /api/tokens/:id    → 204
+
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { Db } from '../db/client.js';
+import {
+  cleanName,
+  createApiToken,
+  listApiTokens,
+  MAX_NAME_LENGTH,
+  MAX_TOKENS_PER_USER,
+  revokeApiToken,
+} from './api-tokens.js';
+import type { SessionUser } from './sessions.js';
+
+export interface TokenRouteOptions {
+  db: Db;
+  publicUrl: string;
+  now: () => Date;
+}
+
+export async function registerTokenRoutes(app: FastifyInstance, o: TokenRouteOptions) {
+  const origin = new URL(o.publicUrl).origin;
+  const noStore = async (_req: FastifyRequest, reply: FastifyReply) => {
+    reply.header('cache-control', 'no-store');
+  };
+  // The session cookie is SameSite=Lax, which already keeps it off cross-site
+  // POSTs; the Origin check covers the rest (DELETE, same-site subdomains).
+  const sameOrigin = async (req: FastifyRequest, reply: FastifyReply) => {
+    if (req.headers.origin !== origin) return reply.code(403).send({ error: 'cross-origin request refused' });
+  };
+  const user = (req: FastifyRequest) => req.user as SessionUser;
+
+  app.get('/api/tokens', { preHandler: [app.requireSession, noStore] }, async (req) =>
+    listApiTokens(o.db, user(req).id),
+  );
+
+  app.post('/api/tokens', { preHandler: [sameOrigin, app.requireSession, noStore] }, async (req, reply) => {
+    const name = cleanName((req.body as { name?: unknown } | undefined)?.name);
+    if (!name) return reply.code(400).send({ error: `a name of 1 to ${MAX_NAME_LENGTH} characters is needed` });
+    const created = await createApiToken(o.db, user(req).id, name, o.now());
+    if (!created)
+      return reply.code(409).send({ error: `at most ${MAX_TOKENS_PER_USER} tokens: revoke one you no longer use` });
+    req.log.info({ login: user(req).login, tokenId: created.id }, 'API token created');
+    return reply.code(201).send(created);
+  });
+
+  app.delete('/api/tokens/:id', { preHandler: [sameOrigin, app.requireSession] }, async (req, reply) => {
+    const id = Number((req.params as { id: string }).id);
+    if (!Number.isSafeInteger(id) || !(await revokeApiToken(o.db, user(req).id, id)))
+      return reply.code(404).send({ error: 'no such token' });
+    req.log.info({ login: user(req).login, tokenId: id }, 'API token revoked');
+    return reply.code(204).send();
+  });
+}

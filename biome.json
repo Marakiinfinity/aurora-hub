@@ -10,7 +10,8 @@
       "!test/parity/.cache",
       "!.scratch",
       "!test-results",
-      "!playwright-report"
+      "!playwright-report",
+      "!web/public/icons"
     ]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
