@@ -70,6 +70,11 @@ export function safeNext(next: unknown): string {
   return next;
 }
 
+/** For whoever set the Hub up: the server log names what is missing. */
+const NOT_CONFIGURED =
+  '<p>The Hub is missing a sign-in setting: the OAuth client ID or secret, the session secret, or its GitHub access. ' +
+  'Its log says which (<code>docker compose logs hub | grep sign-in</code>).</p>';
+
 type Resolved = { user: SessionUser } | { refused: SessionUser } | { tokenRefused: true } | null;
 
 export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
@@ -167,8 +172,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     const next = safeNext((req.query as { next?: string }).next);
     const r = await resolve(req, reply);
     if (r && 'user' in r) return reply.redirect(next);
-    if (!enabled)
-      return page(reply, 503, 'Sign-in is not configured', '<p>The Hub has no GitHub App OAuth settings yet.</p>');
+    if (!enabled) return page(reply, 503, 'Sign-in is not configured', NOT_CONFIGURED);
     return page(
       reply,
       200,
@@ -179,8 +183,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
   });
 
   app.get('/auth/login', async (req, reply) => {
-    if (!enabled)
-      return page(reply, 503, 'Sign-in is not configured', '<p>The Hub has no GitHub App OAuth settings yet.</p>');
+    if (!enabled) return page(reply, 503, 'Sign-in is not configured', NOT_CONFIGURED);
     const state = randomToken();
     const verifier = randomToken();
     const next = safeNext((req.query as { next?: string }).next);

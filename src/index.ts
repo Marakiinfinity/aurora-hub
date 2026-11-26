@@ -146,10 +146,14 @@ const app = await buildServer({
     isMember: gh ? teamMembership(gh, config.signIn.org, config.signIn.team) : null,
   },
 });
-if (!config.github.clientId || !config.github.clientSecret || !config.sessionSecret || !gh) {
-  log.warn(
-    'sign-in is off: it needs GitHub access (App or token), GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET and SESSION_SECRET',
-  );
+{
+  const missing = [
+    !gh && 'GitHub access (the App, or secrets/github_token)',
+    !config.github.clientId && 'GITHUB_CLIENT_ID in .env',
+    !config.github.clientSecret && 'secrets/github_client_secret',
+    !config.sessionSecret && 'secrets/session_secret',
+  ].filter(Boolean);
+  if (missing.length) log.warn({ missing }, `sign-in is off: missing ${missing.join(', ')}`);
 }
 const purge = () => purgeExpiredSessions(db, new Date()).catch((err) => log.error({ err }, 'session purge failed'));
 void purge();
