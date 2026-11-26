@@ -238,7 +238,29 @@ describe('the Work in progress model', () => {
     expect(alice?.tasks[0]?.lastActivityAt).toBe('2026-11-26T09:58:00Z');
     // Issue 40 is under its task; 41 stays in the list.
     expect(alice?.issues.map((i) => i.number)).toEqual([41]);
+    // PR 500 is shown with its task, not again; Bob's PR is his.
+    expect(alice?.prs).toEqual([]);
+    expect(model.people.find((p) => p.login === 'bob')?.prs.map((p) => p.number)).toEqual([501]);
     expect(alice?.machines).toEqual([{ machine: 'desk', reportedAt: '2026-11-26T09:59:00Z' }]);
+  });
+
+  it("lists the team's open PRs by author, without outside contributors' or those on hold", () => {
+    const onHold = snapPr(702, { author: 'frank' });
+    onHold.state = { ...onHold.state, hidden: true };
+    const model = buildWork({
+      computedAt: NOW,
+      staleDays: 7,
+      prs: [
+        snapPr(700, { author: 'Memekiller', updatedAt: '2026-11-25T00:00:00Z' }),
+        snapPr(701, { author: 'Memekiller', updatedAt: '2026-11-26T00:00:00Z', isDraft: true }),
+        onHold,
+        snapPr(703, { author: 'visitor', authorAssociation: 'CONTRIBUTOR' }),
+        snapPr(704, { author: 'renovate[bot]', isBot: true }),
+      ],
+      board: [],
+      agents: [],
+    });
+    expect(model.people.map((p) => [p.login, p.prs.map((x) => x.number)])).toEqual([['Memekiller', [701, 700]]]);
   });
 
   it('lists In progress issues per assignee, stale last, and the unassigned for a cleanup', () => {
@@ -257,8 +279,9 @@ describe('the Work in progress model', () => {
       ],
       agents: [agent('dave', 'pc', 'fog'), agent('erin', 'pc', null)],
     });
-    expect(model.people.map((p) => p.login)).toEqual(['dave', 'bob', 'erin']);
-    const bob = model.people[1];
+    // Dave's live task first, then by latest update: Alice's PR 600, Bob's issues, Erin's idle reporter.
+    expect(model.people.map((p) => p.login)).toEqual(['dave', 'alice', 'bob', 'erin']);
+    const bob = model.people[2];
     expect(bob?.issues.map((i) => [i.number, i.stale, i.pr?.number ?? null])).toEqual([
       [2, false, null],
       [3, false, 600],
@@ -267,6 +290,6 @@ describe('the Work in progress model', () => {
     expect(model.unassigned).toMatchObject({ total: 2, stale: 1 });
     expect(model.unassigned.oldest.map((i) => i.number)).toEqual([4, 5]);
     // Someone running a reporter with no task still shows, as reporting.
-    expect(model.people[2]).toMatchObject({ tasks: [], issues: [], machines: [{ machine: 'pc' }] });
+    expect(model.people[3]).toMatchObject({ tasks: [], prs: [], issues: [], machines: [{ machine: 'pc' }] });
   });
 });

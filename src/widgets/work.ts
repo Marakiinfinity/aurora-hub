@@ -1,4 +1,6 @@
-// Work in progress: who is working on what. Two sources:
+// Work in progress: who is working on what. Three sources:
+// - the team's open PRs, by author (outside contributors have their own
+//   widget; PRs on hold or waiting for a slot are left out);
 // - the board: issues with Status "In progress", by assignee (the agent rules
 //   assign the issue to their human and set that Status when they take it);
 // - the reporters some team members run on their PCs (opt-in): each Aurora
@@ -6,7 +8,7 @@
 // A task's PR is the open PR from its branch by the same person; its issues
 // are those the PR closes. Pure: the browser only draws the result.
 
-import { type PrView, prView, type SnapshotPr } from './model.js';
+import { isOutside, type PrView, prView, type SnapshotPr } from './model.js';
 import type { SnapshotBoardIssue } from './phase2.js';
 
 /** A task changed within this is "active now". */
@@ -71,6 +73,8 @@ export interface WorkTask {
 export interface WorkPerson {
   login: string;
   tasks: WorkTask[];
+  /** Their open PRs that none of their tasks shows, newest first. */
+  prs: PrView[];
   /** In progress issues assigned to them that none of their tasks' PRs closes. */
   issues: WorkIssue[];
   /** Their reporters, one per PC; none when they don't run one. */
@@ -114,7 +118,7 @@ export function buildWork(s: WorkSnapshot): WorkModel {
     const key = login.toLowerCase();
     let p = people.get(key);
     if (!p) {
-      p = { login, tasks: [], issues: [], machines: [] };
+      p = { login, tasks: [], prs: [], issues: [], machines: [] };
       people.set(key, p);
     }
     return p;
@@ -148,6 +152,13 @@ export function buildWork(s: WorkSnapshot): WorkModel {
     });
   }
 
+  const shown = new Set<number>();
+  for (const p of people.values()) for (const t of p.tasks) if (t.pr) shown.add(t.pr.number);
+  for (const pr of open) {
+    if (!pr.author || isOutside(pr) || pr.state.hidden || shown.has(pr.number)) continue;
+    person(pr.author).prs.push(prView(pr));
+  }
+
   const inProgress = s.board.filter((i) => i.boardStatus === 'In progress');
   for (const i of inProgress) {
     for (const a of i.assignees) {
@@ -160,16 +171,19 @@ export function buildWork(s: WorkSnapshot): WorkModel {
 
   for (const p of people.values()) {
     p.tasks.sort((a, b) => (b.lastActivityAt ?? '').localeCompare(a.lastActivityAt ?? ''));
+    p.prs.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     // Stale last: the ones worth a look stay on top.
     p.issues.sort((a, b) => Number(a.stale) - Number(b.stale) || (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
   }
-  const lastOf = (p: WorkPerson) => p.tasks[0]?.lastActivityAt ?? '';
+  // Live tasks first (a reporter sees work as it happens), then the latest PR or issue update.
+  const lastTask = (p: WorkPerson) => p.tasks[0]?.lastActivityAt ?? '';
+  const lastUpdate = (p: WorkPerson) => newest(p.prs[0]?.updatedAt ?? null, ...p.issues.map((i) => i.updatedAt)) ?? '';
   const ordered = [...people.values()]
-    .filter((p) => p.tasks.length || p.issues.length || p.machines.length)
+    .filter((p) => p.tasks.length || p.prs.length || p.issues.length || p.machines.length)
     .sort(
       (a, b) =>
-        lastOf(b).localeCompare(lastOf(a)) ||
-        b.tasks.length + b.issues.length - (a.tasks.length + a.issues.length) ||
+        lastTask(b).localeCompare(lastTask(a)) ||
+        lastUpdate(b).localeCompare(lastUpdate(a)) ||
         a.login.localeCompare(b.login),
     );
 

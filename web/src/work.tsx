@@ -1,9 +1,10 @@
 // Work in progress: each person's agent tasks (from their reporter, when
-// they run one) and their In progress issues; then the In progress issues
-// nobody is assigned to.
+// they run one), their open PRs and their In progress issues; then the In
+// progress issues nobody is assigned to.
 
 import { IconBriefcaseFilled, IconDeviceDesktopFilled, IconGitBranch } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
+import { PrRow } from './PrRow';
 import { Ago } from './time';
 import type { WorkIssue, WorkModel, WorkPerson, WorkTask } from './types';
 import { Card, loading, useWidget } from './widgets';
@@ -37,7 +38,7 @@ export function Work() {
       ) : (
         <>
           {data.people.length === 0 ? (
-            <p className="empty">Nobody has an In progress issue or a reporter running.</p>
+            <p className="empty">No open PR, In progress issue or reporter on the team.</p>
           ) : (
             data.people.map((p) => <Person key={p.login} person={p} model={data} now={now} />)
           )}
@@ -68,6 +69,7 @@ function Person({ person, model, now }: { person: WorkPerson; model: WorkModel; 
         <span className="muted">
           {[
             person.tasks.length ? `${person.tasks.length} task${person.tasks.length > 1 ? 's' : ''}` : null,
+            person.prs.length ? `${person.prs.length} PR${person.prs.length > 1 ? 's' : ''}` : null,
             person.issues.length ? `${person.issues.length} in progress` : null,
           ]
             .filter(Boolean)
@@ -93,6 +95,13 @@ function Person({ person, model, now }: { person: WorkPerson; model: WorkModel; 
         <ul className="work-tasks">
           {person.tasks.map((t) => (
             <Task key={`${t.machine}/${t.name}`} task={t} model={model} now={now} />
+          ))}
+        </ul>
+      ) : null}
+      {person.prs.length ? (
+        <ul className="prs">
+          {person.prs.map((pr) => (
+            <PrRow key={pr.number} pr={pr} />
           ))}
         </ul>
       ) : null}

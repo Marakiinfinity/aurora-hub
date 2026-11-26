@@ -136,7 +136,11 @@ whenever a model changes (after a webhook, a refresh or the reconcile, in a
 
 ## Work in progress and the agent task reporter
 
-The `work` widget answers "who is working on what". It has two sources:
+The `work` widget answers "who is working on what". It has three sources:
+
+- **The team's open PRs, by author:** everyone with work in review shows,
+  board issue or not. Outside contributors have their own widget, and PRs on
+  hold or waiting for a slot are left out.
 
 - **The board:** issues with Status **In progress**, by assignee. The agent
   rules assign the issue to their human and set that Status when they take
