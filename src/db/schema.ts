@@ -5,6 +5,7 @@
 import {
   bigint,
   boolean,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -78,6 +79,8 @@ export const pullRequests = pgTable(
     headRepoFullName: text('head_repo_full_name'),
     baseRef: text('base_ref'),
     autoMerge: boolean('auto_merge').notNull().default(false),
+    /** Issues the PR closes on merge (`Closes #n`), linking In progress issues to their PR. */
+    closesIssues: jsonb('closes_issues').$type<number[]>().notNull().default([]),
     /** Workflow runs on the head commit waiting for a maintainer's approval (fork PRs). */
     awaitingApproval: jsonb('awaiting_approval').$type<AwaitingRun[]>().notNull().default([]),
     reviewDecision: text('review_decision'),
@@ -321,10 +324,68 @@ export const apiTokens = pgTable(
     tokenHash: text('token_hash').notNull().unique(),
     /** The token's first characters, so its owner can tell their tokens apart. */
     prefix: text('prefix').notNull(),
+    /**
+     * `read`: the read API. `report`: only sends its owner's agent tasks (the
+     * reporter on their PC), and reads nothing.
+     */
+    scope: text('scope', { enum: ['read', 'report'] })
+      .notNull()
+      .default('read'),
     createdAt: ts('created_at').notNull().defaultNow(),
     lastUsedAt: ts('last_used_at'),
     /** Last time the owner's team membership was confirmed. */
     checkedAt: ts('checked_at').notNull(),
   },
   (t) => [index('api_tokens_user_idx').on(t.userId)],
+);
+
+/**
+ * The reporters on team members' PCs (web/public/reporter/hub-reporter.ps1):
+ * one per person and machine, with the last time it reported.
+ */
+export const agentReporters = pgTable(
+  'agent_reporters',
+  {
+    userId: bigint('user_id', { mode: 'number' })
+      .notNull()
+      .references(() => users.githubId, { onDelete: 'cascade' }),
+    machine: text('machine').notNull(),
+    version: text('version'),
+    firstSeenAt: ts('first_seen_at').notNull(),
+    reportedAt: ts('reported_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.machine] })],
+);
+
+/**
+ * The tasks a reporter last saw: the Aurora worktrees on that PC, each
+ * replaced by the next report, gone with its worktree. Only names, branches,
+ * times, counts and the last commit's subject: no paths, no code.
+ */
+export const agentTasks = pgTable(
+  'agent_tasks',
+  {
+    userId: bigint('user_id', { mode: 'number' }).notNull(),
+    machine: text('machine').notNull(),
+    /** The worktree's folder name, as new-task.ps1 made it. */
+    name: text('name').notNull(),
+    branch: text('branch'),
+    lastCommitAt: ts('last_commit_at'),
+    lastCommit: text('last_commit'),
+    /** Newest change among the worktree's uncommitted files. */
+    lastChangeAt: ts('last_change_at'),
+    /** Last Claude Code event in the worktree, when the person installed the hook. */
+    agentAt: ts('agent_at'),
+    changedFiles: integer('changed_files'),
+    /** Commits on the branch not on origin/main. */
+    ahead: integer('ahead'),
+    firstSeenAt: ts('first_seen_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.machine, t.name] }),
+    foreignKey({
+      columns: [t.userId, t.machine],
+      foreignColumns: [agentReporters.userId, agentReporters.machine],
+    }).onDelete('cascade'),
+  ],
 );

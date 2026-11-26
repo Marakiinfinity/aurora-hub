@@ -34,6 +34,7 @@ export interface GqlPullRequest {
   reviewDecision?: string | null;
   author?: { login: string; __typename?: string } | null;
   authorAssociation?: string | null;
+  closingIssuesReferences?: { nodes: { number: number }[] } | null;
   labels?: { nodes: { name: string }[] } | null;
   mergeQueueEntry?: { position: number; state: string; enqueuedAt: string } | null;
   autoMergeRequest?: { enabledAt: string | null } | null;

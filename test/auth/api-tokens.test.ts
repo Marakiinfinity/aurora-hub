@@ -74,7 +74,14 @@ describe('personal API tokens', () => {
     const list = await app.inject({ url: '/api/tokens', headers: { cookie: aliceCookie } });
     expect(list.headers['cache-control']).toBe('no-store');
     expect(list.json()).toEqual([
-      { id: made.id, name: 'aurora-tools panel', prefix: made.prefix, createdAt: made.createdAt, lastUsedAt: null },
+      {
+        id: made.id,
+        name: 'aurora-tools panel',
+        scope: 'read',
+        prefix: made.prefix,
+        createdAt: made.createdAt,
+        lastUsedAt: null,
+      },
     ]);
   });
 

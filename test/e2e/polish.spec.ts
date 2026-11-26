@@ -37,13 +37,14 @@ test('a token is created in Settings, shown once, reads the API, and is revoked'
   await signIn(page);
   await page.getByRole('button', { name: 'Settings' }).click();
   const dialog = settings(page);
-  await expect(dialog.getByText('No tokens yet.')).toBeVisible();
+  // Other tests make tokens for the same user: look at this one only.
+  const mine = dialog.locator('.tokens li', { hasText: 'e2e script' });
+  await expect(mine).toHaveCount(0);
   await dialog.getByLabel('Token name').fill('e2e script');
   await dialog.getByRole('button', { name: 'Create' }).click();
   const token = (await dialog.getByTestId('new-token').textContent()) ?? '';
   expect(token).toMatch(/^hub_[A-Za-z0-9_-]{43}$/);
-  await expect(dialog.locator('.tokens li')).toContainText('e2e script');
-  await expect(dialog.locator('.tokens li')).toContainText('never used');
+  await expect(mine).toContainText('never used');
 
   // A script with the token and no cookie.
   const prs = await request.get('/api/prs', { headers: { authorization: `Bearer ${token}` } });
@@ -57,11 +58,11 @@ test('a token is created in Settings, shown once, reads the API, and is revoked'
   await expect(dialog).toBeHidden();
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(dialog.getByTestId('new-token')).toHaveCount(0);
-  await expect(dialog.locator('.tokens li')).toContainText('used now');
+  await expect(mine).toContainText('used now');
 
   page.once('dialog', (d) => d.accept());
   await dialog.getByRole('button', { name: 'Revoke e2e script' }).click();
-  await expect(dialog.getByText('No tokens yet.')).toBeVisible();
+  await expect(mine).toHaveCount(0);
   const after = await request.get('/api/prs', { headers: { authorization: `Bearer ${token}` } });
   expect(after.status()).toBe(401);
 });

@@ -143,6 +143,11 @@ a:hover {
   grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
   align-items: start;
 }
+@media (min-width: 1000px) {
+  .card.wide {
+    grid-column: span 2;
+  }
+}
 @media (max-width: 720px) {
   .grid {
     grid-template-columns: 1fr;
@@ -624,4 +629,82 @@ a:hover {
 .tokens svg.muted {
   flex: none;
   color: var(--muted-dim);
+}
+
+/* Work in progress */
+.person + .person {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--field);
+}
+.person-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 14px 2px;
+}
+.person-head .ago svg {
+  vertical-align: -2px;
+}
+.work-tasks {
+  list-style: none;
+  margin: 2px 0;
+  padding: 0;
+}
+.dot {
+  flex: none;
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.dot.tone-muted {
+  color: var(--muted-dim);
+}
+.branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--muted);
+  font:
+    11px ui-monospace,
+    monospace;
+}
+.last-commit {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.issues.nested li {
+  padding: 2px 0;
+}
+.issues li.dim .issue-title {
+  color: var(--muted);
+}
+.issues a.tag:hover {
+  color: var(--ink);
+}
+fieldset.segmented {
+  margin: 0 0 8px;
+  border: 0;
+}
+.segmented.small label {
+  padding: 3px 10px;
+  font-size: 13px;
+}
+.commands {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  border-radius: var(--radius);
+  background: var(--field);
+  color: var(--ink);
+  font:
+    12px / 1.6 ui-monospace,
+    monospace;
+  user-select: all;
 }

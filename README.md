@@ -85,6 +85,7 @@ pushed whole; the browser only draws it. Bots' PRs and issues appear nowhere.
 | `milestones` | Open milestones by due date (overdue flagged) and those closed in the last 30 days, with their progress                                                                           |
 | `tasks`      | `TASKS.md`: ⬜ 🔧 🟡 ✅ lines per `## ` section (sub-lines included) and the items of `## Priority`                                                                               |
 | `activity`   | Merges, new issues and releases, newest first, last 50                                                                                                                            |
+| `work`       | Who works on what: each person's agent tasks (from their reporter) with their PR, and their In progress issues; then In progress issues nobody is assigned to                     |
 
 Outside contributors are authors whose association is not OWNER, MEMBER or
 COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
@@ -99,17 +100,18 @@ doesn't.
 
 Everything but the calendar feed needs a session or a personal API token.
 
-| Request                     | Returns                                                        | Token |
-| --------------------------- | -------------------------------------------------------------- | ----- |
-| `GET /api/widgets/:id`      | One widget's model (`me` and `board` are the signed-in user's) | yes   |
-| `GET /api/prs`              | Every open PR, bots left out: panel order, hidden last         | yes   |
-| `GET /api/me/queue`         | The `me` model                                                 | yes   |
-| `GET /api/me`               | Who is signed in                                               | yes   |
-| `GET /api/ws` (websocket)   | Live models, below                                             | no    |
-| `GET /api/tokens`           | Your tokens (name, first characters, created, last used)       | no    |
-| `POST /api/tokens`          | `{"name":"…"}` → a new token, shown this once                  | no    |
-| `DELETE /api/tokens/:id`    | Revokes one of your tokens                                     | no    |
-| `GET /calendar/<token>.ics` | The calendar feed (no session: the token is the key)           | —     |
+| Request                     | Returns                                                        | Token  |
+| --------------------------- | -------------------------------------------------------------- | ------ |
+| `GET /api/widgets/:id`      | One widget's model (`me` and `board` are the signed-in user's) | yes    |
+| `GET /api/prs`              | Every open PR, bots left out: panel order, hidden last         | yes    |
+| `GET /api/me/queue`         | The `me` model                                                 | yes    |
+| `GET /api/me`               | Who is signed in                                               | yes    |
+| `GET /api/ws` (websocket)   | Live models, below                                             | no     |
+| `GET /api/tokens`           | Your tokens (name, first characters, created, last used)       | no     |
+| `POST /api/tokens`          | `{"name":"…"}` → a new token, shown this once                  | no     |
+| `DELETE /api/tokens/:id`    | Revokes one of your tokens                                     | no     |
+| `PUT /api/work/report`      | A reporter's tasks for one PC (below)                          | report |
+| `GET /calendar/<token>.ics` | The calendar feed (no session: the token is the key)           | —      |
 
 Tokens are made in **Settings** (the gear at the top right): for scripts and
 tools such as the aurora-tools panel or a task-manager sync, so they read the
@@ -119,7 +121,9 @@ Hub instead of spending GitHub quota.
 curl -H "Authorization: Bearer hub_…" https://hub.example.org/api/prs
 ```
 
-A token reads as its owner and nothing else: it can't open the page, the
+A token is one of two kinds. A **read** token reads as its owner and nothing
+else. A **report** token only sends its owner's agent tasks (below) and reads
+nothing. Either way: it can't open the page, the
 websocket or manage tokens, so a leaked one mints no others. Only its SHA-256
 is stored. It ends when revoked, or with the owner's sessions when they
 leave the team (checked hourly while it is used). At most 20 per person.
@@ -129,6 +133,42 @@ The websocket only accepts the Hub's own origin. The client sends
 `{"type":"widget","id":"decisions","data":<model>}` for each, then again
 whenever a model changes (after a webhook, a refresh or the reconcile, in a
 150 ms debounce), through Redis channel `widget:<id>`.
+
+## Work in progress and the agent task reporter
+
+The `work` widget answers "who is working on what". It has two sources:
+
+- **The board:** issues with Status **In progress**, by assignee. The agent
+  rules assign the issue to their human and set that Status when they take
+  it. Issues untouched for `staleDays` with no PR are marked stale, and those
+  nobody is assigned to are listed apart, for a board cleanup.
+- **Reporters, opt-in per person:** `web/public/reporter/hub-reporter.ps1`,
+  served at `/reporter/hub-reporter.ps1`, runs on a team member's PC. Every
+  2 minutes it lists the worktrees of their Aurora checkout (the tasks
+  `new-task.ps1` makes) and sends each one's folder name, branch, last
+  commit (time and subject), how many files are changed and when one last
+  changed, and how many commits are ahead of `origin/main`. It sends no
+  paths, no file names and no code. A worktree removed by `end-task.ps1` is
+  a finished task, gone at the next report. A task's PR is the open PR from
+  its branch by the same person, and its issues are those the PR closes.
+
+The reporter lives here, not in the Aurora repository: outside contributors
+use those scripts, and nothing about the Hub reaches them. It works with
+Windows PowerShell 5.1 and PowerShell 7. Settings › **Agent task reporter**
+gives the two commands for each system. `-Setup` asks for a **report** token
+and the Aurora folder, checks them with one report, then starts it with the
+session: a scheduled task (or the Startup folder) on Windows, a systemd user
+service on Linux, a launch agent on macOS. `-Status` shows what it sends;
+`-Uninstall` stops it. Settings live in `%APPDATA%\aurora-hub` or
+`~/.config/aurora-hub`, and the token never goes in a repository.
+
+Optional: `-Setup` prints a Claude Code hook for the person's own settings
+(`UserPromptSubmit` and `Stop`). It only marks the worktree a prompt ran in,
+locally and with no network, and the next report sends that as "agent
+active".
+
+A reporter silent for two weeks is forgotten with its tasks. One that hasn't
+reported for 20 minutes shows as offline.
 
 ## Install, themes
 

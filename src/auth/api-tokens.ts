@@ -14,9 +14,14 @@ export const MAX_NAME_LENGTH = 60;
 /** `lastUsedAt` is written at most once a minute per token, not on every request. */
 const TOUCH_MS = 60_000;
 
+export const TOKEN_SCOPES = ['read', 'report'] as const;
+/** `read`: the read API. `report`: only sends its owner's agent tasks, reads nothing. */
+export type TokenScope = (typeof TOKEN_SCOPES)[number];
+
 export interface ApiTokenInfo {
   id: number;
   name: string;
+  scope: TokenScope;
   prefix: string;
   createdAt: string;
   lastUsedAt: string | null;
@@ -24,6 +29,7 @@ export interface ApiTokenInfo {
 
 export interface FoundToken {
   id: number;
+  scope: TokenScope;
   user: SessionUser;
   checkedAt: string;
   lastUsedAt: string | null;
@@ -48,6 +54,7 @@ const iso = (t: string) => new Date(t).toISOString();
 const info = (r: typeof apiTokens.$inferSelect): ApiTokenInfo => ({
   id: r.id,
   name: r.name,
+  scope: r.scope,
   prefix: r.prefix,
   createdAt: iso(r.createdAt),
   lastUsedAt: r.lastUsedAt ? iso(r.lastUsedAt) : null,
@@ -64,6 +71,7 @@ export async function createApiToken(
   userId: number,
   name: string,
   now: Date,
+  scope: TokenScope = 'read',
 ): Promise<(ApiTokenInfo & { token: string }) | null> {
   const count = (await db.select({ id: apiTokens.id }).from(apiTokens).where(eq(apiTokens.userId, userId))).length;
   if (count >= MAX_TOKENS_PER_USER) return null;
@@ -71,7 +79,7 @@ export async function createApiToken(
   const at = now.toISOString();
   const [row] = await db
     .insert(apiTokens)
-    .values({ userId, name, tokenHash: hashToken(token), prefix: token.slice(0, 12), checkedAt: at })
+    .values({ userId, name, scope, tokenHash: hashToken(token), prefix: token.slice(0, 12), checkedAt: at })
     .returning();
   return { ...info(row as typeof apiTokens.$inferSelect), token };
 }
@@ -95,6 +103,7 @@ export async function findApiToken(db: Db, token: string): Promise<FoundToken | 
   if (!row) return null;
   return {
     id: row.t.id,
+    scope: row.t.scope,
     user: { id: row.u.githubId, login: row.u.login, name: row.u.name, avatarUrl: row.u.avatarUrl },
     checkedAt: row.t.checkedAt,
     lastUsedAt: row.t.lastUsedAt,

@@ -43,6 +43,13 @@
       "when": 1795492025779,
       "tag": "0005_api_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795657936980,
+      "tag": "0006_work",
+      "breakpoints": true
     }
   ]
 }

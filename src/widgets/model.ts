@@ -23,6 +23,7 @@ import {
   type Phase2Snapshot,
   type TasksModel,
 } from './phase2.js';
+import { buildWork, type SnapshotAgentRow, type WorkModel } from './work.js';
 
 /** OWNER, MEMBER and COLLABORATOR are the team: Test-PrSlotTeam in scripts/tools/pr-slots.ps1. */
 export const TEAM_ASSOCIATIONS = ['OWNER', 'MEMBER', 'COLLABORATOR'];
@@ -37,6 +38,7 @@ export const SHARED_WIDGETS = [
   'milestones',
   'tasks',
   'activity',
+  'work',
 ] as const;
 /** Built for each signed-in user. */
 export const PER_USER_WIDGETS = ['me', 'board'] as const;
@@ -64,6 +66,8 @@ export interface SnapshotPr {
   state: PrState;
   /** Runs on the head commit waiting for a maintainer's approval. */
   awaitingApproval: AwaitingRun[];
+  /** Issues it closes on merge. */
+  closesIssues: number[];
   /** The comment the verdict was read from, when it is Warn or Fail. */
   review?: { id: number; body: string | null } | null;
 }
@@ -81,6 +85,9 @@ export interface Snapshot extends Phase2Snapshot {
   prs: SnapshotPr[];
   issues: SnapshotIssue[];
   computedAt: string;
+  /** The reporters and their tasks (Work in progress). */
+  agents: SnapshotAgentRow[];
+  staleDays: number;
 }
 
 /** A PR as every widget shows it. */
@@ -139,6 +146,7 @@ export type WidgetModel = { id: WidgetId; computedAt: string } & (
   | ({ id: 'milestones' } & MilestonesModel)
   | ({ id: 'tasks' } & { tasks: TasksModel | null })
   | ({ id: 'activity' } & ActivityModel)
+  | ({ id: 'work' } & WorkModel)
 );
 
 /** Not yet known (a row stored before the field existed) counts as the team, until the next reconcile. */
@@ -233,6 +241,8 @@ export function buildShared(id: SharedWidgetId, snap: Snapshot): WidgetModel {
       return { id, ...base, tasks: buildTasks(snap) };
     case 'activity':
       return { id, ...base, ...buildActivity(snap) };
+    case 'work':
+      return { id, ...base, ...buildWork(snap) };
   }
 }
 

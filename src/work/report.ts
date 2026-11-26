@@ -1,0 +1,139 @@
+// What a team member's reporter sends: the Aurora worktrees on one PC, each
+// an agent's (or the person's) task. A report replaces the previous one of
+// that PC: a worktree gone from the list is a finished task.
+//
+// PUT /api/work/report, with a `report` token:
+//   {"machine":"desk","version":"1","tasks":[{"name":"avatar-gaze",
+//    "branch":"feat/avatar-gaze","lastCommitAt":"…","lastCommit":"Add …",
+//    "lastChangeAt":"…","agentAt":"…","changedFiles":3,"ahead":2}]}
+
+import { and, eq, lt, notInArray } from 'drizzle-orm';
+import { z } from 'zod';
+import type { Db } from '../db/client.js';
+import { agentReporters, agentTasks, users } from '../db/schema.js';
+
+export const MAX_TASKS = 60;
+/** A reporter silent this long is forgotten with its tasks (the PC was retired, the reporter removed). */
+export const FORGET_AFTER_MS = 14 * 86_400_000;
+
+/** Control characters (a newline, a bell) become spaces. */
+function printable(s: string): string {
+  let out = '';
+  for (const ch of s) {
+    const c = ch.charCodeAt(0);
+    out += c < 0x20 || c === 0x7f ? ' ' : ch;
+  }
+  return out;
+}
+
+/** Printable text, trimmed and cut to `max` (a long commit subject is cut, not refused). */
+const text = (max: number) =>
+  z
+    .string()
+    .transform((s) => printable(s).trim())
+    .transform((s) => (s.length > max ? `${s.slice(0, max - 1)}…` : s));
+
+const time = z
+  .string()
+  .max(40)
+  .refine((s) => !Number.isNaN(Date.parse(s)), 'not a time')
+  .nullish();
+
+const count = z.number().int().min(0).max(1_000_000).nullish();
+
+const task = z.object({
+  name: text(100).pipe(z.string().min(1)),
+  branch: text(200).nullish(),
+  lastCommitAt: time,
+  lastCommit: text(200).nullish(),
+  lastChangeAt: time,
+  agentAt: time,
+  changedFiles: count,
+  ahead: count,
+});
+
+export const reportSchema = z.object({
+  machine: text(40).pipe(z.string().min(1)),
+  version: text(20).nullish(),
+  tasks: z.array(task).max(MAX_TASKS),
+});
+
+export type Report = z.infer<typeof reportSchema>;
+
+/** A time from the reporter's clock, kept no later than the Hub's (a PC clock ahead would read "active" forever). */
+function clamp(t: string | null | undefined, now: Date): string | null {
+  if (!t) return null;
+  return new Date(Math.min(Date.parse(t), now.getTime())).toISOString();
+}
+
+/** Replaces what `userId`'s reporter on `report.machine` last sent. */
+export async function storeReport(db: Db, userId: number, report: Report, now: Date) {
+  const at = now.toISOString();
+  // Two worktrees can't share a folder name; a duplicate in the list keeps the first.
+  const seen = new Set<string>();
+  const tasks = report.tasks.filter((t) => !seen.has(t.name) && seen.add(t.name));
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(agentReporters)
+      .values({ userId, machine: report.machine, version: report.version ?? null, firstSeenAt: at, reportedAt: at })
+      .onConflictDoUpdate({
+        target: [agentReporters.userId, agentReporters.machine],
+        set: { version: report.version ?? null, reportedAt: at },
+      });
+    const mine = and(eq(agentTasks.userId, userId), eq(agentTasks.machine, report.machine));
+    await tx.delete(agentTasks).where(
+      tasks.length
+        ? and(
+            mine,
+            notInArray(
+              agentTasks.name,
+              tasks.map((t) => t.name),
+            ),
+          )
+        : mine,
+    );
+    for (const t of tasks) {
+      const row = {
+        branch: t.branch ?? null,
+        lastCommitAt: clamp(t.lastCommitAt, now),
+        lastCommit: t.lastCommit ?? null,
+        lastChangeAt: clamp(t.lastChangeAt, now),
+        agentAt: clamp(t.agentAt, now),
+        changedFiles: t.changedFiles ?? null,
+        ahead: t.ahead ?? null,
+      };
+      await tx
+        .insert(agentTasks)
+        .values({ userId, machine: report.machine, name: t.name, firstSeenAt: at, ...row })
+        .onConflictDoUpdate({ target: [agentTasks.userId, agentTasks.machine, agentTasks.name], set: row });
+    }
+  });
+  return tasks.length;
+}
+
+/** Forgets the reporters (and their tasks) silent for two weeks. */
+export async function forgetSilentReporters(db: Db, now: Date) {
+  const before = new Date(now.getTime() - FORGET_AFTER_MS).toISOString();
+  const gone = await db
+    .delete(agentReporters)
+    .where(lt(agentReporters.reportedAt, before))
+    .returning({ machine: agentReporters.machine });
+  return gone.length;
+}
+
+/** For the snapshot: each reporter with its owner's login, and its tasks (none: a row with `task` null). */
+export async function loadAgentTasks(db: Db) {
+  return db
+    .select({
+      login: users.login,
+      machine: agentReporters.machine,
+      reportedAt: agentReporters.reportedAt,
+      task: agentTasks,
+    })
+    .from(agentReporters)
+    .innerJoin(users, eq(users.githubId, agentReporters.userId))
+    .leftJoin(
+      agentTasks,
+      and(eq(agentTasks.userId, agentReporters.userId), eq(agentTasks.machine, agentReporters.machine)),
+    );
+}

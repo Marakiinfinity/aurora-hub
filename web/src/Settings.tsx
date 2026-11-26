@@ -15,6 +15,8 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Ago } from './time';
 import type { ApiTokenInfo } from './types';
 
+type Scope = ApiTokenInfo['scope'];
+
 type ThemeChoice = 'system' | 'dark' | 'light';
 const THEME_KEY = 'hub-theme';
 
@@ -78,6 +80,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
           </header>
           <ThemePicker />
           <Tokens />
+          <Reporter />
         </div>
       ) : null}
     </dialog>
@@ -123,15 +126,16 @@ function Tokens() {
     queryFn: () => api<ApiTokenInfo[]>('/api/tokens'),
   });
   const [name, setName] = useState('');
+  const [scope, setScope] = useState<Scope>('read');
   const [made, setMade] = useState<(ApiTokenInfo & { token: string }) | null>(null);
   const [copied, setCopied] = useState(false);
 
   const create = useMutation({
-    mutationFn: (n: string) =>
+    mutationFn: ({ n, scope }: { n: string; scope: Scope }) =>
       api<ApiTokenInfo & { token: string }>('/api/tokens', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name: n }),
+        body: JSON.stringify({ name: n, scope }),
       }),
     onSuccess: (t) => {
       setMade(t);
@@ -150,7 +154,7 @@ function Tokens() {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (name.trim()) create.mutate(name.trim());
+    if (name.trim()) create.mutate({ n: name.trim(), scope });
   };
   const copy = async (token: string) => {
     try {
@@ -165,9 +169,10 @@ function Tokens() {
     <section className="setting">
       <h3>API tokens</h3>
       <p className="hint">
-        For your own scripts and tools: a token reads the Hub's API as you, nothing else. Send it as{' '}
+        A <b>read</b> token is for your own scripts and tools: it reads the Hub's API as you, nothing else. Send it as{' '}
         <code>Authorization: Bearer hub_…</code> to <code>/api/prs</code>, <code>/api/me/queue</code> or{' '}
-        <code>/api/widgets/&lt;id&gt;</code>. It stops working if you leave the team.
+        <code>/api/widgets/&lt;id&gt;</code>. A <b>report</b> token is for the agent-task reporter below: it only sends
+        your tasks, and reads nothing. Tokens stop working if you leave the team.
       </p>
 
       {made ? (
@@ -187,10 +192,18 @@ function Tokens() {
         </div>
       ) : null}
 
+      <fieldset className="segmented small" aria-label="Token kind">
+        {(['read', 'report'] as const).map((v) => (
+          <label key={v} className={scope === v ? 'active' : ''}>
+            <input type="radio" name="scope" value={v} checked={scope === v} onChange={() => setScope(v)} />
+            {v === 'read' ? 'Read the API' : 'Report my agent tasks'}
+          </label>
+        ))}
+      </fieldset>
       <form className="token-form" onSubmit={submit}>
         <input
           aria-label="Token name"
-          placeholder="Name, e.g. aurora-tools panel"
+          placeholder={scope === 'report' ? 'Name, e.g. desk PC reporter' : 'Name, e.g. aurora-tools panel'}
           maxLength={60}
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -210,6 +223,7 @@ function Tokens() {
             <li key={t.id}>
               <IconKeyFilled size={16} className="muted" />
               <span className="token-name">{t.name}</span>
+              <span className={`tag tone-${t.scope === 'report' ? 'teal' : 'violet'}`}>{t.scope}</span>
               <code className="muted">{t.prefix}…</code>
               <span className="muted token-used">
                 {t.lastUsedAt ? (
@@ -235,6 +249,46 @@ function Tokens() {
           ))}
         </ul>
       ) : null}
+    </section>
+  );
+}
+
+/** How to run the agent-task reporter: a script the Hub serves, set up once per PC. */
+function Reporter() {
+  const [os, setOs] = useState<'linux' | 'windows'>(navigator.userAgent.includes('Windows') ? 'windows' : 'linux');
+  const url = `${location.origin}/reporter/hub-reporter.ps1`;
+  const lines =
+    os === 'windows'
+      ? [
+          `Invoke-WebRequest ${url} -OutFile hub-reporter.ps1 -UseBasicParsing`,
+          `powershell -NoProfile -ExecutionPolicy Bypass -File .\\hub-reporter.ps1 -Setup -Hub ${location.origin}`,
+        ]
+      : [
+          `curl -fsSLo hub-reporter.ps1 ${url}`,
+          `pwsh -NoProfile -File hub-reporter.ps1 -Setup -Hub ${location.origin}`,
+        ];
+  return (
+    <section className="setting">
+      <h3>Agent task reporter</h3>
+      <p className="hint">
+        Shows your agents' tasks in <b>Work in progress</b>: every Aurora worktree on your PC (the ones{' '}
+        <code>new-task.ps1</code> makes), with its branch, last commit and when it last changed. It sends names, times
+        and counts only: no paths, no code. Make a <b>report</b> token above, then run this in a terminal; it asks for
+        the token and your Aurora folder, and starts with your session.
+      </p>
+      <fieldset className="segmented small" aria-label="System">
+        {(['linux', 'windows'] as const).map((v) => (
+          <label key={v} className={os === v ? 'active' : ''}>
+            <input type="radio" name="os" value={v} checked={os === v} onChange={() => setOs(v)} />
+            {v === 'linux' ? 'Linux, macOS' : 'Windows'}
+          </label>
+        ))}
+      </fieldset>
+      <pre className="commands">{lines.join('\n')}</pre>
+      <p className="hint">
+        <code>-Status</code> shows what it sends, <code>-Uninstall</code> stops it. <code>-Setup</code> also prints a
+        Claude Code hook to add to your own settings, for "agent active" times.
+      </p>
     </section>
   );
 }

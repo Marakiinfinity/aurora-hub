@@ -7,6 +7,7 @@ import { Activity, Board, Builds, Milestones, Tasks } from './phase2';
 import { Settings } from './Settings';
 import type { SessionUser, WidgetId } from './types';
 import { Decisions, Me, Outside, Queue, Review, Waiting } from './widgets';
+import { Work } from './work';
 import './style.css';
 
 const WIDGETS: WidgetId[] = [
@@ -21,6 +22,7 @@ const WIDGETS: WidgetId[] = [
   'milestones',
   'tasks',
   'activity',
+  'work',
 ];
 const client = new QueryClient({ defaultOptions: { queries: { retry: 2, refetchOnWindowFocus: false } } });
 
@@ -55,6 +57,7 @@ function App() {
         </form>
       </header>
       <main className="grid">
+        <Work />
         <Builds />
         <Decisions />
         <Me />

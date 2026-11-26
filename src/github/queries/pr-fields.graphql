@@ -26,6 +26,11 @@ fragment PrFields on PullRequest {
     login
   }
   authorAssociation
+  closingIssuesReferences(first: 10) {
+    nodes {
+      number
+    }
+  }
   labels(first: 20) {
     nodes {
       name

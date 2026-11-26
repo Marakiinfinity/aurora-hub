@@ -65,6 +65,7 @@ export interface SnapshotBoardIssue {
   assignees: string[];
   labels: string[];
   createdAt: string | null;
+  updatedAt?: string | null;
   boardStatus: string | null;
 }
 

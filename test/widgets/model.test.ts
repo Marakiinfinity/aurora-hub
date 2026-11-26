@@ -36,6 +36,7 @@ function snap(
       url: `run-${i}`,
       createdAt: at,
     })),
+    closesIssues: [],
     review: o.review && last ? { id: last.databaseId ?? 0, body: last.body } : null,
   };
 }
@@ -67,6 +68,8 @@ const prs: SnapshotPr[] = [
 
 const s: Snapshot = {
   ...EMPTY_PHASE2,
+  agents: [],
+  staleDays: 7,
   prs,
   computedAt: T(23),
   issues: [

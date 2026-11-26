@@ -39,6 +39,7 @@ function snapPr(n: number, o: Parameters<typeof pr>[1] = {}, extra: Partial<Snap
     updatedAt: node.updatedAt,
     state: classify(fromGraphQl(node)),
     awaitingApproval: [],
+    closesIssues: [],
     review: last ? { id: last.databaseId ?? 0, body: last.body } : null,
     ...extra,
   };
@@ -46,6 +47,8 @@ function snapPr(n: number, o: Parameters<typeof pr>[1] = {}, extra: Partial<Snap
 
 const snap = (prs: SnapshotPr[], over: Partial<Snapshot> = {}): Snapshot => ({
   ...EMPTY_PHASE2,
+  agents: [],
+  staleDays: 7,
   prs,
   issues: [],
   computedAt: NOW.toISOString(),

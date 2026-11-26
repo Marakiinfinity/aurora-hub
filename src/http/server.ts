@@ -6,6 +6,7 @@ import type { Db } from '../db/client.js';
 import type { Bus } from '../redis.js';
 import { webhookRoute } from '../webhooks/route.js';
 import type { WidgetService } from '../widgets/service.js';
+import { registerWork } from '../work/route.js';
 import { registerApi } from './api.js';
 import { registerWeb } from './web.js';
 
@@ -68,6 +69,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     ...deps.auth,
     serveApp: web ?? undefined,
   });
+  await registerWork(app, { db: deps.db, onReport: () => deps.widgets?.schedule(), now: deps.auth?.now });
   if (deps.widgets && deps.bus) {
     await registerApi(app, {
       widgets: deps.widgets,

@@ -15,6 +15,7 @@ import { openRedis } from './redis.js';
 import { recomputePrStates } from './state/pr-state-store.js';
 import { backfill, getMeta, reconcile, redeliverFailed, type SyncContext, SyncJobs } from './sync/sync.js';
 import { WidgetService } from './widgets/service.js';
+import { forgetSilentReporters } from './work/report.js';
 import { QueueWorker } from './worker/queue.js';
 
 const log = pino({ level: process.env.LOG_LEVEL ?? 'info' });
@@ -156,7 +157,10 @@ const app = await buildServer({
   ].filter(Boolean);
   if (missing.length) log.warn({ missing }, `sign-in is off: missing ${missing.join(', ')}`);
 }
-const purge = () => purgeExpiredSessions(db, new Date()).catch((err) => log.error({ err }, 'session purge failed'));
+const purge = () =>
+  Promise.all([purgeExpiredSessions(db, new Date()), forgetSilentReporters(db, new Date())]).catch((err) =>
+    log.error({ err }, 'session or reporter purge failed'),
+  );
 void purge();
 const purgeTimer = setInterval(purge, 86_400_000);
 purgeTimer.unref();

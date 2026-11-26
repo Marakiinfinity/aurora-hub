@@ -45,6 +45,8 @@ export async function storePrNode(tx: Tx, repoId: number, p: GqlPullRequest, fet
     state: lower(p.state),
     isDraft: p.isDraft,
     labels: (p.labels?.nodes ?? []).map((l) => l.name),
+    // Absent from older recordings: left as stored rather than emptied.
+    closesIssues: p.closingIssuesReferences ? p.closingIssuesReferences.nodes.map((n) => n.number) : undefined,
     headSha: p.headRefOid ?? head?.oid ?? null,
     headCommittedAt: head?.committedDate ?? null,
     headRef: p.headRefName ?? null,

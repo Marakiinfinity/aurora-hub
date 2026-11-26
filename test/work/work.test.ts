@@ -1,0 +1,272 @@
+import type { FastifyInstance } from 'fastify';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createApiToken } from '../../src/auth/api-tokens.js';
+import { SESSION_COOKIE } from '../../src/auth/routes.js';
+import { createSession } from '../../src/auth/sessions.js';
+import type { Db } from '../../src/db/client.js';
+import { agentReporters, agentTasks } from '../../src/db/schema.js';
+import { fromGraphQl } from '../../src/domain/pr-input.js';
+import { classify } from '../../src/domain/pr-state.js';
+import { buildServer } from '../../src/http/server.js';
+import type { SnapshotPr } from '../../src/widgets/model.js';
+import type { SnapshotBoardIssue } from '../../src/widgets/phase2.js';
+import { loadSnapshot } from '../../src/widgets/snapshot.js';
+import { buildWork, type SnapshotAgentRow } from '../../src/widgets/work.js';
+import { forgetSilentReporters } from '../../src/work/report.js';
+import { pr } from '../fixtures/prs/cases.js';
+import { testDb } from '../helpers/db.js';
+
+const PUBLIC = 'https://hub.example.test';
+const ALICE = { id: 101, login: 'alice', name: 'Alice', avatarUrl: null };
+
+let db: Db;
+let close: () => Promise<void>;
+let app: FastifyInstance;
+let clock: Date;
+let reports: number;
+
+beforeEach(async () => {
+  ({ db, close } = await testDb());
+  clock = new Date('2026-11-26T10:00:00Z');
+  reports = 0;
+  app = await buildServer({
+    db,
+    webhookSecret: 'x',
+    auth: {
+      publicUrl: PUBLIC,
+      org: 'Aurora-Viewer',
+      team: 'Devs',
+      sessionSecret: 'a-session-secret-of-at-least-32-characters',
+      oauth: { authorizeUrl: () => '', userFromCode: async () => ALICE },
+      isMember: async () => 'active',
+      now: () => clock,
+    },
+  });
+  // The route recomputes the widgets through this hook; there are none here.
+  app.addHook('onResponse', async (req, reply) => {
+    if (req.url === '/api/work/report' && reply.statusCode === 200) reports++;
+  });
+});
+afterEach(async () => {
+  await app.close();
+  await close();
+});
+
+async function tokens() {
+  await createSession(db, ALICE, clock);
+  const report = (await createApiToken(db, ALICE.id, 'reporter', clock, 'report'))?.token as string;
+  const read = (await createApiToken(db, ALICE.id, 'script', clock, 'read'))?.token as string;
+  return { report, read };
+}
+const send = (token: string, payload: object) =>
+  app.inject({ method: 'PUT', url: '/api/work/report', headers: { authorization: `Bearer ${token}` }, payload });
+const task = (name: string, extra: Record<string, unknown> = {}) => ({
+  name,
+  branch: `feat/${name}`,
+  lastCommitAt: '2026-11-26T09:00:00Z',
+  lastCommit: `Work on ${name}`,
+  lastChangeAt: '2026-11-26T09:55:00Z',
+  changedFiles: 2,
+  ahead: 3,
+  ...extra,
+});
+
+describe('the report route', () => {
+  it('stores a PC worktrees, and the next report replaces them', async () => {
+    const { report } = await tokens();
+    const first = await send(report, { machine: 'desk', version: '1', tasks: [task('gaze'), task('wind')] });
+    expect(first.statusCode).toBe(200);
+    expect(first.json()).toEqual({ ok: true, tasks: 2 });
+    expect((await db.select().from(agentTasks)).map((t) => t.name).sort()).toEqual(['gaze', 'wind']);
+
+    clock = new Date('2026-11-26T10:02:00Z');
+    await send(report, { machine: 'desk', tasks: [task('gaze', { changedFiles: 5 })] });
+    const rows = await db.select().from(agentTasks);
+    expect(rows.map((t) => [t.name, t.changedFiles])).toEqual([['gaze', 5]]);
+    // Still the time it was first seen.
+    expect(Date.parse(rows[0]?.firstSeenAt ?? '')).toBe(Date.parse('2026-11-26T10:00:00Z'));
+
+    // Another PC of the same person keeps its own list.
+    await send(report, { machine: 'laptop', tasks: [task('fog')] });
+    await send(report, { machine: 'desk', tasks: [] });
+    expect((await db.select().from(agentTasks)).map((t) => `${t.machine}/${t.name}`)).toEqual(['laptop/fog']);
+    expect(reports).toBe(4);
+  });
+
+  it('takes only a report token, which reads nothing', async () => {
+    const { report, read } = await tokens();
+    expect((await send(read, { machine: 'desk', tasks: [] })).statusCode).toBe(403);
+    const cookie = `${SESSION_COOKIE}=${await createSession(db, ALICE, clock)}`;
+    const bySession = await app.inject({
+      method: 'PUT',
+      url: '/api/work/report',
+      headers: { cookie, origin: PUBLIC },
+      payload: { machine: 'desk', tasks: [] },
+    });
+    expect(bySession.statusCode).toBe(401);
+    const reading = await app.inject({ url: '/api/me', headers: { authorization: `Bearer ${report}` } });
+    expect(reading.statusCode).toBe(403);
+    expect(reading.json().error).toContain('only reports');
+    expect((await send('hub_unknown', { machine: 'd', tasks: [] })).statusCode).toBe(401);
+  });
+
+  it('refuses a malformed report and cleans what it keeps', async () => {
+    const { report } = await tokens();
+    expect((await send(report, { tasks: [] })).statusCode).toBe(400);
+    expect((await send(report, { machine: 'd', tasks: [{ branch: 'x' }] })).statusCode).toBe(400);
+    expect((await send(report, { machine: 'd', tasks: [task('x', { lastChangeAt: 'yesterday' })] })).statusCode).toBe(
+      400,
+    );
+    const many = Array.from({ length: 61 }, (_, i) => task(`t${i}`));
+    expect((await send(report, { machine: 'd', tasks: many })).statusCode).toBe(400);
+
+    const ok = await send(report, {
+      machine: ' desk\u0007 ',
+      tasks: [task('a\nb', { lastCommit: 'x'.repeat(300), agentAt: '2027-01-01T00:00:00Z' }), task('a\nb')],
+    });
+    expect(ok.statusCode).toBe(200);
+    const [row] = await db.select().from(agentTasks);
+    expect(row?.machine).toBe('desk');
+    expect(row?.name).toBe('a b');
+    expect(row?.lastCommit).toHaveLength(200);
+    // A PC clock ahead of the Hub's can't read "active" for a month.
+    expect(Date.parse(row?.agentAt ?? '')).toBe(clock.getTime());
+  });
+
+  it('forgets a reporter silent for two weeks, with its tasks', async () => {
+    const { report } = await tokens();
+    await send(report, { machine: 'old', tasks: [task('x')] });
+    clock = new Date(clock.getTime() + 13 * 86_400_000);
+    await send(report, { machine: 'new', tasks: [task('y')] });
+    expect(await forgetSilentReporters(db, new Date(clock.getTime() + 2 * 86_400_000))).toBe(1);
+    expect((await db.select().from(agentReporters)).map((r) => r.machine)).toEqual(['new']);
+    expect((await db.select().from(agentTasks)).map((t) => t.name)).toEqual(['y']);
+  });
+
+  it('reach the snapshot with the owner login', async () => {
+    const { report } = await tokens();
+    await send(report, { machine: 'desk', tasks: [task('gaze')] });
+    await send(report, { machine: 'idle-pc', tasks: [] });
+    const snap = await loadSnapshot(db, null, { bots: [] });
+    expect(snap.agents.map((a) => [a.login, a.machine, a.task?.name ?? null]).sort()).toEqual([
+      ['alice', 'desk', 'gaze'],
+      ['alice', 'idle-pc', null],
+    ]);
+  });
+});
+
+describe('the Work in progress model', () => {
+  const NOW = '2026-11-26T10:00:00Z';
+  const snapPr = (n: number, extra: Partial<SnapshotPr>): SnapshotPr => ({
+    number: n,
+    title: `PR ${n}`,
+    url: `https://github.com/x/pull/${n}`,
+    author: 'alice',
+    authorAssociation: 'MEMBER',
+    isBot: false,
+    isDraft: false,
+    additions: 1,
+    deletions: 1,
+    labels: [],
+    headSha: null,
+    headRef: null,
+    headRepoFullName: null,
+    updatedAt: NOW,
+    state: classify(fromGraphQl(pr(n, { rollup: 'SUCCESS' }))),
+    awaitingApproval: [],
+    closesIssues: [],
+    ...extra,
+  });
+  const issue = (
+    n: number,
+    assignees: string[],
+    updatedAt: string,
+    boardStatus = 'In progress',
+  ): SnapshotBoardIssue => ({
+    number: n,
+    title: `Issue ${n}`,
+    url: `https://github.com/x/issues/${n}`,
+    assignees,
+    labels: [],
+    createdAt: '2026-10-01T00:00:00Z',
+    updatedAt,
+    boardStatus,
+  });
+  const agent = (
+    login: string,
+    machine: string,
+    name: string | null,
+    at = '2026-11-26T09:58:00Z',
+  ): SnapshotAgentRow => ({
+    login,
+    machine,
+    reportedAt: '2026-11-26T09:59:00Z',
+    task: name
+      ? {
+          name,
+          branch: `feat/${name}`,
+          lastCommitAt: '2026-11-26T08:00:00Z',
+          lastCommit: 'Add it',
+          lastChangeAt: at,
+          agentAt: null,
+          changedFiles: 1,
+          ahead: 1,
+          firstSeenAt: '2026-11-25T00:00:00Z',
+        }
+      : null,
+  });
+
+  it('links a task to its PR by branch and author, and the PR issues to the task', () => {
+    const model = buildWork({
+      computedAt: NOW,
+      staleDays: 7,
+      prs: [
+        snapPr(500, { headRef: 'feat/gaze', closesIssues: [40] }),
+        // Same branch name from someone else's fork: not Alice's task.
+        snapPr(501, { headRef: 'feat/wind', author: 'bob' }),
+      ],
+      board: [issue(40, ['alice'], '2026-11-25T00:00:00Z'), issue(41, ['alice'], '2026-11-25T00:00:00Z')],
+      agents: [agent('Alice', 'desk', 'gaze'), agent('Alice', 'desk', 'wind', '2026-11-26T07:00:00Z')],
+    });
+    const [alice] = model.people;
+    expect(alice?.login).toBe('Alice');
+    expect(alice?.tasks.map((t) => [t.name, t.pr?.number ?? null])).toEqual([
+      ['gaze', 500],
+      ['wind', null],
+    ]);
+    expect(alice?.tasks[0]?.issues.map((i) => i.number)).toEqual([40]);
+    expect(alice?.tasks[0]?.lastActivityAt).toBe('2026-11-26T09:58:00Z');
+    // Issue 40 is under its task; 41 stays in the list.
+    expect(alice?.issues.map((i) => i.number)).toEqual([41]);
+    expect(alice?.machines).toEqual([{ machine: 'desk', reportedAt: '2026-11-26T09:59:00Z' }]);
+  });
+
+  it('lists In progress issues per assignee, stale last, and the unassigned for a cleanup', () => {
+    const model = buildWork({
+      computedAt: NOW,
+      staleDays: 7,
+      prs: [snapPr(600, { closesIssues: [3] })],
+      board: [
+        issue(1, ['bob'], '2026-11-01T00:00:00Z'),
+        issue(2, ['bob'], '2026-11-25T00:00:00Z'),
+        // Old, but its PR is open: not stale.
+        issue(3, ['bob'], '2026-10-01T00:00:00Z'),
+        issue(4, [], '2026-10-15T00:00:00Z'),
+        issue(5, [], '2026-11-24T00:00:00Z'),
+        issue(6, ['carol'], '2026-11-25T00:00:00Z', 'Todo'),
+      ],
+      agents: [agent('dave', 'pc', 'fog'), agent('erin', 'pc', null)],
+    });
+    expect(model.people.map((p) => p.login)).toEqual(['dave', 'bob', 'erin']);
+    const bob = model.people[1];
+    expect(bob?.issues.map((i) => [i.number, i.stale, i.pr?.number ?? null])).toEqual([
+      [2, false, null],
+      [3, false, 600],
+      [1, true, null],
+    ]);
+    expect(model.unassigned).toMatchObject({ total: 2, stale: 1 });
+    expect(model.unassigned.oldest.map((i) => i.number)).toEqual([4, 5]);
+    // Someone running a reporter with no task still shows, as reporting.
+    expect(model.people[2]).toMatchObject({ tasks: [], issues: [], machines: [{ machine: 'pc' }] });
+  });
+});

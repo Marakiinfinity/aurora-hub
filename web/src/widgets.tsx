@@ -36,16 +36,19 @@ export function Card({
   icon,
   count,
   tone,
+  wide,
   children,
 }: {
   title: string;
   icon: ReactNode;
   count?: number;
   tone: string;
+  /** Two columns wide on a large screen. */
+  wide?: boolean;
   children: ReactNode;
 }) {
   return (
-    <section className="card">
+    <section className={wide ? 'card wide' : 'card'}>
       <header className={`card-head tone-${tone}`}>
         {icon}
         <h2>{title}</h2>

@@ -18,8 +18,10 @@ import {
 import { type CheckContext, lastReviewComment, type PrState } from '../domain/pr-state.js';
 import type { TasksSummary } from '../domain/tasks.js';
 import { iso } from '../state/pr-state-store.js';
+import { loadAgentTasks } from '../work/report.js';
 import type { Snapshot, SnapshotPr } from './model.js';
 import { EMPTY_PHASE2, type Phase2Snapshot } from './phase2.js';
+import type { SnapshotAgentRow } from './work.js';
 
 /** The configured repository's id, once the backfill or a webhook has stored it. */
 export async function findRepoId(db: Db, owner: string, name: string): Promise<number | null> {
@@ -33,12 +35,19 @@ export async function findRepoId(db: Db, owner: string, name: string): Promise<n
 export async function loadSnapshot(
   db: Db,
   repoId: number | null,
-  config: Pick<FileConfig, 'bots'>,
+  config: Pick<FileConfig, 'bots'> & Partial<Pick<FileConfig, 'staleDays'>>,
   now = new Date(),
 ): Promise<Snapshot> {
   const computedAt = now.toISOString();
   if (repoId == null) {
-    return { prs: [], issues: [], computedAt, ...EMPTY_PHASE2 };
+    return {
+      prs: [],
+      issues: [],
+      computedAt,
+      ...EMPTY_PHASE2,
+      agents: await loadAgents(db),
+      staleDays: config.staleDays ?? 7,
+    };
   }
 
   const rows = await db
@@ -64,6 +73,7 @@ export async function loadSnapshot(
     updatedAt: iso(pr.updatedAt),
     state: state as PrState,
     awaitingApproval: pr.awaitingApproval,
+    closesIssues: pr.closesIssues,
   }));
 
   // The review a Warn or Fail verdict came from, for its "For the human to decide" lines.
@@ -104,10 +114,37 @@ export async function loadSnapshot(
       assignees: i.assignees,
       labels: i.labels,
       createdAt: iso(i.createdAt),
+      updatedAt: iso(i.updatedAt),
       boardStatus: i.boardStatus,
     })),
+    agents: await loadAgents(db),
+    staleDays: config.staleDays ?? 7,
     ...(await loadPhase2(db, repoId, config)),
   };
+}
+
+/** The reporters' tasks, times as ISO. */
+async function loadAgents(db: Db): Promise<SnapshotAgentRow[]> {
+  const rows = await loadAgentTasks(db);
+  const t = (x: string | null) => (x ? iso(x) : null);
+  return rows.map((r) => ({
+    login: r.login,
+    machine: r.machine,
+    reportedAt: iso(r.reportedAt),
+    task: r.task
+      ? {
+          name: r.task.name,
+          branch: r.task.branch,
+          lastCommitAt: t(r.task.lastCommitAt),
+          lastCommit: r.task.lastCommit,
+          lastChangeAt: t(r.task.lastChangeAt),
+          agentAt: t(r.task.agentAt),
+          changedFiles: r.task.changedFiles,
+          ahead: r.task.ahead,
+          firstSeenAt: iso(r.task.firstSeenAt),
+        }
+      : null,
+  }));
 }
 
 async function loadPhase2(

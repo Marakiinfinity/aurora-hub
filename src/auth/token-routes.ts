@@ -2,7 +2,8 @@
 // can't list, create or revoke tokens, so a leaked one can't mint more.
 //
 //   GET    /api/tokens        → [{id, name, prefix, createdAt, lastUsedAt}]
-//   POST   /api/tokens {name} → the same plus `token`, shown this once
+//   POST   /api/tokens {name, scope?} → the same plus `token`, shown this once
+//          (scope `read`, the default, or `report` for the agent-task reporter)
 //   DELETE /api/tokens/:id    → 204
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -14,6 +15,8 @@ import {
   MAX_NAME_LENGTH,
   MAX_TOKENS_PER_USER,
   revokeApiToken,
+  TOKEN_SCOPES,
+  type TokenScope,
 } from './api-tokens.js';
 import type { SessionUser } from './sessions.js';
 
@@ -40,12 +43,16 @@ export async function registerTokenRoutes(app: FastifyInstance, o: TokenRouteOpt
   );
 
   app.post('/api/tokens', { preHandler: [sameOrigin, app.requireSession, noStore] }, async (req, reply) => {
-    const name = cleanName((req.body as { name?: unknown } | undefined)?.name);
+    const body = req.body as { name?: unknown; scope?: unknown } | undefined;
+    const name = cleanName(body?.name);
     if (!name) return reply.code(400).send({ error: `a name of 1 to ${MAX_NAME_LENGTH} characters is needed` });
-    const created = await createApiToken(o.db, user(req).id, name, o.now());
+    const scope = body?.scope ?? 'read';
+    if (!(TOKEN_SCOPES as readonly unknown[]).includes(scope))
+      return reply.code(400).send({ error: `scope is one of ${TOKEN_SCOPES.join(', ')}` });
+    const created = await createApiToken(o.db, user(req).id, name, o.now(), scope as TokenScope);
     if (!created)
       return reply.code(409).send({ error: `at most ${MAX_TOKENS_PER_USER} tokens: revoke one you no longer use` });
-    req.log.info({ login: user(req).login, tokenId: created.id }, 'API token created');
+    req.log.info({ login: user(req).login, tokenId: created.id, scope }, 'API token created');
     return reply.code(201).send(created);
   });
 

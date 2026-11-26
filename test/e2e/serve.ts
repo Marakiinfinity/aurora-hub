@@ -24,7 +24,12 @@ const { db } = await testDb();
 await upsertRepoInfo(db, REPO);
 const at = new Date().toISOString();
 const nodes = [
-  { ...pr(42, { rollup: 'SUCCESS', updatedAt: at }), title: 'feat(ui): a PR to review', author: { login: 'tester' } },
+  {
+    ...pr(42, { rollup: 'SUCCESS', updatedAt: at }),
+    title: 'feat(ui): a PR to review',
+    author: { login: 'tester' },
+    headRefName: 'feat/a-pr-to-review',
+  },
   {
     ...pr(43, { rollup: 'FAILURE', updatedAt: at }),
     title: 'fix(chat): a PR with red CI',

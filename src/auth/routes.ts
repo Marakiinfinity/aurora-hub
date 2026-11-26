@@ -7,7 +7,7 @@
 import cookie from '@fastify/cookie';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Db } from '../db/client.js';
-import { deleteUserTokens, findApiToken, markTokenChecked, touchApiToken } from './api-tokens.js';
+import { deleteUserTokens, findApiToken, markTokenChecked, type TokenScope, touchApiToken } from './api-tokens.js';
 import { type GitHubOAuth, pkceChallenge, randomToken } from './github-oauth.js';
 import { page } from './pages.js';
 import {
@@ -37,6 +37,8 @@ declare module 'fastify' {
     requireUser: (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
     /** The same for what only the signed-in page may do (token management, the websocket). */
     requireSession: (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
+    /** A `report` token only: the reporter sending its owner's agent tasks. */
+    requireReporter: (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
   }
   interface FastifyRequest {
     user: SessionUser | null;
@@ -75,7 +77,9 @@ const NOT_CONFIGURED =
   '<p>The Hub is missing a sign-in setting: the OAuth client ID or secret, the session secret, or its GitHub access. ' +
   'Its log says which (<code>docker compose logs hub | grep sign-in</code>).</p>';
 
-type Resolved = { user: SessionUser } | { refused: SessionUser } | { tokenRefused: true } | null;
+type Resolved = { user: SessionUser } | { refused: SessionUser } | { tokenRefused: string } | null;
+/** What a route lets in: a session, and a token of this scope (none: sessions only). */
+type Allow = { session: boolean; token: TokenScope | null };
 
 export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
   const now = o.now ?? (() => new Date());
@@ -120,16 +124,27 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     return true;
   }
 
-  /** The signed-in user, by session cookie, or by API token where `allowToken`. */
-  async function resolve(req: FastifyRequest, reply: FastifyReply, allowToken = false): Promise<Resolved> {
+  /** The signed-in user, by session cookie or API token, as `allow` lets in. */
+  async function resolve(
+    req: FastifyRequest,
+    reply: FastifyReply,
+    allow: Allow = { session: true, token: null },
+  ): Promise<Resolved> {
     if (!enabled) return null;
     const t = now();
     const bearer = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? '');
     if (bearer) {
       // An explicit token is the only credential looked at: no fallback to a cookie.
-      if (!allowToken) return { tokenRefused: true };
+      if (!allow.token) return { tokenRefused: 'API tokens only read the API; sign in on the page for this' };
       const found = await findApiToken(o.db, bearer[1] as string);
       if (!found) return null;
+      if (found.scope !== allow.token)
+        return {
+          tokenRefused:
+            found.scope === 'report'
+              ? 'this token only reports agent tasks: make a read token for the API'
+              : 'this needs a token made to report agent tasks',
+        };
       if (!(await stillMember(req, found.user, found.checkedAt, (at) => markTokenChecked(o.db, found.id, at), t)))
         return { refused: found.user };
       await touchApiToken(o.db, found, t);
@@ -138,7 +153,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
       return { user: found.user };
     }
     const token = req.cookies[SESSION_COOKIE];
-    if (!token) return null;
+    if (!token || !allow.session) return null;
     const session = await findSession(o.db, token, t);
     if (!session) {
       reply.clearCookie(SESSION_COOKIE, cookieBase);
@@ -155,18 +170,18 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     return { user: session.user };
   }
 
-  const gate = (allowToken: boolean) => async (req: FastifyRequest, reply: FastifyReply) => {
-    const r = await resolve(req, reply, allowToken);
+  const gate = (allow: Allow) => async (req: FastifyRequest, reply: FastifyReply) => {
+    const r = await resolve(req, reply, allow);
     if (!r) {
       if (req.headers.authorization) reply.header('www-authenticate', 'Bearer');
       return reply.code(401).send({ error: 'sign-in required', signIn: '/signin' });
     }
-    if ('tokenRefused' in r)
-      return reply.code(403).send({ error: 'API tokens only read the API; sign in on the page for this' });
+    if ('tokenRefused' in r) return reply.code(403).send({ error: r.tokenRefused });
     if ('refused' in r) return reply.code(403).send({ error: `not a member of ${teamName}` });
   };
-  app.decorate('requireUser', gate(true));
-  app.decorate('requireSession', gate(false));
+  app.decorate('requireUser', gate({ session: true, token: 'read' }));
+  app.decorate('requireSession', gate({ session: true, token: null }));
+  app.decorate('requireReporter', gate({ session: false, token: 'report' }));
 
   app.get('/signin', async (req, reply) => {
     const next = safeNext((req.query as { next?: string }).next);
