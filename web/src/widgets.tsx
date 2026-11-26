@@ -187,10 +187,10 @@ function ListWidget({
 export const Queue = () => (
   <ListWidget
     id="queue"
-    title="Ready and in queue"
+    title="Ready to merge"
     icon={<IconGitMerge size={18} />}
     tone="teal"
-    empty="No PR is ready or queued."
+    empty="No PR is ready to merge."
   />
 );
 export const Review = () => (

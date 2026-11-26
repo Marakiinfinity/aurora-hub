@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { Board, Tasks } from './browse';
 import { CardSlotProvider, useLayout } from './layout';
 import { useLive } from './live';
+import { MergeQueue } from './MergeQueue';
 import { PrPanelProvider } from './PrPanel';
 import { Activity, Builds, Milestones } from './phase2';
 import { Settings } from './Settings';
@@ -17,6 +18,7 @@ import './style.css';
 
 const WIDGETS: WidgetId[] = [
   'decisions',
+  'mergequeue',
   'me',
   'queue',
   'review',
@@ -35,9 +37,10 @@ const client = new QueryClient({ defaultOptions: { queries: { retry: 2, refetchO
 const CARDS: Record<string, { title: string; Component: () => ReactNode }> = {
   work: { title: 'Work in progress', Component: Work },
   builds: { title: 'Build health', Component: Builds },
+  mergequeue: { title: 'Merge queue', Component: MergeQueue },
   decisions: { title: 'Needs a decision', Component: Decisions },
   me: { title: 'My queue', Component: Me },
-  queue: { title: 'Ready and in queue', Component: Queue },
+  queue: { title: 'Ready to merge', Component: Queue },
   review: { title: 'To review', Component: Review },
   waiting: { title: 'Waiting on the author', Component: Waiting },
   board: { title: 'Board', Component: Board },

@@ -1105,3 +1105,8 @@ fieldset.segmented {
   background: var(--violet);
   color: var(--on-accent);
 }
+
+/* Merge queue: live timers in a fixed-width figure, so the row doesn't jump. */
+.timer {
+  font-variant-numeric: tabular-nums;
+}

@@ -201,7 +201,7 @@ async function loadPhase2(
     .from(workflowRuns)
     .where(eq(workflowRuns.repoId, repoId))
     .orderBy(desc(workflowRuns.createdAt))
-    .limit(10);
+    .limit(30);
   const jobs = await db
     .select()
     .from(runnerJobs)
@@ -282,6 +282,7 @@ async function loadPhase2(
       headBranch: r.headBranch,
       url: r.url,
       createdAt: iso(r.createdAt),
+      updatedAt: r.updatedAt ? iso(r.updatedAt) : null,
     })),
     runnerJobs: jobs.map((j) => ({
       id: j.id,

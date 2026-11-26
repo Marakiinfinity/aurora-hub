@@ -90,11 +90,65 @@ describe('widgets', () => {
     expect(m.items[0].reviewUrl).toBe(`${prs[5].url}#issuecomment-600`);
   });
 
-  it('queue: the merge queue by position, then ✅ PRs not waiting', () => {
+  it('queue: ✅ PRs not waiting and not queued (the merge queue has its own card)', () => {
     const m = buildShared('queue', s);
     if (m.id !== 'queue') throw new Error();
-    expect(numbers(m)).toEqual([4, 3, 2]);
-    expect(m.items[0].queue.label).toBe('QUEUE #1 MERGING');
+    expect(numbers(m)).toEqual([2]);
+  });
+
+  it('mergequeue: the queued PRs by position with their stage, then auto-merge requests', () => {
+    const withAuto: Snapshot = {
+      ...s,
+      prs: [...prs, snap(pr(13, { rollup: 'PENDING', auto: true, updatedAt: T(13) }))],
+    };
+    const m = buildShared('mergequeue', withAuto);
+    if (m.id !== 'mergequeue') throw new Error();
+    expect(m.items.map((i) => [i.pr.number, i.place, i.stage])).toEqual([
+      [4, 1, 'merging'],
+      [3, 2, 'tests'],
+      [13, 0, 'auto'],
+    ]);
+    expect(m.items[0]?.since).toBeTruthy();
+    expect(m.typicalMinutes).toBeNull();
+  });
+
+  it('mergequeue: each PR gets the CI of its current merge group, not one from before it rejoined', () => {
+    // #3 joined the queue at T0 (10:00); its group started at 10:05. #4's only group is from 09:00, an earlier try.
+    const branch = (n: number, sha: string) => `gh-readonly-queue/main/pr-${n}-${sha}`;
+    const queueRuns = [
+      {
+        id: 1,
+        name: 'CI',
+        status: 'in_progress',
+        conclusion: null,
+        headBranch: branch(3, 'b'),
+        url: 'ci',
+        createdAt: '2026-11-20T10:05:00Z',
+      },
+      {
+        id: 2,
+        name: 'macOS',
+        status: 'completed',
+        conclusion: 'failure',
+        headBranch: branch(3, 'b'),
+        url: 'mac',
+        createdAt: '2026-11-20T10:06:00Z',
+      },
+      {
+        id: 3,
+        name: 'CI',
+        status: 'completed',
+        conclusion: 'success',
+        headBranch: branch(4, 'a'),
+        url: 'old',
+        createdAt: '2026-11-20T09:00:00Z',
+      },
+    ];
+    const m = buildShared('mergequeue', { ...s, queueRuns });
+    if (m.id !== 'mergequeue') throw new Error();
+    const by = new Map(m.items.map((i) => [i.pr.number, i.run]));
+    expect(by.get(3)).toEqual({ startedAt: '2026-11-20T10:05:00Z', url: 'mac', running: 1, failed: 1 });
+    expect(by.get(4)).toBeNull();
   });
 
   it('waiting: every PR waiting on its author, with the reason', () => {
@@ -135,7 +189,7 @@ describe('widgets', () => {
   });
 
   it('bots appear nowhere', () => {
-    const all = ['decisions', 'queue', 'waiting', 'review'] as const;
+    const all = ['decisions', 'mergequeue', 'queue', 'waiting', 'review'] as const;
     for (const id of all) expect(JSON.stringify(buildShared(id, s))).not.toContain('dependabot');
     expect(JSON.stringify(buildMe('dependabot[bot]', s))).not.toContain('"number":9');
   });

@@ -10,6 +10,7 @@
 import type { AwaitingRun } from '../db/schema.js';
 import { orderPrs, type PrState } from '../domain/pr-state.js';
 import { humanDecisions, verdictNote } from './findings.js';
+import { buildMergeQueue, type MergeQueueModel } from './merge-queue.js';
 import {
   type ActivityModel,
   type BoardModel,
@@ -30,6 +31,7 @@ export const TEAM_ASSOCIATIONS = ['OWNER', 'MEMBER', 'COLLABORATOR'];
 
 export const SHARED_WIDGETS = [
   'decisions',
+  'mergequeue',
   'queue',
   'waiting',
   'review',
@@ -156,6 +158,7 @@ export interface MeModel {
 export type WidgetModel = { id: WidgetId; computedAt: string } & (
   | ({ id: 'decisions' } & DecisionsModel)
   | ({ id: 'queue' | 'waiting' | 'review' } & PrListModel)
+  | ({ id: 'mergequeue' } & MergeQueueModel<PrView>)
   | ({ id: 'outside' } & OutsideModel)
   | ({ id: 'me' } & MeModel)
   | ({ id: 'builds' } & BuildsModel)
@@ -244,8 +247,11 @@ export function buildShared(id: SharedWidgetId, snap: Snapshot): WidgetModel {
   switch (id) {
     case 'decisions':
       return { id, ...base, ...decisions(prs) };
+    case 'mergequeue':
+      return { id, ...base, ...buildMergeQueue(prs, snap.queueRuns, prView) };
     case 'queue':
-      return { id, ...base, items: prs.filter(isQueue).map(prView) };
+      // The queued PRs have their own card (mergequeue): the ready ones only.
+      return { id, ...base, items: prs.filter((p) => isQueue(p) && !p.state.queue.state).map(prView) };
     case 'waiting':
       return { id, ...base, items: prs.filter(isWaiting).map(prView) };
     case 'review':

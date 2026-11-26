@@ -45,7 +45,7 @@ test('a member signs in, sees the widgets, and a review comment arrives live', a
     data: body,
   });
   expect(res.status()).toBe(202);
-  await expect(card(page, 'Ready and in queue')).toContainText('#42', { timeout: 5000 });
+  await expect(card(page, 'Ready to merge')).toContainText('#42', { timeout: 5000 });
   await expect(card(page, 'To review')).not.toContainText('#42');
   expect(Date.now() - started).toBeLessThan(5000);
 });

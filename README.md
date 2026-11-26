@@ -75,7 +75,8 @@ pushed whole; the browser only draws it. Bots' PRs and issues appear nowhere.
 | ID           | Shows                                                                                                                                                                                                                                                                                                                                                          |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `decisions`  | Verdict ⚠️ or ❌, not hidden; the reason after the verdict and the Findings bullets "For the human to decide" or "For a maintainer"                                                                                                                                                                                                                            |
-| `queue`      | The merge queue by position (auto-merge last), then ✅ PRs not waiting                                                                                                                                                                                                                                                                                         |
+| `mergequeue` | The merge queue by position, then auto-merge requests: each PR's stage (merging, testing, waiting its turn, blocked) and live timers for its time in the queue and its merge group's CI, as the aurora-tools panel's MERGE QUEUE; how long a green group usually takes (median of the last 10)                                                                 |
+| `queue`      | ✅ PRs not waiting and not in the merge queue ("Ready to merge")                                                                                                                                                                                                                                                                                               |
 | `waiting`    | PRs waiting on their author: DRAFT, CI FAIL, CHANGES ASKED                                                                                                                                                                                                                                                                                                     |
 | `review`     | Not waiting, not queued, verdict pending or reviewed without one                                                                                                                                                                                                                                                                                               |
 | `outside`    | PRs whose runs await a maintainer's approval (check suites `ACTION_REQUIRED` on the head commit), outside PRs needing a description, how many wait for a slot                                                                                                                                                                                                  |
@@ -91,8 +92,8 @@ Outside contributors are authors whose association is not OWNER, MEMBER or
 COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
 
 **Against the aurora-tools panel** (the one-week comparison): its MERGE
-QUEUE is `queue`'s queued rows; WAITING ON THE AUTHOR is `waiting`; READY TO
-REVIEW / MERGE is `review`, plus `queue`'s ✅ rows not in the queue, plus
+QUEUE is `mergequeue`; WAITING ON THE AUTHOR is `waiting`; READY TO
+REVIEW / MERGE is `review`, plus `queue`, plus
 `decisions`' rows not waiting. The panel also lists bots' PRs; the Hub
 doesn't.
 

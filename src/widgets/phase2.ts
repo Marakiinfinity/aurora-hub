@@ -56,6 +56,8 @@ export interface SnapshotQueueRun {
   headBranch: string | null;
   url: string | null;
   createdAt: string | null;
+  /** When it last changed: its end, once completed. */
+  updatedAt?: string | null;
 }
 
 export interface SnapshotBoardIssue {
