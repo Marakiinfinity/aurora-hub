@@ -5,12 +5,14 @@
 // PUT /api/work/report, with a `report` token:
 //   {"machine":"desk","version":"1","tasks":[{"name":"avatar-gaze",
 //    "branch":"feat/avatar-gaze","lastCommitAt":"…","lastCommit":"Add …",
-//    "lastChangeAt":"…","agentAt":"…","changedFiles":3,"ahead":2}]}
+//    "lastChangeAt":"…","agentAt":"…","changedFiles":3,"ahead":2,
+//    "sessions":[{"id":"3f9a1c2e","state":"working","startedAt":"…","lastAt":"…"}]}],
+//    "sessions":[…]}   ← Claude Code sessions in the main checkout
 
 import { and, eq, lt, notInArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '../db/client.js';
-import { agentReporters, agentTasks, users } from '../db/schema.js';
+import { type AgentSession, agentReporters, agentTasks, users } from '../db/schema.js';
 
 export const MAX_TASKS = 60;
 /** A reporter silent this long is forgotten with its tasks (the PC was retired, the reporter removed). */
@@ -41,6 +43,16 @@ const time = z
 
 const count = z.number().int().min(0).max(1_000_000).nullish();
 
+export const MAX_SESSIONS = 20;
+
+const session = z.object({
+  id: z.string().regex(/^[0-9a-f]{4,16}$/),
+  state: z.enum(['working', 'waiting', 'idle']),
+  startedAt: time,
+  lastAt: time,
+});
+const sessions = z.array(session).max(MAX_SESSIONS).nullish();
+
 const task = z.object({
   name: text(100).pipe(z.string().min(1)),
   branch: text(200).nullish(),
@@ -50,12 +62,14 @@ const task = z.object({
   agentAt: time,
   changedFiles: count,
   ahead: count,
+  sessions,
 });
 
 export const reportSchema = z.object({
   machine: text(40).pipe(z.string().min(1)),
   version: text(20).nullish(),
   tasks: z.array(task).max(MAX_TASKS),
+  sessions,
 });
 
 export type Report = z.infer<typeof reportSchema>;
@@ -64,6 +78,15 @@ export type Report = z.infer<typeof reportSchema>;
 function clamp(t: string | null | undefined, now: Date): string | null {
   if (!t) return null;
   return new Date(Math.min(Date.parse(t), now.getTime())).toISOString();
+}
+
+function sessionRows(list: z.infer<typeof sessions>, now: Date): AgentSession[] {
+  return (list ?? []).map((x) => ({
+    id: x.id,
+    state: x.state,
+    startedAt: clamp(x.startedAt, now),
+    lastAt: clamp(x.lastAt, now),
+  }));
 }
 
 /** Replaces what `userId`'s reporter on `report.machine` last sent. */
@@ -75,10 +98,17 @@ export async function storeReport(db: Db, userId: number, report: Report, now: D
   await db.transaction(async (tx) => {
     await tx
       .insert(agentReporters)
-      .values({ userId, machine: report.machine, version: report.version ?? null, firstSeenAt: at, reportedAt: at })
+      .values({
+        userId,
+        machine: report.machine,
+        version: report.version ?? null,
+        sessions: sessionRows(report.sessions, now),
+        firstSeenAt: at,
+        reportedAt: at,
+      })
       .onConflictDoUpdate({
         target: [agentReporters.userId, agentReporters.machine],
-        set: { version: report.version ?? null, reportedAt: at },
+        set: { version: report.version ?? null, sessions: sessionRows(report.sessions, now), reportedAt: at },
       });
     const mine = and(eq(agentTasks.userId, userId), eq(agentTasks.machine, report.machine));
     await tx.delete(agentTasks).where(
@@ -101,6 +131,7 @@ export async function storeReport(db: Db, userId: number, report: Report, now: D
         agentAt: clamp(t.agentAt, now),
         changedFiles: t.changedFiles ?? null,
         ahead: t.ahead ?? null,
+        sessions: sessionRows(t.sessions, now),
       };
       await tx
         .insert(agentTasks)
@@ -128,6 +159,7 @@ export async function loadAgentTasks(db: Db) {
       login: users.login,
       machine: agentReporters.machine,
       reportedAt: agentReporters.reportedAt,
+      sessions: agentReporters.sessions,
       task: agentTasks,
     })
     .from(agentReporters)

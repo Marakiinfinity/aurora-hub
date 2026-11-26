@@ -148,7 +148,7 @@ The `work` widget answers "who is working on what". It has three sources:
   nobody is assigned to are listed apart, for a board cleanup.
 - **Reporters, opt-in per person:** `web/public/reporter/hub-reporter.ps1`,
   served at `/reporter/hub-reporter.ps1`, runs on a team member's PC. Every
-  2 minutes it lists the worktrees of their Aurora checkout (the tasks
+  minute it lists the worktrees of their Aurora checkout (the tasks
   `new-task.ps1` makes) and sends each one's folder name, branch, last
   commit (time and subject), how many files are changed and when one last
   changed, and how many commits are ahead of `origin/main`. It sends no
@@ -166,10 +166,27 @@ service on Linux, a launch agent on macOS. `-Status` shows what it sends;
 `-Uninstall` stops it. Settings live in `%APPDATA%\aurora-hub` or
 `~/.config/aurora-hub`, and the token never goes in a repository.
 
-Optional: `-Setup` prints a Claude Code hook for the person's own settings
-(`UserPromptSubmit` and `Stop`). It only marks the worktree a prompt ran in,
-locally and with no network, and the next report sends that as "agent
-active".
+**Claude Code sessions (optional).** `-Setup` offers to add the reporter's
+hook to the person's own Claude Code settings (`~/.claude/settings.json`, or
+`$CLAUDE_CONFIG_DIR`), keeping a copy as `settings.json.bak-hub-reporter`;
+`-InstallHook` and `-UninstallHook` do it later, and `-Uninstall` takes it
+out. Other hooks and settings stay as they are. On `SessionStart`,
+`UserPromptSubmit`, `Notification`, `Stop` and `SessionEnd` the hook writes
+the session's state to a small local file, with no network. The next report
+sends each session under its task:
+
+- **working:** a prompt was sent and the turn is running;
+- **waiting for <person>:** Claude asked for a permission or for input. When
+  its transcript is written again afterwards, the turn has gone on: working;
+- **idle:** the turn ended.
+
+Sessions are matched to a task by their folder: one opened in a worktree of
+the configured checkout is that task's, and one opened in the checkout
+itself shows as "main checkout". Sessions elsewhere are ignored. Ended
+sessions go at once, and idle ones after 12 hours. Sent per session: a
+short hash of its id, the state and two times. Never a prompt, the
+transcript or the session id itself (the reporter only reads the
+transcript's time).
 
 A reporter silent for two weeks is forgotten with its tasks. One that hasn't
 reported for 20 minutes shows as offline.

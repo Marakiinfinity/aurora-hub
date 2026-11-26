@@ -133,6 +133,34 @@ describe('the report route', () => {
     expect(Date.parse(row?.agentAt ?? '')).toBe(clock.getTime());
   });
 
+  it('keeps the Claude sessions of each task and of the main checkout', async () => {
+    const { report } = await tokens();
+    const sess = (id: string, state: string) => ({
+      id,
+      state,
+      startedAt: '2026-11-26T09:00:00Z',
+      lastAt: '2026-11-26T09:59:00Z',
+    });
+    const ok = await send(report, {
+      machine: 'desk',
+      tasks: [task('gaze', { sessions: [sess('aaaa1111', 'working'), sess('bbbb2222', 'waiting')] })],
+      sessions: [sess('cccc3333', 'idle')],
+    });
+    expect(ok.statusCode).toBe(200);
+    expect((await db.select().from(agentTasks))[0]?.sessions.map((x) => x.state)).toEqual(['working', 'waiting']);
+    expect((await db.select().from(agentReporters))[0]?.sessions.map((x) => x.id)).toEqual(['cccc3333']);
+    // An older reporter (no sessions) clears them.
+    await send(report, { machine: 'desk', tasks: [task('gaze')] });
+    expect((await db.select().from(agentTasks))[0]?.sessions).toEqual([]);
+    expect((await db.select().from(agentReporters))[0]?.sessions).toEqual([]);
+
+    for (const bad of [sess('not-hex!', 'working'), sess('aaaa1111', 'sleeping')]) {
+      expect((await send(report, { machine: 'desk', tasks: [], sessions: [bad] })).statusCode).toBe(400);
+    }
+    const many = Array.from({ length: 21 }, (_, i) => sess(`aaaa${String(i).padStart(4, '0')}`, 'idle'));
+    expect((await send(report, { machine: 'desk', tasks: [], sessions: many })).statusCode).toBe(400);
+  });
+
   it('forgets a reporter silent for two weeks, with its tasks', async () => {
     const { report } = await tokens();
     await send(report, { machine: 'old', tasks: [task('x')] });
@@ -261,6 +289,44 @@ describe('the Work in progress model', () => {
       agents: [],
     });
     expect(model.people.map((p) => [p.login, p.prs.map((x) => x.number)])).toEqual([['Memekiller', [701, 700]]]);
+  });
+
+  it('shows Claude sessions, waiting first, and counts them as activity', () => {
+    const row = agent('alice', 'desk', 'gaze', '2026-11-26T05:00:00Z');
+    const s = (id: string, state: 'working' | 'waiting' | 'idle', lastAt: string) => ({
+      id,
+      state,
+      startedAt: '2026-11-26T04:00:00Z',
+      lastAt,
+    });
+    if (row.task)
+      row.task.sessions = [
+        s('a1', 'idle', '2026-11-26T09:00:00Z'),
+        s('b2', 'working', '2026-11-26T09:58:30Z'),
+        s('c3', 'waiting', '2026-11-26T09:40:00Z'),
+      ];
+    const model = buildWork({
+      computedAt: NOW,
+      staleDays: 7,
+      prs: [],
+      board: [],
+      agents: [
+        row,
+        {
+          login: 'bob',
+          machine: 'pc',
+          reportedAt: NOW,
+          sessions: [s('d4', 'working', '2026-11-26T09:59:30Z')],
+          task: null,
+        },
+      ],
+    });
+    // Bob's session in his main checkout is the newest activity.
+    expect(model.people.map((p) => p.login)).toEqual(['bob', 'alice']);
+    expect(model.people[0]?.mainSessions).toMatchObject([{ machine: 'pc', sessions: [{ id: 'd4' }] }]);
+    const t = model.people[1]?.tasks[0];
+    expect(t?.sessions.map((x) => x.id)).toEqual(['c3', 'b2', 'a1']);
+    expect(t?.lastActivityAt).toBe('2026-11-26T09:58:30Z');
   });
 
   it('lists In progress issues per assignee, stale last, and the unassigned for a cleanup', () => {

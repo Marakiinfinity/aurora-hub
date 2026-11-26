@@ -131,6 +131,7 @@ async function loadAgents(db: Db): Promise<SnapshotAgentRow[]> {
     login: r.login,
     machine: r.machine,
     reportedAt: iso(r.reportedAt),
+    sessions: r.sessions,
     task: r.task
       ? {
           name: r.task.name,
@@ -142,6 +143,7 @@ async function loadAgents(db: Db): Promise<SnapshotAgentRow[]> {
           changedFiles: r.task.changedFiles,
           ahead: r.task.ahead,
           firstSeenAt: iso(r.task.firstSeenAt),
+          sessions: r.task.sessions,
         }
       : null,
   }));

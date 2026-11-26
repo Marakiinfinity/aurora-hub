@@ -293,8 +293,9 @@ function Reporter() {
       </fieldset>
       <pre className="commands">{lines.join('\n')}</pre>
       <p className="hint">
-        <code>-Status</code> shows what it sends, <code>-Uninstall</code> stops it. <code>-Setup</code> also prints a
-        Claude Code hook to add to your own settings, for "agent active" times.
+        <code>-Setup</code> also offers to show your Claude Code sessions under their task (working, waiting for you,
+        idle): it adds a hook to your own Claude Code settings, never to a repository. <code>-InstallHook</code> adds it
+        later, <code>-Status</code> shows what is sent, <code>-Uninstall</code> stops it all.
       </p>
     </section>
   );

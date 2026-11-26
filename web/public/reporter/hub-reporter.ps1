@@ -4,7 +4,7 @@
   (worktrees) are open on this PC, so they show in "Work in progress".
 
 .DESCRIPTION
-  Every 2 minutes it lists the worktrees of your Aurora Viewer checkout (the
+  Every minute it lists the worktrees of your Aurora Viewer checkout (the
   ones new-task.ps1 makes in ../work/) and sends, for each: the folder name,
   the branch, the last commit's time and subject, how many files are changed,
   when one last changed, and how many commits are ahead of origin/main.
@@ -25,6 +25,13 @@
   logon; Linux: a systemd user service; macOS: a launch agent).
 
 .EXAMPLE
+  ./hub-reporter.ps1 -InstallHook
+  Adds the reporter's hook to your own Claude Code settings (a backup is kept),
+  so your Claude sessions show under their task: working, waiting for you, or
+  idle. -UninstallHook removes it. Only the session's state and times are
+  sent: never a prompt or a transcript.
+
+.EXAMPLE
   ./hub-reporter.ps1 -Status
   Shows the settings (token masked), whether it runs, and what it would send.
 
@@ -40,6 +47,10 @@ param(
   [switch]$Status,
   [switch]$Hook,
   [switch]$Uninstall,
+  [switch]$InstallHook,
+  [switch]$UninstallHook,
+  # Answer yes to the questions (-InstallHook, -Uninstall).
+  [switch]$Yes,
   # The Hub's address, for -Setup.
   [string]$Hub,
   # Where the settings live (tests); default: %APPDATA%\aurora-hub or ~/.config/aurora-hub.
@@ -47,7 +58,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Version = '1'
+$Version = '2'
 $TaskName = 'Aurora Hub reporter'
 $ServiceName = 'aurora-hub-reporter'
 
@@ -75,6 +86,11 @@ $Dir = Get-ConfigDir
 $ConfigFile = Join-Path $Dir 'reporter.json'
 $LogFile = Join-Path $Dir 'reporter.log'
 $AgentDir = Join-Path $Dir 'agent'
+$SessionDir = Join-Path $Dir 'sessions'
+# The Claude Code events the hook listens to.
+$HookEvents = @('SessionStart', 'UserPromptSubmit', 'Notification', 'Stop', 'SessionEnd')
+# A session idle this long is no longer shown; its file goes after a week.
+$SessionHideHours = 12
 $Installed = Join-Path $Dir 'hub-reporter.ps1'
 
 function Write-Log([string]$Message) {
@@ -186,6 +202,51 @@ function Get-TaskInfo($Worktree, [string]$Base) {
   return $task
 }
 
+# ConvertFrom-Json in PowerShell 7 turns ISO strings into dates; 5.1 doesn't.
+function ConvertTo-Utc($Value) {
+  if ($null -eq $Value -or $Value -eq '') { return $null }
+  if ($Value -is [DateTime]) { return $Value.ToUniversalTime() }
+  return [DateTimeOffset]::Parse([string]$Value).UtcDateTime
+}
+
+# The sessions the hook recorded, by where they run: a task's folder name, or '' for the main checkout.
+function Get-Sessions {
+  $byWhere = @{}
+  if (-not (Test-Path $SessionDir)) { return $byWhere }
+  $now = [DateTime]::UtcNow
+  foreach ($f in (Get-ChildItem -Path $SessionDir -Filter '*.json')) {
+    try {
+      $x = Get-Content -LiteralPath $f.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+      $at = ConvertTo-Utc $x.at
+    } catch {
+      Remove-Item -LiteralPath $f.FullName -ErrorAction SilentlyContinue
+      continue
+    }
+    # The transcript's time only (never its content): Claude writes it all through a turn.
+    $last = $at
+    $transcript = [string]$x.transcript
+    if ($transcript -and (Test-Path -LiteralPath $transcript)) {
+      $written = (Get-Item -LiteralPath $transcript).LastWriteTimeUtc
+      if ($written -gt $last) { $last = $written }
+    }
+    $age = $now - $last
+    if ($age.TotalDays -gt 7) { Remove-Item -LiteralPath $f.FullName -ErrorAction SilentlyContinue; continue }
+    if ($age.TotalHours -gt $SessionHideHours) { continue }
+    $state = [string]$x.state
+    # After a permission prompt the turn goes on with no hook: written since means working again.
+    if ($state -eq 'waiting' -and $last -gt $at.AddSeconds(10)) { $state = 'working' }
+    $where = [string]$x.where
+    if (-not $byWhere.ContainsKey($where)) { $byWhere[$where] = New-Object System.Collections.ArrayList }
+    [void]$byWhere[$where].Add([ordered]@{
+        id        = [string]$x.id
+        state     = $state
+        startedAt = ConvertTo-Iso (ConvertTo-Utc $x.startedAt)
+        lastAt    = ConvertTo-Iso $last
+      })
+  }
+  return $byWhere
+}
+
 function Get-Report($Config) {
   $tasks = New-Object System.Collections.ArrayList
   $base = 'origin/main'
@@ -194,7 +255,13 @@ function Get-Report($Config) {
     if (-not (Test-Path -LiteralPath $w.Path)) { continue }
     [void]$tasks.Add((Get-TaskInfo $w $base))
   }
-  return [ordered]@{ machine = $Config.machine; version = $Version; tasks = @($tasks) }
+  $sessions = Get-Sessions
+  foreach ($t in $tasks) {
+    if ($sessions.ContainsKey($t.name)) { $t.sessions = @($sessions[$t.name]) }
+  }
+  $main = @()
+  if ($sessions.ContainsKey('')) { $main = @($sessions['']) }
+  return [ordered]@{ machine = $Config.machine; version = $Version; tasks = @($tasks); sessions = $main }
 }
 
 function Send-Report($Config, $Report) {
@@ -211,18 +278,86 @@ function Get-Error($Err) {
   return $msg
 }
 
-function Show-HookHelp {
-  if ($OnWindows) {
-    $cmd = "powershell -NoProfile -ExecutionPolicy Bypass -File \`"$($Installed.Replace('\', '\\'))\`" -Hook"
+function Get-HookCommand {
+  if ($OnWindows) { return "powershell -NoProfile -ExecutionPolicy Bypass -File `"$Installed`" -Hook" }
+  return "`"$((Get-Process -Id $PID).Path)`" -NoProfile -File `"$Installed`" -Hook"
+}
+
+function Get-ClaudeSettingsFile {
+  $base = $env:CLAUDE_CONFIG_DIR
+  if (-not $base) { $base = Join-Path $HOME '.claude' }
+  return (Join-Path $base 'settings.json')
+}
+
+# Adds the hook to your own Claude Code settings (or, with -Remove, takes it
+# out), leaving everything else as it is. A copy of the file is kept first.
+function Set-ClaudeHook([switch]$Remove) {
+  $file = Get-ClaudeSettingsFile
+  $settings = $null
+  if (Test-Path -LiteralPath $file) {
+    $raw = Get-Content -LiteralPath $file -Raw -Encoding UTF8
+    if ($raw -and $raw.Trim()) { $settings = $raw | ConvertFrom-Json }
+    Copy-Item -LiteralPath $file -Destination "$file.bak-hub-reporter" -Force
   } else {
-    $cmd = "$((Get-Process -Id $PID).Path) -NoProfile -File $Installed -Hook"
+    New-Item -ItemType Directory -Force -Path (Split-Path $file -Parent) | Out-Null
   }
+  if ($null -eq $settings) { $settings = New-Object PSObject }
+  if (-not ($settings.PSObject.Properties.Name -contains 'hooks') -or $null -eq $settings.hooks) {
+    $settings | Add-Member -NotePropertyName hooks -NotePropertyValue (New-Object PSObject) -Force
+  }
+  $command = Get-HookCommand
+  foreach ($event in $HookEvents) {
+    $groups = @()
+    if ($settings.hooks.PSObject.Properties.Name -contains $event) { $groups = @($settings.hooks.$event) }
+    # Ours out (an older path included); everyone else's kept.
+    $kept = New-Object System.Collections.ArrayList
+    foreach ($group in $groups) {
+      $others = @(@($group.hooks) | Where-Object { -not ([string]$_.command -like '*hub-reporter.ps1*') })
+      if ($others.Count -eq 0) { continue }
+      $group.hooks = $others
+      [void]$kept.Add($group)
+    }
+    if (-not $Remove) {
+      $ours = [pscustomobject]@{ type = 'command'; command = $command; timeout = 10 }
+      [void]$kept.Add([pscustomobject]@{ hooks = @($ours) })
+    }
+    if ($kept.Count) {
+      $settings.hooks | Add-Member -NotePropertyName $event -NotePropertyValue @($kept) -Force
+    } elseif ($settings.hooks.PSObject.Properties.Name -contains $event) {
+      $settings.hooks.PSObject.Properties.Remove($event)
+    }
+  }
+  if (@($settings.hooks.PSObject.Properties).Count -eq 0) { $settings.PSObject.Properties.Remove('hooks') }
+  $json = $settings | ConvertTo-Json -Depth 64
+  [IO.File]::WriteAllText($file, $json, (New-Object Text.UTF8Encoding $false))
+  return $file
+}
+
+function Confirm-Step([string]$Question, [bool]$Default) {
+  if ($Yes) { return $true }
+  $hint = if ($Default) { '[Y/n]' } else { '[y/N]' }
+  $answer = Read-Host "$Question $hint"
+  if (-not $answer) { return $Default }
+  return ($answer -match '^[yY]')
+}
+
+function Add-ClaudeHook {
+  $file = Get-ClaudeSettingsFile
   Write-Host ''
-  Write-Host 'Optional: "agent active" times from Claude Code. Add this to your own'
-  Write-Host 'Claude Code settings (~/.claude/settings.json, under "hooks"), not to a repository:'
-  Write-Host ''
-  Write-Host ('  "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "' + $cmd + '" }] }],')
-  Write-Host ('  "Stop": [{ "hooks": [{ "type": "command", "command": "' + $cmd + '" }] }]')
+  Write-Host 'Your Claude Code sessions can show under their task on the Hub: working,'
+  Write-Host 'waiting for you, or idle. Only the state and times are sent: never a prompt'
+  Write-Host "or a transcript. This adds a hook to your own Claude Code settings ($file);"
+  Write-Host 'a copy of the file is kept next to it.'
+  if (-not (Confirm-Step 'Add it?' $true)) {
+    Write-Host 'Skipped. Run this script with -InstallHook to add it later.'
+    return
+  }
+  try {
+    $done = Set-ClaudeHook
+    Write-Host "Added to $done. New Claude Code sessions report; restart open ones."
+  } catch {
+    Write-Host "Could not change $file ($($_.Exception.Message)). Nothing was changed."
+  }
 }
 
 function Install-Service {
@@ -316,24 +451,74 @@ function Uninstall-Service {
   }
 }
 
-# --- Claude Code hook: marks the worktree as "agent active". Fast, no network, never fails.
+# Where a Claude Code session runs: the folder name of one of the configured
+# checkout's worktrees, '' for the checkout itself, or $null elsewhere.
+function Find-Place([string]$Cwd, $Config) {
+  if (-not $Cwd -or -not $Config) { return $null }
+  $repo = [IO.Path]::GetFullPath([string]$Config.repo).TrimEnd('\', '/')
+  $repoGit = [IO.Path]::GetFullPath((Join-Path $repo '.git')).TrimEnd('\', '/')
+  $dir = $Cwd
+  while ($dir) {
+    $git = Join-Path $dir '.git'
+    if (Test-Path -LiteralPath $git -PathType Leaf) {
+      # A worktree: its .git file points into the checkout's .git/worktrees.
+      $line = (Get-Content -LiteralPath $git -TotalCount 1) -replace '^gitdir:\s*', ''
+      $target = [IO.Path]::GetFullPath($(if ([IO.Path]::IsPathRooted($line)) { $line } else { Join-Path $dir $line }))
+      if ($target.StartsWith($repoGit, [StringComparison]::OrdinalIgnoreCase)) { return (Split-Path $dir -Leaf) }
+      return $null
+    }
+    if (Test-Path -LiteralPath $git) {
+      $here = [IO.Path]::GetFullPath($dir).TrimEnd('\', '/')
+      if ($here.Equals($repo, [StringComparison]::OrdinalIgnoreCase)) { return '' }
+      return $null
+    }
+    $parent = Split-Path $dir -Parent
+    if (-not $parent -or $parent -eq $dir) { break }
+    $dir = $parent
+  }
+  return $null
+}
+
+# --- Claude Code hook: records the session's state. Fast, no network, never fails.
 if ($Hook) {
   try {
     $data = [Console]::In.ReadToEnd() | ConvertFrom-Json
-    $dir = [string]$data.cwd
-    while ($dir) {
-      $git = Join-Path $dir '.git'
-      if (Test-Path -LiteralPath $git -PathType Leaf) {
-        # A worktree (its .git is a file): mark it.
-        New-Item -ItemType Directory -Force -Path $AgentDir | Out-Null
-        $mark = Join-Path $AgentDir (Split-Path $dir -Leaf)
-        Set-Content -LiteralPath $mark -Value (Get-Date).ToString('o')
-        break
+    $event = [string]$data.hook_event_name
+    $sid = [string]$data.session_id
+    $place = Find-Place ([string]$data.cwd) (Read-Config)
+    if ($null -ne $place -and $place -ne '') {
+      # The task's "agent active" time.
+      New-Item -ItemType Directory -Force -Path $AgentDir | Out-Null
+      Set-Content -LiteralPath (Join-Path $AgentDir $place) -Value (Get-Date).ToString('o')
+    }
+    if ($sid) {
+      # A short hash: tells sessions apart without sending their id.
+      $sha = [Security.Cryptography.SHA256]::Create()
+      $id = (($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($sid)) | Select-Object -First 4 | ForEach-Object { $_.ToString('x2') }) -join '')
+      $file = Join-Path $SessionDir "$id.json"
+      if ($event -eq 'SessionEnd' -or $null -eq $place) {
+        Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
+      } else {
+        $old = $null
+        if (Test-Path -LiteralPath $file) { $old = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json }
+        switch ($event) {
+          'UserPromptSubmit' { $state = 'working' }
+          'Notification' { $state = 'waiting' }
+          'Stop' { $state = 'idle' }
+          'SessionStart' { $state = 'idle' }
+          default { $state = if ($old) { [string]$old.state } else { 'idle' } }
+        }
+        $now = [DateTime]::UtcNow.ToString('o')
+        $started = $now
+        if ($old -and $old.startedAt) { $started = ConvertTo-Iso (ConvertTo-Utc $old.startedAt) }
+        New-Item -ItemType Directory -Force -Path $SessionDir | Out-Null
+        $record = [ordered]@{
+          id = $id; where = $place; state = $state; startedAt = $started; at = $now
+          # Kept here only: the reporter reads its time, never its content.
+          transcript = [string]$data.transcript_path
+        }
+        [IO.File]::WriteAllText($file, ($record | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding $false))
       }
-      if (Test-Path -LiteralPath $git) { break } # the main checkout: not a task
-      $parent = Split-Path $dir -Parent
-      if ($parent -eq $dir) { break }
-      $dir = $parent
     }
   } catch { }
   exit 0
@@ -376,15 +561,35 @@ if ($Setup) {
   if ($PSCommandPath -ne $Installed) { Copy-Item -LiteralPath $PSCommandPath -Destination $Installed -Force }
   Write-Host "Reported $($result.tasks) task(s) from $machine."
   Install-Service
-  Show-HookHelp
+  Add-ClaudeHook
+  exit 0
+}
+
+if ($InstallHook -or $UninstallHook) {
+  if (-not (Test-Path -LiteralPath $Installed)) {
+    Write-Host 'Set the reporter up first: run this script with -Setup -Hub <address>.'
+    exit 1
+  }
+  if ($InstallHook) { Add-ClaudeHook; exit 0 }
+  $done = Set-ClaudeHook -Remove
+  Write-Host "Removed from $done."
   exit 0
 }
 
 if ($Uninstall) {
   Uninstall-Service
   Write-Host 'Stopped and removed from your session.'
-  $answer = Read-Host "Delete the saved settings and token too ($Dir)? [y/N]"
-  if ($answer -match '^[yY]') { Remove-Item -Recurse -Force $Dir; Write-Host 'Deleted.' }
+  try {
+    $file = Get-ClaudeSettingsFile
+    if ((Test-Path -LiteralPath $file) -and ((Get-Content -LiteralPath $file -Raw) -like '*hub-reporter.ps1*')) {
+      $null = Set-ClaudeHook -Remove
+      Write-Host "Hook removed from $file."
+    }
+  } catch { Write-Host "Could not remove the hook from your Claude Code settings: $($_.Exception.Message)" }
+  if (Confirm-Step "Delete the saved settings and token too ($Dir)?" $false) {
+    Remove-Item -Recurse -Force $Dir
+    Write-Host 'Deleted.'
+  }
   Write-Host 'Revoke the token on the Hub (Settings) if you no longer use it.'
   exit 0
 }
@@ -427,7 +632,7 @@ if ($Run) {
       if (-not $failing) { Write-Log "report failed: $(Get-Error $_)" }
       $failing = $true
     }
-    Start-Sleep -Seconds 120
+    Start-Sleep -Seconds 60
   }
 }
 

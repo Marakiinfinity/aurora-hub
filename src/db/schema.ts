@@ -339,6 +339,16 @@ export const apiTokens = pgTable(
   (t) => [index('api_tokens_user_idx').on(t.userId)],
 );
 
+/** A Claude Code session as the reporter sends it: no prompt, no transcript. */
+export interface AgentSession {
+  /** A short hash of the session id: tells sessions apart, nothing more. */
+  id: string;
+  /** working: a turn is running; waiting: it needs its human; idle: the turn ended. */
+  state: 'working' | 'waiting' | 'idle';
+  startedAt: string | null;
+  lastAt: string | null;
+}
+
 /**
  * The reporters on team members' PCs (web/public/reporter/hub-reporter.ps1):
  * one per person and machine, with the last time it reported.
@@ -351,6 +361,8 @@ export const agentReporters = pgTable(
       .references(() => users.githubId, { onDelete: 'cascade' }),
     machine: text('machine').notNull(),
     version: text('version'),
+    /** Claude Code sessions in the main checkout (not in a task's worktree). */
+    sessions: jsonb('sessions').$type<AgentSession[]>().notNull().default([]),
     firstSeenAt: ts('first_seen_at').notNull(),
     reportedAt: ts('reported_at').notNull(),
   },
@@ -379,6 +391,8 @@ export const agentTasks = pgTable(
     changedFiles: integer('changed_files'),
     /** Commits on the branch not on origin/main. */
     ahead: integer('ahead'),
+    /** Claude Code sessions working in this worktree, from the person's hook. */
+    sessions: jsonb('sessions').$type<AgentSession[]>().notNull().default([]),
     firstSeenAt: ts('first_seen_at').notNull(),
   },
   (t) => [

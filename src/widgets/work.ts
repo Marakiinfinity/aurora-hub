@@ -8,18 +8,21 @@
 // A task's PR is the open PR from its branch by the same person; its issues
 // are those the PR closes. Pure: the browser only draws the result.
 
+import type { AgentSession } from '../db/schema.js';
 import { isOutside, type PrView, prView, type SnapshotPr } from './model.js';
 import type { SnapshotBoardIssue } from './phase2.js';
 
 /** A task changed within this is "active now". */
 export const ACTIVE_MS = 15 * 60_000;
-/** A reporter that hasn't reported for this long (it reports every 2 minutes) is "offline". */
+/** A reporter that hasn't reported for this long (it reports every minute) is "offline". */
 export const OFFLINE_MS = 20 * 60_000;
 
 export interface SnapshotAgentRow {
   login: string;
   machine: string;
   reportedAt: string;
+  /** Claude Code sessions in the main checkout. */
+  sessions?: AgentSession[];
   task: {
     name: string;
     branch: string | null;
@@ -30,6 +33,7 @@ export interface SnapshotAgentRow {
     changedFiles: number | null;
     ahead: number | null;
     firstSeenAt: string;
+    sessions?: AgentSession[];
   } | null;
 }
 
@@ -63,6 +67,8 @@ export interface WorkTask {
   lastCommitAt: string | null;
   changedFiles: number | null;
   ahead: number | null;
+  /** Its Claude Code sessions, working first. */
+  sessions: AgentSession[];
   /** When its reporter last reported: older than `offlineMs` means the PC is off or the reporter stopped. */
   reportedAt: string;
   pr: PrView | null;
@@ -79,6 +85,8 @@ export interface WorkPerson {
   issues: WorkIssue[];
   /** Their reporters, one per PC; none when they don't run one. */
   machines: { machine: string; reportedAt: string }[];
+  /** Claude Code sessions in their main checkout, by PC (not in a task's worktree). */
+  mainSessions: { machine: string; reportedAt: string; sessions: AgentSession[] }[];
 }
 
 export interface WorkModel {
@@ -89,6 +97,13 @@ export interface WorkModel {
   offlineMs: number;
   staleDays: number;
 }
+
+const STATE_ORDER = { waiting: 0, working: 1, idle: 2 } as const;
+/** Waiting for its human first (it's blocked), then working, then idle; newest first within each. */
+const bySession = (list: AgentSession[]) =>
+  [...list].sort(
+    (a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state] || (b.lastAt ?? '').localeCompare(a.lastAt ?? ''),
+  );
 
 const newest = (...ts: (string | null)[]) =>
   ts.filter((t): t is string => !!t).reduce<string | null>((a, b) => (a && a > b ? a : b), null);
@@ -118,7 +133,7 @@ export function buildWork(s: WorkSnapshot): WorkModel {
     const key = login.toLowerCase();
     let p = people.get(key);
     if (!p) {
-      p = { login, tasks: [], prs: [], issues: [], machines: [] };
+      p = { login, tasks: [], prs: [], issues: [], machines: [], mainSessions: [] };
       people.set(key, p);
     }
     return p;
@@ -126,8 +141,11 @@ export function buildWork(s: WorkSnapshot): WorkModel {
 
   for (const row of s.agents) {
     const p = person(row.login);
-    if (!p.machines.some((m) => m.machine === row.machine))
+    if (!p.machines.some((m) => m.machine === row.machine)) {
       p.machines.push({ machine: row.machine, reportedAt: row.reportedAt });
+      if (row.sessions?.length)
+        p.mainSessions.push({ machine: row.machine, reportedAt: row.reportedAt, sessions: bySession(row.sessions) });
+    }
     const t = row.task;
     if (!t) continue;
     const login = row.login.toLowerCase();
@@ -137,12 +155,13 @@ export function buildWork(s: WorkSnapshot): WorkModel {
       branch: t.branch,
       machine: row.machine,
       startedAt: t.firstSeenAt,
-      lastActivityAt: newest(t.lastChangeAt, t.lastCommitAt, t.agentAt),
+      lastActivityAt: newest(t.lastChangeAt, t.lastCommitAt, t.agentAt, ...(t.sessions ?? []).map((x) => x.lastAt)),
       agentAt: t.agentAt,
       lastCommit: t.lastCommit,
       lastCommitAt: t.lastCommitAt,
       changedFiles: t.changedFiles,
       ahead: t.ahead,
+      sessions: bySession(t.sessions ?? []),
       reportedAt: row.reportedAt,
       pr: pr ? prView(pr) : null,
       issues: (pr?.closesIssues ?? []).flatMap((n) => {
@@ -176,7 +195,8 @@ export function buildWork(s: WorkSnapshot): WorkModel {
     p.issues.sort((a, b) => Number(a.stale) - Number(b.stale) || (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
   }
   // Live tasks first (a reporter sees work as it happens), then the latest PR or issue update.
-  const lastTask = (p: WorkPerson) => p.tasks[0]?.lastActivityAt ?? '';
+  const lastTask = (p: WorkPerson) =>
+    newest(p.tasks[0]?.lastActivityAt ?? null, ...p.mainSessions.flatMap((m) => m.sessions.map((x) => x.lastAt))) ?? '';
   const lastUpdate = (p: WorkPerson) => newest(p.prs[0]?.updatedAt ?? null, ...p.issues.map((i) => i.updatedAt)) ?? '';
   const ordered = [...people.values()]
     .filter((p) => p.tasks.length || p.prs.length || p.issues.length || p.machines.length)

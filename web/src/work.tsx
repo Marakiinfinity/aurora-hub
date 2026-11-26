@@ -6,7 +6,7 @@ import { IconBriefcaseFilled, IconDeviceDesktopFilled, IconGitBranch } from '@ta
 import { useEffect, useState } from 'react';
 import { PrRow } from './PrRow';
 import { Ago } from './time';
-import type { WorkIssue, WorkModel, WorkPerson, WorkTask } from './types';
+import type { AgentSession, WorkIssue, WorkModel, WorkPerson, WorkTask } from './types';
 import { Card, loading, useWidget } from './widgets';
 
 /** The clock, ticking every 30 s: "active now" and "offline" follow it without a push. */
@@ -91,10 +91,18 @@ function Person({ person, model, now }: { person: WorkPerson; model: WorkModel; 
           )}
         </span>
       </div>
+      {person.mainSessions.map((m) => (
+        <div key={m.machine} className="main-sessions">
+          <span className="muted" title="Claude Code sessions opened in the main checkout, not in a task's worktree">
+            main checkout · {m.machine}
+          </span>
+          <Sessions items={m.sessions} login={person.login} offline={since(now, m.reportedAt) >= model.offlineMs} />
+        </div>
+      ))}
       {person.tasks.length ? (
         <ul className="work-tasks">
           {person.tasks.map((t) => (
-            <Task key={`${t.machine}/${t.name}`} task={t} model={model} now={now} />
+            <Task key={`${t.machine}/${t.name}`} task={t} model={model} now={now} login={person.login} />
           ))}
         </ul>
       ) : null}
@@ -110,7 +118,7 @@ function Person({ person, model, now }: { person: WorkPerson; model: WorkModel; 
   );
 }
 
-function Task({ task, model, now }: { task: WorkTask; model: WorkModel; now: number }) {
+function Task({ task, model, now, login }: { task: WorkTask; model: WorkModel; now: number; login: string }) {
   const offline = since(now, task.reportedAt) >= model.offlineMs;
   const active = !offline && since(now, task.lastActivityAt) < model.activeMs;
   const state = offline ? 'amber' : active ? 'teal' : 'muted';
@@ -152,6 +160,7 @@ function Task({ task, model, now }: { task: WorkTask; model: WorkModel; now: num
         {task.changedFiles ? <span className="muted">{task.changedFiles} changed</span> : null}
         <span className="muted">{task.machine}</span>
       </div>
+      {task.sessions.length ? <Sessions items={task.sessions} login={login} offline={offline} /> : null}
       {task.issues.length ? <Issues items={task.issues} nested /> : null}
     </li>
   );
@@ -183,5 +192,32 @@ function Issues({ items, nested }: { items: WorkIssue[]; nested?: boolean }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+const SESSION = {
+  working: { tone: 'teal', label: () => 'working' },
+  waiting: { tone: 'amber', label: (login: string) => `waiting for ${login}` },
+  idle: { tone: 'muted', label: () => 'idle' },
+} as const;
+
+/** Claude Code sessions: working, waiting for their human, or idle; all muted when the reporter is offline. */
+function Sessions({ items, login, offline }: { items: AgentSession[]; login: string; offline: boolean }) {
+  return (
+    <div className="sessions">
+      {items.map((x) => {
+        const s = SESSION[x.state];
+        return (
+          <span
+            key={x.id}
+            className={`session tone-${offline ? 'muted' : s.tone}`}
+            title={`Claude Code session ${x.id}${offline ? ' (reporter offline: last known state)' : ''}`}
+          >
+            <span className="dot" />
+            {s.label(login)} <Ago at={x.lastAt} />
+          </span>
+        );
+      })}
+    </div>
   );
 }

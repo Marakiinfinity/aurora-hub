@@ -32,8 +32,10 @@ test('a report token sends tasks that show in Work in progress, and only reports
           lastCommitAt: now,
           lastCommit: 'Add the flow',
           changedFiles: 1,
+          sessions: [{ id: 'abcd1234', state: 'waiting', startedAt: now, lastAt: now }],
         },
       ],
+      sessions: [{ id: 'ef567890', state: 'working', startedAt: now, lastAt: now }],
     },
   });
   expect(res.status()).toBe(200);
@@ -42,6 +44,10 @@ test('a report token sends tasks that show in Work in progress, and only reports
   // Its PR, by branch and author.
   await expect(card(page)).toContainText('PR #42');
   await expect(card(page)).toContainText('reporting');
+  // Its Claude session, and one in the main checkout.
+  await expect(card(page).locator('.session', { hasText: 'waiting for tester' })).toBeVisible();
+  await expect(card(page).locator('.main-sessions')).toContainText('main checkout · e2e-pc');
+  await expect(card(page).locator('.main-sessions')).toContainText('working');
 
   const read = await request.get('/api/prs', { headers: { authorization: `Bearer ${token}` } });
   expect(read.status()).toBe(403);

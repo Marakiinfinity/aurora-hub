@@ -724,3 +724,32 @@ fieldset.segmented {
 .hint.step {
   margin-top: 12px;
 }
+.sessions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-top: 4px;
+}
+.session {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px;
+  border-radius: var(--radius);
+  background: var(--field);
+  font-size: 12px;
+}
+.session time {
+  color: var(--muted-dim);
+}
+.main-sessions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 2px 14px 6px;
+  font-size: 12px;
+}
+.main-sessions .sessions {
+  margin-top: 0;
+}
