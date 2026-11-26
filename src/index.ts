@@ -95,7 +95,8 @@ if (gh) {
     hiddenLabels: config.hiddenLabels,
     projectName: config.project.name,
     onPrsChanged,
-    log: (msg, extra) => log.info({ extra }, msg),
+    // A failed job hands its Error: logged as one, with its message and GraphQL errors.
+    log: (msg, extra) => (extra instanceof Error ? log.error({ err: extra }, msg) : log.info({ extra }, msg)),
   };
   // With a token (no App), open issues are read less often: they cost the user's own quota.
   jobs = new SyncJobs(ctx, access === 'token' ? { issuesEveryMs: 30 * 60_000 } : {});
