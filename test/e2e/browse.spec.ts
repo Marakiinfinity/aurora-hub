@@ -53,5 +53,5 @@ test('tasks filter by state and section, and search', async ({ page }) => {
 test('the signed-in person comes first in Work in progress', async ({ page }) => {
   const work = card(page, 'Work in progress');
   await expect(work.locator('.person').first()).toContainText('tester');
-  await expect(work.locator('.person.me .tag')).toHaveText('you');
+  await expect(work.locator('.person.me .person-head .tag')).toHaveText('you');
 });
