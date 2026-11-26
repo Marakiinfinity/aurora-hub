@@ -21,7 +21,7 @@ import { iso } from '../state/pr-state-store.js';
 import { loadAgentTasks } from '../work/report.js';
 import type { Snapshot, SnapshotPr } from './model.js';
 import { EMPTY_PHASE2, type Phase2Snapshot } from './phase2.js';
-import type { SnapshotAgentRow } from './work.js';
+import { type ReviewPosted, reviewersByPr, type SnapshotAgentRow } from './work.js';
 
 /** The configured repository's id, once the backfill or a webhook has stored it. */
 export async function findRepoId(db: Db, owner: string, name: string): Promise<number | null> {
@@ -96,7 +96,7 @@ export async function loadSnapshot(
     .where(and(eq(issues.repoId, repoId), eq(issues.state, 'open')));
 
   const humanIssues = open.filter((i) => !isBot(config, i.authorLogin, i.authorType));
-  return {
+  const snapshot: Snapshot = {
     computedAt,
     prs,
     issues: humanIssues.map((i) => ({
@@ -120,7 +120,30 @@ export async function loadSnapshot(
     agents: await loadAgentRows(db),
     staleDays: config.staleDays ?? 7,
     ...(await loadPhase2(db, repoId, config)),
+    reviewsPosted: await loadReviewsPosted(db, repoId, now),
   };
+  // Who is reviewing each PR now, for the PR cards.
+  const reviewers = reviewersByPr(snapshot);
+  for (const p of snapshot.prs) p.reviewing = reviewers.get(p.number) ?? [];
+  return snapshot;
+}
+
+/** The latest review comment (`## Review`, `## Maintainer review`, `## Changes requested`) per PR and author, in the last two weeks. */
+async function loadReviewsPosted(db: Db, repoId: number, now: Date): Promise<ReviewPosted[]> {
+  const since = new Date(now.getTime() - 14 * 86_400_000).toISOString();
+  const rows = await db
+    .select({ pr: prComments.prNumber, author: prComments.authorLogin, at: sql<string>`max(${prComments.createdAt})` })
+    .from(prComments)
+    .where(
+      and(
+        eq(prComments.repoId, repoId),
+        sql`${prComments.createdAt} >= ${since}`,
+        // The team's review headings (AGENTS.md section 11), whatever spacing comes first.
+        sql`${prComments.body} ~ '^\\s*## (Review|Maintainer review|Changes requested)'`,
+      ),
+    )
+    .groupBy(prComments.prNumber, prComments.authorLogin);
+  return rows.filter((r) => r.author).map((r) => ({ pr: r.pr, author: r.author as string, at: iso(r.at) }));
 }
 
 /** The reporters' tasks, times as ISO. */
@@ -144,6 +167,8 @@ export async function loadAgentRows(db: Db): Promise<SnapshotAgentRow[]> {
           ahead: r.task.ahead,
           firstSeenAt: iso(r.task.firstSeenAt),
           sessions: r.task.sessions,
+          head: r.task.head,
+          parents: r.task.parents,
         }
       : null,
   }));

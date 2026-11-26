@@ -35,7 +35,7 @@ test('a report token sends tasks that show in Work in progress, and only reports
           sessions: [{ id: 'abcd1234', state: 'waiting', startedAt: now, lastAt: now }],
         },
       ],
-      sessions: [{ id: 'ef567890', state: 'working', startedAt: now, lastAt: now }],
+      sessions: [{ id: 'ef567890', state: 'working', startedAt: now, lastAt: now, pr: 43 }],
     },
   });
   expect(res.status()).toBe(200);
@@ -53,6 +53,10 @@ test('a report token sends tasks that show in Work in progress, and only reports
   await expect(card(page).locator('.session', { hasText: 'waiting for tester' })).toBeVisible();
   await expect(card(page).locator('.main-sessions')).toContainText('main checkout · e2e-pc');
   await expect(card(page).locator('.main-sessions')).toContainText('working');
+  // That session runs `gh pr` on someone else's PR: a review, shown on the PR too.
+  await expect(card(page).locator('.main-sessions')).toContainText('on #43');
+  const waitingCard = page.locator('section.card', { has: page.locator('h2', { hasText: 'Waiting on the author' }) });
+  await expect(waitingCard.locator('.pr', { hasText: '#43' })).toContainText('being reviewed by tester');
 
   const read = await request.get('/api/prs', { headers: { authorization: `Bearer ${token}` } });
   expect(read.status()).toBe(403);

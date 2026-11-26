@@ -357,6 +357,8 @@ export interface AgentSession {
   state: 'working' | 'waiting' | 'idle';
   startedAt: string | null;
   lastAt: string | null;
+  /** The PR it last ran `gh pr <command> <number>` on: a review, most of the time. */
+  pr?: number | null;
 }
 
 /**
@@ -401,6 +403,9 @@ export const agentTasks = pgTable(
     changedFiles: integer('changed_files'),
     /** Commits on the branch not on origin/main. */
     ahead: integer('ahead'),
+    /** Its checked-out commit and that commit's parents: a review checkout holds the PR's head. */
+    head: text('head'),
+    parents: jsonb('parents').$type<string[]>().notNull().default([]),
     /** Claude Code sessions working in this worktree, from the person's hook. */
     sessions: jsonb('sessions').$type<AgentSession[]>().notNull().default([]),
     firstSeenAt: ts('first_seen_at').notNull(),

@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { PrRow, PrTags } from './PrRow';
 import { Ago } from './time';
-import type { AgentSession, SessionUser, WaitingSession, WorkIssue, WorkModel, WorkPerson, WorkTask } from './types';
+import type { SessionUser, WaitingSession, WorkIssue, WorkModel, WorkPerson, WorkSession, WorkTask } from './types';
 import { Card, loading, useWidget } from './widgets';
 
 /** The clock, ticking every 30 s: "active now" and "offline" follow it without a push. */
@@ -196,6 +196,31 @@ function Task({ task, model, now, login }: { task: WorkTask; model: WorkModel; n
         {task.changedFiles ? <span className="muted">{task.changedFiles} changed</span> : null}
         <span className="muted">{task.machine}</span>
       </div>
+      {task.review ? (
+        <div className="reviewing">
+          <span className="muted">Reviewing</span>
+          <a className="pr-number" href={task.review.url} target="_blank" rel="noreferrer">
+            #{task.review.number}
+          </a>
+          <a
+            className="reviewing-title"
+            href={task.review.url}
+            target="_blank"
+            rel="noreferrer"
+            title={task.review.title}
+          >
+            {task.review.title}
+          </a>
+          {task.review.author ? <span className="author">by {task.review.author}</span> : null}
+          {task.review.postedAt ? (
+            <span className="tag tone-success" title="Their review comment is on GitHub">
+              review posted <Ago at={task.review.postedAt} />
+            </span>
+          ) : (
+            <PrTags pr={task.review} />
+          )}
+        </div>
+      ) : null}
       {task.sessions.length ? <Sessions items={task.sessions} login={login} offline={offline} /> : null}
       {task.issues.length ? <Issues items={task.issues} nested /> : null}
     </li>
@@ -238,7 +263,7 @@ const SESSION = {
 } as const;
 
 /** Claude Code sessions: working, waiting for their human, or idle; all muted when the reporter is offline. */
-function Sessions({ items, login, offline }: { items: AgentSession[]; login: string; offline: boolean }) {
+function Sessions({ items, login, offline }: { items: WorkSession[]; login: string; offline: boolean }) {
   return (
     <div className="sessions">
       {items.map((x) => {
@@ -251,6 +276,17 @@ function Sessions({ items, login, offline }: { items: AgentSession[]; login: str
           >
             <span className="dot" />
             {s.label(login)} <Ago at={x.lastAt} />
+            {x.reviewing ? (
+              <a
+                href={x.reviewing.url}
+                target="_blank"
+                rel="noreferrer"
+                title={x.reviewing.title}
+                className="session-pr"
+              >
+                {x.reviewing.postedAt ? 'reviewed' : 'on'} #{x.reviewing.number}
+              </a>
+            ) : null}
           </span>
         );
       })}

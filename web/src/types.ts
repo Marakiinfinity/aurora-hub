@@ -22,4 +22,11 @@ export type {
   ReleaseView,
   TasksModel,
 } from '../../src/widgets/phase2.js';
-export type { WaitingSession, WorkIssue, WorkModel, WorkPerson, WorkTask } from '../../src/widgets/work.js';
+export type {
+  WaitingSession,
+  WorkIssue,
+  WorkModel,
+  WorkPerson,
+  WorkSession,
+  WorkTask,
+} from '../../src/widgets/work.js';

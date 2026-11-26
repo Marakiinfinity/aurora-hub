@@ -216,6 +216,20 @@ short hash of its id, the state and two times. Never a prompt, the
 transcript or the session id itself (the reporter only reads the
 transcript's time).
 
+**Reviews.** A task shows **Reviewing #n** when its worktree holds someone
+else's PR: a branch named `review/<n>` or `pr-<n>`, or a checked-out commit
+(or merge parent) that is a PR's head. The reporter sends each worktree's
+commit and parents for this. A Claude session shows the PR it last ran
+`gh pr view|diff|checkout|review|comment|checks <n>` on (by number, `#n` or
+URL, in the Hub's repository only), through a `PostToolUse` hook entry
+that only `gh pr` commands start (`"if": "Bash(gh pr *)"`) and that runs in
+the background (`"async": true`). Only the number is sent, never the
+command. When that person's `## Review` (or `## Maintainer review`,
+`## Changes requested`) comment arrives, it reads **review posted**. The PR
+cards show **being reviewed by** while a review is going on: a session on
+it within 2 hours, or a review checkout changed within a day, with no
+review posted since.
+
 **Needs you.** The top of the card lists every Claude session waiting for
 its human (a permission or an answer) across the team, the longest waiting
 first. A task with an open PR shows the PR's state on its line (CI, review,

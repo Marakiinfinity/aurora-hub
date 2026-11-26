@@ -295,8 +295,9 @@ function Reporter() {
       <pre className="commands">{lines.join('\n')}</pre>
       <p className="hint">
         <code>-Setup</code> also offers to show your Claude Code sessions under their task (working, waiting for you,
-        idle): it adds a hook to your own Claude Code settings, never to a repository. <code>-InstallHook</code> adds it
-        later, <code>-Status</code> shows what is sent, <code>-Uninstall</code> stops it all.
+        idle, and the PR it reviews): it adds a hook to your own Claude Code settings, never to a repository.{' '}
+        <code>-InstallHook</code> adds it later, <code>-Status</code> shows what is sent, <code>-Uninstall</code> stops
+        it all.
       </p>
     </section>
   );

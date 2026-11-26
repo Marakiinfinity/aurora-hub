@@ -23,7 +23,7 @@ import {
   type Phase2Snapshot,
   type TasksModel,
 } from './phase2.js';
-import { buildWork, type SnapshotAgentRow, type WorkModel } from './work.js';
+import { buildWork, type ReviewPosted, type SnapshotAgentRow, type WorkModel } from './work.js';
 
 /** OWNER, MEMBER and COLLABORATOR are the team: Test-PrSlotTeam in scripts/tools/pr-slots.ps1. */
 export const TEAM_ASSOCIATIONS = ['OWNER', 'MEMBER', 'COLLABORATOR'];
@@ -68,6 +68,8 @@ export interface SnapshotPr {
   awaitingApproval: AwaitingRun[];
   /** Issues it closes on merge. */
   closesIssues: number[];
+  /** Team members reviewing it now (their reporter and Claude hook): src/widgets/work.ts reviewersByPr. */
+  reviewing?: string[];
   /** The comment the verdict was read from, when it is Warn or Fail. */
   review?: { id: number; body: string | null } | null;
 }
@@ -88,6 +90,8 @@ export interface Snapshot extends Phase2Snapshot {
   /** The reporters and their tasks (Work in progress). */
   agents: SnapshotAgentRow[];
   staleDays: number;
+  /** Review comments posted lately, for "review posted" and "being reviewed by". */
+  reviewsPosted?: ReviewPosted[];
 }
 
 /** A PR as every widget shows it. */
@@ -108,6 +112,8 @@ export interface PrView {
   review: { state: PrState['review']['state']; label: string };
   waiting: PrState['waiting'];
   hidden: boolean;
+  /** Team members reviewing it now. */
+  reviewing: string[];
 }
 
 export interface PrListModel {
@@ -172,6 +178,7 @@ export function prView(p: SnapshotPr): PrView {
     review: s.review,
     waiting: s.waiting,
     hidden: s.hidden,
+    reviewing: p.reviewing ?? [],
   };
 }
 

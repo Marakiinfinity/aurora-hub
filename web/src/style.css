@@ -926,3 +926,21 @@ fieldset.segmented {
 .needs-you li.waiting.mine b {
   color: var(--amber);
 }
+.reviewing {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 3px;
+  font-size: 13px;
+}
+.reviewing a.reviewing-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-pr {
+  color: var(--violet-light);
+}

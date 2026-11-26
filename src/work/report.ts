@@ -50,7 +50,10 @@ const session = z.object({
   state: z.enum(['working', 'waiting', 'idle']),
   startedAt: time,
   lastAt: time,
+  pr: z.number().int().min(1).max(10_000_000).nullish(),
 });
+/** A commit id (SHA-1, or SHA-256 for such repositories). */
+const sha = z.string().regex(/^([0-9a-f]{40}|[0-9a-f]{64})$/);
 const sessions = z.array(session).max(MAX_SESSIONS).nullish();
 
 const task = z.object({
@@ -62,6 +65,8 @@ const task = z.object({
   agentAt: time,
   changedFiles: count,
   ahead: count,
+  head: sha.nullish(),
+  parents: z.array(sha).max(4).nullish(),
   sessions,
 });
 
@@ -86,6 +91,7 @@ function sessionRows(list: z.infer<typeof sessions>, now: Date): AgentSession[] 
     state: x.state,
     startedAt: clamp(x.startedAt, now),
     lastAt: clamp(x.lastAt, now),
+    pr: x.pr ?? null,
   }));
 }
 
@@ -132,6 +138,8 @@ export async function storeReport(db: Db, userId: number, report: Report, now: D
         changedFiles: t.changedFiles ?? null,
         ahead: t.ahead ?? null,
         sessions: sessionRows(t.sessions, now),
+        head: t.head ?? null,
+        parents: t.parents ?? [],
       };
       await tx
         .insert(agentTasks)

@@ -58,7 +58,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Version = '4'
+$Version = '5'
 $TaskName = 'Aurora Hub reporter'
 $ServiceName = 'aurora-hub-reporter'
 
@@ -89,6 +89,8 @@ $AgentDir = Join-Path $Dir 'agent'
 $SessionDir = Join-Path $Dir 'sessions'
 # The Claude Code events the hook listens to.
 $HookEvents = @('SessionStart', 'UserPromptSubmit', 'Notification', 'Stop', 'SessionEnd')
+# And PostToolUse, for `gh pr` commands only (in the background): which PR a session reviews.
+$PrHookEvent = 'PostToolUse'
 # A session idle this long is no longer shown; its file goes after a week.
 $SessionHideHours = 12
 # The Hub takes at most this many tasks per PC: the most recently active ones go.
@@ -165,11 +167,14 @@ function Get-TaskInfo($Worktree, [string]$Base) {
   $name = Split-Path $path -Leaf
   $task = [ordered]@{ name = $name; branch = $Worktree.Branch }
 
-  $log = Invoke-Git $path @('log', '-1', '--format=%cI%x1f%s')
+  # Time, commit, parents and subject: a review checkout holds the PR's head commit.
+  $log = Invoke-Git $path @('log', '-1', '--format=%cI%x1f%H%x1f%P%x1f%s')
   if ($log) {
-    $parts = ([string]@($log)[0]).Split([char]0x1f, 2)
+    $parts = ([string]@($log)[0]).Split([char]0x1f, 4)
     $task.lastCommitAt = ConvertTo-Iso ([DateTimeOffset]::Parse($parts[0]).UtcDateTime)
-    if ($parts.Count -gt 1) { $task.lastCommit = $parts[1] }
+    if ($parts.Count -gt 1 -and $parts[1]) { $task.head = $parts[1] }
+    if ($parts.Count -gt 2 -and $parts[2]) { $task.parents = @($parts[2].Split(' ') | Where-Object { $_ } | Select-Object -First 4) }
+    if ($parts.Count -gt 3) { $task.lastCommit = $parts[3] }
   }
 
   $ahead = Invoke-Git $path @('rev-list', '--count', "$Base..HEAD")
@@ -244,6 +249,7 @@ function Get-Sessions {
         state     = $state
         startedAt = ConvertTo-Iso (ConvertTo-Utc $x.startedAt)
         lastAt    = ConvertTo-Iso $last
+        pr        = if ($x.pr) { [int]$x.pr } else { $null }
       })
   }
   return $byWhere
@@ -350,7 +356,7 @@ function Set-ClaudeHook([switch]$Remove) {
     $settings | Add-Member -NotePropertyName hooks -NotePropertyValue (New-Object PSObject) -Force
   }
   $command = Get-HookCommand
-  foreach ($event in $HookEvents) {
+  foreach ($event in @($HookEvents) + @($PrHookEvent)) {
     $groups = @()
     if ($settings.hooks.PSObject.Properties.Name -contains $event) { $groups = @($settings.hooks.$event) }
     # Ours out (an older path included); everyone else's kept.
@@ -362,8 +368,14 @@ function Set-ClaudeHook([switch]$Remove) {
       [void]$kept.Add($group)
     }
     if (-not $Remove) {
-      $ours = [pscustomobject]@{ type = 'command'; command = $command; timeout = 10 }
-      [void]$kept.Add([pscustomobject]@{ hooks = @($ours) })
+      if ($event -eq $PrHookEvent) {
+        # Only `gh pr …` commands start it, in the background: no other command pays for it.
+        $ours = [pscustomobject]@{ type = 'command'; command = $command; timeout = 10; 'if' = 'Bash(gh pr *)'; 'async' = $true }
+        [void]$kept.Add([pscustomobject]@{ matcher = 'Bash'; hooks = @($ours) })
+      } else {
+        $ours = [pscustomobject]@{ type = 'command'; command = $command; timeout = 10 }
+        [void]$kept.Add([pscustomobject]@{ hooks = @($ours) })
+      }
     }
     if ($kept.Count) {
       $settings.hooks | Add-Member -NotePropertyName $event -NotePropertyValue @($kept) -Force
@@ -523,6 +535,25 @@ function Find-Place([string]$Cwd, $Config) {
   return $null
 }
 
+# The PR a `gh pr <view|diff|checkout|review|comment…> <number>` command is
+# about, in the Hub's repository: by number, #number or its URL. Null for
+# another repository (`--repo`), or a command with no number.
+function Find-CommandPr([string]$Command, [string]$Slug) {
+  $m = [regex]::Match($Command, '\bgh\s+pr\s+(view|diff|checkout|co|review|comment|checks|edit|ready)\b([^;&|\n]*)')
+  if (-not $m.Success) { return $null }
+  $rest = $m.Groups[2].Value
+  $repo = [regex]::Match($rest, '(?:-R|--repo)[\s=]+(\S+)')
+  if ($repo.Success -and -not $repo.Groups[1].Value.Trim('"', "'").Equals($Slug, [StringComparison]::OrdinalIgnoreCase)) { return $null }
+  $url = [regex]::Match($rest, 'github\.com/([^/\s]+/[^/\s]+)/pull/(\d+)')
+  if ($url.Success) {
+    if (-not $url.Groups[1].Value.Equals($Slug, [StringComparison]::OrdinalIgnoreCase)) { return $null }
+    return [int]$url.Groups[2].Value
+  }
+  $n = [regex]::Match($rest, '(?:^|\s)#?(\d{1,7})(?=\s|$)')
+  if ($n.Success) { return [int]$n.Groups[1].Value }
+  return $null
+}
+
 # --- Claude Code hook: records the session's state. Fast, no network, never fails.
 if ($Hook) {
   try {
@@ -546,6 +577,7 @@ if ($Hook) {
         $old = $null
         if (Test-Path -LiteralPath $file) { $old = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json }
         switch ($event) {
+          'PostToolUse' { $state = 'working' }
           'UserPromptSubmit' { $state = 'working' }
           'Notification' { $state = 'waiting' }
           'Stop' { $state = 'idle' }
@@ -555,9 +587,18 @@ if ($Hook) {
         $now = [DateTime]::UtcNow.ToString('o')
         $started = $now
         if ($old -and $old.startedAt) { $started = ConvertTo-Iso (ConvertTo-Utc $old.startedAt) }
+        # The PR it works on: from a `gh pr` command, else the one it had.
+        $pr = $null
+        if ($old -and $old.pr) { $pr = [int]$old.pr }
+        if ($event -eq 'PostToolUse') {
+          $cfg = Read-Config
+          $slug = if ($cfg -and $cfg.githubRepo) { [string]$cfg.githubRepo } else { 'Aurora-Viewer/Aurora-Viewer' }
+          $found = Find-CommandPr ([string]$data.tool_input.command) $slug
+          if ($found) { $pr = $found }
+        }
         New-Item -ItemType Directory -Force -Path $SessionDir | Out-Null
         $record = [ordered]@{
-          id = $id; where = $place; state = $state; startedAt = $started; at = $now
+          id = $id; where = $place; state = $state; startedAt = $started; at = $now; pr = $pr
           # Kept here only: the reporter reads its time, never its content.
           transcript = [string]$data.transcript_path
         }

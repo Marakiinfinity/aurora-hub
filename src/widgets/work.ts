@@ -34,7 +34,16 @@ export interface SnapshotAgentRow {
     ahead: number | null;
     firstSeenAt: string;
     sessions?: AgentSession[];
+    head?: string | null;
+    parents?: string[];
   } | null;
+}
+
+/** A `## Review` comment, the latest per PR and author: a review that was posted. */
+export interface ReviewPosted {
+  pr: number;
+  author: string;
+  at: string;
 }
 
 export interface WorkSnapshot {
@@ -43,6 +52,21 @@ export interface WorkSnapshot {
   board: SnapshotBoardIssue[];
   agents: SnapshotAgentRow[];
   staleDays: number;
+  reviewsPosted?: ReviewPosted[];
+}
+
+/** What a session or a task is reviewing, and whether that person's review is on GitHub since. */
+export interface Reviewing {
+  number: number;
+  title: string;
+  url: string;
+  /** Their `## Review` comment, posted after the work started; null until then. */
+  postedAt: string | null;
+}
+
+/** A session as the card shows it. */
+export interface WorkSession extends AgentSession {
+  reviewing: Reviewing | null;
 }
 
 export interface WorkIssue {
@@ -67,8 +91,10 @@ export interface WorkTask {
   lastCommitAt: string | null;
   changedFiles: number | null;
   ahead: number | null;
-  /** Its Claude Code sessions, working first. */
-  sessions: AgentSession[];
+  /** Its Claude Code sessions, waiting first. */
+  sessions: WorkSession[];
+  /** Someone else's PR this worktree holds: a review checkout. */
+  review: (PrView & { postedAt: string | null }) | null;
   /** When its reporter last reported: older than `offlineMs` means the PC is off or the reporter stopped. */
   reportedAt: string;
   pr: PrView | null;
@@ -86,7 +112,7 @@ export interface WorkPerson {
   /** Their reporters, one per PC; none when they don't run one. */
   machines: { machine: string; reportedAt: string }[];
   /** Claude Code sessions in their main checkout, by PC (not in a task's worktree). */
-  mainSessions: { machine: string; reportedAt: string; sessions: AgentSession[] }[];
+  mainSessions: { machine: string; reportedAt: string; sessions: WorkSession[] }[];
 }
 
 /** A Claude session blocked on its human, for the "Needs you" strip and the push notifications. */
@@ -149,6 +175,90 @@ const bySession = (list: AgentSession[]) =>
 const newest = (...ts: (string | null)[]) =>
   ts.filter((t): t is string => !!t).reduce<string | null>((a, b) => (a && a > b ? a : b), null);
 
+/** A task counts as reviewing for a day after its last activity; a session for two hours. */
+const TASK_REVIEW_MS = 24 * 3600_000;
+const SESSION_REVIEW_MS = 2 * 3600_000;
+
+/** A review branch's PR number: `review/4058`, `pr-4058`, `heads/review/4058`. */
+export function reviewBranchPr(branch: string | null | undefined): number | null {
+  const m = /(?:^|\/)(?:review|pr)[/-]?(\d+)(?:$|[/-])/i.exec(branch ?? '');
+  return m ? Number(m[1]) : null;
+}
+
+/** Someone else's open PR a task's worktree holds: by its branch name, or its commits. */
+export function reviewedPr(
+  task: NonNullable<SnapshotAgentRow['task']>,
+  login: string,
+  open: SnapshotPr[],
+): SnapshotPr | undefined {
+  const l = login.toLowerCase();
+  const theirs = (p: SnapshotPr) => p.author?.toLowerCase() !== l;
+  const n = reviewBranchPr(task.branch);
+  const byName = n != null ? open.find((p) => p.number === n && theirs(p)) : undefined;
+  if (byName) return byName;
+  const shas = [task.head, ...(task.parents ?? [])].filter((x): x is string => !!x);
+  if (!shas.length) return undefined;
+  return open.find((p) => !!p.headSha && shas.includes(p.headSha) && theirs(p));
+}
+
+/** When `login` posted a review of PR `pr` after `since`, or null. */
+function postedSince(posted: ReviewPosted[] | undefined, pr: number, login: string, since: string | null) {
+  const l = login.toLowerCase();
+  const r = (posted ?? []).find((x) => x.pr === pr && x.author.toLowerCase() === l);
+  return r && (!since || r.at >= since) ? r.at : null;
+}
+
+function sessionView(x: AgentSession, login: string, s: WorkSnapshot): WorkSession {
+  const pr = x.pr ? s.prs.find((p) => p.number === x.pr) : undefined;
+  return {
+    ...x,
+    reviewing: pr
+      ? {
+          number: pr.number,
+          title: pr.title,
+          url: pr.url,
+          postedAt: postedSince(s.reviewsPosted, pr.number, login, x.startedAt),
+        }
+      : null,
+  };
+}
+
+/**
+ * Who is reviewing each open PR now: a recent review checkout or session,
+ * whose review isn't posted yet. For the PR cards' "being reviewed by".
+ */
+export function reviewersByPr(s: WorkSnapshot): Map<number, string[]> {
+  const now = Date.parse(s.computedAt);
+  const out = new Map<number, string[]>();
+  const add = (pr: number, login: string) => {
+    const list = out.get(pr) ?? [];
+    if (!list.some((x) => x.toLowerCase() === login.toLowerCase())) list.push(login);
+    out.set(pr, list);
+  };
+  const open = s.prs.filter((p) => !p.isBot);
+  for (const row of s.agents) {
+    if (now - Date.parse(row.reportedAt) >= OFFLINE_MS) continue;
+    const sessions = [...(row.sessions ?? []), ...(row.task?.sessions ?? [])];
+    for (const x of sessions) {
+      if (!x.pr || !x.lastAt || now - Date.parse(x.lastAt) >= SESSION_REVIEW_MS) continue;
+      const pr = open.find((p) => p.number === x.pr);
+      if (
+        pr &&
+        pr.author?.toLowerCase() !== row.login.toLowerCase() &&
+        !postedSince(s.reviewsPosted, pr.number, row.login, x.startedAt)
+      )
+        add(pr.number, row.login);
+    }
+    const t = row.task;
+    if (!t) continue;
+    const last = newest(t.lastChangeAt, t.lastCommitAt, t.agentAt, ...(t.sessions ?? []).map((x) => x.lastAt));
+    if (!last || now - Date.parse(last) >= TASK_REVIEW_MS) continue;
+    const pr = reviewedPr(t, row.login, open);
+    if (pr && !postedSince(s.reviewsPosted, pr.number, row.login, t.firstSeenAt)) add(pr.number, row.login);
+  }
+  return out;
+}
+
 export function buildWork(s: WorkSnapshot): WorkModel {
   const now = Date.parse(s.computedAt);
   const staleBefore = now - s.staleDays * 86_400_000;
@@ -185,7 +295,11 @@ export function buildWork(s: WorkSnapshot): WorkModel {
     if (!p.machines.some((m) => m.machine === row.machine)) {
       p.machines.push({ machine: row.machine, reportedAt: row.reportedAt });
       if (row.sessions?.length)
-        p.mainSessions.push({ machine: row.machine, reportedAt: row.reportedAt, sessions: bySession(row.sessions) });
+        p.mainSessions.push({
+          machine: row.machine,
+          reportedAt: row.reportedAt,
+          sessions: bySession(row.sessions).map((x) => sessionView(x, row.login, s)),
+        });
     }
     const t = row.task;
     if (!t) continue;
@@ -202,7 +316,11 @@ export function buildWork(s: WorkSnapshot): WorkModel {
       lastCommitAt: t.lastCommitAt,
       changedFiles: t.changedFiles,
       ahead: t.ahead,
-      sessions: bySession(t.sessions ?? []),
+      sessions: bySession(t.sessions ?? []).map((x) => sessionView(x, row.login, s)),
+      review: (() => {
+        const r = pr ? undefined : reviewedPr(t, row.login, open);
+        return r ? { ...prView(r), postedAt: postedSince(s.reviewsPosted, r.number, row.login, t.firstSeenAt) } : null;
+      })(),
       reportedAt: row.reportedAt,
       pr: pr ? prView(pr) : null,
       issues: (pr?.closesIssues ?? []).flatMap((n) => {

@@ -45,6 +45,11 @@ export function PrRow({ pr, children, dim }: { pr: PrView; children?: ReactNode;
             </span>
           ) : null}
         </span>
+        {pr.reviewing.length ? (
+          <span className="tag tone-teal" title="Reviewing it now: a Claude session or a review checkout">
+            being reviewed by {pr.reviewing.join(', ')}
+          </span>
+        ) : null}
         {pr.additions != null ? (
           <span className="diff">
             <span className="add">+{pr.additions}</span> <span className="del">−{pr.deletions ?? 0}</span>
