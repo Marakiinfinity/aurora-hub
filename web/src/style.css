@@ -708,3 +708,19 @@ fieldset.segmented {
     monospace;
   user-select: all;
 }
+.update {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 4px 3px 12px;
+  border-radius: var(--radius);
+  background: var(--field);
+  color: var(--ink);
+  font-size: 13px;
+}
+.update .button {
+  padding: 3px 10px;
+}
+.hint.step {
+  margin-top: 12px;
+}

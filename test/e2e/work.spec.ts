@@ -11,11 +11,11 @@ test('a report token sends tasks that show in Work in progress, and only reports
 
   await page.getByRole('button', { name: 'Settings' }).click();
   const dialog = page.getByRole('dialog', { name: 'Settings' });
-  await dialog.getByText('Report my agent tasks').click();
-  await dialog.getByLabel('Token name').fill('e2e reporter');
-  await dialog.getByRole('button', { name: 'Create' }).click();
+  // The reporter section makes its own report token.
+  await dialog.getByRole('button', { name: 'Create a report token' }).click();
   const token = (await dialog.getByTestId('new-token').textContent()) ?? '';
-  await expect(dialog.locator('.tokens li', { hasText: 'e2e reporter' })).toContainText('report');
+  expect(token).toMatch(/^hub_/);
+  await expect(dialog.locator('.tokens li', { hasText: 'Reporter (' })).toContainText('report');
   await expect(dialog.locator('pre.commands')).toContainText('hub-reporter.ps1 -Setup -Hub http://localhost:18087');
   await page.keyboard.press('Escape');
 

@@ -1,4 +1,4 @@
-import { IconLogout, IconSettingsFilled } from '@tabler/icons-react';
+import { IconLogout, IconRefresh, IconSettingsFilled } from '@tabler/icons-react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -6,6 +6,7 @@ import { useLive } from './live';
 import { Activity, Board, Builds, Milestones, Tasks } from './phase2';
 import { Settings } from './Settings';
 import type { SessionUser, WidgetId } from './types';
+import { useHubUpdated } from './update';
 import { Decisions, Me, Outside, Queue, Review, Waiting } from './widgets';
 import { Work } from './work';
 import './style.css';
@@ -28,6 +29,7 @@ const client = new QueryClient({ defaultOptions: { queries: { retry: 2, refetchO
 
 function App() {
   const live = useLive(WIDGETS);
+  const updated = useHubUpdated(live);
   const [settings, setSettings] = useState(false);
   const { data: me } = useQuery<SessionUser>({
     queryKey: ['me'],
@@ -41,6 +43,15 @@ function App() {
           {live === 'live' ? 'Live' : live === 'connecting' ? 'Connecting' : 'Reconnecting'}
         </span>
         <span className="spacer" />
+        {updated ? (
+          <span className="update" role="status">
+            The Hub was updated.
+            <button type="button" className="button primary" onClick={() => location.reload()}>
+              <IconRefresh size={16} />
+              Reload
+            </button>
+          </span>
+        ) : null}
         {me ? (
           <span className="user">
             {me.avatarUrl ? <img src={`${me.avatarUrl}${me.avatarUrl.includes('?') ? '&' : '?'}s=48`} alt="" /> : null}

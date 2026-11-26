@@ -128,8 +128,6 @@ function Tokens() {
   const [name, setName] = useState('');
   const [scope, setScope] = useState<Scope>('read');
   const [made, setMade] = useState<(ApiTokenInfo & { token: string }) | null>(null);
-  const [copied, setCopied] = useState(false);
-
   const create = useMutation({
     mutationFn: ({ n, scope }: { n: string; scope: Scope }) =>
       api<ApiTokenInfo & { token: string }>('/api/tokens', {
@@ -139,7 +137,6 @@ function Tokens() {
       }),
     onSuccess: (t) => {
       setMade(t);
-      setCopied(false);
       setName('');
       void qc.invalidateQueries({ queryKey: ['tokens'] });
     },
@@ -156,14 +153,6 @@ function Tokens() {
     e.preventDefault();
     if (name.trim()) create.mutate({ n: name.trim(), scope });
   };
-  const copy = async (token: string) => {
-    try {
-      await navigator.clipboard.writeText(token);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  };
 
   return (
     <section className="setting">
@@ -175,22 +164,7 @@ function Tokens() {
         your tasks, and reads nothing. Tokens stop working if you leave the team.
       </p>
 
-      {made ? (
-        <div className="new-token" role="status">
-          <p>
-            <b>{made.name}</b>: copy it now, it won't be shown again.
-          </p>
-          <div className="token-line">
-            <code className="token" data-testid="new-token">
-              {made.token}
-            </code>
-            <button type="button" className="icon-button" title="Copy" onClick={() => void copy(made.token)}>
-              <IconCopyFilled size={16} />
-            </button>
-          </div>
-          {copied ? <p className="hint tone-success">Copied.</p> : null}
-        </div>
-      ) : null}
+      {made ? <NewToken made={made} /> : null}
 
       <fieldset className="segmented small" aria-label="Token kind">
         {(['read', 'report'] as const).map((v) => (
@@ -255,6 +229,20 @@ function Tokens() {
 
 /** How to run the agent-task reporter: a script the Hub serves, set up once per PC. */
 function Reporter() {
+  const qc = useQueryClient();
+  const [made, setMade] = useState<(ApiTokenInfo & { token: string }) | null>(null);
+  const create = useMutation({
+    mutationFn: (name: string) =>
+      api<ApiTokenInfo & { token: string }>('/api/tokens', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name, scope: 'report' }),
+      }),
+    onSuccess: (t) => {
+      setMade(t);
+      void qc.invalidateQueries({ queryKey: ['tokens'] });
+    },
+  });
   const [os, setOs] = useState<'linux' | 'windows'>(navigator.userAgent.includes('Windows') ? 'windows' : 'linux');
   const url = `${location.origin}/reporter/hub-reporter.ps1`;
   const lines =
@@ -273,8 +261,27 @@ function Reporter() {
       <p className="hint">
         Shows your agents' tasks in <b>Work in progress</b>: every Aurora worktree on your PC (the ones{' '}
         <code>new-task.ps1</code> makes), with its branch, last commit and when it last changed. It sends names, times
-        and counts only: no paths, no code. Make a <b>report</b> token above, then run this in a terminal; it asks for
-        the token and your Aurora folder, and starts with your session.
+        and counts only: no paths, no code.
+      </p>
+      <p className="hint">
+        <b>1.</b> Make a token for it (a <b>report</b> one: it can only send your tasks):
+      </p>
+      {made ? (
+        <NewToken made={made} />
+      ) : (
+        <button
+          type="button"
+          className="button primary"
+          disabled={create.isPending}
+          onClick={() => create.mutate(`Reporter (${os === 'windows' ? 'Windows' : 'Linux, macOS'})`)}
+        >
+          <IconKeyFilled size={16} />
+          Create a report token
+        </button>
+      )}
+      {create.error ? <p className="hint tone-danger">{(create.error as Error).message}</p> : null}
+      <p className="hint step">
+        <b>2.</b> Run this in a terminal. It asks for the token and your Aurora folder, and starts with your session:
       </p>
       <fieldset className="segmented small" aria-label="System">
         {(['linux', 'windows'] as const).map((v) => (
@@ -290,5 +297,34 @@ function Reporter() {
         Claude Code hook to add to your own settings, for "agent active" times.
       </p>
     </section>
+  );
+}
+
+/** A token just made: shown this once, with a copy button. */
+function NewToken({ made }: { made: ApiTokenInfo & { token: string } }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(made.token);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <div className="new-token" role="status">
+      <p>
+        <b>{made.name}</b>, a {made.scope} token: copy it now, it won't be shown again.
+      </p>
+      <div className="token-line">
+        <code className="token" data-testid="new-token">
+          {made.token}
+        </code>
+        <button type="button" className="icon-button" title="Copy" onClick={() => void copy()}>
+          <IconCopyFilled size={16} />
+        </button>
+      </div>
+      {copied ? <p className="hint tone-success">Copied.</p> : null}
+    </div>
   );
 }

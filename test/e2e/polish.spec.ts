@@ -41,7 +41,7 @@ test('a token is created in Settings, shown once, reads the API, and is revoked'
   const mine = dialog.locator('.tokens li', { hasText: 'e2e script' });
   await expect(mine).toHaveCount(0);
   await dialog.getByLabel('Token name').fill('e2e script');
-  await dialog.getByRole('button', { name: 'Create' }).click();
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
   const token = (await dialog.getByTestId('new-token').textContent()) ?? '';
   expect(token).toMatch(/^hub_[A-Za-z0-9_-]{43}$/);
   await expect(mine).toContainText('never used');
@@ -101,4 +101,21 @@ test('the sign-in page links the manifest and follows the theme', async ({ page 
   expect(await theme(page)).toBe('light');
   const bg = await page.locator('main').evaluate((e) => getComputedStyle(e).backgroundColor);
   expect(bg).toBe('rgb(255, 255, 255)');
+});
+
+test('an open page offers to reload once the Hub is updated', async ({ page }) => {
+  await page.goto('/auth/login');
+  await expect(page.locator('.live')).toHaveText('Live');
+  const mine = await page.locator('meta[name="hub-build"]').getAttribute('content');
+  expect(mine).toMatch(/^[0-9a-f]{12}$/);
+  await expect(page.getByText('The Hub was updated.')).toHaveCount(0);
+
+  // The Hub now runs another build; the page checks when it gets the focus back.
+  await page.route('/api/version', (r) => r.fulfill({ json: { build: 'newer-build' } }));
+  await page.evaluate(() => dispatchEvent(new Event('focus')));
+  await expect(page.getByText('The Hub was updated.')).toBeVisible();
+  await page.unroute('/api/version');
+  await page.getByRole('button', { name: 'Reload' }).click();
+  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.getByText('The Hub was updated.')).toHaveCount(0);
 });

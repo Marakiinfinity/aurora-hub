@@ -159,7 +159,7 @@ The `work` widget answers "who is working on what". It has three sources:
 The reporter lives here, not in the Aurora repository: outside contributors
 use those scripts, and nothing about the Hub reaches them. It works with
 Windows PowerShell 5.1 and PowerShell 7. Settings › **Agent task reporter**
-gives the two commands for each system. `-Setup` asks for a **report** token
+has a **Create a report token** button and the two commands for each system. `-Setup` asks for a **report** token
 and the Aurora folder, checks them with one report, then starts it with the
 session: a scheduled task (or the Startup folder) on Windows, a systemd user
 service on Linux, a launch agent on macOS. `-Status` shows what it sends;
@@ -173,6 +173,14 @@ active".
 
 A reporter silent for two weeks is forgotten with its tasks. One that hasn't
 reported for 20 minutes shows as offline.
+
+## Updates reach open pages
+
+The page carries its build id (`<meta name="hub-build">`, a hash of the built
+`index.html`), and `GET /api/version` gives the running Hub's. After an
+update, an open page sees the difference when its websocket reconnects, when
+it gets the focus back, or within 10 minutes. It then offers **Reload**, so
+old page code doesn't keep running against the new Hub.
 
 ## Install, themes
 

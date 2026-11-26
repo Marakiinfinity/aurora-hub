@@ -3,6 +3,7 @@
 // and the offline page); the page itself is only sent to a signed-in member,
 // by the `/` route of src/auth/routes.ts.
 
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import fastifyStatic from '@fastify/static';
@@ -17,7 +18,14 @@ export async function registerWeb(app: FastifyInstance, root: string) {
     app.log.warn({ root }, 'no built web app: `/` shows a bare page');
     return null;
   }
-  const index = readFileSync(indexFile, 'utf8');
+  const built = readFileSync(indexFile, 'utf8');
+  // Which build this is: the page carries it, and /api/version tells an open
+  // page when the Hub was updated underneath it (its old code would keep
+  // running until reloaded). index.html names the fingerprinted bundles, so
+  // its hash changes with any change to the app.
+  const build = createHash('sha256').update(built).digest('hex').slice(0, 12);
+  const index = built.replace('</head>', `<meta name="hub-build" content="${build}" /></head>`);
+  app.get('/api/version', async (_req, reply) => reply.header('cache-control', 'no-store').send({ build }));
   // One route per built file (no catch-all), so /api and /auth stay ours.
   await app.register(fastifyStatic, {
     root,
