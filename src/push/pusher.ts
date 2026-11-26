@@ -21,6 +21,8 @@ export interface PusherOptions {
   fetch?: typeof fetch;
   now?: () => Date;
   log?: (msg: string, extra?: unknown) => void;
+  /** A push the service accepted (it then reaches the device). */
+  info?: (msg: string, extra?: unknown) => void;
 }
 
 /** The waits due a notification now: past the mark, from a reporter still reporting. */
@@ -97,6 +99,7 @@ export class Pusher {
         // The browser dropped it (notifications turned off, app removed).
         await this.o.db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, s.id));
       } else if (res.ok) {
+        this.o.info?.('push sent', { status: res.status, host: new URL(s.endpoint).host });
         await this.o.db
           .update(pushSubscriptions)
           .set({ lastSentAt: now.toISOString() })

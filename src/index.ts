@@ -45,6 +45,7 @@ const pusher = new Pusher({
   vapid,
   publicUrl: config.publicUrl,
   log: (msg, extra) => log.warn({ extra }, msg),
+  info: (msg, extra) => log.info({ extra }, msg),
 });
 const widgets = new WidgetService({
   db,
