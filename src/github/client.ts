@@ -77,6 +77,9 @@ async function graphqlOnce<T>(request: Requester, query: string, variables: Reco
     );
   }
   if (body.errors?.length) {
+    // A field the token may not see (a classic token and an organisation
+    // field, say) comes back null with a FORBIDDEN error: the rest is good.
+    if (body.data && body.errors.every((e) => e.type === 'FORBIDDEN')) return body.data;
     const messages = body.errors.map((e) => e.message ?? e.type ?? 'unknown error');
     throw new GitHubResponseError(
       `GitHub GraphQL errors: ${messages.join('; ')}`,

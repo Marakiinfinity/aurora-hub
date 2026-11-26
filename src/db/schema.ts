@@ -195,6 +195,16 @@ export const issues = pgTable(
     boardAddedAt: ts('board_added_at'),
     /** A board change (projects_v2_item) asked for this issue to be read again. */
     refreshRequestedAt: ts('refresh_requested_at'),
+    /** The organisation's issue type: Bug, Feature, Task, Epic. */
+    issueType: text('issue_type'),
+    /** The organisation's Priority field (Urgent, High, Medium, Low) and its rank, 0 most urgent. */
+    priority: text('priority'),
+    priorityRank: integer('priority_rank'),
+    /** The epic it belongs to. */
+    parentNumber: integer('parent_number'),
+    /** Sub-issues, for an epic's progress. */
+    subTotal: integer('sub_total'),
+    subDone: integer('sub_done'),
   },
   (t) => [primaryKey({ columns: [t.repoId, t.number] }), index('issues_node_idx').on(t.nodeId)],
 );
@@ -402,4 +412,25 @@ export const agentTasks = pgTable(
       foreignColumns: [agentReporters.userId, agentReporters.machine],
     }).onDelete('cascade'),
   ],
+);
+
+/**
+ * TASKS.md's task lines (⬜ 🔧 🟡 ✅), replaced whenever the file changes,
+ * for the Tasks widget's search. The file is megabytes: kept here rather
+ * than in the widgets' snapshot.
+ */
+export const taskLines = pgTable(
+  'task_lines',
+  {
+    repoId: bigint('repo_id', { mode: 'number' }).notNull(),
+    /** Its line in the file, for a link to it. */
+    line: integer('line').notNull(),
+    section: text('section').notNull(),
+    marker: text('marker', { enum: ['⬜', '🔧', '🟡', '✅'] }).notNull(),
+    /** 0 for a task, 1 and more for its sub-lines. */
+    depth: integer('depth').notNull(),
+    /** Plain text: links to their text, no bold. */
+    text: text('text').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.repoId, t.line] })],
 );

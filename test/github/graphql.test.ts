@@ -50,6 +50,15 @@ describe('GraphQL requests', () => {
     expect(limited.calls).toHaveLength(1);
   });
 
+  it('keep the data when only some fields were forbidden to the token', async () => {
+    const { gql } = scripted([
+      {
+        data: { data: { issue: { number: 1, priority: null } }, errors: [{ type: 'FORBIDDEN', message: 'no access' }] },
+      },
+    ]);
+    expect(await gql('q', {})).toEqual({ issue: { number: 1, priority: null } });
+  });
+
   it('report GraphQL errors, retrying only a timeout', async () => {
     const denied = scripted([{ data: { data: null, errors: [{ message: 'Resource not accessible' }] } }]);
     await expect(denied.gql('q', {})).rejects.toThrow('GitHub GraphQL errors: Resource not accessible');

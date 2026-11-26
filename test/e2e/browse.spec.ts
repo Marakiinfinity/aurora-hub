@@ -1,0 +1,57 @@
+// The Board and Tasks cards: pick a list, search it; and the signed-in
+// person first in Work in progress.
+
+import { expect, type Page, test } from '@playwright/test';
+
+const card = (page: Page, title: string) =>
+  page.locator('section.card', { has: page.locator('h2', { hasText: new RegExp(`^${title}$`) }) });
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/auth/login');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.locator('.live')).toHaveText('Live');
+});
+
+test('the board switches lists, searches, narrows to mine, and shows epics', async ({ page }) => {
+  const board = card(page, 'Board');
+  await expect(board.locator('.board-item')).toHaveText([/A crash to sort/]);
+  await board.getByRole('tab', { name: /^Todo/ }).click();
+  // Urgent first.
+  await expect(board.locator('.board-item').first()).toContainText('Fog in busy regions');
+  await expect(board.locator('.board-item').first()).toContainText('Urgent');
+  await expect(board.locator('.board-item')).toHaveCount(2);
+
+  await board.getByRole('searchbox').fill('weather');
+  await expect(board.locator('.board-item')).toHaveText([/Weather menu/]);
+  await board.getByRole('searchbox').fill('');
+  await board.getByText('Mine', { exact: true }).click();
+  await expect(board.locator('.board-item')).toHaveText([/Fog in busy regions/]);
+
+  await board.getByText('Everyone', { exact: true }).click();
+  await board.getByRole('tab', { name: /^Epics/ }).click();
+  await expect(board.locator('.board-item')).toHaveText([/1.0 HUDs.*20\/27/]);
+
+  // The choice is kept.
+  await page.reload();
+  await expect(card(page, 'Board').getByRole('tab', { name: /^Epics/ })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('tasks filter by state and section, and search', async ({ page }) => {
+  const tasks = card(page, 'Tasks');
+  // Priority, open, by default.
+  await expect(tasks.locator('.task-line')).toHaveText([/Volumetric fog/, /Wind debris/]);
+  await tasks.getByRole('tab', { name: /^🔧/ }).click();
+  await expect(tasks.locator('.task-line')).toHaveText([/Wind debris/]);
+  await tasks.getByRole('tab', { name: /^All/ }).click();
+  await tasks.getByLabel('Section').selectOption('');
+  await tasks.getByRole('searchbox').fill('fog');
+  await expect(tasks.locator('.task-line')).toHaveText([/Volumetric fog/, /Fog colour/]);
+  await expect(tasks.locator('.task-line').last()).toContainText('Rendering');
+});
+
+test('the signed-in person comes first in Work in progress', async ({ page }) => {
+  const work = card(page, 'Work in progress');
+  await expect(work.locator('.person').first()).toContainText('tester');
+  await expect(work.locator('.person.me .tag')).toHaveText('you');
+});

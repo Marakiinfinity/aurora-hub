@@ -4,6 +4,8 @@
 export type { ApiTokenInfo } from '../../src/auth/api-tokens.js';
 export type { SessionUser } from '../../src/auth/sessions.js';
 export type { AgentSession } from '../../src/db/schema.js';
+export type { TaskMarker } from '../../src/domain/tasks.js';
+export type { BoardAnswer, BoardItem, TasksAnswer } from '../../src/http/browse.js';
 export type {
   DecisionsModel,
   MeModel,

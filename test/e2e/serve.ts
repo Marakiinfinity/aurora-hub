@@ -3,10 +3,11 @@
 // webhook worker. Never used outside tests: it lets anyone in.
 // npx tsx test/e2e/serve.ts   (PORT, default 18087)
 
+import { parseTaskLines } from '../../src/domain/tasks.js';
 import { buildServer } from '../../src/http/server.js';
 import { localBus } from '../../src/redis.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
-import { storeHead } from '../../src/sync/repo-store.js';
+import { storeHead, storeIssueNode, storeTaskLines } from '../../src/sync/repo-store.js';
 import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
 import { WidgetService } from '../../src/widgets/service.js';
 import { QueueWorker } from '../../src/worker/queue.js';
@@ -51,6 +52,45 @@ await storeHead(db, REPO.id, {
   messageHeadline: 'feat: the main branch',
   statusCheckRollup: { state: 'SUCCESS', contexts: { nodes: [] } },
 });
+
+// A few board issues and TASKS.md lines for the Board and Tasks cards.
+const boardIssue = (n: number, title: string, status: string | null, extra: object = {}) => ({
+  id: `I_${n}`,
+  number: n,
+  title,
+  url: `https://github.com/Aurora-Viewer/Aurora-Viewer/issues/${n}`,
+  state: 'OPEN' as const,
+  createdAt: at,
+  updatedAt: at,
+  author: { login: 'someone', __typename: 'User' },
+  assignees: { nodes: [] as { login: string }[] },
+  labels: { nodes: [] as { name: string }[] },
+  issueType: null,
+  parent: null,
+  subIssuesSummary: { total: 0, completed: 0 },
+  issueFieldValues: { nodes: [] },
+  projectItems: {
+    nodes: status ? [{ createdAt: at, project: { title: 'Aurora Team Planning' }, status: { name: status } }] : [],
+  },
+  ...extra,
+});
+const PRIORITIES = { name: 'Priority', options: ['Urgent', 'High', 'Medium', 'Low'].map((name) => ({ name })) };
+for (const i of [
+  boardIssue(900, 'A crash to sort', 'Triage'),
+  boardIssue(901, 'Fog in busy regions', 'Todo', {
+    assignees: { nodes: [{ login: 'tester' }] },
+    issueType: { name: 'Bug' },
+    issueFieldValues: { nodes: [{ name: 'Urgent', field: PRIORITIES }] },
+  }),
+  boardIssue(902, 'Weather menu', 'Todo'),
+  boardIssue(903, '1.0 HUDs', null, { issueType: { name: 'Epic' }, subIssuesSummary: { total: 27, completed: 20 } }),
+])
+  await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
+await storeTaskLines(
+  db,
+  REPO.id,
+  parseTaskLines('## Priority\n- ⬜ Volumetric fog\n- 🔧 Wind debris\n## Rendering\n- ✅ Water\n- ⬜ Fog colour\n'),
+);
 
 const bus = localBus();
 const widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] } });

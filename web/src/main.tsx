@@ -2,8 +2,9 @@ import { IconLogout, IconRefresh, IconSettingsFilled } from '@tabler/icons-react
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Board, Tasks } from './browse';
 import { useLive } from './live';
-import { Activity, Board, Builds, Milestones, Tasks } from './phase2';
+import { Activity, Builds, Milestones } from './phase2';
 import { Settings } from './Settings';
 import type { SessionUser, WidgetId } from './types';
 import { useHubUpdated } from './update';

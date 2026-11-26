@@ -27,6 +27,32 @@ fragment IssueFields on Issue {
   milestone {
     number
   }
+  issueType {
+    name
+  }
+  parent {
+    number
+  }
+  subIssuesSummary {
+    total
+    completed
+  }
+  # Priority is an issue field of the organisation, not of the project.
+  issueFieldValues(first: 20) {
+    nodes {
+      ... on IssueFieldSingleSelectValue {
+        name
+        field {
+          ... on IssueFieldSingleSelect {
+            name
+            options {
+              name
+            }
+          }
+        }
+      }
+    }
+  }
   projectItems(first: 5) {
     nodes {
       createdAt

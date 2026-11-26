@@ -3,10 +3,11 @@
 // progress issues nobody is assigned to.
 
 import { IconBriefcaseFilled, IconDeviceDesktopFilled, IconGitBranch } from '@tabler/icons-react';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { PrRow } from './PrRow';
 import { Ago } from './time';
-import type { AgentSession, WorkIssue, WorkModel, WorkPerson, WorkTask } from './types';
+import type { AgentSession, SessionUser, WorkIssue, WorkModel, WorkPerson, WorkTask } from './types';
 import { Card, loading, useWidget } from './widgets';
 
 /** The clock, ticking every 30 s: "active now" and "offline" follow it without a push. */
@@ -24,6 +25,15 @@ const since = (now: number, at: string | null) => (at ? now - Date.parse(at) : N
 export function Work() {
   const { data } = useWidget<WorkModel>('work');
   const now = useNow();
+  // The signed-in person's own work first; everyone else in the Hub's order.
+  const { data: me } = useQuery<SessionUser>({
+    queryKey: ['me'],
+    queryFn: () => fetch('/api/me').then((r) => r.json()),
+  });
+  const mine = me?.login.toLowerCase();
+  const people = data
+    ? [...data.people].sort((a, b) => Number(b.login.toLowerCase() === mine) - Number(a.login.toLowerCase() === mine))
+    : [];
   const tasks = data?.people.reduce((n, p) => n + p.tasks.length, 0) ?? 0;
   return (
     <Card
@@ -40,7 +50,9 @@ export function Work() {
           {data.people.length === 0 ? (
             <p className="empty">No open PR, In progress issue or reporter on the team.</p>
           ) : (
-            data.people.map((p) => <Person key={p.login} person={p} model={data} now={now} />)
+            people.map((p) => (
+              <Person key={p.login} person={p} model={data} now={now} me={p.login.toLowerCase() === mine} />
+            ))
           )}
           {data.unassigned.total ? (
             <>
@@ -60,12 +72,13 @@ export function Work() {
   );
 }
 
-function Person({ person, model, now }: { person: WorkPerson; model: WorkModel; now: number }) {
+function Person({ person, model, now, me }: { person: WorkPerson; model: WorkModel; now: number; me: boolean }) {
   const online = person.machines.filter((m) => since(now, m.reportedAt) < model.offlineMs);
   return (
-    <div className="person">
+    <div className={me ? 'person me' : 'person'}>
       <div className="person-head">
         <b>{person.login}</b>
+        {me ? <span className="tag tone-violet">you</span> : null}
         <span className="muted">
           {[
             person.tasks.length ? `${person.tasks.length} task${person.tasks.length > 1 ? 's' : ''}` : null,

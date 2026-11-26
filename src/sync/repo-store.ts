@@ -13,9 +13,11 @@ import {
   releases,
   repos,
   type StoredContext,
+  taskLines,
   workflowRuns,
 } from '../db/schema.js';
 import type { GqlContext } from '../domain/pr-input.js';
+import type { TaskLine } from '../domain/tasks.js';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type Conn = Db | Tx;
@@ -106,10 +108,24 @@ export interface GqlIssue {
   assignees?: { nodes: { login: string }[] };
   labels?: { nodes: { name: string }[] };
   milestone?: { number: number } | null;
+  issueType?: { name: string } | null;
+  parent?: { number: number } | null;
+  subIssuesSummary?: { total: number; completed: number } | null;
+  issueFieldValues?: {
+    nodes: ({ name?: string; field?: { name?: string; options?: { name: string }[] } | null } | null)[];
+  } | null;
   projectItems?: {
     nodes: { createdAt: string; project: { title: string } | null; status?: { name?: string } | null }[];
   } | null;
   repository?: { databaseId: number };
+}
+
+/** The Priority field's value and its rank among the options (0 is the most urgent). */
+export function priorityOf(i: Pick<GqlIssue, 'issueFieldValues'>): { name: string | null; rank: number | null } {
+  const v = (i.issueFieldValues?.nodes ?? []).find((n) => n?.field?.name === 'Priority' && n.name);
+  if (!v?.name) return { name: null, rank: null };
+  const rank = (v.field?.options ?? []).findIndex((o) => o.name === v.name);
+  return { name: v.name, rank: rank < 0 ? null : rank };
 }
 
 /** Stores an issue node; its board Status is the one on project `projectName`. */
@@ -134,6 +150,13 @@ export async function storeIssueNode(db: Conn, repoId: number, i: GqlIssue, proj
     boardStatus: item ? (item.status?.name ?? null) : null,
     boardAddedAt: item?.createdAt ?? null,
     refreshRequestedAt: null,
+    // Absent from older recordings (undefined): left as stored.
+    ...(i.issueFieldValues !== undefined ? { priority: priorityOf(i).name, priorityRank: priorityOf(i).rank } : {}),
+    ...(i.issueType !== undefined ? { issueType: i.issueType?.name ?? null } : {}),
+    ...(i.parent !== undefined ? { parentNumber: i.parent?.number ?? null } : {}),
+    ...(i.subIssuesSummary !== undefined
+      ? { subTotal: i.subIssuesSummary?.total ?? null, subDone: i.subIssuesSummary?.completed ?? null }
+      : {}),
   };
   const { repoId: _r, number: _n, ...set } = row;
   await db
@@ -360,4 +383,21 @@ export async function pruneQueueRuns(db: Conn, repoId: number, keep = 30) {
       ),
     ),
   );
+}
+
+/** Replaces the repository's TASKS.md lines (src/domain/tasks.ts parseTaskLines). */
+export async function storeTaskLines(db: Db, repoId: number, lines: TaskLine[]) {
+  await db.transaction(async (tx) => {
+    await tx.delete(taskLines).where(eq(taskLines.repoId, repoId));
+    // In chunks: thousands of lines, well under Postgres's parameter limit each.
+    for (let i = 0; i < lines.length; i += 500) {
+      const chunk = lines.slice(i, i + 500).map((l) => ({ repoId, ...l }));
+      if (chunk.length) await tx.insert(taskLines).values(chunk);
+    }
+  });
+}
+
+export async function hasTaskLines(db: Conn, repoId: number): Promise<boolean> {
+  const [row] = await db.select({ line: taskLines.line }).from(taskLines).where(eq(taskLines.repoId, repoId)).limit(1);
+  return !!row;
 }

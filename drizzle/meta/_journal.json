@@ -57,6 +57,13 @@
       "when": 1795665003321,
       "tag": "0007_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795701439096,
+      "tag": "0008_browse",
+      "breakpoints": true
     }
   ]
 }

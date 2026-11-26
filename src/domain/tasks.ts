@@ -60,3 +60,39 @@ export function parseTasks(md: string): TasksSummary {
   }
   return { sections: sections.filter((s) => s.open + s.inProgress + s.toVerify + s.done > 0), priority };
 }
+
+export interface TaskLine {
+  /** 1-based line in the file. */
+  line: number;
+  section: string;
+  marker: TaskMarker;
+  /** 0 for a task, 1 and more for its sub-lines (two spaces a level). */
+  depth: number;
+  text: string;
+}
+
+/** Every task line of the file, for the search. Text kept whole (plain), up to 4000 characters. */
+export function parseTaskLines(md: string): TaskLine[] {
+  const out: TaskLine[] = [];
+  let section = 'Top of the file';
+  const lines = md.replace(/\r\n?/g, '\n').split('\n');
+  for (let n = 0; n < lines.length; n++) {
+    const line = lines[n] as string;
+    const heading = SECTION.exec(line);
+    if (heading) {
+      section = heading[1] as string;
+      continue;
+    }
+    const m = MARKED.exec(line);
+    if (!m) continue;
+    const indent = (m[1] as string).replace(/\t/g, '  ').length;
+    out.push({
+      line: n + 1,
+      section,
+      marker: m[2] as TaskMarker,
+      depth: Math.floor(indent / 2),
+      text: plainTask(m[3] as string, 4000),
+    });
+  }
+  return out;
+}

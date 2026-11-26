@@ -134,9 +134,29 @@ The websocket only accepts the Hub's own origin. The client sends
 whenever a model changes (after a webhook, a refresh or the reconcile, in a
 150 ms debounce), through Redis channel `widget:<id>`.
 
+## Board and Tasks
+
+Both cards pick a list and search it on the Hub:
+
+- **Board** (`GET /api/board?list=&q=&mine=1`): any Status of the project
+  board, **Epics** (issues of type Epic, with their sub-issues done) or
+  **All open**, each with its count. Triage is sorted oldest first, and the
+  others by Priority (the organisation's issue field), then the latest
+  update. Search matches words in the title, `#number`, labels, people,
+  type, Priority and Status. **Mine** keeps the issues assigned to you.
+- **Tasks** (`GET /api/tasks?marker=&section=&q=`): TASKS.md's task lines,
+  by state (open, ⬜, 🔧, 🟡, ✅, all) and `## ` section, searched as
+  text. Each line links to its place in the file. The file is megabytes,
+  so its lines live in the `task_lines` table, replaced whenever it
+  changes; the widget's own model keeps only the counts.
+
+Each card keeps its choice in the browser, and asks again when its widget
+is pushed (a board or TASKS.md change).
+
 ## Work in progress and the agent task reporter
 
-The `work` widget answers "who is working on what". It has three sources:
+The `work` widget answers "who is working on what", the signed-in
+person first. It has three sources:
 
 - **The team's open PRs, by author:** everyone with work in review shows,
   board issue or not. Outside contributors have their own widget, and PRs on

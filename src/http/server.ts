@@ -8,6 +8,7 @@ import { webhookRoute } from '../webhooks/route.js';
 import type { WidgetService } from '../widgets/service.js';
 import { registerWork } from '../work/route.js';
 import { registerApi } from './api.js';
+import { registerBrowse } from './browse.js';
 import { registerWeb } from './web.js';
 
 export interface ServerDeps {
@@ -24,8 +25,10 @@ export interface ServerDeps {
   onEnqueued?: () => void;
   /** A pino logger; none in tests. */
   logger?: FastifyBaseLogger;
-  /** The Hub's repository, for the reporters; Aurora-Viewer/Aurora-Viewer when not given (tests). */
+  /** The Hub's repository, for the reporters and the board; Aurora-Viewer/Aurora-Viewer when not given (tests). */
   repo?: { owner: string; name: string };
+  /** Logins left out of the board, like everywhere (hub.config.yaml `bots`). */
+  bots?: string[];
   /** Sign-in; without it every protected route refuses. */
   auth?: Omit<AuthOptions, 'db'>;
 }
@@ -76,6 +79,11 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
     onReport: () => deps.widgets?.schedule(),
     now: deps.auth?.now,
+  });
+  await registerBrowse(app, {
+    db: deps.db,
+    repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
+    bots: deps.bots ?? [],
   });
   if (deps.widgets && deps.bus) {
     await registerApi(app, {

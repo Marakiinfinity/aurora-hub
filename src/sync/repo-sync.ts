@@ -10,7 +10,7 @@
 
 import { and, eq, isNotNull, lt } from 'drizzle-orm';
 import { issues, repos, syncMeta } from '../db/schema.js';
-import { parseTasks } from '../domain/tasks.js';
+import { parseTaskLines, parseTasks } from '../domain/tasks.js';
 import { paginate } from '../github/client.js';
 import { ISSUES_BY_NODE, MAIN_HEAD, OPEN_ISSUES, REPO_STATE } from '../github/queries.js';
 import {
@@ -19,6 +19,7 @@ import {
   type GqlIssue,
   type GqlMilestone,
   type GqlRelease,
+  hasTaskLines,
   keepOnlyMilestones,
   pruneQueueRuns,
   storeHead,
@@ -26,6 +27,7 @@ import {
   storeMilestoneNode,
   storeQueueRun,
   storeReleaseNode,
+  storeTaskLines,
 } from './repo-store.js';
 import { getMeta, type SyncContext, setMeta } from './sync.js';
 
@@ -53,15 +55,18 @@ export async function syncRepoState(ctx: SyncContext, repoId: number) {
     for (const rel of r.releases.nodes) await storeReleaseNode(tx, repoId, rel);
   });
   const stored = (await getMeta(ctx.db, 'tasks')) as { oid?: string } | null;
-  if (r.tasks?.oid && r.tasks.oid !== stored?.oid) await syncTasks(ctx, r.tasks.oid);
+  // Also when the lines were never stored (a Hub updated from before they were).
+  if (r.tasks?.oid && (r.tasks.oid !== stored?.oid || !(await hasTaskLines(ctx.db, repoId))))
+    await syncTasks(ctx, repoId, r.tasks.oid);
   await syncQueueRuns(ctx, repoId);
   await ctx.onPrsChanged?.(repoId, []);
 }
 
 /** Reads TASKS.md and keeps its summary (sync_meta "tasks"). */
-export async function syncTasks(ctx: SyncContext, oid: string | null) {
+export async function syncTasks(ctx: SyncContext, repoId: number, oid: string | null) {
   try {
     const text = await ctx.gh.getFile(ctx.owner, ctx.name, 'TASKS.md');
+    await storeTaskLines(ctx.db, repoId, parseTaskLines(text));
     await setMeta(ctx.db, 'tasks', { oid, fetchedAt: new Date().toISOString(), ...parseTasks(text) });
   } catch (err) {
     ctx.log?.('reading TASKS.md failed', String((err as Error).message ?? err));
