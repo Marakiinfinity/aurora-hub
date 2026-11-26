@@ -20,6 +20,80 @@ export interface GitHubApi {
 
 const RAW = { accept: 'application/vnd.github.raw+json' };
 
+/** Waits between tries of a failed GraphQL request (then gives up). */
+const RETRY_MS = [2_000, 8_000, 20_000];
+
+export class GitHubResponseError extends Error {
+  constructor(
+    message: string,
+    /** Worth another try: a cut or non-JSON answer, a 5xx, a timeout, a dropped connection. */
+    readonly transient: boolean,
+  ) {
+    super(message);
+    this.name = 'GitHubResponseError';
+  }
+}
+
+type Requester = (
+  route: string,
+  options: Record<string, unknown>,
+) => Promise<{
+  status: number;
+  headers: Record<string, unknown>;
+  data: unknown;
+}>;
+
+/**
+ * POST /graphql with checks Octokit's own `graphql()` lacks: when GitHub's
+ * answer isn't JSON (cut off by a timeout, or an HTML error page), Octokit
+ * returns `undefined` instead of failing. Here such an answer, a 5xx, a
+ * dropped connection or a GraphQL timeout is retried, then reported with
+ * what came back.
+ */
+export function checkedGraphql(request: Requester, sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))) {
+  return async <T>(query: string, variables: Record<string, unknown>): Promise<T> => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await graphqlOnce<T>(request, query, variables);
+      } catch (err) {
+        const transient = err instanceof GitHubResponseError ? err.transient : isTransient(err);
+        const wait = RETRY_MS[attempt];
+        if (!transient || wait === undefined) throw err;
+        await sleep(wait);
+      }
+    }
+  };
+}
+
+async function graphqlOnce<T>(request: Requester, query: string, variables: Record<string, unknown>): Promise<T> {
+  const res = await request('POST /graphql', { query, variables });
+  const body = res.data as { data?: T; errors?: { message?: string; type?: string }[] } | string | undefined;
+  if (!body || typeof body !== 'object') {
+    const text = typeof body === 'string' ? body : '';
+    throw new GitHubResponseError(
+      `GitHub answered HTTP ${res.status} (${String(res.headers['content-type'] ?? 'no content type')}, ` +
+        `${text.length} characters) that isn't JSON: ${JSON.stringify(text.slice(0, 160))}…${JSON.stringify(text.slice(-80))}`,
+      true,
+    );
+  }
+  if (body.errors?.length) {
+    const messages = body.errors.map((e) => e.message ?? e.type ?? 'unknown error');
+    throw new GitHubResponseError(
+      `GitHub GraphQL errors: ${messages.join('; ')}`,
+      messages.some((m) => /timeout|timed out|something went wrong/i.test(m)),
+    );
+  }
+  if (!body.data) throw new GitHubResponseError(`GitHub answered HTTP ${res.status} without data`, true);
+  return body.data;
+}
+
+/** A 5xx, a rate limit's 403/429 is not (it says when to come back), a network error is. */
+function isTransient(err: unknown): boolean {
+  const status = (err as { status?: number }).status;
+  if (typeof status === 'number') return status >= 500;
+  return true;
+}
+
 type Gql = { pageInfo?: { hasNextPage: boolean; endCursor: string | null } };
 
 /** Follows `pageInfo` through every page of a connection found by `pick`. */
@@ -66,8 +140,7 @@ export async function createAppClient(o: AppClientOptions): Promise<AppClient> {
   });
   const octokit = await app.getInstallationOctokit(installation.id);
   return {
-    graphql: <T>(query: string, variables: Record<string, unknown>) =>
-      octokit.graphql<T>(query, variables as Record<string, never>),
+    graphql: checkedGraphql(octokit.request as unknown as Requester),
     get: async <T>(route: string, params?: Record<string, unknown>) =>
       (await octokit.request(`GET ${route}`, params)).data as T,
     getFile: async (owner, repo, path) =>
@@ -126,8 +199,7 @@ export async function createTokenClient(token: string, o: { baseUrl?: string } =
   return {
     login: res.data.login,
     scopes,
-    graphql: <T>(query: string, variables: Record<string, unknown>) =>
-      octokit.graphql<T>(query, variables as Record<string, never>),
+    graphql: checkedGraphql(octokit.request as unknown as Requester),
     get: async <T>(route: string, params?: Record<string, unknown>) =>
       (await octokit.request(`GET ${route}`, params)).data as T,
     getFile: async (owner, repo, path) =>

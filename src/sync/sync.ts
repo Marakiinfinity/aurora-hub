@@ -271,8 +271,12 @@ export class SyncJobs {
     if (this.busy) return;
     this.busy = true;
     try {
-      if (kind === 'reconcile') await reconcile(this.ctx);
-      else {
+      // A first fill that failed at start (GitHub down, a cut answer) is done
+      // by the next reconcile instead: issues, milestones and releases with it.
+      if (kind === 'reconcile') {
+        if (await getMeta(this.ctx.db, 'backfill')) await reconcile(this.ctx);
+        else await backfill(this.ctx);
+      } else {
         const repoId = await this.repoId();
         if (kind === 'issues') {
           if (repoId) await syncOpenIssues(this.ctx, repoId);

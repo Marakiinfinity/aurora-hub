@@ -1,5 +1,5 @@
 import { and, eq } from 'drizzle-orm';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '../../src/db/client.js';
 import { issues, milestones, prState, pullRequests, releases, repos, syncMeta } from '../../src/db/schema.js';
 import { fromGraphQl, type GqlPullRequest } from '../../src/domain/pr-input.js';
@@ -8,7 +8,15 @@ import type { GitHubApi } from '../../src/github/client.js';
 import { operationName } from '../../src/github/queries.js';
 import { iso, recomputePrStates } from '../../src/state/pr-state-store.js';
 import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
-import { backfill, duePrRefreshes, reconcile, refreshPrs, type SyncContext } from '../../src/sync/sync.js';
+import {
+  backfill,
+  duePrRefreshes,
+  getMeta,
+  reconcile,
+  refreshPrs,
+  type SyncContext,
+  SyncJobs,
+} from '../../src/sync/sync.js';
 import { cases, pr } from '../fixtures/prs/cases.js';
 import { testDb } from '../helpers/db.js';
 
@@ -272,5 +280,34 @@ describe('iso', () => {
     expect(iso('2026-11-20 12:00:00.5+02')).toBe('2026-11-20T10:00:00.500Z');
     expect(iso('2026-11-20T10:00:00Z')).toBe('2026-11-20T10:00:00.000Z');
     expect(iso(null)).toBeNull();
+  });
+});
+
+describe('the job runner', () => {
+  it('does the first fill at the next reconcile when it failed at start', async () => {
+    const { gh, calls } = fakeGitHub({
+      OpenPrs: () => page([pr(1)], null, false),
+      MergedPrs: () => ({ repository: { pullRequests: { nodes: [] } } }),
+      OpenIssues: () => ({ repository: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } }),
+    });
+    expect(await getMeta(db, 'backfill')).toBeFalsy();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const jobs = new SyncJobs(ctx(gh), { reconcileEveryMs: 1000, refreshEveryMs: 60_000, issuesEveryMs: 60_000 });
+    try {
+      jobs.start();
+      vi.advanceTimersByTime(1000);
+      await vi.waitFor(async () => expect(await getMeta(db, 'backfill')).toBeTruthy(), { timeout: 5000 });
+      expect(calls).toContain('MergedPrs');
+      expect(calls).toContain('OpenIssues');
+
+      // Once filled, the reconcile is the light one again.
+      calls.length = 0;
+      vi.advanceTimersByTime(1000);
+      await vi.waitFor(() => expect(calls).toContain('OpenPrs'), { timeout: 5000 });
+      expect(calls).not.toContain('MergedPrs');
+    } finally {
+      jobs.stop();
+      vi.useRealTimers();
+    }
   });
 });
