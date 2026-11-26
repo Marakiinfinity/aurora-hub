@@ -77,10 +77,11 @@ self.addEventListener('push', (event) => {
         title = 'Aurora Hub';
         body = 'Nothing is waiting for you right now: notifications work.';
       }
+      // The previous one closed and a new one shown, rather than a shared tag:
+      // Chrome on Linux updates a tagged notification in place, with no popup.
+      for (const old of await self.registration.getNotifications()) old.close();
       await self.registration.showNotification(title, {
         body,
-        tag: 'hub-waiting',
-        renotify: true,
         icon: '/icons/icon-192.png',
         badge: '/icons/icon-192.png',
       });
