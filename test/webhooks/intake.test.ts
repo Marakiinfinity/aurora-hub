@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '../../src/db/client.js';
 import { checkRollups, mergeQueueEntries, prComments, pullRequests, webhookDeliveries } from '../../src/db/schema.js';
 import { buildServer } from '../../src/http/server.js';
+import { forThisRepo } from '../../src/webhooks/route.js';
 import { sign } from '../../src/webhooks/signature.js';
 import { processOne } from '../../src/worker/queue.js';
 import { testDb } from '../helpers/db.js';
@@ -90,6 +91,31 @@ describe('webhook intake', () => {
     expect(await processOne(db)).toBeNull();
   });
 
+  it('drops a delivery about another repository, still answering 202', async () => {
+    const body = fixture('pull_request.opened').replaceAll('"Aurora-Viewer/Aurora-Viewer"', '"someone/else"');
+    const res = await deliver('pull_request', body, 'd-other');
+    expect(res.statusCode).toBe(202);
+    expect(res.json()).toEqual({ ignored: true });
+    expect(await db.select().from(webhookDeliveries)).toHaveLength(0);
+    expect(wakes).toBe(0);
+  });
+
+  it('keeps the Hub repository and its organisation, drops installations and other accounts', () => {
+    const repo = { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' };
+    const own = { full_name: 'aurora-viewer/aurora-viewer' };
+    expect(forThisRepo('push', { repository: own }, repo)).toBe(true);
+    expect(
+      forThisRepo('push', { repository: { name: 'Aurora-Viewer', owner: { login: 'Aurora-Viewer' } } }, repo),
+    ).toBe(true);
+    expect(forThisRepo('push', { repository: { full_name: 'Aurora-Viewer/other' } }, repo)).toBe(false);
+    expect(forThisRepo('push', { repository: { full_name: 'someone/Aurora-Viewer' } }, repo)).toBe(false);
+    expect(forThisRepo('push', { repository: {} }, repo)).toBe(false);
+    expect(forThisRepo('projects_v2_item', { organization: { login: 'Aurora-Viewer' } }, repo)).toBe(true);
+    expect(forThisRepo('projects_v2_item', { organization: { login: 'someone' } }, repo)).toBe(false);
+    expect(forThisRepo('installation', { installation: { id: 1 } }, repo)).toBe(false);
+    expect(forThisRepo('ping', { zen: 'hi' }, repo)).toBe(true);
+  });
+
   it('serves /healthz', async () => {
     const res = await app.inject({ method: 'GET', url: '/healthz' });
     expect(res.statusCode).toBe(200);
@@ -165,7 +191,7 @@ describe('storage of PR events', () => {
   it('retries a failing delivery, then marks it failed', async () => {
     const body = JSON.stringify({
       action: 'opened',
-      repository: { id: REPO, name: 'x', owner: { login: 'y' } },
+      repository: { id: REPO, name: 'Aurora-Viewer', owner: { login: 'Aurora-Viewer' } },
       pull_request: { number: 'not-a-number' },
     });
     await deliver('pull_request', body, 'f-1');

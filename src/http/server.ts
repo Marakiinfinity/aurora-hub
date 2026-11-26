@@ -116,7 +116,12 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     });
   }
 
-  await app.register(webhookRoute, { db: deps.db, secret: deps.webhookSecret, onEnqueued: deps.onEnqueued });
+  await app.register(webhookRoute, {
+    db: deps.db,
+    secret: deps.webhookSecret,
+    onEnqueued: deps.onEnqueued,
+    repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
+  });
 
   return app;
 }

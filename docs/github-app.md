@@ -7,10 +7,18 @@ The App never writes to the repository.
 
 ## 1. Register the App
 
-Organisation settings of **Aurora-Viewer** › Developer settings › GitHub Apps
-› **New GitHub App** (an organisation owner, or a member the owners allowed
-to manage Apps). Registering it under a personal account also works, but the
-org owner then installs it from there.
+Two ways, the same App either way:
+
+- **On the organisation**: organisation settings of **Aurora-Viewer** ›
+  Developer settings › GitHub Apps › **New GitHub App** (an organisation
+  owner, or a member the owners allowed to manage Apps).
+- **On your own account**, when you are not an owner: your account ›
+  Settings › Developer settings › GitHub Apps › **New GitHub App**, then ask
+  for its installation on Aurora-Viewer (section 3) and an owner approves it.
+  Such an App must be **public** to be installed on another account: anyone
+  could install it, but it only gets what they grant it on their own
+  repositories, and the Hub drops every delivery that is not about its
+  repository (or, for the board, its organisation).
 
 | Field                                                  | Value                                                                                  |
 | ------------------------------------------------------ | -------------------------------------------------------------------------------------- |
@@ -22,7 +30,7 @@ org owner then installs it from there.
 | Webhook › Active                                       | on                                                                                     |
 | Webhook URL                                            | `https://hub.maraki-infinity.com/api/github/webhook`                                   |
 | Webhook secret                                         | a long random value (`openssl rand -hex 32`), kept for `secrets/github_webhook_secret` |
-| Where can this GitHub App be installed?                | Only on this account                                                                   |
+| Where can this GitHub App be installed?                | on the organisation: Only on this account; on your own account: Any account            |
 
 ### Permissions (all read-only)
 
@@ -68,8 +76,14 @@ On the App's page after creating it:
 
 ## 3. Install it on the repository
 
-An organisation owner of Aurora-Viewer: the App's page › **Install App** ›
-Aurora-Viewer › **Only select repositories** › `Aurora-Viewer` › Install.
+The App's page › **Install App** › Aurora-Viewer › **Only select
+repositories** › `Aurora-Viewer`:
+
+- an organisation owner clicks **Install**;
+- a member clicks **Request**: GitHub asks the owners, and the App is
+  installed once one of them approves it (organisation settings › GitHub
+  Apps › Pending requests). The installation page lists the permissions
+  above for them to check: all read-only.
 
 The Hub finds the installation by itself (`GET /repos/{owner}/{repo}/installation`).
 
@@ -91,6 +105,22 @@ After `docker compose up -d` on the server:
 
 On every start the Hub asks GitHub to redeliver what failed in its newest
 100 deliveries and never reached it (set `REDELIVER_ON_START=false` to skip).
+
+## Moving from a token to the App
+
+A Hub already running on a token (below) keeps its data and its sessions:
+
+1. Register the App (section 1) with the Hub's existing webhook secret
+   (`cat secrets/github_webhook_secret` on the server), and get it installed
+   (section 3).
+2. On the server: the App ID and Client ID in `.env`; with `nano`, the
+   private key in `secrets/github_app_private_key.pem` and the App's client
+   secret in `secrets/github_client_secret` (it replaces the OAuth App's).
+3. `docker compose up -d --force-recreate hub`. The log says the Hub reads
+   GitHub through the App, and the status panel shows Access: GitHub App.
+4. Once sign-in and the first reconcile work: empty `secrets/github_token`,
+   delete the token on GitHub, and delete the OAuth App. Sessions already
+   open stay; the next sign-in goes through the App.
 
 ## Sign-in
 
