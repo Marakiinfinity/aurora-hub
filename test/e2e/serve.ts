@@ -5,6 +5,7 @@
 
 import { parseTaskLines } from '../../src/domain/tasks.js';
 import { buildServer } from '../../src/http/server.js';
+import { loadVapid } from '../../src/push/vapid.js';
 import { localBus } from '../../src/redis.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
 import { storeHead, storeIssueNode, storeTaskLines } from '../../src/sync/repo-store.js';
@@ -105,6 +106,7 @@ const app = await buildServer({
   webhookSecret: E2E_SECRET,
   onEnqueued: () => worker.wake(),
   webRoot: new URL('../../dist/web', import.meta.url).pathname,
+  push: { vapid: await loadVapid(db) },
   auth: {
     publicUrl: PUBLIC,
     org: 'Aurora-Viewer',

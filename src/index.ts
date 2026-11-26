@@ -11,6 +11,8 @@ import { openDb } from './db/client.js';
 import { type AppClient, createAppClient, createTokenClient, type GitHubApi } from './github/client.js';
 import { buildServer } from './http/server.js';
 import { Notifier } from './notify/notifier.js';
+import { Pusher } from './push/pusher.js';
+import { loadVapid } from './push/vapid.js';
 import { openRedis } from './redis.js';
 import { recomputePrStates } from './state/pr-state-store.js';
 import { backfill, getMeta, reconcile, redeliverFailed, type SyncContext, SyncJobs } from './sync/sync.js';
@@ -36,12 +38,22 @@ const notifier = config.notifyWebhookUrls.length
     })
   : null;
 if (!notifier) log.warn('no NOTIFY_WEBHOOK_URLS: chat notifications are off');
+// Notifications to a person's own devices when one of their agents waits for them.
+const vapid = await loadVapid(db);
+const pusher = new Pusher({
+  db,
+  vapid,
+  publicUrl: config.publicUrl,
+  log: (msg, extra) => log.warn({ extra }, msg),
+});
 const widgets = new WidgetService({
   db,
   bus,
   config,
   log: (msg, err) => log.error({ err }, msg),
-  onSnapshot: notifier ? (snap) => notifier.onSnapshot(snap) : undefined,
+  onSnapshot: async (snap) => {
+    await Promise.all([notifier?.onSnapshot(snap), pusher.onSnapshot(snap)]);
+  },
 });
 const onPrsChanged = (repoId: number, numbers: number[]) => {
   log.debug({ repoId, numbers }, 'prs changed');
@@ -124,6 +136,7 @@ const app = await buildServer({
   bus,
   repo: { owner: config.repo.owner, name: config.repo.name },
   bots: config.bots,
+  push: { vapid, test: (userId) => pusher.test(userId) },
   webhookSecret: config.github.webhookSecret,
   onEnqueued: () => worker.wake(),
   logger: log,

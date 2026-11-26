@@ -119,3 +119,17 @@ test('an open page offers to reload once the Hub is updated', async ({ page }) =
   await expect(page.locator('.live')).toHaveText('Live');
   await expect(page.getByText('The Hub was updated.')).toHaveCount(0);
 });
+
+test('Settings offers notifications on this device', async ({ page }) => {
+  await page.goto('/auth/login');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await expect(dialog.getByRole('heading', { name: 'Notifications' })).toBeVisible();
+  // Headless Chromium always reports notifications blocked: either answer is the section working.
+  await expect(
+    dialog.getByRole('button', { name: 'Notify me on this device' }).or(dialog.getByText(/blocked for the Hub/)),
+  ).toBeVisible();
+  const key = await page.evaluate(async () => (await (await fetch('/api/push/key')).json()).publicKey);
+  // A P-256 point: 65 bytes.
+  expect(Buffer.from(key, 'base64url')).toHaveLength(65);
+});

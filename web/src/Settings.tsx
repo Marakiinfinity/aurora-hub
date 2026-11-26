@@ -79,6 +79,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
             </button>
           </header>
           <ThemePicker />
+          <Notifications />
           <Tokens />
           <Reporter />
         </div>
@@ -327,5 +328,135 @@ function NewToken({ made }: { made: ApiTokenInfo & { token: string } }) {
       </div>
       {copied ? <p className="hint tone-success">Copied.</p> : null}
     </div>
+  );
+}
+
+type PushState = 'loading' | 'on' | 'off' | 'denied' | 'unsupported';
+
+/** The applicationServerKey as browsers take it. */
+function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
+  const raw = atob(base64url.replace(/-/g, '+').replace(/_/g, '/'));
+  const out = new Uint8Array(new ArrayBuffer(raw.length));
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+/** Notifications on this device when one of your Claude sessions waits for you. */
+function Notifications() {
+  const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const [state, setState] = useState<PushState>(supported ? 'loading' : 'unsupported');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!supported) return;
+    let gone = false;
+    void (async () => {
+      const reg = await navigator.serviceWorker.getRegistration();
+      const sub = await reg?.pushManager.getSubscription();
+      if (gone) return;
+      setState(Notification.permission === 'denied' ? 'denied' : sub ? 'on' : 'off');
+    })();
+    return () => {
+      gone = true;
+    };
+  }, [supported]);
+
+  const turnOn = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      if ((await Notification.requestPermission()) !== 'granted') {
+        setState(Notification.permission === 'denied' ? 'denied' : 'off');
+        return;
+      }
+      const reg = await navigator.serviceWorker.ready;
+      const { publicKey } = await api<{ publicKey: string }>('/api/push/key');
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) });
+      try {
+        await api<null>('/api/push/subscribe', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ endpoint: sub.endpoint }),
+        });
+      } catch (err) {
+        await sub.unsubscribe();
+        throw err;
+      }
+      setState('on');
+    } catch (err) {
+      setMessage((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const turnOff = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      const sub = await reg?.pushManager.getSubscription();
+      if (sub) {
+        await api<null>('/api/push/subscribe', {
+          method: 'DELETE',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ endpoint: sub.endpoint }),
+        });
+        await sub.unsubscribe();
+      }
+      setState('off');
+    } catch (err) {
+      setMessage((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const test = async () => {
+    setBusy(true);
+    try {
+      const { devices } = await api<{ devices: number }>('/api/push/test', { method: 'POST' });
+      setMessage(devices ? 'Sent: it should show within a few seconds.' : 'No device of yours is on.');
+    } catch (err) {
+      setMessage((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="setting">
+      <h3>Notifications</h3>
+      <p className="hint">
+        On this device, when one of your Claude sessions has been waiting for you for 3 minutes (a permission or an
+        answer). It needs the agent task reporter with its Claude Code hook. On an iPhone or iPad, add the Hub to the
+        Home Screen first (Share › Add to Home Screen), and turn this on from there.
+      </p>
+      {state === 'unsupported' ? (
+        <p className="hint">This browser can't receive notifications from the Hub.</p>
+      ) : state === 'denied' ? (
+        <p className="hint tone-warn">Notifications are blocked for the Hub in this browser's site settings.</p>
+      ) : state === 'loading' ? null : (
+        <div className="token-form">
+          {state === 'on' ? (
+            <>
+              <span className="tone-success">On for this device.</span>
+              <button type="button" className="button" disabled={busy} onClick={() => void test()}>
+                Send a test
+              </button>
+              <button type="button" className="button" disabled={busy} onClick={() => void turnOff()}>
+                Turn off
+              </button>
+            </>
+          ) : (
+            <button type="button" className="button primary" disabled={busy} onClick={() => void turnOn()}>
+              Notify me on this device
+            </button>
+          )}
+        </div>
+      )}
+      {message ? <p className="hint">{message}</p> : null}
+    </section>
   );
 }

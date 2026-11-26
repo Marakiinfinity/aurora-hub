@@ -216,6 +216,20 @@ short hash of its id, the state and two times. Never a prompt, the
 transcript or the session id itself (the reporter only reads the
 transcript's time).
 
+**Needs you.** The top of the card lists every Claude session waiting for
+its human (a permission or an answer) across the team, the longest waiting
+first. A task with an open PR shows the PR's state on its line (CI, review,
+merge queue).
+
+**Notifications** (Settings › Notifications, per device): when one of your
+own sessions has been waiting for you for 3 minutes, a Web Push reaches that
+browser or installed app, once per wait. The push carries nothing: the Hub
+signs it with its own VAPID key (made on first start, kept in the database,
+no library), and the service worker then asks `/api/push/waiting` with your
+session what to show. Only the browsers' own push services are accepted as
+addresses. On an iPhone or iPad it needs the Hub added to the Home Screen.
+**Send a test** checks a device.
+
 A reporter silent for two weeks is forgotten with its tasks. One that hasn't
 reported for 20 minutes shows as offline.
 

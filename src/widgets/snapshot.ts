@@ -45,7 +45,7 @@ export async function loadSnapshot(
       issues: [],
       computedAt,
       ...EMPTY_PHASE2,
-      agents: await loadAgents(db),
+      agents: await loadAgentRows(db),
       staleDays: config.staleDays ?? 7,
     };
   }
@@ -117,14 +117,14 @@ export async function loadSnapshot(
       updatedAt: iso(i.updatedAt),
       boardStatus: i.boardStatus,
     })),
-    agents: await loadAgents(db),
+    agents: await loadAgentRows(db),
     staleDays: config.staleDays ?? 7,
     ...(await loadPhase2(db, repoId, config)),
   };
 }
 
 /** The reporters' tasks, times as ISO. */
-async function loadAgents(db: Db): Promise<SnapshotAgentRow[]> {
+export async function loadAgentRows(db: Db): Promise<SnapshotAgentRow[]> {
   const rows = await loadAgentTasks(db);
   const t = (x: string | null) => (x ? iso(x) : null);
   return rows.map((r) => ({

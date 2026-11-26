@@ -434,3 +434,28 @@ export const taskLines = pgTable(
   },
   (t) => [primaryKey({ columns: [t.repoId, t.line] })],
 );
+
+/**
+ * Browsers and installed apps where a person turned on notifications
+ * (Settings): Web Push subscriptions. The push service's endpoint is the
+ * address to call; it carries no data of ours.
+ */
+export const pushSubscriptions = pgTable(
+  'push_subscriptions',
+  {
+    id: serial('id').primaryKey(),
+    userId: bigint('user_id', { mode: 'number' })
+      .notNull()
+      .references(() => users.githubId, { onDelete: 'cascade' }),
+    endpoint: text('endpoint').notNull().unique(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    lastSentAt: ts('last_sent_at'),
+  },
+  (t) => [index('push_subscriptions_user_idx').on(t.userId)],
+);
+
+/** Waiting sessions already notified, so each wait is announced once. */
+export const pushSent = pgTable('push_sent', {
+  key: text('key').primaryKey(),
+  sentAt: ts('sent_at').notNull().defaultNow(),
+});

@@ -10,6 +10,18 @@ function Tag({ tone, children }: { tone: string; children: ReactNode }) {
   return <span className={`tag tone-${tone}`}>{children}</span>;
 }
 
+/** Where a PR stands: its merge queue place, what it waits on, or its CI and review. */
+export function PrTags({ pr }: { pr: PrView }) {
+  if (pr.queue.state) return <Tag tone={pr.queue.state === 'Blocked' ? 'danger' : 'teal'}>{pr.queue.label}</Tag>;
+  if (pr.waiting) return <Tag tone={waitingTone[pr.waiting]}>{pr.waiting}</Tag>;
+  return (
+    <>
+      <Tag tone={ciTone[pr.ci.state]}>{pr.ci.label}</Tag>
+      <Tag tone={reviewTone[pr.review.state]}>{pr.review.label}</Tag>
+    </>
+  );
+}
+
 /** One PR: status edge, number and title (to GitHub), then its tags. */
 export function PrRow({ pr, children, dim }: { pr: PrView; children?: ReactNode; dim?: boolean }) {
   return (
@@ -38,16 +50,7 @@ export function PrRow({ pr, children, dim }: { pr: PrView; children?: ReactNode;
             <span className="add">+{pr.additions}</span> <span className="del">−{pr.deletions ?? 0}</span>
           </span>
         ) : null}
-        {pr.queue.state ? (
-          <Tag tone={pr.queue.state === 'Blocked' ? 'danger' : 'teal'}>{pr.queue.label}</Tag>
-        ) : pr.waiting ? (
-          <Tag tone={waitingTone[pr.waiting]}>{pr.waiting}</Tag>
-        ) : (
-          <>
-            <Tag tone={ciTone[pr.ci.state]}>{pr.ci.label}</Tag>
-            <Tag tone={reviewTone[pr.review.state]}>{pr.review.label}</Tag>
-          </>
-        )}
+        <PrTags pr={pr} />
         <span className="ago">
           <Ago at={pr.updatedAt} />
         </span>

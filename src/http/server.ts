@@ -3,6 +3,8 @@ import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import { type AuthOptions, registerAuth } from '../auth/routes.js';
 import { type CalendarRouteOptions, registerCalendar } from '../calendar/route.js';
 import type { Db } from '../db/client.js';
+import { registerPush } from '../push/routes.js';
+import type { Vapid } from '../push/vapid.js';
 import type { Bus } from '../redis.js';
 import { webhookRoute } from '../webhooks/route.js';
 import type { WidgetService } from '../widgets/service.js';
@@ -29,6 +31,8 @@ export interface ServerDeps {
   repo?: { owner: string; name: string };
   /** Logins left out of the board, like everywhere (hub.config.yaml `bots`). */
   bots?: string[];
+  /** Notifications (Web Push); off without. */
+  push?: { vapid: Vapid; test?: (userId: number) => Promise<number> };
   /** Sign-in; without it every protected route refuses. */
   auth?: Omit<AuthOptions, 'db'>;
 }
@@ -80,6 +84,14 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     onReport: () => deps.widgets?.schedule(),
     now: deps.auth?.now,
   });
+  if (deps.push)
+    await registerPush(app, {
+      db: deps.db,
+      vapid: deps.push.vapid,
+      test: deps.push.test,
+      publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
+      now: deps.auth?.now,
+    });
   await registerBrowse(app, {
     db: deps.db,
     repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },

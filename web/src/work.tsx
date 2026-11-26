@@ -5,9 +5,9 @@
 import { IconBriefcaseFilled, IconDeviceDesktopFilled, IconGitBranch } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { PrRow } from './PrRow';
+import { PrRow, PrTags } from './PrRow';
 import { Ago } from './time';
-import type { AgentSession, SessionUser, WorkIssue, WorkModel, WorkPerson, WorkTask } from './types';
+import type { AgentSession, SessionUser, WaitingSession, WorkIssue, WorkModel, WorkPerson, WorkTask } from './types';
 import { Card, loading, useWidget } from './widgets';
 
 /** The clock, ticking every 30 s: "active now" and "offline" follow it without a push. */
@@ -47,6 +47,7 @@ export function Work() {
         loading
       ) : (
         <>
+          <NeedsYou model={data} now={now} mine={mine} />
           {data.people.length === 0 ? (
             <p className="empty">No open PR, In progress issue or reporter on the team.</p>
           ) : (
@@ -176,6 +177,7 @@ function Task({ task, model, now, login }: { task: WorkTask; model: WorkModel; n
         </span>
       </div>
       <div className="pr-meta">
+        {task.pr ? <PrTags pr={task.pr} /> : null}
         {task.branch ? (
           <span className="branch" title="Branch">
             <IconGitBranch size={12} /> {task.branch}
@@ -252,6 +254,33 @@ function Sessions({ items, login, offline }: { items: AgentSession[]; login: str
           </span>
         );
       })}
+    </div>
+  );
+}
+
+/** Claude sessions blocked on their human, across the team, the longest waiting first. */
+function NeedsYou({ model, now, mine }: { model: WorkModel; now: number; mine: string | undefined }) {
+  const current = model.waiting.filter((w) => since(now, w.reportedAt) < model.offlineMs);
+  if (!current.length) return null;
+  const label = (w: WaitingSession) => `${w.task ?? 'main checkout'} · ${w.machine}`;
+  return (
+    <div className="needs-you" role="status">
+      <h3>Needs you ({current.length})</h3>
+      <ul>
+        {current.map((w) => (
+          <li
+            key={`${w.login}/${w.machine}/${w.id}`}
+            className={w.login.toLowerCase() === mine ? 'waiting mine' : 'waiting'}
+          >
+            <span className="dot tone-amber" />
+            <b>{w.login}</b>
+            <span className="muted">{label(w)}</span>
+            <span className="ago" title="Waiting since">
+              waiting <Ago at={w.since} />
+            </span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

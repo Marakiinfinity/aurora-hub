@@ -44,6 +44,11 @@ test('a report token sends tasks that show in Work in progress, and only reports
   // Its PR, by branch and author.
   await expect(card(page)).toContainText('PR #42');
   await expect(card(page)).toContainText('reporting');
+  // Its PR's state on the task line.
+  await expect(card(page).locator('.work-tasks li', { hasText: 'review-flow' })).toContainText('CI OK');
+  // The waiting session in the Needs you strip.
+  await expect(card(page).locator('.needs-you')).toContainText('tester');
+  await expect(card(page).locator('.needs-you')).toContainText('review-flow · e2e-pc');
   // Its Claude session, and one in the main checkout.
   await expect(card(page).locator('.session', { hasText: 'waiting for tester' })).toBeVisible();
   await expect(card(page).locator('.main-sessions')).toContainText('main checkout · e2e-pc');

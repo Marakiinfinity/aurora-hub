@@ -89,7 +89,48 @@ export interface WorkPerson {
   mainSessions: { machine: string; reportedAt: string; sessions: AgentSession[] }[];
 }
 
+/** A Claude session blocked on its human, for the "Needs you" strip and the push notifications. */
+export interface WaitingSession {
+  login: string;
+  machine: string;
+  /** Its task (worktree name), or null in the main checkout. */
+  task: string | null;
+  id: string;
+  /** Waiting since: its last event. */
+  since: string | null;
+  /** Its reporter's last report: an offline reporter's sessions aren't current. */
+  reportedAt: string;
+}
+
+/** Every session waiting for its human, the longest waiting first. */
+export function waitingSessions(agents: SnapshotAgentRow[]): WaitingSession[] {
+  const out: WaitingSession[] = [];
+  const seen = new Set<string>();
+  for (const row of agents) {
+    const add = (sessions: AgentSession[] | undefined, task: string | null) => {
+      for (const x of sessions ?? []) {
+        const key = `${row.login}/${row.machine}/${x.id}`;
+        if (x.state !== 'waiting' || seen.has(key)) continue;
+        seen.add(key);
+        out.push({
+          login: row.login,
+          machine: row.machine,
+          task,
+          id: x.id,
+          since: x.lastAt,
+          reportedAt: row.reportedAt,
+        });
+      }
+    };
+    add(row.sessions, null);
+    if (row.task) add(row.task.sessions, row.task.name);
+  }
+  return out.sort((a, b) => (a.since ?? '').localeCompare(b.since ?? ''));
+}
+
 export interface WorkModel {
+  /** Claude sessions waiting for their human, across the team. */
+  waiting: WaitingSession[];
   people: WorkPerson[];
   /** In progress with nobody assigned: for a board cleanup. */
   unassigned: { total: number; stale: number; oldest: WorkIssue[] };
@@ -212,6 +253,7 @@ export function buildWork(s: WorkSnapshot): WorkModel {
     .map(issueView)
     .sort((a, b) => (a.updatedAt ?? '').localeCompare(b.updatedAt ?? ''));
   return {
+    waiting: waitingSessions(s.agents),
     people: ordered,
     unassigned: { total: nobody.length, stale: nobody.filter((i) => i.stale).length, oldest: nobody.slice(0, 10) },
     activeMs: ACTIVE_MS,
