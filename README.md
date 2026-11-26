@@ -158,6 +158,12 @@ The `work` widget answers "who is working on what". It has three sources:
   `end-task.ps1` is a finished task, gone at the next report. A task's PR is the open PR from
   its branch by the same person, and its issues are those the PR closes.
 
+It only reports a clone of the Hub's repository (`GET /api/work/repo`,
+from `repo` in `hub.config.yaml`): one of the checkout's remotes must be
+`github.com/Aurora-Viewer/Aurora-Viewer`. `-Setup` refuses another folder,
+and a checkout that stops matching reports nothing. Claude sessions count
+only in that checkout and its worktrees.
+
 The reporter lives here, not in the Aurora repository: outside contributors
 use those scripts, and nothing about the Hub reaches them. It works with
 Windows PowerShell 5.1 and PowerShell 7. Settings › **Agent task reporter**

@@ -58,7 +58,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Version = '3'
+$Version = '4'
 $TaskName = 'Aurora Hub reporter'
 $ServiceName = 'aurora-hub-reporter'
 
@@ -249,7 +249,38 @@ function Get-Sessions {
   return $byWhere
 }
 
+# The repository the Hub follows ("Aurora-Viewer/Aurora-Viewer"): asked once
+# from the Hub, else the one saved at setup.
+$script:HubRepo = $null
+function Get-ExpectedRepo($Config) {
+  if ($script:HubRepo) { return $script:HubRepo }
+  try {
+    $r = Invoke-RestMethod -Uri ($Config.hub.TrimEnd('/') + '/api/work/repo') -Headers @{ Authorization = "Bearer $($Config.token)" } -TimeoutSec 20
+    if ($r.owner -and $r.name) { $script:HubRepo = "$($r.owner)/$($r.name)"; return $script:HubRepo }
+  } catch { }
+  if ($Config.githubRepo) { return [string]$Config.githubRepo }
+  return 'Aurora-Viewer/Aurora-Viewer'
+}
+
+# True when one of the checkout's remotes is that GitHub repository (a clone
+# of it, not a fork alone and not another project).
+function Test-Checkout([string]$Path, [string]$Slug) {
+  $remotes = Invoke-Git $Path @('remote', '-v')
+  if (-not $remotes) { return $false }
+  $pattern = 'github\.com[:/]+' + [regex]::Escape($Slug) + '(\.git)?/?\s'
+  foreach ($line in @($remotes)) {
+    if ([regex]::IsMatch([string]$line, $pattern, 'IgnoreCase')) { return $true }
+  }
+  return $false
+}
+
 function Get-Report($Config) {
+  # Nothing from a checkout of anything but the Hub's repository.
+  $slug = Get-ExpectedRepo $Config
+  if (-not (Test-Checkout $Config.repo $slug)) {
+    Write-Log "$($Config.repo) has no remote for $slug`: nothing reported"
+    return [ordered]@{ machine = $Config.machine; version = $Version; tasks = @(); sessions = @() }
+  }
   $tasks = New-Object System.Collections.ArrayList
   $base = 'origin/main'
   if ($Config.base) { $base = $Config.base }
@@ -563,6 +594,13 @@ if ($Setup) {
   if (-not $token -and $old) { $token = $old.token }
 
   $config = [ordered]@{ hub = $Hub; repo = $repo; machine = $machine; token = $token; base = 'origin/main' }
+  $slug = Get-ExpectedRepo $config
+  if (-not (Test-Checkout $repo $slug)) {
+    Write-Host "$repo is not a clone of $slug (none of its remotes is github.com/$slug)."
+    Write-Host 'The reporter only reports that repository. Give the folder of your Aurora Viewer clone. Nothing was installed.'
+    exit 1
+  }
+  $config.githubRepo = $slug
   try {
     $result = Send-Report $config (Get-Report $config)
   } catch {
@@ -624,6 +662,9 @@ if ($Status) {
   $masked = if ($config.token) { $config.token.Substring(0, [Math]::Min(8, $config.token.Length)) + '…' } else { '(none)' }
   Write-Host "Hub:     $($config.hub)"
   Write-Host "Aurora:  $($config.repo)"
+  $slug = Get-ExpectedRepo $config
+  $match = if (Test-Checkout $config.repo $slug) { 'yes' } else { 'NO: nothing is reported' }
+  Write-Host "Follows: $slug (this checkout is a clone of it: $match)"
   Write-Host "PC name: $($config.machine)"
   Write-Host "Token:   $masked"
   if (Test-Path $LogFile) { Write-Host "Last log lines ($LogFile):"; Get-Content $LogFile -Tail 3 | ForEach-Object { Write-Host "  $_" } }

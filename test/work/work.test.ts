@@ -93,6 +93,15 @@ describe('the report route', () => {
     expect(reports).toBe(4);
   });
 
+  it('tells a reporter which repository it may report', async () => {
+    const { report, read } = await tokens();
+    const res = await app.inject({ url: '/api/work/repo', headers: { authorization: `Bearer ${report}` } });
+    expect(res.json()).toEqual({ owner: 'Aurora-Viewer', name: 'Aurora-Viewer' });
+    expect((await app.inject({ url: '/api/work/repo', headers: { authorization: `Bearer ${read}` } })).statusCode).toBe(
+      403,
+    );
+  });
+
   it('takes only a report token, which reads nothing', async () => {
     const { report, read } = await tokens();
     expect((await send(read, { machine: 'desk', tasks: [] })).statusCode).toBe(403);

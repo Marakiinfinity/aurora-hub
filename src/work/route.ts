@@ -1,5 +1,8 @@
-// The reporters' endpoint: a `report` token sends the Aurora worktrees of
-// one PC (src/work/report.ts), and the Work in progress widget recomputes.
+// The reporters' endpoints, for `report` tokens:
+//   GET /api/work/repo    → {owner, name}: the repository whose checkout the
+//                           reporter may report (it checks its remotes)
+//   PUT /api/work/report  → the worktrees of one PC (src/work/report.ts);
+//                           the Work in progress widget recomputes.
 
 import type { FastifyInstance } from 'fastify';
 import type { SessionUser } from '../auth/sessions.js';
@@ -8,6 +11,8 @@ import { reportSchema, storeReport } from './report.js';
 
 export interface WorkRouteOptions {
   db: Db;
+  /** The Hub's repository (hub.config.yaml `repo`). */
+  repo: { owner: string; name: string };
   /** Recomputes the widgets after a report. */
   onReport?: () => void;
   now?: () => Date;
@@ -15,6 +20,10 @@ export interface WorkRouteOptions {
 
 export async function registerWork(app: FastifyInstance, o: WorkRouteOptions) {
   const now = o.now ?? (() => new Date());
+  app.get('/api/work/repo', { preHandler: app.requireReporter, logLevel: 'warn' }, async () => ({
+    owner: o.repo.owner,
+    name: o.repo.name,
+  }));
   app.put(
     '/api/work/report',
     { preHandler: app.requireReporter, bodyLimit: 256 * 1024, logLevel: 'warn' },

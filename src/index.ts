@@ -122,6 +122,7 @@ if (gh) {
 const app = await buildServer({
   db,
   bus,
+  repo: { owner: config.repo.owner, name: config.repo.name },
   webhookSecret: config.github.webhookSecret,
   onEnqueued: () => worker.wake(),
   logger: log,

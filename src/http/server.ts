@@ -24,6 +24,8 @@ export interface ServerDeps {
   onEnqueued?: () => void;
   /** A pino logger; none in tests. */
   logger?: FastifyBaseLogger;
+  /** The Hub's repository, for the reporters; Aurora-Viewer/Aurora-Viewer when not given (tests). */
+  repo?: { owner: string; name: string };
   /** Sign-in; without it every protected route refuses. */
   auth?: Omit<AuthOptions, 'db'>;
 }
@@ -69,7 +71,12 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     ...deps.auth,
     serveApp: web ?? undefined,
   });
-  await registerWork(app, { db: deps.db, onReport: () => deps.widgets?.schedule(), now: deps.auth?.now });
+  await registerWork(app, {
+    db: deps.db,
+    repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
+    onReport: () => deps.widgets?.schedule(),
+    now: deps.auth?.now,
+  });
   if (deps.widgets && deps.bus) {
     await registerApi(app, {
       widgets: deps.widgets,
