@@ -74,11 +74,28 @@ export interface SnapshotActivity {
   opened: { number: number; title: string; url: string; author: string | null; at: string }[];
 }
 
+/** A CI job that asked for a self-hosted runner (table runner_jobs). */
+export interface SnapshotRunnerJob {
+  id: number;
+  name: string;
+  workflow: string | null;
+  labels: string[];
+  runnerName: string | null;
+  status: string;
+  conclusion: string | null;
+  url: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
+}
+
 export interface Phase2Snapshot {
   repo: RepoSnapshot | null;
   releases: SnapshotRelease[];
   milestones: SnapshotMilestone[];
   queueRuns: SnapshotQueueRun[];
+  /** The last week's self-hosted jobs, newest first. */
+  runnerJobs?: SnapshotRunnerJob[];
   board: SnapshotBoardIssue[];
   tasks: (TasksSummary & { fetchedAt?: string; oid?: string | null }) | null;
   activity: SnapshotActivity;
@@ -116,8 +133,32 @@ export interface BuildsModel {
   queueRuns: (SnapshotQueueRun & { pr: number | null })[];
   nightly: ReleaseView | null;
   stable: ReleaseView | null;
-  /** Self-hosted runners need the App's Administration read, which it doesn't have. */
-  runners: null;
+  /** Self-hosted runners, worked out from their jobs; null when none was seen this week. */
+  runners: RunnersModel | null;
+}
+
+export interface RunnerView {
+  name: string;
+  labels: string[];
+  /** Running a job now. */
+  busy: boolean;
+  /** When it last started or finished a job. */
+  seenAt: string;
+  lastJob: { name: string; workflow: string | null; url: string | null; status: string; conclusion: string | null };
+}
+
+/** Jobs queued for the same runner labels, none picked up yet. */
+export interface RunnerWait {
+  labels: string[];
+  count: number;
+  /** The oldest one's queue time: the card warns past 15 minutes. */
+  since: string;
+  url: string | null;
+}
+
+export interface RunnersModel {
+  runners: RunnerView[];
+  waiting: RunnerWait[];
 }
 
 export interface BoardModel {
@@ -167,7 +208,64 @@ export function queueRunPr(headBranch: string | null): number | null {
   return m ? Number(m[1]) : null;
 }
 
-export function buildBuilds(s: Phase2Snapshot): BuildsModel {
+/** The labels that tell runners apart: `self-hosted` and the OS and CPU ones say nothing. */
+const GENERIC = new Set(['self-hosted', 'linux', 'windows', 'macos', 'x64', 'arm64', 'arm']);
+export const runnerLabels = (labels: string[]) => {
+  const own = labels.filter((l) => !GENERIC.has(l.toLowerCase()));
+  return own.length ? own : ['self-hosted'];
+};
+
+/** GitHub cancels a job still queued after 24 hours; one older is a missed webhook. */
+const QUEUE_LIMIT_MS = 24 * 3_600_000;
+
+/**
+ * Runners from their jobs (no Administration read): each one's last job and
+ * whether it runs one now, and the jobs queued with no runner yet, by labels.
+ * `waiting` jobs (an environment's approval) are not waiting for a runner.
+ */
+export function buildRunners(jobs: SnapshotRunnerJob[], now: Date): RunnersModel | null {
+  if (!jobs.length) return null;
+  const at = (j: SnapshotRunnerJob) => j.completedAt ?? j.startedAt ?? j.createdAt;
+  const byRunner = new Map<string, SnapshotRunnerJob[]>();
+  for (const j of jobs) {
+    if (!j.runnerName || j.status === 'queued') continue;
+    byRunner.set(j.runnerName, [...(byRunner.get(j.runnerName) ?? []), j]);
+  }
+  const runners = [...byRunner.entries()]
+    .map(([name, list]): RunnerView => {
+      const sorted = [...list].sort((a, b) => (b.startedAt ?? b.createdAt).localeCompare(a.startedAt ?? a.createdAt));
+      const last = sorted[0] as SnapshotRunnerJob;
+      return {
+        name,
+        labels: runnerLabels(last.labels),
+        busy: list.some((j) => j.status === 'in_progress'),
+        seenAt: list.map(at).sort().at(-1) as string,
+        lastJob: {
+          name: last.name,
+          workflow: last.workflow,
+          url: last.url,
+          status: last.status,
+          conclusion: last.conclusion,
+        },
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const groups = new Map<string, SnapshotRunnerJob[]>();
+  for (const j of jobs) {
+    if (j.status !== 'queued' || now.getTime() - Date.parse(j.createdAt) > QUEUE_LIMIT_MS) continue;
+    const key = runnerLabels(j.labels).join(', ');
+    groups.set(key, [...(groups.get(key) ?? []), j]);
+  }
+  const waiting = [...groups.values()]
+    .map((list): RunnerWait => {
+      const oldest = [...list].sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0] as SnapshotRunnerJob;
+      return { labels: runnerLabels(oldest.labels), count: list.length, since: oldest.createdAt, url: oldest.url };
+    })
+    .sort((a, b) => a.since.localeCompare(b.since));
+  return { runners, waiting };
+}
+
+export function buildBuilds(s: Phase2Snapshot, now = new Date()): BuildsModel {
   const repo = s.repo;
   let main: BuildsModel['main'] = null;
   if (repo?.head) {
@@ -201,7 +299,7 @@ export function buildBuilds(s: Phase2Snapshot): BuildsModel {
     queueRuns: s.queueRuns.slice(0, 8).map((r) => ({ ...r, pr: queueRunPr(r.headBranch) })),
     nightly: releaseView(published.find((r) => r.prerelease)),
     stable: releaseView(published.find((r) => !r.prerelease)),
-    runners: null,
+    runners: buildRunners(s.runnerJobs ?? [], now),
   };
 }
 

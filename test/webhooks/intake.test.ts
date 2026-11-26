@@ -5,7 +5,14 @@ import { and, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '../../src/db/client.js';
-import { checkRollups, mergeQueueEntries, prComments, pullRequests, webhookDeliveries } from '../../src/db/schema.js';
+import {
+  checkRollups,
+  mergeQueueEntries,
+  prComments,
+  pullRequests,
+  runnerJobs,
+  webhookDeliveries,
+} from '../../src/db/schema.js';
 import { buildServer } from '../../src/http/server.js';
 import { forThisRepo } from '../../src/webhooks/route.js';
 import { sign } from '../../src/webhooks/signature.js';
@@ -186,6 +193,29 @@ describe('storage of PR events', () => {
       },
       { kind: 'StatusContext', context: 'ci/legacy', state: 'ERROR', url: null },
     ]);
+  });
+
+  it('keeps a workflow_job that asked for a self-hosted runner', async () => {
+    const repository = { id: REPO, name: 'Aurora-Viewer', owner: { login: 'Aurora-Viewer' } };
+    const payload = (id: number, labels: string[]) =>
+      JSON.stringify({
+        action: 'queued',
+        repository,
+        workflow_job: {
+          id,
+          run_id: 1,
+          name: 'build',
+          workflow_name: 'CI',
+          labels,
+          status: 'queued',
+          created_at: '2026-11-26T10:00:00Z',
+        },
+      });
+    await deliver('workflow_job', payload(1, ['self-hosted', 'aurora-mini']), 'j-1');
+    await deliver('workflow_job', payload(2, ['ubuntu-latest']), 'j-2');
+    await drain();
+    const rows = await db.select().from(runnerJobs);
+    expect(rows.map((r) => [r.id, r.status, r.labels])).toEqual([[1, 'queued', ['self-hosted', 'aurora-mini']]]);
   });
 
   it('retries a failing delivery, then marks it failed', async () => {

@@ -3,7 +3,7 @@
 // runs. Each has a GraphQL shape (backfill, reconcile, refresh) and, where a
 // webhook carries it, the REST shape of the payload.
 
-import { and, desc, eq, notInArray, sql } from 'drizzle-orm';
+import { and, desc, eq, lt, ne, notInArray, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import {
   checkRollups,
@@ -12,6 +12,7 @@ import {
   type ReleaseAsset,
   releases,
   repos,
+  runnerJobs,
   type StoredContext,
   taskLines,
   workflowRuns,
@@ -401,4 +402,63 @@ export async function storeTaskLines(db: Db, repoId: number, lines: TaskLine[]) 
 export async function hasTaskLines(db: Conn, repoId: number): Promise<boolean> {
   const [row] = await db.select({ line: taskLines.line }).from(taskLines).where(eq(taskLines.repoId, repoId)).limit(1);
   return !!row;
+}
+
+// --- Self-hosted runner jobs --------------------------------------------------
+
+/** Whether a job asked for a self-hosted runner (its `runs-on` labels). */
+export const selfHosted = (labels: unknown) =>
+  Array.isArray(labels) && labels.some((l) => typeof l === 'string' && l.toLowerCase() === 'self-hosted');
+
+/** How far a job has got: a late webhook never moves it back. */
+const STAGE: Record<string, number> = { queued: 0, waiting: 0, pending: 0, requested: 0, in_progress: 1, completed: 2 };
+
+/**
+ * A `workflow_job` payload's job (or the REST job read again), when it asked
+ * for a self-hosted runner. Others are ignored: hosted runners are GitHub's.
+ */
+export async function storeRunnerJob(db: Conn, repoId: number, job: Rest, workflow: string | null = null) {
+  if (!job?.id || !selfHosted(job.labels)) return;
+  const [old] = await db.select({ status: runnerJobs.status }).from(runnerJobs).where(eq(runnerJobs.id, job.id));
+  const status = String(job.status ?? 'queued');
+  if (old && (STAGE[old.status] ?? 0) > (STAGE[status] ?? 0)) return;
+  const row = {
+    id: job.id,
+    repoId,
+    runId: job.run_id ?? null,
+    name: String(job.name ?? 'job'),
+    workflow: job.workflow_name ?? workflow,
+    labels: (job.labels as string[]).filter((l) => typeof l === 'string'),
+    runnerName: job.runner_name ?? null,
+    status,
+    conclusion: job.conclusion ?? null,
+    url: job.html_url ?? null,
+    createdAt: job.created_at ?? job.started_at ?? now(),
+    startedAt: status === 'queued' || status === 'waiting' ? null : (job.started_at ?? null),
+    completedAt: job.completed_at ?? null,
+    updatedAt: now(),
+  };
+  const { id: _i, ...set } = row;
+  await db.insert(runnerJobs).values(row).onConflictDoUpdate({ target: runnerJobs.id, set });
+}
+
+/** Jobs finished more than a week ago, and open ones GitHub gave up on long ago. */
+export async function pruneRunnerJobs(db: Conn, repoId: number, at = new Date()) {
+  const week = new Date(at.getTime() - 7 * 86_400_000).toISOString();
+  await db.delete(runnerJobs).where(and(eq(runnerJobs.repoId, repoId), lt(runnerJobs.createdAt, week)));
+}
+
+/** Open jobs no webhook has touched for `minutes`: the reconcile reads them again. */
+export async function staleRunnerJobs(db: Conn, repoId: number, minutes: number, at = new Date(), limit = 10) {
+  const before = new Date(at.getTime() - minutes * 60_000).toISOString();
+  return db
+    .select({ id: runnerJobs.id })
+    .from(runnerJobs)
+    .where(and(eq(runnerJobs.repoId, repoId), ne(runnerJobs.status, 'completed'), lt(runnerJobs.updatedAt, before)))
+    .orderBy(runnerJobs.updatedAt)
+    .limit(limit);
+}
+
+export async function deleteRunnerJob(db: Conn, id: number) {
+  await db.delete(runnerJobs).where(eq(runnerJobs.id, id));
 }

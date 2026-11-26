@@ -36,16 +36,16 @@ Two ways, the same App either way:
 
 Repository:
 
-| Permission      | Access        | Why                                                                                    |
-| --------------- | ------------- | -------------------------------------------------------------------------------------- |
-| Metadata        | Read          | required by GitHub                                                                     |
-| Contents        | Read          | `TASKS.md`, `push` events                                                              |
-| Pull requests   | Read          | PRs, reviews, merge queue                                                              |
-| Issues          | Read          | issues, PR comments, milestones                                                        |
-| Checks          | Read          | check runs and suites                                                                  |
-| Actions         | Read          | workflow runs and jobs, fork runs awaiting approval                                    |
-| Commit statuses | Read          | status contexts                                                                        |
-| Administration  | **No access** | only needed for self-hosted runner status; not granted, so the runner rows stay hidden |
+| Permission      | Access        | Why                                                                                                                            |
+| --------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Metadata        | Read          | required by GitHub                                                                                                             |
+| Contents        | Read          | `TASKS.md`, `push` events                                                                                                      |
+| Pull requests   | Read          | PRs, reviews, merge queue                                                                                                      |
+| Issues          | Read          | issues, PR comments, milestones                                                                                                |
+| Checks          | Read          | check runs and suites                                                                                                          |
+| Actions         | Read          | workflow runs and jobs, fork runs awaiting approval                                                                            |
+| Commit statuses | Read          | status contexts                                                                                                                |
+| Administration  | **No access** | only needed for live runner status; not granted: the Build health card works runners out from their jobs (Workflow job events) |
 
 Organisation:
 

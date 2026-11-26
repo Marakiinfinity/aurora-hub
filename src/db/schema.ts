@@ -280,6 +280,33 @@ export const workflowRuns = pgTable(
 );
 
 /**
+ * CI jobs that asked for a self-hosted runner, from `workflow_job` webhooks:
+ * the Build health card shows each runner's last job and the jobs waiting
+ * for one. Runner status itself needs Administration read, not granted.
+ */
+export const runnerJobs = pgTable(
+  'runner_jobs',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey(),
+    repoId: bigint('repo_id', { mode: 'number' }).notNull(),
+    runId: bigint('run_id', { mode: 'number' }),
+    name: text('name').notNull(),
+    workflow: text('workflow'),
+    labels: jsonb('labels').$type<string[]>().notNull().default([]),
+    runnerName: text('runner_name'),
+    /** queued, waiting, in_progress or completed. */
+    status: text('status').notNull(),
+    conclusion: text('conclusion'),
+    url: text('url'),
+    createdAt: ts('created_at').notNull(),
+    startedAt: ts('started_at'),
+    completedAt: ts('completed_at'),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('runner_jobs_status_idx').on(t.repoId, t.status)],
+);
+
+/**
  * The last state each notification rule saw, per key ("pr:42:verdict",
  * "main-ci", "release:123"): a message goes out only when it changes.
  */

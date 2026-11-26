@@ -25,6 +25,7 @@ import {
   storeMilestoneRest,
   storeQueueRun,
   storeReleaseRest,
+  storeRunnerJob,
 } from '../sync/repo-store.js';
 
 /**
@@ -307,8 +308,16 @@ const workflowRun: Handler = async (tx, p) => {
   return numbers;
 };
 
+/** A CI job queued, started or finished: kept when it asked for a self-hosted runner. */
+const workflowJob: Handler = async (tx, p) => {
+  const repoId = await upsertRepo(tx, p);
+  if (repoId && p.workflow_job) await storeRunnerJob(tx, repoId, p.workflow_job);
+  return [];
+};
+
 export const handlers: Record<string, Handler> = {
   workflow_run: workflowRun,
+  workflow_job: workflowJob,
   milestone,
   release,
   push,

@@ -1,5 +1,6 @@
 import {
   IconActivity,
+  IconClockFilled,
   IconFlagFilled,
   IconGitMerge,
   IconHammer,
@@ -7,8 +8,9 @@ import {
   IconPointFilled,
   IconRocket,
 } from '@tabler/icons-react';
-import { Ago } from './time';
-import type { ActivityModel, BuildsModel, MilestonesModel, ReleaseView } from './types';
+import { useEffect, useState } from 'react';
+import { Ago, Since } from './time';
+import type { ActivityModel, BuildsModel, MilestonesModel, ReleaseView, RunnersModel } from './types';
 import { Card, loading, useWidget } from './widgets';
 
 const ciTone = { None: 'muted', Ok: 'success', Fail: 'danger', Run: 'amber' } as const;
@@ -35,6 +37,70 @@ function Release({ label, r }: { label: string; r: ReleaseView | null }) {
         </span>
       </span>
     </div>
+  );
+}
+
+/** Past this, a job queued for a self-hosted runner is flagged; past an hour, red. */
+const LATE_MS = 15 * 60_000;
+const VERY_LATE_MS = 60 * 60_000;
+
+function Runners({ data }: { data: RunnersModel | null }) {
+  // Kept current: a queued job turns late while the page stays open.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  if (!data) return <p className="empty">No self-hosted job seen this week.</p>;
+  const age = (at: string) => Date.now() - Date.parse(at);
+  return (
+    <>
+      {data.waiting.length ? (
+        <ul className="issues">
+          {data.waiting.map((w) => {
+            const late = age(w.since) > VERY_LATE_MS ? 'danger' : age(w.since) > LATE_MS ? 'amber' : 'muted';
+            return (
+              <li key={w.labels.join(',')}>
+                <IconClockFilled size={14} className={`tone-${late}`} />
+                <a className="issue-title" href={w.url ?? '#'} target="_blank" rel="noreferrer">
+                  {w.count} job{w.count === 1 ? '' : 's'} waiting for {w.labels.join(', ')}
+                </a>
+                <span className={late === 'muted' ? 'muted' : `tone-${late}`}>
+                  since <Since at={w.since} />
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {data.runners.length ? (
+        <ul className="issues">
+          {data.runners.map((r) => (
+            <li key={r.name}>
+              <IconPointFilled
+                size={14}
+                className={`tone-${r.busy ? 'teal' : runTone(r.lastJob.status, r.lastJob.conclusion)}`}
+              />
+              <span className="issue-title" title={r.labels.join(', ')}>
+                {r.name}{' '}
+                <a className="muted" href={r.lastJob.url ?? '#'} target="_blank" rel="noreferrer">
+                  {r.busy ? 'running' : 'last ran'} {r.lastJob.workflow ? `${r.lastJob.workflow} › ` : ''}
+                  {r.lastJob.name}
+                </a>
+              </span>
+              <span className="muted">{r.busy ? 'busy' : (r.lastJob.conclusion ?? r.lastJob.status)}</span>
+              <span className="ago">
+                <Ago at={r.seenAt} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <p className="footnote">
+        From CI jobs: a runner shows once it has run one, and an idle runner looks the same as an offline one until a
+        job waits for it.
+      </p>
+    </>
   );
 }
 
@@ -99,7 +165,8 @@ export function Builds() {
           <h3>Releases</h3>
           <Release label="Nightly" r={data.nightly} />
           <Release label="Stable" r={data.stable} />
-          <p className="footnote">Runner status needs the App's Administration read: not granted.</p>
+          <h3>Self-hosted runners</h3>
+          <Runners data={data.runners} />
         </>
       )}
     </Card>

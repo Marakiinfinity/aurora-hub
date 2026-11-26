@@ -174,7 +174,7 @@ describe('phase 2 widgets', () => {
     expect(b.queueRuns[0].pr).toBe(4603);
     expect(b.nightly).toMatchObject({ tag: 'v0.9.14-beta.1', downloads: 10 });
     expect(b.stable).toMatchObject({ tag: 'v0.9.13' });
-    expect(b.runners).toBeNull();
+    expect(b.runners).toBeNull(); // no self-hosted job in this snapshot
     expect(queueRunPr('main')).toBeNull();
   });
 

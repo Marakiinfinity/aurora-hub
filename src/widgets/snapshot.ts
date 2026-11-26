@@ -12,6 +12,7 @@ import {
   pullRequests,
   releases,
   repos,
+  runnerJobs,
   syncMeta,
   workflowRuns,
 } from '../db/schema.js';
@@ -201,6 +202,12 @@ async function loadPhase2(
     .where(eq(workflowRuns.repoId, repoId))
     .orderBy(desc(workflowRuns.createdAt))
     .limit(10);
+  const jobs = await db
+    .select()
+    .from(runnerJobs)
+    .where(eq(runnerJobs.repoId, repoId))
+    .orderBy(desc(runnerJobs.createdAt))
+    .limit(300);
   const [tasks] = await db.select().from(syncMeta).where(eq(syncMeta.key, 'tasks'));
   const merged = await db
     .select()
@@ -275,6 +282,19 @@ async function loadPhase2(
       headBranch: r.headBranch,
       url: r.url,
       createdAt: iso(r.createdAt),
+    })),
+    runnerJobs: jobs.map((j) => ({
+      id: j.id,
+      name: j.name,
+      workflow: j.workflow,
+      labels: j.labels,
+      runnerName: j.runnerName,
+      status: j.status,
+      conclusion: j.conclusion,
+      url: j.url,
+      createdAt: iso(j.createdAt),
+      startedAt: j.startedAt ? iso(j.startedAt) : null,
+      completedAt: j.completedAt ? iso(j.completedAt) : null,
     })),
     tasks: (tasks?.value as (TasksSummary & { fetchedAt?: string }) | null) ?? null,
     activity: {

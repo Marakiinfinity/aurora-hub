@@ -253,7 +253,7 @@ export function buildShared(id: SharedWidgetId, snap: Snapshot): WidgetModel {
     case 'outside':
       return { id, ...base, ...outside(snap.prs) };
     case 'builds':
-      return { id, ...base, ...buildBuilds(snap) };
+      return { id, ...base, ...buildBuilds(snap, new Date(snap.computedAt)) };
     case 'milestones':
       return { id, ...base, ...buildMilestones(snap, new Date(snap.computedAt)) };
     case 'tasks':

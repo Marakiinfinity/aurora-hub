@@ -15,6 +15,7 @@ import { paginate } from '../github/client.js';
 import { ISSUES_BY_NODE, MAIN_HEAD, OPEN_ISSUES, REPO_STATE } from '../github/queries.js';
 import {
   closeIssuesNotIn,
+  deleteRunnerJob,
   type GqlHead,
   type GqlIssue,
   type GqlMilestone,
@@ -22,11 +23,14 @@ import {
   hasTaskLines,
   keepOnlyMilestones,
   pruneQueueRuns,
+  pruneRunnerJobs,
+  staleRunnerJobs,
   storeHead,
   storeIssueNode,
   storeMilestoneNode,
   storeQueueRun,
   storeReleaseNode,
+  storeRunnerJob,
   storeTaskLines,
 } from './repo-store.js';
 import { getMeta, type SyncContext, setMeta } from './sync.js';
@@ -59,6 +63,7 @@ export async function syncRepoState(ctx: SyncContext, repoId: number) {
   if (r.tasks?.oid && (r.tasks.oid !== stored?.oid || !(await hasTaskLines(ctx.db, repoId))))
     await syncTasks(ctx, repoId, r.tasks.oid);
   await syncQueueRuns(ctx, repoId);
+  await syncRunnerJobs(ctx, repoId);
   await ctx.onPrsChanged?.(repoId, []);
 }
 
@@ -85,6 +90,32 @@ async function syncQueueRuns(ctx: SyncContext, repoId: number) {
     await pruneQueueRuns(ctx.db, repoId);
   } catch (err) {
     ctx.log?.('listing merge-queue runs failed', String((err as Error).message ?? err));
+  }
+}
+
+/**
+ * Self-hosted runner jobs still open that no webhook touched for 15 minutes
+ * (a missed delivery): read again, at most 10 per reconcile, one REST
+ * request each. A job GitHub no longer has is dropped.
+ */
+export async function syncRunnerJobs(ctx: SyncContext, repoId: number) {
+  try {
+    await pruneRunnerJobs(ctx.db, repoId);
+    for (const { id } of await staleRunnerJobs(ctx.db, repoId, 15)) {
+      try {
+        const job = await ctx.gh.get<Record<string, unknown>>('/repos/{owner}/{repo}/actions/jobs/{job_id}', {
+          owner: ctx.owner,
+          repo: ctx.name,
+          job_id: id,
+        });
+        await storeRunnerJob(ctx.db, repoId, job);
+      } catch (err) {
+        if ((err as { status?: number }).status === 404) await deleteRunnerJob(ctx.db, id);
+        else throw err;
+      }
+    }
+  } catch (err) {
+    ctx.log?.('reading runner jobs failed', String((err as Error).message ?? err));
   }
 }
 

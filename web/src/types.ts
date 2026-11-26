@@ -22,6 +22,7 @@ export type {
   BuildsModel,
   MilestonesModel,
   ReleaseView,
+  RunnersModel,
   TasksModel,
 } from '../../src/widgets/phase2.js';
 export type {
