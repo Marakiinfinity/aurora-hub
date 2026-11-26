@@ -11,6 +11,7 @@ import type { WidgetService } from '../widgets/service.js';
 import { registerWork } from '../work/route.js';
 import { registerApi } from './api.js';
 import { registerBrowse } from './browse.js';
+import { registerStatus } from './status.js';
 import { registerWeb } from './web.js';
 
 export interface ServerDeps {
@@ -31,6 +32,8 @@ export interface ServerDeps {
   repo?: { owner: string; name: string };
   /** Logins left out of the board, like everywhere (hub.config.yaml `bots`). */
   bots?: string[];
+  /** The status panel's facts about this Hub. */
+  status?: { access: string; startedAt: string };
   /** Notifications (Web Push); off without. */
   push?: { vapid: Vapid; test?: (userId: number) => Promise<number> };
   /** Sign-in; without it every protected route refuses. */
@@ -92,6 +95,12 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
       now: deps.auth?.now,
     });
+  await registerStatus(app, {
+    db: deps.db,
+    access: deps.status?.access ?? 'none',
+    startedAt: deps.status?.startedAt ?? new Date().toISOString(),
+    now: deps.auth?.now,
+  });
   await registerBrowse(app, {
     db: deps.db,
     repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
@@ -99,6 +108,8 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
   });
   if (deps.widgets && deps.bus) {
     await registerApi(app, {
+      db: deps.db,
+      repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
       widgets: deps.widgets,
       bus: deps.bus,
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',

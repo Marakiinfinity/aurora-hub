@@ -12,6 +12,8 @@ export interface GqlContext {
   startedAt?: string | null;
   context?: string | null;
   state?: string | null;
+  detailsUrl?: string | null;
+  targetUrl?: string | null;
 }
 
 export interface GqlPullRequest {
@@ -32,6 +34,7 @@ export interface GqlPullRequest {
   isDraft: boolean;
   updatedAt: string;
   reviewDecision?: string | null;
+  mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN' | null;
   author?: { login: string; __typename?: string } | null;
   authorAssociation?: string | null;
   closingIssuesReferences?: { nodes: { number: number }[] } | null;

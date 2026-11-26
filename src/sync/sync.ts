@@ -60,12 +60,14 @@ export async function getMeta(db: Db, key: string): Promise<unknown> {
 async function syncOpenPrs(ctx: SyncContext): Promise<{ repo: RepoInfo; numbers: number[] }> {
   const fetchedAt = new Date().toISOString();
   let repo: RepoInfo | null = null;
+  let quota: OpenPrsPage['rateLimit'];
   const nodes = await paginate<OpenPrsPage, GqlPullRequest>(
     ctx.gh,
     OPEN_PRS,
     { owner: ctx.owner, name: ctx.name },
     (d) => d.repository.pullRequests,
     (d) => {
+      quota = d.rateLimit ?? quota;
       const r = d.repository;
       repo ??= {
         id: r.databaseId,
@@ -76,6 +78,8 @@ async function syncOpenPrs(ctx: SyncContext): Promise<{ repo: RepoInfo; numbers:
     },
   );
   if (!repo) throw new Error('repository not found');
+  // What is left of the GitHub quota this hour (the App's, or the token owner's).
+  if (quota) await setMeta(ctx.db, 'quota', { remaining: quota.remaining, at: fetchedAt });
   const info: RepoInfo = repo;
   await upsertRepoInfo(ctx.db, info);
   await ctx.db.transaction(async (tx) => {

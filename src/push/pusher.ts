@@ -6,6 +6,7 @@
 import { eq, inArray, lt } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { pushSent, pushSubscriptions, users } from '../db/schema.js';
+import { recordDelivery } from '../notify/notifier.js';
 import type { Snapshot } from '../widgets/model.js';
 import { OFFLINE_MS, type WaitingSession, waitingSessions } from '../widgets/work.js';
 import { type Vapid, vapidHeader } from './vapid.js';
@@ -100,15 +101,21 @@ export class Pusher {
         await this.o.db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, s.id));
       } else if (res.ok) {
         this.o.info?.('push sent', { status: res.status, host: new URL(s.endpoint).host });
+        await recordDelivery(this.o.db, 'push', { lastOkAt: now.toISOString() });
         await this.o.db
           .update(pushSubscriptions)
           .set({ lastSentAt: now.toISOString() })
           .where(eq(pushSubscriptions.id, s.id));
       } else {
         this.o.log?.('push refused', { status: res.status, host: new URL(s.endpoint).host });
+        await recordDelivery(this.o.db, 'push', {
+          lastErrorAt: now.toISOString(),
+          lastError: `HTTP ${res.status} from ${new URL(s.endpoint).host}`,
+        });
       }
     } catch (err) {
       this.o.log?.('push failed', { host: new URL(s.endpoint).host, err: String(err) });
+      await recordDelivery(this.o.db, 'push', { lastErrorAt: now.toISOString(), lastError: String(err) });
     }
   }
 }

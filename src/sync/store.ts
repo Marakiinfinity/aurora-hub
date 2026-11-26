@@ -62,6 +62,8 @@ export async function storePrNode(tx: Tx, repoId: number, p: GqlPullRequest, fet
         createdAt: s.workflowRun?.createdAt ?? null,
       })),
     reviewDecision: p.reviewDecision ?? null,
+    // Absent from older recordings: left as stored.
+    ...(p.mergeable !== undefined ? { mergeable: p.mergeable } : {}),
     additions: p.additions ?? null,
     deletions: p.deletions ?? null,
     createdAt: p.createdAt ?? null,

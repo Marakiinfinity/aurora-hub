@@ -134,6 +134,40 @@ The websocket only accepts the Hub's own origin. The client sends
 whenever a model changes (after a webhook, a refresh or the reconcile, in a
 150 ms debounce), through Redis channel `widget:<id>`.
 
+## PRs: side panel, next to review, conflicts
+
+- **Side panel** (`GET /api/prs/:number`): any PR row opens it; Ctrl, Cmd or
+  a middle click still goes to GitHub. It shows the PR's branch, dates,
+  labels, who is reviewing it and the issues it closes. Its checks are
+  listed failed first, each linking to its run (`detailsUrl` / `targetUrl`,
+  now read with every PR). The last review shows its verdict, its reason and
+  its points for a human.
+- **Next to review** (My queue): up to three PRs ready for a review that
+  aren't yours. Left out: drafts, PRs on hold, PRs someone is reviewing now,
+  PRs that conflict, and PRs you reviewed since their last update. The one
+  open longest comes first.
+- **needs rebase**: GitHub's `mergeable` is read with every PR (and from
+  `pull_request` webhooks once GitHub has worked it out). A PR whose branch
+  conflicts with its base carries the tag.
+
+## Hub status and your layout
+
+- **Status** (the pulse icon, `GET /api/status`): a dot that is green, amber
+  or red, and a panel with:
+  - how the Hub reads GitHub, when it last read the open PRs, the issues and
+    TASKS.md, and the quota left this hour;
+  - the last webhook, and the last day's handled, waiting and failed ones,
+    with the errors;
+  - the last Discord and push deliveries, and the reporters with their
+    version and last report.
+
+  It turns amber when GitHub was last read more than two reconciles ago, a
+  webhook or a delivery failed, or under 500 points are left. It turns red
+  when GitHub hasn't been read for an hour, or the Hub has no GitHub access.
+- **Layout** (the grid icon): move or hide cards, and fold any card to its
+  title with its chevron. Kept in the browser (`localStorage`), so a phone
+  and a desktop each keep their own. **Reset** brings back the default.
+
 ## Board and Tasks
 
 Both cards pick a list and search it on the Hub:

@@ -5,6 +5,7 @@
 import { IconBriefcaseFilled, IconDeviceDesktopFilled, IconGitBranch } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { useOpenPr } from './PrPanel';
 import { PrRow, PrTags } from './PrRow';
 import { Ago } from './time';
 import type { SessionUser, WaitingSession, WorkIssue, WorkModel, WorkPerson, WorkSession, WorkTask } from './types';
@@ -154,6 +155,7 @@ function TaskList({ person, model, now }: { person: WorkPerson; model: WorkModel
 }
 
 function Task({ task, model, now, login }: { task: WorkTask; model: WorkModel; now: number; login: string }) {
+  const openPr = useOpenPr();
   const offline = since(now, task.reportedAt) >= model.offlineMs;
   const active = !offline && since(now, task.lastActivityAt) < model.activeMs;
   const state = offline ? 'amber' : active ? 'teal' : 'muted';
@@ -168,7 +170,14 @@ function Task({ task, model, now, login }: { task: WorkTask; model: WorkModel; n
           {task.name}
         </span>
         {task.pr ? (
-          <a className="pr-number" href={task.pr.url} target="_blank" rel="noreferrer" title={task.pr.title}>
+          <a
+            className="pr-number"
+            href={task.pr.url}
+            target="_blank"
+            rel="noreferrer"
+            title={task.pr.title}
+            onClick={openPr(task.pr.number)}
+          >
             PR #{task.pr.number}
           </a>
         ) : null}
@@ -199,7 +208,13 @@ function Task({ task, model, now, login }: { task: WorkTask; model: WorkModel; n
       {task.review ? (
         <div className="reviewing">
           <span className="muted">Reviewing</span>
-          <a className="pr-number" href={task.review.url} target="_blank" rel="noreferrer">
+          <a
+            className="pr-number"
+            href={task.review.url}
+            target="_blank"
+            rel="noreferrer"
+            onClick={openPr(task.review.number)}
+          >
             #{task.review.number}
           </a>
           <a
@@ -208,6 +223,7 @@ function Task({ task, model, now, login }: { task: WorkTask; model: WorkModel; n
             target="_blank"
             rel="noreferrer"
             title={task.review.title}
+            onClick={openPr(task.review.number)}
           >
             {task.review.title}
           </a>

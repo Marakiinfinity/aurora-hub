@@ -84,6 +84,8 @@ export const pullRequests = pgTable(
     /** Workflow runs on the head commit waiting for a maintainer's approval (fork PRs). */
     awaitingApproval: jsonb('awaiting_approval').$type<AwaitingRun[]>().notNull().default([]),
     reviewDecision: text('review_decision'),
+    /** MERGEABLE, CONFLICTING or UNKNOWN: CONFLICTING needs a rebase. */
+    mergeable: text('mergeable'),
     additions: integer('additions'),
     deletions: integer('deletions'),
     createdAt: ts('created_at'),
@@ -130,8 +132,16 @@ export const prCommits = pgTable(
 );
 
 export type StoredContext =
-  | { kind: 'CheckRun'; name: string; status: string | null; conclusion: string | null; startedAt: string | null }
-  | { kind: 'StatusContext'; context: string; state: string };
+  | {
+      kind: 'CheckRun';
+      name: string;
+      status: string | null;
+      conclusion: string | null;
+      startedAt: string | null;
+      /** Its page on GitHub (the run's log). */
+      url?: string | null;
+    }
+  | { kind: 'StatusContext'; context: string; state: string; url?: string | null };
 
 /** Combined CI of a commit: its contexts, and the rollup state. */
 export const checkRollups = pgTable(

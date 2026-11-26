@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useOpenPr } from './PrPanel';
 import { Ago } from './time';
 import type { PrView } from './types';
 
@@ -24,13 +25,14 @@ export function PrTags({ pr }: { pr: PrView }) {
 
 /** One PR: status edge, number and title (to GitHub), then its tags. */
 export function PrRow({ pr, children, dim }: { pr: PrView; children?: ReactNode; dim?: boolean }) {
+  const open = useOpenPr()(pr.number);
   return (
     <li className={`pr status-${pr.status}${dim ? ' dim' : ''}`}>
       <div className="pr-head">
-        <a className="pr-number" href={pr.url} target="_blank" rel="noreferrer">
+        <a className="pr-number" href={pr.url} target="_blank" rel="noreferrer" onClick={open}>
           #{pr.number}
         </a>
-        <a className="pr-title" href={pr.url} target="_blank" rel="noreferrer" title={pr.title}>
+        <a className="pr-title" href={pr.url} target="_blank" rel="noreferrer" title={pr.title} onClick={open}>
           {pr.title}
         </a>
       </div>
@@ -45,6 +47,11 @@ export function PrRow({ pr, children, dim }: { pr: PrView; children?: ReactNode;
             </span>
           ) : null}
         </span>
+        {pr.conflicting ? (
+          <span className="tag tone-danger" title="Its branch conflicts with main: it needs a rebase">
+            needs rebase
+          </span>
+        ) : null}
         {pr.reviewing.length ? (
           <span className="tag tone-teal" title="Reviewing it now: a Claude session or a review checkout">
             being reviewed by {pr.reviewing.join(', ')}

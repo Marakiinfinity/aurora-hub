@@ -6,6 +6,8 @@ export type { SessionUser } from '../../src/auth/sessions.js';
 export type { AgentSession } from '../../src/db/schema.js';
 export type { TaskMarker } from '../../src/domain/tasks.js';
 export type { BoardAnswer, BoardItem, TasksAnswer } from '../../src/http/browse.js';
+export type { PrCheck, PrDetail } from '../../src/http/pr-detail.js';
+export type { HubStatus } from '../../src/http/status.js';
 export type {
   DecisionsModel,
   MeModel,

@@ -74,6 +74,8 @@ export async function loadSnapshot(
     state: state as PrState,
     awaitingApproval: pr.awaitingApproval,
     closesIssues: pr.closesIssues,
+    mergeable: pr.mergeable,
+    createdAt: pr.createdAt ? iso(pr.createdAt) : null,
   }));
 
   // The review a Warn or Fail verdict came from, for its "For the human to decide" lines.

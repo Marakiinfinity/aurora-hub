@@ -42,13 +42,14 @@ export async function storeGraphqlRollup(db: Conn, repoId: number, sha: string, 
   }
   const contexts: StoredContext[] = (rollup.contexts?.nodes ?? []).map((c) =>
     c.__typename === 'StatusContext' || (!c.__typename && 'context' in c)
-      ? { kind: 'StatusContext', context: c.context ?? '', state: c.state ?? '' }
+      ? { kind: 'StatusContext', context: c.context ?? '', state: c.state ?? '', url: c.targetUrl ?? null }
       : {
           kind: 'CheckRun',
           name: c.name ?? '',
           status: c.status ?? null,
           conclusion: c.conclusion ?? null,
           startedAt: c.startedAt ?? null,
+          url: c.detailsUrl ?? null,
         },
   );
   await db

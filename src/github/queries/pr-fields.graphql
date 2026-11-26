@@ -15,6 +15,8 @@ fragment PrFields on PullRequest {
   additions
   deletions
   reviewDecision
+  # MERGEABLE, CONFLICTING or UNKNOWN (GitHub works it out lazily).
+  mergeable
   headRefName
   headRefOid
   baseRefName
@@ -59,10 +61,12 @@ fragment PrFields on PullRequest {
                 status
                 conclusion
                 startedAt
+                detailsUrl
               }
               ... on StatusContext {
                 context
                 state
+                targetUrl
               }
             }
           }

@@ -42,6 +42,17 @@ const nodes = [
     title: 'feat(render): a PR needing a decision',
     author: { login: 'someone' },
   },
+  {
+    ...pr(45, { rollup: 'SUCCESS', updatedAt: at }),
+    title: 'feat(audio): a PR nobody reviews yet',
+    author: { login: 'someone' },
+  },
+  {
+    ...pr(46, { rollup: 'SUCCESS', updatedAt: at }),
+    title: 'fix(ui): a PR that conflicts',
+    author: { login: 'someone' },
+    mergeable: 'CONFLICTING' as const,
+  },
 ];
 await db.transaction(async (tx) => {
   for (const n of nodes) await storePrNode(tx, REPO.id, { ...n, authorAssociation: 'MEMBER' }, at);

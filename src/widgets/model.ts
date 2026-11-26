@@ -70,6 +70,9 @@ export interface SnapshotPr {
   closesIssues: number[];
   /** Team members reviewing it now (their reporter and Claude hook): src/widgets/work.ts reviewersByPr. */
   reviewing?: string[];
+  /** MERGEABLE, CONFLICTING or UNKNOWN. */
+  mergeable?: string | null;
+  createdAt?: string | null;
   /** The comment the verdict was read from, when it is Warn or Fail. */
   review?: { id: number; body: string | null } | null;
 }
@@ -114,6 +117,8 @@ export interface PrView {
   hidden: boolean;
   /** Team members reviewing it now. */
   reviewing: string[];
+  /** Its branch conflicts with the base: it needs a rebase. */
+  conflicting: boolean;
 }
 
 export interface PrListModel {
@@ -133,6 +138,12 @@ export interface OutsideModel {
 }
 export interface MeModel {
   login: string;
+  /**
+   * PRs to review next: ready for a review, not yours, nobody reviewing them,
+   * not conflicting, no review of yours since their last update. The one
+   * waiting longest first.
+   */
+  next: PrView[];
   decisions: PrView[];
   queue: PrView[];
   waiting: PrView[];
@@ -179,6 +190,7 @@ export function prView(p: SnapshotPr): PrView {
     waiting: s.waiting,
     hidden: s.hidden,
     reviewing: p.reviewing ?? [],
+    conflicting: p.mergeable === 'CONFLICTING',
   };
 }
 
@@ -258,6 +270,31 @@ export function buildPerUser(id: PerUserWidgetId, login: string, snap: Snapshot)
   return buildMe(login, snap);
 }
 
+/** How many "next to review" suggestions My queue shows. */
+export const NEXT_COUNT = 3;
+
+/** For `login` (lower case): the PRs to review next, the one waiting longest first. */
+export function nextToReview(login: string, snap: Snapshot): SnapshotPr[] {
+  const mineSince = (p: SnapshotPr) =>
+    (snap.reviewsPosted ?? []).some(
+      (r) => r.pr === p.number && r.author.toLowerCase() === login && r.at >= p.updatedAt,
+    );
+  const waitingSince = (p: SnapshotPr) => p.createdAt ?? p.updatedAt;
+  return visible(snap.prs)
+    .filter(
+      (p) =>
+        !p.state.hidden &&
+        !p.isDraft &&
+        isReview(p) &&
+        p.author?.toLowerCase() !== login &&
+        !(p.reviewing ?? []).length &&
+        p.mergeable !== 'CONFLICTING' &&
+        !mineSince(p),
+    )
+    .sort((a, b) => waitingSince(a).localeCompare(waitingSince(b)))
+    .slice(0, NEXT_COUNT);
+}
+
 /** The signed-in user's PRs, grouped like the shared widgets, and the issues assigned to them. */
 export function buildMe(login: string, snap: Snapshot): WidgetModel {
   const l = login.toLowerCase();
@@ -266,6 +303,7 @@ export function buildMe(login: string, snap: Snapshot): WidgetModel {
     id: 'me',
     computedAt: snap.computedAt,
     login,
+    next: nextToReview(l, snap).map(prView),
     decisions: shown.filter(isDecision).map(prView),
     queue: shown.filter(isQueue).map(prView),
     waiting: shown.filter(isWaiting).map(prView),

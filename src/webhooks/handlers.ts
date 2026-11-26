@@ -88,6 +88,8 @@ const pullRequest: Handler = async (tx, p) => {
     labels: (pr.labels ?? []).map((l: { name: string }) => l.name),
     headSha: pr.head?.sha ?? null,
     headRef: pr.head?.ref ?? null,
+    // true / false once GitHub has worked it out; null leaves the stored value.
+    ...(typeof pr.mergeable === 'boolean' ? { mergeable: pr.mergeable ? 'MERGEABLE' : 'CONFLICTING' } : {}),
     headRepoFullName: pr.head?.repo?.full_name ?? null,
     baseRef: pr.base?.ref ?? null,
     autoMerge: !!pr.auto_merge,
@@ -166,6 +168,7 @@ const checkRun: Handler = async (tx, p) => {
     status: run.status ? String(run.status).toUpperCase() : null,
     conclusion: run.conclusion ? String(run.conclusion).toUpperCase() : null,
     startedAt: run.started_at ?? null,
+    url: run.html_url ?? run.details_url ?? null,
   });
   await requestHeadRefresh(tx, repoId, run.head_sha);
   const numbers = await prsWithHead(tx, repoId, run.head_sha);
@@ -180,6 +183,7 @@ const status: Handler = async (tx, p) => {
     kind: 'StatusContext',
     context: p.context,
     state: String(p.state).toUpperCase(),
+    url: p.target_url ?? null,
   });
   await requestHeadRefresh(tx, repoId, p.sha);
   const numbers = await prsWithHead(tx, repoId, p.sha);

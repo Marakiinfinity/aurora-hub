@@ -1,6 +1,11 @@
 import {
   IconAlertTriangleFilled,
+  IconArrowDown,
+  IconArrowUp,
+  IconChevronDown,
+  IconChevronRight,
   IconEyeFilled,
+  IconEyeOff,
   IconGitMerge,
   IconHourglassFilled,
   IconUserFilled,
@@ -8,6 +13,7 @@ import {
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
+import { useCardSlot } from './layout';
 import { PrList, PrRow } from './PrRow';
 import { Ago } from './time';
 import type { DecisionsModel, MeModel, OutsideModel, PrView, WidgetId, WidgetModel } from './types';
@@ -47,14 +53,53 @@ export function Card({
   wide?: boolean;
   children: ReactNode;
 }) {
+  // Its place in your layout (web/src/layout.tsx): fold, move, hide.
+  const slot = useCardSlot();
+  const folded = !!slot?.collapsed && !slot.editing;
   return (
-    <section className={wide ? 'card wide' : 'card'}>
+    <section className={`card${wide ? ' wide' : ''}${folded ? ' folded' : ''}${slot?.editing ? ' editing' : ''}`}>
       <header className={`card-head tone-${tone}`}>
+        {slot && !slot.editing ? (
+          <button
+            type="button"
+            className="fold"
+            aria-expanded={!folded}
+            title={folded ? 'Unfold' : 'Fold to its title'}
+            onClick={slot.toggle}
+          >
+            {folded ? <IconChevronRight size={14} /> : <IconChevronDown size={14} />}
+          </button>
+        ) : null}
         {icon}
         <h2>{title}</h2>
         {count != null ? <span className="count">{count}</span> : null}
+        {slot?.editing ? (
+          <span className="card-tools">
+            <button
+              type="button"
+              className="icon-button"
+              title="Move earlier"
+              disabled={slot.first}
+              onClick={() => slot.move(-1)}
+            >
+              <IconArrowUp size={15} />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              title="Move later"
+              disabled={slot.last}
+              onClick={() => slot.move(1)}
+            >
+              <IconArrowDown size={15} />
+            </button>
+            <button type="button" className="icon-button" title="Hide this card" onClick={slot.hide}>
+              <IconEyeOff size={15} />
+            </button>
+          </span>
+        ) : null}
       </header>
-      <div className="card-body">{children}</div>
+      {folded ? null : <div className="card-body">{children}</div>}
     </section>
   );
 }
@@ -230,15 +275,22 @@ export function Me() {
     <Card title="My queue" icon={<IconUserFilled size={18} />} tone="violet" count={count}>
       {!data ? (
         loading
-      ) : count === 0 && !data.hidden.length ? (
-        <p className="empty">Nothing of yours is open.</p>
       ) : (
         <>
+          {count === 0 && !data.hidden.length ? <p className="empty">Nothing of yours is open.</p> : null}
           {group('Needs a decision', data.decisions)}
           {group('Ready and in queue', data.queue)}
           {group('In review', data.review)}
           {group('Waiting on me', data.waiting, true)}
           {group('On hold', data.hidden, true)}
+          {data.next.length ? (
+            <>
+              <h3 title="Ready for a review, not yours, nobody reviewing it, no conflict: the one waiting longest first">
+                Next to review
+              </h3>
+              <PrList items={data.next} empty="" />
+            </>
+          ) : null}
           {data.issues.length ? (
             <>
               <h3>Issues assigned to me</h3>

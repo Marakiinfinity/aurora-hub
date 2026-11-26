@@ -109,6 +109,7 @@ export async function syncOpenIssues(ctx: SyncContext, repoId: number) {
     );
   });
   await ctx.onPrsChanged?.(repoId, []);
+  await setMeta(ctx.db, 'issues', { count: nodes.length, at: new Date().toISOString() });
   return nodes.length;
 }
 

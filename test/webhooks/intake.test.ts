@@ -156,8 +156,9 @@ describe('storage of PR events', () => {
         status: 'COMPLETED',
         conclusion: 'FAILURE',
         startedAt: '2026-11-20T10:05:00Z',
+        url: null,
       },
-      { kind: 'StatusContext', context: 'ci/legacy', state: 'ERROR' },
+      { kind: 'StatusContext', context: 'ci/legacy', state: 'ERROR', url: null },
     ]);
   });
 

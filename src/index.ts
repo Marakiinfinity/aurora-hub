@@ -138,6 +138,7 @@ const app = await buildServer({
   repo: { owner: config.repo.owner, name: config.repo.name },
   bots: config.bots,
   push: { vapid, test: (userId) => pusher.test(userId) },
+  status: { access, startedAt: new Date().toISOString() },
   webhookSecret: config.github.webhookSecret,
   onEnqueued: () => worker.wake(),
   logger: log,

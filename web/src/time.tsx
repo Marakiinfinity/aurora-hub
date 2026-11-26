@@ -23,3 +23,20 @@ export function Ago({ at }: { at: string | null | undefined }) {
     </time>
   );
 }
+
+/** "just now", "4 min ago", "3 d ago": for sentences. */
+export function Since({ at }: { at: string | null | undefined }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  if (!at) return null;
+  return Date.now() - Date.parse(at) < 60_000 ? (
+    <time dateTime={at}>just now</time>
+  ) : (
+    <>
+      <Ago at={at} /> ago
+    </>
+  );
+}

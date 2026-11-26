@@ -1,11 +1,14 @@
-import { IconLogout, IconRefresh, IconSettingsFilled } from '@tabler/icons-react';
+import { IconEye, IconLayoutGridFilled, IconLogout, IconRefresh, IconSettingsFilled } from '@tabler/icons-react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { StrictMode, useState } from 'react';
+import { type ReactNode, StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Board, Tasks } from './browse';
+import { CardSlotProvider, useLayout } from './layout';
 import { useLive } from './live';
+import { PrPanelProvider } from './PrPanel';
 import { Activity, Builds, Milestones } from './phase2';
 import { Settings } from './Settings';
+import { StatusButton } from './Status';
 import type { SessionUser, WidgetId } from './types';
 import { useHubUpdated } from './update';
 import { Decisions, Me, Outside, Queue, Review, Waiting } from './widgets';
@@ -28,10 +31,28 @@ const WIDGETS: WidgetId[] = [
 ];
 const client = new QueryClient({ defaultOptions: { queries: { retry: 2, refetchOnWindowFocus: false } } });
 
+/** Every card, in its default order. */
+const CARDS: Record<string, { title: string; Component: () => ReactNode }> = {
+  work: { title: 'Work in progress', Component: Work },
+  builds: { title: 'Build health', Component: Builds },
+  decisions: { title: 'Needs a decision', Component: Decisions },
+  me: { title: 'My queue', Component: Me },
+  queue: { title: 'Ready and in queue', Component: Queue },
+  review: { title: 'To review', Component: Review },
+  waiting: { title: 'Waiting on the author', Component: Waiting },
+  board: { title: 'Board', Component: Board },
+  outside: { title: 'Outside contributors', Component: Outside },
+  milestones: { title: 'Milestones', Component: Milestones },
+  tasks: { title: 'Tasks', Component: Tasks },
+  activity: { title: 'Activity', Component: Activity },
+};
+
 function App() {
   const live = useLive(WIDGETS);
   const updated = useHubUpdated(live);
   const [settings, setSettings] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const layout = useLayout(Object.keys(CARDS));
   const { data: me } = useQuery<SessionUser>({
     queryKey: ['me'],
     queryFn: () => fetch('/api/me').then((r) => r.json()),
@@ -59,6 +80,16 @@ function App() {
             {me.login}
           </span>
         ) : null}
+        <button
+          type="button"
+          className={`icon-button${editing ? ' active' : ''}`}
+          title="Arrange the cards"
+          aria-pressed={editing}
+          onClick={() => setEditing(!editing)}
+        >
+          <IconLayoutGridFilled size={18} />
+        </button>
+        <StatusButton />
         <button type="button" className="icon-button" title="Settings" onClick={() => setSettings(true)}>
           <IconSettingsFilled size={18} />
         </button>
@@ -68,19 +99,50 @@ function App() {
           </button>
         </form>
       </header>
+      {editing ? (
+        <div className="layout-bar">
+          <span>Move or hide cards: kept in this browser.</span>
+          {layout.hidden.length ? (
+            <span className="chips">
+              Hidden:
+              {layout.hidden.map((id) => (
+                <button key={id} type="button" className="chip" title="Show it again" onClick={() => layout.show(id)}>
+                  {CARDS[id]?.title ?? id} <IconEye size={13} />
+                </button>
+              ))}
+            </span>
+          ) : null}
+          <span className="spacer" />
+          <button type="button" className="button" onClick={layout.reset}>
+            Reset
+          </button>
+          <button type="button" className="button primary" onClick={() => setEditing(false)}>
+            Done
+          </button>
+        </div>
+      ) : null}
       <main className="grid">
-        <Work />
-        <Builds />
-        <Decisions />
-        <Me />
-        <Queue />
-        <Review />
-        <Waiting />
-        <Board />
-        <Outside />
-        <Milestones />
-        <Tasks />
-        <Activity />
+        {layout.visible.map((id, i) => {
+          const Card = CARDS[id]?.Component;
+          if (!Card) return null;
+          return (
+            <CardSlotProvider
+              key={id}
+              slot={{
+                id,
+                editing,
+                collapsed: layout.collapsed(id),
+                first: i === 0,
+                last: i === layout.visible.length - 1,
+                toggle: () => layout.toggle(id),
+                move: (by) => layout.move(id, by),
+                hide: () => layout.hide(id),
+              }}
+            >
+              <Card />
+            </CardSlotProvider>
+          );
+        })}
       </main>
       <Settings open={settings} onClose={() => setSettings(false)} />
     </>
@@ -99,7 +161,9 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
     <QueryClientProvider client={client}>
-      <App />
+      <PrPanelProvider>
+        <App />
+      </PrPanelProvider>
     </QueryClientProvider>
   </StrictMode>,
 );

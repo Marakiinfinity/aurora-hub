@@ -1,0 +1,109 @@
+// One PR in full, for the side panel: GET /api/prs/:number. The PR as the
+// cards show it, plus its checks (failed first, each linking to its log),
+// the last review's verdict and findings, and the issues it closes.
+
+import { and, desc, eq, inArray } from 'drizzle-orm';
+import type { Db } from '../db/client.js';
+import { checkRollups, issues, prComments, pullRequests, type StoredContext } from '../db/schema.js';
+import { lastReviewComment } from '../domain/pr-state.js';
+import { iso } from '../state/pr-state-store.js';
+import { humanDecisions, verdictNote } from '../widgets/findings.js';
+import type { PrView } from '../widgets/model.js';
+
+export type CheckState = 'failure' | 'pending' | 'success' | 'neutral';
+
+export interface PrCheck {
+  name: string;
+  state: CheckState;
+  url: string | null;
+  startedAt: string | null;
+}
+
+export interface PrDetail {
+  pr: PrView;
+  headRef: string | null;
+  baseRef: string | null;
+  headRepo: string | null;
+  createdAt: string | null;
+  autoMerge: boolean;
+  checks: PrCheck[];
+  /** The last review comment: its verdict's reason and the points for a human. */
+  review: { author: string | null; at: string; url: string; note: string | null; decisions: string[] } | null;
+  closes: { number: number; title: string; url: string; state: string }[];
+}
+
+const FAILED = ['FAILURE', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'ERROR'];
+
+/** A check's state as one word: failure, pending, success or neutral (skipped). */
+export function checkState(c: StoredContext): CheckState {
+  if (c.kind === 'StatusContext') {
+    const s = c.state.toUpperCase();
+    return s === 'SUCCESS' ? 'success' : FAILED.includes(s) ? 'failure' : 'pending';
+  }
+  if ((c.status ?? '').toUpperCase() !== 'COMPLETED') return 'pending';
+  const conclusion = (c.conclusion ?? '').toUpperCase();
+  if (conclusion === 'SUCCESS') return 'success';
+  return FAILED.includes(conclusion) ? 'failure' : 'neutral';
+}
+
+const ORDER: Record<CheckState, number> = { failure: 0, pending: 1, success: 2, neutral: 3 };
+
+export function checksOf(contexts: StoredContext[]): PrCheck[] {
+  return contexts
+    .map((c) => ({
+      name: c.kind === 'CheckRun' ? c.name : c.context,
+      state: checkState(c),
+      url: c.url ?? null,
+      startedAt: c.kind === 'CheckRun' ? c.startedAt : null,
+    }))
+    .sort((a, b) => ORDER[a.state] - ORDER[b.state] || a.name.localeCompare(b.name));
+}
+
+/** The panel's data, or null for a PR the Hub doesn't have. `view` is the PR as the cards show it. */
+export async function prDetail(db: Db, repoId: number, number: number, view: PrView): Promise<PrDetail | null> {
+  const [pr] = await db
+    .select()
+    .from(pullRequests)
+    .where(and(eq(pullRequests.repoId, repoId), eq(pullRequests.number, number)));
+  if (!pr) return null;
+  const [rollup] = pr.headSha
+    ? await db
+        .select()
+        .from(checkRollups)
+        .where(and(eq(checkRollups.repoId, repoId), eq(checkRollups.sha, pr.headSha)))
+    : [];
+  const last10 = (
+    await db
+      .select()
+      .from(prComments)
+      .where(and(eq(prComments.repoId, repoId), eq(prComments.prNumber, number)))
+      .orderBy(desc(prComments.createdAt), desc(prComments.id))
+      .limit(10)
+  ).reverse();
+  const review = lastReviewComment(last10);
+  const closes = pr.closesIssues.length
+    ? await db
+        .select({ number: issues.number, title: issues.title, url: issues.url, state: issues.state })
+        .from(issues)
+        .where(and(eq(issues.repoId, repoId), inArray(issues.number, pr.closesIssues)))
+    : [];
+  return {
+    pr: view,
+    headRef: pr.headRef,
+    baseRef: pr.baseRef,
+    headRepo: pr.headRepoFullName,
+    createdAt: pr.createdAt ? iso(pr.createdAt) : null,
+    autoMerge: pr.autoMerge,
+    checks: checksOf(rollup?.contexts ?? []),
+    review: review
+      ? {
+          author: review.authorLogin,
+          at: iso(review.createdAt),
+          url: `${pr.url}#issuecomment-${review.id}`,
+          note: verdictNote(review.body),
+          decisions: humanDecisions(review.body),
+        }
+      : null,
+    closes,
+  };
+}

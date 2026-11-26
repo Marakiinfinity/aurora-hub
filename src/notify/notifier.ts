@@ -19,6 +19,20 @@ export interface NotifierOptions extends SendOptions {
   now?: () => Date;
 }
 
+/** Merges a delivery result into sync_meta `key` (discord, push), for the status panel. */
+export async function recordDelivery(db: Db, key: string, value: Record<string, unknown>) {
+  try {
+    const [row] = await db.select().from(syncMeta).where(eq(syncMeta.key, key));
+    const merged = { ...((row?.value as Record<string, unknown> | null) ?? {}), ...value };
+    await db
+      .insert(syncMeta)
+      .values({ key, value: merged })
+      .onConflictDoUpdate({ target: syncMeta.key, set: { value: merged, updatedAt: sql`now()` } });
+  } catch {
+    // Only for display: never stops a send.
+  }
+}
+
 export class Notifier {
   private chain: Promise<void> = Promise.resolve();
   private running: Promise<void> = Promise.resolve();
@@ -68,7 +82,12 @@ export class Notifier {
   private post(m: Message) {
     // Sending never holds the snapshot work back.
     this.chain = this.chain.then(async () => {
-      for (const url of this.o.urls) await send(url, m, this.o.hubUrl, this.o);
+      for (const url of this.o.urls) {
+        const ok = await send(url, m, this.o.hubUrl, this.o);
+        // For the Hub status panel: the last delivery that worked, and the last that didn't.
+        const at = new Date().toISOString();
+        await recordDelivery(this.o.db, 'discord', ok ? { lastOkAt: at } : { lastErrorAt: at, lastError: m.rule });
+      }
     });
   }
 

@@ -10,11 +10,16 @@
 import type { WebSocket } from '@fastify/websocket';
 import websocket from '@fastify/websocket';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { Db } from '../db/client.js';
 import type { Bus } from '../redis.js';
 import { PER_USER_WIDGETS, WIDGETS, type WidgetId } from '../widgets/model.js';
 import type { WidgetService } from '../widgets/service.js';
+import { findRepoId } from '../widgets/snapshot.js';
+import { prDetail } from './pr-detail.js';
 
 export interface ApiOptions {
+  db: Db;
+  repo: { owner: string; name: string };
   widgets: WidgetService;
   bus: Bus;
   /** Websocket upgrades are only accepted from the Hub's own pages. */
@@ -43,6 +48,16 @@ export async function registerApi(app: FastifyInstance, o: ApiOptions) {
     return o.widgets.get(id, login(req));
   });
   app.get('/api/prs', guarded, async () => o.widgets.prs());
+  // One PR in full, for the side panel.
+  app.get('/api/prs/:number', guarded, async (req, reply) => {
+    const number = Number((req.params as { number: string }).number);
+    if (!Number.isSafeInteger(number) || number < 1) return reply.code(400).send({ error: 'not a PR number' });
+    const view = (await o.widgets.prs()).items.find((p) => p.number === number);
+    const repoId = await findRepoId(o.db, o.repo.owner, o.repo.name);
+    const detail = view && repoId != null ? await prDetail(o.db, repoId, number, view) : null;
+    if (!detail) return reply.code(404).send({ error: `no open PR #${number}` });
+    return detail;
+  });
   app.get('/api/me/queue', guarded, async (req) => o.widgets.get('me', login(req)));
 
   // Live push.
