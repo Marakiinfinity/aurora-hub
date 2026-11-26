@@ -152,8 +152,10 @@ The `work` widget answers "who is working on what". It has three sources:
   `new-task.ps1` makes) and sends each one's folder name, branch, last
   commit (time and subject), how many files are changed and when one last
   changed, and how many commits are ahead of `origin/main`. It sends no
-  paths, no file names and no code. A worktree removed by `end-task.ps1` is
-  a finished task, gone at the next report. A task's PR is the open PR from
+  paths, no file names and no code. Worktrees on no branch (a release
+  build) are skipped, and at most the 100 most recently active are sent;
+  the card folds those unchanged for `staleDays`. A worktree removed by
+  `end-task.ps1` is a finished task, gone at the next report. A task's PR is the open PR from
   its branch by the same person, and its issues are those the PR closes.
 
 The reporter lives here, not in the Aurora repository: outside contributors

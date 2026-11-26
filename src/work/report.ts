@@ -14,7 +14,7 @@ import { z } from 'zod';
 import type { Db } from '../db/client.js';
 import { type AgentSession, agentReporters, agentTasks, users } from '../db/schema.js';
 
-export const MAX_TASKS = 60;
+export const MAX_TASKS = 100;
 /** A reporter silent this long is forgotten with its tasks (the PC was retired, the reporter removed). */
 export const FORGET_AFTER_MS = 14 * 86_400_000;
 

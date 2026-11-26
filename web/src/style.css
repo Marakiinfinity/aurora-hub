@@ -753,3 +753,12 @@ fieldset.segmented {
 .main-sessions .sessions {
   margin-top: 0;
 }
+.older-tasks summary {
+  padding: 3px 14px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.older-tasks summary:hover {
+  color: var(--ink);
+}

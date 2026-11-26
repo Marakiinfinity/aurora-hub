@@ -117,7 +117,7 @@ describe('the report route', () => {
     expect((await send(report, { machine: 'd', tasks: [task('x', { lastChangeAt: 'yesterday' })] })).statusCode).toBe(
       400,
     );
-    const many = Array.from({ length: 61 }, (_, i) => task(`t${i}`));
+    const many = Array.from({ length: 101 }, (_, i) => task(`t${i}`));
     expect((await send(report, { machine: 'd', tasks: many })).statusCode).toBe(400);
 
     const ok = await send(report, {

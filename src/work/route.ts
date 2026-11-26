@@ -17,7 +17,7 @@ export async function registerWork(app: FastifyInstance, o: WorkRouteOptions) {
   const now = o.now ?? (() => new Date());
   app.put(
     '/api/work/report',
-    { preHandler: app.requireReporter, bodyLimit: 64 * 1024, logLevel: 'warn' },
+    { preHandler: app.requireReporter, bodyLimit: 256 * 1024, logLevel: 'warn' },
     async (req, reply) => {
       const parsed = reportSchema.safeParse(req.body);
       if (!parsed.success) {

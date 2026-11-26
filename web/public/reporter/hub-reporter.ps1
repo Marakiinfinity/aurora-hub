@@ -58,7 +58,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Version = '2'
+$Version = '3'
 $TaskName = 'Aurora Hub reporter'
 $ServiceName = 'aurora-hub-reporter'
 
@@ -91,6 +91,8 @@ $SessionDir = Join-Path $Dir 'sessions'
 $HookEvents = @('SessionStart', 'UserPromptSubmit', 'Notification', 'Stop', 'SessionEnd')
 # A session idle this long is no longer shown; its file goes after a week.
 $SessionHideHours = 12
+# The Hub takes at most this many tasks per PC: the most recently active ones go.
+$MaxTasks = 100
 $Installed = Join-Path $Dir 'hub-reporter.ps1'
 
 function Write-Log([string]$Message) {
@@ -252,6 +254,8 @@ function Get-Report($Config) {
   $base = 'origin/main'
   if ($Config.base) { $base = $Config.base }
   foreach ($w in (Get-Worktrees $Config.repo)) {
+    # A worktree on no branch (a release build, a detached checkout) is not a task.
+    if (-not $w.Branch) { continue }
     if (-not (Test-Path -LiteralPath $w.Path)) { continue }
     [void]$tasks.Add((Get-TaskInfo $w $base))
   }
@@ -259,9 +263,18 @@ function Get-Report($Config) {
   foreach ($t in $tasks) {
     if ($sessions.ContainsKey($t.name)) { $t.sessions = @($sessions[$t.name]) }
   }
+  # Newest activity first, then cut to what the Hub takes.
+  $sorted = @($tasks | Sort-Object -Descending -Property {
+      $last = ''
+      foreach ($k in @('lastChangeAt', 'lastCommitAt', 'agentAt')) {
+        if ($_.Contains($k) -and [string]$_[$k] -gt $last) { $last = [string]$_[$k] }
+      }
+      if ($_.Contains('sessions')) { foreach ($x in $_.sessions) { if ([string]$x.lastAt -gt $last) { $last = [string]$x.lastAt } } }
+      $last
+    } | Select-Object -First $MaxTasks)
   $main = @()
   if ($sessions.ContainsKey('')) { $main = @($sessions['']) }
-  return [ordered]@{ machine = $Config.machine; version = $Version; tasks = @($tasks); sessions = $main }
+  return [ordered]@{ machine = $Config.machine; version = $Version; tasks = $sorted; sessions = $main }
 }
 
 function Send-Report($Config, $Report) {
@@ -554,7 +567,14 @@ if ($Setup) {
     $result = Send-Report $config (Get-Report $config)
   } catch {
     Write-Host "The Hub refused the report: $(Get-Error $_)"
-    Write-Host 'Check the address and that the token is a "report" one. Nothing was installed.'
+    $code = 0
+    try { $code = [int]$_.Exception.Response.StatusCode } catch { }
+    if ($code -eq 401 -or $code -eq 403) {
+      Write-Host 'Check that the token is a "report" one (Settings › Agent task reporter › Create a report token).'
+    } elseif ($code -eq 0 -or $code -eq 404) {
+      Write-Host 'Check the Hub address.'
+    }
+    Write-Host 'Nothing was installed.'
     exit 1
   }
   Save-Config $config

@@ -99,13 +99,7 @@ function Person({ person, model, now }: { person: WorkPerson; model: WorkModel; 
           <Sessions items={m.sessions} login={person.login} offline={since(now, m.reportedAt) >= model.offlineMs} />
         </div>
       ))}
-      {person.tasks.length ? (
-        <ul className="work-tasks">
-          {person.tasks.map((t) => (
-            <Task key={`${t.machine}/${t.name}`} task={t} model={model} now={now} login={person.login} />
-          ))}
-        </ul>
-      ) : null}
+      <TaskList person={person} model={model} now={now} />
       {person.prs.length ? (
         <ul className="prs">
           {person.prs.map((pr) => (
@@ -115,6 +109,33 @@ function Person({ person, model, now }: { person: WorkPerson; model: WorkModel; 
       ) : null}
       {person.issues.length ? <Issues items={person.issues} /> : null}
     </div>
+  );
+}
+
+/** Tasks changed within `staleDays` (or with a session going on); the older ones folded below. */
+function TaskList({ person, model, now }: { person: WorkPerson; model: WorkModel; now: number }) {
+  const cutoff = model.staleDays * 86_400_000;
+  const recent: WorkTask[] = [];
+  const older: WorkTask[] = [];
+  for (const t of person.tasks) {
+    const busy = t.sessions.some((x) => x.state !== 'idle');
+    (busy || since(now, t.lastActivityAt) < cutoff ? recent : older).push(t);
+  }
+  const row = (t: WorkTask) => (
+    <Task key={`${t.machine}/${t.name}`} task={t} model={model} now={now} login={person.login} />
+  );
+  return (
+    <>
+      {recent.length ? <ul className="work-tasks">{recent.map(row)}</ul> : null}
+      {older.length ? (
+        <details className="older-tasks">
+          <summary>
+            {older.length} older worktree{older.length > 1 ? 's' : ''}, unchanged for {model.staleDays}+ days
+          </summary>
+          <ul className="work-tasks">{older.map(row)}</ul>
+        </details>
+      ) : null}
+    </>
   );
 }
 
