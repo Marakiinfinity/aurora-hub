@@ -1,6 +1,7 @@
 // The PR side panel: any PR row opens it (Ctrl, Cmd or middle click still
 // goes to GitHub). Its checks, the last review's findings, who is reviewing
-// it and what it closes, without leaving the Hub.
+// it and what it closes, without leaving the Hub. The PR page (PrPage.tsx)
+// shows the same, at its own address.
 
 import {
   IconBrandGithubFilled,
@@ -8,11 +9,13 @@ import {
   IconCircleDashed,
   IconCircleXFilled,
   IconClockFilled,
+  IconExternalLink,
   IconX,
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { createContext, type MouseEvent, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { PrTags } from './PrRow';
+import { follow, prPath, signIn } from './route';
 import { Ago, Since } from './time';
 import type { PrCheck, PrDetail } from './types';
 import { InlineCode } from './widgets';
@@ -62,17 +65,7 @@ function PrPanel({ number, onClose }: { number: number | null; onClose: () => vo
     d?.addEventListener('click', outside);
     return () => d?.removeEventListener('click', outside);
   }, [onClose]);
-  const { data, error } = useQuery({
-    queryKey: ['pr', number],
-    enabled: number != null,
-    staleTime: 10_000,
-    queryFn: async () => {
-      const r = await fetch(`/api/prs/${number}`);
-      if (r.status === 401) location.assign('/signin');
-      if (!r.ok) throw new Error(r.status === 404 ? 'This PR is no longer open.' : `${r.status}`);
-      return (await r.json()) as PrDetail;
-    },
-  });
+  const { data, error } = usePrDetail(number);
 
   return (
     <dialog ref={ref} className="pr-panel" aria-label={number ? `PR #${number}` : 'PR'} onClose={onClose}>
@@ -80,8 +73,20 @@ function PrPanel({ number, onClose }: { number: number | null; onClose: () => vo
         <div className="dialog-body">
           <header className="dialog-head">
             <h2>PR #{number}</h2>
+            <a
+              className="button"
+              href={prPath(number)}
+              title="Open it as a page, with its own address"
+              onClick={(e) => {
+                follow(prPath(number))(e);
+                if (e.defaultPrevented) onClose();
+              }}
+            >
+              <IconExternalLink size={16} />
+              Page
+            </a>
             {data ? (
-              <a className="button" href={data.pr.url} target="_blank" rel="noreferrer">
+              <a className="button" href={data.summary.url} target="_blank" rel="noreferrer">
                 <IconBrandGithubFilled size={16} />
                 GitHub
               </a>
@@ -90,7 +95,7 @@ function PrPanel({ number, onClose }: { number: number | null; onClose: () => vo
               <IconX size={18} />
             </button>
           </header>
-          {error ? <p className="empty">{(error as Error).message}</p> : null}
+          {error ? <p className="empty">{prError(error, number)}</p> : null}
           {!data && !error ? <p className="empty">Loading…</p> : null}
           {data ? <Detail d={data} /> : null}
         </div>
@@ -99,23 +104,54 @@ function PrPanel({ number, onClose }: { number: number | null; onClose: () => vo
   );
 }
 
-function Detail({ d }: { d: PrDetail }) {
+/** One PR in full, from GET /api/prs/:number; a 404 says the Hub doesn't have it. */
+export function usePrDetail(number: number | null) {
+  return useQuery({
+    queryKey: ['pr', number],
+    enabled: number != null,
+    staleTime: 10_000,
+    // A 4xx (missing, or not a PR number) won't change by asking again.
+    retry: (n, e) => n < 2 && !/^(missing|4\d\d)$/.test((e as Error).message),
+    queryFn: async () => {
+      const r = await fetch(`/api/prs/${number}`);
+      if (r.status === 401) signIn();
+      if (r.status === 404) throw new Error('missing');
+      if (!r.ok) throw new Error(`${r.status}`);
+      return (await r.json()) as PrDetail;
+    },
+  });
+}
+
+/** The error as a sentence. */
+export function prError(e: unknown, number: number) {
+  return (e as Error).message === 'missing'
+    ? `The Hub doesn't have PR #${number}: a bot's, or not read from GitHub yet.`
+    : `PR #${number} could not be read (${(e as Error).message}).`;
+}
+
+export function Detail({ d }: { d: PrDetail }) {
+  // `p`, the card view, only while it is open.
   const p = d.pr;
+  const s = d.summary;
   const failed = d.checks.filter((c) => c.state === 'failure').length;
   return (
     <div className="panel-content">
-      <h3 className="panel-title">{p.title}</h3>
+      <h3 className="panel-title">{s.title}</h3>
       <div className="pr-meta">
         <span className="author">
-          {p.author ?? 'ghost'}
-          {p.outside ? ' · outside' : ''}
-          {p.draft ? ' · draft' : ''}
+          {s.author ?? 'ghost'}
+          {p?.outside ? ' · outside' : ''}
+          {p?.draft ? ' · draft' : ''}
         </span>
-        <PrTags pr={p} />
-        {p.conflicting ? <span className="tag tone-danger">needs rebase</span> : null}
-        {p.additions != null ? (
+        {p ? (
+          <PrTags pr={p} />
+        ) : (
+          <span className={`tag tone-${d.state === 'merged' ? 'violet' : 'muted'}`}>{d.state.toUpperCase()}</span>
+        )}
+        {p?.conflicting ? <span className="tag tone-danger">needs rebase</span> : null}
+        {s.additions != null ? (
           <span className="diff">
-            <span className="add">+{p.additions}</span> <span className="del">−{p.deletions ?? 0}</span>
+            <span className="add">+{s.additions}</span> <span className="del">−{s.deletions ?? 0}</span>
           </span>
         ) : null}
       </div>
@@ -130,13 +166,26 @@ function Detail({ d }: { d: PrDetail }) {
         </dd>
         <dt>Opened</dt>
         <dd>
-          <Since at={d.createdAt} />, updated <Since at={p.updatedAt} />
+          {d.createdAt ? <Since at={d.createdAt} /> : 'unknown'}
+          {p ? (
+            <>
+              , updated <Since at={p.updatedAt} />
+            </>
+          ) : null}
         </dd>
-        {p.labels.length ? (
+        {d.mergedAt || d.closedAt ? (
+          <>
+            <dt>{d.mergedAt ? 'Merged' : 'Closed'}</dt>
+            <dd>
+              <Since at={d.mergedAt ?? d.closedAt} />
+            </dd>
+          </>
+        ) : null}
+        {s.labels.length ? (
           <>
             <dt>Labels</dt>
             <dd>
-              {p.labels.map((l) => (
+              {s.labels.map((l) => (
                 <span key={l} className="tag tone-muted">
                   {l}
                 </span>
@@ -144,7 +193,7 @@ function Detail({ d }: { d: PrDetail }) {
             </dd>
           </>
         ) : null}
-        {p.reviewing.length ? (
+        {p?.reviewing.length ? (
           <>
             <dt>Reviewing</dt>
             <dd className="tone-teal">{p.reviewing.join(', ')}, now</dd>
@@ -198,7 +247,7 @@ function Detail({ d }: { d: PrDetail }) {
       {d.review ? (
         <div className="panel-review">
           <p>
-            <span className={`tag tone-${reviewTone(p.review.state)}`}>{p.review.label}</span>{' '}
+            {p ? <span className={`tag tone-${reviewTone(p.review.state)}`}>{p.review.label}</span> : null}{' '}
             <span className="muted">
               by {d.review.author ?? 'someone'}, <Since at={d.review.at} /> ·{' '}
               <a href={d.review.url} target="_blank" rel="noreferrer">

@@ -300,6 +300,22 @@ describe('sign-in', () => {
     expect(page.headers['content-security-policy']).toContain("default-src 'none'");
   });
 
+  it('serves a PR page to a member, and brings a visitor back to it after sign-in', async () => {
+    const res = await app.inject({ method: 'GET', url: '/pr/4732' });
+    expect(res.statusCode).toBe(302);
+    expect(res.headers.location).toBe('/signin?next=%2Fpr%2F4732');
+    const page = await app.inject({ method: 'GET', url: '/signin?next=%2Fpr%2F4732' });
+    expect(page.body).toContain('/auth/login?next=%2Fpr%2F4732');
+    const back = await signIn('code-alice', '/pr/4732');
+    expect(back.headers.location).toBe('/pr/4732');
+    const token = cookieValue(setCookies(back)[SESSION_COOKIE]);
+    expect(
+      (await app.inject({ method: 'GET', url: '/pr/4732', cookies: { [SESSION_COOKIE]: token } })).statusCode,
+    ).toBe(200);
+    for (const url of ['/pr/abc', '/pr/0', '/pr/42/x'])
+      expect((await app.inject({ method: 'GET', url, cookies: { [SESSION_COOKIE]: token } })).statusCode).toBe(404);
+  });
+
   it('refuses everything while sign-in is not configured', async () => {
     await app.close();
     await build(false);

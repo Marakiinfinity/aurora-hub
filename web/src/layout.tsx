@@ -70,6 +70,13 @@ export function useLayout(ids: string[]) {
     },
     hide: (id: string) => save({ ...layout, order, hidden: [...layout.hidden, id] }),
     show: (id: string) => save({ ...layout, hidden: layout.hidden.filter((x) => x !== id) }),
+    /** Shown and unfolded in one change (two saves in a row would keep only the second). */
+    reveal: (id: string) =>
+      save({
+        ...layout,
+        hidden: layout.hidden.filter((x) => x !== id),
+        collapsed: layout.collapsed.filter((x) => x !== id),
+      }),
     reset: () => save({ order: [], hidden: [], collapsed: [] }),
   };
 }

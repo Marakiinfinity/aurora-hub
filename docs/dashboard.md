@@ -57,6 +57,24 @@ only draws it. Bots' PRs and issues appear nowhere.
 Outside contributors are authors whose association is not OWNER, MEMBER or
 COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
 
+## Search and pages
+
+- **Search** (Ctrl+K, ⌘K on a Mac, or `/`; the box at the top): PRs,
+  issues, milestones, `TASKS.md` lines and the cards, a few of each
+  (`GET /api/search?q=`). Every word must match: a PR's number, title,
+  author, branch or labels; an issue's number, title, assignees, labels,
+  type, Priority or Status. A number, with `#` or without, puts that PR or
+  issue first; open ones come before closed ones. Arrows move, Enter opens,
+  Ctrl+Enter opens in a new tab. A PR opens its page; an issue, a milestone
+  or a task opens on GitHub. A card is brought into view, shown again if
+  hidden and unfolded if folded.
+- **PR page** (`/pr/<number>`): what the side panel shows, at its own
+  address, to share or keep open. Merged and closed PRs too, with when they
+  were merged or closed, so a link never ends on an error; bots' PRs never.
+  The side panel's **Page** button opens it. Signed out, the address goes
+  through sign-in and comes back to the PR. The browser's Back returns to
+  where you were, and the title at the top left to the dashboard.
+
 ## PRs: side panel, next to review, conflicts
 
 - **Side panel** (`GET /api/prs/:number`): any PR row opens it; Ctrl, Cmd or
@@ -64,7 +82,7 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
   labels, who is reviewing it and the issues it closes. Its checks are
   listed failed first, each linking to its run (`detailsUrl` / `targetUrl`,
   read with every PR). The last review shows its verdict, its reason and
-  its points for a human.
+  its points for a human. **Page** opens the PR page.
 - **Next to review** (My queue): up to three PRs ready for a review that
   aren't yours. Left out: drafts, PRs on hold, PRs someone is reviewing now,
   PRs that conflict, and PRs you reviewed since their last update. In queue

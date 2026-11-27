@@ -15,6 +15,7 @@ import {
 } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { signIn } from './route';
 import { Ago, Since } from './time';
 import type { PrioritiesAnswer, PrView, QueueProfileView, RankWhy, SnapshotIssue } from './types';
 
@@ -53,7 +54,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
     ...init,
     headers: init?.body ? { 'content-type': 'application/json' } : undefined,
   });
-  if (r.status === 401) location.assign('/signin');
+  if (r.status === 401) signIn();
   if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `${r.status}`);
   return (r.status === 204 || r.status === 201 ? await r.json().catch(() => null) : await r.json()) as T;
 }

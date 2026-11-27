@@ -20,6 +20,8 @@ import { prDetail } from './pr-detail.js';
 export interface ApiOptions {
   db: Db;
   repo: { owner: string; name: string };
+  /** Logins left out like everywhere (hub.config.yaml `bots`): a closed PR is checked here. */
+  bots?: string[];
   widgets: WidgetService;
   bus: Bus;
   /** Websocket upgrades are only accepted from the Hub's own pages. */
@@ -53,14 +55,14 @@ export async function registerApi(app: FastifyInstance, o: ApiOptions) {
     return o.widgets.get(id, login(req));
   });
   app.get('/api/prs', guarded, async () => o.widgets.prs());
-  // One PR in full, for the side panel.
+  // One PR in full, for the side panel and the PR page; merged and closed ones too.
   app.get('/api/prs/:number', guarded, async (req, reply) => {
     const number = Number((req.params as { number: string }).number);
     if (!Number.isSafeInteger(number) || number < 1) return reply.code(400).send({ error: 'not a PR number' });
-    const view = (await o.widgets.prs()).items.find((p) => p.number === number);
+    const view = (await o.widgets.prs()).items.find((p) => p.number === number) ?? null;
     const repoId = await findRepoId(o.db, o.repo.owner, o.repo.name);
-    const detail = view && repoId != null ? await prDetail(o.db, repoId, number, view) : null;
-    if (!detail) return reply.code(404).send({ error: `no open PR #${number}` });
+    const detail = repoId != null ? await prDetail(o.db, repoId, number, view, o.bots) : null;
+    if (!detail) return reply.code(404).send({ error: `no PR #${number}` });
     return detail;
   });
   app.get('/api/me/queue', guarded, async (req) => o.widgets.get('me', login(req)));

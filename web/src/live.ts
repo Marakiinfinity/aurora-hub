@@ -3,6 +3,7 @@
 
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { signIn } from './route';
 import type { WidgetId } from './types';
 
 export type LiveState = 'connecting' | 'live' | 'offline';
@@ -36,7 +37,7 @@ export function useLive(widgets: WidgetId[]): LiveState {
         timer = setTimeout(connect, Math.min(30_000, 1000 * 2 ** retry++));
         fetch('/api/me').then(
           (r) => {
-            if (r.status === 401 || r.status === 403) location.assign('/signin');
+            if (r.status === 401 || r.status === 403) signIn();
           },
           () => {},
         );

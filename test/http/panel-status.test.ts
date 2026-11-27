@@ -271,6 +271,22 @@ describe('the panel and status routes', () => {
     expect((await db.select({ m: pullRequests.mergeable }).from(pullRequests))[0]?.m).toBe('CONFLICTING');
   });
 
+  it('give a merged PR too, without its card view, and never a bot PR', async () => {
+    const merged = { ...pr(43), state: 'MERGED' as const, title: 'fix(ui): merged', mergedAt: '2026-11-25T10:00:00Z' };
+    const bot = { ...pr(44), state: 'MERGED' as const, author: { login: 'renovate[bot]', __typename: 'Bot' } };
+    for (const n of [merged, bot]) await db.transaction((tx) => storePrNode(tx, REPO.id, n, NOW.toISOString()));
+    const d = (await get('/api/prs/43')).json();
+    expect(d).toMatchObject({
+      pr: null,
+      state: 'merged',
+      mergedAt: '2026-11-25T10:00:00.000Z',
+      summary: { title: 'fix(ui): merged', author: 'someone' },
+    });
+    expect((await get('/api/prs/44')).statusCode).toBe(404);
+    // An open PR keeps its card view and gets the summary as well.
+    expect((await get('/api/prs/42')).json()).toMatchObject({ state: 'open', summary: { title: 'PR 42' } });
+  });
+
   it('give the Hub status', async () => {
     const s = (await get('/api/status')).json();
     expect(s).toMatchObject({

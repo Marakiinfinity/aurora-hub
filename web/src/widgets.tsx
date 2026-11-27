@@ -17,12 +17,13 @@ import type { ReactNode } from 'react';
 import { useCardSlot } from './layout';
 import { openPriorities, Why } from './Priorities';
 import { PrList, PrRow } from './PrRow';
+import { signIn } from './route';
 import { Ago } from './time';
 import type { DecisionsModel, MeModel, OutsideModel, PrView, WidgetId, WidgetModel } from './types';
 
 async function fetchWidget(id: WidgetId): Promise<WidgetModel> {
   const r = await fetch(`/api/widgets/${id}`);
-  if (r.status === 401 || r.status === 403) location.assign('/signin');
+  if (r.status === 401 || r.status === 403) signIn();
   if (!r.ok) throw new Error(`${r.status}`);
   return r.json();
 }
@@ -59,7 +60,11 @@ export function Card({
   const slot = useCardSlot();
   const folded = !!slot?.collapsed && !slot.editing;
   return (
-    <section className={`card${wide ? ' wide' : ''}${folded ? ' folded' : ''}${slot?.editing ? ' editing' : ''}`}>
+    <section
+      // Search brings a card into view by this id.
+      id={slot ? `card-${slot.id}` : undefined}
+      className={`card${wide ? ' wide' : ''}${folded ? ' folded' : ''}${slot?.editing ? ' editing' : ''}`}
+    >
       <header className={`card-head tone-${tone}`}>
         {slot && !slot.editing ? (
           <button

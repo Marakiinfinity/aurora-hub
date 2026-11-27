@@ -5,6 +5,7 @@
 import { IconLayoutKanbanFilled, IconListCheck, IconSearch } from '@tabler/icons-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { signIn } from './route';
 import { Ago } from './time';
 import type { BoardAnswer, BoardItem, TaskMarker, TasksAnswer } from './types';
 import { Card, InlineCode, loading, useWidget } from './widgets';
@@ -42,7 +43,7 @@ function useSearch(): [string, string, (v: string) => void] {
 
 async function getJson<T>(url: string): Promise<T> {
   const r = await fetch(url);
-  if (r.status === 401 || r.status === 403) location.assign('/signin');
+  if (r.status === 401 || r.status === 403) signIn();
   if (!r.ok) throw new Error(`${r.status}`);
   return r.json();
 }

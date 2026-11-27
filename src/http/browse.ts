@@ -155,7 +155,7 @@ export function boardList(
 }
 
 /** `%` and `_` searched as themselves. */
-const like = (w: string) => `%${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+export const like = (w: string) => `%${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 export async function registerBrowse(app: FastifyInstance, o: BrowseOptions) {
   const noStore = async (_req: FastifyRequest, reply: FastifyReply) => {

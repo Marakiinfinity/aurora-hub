@@ -8,19 +8,45 @@ The page's own plumbing (sign-in, `/api/push/*`) and GitHub's webhook
 
 ## Reading
 
-| Request                              | Returns                                                        | Token |
-| ------------------------------------ | -------------------------------------------------------------- | ----- |
-| `GET /api/widgets/:id`               | One widget's model (`me` and `board` are the signed-in user's) | read  |
-| `GET /api/prs`                       | Every open PR, bots left out: panel order, hidden last         | read  |
-| `GET /api/prs/:number`               | One PR for the side panel: branch, checks, last review         | read  |
-| `GET /api/me/queue`                  | The `me` model                                                 | read  |
-| `GET /api/me`                        | Who is signed in                                               | read  |
-| `GET /api/board?list=&q=&mine=1`     | One board list, searched                                       | read  |
-| `GET /api/tasks?marker=&section=&q=` | TASKS.md lines, by state and section, searched                 | read  |
-| `GET /api/status`                    | The Hub's status panel                                         | read  |
-| `GET /api/ws` (websocket)            | Live models ([below](#websocket))                              | no    |
-| `GET /api/version`                   | The running Hub's build id                                     | —     |
-| `GET /calendar/<token>.ics`          | The calendar feed (no session: the token is the key)           | —     |
+| Request                              | Returns                                                                       | Token |
+| ------------------------------------ | ----------------------------------------------------------------------------- | ----- |
+| `GET /api/widgets/:id`               | One widget's model (`me` and `board` are the signed-in user's)                | read  |
+| `GET /api/prs`                       | Every open PR, bots left out: panel order, hidden last                        | read  |
+| `GET /api/prs/:number`               | One PR: branch, checks, last review; merged and closed too ([below](#one-pr)) | read  |
+| `GET /api/search?q=`                 | PRs, issues, milestones and TASKS.md lines matching every word                | read  |
+| `GET /api/me/queue`                  | The `me` model                                                                | read  |
+| `GET /api/me`                        | Who is signed in                                                              | read  |
+| `GET /api/board?list=&q=&mine=1`     | One board list, searched                                                      | read  |
+| `GET /api/tasks?marker=&section=&q=` | TASKS.md lines, by state and section, searched                                | read  |
+| `GET /api/status`                    | The Hub's status panel                                                        | read  |
+| `GET /api/ws` (websocket)            | Live models ([below](#websocket))                                             | no    |
+| `GET /api/version`                   | The running Hub's build id                                                    | —     |
+| `GET /calendar/<token>.ics`          | The calendar feed (no session: the token is the key)                          | —     |
+
+### One PR
+
+`GET /api/prs/:number` answers for any PR the Hub has, bots' left out.
+`state` is `open`, `merged` or `closed`, and `summary` gives its title,
+address, author, labels and size. `pr`, the PR as the cards show it (CI,
+review, merge queue), is there while it is open and `null` once it is
+merged or closed; `mergedAt` and `closedAt` say when. A PR the Hub doesn't
+have, a bot's, or an open one not yet read into the cards (just opened) is
+a 404.
+
+### Search
+
+`GET /api/search?q=` gives `{ prs, issues, milestones, tasks }`, at most 8,
+8, 4 and 5, for the words of `q` (all must match, bots left out):
+
+- `prs`: `number`, `title`, `url`, `author`, `state` (`open`, `merged`,
+  `closed`), `draft`, `labels`, `updatedAt`;
+- `issues`: `number`, `title`, `url`, `state`, `type`, `status` (the board's),
+  `assignees`, `labels`, `updatedAt`;
+- `milestones`: `number`, `title`, `url`, `state`, `dueOn`, `open`, `closed`
+  (issue counts);
+- `tasks`: `line`, `section`, `marker`, `text`, `url` (TASKS.md at that line).
+
+What matches and in which order: [the dashboard](dashboard.md#search-and-pages).
 
 ## Tokens
 

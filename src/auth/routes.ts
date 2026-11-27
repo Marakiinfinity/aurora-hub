@@ -371,10 +371,13 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
   app.get('/api/me', { preHandler: app.requireUser }, async (req) => req.user);
   await registerTokenRoutes(app, { db: o.db, publicUrl: o.publicUrl, now });
 
-  // The dashboard for a signed-in member; a bare page when the web app isn't built (tests, dev).
-  app.get('/', async (req, reply) => {
+  // The dashboard and the web app's other pages (web/src/route.ts), for a
+  // signed-in member; a bare page when the web app isn't built (tests, dev).
+  const appPage = async (req: FastifyRequest, reply: FastifyReply) => {
     const r = await resolve(req, reply);
-    if (!r || 'tokenRefused' in r) return reply.redirect('/signin');
+    // Back to the same page once signed in: a link to a PR survives the sign-in.
+    if (!r || 'tokenRefused' in r)
+      return reply.redirect(req.url === '/' ? '/signin' : `/signin?next=${encodeURIComponent(req.url)}`);
     if ('refused' in r)
       return page(reply, 403, 'Not a team member', `<p>You are no longer on team <b>${teamHtml}</b>.</p>`);
     if ('unconfirmed' in r)
@@ -393,8 +396,12 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
       `<p>Signed in as <b>${escapeHtml(r.user.login)}</b>.</p>
        <form method="post" action="/auth/logout"><button type="submit">Sign out</button></form>`,
     );
-  });
+  };
+  for (const path of APP_PAGES) app.get(path, appPage);
 }
+
+/** The web app's pages, served like `/`; anything else stays a 404. */
+export const APP_PAGES = ['/', '/pr/:number(^[1-9]\\d{0,8}$)'];
 
 export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

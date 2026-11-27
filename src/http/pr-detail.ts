@@ -1,8 +1,11 @@
-// One PR in full, for the side panel: GET /api/prs/:number. The PR as the
-// cards show it, plus its checks (failed first, each linking to its log),
-// the last review's verdict and findings, and the issues it closes.
+// One PR in full, for the side panel and the PR page: GET /api/prs/:number.
+// The PR as the cards show it, plus its checks (failed first, each linking to
+// its log), the last review's verdict and findings, and the issues it closes.
+// A merged or closed PR has no card view (`pr` is null): its summary, checks
+// and review are still there, so a link to it never ends on an error.
 
 import { and, desc, eq, inArray } from 'drizzle-orm';
+import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import { checkRollups, issues, prComments, pullRequests, type StoredContext } from '../db/schema.js';
 import { lastReviewComment } from '../domain/pr-state.js';
@@ -20,7 +23,19 @@ export interface PrCheck {
 }
 
 export interface PrDetail {
-  pr: PrView;
+  /** As the cards show it; null once the PR is merged or closed. */
+  pr: PrView | null;
+  state: 'open' | 'closed' | 'merged';
+  summary: {
+    title: string;
+    url: string;
+    author: string | null;
+    labels: string[];
+    additions: number | null;
+    deletions: number | null;
+  };
+  mergedAt: string | null;
+  closedAt: string | null;
   headRef: string | null;
   baseRef: string | null;
   headRepo: string | null;
@@ -59,13 +74,24 @@ export function checksOf(contexts: StoredContext[]): PrCheck[] {
     .sort((a, b) => ORDER[a.state] - ORDER[b.state] || a.name.localeCompare(b.name));
 }
 
-/** The panel's data, or null for a PR the Hub doesn't have. `view` is the PR as the cards show it. */
-export async function prDetail(db: Db, repoId: number, number: number, view: PrView): Promise<PrDetail | null> {
+/**
+ * The panel's data, or null for a PR the Hub doesn't have or doesn't show (a
+ * bot's). `view` is the PR as the cards show it, null when they don't.
+ */
+export async function prDetail(
+  db: Db,
+  repoId: number,
+  number: number,
+  view: PrView | null,
+  bots: string[] = [],
+): Promise<PrDetail | null> {
   const [pr] = await db
     .select()
     .from(pullRequests)
     .where(and(eq(pullRequests.repoId, repoId), eq(pullRequests.number, number)));
   if (!pr) return null;
+  // An open PR is in the cards unless it is a bot's; a closed one is checked here.
+  if (!view && (pr.state === 'open' || isBot({ bots }, pr.authorLogin, pr.authorType))) return null;
   const [rollup] = pr.headSha
     ? await db
         .select()
@@ -89,6 +115,17 @@ export async function prDetail(db: Db, repoId: number, number: number, view: PrV
     : [];
   return {
     pr: view,
+    state: pr.state,
+    summary: {
+      title: pr.title,
+      url: pr.url,
+      author: pr.authorLogin,
+      labels: pr.labels,
+      additions: pr.additions,
+      deletions: pr.deletions,
+    },
+    mergedAt: pr.mergedAt ? iso(pr.mergedAt) : null,
+    closedAt: pr.closedAt ? iso(pr.closedAt) : null,
     headRef: pr.headRef,
     baseRef: pr.baseRef,
     headRepo: pr.headRepoFullName,

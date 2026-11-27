@@ -1,0 +1,65 @@
+// Getting around: a PR page at its own address (through sign-in), the search
+// box (Ctrl+K), and the side panel's way to the page.
+
+import { expect, test } from '@playwright/test';
+
+test('a link to a PR page survives the sign-in', async ({ page }) => {
+  await page.goto('/pr/42');
+  await expect(page).toHaveURL(/\/signin\?next=%2Fpr%2F42$/);
+  await page.getByRole('link', { name: 'Sign in with GitHub' }).click();
+  await expect(page).toHaveURL(/\/pr\/42$/);
+  await expect(page.getByRole('heading', { name: 'PR #42' })).toBeVisible();
+  await expect(page.locator('.page-card')).toContainText('feat(ui): a PR to review');
+  await expect(page).toHaveTitle('#42 feat(ui): a PR to review · Aurora Hub');
+});
+
+test('Ctrl+K finds a PR by number and opens its page; Back returns', async ({ page }) => {
+  await page.goto('/auth/login');
+  await expect(page.locator('section.card').first()).toBeVisible();
+  await page.keyboard.press('Control+k');
+  const box = page.getByRole('dialog', { name: 'Search' }).getByRole('combobox');
+  await expect(box).toBeFocused();
+  await box.fill('#43');
+  await expect(page.getByRole('option').first()).toContainText('fix(chat): a PR with red CI');
+  await box.press('Enter');
+  await expect(page).toHaveURL(/\/pr\/43$/);
+  await expect(page.locator('.page-card')).toContainText('CI FAIL');
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator('main.grid')).toHaveClass(/masonry/);
+
+  // Enter right after typing waits for this query's answer, not the last one's.
+  await page.keyboard.press('Control+k');
+  await box.fill('#43');
+  await expect(page.getByRole('option').first()).toContainText('#43');
+  await box.fill('#46');
+  await box.press('Enter');
+  await expect(page).toHaveURL(/\/pr\/46$/);
+});
+
+test('search brings a card into view, words narrow the results, Escape closes', async ({ page }) => {
+  await page.goto('/auth/login');
+  await page.getByRole('button', { name: /Search/ }).click();
+  const search = page.getByRole('dialog', { name: 'Search' });
+  const box = search.getByRole('combobox');
+  await box.fill('activity');
+  await expect(search.getByRole('option')).toHaveCount(1);
+  await box.press('Enter');
+  await expect(page.locator('#card-activity')).toBeInViewport();
+
+  await page.keyboard.press('Control+k');
+  await box.fill('fix conflicts');
+  await expect(search.getByRole('option')).toHaveText([/#46/]);
+  await box.press('Escape');
+  await expect(search).toHaveCount(0);
+});
+
+test('the side panel opens the PR page', async ({ page }) => {
+  await page.goto('/auth/login');
+  // #43: the other tests leave it where it is (the dashboard test moves #42).
+  await page.locator('#card-waiting').getByRole('link', { name: 'fix(chat): a PR with red CI' }).click();
+  const panel = page.getByRole('dialog', { name: 'PR #43' });
+  await panel.getByRole('link', { name: 'Page' }).click();
+  await expect(page).toHaveURL(/\/pr\/43$/);
+  await expect(panel).toBeHidden();
+});

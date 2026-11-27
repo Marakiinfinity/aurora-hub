@@ -12,6 +12,7 @@ import { registerWork } from '../work/route.js';
 import { registerApi } from './api.js';
 import { registerBrowse } from './browse.js';
 import { registerPriorities } from './priorities.js';
+import { registerSearch } from './search.js';
 import { registerStatus } from './status.js';
 import { registerWeb } from './web.js';
 
@@ -113,10 +114,16 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
     bots: deps.bots ?? [],
   });
+  await registerSearch(app, {
+    db: deps.db,
+    repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
+    bots: deps.bots ?? [],
+  });
   if (deps.widgets && deps.bus) {
     await registerApi(app, {
       db: deps.db,
       repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
+      bots: deps.bots ?? [],
       widgets: deps.widgets,
       bus: deps.bus,
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',

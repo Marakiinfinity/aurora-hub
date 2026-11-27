@@ -1,0 +1,57 @@
+// A PR at its own address, /pr/<number>: what the side panel shows, as a page
+// to share or keep open. Merged and closed PRs too, so a link never dead-ends.
+
+import { IconArrowLeft, IconBrandGithubFilled } from '@tabler/icons-react';
+import { useEffect } from 'react';
+import { Detail, prError, usePrDetail } from './PrPanel';
+import { follow } from './route';
+
+export function PrPage({ number }: { number: number }) {
+  const { data, error } = usePrDetail(number);
+  const title = data?.summary.title;
+  useEffect(() => {
+    document.title = title ? `#${number} ${title} · Aurora Hub` : `PR #${number} · Aurora Hub`;
+    return () => {
+      document.title = 'Aurora Hub';
+    };
+  }, [number, title]);
+  return (
+    <main className="page">
+      <section className="card page-card">
+        <header className="card-head">
+          <a className="icon-button" href="/" title="Back to the dashboard" onClick={follow('/')}>
+            <IconArrowLeft size={16} />
+          </a>
+          <h2>PR #{number}</h2>
+          {data ? (
+            <a className="button" href={data.summary.url} target="_blank" rel="noreferrer">
+              <IconBrandGithubFilled size={16} />
+              GitHub
+            </a>
+          ) : null}
+        </header>
+        <div className="page-body">
+          {error ? <p className="empty">{prError(error, number)}</p> : null}
+          {!data && !error ? <p className="empty">Loading…</p> : null}
+          {data ? <Detail d={data} /> : null}
+        </div>
+      </section>
+    </main>
+  );
+}
+
+export function MissingPage({ path }: { path: string }) {
+  return (
+    <main className="page">
+      <section className="card page-card">
+        <header className="card-head">
+          <a className="icon-button" href="/" title="Back to the dashboard" onClick={follow('/')}>
+            <IconArrowLeft size={16} />
+          </a>
+          <h2>Nothing at {path}</h2>
+        </header>
+        <p className="empty">The Hub has no page here.</p>
+      </section>
+    </main>
+  );
+}

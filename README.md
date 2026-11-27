@@ -25,7 +25,11 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
 
 - **Every PR, sorted**: ready to merge, waiting on its author, ready for
   review, needing a decision, or from an outside contributor. Any row opens
-  a side panel with its checks and its last review.
+  a side panel with its checks and its last review, and each PR has its own
+  page to share.
+- **Search everything** (Ctrl+K): PRs, issues, milestones, `TASKS.md` and
+  the cards, by number, words, person, label or branch
+  ([the dashboard](docs/dashboard.md#search-and-pages)).
 - **The merge queue, live**: each PR's stage, with timers for its time in
   the queue and its merge group's CI.
 - **My queue**: your PRs, then the next PRs to review and your issues,

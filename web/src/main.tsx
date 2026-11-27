@@ -15,8 +15,11 @@ import { useLive } from './live';
 import { MergeQueue } from './MergeQueue';
 import { useMasonry } from './masonry';
 import { openPriorities, Priorities } from './Priorities';
+import { MissingPage, PrPage } from './PrPage';
 import { PrPanelProvider } from './PrPanel';
 import { Activity, Builds, Epics, Milestones } from './phase2';
+import { follow, navigate, useRoute } from './route';
+import { Search } from './Search';
 import { Settings } from './Settings';
 import { StatusButton } from './Status';
 import type { SessionUser, WidgetId } from './types';
@@ -67,8 +70,34 @@ function App() {
   const [settings, setSettings] = useState(false);
   const [editing, setEditing] = useState(false);
   const layout = useLayout(Object.keys(CARDS));
-  const grid = useRef<HTMLElement>(null);
-  useMasonry(grid);
+  const route = useRoute();
+  const dashboard = route.page === 'dashboard';
+  const searchCards = Object.entries(CARDS).map(([id, c]) => ({
+    id,
+    title: c.title,
+    hidden: layout.hidden.includes(id),
+  }));
+  // A card from search: shown and unfolded if need be, then brought into view.
+  const onCard = (id: string) => {
+    navigate('/');
+    if (layout.hidden.includes(id) || layout.collapsed(id)) layout.reveal(id);
+    // Once the dashboard is drawn and its masonry placed (web/src/masonry.ts):
+    // scrolled any earlier, the card would move away under the view.
+    const started = Date.now();
+    const bring = () => {
+      const el = document.getElementById(`card-${id}`);
+      const placed = !!document.querySelector('main.grid.masonry');
+      const waited = Date.now() - started;
+      if (!el || (!placed && waited < 1000)) {
+        if (waited < 3000) setTimeout(bring, 50);
+        return;
+      }
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.classList.add('flash');
+      setTimeout(() => el.classList.remove('flash'), 1600);
+    };
+    setTimeout(bring, 0);
+  };
   const { data: me } = useQuery<SessionUser>({
     queryKey: ['me'],
     // An error body (401, or 503 while GitHub can't confirm membership) is not a user.
@@ -77,11 +106,16 @@ function App() {
   return (
     <>
       <header className="bar">
-        <h1>Aurora Hub</h1>
+        <h1>
+          <a href="/" onClick={follow('/')}>
+            Aurora Hub
+          </a>
+        </h1>
         <span className={`live live-${live}`} title={live === 'live' ? 'Updates arrive live' : 'Reconnecting…'}>
           {live === 'live' ? 'Live' : live === 'connecting' ? 'Connecting' : 'Reconnecting'}
         </span>
         <span className="spacer" />
+        <Search cards={searchCards} onCard={onCard} />
         {updated ? (
           <span className="update" role="status">
             The Hub was updated.
@@ -97,15 +131,17 @@ function App() {
             {me.login}
           </span>
         ) : null}
-        <button
-          type="button"
-          className={`icon-button${editing ? ' active' : ''}`}
-          title="Arrange the cards"
-          aria-pressed={editing}
-          onClick={() => setEditing(!editing)}
-        >
-          <IconLayoutGridFilled size={18} />
-        </button>
+        {dashboard ? (
+          <button
+            type="button"
+            className={`icon-button${editing ? ' active' : ''}`}
+            title="Arrange the cards"
+            aria-pressed={editing}
+            onClick={() => setEditing(!editing)}
+          >
+            <IconLayoutGridFilled size={18} />
+          </button>
+        ) : null}
         <StatusButton />
         <button
           type="button"
@@ -124,7 +160,7 @@ function App() {
           </button>
         </form>
       </header>
-      {editing ? (
+      {dashboard && editing ? (
         <div className="layout-bar">
           <span>Move or hide cards: kept in this browser.</span>
           {layout.hidden.length ? (
@@ -146,32 +182,47 @@ function App() {
           </button>
         </div>
       ) : null}
-      <main className="grid" ref={grid}>
-        {layout.visible.map((id, i) => {
-          const Card = CARDS[id]?.Component;
-          if (!Card) return null;
-          return (
-            <CardSlotProvider
-              key={id}
-              slot={{
-                id,
-                editing,
-                collapsed: layout.collapsed(id),
-                first: i === 0,
-                last: i === layout.visible.length - 1,
-                toggle: () => layout.toggle(id),
-                move: (by) => layout.move(id, by),
-                hide: () => layout.hide(id),
-              }}
-            >
-              <Card />
-            </CardSlotProvider>
-          );
-        })}
-      </main>
+      {route.page === 'dashboard' ? (
+        <Dashboard layout={layout} editing={editing} />
+      ) : route.page === 'pr' ? (
+        <PrPage number={route.number} />
+      ) : (
+        <MissingPage path={route.path} />
+      )}
       <Settings open={settings} onClose={() => setSettings(false)} />
       <Priorities />
     </>
+  );
+}
+
+/** The cards, in your layout. Its own component: the grid comes back after a PR page, and the masonry with it. */
+function Dashboard({ layout, editing }: { layout: ReturnType<typeof useLayout>; editing: boolean }) {
+  const grid = useRef<HTMLElement>(null);
+  useMasonry(grid);
+  return (
+    <main className="grid" ref={grid}>
+      {layout.visible.map((id, i) => {
+        const Card = CARDS[id]?.Component;
+        if (!Card) return null;
+        return (
+          <CardSlotProvider
+            key={id}
+            slot={{
+              id,
+              editing,
+              collapsed: layout.collapsed(id),
+              first: i === 0,
+              last: i === layout.visible.length - 1,
+              toggle: () => layout.toggle(id),
+              move: (by) => layout.move(id, by),
+              hide: () => layout.hide(id),
+            }}
+          >
+            <Card />
+          </CardSlotProvider>
+        );
+      })}
+    </main>
   );
 }
 
