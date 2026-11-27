@@ -2,20 +2,22 @@
 
 How a pull request of Aurora Hub gets from opened to merged, above all one
 from outside the team. An agent can drive the whole flow for its
-maintainer; the maintainer keeps three moves: approving an outside
-contributor's CI run, deciding a ⚠️, and approving and merging.
+maintainer; the maintainer keeps the moves that speak or decide for the
+project: approving an outside contributor's CI run, agreeing to each review
+comment before an agent posts it, deciding a ⚠️, and approving and
+merging.
 
-| Step                                                                | Who                 | How                                                   |
-| ------------------------------------------------------------------- | ------------------- | ----------------------------------------------------- |
-| [0. Take the next one](#0-take-the-next-one)                        | maintainer or agent | `scripts/review-pr.sh --list`                         |
-| [1. Gather it](#1-gather-it)                                        | maintainer or agent | `scripts/review-pr.sh <n>`                            |
-| [2. Approve its CI run](#2-approve-its-ci-run)                      | **maintainer**      | after reading the STOP files                          |
-| [3. A complete description](#3-a-complete-description)              | the author          | the PR conventions check                              |
-| [4. Check CI](#4-check-ci)                                          | maintainer or agent | `gh pr checks <n> --watch`                            |
-| [5. Read the diff, check the code](#5-read-the-diff-check-the-code) | maintainer or agent | the report, the diff, [the checklist](#the-checklist) |
-| [6. Run it](#6-run-it), when CI isn't enough                        | maintainer or agent | `scripts/review-pr.sh <n> --checks`                   |
-| [7. Post the review](#7-post-the-review)                            | maintainer or agent | a `## Review` or `## Changes requested` comment       |
-| [8. Approve and merge](#8-approve-and-merge)                        | **maintainer**      | on a ✅                                               |
+| Step                                                                | Who                                 | How                                                   |
+| ------------------------------------------------------------------- | ----------------------------------- | ----------------------------------------------------- |
+| [0. Take the next one](#0-take-the-next-one)                        | maintainer or agent                 | `scripts/review-pr.sh --list`                         |
+| [1. Gather it](#1-gather-it)                                        | maintainer or agent                 | `scripts/review-pr.sh <n>`                            |
+| [2. Approve its CI run](#2-approve-its-ci-run)                      | **maintainer**                      | after reading the STOP files                          |
+| [3. A complete description](#3-a-complete-description)              | the author                          | the PR conventions check                              |
+| [4. Check CI](#4-check-ci)                                          | maintainer or agent                 | `gh pr checks <n> --watch`                            |
+| [5. Read the diff, check the code](#5-read-the-diff-check-the-code) | maintainer or agent                 | the report, the diff, [the checklist](#the-checklist) |
+| [6. Run it](#6-run-it), when CI isn't enough                        | maintainer or agent                 | `scripts/review-pr.sh <n> --checks`                   |
+| [7. Post the review](#7-post-the-review)                            | agent drafts, **maintainer agrees** | a `## Review` or `## Changes requested` comment       |
+| [8. Approve and merge](#8-approve-and-merge)                        | **maintainer**                      | on a ✅                                               |
 
 CI and the PR conventions check run on every pull request, and CodeQL too
 once the repository is public (`.github/workflows/`); `main`'s ruleset asks
@@ -230,7 +232,9 @@ it; ask the author for a screenshot of what they don't show.
 
 ## 7. Post the review
 
-Write it in `.scratch/review/pr-42.review.md` (ignored by git), then post it:
+Write it in `.scratch/review/pr-42.review.md` (ignored by git). An agent
+shows the draft to its maintainer first and posts it only once they agree,
+with their changes: the comment is public, in their name. Then:
 
 ```bash
 gh pr comment 42 --body-file .scratch/review/pr-42.review.md
@@ -316,8 +320,9 @@ author's next commit of their own puts it back in step 0's queue.
 The team's pull requests, an agent's included, go the same way after CI:
 once `gh pr checks <n> --watch` is green, review the whole diff (`git diff
 origin/main...HEAD`) with the checklist below as a demanding reviewer would,
-fix what you can, and post the `## Review` comment. A ⚠️ or a ❌ you can't fix
-goes to the maintainer with two or three ways out.
+fix what you can, and write the `## Review` comment; an agent shows it to
+its maintainer before posting it. A ⚠️ or a ❌ you can't fix goes to the
+maintainer with two or three ways out.
 
 ## The checklist
 

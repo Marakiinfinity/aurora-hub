@@ -68,8 +68,9 @@ its commands and the comment's format are in
 **Your own pull request.** Once it is open, don't hand back while CI runs:
 `gh pr checks <n> --watch`, fix and push until it is green, then review the
 whole diff with the guide's checklist as a demanding reviewer would, fix
-what you can, and post the `## Review` comment. Tell your human the verdict;
-a ⚠️ or ❌ you can't fix comes with two or three ways out.
+what you can, and write the `## Review` comment. Show it to your human and
+post it once they agree; a ⚠️ or ❌ you can't fix comes with two or three
+ways out.
 
 **Someone else's**, when your human asks you to review, or to take the
 queue (`scripts/review-pr.sh --list`):
@@ -86,11 +87,14 @@ queue (`scripts/review-pr.sh --list`):
    files, `.github/` first, then tell your human whether it can be
    approved. **Approving a run is theirs.** Review once the description
    passes the PR conventions check.
-4. `gh pr checks <n> --watch`, then the diff and the checklist; post
+4. `gh pr checks <n> --watch`, then the diff and the checklist; write
    `## Changes requested` when only the author can move (CI red, a
    blocking finding), or `## Review` with its verdict and the
    `Reviewed at <head>` line of the commit you read.
-5. **Approving the pull request and merging it are your human's**, on a ✅;
+5. **Show your human the comment before it goes out**, and post it
+   (`gh pr comment <n> --body-file …`) only once they agree, as they wrote
+   or changed it. It is public, in their name.
+6. **Approving the pull request and merging it are your human's**, on a ✅;
    do them only when they tell you to, for that pull request.
 
 ## Code
