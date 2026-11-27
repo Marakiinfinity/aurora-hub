@@ -29,6 +29,7 @@ function issue(
     sub?: [number, number];
     labels?: string[];
     qa?: string;
+    reason?: string;
   } = {},
 ) {
   return {
@@ -37,6 +38,7 @@ function issue(
     title: `Issue ${n}`,
     url: `https://github.com/x/issues/${n}`,
     state: o.closed ? ('CLOSED' as const) : ('OPEN' as const),
+    stateReason: o.reason ?? (o.closed ? 'COMPLETED' : null),
     createdAt: '2026-11-01T00:00:00Z',
     updatedAt: '2026-11-20T00:00:00Z',
     closedAt: o.closed ? '2026-11-22T00:00:00Z' : null,
@@ -101,8 +103,8 @@ beforeEach(async () => {
     issue(30, { status: 'In progress', labels: ['QA-Assigned'], qa: 'bob' }),
     issue(31, { status: 'Todo', labels: ['qa-assigned'] }),
     issue(32, { status: 'Done', labels: ['qa-assigned'], qa: 'Bob', closed: true }),
-    // Closed, not done: not planned.
-    issue(33, { status: 'Todo', labels: ['qa-assigned'], qa: 'bob', closed: true }),
+    // Closed, not done: not planned, though the board's automation moved it to Done.
+    issue(33, { status: 'Done', labels: ['qa-assigned'], qa: 'bob', closed: true, reason: 'NOT_PLANNED' }),
     issue(34, { status: 'Todo', qa: 'carol' }),
   ])
     await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
@@ -184,7 +186,8 @@ describe('the page routes', () => {
     expect(m.people).toContainEqual(
       expect.objectContaining({ login: 'bob', open: 1, doneAll: 1, lastDoneAt: '2026-11-22T00:00:00.000Z' }),
     );
-    expect(m.totals).toMatchObject({ open: 3, unnamed: 1, doneAll: 1 });
+    expect(m.people).toContainEqual(expect.objectContaining({ login: 'carol', open: 0 }));
+    expect(m.totals).toMatchObject({ open: 2, unnamed: 1, doneAll: 1 });
   });
 
   it('need a sign-in', async () => {

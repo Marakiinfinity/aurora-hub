@@ -210,14 +210,15 @@ minutes, reads what they would have changed.
 
 With the App, everything runs on the App's own rate limit, roughly:
 
-| Job                                     | Cost                                        |
-| --------------------------------------- | ------------------------------------------- |
-| Reconcile, every 10 minutes             | 4 points (open PRs) + 1 (repo state)        |
-| Crash reports, with each reconcile      | 1 point per 100 changed since the last read |
-| Open issues and the board, every 10 min | 3 points per 100 open issues (about 24)     |
-| Refresh after webhooks                  | 1 point per 25 PRs, 50 issues, or main's CI |
-| TASKS.md                                | 1 REST request, only when it changed        |
-| Merge-queue runs                        | 1 REST request per reconcile                |
+| Job                                     | Cost                                                                 |
+| --------------------------------------- | -------------------------------------------------------------------- |
+| Reconcile, every 10 minutes             | 4 points (open PRs) + 1 (repo state)                                 |
+| Crash reports, with each reconcile      | 1 point per 100 changed since the last read                          |
+| QA issues, with each reconcile          | 4 points per 100 changed since the last read; about 4 even with none |
+| Open issues and the board, every 10 min | 3 points per 100 open issues (about 24)                              |
+| Refresh after webhooks                  | 1 point per 25 PRs, 50 issues, or main's CI                          |
+| TASKS.md                                | 1 REST request, only when it changed                                 |
+| Merge-queue runs                        | 1 REST request per reconcile                                         |
 
 With a token instead of the App, the issues are read every 30 minutes, and
 all of it comes out of that account's 5,000 points an hour.

@@ -8,6 +8,7 @@ const row = (number: number, o: Partial<QaIssueRow> = {}): QaIssueRow => ({
   title: `Issue ${number}`,
   url: `https://github.com/x/issues/${number}`,
   state: 'open',
+  stateReason: null,
   boardStatus: 'Todo',
   qa: null,
   assignees: [],
@@ -17,7 +18,7 @@ const row = (number: number, o: Partial<QaIssueRow> = {}): QaIssueRow => ({
   ...o,
 });
 const done = (number: number, qa: string | null, closedAt: string, o: Partial<QaIssueRow> = {}) =>
-  row(number, { qa, state: 'closed', boardStatus: 'Done', closedAt, ...o });
+  row(number, { qa, state: 'closed', stateReason: 'completed', boardStatus: 'Done', closedAt, ...o });
 
 describe('the QA page', () => {
   it('counts what each QA has done, in the last 30 days and ever', () => {
@@ -33,6 +34,9 @@ describe('the QA page', () => {
         row(6, { qa: 'carol', boardStatus: 'Done' }),
         // Done with no QA named: in the totals, nobody's.
         done(7, null, '2026-11-26T00:00:00Z'),
+        // A duplicate the board's automation moved to Done, and one without the label: not done.
+        done(8, 'bob', '2026-11-26T00:00:00Z', { stateReason: 'duplicate' }),
+        done(9, 'bob', '2026-11-26T00:00:00Z', { labels: [] }),
       ],
       NOW,
     );
@@ -49,6 +53,8 @@ describe('the QA page', () => {
       [
         row(1, { qa: 'carol', boardStatus: 'Todo' }),
         row(2, { qa: 'carol', boardStatus: 'Waiting Review' }),
+        // Off the board: last.
+        row(6, { qa: 'carol', boardStatus: null }),
         row(3),
         row(4, { qa: 'Alice', labels: [] }),
         // Neither the label nor a QA: no QA issue.
@@ -59,10 +65,11 @@ describe('the QA page', () => {
     expect(m.open.map((g) => [g.qa, g.items.map((i) => i.number)])).toEqual([
       [null, [3]],
       ['Alice', [4]],
-      ['carol', [2, 1]],
+      ['carol', [2, 1, 6]],
     ]);
-    // A QA named on the board, the label forgotten: shown, and said so.
+    // A QA named on the board, the label forgotten: shown, said so, counted nowhere.
     expect(m.open[1]?.items[0]?.unlabelled).toBe(true);
+    expect(m.people.find((p) => p.login === 'Alice')?.open).toBe(0);
     expect(m.totals).toMatchObject({ open: 4, unnamed: 1 });
   });
 });

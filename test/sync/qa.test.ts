@@ -4,8 +4,8 @@ import type { Db } from '../../src/db/client.js';
 import { issues } from '../../src/db/schema.js';
 import type { GitHubApi } from '../../src/github/client.js';
 import { operationName } from '../../src/github/queries.js';
-import type { GqlIssue } from '../../src/sync/repo-store.js';
-import { syncQaIssues } from '../../src/sync/repo-sync.js';
+import { type GqlIssue, requestIssueRefresh } from '../../src/sync/repo-store.js';
+import { syncOpenIssues, syncQaIssues } from '../../src/sync/repo-sync.js';
 import { getMeta, type SyncContext } from '../../src/sync/sync.js';
 import { testDb } from '../helpers/db.js';
 
@@ -71,6 +71,7 @@ describe('QA issues read from GitHub', () => {
           node(1),
           node(2, {
             state: 'CLOSED',
+            stateReason: 'NOT_PLANNED',
             closedAt: '2026-11-22T00:00:00Z',
             // Another board's QA is not ours.
             projectItems: { nodes: [item('Other', 'Done', 'mallory'), item('Board', 'Done', 'carol')] },
@@ -86,13 +87,38 @@ describe('QA issues read from GitHub', () => {
       [null, 'c1'],
     ]);
     const rows = await db.select().from(issues).where(eq(issues.repoId, REPO)).orderBy(issues.number);
-    expect(rows.map((r) => [r.number, r.state, r.boardStatus, r.qa])).toEqual([
-      [1, 'open', 'Todo', 'bob'],
-      [2, 'closed', 'Done', 'carol'],
-      [3, 'open', null, null],
+    expect(rows.map((r) => [r.number, r.state, r.stateReason, r.boardStatus, r.qa])).toEqual([
+      [1, 'open', null, 'Todo', 'bob'],
+      [2, 'closed', 'not_planned', 'Done', 'carol'],
+      [3, 'open', null, null, null],
     ]);
     const since = ((await getMeta(db, 'qa-issues')) as { since: string }).since;
     await syncQaIssues(ctx, REPO);
     expect(calls[2]?.qaSince).toBe(since);
+  });
+});
+
+describe('a board change on a closed issue', () => {
+  it('waits for the refresh: the open issues list, which never holds it, does not drop it', async () => {
+    const { ctx } = github([
+      { nodes: [node(1, { id: 'I_1' }), node(2, { id: 'I_2', state: 'CLOSED' })], hasNextPage: false },
+    ]);
+    await syncQaIssues(ctx, REPO);
+    // The PM sets Done on both after the QA's note: the webhook asks for each to be read again.
+    await requestIssueRefresh(db, 'I_1');
+    await requestIssueRefresh(db, 'I_2');
+    await new Promise((r) => setTimeout(r, 5));
+    ctx.gh.graphql = async <T>(q: string) => {
+      if (operationName(q) !== 'OpenIssues') throw new Error(`unexpected ${operationName(q)}`);
+      return {
+        repository: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [node(1, { id: 'I_1' })] } },
+      } as T;
+    };
+    await syncOpenIssues(ctx, REPO);
+    const rows = await db.select().from(issues).where(eq(issues.repoId, REPO)).orderBy(issues.number);
+    expect(rows.map((r) => [r.number, r.refreshRequestedAt === null])).toEqual([
+      [1, true],
+      [2, false],
+    ]);
   });
 });

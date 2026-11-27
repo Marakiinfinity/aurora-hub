@@ -106,6 +106,7 @@ export interface GqlIssue {
   title: string;
   url: string;
   state: 'OPEN' | 'CLOSED';
+  stateReason?: string | null;
   createdAt?: string;
   updatedAt: string;
   closedAt?: string | null;
@@ -159,8 +160,9 @@ export async function storeIssueNode(db: Conn, repoId: number, i: GqlIssue, proj
     closedAt: i.closedAt ?? null,
     boardStatus: item ? (item.status?.name ?? null) : null,
     boardAddedAt: item?.createdAt ?? null,
-    qa: item?.qa?.name ?? null,
     // Absent from older recordings (undefined): left as stored.
+    ...(!item ? { qa: null } : item.qa !== undefined ? { qa: item.qa?.name ?? null } : {}),
+    ...(i.stateReason !== undefined ? { stateReason: i.stateReason?.toLowerCase() ?? null } : {}),
     ...(i.issueFieldValues !== undefined ? { priority: priorityOf(i).name, priorityRank: priorityOf(i).rank } : {}),
     ...(i.issueType !== undefined ? { issueType: i.issueType?.name ?? null } : {}),
     // A parent in another repository would match an unrelated issue of ours by number.
@@ -262,6 +264,7 @@ export async function storeIssueRest(db: Conn, repoId: number, i: Rest): Promise
     title: i.title,
     url: i.html_url,
     state: (i.state === 'closed' ? 'closed' : 'open') as 'open' | 'closed',
+    stateReason: i.state_reason ?? null,
     authorLogin: i.user?.login ?? null,
     authorType: i.user?.type ?? null,
     assignees: (i.assignees ?? []).map((a: { login: string }) => a.login),

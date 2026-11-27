@@ -62,7 +62,8 @@ Milestone, Push, Release, Label. With organisation Projects read, also
 **Projects v2 item**: a board change then reaches the Board widget within
 seconds (the Hub reads that one issue again). Without it, the board's Status
 comes with the open issues, read again every 10 minutes (3 points per 100
-issues).
+issues), and a closed issue's Status or QA set later (a QA's issue moved to
+Done) is read only once the issue itself changes again.
 
 ## 2. Keys and IDs
 

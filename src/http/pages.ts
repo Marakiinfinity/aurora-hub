@@ -169,13 +169,16 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
                   sql`exists (select 1 from jsonb_array_elements_text(${issues.labels}) l where lower(l) = ${QA_LABEL})`,
                 ),
               ),
-            );
+            )
+            // A QA's login spelled as their latest issue has it, the same each time.
+            .orderBy(desc(issues.updatedAt), issues.number);
     return buildQa(
       rows.map((i) => ({
         number: i.number,
         title: i.title,
         url: i.url,
         state: i.state,
+        stateReason: i.stateReason,
         boardStatus: i.boardStatus,
         qa: i.qa,
         assignees: i.assignees,

@@ -7,6 +7,8 @@ fragment IssueFields on Issue {
   title
   url
   state
+  # Why it was closed: an issue closed as not planned or a duplicate is no QA's done work.
+  stateReason
   createdAt
   updatedAt
   closedAt

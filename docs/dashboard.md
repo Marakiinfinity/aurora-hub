@@ -233,29 +233,33 @@ The QA page (`/qa`, from the bar's views and from search) follows the issues
 given to a QA. An issue is given to one when it carries the `qa-assigned`
 label; the board's **QA** field (a single select, an option per QA, named as
 their GitHub login) says who. The QA writes in the issue that all is well,
-and the project manager closes it: a QA's issue is **done** once it is
-closed and Done on the board. One closed otherwise (not planned, a
-duplicate) is nobody's done work.
+and the project manager closes it: a QA's issue is **done** once it carries
+the label, is closed and is Done on the board. One closed as not planned or
+as a duplicate (GitHub's close reason) is nobody's done work, even once the
+board's automation has moved it to Done.
 
-- **The summary**: how many open issues have a QA, how many of those have
-  none named on the board, and how many were done in the last 30 days and
-  in all.
-- **QAs**: each login the board names on an issue, with the open issues they
-  test, those done in the last 30 days and in all, and when they last had
+- **The summary**: how many open issues are given to a QA, how many of those
+  have none named on the board, and how many were done in the last 30 days
+  and in all. With a QA chosen, theirs first.
+- **QAs**: each login the board names on an issue, with the open issues given
+  to them, those done in the last 30 days and in all, and when they last had
   one done; the busiest lately first. A QA's filter button narrows the page
   to their issues.
 - **Open**: the open issues by QA, those with none named first, then each
-  QA's, the furthest along the board first. An issue with a QA named but
-  without the label is shown, and says so.
-- **Done in the last 30 days**: latest first, with their QA.
+  QA's, the furthest along the board first (those off the board last). An
+  issue with a QA named but without the label is shown, says so, and is
+  counted nowhere.
+- **Done in the last 30 days**: latest first, with their QA (the latest 300).
 
 "In all" goes as far back as GitHub has labelled issues: the Hub reads every
 `qa-assigned` issue, open and closed, the first time, then those changed
-since, at every reconcile (3 points per 100). An issue with a QA named and
-no label is known only while open (the open issues sync) or once the Hub
-has seen it. Bots' issues count like anyone's: the label says they are QA
-work. The page reads the database and refreshes every minute and when the
-Hub pushes a change.
+since, at every reconcile. A change on the board (Done, the QA) after an
+issue was closed doesn't change the issue on GitHub: it reaches the Hub
+through the board's webhook (**Projects v2 item**, [the GitHub
+App](github-app.md)); without it, only once the issue itself changes again.
+Bots' issues count like anyone's: the label says they are QA work. The page
+reads the database and refreshes every minute and when the Hub pushes a
+change.
 
 ## Since your last visit
 

@@ -195,6 +195,8 @@ export const issues = pgTable(
     title: text('title').notNull(),
     url: text('url').notNull(),
     state: text('state', { enum: ['open', 'closed'] }).notNull(),
+    /** GitHub's close reason, lower case: completed, not_planned, duplicate, reopened. */
+    stateReason: text('state_reason'),
     authorLogin: text('author_login'),
     authorType: text('author_type'),
     assignees: jsonb('assignees').$type<string[]>().notNull().default([]),

@@ -567,12 +567,19 @@ export function QaPage() {
   const open = data?.open.filter((g) => !who || same(g.qa, who)) ?? [];
   const done = data?.done.filter((i) => !who || same(i.qa, who)) ?? [];
   const t = data?.totals;
+  const chosen = who ? data?.people.find((p) => same(p.login, who)) : undefined;
   return (
     <Shell
       title="QA"
       actions={
         who ? (
-          <button type="button" className="button" title="Show every QA's issues" onClick={() => setWho(null)}>
+          <button
+            type="button"
+            className="button"
+            aria-label={`${who} only: show every QA's issues`}
+            title="Show every QA's issues"
+            onClick={() => setWho(null)}
+          >
             <IconX size={16} />
             {who} only
           </button>
@@ -585,7 +592,14 @@ export function QaPage() {
         <>
           <section className="card page-section">
             <div className="card-body page-summary">
+              {chosen ? (
+                <p className="muted">
+                  <PersonLink login={chosen.login} /> tests {chosen.open} open {chosen.open === 1 ? 'issue' : 'issues'};{' '}
+                  {chosen.doneRecent} done in the last {data.days} days, {chosen.doneAll} in all.
+                </p>
+              ) : null}
               <p className="muted">
+                {chosen ? 'Every QA: ' : ''}
                 {t.open} open {t.open === 1 ? 'issue' : 'issues'} with a QA
                 {t.unnamed ? <span className="tone-warn">, {t.unnamed} with none named on the board</span> : null}.{' '}
                 {t.doneRecent} done in the last {data.days} days, {t.doneAll} in all.
@@ -619,7 +633,7 @@ export function QaPage() {
                         <button
                           type="button"
                           className={`icon-button${same(p.login, who) ? ' active' : ''}`}
-                          title={same(p.login, who) ? 'Show every QA' : `Only ${p.login}'s issues`}
+                          title={`Only ${p.login}'s issues`}
                           aria-pressed={same(p.login, who)}
                           onClick={() => setWho(same(p.login, who) ? null : p.login)}
                         >

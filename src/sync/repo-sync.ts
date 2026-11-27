@@ -8,7 +8,7 @@
 // - crash reports the triage labelled, open and closed, changed since the last
 //   read (backfill, every reconcile; 1 point per 100);
 // - issues given to a QA (`qa-assigned`), open and closed, the same way
-//   (3 points per 100);
+//   (backfill, every reconcile; about 4 points a read, as many per 100);
 // - refreshes asked by webhooks: issues a board change named (by node id),
 //   the default branch's rollup after checks on it, TASKS.md after a push.
 
@@ -229,17 +229,19 @@ export async function syncOpenIssues(ctx: SyncContext, repoId: number) {
   );
   await ctx.db.transaction(async (tx) => {
     for (const i of nodes) await storeIssueNode(tx, repoId, i, ctx.projectName);
-    // Board changes asked before the list was read are in it; later ones wait.
-    await tx
-      .update(issues)
-      .set({ refreshRequestedAt: null })
-      .where(and(eq(issues.repoId, repoId), lt(issues.refreshRequestedAt, listedAt)));
     await closeIssuesNotIn(
       tx,
       repoId,
       nodes.map((i) => i.number),
       listedAt,
     );
+    // Board changes asked before the list was read are in it; later ones
+    // wait, and so do closed issues' (a QA's issue set Done after closing):
+    // the list holds only open ones.
+    await tx
+      .update(issues)
+      .set({ refreshRequestedAt: null })
+      .where(and(eq(issues.repoId, repoId), eq(issues.state, 'open'), lt(issues.refreshRequestedAt, listedAt)));
   });
   await ctx.onPrsChanged?.(repoId, []);
   await setMeta(ctx.db, 'issues', { count: nodes.length, at: new Date().toISOString() });

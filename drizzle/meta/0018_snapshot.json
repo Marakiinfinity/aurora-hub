@@ -1,5 +1,5 @@
 {
-  "id": "96d2365f-bc40-4632-9c7d-5fa9e9287650",
+  "id": "830b4974-53a7-42f7-9e18-c7320d2f9dd2",
   "prevId": "57ef5808-1b47-40a1-b75a-e1b7a6529b8e",
   "version": "7",
   "dialect": "postgresql",
@@ -512,6 +512,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "state_reason": {
+          "name": "state_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "author_login": {
           "name": "author_login",

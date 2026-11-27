@@ -4,8 +4,10 @@
 // An issue is given to a QA when it carries the `qa-assigned` label; the
 // board's QA field names who (an option per QA, named as their login). The
 // QA writes in the issue that all is well and the project manager closes
-// it, so a QA's done issues are those named for them, closed and Done on
-// the board. One closed otherwise (not planned, a duplicate) is no QA's.
+// it, so a QA's done issues are those labelled, named for them, closed and
+// Done on the board. One closed as not planned or a duplicate is no QA's,
+// even once the board's automation has moved it to Done. An issue with a QA
+// named but not the label is shown, flagged, and counted nowhere.
 
 import { BOARD_STATUSES } from './phase2.js';
 
@@ -22,6 +24,8 @@ export interface QaIssueRow {
   title: string;
   url: string;
   state: 'open' | 'closed';
+  /** GitHub's close reason, lower case; null when unknown. */
+  stateReason: string | null;
   boardStatus: string | null;
   qa: string | null;
   assignees: string[];
@@ -46,7 +50,7 @@ export interface QaIssue {
 
 export interface QaPerson {
   login: string;
-  /** Open issues named for them. */
+  /** Open issues given to them (labelled, named for them). */
   open: number;
   doneRecent: number;
   doneAll: number;
@@ -57,11 +61,12 @@ export interface QaPageModel {
   days: number;
   /** Every QA the board names on an issue, the busiest lately first. */
   people: QaPerson[];
-  /** Open issues given to a QA: those with none named first, then by QA. */
+  /** Open issues given to a QA, or with one named: those with none named first, then by QA. */
   open: { qa: string | null; items: QaIssue[] }[];
   /** Done in the last `days`, latest first. */
   done: QaIssue[];
   totals: {
+    /** Open with the label. */
     open: number;
     /** Open with the label and no QA named. */
     unnamed: number;
@@ -71,9 +76,11 @@ export interface QaPageModel {
 }
 
 const lower = (s: string) => s.toLowerCase();
-export const isQaIssue = (i: Pick<QaIssueRow, 'labels' | 'qa'>) =>
-  !!i.qa || i.labels.some((l) => lower(l) === QA_LABEL);
-const isDone = (i: QaIssueRow) => i.state === 'closed' && i.boardStatus === DONE;
+const labelled = (i: Pick<QaIssueRow, 'labels'>) => i.labels.some((l) => lower(l) === QA_LABEL);
+/** Closed otherwise: GitHub's reason says so whatever the board's column. */
+const NOT_DONE = ['not_planned', 'duplicate'];
+const isDone = (i: QaIssueRow) =>
+  labelled(i) && i.state === 'closed' && i.boardStatus === DONE && !NOT_DONE.includes(i.stateReason ?? '');
 
 function view(i: QaIssueRow): QaIssue {
   return {
@@ -82,24 +89,22 @@ function view(i: QaIssueRow): QaIssue {
     url: i.url,
     status: i.boardStatus,
     qa: i.qa,
-    unlabelled: !i.labels.some((l) => lower(l) === QA_LABEL),
+    unlabelled: !labelled(i),
     assignees: i.assignees,
     updatedAt: i.updatedAt,
     closedAt: i.closedAt,
   };
 }
 
-const rank = (s: string | null) => {
-  const k = s ? BOARD_STATUSES.indexOf(s) : -1;
-  return k >= 0 ? k : 1000;
-};
+/** Off the board or in a column it doesn't know: last. */
+const rank = (s: string | null) => (s ? BOARD_STATUSES.indexOf(s) : -1);
 
 export function buildQa(rows: QaIssueRow[], now: Date): QaPageModel {
-  const qa = rows.filter(isQaIssue);
   const since = now.getTime() - QA_RECENT_DAYS * 86_400_000;
   const recent = (i: QaIssueRow) => !!i.closedAt && Date.parse(i.closedAt) >= since;
 
-  // A login however the board spells it: options are typed by hand.
+  // A login however the board spells it (options are typed by hand), as the
+  // first row has it: the route reads the latest updated first.
   const people = new Map<string, QaPerson>();
   const person = (login: string) => {
     const key = lower(login);
@@ -108,9 +113,10 @@ export function buildQa(rows: QaIssueRow[], now: Date): QaPageModel {
     return p;
   };
 
-  const open = qa.filter((i) => i.state === 'open');
-  const done = qa.filter(isDone);
-  for (const i of open) if (i.qa) person(i.qa).open++;
+  const open = rows.filter((i) => i.state === 'open' && (labelled(i) || i.qa));
+  const given = open.filter(labelled);
+  const done = rows.filter(isDone);
+  for (const i of given) if (i.qa) person(i.qa).open++;
   for (const i of done) {
     if (!i.qa) continue;
     const p = person(i.qa);
@@ -119,7 +125,7 @@ export function buildQa(rows: QaIssueRow[], now: Date): QaPageModel {
     if (i.closedAt && (!p.lastDoneAt || i.closedAt > p.lastDoneAt)) p.lastDoneAt = i.closedAt;
   }
 
-  // On the board's order, the furthest along first: what is about to be done.
+  // In the board's order, the furthest along first: what is about to be done.
   const groups = new Map<string, { qa: string | null; items: QaIssue[] }>();
   for (const i of open) {
     const key = i.qa ? lower(i.qa) : '';
@@ -145,8 +151,8 @@ export function buildQa(rows: QaIssueRow[], now: Date): QaPageModel {
       .sort((a, b) => (b.closedAt ?? '').localeCompare(a.closedAt ?? ''))
       .slice(0, QA_DONE_LIMIT),
     totals: {
-      open: open.length,
-      unnamed: open.filter((i) => !i.qa).length,
+      open: given.length,
+      unnamed: given.filter((i) => !i.qa).length,
       doneRecent: doneRecent.length,
       doneAll: done.length,
     },

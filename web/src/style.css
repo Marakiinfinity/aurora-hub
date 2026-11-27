@@ -1680,6 +1680,19 @@ fieldset.segmented {
 .qa-people td:last-child {
   padding: 0 8px;
 }
+/* A phone: headings on two lines and closer columns, so the filter stays on screen. */
+@media (max-width: 720px) {
+  .qa-people th,
+  .qa-people td {
+    padding: 4px 6px;
+  }
+  .qa-people th {
+    white-space: normal;
+  }
+  .qa-people td:last-child {
+    padding: 0 4px;
+  }
+}
 /* A name is a link: dotted, so it shows without a colour of its own. */
 a.person-link {
   text-decoration: underline dotted;

@@ -181,7 +181,7 @@ const qaIssue = (n: number, title: string, status: string, qa: string | null, o:
     },
     ...o,
   });
-const closed = (days: number) => ({ state: 'CLOSED', closedAt: ago(days * 24) });
+const closed = (days: number) => ({ state: 'CLOSED', stateReason: 'COMPLETED', closedAt: ago(days * 24) });
 for (const i of [
   qaIssue(920, 'Chat tabs keep their order', 'Waiting Review', 'qa-ann'),
   qaIssue(921, 'Teleport to a landmark', 'Waiting for user response', 'qa-ann'),
@@ -190,8 +190,8 @@ for (const i of [
   qaIssue(924, 'Snapshot to disk', 'Done', 'qa-ann', closed(2)),
   qaIssue(925, 'Voice level meter', 'Done', 'qa-ben', closed(10)),
   qaIssue(926, 'Login screen layout', 'Done', 'qa-ann', closed(60)),
-  // Closed as not planned: nobody's done work.
-  qaIssue(927, 'Old idea', 'Todo', 'qa-ben', closed(3)),
+  // Closed as not planned, then moved to Done by the board: nobody's done work.
+  qaIssue(927, 'Old idea', 'Done', 'qa-ben', { ...closed(3), stateReason: 'NOT_PLANNED' }),
 ])
   await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
 await storeTaskLines(
