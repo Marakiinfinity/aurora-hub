@@ -25,6 +25,23 @@ test('a PR row opens the side panel, with its checks and review', async ({ page 
   await expect(panel).toBeHidden();
 });
 
+test('an outside PR says what its description misses, on its row and in its panel', async ({ page }) => {
+  const outside = card(page, 'Outside contributors');
+  const row = outside.locator('.pr', { hasText: '#47' });
+  await expect(row).toContainText('missing');
+  await expect(row).toContainText('Issue line');
+  await expect(row).toContainText('Legacy Viewer origin');
+  await expect(row).toContainText('What changes');
+  await row.getByRole('link', { name: 'feat(ui): an outside PR with half a description' }).click();
+  const panel = page.getByRole('dialog', { name: 'PR #47' });
+  await expect(panel.getByRole('heading', { name: 'Description (4 missing)' })).toBeVisible();
+  await expect(panel).toContainText('The description mentions #12');
+  await expect(panel).toContainText('every box is still unticked');
+  // The author's heading is quoted, its link left as text.
+  await expect(panel).toContainText('## Origin [docs](https://example.org/docs)');
+  await expect(panel.locator('a[href^="https://example.org"]')).toHaveCount(0);
+});
+
 test('My queue suggests what to review next, and a conflicting PR says it needs a rebase', async ({ page }) => {
   const me = card(page, 'My queue');
   await expect(me.getByRole('heading', { name: 'Next to review' })).toBeVisible();

@@ -58,7 +58,7 @@ export interface ShipModel<P> {
 /** A release without its downloads: they change all the time, and the page doesn't show them. */
 export type ShipRelease = Pick<ReleaseView, 'tag' | 'name' | 'url' | 'publishedAt'>;
 
-const LANES: { id: LaneId; label: string; hint: string }[] = [
+export const LANES: { id: LaneId; label: string; hint: string }[] = [
   { id: 'waiting', label: 'Waiting on the author', hint: 'the author: a draft, red CI or changes asked' },
   { id: 'review', label: 'To review', hint: 'a reviewer' },
   { id: 'decision', label: 'Needs a decision', hint: 'a human, after the review' },
@@ -109,6 +109,13 @@ export function ageOf(
   return hours >= limit.stuck ? 'stuck' : hours >= limit.slow ? 'slow' : 'fresh';
 }
 
+/** Where a PR stands in the pipeline: its lane, since when, how long that is, and why. */
+export function placeOf(p: SnapshotPr, now: Date): { lane: LaneId; since: string | null; age: Age; why: string } {
+  const lane = laneOf(p.state);
+  const since = sinceOf(p, lane);
+  return { lane, since, age: ageOf(lane, since, now, limitsOf(p, lane)), why: whyOf(p, lane) };
+}
+
 function whyOf(p: SnapshotPr, lane: LaneId): string {
   const s = p.state;
   if (lane === 'queue') return s.queue.label;
@@ -131,8 +138,8 @@ export function buildShip<P>(
     const items = inPipeline
       .filter((p) => laneOf(p.state) === id)
       .map((p) => {
-        const since = sinceOf(p, id);
-        return { p, card: { pr: view(p), since, age: ageOf(id, since, now, limitsOf(p, id)), why: whyOf(p, id) } };
+        const { since, age, why } = placeOf(p, now);
+        return { p, card: { pr: view(p), since, age, why } };
       })
       .sort((a, b) =>
         id === 'queue'

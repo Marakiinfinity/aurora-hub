@@ -182,6 +182,7 @@ describe('the panel and status routes', () => {
       }),
       headRefOid: 'a'.repeat(40),
       mergeable: 'CONFLICTING' as const,
+      body: 'Refs #1\n\nNo heading at all.',
     };
     await db.transaction((tx) => storePrNode(tx, REPO.id, node, NOW.toISOString()));
     await recomputePrStates(db, REPO.id, []);
@@ -266,6 +267,14 @@ describe('the panel and status routes', () => {
     ]);
     expect(d.review).toMatchObject({ note: 'pick.', decisions: ['For the human to decide: A or B'] });
     expect(d.review.url).toMatch(/#issuecomment-\d+$/);
+    // The description check's sentence, with the template's address filled in.
+    expect(d.description.templateUrl).toBe(
+      'https://github.com/Aurora-Viewer/Aurora-Viewer/blob/HEAD/.github/pull_request_template.md',
+    );
+    expect(d.description.problems.map((p: { part: string }) => p.part)).toEqual(['Sections']);
+    expect(d.description.problems[0].text).toContain(
+      '[template](https://github.com/Aurora-Viewer/Aurora-Viewer/blob/HEAD/.github/pull_request_template.md)',
+    );
     expect((await get('/api/prs/999')).statusCode).toBe(404);
     expect((await get('/api/prs/abc')).statusCode).toBe(400);
     expect((await db.select({ m: pullRequests.mergeable }).from(pullRequests))[0]?.m).toBe('CONFLICTING');
@@ -281,6 +290,8 @@ describe('the panel and status routes', () => {
       state: 'merged',
       mergedAt: '2026-11-25T10:00:00.000Z',
       summary: { title: 'fix(ui): merged', author: 'someone' },
+      // The check only reads open PRs.
+      description: null,
     });
     expect((await get('/api/prs/44')).statusCode).toBe(404);
     // An open PR keeps its card view and gets the summary as well.

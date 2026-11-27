@@ -4,6 +4,7 @@
 
 import { IconGitMergeQueue } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
+import { LensLeftOut } from './lens';
 import { PrRow } from './PrRow';
 import type { MergeQueueModel, PrView } from './types';
 import { Card, loading, useWidget } from './widgets';
@@ -85,6 +86,7 @@ export function MergeQueue() {
               </PrRow>
             ))}
           </ul>
+          <LensLeftOut prs={data.items.map((i) => i.pr)} />
           {data.typicalMinutes ? (
             <p className="footnote">A merge group usually takes about {data.typicalMinutes} min to test and merge.</p>
           ) : null}

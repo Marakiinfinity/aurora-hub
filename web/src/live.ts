@@ -54,10 +54,21 @@ export function useLive(widgets: WidgetId[]): LiveState {
   return state;
 }
 
+let pagesTimer: ReturnType<typeof setTimeout> | undefined;
+
 function receive(client: QueryClient, raw: unknown) {
   try {
     const msg = JSON.parse(String(raw)) as { type?: string; id?: string; data?: unknown };
-    if (msg.type === 'widget' && msg.id) client.setQueryData(['widget', msg.id], msg.data);
+    if (msg.type === 'widget' && msg.id) {
+      client.setQueryData(['widget', msg.id], msg.data);
+      // The person, epic and milestone pages read the same snapshot: a change
+      // to the PRs, the board or the reporters is one to them too. One
+      // recompute pushes several of these: the pages are asked again once.
+      if (['ship', 'epics', 'milestones', 'work'].includes(msg.id)) {
+        clearTimeout(pagesTimer);
+        pagesTimer = setTimeout(() => void client.invalidateQueries({ queryKey: ['page'] }), 1000);
+      }
+    }
   } catch {
     // not ours
   }

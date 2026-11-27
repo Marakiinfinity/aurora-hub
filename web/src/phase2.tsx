@@ -10,6 +10,7 @@ import {
   IconRocket,
 } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
+import { epicPath, follow, milestonePath } from './route';
 import { Ago, Since } from './time';
 import type { ActivityModel, BuildsModel, EpicsModel, MilestonesModel, ReleaseView, RunnersModel } from './types';
 import { Card, loading, useWidget } from './widgets';
@@ -187,7 +188,7 @@ export function Milestones() {
           {data.items.map((m) => (
             <li key={m.number} className={m.state === 'closed' ? 'dim' : ''}>
               <div className="pr-head">
-                <a className="pr-title" href={m.url ?? '#'} target="_blank" rel="noreferrer">
+                <a className="pr-title" href={milestonePath(m.number)} onClick={follow(milestonePath(m.number))}>
                   {m.title}
                 </a>
                 <span className="ago">
@@ -230,7 +231,7 @@ export function Epics() {
                 <a className="pr-number" href={e.url} target="_blank" rel="noreferrer">
                   #{e.number}
                 </a>
-                <a className="pr-title" href={e.url} target="_blank" rel="noreferrer" title={e.title}>
+                <a className="pr-title" href={epicPath(e.number)} onClick={follow(epicPath(e.number))} title={e.title}>
                   {e.title}
                 </a>
                 {e.total ? <span className="ago">{e.percent}%</span> : null}

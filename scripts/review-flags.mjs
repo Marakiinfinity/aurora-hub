@@ -335,12 +335,28 @@ export function reviewFlags(files) {
   if (touched(/^src\/db\/schema\.ts$/) && !files.some((f) => f.status === 'added' && /^drizzle\//.test(f.path))) {
     add('no-migration', 'look', 'The schema changes but no migration is added (drizzle/)', ['src/db/schema.ts']);
   }
-  if (touched(/^src\/domain\/pr-state\.ts$/) && !touched(/^test\/parity\//) && !touched(/^test\/fixtures\/prs\//)) {
+  if (
+    touched(/^src\/domain\/pr-state\.ts$/) &&
+    !touched(/^test\/parity\/(parity\.test\.ts|run-prs\.ps1)$/) &&
+    !touched(/^test\/fixtures\/prs\//)
+  ) {
     add(
       'pr-state',
       'look',
       "The port of prs.ps1 changes without its parity fixtures: a rule change follows prs.ps1's",
       ['src/domain/pr-state.ts'],
+    );
+  }
+  if (
+    touched(/^src\/domain\/pr-description\.ts$/) &&
+    !touched(/^test\/parity\/(pr-description\.test\.ts|run-pr-description\.ps1)$/) &&
+    !touched(/^test\/fixtures\/pr-description\//)
+  ) {
+    add(
+      'pr-description',
+      'look',
+      "The port of pr-description.ps1 changes without its parity fixtures: a rule change follows pr-description.ps1's",
+      ['src/domain/pr-description.ts'],
     );
   }
   add(

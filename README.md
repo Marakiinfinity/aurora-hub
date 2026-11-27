@@ -41,6 +41,17 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
 - **The board, milestones, epics and `TASKS.md`**, the board and
   `TASKS.md` searchable. Epics are landmarks, not work: each shows how many
   of its sub-issues are closed and open.
+- **Today** at `/today`: only what needs you now, the most pressing first:
+  your sessions and PRs waiting on you, your reviews, a maintainer's
+  decisions and merges, your urgent or stalled issues
+  ([the dashboard](docs/dashboard.md#today)).
+- **A page for each person, epic and milestone**: someone's PRs and where
+  each stands, their reviews, issues and agents; an epic's or a milestone's
+  issues by board column, with the PRs closing them
+  ([the dashboard](docs/dashboard.md#people-epics-and-milestones)).
+- **One filter for every view**: `author:me label:render -is:draft` narrows
+  the PRs on the dashboard and on Ship, kept in the address to share
+  ([the dashboard](docs/dashboard.md#the-shared-filter)).
 - **Ship**, the PR pipeline at `/ship`: each open PR once, in lanes from
   waiting on its author to the merge queue, the slow and stuck ones
   flagged, then what has landed on `main` since the last nightly
@@ -82,6 +93,7 @@ only draws it. The rules for each are in [the dashboard](docs/dashboard.md).
 | `activity`   | The last 50 merges, new issues and releases                             |
 | `work`       | Who works on what: agent tasks, their PRs, In progress issues (no epic) |
 | `ship`       | The Ship view: each PR in one lane, slow and stuck ones, what landed    |
+| `today`      | Today: what needs you now (yours: built for each signed-in user)        |
 
 ## Deploy
 
@@ -117,7 +129,7 @@ The requests, the two kinds of token and the websocket: [API](docs/api.md).
 ## Develop
 
 Only Docker is needed: `scripts/npm.sh` runs npm in a `node:26` container
-(and mounts the host's `pwsh`, when there is one, for the parity test).
+(and mounts the host's `pwsh`, when there is one, for the parity tests).
 
 ```bash
 scripts/npm.sh ci
@@ -139,6 +151,15 @@ NODE_IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble scripts/npm.sh run test:e2
 `scripts/npm.sh run web:dev` serves the web app with hot reload on :5173 and
 sends the rest to a hub on :8080 (`HUB_URL` to change it).
 
+Each task gets a worktree of its own, next to the checkout, so several can
+go on at once (`end-task.sh` also needs `gh`, signed in, and `jq`):
+
+```bash
+scripts/new-task.sh fix merge-queue-timer   # ../aurora-hub-work/merge-queue-timer, branch fix/merge-queue-timer
+scripts/end-task.sh --list                  # every task, and which can end
+scripts/end-task.sh merge-queue-timer       # once its pull request is merged
+```
+
 ### Layout
 
 | Path              | What                                                                                                                            |
@@ -147,7 +168,7 @@ sends the rest to a hub on :8080 (`HUB_URL` to change it).
 | `src/calendar/`   | The iCalendar feed (`/calendar/<token>.ics`)                                                                                    |
 | `src/config/`     | `hub.config.yaml` and environment loading                                                                                       |
 | `src/db/`         | Drizzle schema and client; migrations in `drizzle/`                                                                             |
-| `src/domain/`     | Pure rules: PR classification (port of `prs.ps1`), CI rollup, `TASKS.md` summary, queue order                                   |
+| `src/domain/`     | Pure rules: PR classification (port of `prs.ps1`), description check (`pr-description.ps1`), CI rollup, `TASKS.md`, queue order |
 | `src/github/`     | GitHub client (App token, or replay) and the GraphQL queries                                                                    |
 | `src/http/`       | Server, read API and websocket, the built web app                                                                               |
 | `src/jobs/`       | `npm run backfill`: fills the database from GitHub, or from recorded responses                                                  |
@@ -164,7 +185,7 @@ sends the rest to a hub on :8080 (`HUB_URL` to change it).
 | `desktop/`        | The tray app (Rust, Tauri): the reporter, its Claude Code hook and notifications ([Desktop](docs/desktop.md))                   |
 | `web/`            | The web app: React, Vite and TanStack Query; draws the models. `web/public/`: manifest, icons, service worker, theme script     |
 | `test/e2e/`       | Playwright smoke test of the UI, and its fixture server                                                                         |
-| `test/parity/`    | Runs the real `prs.ps1` on the same fixtures as the port                                                                        |
+| `test/parity/`    | Runs the real `prs.ps1` and `pr-description.ps1` on the same fixtures as their ports                                            |
 
 ## Contributing
 

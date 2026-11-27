@@ -1,5 +1,6 @@
 import {
   IconEye,
+  IconFilter,
   IconLayoutGridFilled,
   IconListNumbers,
   IconLogout,
@@ -11,18 +12,21 @@ import { type ReactNode, StrictMode, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Board, Tasks } from './browse';
 import { CardSlotProvider, useLayout } from './layout';
+import { LensBar } from './lens';
 import { useLive } from './live';
 import { MergeQueue } from './MergeQueue';
 import { useMasonry } from './masonry';
+import { EpicPage, MilestonePage, PersonPage } from './Pages';
 import { openPriorities, Priorities } from './Priorities';
 import { MissingPage, PrPage } from './PrPage';
 import { PrPanelProvider } from './PrPanel';
 import { Activity, Builds, Epics, Milestones } from './phase2';
-import { follow, navigate, useRoute } from './route';
+import { follow, navigate, setLens, useLensText, useRoute } from './route';
 import { Search } from './Search';
 import { Settings } from './Settings';
 import { ShipPage } from './Ship';
 import { StatusButton } from './Status';
+import { TodayPage } from './Today';
 import type { SessionUser, WidgetId } from './types';
 import { useHubUpdated } from './update';
 import { Decisions, Me, Outside, Queue, Review, Waiting } from './widgets';
@@ -45,6 +49,7 @@ const WIDGETS: WidgetId[] = [
   'activity',
   'work',
   'ship',
+  'today',
 ];
 const client = new QueryClient({ defaultOptions: { queries: { retry: 2, refetchOnWindowFocus: false } } });
 
@@ -71,6 +76,8 @@ function App() {
   const updated = useHubUpdated(live);
   const [settings, setSettings] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [lensOpen, setLensOpen] = useState(false);
+  const lensText = useLensText();
   const layout = useLayout(Object.keys(CARDS));
   const route = useRoute();
   const dashboard = route.page === 'dashboard';
@@ -114,6 +121,9 @@ function App() {
           </a>
         </h1>
         <nav className="views" aria-label="Views">
+          <a href="/today" aria-current={route.page === 'today' ? 'page' : undefined} onClick={follow('/today')}>
+            Today
+          </a>
           <a href="/" aria-current={dashboard ? 'page' : undefined} onClick={follow('/')}>
             Dashboard
           </a>
@@ -140,6 +150,21 @@ function App() {
             {me.avatarUrl ? <img src={`${me.avatarUrl}${me.avatarUrl.includes('?') ? '&' : '?'}s=48`} alt="" /> : null}
             {me.login}
           </span>
+        ) : null}
+        {dashboard || route.page === 'ship' ? (
+          <button
+            type="button"
+            className={`icon-button${lensOpen || lensText ? ' active' : ''}`}
+            title={lensText ? 'Clear the filter' : 'Filter the PRs: a person, a label, words'}
+            aria-pressed={lensOpen || !!lensText}
+            onClick={() => {
+              // On: the bar shows while a filter is set, so the button clears it.
+              if (lensText) setLens('');
+              setLensOpen(!(lensOpen || lensText));
+            }}
+          >
+            <IconFilter size={18} />
+          </button>
         ) : null}
         {dashboard ? (
           <button
@@ -170,6 +195,9 @@ function App() {
           </button>
         </form>
       </header>
+      {dashboard || route.page === 'ship' ? (
+        <LensBar open={lensOpen} onClose={() => setLensOpen(false)} ship={route.page === 'ship'} />
+      ) : null}
       {dashboard && editing ? (
         <div className="layout-bar">
           <span>Move or hide cards: kept in this browser.</span>
@@ -194,8 +222,16 @@ function App() {
       ) : null}
       {route.page === 'dashboard' ? (
         <Dashboard layout={layout} editing={editing} />
+      ) : route.page === 'today' ? (
+        <TodayPage />
       ) : route.page === 'ship' ? (
         <ShipPage me={me?.login ?? null} />
+      ) : route.page === 'person' ? (
+        <PersonPage login={route.login} />
+      ) : route.page === 'epic' ? (
+        <EpicPage number={route.number} />
+      ) : route.page === 'milestone' ? (
+        <MilestonePage number={route.number} />
       ) : route.page === 'pr' ? (
         <PrPage number={route.number} />
       ) : (

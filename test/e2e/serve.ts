@@ -8,7 +8,7 @@ import { buildServer } from '../../src/http/server.js';
 import { loadVapid } from '../../src/push/vapid.js';
 import { localBus } from '../../src/redis.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
-import { storeHead, storeIssueNode, storeTaskLines } from '../../src/sync/repo-store.js';
+import { storeHead, storeIssueNode, storeMilestoneNode, storeTaskLines } from '../../src/sync/repo-store.js';
 import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
 import { WidgetService } from '../../src/widgets/service.js';
 import { QueueWorker } from '../../src/worker/queue.js';
@@ -53,9 +53,16 @@ const nodes = [
     author: { login: 'someone' },
     mergeable: 'CONFLICTING' as const,
   },
+  {
+    ...pr(47, { rollup: 'SUCCESS', labels: ['needs-description'], updatedAt: at }),
+    title: 'feat(ui): an outside PR with half a description',
+    author: { login: 'visitor' },
+    authorAssociation: 'CONTRIBUTOR',
+    body: 'Adds a button, see #12.\n\n## What it is for\n\nA button.\n\n## Origin [docs](https://example.org/docs)\n\nNo.\n\n## What changes\n\n- **Interface:**\n\n## Tests\n\n- [ ] `scripts/check.ps1` green (fmt, clippy, tests)\n',
+  },
 ];
 await db.transaction(async (tx) => {
-  for (const n of nodes) await storePrNode(tx, REPO.id, { ...n, authorAssociation: 'MEMBER' }, at);
+  for (const n of nodes) await storePrNode(tx, REPO.id, { authorAssociation: 'MEMBER', ...n }, at);
 });
 await recomputePrStates(db, REPO.id, hidden);
 await storeHead(db, REPO.id, {
@@ -87,9 +94,22 @@ const boardIssue = (n: number, title: string, status: string | null, extra: obje
   ...extra,
 });
 const PRIORITIES = { name: 'Priority', options: ['Urgent', 'High', 'Medium', 'Low'].map((name) => ({ name })) };
+// A milestone for its page: two issues and an epic in it.
+await storeMilestoneNode(db, REPO.id, {
+  number: 1,
+  title: '1.0 Release',
+  state: 'OPEN',
+  url: 'https://github.com/Aurora-Viewer/Aurora-Viewer/milestone/1',
+  dueOn: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+  closedAt: null,
+  updatedAt: at,
+  openIssues: { totalCount: 3 },
+  closedIssues: { totalCount: 5 },
+});
 for (const i of [
   boardIssue(900, 'A crash to sort', 'Triage'),
   boardIssue(901, 'Fog in busy regions', 'Todo', {
+    milestone: { number: 1 },
     assignees: { nodes: [{ login: 'tester' }] },
     issueType: { name: 'Bug' },
     issueFieldValues: { nodes: [{ name: 'Urgent', field: PRIORITIES }] },
@@ -97,10 +117,11 @@ for (const i of [
   boardIssue(902, 'Weather menu', 'Todo'),
   // An epic In progress with nobody assigned: on the Epics card, not in Work in progress.
   boardIssue(903, '1.0 HUDs', 'In progress', {
+    milestone: { number: 1 },
     issueType: { name: 'Epic' },
     subIssuesSummary: { total: 27, completed: 20 },
   }),
-  boardIssue(904, 'HUD scaling', 'In progress', { parent: { number: 903 } }),
+  boardIssue(904, 'HUD scaling', 'In progress', { parent: { number: 903 }, milestone: { number: 1 } }),
 ])
   await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
 await storeTaskLines(
@@ -110,7 +131,7 @@ await storeTaskLines(
 );
 
 const bus = localBus();
-const widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] } });
+const widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [], planners: ['tester'] } });
 const worker = new QueueWorker(db, async (p) => {
   if (p.repoId && p.prs.length) await recomputePrStates(db, p.repoId, hidden, p.prs);
   widgets.schedule();

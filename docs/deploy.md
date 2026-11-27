@@ -189,8 +189,9 @@ again in place.
 
 The database keeps each webhook delivery GitHub sends, with its payload: a
 handled one for 7 days (to tell a redelivery from a new event), a failed one
-for 30. A daily purge deletes older ones, and expired sessions, so it stays
-small. Postgres reuses the freed space but keeps the file's size. To give it
+for 30. A daily purge deletes older ones, and expired sessions, the comments
+and checks of PRs closed over 30 days ago, and check results nothing points
+to, so it stays small. Postgres reuses the freed space but keeps the file's size. To give it
 back to the disk once (after the first purge of a Hub that ran for months),
 stop the Hub first: `VACUUM FULL` locks the table, so webhooks would fail
 meanwhile, and it needs free disk for what it keeps.

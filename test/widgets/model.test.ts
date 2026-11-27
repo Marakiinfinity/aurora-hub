@@ -10,7 +10,14 @@ const WARN = '## Review\n**Verdict: ⚠️**\n### Findings\n- For the human to d
 
 function snap(
   node: GqlPullRequest,
-  o: { author?: string; association?: string; bot?: boolean; review?: boolean; awaiting?: string[] } = {},
+  o: {
+    author?: string;
+    association?: string;
+    bot?: boolean;
+    review?: boolean;
+    awaiting?: string[];
+    body?: string | null;
+  } = {},
 ): SnapshotPr {
   const state = classify(fromGraphQl(node));
   const last = node.comments?.nodes.at(-1);
@@ -18,6 +25,7 @@ function snap(
     number: node.number,
     title: node.title,
     url: node.url,
+    body: o.body,
     author: o.author ?? 'alice',
     authorAssociation: o.association ?? 'MEMBER',
     isBot: o.bot ?? false,
@@ -58,6 +66,7 @@ const prs: SnapshotPr[] = [
     author: 'zed',
     association: 'CONTRIBUTOR',
     awaiting: [T(21), T(20)],
+    body: 'No issue\n\n## What it is for\n\nA.\n\n## Legacy Viewer origin\n\nNo.\n\n## What changes\n\n- B.\n',
   }),
   snap(pr(12, { labels: ['waiting-for-slot'], updatedAt: T(12) }), {
     author: 'zed',
@@ -182,7 +191,9 @@ describe('widgets', () => {
       [11, 2, T(20)],
       [1, 1, T(22)],
     ]);
+    // Its description has no Tests section: the part the check still asks for.
     expect(m.needsDescription.map((p) => p.number)).toEqual([11]);
+    expect(m.descriptionMissing).toEqual({ 11: ['Tests'] });
     expect(m.waitingForSlot).toBe(1);
     expect(m.inReview).toBe(1);
   });

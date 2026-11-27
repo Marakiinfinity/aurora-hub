@@ -1190,7 +1190,11 @@ fieldset.segmented {
   padding: 0;
   list-style: none;
 }
-.profiles > li {
+/* Scoped to the window, these rows are no less specific than the earlier card
+   rules on the same elements (.issues.nested li, .issues li.dim .issue-title),
+   which they never meet: a later, weaker rule would read as an override. Rows
+   no card rule shares an element with stay unscoped. */
+.priorities .profiles > li {
   padding: 8px 0;
 }
 .profile-head {
@@ -1216,7 +1220,7 @@ fieldset.segmented {
   content: counter(rank) ". ";
   color: var(--muted);
 }
-.label-edit li {
+.priorities .label-edit li {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1241,21 +1245,21 @@ fieldset.segmented {
   align-items: center;
   gap: 4px;
 }
-.preview-list li {
+.priorities .preview-list li {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 3px 0;
   font-size: 13px;
 }
-.preview-list .issue-title {
+.priorities .preview-list li .issue-title {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.history li {
+.priorities .history li {
   padding: 2px 0;
   font-size: 13px;
 }
@@ -1586,4 +1590,99 @@ fieldset.segmented {
   .views a {
     padding: 4px 6px;
   }
+}
+
+/* Person, epic and milestone pages (web/src/Pages.tsx) */
+.page-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.page-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 17px;
+}
+.person-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.page-section {
+  margin-bottom: 12px;
+}
+.page-section .card-body {
+  max-height: none;
+}
+.page-summary p {
+  margin: 6px 14px 4px;
+}
+.page-meter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 14px;
+}
+.page-meter .meter {
+  flex: 1;
+}
+/* A name is a link: dotted, so it shows without a colour of its own. */
+a.person-link {
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+a.person-link:hover {
+  text-decoration-style: solid;
+}
+
+/* The shared filter's bar (web/src/lens.tsx) */
+.lens-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 13px;
+}
+.lens-bar input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+}
+.lens-hidden {
+  margin: 4px 14px 8px;
+  font-size: 12px;
+}
+
+/* Today (web/src/Today.tsx) */
+.today .page-head h2 svg {
+  vertical-align: -3px;
+}
+.today-alert {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--danger);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--danger);
+}
+.today-hint {
+  margin: 6px 14px 4px;
+  font-size: 12px;
+}
+.today-item.age-slow {
+  border-left-color: var(--amber);
+}
+.today-item.age-stuck {
+  border-left-color: var(--danger);
 }

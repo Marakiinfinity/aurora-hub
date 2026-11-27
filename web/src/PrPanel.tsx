@@ -1,6 +1,6 @@
 // The PR side panel: any PR row opens it (Ctrl, Cmd or middle click still
-// goes to GitHub). Its checks, the last review's findings, who is reviewing
-// it and what it closes, without leaving the Hub. The PR page (PrPage.tsx)
+// goes to GitHub). Its checks, the last review's findings, what its
+// description misses, who is reviewing it and what it closes, without leaving the Hub. The PR page (PrPage.tsx)
 // shows the same, at its own address.
 
 import {
@@ -14,8 +14,9 @@ import {
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { createContext, type MouseEvent, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { PersonLink } from './PersonLink';
 import { PrTags } from './PrRow';
-import { follow, prPath, signIn } from './route';
+import { follow, prPath, signIn, useNavigations } from './route';
 import { Ago, Since } from './time';
 import type { PrCheck, PrDetail } from './types';
 import { InlineCode } from './widgets';
@@ -34,6 +35,10 @@ export function useOpenPr() {
 
 export function PrPanelProvider({ children }: { children: ReactNode }) {
   const [number, setNumber] = useState<number | null>(null);
+  // A link in the panel (an author's page, say) leads away: the panel closes.
+  const navigations = useNavigations();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: closes on each navigation, which `navigations` counts.
+  useEffect(() => setNumber(null), [navigations]);
   return (
     <OpenPr.Provider value={setNumber}>
       {children}
@@ -139,7 +144,7 @@ export function Detail({ d }: { d: PrDetail }) {
       <h3 className="panel-title">{s.title}</h3>
       <div className="pr-meta">
         <span className="author">
-          {s.author ?? 'ghost'}
+          {s.author ? <PersonLink login={s.author} /> : 'ghost'}
           {p?.outside ? ' · outside' : ''}
           {p?.draft ? ' · draft' : ''}
         </span>
@@ -243,6 +248,19 @@ export function Detail({ d }: { d: PrDetail }) {
         <p className="empty">No checks reported.</p>
       )}
 
+      {d.description?.problems.length ? (
+        <>
+          <h3>Description ({d.description.problems.length} missing)</h3>
+          <ul className="decisions description">
+            {d.description.problems.map((x) => (
+              <li key={x.part}>
+                <CheckText text={x.text} link={d.description?.templateUrl ?? ''} />
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+
       <h3>Last review</h3>
       {d.review ? (
         <div className="panel-review">
@@ -274,6 +292,37 @@ export function Detail({ d }: { d: PrDetail }) {
         <p className="empty">Not reviewed yet.</p>
       )}
     </div>
+  );
+}
+
+/**
+ * A description check sentence: its `code` and **bold**, and the template's
+ * link. Only that one address becomes a link: the sentences quote the
+ * author's own headings, which may hold links of their own.
+ */
+function CheckText({ text, link }: { text: string; link: string }) {
+  const parts = link ? text.split(`](${link})`) : [text];
+  return (
+    <>
+      {parts.map((part, i) => {
+        const open = i < parts.length - 1 ? part.lastIndexOf('[') : -1;
+        if (open < 0) {
+          // A part before `](link)` without its [ was never a link: put the text back.
+          const rest = i < parts.length - 1 ? `${part}](${link})` : part;
+          // biome-ignore lint/suspicious/noArrayIndexKey: fixed split of one string
+          return <InlineCode key={i} text={rest} />;
+        }
+        return (
+          // biome-ignore lint/suspicious/noArrayIndexKey: fixed split of one string
+          <span key={i}>
+            <InlineCode text={part.slice(0, open)} />
+            <a href={link} target="_blank" rel="noreferrer">
+              {part.slice(open + 1)}
+            </a>
+          </span>
+        );
+      })}
+    </>
   );
 }
 

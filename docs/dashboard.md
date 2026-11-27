@@ -24,7 +24,13 @@ only draws it. Bots' PRs and issues appear nowhere.
   without one.
 - **`outside`**: PRs from outside contributors: those whose runs await a
   maintainer's approval (check suites `ACTION_REQUIRED` on the head commit),
-  those needing a description, and how many wait for a slot.
+  those needing a description, and how many wait for a slot. A PR needs a
+  description when the description check labelled it `needs-description`;
+  its row names the parts the check's rules still find missing (`Issue
+  line`, `Sections`, or a section of the template). It names none once the
+  author has fixed them (until the check takes the label off), for a draft
+  (the check skips them), and while the Hub has not read the description
+  yet (up to the next reconcile after an update).
 - **`me`** (My queue): the signed-in user's PRs in the same groups, their
   hidden ones, **Next to review** and the issues assigned to them (epics
   left out), in queue order ([Priorities](priorities.md)).
@@ -61,13 +67,15 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
 
 - **Search** (Ctrl+K, ⌘K on a Mac, or `/`; the box at the top): PRs, issues,
   milestones, `TASKS.md` lines and the cards, a few of each (`GET
-  /api/search?q=`), and the Hub's views (`ship` finds Ship). Every word must
-  match: a PR's number, title, author, branch or labels; an issue's number,
-  title, assignees, labels, type, Priority or Status. A number, with `#` or
+  /api/search?q=`), the Hub's views (`ship` finds Ship), and for a single
+  word the people whose login holds it. Every word must match: a PR's
+  number, title, author, branch or labels; an issue's number, title,
+  assignees, labels, type, Priority or Status. A number, with `#` or
   without, puts that PR or issue first; open ones come before closed ones.
-  Arrows move, Enter opens, Ctrl+Enter opens in a new tab. A PR opens its
-  page; an issue, a milestone or a task opens on GitHub. A card is brought
-  into view, shown again if hidden and unfolded if folded.
+  Arrows move, Enter opens, Ctrl+Enter opens in a new tab. A PR, an epic, a
+  milestone and a person open their page; another issue or a task opens on
+  GitHub. A card is brought into view, shown again if hidden and unfolded if
+  folded.
 - **Filters**, as on GitHub, stack with the words and with each other:
   `pr:fog author:me label:render -is:draft`. `-` before one excludes, and a
   value with spaces goes in quotes (`milestone:"1.0 Release"`). Typing one
@@ -102,6 +110,82 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
   The side panel's **Page** button opens it. Signed out, the address goes
   through sign-in and comes back to the PR. The browser's Back returns to
   where you were, and the title at the top left to the dashboard.
+
+## Today
+
+**Today** (`/today`, first at the top; widget `today`, built for each
+signed-in person) lists only what needs you now, in four groups, each item
+once, the longest waiting first:
+
+| Group           | What                                                                                                                                                       |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Waiting on you  | A Claude session of yours blocked on you (from a reporter that is online); your PRs with red CI, changes asked, or a conflict to rebase                    |
+| Reviews         | The PRs you are reviewing now, then the next ones My queue suggests                                                                                        |
+| As a maintainer | For planners (hub.config.yaml `planners`): runs to approve, decisions after a review, PRs ready to merge (not conflicting), a blocked or stuck merge queue |
+| Your issues     | Urgent ones still in Triage or Todo, and In progress ones with no PR and no update for `staleDays`                                                         |
+
+Drafts and PRs on hold are left out: nothing presses there, a conflict
+included. Each item shows once, where it presses most: waiting on you, then
+the reviews you are in, then a maintainer's work (approving a PR's runs
+comes before reviewing it), then what to review next. Sessions come before
+PRs in the first group, and the next reviews keep My queue's order; the
+rest go longest waiting first.
+
+Each item gives why it is there and since when, amber when slow and red when
+stuck: Ship's limits for PRs; two and five days for an urgent issue, from
+its last update; `staleDays` and twice that for a quiet one; a quarter of an
+hour and an hour for a waiting session. When `main`'s CI is red, a line at
+the top says so. An empty group is left out, except a planner's. Only issues
+on the project board count. Today is pushed again whenever the Hub
+recomputes and something it reads has changed: the PRs, issues, board,
+reporters or reviews, or, once 10 minutes have passed, the ages. The
+10-minute reconcile recomputes while the Hub reads GitHub.
+
+## People, epics and milestones
+
+Each has a page that gathers what the cards scatter. A name leads to the
+person's page: a PR's author (in the PR rows, the side panel and Ship), a
+person in Work in progress, and the people on these pages. An epic or a
+milestone opens its page from its card's title; all three from search.
+
+- **A person** (`/person/<login>`): their open PRs, each with its Ship lane
+  and how long it has been there (the furthest along first, on hold last);
+  the PRs they are reviewing now and what they would review next (as My
+  queue would suggest it to them); the open issues assigned to them by board
+  column, with the PR closing each, and their epics apart; their agent tasks;
+  their latest 10 merges; and when they were last active: their last commit
+  to an open PR, review comment or report from their reporter (not a PR's
+  update time, which CI, bots and others move). Someone with nothing open
+  gets an empty page, not an error.
+- **An epic** (`/epic/<n>`): how many of its sub-issues are closed (GitHub's
+  count), who has its open ones, the open ones by board column with the PR
+  closing each (an active one before one on hold, then the furthest along),
+  and the latest 20 closed.
+- **A milestone** (`/milestone/<n>`): its progress (GitHub's counts, which
+  take in every issue in it), due date (overdue once that day has passed,
+  as on the Milestones card), who has its open issues, its epics, then its
+  other issues the same way.
+
+Bots' issues and PRs are left out. The pages read the same snapshot as the
+cards, and refresh once the Hub pushes a change to the PRs, the board, the
+milestones or the reporters, and every minute.
+
+## The shared filter
+
+The filter button at the top (on Dashboard and Ship) opens a bar that
+narrows the PRs every card and Ship's lanes show, in the search box's
+language: `author:circuskid label:render -is:draft fog`. It reads what a PR
+row has: `author:` (`me` is you), `label:`, `is:draft` and `is:open`, `-` to
+exclude, and words against the title or a PR's `#number` (exactly that PR).
+Filters a PR row hasn't (`status:`, `milestone:`, `is:merged`…) are not used,
+and the bar says so; `author:me` waits until the Hub knows who you are.
+
+It applies as typing pauses, stays while you move between Dashboard and Ship,
+and lives in the address (`?f=`), so a filtered view can be shared. Under a
+card, a line says how many of its PRs it left out; the cards' counts stay
+the whole team's. On Ship the lanes' counts, slow and stuck follow it; its
+On main column doesn't. A person's page opens Ship filtered to their PRs.
+Escape, ✕ or the filter button clears it.
 
 ## Ship
 
@@ -146,6 +230,15 @@ nightly yet, those 60), then the nightly and stable releases.
   listed failed first, each linking to its run (`detailsUrl` / `targetUrl`,
   read with every PR). The last review shows its verdict, its reason and
   its points for a human. **Page** opens the PR page.
+- **Description** (side panel): what an open PR's description misses, in
+  the description check's own words, for PRs ready for review (the check
+  skips drafts). The rules are a port of `scripts/tools/pr-description.ps1`
+  of the Aurora Viewer repository (`src/domain/pr-description.ts`): an
+  issue line (`Closes #n`, `Refs #n`, `No issue`…), and text of the
+  author's own under `## What it is for`, `## Legacy Viewer origin`,
+  `## What changes` and `## Tests`, the template's placeholders and hidden
+  comments not counting. The description is read with every PR and from
+  `pull_request` webhooks.
 - **Next to review** (My queue): up to three PRs ready for a review that
   aren't yours. Left out: drafts, PRs on hold, PRs someone is reviewing now,
   PRs that conflict, and PRs you reviewed since their last update. In queue

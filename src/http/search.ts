@@ -13,6 +13,7 @@
 import { and, asc, desc, eq, ilike, ne, not, notInArray, or, type SQL, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type {} from '../auth/routes.js';
+import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import { issues, milestones, pullRequests, taskLines } from '../db/schema.js';
 import {
@@ -88,9 +89,20 @@ export interface SearchAnswer {
   issues: SearchIssue[];
   milestones: SearchMilestone[];
   tasks: SearchTask[];
+  /** People whose login holds the word: one word, no filter. Their pages show all they are on. */
+  people: string[];
 }
 
-const empty = (query: SearchQuery): SearchAnswer => ({ query, prs: [], issues: [], milestones: [], tasks: [] });
+const empty = (query: SearchQuery): SearchAnswer => ({
+  query,
+  prs: [],
+  issues: [],
+  milestones: [],
+  tasks: [],
+  people: [],
+});
+/** People listed at most. */
+const PEOPLE_LIMIT = 4;
 
 /** A word that is a number, `#` or not: the number. */
 export function numberOf(word: string): number | null {
@@ -281,9 +293,29 @@ export async function search(
       : none,
   ]);
   const repoUrl = `https://github.com/${o.repo.owner}/${o.repo.name}`;
+  const word = words.length === 1 && !filters.length ? (words[0] ?? '').replace(/^@/, '') : null;
+  let people: string[] = [];
+  if (word && /^[a-z0-9-]+$/i.test(word)) {
+    const found = (
+      await Promise.all([
+        searchValues(db, repoId, 'author', word, o.bots),
+        searchValues(db, repoId, 'assignee', word, o.bots),
+      ])
+    ).flat();
+    const unique = [...new Map(found.map((l) => [l.toLowerCase(), l])).values()];
+    // Those starting with the word first, authors or assignees alike; no bot assigned.
+    people = unique
+      .filter((l) => !isBot({ bots: o.bots }, l))
+      .sort(
+        (a, b) =>
+          Number(!a.toLowerCase().startsWith(word)) - Number(!b.toLowerCase().startsWith(word)) || a.localeCompare(b),
+      )
+      .slice(0, PEOPLE_LIMIT);
+  }
 
   return {
     query,
+    people,
     prs: prRows.map((r) => ({
       number: r.number,
       title: r.title,

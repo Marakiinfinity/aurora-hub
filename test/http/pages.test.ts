@@ -1,0 +1,169 @@
+import type { FastifyInstance } from 'fastify';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createApiToken } from '../../src/auth/api-tokens.js';
+import { createSession } from '../../src/auth/sessions.js';
+import type { Db } from '../../src/db/client.js';
+import { buildServer } from '../../src/http/server.js';
+import { localBus } from '../../src/redis.js';
+import { recomputePrStates } from '../../src/state/pr-state-store.js';
+import { storeIssueNode, storeMilestoneNode } from '../../src/sync/repo-store.js';
+import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
+import { WidgetService } from '../../src/widgets/service.js';
+import { pr } from '../fixtures/prs/cases.js';
+import { testDb } from '../helpers/db.js';
+
+const REPO = { id: 1000001, owner: 'Aurora-Viewer', name: 'Aurora-Viewer', defaultBranch: 'main' };
+const ALICE = { id: 101, login: 'alice', name: null, avatarUrl: null };
+const NOW = '2026-11-26T12:00:00Z';
+
+function issue(
+  n: number,
+  o: {
+    type?: string;
+    parent?: number;
+    milestone?: number;
+    closed?: boolean;
+    status?: string;
+    assignees?: string[];
+    bot?: boolean;
+    sub?: [number, number];
+  } = {},
+) {
+  return {
+    id: `I_${n}`,
+    number: n,
+    title: `Issue ${n}`,
+    url: `https://github.com/x/issues/${n}`,
+    state: o.closed ? ('CLOSED' as const) : ('OPEN' as const),
+    createdAt: '2026-11-01T00:00:00Z',
+    updatedAt: '2026-11-20T00:00:00Z',
+    closedAt: o.closed ? '2026-11-22T00:00:00Z' : null,
+    author: o.bot ? { login: 'renovate[bot]', __typename: 'Bot' } : { login: 'someone', __typename: 'User' },
+    assignees: { nodes: (o.assignees ?? []).map((login) => ({ login })) },
+    labels: { nodes: [] },
+    milestone: o.milestone ? { number: o.milestone } : null,
+    issueType: o.type ? { name: o.type } : null,
+    parent: o.parent ? { number: o.parent } : null,
+    subIssuesSummary: o.sub ? { total: o.sub[0], completed: o.sub[1] } : { total: 0, completed: 0 },
+    issueFieldValues: { nodes: [] },
+    projectItems: {
+      nodes: o.status
+        ? [
+            {
+              createdAt: '2026-11-01T00:00:00Z',
+              project: { title: 'Aurora Team Planning' },
+              status: { name: o.status },
+            },
+          ]
+        : [],
+    },
+  };
+}
+
+let db: Db;
+let close: () => Promise<void>;
+let app: FastifyInstance;
+let token: string;
+
+beforeEach(async () => {
+  ({ db, close } = await testDb());
+  await upsertRepoInfo(db, REPO);
+  const nodes = [
+    {
+      ...pr(42, { rollup: 'SUCCESS' }),
+      author: { login: 'alice' },
+      closingIssuesReferences: { nodes: [{ number: 21 }] },
+    },
+    { ...pr(43), state: 'MERGED' as const, author: { login: 'Alice' }, mergedAt: '2026-11-25T10:00:00Z' },
+  ];
+  for (const n of nodes) await db.transaction((tx) => storePrNode(tx, REPO.id, n, NOW));
+  await recomputePrStates(db, REPO.id, []);
+  await storeMilestoneNode(db, REPO.id, {
+    number: 3,
+    title: '1.0 Release',
+    state: 'OPEN',
+    url: 'https://github.com/x/milestone/3',
+    dueOn: '2026-12-31T00:00:00Z',
+    closedAt: null,
+    updatedAt: NOW,
+    openIssues: { totalCount: 2 },
+    closedIssues: { totalCount: 1 },
+  });
+  for (const i of [
+    issue(20, { type: 'Epic', sub: [3, 1], milestone: 3 }),
+    issue(21, { parent: 20, status: 'In progress', assignees: ['alice'], milestone: 3 }),
+    issue(22, { parent: 20, closed: true, milestone: 3 }),
+    issue(23, { parent: 20, bot: true }),
+    issue(24, { status: 'Todo' }),
+  ])
+    await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
+  const bus = localBus();
+  const widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] } });
+  app = await buildServer({
+    db,
+    bus,
+    widgets,
+    webhookSecret: 'x',
+    auth: {
+      publicUrl: 'https://hub.example.test',
+      org: 'Aurora-Viewer',
+      team: 'Devs',
+      sessionSecret: 'a-session-secret-of-at-least-32-characters',
+      oauth: { authorizeUrl: () => '', userFromCode: async () => ALICE },
+      isMember: async () => 'active',
+    },
+  });
+  await createSession(db, ALICE, new Date());
+  token = (await createApiToken(db, ALICE.id, 'read', new Date()))?.token as string;
+});
+afterEach(async () => {
+  await app.close();
+  await close();
+});
+
+const get = (url: string) => app.inject({ url, headers: { authorization: `Bearer ${token}` } });
+
+describe('the page routes', () => {
+  it('give a person: their PRs with lanes, their issues, their merges, in any case', async () => {
+    const res = await get('/api/people/ALICE');
+    expect(res.statusCode).toBe(200);
+    const m = res.json();
+    expect(m.prs.map((p: { pr: { number: number }; lane: string }) => [p.pr.number, p.lane])).toEqual([[42, 'review']]);
+    expect(m.issues).toMatchObject([{ status: 'In progress', items: [{ number: 21, pr: { pr: { number: 42 } } }] }]);
+    expect(m.merged).toEqual([
+      {
+        number: 43,
+        title: 'PR 43',
+        url: 'https://github.com/Aurora-Viewer/Aurora-Viewer/pull/43',
+        at: '2026-11-25T10:00:00.000Z',
+      },
+    ]);
+    expect((await get('/api/people/no--such')).statusCode).toBe(400);
+    // Someone with nothing open: an empty page, not an error.
+    expect((await get('/api/people/nobody')).json()).toMatchObject({ prs: [], issues: [], merged: [] });
+  });
+
+  it('give an epic: its sub-issues by column, the closed ones, bots left out', async () => {
+    const m = (await get('/api/epics/20')).json();
+    expect(m.epic).toMatchObject({ number: 20, type: 'Epic', sub: { total: 3, done: 1 } });
+    expect(m.open).toMatchObject([{ status: 'In progress', items: [{ number: 21 }] }]);
+    expect(m.closed.map((i: { number: number }) => i.number)).toEqual([22]);
+    expect((await get('/api/epics/24')).statusCode).toBe(404); // not an epic
+    expect((await get('/api/epics/999')).statusCode).toBe(404);
+    expect((await get('/api/epics/0')).statusCode).toBe(400);
+  });
+
+  it('give a milestone: its issues by column, its epics apart', async () => {
+    const m = (await get('/api/milestones/3')).json();
+    expect(m.milestone).toMatchObject({ title: '1.0 Release', overdue: false, open: 2, closed: 1 });
+    expect(m.open).toMatchObject([{ status: 'In progress', items: [{ number: 21 }] }]);
+    expect(m.closed.map((i: { number: number }) => i.number)).toEqual([22]);
+    expect(m.epics.map((i: { number: number }) => i.number)).toEqual([20]);
+    expect((await get('/api/milestones/9')).statusCode).toBe(404);
+  });
+
+  it('need a sign-in', async () => {
+    for (const url of ['/api/people/alice', '/api/epics/20', '/api/milestones/3'])
+      expect((await app.inject({ url })).statusCode).toBe(401);
+  });
+});

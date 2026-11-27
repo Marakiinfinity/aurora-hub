@@ -148,6 +148,11 @@ describe('search', () => {
     expect(r.tasks[0].url).toBe('https://github.com/Aurora-Viewer/Aurora-Viewer/blob/main/TASKS.md#L3');
     expect(r.milestones).toEqual([]);
     expect((await search('release')).milestones).toMatchObject([{ number: 3, title: '1.0 Release', open: 655 }]);
+    // One word: the people whose login holds it, bots left out; not with more words or a filter.
+    expect((await search('meme')).people).toEqual(['memekiller']);
+    expect((await search('ali')).people).toEqual(['alice']);
+    expect((await search('meme rain')).people).toEqual([]);
+    expect((await search('bot')).people).toEqual([]);
   });
 
   it('needs every word, and matches authors, branches, labels and assignees', async () => {

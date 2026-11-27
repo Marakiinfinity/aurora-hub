@@ -242,6 +242,17 @@ describe('the review flags', () => {
     ).not.toContain('pr-state');
   });
 
+  it('ask for the parity fixtures with a change of the pr-description.ps1 port', () => {
+    expect(ids(change('src/domain/pr-description.ts', 5, 'a', 'b'))).toContain('pr-description');
+    expect(
+      ids(change('src/domain/pr-description.ts', 5, 'a', 'b'), newFile('test/fixtures/pr-description/x.ts', ['//'])),
+    ).not.toContain('pr-description');
+    // The other port's parity test doesn't count.
+    expect(
+      ids(change('src/domain/pr-description.ts', 5, 'a', 'b'), change('test/parity/parity.test.ts', 5, 'a', 'b')),
+    ).toContain('pr-description');
+  });
+
   it('tell real e-mail addresses from placeholders', () => {
     expect(ids(newFile('docs/x.md', ['Write to someone@corp.internal']))).toContain('personal-data');
     expect(

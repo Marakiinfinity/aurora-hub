@@ -8,21 +8,24 @@ The page's own plumbing (sign-in, `/api/push/*`) and GitHub's webhook
 
 ## Reading
 
-| Request                              | Returns                                                                          | Token |
-| ------------------------------------ | -------------------------------------------------------------------------------- | ----- |
-| `GET /api/widgets/:id`               | One widget's model (`me` and `board` are the signed-in user's)                   | read  |
-| `GET /api/prs`                       | Every open PR, bots left out: panel order, hidden last                           | read  |
-| `GET /api/prs/:number`               | One PR: branch, checks, last review; merged and closed too ([below](#one-pr))    | read  |
-| `GET /api/search?q=`                 | PRs, issues, milestones and TASKS.md lines: words and filters ([below](#search)) | read  |
-| `GET /api/search/values?key=&q=`     | The values a search filter can take                                              | read  |
-| `GET /api/me/queue`                  | The `me` model                                                                   | read  |
-| `GET /api/me`                        | Who is signed in                                                                 | read  |
-| `GET /api/board?list=&q=&mine=1`     | One board list, searched                                                         | read  |
-| `GET /api/tasks?marker=&section=&q=` | TASKS.md lines, by state and section, searched                                   | read  |
-| `GET /api/status`                    | The Hub's status panel                                                           | read  |
-| `GET /api/ws` (websocket)            | Live models ([below](#websocket))                                                | no    |
-| `GET /api/version`                   | The running Hub's build id                                                       | —     |
-| `GET /calendar/<token>.ics`          | The calendar feed (no session: the token is the key)                             | —     |
+| Request                              | Returns                                                                                                           | Token |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | ----- |
+| `GET /api/widgets/:id`               | One widget's model (`me`, `board` and `today` are the signed-in user's)                                           | read  |
+| `GET /api/prs`                       | Every open PR, bots left out: panel order, hidden last                                                            | read  |
+| `GET /api/prs/:number`               | One PR: branch, checks, last review; merged and closed too ([below](#one-pr))                                     | read  |
+| `GET /api/search?q=`                 | PRs, issues, milestones and TASKS.md lines: words and filters ([below](#search))                                  | read  |
+| `GET /api/search/values?key=&q=`     | The values a search filter can take                                                                               | read  |
+| `GET /api/people/:login`             | Someone: their PRs and where each stands, reviews, issues, agents, merges ([below](#people-epics-and-milestones)) | read  |
+| `GET /api/epics/:number`             | An epic: its sub-issues by board column, with the PRs closing them                                                | read  |
+| `GET /api/milestones/:number`        | A milestone: its issues by board column, its epics                                                                | read  |
+| `GET /api/me/queue`                  | The `me` model                                                                                                    | read  |
+| `GET /api/me`                        | Who is signed in                                                                                                  | read  |
+| `GET /api/board?list=&q=&mine=1`     | One board list, searched                                                                                          | read  |
+| `GET /api/tasks?marker=&section=&q=` | TASKS.md lines, by state and section, searched                                                                    | read  |
+| `GET /api/status`                    | The Hub's status panel                                                                                            | read  |
+| `GET /api/ws` (websocket)            | Live models ([below](#websocket))                                                                                 | no    |
+| `GET /api/version`                   | The running Hub's build id                                                                                        | —     |
+| `GET /calendar/<token>.ics`          | The calendar feed (no session: the token is the key)                                                              | —     |
 
 ### One PR
 
@@ -30,13 +33,20 @@ The page's own plumbing (sign-in, `/api/push/*`) and GitHub's webhook
 `state` is `open`, `merged` or `closed`, and `summary` gives its title,
 address, author, labels and size. `pr`, the PR as the cards show it (CI,
 review, merge queue), is there while it is open and `null` once it is
-merged or closed; `mergedAt` and `closedAt` say when. A PR the Hub doesn't
-have, a bot's, or an open one not yet read into the cards (just opened) is
-a 404.
+merged or closed; `mergedAt` and `closedAt` say when. `description` says
+what an open PR's description misses, by the description check's rules
+([the dashboard](dashboard.md#prs-side-panel-next-to-review-conflicts)):
+`problems`, each with `part` (`Issue line`, `Sections` or a section's name)
+and `text` (the check's sentence, Markdown), and `templateUrl`, the one link
+the sentences make (they quote the author's headings, links included, which
+a page should leave as text). `problems` is empty when the description is
+complete; `description` is `null` for a draft, a merged or closed PR, or a
+description not read yet. A PR the Hub doesn't have, a bot's, or an open
+one not yet read into the cards (just opened) is a 404.
 
 ### Search
 
-`GET /api/search?q=` gives `{ query, prs, issues, milestones, tasks }`, at
+`GET /api/search?q=` gives `{ query, prs, issues, milestones, tasks, people }`, at
 most 8, 8, 4 and 5 (25 of a kind when `q` asks for one kind only), for the
 words and filters of `q` (all must match, bots left out). `query` is what the
 Hub understood: `words`, `filters` (`key`, `value`, `not`, and `raw` as
@@ -48,7 +58,9 @@ typed; `key` `kind` for `pr:`, `issue:` and `is:<kind>`) and `kinds`.
   `assignees`, `labels`, `updatedAt`;
 - `milestones`: `number`, `title`, `url`, `state`, `dueOn`, `open`, `closed`
   (issue counts);
-- `tasks`: `line`, `section`, `marker`, `text`, `url` (TASKS.md at that line).
+- `tasks`: `line`, `section`, `marker`, `text`, `url` (TASKS.md at that line);
+- `people`: up to 4 logins (authors and assignees, bots left out) holding the
+  word, when `q` is one word and no filter.
 
 `GET /api/search/values?key=label&q=ren` gives `{ values }`: up to 8 values
 a filter can take containing `q`, those starting with it first. `key` is
@@ -57,6 +69,29 @@ a filter can take containing `q`, those starting with it first. `key` is
 
 What matches and in which order, and the filters: [the
 dashboard](dashboard.md#search-and-pages).
+
+### People, epics and milestones
+
+The pages of [the dashboard](dashboard.md#people-epics-and-milestones), from
+the latest snapshot and the rows it doesn't hold:
+
+- `GET /api/people/:login`: `prs` (their open PRs, each with its Ship
+  `lane`, `laneLabel`, `since`, `age`, `why`, and `onHold`), `reviewing`,
+  `next` (what they'd review next), `issues` (open ones assigned to them, by
+  board column: `{ status, items }`), `epics`, `work` (their agent tasks and
+  sessions, or null), `merged` (their latest 10) and `lastActive` (their own
+  last commit, review or report). Any login GitHub allows; someone with
+  nothing open gets empty lists. A login GitHub wouldn't allow is a 400.
+- `GET /api/epics/:number`: `epic`, `open` (its open sub-issues by board
+  column), `closed` (the latest 20) and `people` (who has its open ones). Not
+  an epic, or unknown: a 404.
+- `GET /api/milestones/:number`: `milestone` (with `overdue`), `open`,
+  `closed`, `epics` and `people`. Unknown: a 404.
+
+Each issue gives `number`, `title`, `url`, `state`, `status`, `type`,
+`assignees`, `labels`, `updatedAt`, `closedAt`, `sub` (an epic's sub-issues)
+and `pr`, the open PR closing it (the one furthest along), placed as above.
+Bots' issues and PRs are left out.
 
 ## Tokens
 

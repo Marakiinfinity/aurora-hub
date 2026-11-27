@@ -6,6 +6,8 @@ fragment PrFields on PullRequest {
   number
   title
   url
+  # The description check's rules read it (src/domain/pr-description.ts).
+  body
   state
   isDraft
   createdAt

@@ -5,6 +5,8 @@
 
 import { IconAlertTriangleFilled, IconRocket } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
+import { useLens } from './lens';
+import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
 import { prPath } from './route';
 import { Ago, Since } from './time';
@@ -17,6 +19,7 @@ export function ShipPage({ me }: { me: string | null }) {
   const { data, error } = useWidget<ShipModel<PrView>>('ship');
   // Your own PRs only: where yours are, and which of them are stuck.
   const [mine, setMine] = useState(false);
+  const lens = useLens();
   useEffect(() => {
     document.title = 'Ship · Aurora Hub';
     return () => {
@@ -25,12 +28,16 @@ export function ShipPage({ me }: { me: string | null }) {
   }, []);
   if (error && !data) return <p className="empty page">The pipeline could not be read ({String(error)}).</p>;
   if (!data) return <p className="empty page">Loading…</p>;
-  const lanes = mine
-    ? data.lanes.map((l) => {
-        const items = l.items.filter((c) => c.pr.author?.toLowerCase() === me?.toLowerCase());
-        return { ...l, items, slow: count(items, 'slow'), stuck: count(items, 'stuck') };
-      })
-    : data.lanes;
+  // Mine and the shared filter narrow the lanes, and their counts with them.
+  const lanes =
+    mine || lens.active
+      ? data.lanes.map((l) => {
+          const items = l.items.filter(
+            (c) => (!mine || c.pr.author?.toLowerCase() === me?.toLowerCase()) && lens.matches(c.pr),
+          );
+          return { ...l, items, slow: count(items, 'slow'), stuck: count(items, 'stuck') };
+        })
+      : data.lanes;
   const open = lanes.reduce((n, l) => n + l.items.length, 0);
   const stuck = lanes.reduce((n, l) => n + l.stuck, 0);
   return (
@@ -110,7 +117,7 @@ function Card({ card }: { card: ShipCard<PrView> }) {
         <span className="pr-number">#{pr.number}</span> {pr.title}
       </a>
       <div className="pr-meta">
-        <span className="author">{pr.author ?? 'ghost'}</span>
+        <span className="author">{pr.author ? <PersonLink login={pr.author} /> : 'ghost'}</span>
         <span className="tag tone-muted">{card.why}</span>
         {pr.conflicting ? <span className="tag tone-danger">needs rebase</span> : null}
         <span className={`ago age-${card.age}`} title="In this lane since">

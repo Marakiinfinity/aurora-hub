@@ -15,6 +15,7 @@ import { Pusher } from './push/pusher.js';
 import { loadVapid } from './push/vapid.js';
 import { openRedis } from './redis.js';
 import { recomputePrStates } from './state/pr-state-store.js';
+import { pruneSyncData } from './sync/store.js';
 import { backfill, getMeta, reconcile, redeliverFailed, type SyncContext, SyncJobs } from './sync/sync.js';
 import { WidgetService } from './widgets/service.js';
 import { forgetSilentReporters } from './work/report.js';
@@ -191,6 +192,10 @@ const purge = () =>
       'webhook deliveries': async () => {
         const n = await pruneDeliveries(db, new Date());
         if (n) log.info({ deliveries: n }, 'old webhook deliveries pruned');
+      },
+      'comments and check rollups': async () => {
+        const n = await pruneSyncData(db, new Date());
+        if (n.comments || n.rollups) log.info(n, 'old comments and check rollups pruned');
       },
     }).map(([what, run]) => run().catch((err) => log.error({ err }, `${what} purge failed`))),
   );

@@ -63,6 +63,7 @@ export async function loadSnapshot(
     number: pr.number,
     title: pr.title,
     url: pr.url,
+    body: pr.body,
     author: pr.authorLogin,
     authorAssociation: pr.authorAssociation,
     isBot: isBot(config, pr.authorLogin, pr.authorType),

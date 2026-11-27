@@ -29,7 +29,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
-      # pwsh is preinstalled on ubuntu runners: the parity test runs prs.ps1.
+      # pwsh is preinstalled on ubuntu runners: the parity tests run prs.ps1
+      # and pr-description.ps1.
       - run: npm test
         env:
           CI: "true"

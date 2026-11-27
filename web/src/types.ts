@@ -23,6 +23,14 @@ export type {
   WidgetModel,
 } from '../../src/widgets/model.js';
 export type {
+  EpicPageModel,
+  IssueGroup,
+  MilestonePageModel,
+  PageIssue,
+  PersonModel,
+  PlacedPr,
+} from '../../src/widgets/pages.js';
+export type {
   ActivityModel,
   BoardModel,
   BuildsModel,
@@ -32,6 +40,7 @@ export type {
   TasksModel,
 } from '../../src/widgets/phase2.js';
 export type { Age, LaneId, ShipCard, ShipLane, ShipModel } from '../../src/widgets/ship.js';
+export type { TodayGroup, TodayItem, TodayModel } from '../../src/widgets/today.js';
 export type {
   WaitingSession,
   WorkIssue,

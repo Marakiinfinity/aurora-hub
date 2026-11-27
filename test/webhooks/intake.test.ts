@@ -15,6 +15,7 @@ import {
 } from '../../src/db/schema.js';
 import { buildServer } from '../../src/http/server.js';
 import type { Bus } from '../../src/redis.js';
+import { duePrRefreshes } from '../../src/sync/sync.js';
 import { forThisRepo } from '../../src/webhooks/route.js';
 import { sign } from '../../src/webhooks/signature.js';
 import { processOne } from '../../src/worker/queue.js';
@@ -162,6 +163,8 @@ describe('storage of PR events', () => {
       headSha: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678',
       headRepoFullName: 'contributor-a/Aurora-Viewer',
       autoMerge: false,
+      // An empty description, as GraphQL gives it: null would be "not read yet".
+      body: '',
     });
     expect(pr.refreshRequestedAt).not.toBeNull();
     const [d] = await db.select().from(webhookDeliveries);
@@ -174,6 +177,8 @@ describe('storage of PR events', () => {
     await drain();
     const [pr] = await db.select().from(pullRequests);
     expect(pr.autoMerge).toBe(true);
+    // The enqueued payload has no body: the stored one stays.
+    expect(pr.body).toBe('');
     expect(await db.select().from(mergeQueueEntries)).toHaveLength(1);
   });
 
@@ -187,6 +192,19 @@ describe('storage of PR events', () => {
     expect(rows[0].body).toMatch(/^## Review/);
     expect(rows[1].body).toBeNull();
     expect(rows[1].createdAt).toBeTruthy();
+  });
+
+  it('asks for the PR again on a comment, so a refresh that read it before keeps no older list', async () => {
+    await deliver('pull_request', fixture('pull_request.opened'), 'p-9');
+    await drain();
+    // A refresh has run since: nothing asked.
+    await db
+      .update(pullRequests)
+      .set({ refreshRequestedAt: null, refreshedAt: new Date(Date.now() - 1000).toISOString() });
+    await deliver('issue_comment', fixture('issue_comment.created.review'), 'c-9');
+    await drain();
+    // Due again: the refresh runs once more, after the comment.
+    expect((await duePrRefreshes(db, 0)).map((d) => d.number)).toEqual([42]);
   });
 
   it('folds check runs and statuses into the commit rollup', async () => {

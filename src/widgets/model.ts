@@ -8,6 +8,7 @@
 // waiting. Unlike the panel, bots' PRs are left out everywhere.
 
 import type { AwaitingRun } from '../db/schema.js';
+import { DESCRIPTION_LABEL, descriptionProblems } from '../domain/pr-description.js';
 import { orderPrs, type PrState } from '../domain/pr-state.js';
 import {
   focusOf,
@@ -36,6 +37,7 @@ import {
   type TasksModel,
 } from './phase2.js';
 import { buildShip, type ShipModel } from './ship.js';
+import { buildToday, type TodayModel } from './today.js';
 import { buildWork, type ReviewPosted, type SnapshotAgentRow, type WorkModel } from './work.js';
 
 /** OWNER, MEMBER and COLLABORATOR are the team: Test-PrSlotTeam in scripts/tools/pr-slots.ps1. */
@@ -57,7 +59,7 @@ export const SHARED_WIDGETS = [
   'ship',
 ] as const;
 /** Built for each signed-in user. */
-export const PER_USER_WIDGETS = ['me', 'board'] as const;
+export const PER_USER_WIDGETS = ['me', 'board', 'today'] as const;
 export const WIDGETS = [...SHARED_WIDGETS, ...PER_USER_WIDGETS] as const;
 export type PerUserWidgetId = (typeof PER_USER_WIDGETS)[number];
 export type SharedWidgetId = (typeof SHARED_WIDGETS)[number];
@@ -68,6 +70,8 @@ export interface SnapshotPr {
   number: number;
   title: string;
   url: string;
+  /** The description; null until the Hub has read it. */
+  body?: string | null;
   author: string | null;
   authorAssociation: string | null;
   isBot: boolean;
@@ -125,6 +129,8 @@ export interface Snapshot extends Phase2Snapshot {
   queue?: QueueChoice;
   /** Every open issue, bots' included: what a PR takes its Priority and labels from. */
   linkedIssues?: LinkedIssue[];
+  /** hub.config.yaml `planners`: Today shows them the maintainer's work. */
+  planners?: string[];
 }
 
 /** A PR as every widget shows it. */
@@ -161,7 +167,15 @@ export interface DecisionsModel {
 export interface OutsideModel {
   /** PRs whose head commit has runs waiting for approval, longest waiting first. */
   awaitingApproval: { pr: PrView; runs: AwaitingRun[]; since: string | null }[];
+  /** PRs the description check labelled `needs-description`. */
   needsDescription: PrView[];
+  /**
+   * By PR number, the parts of those PRs' descriptions that the check's rules
+   * (src/domain/pr-description.ts) still find missing: left out for a draft
+   * (the check skips them) and while the description is not read yet. A field
+   * of its own, so that a page from before it still reads needsDescription.
+   */
+  descriptionMissing: Record<number, string[]>;
   waitingForSlot: number;
   /** Outside contributors' open PRs that are not hidden. */
   inReview: number;
@@ -201,6 +215,7 @@ export type WidgetModel = { id: WidgetId; computedAt: string } & (
   | ({ id: 'activity' } & ActivityModel)
   | ({ id: 'work' } & WorkModel)
   | ({ id: 'ship' } & ShipModel<PrView>)
+  | ({ id: 'today' } & TodayModel)
 );
 
 /** Not yet known (a row stored before the field existed) counts as the team, until the next reconcile. */
@@ -257,6 +272,7 @@ function outside(all: SnapshotPr[]): OutsideModel {
   const humans = all.filter((p) => !p.isBot);
   const theirs = humans.filter(isOutside);
   const hasLabel = (p: SnapshotPr, l: string) => p.labels.some((x) => x.toLowerCase() === l);
+  const shown = visible(theirs.filter((p) => hasLabel(p, DESCRIPTION_LABEL)));
   const since = (p: SnapshotPr) =>
     p.awaitingApproval
       .map((r) => r.createdAt)
@@ -269,7 +285,14 @@ function outside(all: SnapshotPr[]): OutsideModel {
       .filter((p) => p.awaitingApproval.length && !p.state.hidden)
       .map((p) => ({ pr: prView(p), runs: p.awaitingApproval, since: since(p) }))
       .sort((a, b) => (a.since ?? '').localeCompare(b.since ?? '')),
-    needsDescription: visible(theirs.filter((p) => hasLabel(p, 'needs-description'))).map(prView),
+    needsDescription: shown.map(prView),
+    // The label is the workflow's word; the rules only say what it is about,
+    // and find nothing once the author has fixed it, until the label goes.
+    descriptionMissing: Object.fromEntries(
+      shown
+        .filter((p) => !p.isDraft && p.body != null)
+        .map((p) => [p.number, descriptionProblems(p.body).map((x) => x.part)]),
+    ),
     waitingForSlot: theirs.filter((p) => hasLabel(p, 'waiting-for-slot')).length,
     inReview: theirs.filter((p) => !p.state.hidden).length,
   };
@@ -321,6 +344,7 @@ export function buildShared(id: SharedWidgetId, snap: Snapshot): WidgetModel {
 
 export function buildPerUser(id: PerUserWidgetId, login: string, snap: Snapshot): WidgetModel {
   if (id === 'board') return { id, computedAt: snap.computedAt, ...buildBoard(login, snap) };
+  if (id === 'today') return { id, computedAt: snap.computedAt, ...buildToday(login, snap) };
   return buildMe(login, snap);
 }
 

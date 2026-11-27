@@ -15,6 +15,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useCardSlot } from './layout';
+import { LensLeftOut } from './lens';
 import { openPriorities, Why } from './Priorities';
 import { PrList, PrRow } from './PrRow';
 import { signIn } from './route';
@@ -138,31 +139,34 @@ export function Decisions() {
       ) : !data.items.length ? (
         <p className="empty">Nothing waits on a human decision.</p>
       ) : (
-        <ul className="prs">
-          {data.items.map(({ pr, note, decisions, reviewUrl }) => (
-            <PrRow key={pr.number} pr={pr}>
-              {note || decisions.length ? (
-                <ul className="decisions">
-                  {note ? (
-                    <li className="note">
-                      <InlineCode text={note} />
-                    </li>
-                  ) : null}
-                  {decisions.map((d) => (
-                    <li key={d}>
-                      <InlineCode text={d} />
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {reviewUrl ? (
-                <a className="review-link" href={reviewUrl} target="_blank" rel="noreferrer">
-                  Read the review
-                </a>
-              ) : null}
-            </PrRow>
-          ))}
-        </ul>
+        <>
+          <ul className="prs">
+            {data.items.map(({ pr, note, decisions, reviewUrl }) => (
+              <PrRow key={pr.number} pr={pr}>
+                {note || decisions.length ? (
+                  <ul className="decisions">
+                    {note ? (
+                      <li className="note">
+                        <InlineCode text={note} />
+                      </li>
+                    ) : null}
+                    {decisions.map((d) => (
+                      <li key={d}>
+                        <InlineCode text={d} />
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {reviewUrl ? (
+                  <a className="review-link" href={reviewUrl} target="_blank" rel="noreferrer">
+                    Read the review
+                  </a>
+                ) : null}
+              </PrRow>
+            ))}
+          </ul>
+          <LensLeftOut prs={data.items.map((i) => i.pr)} />
+        </>
       )}
     </Card>
   );
@@ -230,33 +234,55 @@ export function Outside() {
         <>
           <h3>Runs awaiting approval</h3>
           {data.awaitingApproval.length ? (
+            <>
+              <ul className="prs">
+                {data.awaitingApproval.map(({ pr, runs, since }) => (
+                  <PrRow key={pr.number} pr={pr}>
+                    <div className="runs">
+                      {runs.map((r) => (
+                        <a
+                          key={r.id ?? r.name}
+                          className="tag tone-amber"
+                          href={r.url ?? pr.url}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {r.name ?? 'workflow'}
+                        </a>
+                      ))}
+                      <span className="muted">
+                        waiting <Ago at={since} />
+                      </span>
+                    </div>
+                  </PrRow>
+                ))}
+              </ul>
+              <LensLeftOut prs={data.awaitingApproval.map((a) => a.pr)} />
+            </>
+          ) : (
+            <p className="empty">None.</p>
+          )}
+          <h3>Needs a description</h3>
+          {data.needsDescription.length ? (
             <ul className="prs">
-              {data.awaitingApproval.map(({ pr, runs, since }) => (
+              {data.needsDescription.map((pr) => (
                 <PrRow key={pr.number} pr={pr}>
-                  <div className="runs">
-                    {runs.map((r) => (
-                      <a
-                        key={r.id ?? r.name}
-                        className="tag tone-amber"
-                        href={r.url ?? pr.url}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        {r.name ?? 'workflow'}
-                      </a>
-                    ))}
-                    <span className="muted">
-                      waiting <Ago at={since} />
-                    </span>
-                  </div>
+                  {data.descriptionMissing?.[pr.number]?.length ? (
+                    <div className="runs" title="What the description check still finds missing">
+                      <span className="muted">missing</span>
+                      {data.descriptionMissing[pr.number]?.map((m) => (
+                        <span key={m} className="tag tone-muted">
+                          {m}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
                 </PrRow>
               ))}
             </ul>
           ) : (
             <p className="empty">None.</p>
           )}
-          <h3>Needs a description</h3>
-          <PrList items={data.needsDescription} empty="None." />
           <p className="footnote">
             {data.waitingForSlot} PR{data.waitingForSlot === 1 ? '' : 's'} waiting for a review slot.
           </p>
@@ -317,6 +343,7 @@ export function Me() {
                   </PrRow>
                 ))}
               </ul>
+              <LensLeftOut prs={data.next} />
             </>
           ) : null}
           {data.issues.length ? (
