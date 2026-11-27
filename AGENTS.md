@@ -53,12 +53,16 @@ scripts/end-task.sh merge-queue-timer        # once its pull request is merged
   branch: `git push -u origin HEAD`.
 - When your tool gives you a worktree of its own, work there instead:
   `end-task.sh` sees every worktree of the repository.
-- Temporary files go in the worktree's `.scratch/` (ignored by git).
+- Temporary files go in the worktree's `.scratch/` (ignored by git); move
+  what must stay before the task ends.
 - At the start of a session, `scripts/end-task.sh --list`: end the tasks
-  you made that it marks `end`, and tell your human about the others.
-- `end-task.sh` ends a task only when nothing would be lost (merged, no
-  uncommitted change, no commit after the merge). `--force` loses work:
-  only when your human says so.
+  you made that it marks `end`. Mention the others marked `end` to your
+  human; leave the rest alone.
+- `end-task.sh` ends a task only when nothing would be lost: its pull
+  request, this repository's own, is merged with the branch's last commit;
+  no uncommitted change; no ignored file but build outputs (`.scratch/`,
+  `.env`, `secrets/` keep it); not locked, not on `main`. `--force` loses
+  work: only when your human says so.
 
 ## Before a pull request
 

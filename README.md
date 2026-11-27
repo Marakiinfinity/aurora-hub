@@ -137,7 +137,7 @@ NODE_IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble scripts/npm.sh run test:e2
 sends the rest to a hub on :8080 (`HUB_URL` to change it).
 
 Each task gets a worktree of its own, next to the checkout, so several can
-go on at once:
+go on at once (`end-task.sh` also needs `gh`, signed in, and `jq`):
 
 ```bash
 scripts/new-task.sh fix merge-queue-timer   # ../aurora-hub-work/merge-queue-timer, branch fix/merge-queue-timer

@@ -4,16 +4,16 @@
 # AGENTS.md, "One worktree per task".
 #
 # Usage: scripts/new-task.sh <kind> <name> [--no-install]
-#   kind  a title type of CONTRIBUTING.md: feat, fix, perf, refactor, test, ci,
-#         build, chore, docs, revert
+#   kind  a type of the PR title (CONTRIBUTING.md): feat, fix, docs…
 #   name  in English, lower case, words joined by dashes: merge-queue-timer
 #
-# Makes ../aurora-hub-work/<name> next to the main checkout (HUB_WORK_DIR to
-# change it) on the branch <kind>/<name>, then runs `scripts/npm.sh ci` there:
-# each worktree has its own node_modules. scripts/end-task.sh removes it.
+# Makes ../aurora-hub-work/<name> next to the main checkout (HUB_WORK_DIR, an
+# absolute path, to change it) on the branch <kind>/<name>, then runs
+# `scripts/npm.sh ci` there: each worktree has its own node_modules.
+# scripts/end-task.sh removes it once its pull request is merged.
 set -euo pipefail
 
-usage() { sed -n '6,9p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '6,8p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 die() { echo "new-task: $*" >&2; exit 1; }
 
 install=1
@@ -42,12 +42,21 @@ grep -qx -- "$kind" <<<"$kinds" || die "'$kind' is not a title type: $(tr '\n' '
 
 branch="$kind/$name"
 work="${HUB_WORK_DIR:-$(dirname "$main")/aurora-hub-work}"
+[[ "$work" == /* ]] || die "HUB_WORK_DIR is an absolute path."
+work="$(realpath -m -- "$work" 2>/dev/null || echo "$work")"
 dir="$work/$name"
+# Not inside a checkout: its tools (Biome, git status) would see the task's files.
+while IFS= read -r -d '' field; do
+  case "$field" in
+    "worktree "*) [[ "$work/" != "${field#worktree }/"* ]] || die "$work is inside the checkout ${field#worktree }." ;;
+  esac
+done < <(git worktree list --porcelain -z)
 
 [ ! -e "$dir" ] || die "$dir already exists."
 git show-ref --verify --quiet "refs/heads/$branch" && die "the branch $branch already exists here."
 git fetch --quiet origin main
-if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+# The full ref: a bare name would also match someone/<kind>/<name>.
+if [ -n "$(git ls-remote origin "refs/heads/$branch")" ]; then
   die "the branch $branch already exists on origin."
 fi
 
@@ -59,14 +68,15 @@ echo "Task $name: $dir, on $branch from origin/main ($(git rev-parse --short ori
 
 if [ "$install" = 1 ]; then
   echo "Installing its packages (scripts/npm.sh ci)…"
-  "$dir/scripts/npm.sh" ci --no-audit --no-fund --loglevel=error >/dev/null || die "npm ci failed in $dir: run it there again."
+  "$dir/scripts/npm.sh" ci --no-audit --no-fund --loglevel=error >/dev/null ||
+    die "npm ci failed in $dir: run it there again, or undo the task with scripts/end-task.sh $name --force."
 fi
 
 cat <<EOF
 
 Next:
-  cd $dir
+  cd $(printf '%q' "$dir")
   … commit, then: git push -u origin HEAD, and open the pull request
-Once it is merged or closed:
+Once it is merged:
   scripts/end-task.sh $name
 EOF

@@ -1,18 +1,23 @@
 #!/usr/bin/env bash
-# Ends a task once its pull request is merged or closed: removes its worktree
-# and its local branch. Any worktree of the repository counts as a task, the
-# ones scripts/new-task.sh makes and the ones other tools make.
+# Ends a task once its pull request is merged: removes its worktree and its
+# local branch. Any worktree of the repository counts as a task, the ones
+# scripts/new-task.sh makes and the ones other tools make.
 # AGENTS.md, "One worktree per task".
 #
 # Usage: scripts/end-task.sh --list           every task, and which can end
 #        scripts/end-task.sh <name>           ends one (its folder name, its path or its branch)
-#        scripts/end-task.sh <name> --force   ends it whatever its state: its work is lost
+#        scripts/end-task.sh <name> --force   ends it though work would be lost (never a locked one)
 #
-# Without --force it ends a task only when nothing would be lost: its pull
-# request is merged, the worktree has no uncommitted change, and its commit is
-# one the pull request had. Pull requests are squash-merged, so git can't tell
-# a merged branch from an unmerged one: the pull request's state is the test.
-# Read-only toward GitHub; the remote branch is GitHub's to delete on merge.
+# Without --force it ends a task only when nothing would be lost:
+# - its pull request, one of this repository's own (not a fork's), is merged,
+#   and the branch's commit is one that pull request had;
+# - the worktree has no uncommitted change, and no ignored file but build
+#   outputs (.scratch/ notes, .env, hub.config.yaml or secrets/ keep it);
+# - it isn't locked, and isn't on the default branch.
+# Pull requests are squash-merged, so git can't tell a merged branch from an
+# unmerged one: the pull request's state is the test. Read-only toward
+# GitHub (gh pr list, git fetch); GitHub deletes a merged branch there.
+# It assumes a clone of this repository as origin, not of a fork.
 set -euo pipefail
 
 usage() { sed -n '7,9p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
@@ -33,82 +38,121 @@ cd "$(dirname "$0")/.."
 command -v gh >/dev/null || die "gh is needed."
 command -v jq >/dev/null || die "jq is needed."
 
-# Every worktree but the main checkout, as path<TAB>branch<TAB>head.
-worktrees() {
-  # A blank line ends each record, the last one included; the first is main's.
-  git worktree list --porcelain | awk '
-    function flush() { if (path != "" && n++ > 0) print path "\t" branch "\t" head; path = "" }
-    /^worktree / { flush(); path = substr($0, 10); branch = ""; head = "" }
-    /^HEAD / { head = $2 }
-    /^branch / { branch = substr($0, 19) }
-    /^$/ { flush() }
-    END { flush() }'
+# The worktrees, from git's NUL-separated listing: a path, a branch or none,
+# a commit and a lock can hold any character, and an empty field must stay
+# empty. The first is the main checkout.
+paths=() branches=() locks=()
+while IFS= read -r -d '' field; do
+  case "$field" in
+    "worktree "*) paths+=("${field#worktree }"); branches+=(""); locks+=("") ;;
+    "branch refs/heads/"*) branches[${#branches[@]}-1]="${field#branch refs/heads/}" ;;
+    locked) locks[${#locks[@]}-1]="locked" ;;
+    "locked "*) locks[${#locks[@]}-1]="locked: ${field#locked }" ;;
+  esac
+done < <(git worktree list --porcelain -z)
+main="${paths[0]}"
+default="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)"
+default="${default#origin/}"
+
+# This repository's own pull requests, newest first, read once. Without
+# GitHub nothing can be shown merged, so nothing ends.
+if ! prs="$(gh pr list --state all --limit 500 --json number,state,headRefName,headRefOid,isCrossRepository 2>/dev/null)"; then
+  echo "end-task: GitHub can't be read: no task can be shown merged." >&2
+  prs='[]'
+fi
+pr_of() {
+  jq -c --arg b "$1" 'map(select(.headRefName == $b and (.isCrossRepository | not))) | first // empty' <<<"$prs"
 }
-main="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
 
-# The repository's pull requests, newest first, once: number, state, branch, head.
-prs="$(gh pr list --state all --limit 300 --json number,state,headRefName,headRefOid)"
-pr_of() { jq -c --arg b "$1" 'map(select(.headRefName == $b)) | first // empty' <<<"$prs"; }
+# Ignored files a task would lose, build outputs aside.
+GENERATED='^(node_modules|\.npm-cache|dist|web/dist|coverage|test-results|playwright-report|test/parity/\.cache)/$'
+kept_files() {
+  git -C "$1" status --porcelain --ignored=matching --untracked-files=normal |
+    sed -n 's/^!! //p' | { grep -Ev "$GENERATED" || true; } | head -n 5 | paste -sd ' ' -
+}
 
-dirty() { [ -n "$(git -C "$1" status --porcelain --untracked-files=normal 2>/dev/null)" ]; }
-
-# Why a task can or can't end, in one word and a reason.
-verdict() {
-  local path="$1" branch="$2" head="$3" pr state number oid
-  if [ ! -d "$path" ]; then echo "end	its folder is already gone"; return; fi
-  if [ -z "$branch" ]; then echo "keep	no branch (detached): --force to end it"; return; fi
-  if dirty "$path"; then echo "keep	uncommitted changes"; return; fi
+# Whether the branch's commit is one its merged pull request had.
+merged_pr() {
+  local branch="$1" head="$2" pr number oid
   pr="$(pr_of "$branch")"
-  if [ -z "$pr" ]; then echo "keep	no pull request yet"; return; fi
-  state="$(jq -r .state <<<"$pr")"
+  [ -n "$pr" ] || { echo "none"; return; }
   number="$(jq -r .number <<<"$pr")"
   oid="$(jq -r .headRefOid <<<"$pr")"
-  case "$state" in
-    OPEN) echo "keep	#$number is open" ;;
-    CLOSED) echo "keep	#$number was closed without a merge: --force to end it" ;;
+  case "$(jq -r .state <<<"$pr")" in
+    OPEN) echo "open #$number" ;;
+    CLOSED) echo "closed #$number" ;;
     MERGED)
-      # Commits made after the merge would be lost: the head must be one the PR had.
-      if [ "$head" = "$oid" ]; then
-        echo "end	#$number is merged"
-      elif git fetch --quiet origin "refs/pull/$number/head" 2>/dev/null &&
-        git merge-base --is-ancestor "$head" FETCH_HEAD; then
-        echo "end	#$number is merged"
+      # The PR's head may be gone from the branch: GitHub keeps it under refs/pull.
+      git cat-file -e "$oid^{commit}" 2>/dev/null ||
+        git fetch --quiet --no-write-fetch-head origin "refs/pull/$number/head" 2>/dev/null || true
+      if [ "$head" = "$oid" ] || git merge-base --is-ancestor "$head" "$oid" 2>/dev/null; then
+        echo "merged #$number"
       else
-        echo "keep	#$number is merged, but this worktree has commits it didn't have"
+        echo "after #$number"
       fi
       ;;
-    *) echo "keep	#$number is $state" ;;
+    *) echo "none" ;;
   esac
 }
 
+# One task's verdict: "end" or "keep", a tab, and why. The commit judged is
+# the branch's own: a folder already gone still has its branch, and maybe
+# commits of its own.
+verdict() {
+  local path="$1" branch="$2" lock="$3" tip="$4" pr status kept
+  if [ -n "$lock" ]; then printf 'keep\t%s (git worktree unlock first: a tool may be using it)\n' "$lock"; return; fi
+  if [ -z "$branch" ]; then printf 'keep\tno branch (detached): --force to end it\n'; return; fi
+  if [ "$branch" = "$default" ]; then printf 'keep\ton %s, which is never ended\n' "$default"; return; fi
+  if [ -d "$path" ]; then
+    status="$(git -C "$path" status --porcelain --untracked-files=normal 2>/dev/null)" ||
+      { printf "keep\tgit can't read it\n"; return; }
+    if [ -n "$status" ]; then printf 'keep\tuncommitted changes\n'; return; fi
+    kept="$(kept_files "$path")"
+    if [ -n "$kept" ]; then printf 'keep\tignored files that would go with it: %s\n' "$kept"; return; fi
+  fi
+  pr="$(merged_pr "$branch" "$tip")"
+  case "$pr" in
+    "merged "*) printf 'end\t%s is merged%s\n' "${pr#merged }" "$([ -d "$path" ] || echo ', its folder already gone')" ;;
+    "after "*) printf "keep\t%s is merged, but the branch has commits it didn't have\n" "${pr#after }" ;;
+    "open "*) printf 'keep\t%s is open\n' "${pr#open }" ;;
+    "closed "*) printf 'keep\t%s was closed without a merge: --force to end it\n' "${pr#closed }" ;;
+    *) printf 'keep\tno pull request of this repository yet\n' ;;
+  esac
+}
+tip_of() { git rev-parse --quiet --verify "refs/heads/$1^{commit}" 2>/dev/null || true; }
+
 if [ "$target" = --list ]; then
-  found=0
-  while IFS=$'\t' read -r path branch head; do
-    found=1
-    IFS=$'\t' read -r word why < <(verdict "$path" "$branch" "$head")
-    printf '%-4s %s\n     %s, %s\n' "$word" "$path" "${branch:-(detached)}" "$why"
-  done < <(worktrees)
-  [ "$found" = 1 ] || echo "No task: only the main checkout ($main)."
+  [ "${#paths[@]}" -gt 1 ] || { echo "No task: only the main checkout ($main)."; exit 0; }
+  for i in "${!paths[@]}"; do
+    [ "$i" -gt 0 ] || continue
+    b="${branches[$i]}"
+    IFS=$'\t' read -r word why < <(verdict "${paths[$i]}" "$b" "${locks[$i]}" "$([ -z "$b" ] || tip_of "$b")")
+    printf '%-4s %q\n     %s, %s\n' "$word" "${paths[$i]}" "${b:-(detached)}" "$why"
+  done
   exit 0
 fi
 
 # The task: a folder name, a path or a branch; never the main checkout.
-if [ "$target" = "$main" ] || [ "$target" = "$(basename "$main")" ]; then die "that is the main checkout."; fi
-match=
-while IFS=$'\t' read -r path branch head; do
-  if [ "$path" = "$target" ] || [ "$(basename "$path")" = "$target" ] || [ "$branch" = "$target" ] ||
-    [ "${branch#*/}" = "$target" ]; then
-    [ -z "$match" ] || die "'$target' names more than one task: give its path."
-    match="$path	$branch	$head"
+abs="$(realpath -m -- "$target" 2>/dev/null || echo "$target")"
+match=-1
+for i in "${!paths[@]}"; do
+  p="${paths[$i]}" b="${branches[$i]}"
+  if [ "$p" = "$abs" ] || [ "$(basename -- "$p")" = "$target" ] ||
+    { [ -n "$b" ] && { [ "$b" = "$target" ] || [ "${b#*/}" = "$target" ]; }; }; then
+    [ "$i" -gt 0 ] || die "that is the main checkout."
+    [ "$match" -lt 0 ] || die "'$target' names more than one task: give its path."
+    match="$i"
   fi
-done < <(worktrees)
-[ -n "$match" ] || die "no task named '$target' (scripts/end-task.sh --list shows them)."
-IFS=$'\t' read -r path branch head <<<"$match"
+done
+[ "$match" -ge 0 ] || die "no task named '$target' (scripts/end-task.sh --list shows them)."
+path="${paths[$match]}" branch="${branches[$match]}" lock="${locks[$match]}"
+tip="$([ -z "$branch" ] || tip_of "$branch")"
 
-IFS=$'\t' read -r word why < <(verdict "$path" "$branch" "$head")
-if [ "$word" != end ] && [ "$force" = 0 ]; then
-  die "$path stays: $why."
-fi
+IFS=$'\t' read -r word why < <(verdict "$path" "$branch" "$lock" "$tip")
+# Never, even with --force: a lock is another tool's, the default branch everyone's.
+[ -z "$lock" ] || die "$path stays: $why."
+[ "$branch" != "$default" ] || die "$path stays: $why."
+[ "$word" = end ] || [ "$force" = 1 ] || die "$path stays: $why."
 
 # Leave the folder first: the caller's shell may be in it, this script never is.
 cd "$main"
@@ -116,15 +160,14 @@ if [ -d "$path" ]; then
   if [ "$force" = 1 ]; then git worktree remove --force "$path"; else git worktree remove "$path"; fi
 fi
 git worktree prune
-if [ -n "$branch" ] && git show-ref --verify --quiet "refs/heads/$branch"; then
-  # -D: a squash-merged branch is never an ancestor of main, -d would refuse it.
-  git branch --quiet -D "$branch"
+if [ -n "$tip" ]; then
+  # Only the commit the verdict judged: one made since keeps the branch.
+  # (A squash-merged branch is never an ancestor of main: `branch -d` would refuse it.)
+  git update-ref -d "refs/heads/$branch" "$tip" 2>/dev/null ||
+    echo "end-task: the branch $branch moved since it was checked: kept." >&2
 fi
 if [ "$word" = end ]; then
   echo "Ended $path${branch:+ ($branch)}: $why."
 else
   echo "Ended $path${branch:+ ($branch)} with --force (it stayed otherwise: $why)."
-fi
-if [ -n "$branch" ] && git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
-  echo "Its branch is still on origin: GitHub deletes it on merge, or delete it there."
 fi
