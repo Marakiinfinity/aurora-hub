@@ -61,7 +61,7 @@ test('the phone layout is one column', async ({ page }) => {
 test('a card goes under a shorter card, not below the tallest of its row', async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 1100 });
   await page.goto('/auth/login');
-  await expect(page.locator('section.card')).toHaveCount(13);
+  await expect(page.locator('section.card')).toHaveCount(14);
   // The fixture data, not the Loading… placeholders, sets the heights.
   await expect(card(page, 'Build health')).toContainText('CI OK');
   await expect(card(page, 'Work in progress')).toContainText('#42');
