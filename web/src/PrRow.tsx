@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { LensLeftOut, useLens } from './lens';
 import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
 import { Ago } from './time';
@@ -27,6 +28,8 @@ export function PrTags({ pr }: { pr: PrView }) {
 /** One PR: status edge, number and title (to GitHub), then its tags. */
 export function PrRow({ pr, children, dim }: { pr: PrView; children?: ReactNode; dim?: boolean }) {
   const open = useOpenPr()(pr.number);
+  // The shared filter (lens.tsx): a PR it leaves out isn't drawn.
+  if (!useLens().matches(pr)) return null;
   return (
     <li className={`pr status-${pr.status}${dim ? ' dim' : ''}`}>
       <div className="pr-head">
@@ -76,10 +79,13 @@ export function PrRow({ pr, children, dim }: { pr: PrView; children?: ReactNode;
 export function PrList({ items, empty, dim }: { items: PrView[]; empty: string; dim?: boolean }) {
   if (!items.length) return <p className="empty">{empty}</p>;
   return (
-    <ul className="prs">
-      {items.map((pr) => (
-        <PrRow key={pr.number} pr={pr} dim={dim} />
-      ))}
-    </ul>
+    <>
+      <ul className="prs">
+        {items.map((pr) => (
+          <PrRow key={pr.number} pr={pr} dim={dim} />
+        ))}
+      </ul>
+      <LensLeftOut prs={items} />
+    </>
   );
 }

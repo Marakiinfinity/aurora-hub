@@ -31,14 +31,35 @@ export function parseRoute(path: string): Route {
 const listeners = new Set<() => void>();
 const onPop = () => {
   navigations++;
+  // Back to a view: its filter is the one its address carries.
+  if (LENS_VIEWS.includes(location.pathname)) lens = new URLSearchParams(location.search).get('f') ?? '';
   for (const f of listeners) f();
 };
+
+// The shared filter (src/domain/lens.ts): kept while moving around, and in
+// the address of the views it narrows, so a filtered view can be shared.
+const LENS_VIEWS = ['/', '/ship'];
+let lens = new URLSearchParams(location.search).get('f') ?? '';
+const withLens = (path: string) => (lens && LENS_VIEWS.includes(path) ? `${path}?f=${encodeURIComponent(lens)}` : path);
+
+/** The filter's text. */
+export function useLensText(): string {
+  return useSyncExternalStore(subscribe, () => lens);
+}
+
+export function setLens(text: string) {
+  lens = text.trim();
+  if (LENS_VIEWS.includes(location.pathname)) history.replaceState(null, '', withLens(location.pathname));
+  for (const f of listeners) f();
+}
+// Once for the page: one listener per subscriber, removed as each left,
+// would take Back and Forward away from the others (a PR row leaving the
+// dashboard, say).
+addEventListener('popstate', onPop);
 const subscribe = (f: () => void) => {
   listeners.add(f);
-  addEventListener('popstate', onPop);
   return () => {
     listeners.delete(f);
-    removeEventListener('popstate', onPop);
   };
 };
 
@@ -49,7 +70,7 @@ let navigations = 0;
 export function navigate(path: string) {
   navigations++;
   if (path !== location.pathname) {
-    history.pushState(null, '', path);
+    history.pushState(null, '', withLens(path));
     scrollTo(0, 0);
   }
   for (const f of listeners) f();
@@ -86,5 +107,5 @@ export const milestonePath = (n: number) => `/milestone/${n}`;
 
 /** To sign-in, and back to this page after. */
 export function signIn() {
-  location.assign(`/signin?next=${encodeURIComponent(location.pathname)}`);
+  location.assign(`/signin?next=${encodeURIComponent(location.pathname + location.search)}`);
 }

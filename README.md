@@ -45,6 +45,9 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   each stands, their reviews, issues and agents; an epic's or a milestone's
   issues by board column, with the PRs closing them
   ([the dashboard](docs/dashboard.md#people-epics-and-milestones)).
+- **One filter for every view**: `author:me label:render -is:draft` narrows
+  the PRs on the dashboard and on Ship, kept in the address to share
+  ([the dashboard](docs/dashboard.md#the-shared-filter)).
 - **Ship**, the PR pipeline at `/ship`: each open PR once, in lanes from
   waiting on its author to the merge queue, the slow and stuck ones
   flagged, then what has landed on `main` since the last nightly

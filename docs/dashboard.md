@@ -134,6 +134,23 @@ Bots' issues and PRs are left out. The pages read the same snapshot as the
 cards, and refresh once the Hub pushes a change to the PRs, the board, the
 milestones or the reporters, and every minute.
 
+## The shared filter
+
+The filter button at the top (on Dashboard and Ship) opens a bar that
+narrows the PRs every card and Ship's lanes show, in the search box's
+language: `author:circuskid label:render -is:draft fog`. It reads what a PR
+row has: `author:` (`me` is you), `label:`, `is:draft` and `is:open`, `-` to
+exclude, and words against the title or a PR's `#number` (exactly that PR).
+Filters a PR row hasn't (`status:`, `milestone:`, `is:merged`…) are not used,
+and the bar says so; `author:me` waits until the Hub knows who you are.
+
+It applies as typing pauses, stays while you move between Dashboard and Ship,
+and lives in the address (`?f=`), so a filtered view can be shared. Under a
+card, a line says how many of its PRs it left out; the cards' counts stay
+the whole team's. On Ship the lanes' counts, slow and stuck follow it; its
+On main column doesn't. A person's page opens Ship filtered to their PRs.
+Escape, ✕ or the filter button clears it.
+
 ## Ship
 
 **Ship** (`/ship`, at the top next to Dashboard; widget `ship`) shows the PR

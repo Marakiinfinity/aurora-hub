@@ -5,6 +5,7 @@
 import { IconBriefcaseFilled, IconDeviceDesktopFilled, IconGitBranch } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { LensLeftOut } from './lens';
 import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
 import { PrRow, PrTags } from './PrRow';
@@ -128,11 +129,14 @@ function Person({ person, model, now, me }: { person: WorkPerson; model: WorkMod
       ))}
       <TaskList person={person} model={model} now={now} />
       {person.prs.length ? (
-        <ul className="prs">
-          {person.prs.map((pr) => (
-            <PrRow key={pr.number} pr={pr} />
-          ))}
-        </ul>
+        <>
+          <ul className="prs">
+            {person.prs.map((pr) => (
+              <PrRow key={pr.number} pr={pr} />
+            ))}
+          </ul>
+          <LensLeftOut prs={person.prs} />
+        </>
       ) : null}
       {person.issues.length ? <Issues items={person.issues} /> : null}
     </div>

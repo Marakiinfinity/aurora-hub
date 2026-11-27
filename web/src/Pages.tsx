@@ -8,7 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect } from 'react';
 import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
-import { epicPath, follow, prPath, signIn } from './route';
+import { epicPath, follow, navigate, prPath, setLens, signIn } from './route';
 import { Ago, Since } from './time';
 import type { EpicPageModel, IssueGroup, MilestonePageModel, PageIssue, PersonModel, PlacedPr, PrView } from './types';
 
@@ -51,7 +51,17 @@ function People({ logins }: { logins: string[] }) {
   );
 }
 
-function Shell({ title, github, children }: { title: ReactNode; github?: string | null; children: ReactNode }) {
+function Shell({
+  title,
+  github,
+  children,
+  actions,
+}: {
+  title: ReactNode;
+  github?: string | null;
+  children: ReactNode;
+  actions?: ReactNode;
+}) {
   return (
     <main className="page">
       <header className="page-head">
@@ -59,6 +69,7 @@ function Shell({ title, github, children }: { title: ReactNode; github?: string 
           <IconArrowLeft size={16} />
         </a>
         <h2>{title}</h2>
+        {actions}
         {github ? (
           <a className="button" href={github} target="_blank" rel="noreferrer">
             <IconBrandGithubFilled size={16} />
@@ -259,6 +270,21 @@ export function PersonPage({ login }: { login: string }) {
         </span>
       }
       github={`https://github.com/${encodeURIComponent(who)}`}
+      actions={
+        <a
+          className="button"
+          href={`/ship?f=${encodeURIComponent(`author:${who}`)}`}
+          title="Ship, filtered to their PRs"
+          onClick={(e) => {
+            if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
+            e.preventDefault();
+            setLens(`author:${who}`);
+            navigate('/ship');
+          }}
+        >
+          Their PRs on Ship
+        </a>
+      }
     >
       {!data ? (
         <Status error={error} what={`anyone called ${login}`} invalid={`${login} is not a GitHub login.`} />
