@@ -1,7 +1,6 @@
 // Entry point: config, database (migrations on start), Redis, the webhook
 // worker, the GitHub sync jobs and the HTTP server, in one process.
 
-import { fileURLToPath } from 'node:url';
 import pino from 'pino';
 import { githubOAuth } from './auth/github-oauth.js';
 import { purgeExpiredSessions } from './auth/sessions.js';
@@ -11,6 +10,7 @@ import { openDb } from './db/client.js';
 import { type AppClient, createAppClient, createTokenClient, type GitHubApi } from './github/client.js';
 import { buildServer } from './http/server.js';
 import { Notifier } from './notify/notifier.js';
+import { webRoot } from './paths.js';
 import { Pusher } from './push/pusher.js';
 import { loadVapid } from './push/vapid.js';
 import { openRedis } from './redis.js';
@@ -143,8 +143,7 @@ const app = await buildServer({
   onEnqueued: () => worker.wake(),
   logger: log,
   widgets,
-  // dist/web next to dist/index.js; absent under `npm run dev` (bare page then).
-  webRoot: fileURLToPath(new URL('./web', import.meta.url)),
+  webRoot,
   calendar: config.calendarToken
     ? {
         token: config.calendarToken,

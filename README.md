@@ -31,7 +31,7 @@ scripts/npm.sh test
 scripts/npm.sh run lint
 scripts/npm.sh run typecheck
 scripts/npm.sh run db:generate   # after changing src/db/schema.ts
-scripts/npm.sh run build         # server in dist/, web app in dist/web
+scripts/npm.sh run build         # web app in dist/web, then the bundled server in dist/ (scripts/bundle.mjs)
 ```
 
 The UI smoke test (Playwright) runs in its own image, against
@@ -63,6 +63,7 @@ sends the rest to a hub on :8080 (`HUB_URL` to change it).
 | `src/sync/`     | Backfill, refreshes, 10-minute reconcile, redelivery; `repo-*`: issues and the board, milestones, releases, main's CI, TASKS.md |
 | `src/state/`    | Rebuilds each PR's rule input from the tables, stores `pr_state`                                                                |
 | `src/db/`       | Drizzle schema and client; migrations in `drizzle/`                                                                             |
+| `src/paths.ts`  | The folders read at run time (migrations, GraphQL documents, the web app), from one root                                        |
 | `src/config/`   | `hub.config.yaml` and environment loading                                                                                       |
 | `test/parity/`  | Runs the real `prs.ps1` on the same fixtures as the port                                                                        |
 | `test/e2e/`     | Playwright smoke test of the UI, and its fixture server                                                                         |
@@ -308,8 +309,16 @@ one's roles moved in lightness, every text colour at 4.5:1 or more.
 `docker compose up -d` with `.env`, `hub.config.yaml` and `./secrets/`
 (see `.env.example`, `hub.config.example.yaml`, `scripts/init-secrets.sh`).
 Full guide: `docs/deploy.md` (NPM, Discord, Nextcloud, updates, backups); App registration: `docs/github-app.md`.
-Version tags publish an image to `ghcr.io/marakiinfinity/aurora-hub`
-(`docs/maintaining.md`, "Releases").
+Version tags publish an image to `ghcr.io/marakiinfinity/aurora-hub`, for
+amd64 and arm64 (`docs/maintaining.md`, "Releases").
+
+The image is about 260 MB: the server is bundled into one file
+(`scripts/bundle.mjs`), so it carries no `node_modules`, on Google's
+distroless Node image (no shell, no package manager, a non-root user).
+`dist/web/THIRD-PARTY-LICENSES.txt`, served at `/THIRD-PARTY-LICENSES.txt`,
+lists the bundled packages with their licences. `scripts/smoke-image.sh
+<image>` starts an image with Postgres and Redis and checks that it runs; CI
+runs it on every pull request.
 
 ## Contributing
 

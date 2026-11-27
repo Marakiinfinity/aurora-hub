@@ -1,6 +1,7 @@
 # A version tag (v0.2.0) runs the CI checks, then publishes the image to
-# ghcr.io/<owner>/aurora-hub (0.2.0, 0.2 and latest) and a GitHub release
-# with notes from the merged pull requests.
+# ghcr.io/<owner>/aurora-hub (0.2.0, 0.2 and latest) for amd64 and arm64,
+# with its SBOM and a signed build provenance (`gh attestation verify`), and
+# a GitHub release with notes from the merged pull requests.
 name: Release
 on:
   push:
@@ -22,6 +23,8 @@ jobs:
     permissions:
       contents: write # the GitHub release
       packages: write # the image on ghcr.io
+      id-token: write # signing the provenance
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,22 +35,35 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Registry names are lower case; the owner's login may not be.
+      - id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/aurora-hub" >> "$GITHUB_OUTPUT"
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ghcr.io/${{ github.repository_owner }}/aurora-hub
+          images: ${{ steps.image.outputs.name }}
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          provenance: mode=max
+          sbom: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.image.outputs.name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

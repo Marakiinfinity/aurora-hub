@@ -61,7 +61,8 @@ New branch ruleset, target the default branch, enforcement Active:
 2. Tag from `main`: `git tag -a v0.2.0 -m "Aurora Hub 0.2.0"` then
    `git push origin v0.2.0`.
 3. The Release workflow runs the CI checks, publishes
-   `ghcr.io/<owner>/aurora-hub:0.2.0` (and `0.2`, `latest`), and creates
+   `ghcr.io/<owner>/aurora-hub:0.2.0` (and `0.2`, `latest`) for amd64 and
+   arm64, with an SBOM and a signed build provenance, and creates
    the GitHub release with notes from the merged pull requests. A tag with a
    suffix (`v0.3.0-rc.1`) is a pre-release and does not move `latest`.
 4. After the first release: the package's page (your profile › Packages ›

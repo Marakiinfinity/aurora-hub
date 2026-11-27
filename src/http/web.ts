@@ -10,7 +10,14 @@ import fastifyStatic from '@fastify/static';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 
 /** Files from web/public whose name never changes. */
-const NO_CACHE = new Set(['sw.js', 'theme.js', 'manifest.webmanifest', 'offline.html', 'reporter/hub-reporter.ps1']);
+const NO_CACHE = new Set([
+  'sw.js',
+  'theme.js',
+  'manifest.webmanifest',
+  'offline.html',
+  'reporter/hub-reporter.ps1',
+  'THIRD-PARTY-LICENSES.txt',
+]);
 
 export async function registerWeb(app: FastifyInstance, root: string) {
   const indexFile = join(root, 'index.html');

@@ -2,11 +2,10 @@
 // send the very same queries with `gh api graphql`.
 
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { queriesFolder } from '../paths.js';
 
-const dir = join(dirname(fileURLToPath(import.meta.url)), 'queries');
-const read = (name: string) => readFileSync(join(dir, `${name}.graphql`), 'utf8');
+const read = (name: string) => readFileSync(join(queriesFolder, `${name}.graphql`), 'utf8');
 
 export const PR_FIELDS = read('pr-fields');
 export const OPEN_PRS = `${read('open-prs')}\n${PR_FIELDS}`;

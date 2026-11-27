@@ -145,6 +145,14 @@ docker compose pull hub
 docker compose up -d
 ```
 
+Released images exist for `linux/amd64` and `linux/arm64`, and carry their
+SBOM and a signed record of the commit and workflow that built them. To check
+one before running it:
+
+```bash
+gh attestation verify oci://ghcr.io/marakiinfinity/aurora-hub:0.2.0 --repo Marakiinfinity/aurora-hub
+```
+
 A released image only changes when you change `HUB_IMAGE`, so what reaches
 the VM is a version you chose, never whatever was merged last. Keep the
 checkout at the same tag (`git checkout v0.2.0`) when the compose file
@@ -167,7 +175,7 @@ docker volume rm aurora-hub_pgdata
 docker compose up -d
 ```
 
-`docker compose exec hub npm run backfill` fills it again in place.
+`docker compose run --rm hub dist/backfill-cli.js` fills it again in place.
 
 ## GitHub quota
 
