@@ -20,7 +20,7 @@ import { openPriorities, Why } from './Priorities';
 import { PrList, PrRow } from './PrRow';
 import { signIn } from './route';
 import { Ago } from './time';
-import type { DecisionsModel, MeModel, OutsideModel, PrView, WidgetId, WidgetModel } from './types';
+import type { DecisionsModel, MeModel, OutsideModel, PrView, QueueFocus, WidgetId, WidgetModel } from './types';
 
 async function fetchWidget(id: WidgetId): Promise<WidgetModel> {
   const r = await fetch(`/api/widgets/${id}`);
@@ -293,7 +293,7 @@ export function Outside() {
 }
 
 /** The profiles ordering My queue (and Today), in words; empty when none does. */
-export function focusText(f: MeModel['focus']): string {
+export function focusText(f: QueueFocus): string {
   if (f.mine && !f.mineIsOwn && f.mine === f.team) return `${f.mine} (yours and the team's)`;
   const parts = [f.mineIsOwn ? 'your own labels' : f.mine && `${f.mine} (yours)`, f.team && `${f.team} (team)`];
   return parts.filter(Boolean).join(', ');

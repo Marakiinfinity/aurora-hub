@@ -186,7 +186,7 @@ function App() {
         <button
           type="button"
           className="icon-button"
-          title="Priorities: how My queue is ordered"
+          title="Priorities: how My queue and Today are ordered"
           onClick={openPriorities}
         >
           <IconListNumbers size={18} />

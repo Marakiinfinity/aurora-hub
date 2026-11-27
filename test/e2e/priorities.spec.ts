@@ -14,7 +14,7 @@ test('a planner makes a profile, sets the team focus, and My queue follows it', 
     'Urgent',
   );
 
-  await page.getByRole('button', { name: 'Priorities: how My queue is ordered' }).click();
+  await page.getByRole('button', { name: 'Priorities: how My queue and Today are ordered' }).click();
   const dialog = page.getByRole('dialog', { name: 'Priorities' });
   await dialog.getByRole('button', { name: 'New profile' }).click();
   await dialog.getByLabel('Profile name').fill('1.0 push');

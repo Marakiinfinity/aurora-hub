@@ -149,9 +149,10 @@ comes before reviewing it), then what to review next.
 
 Each group follows My queue's order ([priorities](priorities.md)): the
 board **Priority**, then the **labels** of your profile and the team focus,
-then the longest waiting. A PR takes the best Priority of the issues it
-closes, and their labels with its own. Your sessions come first in Waiting on
-you, and the next reviews keep My queue's own order. A line at the top names
+then the longest waiting, by the time each item shows (below). A PR takes
+the best Priority of the issues it closes, and their labels with its own.
+Your sessions come first in Waiting on you, and the next reviews keep My
+queue's own order, after the reviews you are in. A line at the top names
 the profiles in use and opens the Priorities window.
 
 Each item gives why it is there and since when, with its Priority and the

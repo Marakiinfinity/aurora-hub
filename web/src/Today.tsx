@@ -28,8 +28,7 @@ export function TodayPage() {
   }, []);
   if (error && !data) return <p className="empty page">Today could not be read ({String(error)}).</p>;
   if (!data) return <p className="empty page">Loading…</p>;
-  // A page from before the focus was sent: the next push brings it.
-  const focus = data.focus ? focusText(data.focus) : '';
+  const focus = focusText(data.focus);
   return (
     <main className="page today">
       <header className="page-head">
@@ -42,7 +41,10 @@ export function TodayPage() {
       </header>
       <p className="focus today-focus">
         <IconListNumbers size={14} />
-        <span>Each group by Priority, then {focus ? `${focus}, then ` : ''}time waiting; your sessions first.</span>
+        <span>
+          Each group by Priority, then {focus ? `${focus}, then ` : ''}time waiting; your sessions first, and the
+          reviews you're in before the next ones.
+        </span>
         <button type="button" className="link-button" onClick={openPriorities}>
           Priorities
         </button>

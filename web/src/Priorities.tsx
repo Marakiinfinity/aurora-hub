@@ -1,8 +1,8 @@
-// Priorities: how My queue is ordered, and the profiles that steer it.
+// Priorities: how My queue and Today are ordered, and the profiles that steer it.
 // Everyone sees the order's rule, the team focus, their profile, the shared
 // profiles and the history; the planners (hub.config.yaml `planners`) set
 // them: shared profiles, the team focus, and each person's profile or own
-// labels, under People. Opened from the top bar or My queue's focus line.
+// labels, under People. Opened from the top bar, or My queue's or Today's focus line.
 
 import {
   IconArrowDown,
@@ -202,10 +202,10 @@ function Body() {
   return (
     <div className="setting priorities">
       <p className="hint">
-        My queue's <b>Next to review</b> and <b>assigned issues</b> follow three keys, in this order: the board's{' '}
-        <b>Priority</b> (a PR takes the best one of the issues it closes), then the <b>labels</b> of your profile and of
-        the team focus (yours first, each in its order), then <b>how long it has waited</b>. Each row says what placed
-        it.
+        My queue's <b>Next to review</b> and <b>assigned issues</b>, and each group of <b>Today</b>, follow three keys,
+        in this order: the board's <b>Priority</b> (a PR takes the best one of the issues it closes), then the{' '}
+        <b>labels</b> of your profile and of the team focus (yours first, each in its order), then{' '}
+        <b>how long it has waited</b>. Each row says what placed it.
       </p>
       {failed ? <p className="hint tone-danger">{failed.message}</p> : null}
 

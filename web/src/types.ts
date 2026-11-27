@@ -19,6 +19,7 @@ export type {
   MeModel,
   OutsideModel,
   PrView,
+  QueueFocus,
   SnapshotIssue,
   WidgetId,
   WidgetModel,

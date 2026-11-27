@@ -16,6 +16,7 @@ import {
   NO_CHOICE,
   prRankInput,
   type QueueChoice,
+  type RankInput,
   type RankWhy,
   rankingLabels,
   sortRanked,
@@ -379,8 +380,7 @@ export function queueLabels(login: string, snap: Snapshot): string[] {
   return rankingLabels(team, mine);
 }
 
-/** The issues a PR can take its Priority and labels from, by number. */
-export const linkedIssues = (snap: Snapshot) =>
+const linkedIssues = (snap: Snapshot) =>
   new Map<number, LinkedIssue>(
     (snap.linkedIssues ?? snap.issues).map((i) => [
       i.number,
@@ -406,10 +406,15 @@ function reviewable(login: string, snap: Snapshot): SnapshotPr[] {
   );
 }
 
+/** What ranks a PR in queue order: the Priority and labels it takes from the issues it closes (Today shares it). */
+export function prRankInputOf(snap: Snapshot): (p: SnapshotPr) => RankInput {
+  const linked = linkedIssues(snap);
+  return (p) => prRankInput({ ...p, createdAt: p.createdAt ?? null }, linked);
+}
+
 /** PRs in queue order for `labels`, each with what placed it (also the planners' preview). */
 export function rankPrs(prs: SnapshotPr[], snap: Snapshot, labels: string[]) {
-  const linked = linkedIssues(snap);
-  return sortRanked(prs, (p) => prRankInput({ ...p, createdAt: p.createdAt ?? null }, linked), labels);
+  return sortRanked(prs, prRankInputOf(snap), labels);
 }
 
 /** Issues in queue order for `labels`, each with what placed it. */

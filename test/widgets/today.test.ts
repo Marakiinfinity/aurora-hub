@@ -99,11 +99,12 @@ describe('Today', () => {
   it('lists what waits on you, your reviews, a maintainer’s work and your issues', () => {
     const m = buildToday('alice', snap());
     const { maintain, ...rest } = keys(m);
-    // Every issue of hers at work, #32 with its PR.
+    // Every issue of hers at work, #32 with its PR. Urgent #30 first; then
+    // #32, waiting since opened, before quiet #31, since its last update.
     expect(rest).toEqual({
       you: ['pr-1', 'pr-2'],
       review: ['pr-4', 'pr-5'],
-      issues: ['issue-30', 'issue-31', 'issue-32'],
+      issues: ['issue-30', 'issue-32', 'issue-31'],
     });
     // #8's runs wait for approval: a maintainer's first, so not also next to review.
     expect([...(maintain ?? [])].sort()).toEqual(['pr-6', 'pr-7', 'pr-8', 'pr-9']);
@@ -210,6 +211,40 @@ describe('Today', () => {
     const m = buildToday('alice', { ...s, queue: { ...queue, picks: { alice: 2 } } });
     expect(m.focus).toEqual({ team: 'Release', mine: null, mineIsOwn: true });
     expect(m.groups.find((g) => g.id === 'you')?.items[0]?.rank).toEqual({ priority: 'High', label: null });
+  });
+
+  it('ranks by the time an item shows: a PR in its Ship lane, a flagged issue since its last update', () => {
+    const m = buildToday(
+      'alice',
+      snap({
+        planners: [],
+        prs: [
+          // Opened first, but pushed to last: in its lane for less time.
+          {
+            ...snapPr(pr(60, { rollup: 'FAILURE', head: '2026-11-25T00:00:00Z' }), { author: 'alice' }),
+            createdAt: '2026-11-01T00:00:00Z',
+          },
+          {
+            ...snapPr(pr(61, { rollup: 'FAILURE', head: '2026-11-22T00:00:00Z' }), { author: 'alice' }),
+            createdAt: '2026-11-15T00:00:00Z',
+          },
+        ],
+        issues: [
+          issue(70, 'Urgent', { createdAt: '2026-11-01T00:00:00Z' }),
+          issue(71, 'Urgent', { createdAt: '2026-11-10T00:00:00Z' }),
+        ],
+        board: [
+          board(70, 'Todo', { updatedAt: '2026-11-20T00:00:00Z' }),
+          board(71, 'Todo', { updatedAt: '2026-11-12T00:00:00Z' }),
+        ],
+      }),
+    );
+    const group = (id: string) => m.groups.find((g) => g.id === id)?.items.map((i) => [i.key, i.since]);
+    expect(group('you')?.map(([k]) => k)).toEqual(['pr-61', 'pr-60']);
+    expect(group('issues')).toEqual([
+      ['issue-71', '2026-11-12T00:00:00Z'],
+      ['issue-70', '2026-11-20T00:00:00Z'],
+    ]);
   });
 
   it("leaves the maintainer's group to planners", () => {
