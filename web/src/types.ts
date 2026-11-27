@@ -11,6 +11,7 @@ export type { PrCheck, PrDetail } from '../../src/http/pr-detail.js';
 export type { PrioritiesAnswer, QueueProfileView } from '../../src/http/priorities.js';
 export type { SearchAnswer } from '../../src/http/search.js';
 export type { HubStatus } from '../../src/http/status.js';
+export type { CrashesModel, CrashGroupView, CrashIssueView } from '../../src/widgets/crashes.js';
 export type { EpicsModel, EpicView } from '../../src/widgets/epics.js';
 export type { MergeQueueModel } from '../../src/widgets/merge-queue.js';
 export type {

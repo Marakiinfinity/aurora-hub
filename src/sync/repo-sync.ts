@@ -12,11 +12,12 @@ import { and, eq, inArray, isNotNull, lt } from 'drizzle-orm';
 import { issues, repos } from '../db/schema.js';
 import { parseTaskLines, parseTasks } from '../domain/tasks.js';
 import { paginate } from '../github/client.js';
-import { ISSUES_BY_NODE, MAIN_HEAD, OPEN_ISSUES, REPO_STATE } from '../github/queries.js';
+import { CRASH_ISSUES, ISSUES_BY_NODE, MAIN_HEAD, OPEN_ISSUES, REPO_STATE } from '../github/queries.js';
 import {
   closeIssuesNotIn,
   deleteRunnerJob,
   forgetIssueNodes,
+  type GqlCrashIssue,
   type GqlHead,
   type GqlIssue,
   type GqlMilestone,
@@ -26,6 +27,7 @@ import {
   pruneQueueRuns,
   pruneRunnerJobs,
   staleRunnerJobs,
+  storeCrashNode,
   storeHead,
   storeIssueNode,
   storeMilestoneNode,
@@ -43,11 +45,20 @@ interface RepoStateData {
     tasks: { oid: string } | null;
     milestones: { pageInfo?: { hasNextPage: boolean }; nodes: GqlMilestone[] };
     releases: { nodes: GqlRelease[] };
+    /** Absent from older recordings. */
+    crashes?: { pageInfo?: { hasNextPage: boolean }; nodes: GqlCrashIssue[] };
   };
 }
 
 export async function syncRepoState(ctx: SyncContext, repoId: number) {
-  const data = await ctx.gh.graphql<RepoStateData>(REPO_STATE, { owner: ctx.owner, name: ctx.name });
+  // Crash reports changed since the last read: all of them the first time.
+  const crashes = (await getMeta(ctx.db, 'crashes')) as { since?: string } | null;
+  const askedAt = new Date().toISOString();
+  const data = await ctx.gh.graphql<RepoStateData>(REPO_STATE, {
+    owner: ctx.owner,
+    name: ctx.name,
+    crashesSince: crashes?.since ?? null,
+  });
   const r = data.repository;
   await ctx.db.transaction(async (tx) => {
     await storeHead(tx, repoId, r.defaultBranchRef?.target);
@@ -62,7 +73,9 @@ export async function syncRepoState(ctx: SyncContext, repoId: number) {
       r.milestones.pageInfo?.hasNextPage && numbers.length ? Math.min(...numbers) : undefined,
     );
     for (const rel of r.releases.nodes) await storeReleaseNode(tx, repoId, rel);
+    for (const c of r.crashes?.nodes ?? []) await storeCrashNode(tx, repoId, c);
   });
+  if (r.crashes) await syncMoreCrashes(ctx, repoId, r.crashes, askedAt);
   const stored = (await getMeta(ctx.db, 'tasks')) as { oid?: string } | null;
   // Also when the lines were never stored (a Hub updated from before they were).
   if (r.tasks?.oid && (r.tasks.oid !== stored?.oid || !(await hasTaskLines(ctx.db, repoId))))
@@ -70,6 +83,44 @@ export async function syncRepoState(ctx: SyncContext, repoId: number) {
   await syncQueueRuns(ctx, repoId);
   await syncRunnerJobs(ctx, repoId);
   await ctx.onPrsChanged?.(repoId, []);
+}
+
+type CrashPage = NonNullable<RepoStateData['repository']['crashes']>;
+/** Pages read after RepoState's in one sync: enough for a first read of a few thousand reports. */
+const MAX_CRASH_PAGES = 30;
+
+/**
+ * Past RepoState's first 100 crash reports (the first read of a
+ * repository), the next ones, oldest change first, each page from the last
+ * change read. Then the next sync reads from `askedAt`: every change before
+ * it has been read. Stopped early (too many pages, or a page of reports all
+ * changed at the same second), it goes on from the last change read.
+ */
+async function syncMoreCrashes(ctx: SyncContext, repoId: number, first: CrashPage, askedAt: string) {
+  let page = first;
+  let count = page.nodes.length;
+  let since: string | null = null;
+  for (let n = 0; page.pageInfo?.hasNextPage; n++) {
+    const last = page.nodes.at(-1)?.updatedAt ?? null;
+    if (!last || last === since || n >= MAX_CRASH_PAGES) {
+      since = last ?? since;
+      break;
+    }
+    since = last;
+    const data = await ctx.gh.graphql<{ repository: { crashes: CrashPage } }>(CRASH_ISSUES, {
+      owner: ctx.owner,
+      name: ctx.name,
+      crashesSince: since,
+    });
+    page = data.repository.crashes;
+    const nodes = page.nodes;
+    await ctx.db.transaction(async (tx) => {
+      for (const c of nodes) await storeCrashNode(tx, repoId, c);
+    });
+    count += nodes.length;
+  }
+  const done = !page.pageInfo?.hasNextPage;
+  await setMeta(ctx.db, 'crashes', { since: done ? askedAt : since, count, at: new Date().toISOString() });
 }
 
 /** Reads TASKS.md and keeps its summary (sync_meta "tasks"). */

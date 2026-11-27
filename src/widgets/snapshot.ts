@@ -5,6 +5,7 @@ import { type FileConfig, isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import {
   checkRollups,
+  crashReports,
   issues,
   milestones,
   prComments,
@@ -21,6 +22,7 @@ import type { TasksSummary } from '../domain/tasks.js';
 import { loadQueueChoice } from '../priorities/store.js';
 import { iso } from '../state/pr-state-store.js';
 import { loadAgentTasks } from '../work/report.js';
+import type { SnapshotCrash } from './crashes.js';
 import type { Snapshot, SnapshotPr } from './model.js';
 import { EMPTY_PHASE2, type Phase2Snapshot } from './phase2.js';
 import { type ReviewPosted, reviewersByPr, type SnapshotAgentRow } from './work.js';
@@ -32,6 +34,23 @@ export async function findRepoId(db: Db, owner: string, name: string): Promise<n
     .from(repos)
     .where(and(sql`lower(${repos.owner}) = ${owner.toLowerCase()}`, sql`lower(${repos.name}) = ${name.toLowerCase()}`));
   return r?.id ?? null;
+}
+
+/** Every crash report issue: closed duplicates are a crash's count. */
+async function loadCrashes(db: Db, repoId: number): Promise<SnapshotCrash[]> {
+  const rows = await db.select().from(crashReports).where(eq(crashReports.repoId, repoId));
+  return rows.map((c) => ({
+    number: c.number,
+    title: c.title,
+    url: c.url,
+    state: c.state,
+    triaged: c.triaged,
+    signature: c.signature,
+    version: c.version,
+    kind: c.kind,
+    os: c.os,
+    createdAt: c.createdAt ? iso(c.createdAt) : null,
+  }));
 }
 
 export async function loadSnapshot(
@@ -161,6 +180,7 @@ export async function loadSnapshot(
       labels: i.labels,
     })),
     ...(await loadPhase2(db, repoId, config)),
+    crashes: await loadCrashes(db, repoId),
     reviewsPosted: await loadReviewsPosted(db, repoId, now),
   };
   // Who is reviewing each PR now, for the PR cards.

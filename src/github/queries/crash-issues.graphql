@@ -1,0 +1,18 @@
+# The next crash reports changed since `$crashesSince`, when RepoState's
+# first 100 were not all of them (the first read of a repository).
+query CrashIssues($owner: String!, $name: String!, $crashesSince: DateTime) {
+  rateLimit {
+    cost
+    remaining
+  }
+  repository(owner: $owner, name: $name) {
+    crashes: issues(
+      first: 100
+      states: [OPEN, CLOSED]
+      filterBy: { labels: ["crash-triaged"], since: $crashesSince }
+      orderBy: { field: UPDATED_AT, direction: ASC }
+    ) {
+      ...CrashPage
+    }
+  }
+}

@@ -222,6 +222,38 @@ export const issues = pgTable(
   (t) => [primaryKey({ columns: [t.repoId, t.number] }), index('issues_node_idx').on(t.nodeId)],
 );
 
+/**
+ * Crash report issues (src/domain/crash-report.ts): what the Hub reads of
+ * their body, never the body itself. An issue the crash triage labelled, or
+ * one whose body is a crash report. Closed ones stay: a crash's duplicates
+ * are its count.
+ */
+export const crashReports = pgTable(
+  'crash_reports',
+  {
+    repoId: bigint('repo_id', { mode: 'number' }).notNull(),
+    number: integer('number').notNull(),
+    title: text('title').notNull(),
+    url: text('url').notNull(),
+    state: text('state', { enum: ['open', 'closed'] }).notNull(),
+    /** GitHub's reason for a closed issue, lower case: completed, not_planned, duplicate. */
+    stateReason: text('state_reason'),
+    /** Carries `crash-triaged`, which only a maintainer or the triage can set. */
+    triaged: boolean('triaged').notNull().default(false),
+    /** The signature the triage wrote, as written; null before the triage, or for a module without an id. */
+    signature: text('signature'),
+    /** The report's rows, validated: null when the body is no crash report. */
+    version: text('version'),
+    kind: text('kind'),
+    /** The system's family (Windows, macOS, Linux…), not the system row. */
+    os: text('os'),
+    createdAt: ts('created_at'),
+    updatedAt: ts('updated_at').notNull(),
+    closedAt: ts('closed_at'),
+  },
+  (t) => [primaryKey({ columns: [t.repoId, t.number] })],
+);
+
 export const milestones = pgTable(
   'milestones',
   {

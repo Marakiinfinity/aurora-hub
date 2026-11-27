@@ -253,6 +253,15 @@ describe('the review flags', () => {
     ).toContain('pr-description');
   });
 
+  it('ask for the parity fixtures with a change of the crash-triage.ps1 port or its .NET helpers', () => {
+    expect(ids(change('src/domain/crash-report.ts', 5, 'a', 'b'))).toContain('crash-report');
+    expect(ids(change('src/domain/dotnet-regex.ts', 5, 'a', 'b'))).toContain('crash-report');
+    expect(ids(change('src/domain/dotnet-regex.ts', 5, 'a', 'b'))).toContain('pr-description');
+    expect(
+      ids(change('src/domain/crash-report.ts', 5, 'a', 'b'), newFile('test/fixtures/crash-reports/x.ts', ['//'])),
+    ).not.toContain('crash-report');
+  });
+
   it('tell real e-mail addresses from placeholders', () => {
     expect(ids(newFile('docs/x.md', ['Write to someone@corp.internal']))).toContain('personal-data');
     expect(

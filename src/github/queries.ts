@@ -13,7 +13,9 @@ export const MERGED_PRS = `${read('merged-prs')}\n${PR_FIELDS}`;
 export const ISSUE_FIELDS = read('issue-fields');
 export const OPEN_ISSUES = `${read('open-issues')}\n${ISSUE_FIELDS}`;
 const HEAD_FIELDS = read('head-fields');
-export const REPO_STATE = `${read('repo-state')}\n${HEAD_FIELDS}`;
+const CRASH_PAGE = read('crash-fields');
+export const REPO_STATE = `${read('repo-state')}\n${HEAD_FIELDS}\n${CRASH_PAGE}`;
+export const CRASH_ISSUES = `${read('crash-issues')}\n${CRASH_PAGE}`;
 export const MAIN_HEAD = `${read('main-head')}\n${HEAD_FIELDS}`;
 
 /** Issues by node id (a board change names the item's issue by its node id). */
