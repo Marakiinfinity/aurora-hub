@@ -106,6 +106,11 @@ title with its chevron. The layout is kept in the browser (`localStorage`),
 so a phone and a desktop each keep their own. **Reset** brings back the
 default.
 
+The cards keep their order, left to right and down, and each one goes in the
+first free spot after the card before it: under a shorter card rather than
+below the tallest card of the row. A card that grows, folds or is hidden
+moves the cards after it, sometimes into another column.
+
 ## Updates reach open pages
 
 The page carries its build id (`<meta name="hub-build">`, a hash of the built

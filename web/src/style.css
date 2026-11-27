@@ -143,6 +143,11 @@ a:hover {
   grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
   align-items: start;
 }
+/* Set by useMasonry (web/src/masonry.ts), with the short rows, once each card
+   spans its height; the gap under a card is in its span. */
+.grid.masonry {
+  row-gap: 0;
+}
 @media (min-width: 1000px) {
   .card.wide {
     grid-column: span 2;

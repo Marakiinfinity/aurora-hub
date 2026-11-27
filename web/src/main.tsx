@@ -7,12 +7,13 @@ import {
   IconSettingsFilled,
 } from '@tabler/icons-react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { type ReactNode, StrictMode, useState } from 'react';
+import { type ReactNode, StrictMode, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Board, Tasks } from './browse';
 import { CardSlotProvider, useLayout } from './layout';
 import { useLive } from './live';
 import { MergeQueue } from './MergeQueue';
+import { useMasonry } from './masonry';
 import { openPriorities, Priorities } from './Priorities';
 import { PrPanelProvider } from './PrPanel';
 import { Activity, Builds, Milestones } from './phase2';
@@ -64,6 +65,8 @@ function App() {
   const [settings, setSettings] = useState(false);
   const [editing, setEditing] = useState(false);
   const layout = useLayout(Object.keys(CARDS));
+  const grid = useRef<HTMLElement>(null);
+  useMasonry(grid);
   const { data: me } = useQuery<SessionUser>({
     queryKey: ['me'],
     queryFn: () => fetch('/api/me').then((r) => r.json()),
@@ -140,7 +143,7 @@ function App() {
           </button>
         </div>
       ) : null}
-      <main className="grid">
+      <main className="grid" ref={grid}>
         {layout.visible.map((id, i) => {
           const Card = CARDS[id]?.Component;
           if (!Card) return null;

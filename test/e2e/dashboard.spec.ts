@@ -57,3 +57,33 @@ test('the phone layout is one column', async ({ page }) => {
   const boxes = await page.locator('section.card').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().x));
   expect(new Set(boxes.map(Math.round)).size).toBe(1);
 });
+
+test('a card goes under a shorter card, not below the tallest of its row', async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 1100 });
+  await page.goto('/auth/login');
+  await expect(page.locator('section.card')).toHaveCount(13);
+  // The fixture data, not the Loading… placeholders, sets the heights.
+  await expect(card(page, 'Build health')).toContainText('CI OK');
+  await expect(card(page, 'Work in progress')).toContainText('#42');
+  await expect(page.locator('main.grid')).toHaveClass(/masonry/);
+  // Work in progress (two columns) is taller than Build health beside it, so
+  // Merge queue, next in order, fits under Build health.
+  await expect(async () => {
+    const work = await card(page, 'Work in progress').boundingBox();
+    const builds = await card(page, 'Build health').boundingBox();
+    const queue = await card(page, 'Merge queue').boundingBox();
+    if (!work || !builds || !queue) throw new Error('a card is not on the page');
+    expect(queue.x).toBe(builds.x);
+    expect(queue.y).toBeGreaterThan(builds.y + builds.height);
+    expect(queue.y).toBeLessThan(work.y + work.height);
+    const boxes = await page.locator('section.card').evaluateAll((els) =>
+      els.map((e) => {
+        const { x, y, right, bottom } = e.getBoundingClientRect();
+        return { x, y, right, bottom };
+      }),
+    );
+    for (const [i, a] of boxes.entries())
+      for (const b of boxes.slice(i + 1))
+        expect(a.x < b.right && b.x < a.right && a.y < b.bottom && b.y < a.bottom, 'cards overlap').toBe(false);
+  }).toPass();
+});
