@@ -49,7 +49,10 @@ NODE_IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble scripts/npm.sh run test:e2
   (`scripts/npm.sh run db:generate -- --name <what-changed>`).
 - A UI change: look at it in a browser against fixture data
   (`test/e2e/serve.ts`), and show the human a screenshot.
-- Keep the README's tables (layout, widgets, API) up to date with the change.
+- Keep the docs up to date with the change: the README's tables (layout,
+  widgets) and features, the rules of each card in `docs/dashboard.md`, the
+  endpoints in `docs/api.md`, and `docs/priorities.md` or `docs/reporter.md`
+  for those features.
 - The pull request's title is `type(area): summary` and its description
   follows the template (CONTRIBUTING.md, "Pull request titles and
   descriptions"); the PR conventions check must pass. Don't set the type or

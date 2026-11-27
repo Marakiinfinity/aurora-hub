@@ -1,0 +1,128 @@
+# The dashboard
+
+What each card shows and how the page behaves. The README has the short
+version; this page has the rules.
+
+Each card is a widget: a model computed on the server
+(`src/widgets/model.ts`) and pushed whole over the websocket. The browser
+only draws it. Bots' PRs and issues appear nowhere.
+
+## The cards
+
+- **`decisions`**: reviews whose verdict is ⚠️ or ❌, and not hidden. Each
+  row gives the reason after the verdict and the Findings bullets "For the
+  human to decide" or "For a maintainer".
+- **`mergequeue`**: the merge queue by position, then the auto-merge
+  requests. Each PR shows its stage (merging, testing, waiting its turn,
+  blocked) and live timers for its time in the queue and its merge group's
+  CI, as the aurora-tools panel's MERGE QUEUE does. The card also gives how
+  long a green group usually takes (the median of the last 10).
+- **`queue`**: ✅ PRs not waiting and not in the merge queue ("Ready to
+  merge").
+- **`waiting`**: PRs waiting on their author: DRAFT, CI FAIL, CHANGES ASKED.
+- **`review`**: not waiting, not queued, with a verdict pending or reviewed
+  without one.
+- **`outside`**: PRs from outside contributors: those whose runs await a
+  maintainer's approval (check suites `ACTION_REQUIRED` on the head commit),
+  those needing a description, and how many wait for a slot.
+- **`me`** (My queue): the signed-in user's PRs in the same groups, their
+  hidden ones, **Next to review** and the issues assigned to them, in queue
+  order ([Priorities](priorities.md)).
+- **`builds`**: `main`'s head and CI (failed checks named), the latest
+  merge-queue runs, the latest nightly and stable release with downloads.
+  Self-hosted runners are worked out from their CI jobs (`workflow_job`
+  webhooks, no Administration read): each runner's last job, busy or not,
+  and the jobs queued for a runner's labels, amber past 15 minutes and red
+  past an hour.
+- **`board`**: open issues per Status of project **Aurora Team Planning**,
+  Triage oldest first, Waiting Review assigned to the signed-in user.
+- **`milestones`**: open milestones by due date (overdue flagged) and those
+  closed in the last 30 days, with their progress.
+- **`tasks`**: `TASKS.md`: the ⬜ 🔧 🟡 ✅ lines per `## ` section
+  (sub-lines included) and the items of `## Priority`.
+- **`activity`**: merges, new issues and releases, newest first, the last 50.
+- **`work`**: who works on what: each person's agent tasks (from their
+  reporter) with their PR, and their In progress issues; then the In
+  progress issues nobody is assigned to ([the reporter](reporter.md)).
+
+Outside contributors are authors whose association is not OWNER, MEMBER or
+COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
+
+## PRs: side panel, next to review, conflicts
+
+- **Side panel** (`GET /api/prs/:number`): any PR row opens it; Ctrl, Cmd or
+  a middle click still goes to GitHub. It shows the PR's branch, dates,
+  labels, who is reviewing it and the issues it closes. Its checks are
+  listed failed first, each linking to its run (`detailsUrl` / `targetUrl`,
+  read with every PR). The last review shows its verdict, its reason and
+  its points for a human.
+- **Next to review** (My queue): up to three PRs ready for a review that
+  aren't yours. Left out: drafts, PRs on hold, PRs someone is reviewing now,
+  PRs that conflict, and PRs you reviewed since their last update. In queue
+  order ([Priorities](priorities.md)).
+- **needs rebase**: GitHub's `mergeable` is read with every PR (and from
+  `pull_request` webhooks once GitHub has worked it out). A PR whose branch
+  conflicts with its base carries the tag.
+
+## Board and Tasks
+
+Both cards pick a list and search it on the Hub:
+
+- **Board** (`GET /api/board?list=&q=&mine=1`): any Status of the project
+  board, **Epics** (issues of type Epic, with their sub-issues done) or
+  **All open**, each with its count. Triage is sorted oldest first, and the
+  others by Priority (the organisation's issue field), then the latest
+  update. Search matches words in the title, `#number`, labels, people,
+  type, Priority and Status. **Mine** keeps the issues assigned to you.
+- **Tasks** (`GET /api/tasks?marker=&section=&q=`): TASKS.md's task lines,
+  by state (open, ⬜, 🔧, 🟡, ✅, all) and `## ` section, searched as
+  text. Each line links to its place in the file. The file is megabytes,
+  so its lines live in the `task_lines` table, replaced whenever it
+  changes; the widget's own model keeps only the counts.
+
+Each card keeps its choice in the browser, and asks again when its widget
+is pushed (a board or TASKS.md change).
+
+## Hub status
+
+**Status** (the pulse icon, `GET /api/status`) is a dot that is green, amber
+or red, and a panel with:
+
+- how the Hub reads GitHub, when it last read the open PRs, the issues and
+  TASKS.md, and the quota left this hour;
+- the last webhook, and the last day's handled, waiting and failed ones,
+  with the errors;
+- the last Discord and push deliveries, and the reporters with their
+  version and last report.
+
+It turns amber when GitHub was last read more than two reconciles ago, a
+webhook or a delivery failed, or under 500 points are left. It turns red
+when GitHub hasn't been read for an hour, or the Hub has no GitHub access.
+
+## Your layout
+
+**Layout** (the grid icon) moves or hides cards, and any card folds to its
+title with its chevron. The layout is kept in the browser (`localStorage`),
+so a phone and a desktop each keep their own. **Reset** brings back the
+default.
+
+## Updates reach open pages
+
+The page carries its build id (`<meta name="hub-build">`, a hash of the built
+`index.html`), and `GET /api/version` gives the running Hub's. After an
+update, an open page sees the difference when its websocket reconnects, when
+it gets the focus back, or within 10 minutes. It then offers **Reload**, so
+old page code doesn't keep running against the new Hub.
+
+## Install and themes
+
+The Hub installs as an app (Chrome, Edge, Safari's "Add to Dock" or "Add to
+Home Screen", Android): `web/public/manifest.webmanifest` and its icons (the
+Aurora logo), and a service worker (`sw.js`) that keeps only the build files
+and icons, and shows an offline page with no network. The dashboard and the
+API are never cached.
+
+Settings has the theme: System (the default, following the OS), Dark or
+Light. The choice is kept in the browser (`localStorage`); `theme.js` applies
+it before the first paint, in every open tab. The light palette is the dark
+one's roles moved in lightness, every text colour at 4.5:1 or more.

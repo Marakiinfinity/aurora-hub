@@ -1,0 +1,76 @@
+# API
+
+Everything but the calendar feed, `/api/version` and `/healthz` needs a
+session or a personal API token. The **Token** column says which kind of
+token a request accepts; "no" means a session only (the signed-in page).
+The page's own plumbing (sign-in, `/api/push/*`) and GitHub's webhook
+(`POST /api/github/webhook`, checked by its signature) are left out.
+
+## Reading
+
+| Request                              | Returns                                                        | Token |
+| ------------------------------------ | -------------------------------------------------------------- | ----- |
+| `GET /api/widgets/:id`               | One widget's model (`me` and `board` are the signed-in user's) | read  |
+| `GET /api/prs`                       | Every open PR, bots left out: panel order, hidden last         | read  |
+| `GET /api/prs/:number`               | One PR for the side panel: branch, checks, last review         | read  |
+| `GET /api/me/queue`                  | The `me` model                                                 | read  |
+| `GET /api/me`                        | Who is signed in                                               | read  |
+| `GET /api/board?list=&q=&mine=1`     | One board list, searched                                       | read  |
+| `GET /api/tasks?marker=&section=&q=` | TASKS.md lines, by state and section, searched                 | read  |
+| `GET /api/status`                    | The Hub's status panel                                         | read  |
+| `GET /api/ws` (websocket)            | Live models ([below](#websocket))                              | no    |
+| `GET /api/version`                   | The running Hub's build id                                     | —     |
+| `GET /calendar/<token>.ics`          | The calendar feed (no session: the token is the key)           | —     |
+
+## Tokens
+
+| Request                  | Returns                                                  | Token |
+| ------------------------ | -------------------------------------------------------- | ----- |
+| `GET /api/tokens`        | Your tokens (name, first characters, created, last used) | no    |
+| `POST /api/tokens`       | `{"name":"…"}` → a new token, shown this once            | no    |
+| `DELETE /api/tokens/:id` | Revokes one of your tokens                               | no    |
+
+Tokens are made in **Settings** (the gear at the top right): for scripts and
+tools such as the aurora-tools panel or a task-manager sync, so they read the
+Hub instead of spending GitHub quota.
+
+```bash
+curl -H "Authorization: Bearer hub_…" https://hub.example.org/api/prs
+```
+
+A token is one of two kinds. A **read** token reads as its owner and nothing
+else. A **report** token only sends its owner's agent tasks and reads
+nothing. Either way it can't open the page, the websocket or manage tokens,
+so a leaked one mints no others. Only its SHA-256 is stored. It ends when
+revoked, or with the owner's sessions when they leave the team (checked
+hourly while it is used). At most 20 per person.
+
+## Priorities
+
+| Request                                                   | Returns                                                                  | Token |
+| --------------------------------------------------------- | ------------------------------------------------------------------------ | ----- |
+| `GET /api/priorities`                                     | Queue profiles, team focus, your pick, people, history                   | read  |
+| `POST /api/priorities/preview`                            | `{"labels":[…]}` → the order those labels give                           | read  |
+| `PUT /api/priorities/pick`                                | `{"profileId":n\|null}`: your profile (`login`: planners)                | no    |
+| `PUT /api/priorities/mine`, `DELETE /api/priorities/mine` | `{"labels":[…]}`: your own labels, made your profile (`login`: planners) | no    |
+| `POST/PUT/DELETE /api/priorities/profiles[/:id]`          | Shared profiles: planners only                                           | no    |
+| `PUT /api/priorities/team`                                | The team focus: planners only                                            | no    |
+
+How the order is worked out: [Priorities](priorities.md).
+
+## Reporter
+
+| Request                | Returns                                         | Token  |
+| ---------------------- | ----------------------------------------------- | ------ |
+| `GET /api/work/repo`   | The repository a reporter may report a clone of | report |
+| `PUT /api/work/report` | A reporter's tasks for one PC                   | report |
+
+What a reporter sends: [the agent task reporter](reporter.md).
+
+## Websocket
+
+The websocket only accepts the Hub's own origin. The client sends
+`{"type":"subscribe","widgets":["decisions","me"]}`; the server answers with
+`{"type":"widget","id":"decisions","data":<model>}` for each, then again
+whenever a model changes (after a webhook, a refresh or the reconcile, in a
+150 ms debounce), through Redis channel `widget:<id>`.

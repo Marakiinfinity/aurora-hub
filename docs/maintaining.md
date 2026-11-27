@@ -90,3 +90,17 @@ list, and its label is created by hand (`gh label create`).
 5. On the server: `HUB_IMAGE=ghcr.io/<owner>/aurora-hub:0.2.0` in `.env`,
    then `docker compose pull hub && docker compose up -d`
    (`docs/deploy.md`, "Updating").
+
+## The image
+
+The image is about 260 MB: the server is bundled into one file
+(`scripts/bundle.mjs`), so it carries no `node_modules`, on Google's
+distroless Node image (no shell, no package manager, a non-root user).
+
+`dist/web/THIRD-PARTY-LICENSES.txt`, served at `/THIRD-PARTY-LICENSES.txt`,
+gives the bundled packages with their licence texts (names only, no
+versions); the image also records each package and version under
+`dist/sbom/`, where its SBOM scanner finds them.
+
+`scripts/smoke-image.sh <image>` starts an image with Postgres and Redis and
+checks that it runs; CI runs it on every pull request.

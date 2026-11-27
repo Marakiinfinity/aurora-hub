@@ -1,0 +1,125 @@
+# Work in progress and the agent task reporter
+
+The `work` widget answers "who is working on what", the signed-in person
+first. It has three sources:
+
+- **The team's open PRs, by author:** everyone with work in review shows,
+  board issue or not. Outside contributors have their own widget, and PRs on
+  hold or waiting for a slot are left out.
+- **The board:** issues with Status **In progress**, by assignee. The agent
+  rules assign the issue to their human and set that Status when they take
+  it. Issues untouched for `staleDays` with no PR are marked stale, and those
+  nobody is assigned to are listed apart, for a board cleanup.
+- **Reporters, opt-in per person:** a script on a team member's PC that
+  reports their tasks (below).
+
+## What the reporter sends
+
+`web/public/reporter/hub-reporter.ps1`, served at
+`/reporter/hub-reporter.ps1`, runs on a team member's PC. Every minute it
+lists the worktrees of their Aurora checkout (the tasks `new-task.ps1`
+makes) and sends, for each one:
+
+- its folder name and branch;
+- its last commit (time and subject);
+- how many files are changed, and when one last changed;
+- how many commits it is ahead of `origin/main`.
+
+It sends no paths, no file names and no code. Worktrees on no branch (a
+release build) are skipped, and at most the 100 most recently active are
+sent; the card folds those unchanged for `staleDays`. A worktree removed by
+`end-task.ps1` is a finished task, gone at the next report. A task's PR is
+the open PR from its branch by the same person, and its issues are those the
+PR closes.
+
+It only reports a clone of the Hub's repository (`GET /api/work/repo`, from
+`repo` in `hub.config.yaml`): one of the checkout's remotes must be
+`github.com/Aurora-Viewer/Aurora-Viewer`. `-Setup` refuses another folder,
+and a checkout that stops matching reports nothing. Claude sessions count
+only in that checkout and its worktrees.
+
+The reporter lives here, not in the Aurora repository: outside contributors
+use those scripts, and nothing about the Hub reaches them.
+
+## Setting it up
+
+It works with Windows PowerShell 5.1 and PowerShell 7.
+
+1. In Settings › **Agent task reporter**, press **Create a report token**.
+   The section also shows the two commands for each system.
+2. Run `-Setup`. It asks for the **report** token and the Aurora folder,
+   checks them with one report, then starts the reporter with the session: a
+   scheduled task (or the Startup folder) on Windows, a systemd user service
+   on Linux, a launch agent on macOS.
+
+`-Status` shows what it sends; `-Uninstall` stops it. Settings live in
+`%APPDATA%\aurora-hub` or `~/.config/aurora-hub`, and the token never goes
+in a repository.
+
+## Claude Code sessions (optional)
+
+`-Setup` offers to add the reporter's hook to the person's own Claude Code
+settings (`~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR`), keeping a copy
+as `settings.json.bak-hub-reporter`; `-InstallHook` and `-UninstallHook` do
+it later, and `-Uninstall` takes it out. Other hooks and settings stay as
+they are.
+
+On `SessionStart`, `UserPromptSubmit`, `Notification`, `Stop` and
+`SessionEnd` the hook writes the session's state to a small local file, with
+no network. The next report sends each session under its task:
+
+- **working:** a prompt was sent and the turn is running;
+- **waiting for <person>:** Claude asked for a permission or for input. When
+  its transcript is written again afterwards, the turn has gone on: working;
+- **idle:** the turn ended.
+
+Sessions are matched to a task by their folder: one opened in a worktree of
+the configured checkout is that task's, and one opened in the checkout
+itself shows as "main checkout". Sessions elsewhere are ignored. Ended
+sessions go at once, and idle ones after 12 hours.
+
+Sent per session: a short hash of its id, the state and two times. Never a
+prompt, the transcript or the session id itself (the reporter only reads the
+transcript's time).
+
+## Reviews
+
+A task shows **Reviewing #n** when its worktree holds someone else's PR: a
+branch named `review/<n>` or `pr-<n>`, or a checked-out commit (or merge
+parent) that is a PR's head. The reporter sends each worktree's commit and
+parents for this.
+
+A Claude session shows the PR it last ran
+`gh pr view|diff|checkout|review|comment|checks <n>` on (by number, `#n` or
+URL, in the Hub's repository only), through a `PostToolUse` hook entry that
+only `gh pr` commands start (`"if": "Bash(gh pr *)"`) and that runs in the
+background (`"async": true`). Only the number is sent, never the command.
+
+When that person's `## Review` (or `## Maintainer review`,
+`## Changes requested`) comment arrives, it reads **review posted**. The PR
+cards show **being reviewed by** while a review is going on: a session on it
+within 2 hours, or a review checkout changed within a day, with no review
+posted since.
+
+## Needs you
+
+The top of the card lists every Claude session waiting for its human (a
+permission or an answer) across the team, the longest waiting first. A task
+with an open PR shows the PR's state on its line (CI, review, merge queue).
+
+## Notifications
+
+In Settings › Notifications (per device): when one of your own sessions has
+been waiting for you for 3 minutes, a Web Push reaches that browser or
+installed app, once per wait.
+
+The push carries nothing: the Hub signs it with its own VAPID key (made on
+first start, kept in the database, no library), and the service worker then
+asks `/api/push/waiting` with your session what to show. Only the browsers'
+own push services are accepted as addresses. On an iPhone or iPad it needs
+the Hub added to the Home Screen. **Send a test** checks a device.
+
+## Offline reporters
+
+A reporter that hasn't reported for 20 minutes shows as offline. One silent
+for two weeks is forgotten with its tasks.
