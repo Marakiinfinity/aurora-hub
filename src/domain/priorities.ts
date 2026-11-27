@@ -14,6 +14,8 @@ export interface QueueProfile {
   description: string;
   /** Most important first; compared without regard to case. */
   labels: string[];
+  /** A person's own labels (their lower-case login); null or absent for a shared profile. */
+  owner?: string | null;
 }
 
 export interface QueueChoice {

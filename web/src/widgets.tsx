@@ -293,7 +293,10 @@ export function Me() {
                 <>
                   {data.focus.mine && data.focus.mine === data.focus.team
                     ? `${data.focus.mine} (yours and the team's)`
-                    : [data.focus.mine && `${data.focus.mine} (yours)`, data.focus.team && `${data.focus.team} (team)`]
+                    : [
+                        data.focus.mine && (data.focus.mineIsOwn ? 'your own labels' : `${data.focus.mine} (yours)`),
+                        data.focus.team && `${data.focus.team} (team)`,
+                      ]
                         .filter(Boolean)
                         .join(', ')}
                 </>

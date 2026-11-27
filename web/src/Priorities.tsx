@@ -117,6 +117,7 @@ function Body() {
     queryFn: () => api<PrioritiesAnswer>('/api/priorities'),
   });
   const [editing, setEditing] = useState<QueueProfileView | 'new' | null>(null);
+  const [editingOwn, setEditingOwn] = useState(false);
   const done = () => void qc.invalidateQueries({ queryKey: ['priorities'] });
   // Only the last change's error shows: a new change clears the others'.
   const [failed, setFailed] = useState<Error | null>(null);
@@ -133,6 +134,12 @@ function Body() {
     onSuccess: done,
     onError,
   });
+  const removeOwn = useMutation({
+    mutationFn: () => api<null>('/api/priorities/mine', { method: 'DELETE' }),
+    onMutate: () => setFailed(null),
+    onSuccess: done,
+    onError,
+  });
   const remove = useMutation({
     mutationFn: (id: number) => api<null>(`/api/priorities/profiles/${id}`, { method: 'DELETE' }),
     onMutate: () => setFailed(null),
@@ -144,7 +151,17 @@ function Body() {
 
   const byId = (id: number | null) => data.profiles.find((p) => p.id === id) ?? null;
   const teamProfile = byId(data.teamProfileId);
-  const select = (value: number | null, onChange: (id: number | null) => void, label: string) => (
+  const shared = data.profiles.filter((p) => !p.owner);
+  const ownOf = (login: string) => data.profiles.find((p) => p.owner === login.toLowerCase()) ?? null;
+  const mine = ownOf(data.login);
+  /** A choice among the shared profiles, and `own` (someone's own labels) when given. */
+  const select = (
+    value: number | null,
+    onChange: (id: number | null) => void,
+    label: string,
+    own: QueueProfileView | null = null,
+    ownName = 'Own labels',
+  ) => (
     <select
       className="field"
       aria-label={label}
@@ -152,12 +169,23 @@ function Body() {
       onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}
     >
       <option value="">None</option>
-      {data.profiles.map((p) => (
+      {own ? <option value={own.id}>{ownName}</option> : null}
+      {shared.map((p) => (
         <option key={p.id} value={p.id}>
           {p.name}
         </option>
       ))}
     </select>
+  );
+  const chips = (labels: string[]) => (
+    <ol className="label-order">
+      {labels.map((l) => (
+        <li key={l} className="tag tone-violet">
+          {l}
+        </li>
+      ))}
+      {labels.length ? null : <li className="muted">no labels</li>}
+    </ol>
   );
 
   return (
@@ -178,10 +206,47 @@ function Body() {
       )}
 
       <h3>Your profile</h3>
-      {data.profiles.length ? (
-        select(data.myProfileId, (id) => pick.mutate({ profileId: id }), 'Your profile')
+      <p className="hint">
+        A shared profile, or your own labels (the areas you work on, for example). Yours come first, then the team
+        focus.
+      </p>
+      {select(data.myProfileId, (id) => pick.mutate({ profileId: id }), 'Your profile', mine, 'My own labels')}
+      {editingOwn ? (
+        <Editor
+          own
+          profile={mine}
+          known={data.labels}
+          teamLabels={teamProfile?.labels ?? []}
+          onDone={() => {
+            setEditingOwn(false);
+            done();
+          }}
+        />
       ) : (
-        <p className="muted">No profiles yet{data.canEdit ? ': make the first one below.' : '.'}</p>
+        <div className="own-labels">
+          {mine ? (
+            <>
+              <span className="muted">My own labels:</span>
+              {chips(mine.labels)}
+            </>
+          ) : null}
+          <button type="button" className="button" onClick={() => setEditingOwn(true)}>
+            <IconPencilFilled size={16} />
+            {mine ? 'Edit my own labels' : 'Set my own labels'}
+          </button>
+          {mine ? (
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                if (confirm('Remove your own labels? Your profile becomes none.')) removeOwn.mutate();
+              }}
+            >
+              <IconTrashFilled size={16} />
+              Remove
+            </button>
+          ) : null}
+        </div>
       )}
 
       <h3>Profiles</h3>
@@ -200,9 +265,9 @@ function Body() {
         />
       ) : (
         <>
-          {data.profiles.length ? (
+          {shared.length ? (
             <ul className="profiles">
-              {data.profiles.map((p) => (
+              {shared.map((p) => (
                 <li key={p.id}>
                   <div className="profile-head">
                     <b>{p.name}</b>
@@ -236,18 +301,13 @@ function Body() {
                     ) : null}
                   </div>
                   {p.description ? <p className="hint">{p.description}</p> : null}
-                  <ol className="label-order">
-                    {p.labels.map((l) => (
-                      <li key={l} className="tag tone-violet">
-                        {l}
-                      </li>
-                    ))}
-                    {p.labels.length ? null : <li className="muted">no labels</li>}
-                  </ol>
+                  {chips(p.labels)}
                 </li>
               ))}
             </ul>
-          ) : null}
+          ) : (
+            <p className="muted">No shared profiles yet.</p>
+          )}
           {data.canEdit ? (
             <button type="button" className="button" onClick={() => setEditing('new')}>
               <IconPlus size={16} />
@@ -259,16 +319,28 @@ function Body() {
         </>
       )}
 
-      {data.canEdit && data.profiles.length ? (
+      {data.canEdit && data.members.length ? (
         <>
           <h3>People</h3>
           <ul className="people">
-            {data.members.map((m) => (
-              <li key={m.login}>
-                <span>{m.login}</span>
-                {select(m.profileId, (id) => pick.mutate({ profileId: id, login: m.login }), `${m.login}'s profile`)}
-              </li>
-            ))}
+            {data.members.map((m) => {
+              const own = ownOf(m.login);
+              return (
+                <li key={m.login}>
+                  <div className="person">
+                    <span>{m.login}</span>
+                    {select(
+                      m.profileId,
+                      (id) => pick.mutate({ profileId: id, login: m.login }),
+                      `${m.login}'s profile`,
+                      own,
+                      'Their own labels',
+                    )}
+                  </div>
+                  {own ? chips(own.labels) : null}
+                </li>
+              );
+            })}
           </ul>
         </>
       ) : null}
@@ -291,11 +363,14 @@ function Body() {
 
 function Editor({
   profile,
+  own = false,
   known,
   teamLabels,
   onDone,
 }: {
   profile: QueueProfileView | null;
+  /** Your own labels: no name or description, saved as yours. */
+  own?: boolean;
   known: string[];
   teamLabels: string[];
   onDone: () => void;
@@ -306,10 +381,12 @@ function Editor({
   const [adding, setAdding] = useState('');
   const save = useMutation({
     mutationFn: () =>
-      api(profile ? `/api/priorities/profiles/${profile.id}` : '/api/priorities/profiles', {
-        method: profile ? 'PUT' : 'POST',
-        body: JSON.stringify({ name, description, labels }),
-      }),
+      own
+        ? api('/api/priorities/mine', { method: 'PUT', body: JSON.stringify({ labels }) })
+        : api(profile ? `/api/priorities/profiles/${profile.id}` : '/api/priorities/profiles', {
+            method: profile ? 'PUT' : 'POST',
+            body: JSON.stringify({ name, description, labels }),
+          }),
     onSuccess: onDone,
   });
   const add = (e: FormEvent) => {
@@ -327,25 +404,29 @@ function Editor({
   const previewLabels = combine(labels, teamLabels);
   return (
     <div className="editor">
-      <div className="token-form">
-        <input
-          aria-label="Profile name"
-          placeholder="Name, e.g. 1.0 release push"
-          maxLength={60}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </div>
-      <div className="token-form">
-        <input
-          aria-label="What it is for"
-          placeholder="What it is for, e.g. crashes and render bugs first"
-          maxLength={300}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-        />
-      </div>
-      <p className="hint">Labels, the most important first:</p>
+      {own ? null : (
+        <>
+          <div className="token-form">
+            <input
+              aria-label="Profile name"
+              placeholder="Name, e.g. 1.0 release push"
+              maxLength={60}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </div>
+          <div className="token-form">
+            <input
+              aria-label="What it is for"
+              placeholder="What it is for, e.g. crashes and render bugs first"
+              maxLength={300}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </div>
+        </>
+      )}
+      <p className="hint">{own ? 'My own labels' : 'Labels'}, the most important first:</p>
       <ol className="label-edit">
         {labels.map((l, i) => (
           <li key={l}>
@@ -411,7 +492,7 @@ function Editor({
         <button
           type="button"
           className="button primary"
-          disabled={!name.trim() || save.isPending}
+          disabled={(!own && !name.trim()) || save.isPending}
           onClick={() => save.mutate()}
         >
           Save

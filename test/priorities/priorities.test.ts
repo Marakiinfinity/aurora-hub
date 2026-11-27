@@ -174,7 +174,7 @@ describe('My queue with profiles', () => {
       ],
     );
     const team = buildMe('alice', s) as MeModel;
-    expect(team.focus).toEqual({ team: 'Release', mine: null });
+    expect(team.focus).toEqual({ team: 'Release', mine: null, mineIsOwn: false });
     expect(team.next.map((p) => p.number)).toEqual([3, 2, 1]);
     expect(team.next[0]?.why).toEqual({ priority: 'High', label: null, since: '2026-11-13T00:00:00Z' });
     expect(team.issues.map((i) => i.number)).toEqual([6, 5, 7]);
@@ -187,9 +187,20 @@ describe('My queue with profiles', () => {
     }) as MeModel;
     expect(fromBot.next.map((p) => p.number)).toEqual([8, 1]);
 
+    const own = buildMe('alice', {
+      ...s,
+      queue: {
+        profiles: [...(s.queue?.profiles ?? []), { ...profile(3, '@alice', ['render']), owner: 'alice' }],
+        teamProfileId: 1,
+        picks: { alice: 3 },
+      },
+    }) as MeModel;
+    expect(own.focus).toEqual({ team: 'Release', mine: '@alice', mineIsOwn: true });
+    expect(own.next.map((p) => p.number)).toEqual([3, 4, 2]);
+
     const mine = buildMe('alice', { ...s, queue: { ...(s.queue as Snapshot['queue'] & object), picks: { alice: 2 } } });
     const me = mine as MeModel;
-    expect(me.focus).toEqual({ team: 'Release', mine: 'Render' });
+    expect(me.focus).toEqual({ team: 'Release', mine: 'Render', mineIsOwn: false });
     expect(me.next.map((p) => p.number)).toEqual([3, 4, 2]);
     expect(me.issues.map((i) => i.number)).toEqual([7, 6, 5]);
   });
@@ -284,7 +295,7 @@ describe('the priorities routes', () => {
     expect(mine.profiles).toMatchObject([{ id, name: '1.0 push', labels: ['bug', 'render'], updatedBy: 'Planner' }]);
     expect(mine.log.map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
       'Planner set carol\'s profile to "1.0 push"',
-      'bob set their own profile to "1.0 push"',
+      'bob set their profile to "1.0 push"',
       'Planner deleted the profile "Other"',
       'Planner created the profile "Other"',
       'Planner set the team focus to "1.0 push"',
@@ -296,6 +307,57 @@ describe('the priorities routes', () => {
     // Deleting a profile clears the choices that used it.
     expect((await send('DELETE', `/api/priorities/profiles/${id}`, planner)).statusCode).toBe(204);
     expect(await loadQueueChoice(db)).toEqual({ profiles: [], teamProfileId: null, picks: {} });
+  });
+
+  it('let everyone set their own labels, which only they (or a planner) can use', async () => {
+    const shared = (
+      await send('POST', '/api/priorities/profiles', planner, { name: 'Release', labels: ['bug'] })
+    ).json().id as number;
+    // A shared profile can't take the name of someone's own labels.
+    expect((await send('POST', '/api/priorities/profiles', planner, { name: '@bob', labels: [] })).statusCode).toBe(
+      400,
+    );
+
+    const mine = await send('PUT', '/api/priorities/mine', dev, { labels: ['avatar', 'Bug', 'avatar'] });
+    expect(mine.statusCode).toBe(200);
+    const own = mine.json().id as number;
+    expect(await loadQueueChoice(db)).toMatchObject({ picks: { bob: own } });
+    expect((await read(dev)).profiles.find((p: { id: number }) => p.id === own)).toMatchObject({
+      name: '@bob',
+      owner: 'bob',
+      labels: ['avatar', 'Bug'],
+    });
+    // Saving again changes the same profile.
+    expect((await send('PUT', '/api/priorities/mine', dev, { labels: ['render'] })).json().id).toBe(own);
+
+    // Not the team focus, nobody else's pick, not editable or deletable as a shared profile.
+    expect((await send('PUT', '/api/priorities/team', planner, { profileId: own })).statusCode).toBe(400);
+    expect((await send('PUT', '/api/priorities/pick', planner, { profileId: own })).statusCode).toBe(400);
+    expect((await send('PUT', `/api/priorities/profiles/${own}`, planner, { name: 'x', labels: [] })).statusCode).toBe(
+      404,
+    );
+    expect((await send('DELETE', `/api/priorities/profiles/${own}`, planner)).statusCode).toBe(404);
+    // Only a planner sets someone else's own labels.
+    expect((await send('PUT', '/api/priorities/mine', dev, { labels: [], login: 'carol' })).statusCode).toBe(403);
+    expect((await send('PUT', '/api/priorities/mine', planner, { labels: ['ui'], login: 'Carol' })).statusCode).toBe(
+      200,
+    );
+
+    // Back to a shared profile, then removing the own labels.
+    expect((await send('PUT', '/api/priorities/pick', dev, { profileId: shared })).statusCode).toBe(204);
+    expect((await send('DELETE', '/api/priorities/mine', dev)).statusCode).toBe(204);
+    expect((await send('DELETE', '/api/priorities/mine', dev)).statusCode).toBe(404);
+    expect(await loadQueueChoice(db)).toMatchObject({ picks: { bob: shared } });
+
+    expect((await read(planner)).log.slice(0, 5).map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual(
+      [
+        'bob removed their own labels',
+        'bob set their profile to "Release"',
+        "Planner set carol's own labels: ui",
+        'bob set their own labels: render',
+        'bob set their own labels: avatar, Bug',
+      ],
+    );
   });
 
   it('refuse other origins, API tokens for changes, bad input and unknown profiles', async () => {

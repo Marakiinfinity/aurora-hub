@@ -14,6 +14,7 @@ import {
   serial,
   text,
   timestamp,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'string' });
@@ -504,18 +505,24 @@ export const pushSent = pgTable('push_sent', {
 
 /**
  * My queue's priority profiles (src/domain/priorities.ts): a name, what it is
- * for, and labels most important first. Made and changed by the planners
- * (hub.config.yaml `planners`).
+ * for, and labels most important first. Shared ones (no owner) are made and
+ * changed by the planners (hub.config.yaml `planners`); a person's own one
+ * (`owner`, their lower-case login, named `@login`) by them, at most one each.
  */
-export const queueProfiles = pgTable('queue_profiles', {
-  id: serial('id').primaryKey(),
-  name: text('name').notNull().unique(),
-  description: text('description').notNull().default(''),
-  labels: jsonb('labels').$type<string[]>().notNull().default([]),
-  updatedBy: text('updated_by').notNull(),
-  createdAt: ts('created_at').notNull().defaultNow(),
-  updatedAt: ts('updated_at').notNull().defaultNow(),
-});
+export const queueProfiles = pgTable(
+  'queue_profiles',
+  {
+    id: serial('id').primaryKey(),
+    name: text('name').notNull().unique(),
+    description: text('description').notNull().default(''),
+    labels: jsonb('labels').$type<string[]>().notNull().default([]),
+    owner: text('owner'),
+    updatedBy: text('updated_by').notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('queue_profiles_owner_idx').on(t.owner)],
+);
 
 /**
  * Which profile orders whose queue. `scope` is `*team` for the team focus,

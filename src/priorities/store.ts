@@ -1,7 +1,7 @@
 // The queue profiles, the team focus and each person's pick, in the
 // database, with a line in the history for every change.
 
-import { asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { queueChoices, queueLog, queueProfiles } from '../db/schema.js';
 import type { QueueChoice, QueueProfile } from '../domain/priorities.js';
@@ -26,6 +26,8 @@ export function cleanProfile(body: unknown): ProfileInput | string {
   const b = (body ?? {}) as { name?: unknown; description?: unknown; labels?: unknown };
   const name = typeof b.name === 'string' ? b.name.trim().replace(/\s+/g, ' ') : '';
   if (!name || name.length > MAX_NAME) return `a name of 1 to ${MAX_NAME} characters is needed`;
+  // `@login` names people's own labels.
+  if (name.startsWith('@')) return 'a name starts with a letter or a digit, not @';
   const description = typeof b.description === 'string' ? b.description.trim() : '';
   if (description.length > MAX_DESCRIPTION) return `the description is at most ${MAX_DESCRIPTION} characters`;
   if (!Array.isArray(b.labels)) return 'labels is a list';
@@ -46,6 +48,7 @@ const toProfile = (r: typeof queueProfiles.$inferSelect): QueueProfile & { updat
   name: r.name,
   description: r.description,
   labels: r.labels,
+  owner: r.owner,
   updatedBy: r.updatedBy,
   updatedAt: iso(r.updatedAt),
 });
@@ -55,11 +58,12 @@ export async function listProfiles(db: Db) {
 }
 
 export async function loadQueueChoice(db: Db): Promise<QueueChoice> {
-  const profiles = (await listProfiles(db)).map(({ id, name, description, labels }) => ({
+  const profiles = (await listProfiles(db)).map(({ id, name, description, labels, owner }) => ({
     id,
     name,
     description,
     labels,
+    owner,
   }));
   const choices = await db.select().from(queueChoices);
   const picks: Record<string, number> = {};
@@ -89,7 +93,8 @@ const nameTaken = (e: unknown) => pgCode(e) === '23505';
 
 /** The new profile's id; `taken` when the name is used, `full` past MAX_PROFILES. */
 export async function createProfile(db: Db, p: ProfileInput, by: string): Promise<number | 'taken' | 'full'> {
-  if ((await db.select({ id: queueProfiles.id }).from(queueProfiles)).length >= MAX_PROFILES) return 'full';
+  const shared = await db.select({ id: queueProfiles.id }).from(queueProfiles).where(isNull(queueProfiles.owner));
+  if (shared.length >= MAX_PROFILES) return 'full';
   try {
     const [row] = await db
       .insert(queueProfiles)
@@ -109,13 +114,16 @@ export async function updateProfile(
   p: ProfileInput,
   by: string,
 ): Promise<'ok' | 'missing' | 'taken'> {
-  const [before] = await db.select().from(queueProfiles).where(eq(queueProfiles.id, id));
+  const [before] = await db
+    .select()
+    .from(queueProfiles)
+    .where(and(eq(queueProfiles.id, id), isNull(queueProfiles.owner)));
   if (!before) return 'missing';
   try {
     const done = await db
       .update(queueProfiles)
       .set({ ...p, updatedBy: by, updatedAt: new Date().toISOString() })
-      .where(eq(queueProfiles.id, id))
+      .where(and(eq(queueProfiles.id, id), isNull(queueProfiles.owner)))
       .returning({ id: queueProfiles.id });
     if (!done.length) return 'missing';
   } catch (e) {
@@ -132,28 +140,47 @@ export async function updateProfile(
   return 'ok';
 }
 
-/** Deletes it; the team focus and the picks that used it go with it. */
+/** Deletes a shared profile; the team focus and the picks that used it go with it. */
 export async function deleteProfile(db: Db, id: number, by: string): Promise<boolean> {
-  const [gone] = await db.delete(queueProfiles).where(eq(queueProfiles.id, id)).returning({ name: queueProfiles.name });
+  const [gone] = await db
+    .delete(queueProfiles)
+    .where(and(eq(queueProfiles.id, id), isNull(queueProfiles.owner)))
+    .returning({ name: queueProfiles.name });
   if (!gone) return false;
   await log(db, by, `deleted the profile "${gone.name}"`);
   return true;
 }
 
+/** How the history names a person, from `by`'s side: "their" or "alice's". */
+const whose = (login: string, by: string) => (login === by.toLowerCase() ? 'their' : `${login}'s`);
+
+/** A profile as the history names it. */
+const named = (p: { name: string; owner: string | null }, by: string) =>
+  p.owner ? `${whose(p.owner, by)} own labels` : `"${p.name}"`;
+
 /**
  * Sets `scope` (TEAM or a lower-case login) to a profile, or clears it with
- * null. False when the profile doesn't exist.
+ * null. The team focus takes a shared profile; a person, a shared one or
+ * their own labels.
  */
-export async function setChoice(db: Db, scope: string, profileId: number | null, by: string): Promise<boolean> {
-  const whose =
-    scope === TEAM ? 'the team focus' : scope === by.toLowerCase() ? 'their own profile' : `${scope}'s profile`;
+export async function setChoice(
+  db: Db,
+  scope: string,
+  profileId: number | null,
+  by: string,
+): Promise<'ok' | 'missing' | 'not-allowed'> {
+  const target = scope === TEAM ? 'the team focus' : `${whose(scope, by)} profile`;
   if (profileId == null) {
     await db.delete(queueChoices).where(eq(queueChoices.scope, scope));
-    await log(db, by, `cleared ${whose}`);
-    return true;
+    await log(db, by, `cleared ${target}`);
+    return 'ok';
   }
-  const [p] = await db.select({ name: queueProfiles.name }).from(queueProfiles).where(eq(queueProfiles.id, profileId));
-  if (!p) return false;
+  const [p] = await db
+    .select({ name: queueProfiles.name, owner: queueProfiles.owner })
+    .from(queueProfiles)
+    .where(eq(queueProfiles.id, profileId));
+  if (!p) return 'missing';
+  if (p.owner && p.owner !== scope) return 'not-allowed';
   const at = new Date().toISOString();
   try {
     await db
@@ -162,9 +189,39 @@ export async function setChoice(db: Db, scope: string, profileId: number | null,
       .onConflictDoUpdate({ target: queueChoices.scope, set: { profileId, setBy: by, setAt: at } });
   } catch (e) {
     // Deleted in the meantime.
-    if (pgCode(e) === '23503') return false;
+    if (pgCode(e) === '23503') return 'missing';
     throw e;
   }
-  await log(db, by, `set ${whose} to "${p.name}"`);
+  await log(db, by, `set ${target} to ${named(p, by)}`);
+  return 'ok';
+}
+
+/**
+ * Sets `login`'s own labels (creating them the first time) and makes them
+ * their profile. Returns the profile's id.
+ */
+export async function saveOwnLabels(db: Db, login: string, labels: string[], by: string): Promise<number> {
+  const owner = login.toLowerCase();
+  const at = new Date().toISOString();
+  const [row] = await db
+    .insert(queueProfiles)
+    .values({ name: `@${owner}`, owner, labels, updatedBy: by, updatedAt: at })
+    .onConflictDoUpdate({ target: queueProfiles.name, set: { labels, updatedBy: by, updatedAt: at } })
+    .returning({ id: queueProfiles.id });
+  const id = row?.id as number;
+  await db
+    .insert(queueChoices)
+    .values({ scope: owner, profileId: id, setBy: by, setAt: at })
+    .onConflictDoUpdate({ target: queueChoices.scope, set: { profileId: id, setBy: by, setAt: at } });
+  await log(db, by, `set ${whose(owner, by)} own labels: ${labels.join(', ') || 'none'}`);
+  return id;
+}
+
+/** Removes `login`'s own labels; their profile is then none. False when they had none. */
+export async function deleteOwnLabels(db: Db, login: string, by: string): Promise<boolean> {
+  const owner = login.toLowerCase();
+  const gone = await db.delete(queueProfiles).where(eq(queueProfiles.owner, owner)).returning({ id: queueProfiles.id });
+  if (!gone.length) return false;
+  await log(db, by, `removed ${whose(owner, by)} own labels`);
   return true;
 }

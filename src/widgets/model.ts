@@ -159,7 +159,7 @@ export interface OutsideModel {
 export interface MeModel {
   login: string;
   /** The profiles ordering this queue: the team focus and your own. */
-  focus: { team: string | null; mine: string | null };
+  focus: { team: string | null; mine: string | null; mineIsOwn: boolean };
   /**
    * PRs to review next: ready for a review, not yours, nobody reviewing them,
    * not conflicting, no review of yours since their last update. Ordered by
@@ -389,7 +389,7 @@ export function buildMe(login: string, snap: Snapshot): WidgetModel {
     id: 'me',
     computedAt: snap.computedAt,
     login,
-    focus: { team: team?.name ?? null, mine: mine?.name ?? null },
+    focus: { team: team?.name ?? null, mine: mine?.name ?? null, mineIsOwn: !!mine?.owner },
     next: nextToReview(l, snap, labels).map(({ item, why }) => ({ ...prView(item), why })),
     decisions: shown.filter(isDecision).map(prView),
     queue: shown.filter(isQueue).map(prView),
