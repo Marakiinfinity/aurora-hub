@@ -1,3 +1,5 @@
+<!-- Title: type(area): summary, e.g. fix(web): the merge queue timer stops at zero (CONTRIBUTING.md). -->
+
 Closes #<issue> (or "No issue")
 
 ## What it is for

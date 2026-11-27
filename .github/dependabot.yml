@@ -4,15 +4,22 @@ updates:
     directory: /
     schedule: { interval: weekly }
     open-pull-requests-limit: 5
+    # Titles follow the PR conventions: chore(deps): …, chore(deps-dev): …
+    commit-message: { prefix: chore, prefix-development: chore, include: scope }
+    labels: [dependencies, maintenance]
     groups:
       minor-and-patch:
         update-types: [minor, patch]
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly }
+    commit-message: { prefix: chore, include: scope }
+    labels: [dependencies, maintenance]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    commit-message: { prefix: chore, include: scope }
+    labels: [dependencies, maintenance]
     groups:
       actions:
         patterns: ["*"]

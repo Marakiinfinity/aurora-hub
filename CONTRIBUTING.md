@@ -53,18 +53,73 @@ its fixtures and `PRS_PS1_COMMIT` move together.
    browser, and a Playwright test when it changes what a card shows.
 3. Run the commands above. CI runs the same checks, the browser tests and a
    Docker build; all three must pass.
-4. Open the pull request with the template filled in. Screenshots of a UI
-   change use fixture data, never a real deployment.
+4. Open the pull request with a title and a description that follow the
+   rules below, and the template filled in. Screenshots of a UI change use
+   fixture data, never a real deployment.
 5. A maintainer reviews it. `src/auth/`, `src/webhooks/`, `src/http/` and
    `.github/` always need a code owner's review.
 
 The first workflow run of a new contributor waits for a maintainer's
 approval: that is normal.
 
+## Pull request titles and descriptions
+
+Pull requests are squash-merged, so the title becomes the commit on `main`
+and a line of the release notes. It is `type(area): summary`, in English, at
+most 100 characters:
+
+```text
+feat(web): a live timer in the merge queue card
+fix(sync, db): keep the board Priority of closed issues
+feat(priorities)!: profiles live in the database
+```
+
+| Type       | For                                 | Label         |
+| ---------- | ----------------------------------- | ------------- |
+| `feat`     | a new feature or card               | `feature`     |
+| `fix`      | a bug fix                           | `fix`         |
+| `perf`     | faster or lighter, same behaviour   | `performance` |
+| `docs`     | documentation only                  | `docs`        |
+| `refactor` | code changed, behaviour the same    | `maintenance` |
+| `test`     | tests only                          | `maintenance` |
+| `ci`       | CI workflows                        | `maintenance` |
+| `build`    | the build or the image              | `maintenance` |
+| `chore`    | tooling, dependencies, housekeeping | `maintenance` |
+| `revert`   | undoes an earlier change            | `maintenance` |
+
+| Area         | What                                                    |
+| ------------ | ------------------------------------------------------- |
+| `web`        | the web app (`web/`)                                    |
+| `server`     | the HTTP API and the websocket (`src/http`)             |
+| `auth`       | sign-in, sessions and API tokens (`src/auth`)           |
+| `sync`       | reading GitHub: webhooks, GraphQL, reconcile            |
+| `widgets`    | the cards and their rules (`src/widgets`, `src/domain`) |
+| `priorities` | My queue's order and profiles                           |
+| `notify`     | Discord, Web Push and the calendar feed                 |
+| `reporter`   | the agent task reporter                                 |
+| `db`         | the schema and migrations                               |
+| `deploy`     | Dockerfile, compose, releases and the deploy guide      |
+| `tooling`    | CI, scripts and repository settings                     |
+| `deps`       | dependencies (Dependabot's `deps` and `deps-dev`)       |
+
+Several areas are separated by commas: `fix(sync, db): …`. A `!` after the
+area (`feat(db)!: …`) marks a change that needs a step when updating
+(settings, database, deployment): it gets the `breaking` label and leads the
+release notes.
+
+The description starts with `Closes #n`, `Refs #n` or `No issue`, then the
+template's sections: **What it is for** (2 or 3 sentences, from the user's
+side) is filled in, **What changes** and **Tests** are there.
+
+The **PR conventions** check (`.github/workflows/pr-conventions.yml`, rules
+in `scripts/pr-conventions.mjs`) checks both on every change and sets the
+type and area labels from the title. Editing the title or the description
+runs it again. The release notes group the merged pull requests by those
+labels (`.github/release.yml`).
+
 ## Commits
 
 Clear messages in the imperative (`Show the runner's labels`), in English.
-Pull requests are squash-merged, so the title becomes the commit on `main`.
 
 ## Licence
 

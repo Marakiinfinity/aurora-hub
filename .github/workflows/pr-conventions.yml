@@ -1,0 +1,57 @@
+# Checks a pull request's title and description (scripts/pr-conventions.mjs)
+# and sets the type and area labels its title gives; the release notes group
+# by them (.github/release.yml). Labels the script doesn't manage are left
+# alone. Dependabot's own runs only get the check: their token can't label,
+# and .github/dependabot.yml labels them.
+name: PR conventions
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-conventions-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  title-and-description:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/pr-conventions.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { checkPr, MANAGED_LABELS } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/pr-conventions.mjs`);
+            const pr = context.payload.pull_request;
+            const { errors, labels } = checkPr({ title: pr.title, body: pr.body, author: pr.user?.login });
+
+            const canLabel = !context.actor.endsWith('[bot]') && pr.head.repo?.full_name === pr.base.repo.full_name;
+            if (canLabel) {
+              const has = pr.labels.map((l) => l.name);
+              const add = labels.filter((l) => !has.includes(l));
+              const remove = has.filter((l) => MANAGED_LABELS.includes(l) && !labels.includes(l));
+              const issue = { owner: context.repo.owner, repo: context.repo.repo, issue_number: pr.number };
+              if (add.length) await github.rest.issues.addLabels({ ...issue, labels: add });
+              for (const name of remove) await github.rest.issues.removeLabel({ ...issue, name });
+              core.info(`labels: ${labels.join(', ') || 'none'} (added ${add.join(', ') || 'none'}, removed ${remove.join(', ') || 'none'})`);
+            }
+
+            if (errors.length) {
+              await core.summary
+                .addHeading('Fix the pull request', 3)
+                .addList(errors)
+                .addRaw('Edit the title or the description: this check runs again on its own.')
+                .write();
+              core.setFailed(errors.join('\n'));
+            } else {
+              await core.summary.addRaw(`Title and description follow the rules. Labels: ${labels.join(', ')}.`).write();
+            }

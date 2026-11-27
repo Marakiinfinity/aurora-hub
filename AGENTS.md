@@ -48,6 +48,10 @@ NODE_IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble scripts/npm.sh run test:e2
 - A UI change: look at it in a browser against fixture data
   (`test/e2e/serve.ts`), and show the human a screenshot.
 - Keep the README's tables (layout, widgets, API) up to date with the change.
+- The pull request's title is `type(area): summary` and its description
+  follows the template (CONTRIBUTING.md, "Pull request titles and
+  descriptions"); the PR conventions check must pass. Don't set the type or
+  area labels by hand: the check sets them from the title.
 
 ## Code
 
