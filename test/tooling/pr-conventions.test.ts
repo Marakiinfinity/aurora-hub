@@ -68,6 +68,32 @@ describe('the PR conventions', () => {
     ).toEqual({ errors: [], labels: ['dependencies', 'maintenance'] });
   });
 
+  it('accept GitHub reverts, Windows line endings and a missing body, and keep labels on a bad title', () => {
+    const revert = checkPr({
+      title: 'Revert "feat(web): a timer in the merge queue card"',
+      body: 'Reverts Marakiinfinity/aurora-hub#7',
+      author: 'someone',
+    });
+    expect(revert).toEqual({ errors: [], labels: ['maintenance', 'web'] });
+    expect(checkPr({ title: 'fix(web): x', body: BODY.replaceAll('\n', '\r\n'), author: 'someone' }).errors).toEqual(
+      [],
+    );
+    expect(checkPr({ title: 'fix(web): x', body: null, author: 'someone' }).errors).toHaveLength(4);
+    // A bad title gives no labels: the workflow leaves the PR's as they are.
+    expect(checkPr({ title: 'Add a timer', body: BODY, author: 'someone' }).labels).toBeNull();
+    expect(checkPr({ title: 'feat(nope): x', body: BODY, author: 'someone' }).labels).toBeNull();
+    // A good title that is only too long still gives its labels.
+    expect(checkPr({ title: `feat(web): ${'x'.repeat(100)}`, body: BODY, author: 'someone' }).labels).toEqual([
+      'feature',
+      'web',
+    ]);
+    // Bots' long titles pass.
+    expect(
+      checkPr({ title: `chore(deps-dev): bump @scope/${'x'.repeat(100)}`, body: null, author: 'dependabot[bot]' })
+        .errors,
+    ).toEqual([]);
+  });
+
   it('manage only their own labels', () => {
     for (const k of [...Object.values(TYPES), ...Object.values(AREAS)]) expect(MANAGED_LABELS).toContain(k.label);
     expect(MANAGED_LABELS).toContain('breaking');

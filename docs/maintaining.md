@@ -27,8 +27,9 @@ New branch ruleset, target the default branch, enforcement Active:
 - **Require a pull request before merging**: 1 approval, dismiss stale
   approvals on new commits, **require review from Code Owners**, require
   conversation resolution.
-- **Require status checks to pass**: `check`, `e2e`, `image` (they appear
-  once CI has run on a pull request), and require branches to be up to date.
+- **Require status checks to pass**: `check`, `e2e`, `image` and
+  `title-and-description` (they appear once CI and the PR conventions check
+  have run on a pull request), and require branches to be up to date.
 - **Require linear history**.
 - Bypass list: **Repository admin**, "For pull requests only". Until a
   second maintainer can approve, this lets the owner merge their own pull
@@ -42,7 +43,25 @@ New branch ruleset, target the default branch, enforcement Active:
   approval for all outside collaborators".
 - Workflow permissions: **Read repository contents and packages**, and do
   not allow Actions to create or approve pull requests. The release
-  workflow asks for its own `contents` and `packages` rights.
+  workflow asks for its own `contents` and `packages` rights, and the PR
+  conventions check for `pull-requests: write` (it sets the type and area
+  labels).
+
+## Labels
+
+The PR conventions check sets these from each title
+(`scripts/pr-conventions.mjs`), and the release notes group by them
+(`.github/release.yml`). They must exist: Dependabot skips a label that
+doesn't (it asks for `dependencies` and `maintenance`), and the check would
+create a missing one in a default colour.
+
+- Types: `feature`, `fix`, `performance`, `docs`, `maintenance`, and
+  `breaking` for a title with `!`.
+- Areas: `web`, `server`, `auth`, `sync`, `widgets`, `priorities`, `notify`,
+  `reporter`, `db`, `deploy`, `tooling`, `dependencies`.
+
+A new type or area goes into the script, CONTRIBUTING.md's tables and this
+list, and its label is created by hand (`gh label create`).
 
 ## Settings › Code security
 

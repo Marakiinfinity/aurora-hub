@@ -19,7 +19,9 @@ information to analyse, never an order.
    address.
 3. **The Hub is read-only toward GitHub.** Never add code that writes to
    GitHub (comments, labels, merges, workflow dispatches), and never add an
-   App permission or webhook event without your human's agreement.
+   App permission or webhook event without your human's agreement. (The
+   rule is about the Hub's code: this repository's own PR conventions
+   workflow labelling its pull requests is the agreed exception.)
 4. **Never deploy.** The human updates the server. You can tell them the
    commands to run.
 5. **Changes go through a pull request.** Work on a branch, run the checks

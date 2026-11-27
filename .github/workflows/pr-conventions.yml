@@ -34,24 +34,27 @@ jobs:
             const pr = context.payload.pull_request;
             const { errors, labels } = checkPr({ title: pr.title, body: pr.body, author: pr.user?.login });
 
+            // Bots' runs (a read-only token) and forks don't label; nor does a title that gives no labels.
             const canLabel = !context.actor.endsWith('[bot]') && pr.head.repo?.full_name === pr.base.repo.full_name;
-            if (canLabel) {
-              const has = pr.labels.map((l) => l.name);
-              const add = labels.filter((l) => !has.includes(l));
-              const remove = has.filter((l) => MANAGED_LABELS.includes(l) && !labels.includes(l));
+            let labelled = 'left as they are';
+            if (canLabel && labels) {
               const issue = { owner: context.repo.owner, repo: context.repo.repo, issue_number: pr.number };
-              if (add.length) await github.rest.issues.addLabels({ ...issue, labels: add });
-              for (const name of remove) await github.rest.issues.removeLabel({ ...issue, name });
-              core.info(`labels: ${labels.join(', ') || 'none'} (added ${add.join(', ') || 'none'}, removed ${remove.join(', ') || 'none'})`);
+              // The labels now, not the event's (another run or a person may have changed them since).
+              const live = (await github.rest.issues.listLabelsOnIssue({ ...issue, per_page: 100 })).data.map((l) => l.name);
+              const next = [...live.filter((l) => !MANAGED_LABELS.includes(l)), ...labels];
+              const same = next.length === live.length && next.every((l) => live.includes(l));
+              if (!same) await github.rest.issues.setLabels({ ...issue, labels: next });
+              labelled = `set to ${labels.join(', ')}`;
+              core.info(`labels: ${next.join(', ')}${same ? ' (unchanged)' : ''}`);
             }
 
             if (errors.length) {
               await core.summary
                 .addHeading('Fix the pull request', 3)
-                .addList(errors)
+                .addRaw(`${errors.map((e) => `- ${e}`).join('\n')}\n\n`)
                 .addRaw('Edit the title or the description: this check runs again on its own.')
                 .write();
               core.setFailed(errors.join('\n'));
             } else {
-              await core.summary.addRaw(`Title and description follow the rules. Labels: ${labels.join(', ')}.`).write();
+              await core.summary.addRaw(`Title and description follow the rules. Type and area labels: ${labelled}.`).write();
             }

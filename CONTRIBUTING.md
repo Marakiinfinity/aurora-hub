@@ -9,7 +9,8 @@ internet and easy to review.
 - **Read-only toward GitHub.** The Hub reads through its GitHub App (or a
   read-only token) and webhooks. It never comments, labels, merges or writes
   anything to GitHub. A change that needs a write permission is a design
-  discussion first: open an issue.
+  discussion first: open an issue. (This is about the Hub itself: this
+  repository's own CI labels its pull requests, below.)
 - **No secret in the repository.** Secrets are files in `./secrets/` or
   environment variables (`NAME` or `NAME_FILE`), never in code, tests,
   fixtures or docs. Recorded GitHub payloads are sanitised first (see
@@ -106,6 +107,9 @@ Several areas are separated by commas: `fix(sync, db): …`. A `!` after the
 area (`feat(db)!: …`) marks a change that needs a step when updating
 (settings, database, deployment): it gets the `breaking` label and leads the
 release notes.
+
+The area is required. GitHub's **Revert** button (`Revert "<title>"`, body
+`Reverts owner/repo#n`) is accepted as it is, filed as maintenance.
 
 The description starts with `Closes #n`, `Refs #n` or `No issue`, then the
 template's sections: **What it is for** (2 or 3 sentences, from the user's

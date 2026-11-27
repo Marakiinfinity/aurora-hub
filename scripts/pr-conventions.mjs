@@ -3,8 +3,10 @@
 // .github/workflows/pr-conventions.yml (which sets the labels) and by the
 // tests; CONTRIBUTING.md explains them to people.
 //
-// Title: `type(area): summary`, or `type(area, area): summary`; `type!` or
-// `type(area)!` marks a breaking change (settings, database, deployment).
+// Title: `type(area): summary`, or `type(area, area): summary` (an area is
+// required); `type(area)!` marks a breaking change (settings, database,
+// deployment). GitHub's Revert button gives `Revert "<title>"` and a body
+// `Reverts owner/repo#n`: accepted as they are.
 
 /** Title types, and the label each one gives (the release notes group by it). */
 export const TYPES = {
@@ -41,7 +43,9 @@ export const BREAKING = { label: 'breaking', about: 'needs a step when updating 
 
 const TITLE = /^([a-z]+)\(([a-z-]+(?:, ?[a-z-]+)*)\)(!)?: (\S.*)$/;
 const MAX_TITLE = 100;
+const REVERT = /^Revert "(.+)"$/;
 const ISSUE_LINE = /^(?:(?:Closes|Refs) #\d+|No issue)\b/i;
+const REVERTS_LINE = /^Reverts \S*#\d+/;
 
 /** The labels this script manages: any other label on a PR is left alone. */
 export const MANAGED_LABELS = [
@@ -61,42 +65,68 @@ function section(body, name) {
     .trim();
 }
 
-/**
- * Checks a pull request. `errors` says what to fix (empty when it is fine);
- * `labels` are the managed labels it should carry.
- */
-export function checkPr({ title, body, author }) {
+/** The labels a title gives, or the problems with it. */
+function titleLabels(title) {
   const errors = [];
   const labels = new Set();
-  const m = TITLE.exec(title.trim());
+  const m = TITLE.exec(title);
   if (!m) {
     errors.push(
       `The title is \`type(area): summary\`, for example \`fix(web): the merge queue timer stops at zero\`. Types: ${Object.keys(TYPES).join(', ')}. Areas: ${Object.keys(AREAS).join(', ')}.`,
     );
-  } else {
-    const [, type, areas, bang] = m;
-    const t = TYPES[type];
-    if (!t) errors.push(`\`${type}\` is not a type: use one of ${Object.keys(TYPES).join(', ')}.`);
-    else labels.add(t.label);
-    for (const a of areas.split(/, ?/)) {
-      const area = AREAS[a];
-      if (!area) errors.push(`\`${a}\` is not an area: use one of ${Object.keys(AREAS).join(', ')}.`);
-      else labels.add(area.label);
-    }
-    if (bang) labels.add(BREAKING.label);
+    return { errors, labels };
   }
-  if (title.length > MAX_TITLE) errors.push(`The title is at most ${MAX_TITLE} characters (it has ${title.length}).`);
+  const [, type, areas, bang] = m;
+  const t = TYPES[type];
+  if (!t) errors.push(`\`${type}\` is not a type: use one of ${Object.keys(TYPES).join(', ')}.`);
+  else labels.add(t.label);
+  for (const a of areas.split(/, ?/)) {
+    const area = AREAS[a];
+    if (!area) errors.push(`\`${a}\` is not an area: use one of ${Object.keys(AREAS).join(', ')}.`);
+    else labels.add(area.label);
+  }
+  if (bang) labels.add(BREAKING.label);
+  return { errors, labels };
+}
 
-  // Dependabot writes its own description.
-  if (!/\[bot\]$/.test(author ?? '')) {
-    const text = (body ?? '').replace(/<!--[\s\S]*?-->/g, '');
-    const first = text.split(/\r?\n/).find((l) => l.trim());
-    if (!first || !ISSUE_LINE.test(first.trim()))
-      errors.push('The description starts with `Closes #n`, `Refs #n` or `No issue`.');
-    const what = section(text, 'What it is for');
-    if (!what) errors.push('`## What it is for` says, in 2 or 3 sentences, what the change does for the user.');
-    if (section(text, 'What changes') === null) errors.push('`## What changes` is missing.');
-    if (section(text, 'Tests') === null) errors.push('`## Tests` is missing.');
+/**
+ * Checks a pull request. `errors` says what to fix (empty when it is fine);
+ * `labels` are the managed labels it should carry, or null when the title
+ * gives none to trust (the labels on the PR are then left as they are).
+ */
+export function checkPr({ title, body, author }) {
+  const t = title.trim();
+  const bot = /\[bot\]$/.test(author ?? '');
+  const revert = REVERT.exec(t);
+  const { errors, labels } = titleLabels(revert ? revert[1] : t);
+  const titleOk = !errors.length;
+  // A revert is filed as maintenance, under the areas it touches.
+  if (revert && titleOk) {
+    for (const l of Object.values(TYPES).map((x) => x.label)) labels.delete(l);
+    labels.add(TYPES.revert.label);
   }
-  return { errors, labels: [...labels].sort() };
+  // Bots' titles (Dependabot's package names) can run long and are rewritten by them.
+  if (!bot && !revert && t.length > MAX_TITLE)
+    errors.push(`The title is at most ${MAX_TITLE} characters (it has ${t.length}).`);
+
+  // Bots write their own description; a revert's is GitHub's `Reverts owner/repo#n`.
+  if (!bot) {
+    const text = (body ?? '').replace(/<!--[\s\S]*?-->/g, '');
+    const first = text
+      .split(/\r?\n/)
+      .find((l) => l.trim())
+      ?.trim();
+    if (revert) {
+      if (!first || !(REVERTS_LINE.test(first) || ISSUE_LINE.test(first)))
+        errors.push("A revert's description starts with `Reverts owner/repo#n` (as GitHub writes it), or `Refs #n`.");
+    } else {
+      if (!first || !ISSUE_LINE.test(first))
+        errors.push('The description starts with `Closes #n`, `Refs #n` or `No issue`.');
+      const what = section(text, 'What it is for');
+      if (!what) errors.push('`## What it is for` says, in 2 or 3 sentences, what the change does for the user.');
+      if (section(text, 'What changes') === null) errors.push('`## What changes` is missing.');
+      if (section(text, 'Tests') === null) errors.push('`## Tests` is missing.');
+    }
+  }
+  return { errors, labels: titleOk ? [...labels].sort() : null };
 }

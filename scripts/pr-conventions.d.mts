@@ -9,5 +9,6 @@ export const BREAKING: Kind;
 export const MANAGED_LABELS: string[];
 export function checkPr(pr: { title: string; body: string | null; author: string | null }): {
   errors: string[];
-  labels: string[];
+  /** null: the title gives no labels to trust; leave the PR's as they are. */
+  labels: string[] | null;
 };
