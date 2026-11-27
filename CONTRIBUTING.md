@@ -150,14 +150,18 @@ scripts/pr-screenshots.sh .scratch/clash-light.png .scratch/clash-dark.png
 
 It commits them to a folder named after your branch
 (`feat/merge-queue-timer/`), pushes, and prints the Markdown to paste into
-the description; write alt text that says what each one shows. The links
-name the commit, so a later push never changes what an older description
-shows; to change an image, run it again and replace the link. Images are
-at most 2 MB: everyone who clones the repository downloads the branch.
+the description; write alt text that says what each one shows, and for a
+phone-width image use `<img src="…" alt="…" width="300">` so it isn't
+stretched. The links name the commit, so a later push never changes what an
+older description shows; to change an image, run it again and replace the
+link. Images are at most 2 MB: everyone who clones the repository
+downloads the branch. Delete them from `.scratch/` once pushed, or
+`scripts/end-task.sh` keeps the worktree.
 
-`pr-screenshots` holds nothing else: it is never merged, never a pull
-request's base, and never branched from. From a fork, drop the images into
-the description on GitHub instead.
+`pr-screenshots` holds only these images and its README: it is never
+merged, never a pull request's base, never branched from, and never
+force-pushed. From a fork, drop the images into the description on GitHub
+instead.
 
 ## Commits
 
