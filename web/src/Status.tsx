@@ -158,7 +158,7 @@ function StatusDialog({ open, onClose, status: s }: { open: boolean; onClose: ()
                       <span className="token-name">
                         {r.login} · {r.machine}
                       </span>
-                      <span className="muted token-used">v{r.version ?? '?'}</span>
+                      <span className="muted token-used">{reporterVersion(r.version)}</span>
                       <span className="muted token-used">
                         <Since at={r.reportedAt} />
                       </span>
@@ -177,4 +177,10 @@ function StatusDialog({ open, onClose, status: s }: { open: boolean; onClose: ()
       ) : null}
     </dialog>
   );
+}
+
+/** The script sends its number ("7"), the desktop app "app-0.1.0". */
+function reporterVersion(v: string | null | undefined): string {
+  if (!v) return 'v?';
+  return /^\d/.test(v) ? `v${v}` : v;
 }

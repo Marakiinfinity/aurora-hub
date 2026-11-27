@@ -82,7 +82,8 @@ list, and its label is created by hand (`gh label create`).
 3. The Release workflow runs the CI checks, publishes
    `ghcr.io/<owner>/aurora-hub:0.2.0` (and `0.2`, `latest`) for amd64 and
    arm64, with an SBOM and a signed build provenance, and creates
-   the GitHub release with notes from the merged pull requests. A tag with a
+   the GitHub release with notes from the pull requests merged since the
+   previous `v*` release (a `desktop-v*` release in between doesn't count). A tag with a
    suffix (`v0.3.0-rc.1`) is a pre-release and does not move `latest`.
 4. After the first release: the package's page (your profile › Packages ›
    aurora-hub) › Package settings › link it to this repository and, once
@@ -90,6 +91,9 @@ list, and its label is created by hand (`gh label create`).
 5. On the server: `HUB_IMAGE=ghcr.io/<owner>/aurora-hub:0.2.0` in `.env`,
    then `docker compose pull hub && docker compose up -d`
    (`docs/deploy.md`, "Updating").
+
+The desktop app has its own tags (`desktop-v0.1.0`) and workflow, and its
+release is a draft to publish: [Desktop › Releases](desktop.md#releases).
 
 ## The image
 
