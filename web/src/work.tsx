@@ -254,6 +254,18 @@ function Issues({ items, nested }: { items: WorkIssue[]; nested?: boolean }) {
           <a className="issue-title" href={i.url} target="_blank" rel="noreferrer" title={i.title}>
             {i.title}
           </a>
+          {i.epic ? (
+            <a
+              className="epic-of"
+              href={i.epic.url}
+              target="_blank"
+              rel="noreferrer"
+              title={`Epic #${i.epic.number}: ${i.epic.title}`}
+              aria-label={`Epic: ${i.epic.title}`}
+            >
+              {i.epic.title}
+            </a>
+          ) : null}
           {i.pr ? (
             <a className="tag tone-violet" href={i.pr.url} target="_blank" rel="noreferrer">
               PR #{i.pr.number}

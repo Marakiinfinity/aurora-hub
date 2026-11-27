@@ -69,6 +69,13 @@ export interface SnapshotBoardIssue {
   createdAt: string | null;
   updatedAt?: string | null;
   boardStatus: string | null;
+  /** The organisation's issue type: Bug, Feature, Task, Epic. */
+  issueType?: string | null;
+  /** The epic it belongs to. */
+  parentNumber?: number | null;
+  /** An epic's sub-issues: all, and the closed ones. */
+  subTotal?: number | null;
+  subDone?: number | null;
 }
 
 export interface SnapshotActivity {

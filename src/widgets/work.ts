@@ -6,9 +6,12 @@
 // - the reporters some team members run on their PCs (opt-in): each Aurora
 //   worktree there is a task, with its branch, last commit and last change.
 // A task's PR is the open PR from its branch by the same person; its issues
-// are those the PR closes. Pure: the browser only draws the result.
+// are those the PR closes. Epics are landmarks, not work: they have their own
+// card (./epics.ts), and are never "in progress" or stale here. Pure: the
+// browser only draws the result.
 
 import type { AgentSession } from '../db/schema.js';
+import { isEpic } from './epics.js';
 import { isOutside, type PrView, prView, type SnapshotPr } from './model.js';
 import type { SnapshotBoardIssue } from './phase2.js';
 
@@ -77,6 +80,8 @@ export interface WorkIssue {
   /** No PR and no update for `staleDays`. */
   stale: boolean;
   pr: { number: number; url: string } | null;
+  /** The epic it belongs to: where it sits in the plan. */
+  epic: { number: number; title: string; url: string } | null;
 }
 
 export interface WorkTask {
@@ -269,6 +274,8 @@ export function buildWork(s: WorkSnapshot): WorkModel {
 
   const issueView = (i: SnapshotBoardIssue): WorkIssue => {
     const pr = prClosing.get(i.number);
+    const parent = i.parentNumber != null ? byNumber.get(i.parentNumber) : undefined;
+    const epic = parent && isEpic(parent) ? parent : undefined;
     return {
       number: i.number,
       title: i.title,
@@ -276,6 +283,7 @@ export function buildWork(s: WorkSnapshot): WorkModel {
       updatedAt: i.updatedAt ?? null,
       stale: !pr && !!i.updatedAt && Date.parse(i.updatedAt) < staleBefore,
       pr: pr ? { number: pr.number, url: pr.url } : null,
+      epic: epic ? { number: epic.number, title: epic.title, url: epic.url } : null,
     };
   };
 
@@ -325,7 +333,7 @@ export function buildWork(s: WorkSnapshot): WorkModel {
       pr: pr ? prView(pr) : null,
       issues: (pr?.closesIssues ?? []).flatMap((n) => {
         const i = byNumber.get(n);
-        return i ? [issueView(i)] : [];
+        return i && !isEpic(i) ? [issueView(i)] : [];
       }),
     });
   }
@@ -337,7 +345,7 @@ export function buildWork(s: WorkSnapshot): WorkModel {
     person(pr.author).prs.push(prView(pr));
   }
 
-  const inProgress = s.board.filter((i) => i.boardStatus === 'In progress');
+  const inProgress = s.board.filter((i) => i.boardStatus === 'In progress' && !isEpic(i));
   for (const i of inProgress) {
     for (const a of i.assignees) {
       const p = person(a);

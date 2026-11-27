@@ -95,7 +95,12 @@ for (const i of [
     issueFieldValues: { nodes: [{ name: 'Urgent', field: PRIORITIES }] },
   }),
   boardIssue(902, 'Weather menu', 'Todo'),
-  boardIssue(903, '1.0 HUDs', null, { issueType: { name: 'Epic' }, subIssuesSummary: { total: 27, completed: 20 } }),
+  // An epic In progress with nobody assigned: on the Epics card, not in Work in progress.
+  boardIssue(903, '1.0 HUDs', 'In progress', {
+    issueType: { name: 'Epic' },
+    subIssuesSummary: { total: 27, completed: 20 },
+  }),
+  boardIssue(904, 'HUD scaling', 'In progress', { parent: { number: 903 } }),
 ])
   await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
 await storeTaskLines(

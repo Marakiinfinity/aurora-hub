@@ -1,7 +1,8 @@
 # Priorities: the order of My queue
 
-My queue's **Next to review** and **Issues assigned to me** follow three
-keys, in this order (`src/domain/priorities.ts`):
+My queue's **Next to review** and **Issues assigned to me** (epics left
+out: they are landmarks, on their own card) follow three keys, in this
+order (`src/domain/priorities.ts`):
 
 1. the board's **Priority** field (Urgent, High, Medium, Low, then none). A
    PR is not on the board: it takes the best Priority of the issues it

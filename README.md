@@ -33,8 +33,9 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   waiting ([Priorities](docs/priorities.md)).
 - **Builds**: `main`'s CI, merge-queue runs, nightly and stable releases, and
   the self-hosted runners with their queues.
-- **The board, milestones and `TASKS.md`**, the board and `TASKS.md`
-  searchable.
+- **The board, milestones, epics and `TASKS.md`**, the board and
+  `TASKS.md` searchable. Epics are landmarks, not work: each shows how many
+  of its sub-issues are closed and open.
 - **Who works on what**: open PRs, In progress issues and, opt-in, each
   person's agent tasks and Claude Code sessions, with a push when one is
   waiting for them ([the reporter](docs/reporter.md)).
@@ -64,9 +65,10 @@ only draws it. The rules for each are in [the dashboard](docs/dashboard.md).
 | `builds`     | `main`'s CI, merge-queue runs, releases, self-hosted runners            |
 | `board`      | Open issues per Status of the project board                             |
 | `milestones` | Open milestones, and those closed in the last 30 days                   |
+| `epics`      | Open epics, with their sub-issues closed, open and in progress          |
 | `tasks`      | `TASKS.md` lines per section, and its `## Priority` items               |
 | `activity`   | The last 50 merges, new issues and releases                             |
-| `work`       | Who works on what: agent tasks, their PRs, In progress issues           |
+| `work`       | Who works on what: agent tasks, their PRs, In progress issues (no epic) |
 
 ## Deploy
 

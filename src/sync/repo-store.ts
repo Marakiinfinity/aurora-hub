@@ -111,7 +111,7 @@ export interface GqlIssue {
   labels?: { nodes: { name: string }[] };
   milestone?: { number: number } | null;
   issueType?: { name: string } | null;
-  parent?: { number: number } | null;
+  parent?: { number: number; repository?: { databaseId: number } } | null;
   subIssuesSummary?: { total: number; completed: number } | null;
   issueFieldValues?: {
     nodes: ({ name?: string; field?: { name?: string; options?: { name: string }[] } | null } | null)[];
@@ -155,7 +155,12 @@ export async function storeIssueNode(db: Conn, repoId: number, i: GqlIssue, proj
     // Absent from older recordings (undefined): left as stored.
     ...(i.issueFieldValues !== undefined ? { priority: priorityOf(i).name, priorityRank: priorityOf(i).rank } : {}),
     ...(i.issueType !== undefined ? { issueType: i.issueType?.name ?? null } : {}),
-    ...(i.parent !== undefined ? { parentNumber: i.parent?.number ?? null } : {}),
+    // A parent in another repository would match an unrelated issue of ours by number.
+    ...(i.parent !== undefined
+      ? {
+          parentNumber: i.parent && (i.parent.repository?.databaseId ?? repoId) === repoId ? i.parent.number : null,
+        }
+      : {}),
     ...(i.subIssuesSummary !== undefined
       ? { subTotal: i.subIssuesSummary?.total ?? null, subDone: i.subIssuesSummary?.completed ?? null }
       : {}),

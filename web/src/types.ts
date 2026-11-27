@@ -10,6 +10,7 @@ export type { BoardAnswer, BoardItem, TasksAnswer } from '../../src/http/browse.
 export type { PrCheck, PrDetail } from '../../src/http/pr-detail.js';
 export type { PrioritiesAnswer, QueueProfileView } from '../../src/http/priorities.js';
 export type { HubStatus } from '../../src/http/status.js';
+export type { EpicsModel, EpicView } from '../../src/widgets/epics.js';
 export type { MergeQueueModel } from '../../src/widgets/merge-queue.js';
 export type {
   DecisionsModel,

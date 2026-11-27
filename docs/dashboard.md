@@ -26,8 +26,8 @@ only draws it. Bots' PRs and issues appear nowhere.
   maintainer's approval (check suites `ACTION_REQUIRED` on the head commit),
   those needing a description, and how many wait for a slot.
 - **`me`** (My queue): the signed-in user's PRs in the same groups, their
-  hidden ones, **Next to review** and the issues assigned to them, in queue
-  order ([Priorities](priorities.md)).
+  hidden ones, **Next to review** and the issues assigned to them (epics
+  left out), in queue order ([Priorities](priorities.md)).
 - **`builds`**: `main`'s head and CI (failed checks named), the latest
   merge-queue runs, the latest nightly and stable release with downloads.
   Self-hosted runners are worked out from their CI jobs (`workflow_job`
@@ -38,12 +38,21 @@ only draws it. Bots' PRs and issues appear nowhere.
   Triage oldest first, Waiting Review assigned to the signed-in user.
 - **`milestones`**: open milestones by due date (overdue flagged) and those
   closed in the last 30 days, with their progress.
+- **`epics`**: the open issues of type Epic, by title (numbers in order:
+  1.2 before 1.10). An epic is a landmark that organises the work, not a
+  work item: each shows its sub-issues closed out of all (GitHub's count),
+  the open ones, and how many of those are In progress on the board. The
+  counts come with the 10-minute issues sync, the In progress ones as the
+  board changes, so they can briefly disagree. Epics
+  are left out of `work` (never In progress, never stale) and of My queue's
+  issues.
 - **`tasks`**: `TASKS.md`: the ⬜ 🔧 🟡 ✅ lines per `## ` section
   (sub-lines included) and the items of `## Priority`.
 - **`activity`**: merges, new issues and releases, newest first, the last 50.
 - **`work`**: who works on what: each person's agent tasks (from their
   reporter) with their PR, and their In progress issues; then the In
   progress issues nobody is assigned to ([the reporter](reporter.md)).
+  Epics are left out; an issue that belongs to one shows its title.
 
 Outside contributors are authors whose association is not OWNER, MEMBER or
 COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.

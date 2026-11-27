@@ -32,6 +32,9 @@ fragment IssueFields on Issue {
   }
   parent {
     number
+    repository {
+      databaseId
+    }
   }
   subIssuesSummary {
     total

@@ -581,7 +581,7 @@ function Preview({ labels, withTeam }: { labels: string[]; withTeam: boolean }) 
           ) : (
             <p className="muted">None.</p>
           )}
-          <p className="hint">Board issues in Todo or In progress</p>
+          <p className="hint">Board issues in Todo or In progress, epics left out</p>
           {data.issues.length ? (
             <ol className="preview-list">{data.issues.map((i) => row(i.number, i.url, i.title, i.why))}</ol>
           ) : (

@@ -15,7 +15,7 @@ import { useLive } from './live';
 import { MergeQueue } from './MergeQueue';
 import { openPriorities, Priorities } from './Priorities';
 import { PrPanelProvider } from './PrPanel';
-import { Activity, Builds, Milestones } from './phase2';
+import { Activity, Builds, Epics, Milestones } from './phase2';
 import { Settings } from './Settings';
 import { StatusButton } from './Status';
 import type { SessionUser, WidgetId } from './types';
@@ -35,6 +35,7 @@ const WIDGETS: WidgetId[] = [
   'builds',
   'board',
   'milestones',
+  'epics',
   'tasks',
   'activity',
   'work',
@@ -54,6 +55,7 @@ const CARDS: Record<string, { title: string; Component: () => ReactNode }> = {
   board: { title: 'Board', Component: Board },
   outside: { title: 'Outside contributors', Component: Outside },
   milestones: { title: 'Milestones', Component: Milestones },
+  epics: { title: 'Epics', Component: Epics },
   tasks: { title: 'Tasks', Component: Tasks },
   activity: { title: 'Activity', Component: Activity },
 };

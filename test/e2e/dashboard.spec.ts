@@ -20,7 +20,7 @@ test('a member signs in, sees the widgets, and a review comment arrives live', a
   await expect(card(page, 'Waiting on the author')).toContainText('CI FAIL');
   await expect(card(page, 'Needs a decision')).toContainText('For the human to decide: A or B');
   await expect(card(page, 'My queue')).toContainText('#42');
-  await expect(page.locator('section.card')).toHaveCount(13);
+  await expect(page.locator('section.card')).toHaveCount(14);
   await expect(card(page, 'Build health')).toContainText('CI OK');
 
   const body = JSON.stringify({
@@ -53,7 +53,7 @@ test('a member signs in, sees the widgets, and a review comment arrives live', a
 test('the phone layout is one column', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/auth/login');
-  await expect(page.locator('section.card')).toHaveCount(13);
+  await expect(page.locator('section.card')).toHaveCount(14);
   const boxes = await page.locator('section.card').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().x));
   expect(new Set(boxes.map(Math.round)).size).toBe(1);
 });

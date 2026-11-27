@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fromGraphQl, type GqlPullRequest } from '../../src/domain/pr-input.js';
 import { classify } from '../../src/domain/pr-state.js';
-import { buildMe, buildShared, type Snapshot, type SnapshotPr } from '../../src/widgets/model.js';
+import { buildMe, buildShared, previewQueue, type Snapshot, type SnapshotPr } from '../../src/widgets/model.js';
 import { EMPTY_PHASE2 } from '../../src/widgets/phase2.js';
 import { pr } from '../fixtures/prs/cases.js';
 
@@ -75,6 +75,16 @@ const s: Snapshot = {
   issues: [
     { number: 500, title: 'Mine', url: 'u500', assignees: ['Alice'], labels: [], updatedAt: T(5) },
     { number: 501, title: 'Not mine', url: 'u501', assignees: ['bob'], labels: [], updatedAt: T(6) },
+    // An epic: a landmark, never in My queue.
+    {
+      number: 502,
+      title: '1.0 Mine',
+      url: 'u502',
+      assignees: ['alice'],
+      labels: [],
+      updatedAt: T(7),
+      issueType: 'Epic',
+    },
   ],
 };
 
@@ -186,6 +196,23 @@ describe('widgets', () => {
     expect(m.review.map((p) => p.number)).toEqual([1]);
     expect(m.hidden.map((p) => p.number)).toEqual([8]);
     expect(m.issues.map((i) => i.number)).toEqual([500]);
+  });
+
+  it("the planners' preview leaves epics out of the board's Todo and In progress", () => {
+    const board = (n: number, boardStatus: string) => ({
+      number: n,
+      title: `Issue ${n}`,
+      url: `u${n}`,
+      assignees: [],
+      labels: [],
+      createdAt: null,
+      boardStatus,
+    });
+    const p = previewQueue(
+      { ...s, board: [board(500, 'Todo'), board(501, 'In progress'), board(502, 'In progress')] },
+      [],
+    );
+    expect(p.issues.map((i) => i.number)).toEqual([500, 501]);
   });
 
   it('bots appear nowhere', () => {

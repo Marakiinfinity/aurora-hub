@@ -367,4 +367,38 @@ describe('the Work in progress model', () => {
     // Someone running a reporter with no task still shows, as reporting.
     expect(model.people[3]).toMatchObject({ tasks: [], prs: [], issues: [], machines: [{ machine: 'pc' }] });
   });
+
+  it('leaves epics out of In progress and stale, and shows each issue under its epic', () => {
+    const epic = (n: number, assignees: string[]): SnapshotBoardIssue => ({
+      ...issue(n, assignees, '2026-10-01T00:00:00Z'),
+      title: `1.0 Epic ${n}`,
+      issueType: 'Epic',
+      subTotal: 10,
+      subDone: 4,
+    });
+    const model = buildWork({
+      computedAt: NOW,
+      staleDays: 7,
+      prs: [snapPr(600, { closesIssues: [2, 8], headRef: 'feat/hud' })],
+      board: [
+        epic(7, []),
+        epic(8, ['bob']),
+        { ...issue(1, ['bob'], '2026-11-25T00:00:00Z'), parentNumber: 7 },
+        { ...issue(2, [], '2026-10-01T00:00:00Z'), parentNumber: 8 },
+        // Its parent is no epic (or not open): no landmark.
+        { ...issue(3, [], '2026-10-01T00:00:00Z'), parentNumber: 1 },
+      ],
+      agents: [agent('alice', 'pc', 'hud')],
+    });
+    // Alice's task holds PR 600, which closes #2 and the epic #8: only #2 shows under it.
+    const alice = model.people.find((p) => p.login === 'alice');
+    expect(alice?.tasks[0]?.issues.map((i) => i.number)).toEqual([2]);
+    const bob = model.people.find((p) => p.login === 'bob');
+    expect(bob?.issues.map((i) => [i.number, i.epic?.title ?? null])).toEqual([[1, '1.0 Epic 7']]);
+    expect(model.unassigned).toMatchObject({ total: 2, stale: 1 });
+    expect(model.unassigned.oldest.map((i) => [i.number, i.stale, i.epic?.number ?? null])).toEqual([
+      [2, false, 8],
+      [3, true, null],
+    ]);
+  });
 });

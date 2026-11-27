@@ -9,7 +9,10 @@ first. It has three sources:
 - **The board:** issues with Status **In progress**, by assignee. The agent
   rules assign the issue to their human and set that Status when they take
   it. Issues untouched for `staleDays` with no PR are marked stale, and those
-  nobody is assigned to are listed apart, for a board cleanup.
+  nobody is assigned to are listed apart, for a board cleanup. Epics are
+  not work items: they never show here (nor as stale), but an issue that
+  belongs to one shows the epic's title, and the Epics card shows their
+  progress.
 - **Reporters, opt-in per person:** a script on a team member's PC that
   reports their tasks (below).
 

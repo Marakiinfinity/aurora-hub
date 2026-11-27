@@ -862,6 +862,18 @@ fieldset.segmented {
   width: 80px;
   margin: 0;
 }
+/* An In progress issue's epic: where it sits in the plan. */
+.epic-of {
+  /* Shrinks before the issue's own title does: the work item comes first. */
+  flex: 0 1 auto;
+  min-width: 3em;
+  max-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8em;
+  color: var(--violet-light);
+}
 .task-lines {
   list-style: none;
   margin: 0;

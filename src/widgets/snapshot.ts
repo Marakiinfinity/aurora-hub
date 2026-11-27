@@ -114,6 +114,7 @@ export async function loadSnapshot(
       createdAt: i.createdAt ? iso(i.createdAt) : null,
       priority: i.priority,
       priorityRank: i.priorityRank,
+      issueType: i.issueType,
     })),
     board: humanIssues.map((i) => ({
       number: i.number,
@@ -124,6 +125,10 @@ export async function loadSnapshot(
       createdAt: iso(i.createdAt),
       updatedAt: iso(i.updatedAt),
       boardStatus: i.boardStatus,
+      issueType: i.issueType,
+      parentNumber: i.parentNumber,
+      subTotal: i.subTotal,
+      subDone: i.subDone,
     })),
     agents: await loadAgentRows(db),
     staleDays: config.staleDays ?? 7,

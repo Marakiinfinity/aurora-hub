@@ -19,6 +19,7 @@ import {
   rankingLabels,
   sortRanked,
 } from '../domain/priorities.js';
+import { buildEpics, type EpicsModel, isEpic } from './epics.js';
 import { humanDecisions, verdictNote } from './findings.js';
 import { buildMergeQueue, type MergeQueueModel } from './merge-queue.js';
 import {
@@ -48,6 +49,7 @@ export const SHARED_WIDGETS = [
   'outside',
   'builds',
   'milestones',
+  'epics',
   'tasks',
   'activity',
   'work',
@@ -100,6 +102,8 @@ export interface SnapshotIssue {
   /** The board's Priority field and its rank, 0 most urgent. */
   priority?: string | null;
   priorityRank?: number | null;
+  /** The organisation's issue type: an Epic is no work item (./epics.ts). */
+  issueType?: string | null;
 }
 
 export interface Snapshot extends Phase2Snapshot {
@@ -173,7 +177,7 @@ export interface MeModel {
   review: PrView[];
   /** On hold or waiting for a slot. */
   hidden: PrView[];
-  /** Assigned to you, in the same order as `next`. */
+  /** Assigned to you, epics left out, in the same order as `next`. */
   issues: (SnapshotIssue & { why: RankWhy })[];
 }
 
@@ -186,6 +190,7 @@ export type WidgetModel = { id: WidgetId; computedAt: string } & (
   | ({ id: 'builds' } & BuildsModel)
   | ({ id: 'board' } & BoardModel)
   | ({ id: 'milestones' } & MilestonesModel)
+  | ({ id: 'epics' } & EpicsModel)
   | ({ id: 'tasks' } & { tasks: TasksModel | null })
   | ({ id: 'activity' } & ActivityModel)
   | ({ id: 'work' } & WorkModel)
@@ -284,6 +289,8 @@ export function buildShared(id: SharedWidgetId, snap: Snapshot): WidgetModel {
       return { id, ...base, ...buildBuilds(snap, new Date(snap.computedAt)) };
     case 'milestones':
       return { id, ...base, ...buildMilestones(snap, new Date(snap.computedAt)) };
+    case 'epics':
+      return { id, ...base, ...buildEpics(snap.board) };
     case 'tasks':
       return { id, ...base, tasks: buildTasks(snap) };
     case 'activity':
@@ -363,7 +370,7 @@ export const PREVIEW_COUNT = 8;
  */
 export function previewQueue(snap: Snapshot, labels: string[]) {
   const onBoard = new Map(snap.board.map((b) => [b.number, b.boardStatus]));
-  const open = snap.issues.filter((i) => ['Todo', 'In progress'].includes(onBoard.get(i.number) ?? ''));
+  const open = snap.issues.filter((i) => !isEpic(i) && ['Todo', 'In progress'].includes(onBoard.get(i.number) ?? ''));
   return {
     prs: rankPrs(reviewable('', snap), snap, labels)
       .slice(0, PREVIEW_COUNT)
@@ -398,7 +405,8 @@ export function buildMe(login: string, snap: Snapshot): WidgetModel {
     review: shown.filter(isReview).map(prView),
     hidden: snap.prs.filter((p) => p.author?.toLowerCase() === l && p.state.hidden).map(prView),
     issues: rankIssues(
-      snap.issues.filter((i) => i.assignees.some((a) => a.toLowerCase() === l)),
+      // An epic is a landmark, not a work item: the Epics card shows it.
+      snap.issues.filter((i) => !isEpic(i) && i.assignees.some((a) => a.toLowerCase() === l)),
       labels,
     ).map(({ item, why }) => ({ ...item, why })),
   };

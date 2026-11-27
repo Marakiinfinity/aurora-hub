@@ -4,13 +4,14 @@ import {
   IconFlagFilled,
   IconGitMerge,
   IconHammer,
+  IconMapPinFilled,
   IconMoonFilled,
   IconPointFilled,
   IconRocket,
 } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import { Ago, Since } from './time';
-import type { ActivityModel, BuildsModel, MilestonesModel, ReleaseView, RunnersModel } from './types';
+import type { ActivityModel, BuildsModel, EpicsModel, MilestonesModel, ReleaseView, RunnersModel } from './types';
 import { Card, loading, useWidget } from './widgets';
 
 const ciTone = { None: 'muted', Ok: 'success', Fail: 'danger', Run: 'amber' } as const;
@@ -203,6 +204,49 @@ export function Milestones() {
               </div>
               <div className="pr-meta muted">
                 {m.percent}% · {m.closedIssues} closed · {m.openIssues} open
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+/** Epics: landmarks, not work. Each open one with how far its sub-issues are. */
+export function Epics() {
+  const { data } = useWidget<EpicsModel>('epics');
+  return (
+    <Card title="Epics" icon={<IconMapPinFilled size={18} />} tone="violet" count={data?.items.length}>
+      {!data ? (
+        loading
+      ) : !data.items.length ? (
+        <p className="empty">No open epic.</p>
+      ) : (
+        <ul className="milestones epics">
+          {data.items.map((e) => (
+            <li key={e.number}>
+              <div className="pr-head">
+                <a className="pr-number" href={e.url} target="_blank" rel="noreferrer">
+                  #{e.number}
+                </a>
+                <a className="pr-title" href={e.url} target="_blank" rel="noreferrer" title={e.title}>
+                  {e.title}
+                </a>
+                {e.total ? <span className="ago">{e.percent}%</span> : null}
+              </div>
+              {e.total ? (
+                <div className="meter" title={`${e.done} of ${e.total} sub-issues closed`}>
+                  <span style={{ width: `${e.percent}%` }} />
+                </div>
+              ) : null}
+              <div className="pr-meta muted">
+                <span>
+                  {e.total ? `${e.done}/${e.total} closed · ${e.open} open` : 'no sub-issue yet'}
+                  {e.inProgress ? <span className="tone-teal"> · {e.inProgress} in progress</span> : null}
+                </span>
+                {e.status ? <span>{e.status}</span> : null}
+                {e.assignees.length ? <span className="author">{e.assignees.join(', ')}</span> : null}
               </div>
             </li>
           ))}
