@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Real-time team dashboard for Aurora Viewer, fed by GitHub webhooks",
-  "license": "UNLICENSED",
+  "license": "GPL-3.0-or-later",
   "type": "module",
   "engines": {
     "node": ">=26"

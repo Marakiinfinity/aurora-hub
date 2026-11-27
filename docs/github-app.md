@@ -23,12 +23,12 @@ Two ways, the same App either way:
 | Field                                                  | Value                                                                                  |
 | ------------------------------------------------------ | -------------------------------------------------------------------------------------- |
 | GitHub App name                                        | `Aurora Hub` (must be unique on GitHub; add a suffix if taken)                         |
-| Homepage URL                                           | `https://hub.maraki-infinity.com`                                                      |
-| Callback URL                                           | `https://hub.maraki-infinity.com/auth/callback`                                        |
+| Homepage URL                                           | `https://hub.example.org`                                                              |
+| Callback URL                                           | `https://hub.example.org/auth/callback`                                                |
 | Expire user authorization tokens                       | on                                                                                     |
 | Request user authorization (OAuth) during installation | off                                                                                    |
 | Webhook › Active                                       | on                                                                                     |
-| Webhook URL                                            | `https://hub.maraki-infinity.com/api/github/webhook`                                   |
+| Webhook URL                                            | `https://hub.example.org/api/github/webhook`                                           |
 | Webhook secret                                         | a long random value (`openssl rand -hex 32`), kept for `secrets/github_webhook_secret` |
 | Where can this GitHub App be installed?                | on the organisation: Only on this account; on your own account: Any account            |
 
@@ -98,7 +98,7 @@ After `docker compose up -d` on the server:
 - a delivery answered `401` means the webhook secret on the server differs
   from the App's.
 
-- open `https://hub.maraki-infinity.com`, **Sign in with GitHub**, and
+- open `https://hub.example.org`, **Sign in with GitHub**, and
   authorise the App: a member of `Devs` lands on the Hub; anyone else gets
   "Not a team member" and no session. `docker compose logs hub | grep sign`
   shows `signed in` or `sign-in refused` with the login.
@@ -172,7 +172,7 @@ A repository admin: Aurora-Viewer › Settings › Webhooks › **Add webhook**.
 
 | Field        | Value                                                                   |
 | ------------ | ----------------------------------------------------------------------- |
-| Payload URL  | `https://hub.maraki-infinity.com/api/github/webhook`                    |
+| Payload URL  | `https://hub.example.org/api/github/webhook`                            |
 | Content type | `application/json`                                                      |
 | Secret       | the value of `secrets/github_webhook_secret`                            |
 | Events       | "Let me select individual events": the same list as for the App (above) |
@@ -188,8 +188,8 @@ reconcile alone: lists can then be up to 10 minutes late.
 ### 3. An OAuth App for sign-in
 
 Your account › Settings › Developer settings › OAuth Apps › **New OAuth
-App**: homepage `https://hub.maraki-infinity.com`, callback URL
-`https://hub.maraki-infinity.com/auth/callback`. Its client ID goes to
+App**: homepage `https://hub.example.org`, callback URL
+`https://hub.example.org/auth/callback`. Its client ID goes to
 `GITHUB_CLIENT_ID`, a generated client secret to
 `secrets/github_client_secret`. The `Devs` check uses the token, so its
 account must be able to see the team.

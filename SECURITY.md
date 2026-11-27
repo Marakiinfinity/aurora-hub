@@ -1,0 +1,33 @@
+# Security policy
+
+Aurora Hub runs on the open internet and holds a GitHub App's key, sessions
+and API tokens. Reports of security problems are very welcome.
+
+## Reporting a vulnerability
+
+Please **do not open a public issue**. Use GitHub's private reporting
+instead: the repository's **Security** tab › **Report a vulnerability**.
+Include what an attacker can do, the steps to reproduce it, and the version
+or commit you tested.
+
+You should hear back within a week. Once a fix is released, the advisory is
+published with credit to you, unless you prefer otherwise.
+
+## Scope
+
+In scope: this repository's code and its default configuration, for example:
+
+- signing in and the team gate (`src/auth/`), sessions and personal API
+  tokens;
+- the webhook endpoint and its signature check (`src/webhooks/`);
+- the read API, the websocket and the calendar feed (`src/http/`,
+  `src/calendar/`);
+- anything that could make the Hub write to GitHub, leak a secret or show
+  data to someone outside the sign-in team.
+
+Out of scope: a particular deployment's setup (its proxy, its VM, its
+secrets), GitHub itself, and denial of service by sheer traffic.
+
+## Supported versions
+
+Only the latest release gets fixes.

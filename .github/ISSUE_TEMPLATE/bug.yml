@@ -1,0 +1,22 @@
+name: Bug
+description: Something in the Hub is broken or wrong.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you saw. No tokens, secrets or private URLs.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release or commit the deployment runs.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The relevant lines of `docker compose logs hub`, with any secret or URL removed.
+      render: text

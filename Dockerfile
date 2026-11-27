@@ -13,7 +13,7 @@ ENV NODE_ENV=production PORT=8080 HUB_CONFIG=/config/hub.config.yaml
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
-COPY package.json ./
+COPY package.json LICENSE ./
 COPY drizzle ./drizzle
 USER node
 EXPOSE 8080

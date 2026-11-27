@@ -1,8 +1,8 @@
 # Deploying Aurora Hub
 
 One VM runs three containers: `hub` (API, background jobs, web app),
-`postgres` and `redis`. Nginx Proxy Manager (NPM) in front gives it HTTPS at
-`hub.maraki-infinity.com`.
+`postgres` and `redis`. Nginx Proxy Manager (NPM) in front gives it HTTPS.
+`hub.example.org` stands for your own address throughout this guide.
 
 ## 1. The VM
 
@@ -13,7 +13,9 @@ One VM runs three containers: `hub` (API, background jobs, web app),
 
 ## 2. The files
 
-The repository is private: give the VM a read-only deploy key.
+A public repository clones over HTTPS
+(`git clone https://github.com/Marakiinfinity/aurora-hub.git`). A private
+one, or a private fork, needs a read-only deploy key:
 
 ```bash
 ssh-keygen -t ed25519 -f ~/.ssh/aurora-hub -N "" -C "aurora-hub VM"
@@ -65,7 +67,7 @@ GitHub (about a minute); a restart catches up on what changed while down.
 
 ## 4. Nginx Proxy Manager
 
-Proxy host `hub.maraki-infinity.com` → `http://<vm address>:8080`:
+Proxy host `hub.example.org` → `http://<vm address>:8080`:
 
 - **Websockets Support: on** (the live updates).
 - Block Common Exploits: on.
@@ -107,7 +109,7 @@ PR. Its first run only records what it finds, so nothing old is announced.
 The feed's address holds the calendar token:
 
 ```bash
-echo "https://hub.maraki-infinity.com/calendar/$(cat secrets/calendar_token).ics"
+echo "https://hub.example.org/calendar/$(cat secrets/calendar_token).ics"
 ```
 
 Nextcloud Calendar › **New subscription** › that address. Milestones with a
@@ -125,10 +127,30 @@ public anyway). To change the address, put a new value in
 
 ## 7. Updating
 
+Either build from the checkout:
+
 ```bash
 git pull
 docker compose up -d --build
 ```
+
+or run a released image (every `v*` tag publishes one to
+`ghcr.io/marakiinfinity/aurora-hub`): set `HUB_IMAGE` in `.env` to the
+version, for example `HUB_IMAGE=ghcr.io/marakiinfinity/aurora-hub:0.2.0`,
+then
+
+```bash
+git pull                     # docker-compose.yml and the example files of that version
+docker compose pull hub
+docker compose up -d
+```
+
+A released image only changes when you change `HUB_IMAGE`, so what reaches
+the VM is a version you chose, never whatever was merged last. Keep the
+checkout at the same tag (`git checkout v0.2.0`) when the compose file
+changed between versions. While the repository is private, its images are
+too: `docker login ghcr.io` with a token that can only read packages, typed
+on the VM.
 
 Migrations run on start. The image never needs the database emptied.
 

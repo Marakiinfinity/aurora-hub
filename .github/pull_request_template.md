@@ -1,0 +1,24 @@
+Closes #<issue> (or "No issue")
+
+## What it is for
+
+<!-- 2–3 sentences, from the user's point of view. -->
+
+## What changes
+
+<!-- Short bullets by area: server, web app, database, CI, docs. New settings with their default. -->
+
+## GitHub access
+
+<!-- "None" or the new App permission / webhook event / GraphQL field, and why. The Hub stays read-only. -->
+
+## Screenshots
+
+<!-- UI changes, with fixture data only. -->
+
+## Tests
+
+- [ ] `scripts/npm.sh run lint`, `typecheck` and `test` pass
+- [ ] Browser tests pass (`test:e2e`), or the change has no UI
+- [ ] A migration comes with any schema change
+- [ ] README / docs updated

@@ -1,0 +1,16 @@
+name: Feature
+description: A card, a rule or an improvement for the Hub.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What you would like
+      description: What it shows or does, and who it helps.
+    validations:
+      required: true
+  - type: textarea
+    id: github
+    attributes:
+      label: Data it needs
+      description: Which GitHub data it reads, if you know. The Hub stays read-only toward GitHub.

@@ -308,3 +308,21 @@ one's roles moved in lightness, every text colour at 4.5:1 or more.
 `docker compose up -d` with `.env`, `hub.config.yaml` and `./secrets/`
 (see `.env.example`, `hub.config.example.yaml`, `scripts/init-secrets.sh`).
 Full guide: `docs/deploy.md` (NPM, Discord, Nextcloud, updates, backups); App registration: `docs/github-app.md`.
+Version tags publish an image to `ghcr.io/marakiinfinity/aurora-hub`
+(`docs/maintaining.md`, "Releases").
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md); AI agents also read
+[AGENTS.md](AGENTS.md). Security problems: [SECURITY.md](SECURITY.md), never
+a public issue. Repository settings: `docs/maintaining.md`.
+
+## Licence
+
+Copyright (C) 2026 the Aurora Hub contributors.
+
+Aurora Hub is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version. It is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; see [LICENSE](LICENSE) for details.

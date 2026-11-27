@@ -1,0 +1,72 @@
+# Maintaining the repository
+
+The GitHub settings that go with the files of this repository
+(`.github/`, `CONTRIBUTING.md`, `SECURITY.md`). They are set by hand, by
+the repository's owner.
+
+## Before making it public
+
+- [ ] History scanned for secrets: `gitleaks git .` reports no leak.
+- [ ] Commit e-mails: every commit of the history is public, author and
+      e-mail included. Check `git log --format='%ae' | sort -u`.
+- [ ] No real deployment address, token or recorded payload in the tree
+      (`hub.example.org` in the docs; recordings in `.scratch/`).
+- [ ] Settings › General › Danger zone › **Change visibility** › Public.
+
+## Settings › General
+
+- Pull requests: allow **squash merging** only, default message "Pull request
+  title and description"; **Always suggest updating pull request branches**;
+  **Automatically delete head branches**.
+
+## Settings › Rules › Rulesets: `main`
+
+New branch ruleset, target the default branch, enforcement Active:
+
+- **Restrict deletions** and **Block force pushes**.
+- **Require a pull request before merging**: 1 approval, dismiss stale
+  approvals on new commits, **require review from Code Owners**, require
+  conversation resolution.
+- **Require status checks to pass**: `check`, `e2e`, `image` (they appear
+  once CI has run on a pull request), and require branches to be up to date.
+- **Require linear history**.
+- Bypass list: **Repository admin**, "For pull requests only". Until a
+  second maintainer can approve, this lets the owner merge their own pull
+  request once CI is green; the merge still goes through a pull request.
+
+## Settings › Actions › General
+
+- Actions permissions: allow GitHub's actions and **select non-GitHub
+  actions**: `docker/*`.
+- **Fork pull request workflows from outside collaborators**: "Require
+  approval for all outside collaborators".
+- Workflow permissions: **Read repository contents and packages**, and do
+  not allow Actions to create or approve pull requests. The release
+  workflow asks for its own `contents` and `packages` rights.
+
+## Settings › Code security
+
+- **Private vulnerability reporting**: on (SECURITY.md points to it).
+- **Dependabot alerts** and **Dependabot security updates**: on.
+  `.github/dependabot.yml` opens the weekly version updates.
+- **Secret scanning** and **Push protection**: on (free on public
+  repositories).
+- **Code scanning**: the CodeQL workflow (`.github/workflows/codeql.yml`)
+  runs once the repository is public; leave the default setup off.
+
+## Releases
+
+1. `main` green; bump `version` in `package.json` in a pull request if
+   needed.
+2. Tag from `main`: `git tag -a v0.2.0 -m "Aurora Hub 0.2.0"` then
+   `git push origin v0.2.0`.
+3. The Release workflow runs the CI checks, publishes
+   `ghcr.io/<owner>/aurora-hub:0.2.0` (and `0.2`, `latest`), and creates
+   the GitHub release with notes from the merged pull requests. A tag with a
+   suffix (`v0.3.0-rc.1`) is a pre-release and does not move `latest`.
+4. After the first release: the package's page (your profile › Packages ›
+   aurora-hub) › Package settings › link it to this repository and, once
+   the repository is public, make the package public.
+5. On the server: `HUB_IMAGE=ghcr.io/<owner>/aurora-hub:0.2.0` in `.env`,
+   then `docker compose pull hub && docker compose up -d`
+   (`docs/deploy.md`, "Updating").
