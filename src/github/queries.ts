@@ -15,17 +15,22 @@ export const OPEN_ISSUES = `${read('open-issues')}\n${ISSUE_FIELDS}`;
 const HEAD_FIELDS = read('head-fields');
 export const REPO_STATE = `${read('repo-state')}\n${HEAD_FIELDS}`;
 export const CRASH_ISSUES = `${read('crash-issues')}\n${read('crash-fields')}`;
-export const QA_ISSUES = `${read('qa-issues')}\n${ISSUE_FIELDS}`;
+const QA_FIELDS = read('qa-fields');
+export const QA_ISSUES = `${read('qa-issues')}\n${ISSUE_FIELDS}\n${QA_FIELDS}`;
 export const MAIN_HEAD = `${read('main-head')}\n${HEAD_FIELDS}`;
 
-/** Issues by node id (a board change names the item's issue by its node id). */
+/**
+ * Issues by node id: a board change names the item's issue by its node id,
+ * and so does a comment on a QA's issue.
+ */
 export const ISSUES_BY_NODE = `query IssuesByNode($ids: [ID!]!) {
   rateLimit { cost remaining }
   nodes(ids: $ids) {
-    ... on Issue { ...IssueFields repository { databaseId } }
+    ... on Issue { ...IssueFields ...QaFields repository { databaseId } }
   }
 }
-${ISSUE_FIELDS}`;
+${ISSUE_FIELDS}
+${QA_FIELDS}`;
 
 /** Several PRs by number in one request, as aliases p<number>. */
 export function prsByNumber(numbers: number[]): string {

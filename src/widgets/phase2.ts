@@ -81,6 +81,11 @@ export interface SnapshotBoardIssue {
   /** An epic's sub-issues: all, and the closed ones. */
   subTotal?: number | null;
   subDone?: number | null;
+  /** The board's QA field: who tests it, when it carries `qa-assigned`. */
+  qa?: string | null;
+  /** When its board Status last changed, and its QA's latest comment (QA issues only). */
+  statusSince?: string | null;
+  qaCommentedAt?: string | null;
 }
 
 export interface SnapshotActivity {

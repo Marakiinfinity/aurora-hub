@@ -1,0 +1,24 @@
+# What tells whether a QA has had their say on an issue (Today's To test):
+# when its board Status last changed, and who commented lately. Read with the
+# QA issues and with the refresh after a board change or a comment, not with
+# every open issue.
+fragment QaFields on Issue {
+  statusChanges: timelineItems(itemTypes: [PROJECT_V2_ITEM_STATUS_CHANGED_EVENT], last: 5) {
+    nodes {
+      ... on ProjectV2ItemStatusChangedEvent {
+        createdAt
+        project {
+          title
+        }
+      }
+    }
+  }
+  comments(last: 20) {
+    nodes {
+      author {
+        login
+      }
+      createdAt
+    }
+  }
+}

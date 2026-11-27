@@ -20,7 +20,7 @@ gh api graphql -F owner="$owner" -F name="$name" \
 gh api graphql --paginate --slurp -F owner="$owner" -F name="$name" \
   -f query="$(cat $q/crash-issues.graphql $q/crash-fields.graphql)" | jq 'map(.data)' > "$out/CrashIssues.json"
 gh api graphql --paginate --slurp -F owner="$owner" -F name="$name" \
-  -f query="$(cat $q/qa-issues.graphql $q/issue-fields.graphql)" | jq 'map(.data)' > "$out/QaIssues.json"
+  -f query="$(cat $q/qa-issues.graphql $q/issue-fields.graphql $q/qa-fields.graphql)" | jq 'map(.data)' > "$out/QaIssues.json"
 # Two REST requests (core quota): the latest merge-queue runs and TASKS.md.
 gh api "repos/$owner/$name/actions/runs?event=merge_group&per_page=10" > "$out/QueueRuns.json"
 gh api -H 'Accept: application/vnd.github.raw+json' "repos/$owner/$name/contents/TASKS.md" > "$out/TASKS.md"

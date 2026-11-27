@@ -302,6 +302,56 @@ describe('Today', () => {
     expect(reviewsOnly.limited).toBe(3);
   });
 
+  it('lists the issues given to you as QA in Waiting Review, until you comment after they got there', () => {
+    const qa = (n: number, o: Partial<SnapshotBoardIssue> = {}) =>
+      board(n, 'Waiting Review', {
+        assignees: ['bob'],
+        labels: ['QA-Assigned'],
+        qa: 'Alice',
+        statusSince: '2026-11-25T00:00:00Z',
+        ...o,
+      });
+    const m = buildToday(
+      'alice',
+      snap({
+        issues: [issue(40, null), issue(41, 'High')],
+        board: [
+          qa(40, { statusSince: '2026-11-20T00:00:00Z' }),
+          qa(41),
+          // Her note after it got there: her part is done.
+          qa(42, { qaCommentedAt: '2026-11-26T00:00:00Z' }),
+          // A note from an earlier round: back in Waiting Review since, hers again.
+          qa(43, { statusSince: '2026-11-27T00:00:00Z', qaCommentedAt: '2026-11-26T00:00:00Z' }),
+          // Not hers, not labelled, not yet waiting for a test.
+          qa(44, { qa: 'carol' }),
+          qa(45, { labels: [] }),
+          qa(46, { boardStatus: 'In progress' }),
+        ],
+      }),
+    );
+    // High first; then the longest waiting.
+    expect(keys(m).test).toEqual(['test-41', 'test-40', 'test-43']);
+    const item = m.groups.find((g) => g.id === 'test')?.items[1];
+    expect(item).toMatchObject({
+      why: 'waiting for your test',
+      since: '2026-11-20T00:00:00Z',
+      age: 'stuck',
+      issue: { number: 40, status: 'Waiting Review', prs: [] },
+    });
+    // After the reviews, before a maintainer's work.
+    expect(m.groups.map((g) => g.id)).toEqual(['you', 'review', 'test', 'maintain']);
+
+    // The limits hold for it as for her issues: counted when they take it.
+    const ui: QueueChoice = {
+      profiles: [{ id: 1, name: 'Focus', description: '', entries: [{ label: 'ui', hard: true }] }],
+      teamProfileId: 1,
+      picks: {},
+    };
+    const limited = buildToday('alice', snap({ queue: ui, board: [qa(41)], issues: [issue(41, null)] }));
+    expect(keys(limited).test).toBeUndefined();
+    expect(limited.limited).toBe(1 + 1);
+  });
+
   it("leaves the maintainer's group to planners", () => {
     const m = buildToday('alice', snap({ planners: [] }));
     expect(m.groups.map((g) => g.id)).toEqual(['you', 'review', 'issues']);

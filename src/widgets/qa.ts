@@ -9,9 +9,9 @@
 // even once the board's automation has moved it to Done. An issue with a QA
 // named but not the label is shown, flagged, and counted nowhere.
 
+import { hasQaLabel } from '../domain/qa.js';
 import { BOARD_STATUSES } from './phase2.js';
 
-export const QA_LABEL = 'qa-assigned';
 const DONE = 'Done';
 /** The recent window of the counts and of the Done list. */
 export const QA_RECENT_DAYS = 30;
@@ -76,7 +76,7 @@ export interface QaPageModel {
 }
 
 const lower = (s: string) => s.toLowerCase();
-const labelled = (i: Pick<QaIssueRow, 'labels'>) => i.labels.some((l) => lower(l) === QA_LABEL);
+const labelled = (i: Pick<QaIssueRow, 'labels'>) => hasQaLabel(i.labels);
 /** Closed otherwise: GitHub's reason says so whatever the board's column. */
 const NOT_DONE = ['not_planned', 'duplicate'];
 const isDone = (i: QaIssueRow) =>

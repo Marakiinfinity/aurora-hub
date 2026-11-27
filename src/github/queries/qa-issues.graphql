@@ -20,6 +20,7 @@ query QaIssues($owner: String!, $name: String!, $qaSince: DateTime, $endCursor: 
       }
       nodes {
         ...IssueFields
+        ...QaFields
       }
     }
   }

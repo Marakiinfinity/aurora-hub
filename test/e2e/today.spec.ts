@@ -26,6 +26,12 @@ test('Today lists your reviews, a maintainer’s decisions and your issues, by P
   const numbers = await page.locator('.today-item .pr-number').allTextContents();
   expect(new Set(numbers).size).toBe(numbers.length);
 
+  // As QA: the issue waiting for their test, not the one they have commented on since.
+  const toTest = group(page, 'To test');
+  await expect(toTest.locator('.today-item')).toHaveCount(1);
+  await expect(toTest.locator('.today-item')).toContainText('Weather presets');
+  await expect(toTest.locator('.today-item')).toContainText('waiting for your test');
+
   await group(page, 'Reviews').getByRole('link', { name: /#45/ }).click();
   await expect(page.getByRole('dialog', { name: 'PR #45' })).toBeVisible();
 });

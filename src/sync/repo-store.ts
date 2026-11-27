@@ -129,6 +129,37 @@ export interface GqlIssue {
     }[];
   } | null;
   repository?: { databaseId: number };
+  /** With QaFields (src/github/queries/qa-fields.graphql) only. */
+  statusChanges?: { nodes: ({ createdAt?: string; project?: { title: string } | null } | null)[] } | null;
+  comments?: { nodes: ({ author?: { login: string } | null; createdAt: string } | null)[] } | null;
+}
+
+/** The latest of these times, or null. */
+const latest = (times: (string | undefined)[]) =>
+  times.filter((t): t is string => !!t).sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
+
+/**
+ * From QaFields: when its Status last changed on project `projectName`, and
+ * when its QA last commented among the latest comments. Without them (any
+ * other read): nothing, the stored values kept.
+ */
+function qaFieldsOf(i: GqlIssue, projectName: string, qa: string | null | undefined) {
+  const out: { statusSince?: string | null; qaCommentedAt?: string | null } = {};
+  if (i.statusChanges !== undefined)
+    out.statusSince = latest(
+      (i.statusChanges?.nodes ?? [])
+        .filter((e) => e?.project?.title.toLowerCase() === projectName.toLowerCase())
+        .map((e) => e?.createdAt),
+    );
+  if (i.comments !== undefined && qa !== undefined)
+    out.qaCommentedAt = qa
+      ? latest(
+          (i.comments?.nodes ?? [])
+            .filter((c) => c?.author?.login.toLowerCase() === qa.toLowerCase())
+            .map((c) => c?.createdAt),
+        )
+      : null;
+  return out;
 }
 
 /** The Priority field's value and its rank among the options (0 is the most urgent). */
@@ -162,6 +193,7 @@ export async function storeIssueNode(db: Conn, repoId: number, i: GqlIssue, proj
     boardAddedAt: item?.createdAt ?? null,
     // Absent from older recordings (undefined): left as stored.
     ...(!item ? { qa: null } : item.qa !== undefined ? { qa: item.qa?.name ?? null } : {}),
+    ...qaFieldsOf(i, projectName, !item ? null : item.qa === undefined ? undefined : (item.qa?.name ?? null)),
     ...(i.stateReason !== undefined ? { stateReason: i.stateReason?.toLowerCase() ?? null } : {}),
     ...(i.issueFieldValues !== undefined ? { priority: priorityOf(i).name, priorityRank: priorityOf(i).rank } : {}),
     ...(i.issueType !== undefined ? { issueType: i.issueType?.name ?? null } : {}),

@@ -7,6 +7,7 @@ import { operationName } from '../../src/github/queries.js';
 import { type GqlIssue, requestIssueRefresh } from '../../src/sync/repo-store.js';
 import { syncOpenIssues, syncQaIssues } from '../../src/sync/repo-sync.js';
 import { getMeta, type SyncContext } from '../../src/sync/sync.js';
+import { handlers } from '../../src/webhooks/handlers.js';
 import { testDb } from '../helpers/db.js';
 
 const REPO = 1000001;
@@ -117,6 +118,77 @@ describe('a board change on a closed issue', () => {
     await syncOpenIssues(ctx, REPO);
     const rows = await db.select().from(issues).where(eq(issues.repoId, REPO)).orderBy(issues.number);
     expect(rows.map((r) => [r.number, r.refreshRequestedAt === null])).toEqual([
+      [1, true],
+      [2, false],
+    ]);
+  });
+});
+
+describe('what tells a QA has had their say', () => {
+  it("keeps when the board's Status last changed and the QA's latest comment, and leaves them alone otherwise", async () => {
+    const { ctx } = github([
+      {
+        nodes: [
+          node(1, {
+            statusChanges: {
+              nodes: [
+                { createdAt: '2026-11-20T00:00:00Z', project: { title: 'Board' } },
+                { createdAt: '2026-11-25T00:00:00Z', project: { title: 'Board' } },
+                // Another board's Status is not ours.
+                { createdAt: '2026-11-26T00:00:00Z', project: { title: 'Other' } },
+              ],
+            },
+            comments: {
+              nodes: [
+                { author: { login: 'Bob' }, createdAt: '2026-11-24T00:00:00Z' },
+                { author: { login: 'bob' }, createdAt: '2026-11-26T00:00:00Z' },
+                { author: { login: 'carol' }, createdAt: '2026-11-27T00:00:00Z' },
+                { author: null, createdAt: '2026-11-27T01:00:00Z' },
+              ],
+            },
+          }),
+        ],
+        hasNextPage: false,
+      },
+    ]);
+    await syncQaIssues(ctx, REPO);
+    const at = (t: string | null | undefined) => (t ? new Date(t).toISOString() : t);
+    const read = async () => {
+      const r = (await db.select().from(issues).where(eq(issues.repoId, REPO)))[0];
+      return { qa: r?.qa, statusSince: at(r?.statusSince), qaCommentedAt: at(r?.qaCommentedAt) };
+    };
+    expect(await read()).toMatchObject({
+      qa: 'bob',
+      statusSince: '2026-11-25T00:00:00.000Z',
+      qaCommentedAt: '2026-11-26T00:00:00.000Z',
+    });
+    // The open issues list doesn't read them: kept.
+    ctx.gh.graphql = async <T>() =>
+      ({ repository: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [node(1)] } } }) as T;
+    await syncOpenIssues(ctx, REPO);
+    expect(await read()).toMatchObject({
+      statusSince: '2026-11-25T00:00:00.000Z',
+      qaCommentedAt: '2026-11-26T00:00:00.000Z',
+    });
+  });
+});
+
+describe('a comment on an issue', () => {
+  it("asks a QA's issue to be read again, and no other plain issue", async () => {
+    const { ctx } = github([
+      { nodes: [node(1, { id: 'I_1' }), node(2, { id: 'I_2', labels: { nodes: [] } })], hasNextPage: false },
+    ]);
+    await syncQaIssues(ctx, REPO);
+    const comment = (n: number, labels: string[]) => ({
+      action: 'created',
+      repository: { id: REPO, name: 'y', owner: { login: 'x' } },
+      issue: { number: n, node_id: `I_${n}`, labels: labels.map((name) => ({ name })) },
+      comment: { id: n, user: { login: 'bob' }, body: 'All good', created_at: '2026-11-27T00:00:00Z' },
+    });
+    await db.transaction((tx) => handlers.issue_comment(tx, comment(1, ['QA-assigned'])));
+    await db.transaction((tx) => handlers.issue_comment(tx, comment(2, ['bug'])));
+    const rows = await db.select().from(issues).where(eq(issues.repoId, REPO)).orderBy(issues.number);
+    expect(rows.map((r) => [r.number, r.refreshRequestedAt !== null])).toEqual([
       [1, true],
       [2, false],
     ]);

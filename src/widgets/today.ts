@@ -6,9 +6,12 @@
 //    next move is yours (red CI, changes asked, a conflict to rebase).
 // 2. Reviews: the ones you are in the middle of, then what to review next
 //    (My queue's suggestion).
-// 3. As a maintainer (planners only): decisions after a review, PRs ready to
+// 3. To test: as a QA, the issues given to you (`qa-assigned`, the board's QA
+//    field naming you) in Waiting Review, until you comment on them after
+//    they got there: your note that all is well is your part done.
+// 4. As a maintainer (planners only): decisions after a review, PRs ready to
 //    merge, outside contributors' runs to approve, a blocked or stuck queue.
-// 4. Your issues: the ones assigned to you in Triage, Todo or In progress,
+// 5. Your issues: the ones assigned to you in Triage, Todo or In progress,
 //    urgent ones not started and quiet ones flagged.
 //
 // Each group follows My queue's order (src/domain/priorities.ts): the board
@@ -16,9 +19,9 @@
 // PR review), then the longest waiting, by the time the item shows; sessions
 // come first, and what to review next keeps My queue's own order. Each item
 // says why it is there, since when, and what placed it. The profiles' limits
-// hold for what you would pick up next, as in My queue: your issues and the
-// next reviews (the others are counted); what is already yours to move is
-// never left out.
+// hold for what you would pick up next, as in My queue: your issues, the
+// issues to test and the next reviews (the others are counted); what is
+// already yours to move is never left out.
 
 import {
   compareRanked,
@@ -28,6 +31,7 @@ import {
   rank,
   withinLimits,
 } from '../domain/priorities.js';
+import { hasQaLabel } from '../domain/qa.js';
 import { isEpic } from './epics.js';
 import {
   focusView,
@@ -44,7 +48,7 @@ import { type BuildsModel, buildBuilds } from './phase2.js';
 import { type Age, ageOf, placeOf } from './ship.js';
 import { OFFLINE_MS, waitingSessions } from './work.js';
 
-export type TodayGroupId = 'you' | 'review' | 'maintain' | 'issues';
+export type TodayGroupId = 'you' | 'review' | 'test' | 'maintain' | 'issues';
 
 export interface TodayItem {
   /** Stable across recomputes, for the page's keys. */
@@ -88,6 +92,8 @@ export interface TodayModel {
 
 /** The board columns whose issues are work for their assignees. */
 const WORK_STATUSES = ['Triage', 'Todo', 'In progress'];
+/** The column where an issue waits for its QA's test. */
+const TO_TEST = 'Waiting Review';
 /** Hours before an urgent issue not started is slow, and stuck. */
 const URGENT_LIMITS = { slow: 2 * 24, stuck: 5 * 24 };
 /** A waiting session is stuck after an hour: an agent idles until its human answers. */
@@ -232,6 +238,40 @@ export function buildToday(login: string, snap: Snapshot): TodayModel {
     });
   }
 
+  // To test: in Waiting Review, given to you as QA, and not commented on by
+  // you since it got there. Waiting from then; slow and stuck as a review is.
+  const priorityOf = new Map(snap.issues.map((i) => [i.number, i]));
+  const toTest: RankedItem[] = [];
+  for (const b of snap.board) {
+    if (b.boardStatus !== TO_TEST || !same(b.qa, login) || !hasQaLabel(b.labels) || isEpic(b)) continue;
+    // Not known when it got there (not read since the Hub keeps it): shown.
+    if (b.qaCommentedAt && b.statusSince && Date.parse(b.qaCommentedAt) > Date.parse(b.statusSince)) continue;
+    const i = priorityOf.get(b.number);
+    const since = b.statusSince ?? b.updatedAt ?? b.createdAt;
+    const input = {
+      priority: i?.priority ?? null,
+      priorityRank: i?.priorityRank ?? null,
+      labels: b.labels,
+      since: since ?? NO_TIME,
+    };
+    if (!withinLimits(input, ranking.entries)) {
+      limited++;
+      continue;
+    }
+    const order = rank(input, ranking.entries);
+    toTest.push({
+      key: `test-${b.number}`,
+      why: 'waiting for your test',
+      since,
+      age: ageOf('review', since, now),
+      rank: { priority: order.why.priority, label: order.why.label, review: order.why.review },
+      order,
+      pr: null,
+      issue: { number: b.number, title: b.title, url: b.url, status: b.boardStatus, prs: prsOf.get(b.number) ?? [] },
+      session: null,
+    });
+  }
+
   // Each item once, where it presses most: what waits on you, the reviews
   // you are in, a maintainer's work (approving a PR's runs comes before
   // reviewing it), then what to review next.
@@ -249,6 +289,7 @@ export function buildToday(login: string, snap: Snapshot): TodayModel {
     { id: 'you' as const, label: 'Waiting on you', items: you },
     // The next ones are in My queue's order already.
     { id: 'review' as const, label: 'Reviews', items: [...inReview, ...once(next).map(bare)] },
+    { id: 'test' as const, label: 'To test', items: toTest.sort(byRank).map(bare) },
     { id: 'maintain' as const, label: 'As a maintainer', items: maintaining },
     { id: 'issues' as const, label: 'Your issues', items: issues.sort(byRank).map(bare) },
   ].filter((g) => g.items.length || (g.id === 'maintain' && planner));

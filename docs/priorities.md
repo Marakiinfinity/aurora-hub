@@ -39,8 +39,8 @@ the other (a limit in either is a limit). So a team focus with `crash` as a
 limit keeps everyone on crashes; a person whose own labels have PR review as
 a limit, under a team focus without limits, sees only PRs to review.
 
-The limits hold for what you would pick up next: Today's next reviews and
-your issues follow them too, with a count at the bottom of what it would
+The limits hold for what you would pick up next: Today's next reviews,
+issues to test and your issues follow them too, with a count at the bottom of what it would
 have listed (its board issues; the reviews that would have had one of the
 next places, unless the page shows them as a maintainer's work), and a
 person's page suggests the PRs to review within them, with how many they
@@ -50,11 +50,12 @@ everyone: a team focus whose limits leave PR review out leaves the PRs to
 review out of everyone's suggestions, until it is ticked or added.
 
 [Today](dashboard.md#today) follows the same order in each of its groups:
-your PRs waiting on you, your reviews, a planner's maintenance work and your
-issues (Triage, Todo and In progress). There the third key is the time an
-item shows: a PR's time in its Ship lane, and an urgent or quiet issue's
-time since its last update. The next reviews keep My queue's order, after
-the reviews you are in.
+your PRs waiting on you, your reviews, the issues you test as a QA, a
+planner's maintenance work and your issues (Triage, Todo and In progress).
+There the third key is the time an item shows: a PR's time in its Ship
+lane, an urgent or quiet issue's time since its last update, and an issue
+to test's since it reached Waiting Review. The next reviews keep My queue's
+order, after the reviews you are in.
 
 ## Profiles
 

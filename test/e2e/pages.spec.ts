@@ -64,7 +64,7 @@ test("the QA page: each QA's open and done issues, and one QA's alone", async ({
   await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'QA' }).click();
   await expect(page).toHaveURL(/\/qa$/);
   await expect(page).toHaveTitle('QA · Aurora Hub');
-  await expect(page.locator('.page-summary')).toContainText('3 open issues with a QA, 1 with none named');
+  await expect(page.locator('.page-summary')).toContainText('5 open issues with a QA, 1 with none named');
   await expect(page.locator('.page-summary')).toContainText('2 done in the last 30 days, 3 in all');
   const ann = page.locator('.qa-people tr', { hasText: 'qa-ann' });
   await expect(ann.locator('td')).toHaveText(['qa-ann', '2', '1', '2', '2 d', '']);
@@ -79,5 +79,5 @@ test("the QA page: each QA's open and done issues, and one QA's alone", async ({
   );
   await expect(section(page, 'Done in the last 30 days').locator('li')).toHaveText([/#924/]);
   await page.getByRole('button', { name: 'qa-ann only' }).click();
-  await expect(open.locator('li')).toHaveCount(4);
+  await expect(open.locator('li')).toHaveCount(6);
 });

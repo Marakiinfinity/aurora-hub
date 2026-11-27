@@ -190,6 +190,15 @@ for (const i of [
   qaIssue(924, 'Snapshot to disk', 'Done', 'qa-ann', closed(2)),
   qaIssue(925, 'Voice level meter', 'Done', 'qa-ben', closed(10)),
   qaIssue(926, 'Login screen layout', 'Done', 'qa-ann', closed(60)),
+  // The signed-in person's to test (Today), and one they have had their say on.
+  qaIssue(928, 'Weather presets', 'Waiting Review', 'tester', {
+    statusChanges: { nodes: [{ createdAt: ago(30), project: { title: 'Aurora Team Planning' } }] },
+    comments: { nodes: [] },
+  }),
+  qaIssue(929, 'Sky colours', 'Waiting Review', 'tester', {
+    statusChanges: { nodes: [{ createdAt: ago(30), project: { title: 'Aurora Team Planning' } }] },
+    comments: { nodes: [{ author: { login: 'tester' }, createdAt: ago(2) }] },
+  }),
   // Closed as not planned, then moved to Done by the board: nobody's done work.
   qaIssue(927, 'Old idea', 'Done', 'qa-ben', { ...closed(3), stateReason: 'NOT_PLANNED' }),
 ])

@@ -15,10 +15,11 @@ import type {} from '../auth/routes.js';
 import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import { issues, milestones, pullRequests } from '../db/schema.js';
+import { QA_LABEL } from '../domain/qa.js';
 import { iso } from '../state/pr-state-store.js';
 import { isEpic } from '../widgets/epics.js';
 import { buildEpic, buildMilestone, buildPerson, type PageIssueRow } from '../widgets/pages.js';
-import { buildQa, QA_LABEL } from '../widgets/qa.js';
+import { buildQa } from '../widgets/qa.js';
 import type { WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
 

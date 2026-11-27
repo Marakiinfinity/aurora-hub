@@ -16,6 +16,7 @@ import {
   type StoredContext,
   syncMeta,
 } from '../db/schema.js';
+import { hasQaLabel } from '../domain/qa.js';
 import { rollupState, upsertContext } from '../domain/rollup.js';
 import {
   deleteCrash,
@@ -123,7 +124,13 @@ const pullRequest: Handler = async (tx, p) => {
 };
 
 const issueComment: Handler = async (tx, p) => {
-  if (!p.issue?.pull_request) return []; // a plain issue: not a PR comment
+  if (!p.issue?.pull_request) {
+    // A QA's note on their issue takes it off their Today: the refresh reads
+    // its comments again. Other plain issues' comments aren't kept.
+    const labels = (p.issue?.labels ?? []).map((l: { name: string }) => l.name);
+    if (p.issue?.node_id && hasQaLabel(labels)) await requestIssueRefresh(tx, p.issue.node_id);
+    return [];
+  }
   const repoId = await upsertRepo(tx, p);
   const c = p.comment;
   if (!repoId || !c) return [];
