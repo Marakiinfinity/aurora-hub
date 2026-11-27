@@ -1,17 +1,23 @@
 // Search everything, from anywhere: Ctrl+K (⌘K on a Mac) or `/`. PRs,
 // issues, milestones and TASKS.md lines come from GET /api/search; the cards
 // are matched here. Arrows move, Enter opens, Ctrl+Enter opens in a new tab.
+// Qualifiers (`author:me label:render -is:draft`) narrow the results: the box
+// suggests them and their values as they are typed, and shows each one the
+// Hub understood as a chip to take it out again.
 
 import {
   IconChecklist,
   IconCircleDot,
+  IconFilter,
   IconFlag,
   IconGitPullRequest,
   IconLayoutGrid,
   IconSearch,
+  IconX,
 } from '@tabler/icons-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { ALL_KINDS, FILTER_KEYS, type FilterKey, IS_STATES } from '../../src/domain/search-query';
 import { navigate, prPath, signIn } from './route';
 import { Since } from './time';
 import type { SearchAnswer } from './types';
@@ -32,14 +38,56 @@ interface Hit {
   /** A Hub page, or a page on GitHub (opened in a new tab). */
   href: string;
   external: boolean;
-  /** Instead of following href: a card is shown in place. */
+  /** Instead of following href: a card is shown in place, a filter completed. */
   run?: () => void;
+  /** The box stays open after `run` (a filter being typed). */
+  keep?: boolean;
   /** From the last answer while the next is on its way: shown, but Enter waits. */
   stale?: boolean;
 }
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 export const SEARCH_KEY = isMac ? '⌘K' : 'Ctrl K';
+
+// The qualifiers the Hub reads, from its own parser (a pure module, bundled
+// here too), with a hint each: a new qualifier fails the typecheck until it
+// has one.
+const KEYS: Record<FilterKey | 'is' | 'pr' | 'issue', string> = {
+  author: 'who opened it; me for you',
+  assignee: "an issue's assignee",
+  label: 'a label',
+  is: 'open, closed, merged, draft; or pr, issue, milestone, task',
+  status: "an issue's board column",
+  type: 'Bug, Feature, Task, Epic',
+  priority: 'Urgent, High, Medium, Low',
+  milestone: "an issue's milestone",
+  branch: "a PR's branch",
+  pr: 'PRs only',
+  issue: 'issues only',
+};
+type Key = keyof typeof KEYS;
+const isKey = (k: string): k is Key => k in KEYS;
+/** Qualifiers whose values the Hub suggests (GET /api/search/values). */
+const VALUE_KEYS: readonly string[] = FILTER_KEYS;
+const IS_VALUES: string[] = [...IS_STATES, ...ALL_KINDS];
+const QUALIFIER = new RegExp(`(^|\\s)-?(${Object.keys(KEYS).join('|')}):`, 'i');
+
+/** The token being typed at the end: a qualifier and its value so far, or a word. */
+function lastToken(q: string): { start: number; not: string; key?: Key; value?: string; word?: string } | null {
+  // Inside an open quote (`label:"needs a`): a value with spaces, nothing to suggest.
+  if ((q.match(/"/g)?.length ?? 0) % 2 === 1 && !/(^|\s)-?[a-z]+:"[^"\s]*$/i.test(q)) return null;
+  const qual = /(^|\s)(-?)([a-z]+):"?([^"\s]*)$/i.exec(q);
+  const key = (qual?.[3] ?? '').toLowerCase();
+  if (qual && isKey(key))
+    return { start: qual.index + (qual[1] ?? '').length, not: qual[2] ?? '', key, value: qual[4] ?? '' };
+  const word = /(^|\s)(-?)([a-z]+)$/i.exec(q);
+  if (word)
+    return { start: word.index + (word[1] ?? '').length, not: word[2] ?? '', word: (word[3] ?? '').toLowerCase() };
+  return null;
+}
+
+/** A value as the query needs it: quoted when it has a space. */
+const quote = (v: string) => (/\s/.test(v) ? `"${v}"` : v);
 
 /** Whether a key press was typed into a field, where `/` is just a slash. */
 const typing = (t: EventTarget | null) =>
@@ -102,8 +150,11 @@ function SearchDialog({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState('');
   const [asked, setAsked] = useState('');
+  // The query as typed once typing pauses: what value suggestions are asked for.
+  const [settled, setSettled] = useState('');
   const [at, setAt] = useState(0);
   const [pending, setPending] = useState<{ newTab: boolean } | null>(null);
   useEffect(() => {
@@ -112,7 +163,10 @@ function SearchDialog({
   }, []);
   // A request once typing pauses, not one per key.
   useEffect(() => {
-    const t = setTimeout(() => setAsked(q.trim()), 150);
+    const t = setTimeout(() => {
+      setAsked(q.trim());
+      setSettled(q);
+    }, 150);
     return () => clearTimeout(t);
   }, [q]);
   const { data, isFetching, isPlaceholderData } = useQuery({
@@ -128,23 +182,95 @@ function SearchDialog({
     },
   });
 
+  // A qualifier being typed: its values to suggest, asked once typing pauses.
+  const tok = lastToken(q);
+  const valueKey = tok?.key && VALUE_KEYS.includes(tok.key) ? tok.key : null;
+  const settledTok = lastToken(settled);
+  const askedKey = settledTok?.key && VALUE_KEYS.includes(settledTok.key) ? settledTok.key : null;
+  const { data: values } = useQuery<string[]>({
+    queryKey: ['search-values', askedKey, settledTok?.value ?? ''],
+    enabled: askedKey != null,
+    placeholderData: (previous, query) => (query?.queryKey[1] === askedKey ? previous : undefined),
+    staleTime: 30_000,
+    queryFn: async ({ signal }) => {
+      const r = await fetch(`/api/search/values?key=${askedKey}&q=${encodeURIComponent(settledTok?.value ?? '')}`, {
+        signal,
+      });
+      if (r.status === 401) signIn();
+      if (!r.ok) throw new Error(`${r.status}`);
+      return ((await r.json()) as { values: string[] }).values;
+    },
+  });
+  /** Puts `text` in place of the token being typed, and keeps typing. */
+  const complete = (text: string) => {
+    setQ(`${q.slice(0, tok?.start ?? q.length)}${text}`);
+    setAt(0);
+    input.current?.focus();
+  };
+
   // The answer is for an earlier query (typing, or the next one on its way).
   const stale = asked !== q.trim() || isPlaceholderData;
   const hits = ((): Hit[] => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const out: Hit[] = cards
-      .filter((c) => words.every((w) => c.title.toLowerCase().includes(w)))
-      .map((c) => ({
-        key: `card-${c.id}`,
-        group: 'Cards',
-        icon: <IconLayoutGrid size={16} />,
-        title: c.title,
-        meta: c.hidden ? 'hidden: shows it again' : 'on the dashboard',
-        href: '/',
+    const out: Hit[] = [];
+    // The values of the qualifier being typed come first: Enter completes one.
+    if (tok?.key) {
+      const typed = (tok.value ?? '').toLowerCase();
+      const person = tok.key === 'author' || tok.key === 'assignee';
+      const options =
+        tok.key === 'is'
+          ? IS_VALUES.filter((v) => v.startsWith(typed))
+          : [
+              // You, whoever is signed in: the most asked.
+              ...(person && 'me'.startsWith(typed) ? ['me'] : []),
+              ...(valueKey && valueKey === askedKey ? (values ?? []) : []),
+            ];
+      // A value typed out in full is done: Enter then opens a result, not a longer value.
+      if (!options.some((v) => v.toLowerCase() === typed))
+        for (const v of options)
+          out.push({
+            key: `value-${tok.key}-${v}`,
+            group: 'Filters',
+            icon: <IconFilter size={16} />,
+            title: `${tok.not}${tok.key}:${quote(v)}`,
+            meta: KEYS[tok.key],
+            href: '#',
+            external: false,
+            run: () => complete(`${tok.not}${tok.key}:${quote(v)} `),
+            keep: true,
+          });
+    }
+    // The cards match words only: with qualifiers, it is about PRs and issues.
+    if (!QUALIFIER.test(q))
+      for (const c of cards.filter((c) => words.every((w) => c.title.toLowerCase().includes(w))))
+        out.push({
+          key: `card-${c.id}`,
+          group: 'Cards',
+          icon: <IconLayoutGrid size={16} />,
+          title: c.title,
+          meta: c.hidden ? 'hidden: shows it again' : 'on the dashboard',
+          href: '/',
+          external: false,
+          run: () => onCard(c.id),
+        });
+    const filterKeys = (): Hit[] => {
+      // Every qualifier on an empty box; those starting with the word being typed.
+      const keys = (Object.keys(KEYS) as Key[]).filter((k) =>
+        q.trim() ? tok?.word && tok.word.length >= 2 && k.startsWith(tok.word) : true,
+      );
+      return keys.map((k) => ({
+        key: `key-${k}`,
+        group: 'Filters',
+        icon: <IconFilter size={16} />,
+        title: `${tok?.not ?? ''}${k}:`,
+        meta: KEYS[k],
+        href: '#',
         external: false,
-        run: () => onCard(c.id),
+        run: () => complete(`${tok?.not ?? ''}${k}:`),
+        keep: true,
       }));
-    if (!words.length || !data) return out;
+    };
+    if (!words.length || !data) return [...out, ...(tok?.key ? [] : filterKeys())];
     for (const p of data.prs)
       out.push({
         key: `pr-${p.number}`,
@@ -195,6 +321,8 @@ function SearchDialog({
         external: true,
         stale,
       });
+    // Qualifiers last: a word that starts like one (`lab`) is still a word.
+    if (!tok?.key) out.push(...filterKeys());
     return out;
   })();
 
@@ -202,6 +330,7 @@ function SearchDialog({
   const cur = Math.min(at, hits.length - 1);
 
   const go = (h: Hit, newTab: boolean) => {
+    if (h.run && h.keep) return h.run();
     if (h.run) h.run();
     else if (h.external || newTab) window.open(h.href, '_blank', 'noopener');
     else navigate(h.href);
@@ -232,7 +361,8 @@ function SearchDialog({
   useEffect(() => {
     if (!pending || stale) return;
     setPending(null);
-    const h = hits[Math.max(cur, 0)];
+    // Enter on the first line meant the first result, not a suggestion that arrived meanwhile.
+    const h = cur <= 0 ? (hits.find((x) => !x.keep) ?? hits[0]) : hits[cur];
     if (h) go(h, pending.newTab);
   });
 
@@ -257,13 +387,14 @@ function SearchDialog({
       <div className="search-field">
         <IconSearch size={18} />
         <input
+          ref={input}
           autoFocus
           type="search"
           role="combobox"
           aria-expanded={hits.length > 0}
           aria-controls="search-results"
           aria-activedescendant={hits[cur] ? `hit-${hits[cur].key}` : undefined}
-          placeholder="A PR or issue number, words, a person, a label, a branch…"
+          placeholder="Words, a #number, or filters: author:me label:render is:open…"
           value={q}
           onChange={(e) => {
             setQ(e.target.value);
@@ -274,6 +405,30 @@ function SearchDialog({
         />
         {isFetching ? <span className="muted">…</span> : null}
       </div>
+      {/* The filters of this very query, so each chip knows where its text is. */}
+      {!stale && q.trim() && data?.query.filters.length ? (
+        <div className="search-chips">
+          {data.query.filters.map((f) => (
+            <button
+              key={f.at}
+              type="button"
+              className={`chip${f.not ? ' not' : ''}`}
+              aria-label={`Remove the filter ${f.raw}`}
+              title="Take it out"
+              onClick={() => {
+                // The answer's positions are in the trimmed query.
+                const at = q.length - q.trimStart().length + f.at;
+                const rest = `${q.slice(0, at)}${q.slice(at + f.raw.length)}`;
+                setQ(`${rest.replace(/\s+/g, ' ').trim()} `.trimStart());
+                setAt(0);
+                input.current?.focus();
+              }}
+            >
+              {f.raw} <IconX size={12} />
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div id="search-results" className="search-results" role="listbox" aria-label="Results">
         {groups.map(([group, items]) => (
           // biome-ignore lint/a11y/useSemanticElements: a group of options in a listbox, not of form fields.
@@ -308,7 +463,7 @@ function SearchDialog({
         ))}
       </div>
       {q.trim() && asked === q.trim() && data && !isFetching && hits.length === 0 ? (
-        <p className="empty">Nothing matches every word.</p>
+        <p className="empty">Nothing matches every word and filter.</p>
       ) : null}
       <p className="search-help">
         <kbd>↑</kbd> <kbd>↓</kbd> to move · <kbd>Enter</kbd> to open · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> in a new tab ·{' '}

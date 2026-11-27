@@ -68,6 +68,34 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
   Ctrl+Enter opens in a new tab. A PR opens its page; an issue, a milestone
   or a task opens on GitHub. A card is brought into view, shown again if
   hidden and unfolded if folded.
+- **Filters**, as on GitHub, stack with the words and with each other:
+  `pr:fog author:me label:render -is:draft`. `-` before one excludes, and a
+  value with spaces goes in quotes (`milestone:"1.0 Release"`). Typing one
+  suggests it, then its values (people, labels, board columns, milestones,
+  branches from the Hub's data); Enter or a click completes it. Each filter
+  the Hub understood shows as a chip under the box; a click takes it out. A
+  kind that can't have a filter is left out (`status:` shows issues only),
+  and the cards only show for words. An unknown `key:value` is searched as
+  text.
+
+  | Filter                                  | Matches                                                                                |
+  | --------------------------------------- | -------------------------------------------------------------------------------------- |
+  | `pr:` `issue:` `is:milestone` `is:task` | That kind only (`pr:fog`: PRs, and the word `fog`); `-pr:` leaves PRs out              |
+  | `author:`                               | Who opened the PR or issue; `me` (or `@me`) is you                                     |
+  | `assignee:`                             | An issue's assignee; `me` is you                                                       |
+  | `label:`                                | A PR's or an issue's label                                                             |
+  | `is:open` `is:closed`                   | PRs (closed counts merged, as on GitHub), issues, milestones; a task open or done (✅) |
+  | `is:merged` `is:draft`                  | PRs                                                                                    |
+  | `status:` `type:` `priority:`           | An issue's board column, type and Priority                                             |
+  | `milestone:`                            | An issue's milestone, by title                                                         |
+  | `branch:`                               | A PR's branch (part of the name)                                                       |
+
+  A query that asks for one kind (`pr:`, `is:issue`…) gets a longer list
+  of it (25). Names and values match in any case, whole (`label:render`,
+  not `label:rend`), except `branch:`. A value typed out in full takes no
+  more suggestions, so Enter opens the first result. A quote left open
+  takes the rest of the query into the value. At most 12 words and filters
+  count.
 - **PR page** (`/pr/<number>`): what the side panel shows, at its own
   address, to share or keep open. Merged and closed PRs too, with when they
   were merged or closed, so a link never ends on an error; bots' PRs never.

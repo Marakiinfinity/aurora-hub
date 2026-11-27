@@ -1361,6 +1361,15 @@ fieldset.segmented {
   font-size: 15px;
   outline: none;
 }
+.search-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 14px 0;
+}
+.search-chips .chip.not {
+  text-decoration: line-through;
+}
 .search-results {
   flex: 1;
   margin: 0;

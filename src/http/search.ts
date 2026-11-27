@@ -3,17 +3,30 @@
 // TASKS.md lines, a few of each. The page adds its own cards.
 //
 // Every word must match. A number (`4732` or `#4732`) also finds that PR or
-// issue, which then comes first.
+// issue, which then comes first. Qualifiers (`author:me label:render
+// -is:draft`, src/domain/search-query.ts) narrow each kind; one a kind can't
+// have (`status:` on a PR) leaves that kind out.
+//
+// GET /api/search/values?key=label&q=ren gives the values a qualifier can
+// take, for the box's suggestions.
 
-import { and, desc, eq, ilike, notInArray, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, ne, not, notInArray, or, type SQL, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type {} from '../auth/routes.js';
 import type { Db } from '../db/client.js';
 import { issues, milestones, pullRequests, taskLines } from '../db/schema.js';
+import {
+  FILTER_KEYS,
+  type FilterKey,
+  parseSearch,
+  type SearchFilter,
+  type SearchQuery,
+  searchesSomething,
+} from '../domain/search-query.js';
 import type { TaskMarker } from '../domain/tasks.js';
 import { iso } from '../state/pr-state-store.js';
 import { findRepoId } from '../widgets/snapshot.js';
-import { like, terms } from './browse.js';
+import { like } from './browse.js';
 
 export interface SearchOptions {
   db: Db;
@@ -23,6 +36,8 @@ export interface SearchOptions {
 
 /** Results of each kind at most. */
 export const SEARCH_LIMITS = { prs: 8, issues: 8, milestones: 4, tasks: 5 } as const;
+/** When the query asks for one kind only (`pr:`, `is:issue`…): a longer list of it. */
+export const ONE_KIND_LIMIT = 25;
 
 export interface SearchPr {
   number: number;
@@ -67,13 +82,15 @@ export interface SearchTask {
 }
 
 export interface SearchAnswer {
+  /** What the Hub understood: the page shows the qualifiers, each removable. */
+  query: SearchQuery;
   prs: SearchPr[];
   issues: SearchIssue[];
   milestones: SearchMilestone[];
   tasks: SearchTask[];
 }
 
-const EMPTY: SearchAnswer = { prs: [], issues: [], milestones: [], tasks: [] };
+const empty = (query: SearchQuery): SearchAnswer => ({ query, prs: [], issues: [], milestones: [], tasks: [] });
 
 /** A word that is a number, `#` or not: the number. */
 export function numberOf(word: string): number | null {
@@ -113,72 +130,160 @@ function notBot(login: SQL, type: SQL, bots: string[]): SQL {
   ) as SQL;
 }
 
-export async function search(db: Db, repoId: number, q: unknown, o: Omit<SearchOptions, 'db'>): Promise<SearchAnswer> {
-  // A lone `#` would match everything.
-  const words = terms(q).filter((w) => w.replace(/^#/, ''));
-  if (!words.length) return EMPTY;
+/** A jsonb list of names (labels, assignees) holds this one, in any case. */
+const holds = (list: SQL, v: string) =>
+  sql`exists (select 1 from jsonb_array_elements_text(${list}) as x(v) where lower(x.v) = ${v})`;
+
+/**
+ * A kind's conditions for the qualifiers, or null when a qualifier it can't
+ * have (`status:` on a PR) rules it out. `on` gives a qualifier's condition,
+ * or undefined when the kind doesn't have it; excluding one it doesn't have
+ * (`-status:x` on a PR) keeps every row.
+ */
+export function filterSql(filters: SearchFilter[], on: (f: SearchFilter) => SQL | undefined): SQL[] | null {
+  const out: SQL[] = [];
+  for (const f of filters) {
+    if (f.key === 'kind') continue;
+    const c = on(f);
+    if (!c) {
+      if (!f.not) return null;
+      continue;
+    }
+    // A null column is not a match, and not a match to exclude either.
+    const known = sql`coalesce(${c}, false)`;
+    out.push(f.not ? not(known) : known);
+  }
+  return out;
+}
+
+export async function search(
+  db: Db,
+  repoId: number,
+  q: unknown,
+  o: Omit<SearchOptions, 'db'> & { me?: string | null },
+): Promise<SearchAnswer> {
+  const query = parseSearch(q, o.me ?? null);
+  const { words, filters, kinds } = query;
+  if (!searchesSomething(query)) return empty(query);
+  const limit = (k: keyof typeof SEARCH_LIMITS) => (kinds.length === 1 ? ONE_KIND_LIMIT : SEARCH_LIMITS[k]);
+  const lower = (c: SQL) => sql`lower(${c})`;
+
   const p = pullRequests;
+  const prFilters = kinds.includes('pr')
+    ? filterSql(filters, (f) => {
+        if (f.key === 'author') return sql`${lower(sql`${p.authorLogin}`)} = ${f.value}`;
+        if (f.key === 'label') return holds(sql`${p.labels}`, f.value);
+        if (f.key === 'branch') return sql`${p.headRef} ilike ${like(f.value)}`;
+        if (f.key === 'is' && f.value === 'open') return sql`${p.state} = 'open'`;
+        if (f.key === 'is' && f.value === 'closed') return sql`${p.state} <> 'open'`;
+        if (f.key === 'is' && f.value === 'merged') return sql`${p.state} = 'merged'`;
+        if (f.key === 'is' && f.value === 'draft') return sql`${p.isDraft}`;
+        return undefined;
+      })
+    : null;
   const i = issues;
+  const issueFilters = kinds.includes('issue')
+    ? filterSql(filters, (f) => {
+        if (f.key === 'author') return sql`${lower(sql`${i.authorLogin}`)} = ${f.value}`;
+        if (f.key === 'assignee') return holds(sql`${i.assignees}`, f.value);
+        if (f.key === 'label') return holds(sql`${i.labels}`, f.value);
+        if (f.key === 'status') return sql`${lower(sql`${i.boardStatus}`)} = ${f.value}`;
+        if (f.key === 'type') return sql`${lower(sql`${i.issueType}`)} = ${f.value}`;
+        if (f.key === 'priority') return sql`${lower(sql`${i.priority}`)} = ${f.value}`;
+        if (f.key === 'milestone')
+          return sql`${i.milestoneNumber} in (select ${milestones.number} from ${milestones} where ${milestones.repoId} = ${repoId} and lower(${milestones.title}) = ${f.value})`;
+        if (f.key === 'is' && f.value === 'open') return sql`${i.state} = 'open'`;
+        if (f.key === 'is' && f.value === 'closed') return sql`${i.state} = 'closed'`;
+        return undefined;
+      })
+    : null;
   const m = milestones;
+  const milestoneFilters = kinds.includes('milestone')
+    ? filterSql(filters, (f) =>
+        f.key === 'is' && (f.value === 'open' || f.value === 'closed') ? sql`${m.state} = ${f.value}` : undefined,
+      )
+    : null;
   const t = taskLines;
+  const taskFilters = kinds.includes('task')
+    ? filterSql(filters, (f) =>
+        f.key === 'is' && f.value === 'open'
+          ? sql`${t.marker} <> '✅'`
+          : f.key === 'is' && f.value === 'closed'
+            ? sql`${t.marker} = '✅'`
+            : undefined,
+      )
+    : null;
+
+  const none = Promise.resolve([]);
   const [prRows, issueRows, milestoneRows, taskRows] = await Promise.all([
-    db
-      .select()
-      .from(p)
-      .where(
-        and(
-          eq(p.repoId, repoId),
-          notBot(sql`${p.authorLogin}`, sql`${p.authorType}`, o.bots),
-          ...words.map((w) =>
-            wordMatch(w, sql`${p.number}`, [
-              sql`${p.title}`,
-              sql`${p.authorLogin}`,
-              sql`${p.headRef}`,
-              sql`${p.labels}::text`,
-            ]),
-          ),
-        ),
-      )
-      .orderBy(...rank(sql`${p.number}`, words, sql`${p.state}`), desc(p.updatedAt))
-      .limit(SEARCH_LIMITS.prs),
-    db
-      .select()
-      .from(i)
-      .where(
-        and(
-          eq(i.repoId, repoId),
-          notBot(sql`${i.authorLogin}`, sql`${i.authorType}`, o.bots),
-          ...words.map((w) =>
-            wordMatch(w, sql`${i.number}`, [
-              sql`${i.title}`,
-              sql`${i.assignees}::text`,
-              sql`${i.labels}::text`,
-              sql`coalesce(${i.issueType}, '')`,
-              sql`coalesce(${i.priority}, '')`,
-              sql`coalesce(${i.boardStatus}, '')`,
-            ]),
-          ),
-        ),
-      )
-      .orderBy(...rank(sql`${i.number}`, words, sql`${i.state}`), desc(i.updatedAt))
-      .limit(SEARCH_LIMITS.issues),
-    db
-      .select()
-      .from(m)
-      .where(and(eq(m.repoId, repoId), ...words.map((w) => ilike(m.title, like(w)))))
-      .orderBy(desc(sql`(${m.state} = 'open')`), desc(m.updatedAt))
-      .limit(SEARCH_LIMITS.milestones),
-    db
-      .select({ line: t.line, section: t.section, marker: t.marker, text: t.text })
-      .from(t)
-      .where(and(eq(t.repoId, repoId), ...words.map((w) => ilike(t.text, like(w)))))
-      // Open tasks before done ones, then in file order.
-      .orderBy(sql`(${t.marker} = '✅')`, t.line)
-      .limit(SEARCH_LIMITS.tasks),
+    prFilters
+      ? db
+          .select()
+          .from(p)
+          .where(
+            and(
+              eq(p.repoId, repoId),
+              notBot(sql`${p.authorLogin}`, sql`${p.authorType}`, o.bots),
+              ...prFilters,
+              ...words.map((w) =>
+                wordMatch(w, sql`${p.number}`, [
+                  sql`${p.title}`,
+                  sql`${p.authorLogin}`,
+                  sql`${p.headRef}`,
+                  sql`${p.labels}::text`,
+                ]),
+              ),
+            ),
+          )
+          .orderBy(...rank(sql`${p.number}`, words, sql`${p.state}`), desc(p.updatedAt))
+          .limit(limit('prs'))
+      : none,
+    issueFilters
+      ? db
+          .select()
+          .from(i)
+          .where(
+            and(
+              eq(i.repoId, repoId),
+              notBot(sql`${i.authorLogin}`, sql`${i.authorType}`, o.bots),
+              ...issueFilters,
+              ...words.map((w) =>
+                wordMatch(w, sql`${i.number}`, [
+                  sql`${i.title}`,
+                  sql`${i.assignees}::text`,
+                  sql`${i.labels}::text`,
+                  sql`coalesce(${i.issueType}, '')`,
+                  sql`coalesce(${i.priority}, '')`,
+                  sql`coalesce(${i.boardStatus}, '')`,
+                ]),
+              ),
+            ),
+          )
+          .orderBy(...rank(sql`${i.number}`, words, sql`${i.state}`), desc(i.updatedAt))
+          .limit(limit('issues'))
+      : none,
+    milestoneFilters
+      ? db
+          .select()
+          .from(m)
+          .where(and(eq(m.repoId, repoId), ...milestoneFilters, ...words.map((w) => ilike(m.title, like(w)))))
+          .orderBy(desc(sql`(${m.state} = 'open')`), desc(m.updatedAt))
+          .limit(limit('milestones'))
+      : none,
+    taskFilters
+      ? db
+          .select({ line: t.line, section: t.section, marker: t.marker, text: t.text })
+          .from(t)
+          .where(and(eq(t.repoId, repoId), ...taskFilters, ...words.map((w) => ilike(t.text, like(w)))))
+          // Open tasks before done ones, then in file order.
+          .orderBy(sql`(${t.marker} = '✅')`, t.line)
+          .limit(limit('tasks'))
+      : none,
   ]);
   const repoUrl = `https://github.com/${o.repo.owner}/${o.repo.name}`;
 
   return {
+    query,
     prs: prRows.map((r) => ({
       number: r.number,
       title: r.title,
@@ -214,14 +319,120 @@ export async function search(db: Db, repoId: number, q: unknown, o: Omit<SearchO
   };
 }
 
+/** Values suggested at most for a qualifier. */
+export const VALUES_LIMIT = 8;
+/** What was typed of a value, at most: longer is no name. */
+const VALUE_QUERY_MAX = 100;
+
+/**
+ * The values a qualifier can take, containing `q`: people, labels, board
+ * columns, types, priorities, milestones, open PRs' branches. Those starting
+ * with `q` first. Bots' names left out.
+ */
+export async function searchValues(
+  db: Db,
+  repoId: number,
+  key: FilterKey,
+  q: string,
+  bots: string[],
+): Promise<string[]> {
+  const typed = q.trim().toLowerCase().slice(0, VALUE_QUERY_MAX);
+  const want = like(typed);
+  // `text%`: like() gives `%text%`.
+  const starts = like(typed).slice(1);
+  const distinct = async (rows: Promise<{ v: string | null }[]>) =>
+    (await rows).map((r) => r.v).filter((v): v is string => !!v);
+  // Sorted in the database, those starting with what was typed first: with
+  // hundreds of names, a cut before sorting would lose the best ones.
+  // By the selected columns' names: DISTINCT orders only by what it selects.
+  const best = [desc(sql.identifier('s')), asc(sql.identifier('l'))];
+  const PICK = VALUES_LIMIT * 2;
+  // A jsonb list's names, one row each.
+  const names = (list: SQL, table: typeof issues | typeof pullRequests) => {
+    const sub = db
+      .select({ v: sql<string>`jsonb_array_elements_text(${list})`.as('v') })
+      .from(table)
+      .where(eq(table.repoId, repoId))
+      .as('names');
+    return distinct(
+      db
+        .selectDistinct({ v: sub.v, s: sql`${sub.v} ilike ${starts}`.as('s'), l: sql`lower(${sub.v})`.as('l') })
+        .from(sub)
+        .where(ilike(sub.v, want))
+        .orderBy(...best)
+        .limit(PICK),
+    );
+  };
+  const column = (c: SQL, table: typeof issues | typeof pullRequests | typeof milestones, extra?: SQL) =>
+    distinct(
+      db
+        .selectDistinct({
+          v: sql<string | null>`${c}`,
+          s: sql`${c} ilike ${starts}`.as('s'),
+          l: sql`lower(${c})`.as('l'),
+        })
+        .from(table)
+        .where(and(eq(table.repoId, repoId), sql`${c} ilike ${want}`, extra))
+        .orderBy(...best)
+        .limit(PICK),
+    );
+  let found: string[] = [];
+  if (key === 'author')
+    found = [
+      ...(await column(
+        sql`${pullRequests.authorLogin}`,
+        pullRequests,
+        notBot(sql`${pullRequests.authorLogin}`, sql`${pullRequests.authorType}`, bots),
+      )),
+      ...(await column(
+        sql`${issues.authorLogin}`,
+        issues,
+        notBot(sql`${issues.authorLogin}`, sql`${issues.authorType}`, bots),
+      )),
+    ];
+  else if (key === 'assignee') found = await names(sql`${issues.assignees}`, issues);
+  else if (key === 'label')
+    found = [
+      ...(await names(sql`${issues.labels}`, issues)),
+      ...(await names(sql`${pullRequests.labels}`, pullRequests)),
+    ];
+  else if (key === 'status') found = await column(sql`${issues.boardStatus}`, issues);
+  else if (key === 'type') found = await column(sql`${issues.issueType}`, issues);
+  else if (key === 'priority') found = await column(sql`${issues.priority}`, issues);
+  else if (key === 'milestone')
+    found = await column(sql`${milestones.title}`, milestones, ne(milestones.state, 'closed'));
+  else if (key === 'branch')
+    found = await column(sql`${pullRequests.headRef}`, pullRequests, eq(pullRequests.state, 'open'));
+  const start = typed;
+  const seen = new Set<string>();
+  return found
+    .filter((v) => !seen.has(v.toLowerCase()) && seen.add(v.toLowerCase()))
+    .sort(
+      (a, b) =>
+        Number(!a.toLowerCase().startsWith(start)) - Number(!b.toLowerCase().startsWith(start)) || a.localeCompare(b),
+    )
+    .slice(0, VALUES_LIMIT);
+}
+
 export async function registerSearch(app: FastifyInstance, o: SearchOptions) {
   const noStore = async (_req: FastifyRequest, reply: FastifyReply) => {
     reply.header('cache-control', 'no-store');
   };
+  const guarded = { preHandler: [app.requireUser, noStore] };
   let repoId: number | null = null;
-  app.get('/api/search', { preHandler: [app.requireUser, noStore] }, async (req): Promise<SearchAnswer> => {
-    repoId ??= await findRepoId(o.db, o.repo.owner, o.repo.name);
-    if (repoId == null) return EMPTY;
-    return search(o.db, repoId, (req.query as { q?: unknown }).q, o);
+  const repo = async () => (repoId ??= await findRepoId(o.db, o.repo.owner, o.repo.name));
+  app.get('/api/search', guarded, async (req): Promise<SearchAnswer> => {
+    const q = (req.query as { q?: unknown }).q;
+    const me = (req.user as { login: string } | null)?.login ?? null;
+    const id = await repo();
+    if (id == null) return empty(parseSearch(q, me));
+    return search(o.db, id, q, { ...o, me });
+  });
+  app.get('/api/search/values', guarded, async (req, reply) => {
+    const { key, q } = req.query as { key?: string; q?: string };
+    if (!(FILTER_KEYS as readonly string[]).includes(key ?? ''))
+      return reply.code(400).send({ error: `key: one of ${FILTER_KEYS.join(', ')}` });
+    const id = await repo();
+    return { values: id == null ? [] : await searchValues(o.db, id, key as FilterKey, String(q ?? ''), o.bots) };
   });
 }

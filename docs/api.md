@@ -8,20 +8,21 @@ The page's own plumbing (sign-in, `/api/push/*`) and GitHub's webhook
 
 ## Reading
 
-| Request                              | Returns                                                                       | Token |
-| ------------------------------------ | ----------------------------------------------------------------------------- | ----- |
-| `GET /api/widgets/:id`               | One widget's model (`me` and `board` are the signed-in user's)                | read  |
-| `GET /api/prs`                       | Every open PR, bots left out: panel order, hidden last                        | read  |
-| `GET /api/prs/:number`               | One PR: branch, checks, last review; merged and closed too ([below](#one-pr)) | read  |
-| `GET /api/search?q=`                 | PRs, issues, milestones and TASKS.md lines matching every word                | read  |
-| `GET /api/me/queue`                  | The `me` model                                                                | read  |
-| `GET /api/me`                        | Who is signed in                                                              | read  |
-| `GET /api/board?list=&q=&mine=1`     | One board list, searched                                                      | read  |
-| `GET /api/tasks?marker=&section=&q=` | TASKS.md lines, by state and section, searched                                | read  |
-| `GET /api/status`                    | The Hub's status panel                                                        | read  |
-| `GET /api/ws` (websocket)            | Live models ([below](#websocket))                                             | no    |
-| `GET /api/version`                   | The running Hub's build id                                                    | —     |
-| `GET /calendar/<token>.ics`          | The calendar feed (no session: the token is the key)                          | —     |
+| Request                              | Returns                                                                          | Token |
+| ------------------------------------ | -------------------------------------------------------------------------------- | ----- |
+| `GET /api/widgets/:id`               | One widget's model (`me` and `board` are the signed-in user's)                   | read  |
+| `GET /api/prs`                       | Every open PR, bots left out: panel order, hidden last                           | read  |
+| `GET /api/prs/:number`               | One PR: branch, checks, last review; merged and closed too ([below](#one-pr))    | read  |
+| `GET /api/search?q=`                 | PRs, issues, milestones and TASKS.md lines: words and filters ([below](#search)) | read  |
+| `GET /api/search/values?key=&q=`     | The values a search filter can take                                              | read  |
+| `GET /api/me/queue`                  | The `me` model                                                                   | read  |
+| `GET /api/me`                        | Who is signed in                                                                 | read  |
+| `GET /api/board?list=&q=&mine=1`     | One board list, searched                                                         | read  |
+| `GET /api/tasks?marker=&section=&q=` | TASKS.md lines, by state and section, searched                                   | read  |
+| `GET /api/status`                    | The Hub's status panel                                                           | read  |
+| `GET /api/ws` (websocket)            | Live models ([below](#websocket))                                                | no    |
+| `GET /api/version`                   | The running Hub's build id                                                       | —     |
+| `GET /calendar/<token>.ics`          | The calendar feed (no session: the token is the key)                             | —     |
 
 ### One PR
 
@@ -35,8 +36,11 @@ a 404.
 
 ### Search
 
-`GET /api/search?q=` gives `{ prs, issues, milestones, tasks }`, at most 8,
-8, 4 and 5, for the words of `q` (all must match, bots left out):
+`GET /api/search?q=` gives `{ query, prs, issues, milestones, tasks }`, at
+most 8, 8, 4 and 5 (25 of a kind when `q` asks for one kind only), for the
+words and filters of `q` (all must match, bots left out). `query` is what the
+Hub understood: `words`, `filters` (`key`, `value`, `not`, and `raw` as
+typed; `key` `kind` for `pr:`, `issue:` and `is:<kind>`) and `kinds`.
 
 - `prs`: `number`, `title`, `url`, `author`, `state` (`open`, `merged`,
   `closed`), `draft`, `labels`, `updatedAt`;
@@ -46,7 +50,13 @@ a 404.
   (issue counts);
 - `tasks`: `line`, `section`, `marker`, `text`, `url` (TASKS.md at that line).
 
-What matches and in which order: [the dashboard](dashboard.md#search-and-pages).
+`GET /api/search/values?key=label&q=ren` gives `{ values }`: up to 8 values
+a filter can take containing `q`, those starting with it first. `key` is
+`author`, `assignee`, `label`, `status`, `type`, `priority`, `milestone`
+(open ones) or `branch` (open PRs'); anything else is a 400.
+
+What matches and in which order, and the filters: [the
+dashboard](dashboard.md#search-and-pages).
 
 ## Tokens
 

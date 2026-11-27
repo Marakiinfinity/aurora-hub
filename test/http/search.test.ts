@@ -15,7 +15,19 @@ const REPO = { id: 1000001, owner: 'Aurora-Viewer', name: 'Aurora-Viewer', defau
 const ALICE = { id: 101, login: 'alice', name: null, avatarUrl: null };
 const NOW = '2026-11-26T12:00:00Z';
 
-function issue(n: number, title: string, o: { closed?: boolean; assignees?: string[]; bot?: boolean } = {}) {
+function issue(
+  n: number,
+  title: string,
+  o: {
+    closed?: boolean;
+    assignees?: string[];
+    bot?: boolean;
+    labels?: string[];
+    status?: string;
+    type?: string;
+    milestone?: number;
+  } = {},
+) {
   return {
     id: `I_${n}`,
     number: n,
@@ -26,12 +38,23 @@ function issue(n: number, title: string, o: { closed?: boolean; assignees?: stri
     updatedAt: o.closed ? '2026-11-25T00:00:00Z' : '2026-11-20T00:00:00Z',
     author: o.bot ? { login: 'renovate[bot]', __typename: 'Bot' } : { login: 'someone', __typename: 'User' },
     assignees: { nodes: (o.assignees ?? []).map((login) => ({ login })) },
-    labels: { nodes: [] },
-    issueType: null,
+    labels: { nodes: (o.labels ?? []).map((name) => ({ name })) },
+    milestone: o.milestone ? { number: o.milestone } : null,
+    issueType: o.type ? { name: o.type } : null,
     parent: null,
     subIssuesSummary: { total: 0, completed: 0 },
     issueFieldValues: { nodes: [] },
-    projectItems: { nodes: [] },
+    projectItems: {
+      nodes: o.status
+        ? [
+            {
+              createdAt: '2026-11-01T00:00:00Z',
+              project: { title: 'Aurora Team Planning' },
+              status: { name: o.status },
+            },
+          ]
+        : [],
+    },
   };
 }
 
@@ -76,7 +99,13 @@ beforeEach(async () => {
   ];
   for (const p of prs) await db.transaction((tx) => storePrNode(tx, REPO.id, p, NOW));
   for (const i of [
-    issue(12, 'Rain looks wrong', { assignees: ['alice'] }),
+    issue(12, 'Rain looks wrong', {
+      assignees: ['alice'],
+      labels: ['render'],
+      status: 'In progress',
+      type: 'Bug',
+      milestone: 3,
+    }),
     issue(13, 'Rain was fixed', { closed: true }),
     issue(14, 'Rain from a bot', { bot: true }),
   ])
@@ -152,9 +181,69 @@ describe('search', () => {
 
   it('reads `%` and `_` as themselves, and an empty query finds nothing', async () => {
     expect((await search('%')).prs).toEqual([]);
-    expect(await search('  ')).toEqual({ prs: [], issues: [], milestones: [], tasks: [] });
+    expect(await search('  ')).toMatchObject({ prs: [], issues: [], milestones: [], tasks: [] });
     // A lone `#` is no word at all.
     expect((await search('#')).prs).toEqual([]);
+  });
+
+  it('narrows with qualifiers, and leaves out a kind that cannot have one', async () => {
+    const numbers = async (q: string) => {
+      const r = await search(q);
+      return {
+        prs: r.prs.map((p: { number: number }) => p.number),
+        issues: r.issues.map((i: { number: number }) => i.number),
+      };
+    };
+    expect(await numbers('rain author:memekiller')).toEqual({ prs: [4732], issues: [] });
+    expect(await numbers('rain is:merged')).toEqual({ prs: [4733], issues: [] });
+    expect(await numbers('rain -is:merged')).toEqual({ prs: [4732], issues: [12, 13] });
+    expect(await numbers('label:render')).toEqual({ prs: [4732], issues: [12] });
+    expect(await numbers('rain status:"in progress"')).toEqual({ prs: [], issues: [12] });
+    expect(await numbers('type:bug milestone:"1.0 release"')).toEqual({ prs: [], issues: [12] });
+    expect(await numbers('branch:weather')).toEqual({ prs: [4732], issues: [] });
+    expect(await numbers('rain is:closed')).toEqual({ prs: [4733], issues: [13] });
+    // Excluding what a kind doesn't have keeps it.
+    expect(await numbers('rain -status:todo')).toEqual({ prs: [4732, 4733], issues: [12, 13] });
+  });
+
+  it('reads me as the signed-in person, and picks kinds', async () => {
+    const r = await search('assignee:me');
+    expect(r.issues.map((i: { number: number }) => i.number)).toEqual([12]);
+    expect(r.query.filters).toEqual([{ key: 'assignee', value: 'alice', not: false, raw: 'assignee:me', at: 0 }]);
+    const prs = await search('pr:rain');
+    expect([prs.prs.length, prs.issues.length, prs.tasks.length]).toEqual([2, 0, 0]);
+    expect((await search('is:task is:open')).tasks.map((t: { text: string }) => t.text)).toEqual([
+      'Rain sound',
+      'Snow drifts',
+    ]);
+    // Only a kind: the open ones, then the latest closed, bots left out.
+    expect((await search('pr:')).prs.map((p: { number: number }) => p.number)).toEqual([47, 4732, 4733]);
+  });
+
+  it('suggests the values a qualifier can take', async () => {
+    const values = async (key: string, q: string) =>
+      (
+        await app.inject({
+          url: `/api/search/values?key=${key}&q=${encodeURIComponent(q)}`,
+          headers: { authorization: `Bearer ${token}` },
+        })
+      ).json().values;
+    // Those starting with what was typed first.
+    expect(await values('author', 'me')).toEqual(['memekiller', 'someone']);
+    expect(await values('author', 'bot')).toEqual([]);
+    expect(await values('label', 'REN')).toEqual(['render']);
+    expect(await values('status', '')).toEqual(['In progress']);
+    expect(await values('milestone', '1.0')).toEqual(['1.0 Release']);
+    expect(await values('branch', 'weather')).toEqual(['feat/weather']);
+    // Many names: those starting with what was typed still come first.
+    for (let n = 0; n < 30; n++)
+      await db.transaction((tx) =>
+        storePrNode(tx, REPO.id, { ...pr(6000 + n), author: { login: `xmem${String(n).padStart(2, '0')}` } }, NOW),
+      );
+    expect((await values('author', 'mem')).slice(0, 2)).toEqual(['memekiller', 'xmem00']);
+    expect(await values('author', 'x'.repeat(500))).toEqual([]);
+    const bad = await app.inject({ url: '/api/search/values?key=nope', headers: { authorization: `Bearer ${token}` } });
+    expect(bad.statusCode).toBe(400);
   });
 
   it('needs a sign-in', async () => {

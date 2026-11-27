@@ -63,3 +63,47 @@ test('the side panel opens the PR page', async ({ page }) => {
   await expect(page).toHaveURL(/\/pr\/43$/);
   await expect(panel).toBeHidden();
 });
+
+test('filters stack, show as chips, and the box suggests them and their values', async ({ page }) => {
+  await page.goto('/auth/login');
+  await page.keyboard.press('Control+k');
+  const search = page.getByRole('dialog', { name: 'Search' });
+  const box = search.getByRole('combobox');
+
+  await box.fill('author:someone -is:draft fix');
+  await expect(search.getByRole('option')).toHaveText([/#43/, /#46/]);
+  const chips = search.locator('.search-chips .chip');
+  await expect(chips).toHaveText([/author:someone/, /-is:draft/]);
+  await chips.first().click();
+  await expect(box).toHaveValue('-is:draft fix ');
+  await expect(box).toBeFocused();
+
+  // A word that starts like a qualifier offers it; its values follow.
+  await box.fill('stat');
+  await search.getByRole('option', { name: /^status:/ }).click();
+  await expect(box).toHaveValue('status:');
+  await box.pressSequentially('in');
+  await search.getByRole('option', { name: /status:"In progress"/ }).click();
+  await expect(box).toHaveValue('status:"In progress" ');
+  await expect(search.getByRole('option', { name: /#904 HUD scaling/ })).toBeVisible();
+  await expect(search.getByRole('option', { name: /#901/ })).toHaveCount(0);
+});
+
+test('a chip takes out its own filter, and Enter on a value typed in full opens a result', async ({ page }) => {
+  await page.goto('/auth/login');
+  await page.keyboard.press('Control+k');
+  const search = page.getByRole('dialog', { name: 'Search' });
+  const box = search.getByRole('combobox');
+
+  // The same text twice: the chip clicked is the one removed.
+  await box.fill('label:bugfix label:bug x');
+  const chips = search.locator('.search-chips .chip');
+  await expect(chips).toHaveText([/label:bugfix/, /label:bug\s*$/]);
+  await chips.nth(1).click();
+  await expect(box).toHaveValue('label:bugfix x ');
+
+  await box.fill('fix author:someone');
+  await expect(search.getByRole('option').first()).toContainText(/#4[36]/);
+  await box.press('Enter');
+  await expect(page).toHaveURL(/\/pr\/4[36]$/);
+});
