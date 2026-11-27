@@ -12,7 +12,8 @@
   sessions show under their task. The hook is the app itself
   (`aurora-hub claude-hook`): it writes one small file per session and
   exits, in about 25 ms (measured on Linux). Its path follows the app when an
-  update moves it; an AppImage's hook runs the AppImage file itself.
+  update moves it; an AppImage's hook runs the AppImage file itself, which
+  mounts itself each time: about 100 ms an event.
 - **Notifies you on this PC** when one of your Claude sessions has waited
   for you a while (1 minute by default; Settings › Notify me). It reads the
   hook's files directly, so it works with the browser closed and needs
