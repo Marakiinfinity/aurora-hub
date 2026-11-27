@@ -41,6 +41,10 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
 - **The board, milestones, epics and `TASKS.md`**, the board and
   `TASKS.md` searchable. Epics are landmarks, not work: each shows how many
   of its sub-issues are closed and open.
+- **Today** at `/today`: only what needs you now, the most pressing first:
+  your sessions and PRs waiting on you, your reviews, a maintainer's
+  decisions and merges, your urgent or stalled issues
+  ([the dashboard](docs/dashboard.md#today)).
 - **A page for each person, epic and milestone**: someone's PRs and where
   each stands, their reviews, issues and agents; an epic's or a milestone's
   issues by board column, with the PRs closing them
@@ -83,6 +87,7 @@ only draws it. The rules for each are in [the dashboard](docs/dashboard.md).
 | `activity`   | The last 50 merges, new issues and releases                             |
 | `work`       | Who works on what: agent tasks, their PRs, In progress issues (no epic) |
 | `ship`       | The Ship view: each PR in one lane, slow and stuck ones, what landed    |
+| `today`      | Today: what needs you now (yours: built for each signed-in user)        |
 
 ## Deploy
 

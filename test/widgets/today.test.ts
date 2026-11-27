@@ -1,0 +1,209 @@
+import { describe, expect, it } from 'vitest';
+import { fromGraphQl, type GqlPullRequest } from '../../src/domain/pr-input.js';
+import { classify } from '../../src/domain/pr-state.js';
+import { buildPerUser, type Snapshot, type SnapshotIssue, type SnapshotPr } from '../../src/widgets/model.js';
+import { EMPTY_PHASE2, type SnapshotBoardIssue } from '../../src/widgets/phase2.js';
+import { buildToday } from '../../src/widgets/today.js';
+import { pr } from '../fixtures/prs/cases.js';
+
+// The fixtures' commits are at 2026-11-20T10:00Z.
+const NOW = '2026-11-28T10:00:00.000Z';
+const OK = '## Review\n**Verdict: ✅ ready to merge**';
+const WARN = '## Review\n**Verdict: ⚠️**';
+
+function snapPr(
+  node: GqlPullRequest,
+  o: { author?: string; reviewing?: string[]; conflicting?: boolean; awaiting?: boolean; closes?: number[] } = {},
+): SnapshotPr {
+  return {
+    number: node.number,
+    title: node.title,
+    url: node.url,
+    author: o.author ?? 'bob',
+    authorAssociation: 'MEMBER',
+    isBot: false,
+    isDraft: node.isDraft,
+    additions: 1,
+    deletions: 1,
+    labels: (node.labels?.nodes ?? []).map((l) => l.name),
+    headSha: `head-${node.number}`,
+    headRef: `branch-${node.number}`,
+    headRepoFullName: 'Aurora-Viewer/Aurora-Viewer',
+    updatedAt: node.updatedAt,
+    state: classify(fromGraphQl(node)),
+    awaitingApproval: o.awaiting ? [{ id: 1, name: 'CI', url: null, createdAt: '2026-11-27T00:00:00Z' }] : [],
+    closesIssues: o.closes ?? [],
+    reviewing: o.reviewing ?? [],
+    mergeable: o.conflicting ? 'CONFLICTING' : 'MERGEABLE',
+  };
+}
+
+const board = (n: number, status: string, o: Partial<SnapshotBoardIssue> = {}): SnapshotBoardIssue => ({
+  number: n,
+  title: `Issue ${n}`,
+  url: `u${n}`,
+  assignees: ['Alice'],
+  labels: [],
+  createdAt: '2026-11-01T00:00:00Z',
+  updatedAt: '2026-11-10T00:00:00Z',
+  boardStatus: status,
+  ...o,
+});
+const issue = (n: number, priority: string | null): SnapshotIssue => ({
+  number: n,
+  title: `Issue ${n}`,
+  url: `u${n}`,
+  assignees: ['Alice'],
+  labels: [],
+  updatedAt: '2026-11-10T00:00:00Z',
+  priority,
+});
+
+const snap = (o: Partial<Snapshot> = {}): Snapshot => ({
+  ...EMPTY_PHASE2,
+  agents: [],
+  staleDays: 7,
+  issues: [issue(30, 'Urgent'), issue(31, null), issue(32, null), issue(33, 'Urgent')],
+  board: [
+    board(30, 'Todo'), // urgent, not started
+    board(31, 'In progress'), // quiet, no PR
+    board(32, 'In progress'), // has a PR
+    board(33, 'In progress', { assignees: ['bob'] }), // not hers
+  ],
+  prs: [
+    snapPr(pr(1, { rollup: 'FAILURE' }), { author: 'alice' }), // her move: red CI
+    snapPr(pr(2, { rollup: 'SUCCESS' }), { author: 'alice', conflicting: true }), // her move: rebase
+    snapPr(pr(3, { draft: true }), { author: 'alice' }), // a draft: not pressing
+    snapPr(pr(4, { rollup: 'SUCCESS' }), { reviewing: ['alice'] }), // she reviews it
+    snapPr(pr(5, { rollup: 'SUCCESS' })), // next to review
+    snapPr(pr(6, { rollup: 'SUCCESS', comments: [['2026-11-27T10:00:00Z', WARN]] })), // a decision
+    snapPr(pr(7, { rollup: 'SUCCESS', comments: [['2026-11-26T10:00:00Z', OK]] }), { closes: [32] }), // ready
+    snapPr(pr(8), { awaiting: true }), // runs to approve
+    snapPr(pr(9, { rollup: 'SUCCESS', queue: { position: 1, state: 'UNMERGEABLE' } })), // blocked in the queue
+    snapPr(pr(10, { labels: ['on-hold'] }), { author: 'alice', conflicting: true }), // on hold: nobody's today
+  ],
+  computedAt: NOW,
+  planners: ['ALICE'],
+  ...o,
+});
+
+const keys = (m: ReturnType<typeof buildToday>) =>
+  Object.fromEntries(m.groups.map((g) => [g.id, g.items.map((i) => i.key)]));
+
+describe('Today', () => {
+  it('lists what waits on you, your reviews, a maintainer’s work and your issues', () => {
+    const m = buildToday('alice', snap());
+    const { maintain, ...rest } = keys(m);
+    expect(rest).toEqual({ you: ['pr-1', 'pr-2'], review: ['pr-4', 'pr-5'], issues: ['issue-30', 'issue-31'] });
+    // #8's runs wait for approval: a maintainer's first, so not also next to review.
+    expect([...(maintain ?? [])].sort()).toEqual(['pr-6', 'pr-7', 'pr-8', 'pr-9']);
+    const why = (key: string) => m.groups.flatMap((g) => g.items).find((i) => i.key === key)?.why;
+    expect([why('pr-1'), why('pr-2'), why('pr-8'), why('pr-9'), why('pr-7')]).toEqual([
+      'CI FAIL',
+      'needs rebase',
+      'runs to approve',
+      'blocked in the merge queue',
+      'ready to merge',
+    ]);
+    expect(why('pr-6')).toMatch(/^decide: /);
+    expect(why('issue-30')).toBe('urgent, not started');
+    expect(m).toMatchObject({ planner: true, count: 10, mainRed: null });
+  });
+
+  it("leaves the maintainer's group to planners", () => {
+    const m = buildToday('alice', snap({ planners: [] }));
+    expect(m.groups.map((g) => g.id)).toEqual(['you', 'review', 'issues']);
+    // A planner with nothing to do still sees the group, empty.
+    const calm = buildToday('alice', snap({ prs: [] }));
+    // Without a PR, #32 In progress has gone quiet too.
+    expect(calm.groups.map((g) => [g.id, g.items.length])).toEqual([
+      ['maintain', 0],
+      ['issues', 3],
+    ]);
+  });
+
+  it('shows each item once, where it presses most, and leaves conflicting drafts alone', () => {
+    const m = buildToday(
+      'alice',
+      snap({
+        prs: [
+          // Hers, conflicting, with a decision to take: waiting on her first.
+          snapPr(pr(20, { rollup: 'SUCCESS', comments: [['2026-11-27T10:00:00Z', WARN]] }), {
+            author: 'alice',
+            conflicting: true,
+          }),
+          // She reviews it, and it is ready: her review first.
+          snapPr(pr(21, { rollup: 'SUCCESS', comments: [['2026-11-27T10:00:00Z', OK]] }), { reviewing: ['alice'] }),
+          // A draft of hers that conflicts: still being written.
+          snapPr(pr(22, { draft: true }), { author: 'alice', conflicting: true }),
+        ],
+      }),
+    );
+    const all = m.groups.flatMap((g) => g.items.map((i) => `${g.id}:${i.key}`));
+    expect(all.filter((k) => k.endsWith(':pr-20') || k.endsWith(':pr-21') || k.endsWith(':pr-22'))).toEqual([
+      'you:pr-20',
+      'review:pr-21',
+    ]);
+  });
+
+  it('lists your sessions waiting on you, from an online reporter only, the longest waiting first', () => {
+    const session = (id: string, lastAt: string | null) => ({
+      id,
+      state: 'waiting' as const,
+      startedAt: '2026-11-28T08:00:00Z',
+      lastAt,
+    });
+    const row = (login: string, machine: string, reportedAt: string, sessions: ReturnType<typeof session>[]) => ({
+      login,
+      machine,
+      reportedAt,
+      sessions,
+      task: null,
+    });
+    const m = buildToday(
+      'alice',
+      snap({
+        prs: [],
+        agents: [
+          row('Alice', 'pc', '2026-11-28T09:55:00Z', [
+            session('s1', '2026-11-28T09:50:00Z'),
+            session('s2', '2026-11-28T08:30:00Z'),
+          ]),
+          // Her laptop's reporter stopped an hour ago: its sessions aren't current.
+          row('alice', 'laptop', '2026-11-28T09:00:00Z', [session('s3', '2026-11-28T08:59:00Z')]),
+          row('bob', 'pc', '2026-11-28T09:55:00Z', [session('s4', '2026-11-28T09:00:00Z')]),
+        ],
+      }),
+    );
+    const you = m.groups.find((g) => g.id === 'you');
+    expect(you?.items.map((i) => [i.key, i.age])).toEqual([
+      ['session-pc-s2', 'stuck'],
+      ['session-pc-s1', 'fresh'],
+    ]);
+    expect(you?.items[0]).toMatchObject({
+      why: 'a Claude session waits for you',
+      session: { machine: 'pc', task: null },
+    });
+  });
+
+  it("says when main's CI is red", () => {
+    const m = buildToday(
+      'alice',
+      snap({
+        repo: {
+          owner: 'o',
+          name: 'n',
+          defaultBranch: 'main',
+          head: { sha: 'abc', message: 'm', committedAt: NOW },
+          headRollup: { state: 'FAILURE', contexts: [], source: 'graphql' },
+        } as Snapshot['repo'],
+      }),
+    );
+    expect(m.mainRed?.state).toBe('Fail');
+  });
+
+  it('is a per-user widget', () => {
+    const m = buildPerUser('today', 'alice', snap());
+    expect(m).toMatchObject({ id: 'today', login: 'alice' });
+  });
+});

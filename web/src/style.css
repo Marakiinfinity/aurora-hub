@@ -1631,3 +1631,29 @@ a.person-link {
 a.person-link:hover {
   text-decoration-style: solid;
 }
+
+/* Today (web/src/Today.tsx) */
+.today .page-head h2 svg {
+  vertical-align: -3px;
+}
+.today-alert {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--danger);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--danger);
+}
+.today-hint {
+  margin: 6px 14px 4px;
+  font-size: 12px;
+}
+.today-item.age-slow {
+  border-left-color: var(--amber);
+}
+.today-item.age-stuck {
+  border-left-color: var(--danger);
+}
