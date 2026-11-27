@@ -5,6 +5,7 @@
 
 import { IconAlertTriangleFilled, IconRocket } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
+import { ChangeMark } from './changes';
 import { useLens } from './lens';
 import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
@@ -120,6 +121,7 @@ function Card({ card }: { card: ShipCard<PrView> }) {
         <span className="author">{pr.author ? <PersonLink login={pr.author} /> : 'ghost'}</span>
         <span className="tag tone-muted">{card.why}</span>
         {pr.conflicting ? <span className="tag tone-danger">needs rebase</span> : null}
+        <ChangeMark number={pr.number} />
         <span className={`ago age-${card.age}`} title="In this lane since">
           <Ago at={card.since} />
         </span>

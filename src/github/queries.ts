@@ -14,6 +14,7 @@ export const ISSUE_FIELDS = read('issue-fields');
 export const OPEN_ISSUES = `${read('open-issues')}\n${ISSUE_FIELDS}`;
 const HEAD_FIELDS = read('head-fields');
 export const REPO_STATE = `${read('repo-state')}\n${HEAD_FIELDS}`;
+export const CRASH_ISSUES = `${read('crash-issues')}\n${read('crash-fields')}`;
 export const MAIN_HEAD = `${read('main-head')}\n${HEAD_FIELDS}`;
 
 /** Issues by node id (a board change names the item's issue by its node id). */

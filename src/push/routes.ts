@@ -2,7 +2,7 @@
 // the service worker shows when a push arrives.
 //
 //   GET    /api/push/key        → {publicKey}: for pushManager.subscribe
-//   POST   /api/push/subscribe  {endpoint} → 204
+//   POST   /api/push/subscribe  {endpoint} → 204; 409 {code: "limit" | "taken"}
 //   DELETE /api/push/subscribe  {endpoint} → 204
 //   GET    /api/push/status     → {devices}: how many of yours are on
 //   GET    /api/push/waiting    → {items}: your sessions waiting now
@@ -17,7 +17,7 @@ import { pushSubscriptions } from '../db/schema.js';
 import { loadAgentRows } from '../widgets/snapshot.js';
 import { waitingSessions } from '../widgets/work.js';
 import { myWaits } from './pusher.js';
-import { allowedEndpoint, type Vapid } from './vapid.js';
+import { allowedEndpoint, canonicalEndpoint, type Vapid } from './vapid.js';
 
 export interface PushRouteOptions {
   db: Db;
@@ -31,22 +31,39 @@ export interface PushRouteOptions {
 /** A person's devices at most: phones, laptops, a desktop app or two. */
 export const MAX_DEVICES = 10;
 
-/** Turns notifications on for `endpoint`, as `userId`'s; false at the device limit. */
-export async function addDevice(db: Db, userId: number, endpoint: string): Promise<boolean> {
+/**
+ * Turns notifications on for `endpoint`, as `userId`'s: `limit` at the device
+ * limit, `taken` when the endpoint is someone else's. An endpoint is never
+ * moved to another person: anyone who learned its address could otherwise
+ * take a teammate's notifications. A browser that someone else signed in to
+ * before makes a fresh subscription instead (Settings), which only that
+ * browser can do; the push service then refuses the old one, and the pusher
+ * drops it.
+ */
+export async function addDevice(db: Db, userId: number, endpoint: string): Promise<'added' | 'limit' | 'taken'> {
   return db.transaction(async (tx) => {
     // One at a time per person: two requests at once would both count under the limit.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`push-devices:${userId}`}, 0))`);
+    const [owner] = await tx
+      .select({ userId: pushSubscriptions.userId })
+      .from(pushSubscriptions)
+      .where(eq(pushSubscriptions.endpoint, endpoint));
+    if (owner?.userId === userId) return 'added';
     const mine = await tx
-      .select({ endpoint: pushSubscriptions.endpoint })
+      .select({ id: pushSubscriptions.id })
       .from(pushSubscriptions)
       .where(eq(pushSubscriptions.userId, userId));
-    if (mine.length >= MAX_DEVICES && !mine.some((m) => m.endpoint === endpoint)) return false;
-    await tx
+    // The limit before `taken`: at the limit, the page shouldn't end someone
+    // else's subscription to make a fresh one it can't add anyway.
+    if (mine.length >= MAX_DEVICES) return 'limit';
+    if (owner) return 'taken';
+    // Another person's request for the same new endpoint, at the same moment: theirs.
+    const added = await tx
       .insert(pushSubscriptions)
       .values({ userId, endpoint })
-      // A browser signed in as someone else before: it's now this person's.
-      .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId } });
-    return true;
+      .onConflictDoNothing({ target: pushSubscriptions.endpoint })
+      .returning({ id: pushSubscriptions.id });
+    return added.length ? 'added' : 'taken';
   });
 }
 
@@ -77,18 +94,26 @@ export async function registerPush(app: FastifyInstance, o: PushRouteOptions) {
   app.post('/api/push/subscribe', { preHandler: [sameOrigin, app.requireSession] }, async (req, reply) => {
     const endpoint = endpointOf(req);
     if (!allowedEndpoint(endpoint)) return reply.code(400).send({ error: 'not a browser push service address' });
-    if (!(await addDevice(o.db, user(req).id, endpoint)))
-      return reply.code(409).send({ error: `at most ${MAX_DEVICES} devices: turn one off first` });
+    const result = await addDevice(o.db, user(req).id, canonicalEndpoint(endpoint));
+    if (result === 'limit')
+      return reply.code(409).send({ code: 'limit', error: `at most ${MAX_DEVICES} devices: turn one off first` });
+    if (result === 'taken')
+      return reply.code(409).send({
+        code: 'taken',
+        error: "this browser's notifications are another account's: make a fresh subscription",
+      });
     req.log.info({ login: user(req).login, host: new URL(endpoint).host }, 'notifications on');
     return reply.code(204).send();
   });
 
   app.delete('/api/push/subscribe', { preHandler: [sameOrigin, app.requireSession] }, async (req, reply) => {
     const endpoint = endpointOf(req);
-    if (typeof endpoint === 'string')
+    if (allowedEndpoint(endpoint))
       await o.db
         .delete(pushSubscriptions)
-        .where(and(eq(pushSubscriptions.userId, user(req).id), eq(pushSubscriptions.endpoint, endpoint)));
+        .where(
+          and(eq(pushSubscriptions.userId, user(req).id), eq(pushSubscriptions.endpoint, canonicalEndpoint(endpoint))),
+        );
     return reply.code(204).send();
   });
 

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { ChangeMark } from './changes';
 import { LensLeftOut, useLens } from './lens';
 import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
@@ -67,6 +68,7 @@ export function PrRow({ pr, children, dim }: { pr: PrView; children?: ReactNode;
           </span>
         ) : null}
         <PrTags pr={pr} />
+        <ChangeMark number={pr.number} />
         <span className="ago">
           <Ago at={pr.updatedAt} />
         </span>

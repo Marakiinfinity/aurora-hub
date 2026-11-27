@@ -1686,3 +1686,34 @@ a.person-link:hover {
 .today-item.age-stuck {
   border-left-color: var(--danger);
 }
+
+/* What changed since your last visit (web/src/changes.tsx) */
+.changes-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--violet);
+  color: var(--on-accent);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.changes-gone {
+  margin: 12px 14px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.changes-list {
+  margin: 0;
+}
+@media (max-width: 720px) {
+  .changes-label {
+    display: none;
+  }
+}

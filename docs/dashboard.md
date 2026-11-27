@@ -52,6 +52,24 @@ only draws it. Bots' PRs and issues appear nowhere.
   board changes, so they can briefly disagree. Epics
   are left out of `work` (never In progress, never stale) and of My queue's
   issues.
+- **`crashes`**: the viewer's crash reports, grouped by the signature the
+  Crash triage workflow wrote into each (`scripts/tools/crash-triage.ps1` of
+  the Aurora Viewer repository, whose reading half `src/domain/crash-report.ts`
+  ports). The triage closes a report whose signature an open issue already
+  has as a duplicate of the lowest-numbered such issue: a group is that
+  issue, and its count every report signed alike, closed ones included, with
+  how many came in the last 7 days, when the last one came, the versions
+  (the latest report's first) and the system families. Groups with the most
+  reports this week come first, then the latest. A group with no open issue
+  left (fixed, or closed by hand) is gone. A signature counts only on an
+  issue labelled `crash-triaged`, which only a maintainer or the workflow
+  can set. Below: open reports labelled without a signature (a crash in a
+  module without an id, which the triage leaves to a human), and open
+  reports not labelled yet, waiting for the triage. The labelled reports are
+  read every 10 minutes (those changed since the last read, all of them the
+  first time) and from `issues` webhooks; the unlabelled ones from webhooks
+  only. Which reports are open and labelled is what the open issues, read
+  in full every 10 minutes, say: a lost webhook is put right there.
 - **`tasks`**: `TASKS.md`: the ⬜ 🔧 🟡 ✅ lines per `## ` section
   (sub-lines included) and the items of `## Priority`.
 - **`activity`**: merges, new issues and releases, newest first, the last 50.
@@ -169,6 +187,27 @@ milestone opens its page from its card's title; all three from search.
 Bots' issues and PRs are left out. The pages read the same snapshot as the
 cards, and refresh once the Hub pushes a change to the PRs, the board, the
 milestones or the reporters, and every minute.
+
+## Since your last visit
+
+Every open PR that is new or has moved since your last visit carries a mark
+saying what happened: new, CI turned red or green again, reviewed (with the
+verdict), changes asked or answered, joined, left, blocked or unblocked in
+the merge queue, auto-merge on or off, needs a rebase or the conflict
+solved, back to draft or ready for review, put on or off hold (on hold or
+waiting for a slot). A title, a comment or a bot moving its update time is
+no mark, and neither are changes asked long ago that red CI or a draft had
+hidden. The chip at the top counts them (PRs on hold included, whatever the
+filter); it opens the list, with the PRs that were open then and no longer
+are (merged or closed). **Mark all seen** starts over from now.
+
+What you saw is kept in this browser (`localStorage`), for each person
+signing in on it: the open PRs' state as the page showed it when it was last
+hidden or left, or every 10 minutes while it stays in view. A page in the
+background goes on updating, but what it fetches there is not counted as
+seen. The marks compare with the visit before for as long as the page is
+open, live updates included; back after half an hour away, they compare
+with what the page showed when you left. A first visit marks nothing.
 
 ## The shared filter
 

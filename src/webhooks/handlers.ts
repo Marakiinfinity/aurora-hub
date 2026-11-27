@@ -18,9 +18,11 @@ import {
 } from '../db/schema.js';
 import { rollupState, upsertContext } from '../domain/rollup.js';
 import {
+  deleteCrash,
   deleteRelease,
   requestHeadRefresh,
   requestIssueRefresh,
+  storeCrashRest,
   storeIssueRest,
   storeMilestoneRest,
   storeQueueRun,
@@ -239,8 +241,11 @@ const issuesEvent: Handler = async (tx, p) => {
   if (!repoId || !i || i.pull_request) return [];
   if (p.action === 'deleted' || p.action === 'transferred') {
     await tx.delete(issues).where(and(eq(issues.repoId, repoId), eq(issues.number, i.number)));
+    await deleteCrash(tx, repoId, i.number);
     return [];
   }
+  // Its body: a crash report, and the signature the triage wrote.
+  await storeCrashRest(tx, repoId, i);
   // Demilestoned: the old milestone's counts changed too (unless the payload is older than what is stored).
   if ((await storeIssueRest(tx, repoId, i)) && p.milestone && p.milestone.number !== i.milestone?.number)
     await storeMilestoneRest(tx, repoId, p.milestone);

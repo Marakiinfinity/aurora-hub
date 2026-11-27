@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '../../src/db/client.js';
 import {
   checkRollups,
+  crashReports,
   mergeQueueEntries,
   prComments,
   pullRequests,
@@ -19,6 +20,7 @@ import { duePrRefreshes } from '../../src/sync/sync.js';
 import { forThisRepo } from '../../src/webhooks/route.js';
 import { sign } from '../../src/webhooks/signature.js';
 import { processOne } from '../../src/worker/queue.js';
+import { report, triaged } from '../fixtures/crash-reports/cases.js';
 import { testDb } from '../helpers/db.js';
 
 const SECRET = 'test-webhook-secret';
@@ -264,5 +266,40 @@ describe('storage of PR events', () => {
     const [d] = await db.select().from(webhookDeliveries);
     expect(d).toMatchObject({ status: 'failed', attempts: 5 });
     expect(await processOne(db)).toBeNull();
+  });
+});
+
+describe('storage of crash report issues', () => {
+  const repository = JSON.parse(fixture('pull_request.opened')).repository;
+  const event = (action: string, o: Record<string, unknown> = {}) =>
+    JSON.stringify({
+      action,
+      repository,
+      issue: {
+        id: 5000077,
+        number: 77,
+        title: 'Crash: native exception 0xC0000005 in aurora_render::draw',
+        html_url: 'https://github.com/Aurora-Viewer/Aurora-Viewer/issues/77',
+        state: 'open',
+        state_reason: null,
+        user: { login: 'tester', type: 'User' },
+        labels: [{ name: 'crash-triaged' }],
+        assignees: [],
+        created_at: '2026-11-26T10:00:00Z',
+        updated_at: '2026-11-26T10:01:00Z',
+        body: triaged(report()),
+        ...o,
+      },
+    });
+
+  it('keeps what the triage wrote in an issue, and forgets a deleted one', async () => {
+    await deliver('issues', event('labeled'), 'i-1');
+    await drain();
+    expect((await db.select().from(crashReports)).map((c) => [c.number, c.signature, c.version])).toEqual([
+      [77, '0123456789abcdef', '0.8.0'],
+    ]);
+    await deliver('issues', event('deleted', { updated_at: '2026-11-26T10:02:00Z' }), 'i-2');
+    await drain();
+    expect(await db.select().from(crashReports)).toEqual([]);
   });
 });

@@ -1,0 +1,19 @@
+# A page of crash report issues: what the Hub reads of each (its body is
+# parsed on arrival, src/domain/crash-report.ts, and never kept).
+fragment CrashPage on IssueConnection {
+  pageInfo {
+    hasNextPage
+    endCursor
+  }
+  nodes {
+    number
+    title
+    url
+    state
+    stateReason
+    createdAt
+    updatedAt
+    closedAt
+    body
+  }
+}

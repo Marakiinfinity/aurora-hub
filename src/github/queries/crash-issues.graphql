@@ -1,0 +1,20 @@
+# The crash reports the triage labelled, open and closed (a crash's
+# duplicates are its count), changed since `$crashesSince` (all of them when
+# null), oldest change first. Every node carries the label: the filter says so.
+query CrashIssues($owner: String!, $name: String!, $crashesSince: DateTime, $endCursor: String) {
+  rateLimit {
+    cost
+    remaining
+  }
+  repository(owner: $owner, name: $name) {
+    crashes: issues(
+      first: 100
+      after: $endCursor
+      states: [OPEN, CLOSED]
+      filterBy: { labels: ["crash-triaged"], since: $crashesSince }
+      orderBy: { field: UPDATED_AT, direction: ASC }
+    ) {
+      ...CrashPage
+    }
+  }
+}

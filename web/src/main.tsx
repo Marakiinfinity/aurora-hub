@@ -11,6 +11,8 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { type ReactNode, StrictMode, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Board, Tasks } from './browse';
+import { Crashes } from './Crashes';
+import { ChangesChip, ChangesProvider } from './changes';
 import { CardSlotProvider, useLayout } from './layout';
 import { LensBar } from './lens';
 import { useLive } from './live';
@@ -45,6 +47,7 @@ const WIDGETS: WidgetId[] = [
   'board',
   'milestones',
   'epics',
+  'crashes',
   'tasks',
   'activity',
   'work',
@@ -67,6 +70,7 @@ const CARDS: Record<string, { title: string; Component: () => ReactNode }> = {
   outside: { title: 'Outside contributors', Component: Outside },
   milestones: { title: 'Milestones', Component: Milestones },
   epics: { title: 'Epics', Component: Epics },
+  crashes: { title: 'Crashes', Component: Crashes },
   tasks: { title: 'Tasks', Component: Tasks },
   activity: { title: 'Activity', Component: Activity },
 };
@@ -135,6 +139,7 @@ function App() {
           {live === 'live' ? 'Live' : live === 'connecting' ? 'Connecting' : 'Reconnecting'}
         </span>
         <span className="spacer" />
+        <ChangesChip />
         <Search cards={searchCards} onCard={onCard} />
         {updated ? (
           <span className="update" role="status">
@@ -287,7 +292,9 @@ createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
     <QueryClientProvider client={client}>
       <PrPanelProvider>
-        <App />
+        <ChangesProvider>
+          <App />
+        </ChangesProvider>
       </PrPanelProvider>
     </QueryClientProvider>
   </StrictMode>,

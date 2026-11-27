@@ -136,3 +136,65 @@ test('Settings offers notifications on this device', async ({ page }) => {
   // A P-256 point: 65 bytes.
   expect(Buffer.from(key, 'base64url')).toHaveLength(65);
 });
+
+test('in a browser another account turned notifications on in, they show off, and turning on makes a fresh subscription', async ({
+  page,
+}) => {
+  // Headless Chromium can't subscribe for real: the browser's push API is a
+  // stand-in that behaves like one (subscribe gives the current subscription
+  // until it is dropped), holding another account's subscription to start.
+  await page.addInitScript(() => {
+    const calls = { made: 0, unsubscribed: [] as string[] };
+    (window as unknown as { pushCalls: typeof calls }).pushCalls = calls;
+    Object.defineProperty(Notification, 'permission', { get: () => 'default', configurable: true });
+    Notification.requestPermission = async () => 'granted';
+    let current: { endpoint: string; unsubscribe: () => Promise<boolean> } | null = null;
+    const make = (n: number) => {
+      const sub = {
+        endpoint: `https://fcm.googleapis.com/fcm/send/e2e-${n}`,
+        unsubscribe: async () => {
+          calls.unsubscribed.push(sub.endpoint);
+          current = null;
+          return true;
+        },
+      };
+      return sub;
+    };
+    current = make(0); // someone else's, from before
+    const registration = {
+      pushManager: {
+        subscribe: async () => {
+          if (!current) current = make(++calls.made);
+          return current;
+        },
+        getSubscription: async () => current,
+      },
+    };
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        ready: Promise.resolve(registration),
+        getRegistration: async () => registration,
+        register: async () => registration,
+        addEventListener: () => {},
+      },
+    });
+  });
+  const sent: string[] = [];
+  await page.route('**/api/push/subscribe', async (route) => {
+    const { endpoint } = route.request().postDataJSON() as { endpoint: string };
+    sent.push(endpoint);
+    if (endpoint.endsWith('e2e-0'))
+      return route.fulfill({ status: 409, json: { code: 'taken', error: "another account's" } });
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto('/auth/login');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  // Not on for this person: the subscription in this browser is someone else's.
+  await dialog.getByRole('button', { name: 'Notify me on this device' }).click();
+  await expect(dialog.getByRole('button', { name: 'Turn off' })).toBeVisible();
+  expect(sent).toEqual(['https://fcm.googleapis.com/fcm/send/e2e-0', 'https://fcm.googleapis.com/fcm/send/e2e-1']);
+  const calls = await page.evaluate(() => (window as unknown as { pushCalls: unknown }).pushCalls);
+  expect(calls).toEqual({ made: 1, unsubscribed: ['https://fcm.googleapis.com/fcm/send/e2e-0'] });
+});
