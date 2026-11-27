@@ -53,9 +53,16 @@ const nodes = [
     author: { login: 'someone' },
     mergeable: 'CONFLICTING' as const,
   },
+  {
+    ...pr(47, { rollup: 'SUCCESS', labels: ['needs-description'], updatedAt: at }),
+    title: 'feat(ui): an outside PR with half a description',
+    author: { login: 'visitor' },
+    authorAssociation: 'CONTRIBUTOR',
+    body: 'Adds a button, see #12.\n\n## What it is for\n\nA button.\n\n## Legacy Viewer origin\n\nNo.\n\n## What changes\n\n- **Interface:**\n\n## Tests\n\n- [ ] `scripts/check.ps1` green (fmt, clippy, tests)\n',
+  },
 ];
 await db.transaction(async (tx) => {
-  for (const n of nodes) await storePrNode(tx, REPO.id, { ...n, authorAssociation: 'MEMBER' }, at);
+  for (const n of nodes) await storePrNode(tx, REPO.id, { authorAssociation: 'MEMBER', ...n }, at);
 });
 await recomputePrStates(db, REPO.id, hidden);
 await storeHead(db, REPO.id, {

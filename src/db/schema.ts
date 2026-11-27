@@ -67,6 +67,8 @@ export const pullRequests = pgTable(
     githubId: bigint('github_id', { mode: 'number' }),
     title: text('title').notNull(),
     url: text('url').notNull(),
+    /** The description, for the description check's rules (src/domain/pr-description.ts); null until read. */
+    body: text('body'),
     authorLogin: text('author_login'),
     authorType: text('author_type'),
     /** OWNER, MEMBER or COLLABORATOR is the team (pr-slots.ps1); anything else is an outside contributor. */

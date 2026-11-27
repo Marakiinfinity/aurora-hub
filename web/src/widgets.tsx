@@ -256,7 +256,26 @@ export function Outside() {
             <p className="empty">None.</p>
           )}
           <h3>Needs a description</h3>
-          <PrList items={data.needsDescription} empty="None." />
+          {data.needsDescription.length ? (
+            <ul className="prs">
+              {data.needsDescription.map(({ pr, missing }) => (
+                <PrRow key={pr.number} pr={pr}>
+                  {missing.length ? (
+                    <div className="runs" title="What the description check still finds missing">
+                      <span className="muted">missing</span>
+                      {missing.map((m) => (
+                        <span key={m} className="tag tone-muted">
+                          {m}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                </PrRow>
+              ))}
+            </ul>
+          ) : (
+            <p className="empty">None.</p>
+          )}
           <p className="footnote">
             {data.waitingForSlot} PR{data.waitingForSlot === 1 ? '' : 's'} waiting for a review slot.
           </p>

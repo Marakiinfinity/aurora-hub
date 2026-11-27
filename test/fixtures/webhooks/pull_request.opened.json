@@ -7,6 +7,7 @@
     "state": "open",
     "draft": false,
     "title": "feat(ui): sample change",
+    "body": null,
     "html_url": "https://github.com/Aurora-Viewer/Aurora-Viewer/pull/42",
     "user": {
       "login": "contributor-a",

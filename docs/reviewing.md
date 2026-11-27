@@ -133,6 +133,7 @@ decide. No flag doesn't mean a good pull request, and a flag can be fine
 | `personal-data`   | LOOK  | An e-mail address that isn't a placeholder (`example.org`, `.test`, `noreply`…)                                                                                                                             |
 | `no-migration`    | LOOK  | `src/db/schema.ts` changes without a new file in `drizzle/`                                                                                                                                                 |
 | `pr-state`        | LOOK  | The port of `prs.ps1` changes without its parity fixtures                                                                                                                                                   |
+| `pr-description`  | LOOK  | The port of `pr-description.ps1` changes without its parity fixtures                                                                                                                                        |
 | `binary`          | LOOK  | Images or other binary files                                                                                                                                                                                |
 | `no-tests`        | NOTE  | Code changes without a test added or changed                                                                                                                                                                |
 | `tests-deleted`   | NOTE  | Test files deleted                                                                                                                                                                                          |
@@ -222,9 +223,10 @@ change. Then:
 
 The containers see the copy only, run as you, with every capability
 dropped, no secret and no token, and limits on memory and processes. The
-parity test runs when `pwsh` is installed (`PWSH_DIR`) and is skipped
-otherwise; its `prs.ps1` is fetched beforehand, at the commit the pull
-request pins, into the cache's own folder, and mounted read-only. The log is
+parity tests run when `pwsh` is installed (`PWSH_DIR`) and are skipped
+otherwise; their `prs.ps1` and `pr-description.ps1` are fetched beforehand,
+at the commits the pull request pins, into the cache's own folder, and
+mounted read-only. The log is
 in `.scratch/review/pr-42.checks.log`.
 
 What stays exposed: the first step reaches npm's registry, or the one an
@@ -395,7 +397,8 @@ puts in scope. A code owner reviews them.
       No database or network call inside a rule.
 - [ ] A change to `src/domain/pr-state.ts` follows `prs.ps1`: the parity
       test passes, and the port, its fixtures and `PRS_PS1_COMMIT` move
-      together.
+      together. The same for `src/domain/pr-description.ts`, which follows
+      `pr-description.ps1` with `PR_DESCRIPTION_COMMIT`.
 
 ### Web app
 

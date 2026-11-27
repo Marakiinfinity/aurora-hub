@@ -39,6 +39,8 @@ export async function storePrNode(tx: Tx, repoId: number, p: GqlPullRequest, fet
     githubId: p.databaseId ?? null,
     title: p.title,
     url: p.url,
+    // Absent from older recordings: left as stored.
+    ...(p.body !== undefined ? { body: p.body } : {}),
     authorLogin: p.author?.login ?? null,
     authorType: p.author?.__typename ?? null,
     authorAssociation: p.authorAssociation ?? null,

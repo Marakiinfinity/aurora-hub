@@ -24,7 +24,11 @@ only draws it. Bots' PRs and issues appear nowhere.
   without one.
 - **`outside`**: PRs from outside contributors: those whose runs await a
   maintainer's approval (check suites `ACTION_REQUIRED` on the head commit),
-  those needing a description, and how many wait for a slot.
+  those needing a description, and how many wait for a slot. A PR needs a
+  description when the description check labelled it `needs-description`;
+  its row names the parts the check's rules still find missing (`Issue
+  line`, `Sections`, or a section of the template), and names none once the
+  author has fixed them, until the check takes the label off.
 - **`me`** (My queue): the signed-in user's PRs in the same groups, their
   hidden ones, **Next to review** and the issues assigned to them (epics
   left out), in queue order ([Priorities](priorities.md)).
@@ -177,6 +181,15 @@ nightly yet, those 60), then the nightly and stable releases.
   listed failed first, each linking to its run (`detailsUrl` / `targetUrl`,
   read with every PR). The last review shows its verdict, its reason and
   its points for a human. **Page** opens the PR page.
+- **Description** (side panel): what an open PR's description misses, in
+  the description check's own words, for PRs ready for review (the check
+  skips drafts). The rules are a port of `scripts/tools/pr-description.ps1`
+  of the Aurora Viewer repository (`src/domain/pr-description.ts`): an
+  issue line (`Closes #n`, `Refs #n`, `No issue`…), and text of the
+  author's own under `## What it is for`, `## Legacy Viewer origin`,
+  `## What changes` and `## Tests`, the template's placeholders and hidden
+  comments not counting. The description is read with every PR and from
+  `pull_request` webhooks.
 - **Next to review** (My queue): up to three PRs ready for a review that
   aren't yours. Left out: drafts, PRs on hold, PRs someone is reviewing now,
   PRs that conflict, and PRs you reviewed since their last update. In queue

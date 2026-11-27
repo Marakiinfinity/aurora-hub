@@ -1,6 +1,7 @@
 // One PR in full, for the side panel and the PR page: GET /api/prs/:number.
 // The PR as the cards show it, plus its checks (failed first, each linking to
 // its log), the last review's verdict and findings, and the issues it closes.
+// What its description still misses, by the description check's rules.
 // A merged or closed PR has no card view (`pr` is null): its summary, checks
 // and review are still there, so a link to it never ends on an error.
 
@@ -8,6 +9,7 @@ import { and, desc, eq, inArray } from 'drizzle-orm';
 import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import { checkRollups, issues, prComments, pullRequests, type StoredContext } from '../db/schema.js';
+import { type DescriptionProblem, descriptionProblems } from '../domain/pr-description.js';
 import { lastReviewComment } from '../domain/pr-state.js';
 import { iso } from '../state/pr-state-store.js';
 import { humanDecisions, verdictNote } from '../widgets/findings.js';
@@ -45,6 +47,25 @@ export interface PrDetail {
   /** The last review comment: its verdict's reason and the points for a human. */
   review: { author: string | null; at: string; url: string; note: string | null; decisions: string[] } | null;
   closes: { number: number; title: string; url: string; state: string }[];
+  /**
+   * What the description misses, the check's sentences with the template's
+   * link filled in: open PRs ready for review only, as the check skips
+   * drafts; empty when complete, null when not read yet.
+   */
+  description: DescriptionProblem[] | null;
+}
+
+/** The repository's PR template, from a PR's address. */
+export const templateUrl = (prUrl: string) =>
+  prUrl.replace(/\/pull\/\d+$/, '/blob/HEAD/.github/pull_request_template.md');
+
+/** The description check's findings for a stored PR, or null when it does not apply. */
+export function descriptionOf(pr: { state: string; isDraft: boolean; body: string | null; url: string }) {
+  if (pr.state !== 'open' || pr.isDraft || pr.body == null) return null;
+  return descriptionProblems(pr.body).map((p) => ({
+    ...p,
+    text: p.text.replaceAll('TEMPLATE_URL', templateUrl(pr.url)),
+  }));
 }
 
 const FAILED = ['FAILURE', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'ERROR'];
@@ -142,5 +163,6 @@ export async function prDetail(
         }
       : null,
     closes,
+    description: descriptionOf(pr),
   };
 }

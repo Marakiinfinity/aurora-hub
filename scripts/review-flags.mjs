@@ -343,6 +343,18 @@ export function reviewFlags(files) {
       ['src/domain/pr-state.ts'],
     );
   }
+  if (
+    touched(/^src\/domain\/pr-description\.ts$/) &&
+    !touched(/^test\/parity\//) &&
+    !touched(/^test\/fixtures\/pr-description\//)
+  ) {
+    add(
+      'pr-description',
+      'look',
+      "The port of pr-description.ps1 changes without its parity fixtures: a rule change follows pr-description.ps1's",
+      ['src/domain/pr-description.ts'],
+    );
+  }
   add(
     'binary',
     'look',

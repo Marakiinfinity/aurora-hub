@@ -1,6 +1,6 @@
 // The PR side panel: any PR row opens it (Ctrl, Cmd or middle click still
-// goes to GitHub). Its checks, the last review's findings, who is reviewing
-// it and what it closes, without leaving the Hub. The PR page (PrPage.tsx)
+// goes to GitHub). Its checks, the last review's findings, what its
+// description misses, who is reviewing it and what it closes, without leaving the Hub. The PR page (PrPage.tsx)
 // shows the same, at its own address.
 
 import {
@@ -248,6 +248,19 @@ export function Detail({ d }: { d: PrDetail }) {
         <p className="empty">No checks reported.</p>
       )}
 
+      {d.description?.length ? (
+        <>
+          <h3>Description ({d.description.length} missing)</h3>
+          <ul className="decisions description">
+            {d.description.map((x) => (
+              <li key={x.part}>
+                <Markdownish text={x.text} />
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+
       <h3>Last review</h3>
       {d.review ? (
         <div className="panel-review">
@@ -279,6 +292,26 @@ export function Detail({ d }: { d: PrDetail }) {
         <p className="empty">Not reviewed yet.</p>
       )}
     </div>
+  );
+}
+
+/** The description check's sentences: their [links](…), `code` and **bold**. */
+function Markdownish({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(\[[^\]]+\]\(https:\/\/[^)\s]+\))/).map((part, i) => {
+        const link = /^\[([^\]]+)\]\((https:\/\/[^)\s]+)\)$/.exec(part);
+        return link ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: fixed split of one string
+          <a key={i} href={link[2]} target="_blank" rel="noreferrer">
+            {link[1]}
+          </a>
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: fixed split of one string
+          <InlineCode key={i} text={part} />
+        );
+      })}
+    </>
   );
 }
 

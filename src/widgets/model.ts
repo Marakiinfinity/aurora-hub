@@ -8,6 +8,7 @@
 // waiting. Unlike the panel, bots' PRs are left out everywhere.
 
 import type { AwaitingRun } from '../db/schema.js';
+import { DESCRIPTION_LABEL, descriptionProblems } from '../domain/pr-description.js';
 import { orderPrs, type PrState } from '../domain/pr-state.js';
 import {
   focusOf,
@@ -68,6 +69,8 @@ export interface SnapshotPr {
   number: number;
   title: string;
   url: string;
+  /** The description; null until the Hub has read it. */
+  body?: string | null;
   author: string | null;
   authorAssociation: string | null;
   isBot: boolean;
@@ -161,7 +164,8 @@ export interface DecisionsModel {
 export interface OutsideModel {
   /** PRs whose head commit has runs waiting for approval, longest waiting first. */
   awaitingApproval: { pr: PrView; runs: AwaitingRun[]; since: string | null }[];
-  needsDescription: PrView[];
+  /** PRs the description check labelled, with the parts it still finds missing (src/domain/pr-description.ts). */
+  needsDescription: { pr: PrView; missing: string[] }[];
   waitingForSlot: number;
   /** Outside contributors' open PRs that are not hidden. */
   inReview: number;
@@ -269,7 +273,12 @@ function outside(all: SnapshotPr[]): OutsideModel {
       .filter((p) => p.awaitingApproval.length && !p.state.hidden)
       .map((p) => ({ pr: prView(p), runs: p.awaitingApproval, since: since(p) }))
       .sort((a, b) => (a.since ?? '').localeCompare(b.since ?? '')),
-    needsDescription: visible(theirs.filter((p) => hasLabel(p, 'needs-description'))).map(prView),
+    // The label is the workflow's word; the rules only say what it is about,
+    // and find nothing once the author has fixed it, until the label goes.
+    needsDescription: visible(theirs.filter((p) => hasLabel(p, DESCRIPTION_LABEL))).map((p) => ({
+      pr: prView(p),
+      missing: p.body == null ? [] : descriptionProblems(p.body).map((x) => x.part),
+    })),
     waitingForSlot: theirs.filter((p) => hasLabel(p, 'waiting-for-slot')).length,
     inReview: theirs.filter((p) => !p.state.hidden).length,
   };

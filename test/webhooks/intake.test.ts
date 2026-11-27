@@ -162,6 +162,8 @@ describe('storage of PR events', () => {
       headSha: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678',
       headRepoFullName: 'contributor-a/Aurora-Viewer',
       autoMerge: false,
+      // An empty description, as GraphQL gives it: null would be "not read yet".
+      body: '',
     });
     expect(pr.refreshRequestedAt).not.toBeNull();
     const [d] = await db.select().from(webhookDeliveries);
@@ -174,6 +176,8 @@ describe('storage of PR events', () => {
     await drain();
     const [pr] = await db.select().from(pullRequests);
     expect(pr.autoMerge).toBe(true);
+    // The enqueued payload has no body: the stored one stays.
+    expect(pr.body).toBe('');
     expect(await db.select().from(mergeQueueEntries)).toHaveLength(1);
   });
 

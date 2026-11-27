@@ -118,7 +118,7 @@ The requests, the two kinds of token and the websocket: [API](docs/api.md).
 ## Develop
 
 Only Docker is needed: `scripts/npm.sh` runs npm in a `node:26` container
-(and mounts the host's `pwsh`, when there is one, for the parity test).
+(and mounts the host's `pwsh`, when there is one, for the parity tests).
 
 ```bash
 scripts/npm.sh ci
@@ -157,7 +157,7 @@ scripts/end-task.sh merge-queue-timer       # once its pull request is merged
 | `src/calendar/`   | The iCalendar feed (`/calendar/<token>.ics`)                                                                                    |
 | `src/config/`     | `hub.config.yaml` and environment loading                                                                                       |
 | `src/db/`         | Drizzle schema and client; migrations in `drizzle/`                                                                             |
-| `src/domain/`     | Pure rules: PR classification (port of `prs.ps1`), CI rollup, `TASKS.md` summary, queue order                                   |
+| `src/domain/`     | Pure rules: PR classification (port of `prs.ps1`), description check (`pr-description.ps1`), CI rollup, `TASKS.md`, queue order |
 | `src/github/`     | GitHub client (App token, or replay) and the GraphQL queries                                                                    |
 | `src/http/`       | Server, read API and websocket, the built web app                                                                               |
 | `src/jobs/`       | `npm run backfill`: fills the database from GitHub, or from recorded responses                                                  |
@@ -173,7 +173,7 @@ scripts/end-task.sh merge-queue-timer       # once its pull request is merged
 | `src/paths.ts`    | The folders read at run time (migrations, GraphQL documents, the web app), from one root                                        |
 | `web/`            | The web app: React, Vite and TanStack Query; draws the models. `web/public/`: manifest, icons, service worker, theme script     |
 | `test/e2e/`       | Playwright smoke test of the UI, and its fixture server                                                                         |
-| `test/parity/`    | Runs the real `prs.ps1` on the same fixtures as the port                                                                        |
+| `test/parity/`    | Runs the real `prs.ps1` and `pr-description.ps1` on the same fixtures as their ports                                            |
 
 ## Contributing
 

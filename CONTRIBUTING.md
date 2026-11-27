@@ -40,10 +40,11 @@ NODE_IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble scripts/npm.sh run test:e2
 `src/db/schema.ts`, generate its migration with
 `scripts/npm.sh run db:generate -- --name <what-changed>` and commit it.
 
-The parity test runs the real `prs.ps1` of the Aurora Viewer repository
-against the same fixtures as the TypeScript port (`src/domain/pr-state.ts`).
-It needs `pwsh` (CI has it). When the rules of `prs.ps1` change, the port,
-its fixtures and `PRS_PS1_COMMIT` move together.
+The parity tests run the real `prs.ps1` and `pr-description.ps1` of the
+Aurora Viewer repository against the same fixtures as their TypeScript ports
+(`src/domain/pr-state.ts`, `src/domain/pr-description.ts`). They need `pwsh`
+(CI has it). When the rules of one change, its port, its fixtures and its
+commit (`PRS_PS1_COMMIT`, `PR_DESCRIPTION_COMMIT`) move together.
 
 ## Pull requests
 

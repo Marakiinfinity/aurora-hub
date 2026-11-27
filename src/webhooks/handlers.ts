@@ -81,6 +81,8 @@ const pullRequest: Handler = async (tx, p) => {
     githubId: pr.id,
     title: pr.title,
     url: pr.html_url,
+    // '' for an empty description, as GraphQL gives it: null stays "not read yet".
+    ...('body' in pr ? { body: pr.body ?? '' } : {}),
     authorLogin: pr.user?.login ?? null,
     authorType: pr.user?.type ?? null,
     authorAssociation: pr.author_association ?? null,

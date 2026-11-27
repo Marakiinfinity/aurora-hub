@@ -31,6 +31,8 @@ export interface GqlPullRequest {
   headRepository?: { nameWithOwner: string } | null;
   title: string;
   url: string;
+  /** GitHub gives an empty description as ''. Absent from older recordings. */
+  body?: string | null;
   isDraft: boolean;
   updatedAt: string;
   reviewDecision?: string | null;

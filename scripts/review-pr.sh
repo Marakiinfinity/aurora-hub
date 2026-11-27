@@ -276,25 +276,30 @@ done
 # name a program for npm to run (git=…) while the network is on.
 [ ! -e "$box/.npmrc" ] || die "the PR holds an .npmrc: its checks don't run here."
 
-# The parity test reads prs.ps1 at the commit the PR pins. The checks run
-# offline, so it is fetched here, into the host's own folder (a fixed host, a
-# commit id checked as hex), and mounted read-only: the host writes nothing
-# into the copy.
+# The parity tests read prs.ps1 and pr-description.ps1 at the commits the PR
+# pins. The checks run offline, so they are fetched here, into the host's own
+# folder (a fixed host, a commit id checked as hex), and mounted read-only:
+# the host writes nothing into the copies.
 prs=()
-sha="$(grep -oE "PRS_PS1_COMMIT = '[0-9a-f]{40}'" "$box/test/parity/parity.test.ts" 2>/dev/null | head -n1 | grep -oE '[0-9a-f]{40}' || true)"
-if [ -n "$sha" ]; then
+# parity_script <test file> <constant> <script name> <environment variable>
+parity_script() {
+  local sha script name="$3"
+  sha="$(grep -oE "$2 = '[0-9a-f]{40}'" "$box/test/parity/$1" 2>/dev/null | head -n1 | grep -oE '[0-9a-f]{40}' || true)"
+  [ -n "$sha" ] || return 0
   mkdir -p "$cache/prs"
-  script="$cache/prs/prs-$sha.ps1"
+  script="$cache/prs/${name%.ps1}-$sha.ps1"
   if [ ! -f "$script" ]; then
-    if [ -f "$root/test/parity/.cache/prs-$sha.ps1" ]; then
-      cp "$root/test/parity/.cache/prs-$sha.ps1" "$script"
+    if [ -f "$root/test/parity/.cache/${name%.ps1}-$sha.ps1" ]; then
+      cp "$root/test/parity/.cache/${name%.ps1}-$sha.ps1" "$script"
     else
-      curl -fsSL "https://raw.githubusercontent.com/Aurora-Viewer/Aurora-Viewer/$sha/scripts/tools/prs.ps1" -o "$script" ||
-        { rm -f "$script"; echo "Couldn't fetch prs.ps1 at $sha: the parity test will fail."; }
+      curl -fsSL "https://raw.githubusercontent.com/Aurora-Viewer/Aurora-Viewer/$sha/scripts/tools/$name" -o "$script" ||
+        { rm -f "$script"; echo "Couldn't fetch $name at $sha: its parity test will fail."; }
     fi
   fi
-  if [ -f "$script" ]; then prs=(-v "$script:/opt/prs/prs.ps1:ro" -e PRS_PS1=/opt/prs/prs.ps1); fi
-fi
+  if [ -f "$script" ]; then prs+=(-v "$script:/opt/prs/$name:ro" -e "$4=/opt/prs/$name"); fi
+}
+parity_script parity.test.ts PRS_PS1_COMMIT prs.ps1 PRS_PS1
+parity_script pr-description.test.ts PR_DESCRIPTION_COMMIT pr-description.ps1 PR_DESCRIPTION_PS1
 
 image="${NODE_IMAGE:-node:26-bookworm-slim}"
 steps='npm rebuild && npm run lint && npm run typecheck && npm test && npm run build:web'
