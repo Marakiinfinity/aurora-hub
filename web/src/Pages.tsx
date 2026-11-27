@@ -321,11 +321,14 @@ export function PersonPage({ login }: { login: string }) {
               </ul>
             ) : (
               <p className="empty">
-                {data.nextLimited
-                  ? `Nothing within their limits: ${data.nextLimited} left out by the limits of their profile or the team focus.`
-                  : 'Nothing waits for a review from them.'}
+                {data.nextLimited ? 'Nothing within their limits.' : 'Nothing waits for a review from them.'}
               </p>
             )}
+            {data.nextLimited ? (
+              <p className="hint lens-hidden">
+                {data.nextLimited} left out by the limits of their profile or the team focus
+              </p>
+            ) : null}
           </Section>
           <Section title="Issues" count={countOf(data.issues)}>
             <Groups groups={data.issues} empty="No open issue assigned." />

@@ -570,16 +570,27 @@ export function previewQueue(snap: Snapshot, entries: ProfileEntry[]) {
   return { up: up.slice(0, PREVIEW_COUNT), limited };
 }
 
-/** For `login` (lower case): the PRs to review next, in queue order, within the limits. */
-export function nextToReview(login: string, snap: Snapshot, entries = queueEntries(login, snap)) {
-  return rankPrs(reviewable(login, snap), snap, entries).items.slice(0, NEXT_COUNT);
+/**
+ * For `login` (lower case): the PRs to review next, in queue order, within
+ * the limits, and the ones the limits took a place from: those that would
+ * have been suggested without them. Today and a person's page share it.
+ */
+export function nextReviews(login: string, snap: Snapshot, entries = queueEntries(login, snap)) {
+  const all = reviewable(login, snap);
+  const linked = linkedIssues(snap);
+  const items = rankPrs(all, snap, entries, linked).items.slice(0, NEXT_COUNT);
+  const kept = new Set(items.map(({ item }) => item.number));
+  // The same order with every limit made a priority: a superset, in the same keys.
+  const soft = entries.map((e) => ({ ...e, hard: false }));
+  const leftOut = rankPrs(all, snap, soft, linked)
+    .items.slice(0, NEXT_COUNT)
+    .flatMap(({ item }) => (kept.has(item.number) ? [] : [item]));
+  return { items, leftOut };
 }
 
-/** How many of the NEXT_COUNT PRs `login` would be told to review next the limits leave out. */
-export function nextLeftOut(login: string, snap: Snapshot, entries = queueEntries(login, snap)): number {
-  const all = reviewable(login, snap);
-  const kept = rankPrs(all, snap, entries).items.length;
-  return Math.min(all.length, NEXT_COUNT) - Math.min(kept, NEXT_COUNT);
+/** For `login` (lower case): the PRs to review next, in queue order, within the limits. */
+export function nextToReview(login: string, snap: Snapshot, entries = queueEntries(login, snap)) {
+  return nextReviews(login, snap, entries).items;
 }
 
 /** The signed-in user's PRs, grouped like the shared widgets, and what they should do next. */

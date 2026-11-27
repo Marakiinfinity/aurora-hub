@@ -177,7 +177,7 @@ board **Priority**, then the **entries** of your profile and the team focus
 the time each item shows (below). A PR takes the best Priority of the issues
 it closes, and their labels with its own. The profiles' limits hold for the
 next reviews and your issues, as in My queue, and a line at the bottom
-counts what they leave out.
+counts what they leave out of those this page would have listed.
 Your sessions come first in Waiting on you, and the next reviews keep My
 queue's own order, after the reviews you are in. A line at the top names
 the profiles in use and opens the Priorities window.
@@ -207,7 +207,8 @@ milestone opens its page from its card's title; all three from search.
 - **A person** (`/person/<login>`): their open PRs, each with its Ship lane
   and how long it has been there (the furthest along first, on hold last);
   the PRs they are reviewing now and what they would review next (as My
-  queue would suggest it to them); the open issues assigned to them by board
+  queue would suggest it to them, within their profiles' limits, with how
+  many the limits took a place from); the open issues assigned to them by board
   column, with the PR closing each, and their epics apart; their agent tasks;
   their latest 10 merges; and when they were last active: their last commit
   to an open PR, review comment or report from their reporter (not a PR's

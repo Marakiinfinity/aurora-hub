@@ -108,6 +108,23 @@ describe('the person page', () => {
     expect(m.reviewing.map((p) => p.number)).toEqual([5]);
     // Not their own, not one someone is reviewing already.
     expect(m.next.map((p) => p.number)).toEqual([7]);
+    expect(m.nextLimited).toBe(0);
+    // A limit their next review doesn't match: none suggested, and the page says how many.
+    const limited = buildPerson(
+      'ALICE',
+      {
+        ...s,
+        queue: {
+          profiles: [{ id: 1, name: 'Crashes', description: '', entries: [{ label: 'crash', hard: true }] }],
+          teamProfileId: 1,
+          picks: {},
+        },
+      },
+      merged,
+      NOW,
+    );
+    expect(limited.next).toEqual([]);
+    expect(limited.nextLimited).toBe(1);
     expect(m.issues.map((g) => [g.status, g.items.map((i) => i.number)])).toEqual([
       ['Todo', [12]],
       ['In progress', [11]],

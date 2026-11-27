@@ -35,7 +35,7 @@ address, author, labels and size. `pr`, the PR as the cards show it (CI,
 review, merge queue), is there while it is open and `null` once it is
 merged or closed; `mergedAt` and `closedAt` say when. `description` says
 what an open PR's description misses, by the description check's rules
-([the dashboard](dashboard.md#prs-side-panel-next-to-review-conflicts)):
+([the dashboard](dashboard.md#prs-side-panel-prs-to-review-conflicts)):
 `problems`, each with `part` (`Issue line`, `Sections` or a section's name)
 and `text` (the check's sentence, Markdown), and `templateUrl`, the one link
 the sentences make (they quote the author's headings, links included, which
@@ -77,7 +77,8 @@ the latest snapshot and the rows it doesn't hold:
 
 - `GET /api/people/:login`: `prs` (their open PRs, each with its Ship
   `lane`, `laneLabel`, `since`, `age`, `why`, and `onHold`), `reviewing`,
-  `next` (what they'd review next), `issues` (open ones assigned to them, by
+  `next` (what they'd review next, within their profiles' limits),
+  `nextLimited` (how many the limits took from it), `issues` (open ones assigned to them, by
   board column: `{ status, items }`), `epics`, `work` (their agent tasks and
   sessions, or null), `merged` (their latest 10) and `lastActive` (their own
   last commit, review or report). Any login GitHub allows; someone with

@@ -31,8 +31,7 @@ import {
 import { isEpic } from './epics.js';
 import {
   focusView,
-  nextLeftOut,
-  nextToReview,
+  nextReviews,
   type PrView,
   prRankInputOf,
   prView,
@@ -79,7 +78,11 @@ export interface TodayModel {
   groups: TodayGroup[];
   /** Items across the groups. */
   count: number;
-  /** Issues and next reviews the profiles' limits left out, as My queue counts them. */
+  /**
+   * Your issues and next reviews the profiles' limits left out: of those this
+   * page would have listed (board issues in its columns; the reviews that
+   * would have had one of the next places), not shown elsewhere on it.
+   */
   limited: number;
 }
 
@@ -159,9 +162,8 @@ export function buildToday(login: string, snap: Snapshot): TodayModel {
     .map((p) => prItem(p, now, ranking, 'you are reviewing it'));
   // In My queue's order: its rank, not the time waiting; each matches the PR review entry.
   const toReview: Ranking = { ...ranking, input: prRankInputOf(snap, true) };
-  const next = nextToReview(l, snap, ranking.entries).map(({ item }) =>
-    prItem(item, now, toReview, 'next for you to review'),
-  );
+  const suggested = nextReviews(l, snap, ranking.entries);
+  const next = suggested.items.map(({ item }) => prItem(item, now, toReview, 'next for you to review'));
 
   // As a maintainer.
   const maintain: RankedItem[] = [];
@@ -192,7 +194,9 @@ export function buildToday(login: string, snap: Snapshot): TodayModel {
     if (!p.isBot) for (const n of p.closesIssues) prsOf.set(n, [...(prsOf.get(n) ?? []), p.number]);
   for (const prs of prsOf.values()) prs.sort((a, b) => a - b);
   const issues: RankedItem[] = [];
-  let limited = nextLeftOut(l, snap, ranking.entries);
+  // A PR the limits took from the next reviews may still show as a maintainer's work: not left out then.
+  const asMaintainer = new Set(maintain.map((i) => i.key));
+  let limited = suggested.leftOut.filter((p) => !asMaintainer.has(`pr-${p.number}`)).length;
   for (const i of snap.issues) {
     const b = onBoard.get(i.number);
     const status = b?.boardStatus;

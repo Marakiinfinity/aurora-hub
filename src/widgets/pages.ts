@@ -7,7 +7,7 @@
 // PR that closes each.
 
 import { isEpic } from './epics.js';
-import { nextLeftOut, nextToReview, type PrView, prView, type Snapshot, type SnapshotPr } from './model.js';
+import { nextReviews, type PrView, prView, type Snapshot, type SnapshotPr } from './model.js';
 import { BOARD_STATUSES, isOverdue } from './phase2.js';
 import { type Age, LANES, type LaneId, placeOf } from './ship.js';
 import { buildWork, type WorkPerson } from './work.js';
@@ -230,12 +230,13 @@ export function buildPerson(
     .sort((a, b) => Date.parse(a) - Date.parse(b));
   // Their login as GitHub writes it, from wherever it shows.
   const named = theirs.flatMap((i) => i.assignees).find((a) => same(a, login));
+  const suggested = nextReviews(login.toLowerCase(), snap);
   return {
     login: prs[0]?.pr.author ?? work?.login ?? named ?? login,
     prs,
     reviewing: humans.filter((p) => (p.reviewing ?? []).some((r) => same(r, login))).map(prView),
-    next: nextToReview(login.toLowerCase(), snap).map(({ item }) => prView(item)),
-    nextLimited: nextLeftOut(login.toLowerCase(), snap),
+    next: suggested.items.map(({ item }) => prView(item)),
+    nextLimited: suggested.leftOut.length,
     issues: byStatus(theirs.filter((i) => !isEpic({ issueType: i.type }))),
     epics: theirs.filter((i) => isEpic({ issueType: i.type })),
     work,

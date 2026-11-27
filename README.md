@@ -47,7 +47,7 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   came, how many this week, versions and systems; and the reports the triage
   hasn't reached ([the dashboard](docs/dashboard.md)).
 - **Today** at `/today`: only what needs you now, in the order the planners
-  set (Priority, then the profiles' labels): your sessions and PRs waiting on
+  set (Priority, then the profiles' entries, within their limits): your sessions and PRs waiting on
   you, your reviews, a maintainer's decisions and merges, the issues you are
   working on, urgent or stalled ones flagged
   ([the dashboard](docs/dashboard.md#today)).

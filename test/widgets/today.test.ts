@@ -269,6 +269,39 @@ describe('Today', () => {
     ]);
   });
 
+  it('places the next reviews by the PR review entry, and counts what the limits take, once', () => {
+    const focus = (entries: QueueChoice['profiles'][number]['entries']): QueueChoice => ({
+      profiles: [{ id: 1, name: 'Focus', description: '', entries }],
+      teamProfileId: 1,
+      picks: {},
+    });
+    const tags = (m: ReturnType<typeof buildToday>, id: string) =>
+      m.groups.find((g) => g.id === id)?.items.map((i) => [i.key, i.rank?.label ?? null, i.rank?.review ?? null]);
+    // A soft review entry: the next reviews say it placed them; the reviews she is in don't match it.
+    const soft = buildToday('alice', snap({ queue: focus([{ review: true, hard: false }]) }));
+    expect(tags(soft, 'review')).toEqual([
+      ['pr-4', null, false],
+      ['pr-5', 'PR review', true],
+    ]);
+    expect(soft.limited).toBe(0);
+
+    // A ui limit: #5 loses its place in the next reviews and is counted; #8 too, but as a
+    // maintainer's work (runs to approve) it still shows, so it isn't. Her three issues go.
+    const ui = focus([{ label: 'ui', hard: true }]);
+    const planner = buildToday('alice', snap({ queue: ui }));
+    expect(keys(planner).review).toEqual(['pr-4']);
+    expect(keys(planner).maintain).toContain('pr-8');
+    expect(keys(planner).issues).toBeUndefined();
+    expect(planner.limited).toBe(1 + 3);
+    // Not a planner: #8 shows nowhere, so it counts.
+    expect(buildToday('alice', snap({ queue: ui, planners: [] })).limited).toBe(2 + 3);
+
+    // A limit on reviews keeps the next reviews; the issues are counted.
+    const reviewsOnly = buildToday('alice', snap({ queue: focus([{ review: true, hard: true }]) }));
+    expect(keys(reviewsOnly).review).toEqual(['pr-4', 'pr-5']);
+    expect(reviewsOnly.limited).toBe(3);
+  });
+
   it("leaves the maintainer's group to planners", () => {
     const m = buildToday('alice', snap({ planners: [] }));
     expect(m.groups.map((g) => g.id)).toEqual(['you', 'review', 'issues']);

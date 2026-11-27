@@ -40,9 +40,11 @@ limit keeps everyone on crashes; a person whose own labels have PR review as
 a limit, under a team focus without limits, sees only PRs to review.
 
 The limits hold for what you would pick up next: Today's next reviews and
-your issues follow them too, with the same count at the bottom, and a
-person's page suggests the PRs to review within them (saying so when they
-leave none). Your own PRs, the reviews you are in and a planner's
+your issues follow them too, with a count at the bottom of what it would
+have listed (its board issues; the reviews that would have had one of the
+next places, unless the page shows them as a maintainer's work), and a
+person's page suggests the PRs to review within them, with how many they
+took a place from. Your own PRs, the reviews you are in and a planner's
 maintenance work are never left out. A limit in the team focus holds for
 everyone: a team focus whose limits leave PR review out leaves the PRs to
 review out of everyone's suggestions, until it is ticked or added.
