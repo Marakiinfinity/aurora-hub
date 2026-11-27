@@ -9,6 +9,7 @@ import { classify } from '../../src/domain/pr-state.js';
 import {
   compareRanked,
   focusOf,
+  overlapsOf,
   prRankInput,
   type QueueProfile,
   rank,
@@ -24,6 +25,20 @@ import { pr } from '../fixtures/prs/cases.js';
 import { testDb } from '../helpers/db.js';
 
 const profile = (id: number, name: string, labels: string[]): QueueProfile => ({ id, name, description: '', labels });
+
+describe("people's own labels", () => {
+  it("finds the labels someone else's own labels have, without regard to case", () => {
+    const others = [
+      { owner: 'bob', labels: ['Render', 'ui'] },
+      { owner: null, labels: ['audio'] },
+      { owner: 'carol', labels: ['web'] },
+    ];
+    expect(overlapsOf(['render', 'audio', 'WEB', 'avatar'], 'carol', others)).toEqual([
+      { label: 'Render', owner: 'bob' },
+    ]);
+    expect(overlapsOf(['render'], 'bob', others)).toEqual([]);
+  });
+});
 
 describe('the queue order', () => {
   const item = (o: { priority?: string; rank?: number; labels?: string[]; since: string }) => ({
@@ -389,6 +404,58 @@ describe('the priorities routes', () => {
       "Planner set bob's own labels: avatar, Bug",
       'Planner created the profile "Release"',
     ]);
+  });
+
+  it("keep each person's own labels apart: a label is in one person's own labels at most", async () => {
+    const shared = (
+      await send('POST', '/api/priorities/profiles', planner, { name: 'Release', labels: ['render', 'ui'] })
+    ).json().id as number;
+    expect(
+      (await send('PUT', '/api/priorities/mine', planner, { labels: ['render', 'UI'], login: 'bob' })).statusCode,
+    ).toBe(200);
+    // Carol can't have bob's areas, whatever their case; nothing of hers is saved.
+    const clash = await send('PUT', '/api/priorities/mine', planner, {
+      labels: ['audio', 'ui', 'Render'],
+      login: 'carol',
+    });
+    expect(clash.statusCode).toBe(409);
+    expect(clash.json()).toMatchObject({
+      overlaps: [
+        { label: 'UI', owner: 'bob' },
+        { label: 'render', owner: 'bob' },
+      ],
+    });
+    expect(clash.json().error).toContain('UI (bob), render (bob)');
+    expect((await loadQueueChoice(db)).profiles.some((p) => p.owner === 'carol')).toBe(false);
+    expect((await loadQueueChoice(db)).picks.carol).toBeUndefined();
+
+    // Bob keeps his own labels when saved again; a shared profile and the team focus share labels freely.
+    expect(
+      (await send('PUT', '/api/priorities/mine', planner, { labels: ['ui', 'render'], login: 'bob' })).statusCode,
+    ).toBe(200);
+    expect((await send('PUT', '/api/priorities/team', planner, { profileId: shared })).statusCode).toBe(204);
+    expect((await send('PUT', '/api/priorities/pick', planner, { profileId: shared, login: 'carol' })).statusCode).toBe(
+      204,
+    );
+    // Once bob lets go of a label, carol can have it.
+    expect((await send('PUT', '/api/priorities/mine', planner, { labels: ['render'], login: 'bob' })).statusCode).toBe(
+      200,
+    );
+    expect(
+      (await send('PUT', '/api/priorities/mine', planner, { labels: ['audio', 'ui'], login: 'carol' })).statusCode,
+    ).toBe(200);
+    // Someone outside the team and never signed in who holds labels is listed, so a planner can free them.
+    await send('PUT', '/api/priorities/mine', planner, { labels: ['web'], login: 'gone-dev' });
+    expect((await read(planner)).members).toContainEqual({
+      login: 'gone-dev',
+      signedIn: false,
+      profileId: expect.any(Number),
+    });
+    // And when his own labels go, all of them are free.
+    expect((await send('DELETE', '/api/priorities/mine?login=bob', planner)).statusCode).toBe(204);
+    expect(
+      (await send('PUT', '/api/priorities/mine', planner, { labels: ['ui', 'render'], login: 'carol' })).statusCode,
+    ).toBe(200);
   });
 
   it('never touch a shared profile when someone saves their own labels', async () => {

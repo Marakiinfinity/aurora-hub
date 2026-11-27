@@ -1,0 +1,261 @@
+// The two requests a report token may make: which repository to report, and
+// the report itself. Nothing else is asked of the Hub.
+
+use std::time::Duration;
+
+use serde::Deserialize;
+use url::{Host, Url};
+
+use crate::report::Report;
+
+/// The token goes in an Authorization header: never over plain HTTP, but for
+/// a Hub on this very PC (local development, the e2e server).
+pub fn is_safe_address(address: &str) -> bool {
+    let Ok(url) = Url::parse(address) else {
+        return false;
+    };
+    match url.scheme() {
+        "https" => url.host().is_some(),
+        "http" => match url.host() {
+            Some(Host::Domain(d)) => d.eq_ignore_ascii_case("localhost"),
+            Some(Host::Ipv4(ip)) => ip.is_loopback(),
+            Some(Host::Ipv6(ip)) => ip.is_loopback(),
+            None => false,
+        },
+        _ => false,
+    }
+}
+
+#[derive(Debug)]
+pub enum Error {
+    /// Not https: the token would cross the network in clear.
+    Unsafe,
+    /// The Hub answered with this status (and its message, if any).
+    Status(u16, String),
+    /// No answer: the address, the network.
+    Network(String),
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Error::Unsafe => write!(
+                f,
+                "the Hub address is not https: the token would cross the network in clear"
+            ),
+            Error::Status(401 | 403, _) => write!(
+                f,
+                "the Hub refused the token: it must be a \"report\" one (Settings › Agent task reporter › Create a report token)"
+            ),
+            Error::Status(404, _) => write!(f, "no Hub at this address (HTTP 404)"),
+            Error::Status(code, msg) if msg.is_empty() => write!(f, "the Hub answered HTTP {code}"),
+            Error::Status(code, msg) => write!(f, "the Hub answered HTTP {code}: {msg}"),
+            Error::Network(e) => write!(f, "could not reach the Hub: {e}"),
+        }
+    }
+}
+
+pub struct Client {
+    base: String,
+    token: String,
+    agent: ureq::Agent,
+}
+
+#[derive(Deserialize)]
+struct Repo {
+    owner: String,
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct Stored {
+    #[serde(default)]
+    tasks: u64,
+}
+
+#[derive(Deserialize, Default)]
+struct Refusal {
+    #[serde(default)]
+    error: String,
+}
+
+impl Client {
+    pub fn new(hub: &str, token: &str) -> Result<Self, Error> {
+        if !is_safe_address(hub) {
+            return Err(Error::Unsafe);
+        }
+        let agent = ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(20)))
+            .http_status_as_error(false)
+            // The system's certificates, as the script trusted them: a Hub behind
+            // a company CA or a TLS-inspecting proxy works the same.
+            .tls_config(
+                ureq::tls::TlsConfig::builder()
+                    .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                    .build(),
+            )
+            .user_agent(concat!("aurora-hub-desktop/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .into();
+        Ok(Self {
+            base: hub.trim_end_matches('/').to_string(),
+            token: token.to_string(),
+            agent,
+        })
+    }
+
+    /// The repository the Hub follows ("Aurora-Viewer/Aurora-Viewer").
+    pub fn repo(&self) -> Result<String, Error> {
+        let mut res = self
+            .agent
+            .get(format!("{}/api/work/repo", self.base))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .call()
+            .map_err(|e| Error::Network(e.to_string()))?;
+        check(&mut res)?;
+        let r: Repo = res
+            .body_mut()
+            .read_json()
+            .map_err(|e| Error::Network(e.to_string()))?;
+        Ok(format!("{}/{}", r.owner, r.name))
+    }
+
+    /// Sends the report; the Hub answers with how many tasks it kept.
+    pub fn send(&self, report: &Report) -> Result<u64, Error> {
+        let mut res = self
+            .agent
+            .put(format!("{}/api/work/report", self.base))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .send_json(report)
+            .map_err(|e| Error::Network(e.to_string()))?;
+        check(&mut res)?;
+        let s: Stored = res
+            .body_mut()
+            .read_json()
+            .map_err(|e| Error::Network(e.to_string()))?;
+        Ok(s.tasks)
+    }
+}
+
+fn check(res: &mut ureq::http::Response<ureq::Body>) -> Result<(), Error> {
+    let code = res.status().as_u16();
+    if (200..300).contains(&code) {
+        return Ok(());
+    }
+    let msg = res
+        .body_mut()
+        .read_json::<Refusal>()
+        .unwrap_or_default()
+        .error;
+    Err(Error::Status(code, msg))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_https_or_this_pc() {
+        assert!(is_safe_address("https://hub.example.org"));
+        assert!(is_safe_address("http://localhost:3000"));
+        assert!(is_safe_address("http://127.0.0.1:3000"));
+        assert!(is_safe_address("http://[::1]:3000"));
+        assert!(!is_safe_address("http://hub.example.org"));
+        assert!(!is_safe_address("http://localhost.example.org"));
+        assert!(!is_safe_address("ftp://hub.example.org"));
+        assert!(!is_safe_address("hub.example.org"));
+        assert!(Client::new("http://hub.example.org", "t").is_err());
+    }
+
+    #[test]
+    fn explains_a_refused_token() {
+        assert!(
+            Error::Status(401, String::new())
+                .to_string()
+                .contains("\"report\"")
+        );
+        assert_eq!(
+            Error::Status(400, "machine: Required".into()).to_string(),
+            "the Hub answered HTTP 400: machine: Required"
+        );
+    }
+
+    /// A stand-in Hub on this PC: answers each request with the next of
+    /// `answers`, and hands back what it was sent.
+    fn stand_in(
+        answers: Vec<(u16, &'static str)>,
+    ) -> (String, std::thread::JoinHandle<Vec<String>>) {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let handle = std::thread::spawn(move || {
+            let mut seen = Vec::new();
+            for (code, body) in answers {
+                let (stream, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(stream);
+                let mut head = String::new();
+                let mut length = 0;
+                loop {
+                    let mut line = String::new();
+                    reader.read_line(&mut line).unwrap();
+                    if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        length = v.trim().parse().unwrap();
+                    }
+                    if line == "\r\n" {
+                        break;
+                    }
+                    head.push_str(&line);
+                }
+                let mut body_in = vec![0; length];
+                reader.read_exact(&mut body_in).unwrap();
+                seen.push(format!("{head}\n{}", String::from_utf8_lossy(&body_in)));
+                let mut stream = reader.into_inner();
+                write!(
+                    stream,
+                    "HTTP/1.1 {code} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+            seen
+        });
+        (address, handle)
+    }
+
+    #[test]
+    fn asks_the_repository_and_sends_the_report() {
+        let (address, server) = stand_in(vec![
+            (200, r#"{"owner":"Aurora-Viewer","name":"Aurora-Viewer"}"#),
+            (200, r#"{"ok":true,"tasks":2}"#),
+        ]);
+        let client = Client::new(&address, "test-token").unwrap();
+        assert_eq!(client.repo().unwrap(), "Aurora-Viewer/Aurora-Viewer");
+        assert_eq!(client.send(&Report::empty("desk")).unwrap(), 2);
+        let seen = server.join().unwrap();
+        assert!(seen[0].starts_with("GET /api/work/repo "));
+        assert!(
+            seen[0]
+                .to_ascii_lowercase()
+                .contains("authorization: bearer test-token")
+        );
+        assert!(seen[1].starts_with("PUT /api/work/report "));
+        let body: serde_json::Value =
+            serde_json::from_str(seen[1].split("\n\n").nth(1).unwrap()).unwrap();
+        assert_eq!(body["machine"], "desk");
+        assert_eq!(body["tasks"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn reads_the_hubs_refusal() {
+        let (address, server) =
+            stand_in(vec![(400, r#"{"error":"machine: Too long"}"#), (401, "")]);
+        let client = Client::new(&address, "test-token").unwrap();
+        let e = client.send(&Report::empty("desk")).unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            "the Hub answered HTTP 400: machine: Too long"
+        );
+        assert!(matches!(client.repo(), Err(Error::Status(401, _))));
+        server.join().unwrap();
+    }
+}

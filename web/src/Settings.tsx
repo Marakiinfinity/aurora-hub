@@ -3,6 +3,7 @@
 import {
   IconCopyFilled,
   IconDeviceDesktopFilled,
+  IconDownload,
   IconKeyFilled,
   IconMoonFilled,
   IconPlus,
@@ -235,7 +236,13 @@ function Tokens() {
   );
 }
 
-/** How to run the agent-task reporter: a script the Hub serves, set up once per PC. */
+/** Where the desktop app's installers are published (docs/desktop.md). */
+const DESKTOP_RELEASES = 'https://github.com/Marakiinfinity/aurora-hub/releases?q=desktop-v&expanded=true';
+
+const WAYS = { app: 'Desktop app', linux: 'Script: Linux, macOS', windows: 'Script: Windows' } as const;
+type Way = keyof typeof WAYS;
+
+/** How to run the agent-task reporter, set up once per PC: the desktop app, or the script the Hub serves. */
 function Reporter() {
   const qc = useQueryClient();
   const [made, setMade] = useState<(ApiTokenInfo & { token: string }) | null>(null);
@@ -251,10 +258,10 @@ function Reporter() {
       void qc.invalidateQueries({ queryKey: ['tokens'] });
     },
   });
-  const [os, setOs] = useState<'linux' | 'windows'>(navigator.userAgent.includes('Windows') ? 'windows' : 'linux');
+  const [way, setWay] = useState<Way>('app');
   const url = `${location.origin}/reporter/hub-reporter.ps1`;
   const lines =
-    os === 'windows'
+    way === 'windows'
       ? [
           `Invoke-WebRequest ${url} -OutFile hub-reporter.ps1 -UseBasicParsing`,
           `powershell -NoProfile -ExecutionPolicy Bypass -File .\\hub-reporter.ps1 -Setup -Hub ${location.origin}`,
@@ -281,7 +288,11 @@ function Reporter() {
           type="button"
           className="button primary"
           disabled={create.isPending}
-          onClick={() => create.mutate(`Reporter (${os === 'windows' ? 'Windows' : 'Linux, macOS'})`)}
+          onClick={() =>
+            create.mutate(
+              `Reporter (${way === 'app' ? 'desktop app' : way === 'windows' ? 'Windows script' : 'Linux, macOS script'})`,
+            )
+          }
         >
           <IconKeyFilled size={16} />
           Create a report token
@@ -289,23 +300,41 @@ function Reporter() {
       )}
       {create.error ? <p className="hint tone-danger">{(create.error as Error).message}</p> : null}
       <p className="hint step">
-        <b>2.</b> Run this in a terminal. It asks for the token and your Aurora folder, and starts with your session:
+        <b>2.</b> Run it on your PC:
       </p>
-      <fieldset className="segmented small" aria-label="System">
-        {(['linux', 'windows'] as const).map((v) => (
-          <label key={v} className={os === v ? 'active' : ''}>
-            <input type="radio" name="os" value={v} checked={os === v} onChange={() => setOs(v)} />
-            {v === 'linux' ? 'Linux, macOS' : 'Windows'}
+      <fieldset className="segmented small" aria-label="How">
+        {(Object.keys(WAYS) as Way[]).map((v) => (
+          <label key={v} className={way === v ? 'active' : ''}>
+            <input type="radio" name="reporter-way" value={v} checked={way === v} onChange={() => setWay(v)} />
+            {WAYS[v]}
           </label>
         ))}
       </fieldset>
-      <pre className="commands">{lines.join('\n')}</pre>
-      <p className="hint">
-        <code>-Setup</code> also offers to show your Claude Code sessions under their task (working, waiting for you,
-        idle, and the PR it reviews): it adds a hook to your own Claude Code settings, never to a repository.{' '}
-        <code>-InstallHook</code> adds it later, <code>-Status</code> shows what is sent, <code>-Uninstall</code> stops
-        it all.
-      </p>
+      {way === 'app' ? (
+        <>
+          <a className="button" href={DESKTOP_RELEASES} target="_blank" rel="noreferrer">
+            <IconDownload size={16} />
+            Download the desktop app
+          </a>
+          <p className="hint">
+            For Windows, macOS or Linux (a <code>desktop-v…</code> release). Give it this Hub's address,{' '}
+            <code>{location.origin}</code>, your Aurora folder and the token. It sits in the tray, starts with your
+            session, adds the Claude Code hook if you want it, and tells you on that PC when a session waits for you. It
+            stops a script set up before it.
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="hint">It asks for the token and your Aurora folder, and starts with your session:</p>
+          <pre className="commands">{lines.join('\n')}</pre>
+          <p className="hint">
+            <code>-Setup</code> also offers to show your Claude Code sessions under their task (working, waiting for
+            you, idle, and the PR it reviews): it adds a hook to your own Claude Code settings, never to a repository.{' '}
+            <code>-InstallHook</code> adds it later, <code>-Status</code> shows what is sent, <code>-Uninstall</code>{' '}
+            stops it all. It needs PowerShell.
+          </p>
+        </>
+      )}
     </section>
   );
 }

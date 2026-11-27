@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '../../src/db/client.js';
 import { fromGraphQl, type GqlPullRequest } from '../../src/domain/pr-input.js';
 import { classify } from '../../src/domain/pr-state.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
@@ -144,29 +145,38 @@ describe('the ship pipeline', () => {
     expect(m.lanes.find((l) => l.id === 'review')?.items[0]?.why).toBe('runs to approve');
   });
 
-  it('reads when each PR was reviewed and asked to change, from the database', async () => {
-    const { db, close } = await testDb();
-    try {
-      const REPO = { id: 1000001, owner: 'Aurora-Viewer', name: 'Aurora-Viewer', defaultBranch: 'main' };
-      await upsertRepoInfo(db, REPO);
-      const nodes = [
-        pr(42, { rollup: 'SUCCESS', comments: [['2026-11-21T09:00:00Z', WARN]] }),
-        pr(43, { rollup: 'SUCCESS', comments: [['2026-11-22T09:00:00Z', '## Changes requested\n\nFix it.']] }),
-        pr(44, { rollup: 'SUCCESS' }),
-      ];
-      for (const n of nodes) await db.transaction((tx) => storePrNode(tx, REPO.id, n, PUSHED));
-      await recomputePrStates(db, REPO.id, []);
-      const s = await loadSnapshot(db, REPO.id, { bots: [] }, later(100));
-      const at = (n: number) => s.prs.find((p) => p.number === n);
-      expect([at(42)?.reviewedAt, at(42)?.review?.body]).toEqual(['2026-11-21T09:00:00.000Z', WARN]);
-      expect([at(43)?.state.waiting, at(43)?.askedAt]).toEqual(['CHANGES ASKED', '2026-11-22T09:00:00.000Z']);
-      expect([at(44)?.reviewedAt, at(44)?.askedAt]).toEqual([null, null]);
-    } finally {
-      await close();
-    }
-  });
-
   it('reads the lane from the state alone', () => {
     expect(laneOf(prs[6]?.state as SnapshotPr['state'])).toBe('waiting');
+  });
+});
+
+// Its own block, as every database test: starting PGlite and running the
+// migrations belongs in a hook (10 s), not in the test's 5 s, which a loaded
+// machine can spend on them alone.
+describe('the snapshot behind the Ship clock', () => {
+  const REPO = { id: 1000001, owner: 'Aurora-Viewer', name: 'Aurora-Viewer', defaultBranch: 'main' };
+  let db: Db;
+  let close: () => Promise<void>;
+  beforeEach(async () => {
+    ({ db, close } = await testDb());
+    await upsertRepoInfo(db, REPO);
+  });
+  afterEach(async () => {
+    await close();
+  });
+
+  it('reads when each PR was reviewed and asked to change, from the database', async () => {
+    const nodes = [
+      pr(42, { rollup: 'SUCCESS', comments: [['2026-11-21T09:00:00Z', WARN]] }),
+      pr(43, { rollup: 'SUCCESS', comments: [['2026-11-22T09:00:00Z', '## Changes requested\n\nFix it.']] }),
+      pr(44, { rollup: 'SUCCESS' }),
+    ];
+    for (const n of nodes) await db.transaction((tx) => storePrNode(tx, REPO.id, n, PUSHED));
+    await recomputePrStates(db, REPO.id, []);
+    const s = await loadSnapshot(db, REPO.id, { bots: [] }, later(100));
+    const at = (n: number) => s.prs.find((p) => p.number === n);
+    expect([at(42)?.reviewedAt, at(42)?.review?.body]).toEqual(['2026-11-21T09:00:00.000Z', WARN]);
+    expect([at(43)?.state.waiting, at(43)?.askedAt]).toEqual(['CHANGES ASKED', '2026-11-22T09:00:00.000Z']);
+    expect([at(44)?.reviewedAt, at(44)?.askedAt]).toEqual([null, null]);
   });
 });

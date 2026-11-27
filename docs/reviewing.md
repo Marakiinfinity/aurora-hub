@@ -135,6 +135,7 @@ decide. No flag doesn't mean a good pull request, and a flag can be fine
 | `pr-state`        | LOOK  | The port of `prs.ps1` changes without its parity fixtures                                                                                                                                                   |
 | `pr-description`  | LOOK  | The port of `pr-description.ps1` changes without its parity fixtures                                                                                                                                        |
 | `crash-report`    | LOOK  | The port of `crash-triage.ps1` changes without its parity fixtures                                                                                                                                          |
+| `pr-slots`        | LOOK  | The port of `pr-slots.ps1` changes without its parity fixtures                                                                                                                                              |
 | `binary`          | LOOK  | Images or other binary files                                                                                                                                                                                |
 | `no-tests`        | NOTE  | Code changes without a test added or changed                                                                                                                                                                |
 | `tests-deleted`   | NOTE  | Test files deleted                                                                                                                                                                                          |
@@ -225,8 +226,8 @@ change. Then:
 The containers see the copy only, run as you, with every capability
 dropped, no secret and no token, and limits on memory and processes. The
 parity tests run when `pwsh` is installed (`PWSH_DIR`) and are skipped
-otherwise; their `prs.ps1`, `pr-description.ps1` and `crash-triage.ps1` are
-fetched beforehand, at the commits the pull request pins, into the cache's own folder, and
+otherwise; their `prs.ps1`, `pr-description.ps1`, `crash-triage.ps1` and
+`pr-slots.ps1` are fetched beforehand, at the commits the pull request pins, into the cache's own folder, and
 mounted read-only. The log is
 in `.scratch/review/pr-42.checks.log`.
 
@@ -401,7 +402,8 @@ puts in scope. A code owner reviews them.
       together. The same for `src/domain/pr-description.ts`, which follows
       `pr-description.ps1` with `PR_DESCRIPTION_COMMIT`, and
       `src/domain/crash-report.ts`, which follows `crash-triage.ps1` with
-      `CRASH_TRIAGE_COMMIT`.
+      `CRASH_TRIAGE_COMMIT`, and `src/domain/pr-slots.ts`, which follows
+      `pr-slots.ps1` with `PR_SLOTS_COMMIT`.
 
 ### Web app
 

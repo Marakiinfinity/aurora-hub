@@ -1,0 +1,244 @@
+// The Claude Code sessions the hook recorded, one file each in `sessions/`,
+// in the same format as hub-reporter.ps1's hook: either one's files are read.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+
+use chrono::{DateTime, Duration, Utc};
+use serde::{Deserialize, Serialize};
+
+use crate::git::modified;
+use crate::text::{iso, parse_time};
+
+/// A session idle this long is no longer shown; its file goes after a week.
+pub const HIDE_AFTER_HOURS: i64 = 12;
+/// The Hub takes at most this many sessions per task (and in the main checkout).
+pub const MAX_SESSIONS: usize = 20;
+
+/// What the hook writes.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Record {
+    pub id: String,
+    /// The task's folder name, or "" for the main checkout.
+    #[serde(default, rename = "where")]
+    pub place: String,
+    pub state: String,
+    #[serde(default)]
+    pub started_at: Option<String>,
+    pub at: String,
+    #[serde(default)]
+    pub pr: Option<u64>,
+    /// Kept here only: its time is read, never its content.
+    #[serde(default)]
+    pub transcript: Option<String>,
+}
+
+/// What the report sends.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Session {
+    pub id: String,
+    pub state: String,
+    pub started_at: Option<String>,
+    pub last_at: String,
+    pub pr: Option<u64>,
+}
+
+/// A session as read now, with where it runs and since when it waits.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Seen {
+    pub place: String,
+    pub session: Session,
+    /// The hook's time: for a waiting session, when the wait began.
+    pub at: DateTime<Utc>,
+    pub last: DateTime<Utc>,
+}
+
+/// Every recorded session still shown, dropping the files of those long gone.
+pub fn read(dir: &Path, now: DateTime<Utc>) -> Vec<Seen> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let record = fs::read_to_string(&path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<Record>(s.trim_start_matches('\u{feff}')).ok());
+        let Some((record, at)) = record.and_then(|r| parse_time(&r.at).map(|at| (r, at))) else {
+            // A file being written by an older hook (the script's isn't atomic) reads as
+            // broken for a moment: only one broken for a while goes.
+            if modified(&path).is_none_or(|m| now - m > Duration::minutes(1)) {
+                let _ = fs::remove_file(&path);
+            }
+            continue;
+        };
+        match seen(record, at, now) {
+            Some(Ok(s)) => out.push(s),
+            Some(Err(())) => {
+                let _ = fs::remove_file(&path);
+            }
+            None => {}
+        }
+    }
+    out
+}
+
+/// None: hidden (idle too long); Err: the file can go (a week old).
+fn seen(r: Record, at: DateTime<Utc>, now: DateTime<Utc>) -> Option<Result<Seen, ()>> {
+    // The transcript's time only (never its content): Claude writes it all through a turn.
+    let written = r
+        .transcript
+        .as_deref()
+        .filter(|t| !t.is_empty())
+        .and_then(|t| modified(Path::new(t)));
+    let last = written.filter(|w| *w > at).unwrap_or(at);
+    let age = now - last;
+    if age > Duration::days(7) {
+        return Some(Err(()));
+    }
+    if age > Duration::hours(HIDE_AFTER_HOURS) {
+        return None;
+    }
+    let mut state = r.state.clone();
+    // After a permission prompt the turn goes on with no hook: written since means working again.
+    if state == "waiting" && last > at + Duration::seconds(10) {
+        state = "working".into();
+    }
+    Some(Ok(Seen {
+        place: r.place,
+        at,
+        last,
+        session: Session {
+            id: r.id,
+            state,
+            started_at: r.started_at.as_deref().and_then(parse_time).map(iso),
+            last_at: iso(last),
+            pr: r.pr,
+        },
+    }))
+}
+
+/// The sessions by where they run, cut to what the Hub takes: those not idle
+/// first (a session waiting for you always shows), then the most recent.
+pub fn by_place(seen: &[Seen]) -> BTreeMap<String, Vec<Session>> {
+    let mut map: BTreeMap<String, Vec<&Seen>> = BTreeMap::new();
+    for s in seen {
+        map.entry(s.place.clone()).or_default().push(s);
+    }
+    map.into_iter()
+        .map(|(place, mut list)| {
+            list.sort_by(|a, b| {
+                (a.session.state == "idle")
+                    .cmp(&(b.session.state == "idle"))
+                    .then(b.last.cmp(&a.last))
+            });
+            (
+                place,
+                list.into_iter()
+                    .take(MAX_SESSIONS)
+                    .map(|s| s.session.clone())
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn record(state: &str, at: &str) -> Record {
+        Record {
+            id: "3f9a1c2e".into(),
+            place: "avatar-gaze".into(),
+            state: state.into(),
+            at: at.into(),
+            ..Default::default()
+        }
+    }
+
+    fn age(path: &Path, by: Duration) {
+        let f = fs::File::options().write(true).open(path).unwrap();
+        f.set_modified((Utc::now() - by).into()).unwrap();
+    }
+
+    #[test]
+    fn reads_the_scripts_files_and_drops_old_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Utc::now();
+        let ago = |d: Duration| crate::text::iso(now - d);
+        // The script's format: .NET times with seven digits, an empty transcript.
+        fs::write(
+            dir.path().join("3f9a1c2e.json"),
+            format!(
+                r#"{{"id":"3f9a1c2e","where":"","state":"waiting","startedAt":"2026-11-26T11:00:00.1234567Z","at":"{}","pr":42,"transcript":""}}"#,
+                ago(Duration::minutes(2))
+            ),
+        )
+        .unwrap();
+        for (name, d) in [("old", Duration::days(20)), ("hidden", Duration::days(1))] {
+            let rec = record("idle", &ago(d));
+            fs::write(
+                dir.path().join(format!("{name}.json")),
+                serde_json::to_string(&rec).unwrap(),
+            )
+            .unwrap();
+        }
+        fs::write(dir.path().join("broken.json"), "{").unwrap();
+        age(&dir.path().join("broken.json"), Duration::minutes(5));
+        // One being written by the script's hook, right now.
+        fs::write(dir.path().join("half.json"), "{").unwrap();
+
+        let list = read(dir.path(), now);
+        assert_eq!(list.len(), 1);
+        let s = &list[0];
+        assert_eq!(s.place, "");
+        assert_eq!(s.session.state, "waiting");
+        assert_eq!(
+            s.session.started_at.as_deref(),
+            Some("2026-11-26T11:00:00Z")
+        );
+        assert_eq!(s.session.pr, Some(42));
+        assert!(!dir.path().join("old.json").exists());
+        assert!(!dir.path().join("broken.json").exists());
+        assert!(dir.path().join("half.json").exists());
+        assert!(dir.path().join("hidden.json").exists());
+    }
+
+    #[test]
+    fn a_transcript_written_since_means_working() {
+        let dir = tempfile::tempdir().unwrap();
+        let transcript = dir.path().join("t.jsonl");
+        fs::write(&transcript, "").unwrap();
+        let written = modified(&transcript).unwrap();
+        let mut r = record("waiting", &iso(written - Duration::minutes(1)));
+        r.transcript = Some(transcript.to_string_lossy().into_owned());
+        let at = parse_time(&r.at).unwrap();
+        let s = seen(r, at, written).unwrap().unwrap();
+        assert_eq!(s.session.state, "working");
+    }
+
+    #[test]
+    fn waiting_sessions_come_first() {
+        let now = parse_time("2026-11-26T12:00:00Z").unwrap();
+        let mk = |id: &str, state: &str, at: &str| {
+            let mut r = record(state, at);
+            r.id = id.into();
+            seen(r, parse_time(at).unwrap(), now).unwrap().unwrap()
+        };
+        let list = vec![
+            mk("aaaa", "idle", "2026-11-26T11:59:00Z"),
+            mk("bbbb", "waiting", "2026-11-26T10:00:00Z"),
+            mk("cccc", "working", "2026-11-26T11:00:00Z"),
+        ];
+        let map = by_place(&list);
+        let ids: Vec<&str> = map["avatar-gaze"].iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, vec!["cccc", "bbbb", "aaaa"]);
+    }
+}

@@ -510,6 +510,16 @@ a:hover {
 .hint code {
   color: var(--violet-light);
 }
+/* A hint in a tone (an error, a warning, "Copied."): `.hint` comes after the tones and would grey it. */
+.hint.tone-danger {
+  color: var(--danger);
+}
+.hint.tone-warn {
+  color: var(--warn);
+}
+.hint.tone-success {
+  color: var(--success);
+}
 .segmented {
   display: inline-flex;
   gap: 2px;

@@ -24,13 +24,35 @@ only draws it. Bots' PRs and issues appear nowhere.
   without one.
 - **`outside`**: PRs from outside contributors: those whose runs await a
   maintainer's approval (check suites `ACTION_REQUIRED` on the head commit),
-  those needing a description, and how many wait for a slot. A PR needs a
+  those needing a description, and the review slots. A PR needs a
   description when the description check labelled it `needs-description`;
   its row names the parts the check's rules still find missing (`Issue
   line`, `Sections`, or a section of the template). It names none once the
   author has fixed them (until the check takes the label off), for a draft
   (the check skips them), and while the Hub has not read the description
   yet (up to the next reconcile after an update).
+  **Review slots**: an outside contributor has at most 10 PRs in review;
+  the Review slots workflow labels the others `waiting-for-slot` and gives
+  them back, oldest first, as slots free up (`scripts/tools/pr-slots.ps1`
+  of the Aurora Viewer repository, whose `Get-PrSlotPlan`
+  `src/domain/pr-slots.ts` ports). For each contributor who has a PR
+  waiting, is at the limit, or is owed something: their PRs in review (not
+  drafts, not on hold, not waiting) out of 10, how many wait, and the next
+  to come back. In amber, what the workflow has yet to do by its rules: PRs
+  to give back, PRs to make wait (past the limit, the lowest ranked:
+  protected ones first, then those a maintainer started reviewing, then the
+  oldest), and drafts or PRs on hold that still carry the label. It does
+  that on the PR's next event (opened, closed, made a draft or ready,
+  unlabelled) or at its daily sweep (06:41 UTC), so an amber line can stay
+  a few hours. "Oldest" is as the workflow sorts it: by `createdAt` written
+  `MM/dd/yyyy HH:mm:ss`, so across a new year a January PR counts as older
+  than a December one. Two differences with the workflow, which only matter
+  for which PR would wait past the limit: a PR counts as reviewed when one
+  of its last 10 comments opens with `## Review`, `## Relecture`,
+  `## Maintainer review` or `## Changes requested` and is by anyone but its
+  author and the bots (the workflow asks for a team member, in the last
+  50); and the Hub doesn't know which PR a maintainer has just given a slot.
+  The footnote counts the labelled PRs when no contributor line is drawn.
 - **`me`** (My queue): the signed-in user's PRs in the same groups, their
   hidden ones, **Next to review** and the issues assigned to them (epics
   left out), in queue order ([Priorities](priorities.md)).

@@ -195,7 +195,34 @@ describe('widgets', () => {
     expect(m.needsDescription.map((p) => p.number)).toEqual([11]);
     expect(m.descriptionMissing).toEqual({ 11: ['Tests'] });
     expect(m.waitingForSlot).toBe(1);
+    // zed has a slot free and #12 still waits: the workflow owes it a slot.
+    expect(m.slots.map((x) => [x.author, x.inReview, x.waiting.map((p) => p.number), x.pending])).toEqual([
+      ['zed', 1, [12], { wait: [], back: [12], unlabel: [] }],
+    ]);
     expect(m.inReview).toBe(1);
+  });
+
+  it('outside: review slots only for those at the limit, waiting, or owed something', () => {
+    const mine = (n: number, o: Parameters<typeof pr>[1] = {}, by = 'ann') =>
+      snap(pr(n, { updatedAt: T(1), ...o }), { author: by, association: 'CONTRIBUTOR' });
+    const prs = [
+      // ann: ten in review, the eleventh waits, a draft keeps the label.
+      ...Array.from({ length: 10 }, (_, i) => mine(100 + i)),
+      mine(110, { labels: ['waiting-for-slot'] }),
+      mine(111, { labels: ['waiting-for-slot'], draft: true }),
+      // ben: two in review, nothing to say.
+      mine(200, {}, 'ben'),
+      mine(201, {}, 'ben'),
+      // cy: eleven in review, one too many, the one queued keeps its slot.
+      ...Array.from({ length: 10 }, (_, i) => mine(300 + i, {}, 'cy')),
+      mine(310, { queue: { position: 1, state: 'QUEUED' } }, 'cy'),
+    ];
+    const m = buildShared('outside', { ...s, prs });
+    if (m.id !== 'outside') throw new Error();
+    expect(m.slots.map((x) => [x.author, x.inReview, x.waiting.map((p) => p.number), x.pending])).toEqual([
+      ['cy', 11, [], { wait: [309], back: [], unlabel: [] }],
+      ['ann', 10, [110], { wait: [], back: [], unlabel: [111] }],
+    ]);
   });
 
   it('me: my PRs grouped like the shared widgets, hidden apart, and the issues assigned to me', () => {

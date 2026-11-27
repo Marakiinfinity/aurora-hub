@@ -68,6 +68,12 @@ const nodes = [
     authorAssociation: 'CONTRIBUTOR',
     body: 'Adds a button, see #12.\n\n## What it is for\n\nA button.\n\n## Origin [docs](https://example.org/docs)\n\nNo.\n\n## What changes\n\n- **Interface:**\n\n## Tests\n\n- [ ] `scripts/check.ps1` green (fmt, clippy, tests)\n',
   },
+  {
+    ...pr(48, { rollup: 'SUCCESS', labels: ['waiting-for-slot'], updatedAt: at }),
+    title: 'feat(chat): an outside PR waiting for a review slot',
+    author: { login: 'visitor' },
+    authorAssociation: 'CONTRIBUTOR',
+  },
 ];
 await db.transaction(async (tx) => {
   for (const n of nodes) await storePrNode(tx, REPO.id, { authorAssociation: 'MEMBER', ...n }, at);
@@ -181,6 +187,8 @@ const app = await buildServer({
   webhookSecret: E2E_SECRET,
   // The stand-in user may edit My queue's priorities.
   planners: ['tester'],
+  // A teammate who hasn't signed in, for People.
+  teamMembers: async () => ['tester', 'someone'],
   onEnqueued: () => worker.wake(),
   webRoot: new URL('../../dist/web', import.meta.url).pathname,
   push: { vapid: await loadVapid(db) },

@@ -262,6 +262,13 @@ describe('the review flags', () => {
     ).not.toContain('crash-report');
   });
 
+  it('ask for the parity fixtures with a change of the pr-slots.ps1 port', () => {
+    expect(ids(change('src/domain/pr-slots.ts', 5, 'a', 'b'))).toContain('pr-slots');
+    expect(
+      ids(change('src/domain/pr-slots.ts', 5, 'a', 'b'), newFile('test/fixtures/pr-slots/x.ts', ['//'])),
+    ).not.toContain('pr-slots');
+  });
+
   it('tell real e-mail addresses from placeholders', () => {
     expect(ids(newFile('docs/x.md', ['Write to someone@corp.internal']))).toContain('personal-data');
     expect(

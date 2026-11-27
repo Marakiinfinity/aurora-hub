@@ -1,7 +1,7 @@
 // Priorities: a planner makes a profile, sets it as the team focus, and My
 // queue says so, with each row's reason.
 
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const me = (page: Page) => page.locator('section.card', { has: page.locator('h2', { hasText: 'My queue' }) });
 
@@ -46,6 +46,24 @@ test('a planner makes a profile, sets the team focus, and My queue follows it', 
   await expect(dialog.locator('.history')).toContainText('tester set their own labels: ui');
   // Your profile shows them, read-only.
   await expect(dialog.locator('.own-labels').first()).toContainText('Your own labels:');
+
+  // Someone else's own labels can't take tester's: the editor says whose, and won't save.
+  await dialog.getByRole('button', { name: "Set someone's own labels" }).click();
+  await dialog.getByLabel('Add a label').fill('UI');
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(dialog.locator('.label-edit li', { hasText: 'UI' })).toContainText("tester's");
+  await expect(dialog.locator('.editor')).toContainText("UI is tester's: two people's own labels don't share a label.");
+  // In the danger tone, not the grey of an ordinary hint.
+  const color = (l: Locator) => l.evaluate((e) => getComputedStyle(e).color);
+  expect(await color(dialog.locator('.editor .hint.tone-danger'))).not.toBe(
+    await color(dialog.locator('.people').locator('xpath=preceding-sibling::p[1]')),
+  );
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Remove UI' }).click();
+  await dialog.getByLabel('Add a label').fill('audio');
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.locator('.people li', { hasText: 'someone' }).locator('.own-labels')).toContainText('audio');
   await page.keyboard.press('Escape');
 
   await expect(me(page).locator('.focus')).toContainText('your own labels, 1.0 push (team)');

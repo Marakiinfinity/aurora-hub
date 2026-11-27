@@ -71,4 +71,9 @@ jobs:
         run: |
           prerelease=""
           case "$TAG" in *-*) prerelease="--prerelease" ;; esac
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes $prerelease
+          # The notes start at the Hub's previous release, not a desktop-v* one.
+          previous="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft \
+            --jq '[.[] | select(.isDraft | not) | .tagName | select(startswith("v"))][0] // empty')"
+          start=""
+          if [ -n "$previous" ] && [ "$previous" != "$TAG" ]; then start="--notes-start-tag $previous"; fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes $prerelease $start

@@ -371,6 +371,18 @@ export function reviewFlags(files) {
       ['src/domain/crash-report.ts'],
     );
   }
+  if (
+    touched(/^src\/domain\/pr-slots\.ts$/) &&
+    !touched(/^test\/parity\/(pr-slots\.test\.ts|run-pr-slots\.ps1)$/) &&
+    !touched(/^test\/fixtures\/pr-slots\//)
+  ) {
+    add(
+      'pr-slots',
+      'look',
+      "The port of pr-slots.ps1 changes without its parity fixtures: a rule change follows pr-slots.ps1's",
+      ['src/domain/pr-slots.ts'],
+    );
+  }
   add(
     'binary',
     'look',

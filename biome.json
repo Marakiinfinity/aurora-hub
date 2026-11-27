@@ -12,7 +12,9 @@
       "!test-results",
       "!playwright-report",
       "!web/public/icons",
-      "!.claude"
+      "!.claude",
+      "!desktop/target",
+      "!desktop/gen"
     ]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
