@@ -268,8 +268,11 @@ describe('the panel and status routes', () => {
     expect(d.review).toMatchObject({ note: 'pick.', decisions: ['For the human to decide: A or B'] });
     expect(d.review.url).toMatch(/#issuecomment-\d+$/);
     // The description check's sentence, with the template's address filled in.
-    expect(d.description.map((p: { part: string }) => p.part)).toEqual(['Sections']);
-    expect(d.description[0].text).toContain(
+    expect(d.description.templateUrl).toBe(
+      'https://github.com/Aurora-Viewer/Aurora-Viewer/blob/HEAD/.github/pull_request_template.md',
+    );
+    expect(d.description.problems.map((p: { part: string }) => p.part)).toEqual(['Sections']);
+    expect(d.description.problems[0].text).toContain(
       '[template](https://github.com/Aurora-Viewer/Aurora-Viewer/blob/HEAD/.github/pull_request_template.md)',
     );
     expect((await get('/api/prs/999')).statusCode).toBe(404);

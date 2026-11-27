@@ -49,10 +49,12 @@ export interface PrDetail {
   closes: { number: number; title: string; url: string; state: string }[];
   /**
    * What the description misses, the check's sentences with the template's
-   * link filled in: open PRs ready for review only, as the check skips
-   * drafts; empty when complete, null when not read yet.
+   * link filled in (`templateUrl`, the only link a page should make of them:
+   * the rest quotes the author's headings): open PRs ready for review only,
+   * as the check skips drafts; `problems` empty when complete; null when the
+   * description is not read yet.
    */
-  description: DescriptionProblem[] | null;
+  description: { templateUrl: string; problems: DescriptionProblem[] } | null;
 }
 
 /** The repository's PR template, from a PR's address. */
@@ -62,10 +64,11 @@ export const templateUrl = (prUrl: string) =>
 /** The description check's findings for a stored PR, or null when it does not apply. */
 export function descriptionOf(pr: { state: string; isDraft: boolean; body: string | null; url: string }) {
   if (pr.state !== 'open' || pr.isDraft || pr.body == null) return null;
-  return descriptionProblems(pr.body).map((p) => ({
-    ...p,
-    text: p.text.replaceAll('TEMPLATE_URL', templateUrl(pr.url)),
-  }));
+  const url = templateUrl(pr.url);
+  return {
+    templateUrl: url,
+    problems: descriptionProblems(pr.body).map((p) => ({ ...p, text: p.text.replaceAll('TEMPLATE_URL', url) })),
+  };
 }
 
 const FAILED = ['FAILURE', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'ERROR'];

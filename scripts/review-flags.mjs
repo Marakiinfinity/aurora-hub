@@ -335,7 +335,11 @@ export function reviewFlags(files) {
   if (touched(/^src\/db\/schema\.ts$/) && !files.some((f) => f.status === 'added' && /^drizzle\//.test(f.path))) {
     add('no-migration', 'look', 'The schema changes but no migration is added (drizzle/)', ['src/db/schema.ts']);
   }
-  if (touched(/^src\/domain\/pr-state\.ts$/) && !touched(/^test\/parity\//) && !touched(/^test\/fixtures\/prs\//)) {
+  if (
+    touched(/^src\/domain\/pr-state\.ts$/) &&
+    !touched(/^test\/parity\/(parity\.test\.ts|run-prs\.ps1)$/) &&
+    !touched(/^test\/fixtures\/prs\//)
+  ) {
     add(
       'pr-state',
       'look',
@@ -345,7 +349,7 @@ export function reviewFlags(files) {
   }
   if (
     touched(/^src\/domain\/pr-description\.ts$/) &&
-    !touched(/^test\/parity\//) &&
+    !touched(/^test\/parity\/(pr-description\.test\.ts|run-pr-description\.ps1)$/) &&
     !touched(/^test\/fixtures\/pr-description\//)
   ) {
     add(

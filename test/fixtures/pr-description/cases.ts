@@ -152,4 +152,55 @@ export const cases: DescriptionCase[] = [
     parts: ['What it is for'],
     contains: ['nothing is written under it'],
   },
+  // Where .NET and JavaScript regular expressions differ (the port spells .NET out).
+  {
+    name: 'an issue line after a lone carriage return',
+    body: swap('Refs #2089', 'Intro.\rRefs #2089'),
+    parts: ['Issue line'],
+    contains: ['put `Refs #2089` on the first line'],
+  },
+  {
+    name: 'an issue line after a line separator',
+    body: swap('Refs #2089', 'Intro.\u2028Refs #2089'),
+    parts: ['Issue line'],
+  },
+  {
+    name: 'the template issue line before a line separator',
+    body: swap('Refs #2089', 'Closes #\u2028x'),
+    parts: ['Issue line'],
+    contains: ['Put one on the first line'],
+  },
+  {
+    name: 'a heading cut by a line separator',
+    body: swap('## What it is for', '## What it is for\u2028more'),
+    parts: ['What it is for'],
+    contains: ['this heading is missing'],
+  },
+  {
+    name: 'a byte order mark before the issue line',
+    body: swap('Refs #2089', '\uFEFFRefs #2089'),
+    parts: ['Issue line'],
+  },
+  { name: 'a next-line character before the issue line', body: swap('Refs #2089', '\u0085Refs #2089'), parts: [] },
+  {
+    name: 'No issue joined to a zero-width joiner',
+    body: swap('Refs #2089', 'No issue\u200D'),
+    parts: ['Issue line'],
+    contains: ['`No issue` is perfectly fine'],
+  },
+  {
+    name: 'a mention joined to a zero-width joiner',
+    body: swap('Refs #2089', 'See #12\u200D and #13.'),
+    parts: ['Issue line'],
+    contains: ['The description mentions #13; if'],
+  },
+  {
+    name: 'two headings that differ by a sharp s',
+    body: good
+      .replace('## Legacy Viewer origin', '## Origin')
+      .replace('## Screenshots', '## Straße\n\nx\n\n## STRASSE'),
+    parts: ['Legacy Viewer origin'],
+    contains: ['`## Straße`, `## STRASSE`'],
+  },
+  { name: 'a heading ending in a byte order mark', body: swap('## Tests', '## Tests\uFEFF'), parts: ['Tests'] },
 ];

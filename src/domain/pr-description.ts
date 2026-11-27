@@ -6,8 +6,12 @@
 // (test/parity/pr-description.test.ts) green; the messages are its own,
 // word for word, so the parity test compares them as they are.
 //
-// PowerShell's -match, -like and [ordered] keys ignore case, and .NET's \w,
-// \d and \b are Unicode: the patterns below spell that out for JavaScript.
+// PowerShell's -match, -like and [ordered] keys ignore case, and .NET's
+// regular expressions are not JavaScript's: \w, \d, \s and \b are Unicode
+// with other sets, only \n ends a line for ^, $ and ., and Trim() has its
+// own whitespace. The helpers below spell .NET's out. One difference stays:
+// case folding of a few letters (the long s, the dotted I), where .NET itself
+// answers differently with and without ICU.
 
 /** The template's sections that must hold text of the author's own. */
 export const REQUIRED_SECTIONS = ['What it is for', 'Legacy Viewer origin', 'What changes', 'Tests'] as const;
@@ -25,38 +29,85 @@ const PURPOSE: Record<(typeof REQUIRED_SECTIONS)[number], string> = {
     'what you ran and its result: `scripts/check.ps1` or its cargo steps, demo scenarios, a test on the grid; a ticked box (`- [x]`) or one line each',
 };
 
-// .NET's \w (inside a class, and as one) and \d.
+// .NET's \w (inside a class), the characters \b counts as word ones, \d,
+// and \s (inside a class): Char.IsWhiteSpace, also what Trim() removes.
 const WC = String.raw`\p{L}\p{Mn}\p{Nd}\p{Pc}`;
-const W = `[${WC}]`;
+const NOT_WORD_AFTER = `(?![${WC}\u200C\u200D])`;
 const D = String.raw`\p{Nd}`;
-const re = (source: string, flags = '') => new RegExp(source, `iu${flags}`);
+const SC = String.raw`\f\n\r\t\v\x85\p{Z}`;
 
-const ISSUE_LINE = re(
+/**
+ * A pattern written with .NET's meaning, for JavaScript: \s as .NET's set,
+ * and with `multiline`, ^ and $ at \n only (JavaScript also stops at \r,
+ * U+2028 and U+2029). Case-insensitive, as PowerShell's -match.
+ */
+function net(source: string, multiline = false): RegExp {
+  let out = '';
+  let inClass = false;
+  for (let i = 0; i < source.length; i++) {
+    const c = source[i];
+    if (c === '\\') {
+      const next = source[i + 1];
+      i++;
+      if (next === 's') out += inClass ? SC : `[${SC}]`;
+      else out += `\\${next}`;
+    } else if (c === '[' && !inClass) {
+      inClass = true;
+      out += c;
+    } else if (c === ']' && inClass) {
+      inClass = false;
+      out += c;
+    } else if (multiline && !inClass && c === '^') {
+      out += '(?<=^|\\n)';
+    } else if (multiline && !inClass && c === '$') {
+      out += '(?=\\n|$)';
+    } else {
+      out += c;
+    }
+  }
+  return new RegExp(out, 'iu');
+}
+
+/** String.Trim(): .NET's whitespace, not JavaScript's (U+0085 in, U+FEFF out). */
+const TRIM = new RegExp(`^[${SC}]+|[${SC}]+$`, 'gu');
+const trim = (s: string) => s.replace(TRIM, '');
+
+const ISSUE_LINE = net(
   String.raw`^\s*(close[sd]?|fix(e[sd])?|resolve[sd]?|refs?)\s*:?\s+(#${D}+|https://github\.com/[^\s/]+/[^\s/]+/(issues|pull)/${D}+|[${WC}.-]+/[${WC}.-]+#${D}+)`,
-  'm',
+  true,
 );
-const NO_ISSUE = re(String.raw`^\s*no issue(?!${W})`, 'm');
-const EMPTY_ISSUE = re(String.raw`^\s*(Closes|Refs)\s*#\s*$`, 'm');
+const NO_ISSUE = net(String.raw`^\s*no issue${NOT_WORD_AFTER}`, true);
+const EMPTY_ISSUE = net(String.raw`^\s*(Closes|Refs)\s*#\s*$`, true);
 // [regex]::Matches is case-sensitive, which digits don't mind.
-const MENTION = new RegExp(`(?<![${WC}/&])#(${D}+)(?!${W})`, 'gu');
-const HEADING = re(String.raw`^\s{0,3}#{2,3}\s+(.+?)\s*#*\s*$`);
+const MENTION = new RegExp(`(?<![${WC}/&])#(${D}+)${NOT_WORD_AFTER}`, 'gu');
+// Lines are split at \n, so ^ and $ are the line's ends; . is anything but \n.
+const HEADING = net(String.raw`^\s{0,3}#{2,3}\s+([^\n]+?)\s*#*\s*$`);
 const PLACEHOLDERS = [
   '^[-*+]$',
   String.raw`^[-*+]\s*\*\*[^*]+:\*\*\s*$`,
   String.raw`^[-*+]\s*\[\s\]\s*[^:]*:$`,
   '^[-*+]\\s*\\[\\s\\]\\s*`scripts/check\\.ps1` green \\(fmt, clippy, tests\\)$',
   String.raw`^(Closes|Refs)\s*#\s*$`,
-].map((p) => re(p));
-const UNTICKED = re(String.raw`^[-*+]\s*\[\s\]`);
-const AREA_BULLET = re(String.raw`^[-*+]\s*\*\*[^*]+:\*\*$`);
+].map((p) => net(p));
+const UNTICKED = net(String.raw`^[-*+]\s*\[\s\]`);
+const AREA_BULLET = net(String.raw`^[-*+]\s*\*\*[^*]+:\*\*$`);
 
 /** The body without its HTML comments (the template's guidance). */
 export function removeComments(text: string | null | undefined): string {
   return text ? text.replace(/<!--[\s\S]*?-->/g, '') : '';
 }
 
-/** Case-insensitive key, as an [ordered] hashtable compares them. */
-const fold = (s: string) => s.toUpperCase();
+/**
+ * Case-insensitive key, as an [ordered] hashtable compares them: one
+ * character at a time, so that ß stays ß rather than becoming SS.
+ */
+const fold = (s: string) =>
+  [...s]
+    .map((c) => {
+      const u = c.toUpperCase();
+      return u.length === c.length ? u : c;
+    })
+    .join('');
 
 /**
  * The "## " (or "### ") sections of a body, in order: heading as first
@@ -70,9 +121,10 @@ export function prSections(body: string | null | undefined): Map<string, string>
   for (const line of removeComments(body).split(/\r?\n/)) {
     const m = HEADING.exec(line);
     if (m) {
-      current = fold((m[1] ?? '').trim());
+      const name = trim(m[1] ?? '');
+      current = fold(name);
       if (!keys.has(current)) {
-        keys.set(current, (m[1] ?? '').trim());
+        keys.set(current, name);
         texts.set(current, '');
       }
       continue;
@@ -85,7 +137,7 @@ export function prSections(body: string | null | undefined): Map<string, string>
 /** The lines of a section the author wrote, without the template's placeholders. */
 export function ownLines(text: string): string[] {
   return text.split(/\r?\n/).filter((line) => {
-    const l = line.trim();
+    const l = trim(line);
     return l !== '' && !PLACEHOLDERS.some((p) => p.test(l));
   });
 }
@@ -158,7 +210,7 @@ export function descriptionProblems(body: string | null | undefined): Descriptio
     if (key === null || ownLines(sections.get(key) ?? '').length) continue;
     const lines = (sections.get(key) ?? '')
       .split(/\r?\n/)
-      .map((l) => l.trim())
+      .map(trim)
       .filter((l) => l !== '');
     let text: string;
     if (name === 'Tests' && lines.some((l) => UNTICKED.test(l))) {

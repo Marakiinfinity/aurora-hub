@@ -192,7 +192,8 @@ describe('widgets', () => {
       [1, 1, T(22)],
     ]);
     // Its description has no Tests section: the part the check still asks for.
-    expect(m.needsDescription.map((p) => [p.pr.number, p.missing])).toEqual([[11, ['Tests']]]);
+    expect(m.needsDescription.map((p) => p.number)).toEqual([11]);
+    expect(m.descriptionMissing).toEqual({ 11: ['Tests'] });
     expect(m.waitingForSlot).toBe(1);
     expect(m.inReview).toBe(1);
   });

@@ -17,7 +17,9 @@ describe('PR description rules', () => {
     });
   }
 
-  it('finds every required heading in the template, so the two cannot drift apart', () => {
+  // The fixture's copy of the template, at PR_DESCRIPTION_COMMIT: when the rules
+  // move to a new commit, the copy moves with them.
+  it('finds every required heading in the copy of the template', () => {
     const sections = prSections(template);
     for (const name of REQUIRED_SECTIONS) expect(findSection(sections, name)).not.toBeNull();
   });

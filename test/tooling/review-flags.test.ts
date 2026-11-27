@@ -247,6 +247,10 @@ describe('the review flags', () => {
     expect(
       ids(change('src/domain/pr-description.ts', 5, 'a', 'b'), newFile('test/fixtures/pr-description/x.ts', ['//'])),
     ).not.toContain('pr-description');
+    // The other port's parity test doesn't count.
+    expect(
+      ids(change('src/domain/pr-description.ts', 5, 'a', 'b'), change('test/parity/parity.test.ts', 5, 'a', 'b')),
+    ).toContain('pr-description');
   });
 
   it('tell real e-mail addresses from placeholders', () => {

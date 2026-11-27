@@ -248,13 +248,13 @@ export function Detail({ d }: { d: PrDetail }) {
         <p className="empty">No checks reported.</p>
       )}
 
-      {d.description?.length ? (
+      {d.description?.problems.length ? (
         <>
-          <h3>Description ({d.description.length} missing)</h3>
+          <h3>Description ({d.description.problems.length} missing)</h3>
           <ul className="decisions description">
-            {d.description.map((x) => (
+            {d.description.problems.map((x) => (
               <li key={x.part}>
-                <Markdownish text={x.text} />
+                <CheckText text={x.text} link={d.description?.templateUrl ?? ''} />
               </li>
             ))}
           </ul>
@@ -295,20 +295,31 @@ export function Detail({ d }: { d: PrDetail }) {
   );
 }
 
-/** The description check's sentences: their [links](…), `code` and **bold**. */
-function Markdownish({ text }: { text: string }) {
+/**
+ * A description check sentence: its `code` and **bold**, and the template's
+ * link. Only that one address becomes a link: the sentences quote the
+ * author's own headings, which may hold links of their own.
+ */
+function CheckText({ text, link }: { text: string; link: string }) {
+  const parts = link ? text.split(`](${link})`) : [text];
   return (
     <>
-      {text.split(/(\[[^\]]+\]\(https:\/\/[^)\s]+\))/).map((part, i) => {
-        const link = /^\[([^\]]+)\]\((https:\/\/[^)\s]+)\)$/.exec(part);
-        return link ? (
+      {parts.map((part, i) => {
+        const open = i < parts.length - 1 ? part.lastIndexOf('[') : -1;
+        if (open < 0) {
+          // A part before `](link)` without its [ was never a link: put the text back.
+          const rest = i < parts.length - 1 ? `${part}](${link})` : part;
           // biome-ignore lint/suspicious/noArrayIndexKey: fixed split of one string
-          <a key={i} href={link[2]} target="_blank" rel="noreferrer">
-            {link[1]}
-          </a>
-        ) : (
+          return <InlineCode key={i} text={rest} />;
+        }
+        return (
           // biome-ignore lint/suspicious/noArrayIndexKey: fixed split of one string
-          <InlineCode key={i} text={part} />
+          <span key={i}>
+            <InlineCode text={part.slice(0, open)} />
+            <a href={link} target="_blank" rel="noreferrer">
+              {part.slice(open + 1)}
+            </a>
+          </span>
         );
       })}
     </>

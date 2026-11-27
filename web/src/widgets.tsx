@@ -258,12 +258,12 @@ export function Outside() {
           <h3>Needs a description</h3>
           {data.needsDescription.length ? (
             <ul className="prs">
-              {data.needsDescription.map(({ pr, missing }) => (
+              {data.needsDescription.map((pr) => (
                 <PrRow key={pr.number} pr={pr}>
-                  {missing.length ? (
+                  {data.descriptionMissing?.[pr.number]?.length ? (
                     <div className="runs" title="What the description check still finds missing">
                       <span className="muted">missing</span>
-                      {missing.map((m) => (
+                      {data.descriptionMissing[pr.number]?.map((m) => (
                         <span key={m} className="tag tone-muted">
                           {m}
                         </span>

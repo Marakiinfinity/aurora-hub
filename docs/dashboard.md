@@ -27,8 +27,10 @@ only draws it. Bots' PRs and issues appear nowhere.
   those needing a description, and how many wait for a slot. A PR needs a
   description when the description check labelled it `needs-description`;
   its row names the parts the check's rules still find missing (`Issue
-  line`, `Sections`, or a section of the template), and names none once the
-  author has fixed them, until the check takes the label off.
+  line`, `Sections`, or a section of the template). It names none once the
+  author has fixed them (until the check takes the label off), for a draft
+  (the check skips them), and while the Hub has not read the description
+  yet (up to the next reconcile after an update).
 - **`me`** (My queue): the signed-in user's PRs in the same groups, their
   hidden ones, **Next to review** and the issues assigned to them (epics
   left out), in queue order ([Priorities](priorities.md)).

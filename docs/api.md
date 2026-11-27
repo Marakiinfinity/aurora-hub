@@ -33,13 +33,15 @@ The page's own plumbing (sign-in, `/api/push/*`) and GitHub's webhook
 `state` is `open`, `merged` or `closed`, and `summary` gives its title,
 address, author, labels and size. `pr`, the PR as the cards show it (CI,
 review, merge queue), is there while it is open and `null` once it is
-merged or closed; `mergedAt` and `closedAt` say when. `description` lists
+merged or closed; `mergedAt` and `closedAt` say when. `description` says
 what an open PR's description misses, by the description check's rules
 ([the dashboard](dashboard.md#prs-side-panel-next-to-review-conflicts)):
-`part` (`Issue line`, `Sections` or a section's name) and `text` (the
-check's sentence, Markdown, linking the template). It is empty when the
-description is complete, and `null` for a draft, a merged or closed PR, or
-a description not read yet. A PR the Hub doesn't have, a bot's, or an open
+`problems`, each with `part` (`Issue line`, `Sections` or a section's name)
+and `text` (the check's sentence, Markdown), and `templateUrl`, the one link
+the sentences make (they quote the author's headings, links included, which
+a page should leave as text). `problems` is empty when the description is
+complete; `description` is `null` for a draft, a merged or closed PR, or a
+description not read yet. A PR the Hub doesn't have, a bot's, or an open
 one not yet read into the cards (just opened) is a 404.
 
 ### Search

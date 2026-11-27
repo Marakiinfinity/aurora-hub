@@ -58,7 +58,7 @@ const nodes = [
     title: 'feat(ui): an outside PR with half a description',
     author: { login: 'visitor' },
     authorAssociation: 'CONTRIBUTOR',
-    body: 'Adds a button, see #12.\n\n## What it is for\n\nA button.\n\n## Legacy Viewer origin\n\nNo.\n\n## What changes\n\n- **Interface:**\n\n## Tests\n\n- [ ] `scripts/check.ps1` green (fmt, clippy, tests)\n',
+    body: 'Adds a button, see #12.\n\n## What it is for\n\nA button.\n\n## Origin [docs](https://example.org/docs)\n\nNo.\n\n## What changes\n\n- **Interface:**\n\n## Tests\n\n- [ ] `scripts/check.ps1` green (fmt, clippy, tests)\n',
   },
 ];
 await db.transaction(async (tx) => {
