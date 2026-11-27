@@ -292,8 +292,8 @@ export function Outside() {
   );
 }
 
-/** The profiles ordering My queue, in words; empty when none does. */
-function focusText(f: MeModel['focus']): string {
+/** The profiles ordering My queue (and Today), in words; empty when none does. */
+export function focusText(f: MeModel['focus']): string {
   if (f.mine && !f.mineIsOwn && f.mine === f.team) return `${f.mine} (yours and the team's)`;
   const parts = [f.mineIsOwn ? 'your own labels' : f.mine && `${f.mine} (yours)`, f.team && `${f.team} (team)`];
   return parts.filter(Boolean).join(', ');

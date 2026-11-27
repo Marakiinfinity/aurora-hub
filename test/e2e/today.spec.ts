@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 const group = (page: import('@playwright/test').Page, name: string) =>
   page.locator('section.page-section', { has: page.getByRole('heading', { name, exact: true }) });
 
-test('Today lists your reviews, a maintainer’s decisions and your urgent issues', async ({ page }) => {
+test('Today lists your reviews, a maintainer’s decisions and your issues, by Priority', async ({ page }) => {
   await page.goto('/auth/login?next=%2Ftoday');
   await expect(page).toHaveTitle('Today · Aurora Hub');
   await expect(page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Today' })).toHaveAttribute(
@@ -16,7 +16,12 @@ test('Today lists your reviews, a maintainer’s decisions and your urgent issue
   // tester is a planner in the fixtures.
   await expect(group(page, 'As a maintainer')).toContainText('#44');
   await expect(group(page, 'As a maintainer')).toContainText('decide');
-  await expect(group(page, 'Your issues')).toContainText('urgent, not started');
+  // In the planners' order, each item saying what placed it.
+  await expect(page.locator('.today-focus')).toContainText('Each group by Priority');
+  const urgent = group(page, 'Your issues').locator('.today-item', { hasText: 'Fog in busy regions' });
+  await expect(urgent).toContainText('urgent, not started');
+  await expect(urgent.getByTitle('Board Priority')).toHaveText('Urgent');
+  await expect(urgent.getByTitle('Board column')).toHaveText('Todo');
   // Each PR once.
   const numbers = await page.locator('.today-item .pr-number').allTextContents();
   expect(new Set(numbers).size).toBe(numbers.length);

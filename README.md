@@ -45,9 +45,10 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   triage wrote, each under its lowest-numbered open report, with how many
   came, how many this week, versions and systems; and the reports the triage
   hasn't reached ([the dashboard](docs/dashboard.md)).
-- **Today** at `/today`: only what needs you now, the most pressing first:
-  your sessions and PRs waiting on you, your reviews, a maintainer's
-  decisions and merges, your urgent or stalled issues
+- **Today** at `/today`: only what needs you now, in the order the planners
+  set (Priority, then the profiles' labels): your sessions and PRs waiting on
+  you, your reviews, a maintainer's decisions and merges, the issues you are
+  working on, urgent or stalled ones flagged
   ([the dashboard](docs/dashboard.md#today)).
 - **A page for each person, epic and milestone**: someone's PRs and where
   each stands, their reviews, issues and agents; an epic's or a milestone's

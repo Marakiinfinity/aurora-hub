@@ -1680,6 +1680,14 @@ a.person-link:hover {
   margin: 6px 14px 4px;
   font-size: 12px;
 }
+/* On the page, not in a card: no card padding to line up with. */
+.today-focus {
+  margin: 0 0 12px;
+}
+/* An issue's PR, a tag that opens it. */
+.today-item a.tag {
+  text-decoration: none;
+}
 .today-item.age-slow {
   border-left-color: var(--amber);
 }

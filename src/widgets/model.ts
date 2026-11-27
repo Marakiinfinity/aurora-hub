@@ -184,10 +184,17 @@ export interface OutsideModel {
   /** Outside contributors' open PRs that are not hidden. */
   inReview: number;
 }
+/** The profiles ordering a person's queue, by name; `mineIsOwn` for their own labels. */
+export interface QueueFocus {
+  team: string | null;
+  mine: string | null;
+  mineIsOwn: boolean;
+}
+
 export interface MeModel {
   login: string;
   /** The profiles ordering this queue: the team focus and your own. */
-  focus: { team: string | null; mine: string | null; mineIsOwn: boolean };
+  focus: QueueFocus;
   /**
    * PRs to review next: ready for a review, not yours, nobody reviewing them,
    * not conflicting, no review of yours since their last update. Ordered by
@@ -372,7 +379,8 @@ export function queueLabels(login: string, snap: Snapshot): string[] {
   return rankingLabels(team, mine);
 }
 
-const linkedIssues = (snap: Snapshot) =>
+/** The issues a PR can take its Priority and labels from, by number. */
+export const linkedIssues = (snap: Snapshot) =>
   new Map<number, LinkedIssue>(
     (snap.linkedIssues ?? snap.issues).map((i) => [
       i.number,
@@ -439,6 +447,13 @@ export function previewQueue(snap: Snapshot, labels: string[]) {
   };
 }
 
+/** The profiles ordering `login`'s queue, as My queue and Today name them. */
+export function focusView(login: string, snap: Snapshot): QueueFocus {
+  const { team, mine } = focusOf(snap.queue ?? NO_CHOICE, login);
+  // Own labels have no name to show (`@login` is internal).
+  return { team: team?.name ?? null, mine: mine?.owner ? null : (mine?.name ?? null), mineIsOwn: !!mine?.owner };
+}
+
 /** For `login` (lower case): the PRs to review next, in queue order. */
 export function nextToReview(login: string, snap: Snapshot, labels = queueLabels(login, snap)) {
   return rankPrs(reviewable(login, snap), snap, labels).slice(0, NEXT_COUNT);
@@ -448,14 +463,12 @@ export function nextToReview(login: string, snap: Snapshot, labels = queueLabels
 export function buildMe(login: string, snap: Snapshot): WidgetModel {
   const l = login.toLowerCase();
   const shown = visible(snap.prs.filter((p) => p.author?.toLowerCase() === l));
-  const { team, mine } = focusOf(snap.queue ?? NO_CHOICE, l);
-  const labels = rankingLabels(team, mine);
+  const labels = queueLabels(l, snap);
   return {
     id: 'me',
     computedAt: snap.computedAt,
     login,
-    // Own labels have no name to show (`@login` is internal).
-    focus: { team: team?.name ?? null, mine: mine?.owner ? null : (mine?.name ?? null), mineIsOwn: !!mine?.owner },
+    focus: focusView(l, snap),
     next: nextToReview(l, snap, labels).map(({ item, why }) => ({ ...prView(item), why })),
     decisions: shown.filter(isDecision).map(prView),
     queue: shown.filter(isQueue).map(prView),

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fromGraphQl, type GqlPullRequest } from '../../src/domain/pr-input.js';
 import { classify } from '../../src/domain/pr-state.js';
+import type { QueueChoice } from '../../src/domain/priorities.js';
 import { buildPerUser, type Snapshot, type SnapshotIssue, type SnapshotPr } from '../../src/widgets/model.js';
 import { EMPTY_PHASE2, type SnapshotBoardIssue } from '../../src/widgets/phase2.js';
 import { buildToday } from '../../src/widgets/today.js';
@@ -49,14 +50,18 @@ const board = (n: number, status: string, o: Partial<SnapshotBoardIssue> = {}): 
   boardStatus: status,
   ...o,
 });
-const issue = (n: number, priority: string | null): SnapshotIssue => ({
+const RANKS: Record<string, number> = { Urgent: 0, High: 1, Medium: 2, Low: 3 };
+const issue = (n: number, priority: string | null, o: Partial<SnapshotIssue> = {}): SnapshotIssue => ({
   number: n,
   title: `Issue ${n}`,
   url: `u${n}`,
   assignees: ['Alice'],
   labels: [],
   updatedAt: '2026-11-10T00:00:00Z',
+  createdAt: '2026-11-01T00:00:00Z',
   priority,
+  priorityRank: priority ? (RANKS[priority] ?? null) : null,
+  ...o,
 });
 
 const snap = (o: Partial<Snapshot> = {}): Snapshot => ({
@@ -94,7 +99,12 @@ describe('Today', () => {
   it('lists what waits on you, your reviews, a maintainer’s work and your issues', () => {
     const m = buildToday('alice', snap());
     const { maintain, ...rest } = keys(m);
-    expect(rest).toEqual({ you: ['pr-1', 'pr-2'], review: ['pr-4', 'pr-5'], issues: ['issue-30', 'issue-31'] });
+    // Every issue of hers at work, #32 with its PR.
+    expect(rest).toEqual({
+      you: ['pr-1', 'pr-2'],
+      review: ['pr-4', 'pr-5'],
+      issues: ['issue-30', 'issue-31', 'issue-32'],
+    });
     // #8's runs wait for approval: a maintainer's first, so not also next to review.
     expect([...(maintain ?? [])].sort()).toEqual(['pr-6', 'pr-7', 'pr-8', 'pr-9']);
     const why = (key: string) => m.groups.flatMap((g) => g.items).find((i) => i.key === key)?.why;
@@ -107,7 +117,99 @@ describe('Today', () => {
     ]);
     expect(why('pr-6')).toMatch(/^decide: /);
     expect(why('issue-30')).toBe('urgent, not started');
-    expect(m).toMatchObject({ planner: true, count: 10, mainRed: null });
+    expect(why('issue-31')).toBe('In progress, no PR, quiet for 7 days');
+    const item = (key: string) => m.groups.flatMap((g) => g.items).find((i) => i.key === key);
+    expect(item('issue-32')).toMatchObject({
+      why: 'In progress',
+      age: 'fresh',
+      since: '2026-11-01T00:00:00Z',
+      issue: { status: 'In progress', prs: [7] },
+    });
+    expect(item('issue-30')?.rank).toEqual({ priority: 'Urgent', label: null });
+    expect(m).toMatchObject({ planner: true, count: 11, mainRed: null });
+  });
+
+  it("follows the planner's order: Priority, then her profile's and the team focus's labels, then the longest waiting", () => {
+    const queue: QueueChoice = {
+      profiles: [
+        { id: 1, name: 'Release', description: '', labels: ['ui'] },
+        { id: 2, name: '@alice', description: '', labels: ['audio'], owner: 'alice' },
+      ],
+      teamProfileId: 1,
+      picks: {},
+    };
+    const at = (d: string) => `2026-11-${d}T00:00:00Z`;
+    const s = snap({
+      planners: [],
+      prs: [
+        // Hers, all red: the one closing a High issue first, then the team's label, then the oldest.
+        snapPr(pr(40, { rollup: 'FAILURE' }), { author: 'alice' }),
+        snapPr(pr(41, { rollup: 'FAILURE', labels: ['UI'] }), { author: 'alice' }),
+        snapPr(pr(42, { rollup: 'FAILURE' }), { author: 'alice', closes: [53] }),
+      ],
+      issues: [
+        issue(50, null, { createdAt: at('01') }),
+        issue(51, null, { labels: ['ui'], createdAt: at('05') }),
+        issue(52, null, { labels: ['audio'], createdAt: at('06') }),
+        issue(53, 'High', { createdAt: at('07') }),
+        issue(54, 'Low', { labels: ['audio'], createdAt: at('02') }),
+        issue(55, 'High', { createdAt: at('03') }),
+        issue(56, 'Medium', { assignees: ['bob'] }), // not hers
+        issue(57, 'Urgent'), // On hold: not at work
+        issue(58, 'Urgent'), // not on the board
+      ],
+      board: [
+        board(50, 'Todo'),
+        board(51, 'Triage'),
+        board(52, 'Todo'),
+        board(53, 'In progress'),
+        board(54, 'Todo'),
+        board(55, 'Todo'),
+        board(56, 'Todo', { assignees: ['bob'] }),
+        board(57, 'On hold'),
+      ],
+    });
+    const order = (q: QueueChoice) => {
+      const m = buildToday('alice', { ...s, queue: q });
+      return Object.fromEntries(m.groups.map((g) => [g.id, g.items.map((i) => [i.key, i.rank?.label ?? null])]));
+    };
+    // No profile: Priority, then the longest waiting.
+    expect(order({ profiles: [], teamProfileId: null, picks: {} }).issues?.map(([k]) => k)).toEqual([
+      'issue-55',
+      'issue-53',
+      'issue-54',
+      'issue-50',
+      'issue-51',
+      'issue-52',
+    ]);
+    // The team focus.
+    expect(order(queue)).toEqual({
+      you: [
+        ['pr-42', null],
+        ['pr-41', 'ui'],
+        ['pr-40', null],
+      ],
+      issues: [
+        ['issue-55', null],
+        ['issue-53', null],
+        ['issue-54', null],
+        ['issue-51', 'ui'],
+        ['issue-50', null],
+        ['issue-52', null],
+      ],
+    });
+    // Her own labels come before the team focus's.
+    expect(order({ ...queue, picks: { alice: 2 } }).issues).toEqual([
+      ['issue-55', null],
+      ['issue-53', null],
+      ['issue-54', 'audio'],
+      ['issue-52', 'audio'],
+      ['issue-51', 'ui'],
+      ['issue-50', null],
+    ]);
+    const m = buildToday('alice', { ...s, queue: { ...queue, picks: { alice: 2 } } });
+    expect(m.focus).toEqual({ team: 'Release', mine: null, mineIsOwn: true });
+    expect(m.groups.find((g) => g.id === 'you')?.items[0]?.rank).toEqual({ priority: 'High', label: null });
   });
 
   it("leaves the maintainer's group to planners", () => {

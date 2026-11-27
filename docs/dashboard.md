@@ -133,31 +133,41 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
 
 **Today** (`/today`, first at the top; widget `today`, built for each
 signed-in person) lists only what needs you now, in four groups, each item
-once, the longest waiting first:
+once, in the order the planners steer the work:
 
 | Group           | What                                                                                                                                                       |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Waiting on you  | A Claude session of yours blocked on you (from a reporter that is online); your PRs with red CI, changes asked, or a conflict to rebase                    |
 | Reviews         | The PRs you are reviewing now, then the next ones My queue suggests                                                                                        |
 | As a maintainer | For planners (hub.config.yaml `planners`): runs to approve, decisions after a review, PRs ready to merge (not conflicting), a blocked or stuck merge queue |
-| Your issues     | Urgent ones still in Triage or Todo, and In progress ones with no PR and no update for `staleDays`                                                         |
+| Your issues     | Every issue assigned to you in Triage, Todo or In progress (epics left out); urgent ones not started and quiet ones flagged                                |
 
 Drafts and PRs on hold are left out: nothing presses there, a conflict
 included. Each item shows once, where it presses most: waiting on you, then
 the reviews you are in, then a maintainer's work (approving a PR's runs
-comes before reviewing it), then what to review next. Sessions come before
-PRs in the first group, and the next reviews keep My queue's order; the
-rest go longest waiting first.
+comes before reviewing it), then what to review next.
 
-Each item gives why it is there and since when, amber when slow and red when
-stuck: Ship's limits for PRs; two and five days for an urgent issue, from
-its last update; `staleDays` and twice that for a quiet one; a quarter of an
-hour and an hour for a waiting session. When `main`'s CI is red, a line at
-the top says so. An empty group is left out, except a planner's. Only issues
-on the project board count. Today is pushed again whenever the Hub
-recomputes and something it reads has changed: the PRs, issues, board,
-reporters or reviews, or, once 10 minutes have passed, the ages. The
-10-minute reconcile recomputes while the Hub reads GitHub.
+Each group follows My queue's order ([priorities](priorities.md)): the
+board **Priority**, then the **labels** of your profile and the team focus,
+then the longest waiting. A PR takes the best Priority of the issues it
+closes, and their labels with its own. Your sessions come first in Waiting on
+you, and the next reviews keep My queue's own order. A line at the top names
+the profiles in use and opens the Priorities window.
+
+Each item gives why it is there and since when, with its Priority and the
+profile label that placed it. A PR's time is how long it has been in its
+place, Ship's clock. An issue also shows its board column and the open PRs
+that close it. Its time counts from when it was opened, except a flagged
+one's, from its last update. Ages are amber when slow and red when stuck:
+Ship's limits for PRs; two and five days for an urgent issue in Triage or
+Todo; `staleDays` and twice that for an In progress issue with no PR and no
+update for `staleDays`; a quarter of an hour and an hour for a waiting
+session. When `main`'s CI is red, a line at the top says so. An empty group
+is left out, except a planner's. Only issues on the project board count.
+Today is pushed again whenever the Hub recomputes and something it reads has
+changed: the PRs, issues, board, reporters, reviews or the priorities, or,
+once 10 minutes have passed, the ages. The 10-minute reconcile recomputes
+while the Hub reads GitHub.
 
 ## People, epics and milestones
 

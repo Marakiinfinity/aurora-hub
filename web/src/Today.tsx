@@ -1,20 +1,21 @@
-// Today (/today): only what needs you now, the most pressing first, computed
-// for you on the Hub (src/widgets/today.ts) and pushed live.
+// Today (/today): only what needs you now, in the order the planners steer the
+// work, computed for you on the Hub (src/widgets/today.ts) and pushed live.
 
-import { IconAlertTriangleFilled, IconSunHigh } from '@tabler/icons-react';
+import { IconAlertTriangleFilled, IconListNumbers, IconSunHigh } from '@tabler/icons-react';
 import { useEffect } from 'react';
 import { PersonLink } from './PersonLink';
+import { openPriorities, RankTags } from './Priorities';
 import { useOpenPr } from './PrPanel';
 import { follow, prPath } from './route';
 import { Ago } from './time';
 import type { TodayGroup, TodayItem, TodayModel } from './types';
-import { useWidget } from './widgets';
+import { focusText, useWidget } from './widgets';
 
 const HINTS: Record<TodayGroup['id'], string> = {
   you: 'Your sessions blocked on you, and your PRs whose next move is yours.',
   review: "The reviews you're in the middle of, then the next ones My queue suggests.",
   maintain: 'Decisions after a review, PRs ready to merge, runs to approve, a blocked queue.',
-  issues: 'Urgent ones not started, and In progress ones gone quiet without a PR.',
+  issues: 'Assigned to you in Triage, Todo or In progress; urgent ones not started and quiet ones flagged.',
 };
 
 export function TodayPage() {
@@ -27,6 +28,8 @@ export function TodayPage() {
   }, []);
   if (error && !data) return <p className="empty page">Today could not be read ({String(error)}).</p>;
   if (!data) return <p className="empty page">Loading…</p>;
+  // A page from before the focus was sent: the next push brings it.
+  const focus = data.focus ? focusText(data.focus) : '';
   return (
     <main className="page today">
       <header className="page-head">
@@ -37,6 +40,13 @@ export function TodayPage() {
           {data.count ? `${data.count} thing${data.count === 1 ? '' : 's'} for you` : 'Nothing waits on you'}
         </span>
       </header>
+      <p className="focus today-focus">
+        <IconListNumbers size={14} />
+        <span>Each group by Priority, then {focus ? `${focus}, then ` : ''}time waiting; your sessions first.</span>
+        <button type="button" className="link-button" onClick={openPriorities}>
+          Priorities
+        </button>
+      </p>
       {data.mainRed ? (
         <p className="today-alert">
           <IconAlertTriangleFilled size={15} /> main's CI is red
@@ -100,6 +110,15 @@ function Item({ item }: { item: TodayItem }) {
         >
           {item.why}
         </span>
+        {item.issue && item.why !== item.issue.status && item.issue.status ? (
+          <span className="tag tone-muted" title="Board column">
+            {item.issue.status}
+          </span>
+        ) : null}
+        {item.rank ? <RankTags why={item.rank} /> : null}
+        {item.issue?.prs.map((n) => (
+          <IssuePr key={n} number={n} />
+        ))}
         <span className={`ago age-${item.age}`}>
           <Ago at={item.since} />
         </span>
@@ -130,10 +149,21 @@ function PrItem({ item }: { item: TodayItem }) {
           {item.why}
         </span>
         {pr.conflicting && item.why !== 'needs rebase' ? <span className="tag tone-danger">needs rebase</span> : null}
+        {item.rank ? <RankTags why={item.rank} /> : null}
         <span className={`ago age-${item.age}`}>
           <Ago at={item.since} />
         </span>
       </div>
     </li>
+  );
+}
+
+/** An open PR that closes the issue, opening in the side panel. */
+function IssuePr({ number }: { number: number }) {
+  const open = useOpenPr()(number);
+  return (
+    <a className="tag tone-teal" href={prPath(number)} onClick={open} title={`PR #${number} closes it`}>
+      PR #{number}
+    </a>
   );
 }

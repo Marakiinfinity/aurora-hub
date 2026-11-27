@@ -28,10 +28,10 @@ export function openPriorities() {
 
 const PRIORITY_TONE: Record<string, string> = { Urgent: 'danger', High: 'amber', Medium: 'teal', Low: 'muted' };
 
-/** What placed an item in the queue: its board Priority, the profile label it matched, how long it has waited. */
-export function Why({ why }: { why: RankWhy }) {
+/** The board Priority and the profile label that placed an item, as tags. */
+export function RankTags({ why }: { why: Pick<RankWhy, 'priority' | 'label'> }) {
   return (
-    <div className="why">
+    <>
       {why.priority ? (
         <span className={`tag tone-${PRIORITY_TONE[why.priority] ?? 'muted'}`} title="Board Priority">
           {why.priority}
@@ -42,6 +42,15 @@ export function Why({ why }: { why: RankWhy }) {
           {why.label}
         </span>
       ) : null}
+    </>
+  );
+}
+
+/** What placed an item in the queue: its board Priority, the profile label it matched, how long it has waited. */
+export function Why({ why }: { why: RankWhy }) {
+  return (
+    <div className="why">
+      <RankTags why={why} />
       <span className="muted">
         waiting <Ago at={why.since} />
       </span>
