@@ -33,7 +33,10 @@ test("a person's page opens Ship on their PRs", async ({ page }) => {
   await page.goto('/auth/login?next=%2Fperson%2Fsomeone');
   await page.getByRole('link', { name: 'Their PRs on Ship' }).click();
   await expect(page).toHaveURL(/\/ship\?f=author%3Asomeone$/);
-  const numbers = await page.locator('.lane:not(.lane-landed) .ship-card .pr-number').allTextContents();
+  const cards = page.locator('.lane:not(.lane-landed) .ship-card .pr-number');
+  // The lanes come over the websocket after the page: wait for them before counting.
+  await expect(cards.first()).toBeVisible();
+  const numbers = await cards.allTextContents();
   expect(numbers.length).toBeGreaterThan(0);
   expect(numbers).not.toContain('#42');
 });
