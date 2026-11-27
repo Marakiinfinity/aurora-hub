@@ -5,9 +5,11 @@
 // the port of prs.ps1), so `## Review`, `## Changes requested` and the
 // `Verdict:` line mean here what they mean on the dashboard.
 //
-// One difference: only comments by the reviewers count. On the dashboard
-// every commenter is on the team; here anyone can comment, and a
-// contributor's own "## Review / Verdict: ✅" must not move their PR along.
+// Two differences, because here the author is not on the team: only
+// comments by the reviewers count (a contributor's own "## Review /
+// Verdict: ✅" must not move their PR along), and a review holds only for the
+// head it names ("Reviewed at `<sha>`"): commit dates are the author's to
+// set, and a merge commit can carry code too.
 //
 // Usage: gh api graphql … | npx tsx scripts/review-queue.ts [--markdown] [reviewer…]
 
@@ -19,6 +21,8 @@ import { code, visible } from './review-flags.mjs';
 
 /** The checks of this repository's workflows, by job name. */
 const CONVENTIONS = 'title-and-description';
+/** The head a review was written for (docs/reviewing.md, step 7). */
+const REVIEWED_AT = /Reviewed at `?([0-9a-f]{7,40})\b/i;
 
 export interface QueueRow {
   number: number;
@@ -35,7 +39,8 @@ export interface QueueRow {
 export function codeOwners(text: string): string[] {
   const owners = new Set<string>();
   for (const line of text.split('\n')) {
-    const rule = line.replace(/#.*/, '').trim();
+    // A comment starts at a `#` that isn't escaped (`\#` is part of a path).
+    const rule = line.replace(/(^|[^\\])#.*/, '$1').trim();
     for (const token of rule.split(/\s+/).slice(1)) {
       const m = /^@([A-Za-z0-9-]+)$/.exec(token);
       if (m) owners.add(m[1].toLowerCase());
@@ -69,22 +74,23 @@ export function nextStep(pr: GqlPullRequest, reviewers: string[]): { next: strin
   const input = fromGraphQl(mine);
   const state = classify(input);
   const review = lastReviewComment(input.comments);
-  const reviewedSince =
-    !!review && (!state.lastAuthoredCommitAt || Date.parse(review.createdAt) > Date.parse(state.lastAuthoredCommitAt));
+  const reviewedHead = review ? REVIEWED_AT.exec(review.body ?? '')?.[1]?.toLowerCase() : undefined;
+  const current = !!reviewedHead && !!pr.headRefOid && pr.headRefOid.toLowerCase().startsWith(reviewedHead);
   const approvals = awaitingApproval(pr);
 
   const next = (() => {
     if (pr.state && pr.state !== 'OPEN') return pr.state === 'MERGED' ? 'merged' : 'closed';
+    if (state.queue.state === 'Blocked') return 'the merge queue refused it: see why on GitHub';
     if (state.queue.state) return 'merging: nothing to do';
     if (pr.isDraft) return 'draft: the author';
     if (conventionsFailed(pr)) return 'title or description: the author (the PR conventions check says what)';
     if (approvals.length) return `approve CI (${approvals.join(', ')}): a maintainer, after reading the STOP files`;
-    if (state.changesAsked) return 'changes asked: the author';
+    if (state.changesAsked || pr.reviewDecision === 'CHANGES_REQUESTED') return 'changes asked: the author';
     if (state.ci.state === 'Fail')
       return `CI fails (${state.ci.failedContext ?? 'a check'}): ask the author for changes`;
     if (state.ci.state === 'Run') return 'CI running: wait for it';
     if (pr.mergeable === 'CONFLICTING') return 'conflicts with main: ask the author to update the branch';
-    if (!reviewedSince) return review ? 'review again (commits since the last review)' : 'review';
+    if (!current) return review ? 'review again (the head is not the one the last review names)' : 'review';
     if (state.review.state === 'Ok') return 'reviewed ✅: a maintainer approves and merges';
     if (state.review.state === 'Warn') return 'reviewed ⚠️: a maintainer decides';
     if (state.review.state === 'Fail') return 'reviewed ❌: the author';
@@ -110,7 +116,9 @@ export function queue(prs: GqlPullRequest[], reviewers: string[]): QueueRow[] {
       },
     };
   });
-  return orderPrs(rows).map((r) => r.row);
+  // orderPrs leaves out the PRs on hold (labels): they stay listed, last.
+  const held = rows.filter((r) => r.state.hidden).map((r) => ({ ...r.row, next: 'on hold: nothing to do' }));
+  return [...orderPrs(rows).map((r) => r.row), ...held];
 }
 
 /** The rows as text: a terminal's (control characters shown) or Markdown's. */
@@ -118,20 +126,24 @@ export function formatQueue(rows: QueueRow[], markdown = false): string {
   if (!rows.length) return 'No open pull request.\n';
   const lines = rows.map((r) => {
     const facts = `${r.state.ci.label} · ${r.state.review.label} · ${r.author} (${r.association})`;
+    // The next step can name a workflow or a job: the PR's own text.
     return markdown
-      ? `- **#${r.number}** ${r.next}\n  ${code(r.title)}, ${code(facts)}`
-      : `#${r.number}  ${r.next}\n     ${visible(r.title)}\n     ${visible(facts)}`;
+      ? `- **#${r.number}** ${code(r.next)}\n  ${code(r.title)}, ${code(facts)}`
+      : `#${r.number}  ${visible(r.next)}\n     ${visible(r.title)}\n     ${visible(facts)}`;
   });
   return `${lines.join('\n')}\n`;
 }
 
-/** The pull requests of an answer of OpenPrs, or of a query for one PR (`pullRequest`). */
-export function pullRequests(answer: unknown): GqlPullRequest[] {
+/**
+ * The pull requests of an answer of OpenPrs, or of a query for one PR
+ * (`pullRequest`), and whether GitHub has more than this page.
+ */
+export function pullRequests(answer: unknown): { prs: GqlPullRequest[]; more: boolean } {
   const repo = (answer as { data?: { repository?: Record<string, unknown> } }).data?.repository;
   if (!repo) throw new Error('not an answer of the OpenPrs query');
-  const list = repo.pullRequests as { nodes?: GqlPullRequest[] } | undefined;
-  if (list?.nodes) return list.nodes;
-  return repo.pullRequest ? [repo.pullRequest as GqlPullRequest] : [];
+  const list = repo.pullRequests as { nodes?: GqlPullRequest[]; pageInfo?: { hasNextPage?: boolean } } | undefined;
+  if (list?.nodes) return { prs: list.nodes, more: !!list.pageInfo?.hasNextPage };
+  return { prs: repo.pullRequest ? [repo.pullRequest as GqlPullRequest] : [], more: false };
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
@@ -139,6 +151,9 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
   const markdown = args.includes('--markdown');
   const named = args.filter((a) => a !== '--markdown').map((a) => a.toLowerCase());
   const reviewers = named.length ? named : codeOwners(readFileSync('.github/CODEOWNERS', 'utf8'));
-  const answer = JSON.parse(readFileSync(0, 'utf8'));
-  process.stdout.write(formatQueue(queue(pullRequests(answer), reviewers), markdown));
+  // With nobody to count, every review would be ignored and every PR wait for one.
+  if (!reviewers.length) throw new Error('no reviewer: .github/CODEOWNERS names no login (name them as arguments)');
+  const { prs, more } = pullRequests(JSON.parse(readFileSync(0, 'utf8')));
+  process.stdout.write(formatQueue(queue(prs, reviewers), markdown));
+  if (more) process.stdout.write('(the 50 most recently updated only: GitHub has more)\n');
 }

@@ -4,6 +4,7 @@ import type { GqlPullRequest } from '../../src/domain/pr-input.js';
 
 const REVIEWERS = ['maintainer'];
 const PUSHED = '2026-11-20T10:00:00Z';
+const HEAD = '0123456789abcdef0123456789abcdef01234567';
 
 type Check = { name: string; status?: string; conclusion: string | null };
 
@@ -25,6 +26,7 @@ function pr(over: Partial<GqlPullRequest> & { checks?: Check[]; suites?: string[
     isDraft: false,
     updatedAt: PUSHED,
     mergeable: 'MERGEABLE',
+    headRefOid: HEAD,
     author: { login: 'contributor' },
     authorAssociation: 'FIRST_TIME_CONTRIBUTOR',
     labels: { nodes: [] },
@@ -80,33 +82,61 @@ describe('the review queue', () => {
       'CI fails (e2e): ask the author for changes',
     );
     expect(next(pr({ mergeable: 'CONFLICTING' }))).toMatch(/^conflicts with main/);
+    expect(next(pr({ mergeQueueEntry: { position: 1, state: 'UNMERGEABLE', enqueuedAt: PUSHED } }))).toMatch(
+      /^the merge queue refused it/,
+    );
     expect(next(pr())).toBe('review');
   });
 
-  it("reads the reviewers' verdicts, and asks again after new commits", () => {
-    const reviewed = (body: string, at?: string) => pr({ comments: { nodes: [comment('maintainer', body, at)] } });
-    expect(next(reviewed('## Review\n\n**Verdict: ✅ ready to merge**'))).toMatch(/^reviewed ✅/);
-    expect(next(reviewed('## Review\n\n**Verdict: ⚠️ needs a decision**'))).toMatch(/^reviewed ⚠️/);
+  it("reads the reviewers' verdicts, for the head they name only", () => {
+    const reviewed = (body: string, over: Partial<GqlPullRequest> = {}) =>
+      pr({ comments: { nodes: [comment('maintainer', body)] }, ...over });
+    const at = `Reviewed at \`${HEAD.slice(0, 7)}\`.`;
+    expect(next(reviewed(`## Review\n\n**Verdict: ✅ ready to merge**\n\n${at}`))).toMatch(/^reviewed ✅/);
+    expect(next(reviewed(`## Review\n\n**Verdict: ⚠️ needs a decision**\n\n${at}`))).toMatch(/^reviewed ⚠️/);
+    expect(next(reviewed(`## Review\n\n**Verdict: ❌ blocked**\n\n${at}`))).toBe('reviewed ❌: the author');
+    expect(next(reviewed(`## Review\n\nLooks fine.\n\n${at}`))).toBe('review (the last one has no verdict)');
     expect(next(reviewed('## Changes requested\n\nThe route checks no session.'))).toBe('changes asked: the author');
-    expect(next(reviewed('## Review\n\n**Verdict: ✅**', '2026-11-19T10:00:00Z'))).toBe(
-      'review again (commits since the last review)',
+    expect(next(reviewed(`## Review\n\n**Verdict: ✅**\n\n${at}`, { reviewDecision: 'CHANGES_REQUESTED' }))).toBe(
+      'changes asked: the author',
     );
+    // A commit after the review, even one dated before it or a merge: the head moved.
+    const again = 'review again (the head is not the one the last review names)';
+    expect(next(reviewed(`## Review\n\n**Verdict: ✅**\n\n${at}`, { headRefOid: 'f'.repeat(40) }))).toBe(again);
+    expect(next(reviewed('## Review\n\n**Verdict: ✅ ready to merge**'))).toBe(again);
   });
 
   it('ignores a review posted by anyone but the reviewers', () => {
-    const own = pr({ comments: { nodes: [comment('contributor', '## Review\n\n**Verdict: ✅ ready to merge**')] } });
+    const at = `Reviewed at \`${HEAD}\`.`;
+    const own = pr({ comments: { nodes: [comment('contributor', `## Review\n\n**Verdict: ✅ ready**\n\n${at}`)] } });
     expect(next(own)).toBe('review');
   });
 
-  it('lists the code owners as reviewers, teams aside', () => {
-    expect(codeOwners('# Owners\n* @Maintainer @org/team\n/docs/ @Writer # docs\n')).toEqual(['maintainer', 'writer']);
+  it('lists the code owners as reviewers, teams and addresses aside', () => {
+    const owners = '# Owners\n* @Maintainer @org/team\n/docs/ @Writer # docs\n/a\\#b @Third ops@hub.example.org\n';
+    expect(codeOwners(owners)).toEqual(['maintainer', 'writer', 'third']);
+  });
+
+  it('keeps PRs on hold listed, and shows what a workflow name holds', () => {
+    const rows = queue([pr({ number: 7, labels: { nodes: [{ name: 'on-hold' }] } }), pr()], REVIEWERS);
+    expect(rows.map((r) => [r.number, r.next])).toEqual([
+      [42, 'review'],
+      [7, 'on hold: nothing to do'],
+    ]);
+    const named = queue([pr({ suites: ['CI\u001b[2J <!-- [x](https://e.test)'] })], REVIEWERS);
+    expect(formatQueue(named)).not.toContain('\u001b');
+    expect(formatQueue(named, true)).toContain('`approve CI (CI\\u{1b}[2J <!-- [x](https://e.test)): a maintainer');
   });
 
   it("reads both answers, and shows a title's control characters", () => {
     const one = { data: { repository: { pullRequest: pr() } } };
-    const all = { data: { repository: { pullRequests: { nodes: [pr(), pr({ number: 43, isDraft: true })] } } } };
-    expect(pullRequests(one).map((p) => p.number)).toEqual([42]);
-    expect(pullRequests(all).map((p) => p.number)).toEqual([42, 43]);
+    const all = {
+      data: { repository: { pullRequests: { nodes: [pr(), pr({ number: 43 })], pageInfo: { hasNextPage: true } } } },
+    };
+    expect(pullRequests(one)).toMatchObject({ more: false });
+    expect(pullRequests(one).prs.map((p) => p.number)).toEqual([42]);
+    expect(pullRequests(all)).toMatchObject({ more: true });
+    expect(pullRequests(all).prs.map((p) => p.number)).toEqual([42, 43]);
 
     const text = formatQueue(queue([pr({ title: 'fix: x\u001b[8mhidden' })], REVIEWERS));
     expect(text).toContain('fix: x\\u{1b}[8mhidden');

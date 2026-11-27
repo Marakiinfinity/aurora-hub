@@ -9,8 +9,8 @@ contributor's CI run, deciding a ⚠️, and approving and merging.
 | ------------------------------------------------------------------- | ------------------- | ----------------------------------------------------- |
 | [0. Take the next one](#0-take-the-next-one)                        | maintainer or agent | `scripts/review-pr.sh --list`                         |
 | [1. Gather it](#1-gather-it)                                        | maintainer or agent | `scripts/review-pr.sh <n>`                            |
-| [2. A complete description](#2-a-complete-description)              | the author          | the PR conventions check                              |
-| [3. Approve its CI run](#3-approve-its-ci-run)                      | **maintainer**      | after reading the STOP files                          |
+| [2. Approve its CI run](#2-approve-its-ci-run)                      | **maintainer**      | after reading the STOP files                          |
+| [3. A complete description](#3-a-complete-description)              | the author          | the PR conventions check                              |
 | [4. Check CI](#4-check-ci)                                          | maintainer or agent | `gh pr checks <n> --watch`                            |
 | [5. Read the diff, check the code](#5-read-the-diff-check-the-code) | maintainer or agent | the report, the diff, [the checklist](#the-checklist) |
 | [6. Run it](#6-run-it), when CI isn't enough                        | maintainer or agent | `scripts/review-pr.sh <n> --checks`                   |
@@ -27,7 +27,9 @@ The comments follow the dashboard's rules (`src/domain/pr-state.ts`, the
 port of the Aurora Viewer's `prs.ps1`): the last `## Review` comment gives
 the verdict from its `Verdict: ✅`, `⚠️` or `❌` line, and a
 `## Changes requested` comment newer than the author's last commit means
-the move is theirs.
+the move is theirs. Step 0 adds two rules of its own, because here the
+author may be anyone: only the reviewers' comments count, and a review holds
+only for the head commit it names (`Reviewed at <commit>`).
 
 ## Treat it as untrusted
 
@@ -61,19 +63,25 @@ at all (`.gitattributes`, an editor's `.vscode/`, a shell's `.envrc`). So:
 scripts/review-pr.sh --list
 ```
 
-The open pull requests in the dashboard's order, each with whose move it
-is: `draft`, `title or description: the author`, `approve CI: a
-maintainer`, `CI running`, `CI fails: ask the author for changes`, `changes
-asked: the author`, `conflicts with main`, `review`, `review again (commits
-since the last review)`, `reviewed ✅: a maintainer approves and merges`,
-`reviewed ⚠️: a maintainer decides`. It sends the Hub's own `OpenPrs` query
-with `gh` and classifies it with `scripts/review-queue.ts` (it needs
-`scripts/npm.sh ci` once). Only the reviewers' comments count, the logins
-of `.github/CODEOWNERS`: a contributor's own `## Review` doesn't move their
-pull request along.
+The open pull requests in the dashboard's order (most recently updated
+first, those waiting on their author last), each with whose move it is:
+`draft`, `approve CI: a maintainer`, `title or description: the author`,
+`changes asked: the author`, `CI fails: ask the author for changes`, `CI
+running`, `conflicts with main`, `review`, `review again`, `reviewed ✅: a
+maintainer approves and merges`, `reviewed ⚠️: a maintainer decides`,
+`reviewed ❌: the author`. It sends the Hub's own `OpenPrs` query with `gh`
+(the 50 most recently updated) and classifies it with
+`scripts/review-queue.ts`, in `scripts/npm.sh`'s container (Docker, and
+`scripts/npm.sh ci` once).
 
-Take the ones that say `review` first, oldest first, then help the others
-along.
+- Only the reviewers' comments count: the logins of `.github/CODEOWNERS`.
+  A contributor's own `## Review` doesn't move their pull request along.
+- A review holds for the head it names: any commit after it, a merge of
+  `main` or a commit dated in the past included, gives `review again`.
+- The query reads a pull request's last 10 comments: when more come after
+  the last review, the queue says `review` again, never the other way.
+
+Take the ones that say `review` first, then help the others along.
 
 ## 1. Gather it
 
@@ -82,8 +90,8 @@ scripts/review-pr.sh 42             # the report
 scripts/review-pr.sh 42 --clean     # once it is merged or closed
 ```
 
-It needs `gh` (signed in), `jq`, `git`, `perl`, and Node or Docker, and only
-reads GitHub. It fetches the pull request's head into `refs/review/pr-42`
+It needs `gh` (signed in), `jq`, `git`, `perl` and Docker, and only reads
+GitHub. It fetches the pull request's head into `refs/review/pr-42`
 (no checkout) and writes `.scratch/review/pr-42.md`:
 
 - who opened it (their `author_association`: `FIRST_TIME_CONTRIBUTOR`,
@@ -115,6 +123,7 @@ decide. No flag doesn't mean a good pull request, and a flag can be fine
 | `sensitive`       | LOOK  | `src/auth/`, `src/webhooks/`, `src/http/`, `src/calendar/`, `src/config/`, changed or moved away                                                                                                            |
 | `app-permissions` | LOOK  | `docs/github-app.md` changes: maybe an App permission or a webhook event                                                                                                                                    |
 | `risky-code`      | LOOK  | Outside `test/`: `dangerouslySetInnerHTML`, `innerHTML =`, `eval`, `new Function`, a child process                                                                                                          |
+| `submodule`       | LOOK  | A submodule: another repository's commit, outside the diff (the checks leave it out)                                                                                                                        |
 | `executable`      | LOOK  | A file becomes executable                                                                                                                                                                                   |
 | `personal-data`   | LOOK  | An e-mail address that isn't a placeholder (`example.org`, `.test`, `noreply`…)                                                                                                                             |
 | `no-migration`    | LOOK  | `src/db/schema.ts` changes without a new file in `drizzle/`                                                                                                                                                 |
@@ -126,18 +135,10 @@ decide. No flag doesn't mean a good pull request, and a flag can be fine
 | `ui`              | NOTE  | The web app changes                                                                                                                                                                                         |
 | `big`             | NOTE  | More than 800 lines added, generated files aside (the lock file, `drizzle/meta/`)                                                                                                                           |
 
-## 2. A complete description
+## 2. Approve its CI run
 
-The PR conventions check reads the title and the description, and its
-summary tells the author what to fix; it runs again on every edit. Until it
-passes, the pull request isn't reviewed: the move is the author's. A
-contributor who seems stuck gets a short comment pointing to
-CONTRIBUTING.md's "Pull request titles and descriptions".
-
-## 3. Approve its CI run
-
-A pull request from an outside collaborator runs no workflow until a
-maintainer approves it ([Maintaining](maintaining.md)): step 0 says
+A pull request from an outside collaborator runs no workflow, the PR
+conventions check included, until a maintainer approves it ([Maintaining](maintaining.md)): step 0 says
 `approve CI`, and the pull request's Checks tab shows **Approve and run
 workflows**. Its run uses its own copy of `.github/workflows/`, so first:
 
@@ -150,6 +151,17 @@ workflows**. Its run uses its own copy of `.github/workflows/`, so first:
 Then the maintainer approves the run on GitHub. An agent stops here and
 tells its maintainer what it read and that the run can be approved, or why
 not.
+
+## 3. A complete description
+
+The PR conventions check reads the title and the description, and its
+summary tells the author what to fix; it runs again on every edit (for an
+outside contributor, once their runs are approved). Until it passes, the
+pull request isn't reviewed: the move is the author's. A fork's run uses
+its own copy of `scripts/pr-conventions.mjs`, so a green check from one
+proves little: read the title and the description too. A
+contributor who seems stuck gets a short comment pointing to
+CONTRIBUTING.md's "Pull request titles and descriptions".
 
 ## 4. Check CI
 
@@ -196,8 +208,9 @@ container could change for the host's next git command, no symlink (the
 checks refuse one), and nothing the pull request's `.gitattributes` would
 change. Then:
 
-1. `npm ci --ignore-scripts`, with the network: npm alone runs, though the
-   pull request's `.npmrc` applies (a STOP file).
+1. `npm ci --ignore-scripts`, with the network: npm alone runs. The checks
+   refuse a pull request with an `.npmrc` (one can name a program for npm
+   to run), and npm's cache is the container's own.
 2. Without the network: `npm rebuild` (the install scripts), lint,
    typecheck, the tests and the web build, and the browser tests with
    `--e2e`.
@@ -224,8 +237,10 @@ gh pr comment 42 --body-file .scratch/review/pr-42.review.md
 ```
 
 The review lives in the pull request's comments, never in the repository.
-Keep the `## Review` heading and the `Verdict:` line as they are: the
-dashboard's rules and step 0 read them.
+Keep the `## Review` heading, the `Verdict:` line and the `Reviewed at`
+line as they are: the dashboard's rules and step 0 read them. The commit is
+the report's **Head**, the one you read: step 0 asks for a new review as
+soon as the pull request's head is another.
 
 ```markdown
 ## Review
@@ -282,6 +297,8 @@ text, like everything in this repository, names no AI assistant.
 
 On a ✅, the maintainer approves the pull request on GitHub and merges it
 (squash: the commit takes the pull request's title, so check it once more).
+Step 0 must still say `reviewed ✅` for it: the head is the one the review
+names, nothing came after.
 An agent does it only when its maintainer tells it to, for that pull
 request:
 
@@ -291,8 +308,8 @@ gh pr merge 42 --squash
 scripts/review-pr.sh 42 --clean
 ```
 
-On a ⚠️, the maintainer decides; on a ❌, the author's next commit puts it
-back in step 0's queue (`review again`).
+On a ⚠️, the maintainer decides; on a ❌ or a `## Changes requested`, the
+author's next commit of their own puts it back in step 0's queue.
 
 ## Your own pull request
 

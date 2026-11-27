@@ -82,12 +82,14 @@ queue (`scripts/review-pr.sh --list`):
    `git show` and `git diff`, never in a checkout. Run its code only with
    `scripts/review-pr.sh <n> --checks`, after reading every file the report
    marks STOP; never its own scripts on this machine.
-3. Review it once its description passes the PR conventions check. A run
-   waiting for approval: read the STOP files, `.github/` first, then tell
-   your human whether it can be approved. **Approving a run is theirs.**
+3. A run waiting for approval (an outside contributor's): read the STOP
+   files, `.github/` first, then tell your human whether it can be
+   approved. **Approving a run is theirs.** Review once the description
+   passes the PR conventions check.
 4. `gh pr checks <n> --watch`, then the diff and the checklist; post
    `## Changes requested` when only the author can move (CI red, a
-   blocking finding), or `## Review` with its verdict.
+   blocking finding), or `## Review` with its verdict and the
+   `Reviewed at <head>` line of the commit you read.
 5. **Approving the pull request and merging it are your human's**, on a ✅;
    do them only when they tell you to, for that pull request.
 

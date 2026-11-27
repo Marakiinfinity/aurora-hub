@@ -17,8 +17,10 @@
 # (${XDG_CACHE_HOME:-~/.cache}/aurora-hub-review/pr-<n>/), written file by
 # file from git's objects: no .git a container could rewrite for the host's
 # next git command, no symlink, nothing the PR's .gitattributes would change.
-# Only `npm ci --ignore-scripts` gets the network; what runs the PR's code
-# runs without it. The host writes nothing into the copy once it is made.
+# Only `npm ci --ignore-scripts` gets the network (and the checks refuse a
+# PR with an .npmrc, which could make npm run one of its files); what runs
+# the PR's code runs without it. The host writes nothing into the copy once
+# it is made.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$(pwd -P)"
@@ -77,15 +79,20 @@ name="${repo#*/}"
 # from this checkout, in scripts/npm.sh's container.
 queue() {
   [ -d "$root/node_modules/tsx" ] || { echo "(run scripts/npm.sh ci first: the queue needs this checkout's packages)"; return 0; }
-  "$root/scripts/npm.sh" npx --no tsx scripts/review-queue.ts "$@" 2>/dev/null ||
-    echo "(the queue couldn't be read)"
+  local err
+  err="$(mktemp)"
+  "$root/scripts/npm.sh" npx --no tsx scripts/review-queue.ts "$@" 2>"$err" ||
+    echo "(the queue couldn't be read: $(grep -v '^npm warn' "$err" | tail -n1 | esc))"
+  rm -f "$err"
 }
+# One PR, or all the open ones, as the Hub's own queries ask for them.
+ask() { gh api graphql -f query="$1" -f owner="$owner" -f name="$name" || echo '{}'; }
 fields="$(cat "$root/src/github/queries/pr-fields.graphql")"
 
 if [ "$mode" = list ]; then
   open_prs="$(cat "$root/src/github/queries/open-prs.graphql")"
-  gh api graphql -f query="$open_prs
-$fields" -F owner="$owner" -F name="$name" | queue
+  ask "$open_prs
+$fields" | queue
   exit 0
 fi
 
@@ -138,14 +145,18 @@ packages() {
   git show "$ref:package.json" >"$after" 2>/dev/null || echo '{}' >"$after"
   jq -e . "$after" >/dev/null 2>&1 || { printf '\t%s\t\t\n' "the PR's package.json doesn't parse"; rm -f "$before" "$after"; return 0; }
   jq -e . "$before" >/dev/null 2>&1 || echo '{}' >"$before"
+  # A section that isn't an object is a row of its own, not a jq error that
+  # would end the table there.
   # shellcheck disable=SC2016
   jq -rn --slurpfile a "$before" --slurpfile b "$after" '
     def show: if . == null then "" elif type == "string" then . else tojson end;
+    def section: if . == null then {} elif type == "object" then . else {"(the whole section)": .} end;
     ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides", "scripts", "engines"][]
-    as $s | ($a[0][$s] // {}) as $o | ($b[0][$s] // {}) as $nw
+    as $s | ($a[0] | objects | .[$s] | section) as $o | ($b[0] | objects | .[$s] | section) as $nw
     | ([$o, $nw] | map(keys) | add | unique)[] as $k
     | select($o[$k] != $nw[$k])
-    | [$s, $k, ($o[$k] | show), ($nw[$k] | show)] | @tsv'
+    | [$s, $k, ($o[$k] | show), ($nw[$k] | show)] | @tsv' ||
+    printf '\t%s\t\t\n' "package.json couldn't be compared: read it in the diff"
   rm -f "$before" "$after"
 }
 # Every place the lock file fetches from but npm's registry, whatever its
@@ -182,10 +193,10 @@ elsewhere() {
   fi
   echo "## Where it stands"
   echo
-  gh api graphql -f query="query OnePr(\$owner: String!, \$name: String!) {
+  ask "query OnePr(\$owner: String!, \$name: String!) {
   repository(owner: \$owner, name: \$name) { pullRequest(number: $n) { ...PrFields } }
 }
-$fields" -F owner="$owner" -F name="$name" | queue --markdown
+$fields" | queue --markdown
   echo
   echo "## Checks on GitHub"
   echo
@@ -193,12 +204,13 @@ $fields" -F owner="$owner" -F name="$name" | queue --markdown
   if [ -n "$checks" ]; then
     esc <<<"$checks" | awk -F'\t' '{ printf "- **%s** %s / %s: %s\n", $1, $2, $3, $4 }'
   else
-    echo "None yet (a fork's runs may be waiting for approval: see above)."
+    echo "None yet (an outside contributor's runs wait for a maintainer's approval)."
   fi
   echo
   echo "## Commits"
   echo
-  git log --no-merges --format='%h %s' "$merge_base..$ref" | esc | sed 's/^/- /'
+  # Merges too: a merge commit can carry code of its own.
+  git log --no-show-signature --format='%h %s' "$merge_base..$ref" | esc | sed 's/^/- /'
   echo
   echo "$flagged"
   echo
@@ -260,6 +272,10 @@ git ls-tree -r -z --full-tree "$fetched" | while IFS= read -r -d '' entry; do
   esac
 done
 
+# npm reads the project's .npmrc even with --ignore-scripts, and one can
+# name a program for npm to run (git=…) while the network is on.
+[ ! -e "$box/.npmrc" ] || die "the PR holds an .npmrc: its checks don't run here."
+
 # The parity test reads prs.ps1 at the commit the PR pins. The checks run
 # offline, so it is fetched here, into the host's own folder (a fixed host, a
 # commit id checked as hex), and mounted read-only: the host writes nothing
@@ -290,7 +306,7 @@ fi
 # only, as this user, with no capability, no secret and no token.
 args=(--rm -u "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges
   --pids-limit 4096 --memory 8g --shm-size 1g
-  -e HOME=/tmp -e npm_config_cache=/work/.npm-cache -v "$box:/work" -w /work)
+  -e HOME=/tmp -e npm_config_cache=/tmp/npm-cache -v "$box:/work" -w /work)
 # Without pwsh the parity test is skipped (it fails only when CI is set).
 pwsh_dir="${PWSH_DIR:-/usr/lib/powershell-7}"
 if [ -x "$pwsh_dir/pwsh" ]; then
@@ -300,7 +316,7 @@ log="$out/pr-$n.checks.log"
 echo "Running the checks of #$n in $image (log: $log)…"
 set +e
 {
-  # The PR's .npmrc applies here: a STOP file of the report.
+  # The cache is the container's own: a .npm-cache/ in the PR isn't read.
   docker run "${args[@]}" "$image" npm ci --ignore-scripts --no-audit --no-fund &&
     docker run "${args[@]}" "${prs[@]}" --network none "$image" sh -c "$steps"
 } 2>&1 | tee "$log"

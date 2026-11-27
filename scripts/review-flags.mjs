@@ -124,9 +124,9 @@ export function parseDiff(text) {
       file.status = 'deleted';
     } else if (line.startsWith('new mode ')) {
       file.mode = line.slice('new mode '.length);
-    } else if (/^index [0-9a-f]+\.\.[0-9a-f]+ 120000$/.test(line)) {
-      // A symlink whose target changes: its mode is only on the index line.
-      file.mode ??= '120000';
+    } else if (/^index [0-9a-f]+\.\.[0-9a-f]+ (120000|160000)$/.test(line)) {
+      // A symlink or a submodule that changes: its mode is only on the index line.
+      file.mode ??= line.slice(-6);
     } else if (line.startsWith('rename from ')) {
       file.status = 'renamed';
       file.oldPath = headerPath(line.slice('rename from '.length), '') ?? file.oldPath;
@@ -308,6 +308,12 @@ export function reviewFlags(files) {
       live.filter((f) => !isTest(f)),
       RISKY_CODE,
     ),
+  );
+  add(
+    'submodule',
+    'look',
+    'A submodule: another repository at a commit of its own, not in this diff (the checks leave it out)',
+    live.filter((f) => f.mode === '160000').map((f) => f.path),
   );
   add(
     'executable',

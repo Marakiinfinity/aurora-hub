@@ -131,6 +131,17 @@ describe('parseDiff', () => {
       'test/parity/.cache/x.ps1',
       'docs/link',
     ]);
+    const sub = parseDiff(
+      [
+        'diff --git a/vendor/x b/vendor/x',
+        'new file mode 160000',
+        '--- /dev/null',
+        '+++ b/vendor/x',
+        '@@ -0,0 +1 @@',
+        '+Subproject commit 0123456',
+      ].join('\n'),
+    );
+    expect(reviewFlags(sub).map((f) => f.id)).toContain('submodule');
     // An executable file edited keeps its mode: nothing to flag.
     expect(ids(change('scripts/npm.sh', 3, 'a', 'b'))).not.toContain('executable');
   });
