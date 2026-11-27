@@ -75,7 +75,7 @@ export function Crashes() {
               ))}
             </ul>
           ) : (
-            <p className="empty">No open crash.</p>
+            <p className="empty">No crash the triage has grouped.</p>
           )}
           {data.unsigned.length ? (
             <>

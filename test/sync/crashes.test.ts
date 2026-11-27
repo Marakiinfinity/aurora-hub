@@ -5,7 +5,7 @@ import { crashReports } from '../../src/db/schema.js';
 import type { GitHubApi } from '../../src/github/client.js';
 import { operationName } from '../../src/github/queries.js';
 import { type GqlCrashIssue, storeCrashRest } from '../../src/sync/repo-store.js';
-import { syncRepoState } from '../../src/sync/repo-sync.js';
+import { syncCrashes } from '../../src/sync/repo-sync.js';
 import { getMeta, type SyncContext } from '../../src/sync/sync.js';
 import { report, triaged } from '../fixtures/crash-reports/cases.js';
 import { testDb } from '../helpers/db.js';
@@ -30,31 +30,22 @@ const node = (number: number, o: Partial<GqlCrashIssue> = {}): GqlCrashIssue => 
   updatedAt: `2026-11-2${number % 10}T00:00:00Z`,
   closedAt: null,
   body: triaged(report()),
-  labels: { nodes: [{ name: 'crash-triaged' }] },
   ...o,
 });
 
 type Page = { nodes: GqlCrashIssue[]; hasNextPage: boolean };
 
-/** GitHub answering RepoState, then CrashIssues, with these pages in turn. */
+/** GitHub answering CrashIssues with these pages in turn. */
 function github(pages: Page[]) {
-  const calls: { op: string; since: unknown }[] = [];
+  const calls: Record<string, unknown>[] = [];
   const gh: GitHubApi = {
     async graphql<T>(q: string, v: Record<string, unknown>) {
-      const op = operationName(q);
-      calls.push({ op, since: v.crashesSince });
+      if (operationName(q) !== 'CrashIssues') throw new Error(`unexpected ${operationName(q)}`);
+      calls.push(v);
       const page = pages[calls.length - 1] ?? { nodes: [], hasNextPage: false };
-      const crashes = { pageInfo: { hasNextPage: page.hasNextPage }, nodes: page.nodes };
-      if (op === 'CrashIssues') return { repository: { crashes } } as T;
+      const endCursor = page.hasNextPage ? `c${calls.length}` : null;
       return {
-        repository: {
-          databaseId: REPO,
-          defaultBranchRef: null,
-          tasks: null,
-          milestones: { nodes: [] },
-          releases: { nodes: [] },
-          crashes,
-        },
+        repository: { crashes: { pageInfo: { hasNextPage: page.hasNextPage, endCursor }, nodes: page.nodes } },
       } as T;
     },
     async get() {
@@ -70,65 +61,59 @@ function github(pages: Page[]) {
 
 const rows = async () =>
   db.select().from(crashReports).where(eq(crashReports.repoId, REPO)).orderBy(crashReports.number);
+const since = async () => ((await getMeta(db, 'crashes')) as { since: string | null } | null)?.since;
 
-describe('crash reports from the repository state', () => {
-  it('keeps what the triage wrote, all of them first, then only what changed', async () => {
+describe('crash reports read from GitHub', () => {
+  it('reads all of them the first time, page after page, then what changed since, with an overlap', async () => {
     const { ctx, calls } = github([
       {
         nodes: [node(1), node(2, { state: 'CLOSED', stateReason: 'DUPLICATE', closedAt: '2026-11-22T00:00:00Z' })],
         hasNextPage: true,
       },
-      // Labelled, but its body is no report: kept, unread.
+      // Its body is no report: kept, unread; it carries the label (the query's filter).
       { nodes: [node(3, { body: 'Not a report' })], hasNextPage: false },
-      { nodes: [], hasNextPage: false },
     ]);
-    const before = new Date().toISOString();
-    await syncRepoState(ctx, REPO);
-    // All of them the first time: past the first page, the next ones from the last change read.
-    expect(calls).toEqual([
-      { op: 'RepoState', since: null },
-      { op: 'CrashIssues', since: '2026-11-22T00:00:00Z' },
+    const before = Date.now();
+    expect(await syncCrashes(ctx, REPO)).toBe(3);
+    expect(calls.map((c) => [c.crashesSince, c.endCursor])).toEqual([
+      [null, null],
+      [null, 'c1'],
     ]);
-    expect((await rows()).map((r) => [r.number, r.state, r.stateReason, r.signature, r.version, r.kind, r.os])).toEqual(
-      [
-        [1, 'open', null, '0123456789abcdef', '0.8.0', 'Native exception 0xC0000005', 'Windows'],
-        [2, 'closed', 'duplicate', '0123456789abcdef', '0.8.0', 'Native exception 0xC0000005', 'Windows'],
-        [3, 'open', null, null, null, null, null],
-      ],
-    );
-    // Then only what changed since that read.
-    const since = ((await getMeta(db, 'crashes')) as { since: string }).since;
-    expect(since >= before).toBe(true);
-    await syncRepoState(ctx, REPO);
-    expect(calls[2]).toEqual({ op: 'RepoState', since });
+    expect(
+      (await rows()).map((r) => [r.number, r.state, r.stateReason, r.triaged, r.signature, r.version, r.os]),
+    ).toEqual([
+      [1, 'open', null, true, '0123456789abcdef', '0.8.0', 'Windows'],
+      [2, 'closed', 'duplicate', true, '0123456789abcdef', '0.8.0', 'Windows'],
+      [3, 'open', null, true, null, null, null],
+    ]);
+    // The next read starts 5 minutes before this one: the clocks differ.
+    const next = Date.parse(String(await since()));
+    expect(next).toBeGreaterThanOrEqual(before - 5 * 60_000 - 1000);
+    expect(next).toBeLessThanOrEqual(Date.now() - 5 * 60_000 + 1000);
+    await syncCrashes(ctx, REPO);
+    expect(calls[2]?.crashesSince).toBe(await since().then(() => new Date(next).toISOString()));
   });
 
-  it('goes on from the last change read when a page cannot move past it', async () => {
-    const same = '2026-11-23T00:00:00Z';
-    const { ctx, calls } = github([
-      { nodes: [node(1, { updatedAt: same })], hasNextPage: true },
-      { nodes: [node(2, { updatedAt: same })], hasNextPage: true },
-    ]);
-    await syncRepoState(ctx, REPO);
-    expect(calls.map((c) => c.op)).toEqual(['RepoState', 'CrashIssues']);
-    expect(((await getMeta(db, 'crashes')) as { since: string }).since).toBe(same);
+  it('goes on from the last change read past 30 pages', async () => {
+    const pages = Array.from({ length: 31 }, (_, i) => ({
+      nodes: [node(i + 1, { updatedAt: `2026-11-20T00:00:${String(i).padStart(2, '0')}Z` })],
+      hasNextPage: true,
+    }));
+    const { ctx, calls } = github(pages);
+    await syncCrashes(ctx, REPO);
+    expect(calls).toHaveLength(30);
+    expect(await since()).toBe('2026-11-20T00:00:29Z');
   });
 
-  it('reads no crash from an older recording, and keeps no cursor', async () => {
-    const { ctx } = github([]);
-    ctx.gh.graphql = async <T>() =>
-      ({
-        repository: {
-          databaseId: REPO,
-          defaultBranchRef: null,
-          tasks: null,
-          milestones: { nodes: [] },
-          releases: { nodes: [] },
-        },
-      }) as T;
-    await syncRepoState(ctx, REPO);
-    expect(await rows()).toEqual([]);
-    expect(await getMeta(db, 'crashes')).toBeNull();
+  it('keeps where it started from when a page fails', async () => {
+    const { ctx } = github([{ nodes: [node(1)], hasNextPage: false }]);
+    await syncCrashes(ctx, REPO);
+    const first = await since();
+    ctx.gh.graphql = async () => {
+      throw new Error('GitHub is down');
+    };
+    await expect(syncCrashes(ctx, REPO)).rejects.toThrow('GitHub is down');
+    expect(await since()).toBe(first);
   });
 });
 

@@ -285,7 +285,7 @@ export async function storeIssueRest(db: Conn, repoId: number, i: Rest): Promise
 
 // --- Crash reports ------------------------------------------------------------
 
-/** A crash report issue as RepoState's `crashes` gives it. */
+/** A crash report issue as CrashIssues gives it: it carries `crash-triaged` (the query's filter). */
 export interface GqlCrashIssue {
   number: number;
   title: string;
@@ -296,7 +296,6 @@ export interface GqlCrashIssue {
   updatedAt: string;
   closedAt?: string | null;
   body?: string | null;
-  labels?: { nodes: { name: string }[] } | null;
 }
 
 interface CrashIssue {
@@ -309,7 +308,8 @@ interface CrashIssue {
   updatedAt: string;
   closedAt: string | null;
   body: string | null;
-  labels: string[];
+  /** Carries `crash-triaged`. */
+  triaged: boolean;
 }
 
 /**
@@ -319,8 +319,7 @@ interface CrashIssue {
  */
 async function storeCrash(db: Conn, repoId: number, c: CrashIssue) {
   const report = readCrashReport(c.body);
-  // -contains ignores case; GitHub's label names do too.
-  const triaged = c.labels.some((l) => l.toLowerCase() === TRIAGED_LABEL);
+  const triaged = c.triaged;
   const key = and(eq(crashReports.repoId, repoId), eq(crashReports.number, c.number));
   if (!report && !triaged) {
     await db.delete(crashReports).where(and(key, sql`${crashReports.updatedAt} <= ${c.updatedAt}`));
@@ -364,7 +363,7 @@ export function storeCrashNode(db: Conn, repoId: number, c: GqlCrashIssue) {
     updatedAt: c.updatedAt,
     closedAt: c.closedAt ?? null,
     body: c.body ?? null,
-    labels: (c.labels?.nodes ?? []).map((l) => l.name),
+    triaged: true,
   });
 }
 
@@ -380,7 +379,8 @@ export function storeCrashRest(db: Conn, repoId: number, i: Rest) {
     updatedAt: i.updated_at ?? now(),
     closedAt: i.closed_at ?? null,
     body: typeof i.body === 'string' ? i.body : null,
-    labels: (i.labels ?? []).map((l: { name: string }) => l.name),
+    // -contains ignores case; GitHub's label names do too.
+    triaged: (i.labels ?? []).some((l: { name: string }) => String(l.name).toLowerCase() === TRIAGED_LABEL),
   });
 }
 

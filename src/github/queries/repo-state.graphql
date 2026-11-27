@@ -1,9 +1,7 @@
 # Everything about the repository that is not a PR or an issue, in one
 # request: the default branch's head and CI, the TASKS.md blob id (re-read
-# only when it changes), milestones, the latest releases, and the crash
-# reports the triage labelled that changed since the last read (open and
-# closed: a crash's duplicates are its count), oldest change first.
-query RepoState($owner: String!, $name: String!, $crashesSince: DateTime) {
+# only when it changes), milestones and the latest releases.
+query RepoState($owner: String!, $name: String!) {
   rateLimit {
     cost
     remaining
@@ -40,14 +38,6 @@ query RepoState($owner: String!, $name: String!, $crashesSince: DateTime) {
           totalCount
         }
       }
-    }
-    crashes: issues(
-      first: 100
-      states: [OPEN, CLOSED]
-      filterBy: { labels: ["crash-triaged"], since: $crashesSince }
-      orderBy: { field: UPDATED_AT, direction: ASC }
-    ) {
-      ...CrashPage
     }
     releases(first: 20, orderBy: { field: CREATED_AT, direction: DESC }) {
       nodes {

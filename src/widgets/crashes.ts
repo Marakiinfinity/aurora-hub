@@ -4,6 +4,13 @@
 // group is that issue, and its count every report signed alike, closed ones
 // included. A group with no open issue left (fixed, or closed by hand) is
 // gone from the card.
+//
+// The crash rows are kept by webhooks and a read of what changed: a webhook
+// lost (an issue closed, deleted, moved or unlabelled) would never be put
+// right. The open issues, read again in full every 10 minutes, have the last
+// word on which reports are open and which carry the label.
+
+import { TRIAGED_LABEL } from '../domain/crash-report.js';
 
 /** A crash report issue as the database holds it. */
 export interface SnapshotCrash {
@@ -63,7 +70,19 @@ const view = (c: SnapshotCrash): CrashIssueView => ({
 const byCreated = (a: SnapshotCrash, b: SnapshotCrash) =>
   (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || a.number - b.number;
 
-export function buildCrashes(crashes: SnapshotCrash[], now: Date): CrashesModel {
+function asOpenIssues(c: SnapshotCrash, openIssues: Map<number, string[]>): SnapshotCrash {
+  const labels = openIssues.get(c.number);
+  if (!labels) return c.state === 'open' ? { ...c, state: 'closed' } : c;
+  return { ...c, state: 'open', triaged: labels.some((l) => l.toLowerCase() === TRIAGED_LABEL) };
+}
+
+/**
+ * `openIssues`: every open issue's labels, by number, when the Hub has read
+ * them: a crash report not among them is closed, and one among them carries
+ * the label as they say.
+ */
+export function buildCrashes(all: SnapshotCrash[], now: Date, openIssues?: Map<number, string[]>): CrashesModel {
+  const crashes = openIssues ? all.map((c) => asOpenIssues(c, openIssues)) : all;
   // A signature compares as -eq does, ignoring case.
   const groups = new Map<string, SnapshotCrash[]>();
   for (const c of crashes) {

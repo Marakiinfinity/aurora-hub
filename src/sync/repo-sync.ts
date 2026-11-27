@@ -5,6 +5,8 @@
 //   plus the latest merge-queue runs (one REST request);
 // - open issues and their board Status (backfill, then on their own timer:
 //   3 points per 100 issues);
+// - crash reports the triage labelled, open and closed, changed since the last
+//   read (backfill, every reconcile; 1 point per 100);
 // - refreshes asked by webhooks: issues a board change named (by node id),
 //   the default branch's rollup after checks on it, TASKS.md after a push.
 
@@ -45,20 +47,11 @@ interface RepoStateData {
     tasks: { oid: string } | null;
     milestones: { pageInfo?: { hasNextPage: boolean }; nodes: GqlMilestone[] };
     releases: { nodes: GqlRelease[] };
-    /** Absent from older recordings. */
-    crashes?: { pageInfo?: { hasNextPage: boolean }; nodes: GqlCrashIssue[] };
   };
 }
 
 export async function syncRepoState(ctx: SyncContext, repoId: number) {
-  // Crash reports changed since the last read: all of them the first time.
-  const crashes = (await getMeta(ctx.db, 'crashes')) as { since?: string } | null;
-  const askedAt = new Date().toISOString();
-  const data = await ctx.gh.graphql<RepoStateData>(REPO_STATE, {
-    owner: ctx.owner,
-    name: ctx.name,
-    crashesSince: crashes?.since ?? null,
-  });
+  const data = await ctx.gh.graphql<RepoStateData>(REPO_STATE, { owner: ctx.owner, name: ctx.name });
   const r = data.repository;
   await ctx.db.transaction(async (tx) => {
     await storeHead(tx, repoId, r.defaultBranchRef?.target);
@@ -73,9 +66,7 @@ export async function syncRepoState(ctx: SyncContext, repoId: number) {
       r.milestones.pageInfo?.hasNextPage && numbers.length ? Math.min(...numbers) : undefined,
     );
     for (const rel of r.releases.nodes) await storeReleaseNode(tx, repoId, rel);
-    for (const c of r.crashes?.nodes ?? []) await storeCrashNode(tx, repoId, c);
   });
-  if (r.crashes) await syncMoreCrashes(ctx, repoId, r.crashes, askedAt);
   const stored = (await getMeta(ctx.db, 'tasks')) as { oid?: string } | null;
   // Also when the lines were never stored (a Hub updated from before they were).
   if (r.tasks?.oid && (r.tasks.oid !== stored?.oid || !(await hasTaskLines(ctx.db, repoId))))
@@ -85,42 +76,52 @@ export async function syncRepoState(ctx: SyncContext, repoId: number) {
   await ctx.onPrsChanged?.(repoId, []);
 }
 
-type CrashPage = NonNullable<RepoStateData['repository']['crashes']>;
-/** Pages read after RepoState's in one sync: enough for a first read of a few thousand reports. */
+interface CrashIssuesData {
+  repository: {
+    crashes: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: GqlCrashIssue[] };
+  };
+}
+
+/** Pages read in one sync: a first read of a few thousand reports. */
 const MAX_CRASH_PAGES = 30;
+/** The next read starts this long before the last one: the Hub's clock and GitHub's differ. */
+const CRASH_OVERLAP_MS = 5 * 60_000;
 
 /**
- * Past RepoState's first 100 crash reports (the first read of a
- * repository), the next ones, oldest change first, each page from the last
- * change read. Then the next sync reads from `askedAt`: every change before
- * it has been read. Stopped early (too many pages, or a page of reports all
- * changed at the same second), it goes on from the last change read.
+ * The crash reports the triage labelled, open and closed, changed since the
+ * last read (all of them the first time), page after page. Read again,
+ * a report is stored again: the next read overlaps the last one. Stopped
+ * past MAX_CRASH_PAGES, the next goes on from the last change read; failed
+ * midway, from where the last one started.
  */
-async function syncMoreCrashes(ctx: SyncContext, repoId: number, first: CrashPage, askedAt: string) {
-  let page = first;
-  let count = page.nodes.length;
-  let since: string | null = null;
-  for (let n = 0; page.pageInfo?.hasNextPage; n++) {
-    const last = page.nodes.at(-1)?.updatedAt ?? null;
-    if (!last || last === since || n >= MAX_CRASH_PAGES) {
-      since = last ?? since;
-      break;
-    }
-    since = last;
-    const data = await ctx.gh.graphql<{ repository: { crashes: CrashPage } }>(CRASH_ISSUES, {
+export async function syncCrashes(ctx: SyncContext, repoId: number) {
+  const since = ((await getMeta(ctx.db, 'crashes')) as { since?: string } | null)?.since ?? null;
+  const askedAt = Date.now();
+  let endCursor: string | null = null;
+  let last: string | null = null;
+  let count = 0;
+  let done = false;
+  for (let page = 1; ; page++) {
+    const data: CrashIssuesData = await ctx.gh.graphql<CrashIssuesData>(CRASH_ISSUES, {
       owner: ctx.owner,
       name: ctx.name,
       crashesSince: since,
+      endCursor,
     });
-    page = data.repository.crashes;
-    const nodes = page.nodes;
+    const conn = data.repository.crashes;
     await ctx.db.transaction(async (tx) => {
-      for (const c of nodes) await storeCrashNode(tx, repoId, c);
+      for (const c of conn.nodes) await storeCrashNode(tx, repoId, c);
     });
-    count += nodes.length;
+    count += conn.nodes.length;
+    last = conn.nodes.at(-1)?.updatedAt ?? last;
+    done = !conn.pageInfo.hasNextPage;
+    if (done || page >= MAX_CRASH_PAGES) break;
+    endCursor = conn.pageInfo.endCursor;
   }
-  const done = !page.pageInfo?.hasNextPage;
-  await setMeta(ctx.db, 'crashes', { since: done ? askedAt : since, count, at: new Date().toISOString() });
+  const next = done ? new Date(askedAt - CRASH_OVERLAP_MS).toISOString() : (last ?? since);
+  await setMeta(ctx.db, 'crashes', { since: next, count, at: new Date().toISOString() });
+  if (count) await ctx.onPrsChanged?.(repoId, []);
+  return count;
 }
 
 /** Reads TASKS.md and keeps its summary (sync_meta "tasks"). */

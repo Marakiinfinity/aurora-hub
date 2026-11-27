@@ -42,9 +42,9 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   `TASKS.md` searchable. Epics are landmarks, not work: each shows how many
   of its sub-issues are closed and open.
 - **Crashes**: the viewer's crash reports grouped by the signature the crash
-  triage wrote, each under its first report, with how many came, how many
-  this week, versions and systems; and the reports the triage hasn't reached
-  ([the dashboard](docs/dashboard.md)).
+  triage wrote, each under its lowest-numbered open report, with how many
+  came, how many this week, versions and systems; and the reports the triage
+  hasn't reached ([the dashboard](docs/dashboard.md)).
 - **Today** at `/today`: only what needs you now, the most pressing first:
   your sessions and PRs waiting on you, your reviews, a maintainer's
   decisions and merges, your urgent or stalled issues

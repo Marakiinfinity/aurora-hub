@@ -81,4 +81,26 @@ describe('crashes', () => {
     expect(m.waiting.map((i) => i.number)).toEqual([6, 2]);
     expect(m.unsigned.map((i) => i.number)).toEqual([8]);
   });
+
+  it('takes which reports are open and labelled from the open issues, which a lost webhook cannot leave wrong', () => {
+    const m = buildCrashes(
+      [
+        // Closed while its webhook was lost: the open issues no longer have it.
+        crash(10, { state: 'open' }),
+        crash(11, { state: 'open', signature: 'bbbbbbbbbbbbbbbb' }),
+        // Unlabelled meanwhile: no longer a reference, waiting again.
+        crash(12, { state: 'open', signature: 'cccccccccccccccc' }),
+        // Reopened while its webhook was lost.
+        crash(13, { signature: 'dddddddddddddddd' }),
+      ],
+      NOW,
+      new Map([
+        [11, ['Crash-Triaged']],
+        [12, ['bug']],
+        [13, ['crash-triaged']],
+      ]),
+    );
+    expect(m.groups.map((g) => g.reference.number)).toEqual([11, 13]);
+    expect(m.waiting.map((i) => i.number)).toEqual([12]);
+  });
 });

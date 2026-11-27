@@ -99,6 +99,9 @@ const repoState = () => ({
   },
 });
 
+/** No crash report: what CrashIssues answers by default. */
+const noCrashes = () => ({ repository: { crashes: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } });
+
 /** A fake GitHub answering by operation name. */
 function fakeGitHub(answers: Record<string, (vars: Record<string, unknown>, query: string) => unknown>) {
   const calls: string[] = [];
@@ -106,7 +109,7 @@ function fakeGitHub(answers: Record<string, (vars: Record<string, unknown>, quer
     async graphql<T>(query: string, vars: Record<string, unknown>) {
       const op = operationName(query);
       calls.push(op);
-      const answer = answers[op] ?? (op === 'RepoState' ? repoState : undefined);
+      const answer = answers[op] ?? (op === 'RepoState' ? repoState : op === 'CrashIssues' ? noCrashes : undefined);
       if (!answer) throw new Error(`unexpected query ${op}`);
       return answer(vars, query) as T;
     },
@@ -129,7 +132,13 @@ function answeredLikeGitHub(calls: string[], answers: Record<string, () => { dat
   const graphql = checkedGraphql(async (_route, options) => {
     const op = operationName(String(options.query));
     calls.push(op);
-    const answer = answers[op] ?? (op === 'RepoState' ? () => ({ data: repoState() }) : undefined);
+    const answer =
+      answers[op] ??
+      (op === 'RepoState'
+        ? () => ({ data: repoState() })
+        : op === 'CrashIssues'
+          ? () => ({ data: noCrashes() })
+          : undefined);
     if (!answer) throw new Error(`unexpected query ${op}`);
     return { status: 200, headers: { 'content-type': 'application/json' }, data: answer() };
   });
@@ -197,6 +206,22 @@ describe('database round trip', () => {
 });
 
 describe('backfill', () => {
+  it('finishes when the crash reports cannot be read, and reads them at the next sync', async () => {
+    const logged: string[] = [];
+    const { gh } = fakeGitHub({
+      OpenPrs: () => page([pr(1, { rollup: 'SUCCESS' })], null, false),
+      MergedPrs: () => ({ repository: { pullRequests: { nodes: [] } } }),
+      OpenIssues: () => ({ repository: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } }),
+      CrashIssues: () => {
+        throw new Error('timeout');
+      },
+    });
+    await backfill({ ...ctx(gh), log: (m) => logged.push(m) });
+    expect(await getMeta(db, 'backfill')).toMatchObject({ openPrs: 1 });
+    expect(logged).toContain('crash reports not read');
+    expect(await getMeta(db, 'crashes')).toBeNull();
+  });
+
   it('fills a fresh database: open PRs over two pages, merged PRs, open issues', async () => {
     const { gh, calls } = fakeGitHub({
       OpenPrs: (v) =>
@@ -227,7 +252,15 @@ describe('backfill', () => {
     });
     const summary = await backfill(ctx(gh));
     expect(summary).toMatchObject({ openPrs: 3, mergedPrs: 1, openIssues: 1 });
-    expect(calls).toEqual(['OpenPrs', 'OpenPrs', 'MergedPrs', 'OpenIssues', 'RepoState', 'file:TASKS.md']);
+    expect(calls).toEqual([
+      'OpenPrs',
+      'OpenPrs',
+      'MergedPrs',
+      'OpenIssues',
+      'RepoState',
+      'file:TASKS.md',
+      'CrashIssues',
+    ]);
 
     const prs = await db.select().from(pullRequests).orderBy(pullRequests.number);
     expect(prs.map((p) => [p.number, p.state])).toEqual([

@@ -3,6 +3,7 @@
 fragment CrashPage on IssueConnection {
   pageInfo {
     hasNextPage
+    endCursor
   }
   nodes {
     number
@@ -14,10 +15,5 @@ fragment CrashPage on IssueConnection {
     updatedAt
     closedAt
     body
-    labels(first: 20) {
-      nodes {
-        name
-      }
-    }
   }
 }

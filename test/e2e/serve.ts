@@ -12,6 +12,7 @@ import {
   storeCrashRest,
   storeHead,
   storeIssueNode,
+  storeIssueRest,
   storeMilestoneNode,
   storeTaskLines,
 } from '../../src/sync/repo-store.js';
@@ -134,8 +135,8 @@ for (const i of [
 // Crash reports: one crash, its first report open and two duplicates; another
 // report the triage hasn't reached yet.
 const ago = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
-const crash = (number: number, h: number, o: Record<string, unknown> = {}) =>
-  storeCrashRest(db, REPO.id, {
+const crash = async (number: number, h: number, o: Record<string, unknown> = {}) => {
+  const issue = {
     number,
     title: 'Crash: native exception 0xC0000005 in aurora_render::draw',
     html_url: `https://github.com/Aurora-Viewer/Aurora-Viewer/issues/${number}`,
@@ -146,7 +147,11 @@ const crash = (number: number, h: number, o: Record<string, unknown> = {}) =>
     updated_at: ago(h),
     body: triaged(report()),
     ...o,
-  });
+  };
+  await storeCrashRest(db, REPO.id, issue);
+  // The open ones are open issues too, as the issues sync reads them.
+  if (issue.state === 'open') await storeIssueRest(db, REPO.id, { ...issue, user: { login: 'tester', type: 'User' } });
+};
 await crash(905, 72, { state: 'open', state_reason: null });
 await crash(910, 30, { body: triaged(report({ version: '0.9.0', system: 'arch linux (x86_64)' })) });
 await crash(912, 5);

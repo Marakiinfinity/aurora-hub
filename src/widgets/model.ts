@@ -327,7 +327,15 @@ export function buildShared(id: SharedWidgetId, snap: Snapshot): WidgetModel {
     case 'epics':
       return { id, ...base, ...buildEpics(snap.board) };
     case 'crashes':
-      return { id, ...base, ...buildCrashes(snap.crashes ?? [], new Date(snap.computedAt)) };
+      return {
+        id,
+        ...base,
+        ...buildCrashes(
+          snap.crashes ?? [],
+          new Date(snap.computedAt),
+          snap.linkedIssues && new Map(snap.linkedIssues.map((i) => [i.number, i.labels])),
+        ),
+      };
     case 'tasks':
       return { id, ...base, tasks: buildTasks(snap) };
     case 'activity':

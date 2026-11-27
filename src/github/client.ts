@@ -353,27 +353,17 @@ export async function createTokenClient(token: string, o: { baseUrl?: string } =
 /**
  * Replays recorded responses: <dir>/<OperationName>.json holds an array of
  * pages (each a GraphQL `data` object). A request with `endCursor` gets the
- * page after the one whose cursor it carries; one with `crashesSince` (a
- * page of crash reports from the last change of the one before) gets the
- * next recorded page, in order.
+ * page after the one whose cursor it carries.
  */
 export function replayClient(dir: string): GitHubApi {
   const cache = new Map<string, unknown[]>();
-  const served = new Map<string, number>();
   const pages = (op: string) => {
     if (!cache.has(op)) cache.set(op, JSON.parse(readFileSync(join(dir, `${op}.json`), 'utf8')));
     return cache.get(op) as unknown[];
   };
   return {
     async graphql<T>(query: string, variables: Record<string, unknown>) {
-      const op = operationName(query);
-      const list = pages(op);
-      if (variables.crashesSince && op !== 'RepoState') {
-        const i = served.get(op) ?? 0;
-        served.set(op, i + 1);
-        if (i >= list.length) throw new Error(`no recorded ${op} page ${i + 1}`);
-        return list[i] as T;
-      }
+      const list = pages(operationName(query));
       const cursor = variables.endCursor;
       if (!cursor) return list[0] as T;
       const i = list.findIndex((p) => JSON.stringify(p).includes(`"endCursor":${JSON.stringify(cursor)}`));
