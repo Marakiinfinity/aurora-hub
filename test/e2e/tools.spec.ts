@@ -42,6 +42,15 @@ test('an outside PR says what its description misses, on its row and in its pane
   await expect(panel.locator('a[href^="https://example.org"]')).toHaveCount(0);
 });
 
+test('the review slots say who waits, and what the slot workflow owes', async ({ page }) => {
+  const slots = card(page, 'Outside contributors').locator('ul.slots li', { hasText: 'visitor' });
+  await expect(slots).toContainText('1/10 in review');
+  await expect(slots).toContainText('1 waiting');
+  await expect(slots).toContainText('next back: #48');
+  // A slot is free and #48 still waits: the workflow gives it back at its next run.
+  await expect(slots).toContainText('#48 back in review');
+});
+
 test('My queue suggests what to review next, and a conflicting PR says it needs a rebase', async ({ page }) => {
   const me = card(page, 'My queue');
   await expect(me.getByRole('heading', { name: 'Next to review' })).toBeVisible();

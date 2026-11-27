@@ -2,7 +2,7 @@
 # Runs npm/npx in a throwaway Node container, so a dev PC needs only Docker.
 # Usage: scripts/npm.sh install | scripts/npm.sh test | scripts/npm.sh npx tsc --noEmit
 # PWSH_DIR (default /usr/lib/powershell-7) is mounted when present, for the
-# parity tests against prs.ps1, pr-description.ps1 and crash-triage.ps1.
+# parity tests against the Aurora Viewer scripts the Hub ports.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 image="${NODE_IMAGE:-node:26-bookworm-slim}"
@@ -15,6 +15,7 @@ fi
 [ -n "${PRS_PS1:-}" ] && args+=(-e PRS_PS1)
 [ -n "${PR_DESCRIPTION_PS1:-}" ] && args+=(-e PR_DESCRIPTION_PS1)
 [ -n "${CRASH_TRIAGE_PS1:-}" ] && args+=(-e CRASH_TRIAGE_PS1)
+[ -n "${PR_SLOTS_PS1:-}" ] && args+=(-e PR_SLOTS_PS1)
 # Extra docker run arguments, e.g. NPM_DOCKER_ARGS="--network host -e DATABASE_URL=..."
 # shellcheck disable=SC2206
 [ -n "${NPM_DOCKER_ARGS:-}" ] && args+=($NPM_DOCKER_ARGS)

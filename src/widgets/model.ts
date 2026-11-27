@@ -9,6 +9,7 @@
 
 import type { AwaitingRun } from '../db/schema.js';
 import { DESCRIPTION_LABEL, descriptionProblems } from '../domain/pr-description.js';
+import { byCreated, PR_SLOT_LABEL, PR_SLOT_LIMIT, type SlotItem, type SlotPlan, slotPlan } from '../domain/pr-slots.js';
 import { orderPrs, type PrState } from '../domain/pr-state.js';
 import {
   focusOf,
@@ -101,6 +102,8 @@ export interface SnapshotPr {
   reviewedAt?: string | null;
   /** When changes were last asked for, if that is the last word. */
   askedAt?: string | null;
+  /** An outside contributor's PR a maintainer started reviewing, for its review slot (./snapshot.ts). */
+  slotReviewed?: boolean;
 }
 
 export interface SnapshotIssue {
@@ -181,9 +184,26 @@ export interface OutsideModel {
    */
   descriptionMissing: Record<number, string[]>;
   waitingForSlot: number;
+  /**
+   * The review slots (src/domain/pr-slots.ts) of the outside contributors
+   * who have a PR waiting for one, are at the limit, or are owed something
+   * by the Review slots workflow. Most in review first.
+   */
+  slots: SlotView[];
   /** Outside contributors' open PRs that are not hidden. */
   inReview: number;
 }
+export interface SlotView {
+  author: string;
+  /** Open PRs taking a slot: not a draft, not on hold, not waiting. */
+  inReview: number;
+  limit: number;
+  /** Waiting for a slot, in the order they come back: the oldest first. */
+  waiting: PrView[];
+  /** What the Review slots workflow has yet to do, by its rules: empty when it has caught up. */
+  pending: SlotPlan;
+}
+
 export interface MeModel {
   login: string;
   /** The profiles ordering this queue: the team focus and your own. */
@@ -273,6 +293,47 @@ function decisions(prs: SnapshotPr[]): DecisionsModel {
   };
 }
 
+/** A PR as the review slot plan reads it (Get-PrSlotPlan's items). */
+function slotItem(p: SnapshotPr): SlotItem {
+  const has = (l: string) => p.labels.some((x) => x.toLowerCase() === l);
+  return {
+    number: p.number,
+    draft: p.isDraft,
+    waiting: has(PR_SLOT_LABEL),
+    onHold: has('on-hold'),
+    // In the merge queue, or set to merge automatically.
+    protected: p.state.queue.state !== '',
+    // The workflow looks for a team member's review in the last 50 comments;
+    // the Hub, for one by anyone but the author and the bots in the last 10.
+    reviewed: p.slotReviewed ?? (p.state.review.state !== 'Pending' || p.state.changesAsked),
+    // Never missing on GitHub; a row without it is read again at the reconcile.
+    created: p.createdAt ?? p.updatedAt,
+  };
+}
+
+/** Each outside contributor's slots, for those worth a line (OutsideModel.slots). */
+function slots(theirs: SnapshotPr[]): SlotView[] {
+  const byAuthor = new Map<string, SnapshotPr[]>();
+  for (const p of theirs) if (p.author) byAuthor.set(p.author, [...(byAuthor.get(p.author) ?? []), p]);
+  const out: SlotView[] = [];
+  for (const [author, prs] of byAuthor) {
+    const items = prs.map(slotItem);
+    const pending = slotPlan(items);
+    const active = items.filter((i) => !i.draft && !i.onHold);
+    const inReview = active.filter((i) => !i.waiting).length;
+    const waiting = active
+      .filter((i) => i.waiting)
+      .sort(byCreated)
+      .map((i) => prs.find((p) => p.number === i.number) as SnapshotPr);
+    const owed = pending.wait.length + pending.back.length + pending.unlabel.length;
+    if (!waiting.length && inReview < PR_SLOT_LIMIT && !owed) continue;
+    out.push({ author, inReview, limit: PR_SLOT_LIMIT, waiting: waiting.map(prView), pending });
+  }
+  return out.sort(
+    (a, b) => b.inReview - a.inReview || b.waiting.length - a.waiting.length || a.author.localeCompare(b.author),
+  );
+}
+
 function outside(all: SnapshotPr[]): OutsideModel {
   const humans = all.filter((p) => !p.isBot);
   const theirs = humans.filter(isOutside);
@@ -298,7 +359,8 @@ function outside(all: SnapshotPr[]): OutsideModel {
         .filter((p) => !p.isDraft && p.body != null)
         .map((p) => [p.number, descriptionProblems(p.body).map((x) => x.part)]),
     ),
-    waitingForSlot: theirs.filter((p) => hasLabel(p, 'waiting-for-slot')).length,
+    waitingForSlot: theirs.filter((p) => hasLabel(p, PR_SLOT_LABEL)).length,
+    slots: slots(theirs),
     inReview: theirs.filter((p) => !p.state.hidden).length,
   };
 }

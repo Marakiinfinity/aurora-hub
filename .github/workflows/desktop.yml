@@ -1,0 +1,127 @@
+# The desktop app (desktop/): its checks on a change to it, and on a
+# `desktop-v0.1.0` tag, its installers for Windows, macOS and Linux in a draft
+# GitHub release. Run by hand (Actions › Desktop), it builds the installers as
+# workflow artifacts only. The installers are not signed yet (docs/desktop.md).
+# Only GitHub's own actions: the repository allows no other but docker/*.
+name: Desktop
+on:
+  push:
+    branches: [main]
+    paths: ["desktop/**", ".github/workflows/desktop.yml"]
+    tags: ["desktop-v*.*.*"]
+  pull_request:
+    paths: ["desktop/**", ".github/workflows/desktop.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.workflow_ref }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  TAURI_CLI: "@tauri-apps/cli@2.12.6"
+  # What Tauri needs on Linux: the web view, the tray, D-Bus; patchelf for the AppImage.
+  LINUX_DEPS: libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev libxdo-dev patchelf
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            desktop/target
+          key: desktop-check-${{ runner.os }}-${{ hashFiles('desktop/Cargo.lock') }}
+          restore-keys: desktop-check-${{ runner.os }}-
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+
+  build:
+    if: startsWith(github.ref, 'refs/tags/desktop-v') || github.event_name == 'workflow_dispatch'
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+          - os: macos-latest
+            args: --target universal-apple-darwin
+          - os: ubuntu-22.04
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The tag's version must be the app's: the installers carry it.
+      - if: github.ref_type == 'tag'
+        run: |
+          want="${GITHUB_REF_NAME#desktop-v}"
+          have="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+          test "$want" = "$have" || { echo "Tag $GITHUB_REF_NAME, but desktop/Cargo.toml says $have"; exit 1; }
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            desktop/target
+          key: desktop-build-${{ matrix.os }}-${{ hashFiles('desktop/Cargo.lock') }}
+          restore-keys: desktop-build-${{ matrix.os }}-
+      # The cache holds target/: an older version's installers must not ride along.
+      - run: rm -rf target/release/bundle target/*/release/bundle
+      - run: npx --yes "$TAURI_CLI" build ${{ matrix.args }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installers-${{ matrix.os }}
+          path: |
+            desktop/target/**/bundle/nsis/*.exe
+            desktop/target/**/bundle/msi/*.msi
+            desktop/target/**/bundle/dmg/*.dmg
+            desktop/target/**/bundle/appimage/*.AppImage
+            desktop/target/**/bundle/deb/*.deb
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the draft release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: installers-*
+          path: installers
+          merge-multiple: true
+      # A draft: a maintainer reads it and publishes it.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          find installers -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' \) -print0 |
+            xargs -0 gh release create "$GITHUB_REF_NAME" --draft --verify-tag --latest=false \
+              --title "Aurora Hub desktop ${GITHUB_REF_NAME#desktop-v}" \
+              --notes "The tray app: the agent task reporter and its notifications ([docs](https://github.com/$GH_REPO/blob/main/docs/desktop.md)). Not signed yet: see the docs for the first start."

@@ -1,0 +1,579 @@
+// The Claude Code hook: Claude runs `aurora-hub claude-hook` on a session's
+// events, and it records the session's state in a small local file. Fast, no
+// network, never fails. The tray app and the report read those files.
+
+use std::fs;
+use std::io::Read;
+use std::path::{Component, Path, PathBuf};
+
+use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
+
+use crate::config::{self, Config, Paths};
+use crate::sessions::Record;
+use crate::text::{iso, parse_time};
+
+/// The argument that runs the hook.
+pub const ARG: &str = "claude-hook";
+
+/// The Claude Code events the hook listens to.
+pub const EVENTS: [&str; 5] = [
+    "SessionStart",
+    "UserPromptSubmit",
+    "Notification",
+    "Stop",
+    "SessionEnd",
+];
+/// And PostToolUse, for `gh pr` commands only (in the background): which PR a session reviews.
+pub const PR_EVENT: &str = "PostToolUse";
+
+/// Reads the event Claude sends on stdin and records it; errors are swallowed,
+/// as a hook that fails would show in the person's session.
+pub fn run(paths: &Paths) {
+    let mut input = String::new();
+    if std::io::stdin().read_to_string(&mut input).is_err() {
+        return;
+    }
+    let Ok(data) = serde_json::from_str::<Value>(&input) else {
+        return;
+    };
+    let _ = record(paths, &config::load(paths), &data, chrono::Utc::now());
+}
+
+pub fn record(
+    paths: &Paths,
+    config: &Config,
+    data: &Value,
+    now: chrono::DateTime<chrono::Utc>,
+) -> std::io::Result<()> {
+    let event = data["hook_event_name"].as_str().unwrap_or_default();
+    let sid = data["session_id"].as_str().unwrap_or_default();
+    let place = data["cwd"]
+        .as_str()
+        .and_then(|cwd| find_place(Path::new(cwd), config));
+    if let Some(p) = place.as_deref().filter(|p| !p.is_empty()) {
+        // The task's "agent active" time.
+        fs::create_dir_all(paths.agent_dir())?;
+        fs::write(paths.agent_dir().join(p), iso(now))?;
+    }
+    if sid.is_empty() {
+        return Ok(());
+    }
+    let id = session_id(sid);
+    let file = paths.session_dir().join(format!("{id}.json"));
+    let Some(place) = place.filter(|_| event != "SessionEnd") else {
+        let _ = fs::remove_file(&file);
+        return Ok(());
+    };
+    let old: Option<Record> = fs::read_to_string(&file)
+        .ok()
+        .and_then(|s| serde_json::from_str(s.trim_start_matches('\u{feff}')).ok());
+    let state = match event {
+        "PostToolUse" | "UserPromptSubmit" => "working".to_string(),
+        "Notification" => "waiting".to_string(),
+        "Stop" | "SessionStart" => "idle".to_string(),
+        _ => old
+            .as_ref()
+            .map(|o| o.state.clone())
+            .unwrap_or_else(|| "idle".into()),
+    };
+    let started = old
+        .as_ref()
+        .and_then(|o| o.started_at.as_deref())
+        .and_then(parse_time)
+        .map(iso)
+        .unwrap_or_else(|| iso(now));
+    // The PR it works on: from a `gh pr` command, else the one it had.
+    let mut pr = old.as_ref().and_then(|o| o.pr);
+    if event == PR_EVENT
+        && let Some(found) = data["tool_input"]["command"]
+            .as_str()
+            .and_then(|c| find_command_pr(c, config.slug()))
+    {
+        pr = Some(found);
+    }
+    let rec = Record {
+        id,
+        place,
+        state,
+        started_at: Some(started),
+        at: iso(now),
+        pr,
+        transcript: data["transcript_path"].as_str().map(String::from),
+    };
+    fs::create_dir_all(paths.session_dir())?;
+    // Whole or not at all: the tray reads these files every few seconds.
+    config::write_atomic(&file, serde_json::to_string(&rec)?.as_bytes())
+}
+
+/// A short hash: tells sessions apart without sending their id.
+pub fn session_id(sid: &str) -> String {
+    Sha256::digest(sid.as_bytes())[..4]
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// `..` and `.` taken out, as .NET's GetFullPath does (the path need not exist).
+fn normalize(p: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::CurDir => {}
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// For comparing paths: one separator, no trailing one, any case (as the script compared them).
+fn key(p: &Path) -> String {
+    normalize(p)
+        .to_string_lossy()
+        .replace('\\', "/")
+        .trim_end_matches('/')
+        .to_lowercase()
+}
+
+/// Where a Claude Code session runs: the folder name of one of the configured
+/// checkout's worktrees, "" for the checkout itself, or None elsewhere.
+pub fn find_place(cwd: &Path, config: &Config) -> Option<String> {
+    if config.repo.is_empty() {
+        return None;
+    }
+    let repo = key(Path::new(&config.repo));
+    let repo_git = format!("{repo}/.git");
+    let mut dir = Some(cwd);
+    while let Some(d) = dir {
+        let git = d.join(".git");
+        if git.is_file() {
+            // A worktree: its .git file points into the checkout's .git/worktrees.
+            let text = fs::read_to_string(&git).ok()?;
+            let line = text.lines().next()?.trim_start_matches("gitdir:").trim();
+            let target = if Path::new(line).is_absolute() {
+                PathBuf::from(line)
+            } else {
+                d.join(line)
+            };
+            let target = key(&target);
+            if target == repo_git || target.starts_with(&format!("{repo_git}/")) {
+                return d.file_name().map(|n| n.to_string_lossy().into_owned());
+            }
+            return None;
+        }
+        if git.exists() {
+            return (key(d) == repo).then(String::new);
+        }
+        dir = d.parent();
+    }
+    None
+}
+
+/// The PR a `gh pr <view|diff|checkout|review|comment…> <number>` command is
+/// about, in the Hub's repository: by number, #number or its URL. None for
+/// another repository (`--repo`), or a command with no number.
+pub fn find_command_pr(command: &str, slug: &str) -> Option<u64> {
+    let re = regex::Regex::new(
+        r"\bgh\s+pr\s+(view|diff|checkout|co|review|comment|checks|edit|ready)\b([^;&|\n]*)",
+    )
+    .ok()?;
+    let rest = re.captures(command)?.get(2)?.as_str();
+    let repo = regex::Regex::new(r"(?:-R|--repo)[\s=]+(\S+)").ok()?;
+    if let Some(r) = repo.captures(rest)
+        && !r[1]
+            .trim_matches(|c| c == '"' || c == '\'')
+            .eq_ignore_ascii_case(slug)
+    {
+        return None;
+    }
+    let url = regex::Regex::new(r"github\.com/([^/\s]+/[^/\s]+)/pull/(\d+)").ok()?;
+    if let Some(u) = url.captures(rest) {
+        if !u[1].eq_ignore_ascii_case(slug) {
+            return None;
+        }
+        return u[2].parse().ok();
+    }
+    rest.split_whitespace().find_map(|w| {
+        let digits = w.strip_prefix('#').unwrap_or(w);
+        (!digits.is_empty() && digits.len() <= 7 && digits.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| digits.parse().ok())
+            .flatten()
+    })
+}
+
+// --- Installing the hook in the person's own Claude Code settings.
+
+pub fn claude_settings_file() -> PathBuf {
+    let base = std::env::var_os("CLAUDE_CONFIG_DIR")
+        .filter(|d| !d.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| config::home_dir().join(".claude"));
+    base.join("settings.json")
+}
+
+/// The program Claude should run: this one where it stays installed. An
+/// AppImage runs from a mount that goes when it quits, so the AppImage file
+/// itself; a macOS app run from its disk image or moved aside by Gatekeeper
+/// (translocated) has no lasting path, so none.
+pub fn installed_exe() -> Result<PathBuf, String> {
+    if let Some(appimage) = std::env::var_os("APPIMAGE").filter(|a| !a.is_empty()) {
+        return Ok(PathBuf::from(appimage));
+    }
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let text = exe.to_string_lossy();
+    if cfg!(target_os = "macos")
+        && (text.contains("/AppTranslocation/") || text.starts_with("/Volumes/"))
+    {
+        return Err("Move Aurora Hub to Applications and open it from there first: the hook needs a path that stays.".into());
+    }
+    Ok(exe)
+}
+
+/// The command Claude runs: this program, wherever it is installed.
+pub fn command_for(exe: &Path) -> String {
+    let path = exe.to_string_lossy();
+    if cfg!(windows) {
+        // Forward slashes: Claude may run hooks through Git Bash, where `\` escapes.
+        return format!("\"{}\" {ARG}", path.replace('\\', "/"));
+    }
+    // Single quotes: nothing inside is expanded by the shell (a `$` in a folder name).
+    format!("'{}' {ARG}", path.replace('\'', "'\\''"))
+}
+
+/// Ours, from this app (any install path).
+fn is_app_hook(command: &str) -> bool {
+    command.contains("aurora-hub") && command.trim_end().ends_with(ARG)
+}
+
+fn is_script_hook(command: &str) -> bool {
+    command.contains("hub-reporter.ps1")
+}
+
+/// Every hook command in Claude Code's settings.
+fn commands(file: &Path) -> Vec<String> {
+    let Ok(raw) = fs::read_to_string(file) else {
+        return Vec::new();
+    };
+    let Ok(v) = serde_json::from_str::<Value>(raw.trim_start_matches('\u{feff}')) else {
+        return Vec::new();
+    };
+    let Some(hooks) = v.get("hooks").and_then(Value::as_object) else {
+        return Vec::new();
+    };
+    hooks
+        .values()
+        .filter_map(Value::as_array)
+        .flatten()
+        .filter_map(|g| g.get("hooks").and_then(Value::as_array))
+        .flatten()
+        .filter_map(|h| h.get("command").and_then(Value::as_str).map(String::from))
+        .collect()
+}
+
+/// The app's hook command in the settings, if there is one.
+pub fn installed_command(file: &Path) -> Option<String> {
+    commands(file).into_iter().find(|c| is_app_hook(c))
+}
+
+/// True when the settings hold the script's hook.
+pub fn has_script_hook(file: &Path) -> bool {
+    commands(file).iter().any(|c| is_script_hook(c))
+}
+
+/// Adds the hook (`command` Some) or takes it out (None), leaving everyone
+/// else's hooks and settings as they are; the script's hook goes either way.
+/// A copy of the file is kept first.
+pub fn set(file: &Path, command: Option<&str>) -> std::io::Result<()> {
+    let mut settings: Map<String, Value> = match fs::read_to_string(file) {
+        Ok(raw) => {
+            let raw = raw.trim_start_matches('\u{feff}');
+            fs::copy(file, file.with_extension("json.bak-aurora-hub"))?;
+            if raw.trim().is_empty() {
+                Map::new()
+            } else {
+                serde_json::from_str(raw)
+                    .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            if command.is_none() {
+                return Ok(());
+            }
+            fs::create_dir_all(file.parent().unwrap_or(Path::new(".")))?;
+            Map::new()
+        }
+        Err(e) => return Err(e),
+    };
+    // Edited in place, so the person's keys keep their order.
+    if !settings.get("hooks").is_some_and(Value::is_object) {
+        settings.insert("hooks".into(), Value::Object(Map::new()));
+    }
+    let hooks = settings["hooks"]
+        .as_object_mut()
+        .expect("an object, just made so");
+    for event in EVENTS.iter().chain(std::iter::once(&PR_EVENT)) {
+        let groups = match hooks.get_mut(*event).map(Value::take) {
+            Some(Value::Array(g)) => g,
+            _ => Vec::new(),
+        };
+        // Ours out (an older path, the script's); everyone else's kept.
+        let mut kept: Vec<Value> = groups
+            .into_iter()
+            .filter_map(|mut g| {
+                let list = g
+                    .get("hooks")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
+                let others: Vec<Value> = list
+                    .into_iter()
+                    .filter(|h| {
+                        !h["command"]
+                            .as_str()
+                            .is_some_and(|c| is_app_hook(c) || is_script_hook(c))
+                    })
+                    .collect();
+                if others.is_empty() {
+                    return None;
+                }
+                g["hooks"] = Value::Array(others);
+                Some(g)
+            })
+            .collect();
+        if let Some(cmd) = command {
+            if *event == PR_EVENT {
+                // Only `gh pr …` commands start it, in the background: no other command pays for it.
+                kept.push(json!({ "matcher": "Bash", "hooks": [
+                    { "type": "command", "command": cmd, "timeout": 10, "if": "Bash(gh pr *)", "async": true }
+                ]}));
+            } else {
+                kept.push(
+                    json!({ "hooks": [{ "type": "command", "command": cmd, "timeout": 10 }] }),
+                );
+            }
+        }
+        if kept.is_empty() {
+            hooks.remove(*event);
+        } else {
+            hooks.insert(event.to_string(), Value::Array(kept));
+        }
+    }
+    if hooks.is_empty() {
+        settings.remove("hooks");
+    }
+    let mut text = serde_json::to_string_pretty(&settings)?;
+    text.push('\n');
+    config::write_atomic(file, text.as_bytes())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::Utc;
+
+    fn setup() -> (tempfile::TempDir, Paths, Config) {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path().join("aurora");
+        fs::create_dir_all(repo.join(".git").join("worktrees").join("avatar-gaze")).unwrap();
+        let wt = dir.path().join("work").join("avatar-gaze");
+        fs::create_dir_all(wt.join("src")).unwrap();
+        fs::write(
+            wt.join(".git"),
+            format!(
+                "gitdir: {}\n",
+                repo.join(".git/worktrees/avatar-gaze").display()
+            ),
+        )
+        .unwrap();
+        let other = dir.path().join("other");
+        fs::create_dir_all(other.join(".git")).unwrap();
+        let paths = Paths::new(dir.path().join("settings"));
+        let config = Config {
+            repo: repo.to_string_lossy().into_owned(),
+            ..Default::default()
+        };
+        (dir, paths, config)
+    }
+
+    #[test]
+    fn places() {
+        let (dir, _, config) = setup();
+        let d = dir.path();
+        assert_eq!(
+            find_place(&d.join("work/avatar-gaze/src"), &config).as_deref(),
+            Some("avatar-gaze")
+        );
+        assert_eq!(find_place(&d.join("aurora"), &config).as_deref(), Some(""));
+        assert_eq!(find_place(&d.join("other"), &config), None);
+        assert_eq!(find_place(d, &config), None);
+        // The repository given with a trailing separator and `..`.
+        let loose = Config {
+            repo: format!("{}/work/../aurora/", d.display()),
+            ..Default::default()
+        };
+        assert_eq!(
+            find_place(&d.join("work/avatar-gaze"), &loose).as_deref(),
+            Some("avatar-gaze")
+        );
+    }
+
+    #[test]
+    fn command_prs() {
+        let slug = "Aurora-Viewer/Aurora-Viewer";
+        assert_eq!(find_command_pr("gh pr view 123", slug), Some(123));
+        assert_eq!(
+            find_command_pr("gh pr diff #45 --name-only", slug),
+            Some(45)
+        );
+        assert_eq!(
+            find_command_pr(
+                "gh pr checkout https://github.com/aurora-viewer/aurora-viewer/pull/7",
+                slug
+            ),
+            Some(7)
+        );
+        assert_eq!(find_command_pr("gh pr view 9 -R someone/else", slug), None);
+        assert_eq!(
+            find_command_pr("gh pr view 9 --repo=Aurora-Viewer/Aurora-Viewer", slug),
+            Some(9)
+        );
+        assert_eq!(
+            find_command_pr("gh pr view https://github.com/someone/else/pull/3", slug),
+            None
+        );
+        assert_eq!(find_command_pr("gh pr list --limit 5", slug), None);
+        assert_eq!(find_command_pr("gh pr view; echo 12", slug), None);
+    }
+
+    #[test]
+    fn commands_survive_the_shell() {
+        if cfg!(windows) {
+            assert_eq!(
+                command_for(Path::new(
+                    r"C:\Users\Dev\AppData\Local\Aurora Hub\aurora-hub.exe"
+                )),
+                "\"C:/Users/Dev/AppData/Local/Aurora Hub/aurora-hub.exe\" claude-hook"
+            );
+        } else {
+            assert_eq!(
+                command_for(Path::new("/opt/Aurora Hub/aurora-hub")),
+                "'/opt/Aurora Hub/aurora-hub' claude-hook"
+            );
+            assert_eq!(
+                command_for(Path::new("/home/o'neil/$HOME/aurora-hub")),
+                "'/home/o'\\''neil/$HOME/aurora-hub' claude-hook"
+            );
+        }
+    }
+
+    #[test]
+    fn only_real_hook_entries_count() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        // The words elsewhere (a permission rule) are no hook.
+        fs::write(
+            &file,
+            r#"{"permissions":{"allow":["Bash(/opt/aurora-hub/aurora-hub claude-hook)"]}}"#,
+        )
+        .unwrap();
+        assert!(installed_command(&file).is_none());
+        assert!(!has_script_hook(&file));
+    }
+
+    #[test]
+    fn session_ids_are_short_hashes() {
+        let id = session_id("4b1c6f0e-1111-2222-3333-444455556666");
+        assert_eq!(id.len(), 8);
+        assert!(id.bytes().all(|b| b.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn records_a_sessions_events() {
+        let (dir, paths, config) = setup();
+        let cwd = dir.path().join("work/avatar-gaze");
+        let now = Utc::now();
+        let ev = |name: &str| json!({ "hook_event_name": name, "session_id": "s1", "cwd": cwd, "transcript_path": "/t.jsonl" });
+        let file = paths
+            .session_dir()
+            .join(format!("{}.json", session_id("s1")));
+        let read = || serde_json::from_str::<Record>(&fs::read_to_string(&file).unwrap()).unwrap();
+
+        record(&paths, &config, &ev("SessionStart"), now).unwrap();
+        assert_eq!(read().state, "idle");
+        assert_eq!(read().place, "avatar-gaze");
+        assert!(paths.agent_dir().join("avatar-gaze").exists());
+        record(&paths, &config, &ev("Notification"), now).unwrap();
+        assert_eq!(read().state, "waiting");
+        let mut tool = ev("PostToolUse");
+        tool["tool_input"] = json!({ "command": "gh pr view 321" });
+        record(&paths, &config, &tool, now).unwrap();
+        assert_eq!((read().state.as_str(), read().pr), ("working", Some(321)));
+        record(&paths, &config, &ev("Stop"), now).unwrap();
+        assert_eq!((read().state.as_str(), read().pr), ("idle", Some(321)));
+        record(&paths, &config, &ev("SessionEnd"), now).unwrap();
+        assert!(!file.exists());
+
+        // A session elsewhere is not recorded.
+        let away = json!({ "hook_event_name": "SessionStart", "session_id": "s2", "cwd": dir.path().join("other") });
+        record(&paths, &config, &away, now).unwrap();
+        assert!(
+            !paths
+                .session_dir()
+                .join(format!("{}.json", session_id("s2")))
+                .exists()
+        );
+    }
+
+    #[test]
+    fn installs_next_to_other_hooks_and_replaces_the_scripts() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        fs::write(
+            &file,
+            r#"{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"notify-send done"}]},{"hooks":[{"type":"command","command":"pwsh -File /x/hub-reporter.ps1 -Hook"}]}]}}"#,
+        )
+        .unwrap();
+        assert!(has_script_hook(&file));
+        let cmd = command_for(Path::new("/opt/aurora-hub/aurora-hub"));
+        set(&file, Some(&cmd)).unwrap();
+        let v: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(v["model"], "opus");
+        assert_eq!(v.as_object().unwrap().keys().next().unwrap(), "model");
+        let stop = v["hooks"]["Stop"].as_array().unwrap();
+        assert_eq!(stop.len(), 2);
+        assert_eq!(stop[0]["hooks"][0]["command"], "notify-send done");
+        assert_eq!(stop[1]["hooks"][0]["command"], cmd);
+        assert_eq!(
+            v["hooks"]["PostToolUse"][0]["hooks"][0]["if"],
+            "Bash(gh pr *)"
+        );
+        assert_eq!(installed_command(&file).as_deref(), Some(cmd.as_str()));
+        assert!(!has_script_hook(&file));
+        assert!(file.with_extension("json.bak-aurora-hub").exists());
+
+        // Again: still one of ours per event.
+        set(&file, Some(&cmd)).unwrap();
+        let v: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(v["hooks"]["Stop"].as_array().unwrap().len(), 2);
+
+        set(&file, None).unwrap();
+        let v: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(v["hooks"].as_object().unwrap().len(), 1);
+        assert_eq!(
+            v["hooks"]["Stop"][0]["hooks"][0]["command"],
+            "notify-send done"
+        );
+        assert!(installed_command(&file).is_none());
+    }
+
+    #[test]
+    fn removing_from_no_settings_creates_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(".claude/settings.json");
+        set(&file, None).unwrap();
+        assert!(!file.exists());
+    }
+}
