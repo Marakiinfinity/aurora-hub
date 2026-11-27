@@ -28,12 +28,13 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   a side panel with its checks and its last review.
 - **The merge queue, live**: each PR's stage, with timers for its time in
   the queue and its merge group's CI.
-- **My queue**: your PRs, the next PRs to review and your issues, ordered by
-  board Priority, the labels you or the planners choose, and time waiting
-  ([Priorities](docs/priorities.md)).
+- **My queue**: your PRs, then the next PRs to review and your issues,
+  ordered by board Priority, the labels the planners choose, and time
+  waiting ([Priorities](docs/priorities.md)).
 - **Builds**: `main`'s CI, merge-queue runs, nightly and stable releases, and
   the self-hosted runners with their queues.
-- **The board, milestones and `TASKS.md`**, each searchable.
+- **The board, milestones and `TASKS.md`**, the board and `TASKS.md`
+  searchable.
 - **Who works on what**: open PRs, In progress issues and, opt-in, each
   person's agent tasks and Claude Code sessions, with a push when one is
   waiting for them ([the reporter](docs/reporter.md)).
@@ -43,7 +44,7 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
 - **Installs as an app**, with dark and light themes and a layout kept per
   device.
 
-Bots' PRs and issues appear nowhere. The Hub never writes to GitHub.
+Bots' PRs and issues appear nowhere.
 
 ## Widgets
 
@@ -73,9 +74,9 @@ One VM runs three containers (`hub`, `postgres`, `redis`) behind a reverse
 proxy for HTTPS:
 
 ```bash
-cp .env.example .env
-cp hub.config.example.yaml hub.config.yaml
-scripts/init-secrets.sh        # then fill in GitHub's values in secrets/
+cp .env.example .env                       # PUBLIC_URL, GITHUB_APP_ID, GITHUB_CLIENT_ID
+cp hub.config.example.yaml hub.config.yaml # repo, sign-in team, bots, rules
+scripts/init-secrets.sh                    # then fill in GitHub's values in secrets/
 docker compose up -d --build
 ```
 
@@ -133,8 +134,8 @@ sends the rest to a hub on :8080 (`HUB_URL` to change it).
 | `src/db/`         | Drizzle schema and client; migrations in `drizzle/`                                                                             |
 | `src/domain/`     | Pure rules: PR classification (port of `prs.ps1`), CI rollup, `TASKS.md` summary, queue order                                   |
 | `src/github/`     | GitHub client (App token, or replay) and the GraphQL queries                                                                    |
-| `src/jobs/`       | `npm run backfill`: fills the database from GitHub, or from recorded responses                                                  |
 | `src/http/`       | Server, read API and websocket, the built web app                                                                               |
+| `src/jobs/`       | `npm run backfill`: fills the database from GitHub, or from recorded responses                                                  |
 | `src/notify/`     | Chat notification rules (pure), Discord/Slack payloads, sending                                                                 |
 | `src/priorities/` | Queue profiles, the team focus and each person's pick, and their history (the order itself: `src/domain/priorities.ts`)         |
 | `src/push/`       | Web Push: the VAPID key, subscriptions, the waiting-session pushes                                                              |
@@ -146,8 +147,8 @@ sends the rest to a hub on :8080 (`HUB_URL` to change it).
 | `src/worker/`     | The webhook queue worker                                                                                                        |
 | `src/paths.ts`    | The folders read at run time (migrations, GraphQL documents, the web app), from one root                                        |
 | `web/`            | The web app: React, Vite and TanStack Query; draws the models. `web/public/`: manifest, icons, service worker, theme script     |
-| `test/parity/`    | Runs the real `prs.ps1` on the same fixtures as the port                                                                        |
 | `test/e2e/`       | Playwright smoke test of the UI, and its fixture server                                                                         |
+| `test/parity/`    | Runs the real `prs.ps1` on the same fixtures as the port                                                                        |
 
 ## Contributing
 

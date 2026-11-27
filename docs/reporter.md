@@ -47,7 +47,7 @@ It works with Windows PowerShell 5.1 and PowerShell 7.
 
 1. In Settings › **Agent task reporter**, press **Create a report token**.
    The section also shows the two commands for each system.
-2. Run `-Setup`. It asks for the **report** token and the Aurora folder,
+2. Run `hub-reporter.ps1 -Setup`. It asks for the **report** token and the Aurora folder,
    checks them with one report, then starts the reporter with the session: a
    scheduled task (or the Startup folder) on Windows, a systemd user service
    on Linux, a launch agent on macOS.

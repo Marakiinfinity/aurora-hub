@@ -9,8 +9,8 @@ signIn:
 bots: []
 # PRs carrying one of these, and not in the merge queue, are hidden.
 hiddenLabels: [on-hold, waiting-for-slot]
-# GitHub logins that may edit My queue's priority profiles and set the team
-# focus (README, "Priorities"); everyone else picks their own profile.
+# GitHub logins that may edit My queue's priority profiles, set the team
+# focus and set each person's profile (docs/priorities.md).
 planners: []
 project:
   name: Aurora Team Planning

@@ -1,7 +1,7 @@
 # API
 
-Everything but the calendar feed, `/api/version` and `/healthz` needs a
-session or a personal API token. The **Token** column says which kind of
+Every request below needs a session or a personal API token, except the
+calendar feed and `/api/version`. The **Token** column says which kind of
 token a request accepts; "no" means a session only (the signed-in page).
 The page's own plumbing (sign-in, `/api/push/*`) and GitHub's webhook
 (`POST /api/github/webhook`, checked by its signature) are left out.
@@ -47,14 +47,17 @@ hourly while it is used). At most 20 per person.
 
 ## Priorities
 
-| Request                                                   | Returns                                                                  | Token |
-| --------------------------------------------------------- | ------------------------------------------------------------------------ | ----- |
-| `GET /api/priorities`                                     | Queue profiles, team focus, your pick, people, history                   | read  |
-| `POST /api/priorities/preview`                            | `{"labels":[…]}` → the order those labels give                           | read  |
-| `PUT /api/priorities/pick`                                | `{"profileId":n\|null}`: your profile (`login`: planners)                | no    |
-| `PUT /api/priorities/mine`, `DELETE /api/priorities/mine` | `{"labels":[…]}`: your own labels, made your profile (`login`: planners) | no    |
-| `POST/PUT/DELETE /api/priorities/profiles[/:id]`          | Shared profiles: planners only                                           | no    |
-| `PUT /api/priorities/team`                                | The team focus: planners only                                            | no    |
+| Request                                          | Returns                                                                        | Token |
+| ------------------------------------------------ | ------------------------------------------------------------------------------ | ----- |
+| `GET /api/priorities`                            | Queue profiles, team focus, your pick, people, history                         | read  |
+| `POST /api/priorities/preview`                   | `{"labels":[…]}` → the order those labels give                                 | read  |
+| `PUT /api/priorities/pick`                       | `{"profileId":n\|null,"login":…}`: someone's profile: planners                 | no    |
+| `PUT /api/priorities/mine`                       | `{"labels":[…],"login":…}`: someone's own labels, made their profile: planners | no    |
+| `DELETE /api/priorities/mine?login=`             | Drops someone's own labels: planners                                           | no    |
+| `POST/PUT/DELETE /api/priorities/profiles[/:id]` | Shared profiles: planners only                                                 | no    |
+| `PUT /api/priorities/team`                       | The team focus: planners only                                                  | no    |
+
+Without `login`, a planner's request is about their own profile.
 
 How the order is worked out: [Priorities](priorities.md).
 

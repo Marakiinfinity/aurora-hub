@@ -22,11 +22,13 @@ whoever else steers the work) make and change the **shared profiles** in the
 **Priorities** window (the numbered-list icon in the top bar), set the
 **team focus** that orders everyone's queue, and set each person's profile.
 
-Your profile is a shared one, or **your own labels**: an ordered list you
-set yourself in the same window (the areas you work on, say), with a preview
-of the order it gives. Saving them makes them your profile; they come before
-the team focus, never in anyone else's queue, and can't be the team focus.
-Planners see everyone's own labels under People and can set them.
+Each person's profile is set by a planner, under **People** in the same
+window: a shared profile, or **their own labels**, an ordered list for that
+person alone (the areas they work on, say), edited with a preview of the
+order it gives. Their own labels come before the team focus, in their queue
+only, and can't be the team focus. Developers see their profile and its
+labels in the window, read-only. Someone appears under People once they have
+signed in.
 
 Every change is kept in the window's history (who, what, when). Nothing is
 written to GitHub: the Priority and labels are read as they are.
