@@ -14,6 +14,8 @@
 # - the worktree has no uncommitted change, and no ignored file but build
 #   outputs (.scratch/ notes, .env, hub.config.yaml or secrets/ keep it);
 # - it isn't locked, and isn't on the default branch.
+# Never, even with --force: a locked worktree, the default branch, a
+# worktree that holds another task's, or any task but the one named.
 # Pull requests are squash-merged, so git can't tell a merged branch from an
 # unmerged one: the pull request's state is the test. Read-only toward
 # GitHub (gh pr list, git fetch); GitHub deletes a merged branch there.
@@ -33,8 +35,12 @@ case "$#:${1:-}:${2:-}" in
   *) usage ;;
 esac
 [[ "$target" != -* || "$target" == --list ]] || usage
+# A path is the caller's: resolve it before leaving their folder.
+abs="$(realpath -m -- "$target" 2>/dev/null || echo "$target")"
 
 cd "$(dirname "$0")/.."
+# Other tasks may be working now: reading their status must not take their index lock.
+export GIT_OPTIONAL_LOCKS=0
 command -v gh >/dev/null || die "gh is needed."
 command -v jq >/dev/null || die "jq is needed."
 
@@ -68,7 +74,7 @@ pr_of() {
 GENERATED='^(node_modules|\.npm-cache|dist|web/dist|coverage|test-results|playwright-report|test/parity/\.cache)/$'
 kept_files() {
   git -C "$1" status --porcelain --ignored=matching --untracked-files=normal |
-    sed -n 's/^!! //p' | { grep -Ev "$GENERATED" || true; } | head -n 5 | paste -sd ' ' -
+    sed -n 's/^!! //p' | { grep -Ev "$GENERATED" || true; } | awk 'NR <= 5' | paste -sd ' ' -
 }
 
 # Whether the branch's commit is one its merged pull request had.
@@ -95,11 +101,20 @@ merged_pr() {
   esac
 }
 
+# Another task's worktree inside this one: removing the folder would take it along.
+nested() {
+  local p
+  for p in "${paths[@]}"; do [[ "$p" == "$1/"* ]] && { echo "$p"; return; }; done
+  return 0
+}
+
 # One task's verdict: "end" or "keep", a tab, and why. The commit judged is
 # the branch's own: a folder already gone still has its branch, and maybe
 # commits of its own.
 verdict() {
-  local path="$1" branch="$2" lock="$3" tip="$4" pr status kept
+  local path="$1" branch="$2" lock="$3" tip="$4" pr status kept inner
+  inner="$(nested "$path")"
+  if [ -n "$inner" ]; then printf 'keep\tit holds another task: %s\n' "$inner"; return; fi
   if [ -n "$lock" ]; then printf 'keep\t%s (git worktree unlock first: a tool may be using it)\n' "$lock"; return; fi
   if [ -z "$branch" ]; then printf 'keep\tno branch (detached): --force to end it\n'; return; fi
   if [ "$branch" = "$default" ]; then printf 'keep\ton %s, which is never ended\n' "$default"; return; fi
@@ -120,20 +135,22 @@ verdict() {
   esac
 }
 tip_of() { git rev-parse --quiet --verify "refs/heads/$1^{commit}" 2>/dev/null || true; }
+# A verdict that can't be reached is a keep, said so, never silence.
+judge() { verdict "$@" || printf "keep\tit can't be judged (git or GitHub failed)\n"; }
 
 if [ "$target" = --list ]; then
   [ "${#paths[@]}" -gt 1 ] || { echo "No task: only the main checkout ($main)."; exit 0; }
   for i in "${!paths[@]}"; do
     [ "$i" -gt 0 ] || continue
     b="${branches[$i]}"
-    IFS=$'\t' read -r word why < <(verdict "${paths[$i]}" "$b" "${locks[$i]}" "$([ -z "$b" ] || tip_of "$b")")
+    IFS=$'\t' read -r word why < <(judge "${paths[$i]}" "$b" "${locks[$i]}" "$([ -z "$b" ] || tip_of "$b")") ||
+      { word=keep why="it can't be judged"; }
     printf '%-4s %q\n     %s, %s\n' "$word" "${paths[$i]}" "${b:-(detached)}" "$why"
   done
   exit 0
 fi
 
 # The task: a folder name, a path or a branch; never the main checkout.
-abs="$(realpath -m -- "$target" 2>/dev/null || echo "$target")"
 match=-1
 for i in "${!paths[@]}"; do
   p="${paths[$i]}" b="${branches[$i]}"
@@ -148,18 +165,19 @@ done
 path="${paths[$match]}" branch="${branches[$match]}" lock="${locks[$match]}"
 tip="$([ -z "$branch" ] || tip_of "$branch")"
 
-IFS=$'\t' read -r word why < <(verdict "$path" "$branch" "$lock" "$tip")
-# Never, even with --force: a lock is another tool's, the default branch everyone's.
+IFS=$'\t' read -r word why < <(judge "$path" "$branch" "$lock" "$tip") || die "$path can't be judged: it stays."
+# Never, even with --force: a lock is another tool's, the default branch
+# everyone's, a nested worktree another task's.
 [ -z "$lock" ] || die "$path stays: $why."
 [ "$branch" != "$default" ] || die "$path stays: $why."
+[ -z "$(nested "$path")" ] || die "$path stays: $why."
 [ "$word" = end ] || [ "$force" = 1 ] || die "$path stays: $why."
 
 # Leave the folder first: the caller's shell may be in it, this script never is.
 cd "$main"
-if [ -d "$path" ]; then
-  if [ "$force" = 1 ]; then git worktree remove --force "$path"; else git worktree remove "$path"; fi
-fi
-git worktree prune
+# git removes the record of a folder already gone too; no `worktree prune`,
+# which would forget other tasks' records along with it.
+if [ "$force" = 1 ]; then git worktree remove --force "$path"; else git worktree remove "$path"; fi
 if [ -n "$tip" ]; then
   # Only the commit the verdict judged: one made since keeps the branch.
   # (A squash-merged branch is never an ancestor of main: `branch -d` would refuse it.)

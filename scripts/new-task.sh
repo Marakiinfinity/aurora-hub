@@ -54,7 +54,8 @@ done < <(git worktree list --porcelain -z)
 
 [ ! -e "$dir" ] || die "$dir already exists."
 git show-ref --verify --quiet "refs/heads/$branch" && die "the branch $branch already exists here."
-git fetch --quiet origin main
+# Not FETCH_HEAD: a `git pull` may be reading it in the main checkout.
+git fetch --quiet --no-write-fetch-head origin main
 # The full ref: a bare name would also match someone/<kind>/<name>.
 if [ -n "$(git ls-remote origin "refs/heads/$branch")" ]; then
   die "the branch $branch already exists on origin."
@@ -69,7 +70,7 @@ echo "Task $name: $dir, on $branch from origin/main ($(git rev-parse --short ori
 if [ "$install" = 1 ]; then
   echo "Installing its packages (scripts/npm.sh ci)…"
   "$dir/scripts/npm.sh" ci --no-audit --no-fund --loglevel=error >/dev/null ||
-    die "npm ci failed in $dir: run it there again, or undo the task with scripts/end-task.sh $name --force."
+    die "npm ci failed in $dir: run scripts/npm.sh ci there again."
 fi
 
 cat <<EOF

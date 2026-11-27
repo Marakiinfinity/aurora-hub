@@ -51,8 +51,9 @@ scripts/end-task.sh merge-queue-timer        # once its pull request is merged
   words joined by dashes. The worktree starts from an up-to-date
   `origin/main` with its own `node_modules`; its first push names the
   branch: `git push -u origin HEAD`.
-- When your tool gives you a worktree of its own, work there instead:
-  `end-task.sh` sees every worktree of the repository.
+- When your tool gives you a worktree of its own, work there instead and
+  let the tool remove it: `end-task.sh --list` shows it like the others,
+  and never ends one that holds another task's worktree.
 - Temporary files go in the worktree's `.scratch/` (ignored by git); move
   what must stay before the task ends.
 - At the start of a session, `scripts/end-task.sh --list`: end the tasks

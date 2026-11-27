@@ -44,6 +44,8 @@ function git(args: string[], cwd = repo): string {
   return r.out.trim();
 }
 const endTask = (...args: string[]) => run('bash', ['scripts/end-task.sh', ...args]);
+/** end-task.sh run from another folder, as a person in a task's folder would. */
+const endTaskFrom = (cwd: string, ...args: string[]) => run('bash', [join(repo, 'scripts/end-task.sh'), ...args], cwd);
 const newTask = (...args: string[]) => run('bash', ['scripts/new-task.sh', ...args]);
 function prs(list: Pr[]) {
   writeFileSync(join(root, 'prs.json'), JSON.stringify(list.map((p) => ({ isCrossRepository: false, ...p }))));
@@ -173,6 +175,34 @@ describe.skipIf(!has('git') || !has('jq'))('the task scripts', () => {
     mkdirSync(join(dir, 'node_modules'));
     writeFileSync(join(dir, 'node_modules', 'x.js'), '');
     expect(endTask('alpha').code).toBe(0);
+    expect(existsSync(dir)).toBe(false);
+  });
+
+  it('names a task by folder, branch or path, from anywhere, and refuses an ambiguous name', () => {
+    const { head } = task('alpha');
+    task('alpha2', 'fix/alpha');
+    prs([{ number: 1, state: 'MERGED', headRefName: 'feat/alpha', headRefOid: head }]);
+    expect(endTask('alpha').out).toContain('names more than one task');
+    expect(endTaskFrom(join(root, 'work'), './alpha/').out).toContain('#1 is merged');
+    expect(endTask('fix/alpha').out).toContain('no pull request of this repository yet');
+  });
+
+  it('never takes another task along: one nested inside, or one whose folder is gone', () => {
+    const { dir: outer, head } = task('outer');
+    const inner = join(outer, 'tools', 'inner');
+    git(['worktree', 'add', '-q', '-b', 'feat/inner', inner, 'main']);
+    writeFileSync(join(inner, 'wip.txt'), 'work in progress');
+    prs([{ number: 1, state: 'MERGED', headRefName: 'feat/outer', headRefOid: head }]);
+    expect(endTask('outer', '--force').out).toContain('it holds another task');
+    expect(existsSync(join(inner, 'wip.txt'))).toBe(true);
+
+    const other = join(root, 'work', 'other');
+    git(['worktree', 'add', '-q', '--detach', other, 'main']);
+    rmSync(other, { recursive: true, force: true });
+    const { head: beta } = task('beta');
+    prs([{ number: 2, state: 'MERGED', headRefName: 'feat/beta', headRefOid: beta }]);
+    expect(endTask('beta').code).toBe(0);
+    expect(git(['worktree', 'list', '--porcelain'])).toContain(`worktree ${other}`);
   });
 
   it("trusts only this repository's own merged PRs", () => {
