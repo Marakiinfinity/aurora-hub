@@ -1,0 +1,26 @@
+# The issues given to a QA (the `qa-assigned` label), open and closed: the QA
+# page counts each QA's done ones. Changed since `$qaSince` (all of them when
+# null), oldest change first.
+query QaIssues($owner: String!, $name: String!, $qaSince: DateTime, $endCursor: String) {
+  rateLimit {
+    cost
+    remaining
+  }
+  repository(owner: $owner, name: $name) {
+    issues(
+      first: 100
+      after: $endCursor
+      states: [OPEN, CLOSED]
+      filterBy: { labels: ["qa-assigned"], since: $qaSince }
+      orderBy: { field: UPDATED_AT, direction: ASC }
+    ) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      nodes {
+        ...IssueFields
+      }
+    }
+  }
+}

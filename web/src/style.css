@@ -1649,6 +1649,37 @@ fieldset.segmented {
 .page-meter .meter {
   flex: 1;
 }
+/* The QA page's table of QAs (web/src/Pages.tsx QaPage) */
+.qa-people {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 4px 0 8px;
+}
+.qa-people th,
+.qa-people td {
+  padding: 4px 14px;
+  text-align: right;
+  white-space: nowrap;
+}
+.qa-people th:first-child,
+.qa-people td:first-child {
+  text-align: left;
+  width: 100%;
+}
+.qa-people th {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 12px;
+}
+.qa-people tbody tr + tr td {
+  border-top: 1px solid var(--field);
+}
+.qa-people tr.selected td {
+  background: var(--field);
+}
+.qa-people td:last-child {
+  padding: 0 8px;
+}
 /* A name is a link: dotted, so it shows without a colour of its own. */
 a.person-link {
   text-decoration: underline dotted;

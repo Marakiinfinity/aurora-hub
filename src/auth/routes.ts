@@ -405,6 +405,7 @@ export const APP_PAGES = [
   '/',
   '/ship',
   '/today',
+  '/qa',
   '/pr/:number(^[1-9]\\d{0,8}$)',
   '/epic/:number(^[1-9]\\d{0,8}$)',
   '/milestone/:number(^[1-9]\\d{0,8}$)',

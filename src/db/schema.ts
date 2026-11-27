@@ -207,6 +207,8 @@ export const issues = pgTable(
     /** Status on the configured project board (Projects v2), null when not on it. */
     boardStatus: text('board_status'),
     boardAddedAt: ts('board_added_at'),
+    /** The board's QA field: the login of the QA who tests it, null when none is named. */
+    qa: text('qa'),
     /** A board change (projects_v2_item) asked for this issue to be read again. */
     refreshRequestedAt: ts('refresh_requested_at'),
     /** The organisation's issue type: Bug, Feature, Task, Epic. */

@@ -1,5 +1,5 @@
 // The person, epic and milestone pages: reached from a name, an epic or a
-// milestone wherever the Hub shows one, and from search.
+// milestone wherever the Hub shows one, and from search. And the QA page.
 
 import { expect, test } from '@playwright/test';
 
@@ -57,4 +57,24 @@ test('an unknown epic or milestone says so', async ({ page }) => {
   await expect(page.locator('main.page')).toContainText("The Hub doesn't have epic #901.");
   await page.goto('/milestone/99');
   await expect(page.locator('main.page')).toContainText("The Hub doesn't have milestone #99.");
+});
+
+test("the QA page: each QA's open and done issues, and one QA's alone", async ({ page }) => {
+  await page.goto('/auth/login');
+  await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'QA' }).click();
+  await expect(page).toHaveURL(/\/qa$/);
+  await expect(page).toHaveTitle('QA · Aurora Hub');
+  await expect(page.locator('.page-summary')).toContainText('4 open issues with a QA, 1 with none named');
+  await expect(page.locator('.page-summary')).toContainText('2 done in the last 30 days, 3 in all');
+  const ann = page.locator('.qa-people tr', { hasText: 'qa-ann' });
+  await expect(ann.locator('td')).toHaveText(['qa-ann', '2', '1', '2', '2 d', '']);
+  const open = section(page, 'Open');
+  await expect(open.locator('h3').first()).toContainText('No QA named');
+  await expect(open.locator('li', { hasText: '#923' })).toContainText('no qa-assigned label');
+
+  await ann.getByRole('button', { name: "Only qa-ann's issues" }).click();
+  await expect(open.locator('li')).toHaveCount(2);
+  await expect(section(page, 'Done in the last 30 days').locator('li')).toHaveText([/#924/]);
+  await page.getByRole('button', { name: 'qa-ann only' }).click();
+  await expect(open.locator('li')).toHaveCount(4);
 });

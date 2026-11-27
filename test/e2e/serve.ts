@@ -168,6 +168,32 @@ await crash(913, 1, {
   labels: [],
   body: report({ crash: 'Rust panic' }),
 });
+// Issues given to a QA (the QA page): open ones, one with no QA named, one
+// whose label was forgotten, and done ones, lately and long ago.
+const qaIssue = (n: number, title: string, status: string, qa: string | null, o: Record<string, unknown> = {}) =>
+  boardIssue(n, title, status, {
+    assignees: { nodes: [{ login: 'someone' }] },
+    labels: { nodes: [{ name: 'qa-assigned' }] },
+    projectItems: {
+      nodes: [
+        { createdAt: at, project: { title: 'Aurora Team Planning' }, status: { name: status }, qa: qa && { name: qa } },
+      ],
+    },
+    ...o,
+  });
+const closed = (days: number) => ({ state: 'CLOSED', closedAt: ago(days * 24) });
+for (const i of [
+  qaIssue(920, 'Chat tabs keep their order', 'Waiting Review', 'qa-ann'),
+  qaIssue(921, 'Teleport to a landmark', 'Waiting for user response', 'qa-ann'),
+  qaIssue(922, 'Inventory search', 'Waiting Review', null),
+  qaIssue(923, 'Minimap zoom', 'Waiting Review', 'qa-ben', { labels: { nodes: [] } }),
+  qaIssue(924, 'Snapshot to disk', 'Done', 'qa-ann', closed(2)),
+  qaIssue(925, 'Voice level meter', 'Done', 'qa-ben', closed(10)),
+  qaIssue(926, 'Login screen layout', 'Done', 'qa-ann', closed(60)),
+  // Closed as not planned: nobody's done work.
+  qaIssue(927, 'Old idea', 'Todo', 'qa-ben', closed(3)),
+])
+  await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
 await storeTaskLines(
   db,
   REPO.id,

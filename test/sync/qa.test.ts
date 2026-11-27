@@ -1,0 +1,98 @@
+import { eq } from 'drizzle-orm';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '../../src/db/client.js';
+import { issues } from '../../src/db/schema.js';
+import type { GitHubApi } from '../../src/github/client.js';
+import { operationName } from '../../src/github/queries.js';
+import type { GqlIssue } from '../../src/sync/repo-store.js';
+import { syncQaIssues } from '../../src/sync/repo-sync.js';
+import { getMeta, type SyncContext } from '../../src/sync/sync.js';
+import { testDb } from '../helpers/db.js';
+
+const REPO = 1000001;
+let db: Db;
+let close: () => Promise<void>;
+beforeEach(async () => {
+  ({ db, close } = await testDb());
+});
+afterEach(async () => {
+  await close();
+});
+
+const item = (project: string, status: string, qa: string | null) => ({
+  createdAt: '2026-11-01T00:00:00Z',
+  project: { title: project },
+  status: { name: status },
+  qa: qa ? { name: qa } : null,
+});
+
+const node = (number: number, o: Partial<GqlIssue> = {}): GqlIssue => ({
+  number,
+  title: `Issue ${number}`,
+  url: `https://github.com/x/issues/${number}`,
+  state: 'OPEN',
+  createdAt: '2026-11-01T00:00:00Z',
+  updatedAt: `2026-11-2${number % 10}T00:00:00Z`,
+  closedAt: null,
+  labels: { nodes: [{ name: 'qa-assigned' }] },
+  projectItems: { nodes: [item('Board', 'Todo', 'bob')] },
+  ...o,
+});
+
+/** GitHub answering QaIssues with these pages in turn. */
+function github(pages: { nodes: GqlIssue[]; hasNextPage: boolean }[]) {
+  const calls: Record<string, unknown>[] = [];
+  const gh: GitHubApi = {
+    async graphql<T>(q: string, v: Record<string, unknown>) {
+      if (operationName(q) !== 'QaIssues') throw new Error(`unexpected ${operationName(q)}`);
+      calls.push(v);
+      const page = pages[calls.length - 1] ?? { nodes: [], hasNextPage: false };
+      const endCursor = page.hasNextPage ? `c${calls.length}` : null;
+      return {
+        repository: { issues: { pageInfo: { hasNextPage: page.hasNextPage, endCursor }, nodes: page.nodes } },
+      } as T;
+    },
+    async get() {
+      throw new Error('no REST');
+    },
+    async getFile() {
+      return '';
+    },
+  };
+  const ctx: SyncContext = { db, gh, owner: 'x', name: 'y', hiddenLabels: [], projectName: 'Board' };
+  return { ctx, calls };
+}
+
+describe('QA issues read from GitHub', () => {
+  it('keeps the closed ones too, with the QA the configured board names, then reads what changed since', async () => {
+    const { ctx, calls } = github([
+      {
+        nodes: [
+          node(1),
+          node(2, {
+            state: 'CLOSED',
+            closedAt: '2026-11-22T00:00:00Z',
+            // Another board's QA is not ours.
+            projectItems: { nodes: [item('Other', 'Done', 'mallory'), item('Board', 'Done', 'carol')] },
+          }),
+        ],
+        hasNextPage: true,
+      },
+      { nodes: [node(3, { projectItems: { nodes: [item('Other', 'Todo', 'mallory')] } })], hasNextPage: false },
+    ]);
+    expect(await syncQaIssues(ctx, REPO)).toBe(3);
+    expect(calls.map((c) => [c.qaSince, c.endCursor])).toEqual([
+      [null, null],
+      [null, 'c1'],
+    ]);
+    const rows = await db.select().from(issues).where(eq(issues.repoId, REPO)).orderBy(issues.number);
+    expect(rows.map((r) => [r.number, r.state, r.boardStatus, r.qa])).toEqual([
+      [1, 'open', 'Todo', 'bob'],
+      [2, 'closed', 'Done', 'carol'],
+      [3, 'open', null, null],
+    ]);
+    const since = ((await getMeta(db, 'qa-issues')) as { since: string }).since;
+    await syncQaIssues(ctx, REPO);
+    expect(calls[2]?.qaSince).toBe(since);
+  });
+});

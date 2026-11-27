@@ -1,5 +1,5 @@
-# What the Hub keeps about an issue, with its Status on the project boards
-# (the Board widget reads the configured one).
+# What the Hub keeps about an issue, with its Status and QA on the project
+# boards (the Board widget and the QA page read the configured one).
 fragment IssueFields on Issue {
   id
   databaseId
@@ -63,6 +63,12 @@ fragment IssueFields on Issue {
         title
       }
       status: fieldValueByName(name: "Status") {
+        ... on ProjectV2ItemFieldSingleSelectValue {
+          name
+        }
+      }
+      # Who tests it: an option per QA, named as their GitHub login.
+      qa: fieldValueByName(name: "QA") {
         ... on ProjectV2ItemFieldSingleSelectValue {
           name
         }

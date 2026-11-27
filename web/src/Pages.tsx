@@ -1,16 +1,27 @@
 // The person, epic and milestone pages (/person/<login>, /epic/<n>,
 // /milestone/<n>): each gathers what the cards scatter, computed on the Hub
 // (src/widgets/pages.ts). Names, epics and milestones link here from the
-// cards, the side panel, Ship and search.
+// cards, the side panel, Ship and search. And the QA page (/qa), from the
+// bar's views: the issues given to a QA (src/widgets/qa.ts).
 
-import { IconArrowLeft, IconBrandGithubFilled } from '@tabler/icons-react';
+import { IconArrowLeft, IconBrandGithubFilled, IconFilter, IconX } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
 import { epicPath, follow, navigate, prPath, setLens, signIn } from './route';
 import { Ago, Since } from './time';
-import type { EpicPageModel, IssueGroup, MilestonePageModel, PageIssue, PersonModel, PlacedPr, PrView } from './types';
+import type {
+  EpicPageModel,
+  IssueGroup,
+  MilestonePageModel,
+  PageIssue,
+  PersonModel,
+  PlacedPr,
+  PrView,
+  QaIssue,
+  QaPageModel,
+} from './types';
 
 /** A page's data; refreshed every minute and when the Hub pushes a change (live.ts). */
 function usePage<T>(path: string) {
@@ -498,6 +509,160 @@ export function MilestonePage({ number }: { number: number }) {
           </Section>
           <Section title="Closed lately" count={data.closed.length}>
             <Issues items={data.closed} empty="None closed yet." />
+          </Section>
+        </>
+      )}
+    </Shell>
+  );
+}
+
+/** An issue given to a QA: its board column, who works on it, and its QA when the list isn't theirs. */
+function QaRow({ i, showQa }: { i: QaIssue; showQa?: boolean }) {
+  return (
+    <li className="pr">
+      <div className="pr-head">
+        <a className="pr-number" href={i.url} target="_blank" rel="noreferrer">
+          #{i.number}
+        </a>
+        <a className="pr-title" href={i.url} target="_blank" rel="noreferrer" title={i.title}>
+          {i.title}
+        </a>
+      </div>
+      <div className="pr-meta">
+        {i.status ? <span className="tag tone-muted">{i.status}</span> : null}
+        {i.unlabelled ? (
+          <span className="tag tone-warn" title="A QA is named on the board, but the issue lacks the qa-assigned label">
+            no qa-assigned label
+          </span>
+        ) : null}
+        {showQa ? (
+          i.qa ? (
+            <span className="author">
+              QA <PersonLink login={i.qa} />
+            </span>
+          ) : (
+            <span className="muted">no QA named</span>
+          )
+        ) : null}
+        {i.assignees.length ? (
+          <span className="author">
+            <People logins={i.assignees} />
+          </span>
+        ) : null}
+        <span className="ago" title={i.closedAt ? 'Closed' : 'Updated'}>
+          <Ago at={i.closedAt ?? i.updatedAt} />
+        </span>
+      </div>
+    </li>
+  );
+}
+
+const same = (a: string | null, b: string | null) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+
+export function QaPage() {
+  const { data, error } = usePage<QaPageModel>('/api/qa');
+  // One QA's issues only: their row's filter button.
+  const [who, setWho] = useState<string | null>(null);
+  useTitle('QA');
+  const open = data?.open.filter((g) => !who || same(g.qa, who)) ?? [];
+  const done = data?.done.filter((i) => !who || same(i.qa, who)) ?? [];
+  const t = data?.totals;
+  return (
+    <Shell
+      title="QA"
+      actions={
+        who ? (
+          <button type="button" className="button" title="Show every QA's issues" onClick={() => setWho(null)}>
+            <IconX size={16} />
+            {who} only
+          </button>
+        ) : null
+      }
+    >
+      {!data || !t ? (
+        <Status error={error} what="the QA issues" />
+      ) : (
+        <>
+          <section className="card page-section">
+            <div className="card-body page-summary">
+              <p className="muted">
+                {t.open} open {t.open === 1 ? 'issue' : 'issues'} with a QA
+                {t.unnamed ? <span className="tone-warn">, {t.unnamed} with none named on the board</span> : null}.{' '}
+                {t.doneRecent} done in the last {data.days} days, {t.doneAll} in all.
+              </p>
+            </div>
+          </section>
+          <Section title="QAs" count={data.people.length}>
+            {data.people.length ? (
+              <table className="qa-people">
+                <thead>
+                  <tr>
+                    <th>QA</th>
+                    <th title="Open issues the board names them for">Testing</th>
+                    <th title={`Closed and Done in the last ${data.days} days`}>Done, {data.days} days</th>
+                    <th title="Closed and Done, as far back as GitHub has them">Done, all</th>
+                    <th>Last done</th>
+                    <th aria-label="Filter" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.people.map((p) => (
+                    <tr key={p.login} className={same(p.login, who) ? 'selected' : undefined}>
+                      <td>
+                        <PersonLink login={p.login} />
+                      </td>
+                      <td>{p.open}</td>
+                      <td>{p.doneRecent}</td>
+                      <td>{p.doneAll}</td>
+                      <td className="muted">{p.lastDoneAt ? <Ago at={p.lastDoneAt} /> : 'never'}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className={`icon-button${same(p.login, who) ? ' active' : ''}`}
+                          title={same(p.login, who) ? 'Show every QA' : `Only ${p.login}'s issues`}
+                          aria-pressed={same(p.login, who)}
+                          onClick={() => setWho(same(p.login, who) ? null : p.login)}
+                        >
+                          <IconFilter size={15} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p className="empty">No QA is named on the board yet.</p>
+            )}
+          </Section>
+          <Section title="Open" count={open.reduce((n, g) => n + g.items.length, 0)}>
+            {open.length ? (
+              open.map((g) => (
+                <div key={g.qa ?? ''}>
+                  <h3>
+                    {g.qa ? <PersonLink login={g.qa} /> : <span className="tone-warn">No QA named</span>}{' '}
+                    <span className="muted">{g.items.length}</span>
+                  </h3>
+                  <ul className="prs">
+                    {g.items.map((i) => (
+                      <QaRow key={i.number} i={i} />
+                    ))}
+                  </ul>
+                </div>
+              ))
+            ) : (
+              <p className="empty">No open issue given to {who ?? 'a QA'}.</p>
+            )}
+          </Section>
+          <Section title={`Done in the last ${data.days} days`} count={done.length}>
+            {done.length ? (
+              <ul className="prs">
+                {done.map((i) => (
+                  <QaRow key={i.number} i={i} showQa={!who} />
+                ))}
+              </ul>
+            ) : (
+              <p className="empty">None done lately.</p>
+            )}
           </Section>
         </>
       )}

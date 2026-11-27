@@ -3,11 +3,13 @@
 //   GET /api/people/:login       their PRs with where each stands, reviews, issues, agents, merges
 //   GET /api/epics/:number       an epic's sub-issues by board column, with the PRs closing them
 //   GET /api/milestones/:number  a milestone's issues the same way, and its epics
+//   GET /api/qa                  the issues given to a QA, and what each QA has done
 //
 // The latest snapshot holds the open PRs and issues; these read what it
-// doesn't: an epic's or a milestone's closed issues, and someone's merges.
+// doesn't: an epic's or a milestone's closed issues, someone's merges, and
+// the QA issues done.
 
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, or, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type {} from '../auth/routes.js';
 import { isBot } from '../config/config.js';
@@ -16,6 +18,7 @@ import { issues, milestones, pullRequests } from '../db/schema.js';
 import { iso } from '../state/pr-state-store.js';
 import { isEpic } from '../widgets/epics.js';
 import { buildEpic, buildMilestone, buildPerson, type PageIssueRow } from '../widgets/pages.js';
+import { buildQa, QA_LABEL } from '../widgets/qa.js';
 import type { WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
 
@@ -147,6 +150,40 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       rows.filter(human).map(pageRow),
       snap,
       new Date(snap.computedAt),
+    );
+  });
+  app.get('/api/qa', guarded, async () => {
+    const id = await repo();
+    const rows =
+      id == null
+        ? []
+        : await o.db
+            .select()
+            .from(issues)
+            .where(
+              and(
+                eq(issues.repoId, id),
+                // Labels compare as GitHub does, whatever the case; buildQa checks again.
+                or(
+                  isNotNull(issues.qa),
+                  sql`exists (select 1 from jsonb_array_elements_text(${issues.labels}) l where lower(l) = ${QA_LABEL})`,
+                ),
+              ),
+            );
+    return buildQa(
+      rows.map((i) => ({
+        number: i.number,
+        title: i.title,
+        url: i.url,
+        state: i.state,
+        boardStatus: i.boardStatus,
+        qa: i.qa,
+        assignees: i.assignees,
+        labels: i.labels,
+        updatedAt: iso(i.updatedAt),
+        closedAt: i.closedAt ? iso(i.closedAt) : null,
+      })),
+      new Date(),
     );
   });
 }

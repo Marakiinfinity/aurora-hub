@@ -18,7 +18,7 @@ import { LensBar } from './lens';
 import { useLive } from './live';
 import { MergeQueue } from './MergeQueue';
 import { useMasonry } from './masonry';
-import { EpicPage, MilestonePage, PersonPage } from './Pages';
+import { EpicPage, MilestonePage, PersonPage, QaPage } from './Pages';
 import { openPriorities, Priorities } from './Priorities';
 import { MissingPage, PrPage } from './PrPage';
 import { PrPanelProvider } from './PrPanel';
@@ -134,6 +134,9 @@ function App() {
           <a href="/ship" aria-current={route.page === 'ship' ? 'page' : undefined} onClick={follow('/ship')}>
             Ship
           </a>
+          <a href="/qa" aria-current={route.page === 'qa' ? 'page' : undefined} onClick={follow('/qa')}>
+            QA
+          </a>
         </nav>
         <span className={`live live-${live}`} title={live === 'live' ? 'Updates arrive live' : 'Reconnecting…'}>
           {live === 'live' ? 'Live' : live === 'connecting' ? 'Connecting' : 'Reconnecting'}
@@ -231,6 +234,8 @@ function App() {
         <TodayPage />
       ) : route.page === 'ship' ? (
         <ShipPage me={me?.login ?? null} />
+      ) : route.page === 'qa' ? (
+        <QaPage />
       ) : route.page === 'person' ? (
         <PersonPage login={route.login} />
       ) : route.page === 'epic' ? (

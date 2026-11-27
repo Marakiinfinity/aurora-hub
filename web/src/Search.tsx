@@ -16,6 +16,7 @@ import {
   IconSearch,
   IconSunHigh,
   IconUser,
+  IconUserCheck,
   IconX,
 } from '@tabler/icons-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -72,6 +73,12 @@ const KEYS: Record<FilterKey | 'is' | 'pr' | 'issue', string> = {
 const PAGES = [
   { path: '/today', title: 'Today', hint: 'what needs you now', icon: <IconSunHigh size={16} /> },
   { path: '/ship', title: 'Ship', hint: 'the PR pipeline, lane by lane', icon: <IconRocket size={16} /> },
+  {
+    path: '/qa',
+    title: 'QA',
+    hint: "the issues given to a QA, each QA's done ones",
+    icon: <IconUserCheck size={16} />,
+  },
   { path: '/', title: 'Dashboard', hint: 'the cards', icon: <IconLayoutGrid size={16} /> },
 ];
 

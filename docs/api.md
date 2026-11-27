@@ -18,6 +18,7 @@ The page's own plumbing (sign-in, `/api/push/*`) and GitHub's webhook
 | `GET /api/people/:login`             | Someone: their PRs and where each stands, reviews, issues, agents, merges ([below](#people-epics-and-milestones)) | read  |
 | `GET /api/epics/:number`             | An epic: its sub-issues by board column, with the PRs closing them                                                | read  |
 | `GET /api/milestones/:number`        | A milestone: its issues by board column, its epics                                                                | read  |
+| `GET /api/qa`                        | The issues given to a QA, and what each QA has done ([below](#people-epics-and-milestones))                       | read  |
 | `GET /api/me/queue`                  | The `me` model                                                                                                    | read  |
 | `GET /api/me`                        | Who is signed in                                                                                                  | read  |
 | `GET /api/board?list=&q=&mine=1`     | One board list, searched                                                                                          | read  |
@@ -93,6 +94,15 @@ Each issue gives `number`, `title`, `url`, `state`, `status`, `type`,
 `assignees`, `labels`, `updatedAt`, `closedAt`, `sub` (an epic's sub-issues)
 and `pr`, the open PR closing it (the one furthest along), placed as above.
 Bots' issues and PRs are left out.
+
+`GET /api/qa` ([the QA page](dashboard.md#qa)): `days` (30), `people`
+(each QA: `login`, `open`, `doneRecent`, `doneAll`, `lastDoneAt`), `open`
+(the open issues by QA, `{ qa, items }`, `qa` null for none named, first),
+`done` (those done in the last `days`, latest first, at most 300) and
+`totals` (`open`, `unnamed`, `doneRecent`, `doneAll`). Its issues give
+`number`, `title`, `url`, `status`, `qa`, `unlabelled` (a QA named, the
+label missing), `assignees`, `updatedAt` and `closedAt`. Bots' issues count:
+the label says they are QA work.
 
 ## Tokens
 

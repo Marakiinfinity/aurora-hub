@@ -42,6 +42,7 @@ export type {
   RunnersModel,
   TasksModel,
 } from '../../src/widgets/phase2.js';
+export type { QaIssue, QaPageModel, QaPerson } from '../../src/widgets/qa.js';
 export type { Age, LaneId, ShipCard, ShipLane, ShipModel } from '../../src/widgets/ship.js';
 export type { TodayGroup, TodayItem, TodayModel } from '../../src/widgets/today.js';
 export type {

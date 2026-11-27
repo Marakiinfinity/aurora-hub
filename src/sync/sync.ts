@@ -22,6 +22,7 @@ import {
   refreshTasksIfAsked,
   syncCrashes,
   syncOpenIssues,
+  syncQaIssues,
   syncRepoState,
 } from './repo-sync.js';
 import { type RepoInfo, storePrNode, upsertRepoInfo } from './store.js';
@@ -117,16 +118,21 @@ async function markVanished(ctx: SyncContext, repoId: number, openNow: number[],
 }
 
 /**
- * The crash reports, on their own: a failure is logged and the next sync
- * reads them again, without stopping the rest. Not past the quota, which
- * stops every read.
+ * The crash reports and the QA issues, each on its own: a failure is logged
+ * and the next sync reads them again, without stopping the rest. Not past the
+ * quota, which stops every read.
  */
-async function readCrashes(ctx: SyncContext, repoId: number) {
-  try {
-    await syncCrashes(ctx, repoId);
-  } catch (err) {
-    if (err instanceof GitHubRateLimitError) throw err;
-    ctx.log?.('crash reports not read', err);
+async function readApart(ctx: SyncContext, repoId: number) {
+  for (const [what, read] of [
+    ['crash reports', syncCrashes],
+    ['QA issues', syncQaIssues],
+  ] as const) {
+    try {
+      await read(ctx, repoId);
+    } catch (err) {
+      if (err instanceof GitHubRateLimitError) throw err;
+      ctx.log?.(`${what} not read`, err);
+    }
   }
 }
 
@@ -145,7 +151,7 @@ export async function backfill(ctx: SyncContext) {
 
   const openIssues = await syncOpenIssues(ctx, repo.id);
   await syncRepoState(ctx, repo.id);
-  await readCrashes(ctx, repo.id);
+  await readApart(ctx, repo.id);
 
   const gone = await markVanished(ctx, repo.id, numbers, listedAt);
   await recomputePrStates(ctx.db, repo.id, ctx.hiddenLabels);
@@ -167,7 +173,7 @@ export async function reconcile(ctx: SyncContext) {
   await recomputePrStates(ctx.db, repo.id, ctx.hiddenLabels);
   await ctx.onPrsChanged?.(repo.id, [...numbers, ...gone]);
   await syncRepoState(ctx, repo.id);
-  await readCrashes(ctx, repo.id);
+  await readApart(ctx, repo.id);
   await setMeta(ctx.db, 'reconcile', { openPrs: numbers.length, closedSince: gone, at: new Date().toISOString() });
   return { openPrs: numbers.length, closedSince: gone };
 }

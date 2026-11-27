@@ -55,6 +55,10 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   each stands, their reviews, issues and agents; an epic's or a milestone's
   issues by board column, with the PRs closing them
   ([the dashboard](docs/dashboard.md#people-epics-and-milestones)).
+- **QA** at `/qa`: the issues given to a QA (`qa-assigned`) by the QA the
+  board names, those with none named or missing the label flagged, and how
+  many each QA has done in the last 30 days and in all
+  ([the dashboard](docs/dashboard.md#qa)).
 - **What changed since your last visit**: a mark on each PR that is new or
   moved (CI red, reviewed, queued…) and a list of them with what was merged
   ([the dashboard](docs/dashboard.md#since-your-last-visit)).

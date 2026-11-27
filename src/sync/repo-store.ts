@@ -24,7 +24,7 @@ import type { GqlContext } from '../domain/pr-input.js';
 import type { TaskLine } from '../domain/tasks.js';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
-type Conn = Db | Tx;
+export type Conn = Db | Tx;
 // biome-ignore lint/suspicious/noExplicitAny: REST payloads are untyped JSON
 type Rest = Record<string, any>;
 
@@ -120,7 +120,12 @@ export interface GqlIssue {
     nodes: ({ name?: string; field?: { name?: string; options?: { name: string }[] } | null } | null)[];
   } | null;
   projectItems?: {
-    nodes: { createdAt: string; project: { title: string } | null; status?: { name?: string } | null }[];
+    nodes: {
+      createdAt: string;
+      project: { title: string } | null;
+      status?: { name?: string } | null;
+      qa?: { name?: string } | null;
+    }[];
   } | null;
   repository?: { databaseId: number };
 }
@@ -133,7 +138,7 @@ export function priorityOf(i: Pick<GqlIssue, 'issueFieldValues'>): { name: strin
   return { name: v.name, rank: rank < 0 ? null : rank };
 }
 
-/** Stores an issue node; its board Status is the one on project `projectName`. */
+/** Stores an issue node; its board Status and QA are those on project `projectName`. */
 export async function storeIssueNode(db: Conn, repoId: number, i: GqlIssue, projectName: string) {
   const item = (i.projectItems?.nodes ?? []).find((n) => n.project?.title.toLowerCase() === projectName.toLowerCase());
   const row = {
@@ -154,6 +159,7 @@ export async function storeIssueNode(db: Conn, repoId: number, i: GqlIssue, proj
     closedAt: i.closedAt ?? null,
     boardStatus: item ? (item.status?.name ?? null) : null,
     boardAddedAt: item?.createdAt ?? null,
+    qa: item?.qa?.name ?? null,
     // Absent from older recordings (undefined): left as stored.
     ...(i.issueFieldValues !== undefined ? { priority: priorityOf(i).name, priorityRank: priorityOf(i).rank } : {}),
     ...(i.issueType !== undefined ? { issueType: i.issueType?.name ?? null } : {}),

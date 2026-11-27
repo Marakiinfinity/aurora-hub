@@ -101,6 +101,14 @@ const repoState = () => ({
 
 /** No crash report: what CrashIssues answers by default. */
 const noCrashes = () => ({ repository: { crashes: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } });
+/** No QA issue: what QaIssues answers by default. */
+const noQaIssues = () => ({ repository: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } });
+/** What a fake GitHub answers when a test doesn't say. */
+const byDefault: Record<string, () => unknown> = {
+  RepoState: () => repoState(),
+  CrashIssues: noCrashes,
+  QaIssues: noQaIssues,
+};
 
 /** A fake GitHub answering by operation name. */
 function fakeGitHub(answers: Record<string, (vars: Record<string, unknown>, query: string) => unknown>) {
@@ -109,7 +117,7 @@ function fakeGitHub(answers: Record<string, (vars: Record<string, unknown>, quer
     async graphql<T>(query: string, vars: Record<string, unknown>) {
       const op = operationName(query);
       calls.push(op);
-      const answer = answers[op] ?? (op === 'RepoState' ? repoState : op === 'CrashIssues' ? noCrashes : undefined);
+      const answer = answers[op] ?? byDefault[op];
       if (!answer) throw new Error(`unexpected query ${op}`);
       return answer(vars, query) as T;
     },
@@ -132,13 +140,8 @@ function answeredLikeGitHub(calls: string[], answers: Record<string, () => { dat
   const graphql = checkedGraphql(async (_route, options) => {
     const op = operationName(String(options.query));
     calls.push(op);
-    const answer =
-      answers[op] ??
-      (op === 'RepoState'
-        ? () => ({ data: repoState() })
-        : op === 'CrashIssues'
-          ? () => ({ data: noCrashes() })
-          : undefined);
+    const fallback = byDefault[op];
+    const answer = answers[op] ?? (fallback ? () => ({ data: fallback() }) : undefined);
     if (!answer) throw new Error(`unexpected query ${op}`);
     return { status: 200, headers: { 'content-type': 'application/json' }, data: answer() };
   });
@@ -260,6 +263,7 @@ describe('backfill', () => {
       'RepoState',
       'file:TASKS.md',
       'CrashIssues',
+      'QaIssues',
     ]);
 
     const prs = await db.select().from(pullRequests).orderBy(pullRequests.number);

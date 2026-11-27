@@ -51,7 +51,7 @@ Organisation:
 
 | Permission | Access | Why                                                                                |
 | ---------- | ------ | ---------------------------------------------------------------------------------- |
-| Projects   | Read   | the **Aurora Team Planning** board                                                 |
+| Projects   | Read   | the **Aurora Team Planning** board: its Status and QA fields                       |
 | Members    | Read   | `Devs` team membership at sign-in and hourly after, and the Priorities People list |
 
 ### Events
