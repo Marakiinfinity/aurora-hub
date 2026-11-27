@@ -1306,6 +1306,73 @@ fieldset.segmented {
   flex: 1;
 }
 
+/* The Access window (web/src/Access.tsx): scoped like the Priorities one. */
+.access ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.access .rules > li {
+  padding: 6px 0;
+}
+.rule-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.rule-who {
+  flex: 1;
+  min-width: 160px;
+}
+.rule-tags,
+.rule-labels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.rule-editor {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 4px;
+  padding: 10px;
+  border-radius: var(--radius);
+  background: var(--field);
+}
+.rule-kind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.rule-kind-name {
+  width: 52px;
+  font-weight: 600;
+}
+/* Wraps within the row rather than below the level. */
+.rule-kind .rule-labels {
+  flex: 1;
+  min-width: 220px;
+}
+.access .rule-labels .token-form {
+  margin: 0;
+}
+.tag-remove {
+  display: inline-flex;
+  margin-left: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  vertical-align: -1px;
+}
+.access .history li {
+  padding: 2px 0;
+  font-size: 13px;
+}
+
 /* Pages with their own address (web/src/route.ts) */
 .page {
   max-width: 920px;

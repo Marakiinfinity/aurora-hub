@@ -1,0 +1,206 @@
+// Who sees what: each role (the sign-in team's, src/auth/team.ts) has a
+// rule the planners set in the Access window, and a person can have their
+// own rule instead. A rule gives PRs, issues and QA work a level each (all,
+// only their own, none); PRs and issues can also list labels shown beyond
+// that level. The server applies it to everything it sends (the widgets,
+// the pages, search), so what a rule leaves out never reaches the page.
+// docs/access.md.
+
+import { hasQaLabel } from '../domain/qa.js';
+import type { Snapshot } from '../widgets/model.js';
+
+export const LEVELS = ['all', 'mine', 'none'] as const;
+export type Level = (typeof LEVELS)[number];
+
+/** A level, and labels whose items show whatever the level. */
+export interface Scope {
+  level: Level;
+  labels: string[];
+}
+
+export interface Rule {
+  prs: Scope;
+  issues: Scope;
+  qa: Level;
+}
+
+/** Every rule the planners set: by role, and by person (lower-case login). */
+export interface AccessRules {
+  roles: Record<string, Rule>;
+  people: Record<string, Rule>;
+}
+
+/** What one person sees, and why. */
+export interface Access extends Rule {
+  login: string;
+  /** `planner`: hub.config.yaml `planners`, who see everything; `person`: their own rule; `roles`: their roles'. */
+  from: 'planner' | 'person' | 'roles';
+}
+
+export const EVERYTHING: Rule = {
+  prs: { level: 'all', labels: [] },
+  issues: { level: 'all', labels: [] },
+  qa: 'all',
+};
+
+/** A role nobody gave a rule yet: their own PRs, issues and QA work, until a planner decides. */
+export const OWN: Rule = {
+  prs: { level: 'mine', labels: [] },
+  issues: { level: 'mine', labels: [] },
+  qa: 'mine',
+};
+
+const rank = (l: Level) => (l === 'all' ? 2 : l === 'mine' ? 1 : 0);
+const wider = (a: Level, b: Level) => (rank(a) >= rank(b) ? a : b);
+const same = (a: string | null | undefined, b: string) => !!a && a.toLowerCase() === b.toLowerCase();
+
+function widerScope(a: Scope, b: Scope): Scope {
+  const level = wider(a.level, b.level);
+  if (level === 'all') return { level, labels: [] };
+  const labels = [...a.labels];
+  for (const l of b.labels) if (!labels.some((x) => same(x, l))) labels.push(l);
+  return { level, labels };
+}
+
+/** Someone on two teams sees what either role shows. */
+export function widest(rules: Rule[]): Rule {
+  if (!rules.length) return OWN;
+  return rules.reduce((a, b) => ({
+    prs: widerScope(a.prs, b.prs),
+    issues: widerScope(a.issues, b.issues),
+    qa: wider(a.qa, b.qa),
+  }));
+}
+
+export function isEverything(r: Rule): boolean {
+  return r.prs.level === 'all' && r.issues.level === 'all' && r.qa === 'all';
+}
+
+/** A planner sees everything; otherwise their own rule, or the widest of their roles' (OWN for a role without one). */
+export function resolveAccess(login: string, roles: string[], rules: AccessRules, planners: string[]): Access {
+  if (planners.some((p) => same(p, login))) return { login, from: 'planner', ...EVERYTHING };
+  const own = rules.people[login.toLowerCase()];
+  if (own) return { login, from: 'person', ...own };
+  return { login, from: 'roles', ...widest(roles.map((r) => rules.roles[r] ?? OWN)) };
+}
+
+/** People with the same key get the same widgets: `full` for everything, so they share today's broadcast. */
+export function accessKey(a: Access): string {
+  if (isEverything(a)) return 'full';
+  return JSON.stringify([a.login.toLowerCase(), a.prs, a.issues, a.qa]);
+}
+
+/** What a PR shows of itself to the rules. */
+export interface PrFacts {
+  number: number;
+  author: string | null;
+  labels: string[];
+  closesIssues?: number[];
+  reviewing?: string[];
+}
+
+/** What an issue shows of itself to the rules. */
+export interface IssueFacts {
+  number: number;
+  assignees: string[];
+  labels: string[];
+  /** The board's QA field. */
+  qa?: string | null;
+}
+
+/** What else a PR's visibility depends on: the labels of the issues it closes, the PRs they posted a review on. */
+export interface VisibilityContext {
+  issueLabels?: (n: number) => string[] | undefined;
+  reviewed?: (n: number) => boolean;
+}
+
+const hasLabel = (labels: string[], wanted: string[]) => labels.some((l) => wanted.some((w) => same(w, l)));
+
+/** The rule applied to one item at a time. */
+export class Visibility {
+  constructor(
+    readonly access: Access,
+    private ctx: VisibilityContext = {},
+  ) {}
+
+  get full() {
+    return isEverything(this.access);
+  }
+
+  /** The QA work they see: all of it, or the issues the board's QA field gives them. */
+  qa(i: IssueFacts): boolean {
+    const { qa } = this.access;
+    if (qa === 'none') return false;
+    if (qa === 'all') return hasQaLabel(i.labels) || !!i.qa;
+    return hasQaLabel(i.labels) && same(i.qa, this.access.login);
+  }
+
+  issue(i: IssueFacts): boolean {
+    const { level, labels } = this.access.issues;
+    if (level === 'all') return true;
+    if (level === 'mine' && i.assignees.some((a) => same(a, this.access.login))) return true;
+    if (hasLabel(i.labels, labels)) return true;
+    // An issue to test is shown to whoever its QA work is shown to.
+    return this.qa(i);
+  }
+
+  pr(p: PrFacts): boolean {
+    const { level, labels } = this.access.prs;
+    if (level === 'all') return true;
+    const login = this.access.login;
+    if (
+      level === 'mine' &&
+      (same(p.author, login) || (p.reviewing ?? []).some((r) => same(r, login)) || !!this.ctx.reviewed?.(p.number))
+    )
+      return true;
+    if (!labels.length) return false;
+    if (hasLabel(p.labels, labels)) return true;
+    return (p.closesIssues ?? []).some((n) => hasLabel(this.ctx.issueLabels?.(n) ?? [], labels));
+  }
+}
+
+/** The rule's view of a snapshot: the labels of its open issues, the reviews they posted. */
+export function visibilityFor(access: Access, snap: Pick<Snapshot, 'issues' | 'board' | 'reviewsPosted'>): Visibility {
+  const labels = new Map<number, string[]>();
+  for (const i of snap.issues) labels.set(i.number, i.labels);
+  for (const b of snap.board) if (!labels.has(b.number)) labels.set(b.number, b.labels);
+  const reviewed = new Set((snap.reviewsPosted ?? []).filter((r) => same(r.author, access.login)).map((r) => r.pr));
+  return new Visibility(access, { issueLabels: (n) => labels.get(n), reviewed: (n) => reviewed.has(n) });
+}
+
+/**
+ * The snapshot as the rule lets them see it: every widget built from it
+ * holds only what they may see. Releases, milestones' counts, CI, TASKS.md
+ * and the reporters' tasks stay: they are neither PRs, issues nor QA work.
+ */
+export function scopeSnapshot(snap: Snapshot, v: Visibility): Snapshot {
+  if (v.full) return snap;
+  const qaOf = new Map(snap.board.map((b) => [b.number, b.qa ?? null]));
+  const issues = snap.issues.filter((i) => v.issue({ ...i, qa: qaOf.get(i.number) }));
+  // Their QA field only where their QA work shows: To test and the QA page follow it.
+  const board = snap.board
+    .filter((b) => v.issue(b))
+    .map((b) => (b.qa && !v.qa(b) ? { ...b, qa: null, qaCommentedAt: null } : b));
+  const seenIssues = new Set([...issues.map((i) => i.number), ...board.map((b) => b.number)]);
+  const issueShows = (n: number) => v.access.issues.level === 'all' || seenIssues.has(n);
+  const prs = snap.prs
+    .filter((p) => v.pr(p))
+    // The issues it closes, only those they see.
+    .map((p) => ({ ...p, closesIssues: p.closesIssues.filter(issueShows) }));
+  const seenPrs = new Set(prs.map((p) => p.number));
+  return {
+    ...snap,
+    prs,
+    issues,
+    board,
+    linkedIssues: snap.linkedIssues?.filter((l) => issueShows(l.number)),
+    crashes: snap.crashes?.filter((c) => issueShows(c.number)),
+    reviewsPosted: snap.reviewsPosted?.filter((r) => seenPrs.has(r.pr)),
+    // Merge queue runs are PRs' runs: their branches name the PRs.
+    queueRuns: v.access.prs.level === 'all' ? snap.queueRuns : [],
+    activity: {
+      merged: snap.activity.merged.filter((m) => v.pr({ number: m.number, author: m.author, labels: [] })),
+      opened: snap.activity.opened.filter((o) => issueShows(o.number)),
+    },
+  };
+}

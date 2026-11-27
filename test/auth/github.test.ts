@@ -88,26 +88,54 @@ describe('team membership', () => {
       await teamMembership(
         gh(() => ({ state: 'active' })),
         'Aurora-Viewer',
-        'Devs',
+        [{ team: 'Devs', role: 'dev' }],
       )('alice'),
-    ).toBe('active');
+    ).toEqual({ state: 'active', roles: ['dev'] });
     expect(
       await teamMembership(
         gh(() => ({ state: 'pending' })),
         'Aurora-Viewer',
-        'Devs',
+        [{ team: 'Devs', role: 'dev' }],
       )('alice'),
-    ).toBe('pending');
+    ).toEqual({ state: 'pending' });
     const notFound = gh(() => {
       throw Object.assign(new Error('Not Found'), { status: 404 });
     });
-    expect(await teamMembership(notFound, 'Aurora-Viewer', 'Devs')('alice')).toBe('none');
+    expect(await teamMembership(notFound, 'Aurora-Viewer', [{ team: 'Devs', role: 'dev' }])('alice')).toEqual({
+      state: 'none',
+    });
   });
 
   it('passes on other errors instead of guessing', async () => {
     const forbidden = gh(() => {
       throw Object.assign(new Error('Resource not accessible by integration'), { status: 403 });
     });
-    await expect(teamMembership(forbidden, 'Aurora-Viewer', 'Devs')('alice')).rejects.toThrow(/not accessible/);
+    await expect(teamMembership(forbidden, 'Aurora-Viewer', [{ team: 'Devs', role: 'dev' }])('alice')).rejects.toThrow(
+      /not accessible/,
+    );
+  });
+
+  it('gives the roles of every team the login is on', async () => {
+    const states: Record<string, string> = { Devs: 'active', QA: 'active', Docs: 'pending' };
+    const multi = {
+      get: async <T>(_route: string, params?: Record<string, unknown>) => {
+        const state = states[params?.team_slug as string];
+        if (!state) throw Object.assign(new Error('Not Found'), { status: 404 });
+        return { state } as T;
+      },
+    };
+    const teams = [
+      { team: 'Devs', role: 'dev' },
+      { team: 'QA', role: 'qa' },
+      { team: 'Docs', role: 'docs' },
+      { team: 'Leads', role: 'dev' },
+    ];
+    expect(await teamMembership(multi, 'Aurora-Viewer', teams)('alice')).toEqual({
+      state: 'active',
+      roles: ['dev', 'qa'],
+    });
+    states.Devs = 'pending';
+    states.QA = 'pending';
+    expect(await teamMembership(multi, 'Aurora-Viewer', teams)('alice')).toEqual({ state: 'pending' });
   });
 });

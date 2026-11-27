@@ -5,7 +5,7 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { apiTokens, users } from '../db/schema.js';
 import { randomToken } from './github-oauth.js';
-import { hashToken, type SessionUser } from './sessions.js';
+import { hashToken, type SessionUser, userOf } from './sessions.js';
 
 export const TOKEN_PREFIX = 'hub_';
 /** Enough for a few tools per person; stops a runaway script filling the table. */
@@ -113,7 +113,7 @@ export async function findApiToken(db: Db, token: string): Promise<FoundToken | 
   return {
     id: row.t.id,
     scope: row.t.scope,
-    user: { id: row.u.githubId, login: row.u.login, name: row.u.name, avatarUrl: row.u.avatarUrl },
+    user: userOf(row.u),
     checkedAt: row.t.checkedAt,
     lastUsedAt: row.t.lastUsedAt,
   };

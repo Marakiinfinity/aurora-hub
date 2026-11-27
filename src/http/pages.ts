@@ -7,7 +7,9 @@
 //
 // The latest snapshot holds the open PRs and issues; these read what it
 // doesn't: an epic's or a milestone's closed issues, someone's merges, and
-// the QA issues done.
+// the QA issues done. Each holds only what the reader's access shows
+// (src/access/): the snapshot as it scopes it, and the rows read here
+// checked one by one.
 
 import { and, desc, eq, isNotNull, or, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -22,6 +24,7 @@ import { buildEpic, buildMilestone, buildPerson, type PageIssueRow } from '../wi
 import { buildQa } from '../widgets/qa.js';
 import type { WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
+import { viewerOf } from './viewer.js';
 
 export interface PagesOptions {
   db: Db;
@@ -77,6 +80,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
         number: pullRequests.number,
         title: pullRequests.title,
         url: pullRequests.url,
+        labels: pullRequests.labels,
         at: pullRequests.mergedAt,
       })
       .from(pullRequests)
@@ -89,11 +93,13 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       )
       .orderBy(desc(pullRequests.mergedAt))
       .limit(MERGED_LIMIT);
-    const snap = await o.widgets.current();
+    const { snap, v } = await o.widgets.view(viewerOf(req));
     return buildPerson(
       login,
       snap,
-      merged.filter((m) => m.at).map((m) => ({ ...m, at: iso(m.at as string) })),
+      merged
+        .filter((m) => m.at && v.pr({ number: m.number, author: login, labels: m.labels }))
+        .map(({ labels: _, ...m }) => ({ ...m, at: iso(m.at as string) })),
       new Date(snap.computedAt),
     );
   });
@@ -109,14 +115,16 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
             .select()
             .from(issues)
             .where(and(eq(issues.repoId, id), eq(issues.number, n)));
-    if (!epic || !isEpic(epic) || !human(epic)) return reply.code(404).send({ error: `no epic #${n}` });
+    const { snap, v } = await o.widgets.view(viewerOf(req));
+    if (!epic || !isEpic(epic) || !human(epic) || !v.issue(epic))
+      return reply.code(404).send({ error: `no epic #${n}` });
     const subs = await o.db
       .select()
       .from(issues)
       .where(and(eq(issues.repoId, epic.repoId), eq(issues.parentNumber, n)))
       .limit(ISSUES_LIMIT);
-    const snap = await o.widgets.current();
-    return buildEpic(pageRow(epic), subs.filter(human).map(pageRow), snap, new Date(snap.computedAt));
+    const shown = subs.filter((i) => human(i) && v.issue(i));
+    return buildEpic(pageRow(epic), shown.map(pageRow), snap, new Date(snap.computedAt));
   });
 
   app.get('/api/milestones/:number', guarded, async (req, reply) => {
@@ -136,7 +144,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       .from(issues)
       .where(and(eq(issues.repoId, m.repoId), eq(issues.milestoneNumber, n)))
       .limit(ISSUES_LIMIT);
-    const snap = await o.widgets.current();
+    const { snap, v } = await o.widgets.view(viewerOf(req));
     return buildMilestone(
       {
         number: m.number,
@@ -148,12 +156,14 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
         openIssues: m.openIssues,
         closedIssues: m.closedIssues,
       },
-      rows.filter(human).map(pageRow),
+      rows.filter((i) => human(i) && v.issue(i)).map(pageRow),
       snap,
       new Date(snap.computedAt),
     );
   });
-  app.get('/api/qa', guarded, async () => {
+  app.get('/api/qa', guarded, async (req, reply) => {
+    const { v } = await o.widgets.view(viewerOf(req));
+    if (v.access.qa === 'none') return reply.code(403).send({ error: 'QA work is not in your access' });
     const id = await repo();
     const rows =
       id == null
@@ -174,19 +184,22 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
             // A QA's login spelled as their latest issue has it, the same each time.
             .orderBy(desc(issues.updatedAt), issues.number);
     return buildQa(
-      rows.map((i) => ({
-        number: i.number,
-        title: i.title,
-        url: i.url,
-        state: i.state,
-        stateReason: i.stateReason,
-        boardStatus: i.boardStatus,
-        qa: i.qa,
-        assignees: i.assignees,
-        labels: i.labels,
-        updatedAt: iso(i.updatedAt),
-        closedAt: i.closedAt ? iso(i.closedAt) : null,
-      })),
+      // Only theirs, for a QA who sees their own.
+      rows
+        .filter((i) => v.qa(i))
+        .map((i) => ({
+          number: i.number,
+          title: i.title,
+          url: i.url,
+          state: i.state,
+          stateReason: i.stateReason,
+          boardStatus: i.boardStatus,
+          qa: i.qa,
+          assignees: i.assignees,
+          labels: i.labels,
+          updatedAt: iso(i.updatedAt),
+          closedAt: i.closedAt ? iso(i.closedAt) : null,
+        })),
       new Date(),
     );
   });

@@ -6,10 +6,12 @@ import {
   IconLogout,
   IconRefresh,
   IconSettingsFilled,
+  IconShieldLock,
 } from '@tabler/icons-react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { type ReactNode, StrictMode, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { AccessWindow, openAccess } from './Access';
 import { Board, Tasks } from './browse';
 import { Crashes } from './Crashes';
 import { ChangesChip, ChangesProvider } from './changes';
@@ -29,7 +31,7 @@ import { Settings } from './Settings';
 import { ShipPage } from './Ship';
 import { StatusButton } from './Status';
 import { TodayPage } from './Today';
-import type { SessionUser, WidgetId } from './types';
+import type { Access, SessionUser, WidgetId } from './types';
 import { useHubUpdated } from './update';
 import { Decisions, Me, Outside, Queue, Review, Waiting } from './widgets';
 import { Work } from './work';
@@ -56,24 +58,43 @@ const WIDGETS: WidgetId[] = [
 ];
 const client = new QueryClient({ defaultOptions: { queries: { retry: 2, refetchOnWindowFocus: false } } });
 
+/** What a card shows: PRs, issues, both, or neither (CI, milestones' counts, TASKS.md). */
+type CardKind = 'prs' | 'issues' | 'both' | null;
+
 /** Every card, in its default order. */
-const CARDS: Record<string, { title: string; Component: () => ReactNode }> = {
-  work: { title: 'Work in progress', Component: Work },
-  builds: { title: 'Build health', Component: Builds },
-  mergequeue: { title: 'Merge queue', Component: MergeQueue },
-  decisions: { title: 'Needs a decision', Component: Decisions },
-  me: { title: 'My queue', Component: Me },
-  queue: { title: 'Ready to merge', Component: Queue },
-  review: { title: 'To review', Component: Review },
-  waiting: { title: 'Waiting on the author', Component: Waiting },
-  board: { title: 'Board', Component: Board },
-  outside: { title: 'Outside contributors', Component: Outside },
-  milestones: { title: 'Milestones', Component: Milestones },
-  epics: { title: 'Epics', Component: Epics },
-  crashes: { title: 'Crashes', Component: Crashes },
-  tasks: { title: 'Tasks', Component: Tasks },
-  activity: { title: 'Activity', Component: Activity },
+const CARDS: Record<string, { title: string; Component: () => ReactNode; kind: CardKind }> = {
+  work: { title: 'Work in progress', Component: Work, kind: 'both' },
+  builds: { title: 'Build health', Component: Builds, kind: null },
+  mergequeue: { title: 'Merge queue', Component: MergeQueue, kind: 'prs' },
+  decisions: { title: 'Needs a decision', Component: Decisions, kind: 'prs' },
+  me: { title: 'My queue', Component: Me, kind: 'both' },
+  queue: { title: 'Ready to merge', Component: Queue, kind: 'prs' },
+  review: { title: 'To review', Component: Review, kind: 'prs' },
+  waiting: { title: 'Waiting on the author', Component: Waiting, kind: 'prs' },
+  board: { title: 'Board', Component: Board, kind: 'issues' },
+  outside: { title: 'Outside contributors', Component: Outside, kind: 'prs' },
+  milestones: { title: 'Milestones', Component: Milestones, kind: null },
+  epics: { title: 'Epics', Component: Epics, kind: 'issues' },
+  crashes: { title: 'Crashes', Component: Crashes, kind: 'issues' },
+  tasks: { title: 'Tasks', Component: Tasks, kind: null },
+  activity: { title: 'Activity', Component: Activity, kind: 'both' },
 };
+
+/**
+ * The cards someone's access leaves something in. The server sends nothing
+ * it leaves out (src/access/): a card it empties is only left off the page.
+ */
+function cardsFor(access: Access | null | undefined): string[] {
+  const prs = access?.prs.level !== 'none' || !!access?.prs.labels.length;
+  const issues = access?.issues.level !== 'none' || !!access?.issues.labels.length;
+  const shows: Record<NonNullable<CardKind>, boolean> = { prs, issues, both: prs || issues };
+  return Object.entries(CARDS)
+    .filter(([, c]) => !c.kind || shows[c.kind])
+    .map(([id]) => id);
+}
+
+/** /api/me: the user, and what they see. */
+type MeAnswer = SessionUser & { access: Access | null };
 
 function App() {
   const live = useLive(WIDGETS);
@@ -82,12 +103,21 @@ function App() {
   const [editing, setEditing] = useState(false);
   const [lensOpen, setLensOpen] = useState(false);
   const lensText = useLensText();
+  const { data: me } = useQuery<MeAnswer>({
+    queryKey: ['me'],
+    // An error body (401, or 503 while GitHub can't confirm membership) is not a user.
+    queryFn: () => fetch('/api/me').then((r) => (r.ok ? r.json() : Promise.reject(new Error(`/api/me: ${r.status}`)))),
+  });
+  const access = me?.access;
+  const cards = cardsFor(access);
   const layout = useLayout(Object.keys(CARDS));
   const route = useRoute();
   const dashboard = route.page === 'dashboard';
-  const searchCards = Object.entries(CARDS).map(([id, c]) => ({
+  const seesPrs = access?.prs.level !== 'none' || !!access?.prs.labels.length;
+  const seesQa = access?.qa !== 'none';
+  const searchCards = cards.map((id) => ({
     id,
-    title: c.title,
+    title: CARDS[id]?.title ?? id,
     hidden: layout.hidden.includes(id),
   }));
   // A card from search: shown and unfolded if need be, then brought into view.
@@ -111,11 +141,6 @@ function App() {
     };
     setTimeout(bring, 0);
   };
-  const { data: me } = useQuery<SessionUser>({
-    queryKey: ['me'],
-    // An error body (401, or 503 while GitHub can't confirm membership) is not a user.
-    queryFn: () => fetch('/api/me').then((r) => (r.ok ? r.json() : Promise.reject(new Error(`/api/me: ${r.status}`)))),
-  });
   return (
     <>
       <header className="bar">
@@ -131,12 +156,16 @@ function App() {
           <a href="/" aria-current={dashboard ? 'page' : undefined} onClick={follow('/')}>
             Dashboard
           </a>
-          <a href="/ship" aria-current={route.page === 'ship' ? 'page' : undefined} onClick={follow('/ship')}>
-            Ship
-          </a>
-          <a href="/qa" aria-current={route.page === 'qa' ? 'page' : undefined} onClick={follow('/qa')}>
-            QA
-          </a>
+          {seesPrs ? (
+            <a href="/ship" aria-current={route.page === 'ship' ? 'page' : undefined} onClick={follow('/ship')}>
+              Ship
+            </a>
+          ) : null}
+          {seesQa ? (
+            <a href="/qa" aria-current={route.page === 'qa' ? 'page' : undefined} onClick={follow('/qa')}>
+              QA
+            </a>
+          ) : null}
         </nav>
         <span className={`live live-${live}`} title={live === 'live' ? 'Updates arrive live' : 'Reconnecting…'}>
           {live === 'live' ? 'Live' : live === 'connecting' ? 'Connecting' : 'Reconnecting'}
@@ -159,7 +188,7 @@ function App() {
             {me.login}
           </span>
         ) : null}
-        {dashboard || route.page === 'ship' ? (
+        {(dashboard || route.page === 'ship') && seesPrs ? (
           <button
             type="button"
             className={`icon-button${lensOpen || lensText ? ' active' : ''}`}
@@ -194,6 +223,11 @@ function App() {
         >
           <IconListNumbers size={18} />
         </button>
+        {access?.from === 'planner' ? (
+          <button type="button" className="icon-button" title="Access: who sees what" onClick={openAccess}>
+            <IconShieldLock size={18} />
+          </button>
+        ) : null}
         <button type="button" className="icon-button" title="Settings" onClick={() => setSettings(true)}>
           <IconSettingsFilled size={18} />
         </button>
@@ -229,7 +263,7 @@ function App() {
         </div>
       ) : null}
       {route.page === 'dashboard' ? (
-        <Dashboard layout={layout} editing={editing} />
+        <Dashboard layout={layout} editing={editing} cards={cards} />
       ) : route.page === 'today' ? (
         <TodayPage />
       ) : route.page === 'ship' ? (
@@ -249,17 +283,28 @@ function App() {
       )}
       <Settings open={settings} onClose={() => setSettings(false)} />
       <Priorities />
+      {access?.from === 'planner' ? <AccessWindow /> : null}
     </>
   );
 }
 
 /** The cards, in your layout. Its own component: the grid comes back after a PR page, and the masonry with it. */
-function Dashboard({ layout, editing }: { layout: ReturnType<typeof useLayout>; editing: boolean }) {
+function Dashboard({
+  layout,
+  editing,
+  cards,
+}: {
+  layout: ReturnType<typeof useLayout>;
+  editing: boolean;
+  /** The cards their access leaves something in. */
+  cards: string[];
+}) {
   const grid = useRef<HTMLElement>(null);
   useMasonry(grid);
+  const visible = layout.visible.filter((id) => cards.includes(id));
   return (
     <main className="grid" ref={grid}>
-      {layout.visible.map((id, i) => {
+      {visible.map((id, i) => {
         const Card = CARDS[id]?.Component;
         if (!Card) return null;
         return (
@@ -270,7 +315,7 @@ function Dashboard({ layout, editing }: { layout: ReturnType<typeof useLayout>; 
               editing,
               collapsed: layout.collapsed(id),
               first: i === 0,
-              last: i === layout.visible.length - 1,
+              last: i === visible.length - 1,
               toggle: () => layout.toggle(id),
               move: (by) => layout.move(id, by),
               hide: () => layout.hide(id),

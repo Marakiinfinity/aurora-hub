@@ -375,9 +375,13 @@ maintainer with two or three ways out.
 `src/auth/`, `src/webhooks/`, `src/http/`, `src/calendar/`: what SECURITY.md
 puts in scope. A code owner reviews them.
 
-- [ ] Every new route checks who asks: a session of the sign-in team, or a
+- [ ] Every new route checks who asks: a session of a sign-in team, or a
       personal token with the right scope; a planner-only action checks the
-      planner. Nothing is shown to someone outside the team.
+      planner. Nothing is shown to someone outside the teams.
+- [ ] Every new route or model holding PRs, issues or QA work holds only
+      what the reader's access shows: built from the widget service's
+      `view(viewer)`, rows it reads itself checked with its `Visibility`
+      ([Access](access.md)).
 - [ ] The webhook's signature is checked before anything is read from the
       payload; deliveries about another repository are still dropped.
 - [ ] Input from a request or a payload is validated before use; nothing

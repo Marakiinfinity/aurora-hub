@@ -7,6 +7,11 @@ Each card is a widget: a model computed on the server
 (`src/widgets/model.ts`) and pushed whole over the websocket. The browser
 only draws it. Bots' PRs and issues appear nowhere.
 
+Everything below is as the reader's access shows it ([Access](access.md)):
+each model is built from what their rule lets them see, and the cards and
+views it empties are left off the page (Ship without PRs, QA without QA
+work).
+
 ## The cards
 
 - **`decisions`**: reviews whose verdict is ⚠️ or ❌, and not hidden. Each
@@ -159,13 +164,13 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
 signed-in person) lists only what needs you now, in five groups, each item
 once, in the order the planners steer the work:
 
-| Group           | What                                                                                                                                                       |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Waiting on you  | A Claude session of yours blocked on you (from a reporter that is online); your PRs with red CI, changes asked, or a conflict to rebase                    |
-| Reviews         | The PRs you are reviewing now, then the next ones My queue suggests                                                                                        |
-| To test         | As a QA: the issues given to you (`qa-assigned`, the board's QA field naming you) in Waiting Review, until you comment on them after they got there        |
-| As a maintainer | For planners (hub.config.yaml `planners`): runs to approve, decisions after a review, PRs ready to merge (not conflicting), a blocked or stuck merge queue |
-| Your issues     | Every issue assigned to you in Triage, Todo or In progress (epics left out); urgent ones not started and quiet ones flagged                                |
+| Group           | What                                                                                                                                                                                |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Waiting on you  | A Claude session of yours blocked on you (from a reporter that is online); your PRs with red CI, changes asked, or a conflict to rebase                                             |
+| Reviews         | The PRs you are reviewing now, then the next ones My queue suggests                                                                                                                 |
+| To test         | As a QA: the issues given to you (`qa-assigned`, the board's QA field naming you) in Waiting Review, until you comment on them after they got there; not for a rule without QA work |
+| As a maintainer | For planners (hub.config.yaml `planners`): runs to approve, decisions after a review, PRs ready to merge (not conflicting), a blocked or stuck merge queue                          |
+| Your issues     | Every issue assigned to you in Triage, Todo or In progress (epics left out); urgent ones not started and quiet ones flagged                                                         |
 
 Drafts and PRs on hold are left out: nothing presses there, a conflict
 included. Each item shows once, where it presses most: waiting on you, then
@@ -241,7 +246,8 @@ milestones or the reporters, and every minute.
 ## QA
 
 The QA page (`/qa`, from the bar's views and from search) follows the issues
-given to a QA. An issue is given to one when it carries the `qa-assigned`
+given to a QA. It is for those whose rule shows QA work, the QAs and the
+planners: all of it, or a QA's own issues only ([Access](access.md)). An issue is given to one when it carries the `qa-assigned`
 label; the board's **QA** field (a single select, an option per QA, named as
 their GitHub login) says who. The QA writes in the issue that all is well,
 and the project manager closes it: a QA's issue is **done** once it carries

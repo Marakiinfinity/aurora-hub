@@ -9,9 +9,13 @@
 //
 // GET /api/search/values?key=label&q=ren gives the values a qualifier can
 // take, for the box's suggestions.
+//
+// Only what the reader's access shows (src/access/) is found: the PRs and
+// issues it leaves out, and the branches of PRs when it shows only some.
 
 import { and, asc, desc, eq, ilike, ne, not, notInArray, or, type SQL, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { Visibility } from '../access/access.js';
 import type {} from '../auth/routes.js';
 import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
@@ -26,14 +30,20 @@ import {
 } from '../domain/search-query.js';
 import type { TaskMarker } from '../domain/tasks.js';
 import { iso } from '../state/pr-state-store.js';
+import type { WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
 import { like } from './browse.js';
+import { viewerOf } from './viewer.js';
 
 export interface SearchOptions {
   db: Db;
   repo: { owner: string; name: string };
   bots: string[];
+  widgets: WidgetService;
 }
+
+/** For someone who sees only some PRs or issues: read this many times more, keep what they see. */
+const SCOPED_READ = 4;
 
 /** Results of each kind at most. */
 export const SEARCH_LIMITS = { prs: 8, issues: 8, milestones: 4, tasks: 5 } as const;
@@ -172,12 +182,16 @@ export async function search(
   db: Db,
   repoId: number,
   q: unknown,
-  o: Omit<SearchOptions, 'db'> & { me?: string | null },
+  o: Omit<SearchOptions, 'db' | 'widgets'> & { me?: string | null; v?: Visibility },
 ): Promise<SearchAnswer> {
   const query = parseSearch(q, o.me ?? null);
   const { words, filters, kinds } = query;
   if (!searchesSomething(query)) return empty(query);
-  const limit = (k: keyof typeof SEARCH_LIMITS) => (kinds.length === 1 ? ONE_KIND_LIMIT : SEARCH_LIMITS[k]);
+  const shown = (k: keyof typeof SEARCH_LIMITS) => (kinds.length === 1 ? ONE_KIND_LIMIT : SEARCH_LIMITS[k]);
+  const scoped = !!o.v && !o.v.full;
+  const limit = (k: keyof typeof SEARCH_LIMITS) =>
+    shown(k) * (scoped && (k === 'prs' || k === 'issues') ? SCOPED_READ : 1);
+  const v = o.v;
   const lower = (c: SQL) => sql`lower(${c})`;
 
   const p = pullRequests;
@@ -316,27 +330,35 @@ export async function search(
   return {
     query,
     people,
-    prs: prRows.map((r) => ({
-      number: r.number,
-      title: r.title,
-      url: r.url,
-      author: r.authorLogin,
-      state: r.state,
-      draft: r.isDraft,
-      labels: r.labels,
-      updatedAt: iso(r.updatedAt),
-    })),
-    issues: issueRows.map((r) => ({
-      number: r.number,
-      title: r.title,
-      url: r.url,
-      state: r.state,
-      type: r.issueType,
-      status: r.boardStatus,
-      assignees: r.assignees,
-      labels: r.labels,
-      updatedAt: iso(r.updatedAt),
-    })),
+    prs: prRows
+      .filter(
+        (r) => !v || v.pr({ number: r.number, author: r.authorLogin, labels: r.labels, closesIssues: r.closesIssues }),
+      )
+      .slice(0, shown('prs'))
+      .map((r) => ({
+        number: r.number,
+        title: r.title,
+        url: r.url,
+        author: r.authorLogin,
+        state: r.state,
+        draft: r.isDraft,
+        labels: r.labels,
+        updatedAt: iso(r.updatedAt),
+      })),
+    issues: issueRows
+      .filter((r) => !v || v.issue(r))
+      .slice(0, shown('issues'))
+      .map((r) => ({
+        number: r.number,
+        title: r.title,
+        url: r.url,
+        state: r.state,
+        type: r.issueType,
+        status: r.boardStatus,
+        assignees: r.assignees,
+        labels: r.labels,
+        updatedAt: iso(r.updatedAt),
+      })),
     milestones: milestoneRows.map((r) => ({
       number: r.number,
       title: r.title,
@@ -458,13 +480,16 @@ export async function registerSearch(app: FastifyInstance, o: SearchOptions) {
     const me = (req.user as { login: string } | null)?.login ?? null;
     const id = await repo();
     if (id == null) return empty(parseSearch(q, me));
-    return search(o.db, id, q, { ...o, me });
+    const { v } = await o.widgets.view(viewerOf(req));
+    return search(o.db, id, q, { repo: o.repo, bots: o.bots, me, v });
   });
   app.get('/api/search/values', guarded, async (req, reply) => {
     const { key, q } = req.query as { key?: string; q?: string };
     if (!(FILTER_KEYS as readonly string[]).includes(key ?? ''))
       return reply.code(400).send({ error: `key: one of ${FILTER_KEYS.join(', ')}` });
     const id = await repo();
+    // A branch names its PR.
+    if (key === 'branch' && (await o.widgets.view(viewerOf(req))).v.access.prs.level !== 'all') return { values: [] };
     return { values: id == null ? [] : await searchValues(o.db, id, key as FilterKey, String(q ?? ''), o.bots) };
   });
 }

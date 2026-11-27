@@ -1,5 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { EVERYTHING } from '../../src/access/access.js';
+import { setAccessRule } from '../../src/access/store.js';
 import { createApiToken } from '../../src/auth/api-tokens.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
@@ -68,6 +70,7 @@ function issue(
 let db: Db;
 let close: () => Promise<void>;
 let app: FastifyInstance;
+let widgets: WidgetService;
 let token: string;
 
 beforeEach(async () => {
@@ -109,7 +112,7 @@ beforeEach(async () => {
   ])
     await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
   const bus = localBus();
-  const widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] } });
+  widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] } });
   app = await buildServer({
     db,
     bus,
@@ -118,13 +121,13 @@ beforeEach(async () => {
     auth: {
       publicUrl: 'https://hub.example.test',
       org: 'Aurora-Viewer',
-      team: 'Devs',
+      teams: ['Devs'],
       sessionSecret: 'a-session-secret-of-at-least-32-characters',
       oauth: { authorizeUrl: () => '', userFromCode: async () => ALICE },
-      isMember: async () => 'active',
+      isMember: async () => ({ state: 'active', roles: ['dev'] }),
     },
   });
-  await createSession(db, ALICE, new Date());
+  await createSession(db, ALICE, new Date(), ['dev']);
   token = (await createApiToken(db, ALICE.id, 'read', new Date()))?.token as string;
 });
 afterEach(async () => {
@@ -174,6 +177,10 @@ describe('the page routes', () => {
   });
 
   it('give the QA page: open issues by QA, none named first, and what each has done', async () => {
+    // The devs don't see QA work (the rule the Hub starts with): a planner lets them here.
+    expect((await get('/api/qa')).statusCode).toBe(403);
+    await setAccessRule(db, { role: 'dev' }, EVERYTHING, 'pm');
+    await widgets.refresh();
     const m = (await get('/api/qa')).json();
     expect(
       m.open.map((g: { qa: string | null; items: { number: number }[] }) => [g.qa, g.items.map((i) => i.number)]),

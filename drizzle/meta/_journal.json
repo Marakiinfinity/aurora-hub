@@ -141,6 +141,13 @@
       "when": 1795806518209,
       "tag": "0019_qa-today",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1795813362451,
+      "tag": "0020_access-rules",
+      "breakpoints": true
     }
   ]
 }

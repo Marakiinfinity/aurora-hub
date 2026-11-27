@@ -1,0 +1,58 @@
+// Access: a planner gives the QA role its rule in the Access window, and a
+// QA signing in sees only what it shows.
+
+import { expect, test } from '@playwright/test';
+
+test.describe.configure({ mode: 'serial' });
+
+test('a planner sets what the QAs see', async ({ page }) => {
+  await page.goto('/auth/login');
+  await expect(page.locator('.live')).toHaveText('Live');
+  await page.getByRole('button', { name: 'Access: who sees what' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Access' });
+  const dev = dialog.locator('.rules li', { has: page.locator('b', { hasText: /^dev$/ }) });
+  await expect(dev).toContainText('PRs all');
+  await expect(dev).toContainText('QA none');
+  const qa = dialog.locator('.rules li', { has: page.locator('b', { hasText: /^qa$/ }) });
+  await expect(qa).toContainText('No rule: only their own');
+  await expect(dialog.locator('.rules li', { hasText: 'qa-ann' })).toContainText('qa · not signed in yet');
+
+  await dialog.getByRole('button', { name: "Edit the qa role's rule" }).click();
+  await dialog.getByLabel('PRs level').selectOption({ label: 'None' });
+  await dialog.getByLabel('Issues level').selectOption({ label: 'None' });
+  await dialog.getByLabel('Add a label to Issues').fill('crash-triaged');
+  await dialog
+    .locator('.rule-kind', { hasText: 'only those labelled' })
+    .nth(1)
+    .getByRole('button', { name: 'Add' })
+    .click();
+  await expect(dialog.locator('.rule-editor')).toContainText('crash-triaged');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(qa).toContainText('Issues none + crash-triaged');
+  await expect(dialog.locator('.history')).toContainText(
+    "tester set the qa role's rule: PRs none, issues none + crash-triaged, QA their own",
+  );
+});
+
+test('a QA sees their QA work and the issues their rule lists, and nothing else', async ({ page, context }) => {
+  await context.addCookies([{ name: 'e2e-as', value: 'qa-ann', url: 'http://localhost:18087' }]);
+  await page.goto('/auth/login?next=/qa');
+  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(page.getByRole('navigation', { name: 'Views' }).getByRole('link')).toHaveText([
+    'Today',
+    'Dashboard',
+    'QA',
+  ]);
+  await expect(page.getByRole('button', { name: 'Access: who sees what' })).toHaveCount(0);
+  // Her issues only: not the one with no QA named, nor qa-ben's.
+  await expect(page.locator('main')).toContainText('Chat tabs keep their order');
+  await expect(page.locator('main')).toContainText('Teleport to a landmark');
+  await expect(page.locator('main')).not.toContainText('Inventory search');
+  await expect(page.locator('main')).not.toContainText('Minimap zoom');
+
+  await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
+  const titles = page.locator('section.card h2');
+  await expect(titles.filter({ hasText: 'Crashes' })).toHaveCount(1);
+  await expect(titles.filter({ hasText: 'To review' })).toHaveCount(0);
+  await expect(titles.filter({ hasText: 'Needs a decision' })).toHaveCount(0);
+});

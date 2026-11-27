@@ -18,7 +18,7 @@ let db: Db;
 let close: () => Promise<void>;
 let app: FastifyInstance;
 let clock: Date;
-let team: Record<string, Membership | 'throw'>;
+let team: Record<string, Membership['state'] | 'throw'>;
 let aliceCookie: string;
 let bobCookie: string;
 
@@ -32,19 +32,19 @@ beforeEach(async () => {
     auth: {
       publicUrl: PUBLIC,
       org: 'Aurora-Viewer',
-      team: 'Devs',
+      teams: ['Devs'],
       sessionSecret: 'a-session-secret-of-at-least-32-characters',
       oauth: { authorizeUrl: () => '', userFromCode: async () => ALICE },
       isMember: async (login) => {
         const m = team[login] ?? 'none';
         if (m === 'throw') throw new Error('GitHub is down');
-        return m;
+        return m === 'active' ? { state: 'active', roles: ['dev'] } : { state: m };
       },
       now: () => clock,
     },
   });
-  aliceCookie = `${SESSION_COOKIE}=${await createSession(db, ALICE, clock)}`;
-  bobCookie = `${SESSION_COOKIE}=${await createSession(db, BOB, clock)}`;
+  aliceCookie = `${SESSION_COOKIE}=${await createSession(db, ALICE, clock, ['dev'])}`;
+  bobCookie = `${SESSION_COOKIE}=${await createSession(db, BOB, clock, ['dev'])}`;
 });
 afterEach(async () => {
   await app.close();

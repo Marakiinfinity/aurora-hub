@@ -35,10 +35,10 @@ beforeEach(async () => {
     auth: {
       publicUrl: PUBLIC,
       org: 'Aurora-Viewer',
-      team: 'Devs',
+      teams: ['Devs'],
       sessionSecret: 'a-session-secret-of-at-least-32-characters',
       oauth: { authorizeUrl: () => '', userFromCode: async () => ALICE },
-      isMember: async () => 'active',
+      isMember: async () => ({ state: 'active', roles: ['dev'] }),
       now: () => clock,
     },
   });
@@ -53,7 +53,7 @@ afterEach(async () => {
 });
 
 async function tokens() {
-  await createSession(db, ALICE, clock);
+  await createSession(db, ALICE, clock, ['dev']);
   const report = (await createApiToken(db, ALICE.id, 'reporter', clock, 'report'))?.token as string;
   const read = (await createApiToken(db, ALICE.id, 'script', clock, 'read'))?.token as string;
   return { report, read };
@@ -105,7 +105,7 @@ describe('the report route', () => {
   it('takes only a report token, which reads nothing', async () => {
     const { report, read } = await tokens();
     expect((await send(read, { machine: 'desk', tasks: [] })).statusCode).toBe(403);
-    const cookie = `${SESSION_COOKIE}=${await createSession(db, ALICE, clock)}`;
+    const cookie = `${SESSION_COOKIE}=${await createSession(db, ALICE, clock, ['dev'])}`;
     const bySession = await app.inject({
       method: 'PUT',
       url: '/api/work/report',

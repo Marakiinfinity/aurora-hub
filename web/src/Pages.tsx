@@ -110,6 +110,8 @@ function Status({ error, what, invalid }: { error: unknown; what: string; invali
   const code = (error as Error).message;
   if (code === '404') return <p className="empty">The Hub doesn't have {what}.</p>;
   if (code === '400') return <p className="empty">{invalid ?? `That address names no ${what}.`}</p>;
+  // The reader's access leaves it out (src/access/).
+  if (code === '403') return <p className="empty">Not in your access: a planner decides who sees {what}.</p>;
   return (
     <p className="empty">
       {what} could not be read ({code}).

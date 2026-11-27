@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import { type AuthOptions, registerAuth } from '../auth/routes.js';
+import type { SignInTeam, TeamMember } from '../auth/team.js';
 import { type CalendarRouteOptions, registerCalendar } from '../calendar/route.js';
 import type { Db } from '../db/client.js';
 import { registerPush } from '../push/routes.js';
@@ -9,6 +10,7 @@ import type { Bus } from '../redis.js';
 import { webhookRoute } from '../webhooks/route.js';
 import type { WidgetService } from '../widgets/service.js';
 import { registerWork } from '../work/route.js';
+import { registerAccess } from './access.js';
 import { registerApi } from './api.js';
 import { registerBrowse } from './browse.js';
 import { registerPages } from './pages.js';
@@ -37,8 +39,10 @@ export interface ServerDeps {
   bots?: string[];
   /** Who may edit My queue's priority profiles (hub.config.yaml `planners`). */
   planners?: string[];
-  /** The sign-in team's members, for the Priorities window's People list. */
-  teamMembers?: () => Promise<string[]>;
+  /** The sign-in teams' members with their roles, for the People lists (Priorities, Access). */
+  teamMembers?: () => Promise<TeamMember[]>;
+  /** hub.config.yaml `signIn.teams`, for the Access window's roles. */
+  signInTeams?: SignInTeam[];
   /** The status panel's facts about this Hub. */
   status?: { access: string; startedAt: string };
   /** Notifications (Web Push); off without. */
@@ -86,12 +90,13 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     db: deps.db,
     publicUrl: 'http://localhost:8080',
     org: '',
-    team: '',
+    teams: [],
     sessionSecret: null,
     oauth: null,
     isMember: null,
     ...deps.auth,
     serveApp: web ?? undefined,
+    accessOf: deps.widgets ? (u) => (deps.widgets as WidgetService).accessFor(u) : undefined,
   });
   await registerWork(app, {
     db: deps.db,
@@ -113,17 +118,21 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     startedAt: deps.status?.startedAt ?? new Date().toISOString(),
     now: deps.auth?.now,
   });
-  await registerBrowse(app, {
-    db: deps.db,
-    repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
-    bots: deps.bots ?? [],
-  });
-  await registerSearch(app, {
-    db: deps.db,
-    repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
-    bots: deps.bots ?? [],
-  });
+  // What these send depends on the reader's access, which the widget
+  // service knows: without it, they are not served at all.
   if (deps.widgets && deps.bus) {
+    await registerBrowse(app, {
+      db: deps.db,
+      repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
+      bots: deps.bots ?? [],
+      widgets: deps.widgets,
+    });
+    await registerSearch(app, {
+      db: deps.db,
+      repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
+      bots: deps.bots ?? [],
+      widgets: deps.widgets,
+    });
     await registerApi(app, {
       db: deps.db,
       repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
@@ -144,6 +153,14 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       widgets: deps.widgets,
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
       planners: deps.planners ?? [],
+      teamMembers: deps.teamMembers,
+    });
+    await registerAccess(app, {
+      db: deps.db,
+      widgets: deps.widgets,
+      publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
+      planners: deps.planners ?? [],
+      teams: deps.signInTeams ?? [],
       teamMembers: deps.teamMembers,
     });
   }

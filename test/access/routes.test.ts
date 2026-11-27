@@ -1,0 +1,266 @@
+// Who sees what, through the routes: a QA, a dev and a planner reading the
+// same data, and the planners' Access window.
+
+import type { FastifyInstance } from 'fastify';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createApiToken } from '../../src/auth/api-tokens.js';
+import { SESSION_COOKIE } from '../../src/auth/routes.js';
+import { createSession } from '../../src/auth/sessions.js';
+import type { Db } from '../../src/db/client.js';
+import { buildServer } from '../../src/http/server.js';
+import { localBus } from '../../src/redis.js';
+import { recomputePrStates } from '../../src/state/pr-state-store.js';
+import { storeIssueNode } from '../../src/sync/repo-store.js';
+import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
+import { WidgetService } from '../../src/widgets/service.js';
+import { pr } from '../fixtures/prs/cases.js';
+import { testDb } from '../helpers/db.js';
+
+const ORIGIN = 'https://hub.example.test';
+const REPO = { id: 1000001, owner: 'Aurora-Viewer', name: 'Aurora-Viewer', defaultBranch: 'main' };
+const NOW = new Date('2026-11-27T12:00:00Z');
+const PM = { id: 1, login: 'pm', name: null, avatarUrl: null };
+const BOB = { id: 2, login: 'bob', name: null, avatarUrl: null };
+const ANN = { id: 3, login: 'ann', name: null, avatarUrl: null };
+
+function issue(n: number, o: { status?: string; assignees?: string[]; labels?: string[]; qa?: string } = {}) {
+  return {
+    id: `I_${n}`,
+    number: n,
+    title: `Issue ${n}`,
+    url: `https://github.com/x/issues/${n}`,
+    state: 'OPEN' as const,
+    stateReason: null,
+    createdAt: '2026-11-01T00:00:00Z',
+    updatedAt: '2026-11-20T00:00:00Z',
+    closedAt: null,
+    author: { login: 'someone', __typename: 'User' },
+    assignees: { nodes: (o.assignees ?? []).map((login) => ({ login })) },
+    labels: { nodes: (o.labels ?? []).map((name) => ({ name })) },
+    milestone: null,
+    issueType: null,
+    parent: null,
+    subIssuesSummary: { total: 0, completed: 0 },
+    issueFieldValues: { nodes: [] },
+    projectItems: {
+      nodes: [
+        {
+          createdAt: '2026-11-01T00:00:00Z',
+          project: { title: 'Aurora Team Planning' },
+          status: { name: o.status ?? 'Todo' },
+          qa: o.qa ? { name: o.qa } : null,
+        },
+      ],
+    },
+  };
+}
+
+let db: Db;
+let close: () => Promise<void>;
+let app: FastifyInstance;
+let widgets: WidgetService;
+const cookies: Record<string, string> = {};
+
+beforeEach(async () => {
+  ({ db, close } = await testDb());
+  await upsertRepoInfo(db, REPO);
+  const nodes = [
+    {
+      ...pr(42, { rollup: 'SUCCESS' }),
+      author: { login: 'alice' },
+      closingIssuesReferences: { nodes: [{ number: 21 }] },
+    },
+    { ...pr(44, { rollup: 'SUCCESS', labels: ['mac'] }), author: { login: 'bob' } },
+  ];
+  for (const n of nodes) await db.transaction((tx) => storePrNode(tx, REPO.id, n, NOW.toISOString()));
+  await recomputePrStates(db, REPO.id, []);
+  for (const i of [
+    issue(21, { assignees: ['bob'] }),
+    issue(22, { labels: ['mac'] }),
+    issue(30, { status: 'Waiting Review', labels: ['qa-assigned'], qa: 'ann' }),
+    issue(31, { status: 'Waiting Review', labels: ['qa-assigned'], qa: 'ben' }),
+  ])
+    await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
+
+  const bus = localBus();
+  widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [], planners: ['pm'] } });
+  app = await buildServer({
+    db,
+    bus,
+    widgets,
+    webhookSecret: 'x',
+    planners: ['pm'],
+    signInTeams: [
+      { team: 'Devs', role: 'dev' },
+      { team: 'QA', role: 'qa' },
+    ],
+    teamMembers: async () => [
+      { login: 'pm', roles: ['dev'] },
+      { login: 'bob', roles: ['dev'] },
+      { login: 'ann', roles: ['qa'] },
+      { login: 'ben', roles: ['qa'] },
+    ],
+    auth: {
+      publicUrl: ORIGIN,
+      org: 'Aurora-Viewer',
+      teams: ['Devs', 'QA'],
+      sessionSecret: 'a-session-secret-of-at-least-32-characters',
+      oauth: { authorizeUrl: () => '', userFromCode: async () => PM },
+      isMember: async () => ({ state: 'active', roles: ['dev'] }),
+      now: () => NOW,
+    },
+  });
+  cookies.pm = await createSession(db, PM, NOW, ['dev']);
+  cookies.bob = await createSession(db, BOB, NOW, ['dev']);
+  cookies.ann = await createSession(db, ANN, NOW, ['qa']);
+});
+afterEach(async () => {
+  widgets.stop();
+  await app.close();
+  await close();
+});
+
+const get = (who: string, url: string) => app.inject({ url, cookies: { [SESSION_COOKIE]: cookies[who] as string } });
+const numbers = async (who: string, url: string, pick: (j: never) => { number: number }[]) =>
+  pick((await get(who, url)).json() as never).map((x) => x.number);
+const putRule = (who: string, path: string, rule: unknown, origin = ORIGIN) =>
+  app.inject({
+    method: 'PUT',
+    url: path,
+    headers: { origin },
+    cookies: { [SESSION_COOKIE]: cookies[who] as string },
+    payload: { rule },
+  });
+const QA_MAC = {
+  prs: { level: 'none', labels: ['mac'] },
+  issues: { level: 'none', labels: ['mac'] },
+  qa: 'mine',
+};
+
+describe('what each person is sent', () => {
+  it('tells the page who they are and what they see', async () => {
+    expect((await get('ann', '/api/me')).json()).toMatchObject({
+      login: 'ann',
+      roles: ['qa'],
+      access: { from: 'roles', prs: { level: 'mine' }, issues: { level: 'mine' }, qa: 'mine' },
+    });
+    expect((await get('pm', '/api/me')).json()).toMatchObject({ access: { from: 'planner', qa: 'all' } });
+    expect((await get('bob', '/api/me')).json()).toMatchObject({ access: { prs: { level: 'all' }, qa: 'none' } });
+  });
+
+  it('gives a QA without a rule only their own: their issue to test, no one else’s PRs', async () => {
+    expect(await numbers('ann', '/api/prs', (j: { items: { number: number }[] }) => j.items)).toEqual([]);
+    expect(
+      await numbers('ann', '/api/widgets/review', (j: { items: { pr: { number: number } }[] }) =>
+        j.items.map((i) => i.pr),
+      ),
+    ).toEqual([]);
+    expect(await numbers('ann', '/api/board?list=all', (j: { items: { number: number }[] }) => j.items)).toEqual([30]);
+    const qa = (await get('ann', '/api/qa')).json();
+    expect(qa.open.flatMap((g: { items: { number: number }[] }) => g.items.map((i) => i.number))).toEqual([30]);
+    expect((await get('ann', '/api/prs/42')).statusCode).toBe(404);
+    const found = (await get('ann', '/api/search?q=issue')).json();
+    expect(found.issues.map((i: { number: number }) => i.number)).toEqual([30]);
+    expect((await get('ann', '/api/search/values?key=branch&q=')).json()).toEqual({ values: [] });
+    const today = (await get('ann', '/api/widgets/today')).json();
+    expect(
+      today.groups
+        .find((g: { id: string }) => g.id === 'test')
+        ?.items.map((i: { issue: { number: number } }) => i.issue.number),
+    ).toEqual([30]);
+  });
+
+  it('follows the rule a planner gives the role: QA work, and the mac PRs and issues', async () => {
+    expect((await putRule('pm', '/api/access/roles/qa', QA_MAC)).statusCode).toBe(204);
+    await widgets.refresh();
+    expect(await numbers('ann', '/api/prs', (j: { items: { number: number }[] }) => j.items)).toEqual([44]);
+    expect(
+      (await numbers('ann', '/api/board?list=all', (j: { items: { number: number }[] }) => j.items)).sort(),
+    ).toEqual([22, 30]);
+    // The PR closing issue 21 is not hers: its link stays off the board.
+    expect((await get('ann', '/api/prs/44')).statusCode).toBe(200);
+  });
+
+  it('gives a person their own rule instead of their role', async () => {
+    await putRule('pm', '/api/access/people/ann', { prs: { level: 'all' }, issues: { level: 'none' }, qa: 'none' });
+    await widgets.refresh();
+    expect((await numbers('ann', '/api/prs', (j: { items: { number: number }[] }) => j.items)).sort()).toEqual([
+      42, 44,
+    ]);
+    expect((await get('ann', '/api/qa')).statusCode).toBe(403);
+    expect(await numbers('ann', '/api/board?list=all', (j: { items: { number: number }[] }) => j.items)).toEqual([]);
+  });
+
+  it('keeps QA work from the devs, and everything for the planners', async () => {
+    expect((await get('bob', '/api/qa')).statusCode).toBe(403);
+    expect(
+      (await numbers('bob', '/api/board?list=all', (j: { items: { number: number }[] }) => j.items)).sort(),
+    ).toEqual([21, 22, 30, 31]);
+    const today = (await get('bob', '/api/widgets/today')).json();
+    expect(today.groups.find((g: { id: string }) => g.id === 'test')).toBeUndefined();
+    expect((await get('pm', '/api/qa')).statusCode).toBe(200);
+    expect((await numbers('pm', '/api/prs', (j: { items: { number: number }[] }) => j.items)).sort()).toEqual([42, 44]);
+  });
+});
+
+describe('the Access window', () => {
+  it('is for the planners only', async () => {
+    expect((await get('bob', '/api/access')).statusCode).toBe(403);
+    expect((await putRule('bob', '/api/access/roles/qa', QA_MAC)).statusCode).toBe(403);
+    const token = (await createApiToken(db, PM.id, 'read', NOW))?.token;
+    const viaToken = await app.inject({ url: '/api/access', headers: { authorization: `Bearer ${token}` } });
+    expect(viaToken.statusCode).toBe(403);
+    expect((await putRule('pm', '/api/access/roles/qa', QA_MAC, 'https://evil.test')).statusCode).toBe(403);
+  });
+
+  it('lists the roles, the people and the history', async () => {
+    const a = (await get('pm', '/api/access')).json();
+    expect(a.roles).toEqual([
+      { role: 'dev', teams: ['Devs'], rule: expect.objectContaining({ qa: 'none' }) },
+      { role: 'qa', teams: ['QA'], rule: null },
+    ]);
+    expect(
+      a.people.map((p: { login: string; roles: string[]; signedIn: boolean; planner: boolean }) => [
+        p.login,
+        p.roles,
+        p.signedIn,
+        p.planner,
+      ]),
+    ).toEqual([
+      ['ann', ['qa'], true, false],
+      ['ben', ['qa'], false, false],
+      ['bob', ['dev'], true, false],
+      ['pm', ['dev'], true, true],
+    ]);
+    expect(a.labels).toEqual(['mac', 'qa-assigned']);
+    expect(a.log.map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
+      "hub set the dev role's rule: PRs all, issues all, QA none",
+    ]);
+  });
+
+  it('sets and removes rules, each in the history', async () => {
+    expect((await putRule('pm', '/api/access/roles/qa', QA_MAC)).statusCode).toBe(204);
+    expect(
+      (await putRule('pm', '/api/access/people/Ben', { prs: { level: 'all' }, issues: { level: 'all' }, qa: 'all' }))
+        .statusCode,
+    ).toBe(204);
+    expect((await putRule('pm', '/api/access/people/ben', null)).statusCode).toBe(204);
+    expect((await putRule('pm', '/api/access/people/ben', null)).statusCode).toBe(404);
+    const a = (await get('pm', '/api/access')).json();
+    expect(a.roles.find((r: { role: string }) => r.role === 'qa').rule).toEqual(QA_MAC);
+    expect(a.log.slice(0, 3).map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
+      "pm removed ben's rule: they follow their roles",
+      "pm set Ben's rule: PRs all, issues all, QA all",
+      "pm set the qa role's rule: PRs none + mac, issues none + mac, QA their own",
+    ]);
+  });
+
+  it('refuses a rule it cannot read, and a role no team gives', async () => {
+    expect((await putRule('pm', '/api/access/roles/qa', { prs: { level: 'some' } })).json().error).toMatch(
+      /^rule: PRs/,
+    );
+    expect((await putRule('pm', '/api/access/roles/qa', undefined)).statusCode).toBe(400);
+    expect((await putRule('pm', '/api/access/roles/docs', QA_MAC)).statusCode).toBe(404);
+    expect((await putRule('pm', '/api/access/roles/Not%20a%20role', QA_MAC)).statusCode).toBe(400);
+  });
+});

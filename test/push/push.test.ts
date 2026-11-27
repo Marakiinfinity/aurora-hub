@@ -112,7 +112,7 @@ describe('VAPID', () => {
 
 describe('the pusher', () => {
   async function subscribe(login: string, id: number, endpoint = FCM) {
-    await createSession(db, { id, login, name: null, avatarUrl: null }, NOW);
+    await createSession(db, { id, login, name: null, avatarUrl: null }, NOW, ['dev']);
     await db.insert(pushSubscriptions).values({ userId: id, endpoint });
   }
   function fakeFetch(status = 201) {
@@ -188,14 +188,14 @@ describe('the push routes', () => {
       auth: {
         publicUrl: PUBLIC,
         org: 'Aurora-Viewer',
-        team: 'Devs',
+        teams: ['Devs'],
         sessionSecret: 'a-session-secret-of-at-least-32-characters',
         oauth: { authorizeUrl: () => '', userFromCode: async () => ALICE },
-        isMember: async () => 'active',
+        isMember: async () => ({ state: 'active', roles: ['dev'] }),
         now: () => NOW,
       },
     });
-    cookie = `${SESSION_COOKIE}=${await createSession(db, ALICE, NOW)}`;
+    cookie = `${SESSION_COOKIE}=${await createSession(db, ALICE, NOW, ['dev'])}`;
   });
   afterEach(async () => app.close());
   const page = { origin: PUBLIC };
@@ -265,7 +265,7 @@ describe('the push routes', () => {
 
     // Bob's device: Alice (with room) knowing its address is not enough to make it hers.
     const BOB = { id: 202, login: 'bob', name: null, avatarUrl: null };
-    await createSession(db, BOB, NOW);
+    await createSession(db, BOB, NOW, ['dev']);
     expect(await addDevice(db, BOB.id, `${FCM}-bobs`)).toBe('added');
     await db.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, `${FCM}-9`));
     const taken = await subscribe(`${FCM}-bobs`);
@@ -286,7 +286,7 @@ describe('the push routes', () => {
 
   it("answer the limit before someone else's endpoint, so the page doesn't end it for nothing", async () => {
     const BOB = { id: 202, login: 'bob', name: null, avatarUrl: null };
-    await createSession(db, BOB, NOW);
+    await createSession(db, BOB, NOW, ['dev']);
     for (let i = 0; i < MAX_DEVICES; i++) await addDevice(db, ALICE.id, `${FCM}-${i}`);
     await addDevice(db, BOB.id, `${FCM}-bobs`);
     expect(await addDevice(db, ALICE.id, `${FCM}-bobs`)).toBe('limit');
@@ -297,7 +297,7 @@ describe('the push routes', () => {
   // ON CONFLICT DO NOTHING gives the same answer when both pass that check.
   it('give a new endpoint asked for by two people at once to one of them', async () => {
     const BOB = { id: 202, login: 'bob', name: null, avatarUrl: null };
-    await createSession(db, BOB, NOW);
+    await createSession(db, BOB, NOW, ['dev']);
     const both = await Promise.all([addDevice(db, ALICE.id, `${FCM}-race`), addDevice(db, BOB.id, `${FCM}-race`)]);
     expect(both.sort()).toEqual(['added', 'taken']);
     expect(await db.select().from(pushSubscriptions)).toHaveLength(1);

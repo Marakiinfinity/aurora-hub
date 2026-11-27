@@ -60,6 +60,10 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   board names, those with none named or missing the label flagged, and how
   many each QA has done in the last 30 days and in all
   ([the dashboard](docs/dashboard.md#qa)).
+- **Who sees what**: each sign-in team gives a role (Devs, QA…), and the
+  planners set what each role, or one person, sees of the PRs, the issues
+  and the QA work: all, their own or none, plus labels. The server leaves
+  out the rest everywhere ([Access](docs/access.md)).
 - **What changed since your last visit**: a mark on each PR that is new or
   moved (CI red, reviewed, queued…) and a list of them with what was merged
   ([the dashboard](docs/dashboard.md#since-your-last-visit)).
@@ -117,7 +121,7 @@ proxy for HTTPS:
 
 ```bash
 cp .env.example .env                       # PUBLIC_URL, GITHUB_APP_ID, GITHUB_CLIENT_ID
-cp hub.config.example.yaml hub.config.yaml # repo, sign-in team, bots, rules
+cp hub.config.example.yaml hub.config.yaml # repo, sign-in teams, bots, rules
 scripts/init-secrets.sh                    # then fill in GitHub's values in secrets/
 docker compose up -d --build
 ```
@@ -179,7 +183,8 @@ scripts/end-task.sh merge-queue-timer       # once its pull request is merged
 
 | Path              | What                                                                                                                            |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `src/auth/`       | GitHub sign-in, the team gate, sessions, personal API tokens                                                                    |
+| `src/access/`     | Who sees what: the roles' and people's rules, and the snapshot as a rule scopes it                                              |
+| `src/auth/`       | GitHub sign-in, the teams gate and their roles, sessions, personal API tokens                                                   |
 | `src/calendar/`   | The iCalendar feed (`/calendar/<token>.ics`)                                                                                    |
 | `src/config/`     | `hub.config.yaml` and environment loading                                                                                       |
 | `src/db/`         | Drizzle schema and client; migrations in `drizzle/`                                                                             |

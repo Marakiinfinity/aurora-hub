@@ -138,12 +138,13 @@ const app = await buildServer({
   bus,
   repo: { owner: config.repo.owner, name: config.repo.name },
   planners: config.planners,
+  signInTeams: config.signIn.teams,
   teamMembers: gh
     ? cachedTeamMembers(
-        () => teamMembers(gh as GitHubApi, config.signIn.org, config.signIn.team),
+        () => teamMembers(gh as GitHubApi, config.signIn.org, config.signIn.teams),
         undefined,
         undefined,
-        (err) => log.warn({ err }, 'could not list the sign-in team: People shows who has signed in'),
+        (err) => log.warn({ err }, 'could not list the sign-in teams: People shows who has signed in'),
       )
     : undefined,
   bots: config.bots,
@@ -165,13 +166,13 @@ const app = await buildServer({
   auth: {
     publicUrl: config.publicUrl,
     org: config.signIn.org,
-    team: config.signIn.team,
+    teams: config.signIn.teams.map((t) => t.team),
     sessionSecret: config.sessionSecret,
     oauth:
       config.github.clientId && config.github.clientSecret
         ? githubOAuth({ clientId: config.github.clientId, clientSecret: config.github.clientSecret })
         : null,
-    isMember: gh ? teamMembership(gh, config.signIn.org, config.signIn.team) : null,
+    isMember: gh ? teamMembership(gh, config.signIn.org, config.signIn.teams) : null,
   },
 });
 {

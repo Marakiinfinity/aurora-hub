@@ -6,6 +6,11 @@ token a request accepts; "no" means a session only (the signed-in page).
 The page's own plumbing (sign-in, `/api/push/*`) and GitHub's webhook
 (`POST /api/github/webhook`, checked by its signature) are left out.
 
+Every answer holds only what the reader's access shows
+([Access](access.md)): a token reads as its owner. A PR they don't see is a
+404, the QA page a 403 when their rule has no QA work, and lists, search and
+models leave out the rest.
+
 ## Reading
 
 | Request                              | Returns                                                                                                           | Token |
@@ -20,7 +25,7 @@ The page's own plumbing (sign-in, `/api/push/*`) and GitHub's webhook
 | `GET /api/milestones/:number`        | A milestone: its issues by board column, its epics                                                                | read  |
 | `GET /api/qa`                        | The issues given to a QA, and what each QA has done ([below](#people-epics-and-milestones))                       | read  |
 | `GET /api/me/queue`                  | The `me` model                                                                                                    | read  |
-| `GET /api/me`                        | Who is signed in                                                                                                  | read  |
+| `GET /api/me`                        | Who is signed in, their roles and `access`: what they see, and why (`from`: `planner`, `person` or `roles`)       | read  |
 | `GET /api/board?list=&q=&mine=1`     | One board list, searched                                                                                          | read  |
 | `GET /api/tasks?marker=&section=&q=` | TASKS.md lines, by state and section, searched                                                                    | read  |
 | `GET /api/status`                    | The Hub's status panel                                                                                            | read  |
@@ -150,6 +155,18 @@ when another person's own labels already have one of the labels: two
 people's own labels never share a label.
 
 How the order is worked out: [Priorities](priorities.md).
+
+## Access
+
+| Request                         | Returns                                                              | Token |
+| ------------------------------- | -------------------------------------------------------------------- | ----- |
+| `GET /api/access`               | The roles and their rules, the people, the labels, history: planners | no    |
+| `PUT /api/access/roles/:role`   | `{"rule":{…}\|null}`: a role's rule; null removes it: planners       | no    |
+| `PUT /api/access/people/:login` | `{"rule":{…}\|null}`: someone's own rule; null removes it: planners  | no    |
+
+A rule is `{"prs":{"level","labels"},"issues":{"level","labels"},"qa":level}`,
+each level `all`, `mine` or `none`. A role no sign-in team gives answers 404
+(its kept rule can still be removed). Who sees what: [Access](access.md).
 
 ## Reporter
 

@@ -13,6 +13,13 @@ export interface SessionUser {
   login: string;
   name: string | null;
   avatarUrl: string | null;
+  /** The roles of the sign-in teams they are on, as GitHub last answered (src/auth/team.ts). */
+  roles: string[];
+}
+
+/** The user a `users` row describes. */
+export function userOf(u: typeof users.$inferSelect): SessionUser {
+  return { id: u.githubId, login: u.login, name: u.name, avatarUrl: u.avatarUrl, roles: u.roles };
 }
 
 export interface Session {
@@ -26,16 +33,23 @@ export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
-/** Records the user and opens a session; returns the token for the cookie. */
-export async function createSession(db: Db, user: GitHubUser, now: Date): Promise<string> {
+/** Records the user with their roles and opens a session; returns the token for the cookie. */
+export async function createSession(db: Db, user: GitHubUser, now: Date, roles: string[]): Promise<string> {
   const token = randomToken();
   const at = now.toISOString();
   await db
     .insert(users)
-    .values({ githubId: user.id, login: user.login, name: user.name, avatarUrl: user.avatarUrl, lastSignInAt: at })
+    .values({
+      githubId: user.id,
+      login: user.login,
+      name: user.name,
+      avatarUrl: user.avatarUrl,
+      roles,
+      lastSignInAt: at,
+    })
     .onConflictDoUpdate({
       target: users.githubId,
-      set: { login: user.login, name: user.name, avatarUrl: user.avatarUrl, lastSignInAt: at },
+      set: { login: user.login, name: user.name, avatarUrl: user.avatarUrl, roles, lastSignInAt: at },
     });
   await db.insert(sessions).values({
     tokenHash: hashToken(token),
@@ -60,10 +74,15 @@ export async function findSession(db: Db, token: string, now: Date): Promise<Ses
   }
   return {
     tokenHash: row.s.tokenHash,
-    user: { id: row.u.githubId, login: row.u.login, name: row.u.name, avatarUrl: row.u.avatarUrl },
+    user: userOf(row.u),
     expiresAt: row.s.expiresAt,
     checkedAt: row.s.checkedAt,
   };
+}
+
+/** Their roles as GitHub answered at a recheck: someone moved to another team sees what it gives. */
+export async function setUserRoles(db: Db, userId: number, roles: string[]) {
+  await db.update(users).set({ roles }).where(eq(users.githubId, userId));
 }
 
 export async function markChecked(db: Db, tokenHash: string, now: Date) {

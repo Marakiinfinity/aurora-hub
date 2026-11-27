@@ -19,6 +19,7 @@
 import { asc } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { SessionUser } from '../auth/sessions.js';
+import type { TeamMember } from '../auth/team.js';
 import type { Db } from '../db/client.js';
 import { users } from '../db/schema.js';
 import { focusOf, type ProfileEntry, type QueueProfile, rankingEntries } from '../domain/priorities.js';
@@ -38,14 +39,15 @@ import {
 } from '../priorities/store.js';
 import { previewQueue } from '../widgets/model.js';
 import type { WidgetService } from '../widgets/service.js';
+import { viewerOf } from './viewer.js';
 
 export interface PrioritiesOptions {
   db: Db;
   widgets: WidgetService;
   publicUrl: string;
   planners: string[];
-  /** The sign-in team's members (GitHub), so a planner can set someone's profile before their first visit. */
-  teamMembers?: () => Promise<string[]>;
+  /** The sign-in teams' members (GitHub), so a planner can set someone's profile before their first visit. */
+  teamMembers?: () => Promise<TeamMember[]>;
 }
 
 export type QueueProfileView = QueueProfile & { updatedBy: string; updatedAt: string };
@@ -92,10 +94,11 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
   app.get('/api/priorities', { preHandler: [app.requireUser, noStore] }, async (req): Promise<PrioritiesAnswer> => {
     const me = user(req).login.toLowerCase();
     const choice = await loadQueueChoice(o.db);
-    const snap = await o.widgets.current();
+    // The labels of what they see only.
+    const { snap } = await o.widgets.view(viewerOf(req));
     const signedIn = await o.db.select({ login: users.login }).from(users).orderBy(asc(users.login));
     const seen = new Set(signedIn.map((u) => u.login.toLowerCase()));
-    const teamLogins = (await o.teamMembers?.()) ?? [];
+    const teamLogins = ((await o.teamMembers?.()) ?? []).map((m) => m.login);
     // Whoever has own labels too (a teammate who left before signing in): their labels hold, so a
     // planner must be able to see and free them.
     const holders = choice.profiles.flatMap((p) => (p.owner ? [p.owner] : []));
@@ -133,7 +136,8 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     if (typeof team === 'string') return reply.code(400).send({ error: `teamEntries: ${team}` });
     // Combined as a person's profile and the team focus are.
     const as = (e: ProfileEntry[]) => ({ id: 0, name: '', description: '', entries: e });
-    return previewQueue(await o.widgets.current(), rankingEntries(as(team), as(entries)));
+    const { snap } = await o.widgets.view(viewerOf(req));
+    return previewQueue(snap, rankingEntries(as(team), as(entries)));
   });
 
   app.post('/api/priorities/profiles', plannerWrite, async (req, reply) => {

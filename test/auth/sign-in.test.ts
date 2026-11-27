@@ -20,8 +20,10 @@ let close: () => Promise<void>;
 let app: FastifyInstance;
 let clock: Date;
 /** Team members as GitHub would answer; `throw` simulates an outage. */
-let team: Record<string, Membership | 'throw'>;
+let team: Record<string, Membership['state'] | 'throw'>;
 let membershipCalls: string[];
+/** The roles of the teams an active member is on: dev unless set. */
+let roles: Record<string, string[]>;
 let exchanges: { code: string; codeVerifier: string; redirectUri: string }[];
 const byCode: Record<string, GitHubUser> = { 'code-alice': ALICE, 'code-mallory': MALLORY, 'code-pat': PAT };
 
@@ -44,14 +46,14 @@ async function build(withAuth = true) {
       ? {
           publicUrl: PUBLIC,
           org: 'Aurora-Viewer',
-          team: 'Devs',
+          teams: ['Devs'],
           sessionSecret: SECRET,
           oauth,
           isMember: async (login) => {
             membershipCalls.push(login);
             const m = team[login] ?? 'none';
             if (m === 'throw') throw Object.assign(new Error('GitHub is down'), { status: 502 });
-            return m;
+            return m === 'active' ? { state: 'active', roles: roles[login] ?? ['dev'] } : { state: m };
           },
           now: () => clock,
         }
@@ -64,6 +66,7 @@ beforeEach(async () => {
   clock = new Date('2026-11-22T10:00:00Z');
   team = { alice: 'active', pat: 'pending' };
   membershipCalls = [];
+  roles = {};
   exchanges = [];
   await build();
 });
@@ -130,6 +133,18 @@ describe('sign-in', () => {
     const [row] = await db.select().from(sessions);
     expect(row.tokenHash).not.toBe(cookieValue(c));
     expect(row.tokenHash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("gives a member their teams' roles, and follows a move to another team at the recheck", async () => {
+    roles.alice = ['qa'];
+    const token = cookieValue(setCookies(await signIn('code-alice'))[SESSION_COOKIE]);
+    expect((await me(token)).json()).toMatchObject({ login: 'alice', roles: ['qa'] });
+    expect((await db.select({ roles: users.roles }).from(users))[0]?.roles).toEqual(['qa']);
+
+    roles.alice = ['dev', 'qa'];
+    clock = new Date(clock.getTime() + 61 * 60_000);
+    expect((await me(token)).json()).toMatchObject({ roles: ['dev', 'qa'] });
+    expect((await db.select({ roles: users.roles }).from(users))[0]?.roles).toEqual(['dev', 'qa']);
   });
 
   it('refuses someone who is not on the team', async () => {
@@ -240,7 +255,7 @@ describe('sign-in', () => {
     clock = new Date(signedInAt + 24 * 60 * 60_000 + 60_000);
     const r = await me(token);
     expect(r.statusCode).toBe(503);
-    expect(r.json().error).toMatch(/not confirmed membership of Aurora-Viewer\/Devs/);
+    expect(r.json().error).toMatch(/not confirmed membership of team Aurora-Viewer\/Devs/);
     expect(setCookies(r)[SESSION_COOKIE]).toBeUndefined(); // the cookie is kept
     const home = await app.inject({ method: 'GET', url: '/', cookies: { [SESSION_COOKIE]: token } });
     expect(home.statusCode).toBe(503);
@@ -339,7 +354,14 @@ describe('sign-in', () => {
       buildServer({
         db,
         webhookSecret: 'x',
-        auth: { publicUrl: PUBLIC, org: 'o', team: 't', sessionSecret: 'short', oauth, isMember: async () => 'active' },
+        auth: {
+          publicUrl: PUBLIC,
+          org: 'o',
+          teams: ['t'],
+          sessionSecret: 'short',
+          oauth,
+          isMember: async () => ({ state: 'active', roles: ['dev'] }),
+        },
       }),
     ).rejects.toThrow(/32 characters/);
   });

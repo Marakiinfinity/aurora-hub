@@ -16,6 +16,7 @@ import {
   timestamp,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
+import type { Rule } from '../access/access.js';
 import type { ProfileEntry } from '../domain/priorities.js';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'string' });
@@ -371,12 +372,17 @@ export const syncMeta = pgTable('sync_meta', {
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
 
-/** People who signed in: members of the sign-in team when they did. */
+/** People who signed in: members of a sign-in team when they did. */
 export const users = pgTable('users', {
   githubId: bigint('github_id', { mode: 'number' }).primaryKey(),
   login: text('login').notNull(),
   name: text('name'),
   avatarUrl: text('avatar_url'),
+  /**
+   * The roles of the sign-in teams they are on (hub.config.yaml
+   * `signIn.teams`), as GitHub answered at sign-in or the hourly recheck.
+   */
+  roles: jsonb('roles').$type<string[]>().notNull().default([]),
   createdAt: ts('created_at').notNull().defaultNow(),
   lastSignInAt: ts('last_sign_in_at').notNull().defaultNow(),
 });
@@ -599,4 +605,28 @@ export const queueLog = pgTable(
     text: text('text').notNull(),
   },
   (t) => [index('queue_log_at_idx').on(t.at)],
+);
+
+/**
+ * Who sees what (src/access/): the rule of a role (`scope` `role:<name>`,
+ * the sign-in teams' roles) or of one person (`scope` their lower-case
+ * login), set by the planners in the Access window.
+ */
+export const accessRules = pgTable('access_rules', {
+  scope: text('scope').primaryKey(),
+  rule: jsonb('rule').$type<Rule>().notNull(),
+  setBy: text('set_by').notNull(),
+  setAt: ts('set_at').notNull().defaultNow(),
+});
+
+/** Who changed a rule, and when: the Access window's history. */
+export const accessLog = pgTable(
+  'access_log',
+  {
+    id: serial('id').primaryKey(),
+    at: ts('at').notNull().defaultNow(),
+    by: text('by').notNull(),
+    text: text('text').notNull(),
+  },
+  (t) => [index('access_log_at_idx').on(t.at)],
 );

@@ -7,6 +7,9 @@
 //   GET /api/tasks?marker=open&section=Priority&q=fog
 //     marker: ⬜ 🔧 🟡 ✅, `open` (all but ✅) or `all`; section: a `## ` name
 //     → { markers: {…counts}, sections: [{name, open, total}], items: [...], total, fileUrl }
+//
+// The board holds only the issues the reader's access shows (src/access/),
+// and links only the PRs it shows.
 
 import { and, asc, eq, ilike, inArray, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -17,12 +20,15 @@ import { issues, pullRequests, taskLines } from '../db/schema.js';
 import type { TaskMarker } from '../domain/tasks.js';
 import { iso } from '../state/pr-state-store.js';
 import { BOARD_STATUSES } from '../widgets/phase2.js';
+import type { WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
+import { viewerOf } from './viewer.js';
 
 export interface BrowseOptions {
   db: Db;
   repo: { owner: string; name: string };
   bots: string[];
+  widgets: WidgetService;
 }
 
 /** Rows a list returns at most; the total says how many matched. */
@@ -173,13 +179,18 @@ export async function registerBrowse(app: FastifyInstance, o: BrowseOptions) {
       .select()
       .from(issues)
       .where(and(eq(issues.repoId, id), eq(issues.state, 'open')));
-    const open = rows.filter((i) => !isBot({ bots: o.bots }, i.authorLogin, i.authorType));
+    const { snap, v } = await o.widgets.view(viewerOf(req));
+    const open = rows.filter((i) => !isBot({ bots: o.bots }, i.authorLogin, i.authorType) && v.issue(i));
+    const shownPrs = new Set(snap.prs.map((p) => p.number));
     const prRows = await o.db
       .select({ number: pullRequests.number, url: pullRequests.url, closes: pullRequests.closesIssues })
       .from(pullRequests)
       .where(and(eq(pullRequests.repoId, id), eq(pullRequests.state, 'open')));
     const prs = new Map<number, { number: number; url: string }>();
-    for (const p of prRows) for (const n of p.closes) if (!prs.has(n)) prs.set(n, { number: p.number, url: p.url });
+    for (const p of prRows) {
+      if (!v.full && !shownPrs.has(p.number)) continue;
+      for (const n of p.closes) if (!prs.has(n)) prs.set(n, { number: p.number, url: p.url });
+    }
     const mine = q.mine === '1' ? ((req.user as { login: string } | null)?.login ?? null) : null;
     return boardList(open, q.list || 'Triage', terms(q.q), mine, prs);
   });

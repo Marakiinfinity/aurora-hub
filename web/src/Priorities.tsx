@@ -95,7 +95,8 @@ function Entries({ entries }: { entries: ProfileEntry[] }) {
   );
 }
 
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
+/** A JSON call to the Hub: off to sign-in on a 401; throws the server's error. */
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, {
     ...init,
     headers: init?.body ? { 'content-type': 'application/json' } : undefined,
@@ -105,7 +106,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return (r.status === 204 || r.status === 201 ? await r.json().catch(() => null) : await r.json()) as T;
 }
 
-const put = (path: string, body: unknown) => api<null>(path, { method: 'PUT', body: JSON.stringify(body) });
+export const put = (path: string, body: unknown) => api<null>(path, { method: 'PUT', body: JSON.stringify(body) });
 
 export function Priorities() {
   const [open, setOpen] = useState(false);
@@ -338,7 +339,7 @@ function Body() {
           <p className="hint">
             Each person's profile: a shared one, or labels of their own (the areas they work on, say). Their labels come
             before the team focus, in their queue only, and are theirs alone: two people's own labels don't share a
-            label, even when they are not in use (PR review is anyone's). The sign-in team is listed, whether or not
+            label, even when they are not in use (PR review is anyone's). The sign-in teams are listed, whether or not
             they have signed in yet, and anyone else who has own labels.
           </p>
           <ul className="people">

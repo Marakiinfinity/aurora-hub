@@ -49,10 +49,10 @@ Repository:
 
 Organisation:
 
-| Permission | Access | Why                                                                                |
-| ---------- | ------ | ---------------------------------------------------------------------------------- |
-| Projects   | Read   | the **Aurora Team Planning** board: its Status and QA fields                       |
-| Members    | Read   | `Devs` team membership at sign-in and hourly after, and the Priorities People list |
+| Permission | Access | Why                                                                             |
+| ---------- | ------ | ------------------------------------------------------------------------------- |
+| Projects   | Read   | the **Aurora Team Planning** board: its Status and QA fields                    |
+| Members    | Read   | the sign-in teams' membership at sign-in and hourly after, and the People lists |
 
 ### Events
 
@@ -129,17 +129,20 @@ A Hub already running on a token (below) keeps its data and its sessions:
 
 The App's user authorization (OAuth web flow, with PKCE) only tells the Hub
 who signed in: the user token is dropped right after, never stored. Team
-membership (`signIn.org` / `signIn.team` in `hub.config.yaml`, `Devs` of
-`Aurora-Viewer` by default) is asked with the installation token, so the App
-needs organisation **Members: Read** (without an App, with the token: below). An invitation not yet accepted does not
-count.
+membership (`signIn.org` / `signIn.teams` in `hub.config.yaml`: each team of
+`Aurora-Viewer` whose members may sign in, with the role it gives, `Devs` as
+`dev` by default) is asked with the installation token, so the App needs
+organisation **Members: Read** (without an App, with the token: below). An
+invitation not yet accepted does not count. Each team is asked, and the
+roles of all those someone is on decide what they see ([Access](access.md)).
 
 - The session cookie (`__Host-hub_session`) is `HttpOnly`, `Secure`,
   `SameSite=Lax`, and lasts 30 days; the database keeps only its SHA-256.
 - Membership is checked again every hour while a session is used, an open
-  page's live updates included: someone removed from the team is signed out
-  within the hour. If GitHub can't answer, the session (and the user's API
-  tokens) goes on and the check is retried every 5 minutes. Once GitHub's
+  page's live updates included: someone removed from every team is signed
+  out within the hour, and someone moved to another team gets its role. If
+  GitHub can't answer, the session (and the user's API tokens) goes on and
+  the check is retried every 5 minutes. Once GitHub's
   last answer for a session or token is a day old and its checks have been
   failing for an hour with none answered, the Hub answers 503 ("could not
   check team membership", `Retry-After: 300`) until GitHub answers again.
@@ -161,7 +164,7 @@ Put it in `secrets/github_token` and leave `GITHUB_APP_ID` empty: the Hub
 uses the App when it is configured, the token otherwise.
 
 - **Whose:** best a machine account (GitHub allows one per person) that is a
-  member of Aurora-Viewer, and of `Devs` if that team is secret. It has its
+  member of Aurora-Viewer, and of the sign-in teams if they are secret. It has its
   own 5,000 points an hour. On your own account, the Hub shares your quota
   with the agents: about 12 points for the first fill, then a few tens an
   hour for the reconcile and the refreshes.
@@ -201,8 +204,8 @@ Your account › Settings › Developer settings › OAuth Apps › **New OAuth
 App**: homepage `https://hub.example.org`, callback URL
 `https://hub.example.org/auth/callback`. Its client ID goes to
 `GITHUB_CLIENT_ID`, a generated client secret to
-`secrets/github_client_secret`. The `Devs` check uses the token, so its
-account must be able to see the team.
+`secrets/github_client_secret`. The sign-in teams' check uses the token, so
+its account must be able to see the teams.
 
 ### What is lost
 

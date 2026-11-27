@@ -1,12 +1,14 @@
-// Sign-in routes and the session gate. Only members of the configured team
-// (Devs of Aurora-Viewer by default) get a session; membership is checked at
-// sign-in and again every hour while the session (or one of their personal
-// API tokens) is used, so someone removed from the team loses access within
-// the hour. While GitHub can't answer, access goes on (GRACE_MS, OUTAGE_MS),
+// Sign-in routes and the session gate. Only members of the configured teams
+// (hub.config.yaml `signIn.teams`: Devs, QA…) get a session, with the roles
+// those teams give; membership is checked at sign-in and again every hour
+// while the session (or one of their personal API tokens) is used, so
+// someone removed from every team loses access within the hour, and someone
+// moved to another team gets its role. While GitHub can't answer, access goes on (GRACE_MS, OUTAGE_MS),
 // then stops until it answers again.
 
 import cookie from '@fastify/cookie';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { Access } from '../access/access.js';
 import type { Db } from '../db/client.js';
 import { deleteUserTokens, findApiToken, markTokenChecked, type TokenScope, touchApiToken } from './api-tokens.js';
 import { type GitHubOAuth, pkceChallenge, randomToken } from './github-oauth.js';
@@ -20,6 +22,7 @@ import {
   markChecked,
   SESSION_DAYS,
   type SessionUser,
+  setUserRoles,
 } from './sessions.js';
 import type { MembershipCheck } from './team.js';
 import { registerTokenRoutes } from './token-routes.js';
@@ -60,12 +63,13 @@ declare module 'fastify' {
     /** A `report` token only: the reporter sending its owner's agent tasks. */
     requireReporter: (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
     /**
-     * Whether the session cookie `req` came with still holds: not signed
-     * out, not expired, still on the team (the hourly recheck included, and
-     * its limit while GitHub can't answer). For what outlives its request,
-     * the websocket.
+     * The user of the session cookie `req` came with, while it holds: not
+     * signed out, not expired, still on a sign-in team (the hourly recheck
+     * included, and its limit while GitHub can't answer), with their roles
+     * now; null once it doesn't. For what outlives its request, the
+     * websocket.
      */
-    sessionHolds: (req: FastifyRequest) => Promise<boolean>;
+    sessionHolds: (req: FastifyRequest) => Promise<SessionUser | null>;
   }
   interface FastifyRequest {
     user: SessionUser | null;
@@ -80,7 +84,8 @@ export interface AuthOptions {
   db: Db;
   publicUrl: string;
   org: string;
-  team: string;
+  /** The sign-in teams' names, for the pages that say who may sign in. */
+  teams: string[];
   /** Sign-in is off (every protected route refuses) until all three are set. */
   sessionSecret: string | null;
   oauth: GitHubOAuth | null;
@@ -89,6 +94,8 @@ export interface AuthOptions {
   now?: () => Date;
   /** Sends the web app's page to a signed-in user at `/`. */
   serveApp?: (reply: FastifyReply) => Promise<unknown> | unknown;
+  /** What a user sees (src/access/), for `/api/me`: the page leaves out the views it hides. */
+  accessOf?: (user: SessionUser) => Promise<Access>;
 }
 
 const cookieBase = { path: '/', httpOnly: true, secure: true, sameSite: 'lax' } as const;
@@ -116,7 +123,7 @@ type Resolved =
  * The hourly recheck: still on the team (as GitHub confirmed at
  * `confirmedAt`), off it, or not known for longer than the grace period.
  */
-type Recheck = { state: 'member'; confirmedAt: string } | { state: 'left' } | { state: 'unconfirmed' };
+type Recheck = { state: 'member'; confirmedAt: string; roles: string[] } | { state: 'left' } | { state: 'unconfirmed' };
 /** What a route lets in: a session, and a token of this scope (none: sessions only). */
 type Allow = { session: boolean; token: TokenScope | null };
 
@@ -126,8 +133,10 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
   if (o.sessionSecret && o.sessionSecret.length < 32) throw new Error('SESSION_SECRET must be at least 32 characters');
   const enabled = !!(o.sessionSecret && o.oauth && o.isMember);
   const redirectUri = `${o.publicUrl}/auth/callback`;
-  const teamName = `${o.org}/${o.team}`;
-  const teamHtml = escapeHtml(teamName);
+  const names = o.teams.map((t) => `${o.org}/${t}`);
+  // "team Org/Devs", "teams Org/Devs or Org/QA".
+  const teamName = `${names.length > 1 ? 'teams' : 'team'} ${names.join(' or ')}`;
+  const teamHtml = `${names.length > 1 ? 'teams' : 'team'} ${names.map((n) => `<b>${escapeHtml(n)}</b>`).join(' or ')}`;
 
   await app.register(cookie, o.sessionSecret ? { secret: o.sessionSecret } : {});
   app.decorateRequest('user', null);
@@ -144,7 +153,8 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
 
   /**
    * The hourly membership recheck for a session or a token GitHub last
-   * confirmed at `checkedAt`. Off the team: everything of theirs is deleted.
+   * confirmed at `checkedAt`. Off every team: everything of theirs is
+   * deleted. Their roles follow the teams they are on now.
    */
   async function recheckMembership(
     req: FastifyRequest,
@@ -154,11 +164,12 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     mark: (at: Date) => Promise<void>,
     t: Date,
   ): Promise<Recheck> {
-    if (t.getTime() - Date.parse(checkedAt) < recheckMs) return { state: 'member', confirmedAt: checkedAt };
+    if (t.getTime() - Date.parse(checkedAt) < recheckMs)
+      return { state: 'member', confirmedAt: checkedAt, roles: user.roles };
     const unanswered = (f: { since: number }, at: number): Recheck =>
       at - Date.parse(checkedAt) >= GRACE_MS && at - f.since >= OUTAGE_MS
         ? { state: 'unconfirmed' }
-        : { state: 'member', confirmedAt: checkedAt };
+        : { state: 'member', confirmedAt: checkedAt, roles: user.roles };
     const known = failing.get(key);
     if (known && known.retryAt > t.getTime()) return unanswered(known, t.getTime());
 
@@ -183,14 +194,18 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     }
     // Answered: a database error from here on is not GitHub failing.
     failing.delete(key);
-    if (m !== 'active') {
-      req.log.info({ login: user.login, membership: m }, 'left the sign-in team: sessions and API tokens ended');
+    if (m.state !== 'active') {
+      req.log.info({ login: user.login, membership: m.state }, 'left the sign-in teams: sessions and API tokens ended');
       await deleteUserSessions(o.db, user.id);
       await deleteUserTokens(o.db, user.id);
       return { state: 'left' };
     }
+    if (!sameRoles(m.roles, user.roles)) {
+      req.log.info({ login: user.login, roles: m.roles, was: user.roles }, 'sign-in teams changed: roles updated');
+      await setUserRoles(o.db, user.id, m.roles);
+    }
     await mark(t);
-    return { state: 'member', confirmedAt: t.toISOString() };
+    return { state: 'member', confirmedAt: t.toISOString(), roles: m.roles };
   }
 
   /** A session cookie's user: null when unknown or expired, refused once off the team, unconfirmed past the grace. */
@@ -201,7 +216,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     const m = await recheckMembership(req, `s:${session.tokenHash}`, session.user, session.checkedAt, mark, t);
     if (m.state === 'left') return { refused: session.user };
     if (m.state === 'unconfirmed') return { unconfirmed: session.user };
-    return { user: session.user, confirmedAt: m.confirmedAt };
+    return { user: { ...session.user, roles: m.roles }, confirmedAt: m.confirmedAt };
   }
 
   /** The signed-in user, by session cookie or API token, as `allow` lets in. */
@@ -230,10 +245,11 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
       if (m.state === 'left') return { refused: found.user };
       if (m.state === 'unconfirmed') return { unconfirmed: found.user };
       await touchApiToken(o.db, found, t);
-      req.user = found.user;
+      const user = { ...found.user, roles: m.roles };
+      req.user = user;
       req.authVia = 'token';
       req.confirmedAt = m.confirmedAt;
-      return { user: found.user, confirmedAt: m.confirmedAt };
+      return { user, confirmedAt: m.confirmedAt };
     }
     const token = req.cookies[SESSION_COOKIE];
     if (!token || !allow.session) return null;
@@ -266,9 +282,9 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
   app.decorate('requireReporter', gate({ session: false, token: 'report' }));
   app.decorate('sessionHolds', async (req: FastifyRequest) => {
     const token = req.cookies[SESSION_COOKIE];
-    if (!enabled || !token) return false;
+    if (!enabled || !token) return null;
     const r = await sessionUser(req, token, now());
-    return !!r && 'user' in r;
+    return r && 'user' in r ? r.user : null;
   });
 
   app.get('/signin', async (req, reply) => {
@@ -280,7 +296,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
       reply,
       200,
       'Aurora Hub',
-      `<p>For members of team <b>${teamHtml}</b>.</p>
+      `<p>For members of ${teamHtml}.</p>
        <p><a class="button" href="/auth/login?next=${encodeURIComponent(next)}">Sign in with GitHub</a></p>`,
     );
   });
@@ -341,22 +357,21 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
       req.log.error({ err, login: user.login }, 'team membership check failed');
       return page(reply, 503, 'Could not check team membership', `<p>GitHub did not answer. ${again}</p>`);
     }
-    if (membership !== 'active') {
-      req.log.info({ login: user.login, membership }, 'sign-in refused: not on the team');
+    if (membership.state !== 'active') {
+      const pending = membership.state === 'pending';
+      req.log.info({ login: user.login, membership: membership.state }, 'sign-in refused: not on a sign-in team');
       return page(
         reply,
         403,
         'Not a team member',
         `<p>You are signed in to GitHub as <b>${escapeHtml(user.login)}</b>, who is not ${
-          membership === 'pending' ? 'yet an active' : 'a'
-        } member of team <b>${teamHtml}</b>.</p>${
-          membership === 'pending' ? '<p>Accept the invitation on GitHub, then sign in again.</p>' : ''
-        }`,
+          pending ? 'yet an active' : 'a'
+        } member of ${teamHtml}.</p>${pending ? '<p>Accept the invitation on GitHub, then sign in again.</p>' : ''}`,
       );
     }
 
-    const token = await createSession(o.db, user, now());
-    req.log.info({ login: user.login }, 'signed in');
+    const token = await createSession(o.db, user, now(), membership.roles);
+    req.log.info({ login: user.login, roles: membership.roles }, 'signed in');
     reply.setCookie(SESSION_COOKIE, token, { ...cookieBase, maxAge: SESSION_DAYS * 86_400 });
     return reply.redirect(safeNext(saved.n));
   });
@@ -368,7 +383,10 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     return reply.redirect('/signin', 303);
   });
 
-  app.get('/api/me', { preHandler: app.requireUser }, async (req) => req.user);
+  app.get('/api/me', { preHandler: app.requireUser }, async (req) => {
+    const user = req.user as SessionUser;
+    return { ...user, access: (await o.accessOf?.(user)) ?? null };
+  });
   await registerTokenRoutes(app, { db: o.db, publicUrl: o.publicUrl, now });
 
   // The dashboard and the web app's other pages (web/src/route.ts), for a
@@ -378,14 +396,13 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     // Back to the same page once signed in: a link to a PR survives the sign-in.
     if (!r || 'tokenRefused' in r)
       return reply.redirect(req.url === '/' ? '/signin' : `/signin?next=${encodeURIComponent(req.url)}`);
-    if ('refused' in r)
-      return page(reply, 403, 'Not a team member', `<p>You are no longer on team <b>${teamHtml}</b>.</p>`);
+    if ('refused' in r) return page(reply, 403, 'Not a team member', `<p>You are no longer on ${teamHtml}.</p>`);
     if ('unconfirmed' in r)
       return page(
         reply,
         503,
         'Could not check team membership',
-        `<p>GitHub has not confirmed for a day that you are on team <b>${teamHtml}</b>. ` +
+        `<p>GitHub has not confirmed for a day that you are on ${teamHtml}. ` +
           'The Hub opens again once it does. Its log says why (<code>docker compose logs hub | grep membership</code>).</p>',
       );
     if (o.serveApp) return o.serveApp(reply);
@@ -412,6 +429,10 @@ export const APP_PAGES = [
   // A GitHub login (src/http/pages.ts LOGIN checks it in full).
   '/person/:login(^[A-Za-z0-9-]{1,39}$)',
 ];
+
+function sameRoles(a: string[], b: string[]) {
+  return a.length === b.length && a.every((r) => b.includes(r));
+}
 
 export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

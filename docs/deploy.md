@@ -33,7 +33,7 @@ CFG
 git clone git@github-aurora-hub:Marakiinfinity/aurora-hub.git
 cd aurora-hub
 cp .env.example .env                       # PUBLIC_URL, GITHUB_APP_ID, GITHUB_CLIENT_ID
-cp hub.config.example.yaml hub.config.yaml # repo, sign-in team, bots, rules
+cp hub.config.example.yaml hub.config.yaml # repo, sign-in teams, bots, rules
 scripts/init-secrets.sh                    # random values; empty files for GitHub's
 ```
 

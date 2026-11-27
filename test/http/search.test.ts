@@ -6,8 +6,10 @@ import type { Db } from '../../src/db/client.js';
 import { parseTaskLines } from '../../src/domain/tasks.js';
 import { numberOf } from '../../src/http/search.js';
 import { buildServer } from '../../src/http/server.js';
+import { localBus } from '../../src/redis.js';
 import { storeIssueNode, storeMilestoneNode, storeTaskLines } from '../../src/sync/repo-store.js';
 import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
+import { WidgetService } from '../../src/widgets/service.js';
 import { pr } from '../fixtures/prs/cases.js';
 import { testDb } from '../helpers/db.js';
 
@@ -65,20 +67,23 @@ let token: string;
 
 beforeEach(async () => {
   ({ db, close } = await testDb());
+  const bus = localBus();
   app = await buildServer({
     db,
+    bus,
+    widgets: new WidgetService({ db, bus, config: { repo: REPO, bots: [] } }),
     webhookSecret: 'x',
     bots: ['aurora-ci'],
     auth: {
       publicUrl: 'https://hub.example.test',
       org: 'Aurora-Viewer',
-      team: 'Devs',
+      teams: ['Devs'],
       sessionSecret: 'a-session-secret-of-at-least-32-characters',
       oauth: { authorizeUrl: () => '', userFromCode: async () => ALICE },
-      isMember: async () => 'active',
+      isMember: async () => ({ state: 'active', roles: ['dev'] }),
     },
   });
-  await createSession(db, ALICE, new Date());
+  await createSession(db, ALICE, new Date(), ['dev']);
   token = (await createApiToken(db, ALICE.id, 'read', new Date()))?.token as string;
   await upsertRepoInfo(db, REPO);
   const prs = [

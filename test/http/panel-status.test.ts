@@ -241,14 +241,14 @@ describe('the panel and status routes', () => {
       auth: {
         publicUrl: 'https://hub.example.test',
         org: 'Aurora-Viewer',
-        team: 'Devs',
+        teams: ['Devs'],
         sessionSecret: 'a-session-secret-of-at-least-32-characters',
         oauth: { authorizeUrl: () => '', userFromCode: async () => ALICE },
-        isMember: async () => 'active',
+        isMember: async () => ({ state: 'active', roles: ['dev'] }),
         now: () => NOW,
       },
     });
-    await createSession(db, ALICE, NOW);
+    await createSession(db, ALICE, NOW, ['dev']);
     token = (await createApiToken(db, ALICE.id, 'read', NOW))?.token as string;
   });
   afterEach(async () => {

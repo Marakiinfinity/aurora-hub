@@ -416,19 +416,19 @@ describe('the priorities routes', () => {
       widgets,
       webhookSecret: 'x',
       planners: ['planner'],
-      teamMembers: async () => ['owner-a', 'bob', 'dev-c'],
+      teamMembers: async () => ['owner-a', 'bob', 'dev-c'].map((login) => ({ login, roles: ['dev'] })),
       auth: {
         publicUrl: ORIGIN,
         org: 'Aurora-Viewer',
-        team: 'Devs',
+        teams: ['Devs'],
         sessionSecret: 'a-session-secret-of-at-least-32-characters',
         oauth: { authorizeUrl: () => '', userFromCode: async () => PM },
-        isMember: async () => 'active',
+        isMember: async () => ({ state: 'active', roles: ['dev'] }),
         now: () => NOW,
       },
     });
-    planner = await createSession(db, PM, NOW);
-    dev = await createSession(db, BOB, NOW);
+    planner = await createSession(db, PM, NOW, ['dev']);
+    dev = await createSession(db, BOB, NOW, ['dev']);
     devToken = (await createApiToken(db, BOB.id, 'read', NOW))?.token as string;
   });
   afterEach(async () => {
@@ -796,9 +796,9 @@ describe('the People list', () => {
         return pages[(params?.page as number) - 1] as T;
       },
     };
-    const all = await teamMembers(gh, 'Aurora-Viewer', 'Devs');
+    const all = await teamMembers(gh, 'Aurora-Viewer', [{ team: 'Devs', role: 'dev' }]);
     expect(all).toHaveLength(101);
-    expect(all.at(-1)).toBe('owner-a');
+    expect(all.at(-1)).toEqual({ login: 'owner-a', roles: ['dev'] });
     expect(asked).toEqual([1, 2]);
 
     let t = 0;

@@ -209,6 +209,8 @@ await storeTaskLines(
   parseTaskLines('## Priority\n- ⬜ Volumetric fog\n- 🔧 Wind debris\n## Rendering\n- ✅ Water\n- ⬜ Fog colour\n'),
 );
 
+/** QAs who can sign in (e2e-as), on the QA team. */
+const QAS = ['qa-ann', 'qa-ben'];
 const bus = localBus();
 const widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [], planners: ['tester'] } });
 const worker = new QueueWorker(db, async (p) => {
@@ -222,22 +224,38 @@ const app = await buildServer({
   webhookSecret: E2E_SECRET,
   // The stand-in user may edit My queue's priorities.
   planners: ['tester'],
-  // A teammate who hasn't signed in, for People.
-  teamMembers: async () => ['tester', 'someone'],
+  // A teammate who hasn't signed in, for People; the QAs of the QA issues.
+  teamMembers: async () => [
+    ...['tester', 'someone'].map((login) => ({ login, roles: ['dev'] })),
+    ...QAS.map((login) => ({ login, roles: ['qa'] })),
+  ],
+  signInTeams: [
+    { team: 'Devs', role: 'dev' },
+    { team: 'QA', role: 'qa' },
+  ],
   onEnqueued: () => worker.wake(),
   webRoot: new URL('../../dist/web', import.meta.url).pathname,
   push: { vapid: await loadVapid(db) },
   auth: {
     publicUrl: PUBLIC,
     org: 'Aurora-Viewer',
-    team: 'Devs',
+    teams: ['Devs', 'QA'],
     sessionSecret: 'e2e-session-secret-e2e-session-secret-e2e',
     oauth: {
-      authorizeUrl: ({ state }) => `${PUBLIC}/auth/callback?code=e2e&state=${state}`,
-      userFromCode: async () => ({ id: 1, login: 'tester', name: 'Tester', avatarUrl: null }),
+      // GitHub's page stands in: it signs in whoever the `e2e-as` cookie names, the tester by default.
+      authorizeUrl: ({ state }) => `${PUBLIC}/e2e/authorize?state=${state}`,
+      userFromCode: async ({ code }) =>
+        QAS.includes(code)
+          ? { id: 2 + QAS.indexOf(code), login: code, name: null, avatarUrl: null }
+          : { id: 1, login: 'tester', name: 'Tester', avatarUrl: null },
     },
-    isMember: async () => 'active',
+    isMember: async (login) => ({ state: 'active', roles: QAS.includes(login) ? ['qa'] : ['dev'] }),
   },
+});
+app.get('/e2e/authorize', async (req, reply) => {
+  const { state } = req.query as { state: string };
+  const as = req.cookies['e2e-as'] ?? 'e2e';
+  return reply.redirect(`${PUBLIC}/auth/callback?code=${encodeURIComponent(as)}&state=${encodeURIComponent(state)}`);
 });
 worker.start();
 await app.listen({ host: '127.0.0.1', port });
