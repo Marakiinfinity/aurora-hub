@@ -1198,8 +1198,7 @@ fieldset.segmented {
   content: counter(rank) ". ";
   color: var(--muted);
 }
-.label-edit li,
-.person {
+.label-edit li {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1252,15 +1251,13 @@ fieldset.segmented {
   gap: 8px;
   margin-top: 8px;
 }
-.people li {
-  flex-direction: column;
-  align-items: stretch;
-}
-.person {
+/* Scoped: Work in progress also has .person cards, laid out as blocks. */
+.priorities .person {
   display: flex;
   align-items: center;
   gap: 6px;
+  padding: 2px 0;
 }
-.person span {
+.priorities .person span {
   flex: 1;
 }
