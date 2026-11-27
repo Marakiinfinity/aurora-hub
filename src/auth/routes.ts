@@ -404,6 +404,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
 export const APP_PAGES = [
   '/',
   '/ship',
+  '/today',
   '/pr/:number(^[1-9]\\d{0,8}$)',
   '/epic/:number(^[1-9]\\d{0,8}$)',
   '/milestone/:number(^[1-9]\\d{0,8}$)',

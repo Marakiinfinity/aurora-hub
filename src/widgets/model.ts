@@ -36,6 +36,7 @@ import {
   type TasksModel,
 } from './phase2.js';
 import { buildShip, type ShipModel } from './ship.js';
+import { buildToday, type TodayModel } from './today.js';
 import { buildWork, type ReviewPosted, type SnapshotAgentRow, type WorkModel } from './work.js';
 
 /** OWNER, MEMBER and COLLABORATOR are the team: Test-PrSlotTeam in scripts/tools/pr-slots.ps1. */
@@ -57,7 +58,7 @@ export const SHARED_WIDGETS = [
   'ship',
 ] as const;
 /** Built for each signed-in user. */
-export const PER_USER_WIDGETS = ['me', 'board'] as const;
+export const PER_USER_WIDGETS = ['me', 'board', 'today'] as const;
 export const WIDGETS = [...SHARED_WIDGETS, ...PER_USER_WIDGETS] as const;
 export type PerUserWidgetId = (typeof PER_USER_WIDGETS)[number];
 export type SharedWidgetId = (typeof SHARED_WIDGETS)[number];
@@ -125,6 +126,8 @@ export interface Snapshot extends Phase2Snapshot {
   queue?: QueueChoice;
   /** Every open issue, bots' included: what a PR takes its Priority and labels from. */
   linkedIssues?: LinkedIssue[];
+  /** hub.config.yaml `planners`: Today shows them the maintainer's work. */
+  planners?: string[];
 }
 
 /** A PR as every widget shows it. */
@@ -201,6 +204,7 @@ export type WidgetModel = { id: WidgetId; computedAt: string } & (
   | ({ id: 'activity' } & ActivityModel)
   | ({ id: 'work' } & WorkModel)
   | ({ id: 'ship' } & ShipModel<PrView>)
+  | ({ id: 'today' } & TodayModel)
 );
 
 /** Not yet known (a row stored before the field existed) counts as the team, until the next reconcile. */
@@ -321,6 +325,7 @@ export function buildShared(id: SharedWidgetId, snap: Snapshot): WidgetModel {
 
 export function buildPerUser(id: PerUserWidgetId, login: string, snap: Snapshot): WidgetModel {
   if (id === 'board') return { id, computedAt: snap.computedAt, ...buildBoard(login, snap) };
+  if (id === 'today') return { id, computedAt: snap.computedAt, ...buildToday(login, snap) };
   return buildMe(login, snap);
 }
 

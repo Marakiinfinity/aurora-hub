@@ -14,6 +14,7 @@ import {
   IconLayoutGrid,
   IconRocket,
   IconSearch,
+  IconSunHigh,
   IconUser,
   IconX,
 } from '@tabler/icons-react';
@@ -69,6 +70,7 @@ const KEYS: Record<FilterKey | 'is' | 'pr' | 'issue', string> = {
 };
 /** The Hub's views, besides a PR's page. */
 const PAGES = [
+  { path: '/today', title: 'Today', hint: 'what needs you now', icon: <IconSunHigh size={16} /> },
   { path: '/ship', title: 'Ship', hint: 'the PR pipeline, lane by lane', icon: <IconRocket size={16} /> },
   { path: '/', title: 'Dashboard', hint: 'the cards', icon: <IconLayoutGrid size={16} /> },
 ];

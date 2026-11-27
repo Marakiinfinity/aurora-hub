@@ -10,7 +10,7 @@ The page's own plumbing (sign-in, `/api/push/*`) and GitHub's webhook
 
 | Request                              | Returns                                                                                                           | Token |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | ----- |
-| `GET /api/widgets/:id`               | One widget's model (`me` and `board` are the signed-in user's)                                                    | read  |
+| `GET /api/widgets/:id`               | One widget's model (`me`, `board` and `today` are the signed-in user's)                                           | read  |
 | `GET /api/prs`                       | Every open PR, bots left out: panel order, hidden last                                                            | read  |
 | `GET /api/prs/:number`               | One PR: branch, checks, last review; merged and closed too ([below](#one-pr))                                     | read  |
 | `GET /api/search?q=`                 | PRs, issues, milestones and TASKS.md lines: words and filters ([below](#search))                                  | read  |

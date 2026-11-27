@@ -7,6 +7,7 @@ import { type MouseEvent, useSyncExternalStore } from 'react';
 export type Route =
   | { page: 'dashboard' }
   | { page: 'ship' }
+  | { page: 'today' }
   | { page: 'pr'; number: number }
   | { page: 'person'; login: string }
   | { page: 'epic'; number: number }
@@ -16,6 +17,7 @@ export type Route =
 export function parseRoute(path: string): Route {
   if (path === '/' || path === '') return { page: 'dashboard' };
   if (path === '/ship') return { page: 'ship' };
+  if (path === '/today') return { page: 'today' };
   // As APP_PAGES has it: PR numbers start at 1.
   const pr = /^\/pr\/([1-9]\d{0,8})$/.exec(path);
   if (pr) return { page: 'pr', number: Number(pr[1]) };

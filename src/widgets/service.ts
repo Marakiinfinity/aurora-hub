@@ -1,7 +1,7 @@
 // Keeps the widget models current. Any change (a webhook handled, a refresh,
 // the reconcile) calls schedule(); a short debounce folds bursts into one
 // recompute, and each shared widget whose model changed is published on
-// `widget:<id>`. For the per-user widgets (`me`, `board`) the message only
+// `widget:<id>`. For the per-user widgets (`me`, `board`, `today`) the message only
 // says "something changed": each connection rebuilds its user's own model
 // from the latest snapshot. Each snapshot is also handed to `onSnapshot`
 // (the notifications).
@@ -27,7 +27,7 @@ import { findRepoId, loadSnapshot } from './snapshot.js';
 export interface WidgetServiceOptions {
   db: Db;
   bus: Bus;
-  config: Pick<FileConfig, 'repo' | 'bots'> & Partial<Pick<FileConfig, 'staleDays'>>;
+  config: Pick<FileConfig, 'repo' | 'bots'> & Partial<Pick<FileConfig, 'staleDays' | 'planners'>>;
   debounceMs?: number;
   log?: (msg: string, err?: unknown) => void;
   onSnapshot?: (snap: Snapshot) => Promise<void> | void;
@@ -76,6 +76,7 @@ export class WidgetService {
   private async recompute() {
     this.repoId ??= await findRepoId(this.o.db, this.o.config.repo.owner, this.o.config.repo.name);
     const snap = await loadSnapshot(this.o.db, this.repoId, this.o.config);
+    snap.planners = this.o.config.planners ?? [];
     this.snapshot = snap;
     for (const id of SHARED_WIDGETS) {
       const model = buildShared(id, snap);
@@ -87,6 +88,19 @@ export class WidgetService {
     const inputs: Record<PerUserWidgetId, unknown> = {
       me: [snap.prs, snap.issues, snap.linkedIssues, snap.queue, snap.reviewsPosted],
       board: snap.board,
+      // Ages move with the clock too: at most every 10 minutes when nothing else does.
+      today: [
+        snap.prs,
+        snap.issues,
+        snap.board,
+        snap.agents,
+        snap.reviewsPosted,
+        snap.linkedIssues,
+        snap.repo,
+        snap.planners,
+        snap.queue,
+        Math.floor(Date.parse(snap.computedAt) / 600_000),
+      ],
     };
     for (const id of PER_USER_WIDGETS) {
       const key = JSON.stringify(inputs[id]);

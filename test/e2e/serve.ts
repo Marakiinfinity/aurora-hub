@@ -124,7 +124,7 @@ await storeTaskLines(
 );
 
 const bus = localBus();
-const widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] } });
+const widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [], planners: ['tester'] } });
 const worker = new QueueWorker(db, async (p) => {
   if (p.repoId && p.prs.length) await recomputePrStates(db, p.repoId, hidden, p.prs);
   widgets.schedule();

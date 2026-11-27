@@ -26,6 +26,7 @@ import { Search } from './Search';
 import { Settings } from './Settings';
 import { ShipPage } from './Ship';
 import { StatusButton } from './Status';
+import { TodayPage } from './Today';
 import type { SessionUser, WidgetId } from './types';
 import { useHubUpdated } from './update';
 import { Decisions, Me, Outside, Queue, Review, Waiting } from './widgets';
@@ -48,6 +49,7 @@ const WIDGETS: WidgetId[] = [
   'activity',
   'work',
   'ship',
+  'today',
 ];
 const client = new QueryClient({ defaultOptions: { queries: { retry: 2, refetchOnWindowFocus: false } } });
 
@@ -119,6 +121,9 @@ function App() {
           </a>
         </h1>
         <nav className="views" aria-label="Views">
+          <a href="/today" aria-current={route.page === 'today' ? 'page' : undefined} onClick={follow('/today')}>
+            Today
+          </a>
           <a href="/" aria-current={dashboard ? 'page' : undefined} onClick={follow('/')}>
             Dashboard
           </a>
@@ -217,6 +222,8 @@ function App() {
       ) : null}
       {route.page === 'dashboard' ? (
         <Dashboard layout={layout} editing={editing} />
+      ) : route.page === 'today' ? (
+        <TodayPage />
       ) : route.page === 'ship' ? (
         <ShipPage me={me?.login ?? null} />
       ) : route.page === 'person' ? (

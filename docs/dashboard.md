@@ -105,6 +105,36 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
   through sign-in and comes back to the PR. The browser's Back returns to
   where you were, and the title at the top left to the dashboard.
 
+## Today
+
+**Today** (`/today`, first at the top; widget `today`, built for each
+signed-in person) lists only what needs you now, in four groups, each item
+once, the longest waiting first:
+
+| Group           | What                                                                                                                                                       |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Waiting on you  | A Claude session of yours blocked on you (from a reporter that is online); your PRs with red CI, changes asked, or a conflict to rebase                    |
+| Reviews         | The PRs you are reviewing now, then the next ones My queue suggests                                                                                        |
+| As a maintainer | For planners (hub.config.yaml `planners`): runs to approve, decisions after a review, PRs ready to merge (not conflicting), a blocked or stuck merge queue |
+| Your issues     | Urgent ones still in Triage or Todo, and In progress ones with no PR and no update for `staleDays`                                                         |
+
+Drafts and PRs on hold are left out: nothing presses there, a conflict
+included. Each item shows once, where it presses most: waiting on you, then
+the reviews you are in, then a maintainer's work (approving a PR's runs
+comes before reviewing it), then what to review next. Sessions come before
+PRs in the first group, and the next reviews keep My queue's order; the
+rest go longest waiting first.
+
+Each item gives why it is there and since when, amber when slow and red when
+stuck: Ship's limits for PRs; two and five days for an urgent issue, from
+its last update; `staleDays` and twice that for a quiet one; a quarter of an
+hour and an hour for a waiting session. When `main`'s CI is red, a line at
+the top says so. An empty group is left out, except a planner's. Only issues
+on the project board count. Today is pushed again whenever the Hub
+recomputes and something it reads has changed: the PRs, issues, board,
+reporters or reviews, or, once 10 minutes have passed, the ages. The
+10-minute reconcile recomputes while the Hub reads GitHub.
+
 ## People, epics and milestones
 
 Each has a page that gathers what the cards scatter. A name leads to the
