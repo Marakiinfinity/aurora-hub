@@ -389,7 +389,8 @@ export function buildMe(login: string, snap: Snapshot): WidgetModel {
     id: 'me',
     computedAt: snap.computedAt,
     login,
-    focus: { team: team?.name ?? null, mine: mine?.name ?? null, mineIsOwn: !!mine?.owner },
+    // Own labels have no name to show (`@login` is internal).
+    focus: { team: team?.name ?? null, mine: mine?.owner ? null : (mine?.name ?? null), mineIsOwn: !!mine?.owner },
     next: nextToReview(l, snap, labels).map(({ item, why }) => ({ ...prView(item), why })),
     decisions: shown.filter(isDecision).map(prView),
     queue: shown.filter(isQueue).map(prView),

@@ -42,7 +42,7 @@ test('a planner makes a profile, sets the team focus, and My queue follows it', 
   await dialog.getByRole('button', { name: 'Add', exact: true }).click();
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog.locator('.own-labels')).toContainText('ui');
-  await expect(dialog.getByLabel('Your profile')).toHaveValue(/\d+/);
+  await expect(dialog.getByLabel('Your profile').locator('option:checked')).toHaveText('My own labels');
   await expect(dialog.locator('.history')).toContainText('tester set their own labels: ui');
   await page.keyboard.press('Escape');
 

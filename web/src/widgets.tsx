@@ -289,12 +289,12 @@ export function Me() {
             <IconListNumbers size={14} />
             <span>
               Ordered by Priority, then{' '}
-              {data.focus.mine || data.focus.team ? (
+              {data.focus.mine || data.focus.mineIsOwn || data.focus.team ? (
                 <>
-                  {data.focus.mine && data.focus.mine === data.focus.team
+                  {data.focus.mine && !data.focus.mineIsOwn && data.focus.mine === data.focus.team
                     ? `${data.focus.mine} (yours and the team's)`
                     : [
-                        data.focus.mine && (data.focus.mineIsOwn ? 'your own labels' : `${data.focus.mine} (yours)`),
+                        data.focus.mineIsOwn ? 'your own labels' : data.focus.mine && `${data.focus.mine} (yours)`,
                         data.focus.team && `${data.focus.team} (team)`,
                       ]
                         .filter(Boolean)

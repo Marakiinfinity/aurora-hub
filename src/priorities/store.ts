@@ -198,26 +198,37 @@ export async function setChoice(
 
 /**
  * Sets `login`'s own labels (creating them the first time) and makes them
- * their profile. Returns the profile's id.
+ * their profile. Returns the profile's id, or `taken` when a shared profile
+ * already has their `@login` name (made before own labels existed).
  */
-export async function saveOwnLabels(db: Db, login: string, labels: string[], by: string): Promise<number> {
+export async function saveOwnLabels(db: Db, login: string, labels: string[], by: string): Promise<number | 'taken'> {
   const owner = login.toLowerCase();
   const at = new Date().toISOString();
-  const [row] = await db
-    .insert(queueProfiles)
-    .values({ name: `@${owner}`, owner, labels, updatedBy: by, updatedAt: at })
-    .onConflictDoUpdate({ target: queueProfiles.name, set: { labels, updatedBy: by, updatedAt: at } })
-    .returning({ id: queueProfiles.id });
-  const id = row?.id as number;
-  await db
-    .insert(queueChoices)
-    .values({ scope: owner, profileId: id, setBy: by, setAt: at })
-    .onConflictDoUpdate({ target: queueChoices.scope, set: { profileId: id, setBy: by, setAt: at } });
-  await log(db, by, `set ${whose(owner, by)} own labels: ${labels.join(', ') || 'none'}`);
-  return id;
+  try {
+    return await db.transaction(async (tx) => {
+      // By owner, never by name: a shared profile is never touched from here.
+      const [row] = await tx
+        .insert(queueProfiles)
+        .values({ name: `@${owner}`, owner, labels, updatedBy: by, updatedAt: at })
+        .onConflictDoUpdate({ target: queueProfiles.owner, set: { labels, updatedBy: by, updatedAt: at } })
+        .returning({ id: queueProfiles.id });
+      const id = row?.id as number;
+      await tx
+        .insert(queueChoices)
+        .values({ scope: owner, profileId: id, setBy: by, setAt: at })
+        .onConflictDoUpdate({ target: queueChoices.scope, set: { profileId: id, setBy: by, setAt: at } });
+      await tx
+        .insert(queueLog)
+        .values({ by, text: `set ${whose(owner, by)} own labels: ${labels.join(', ') || 'none'}` });
+      return id;
+    });
+  } catch (e) {
+    if (nameTaken(e)) return 'taken';
+    throw e;
+  }
 }
 
-/** Removes `login`'s own labels; their profile is then none. False when they had none. */
+/** Removes `login`'s own labels; if they were their profile, it becomes none. False when they had none. */
 export async function deleteOwnLabels(db: Db, login: string, by: string): Promise<boolean> {
   const owner = login.toLowerCase();
   const gone = await db.delete(queueProfiles).where(eq(queueProfiles.owner, owner)).returning({ id: queueProfiles.id });

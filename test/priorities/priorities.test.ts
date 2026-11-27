@@ -195,7 +195,7 @@ describe('My queue with profiles', () => {
         picks: { alice: 3 },
       },
     }) as MeModel;
-    expect(own.focus).toEqual({ team: 'Release', mine: '@alice', mineIsOwn: true });
+    expect(own.focus).toEqual({ team: 'Release', mine: null, mineIsOwn: true });
     expect(own.next.map((p) => p.number)).toEqual([3, 4, 2]);
 
     const mine = buildMe('alice', { ...s, queue: { ...(s.queue as Snapshot['queue'] & object), picks: { alice: 2 } } });
@@ -343,21 +343,53 @@ describe('the priorities routes', () => {
       200,
     );
 
-    // Back to a shared profile, then removing the own labels.
+    // Back to a shared profile and to the own labels through the pick; removing them keeps a shared pick…
+    expect((await send('PUT', '/api/priorities/pick', dev, { profileId: shared })).statusCode).toBe(204);
+    expect((await send('PUT', '/api/priorities/pick', dev, { profileId: own })).statusCode).toBe(204);
     expect((await send('PUT', '/api/priorities/pick', dev, { profileId: shared })).statusCode).toBe(204);
     expect((await send('DELETE', '/api/priorities/mine', dev)).statusCode).toBe(204);
     expect((await send('DELETE', '/api/priorities/mine', dev)).statusCode).toBe(404);
     expect(await loadQueueChoice(db)).toMatchObject({ picks: { bob: shared } });
+    // …and clears one that was them (carol's, set by a planner); only a planner removes someone else's.
+    expect((await send('DELETE', '/api/priorities/mine?login=carol', dev)).statusCode).toBe(403);
+    expect((await send('DELETE', '/api/priorities/mine?login=carol', planner)).statusCode).toBe(204);
+    expect((await loadQueueChoice(db)).picks.carol).toBeUndefined();
 
-    expect((await read(planner)).log.slice(0, 5).map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual(
-      [
-        'bob removed their own labels',
-        'bob set their profile to "Release"',
-        "Planner set carol's own labels: ui",
-        'bob set their own labels: render',
-        'bob set their own labels: avatar, Bug',
-      ],
-    );
+    expect((await read(planner)).log.map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
+      "Planner removed carol's own labels",
+      'bob removed their own labels',
+      'bob set their profile to "Release"',
+      'bob set their profile to their own labels',
+      'bob set their profile to "Release"',
+      "Planner set carol's own labels: ui",
+      'bob set their own labels: render',
+      'bob set their own labels: avatar, Bug',
+      'Planner created the profile "Release"',
+    ]);
+  });
+
+  it('never touch a shared profile when someone saves their own labels', async () => {
+    // A shared profile called @bob from before own labels existed (the migration renames such names).
+    const { queueProfiles } = await import('../../src/db/schema.js');
+    await db.insert(queueProfiles).values({ name: '@bob', labels: ['keep'], updatedBy: 'Planner' });
+    expect((await send('PUT', '/api/priorities/mine', dev, { labels: ['mine'] })).statusCode).toBe(409);
+    expect((await loadQueueChoice(db)).profiles).toMatchObject([{ name: '@bob', labels: ['keep'], owner: null }]);
+    expect((await loadQueueChoice(db)).picks.bob).toBeUndefined();
+    // Own labels need a session from the Hub's page, like every change.
+    const cross = await app.inject({
+      method: 'PUT',
+      url: '/api/priorities/mine',
+      payload: { labels: [] },
+      cookies: { [SESSION_COOKIE]: dev },
+      headers: { origin: 'https://evil.example' },
+    });
+    expect(cross.statusCode).toBe(403);
+    const byToken = await app.inject({
+      method: 'DELETE',
+      url: '/api/priorities/mine',
+      headers: { origin: ORIGIN, authorization: `Bearer ${devToken}` },
+    });
+    expect([401, 403]).toContain(byToken.statusCode);
   });
 
   it('refuse other origins, API tokens for changes, bad input and unknown profiles', async () => {

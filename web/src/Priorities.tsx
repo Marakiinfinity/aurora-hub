@@ -1,8 +1,9 @@
 // Priorities: how My queue is ordered, and the profiles that steer it.
 // Everyone sees the order's rule, the team focus, the profiles and their
-// history, and picks a profile of their own; the planners (hub.config.yaml
-// `planners`) make and change profiles, set the team focus and each
-// person's profile. Opened from the top bar or My queue's focus line.
+// history, picks a profile or sets their own labels; the planners
+// (hub.config.yaml `planners`) make and change the shared profiles, set the
+// team focus and each person's profile. Opened from the top bar or My
+// queue's focus line.
 
 import {
   IconArrowDown,
@@ -159,8 +160,8 @@ function Body() {
     value: number | null,
     onChange: (id: number | null) => void,
     label: string,
-    own: QueueProfileView | null = null,
-    ownName = 'Own labels',
+    own: QueueProfileView | null,
+    ownName: string,
   ) => (
     <select
       className="field"
@@ -200,7 +201,7 @@ function Body() {
 
       <h3>Team focus</h3>
       {data.canEdit ? (
-        select(data.teamProfileId, (id) => team.mutate(id), 'Team focus')
+        select(data.teamProfileId, (id) => team.mutate(id), 'Team focus', null, '')
       ) : (
         <p>{teamProfile ? <b>{teamProfile.name}</b> : <span className="muted">None set</span>}</p>
       )}
@@ -226,11 +227,20 @@ function Body() {
         <div className="own-labels">
           {mine ? (
             <>
-              <span className="muted">My own labels:</span>
+              <span className="muted">
+                My own labels{data.myProfileId === mine.id ? '' : ' (not in use: pick them above)'}:
+              </span>
               {chips(mine.labels)}
             </>
           ) : null}
-          <button type="button" className="button" onClick={() => setEditingOwn(true)}>
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              setEditing(null);
+              setEditingOwn(true);
+            }}
+          >
             <IconPencilFilled size={16} />
             {mine ? 'Edit my own labels' : 'Set my own labels'}
           </button>
@@ -239,7 +249,7 @@ function Body() {
               type="button"
               className="button"
               onClick={() => {
-                if (confirm('Remove your own labels? Your profile becomes none.')) removeOwn.mutate();
+                if (confirm('Remove your own labels? If they are your profile, it becomes none.')) removeOwn.mutate();
               }}
             >
               <IconTrashFilled size={16} />
@@ -282,7 +292,10 @@ function Body() {
                           className="icon-button"
                           title="Edit"
                           aria-label={`Edit ${p.name}`}
-                          onClick={() => setEditing(p)}
+                          onClick={() => {
+                            setEditingOwn(false);
+                            setEditing(p);
+                          }}
                         >
                           <IconPencilFilled size={16} />
                         </button>
@@ -309,7 +322,14 @@ function Body() {
             <p className="muted">No shared profiles yet.</p>
           )}
           {data.canEdit ? (
-            <button type="button" className="button" onClick={() => setEditing('new')}>
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                setEditingOwn(false);
+                setEditing('new');
+              }}
+            >
               <IconPlus size={16} />
               New profile
             </button>
@@ -426,7 +446,11 @@ function Editor({
           </div>
         </>
       )}
-      <p className="hint">{own ? 'My own labels' : 'Labels'}, the most important first:</p>
+      <p className="hint">
+        {own
+          ? 'My own labels, the most important first. Saving makes them your profile.'
+          : 'Labels, the most important first:'}
+      </p>
       <ol className="label-edit">
         {labels.map((l, i) => (
           <li key={l}>

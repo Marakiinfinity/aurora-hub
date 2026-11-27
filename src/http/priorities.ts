@@ -1,7 +1,8 @@
 // My queue's priorities: the profiles, the team focus and each person's pick.
-// Everyone signed in can read them, pick their own profile and preview an
-// order; only the planners (hub.config.yaml `planners`) change profiles,
-// the team focus or someone else's pick. Nothing here reaches GitHub.
+// Everyone signed in can read them, pick a profile, set their own labels and
+// preview an order; only the planners (hub.config.yaml `planners`) change
+// shared profiles, the team focus, or someone else's pick or own labels.
+// Nothing here reaches GitHub.
 //
 //   GET    /api/priorities                 → profiles, choices, members, history, known labels
 //   POST   /api/priorities/preview {labels} → the order those labels give
@@ -11,7 +12,7 @@
 //   PUT    /api/priorities/team {profileId|null}                   (planners)
 //   PUT    /api/priorities/pick {profileId|null, login?}  (login: planners only)
 //   PUT    /api/priorities/mine {labels, login?}  your own labels, made your profile
-//   DELETE /api/priorities/mine?login=             (login: planners only)
+//   DELETE /api/priorities/mine?login=   (login, not empty: planners only)
 
 import { asc } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -187,6 +188,8 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     const p = cleanProfile({ name: 'own', labels: body.labels });
     if (typeof p === 'string') return reply.code(400).send({ error: p });
     const id = await saveOwnLabels(o.db, whose, p.labels, user(req).login);
+    if (id === 'taken')
+      return reply.code(409).send({ error: `a shared profile is called "@${whose}": a planner renames it first` });
     changed();
     return reply.code(200).send({ id });
   });
