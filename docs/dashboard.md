@@ -59,15 +59,15 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
 
 ## Search and pages
 
-- **Search** (Ctrl+K, ⌘K on a Mac, or `/`; the box at the top): PRs,
-  issues, milestones, `TASKS.md` lines and the cards, a few of each
-  (`GET /api/search?q=`). Every word must match: a PR's number, title,
-  author, branch or labels; an issue's number, title, assignees, labels,
-  type, Priority or Status. A number, with `#` or without, puts that PR or
-  issue first; open ones come before closed ones. Arrows move, Enter opens,
-  Ctrl+Enter opens in a new tab. A PR opens its page; an issue, a milestone
-  or a task opens on GitHub. A card is brought into view, shown again if
-  hidden and unfolded if folded.
+- **Search** (Ctrl+K, ⌘K on a Mac, or `/`; the box at the top): PRs, issues,
+  milestones, `TASKS.md` lines and the cards, a few of each (`GET
+  /api/search?q=`), and the Hub's views (`ship` finds Ship). Every word must
+  match: a PR's number, title, author, branch or labels; an issue's number,
+  title, assignees, labels, type, Priority or Status. A number, with `#` or
+  without, puts that PR or issue first; open ones come before closed ones.
+  Arrows move, Enter opens, Ctrl+Enter opens in a new tab. A PR opens its
+  page; an issue, a milestone or a task opens on GitHub. A card is brought
+  into view, shown again if hidden and unfolded if folded.
 - **Filters**, as on GitHub, stack with the words and with each other:
   `pr:fog author:me label:render -is:draft`. `-` before one excludes, and a
   value with spaces goes in quotes (`milestone:"1.0 Release"`). Typing one
@@ -102,6 +102,41 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
   The side panel's **Page** button opens it. Signed out, the address goes
   through sign-in and comes back to the PR. The browser's Back returns to
   where you were, and the title at the top left to the dashboard.
+
+## Ship
+
+**Ship** (`/ship`, at the top next to Dashboard; widget `ship`) shows the PR
+pipeline as lanes, left to right, each open PR in exactly one: where its next
+move is. A verdict with red CI or changes asked waits on the author first,
+as the cards have it.
+
+| Lane                  | A PR is here when                       | Slow, stuck after |
+| --------------------- | --------------------------------------- | ----------------- |
+| Waiting on the author | a draft, red CI, or changes were asked  | 3 days, 7 days    |
+| To review             | none of the others: no verdict yet      | 3 days, 7 days    |
+| Needs a decision      | its review's verdict is ⚠️ or ❌        | 2 days, 5 days    |
+| Ready to merge        | its review's verdict is ✅              | 1 day, 3 days     |
+| Merge queue           | in the merge queue, or auto-merge is on | 2 hours, 6 hours  |
+
+A PR's time in its lane runs from when it joined the merge queue, from when
+its last review was posted (Needs a decision, Ready to merge, and an
+auto-merge request), from when changes were asked for, and otherwise from
+its author's last commit (merges of `main` left out). The Hub doesn't know
+when CI turned red: red CI counts from the commit. An auto-merge request
+waits on what GitHub requires, so it gets Ready to merge's days, not the
+queue's hours. A PR whose runs wait for a maintainer's approval (an outside
+contributor's) says so in To review.
+
+The longest in a lane come first (the merge queue by position). Slow cards
+are amber, stuck ones red, and each lane counts both. Ages are worked out
+whenever the Hub recomputes, at least every 10 minutes while it reads
+GitHub. PRs on hold or waiting for a slot are out of the pipeline: the
+header counts them. **Mine** keeps your own PRs. A card opens the side
+panel; Ctrl, Cmd or a middle click its page.
+
+The last column, **On main**, gives `main`'s CI and the PRs merged since the
+last nightly, what the next one will bring (of the latest 60 merges; with no
+nightly yet, those 60), then the nightly and stable releases.
 
 ## PRs: side panel, next to review, conflicts
 

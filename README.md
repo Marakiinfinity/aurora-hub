@@ -41,6 +41,10 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
 - **The board, milestones, epics and `TASKS.md`**, the board and
   `TASKS.md` searchable. Epics are landmarks, not work: each shows how many
   of its sub-issues are closed and open.
+- **Ship**, the PR pipeline at `/ship`: each open PR once, in lanes from
+  waiting on its author to the merge queue, the slow and stuck ones
+  flagged, then what has landed on `main` since the last nightly
+  ([the dashboard](docs/dashboard.md#ship)).
 - **Who works on what**: open PRs, In progress issues and, opt-in, each
   person's agent tasks and Claude Code sessions, with a push when one is
   waiting for them ([the reporter](docs/reporter.md)).
@@ -74,6 +78,7 @@ only draws it. The rules for each are in [the dashboard](docs/dashboard.md).
 | `tasks`      | `TASKS.md` lines per section, and its `## Priority` items               |
 | `activity`   | The last 50 merges, new issues and releases                             |
 | `work`       | Who works on what: agent tasks, their PRs, In progress issues (no epic) |
+| `ship`       | The Ship view: each PR in one lane, slow and stuck ones, what landed    |
 
 ## Deploy
 

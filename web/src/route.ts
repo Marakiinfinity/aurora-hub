@@ -4,10 +4,15 @@
 
 import { type MouseEvent, useSyncExternalStore } from 'react';
 
-export type Route = { page: 'dashboard' } | { page: 'pr'; number: number } | { page: 'missing'; path: string };
+export type Route =
+  | { page: 'dashboard' }
+  | { page: 'ship' }
+  | { page: 'pr'; number: number }
+  | { page: 'missing'; path: string };
 
 export function parseRoute(path: string): Route {
   if (path === '/' || path === '') return { page: 'dashboard' };
+  if (path === '/ship') return { page: 'ship' };
   // As APP_PAGES has it: PR numbers start at 1.
   const pr = /^\/pr\/([1-9]\d{0,8})$/.exec(path);
   if (pr) return { page: 'pr', number: Number(pr[1]) };

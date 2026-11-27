@@ -12,6 +12,7 @@ import {
   IconFlag,
   IconGitPullRequest,
   IconLayoutGrid,
+  IconRocket,
   IconSearch,
   IconX,
 } from '@tabler/icons-react';
@@ -65,6 +66,12 @@ const KEYS: Record<FilterKey | 'is' | 'pr' | 'issue', string> = {
   pr: 'PRs only',
   issue: 'issues only',
 };
+/** The Hub's views, besides a PR's page. */
+const PAGES = [
+  { path: '/ship', title: 'Ship', hint: 'the PR pipeline, lane by lane', icon: <IconRocket size={16} /> },
+  { path: '/', title: 'Dashboard', hint: 'the cards', icon: <IconLayoutGrid size={16} /> },
+];
+
 type Key = keyof typeof KEYS;
 const isKey = (k: string): k is Key => k in KEYS;
 /** Qualifiers whose values the Hub suggests (GET /api/search/values). */
@@ -240,7 +247,21 @@ function SearchDialog({
             keep: true,
           });
     }
-    // The cards match words only: with qualifiers, it is about PRs and issues.
+    // Pages and cards match words only: with qualifiers, it is about PRs and issues.
+    const pageHits: Hit[] = QUALIFIER.test(q)
+      ? []
+      : PAGES.filter((pg) => words.every((w) => `${pg.title} ${pg.hint}`.toLowerCase().includes(w))).map((pg) => ({
+          key: `page-${pg.path}`,
+          group: 'Pages',
+          icon: pg.icon,
+          title: pg.title,
+          meta: pg.hint,
+          href: pg.path,
+          external: false,
+        }));
+    // A page named by what was typed comes first; any other after the results.
+    const named = (h: Hit) => !!words.length && h.title.toLowerCase().startsWith(words.join(' '));
+    out.push(...pageHits.filter(named));
     if (!QUALIFIER.test(q))
       for (const c of cards.filter((c) => words.every((w) => c.title.toLowerCase().includes(w))))
         out.push({
@@ -270,7 +291,8 @@ function SearchDialog({
         keep: true,
       }));
     };
-    if (!words.length || !data) return [...out, ...(tok?.key ? [] : filterKeys())];
+    const otherPages = pageHits.filter((h) => !named(h));
+    if (!words.length || !data) return [...out, ...otherPages, ...(tok?.key ? [] : filterKeys())];
     for (const p of data.prs)
       out.push({
         key: `pr-${p.number}`,
@@ -321,6 +343,7 @@ function SearchDialog({
         external: true,
         stale,
       });
+    out.push(...otherPages);
     // Qualifiers last: a word that starts like one (`lab`) is still a word.
     if (!tok?.key) out.push(...filterKeys());
     return out;

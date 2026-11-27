@@ -21,6 +21,7 @@ import { Activity, Builds, Epics, Milestones } from './phase2';
 import { follow, navigate, useRoute } from './route';
 import { Search } from './Search';
 import { Settings } from './Settings';
+import { ShipPage } from './Ship';
 import { StatusButton } from './Status';
 import type { SessionUser, WidgetId } from './types';
 import { useHubUpdated } from './update';
@@ -43,6 +44,7 @@ const WIDGETS: WidgetId[] = [
   'tasks',
   'activity',
   'work',
+  'ship',
 ];
 const client = new QueryClient({ defaultOptions: { queries: { retry: 2, refetchOnWindowFocus: false } } });
 
@@ -111,6 +113,14 @@ function App() {
             Aurora Hub
           </a>
         </h1>
+        <nav className="views" aria-label="Views">
+          <a href="/" aria-current={dashboard ? 'page' : undefined} onClick={follow('/')}>
+            Dashboard
+          </a>
+          <a href="/ship" aria-current={route.page === 'ship' ? 'page' : undefined} onClick={follow('/ship')}>
+            Ship
+          </a>
+        </nav>
         <span className={`live live-${live}`} title={live === 'live' ? 'Updates arrive live' : 'Reconnecting…'}>
           {live === 'live' ? 'Live' : live === 'connecting' ? 'Connecting' : 'Reconnecting'}
         </span>
@@ -184,6 +194,8 @@ function App() {
       ) : null}
       {route.page === 'dashboard' ? (
         <Dashboard layout={layout} editing={editing} />
+      ) : route.page === 'ship' ? (
+        <ShipPage me={me?.login ?? null} />
       ) : route.page === 'pr' ? (
         <PrPage number={route.number} />
       ) : (

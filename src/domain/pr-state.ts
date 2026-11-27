@@ -161,6 +161,16 @@ export function reviewState(pr: PrInput): PrState['review'] {
   return { state, label: REVIEW_LABELS[state] };
 }
 
+/**
+ * The last comment that asked for changes (`## Maintainer review` or
+ * `## Changes requested`), if it is the last word: when the Ship view's
+ * Waiting lane starts counting. Not a rule of prs.ps1, only its headings.
+ */
+export function lastAskComment<T extends { body: string | null }>(comments: T[]): T | undefined {
+  const lastWord = lastMatching(comments, LAST_WORD_HEADING);
+  return lastWord && matches(lastWord.body, ASK_HEADING) ? lastWord : undefined;
+}
+
 /** Merges of main into the branch (two parents) don't count as the author's work. */
 export function lastAuthoredCommit(pr: PrInput): string | null {
   for (let i = pr.commits.length - 1; i >= 0; i--) if (pr.commits[i].parentCount < 2) return pr.commits[i].committedAt;

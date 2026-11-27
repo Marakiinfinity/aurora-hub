@@ -312,6 +312,9 @@ describe('sign-in', () => {
     expect(
       (await app.inject({ method: 'GET', url: '/pr/4732', cookies: { [SESSION_COOKIE]: token } })).statusCode,
     ).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/ship', cookies: { [SESSION_COOKIE]: token } })).statusCode).toBe(
+      200,
+    );
     for (const url of ['/pr/abc', '/pr/0', '/pr/42/x'])
       expect((await app.inject({ method: 'GET', url, cookies: { [SESSION_COOKIE]: token } })).statusCode).toBe(404);
   });

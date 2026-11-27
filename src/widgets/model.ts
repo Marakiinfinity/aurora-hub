@@ -35,6 +35,7 @@ import {
   type Phase2Snapshot,
   type TasksModel,
 } from './phase2.js';
+import { buildShip, type ShipModel } from './ship.js';
 import { buildWork, type ReviewPosted, type SnapshotAgentRow, type WorkModel } from './work.js';
 
 /** OWNER, MEMBER and COLLABORATOR are the team: Test-PrSlotTeam in scripts/tools/pr-slots.ps1. */
@@ -53,6 +54,7 @@ export const SHARED_WIDGETS = [
   'tasks',
   'activity',
   'work',
+  'ship',
 ] as const;
 /** Built for each signed-in user. */
 export const PER_USER_WIDGETS = ['me', 'board'] as const;
@@ -89,6 +91,10 @@ export interface SnapshotPr {
   createdAt?: string | null;
   /** The comment the verdict was read from, when it is Warn or Fail. */
   review?: { id: number; body: string | null } | null;
+  /** When its last review comment was posted (any verdict): the Ship view's clock. */
+  reviewedAt?: string | null;
+  /** When changes were last asked for, if that is the last word. */
+  askedAt?: string | null;
 }
 
 export interface SnapshotIssue {
@@ -194,6 +200,7 @@ export type WidgetModel = { id: WidgetId; computedAt: string } & (
   | ({ id: 'tasks' } & { tasks: TasksModel | null })
   | ({ id: 'activity' } & ActivityModel)
   | ({ id: 'work' } & WorkModel)
+  | ({ id: 'ship' } & ShipModel<PrView>)
 );
 
 /** Not yet known (a row stored before the field existed) counts as the team, until the next reconcile. */
@@ -297,6 +304,18 @@ export function buildShared(id: SharedWidgetId, snap: Snapshot): WidgetModel {
       return { id, ...base, ...buildActivity(snap) };
     case 'work':
       return { id, ...base, ...buildWork(snap) };
+    case 'ship':
+      // Hidden ones too: the page counts what is on hold.
+      return {
+        id,
+        ...base,
+        ...buildShip(
+          snap.prs.filter((p) => !p.isBot),
+          snap,
+          prView,
+          new Date(snap.computedAt),
+        ),
+      };
   }
 }
 

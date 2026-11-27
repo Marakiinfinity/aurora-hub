@@ -1,6 +1,6 @@
 // Reads what the widgets need from the database in a handful of queries.
 
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { type FileConfig, isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import {
@@ -16,7 +16,7 @@ import {
   syncMeta,
   workflowRuns,
 } from '../db/schema.js';
-import { type CheckContext, lastReviewComment, type PrState } from '../domain/pr-state.js';
+import { type CheckContext, lastAskComment, lastReviewComment, type PrState } from '../domain/pr-state.js';
 import type { TasksSummary } from '../domain/tasks.js';
 import { loadQueueChoice } from '../priorities/store.js';
 import { iso } from '../state/pr-state-store.js';
@@ -81,18 +81,38 @@ export async function loadSnapshot(
     createdAt: pr.createdAt ? iso(pr.createdAt) : null,
   }));
 
-  // The review a Warn or Fail verdict came from, for its "For the human to decide" lines.
-  for (const p of prs) {
-    if (p.state.review.state !== 'Warn' && p.state.review.state !== 'Fail') continue;
-    const last10 = (
-      await db
-        .select({ id: prComments.id, body: prComments.body })
-        .from(prComments)
-        .where(and(eq(prComments.repoId, repoId), eq(prComments.prNumber, p.number)))
-        .orderBy(desc(prComments.createdAt), desc(prComments.id))
-        .limit(10)
-    ).reverse();
-    p.review = lastReviewComment(last10) ?? null;
+  // Each open PR's last 10 comments (what prs.ps1 reads), in one query: the
+  // review a Warn or Fail verdict came from, for its "For the human to
+  // decide" lines, and when it was reviewed or asked to change, for the Ship
+  // view's clock.
+  const reviewed = prs.filter((p) => p.state.review.state !== 'Pending' || p.state.changesAsked).map((p) => p.number);
+  if (reviewed.length) {
+    const ranked = db
+      .select({
+        pr: prComments.prNumber,
+        id: prComments.id,
+        body: prComments.body,
+        createdAt: prComments.createdAt,
+        n: sql<number>`row_number() over (partition by ${prComments.prNumber} order by ${prComments.createdAt} desc, ${prComments.id} desc)`.as(
+          'n',
+        ),
+      })
+      .from(prComments)
+      .where(and(eq(prComments.repoId, repoId), inArray(prComments.prNumber, reviewed)))
+      .as('ranked');
+    const rows = await db.select().from(ranked).where(sql`${ranked.n} <= 10`);
+    const byPr = new Map<number, typeof rows>();
+    for (const r of rows) byPr.set(r.pr, [...(byPr.get(r.pr) ?? []), r]);
+    for (const p of prs) {
+      // Oldest first, as prs.ps1 reads them.
+      const last10 = (byPr.get(p.number) ?? []).sort((a, b) => b.n - a.n);
+      const review = lastReviewComment(last10);
+      if (p.state.review.state === 'Warn' || p.state.review.state === 'Fail')
+        p.review = review ? { id: review.id, body: review.body } : null;
+      p.reviewedAt = review ? iso(review.createdAt) : null;
+      const ask = p.state.changesAsked ? lastAskComment(last10) : undefined;
+      p.askedAt = ask ? iso(ask.createdAt) : null;
+    }
   }
 
   const open = await db
