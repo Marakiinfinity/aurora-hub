@@ -185,6 +185,24 @@ docker compose up -d
 `docker compose run --rm hub --enable-source-maps dist/backfill-cli.js` fills it
 again in place.
 
+The database keeps each webhook delivery GitHub sends, with its payload: a
+handled one for 7 days (to tell a redelivery from a new event), a failed one
+for 30. A daily purge deletes older ones, and expired sessions, so it stays
+small. Postgres reuses the freed space but keeps the file's size. To give it
+back to the disk once (after the first purge of a Hub that ran for months),
+stop the Hub first: `VACUUM FULL` locks the table, so webhooks would fail
+meanwhile, and it needs free disk for what it keeps.
+
+```bash
+docker compose stop hub
+docker compose exec postgres psql -U hub -d hub -c 'VACUUM FULL webhook_deliveries'
+docker compose start hub
+```
+
+With the App, webhooks GitHub sent meanwhile are asked for again on start
+([github-app.md](github-app.md)); either way the next reconcile, within 10
+minutes, reads what they would have changed.
+
 ## GitHub quota
 
 With the App, everything runs on the App's own rate limit, roughly:

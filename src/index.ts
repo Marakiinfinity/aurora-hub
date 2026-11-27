@@ -18,7 +18,7 @@ import { recomputePrStates } from './state/pr-state-store.js';
 import { backfill, getMeta, reconcile, redeliverFailed, type SyncContext, SyncJobs } from './sync/sync.js';
 import { WidgetService } from './widgets/service.js';
 import { forgetSilentReporters } from './work/report.js';
-import { QueueWorker } from './worker/queue.js';
+import { pruneDeliveries, QueueWorker } from './worker/queue.js';
 
 const log = pino({ level: process.env.LOG_LEVEL ?? 'info' });
 const config = loadConfig();
@@ -182,9 +182,17 @@ const app = await buildServer({
   ].filter(Boolean);
   if (missing.length) log.warn({ missing }, `sign-in is off: missing ${missing.join(', ')}`);
 }
+// Each on its own: one failing doesn't hide another's failure.
 const purge = () =>
-  Promise.all([purgeExpiredSessions(db, new Date()), forgetSilentReporters(db, new Date())]).catch((err) =>
-    log.error({ err }, 'session or reporter purge failed'),
+  Promise.all(
+    Object.entries({
+      sessions: () => purgeExpiredSessions(db, new Date()),
+      reporters: () => forgetSilentReporters(db, new Date()),
+      'webhook deliveries': async () => {
+        const n = await pruneDeliveries(db, new Date());
+        if (n) log.info({ deliveries: n }, 'old webhook deliveries pruned');
+      },
+    }).map(([what, run]) => run().catch((err) => log.error({ err }, `${what} purge failed`))),
   );
 void purge();
 const purgeTimer = setInterval(purge, 86_400_000);

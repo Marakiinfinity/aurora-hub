@@ -1,8 +1,9 @@
 // The webhook queue: pending deliveries are claimed one at a time
 // (FOR UPDATE SKIP LOCKED, so a second worker would never take the same one),
 // handled in a transaction, and marked done. A failure retries up to 5 times.
+// Handled and failed deliveries are pruned daily (pruneDeliveries).
 
-import { asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, lt, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { webhookDeliveries } from '../db/schema.js';
 import { handlers } from '../webhooks/handlers.js';
@@ -58,6 +59,45 @@ export async function processOne(db: Db): Promise<Processed | null> {
 
 function sqlIncrement() {
   return sql`${webhookDeliveries.attempts} + 1`;
+}
+
+/**
+ * How long a handled delivery is kept: its id is what tells a redelivery
+ * from a new event, and GitHub redelivers only the past 3 days.
+ */
+const KEEP_DONE_MS = 7 * 86_400_000;
+/** A failed one, longer: its error is what there is to look into. */
+const KEEP_FAILED_MS = 30 * 86_400_000;
+/** Rows per delete: a first prune of a large table holds no long transaction. */
+const PRUNE_BATCH = 1000;
+
+/**
+ * Deletes deliveries handled long enough ago: each keeps its whole payload,
+ * and CI alone sends thousands a day. Pending and processing ones stay.
+ * Returns how many went.
+ */
+export async function pruneDeliveries(db: Db, now: Date): Promise<number> {
+  let pruned = 0;
+  for (const [status, keepMs] of [
+    ['done', KEEP_DONE_MS],
+    ['failed', KEEP_FAILED_MS],
+  ] as const) {
+    const before = new Date(now.getTime() - keepMs).toISOString();
+    for (;;) {
+      const batch = db
+        .select({ id: webhookDeliveries.id })
+        .from(webhookDeliveries)
+        .where(and(eq(webhookDeliveries.status, status), lt(webhookDeliveries.receivedAt, before)))
+        .limit(PRUNE_BATCH);
+      const gone = await db
+        .delete(webhookDeliveries)
+        .where(inArray(webhookDeliveries.id, batch))
+        .returning({ id: webhookDeliveries.id });
+      pruned += gone.length;
+      if (gone.length < PRUNE_BATCH) break;
+    }
+  }
+  return pruned;
 }
 
 /** After a crash, deliveries left mid-way go back to the queue. */
