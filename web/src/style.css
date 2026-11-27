@@ -251,7 +251,8 @@ a:hover {
   gap: 8px;
   min-width: 0;
 }
-.pr-number {
+.pr-number,
+.session-pr {
   color: var(--violet-light);
   font-variant-numeric: tabular-nums;
   flex: none;

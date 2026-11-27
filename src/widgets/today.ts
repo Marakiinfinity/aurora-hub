@@ -72,14 +72,15 @@ export interface TodaySession {
   task: string | null;
   waitingFor: WaitingFor | null;
   startedAt: string | null;
-  /** The PR it last ran `gh pr` on; its title when the Hub knows the PR. */
-  pr: { number: number; title: string | null } | null;
+  /** The PR it last ran `gh pr` on, when it is one of the open PRs they may see. */
+  pr: { number: number; title: string } | null;
 }
 
 /** What a waiting session's line says it waits for. */
 export function sessionWhy(waitingFor: WaitingFor | null): string {
   if (waitingFor === 'question') return 'Claude asks you a question';
   if (waitingFor === 'permission') return 'Claude asks for your approval';
+  if (waitingFor === 'reply') return 'Claude waits for your reply';
   return 'a Claude session waits for you';
 }
 
@@ -154,6 +155,11 @@ const byRank = (a: RankedItem, b: RankedItem) =>
 /** Drops the sort key: the page doesn't read it. */
 const bare = ({ order: _, ...i }: RankedItem): TodayItem => i;
 
+function sessionPr(snap: Snapshot, n: number | null): TodaySession['pr'] {
+  const p = n ? snap.prs.find((x) => x.number === n) : undefined;
+  return p ? { number: p.number, title: p.title } : null;
+}
+
 export function buildToday(login: string, snap: Snapshot): TodayModel {
   const now = new Date(snap.computedAt);
   const l = login.toLowerCase();
@@ -178,7 +184,7 @@ export function buildToday(login: string, snap: Snapshot): TodayModel {
         task: w.task,
         waitingFor: w.waitingFor,
         startedAt: w.startedAt,
-        pr: w.pr ? { number: w.pr, title: snap.prs.find((p) => p.number === w.pr)?.title ?? null } : null,
+        pr: sessionPr(snap, w.pr),
       },
     }));
   // A draft is still being written: nothing presses, a conflict included.

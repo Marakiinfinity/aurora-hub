@@ -126,7 +126,7 @@ self.addEventListener('push', (event) => {
         // offline or signed out: the plain message below
       }
       // "main checkout · desk: a question on #3935"
-      const what = { question: 'a question', permission: 'an approval' };
+      const what = { question: 'a question', permission: 'an approval', reply: 'your reply' };
       const where = (w) => {
         const place = `${w.task || 'main checkout'} · ${w.machine}`;
         const on = w.pr ? ` on #${w.pr}` : '';

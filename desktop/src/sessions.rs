@@ -25,7 +25,7 @@ pub struct Record {
     #[serde(default, rename = "where")]
     pub place: String,
     pub state: String,
-    /// While waiting: "permission" or "question"; none when unclear.
+    /// While waiting: "permission", "question" or "reply"; none when unclear.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waiting_for: Option<String>,
     #[serde(default)]

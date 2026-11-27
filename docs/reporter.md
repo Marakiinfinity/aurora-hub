@@ -89,13 +89,14 @@ On `SessionStart`, `UserPromptSubmit`, `Notification`, `Stop` and
 no network. The next report sends each session under its task:
 
 - **working:** a prompt was sent and the turn is running;
-- **waiting for <person>:** Claude asks for a permission or asks a question
-  (its question tool, or an MCP server's form). Which of the two is sent with
-  it. The hook tells them apart by Claude Code's `notification_type` and its
-  message, read on the PC and never kept or sent. A notification that
-  isn't a wait (`idle_prompt` a minute after a turn ended, a sign-in, a
-  usage limit) changes nothing. When its transcript is written again
-  afterwards, the turn has gone on: working;
+- **waiting for <person>:** Claude asks for a permission, asks a question
+  (its question tool, or an MCP server's form), or ended its turn a minute
+  ago with no reply typed since. Which of the three is sent with it. The
+  hook tells them apart by Claude Code's `notification_type` and its
+  message, read on the PC and never kept or sent. A notification that isn't
+  a wait (a sign-in, a usage limit) changes nothing, and the end of a turn
+  noticed during a wait keeps that wait. When its transcript is written
+  again afterwards, the turn has gone on: working;
 - **idle:** the turn ended.
 
 At most 20 sessions are sent per task (and for the main checkout): those
@@ -107,7 +108,8 @@ itself shows as "main checkout". Sessions elsewhere are ignored. Ended
 sessions go at once, and idle ones after 12 hours.
 
 Sent per session: a short hash of its id, the state, two times, what a
-waiting session waits for (`permission` or `question`) and the PR below.
+waiting session waits for (`permission`, `question` or `reply`) and the PR
+below.
 Never a prompt, a question, the transcript or the session id itself (the
 reporter only reads the transcript's time).
 
@@ -133,8 +135,8 @@ posted since.
 ## Needs you
 
 The top of the card lists every Claude session waiting for its human (a
-permission or an answer) across the team, the longest waiting first, with
-what it waits for and its PR. A task
+permission, an answer or a reply) across the team, the longest waiting
+first, with what it waits for and its PR when it is one you may see. A task
 with an open PR shows the PR's state on its line (CI, review, merge queue).
 
 ## Notifications

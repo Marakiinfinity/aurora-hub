@@ -369,6 +369,25 @@ describe('the Work in progress model', () => {
     expect(t?.lastActivityAt).toBe('2026-11-26T09:58:30Z');
   });
 
+  it("names a waiting session's PR only when it is one they may see", () => {
+    const row = agent('alice', 'desk', 'gaze', '2026-11-26T05:00:00Z');
+    const s = (id: string, pr: number) => ({
+      id,
+      state: 'waiting' as const,
+      startedAt: null,
+      lastAt: '2026-11-26T09:40:00Z',
+      waitingFor: 'reply' as const,
+      pr,
+    });
+    if (row.task) row.task.sessions = [s('a1', 600), s('b2', 601)];
+    // #601 is not in their (scoped) snapshot.
+    const model = buildWork({ computedAt: NOW, staleDays: 7, prs: [snapPr(600, {})], board: [], agents: [row] });
+    expect(model.waiting.map((w) => [w.id, w.pr, w.waitingFor])).toEqual([
+      ['a1', 600, 'reply'],
+      ['b2', null, 'reply'],
+    ]);
+  });
+
   it('lists In progress issues per assignee, stale last, and the unassigned for a cleanup', () => {
     const model = buildWork({
       computedAt: NOW,

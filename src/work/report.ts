@@ -61,7 +61,7 @@ const session = z.object({
   lastAt: time,
   pr: z.number().int().min(1).max(10_000_000).nullish(),
   // An unknown kind (a newer reporter) is no reason to refuse the report: it reads as unknown.
-  waitingFor: z.enum(['permission', 'question']).nullish().catch(null),
+  waitingFor: z.enum(['permission', 'question', 'reply']).nullish().catch(null),
 });
 /** A commit id (SHA-1, or SHA-256 for such repositories). */
 const sha = z.string().regex(/^([0-9a-f]{40}|[0-9a-f]{64})$/);

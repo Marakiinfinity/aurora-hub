@@ -149,11 +149,12 @@ function SessionItem({ item, session }: { item: TodayItem; session: TodaySession
       <div className="pr-head">
         {pr ? (
           <>
-            <a className="pr-number" href={prPath(pr.number)} onClick={open}>
+            {/* Not .pr-number: the PR itself may be an item of its own on this page. */}
+            <a className="session-pr" href={prPath(pr.number)} onClick={open} title="The PR it works on">
               #{pr.number}
             </a>
-            <a className="pr-title" href={prPath(pr.number)} onClick={open} title={pr.title ?? undefined}>
-              {pr.title ?? `PR #${pr.number}`}
+            <a className="pr-title" href={prPath(pr.number)} onClick={open} title={pr.title}>
+              {pr.title}
             </a>
           </>
         ) : (
@@ -161,11 +162,16 @@ function SessionItem({ item, session }: { item: TodayItem; session: TodaySession
         )}
       </div>
       <div className="pr-meta">
-        <span
-          className="muted"
-          title={session.task ? 'Its task (worktree)' : "Opened in the checkout, not a task's worktree"}
-        >
-          {pr ? `${place} · ${session.machine}` : session.machine}
+        {pr ? (
+          <span
+            className="muted"
+            title={session.task ? 'Its task (worktree)' : "Opened in the checkout, not a task's worktree"}
+          >
+            {place} ·
+          </span>
+        ) : null}
+        <span className="muted" title="The PC it runs on">
+          {session.machine}
         </span>
         <span className={`tag ${ageTone(item.age)}`}>{item.why}</span>
         {session.startedAt ? (

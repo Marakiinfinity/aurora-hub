@@ -131,7 +131,7 @@ export interface WaitingSession {
   since: string | null;
   /** Its reporter's last report: an offline reporter's sessions aren't current. */
   reportedAt: string;
-  /** A tool use to approve or Claude's question; null from a reporter that doesn't tell. */
+  /** A tool use to approve, a question or a reply; null from a reporter that doesn't tell. */
   waitingFor: WaitingFor | null;
   /** The PR it last ran `gh pr` on, to tell one session from another. */
   pr: number | null;
@@ -387,7 +387,10 @@ export function buildWork(s: WorkSnapshot): WorkModel {
     .map(issueView)
     .sort((a, b) => (a.updatedAt ?? '').localeCompare(b.updatedAt ?? ''));
   return {
-    waiting: waitingSessions(s.agents),
+    // A session's PR only when they may see it, as on a session's own line.
+    waiting: waitingSessions(s.agents).map((w) =>
+      w.pr && !s.prs.some((p) => p.number === w.pr) ? { ...w, pr: null } : w,
+    ),
     people: ordered,
     unassigned: { total: nobody.length, stale: nobody.filter((i) => i.stale).length, oldest: nobody.slice(0, 10) },
     activeMs: ACTIVE_MS,

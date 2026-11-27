@@ -338,7 +338,12 @@ function Sessions({ items, login, offline }: { items: WorkSession[]; login: stri
   );
 }
 
-const WAITS_FOR = { question: 'asks a question', permission: 'asks for approval', unknown: 'waiting' } as const;
+const WAITS_FOR = {
+  question: 'asks a question',
+  permission: 'asks for approval',
+  reply: 'waits for a reply',
+  unknown: 'waiting',
+} as const;
 
 /** Claude sessions blocked on their human, across the team, the longest waiting first. */
 function NeedsYou({ model, now, mine }: { model: WorkModel; now: number; mine: string | undefined }) {

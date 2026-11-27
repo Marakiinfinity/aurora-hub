@@ -182,6 +182,7 @@ fn wait_text(w: &sessions::Seen) -> String {
     match w.session.waiting_for.as_deref() {
         Some("question") => text.push_str(", a question"),
         Some("permission") => text.push_str(", an approval"),
+        Some("reply") => text.push_str(", your reply"),
         _ => {}
     }
     if let Some(pr) = w.session.pr {
@@ -195,6 +196,7 @@ fn wait_title(w: &sessions::Seen) -> &'static str {
     match w.session.waiting_for.as_deref() {
         Some("question") => "Claude asks you a question",
         Some("permission") => "Claude asks for your approval",
+        Some("reply") => "Claude waits for your reply",
         _ => "Claude is waiting for you",
     }
 }

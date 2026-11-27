@@ -464,8 +464,8 @@ describe('Today', () => {
     const items = m.groups.find((g) => g.id === 'you')?.items ?? [];
     expect(items.map((i) => [i.why, i.session?.pr])).toEqual([
       ['Claude asks you a question', { number: 3935, title: 'PR 3935' }],
-      // A PR the Hub doesn't follow (closed, another repository): its number only.
-      ['Claude asks for your approval', { number: 77, title: null }],
+      // A PR the Hub doesn't follow (closed, another repository, hidden from them): none.
+      ['Claude asks for your approval', null],
     ]);
   });
 
