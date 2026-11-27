@@ -192,7 +192,10 @@ the profiles in use and opens the Priorities window.
 Each item gives why it is there and since when, with its Priority and the
 profile entry that placed it. A PR's time is how long it has been in its
 place, Ship's clock. An issue also shows its board column and the open PRs
-that close it. Its time counts from when it was opened, except a flagged
+that close it. A waiting Claude session shows what it waits for (Claude's
+question, or a tool use to approve), the PR it last ran `gh pr` on with its
+title, where it runs (its task or the main checkout, and the PC) and how long
+the session has been open. An issue's time counts from when it was opened, except a flagged
 one's, from its last update, and one to test's, from when it reached
 Waiting Review. Ages are amber when slow and red when stuck:
 Ship's limits for PRs; two and five days for an urgent issue in Triage or

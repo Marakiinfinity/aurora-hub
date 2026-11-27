@@ -450,7 +450,11 @@ export interface AgentSession {
   lastAt: string | null;
   /** The PR it last ran `gh pr <command> <number>` on: a review, most of the time. */
   pr?: number | null;
+  /** While waiting: a tool use to approve, or Claude's question; null when the reporter can't tell. */
+  waitingFor?: WaitingFor | null;
 }
+
+export type WaitingFor = 'permission' | 'question';
 
 /**
  * The reporters on team members' PCs (web/public/reporter/hub-reporter.ps1):

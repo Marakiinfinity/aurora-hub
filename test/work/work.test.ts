@@ -160,6 +160,22 @@ describe('the report route', () => {
     expect((await db.select().from(agentTasks))[0]?.sessions).toEqual([]);
     expect((await db.select().from(agentReporters))[0]?.sessions).toEqual([]);
 
+    // What a session waits for: kept while it waits, an unknown kind read as unknown.
+    await send(report, {
+      machine: 'desk',
+      tasks: [],
+      sessions: [
+        { ...sess('aaaa1111', 'waiting'), waitingFor: 'question', pr: 3935 },
+        { ...sess('bbbb2222', 'waiting'), waitingFor: 'telepathy' },
+        { ...sess('cccc3333', 'working'), waitingFor: 'permission' },
+      ],
+    });
+    expect((await db.select().from(agentReporters))[0]?.sessions.map((x) => [x.id, x.waitingFor, x.pr])).toEqual([
+      ['aaaa1111', 'question', 3935],
+      ['bbbb2222', null, null],
+      ['cccc3333', null, null],
+    ]);
+
     for (const bad of [sess('not-hex!', 'working'), sess('aaaa1111', 'sleeping')]) {
       expect((await send(report, { machine: 'desk', tasks: [], sessions: [bad] })).statusCode).toBe(400);
     }

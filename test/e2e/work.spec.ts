@@ -35,7 +35,7 @@ test('a report token sends tasks that show in Work in progress, and only reports
           lastCommitAt: now,
           lastCommit: 'Add the flow',
           changedFiles: 1,
-          sessions: [{ id: 'abcd1234', state: 'waiting', startedAt: now, lastAt: now }],
+          sessions: [{ id: 'abcd1234', state: 'waiting', startedAt: now, lastAt: now, waitingFor: 'question' }],
         },
       ],
       sessions: [{ id: 'ef567890', state: 'working', startedAt: now, lastAt: now, pr: 43 }],
@@ -52,6 +52,7 @@ test('a report token sends tasks that show in Work in progress, and only reports
   // The waiting session in the Needs you strip.
   await expect(card(page).locator('.needs-you')).toContainText('tester');
   await expect(card(page).locator('.needs-you')).toContainText('review-flow · e2e-pc');
+  await expect(card(page).locator('.needs-you')).toContainText('asks a question');
   // Its Claude session, and one in the main checkout.
   await expect(card(page).locator('.session', { hasText: 'waiting for tester' })).toBeVisible();
   await expect(card(page).locator('.main-sessions')).toContainText('main checkout · e2e-pc');
@@ -63,4 +64,11 @@ test('a report token sends tasks that show in Work in progress, and only reports
 
   const read = await request.get('/api/prs', { headers: { authorization: `Bearer ${token}` } });
   expect(read.status()).toBe(403);
+
+  // On Today, the waiting session says what it waits for and where.
+  await page.goto('/today');
+  const session = page.locator('.today-item', { hasText: 'Claude asks you a question' });
+  await expect(session).toContainText('review-flow');
+  await expect(session).toContainText('e2e-pc');
+  await expect(session).toContainText('session open');
 });

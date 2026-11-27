@@ -25,6 +25,9 @@ pub struct Record {
     #[serde(default, rename = "where")]
     pub place: String,
     pub state: String,
+    /// While waiting: "permission" or "question"; none when unclear.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting_for: Option<String>,
     #[serde(default)]
     pub started_at: Option<String>,
     pub at: String,
@@ -41,6 +44,8 @@ pub struct Record {
 pub struct Session {
     pub id: String,
     pub state: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waiting_for: Option<String>,
     pub started_at: Option<String>,
     pub last_at: String,
     pub pr: Option<u64>,
@@ -110,6 +115,7 @@ fn seen(r: Record, at: DateTime<Utc>, now: DateTime<Utc>) -> Option<Result<Seen,
     if state == "waiting" && last > at + Duration::seconds(10) {
         state = "working".into();
     }
+    let waiting_for = r.waiting_for.filter(|_| state == "waiting");
     Some(Ok(Seen {
         place: r.place,
         at,
@@ -117,6 +123,7 @@ fn seen(r: Record, at: DateTime<Utc>, now: DateTime<Utc>) -> Option<Result<Seen,
         session: Session {
             id: r.id,
             state,
+            waiting_for,
             started_at: r.started_at.as_deref().and_then(parse_time).map(iso),
             last_at: iso(last),
             pr: r.pr,

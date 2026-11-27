@@ -148,6 +148,7 @@ mod tests {
                 id: id.into(),
                 place: place.into(),
                 state: "waiting".into(),
+                waiting_for: Some("question".into()),
                 at: at.clone(),
                 ..Default::default()
             };
@@ -172,6 +173,8 @@ mod tests {
         // The one with a session is the most recent; the detached worktree is no task.
         assert_eq!(names, vec!["chat-fix", "avatar-gaze"]);
         assert_eq!(report.tasks[0].sessions.as_ref().unwrap()[0].id, "aaaa");
+        let sent = serde_json::to_value(&report.tasks[0].sessions.as_ref().unwrap()[0]).unwrap();
+        assert_eq!(sent["waitingFor"], "question");
         assert_eq!(report.sessions.len(), 1);
 
         let json = serde_json::to_value(&report).unwrap();

@@ -58,7 +58,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Version = '7'
+$Version = '8'
 $TaskName = 'Aurora Hub reporter'
 $ServiceName = 'aurora-hub-reporter'
 
@@ -295,6 +295,7 @@ function Get-Sessions {
         startedAt = ConvertTo-Iso (ConvertTo-Utc $x.startedAt)
         lastAt    = ConvertTo-Iso $last
         pr        = if ($x.pr) { [int]$x.pr } else { $null }
+        waitingFor = if ($state -eq 'waiting' -and $x.waitingFor) { [string]$x.waitingFor } else { $null }
       })
   }
   # Cut to what the Hub takes: those not idle first (a session waiting for
@@ -649,13 +650,37 @@ if ($Hook) {
       } else {
         $old = $null
         if (Test-Path -LiteralPath $file) { $old = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json }
+        $waitingFor = $null
+        $keep = $false
         switch ($event) {
           'PostToolUse' { $state = 'working' }
           'UserPromptSubmit' { $state = 'working' }
-          'Notification' { $state = 'waiting' }
+          'Notification' {
+            # Claude Code's notification_type. Its message is read here only, to tell
+            # Claude's question from a tool use to approve, and never kept.
+            $kind = [string]$data.notification_type
+            if ($kind -eq 'permission_prompt') {
+              $state = 'waiting'
+              # Claude's own question comes as a permission to use its question tool.
+              $waitingFor = if (([string]$data.message).TrimEnd().EndsWith('AskUserQuestion')) { 'question' } else { 'permission' }
+            } elseif ($kind -in @('elicitation_dialog', 'elicitation_url_dialog')) {
+              $state = 'waiting'; $waitingFor = 'question'
+            } elseif ($kind -in @('idle_prompt', 'auth_success', 'auth_storage_failure', 'elicitation_complete', 'elicitation_response', 'agent_completed', 'plugin_notification') -or $kind.StartsWith('quota_')) {
+              # Not a wait (the turn ended a while ago, a sign-in, a usage limit…):
+              # the record stays as it is, and a wait going on keeps its start.
+              exit 0
+            } else {
+              # An older Claude Code (no type) or a newer type: a wait, as before.
+              $state = 'waiting'
+            }
+          }
           'Stop' { $state = 'idle' }
           'SessionStart' { $state = 'idle' }
-          default { $state = if ($old) { [string]$old.state } else { 'idle' } }
+          default { $keep = $true }
+        }
+        if ($keep) {
+          $state = if ($old) { [string]$old.state } else { 'idle' }
+          if ($old -and $old.waitingFor) { $waitingFor = [string]$old.waitingFor }
         }
         $now = [DateTime]::UtcNow.ToString('o')
         $started = $now
@@ -671,7 +696,7 @@ if ($Hook) {
         }
         New-Item -ItemType Directory -Force -Path $SessionDir | Out-Null
         $record = [ordered]@{
-          id = $id; where = $place; state = $state; startedAt = $started; at = $now; pr = $pr
+          id = $id; where = $place; state = $state; waitingFor = $waitingFor; startedAt = $started; at = $now; pr = $pr
           # Kept here only: the reporter reads its time, never its content.
           transcript = [string]$data.transcript_path
         }

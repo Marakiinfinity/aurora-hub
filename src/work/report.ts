@@ -60,6 +60,8 @@ const session = z.object({
   startedAt: time,
   lastAt: time,
   pr: z.number().int().min(1).max(10_000_000).nullish(),
+  // An unknown kind (a newer reporter) is no reason to refuse the report: it reads as unknown.
+  waitingFor: z.enum(['permission', 'question']).nullish().catch(null),
 });
 /** A commit id (SHA-1, or SHA-256 for such repositories). */
 const sha = z.string().regex(/^([0-9a-f]{40}|[0-9a-f]{64})$/);
@@ -101,6 +103,8 @@ function sessionRows(list: z.infer<typeof sessions>, now: Date): AgentSession[] 
     startedAt: clamp(x.startedAt, now),
     lastAt: clamp(x.lastAt, now),
     pr: x.pr ?? null,
+    // Only a waiting session waits for something.
+    waitingFor: x.state === 'waiting' ? (x.waitingFor ?? null) : null,
   }));
 }
 

@@ -15,7 +15,8 @@
   update moves it; an AppImage's hook runs the AppImage file itself, which
   mounts itself each time: about 100 ms an event.
 - **Notifies you on this PC** when one of your Claude sessions has waited
-  for you a while (1 minute by default; Settings › Notify me). It reads the
+  for you a while (1 minute by default; Settings › Notify me), saying whether
+  Claude asks a question or for an approval, where and on which PR. It reads the
   hook's files directly, so it works with the browser closed and needs
   nothing from the Hub. Sessions on your other PCs still reach you by
   [Web Push](reporter.md#notifications).

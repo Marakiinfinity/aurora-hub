@@ -338,11 +338,14 @@ function Sessions({ items, login, offline }: { items: WorkSession[]; login: stri
   );
 }
 
+const WAITS_FOR = { question: 'asks a question', permission: 'asks for approval', unknown: 'waiting' } as const;
+
 /** Claude sessions blocked on their human, across the team, the longest waiting first. */
 function NeedsYou({ model, now, mine }: { model: WorkModel; now: number; mine: string | undefined }) {
   const current = model.waiting.filter((w) => since(now, w.reportedAt) < model.offlineMs);
   if (!current.length) return null;
-  const label = (w: WaitingSession) => `${w.task ?? 'main checkout'} · ${w.machine}`;
+  const label = (w: WaitingSession) =>
+    [w.task ?? 'main checkout', w.machine, w.pr ? `#${w.pr}` : null].filter(Boolean).join(' · ');
   return (
     <div className="needs-you" role="status">
       <h3>Needs you ({current.length})</h3>
@@ -356,7 +359,7 @@ function NeedsYou({ model, now, mine }: { model: WorkModel; now: number; mine: s
             <b>{w.login}</b>
             <span className="muted">{label(w)}</span>
             <span className="ago" title="Waiting since">
-              waiting <Ago at={w.since} />
+              {WAITS_FOR[w.waitingFor ?? 'unknown']} <Ago at={w.since} />
             </span>
           </li>
         ))}

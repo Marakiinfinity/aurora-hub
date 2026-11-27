@@ -34,7 +34,7 @@ const TRAY_WAITING: &[u8] = include_bytes!("../icons/tray-waiting.png");
 struct Status {
     last_ok: Option<(DateTime<Utc>, u64)>,
     last_error: Option<String>,
-    /// Sessions waiting for the person: where, and since when, the oldest first.
+    /// Sessions waiting for the person: what (`wait_text`), and since when, the oldest first.
     waiting: Vec<(String, DateTime<Utc>)>,
     /// The waits already announced (session id and the wait's start), of the sessions still waiting.
     notified: HashSet<String>,
@@ -176,6 +176,29 @@ fn ago(t: DateTime<Utc>, now: DateTime<Utc>) -> String {
     }
 }
 
+/// "the main checkout, a question on #3935": where a session waits, for what, and its PR.
+fn wait_text(w: &sessions::Seen) -> String {
+    let mut text = place_name(&w.place).to_string();
+    match w.session.waiting_for.as_deref() {
+        Some("question") => text.push_str(", a question"),
+        Some("permission") => text.push_str(", an approval"),
+        _ => {}
+    }
+    if let Some(pr) = w.session.pr {
+        text.push_str(&format!(" on #{pr}"));
+    }
+    text
+}
+
+/// The notification's title: what the session waits for.
+fn wait_title(w: &sessions::Seen) -> &'static str {
+    match w.session.waiting_for.as_deref() {
+        Some("question") => "Claude asks you a question",
+        Some("permission") => "Claude asks for your approval",
+        _ => "Claude is waiting for you",
+    }
+}
+
 fn place_name(place: &str) -> &str {
     if place.is_empty() {
         "the main checkout"
@@ -217,13 +240,7 @@ fn menu_text(shared: &Shared, now: DateTime<Utc>) -> (String, Vec<String>) {
     let waits = s
         .waiting
         .iter()
-        .map(|(place, since)| {
-            format!(
-                "Waiting for you: {} ({})",
-                place_name(place),
-                ago(*since, now)
-            )
-        })
+        .map(|(what, since)| format!("Waiting for you: {what} ({})", ago(*since, now)))
         .collect();
     (line, waits)
 }
@@ -420,18 +437,18 @@ fn spawn_watcher(app: AppHandle, shared: State) {
                     if first && waited >= ALREADY_SEEN_MINUTES * 60 {
                         s.notified.insert(key);
                     } else if after > 0 && waited >= after && s.notified.insert(key) {
-                        announce.push(place_name(&w.place).to_string());
+                        announce.push((wait_title(w), wait_text(w)));
                     }
                 }
-                s.waiting = waiting.iter().map(|w| (w.place.clone(), w.at)).collect();
+                s.waiting = waiting.iter().map(|w| (wait_text(w), w.at)).collect();
             }
             first = false;
-            for place in announce {
+            for (title, what) in announce {
                 let _ = app
                     .notification()
                     .builder()
-                    .title("Claude is waiting for you")
-                    .body(format!("In {place}"))
+                    .title(title)
+                    .body(format!("In {what}"))
                     .show();
             }
             refresh_tray(&app);
@@ -697,4 +714,39 @@ async fn forget(app: AppHandle, state: tauri::State<'_, State>) -> Result<(), St
     }
     app.exit(0);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn seen(place: &str, waiting_for: Option<&str>, pr: Option<u64>) -> sessions::Seen {
+        let at = Utc::now();
+        sessions::Seen {
+            place: place.into(),
+            at,
+            last: at,
+            session: sessions::Session {
+                id: "3f9a1c2e".into(),
+                state: "waiting".into(),
+                waiting_for: waiting_for.map(String::from),
+                started_at: None,
+                last_at: crate::text::iso(at),
+                pr,
+            },
+        }
+    }
+
+    #[test]
+    fn waits_say_what_and_where() {
+        let q = seen("", Some("question"), Some(3935));
+        assert_eq!(wait_text(&q), "the main checkout, a question on #3935");
+        assert_eq!(wait_title(&q), "Claude asks you a question");
+        let p = seen("avatar-gaze", Some("permission"), None);
+        assert_eq!(wait_text(&p), "avatar-gaze, an approval");
+        assert_eq!(wait_title(&p), "Claude asks for your approval");
+        let old = seen("avatar-gaze", None, None);
+        assert_eq!(wait_text(&old), "avatar-gaze");
+        assert_eq!(wait_title(&old), "Claude is waiting for you");
+    }
 }

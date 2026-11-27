@@ -321,4 +321,15 @@ describe('waiting sessions', () => {
       ['bob', 'gaze'],
     ]);
   });
+
+  it('tell what each waits for and its PR, null from an older reporter', () => {
+    const r = row('bob', 'waiting', ago(2));
+    const s = r.task?.sessions?.[0];
+    if (!r.task || !s) throw new Error('fixture');
+    r.task.sessions = [{ ...s, waitingFor: 'permission', pr: 12 }];
+    expect(waitingSessions([r, row('alice', 'waiting', ago(3))]).map((w) => [w.login, w.waitingFor, w.pr])).toEqual([
+      ['alice', null, null],
+      ['bob', 'permission', 12],
+    ]);
+  });
 });

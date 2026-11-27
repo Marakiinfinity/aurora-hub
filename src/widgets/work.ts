@@ -10,7 +10,7 @@
 // card (./epics.ts), and are never "in progress" or stale here. Pure: the
 // browser only draws the result.
 
-import type { AgentSession } from '../db/schema.js';
+import type { AgentSession, WaitingFor } from '../db/schema.js';
 import { isEpic } from './epics.js';
 import { isOutside, type PrView, prView, type SnapshotPr } from './model.js';
 import type { SnapshotBoardIssue } from './phase2.js';
@@ -131,6 +131,11 @@ export interface WaitingSession {
   since: string | null;
   /** Its reporter's last report: an offline reporter's sessions aren't current. */
   reportedAt: string;
+  /** A tool use to approve or Claude's question; null from a reporter that doesn't tell. */
+  waitingFor: WaitingFor | null;
+  /** The PR it last ran `gh pr` on, to tell one session from another. */
+  pr: number | null;
+  startedAt: string | null;
 }
 
 /** Every session waiting for its human, the longest waiting first. */
@@ -150,6 +155,9 @@ export function waitingSessions(agents: SnapshotAgentRow[]): WaitingSession[] {
           id: x.id,
           since: x.lastAt,
           reportedAt: row.reportedAt,
+          waitingFor: x.waitingFor ?? null,
+          pr: x.pr ?? null,
+          startedAt: x.startedAt,
         });
       }
     };

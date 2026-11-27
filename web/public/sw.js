@@ -125,7 +125,13 @@ self.addEventListener('push', (event) => {
       } catch {
         // offline or signed out: the plain message below
       }
-      const where = (w) => `${w.task || 'main checkout'} · ${w.machine}`;
+      // "main checkout · desk: a question on #3935"
+      const what = { question: 'a question', permission: 'an approval' };
+      const where = (w) => {
+        const place = `${w.task || 'main checkout'} · ${w.machine}`;
+        const on = w.pr ? ` on #${w.pr}` : '';
+        return what[w.waitingFor] ? `${place}: ${what[w.waitingFor]}${on}` : `${place}${w.pr ? ` · #${w.pr}` : ''}`;
+      };
       let title = 'Claude is waiting for you';
       let body = 'Open the Hub to see which session.';
       if (items && items.length > 1) {

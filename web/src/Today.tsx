@@ -8,7 +8,7 @@ import { openPriorities, RankTags } from './Priorities';
 import { useOpenPr } from './PrPanel';
 import { follow, prPath } from './route';
 import { Ago } from './time';
-import type { TodayGroup, TodayItem, TodayModel } from './types';
+import type { TodayGroup, TodayItem, TodayModel, TodaySession } from './types';
 import { focusText, useWidget } from './widgets';
 
 const HINTS: Record<TodayGroup['id'], string> = {
@@ -95,6 +95,7 @@ export function TodayPage() {
 
 function Item({ item }: { item: TodayItem }) {
   if (item.pr) return <PrItem item={item} />;
+  if (item.session) return <SessionItem item={item} session={item.session} />;
   const title = item.issue ? (
     <>
       <a className="pr-number" href={item.issue.url} target="_blank" rel="noreferrer">
@@ -104,14 +105,11 @@ function Item({ item }: { item: TodayItem }) {
         {item.issue.title}
       </a>
     </>
-  ) : (
-    <span className="pr-title">{item.session?.task ?? 'main checkout'}</span>
-  );
+  ) : null;
   return (
     <li className={`pr today-item age-${item.age}`}>
       <div className="pr-head">{title}</div>
       <div className="pr-meta">
-        {item.session ? <span className="muted">{item.session.machine}</span> : null}
         <span
           className={`tag ${item.age === 'fresh' ? 'tone-muted' : item.age === 'slow' ? 'tone-amber' : 'tone-danger'}`}
         >
@@ -127,6 +125,55 @@ function Item({ item }: { item: TodayItem }) {
           <IssuePr key={n} number={n} />
         ))}
         <span className={`ago age-${item.age}`}>
+          <Ago at={item.since} />
+        </span>
+      </div>
+    </li>
+  );
+}
+
+const ageTone = (age: TodayItem['age']) =>
+  age === 'fresh' ? 'tone-muted' : age === 'slow' ? 'tone-amber' : 'tone-danger';
+
+/**
+ * A Claude session waiting for you: the PR it works on when there is one (so
+ * two sessions in the same checkout read apart), where it runs, what it waits
+ * for and how long it has been going.
+ */
+function SessionItem({ item, session }: { item: TodayItem; session: TodaySession }) {
+  const open = useOpenPr()(session.pr?.number ?? 0);
+  const place = session.task ?? 'main checkout';
+  const pr = session.pr;
+  return (
+    <li className={`pr today-item age-${item.age}`}>
+      <div className="pr-head">
+        {pr ? (
+          <>
+            <a className="pr-number" href={prPath(pr.number)} onClick={open}>
+              #{pr.number}
+            </a>
+            <a className="pr-title" href={prPath(pr.number)} onClick={open} title={pr.title ?? undefined}>
+              {pr.title ?? `PR #${pr.number}`}
+            </a>
+          </>
+        ) : (
+          <span className="pr-title">{place}</span>
+        )}
+      </div>
+      <div className="pr-meta">
+        <span
+          className="muted"
+          title={session.task ? 'Its task (worktree)' : "Opened in the checkout, not a task's worktree"}
+        >
+          {pr ? `${place} · ${session.machine}` : session.machine}
+        </span>
+        <span className={`tag ${ageTone(item.age)}`}>{item.why}</span>
+        {session.startedAt ? (
+          <span className="muted" title="How long the session has been open">
+            session open <Ago at={session.startedAt} />
+          </span>
+        ) : null}
+        <span className={`ago age-${item.age}`} title="Waiting since">
           <Ago at={item.since} />
         </span>
       </div>

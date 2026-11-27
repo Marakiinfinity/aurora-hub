@@ -23,6 +23,7 @@
 // issues to test and the next reviews (the others are counted); what is
 // already yours to move is never left out.
 
+import type { WaitingFor } from '../db/schema.js';
 import {
   compareRanked,
   type ProfileEntry,
@@ -62,7 +63,24 @@ export interface TodayItem {
   /** Its board column, and the open PRs that close it. */
   issue: { number: number; title: string; url: string; status: string | null; prs: number[] } | null;
   /** A Claude session waiting for its human. */
-  session: { machine: string; task: string | null } | null;
+  session: TodaySession | null;
+}
+
+export interface TodaySession {
+  machine: string;
+  /** Its task (worktree name), or null in the main checkout. */
+  task: string | null;
+  waitingFor: WaitingFor | null;
+  startedAt: string | null;
+  /** The PR it last ran `gh pr` on; its title when the Hub knows the PR. */
+  pr: { number: number; title: string | null } | null;
+}
+
+/** What a waiting session's line says it waits for. */
+export function sessionWhy(waitingFor: WaitingFor | null): string {
+  if (waitingFor === 'question') return 'Claude asks you a question';
+  if (waitingFor === 'permission') return 'Claude asks for your approval';
+  return 'a Claude session waits for you';
 }
 
 export interface TodayGroup {
@@ -149,13 +167,19 @@ export function buildToday(login: string, snap: Snapshot): TodayModel {
     .filter((w) => same(w.login, login) && now.getTime() - Date.parse(w.reportedAt) < OFFLINE_MS)
     .map((w) => ({
       key: `session-${w.machine}-${w.id}`,
-      why: w.task ? `a Claude session in ${w.task} waits for you` : 'a Claude session waits for you',
+      why: sessionWhy(w.waitingFor),
       since: w.since,
       age: ageOf('waiting', w.since, now, SESSION_LIMITS),
       rank: null,
       pr: null,
       issue: null,
-      session: { machine: w.machine, task: w.task },
+      session: {
+        machine: w.machine,
+        task: w.task,
+        waitingFor: w.waitingFor,
+        startedAt: w.startedAt,
+        pr: w.pr ? { number: w.pr, title: snap.prs.find((p) => p.number === w.pr)?.title ?? null } : null,
+      },
     }));
   // A draft is still being written: nothing presses, a conflict included.
   const yourMove = mine

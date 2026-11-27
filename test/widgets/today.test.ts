@@ -424,8 +424,49 @@ describe('Today', () => {
     ]);
     expect(you?.items[0]).toMatchObject({
       why: 'a Claude session waits for you',
-      session: { machine: 'pc', task: null },
+      session: { machine: 'pc', task: null, waitingFor: null, startedAt: '2026-11-28T08:00:00Z', pr: null },
     });
+  });
+
+  it('says what a session waits for, and the PR it works on', () => {
+    const m = buildToday(
+      'alice',
+      snap({
+        prs: [snapPr(pr(3935, {}), { author: 'bob' })],
+        agents: [
+          {
+            login: 'alice',
+            machine: 'pc',
+            reportedAt: '2026-11-28T09:55:00Z',
+            sessions: [
+              {
+                id: 's1',
+                state: 'waiting',
+                startedAt: null,
+                lastAt: '2026-11-28T09:50:00Z',
+                waitingFor: 'question',
+                pr: 3935,
+              },
+              {
+                id: 's2',
+                state: 'waiting',
+                startedAt: null,
+                lastAt: '2026-11-28T09:51:00Z',
+                waitingFor: 'permission',
+                pr: 77,
+              },
+            ],
+            task: null,
+          },
+        ],
+      }),
+    );
+    const items = m.groups.find((g) => g.id === 'you')?.items ?? [];
+    expect(items.map((i) => [i.why, i.session?.pr])).toEqual([
+      ['Claude asks you a question', { number: 3935, title: 'PR 3935' }],
+      // A PR the Hub doesn't follow (closed, another repository): its number only.
+      ['Claude asks for your approval', { number: 77, title: null }],
+    ]);
   });
 
   it("says when main's CI is red", () => {

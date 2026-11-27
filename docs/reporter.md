@@ -89,8 +89,13 @@ On `SessionStart`, `UserPromptSubmit`, `Notification`, `Stop` and
 no network. The next report sends each session under its task:
 
 - **working:** a prompt was sent and the turn is running;
-- **waiting for <person>:** Claude asked for a permission or for input. When
-  its transcript is written again afterwards, the turn has gone on: working;
+- **waiting for <person>:** Claude asks for a permission or asks a question
+  (its question tool, or an MCP server's form). Which of the two is sent with
+  it. The hook tells them apart by Claude Code's `notification_type` and its
+  message, read on the PC and never kept or sent. A notification that
+  isn't a wait (`idle_prompt` a minute after a turn ended, a sign-in, a
+  usage limit) changes nothing. When its transcript is written again
+  afterwards, the turn has gone on: working;
 - **idle:** the turn ended.
 
 At most 20 sessions are sent per task (and for the main checkout): those
@@ -101,9 +106,10 @@ the configured checkout is that task's, and one opened in the checkout
 itself shows as "main checkout". Sessions elsewhere are ignored. Ended
 sessions go at once, and idle ones after 12 hours.
 
-Sent per session: a short hash of its id, the state and two times. Never a
-prompt, the transcript or the session id itself (the reporter only reads the
-transcript's time).
+Sent per session: a short hash of its id, the state, two times, what a
+waiting session waits for (`permission` or `question`) and the PR below.
+Never a prompt, a question, the transcript or the session id itself (the
+reporter only reads the transcript's time).
 
 ## Reviews
 
@@ -127,14 +133,16 @@ posted since.
 ## Needs you
 
 The top of the card lists every Claude session waiting for its human (a
-permission or an answer) across the team, the longest waiting first. A task
+permission or an answer) across the team, the longest waiting first, with
+what it waits for and its PR. A task
 with an open PR shows the PR's state on its line (CI, review, merge queue).
 
 ## Notifications
 
 In Settings › Notifications (per device): when one of your own sessions has
 been waiting for you for 3 minutes, a Web Push reaches that browser or
-installed app, once per wait.
+installed app, once per wait. It says where the session runs, what it waits
+for and its PR ("main checkout · desk: a question on #3935").
 
 The push carries nothing: the Hub signs it with its own VAPID key (made on
 first start, kept in the database, no library), and the service worker then
