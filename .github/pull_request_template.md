@@ -16,7 +16,7 @@ Closes #<issue> (or "No issue")
 
 ## Screenshots
 
-<!-- UI changes, with fixture data only. -->
+<!-- UI changes, with fixture data only: scripts/pr-screenshots.sh prints the Markdown (CONTRIBUTING.md, "Screenshots"). -->
 
 ## Tests
 

@@ -78,7 +78,11 @@ NODE_IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble scripts/npm.sh run test:e2
 - A schema change comes with its migration
   (`scripts/npm.sh run db:generate -- --name <what-changed>`).
 - A UI change: look at it in a browser against fixture data
-  (`test/e2e/serve.ts`), and show the human a screenshot.
+  (`test/e2e/serve.ts`), and show the human a screenshot. Once they agree,
+  `scripts/pr-screenshots.sh <image>...` puts the screenshots on the
+  `pr-screenshots` branch and prints the Markdown for the description
+  (CONTRIBUTING.md, "Screenshots"). Never check that branch out, merge it or
+  force-push it.
 - Keep the docs up to date with the change: the README's tables (layout,
   widgets) and features, the rules of each card in `docs/dashboard.md`, the
   endpoints in `docs/api.md`, and `docs/priorities.md` or `docs/reporter.md`

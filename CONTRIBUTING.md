@@ -63,8 +63,8 @@ together.
 3. Run the commands above. CI runs the same checks, the browser tests and a
    Docker build; all three must pass.
 4. Open the pull request with a title and a description that follow the
-   rules below, and the template filled in. Screenshots of a UI change use
-   fixture data, never a real deployment.
+   rules below, and the template filled in, with the
+   [screenshots](#screenshots) of a UI change.
 5. A maintainer reviews it, the way [docs/reviewing.md](docs/reviewing.md)
    describes: reading it first shows what a review looks for. The review is
    a comment: `## Changes requested` when something must change (push a
@@ -133,6 +133,31 @@ in `scripts/pr-conventions.mjs`) checks both on every change and sets the
 type and area labels from the title. Editing the title or the description
 runs it again. The release notes group the merged pull requests by those
 labels (`.github/release.yml`).
+
+## Screenshots
+
+A UI change shows each state it changes in the description, in the light
+and dark themes and at a phone's width when they differ. Take them against
+fixture data (`test/e2e/serve.ts`), never a real deployment: no real login,
+name, repository or address.
+
+With write access, put them on the `pr-screenshots` branch, from the pull
+request's branch:
+
+```bash
+scripts/pr-screenshots.sh .scratch/clash-light.png .scratch/clash-dark.png
+```
+
+It commits them to a folder named after your branch
+(`feat/merge-queue-timer/`), pushes, and prints the Markdown to paste into
+the description; write alt text that says what each one shows. The links
+name the commit, so a later push never changes what an older description
+shows; to change an image, run it again and replace the link. Images are
+at most 2 MB: everyone who clones the repository downloads the branch.
+
+`pr-screenshots` holds nothing else: it is never merged, never a pull
+request's base, and never branched from. From a fork, drop the images into
+the description on GitHub instead.
 
 ## Commits
 

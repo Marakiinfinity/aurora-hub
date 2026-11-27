@@ -35,6 +35,14 @@ New branch ruleset, target the default branch, enforcement Active:
   second maintainer can approve, this lets the owner merge their own pull
   request once CI is green; the merge still goes through a pull request.
 
+## Settings › Rules › Rulesets: `pr-screenshots`
+
+New branch ruleset, target `pr-screenshots`, enforcement Active:
+**Restrict deletions** and **Block force pushes**. The branch holds the
+images of pull request descriptions (CONTRIBUTING.md, "Screenshots"), and
+their links name its commits: a deleted branch or a rewritten history
+breaks every description that shows one.
+
 ## Settings › Actions › General
 
 - Actions permissions: allow GitHub's actions and **select non-GitHub
