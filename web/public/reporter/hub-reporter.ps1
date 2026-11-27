@@ -58,7 +58,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Version = '5'
+$Version = '6'
 $TaskName = 'Aurora Hub reporter'
 $ServiceName = 'aurora-hub-reporter'
 
@@ -95,6 +95,8 @@ $PrHookEvent = 'PostToolUse'
 $SessionHideHours = 12
 # The Hub takes at most this many tasks per PC: the most recently active ones go.
 $MaxTasks = 100
+# And this many Claude sessions per task (and in the main checkout).
+$MaxSessions = 20
 $Installed = Join-Path $Dir 'hub-reporter.ps1'
 
 function Write-Log([string]$Message) {
@@ -162,10 +164,17 @@ function Get-Worktrees([string]$Repo) {
   return , $list
 }
 
+# Cut as the Hub cuts (200 characters): %s is a commit's whole first
+# paragraph, and 100 long ones would pass the Hub's size limit.
+function Limit-Text([string]$Text) {
+  if ($Text.Length -le 200) { return $Text }
+  return $Text.Substring(0, 199) + [char]0x2026
+}
+
 function Get-TaskInfo($Worktree, [string]$Base) {
   $path = $Worktree.Path
   $name = Split-Path $path -Leaf
-  $task = [ordered]@{ name = $name; branch = $Worktree.Branch }
+  $task = [ordered]@{ name = $name; branch = Limit-Text $Worktree.Branch }
 
   # Time, commit, parents and subject: a review checkout holds the PR's head commit.
   $log = Invoke-Git $path @('log', '-1', '--format=%cI%x1f%H%x1f%P%x1f%s')
@@ -174,7 +183,7 @@ function Get-TaskInfo($Worktree, [string]$Base) {
     $task.lastCommitAt = ConvertTo-Iso ([DateTimeOffset]::Parse($parts[0]).UtcDateTime)
     if ($parts.Count -gt 1 -and $parts[1]) { $task.head = $parts[1] }
     if ($parts.Count -gt 2 -and $parts[2]) { $task.parents = @($parts[2].Split(' ') | Where-Object { $_ } | Select-Object -First 4) }
-    if ($parts.Count -gt 3) { $task.lastCommit = $parts[3] }
+    if ($parts.Count -gt 3) { $task.lastCommit = Limit-Text $parts[3] }
   }
 
   $ahead = Invoke-Git $path @('rev-list', '--count', "$Base..HEAD")
@@ -251,6 +260,13 @@ function Get-Sessions {
         lastAt    = ConvertTo-Iso $last
         pr        = if ($x.pr) { [int]$x.pr } else { $null }
       })
+  }
+  # Cut to what the Hub takes: those not idle first (a session waiting for
+  # you always shows), then the most recent.
+  foreach ($where in @($byWhere.Keys)) {
+    $byWhere[$where] = @($byWhere[$where] |
+        Sort-Object -Property @{ Expression = { $_.state -eq 'idle' } }, @{ Expression = { [string]$_.lastAt }; Descending = $true } |
+        Select-Object -First $MaxSessions)
   }
   return $byWhere
 }

@@ -126,9 +126,6 @@ describe('the report route', () => {
     expect((await send(report, { machine: 'd', tasks: [task('x', { lastChangeAt: 'yesterday' })] })).statusCode).toBe(
       400,
     );
-    const many = Array.from({ length: 101 }, (_, i) => task(`t${i}`));
-    expect((await send(report, { machine: 'd', tasks: many })).statusCode).toBe(400);
-
     const ok = await send(report, {
       machine: ' desk\u0007 ',
       tasks: [task('a\nb', { lastCommit: 'x'.repeat(300), agentAt: '2027-01-01T00:00:00Z' }), task('a\nb')],
@@ -166,8 +163,26 @@ describe('the report route', () => {
     for (const bad of [sess('not-hex!', 'working'), sess('aaaa1111', 'sleeping')]) {
       expect((await send(report, { machine: 'desk', tasks: [], sessions: [bad] })).statusCode).toBe(400);
     }
-    const many = Array.from({ length: 21 }, (_, i) => sess(`aaaa${String(i).padStart(4, '0')}`, 'idle'));
-    expect((await send(report, { machine: 'desk', tasks: [], sessions: many })).statusCode).toBe(400);
+  });
+
+  it('keeps the first 100 tasks and 20 sessions of a longer report, instead of refusing it', async () => {
+    const { report } = await tokens();
+    const sess = (i: number) => ({ id: `aaaa${String(i).padStart(4, '0')}`, state: 'idle' });
+    const sessions = Array.from({ length: 25 }, (_, i) => sess(i));
+    // Past the cut, items are not checked: a bad one there doesn't refuse the report.
+    const tasks = [
+      ...Array.from({ length: 100 }, (_, i) => task(`t${i}`, i === 0 ? { sessions } : {})),
+      task('t100', { lastChangeAt: 'yesterday' }),
+    ];
+    const ok = await send(report, { machine: 'desk', tasks, sessions: [...sessions, { id: 'bad!', state: 'idle' }] });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().tasks).toBe(100);
+    const rows = await db.select().from(agentTasks);
+    expect(rows.map((r) => r.name)).not.toContain('t100');
+    expect(rows.find((r) => r.name === 't0')?.sessions.map((x) => x.id)).toEqual(
+      sessions.slice(0, 20).map((x) => x.id),
+    );
+    expect((await db.select().from(agentReporters))[0]?.sessions).toHaveLength(20);
   });
 
   it('forgets a reporter silent for two weeks, with its tasks', async () => {

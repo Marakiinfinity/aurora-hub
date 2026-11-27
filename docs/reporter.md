@@ -27,7 +27,10 @@ makes) and sends, for each one:
 
 It sends no paths, no file names and no code. Worktrees on no branch (a
 release build) are skipped, and at most the 100 most recently active are
-sent; the card folds those unchanged for `staleDays`. A worktree removed by
+sent; the card folds those unchanged for `staleDays`. The Hub keeps the
+first 100 tasks of a longer report, and the first 20 Claude sessions of a
+task or of the main checkout, rather than refusing it: a reporter older or
+newer than the Hub still reports. A worktree removed by
 `end-task.ps1` is a finished task, gone at the next report. A task's PR is
 the open PR from its branch by the same person, and its issues are those the
 PR closes.
@@ -72,6 +75,9 @@ no network. The next report sends each session under its task:
 - **waiting for <person>:** Claude asked for a permission or for input. When
   its transcript is written again afterwards, the turn has gone on: working;
 - **idle:** the turn ended.
+
+At most 20 sessions are sent per task (and for the main checkout): those
+not idle first, then the most recent.
 
 Sessions are matched to a task by their folder: one opened in a worktree of
 the configured checkout is that task's, and one opened in the checkout

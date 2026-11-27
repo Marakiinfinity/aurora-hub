@@ -24,9 +24,10 @@ export async function registerWork(app: FastifyInstance, o: WorkRouteOptions) {
     owner: o.repo.owner,
     name: o.repo.name,
   }));
+  // The body limit holds 100 tasks at their longest, each with 20 sessions (~360 KB).
   app.put(
     '/api/work/report',
-    { preHandler: app.requireReporter, bodyLimit: 256 * 1024, logLevel: 'warn' },
+    { preHandler: app.requireReporter, bodyLimit: 512 * 1024, logLevel: 'warn' },
     async (req, reply) => {
       const parsed = reportSchema.safeParse(req.body);
       if (!parsed.success) {

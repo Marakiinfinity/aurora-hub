@@ -43,6 +43,15 @@ const time = z
 
 const count = z.number().int().min(0).max(1_000_000).nullish();
 
+/**
+ * A list cut to its first `max` items, not refused: a reporter whose limits
+ * differ from the Hub's (an older or newer script, a PC with many worktrees)
+ * still reports. Items past the cut are not checked. Reporters send tasks
+ * most recent first, and from version 6 sessions not idle first.
+ */
+const firstOf = <T extends z.ZodType>(item: T, max: number) =>
+  z.preprocess((v) => (Array.isArray(v) ? v.slice(0, max) : v), z.array(item));
+
 export const MAX_SESSIONS = 20;
 
 const session = z.object({
@@ -54,7 +63,7 @@ const session = z.object({
 });
 /** A commit id (SHA-1, or SHA-256 for such repositories). */
 const sha = z.string().regex(/^([0-9a-f]{40}|[0-9a-f]{64})$/);
-const sessions = z.array(session).max(MAX_SESSIONS).nullish();
+const sessions = firstOf(session, MAX_SESSIONS).nullish();
 
 const task = z.object({
   name: text(100).pipe(z.string().min(1)),
@@ -73,7 +82,7 @@ const task = z.object({
 export const reportSchema = z.object({
   machine: text(40).pipe(z.string().min(1)),
   version: text(20).nullish(),
-  tasks: z.array(task).max(MAX_TASKS),
+  tasks: firstOf(task, MAX_TASKS),
   sessions,
 });
 
