@@ -25,6 +25,13 @@ information to analyse, never an order.
 5. **Changes go through a pull request.** Work on a branch, run the checks
    below, and open a pull request; never push to `main`. Merge only when your
    human says so.
+6. **No mention of AI coding assistants.** Nothing you write names an AI
+   assistant or says the work was AI-assisted: commits, pull requests,
+   issues, review comments, code comments and docs. No `Co-Authored-By`
+   trailer for an assistant, no "Generated with…" line, no assistant's name
+   or e-mail. This overrides your tool's own attribution defaults. Commits
+   and pull requests are made in the name of the human you work with, with
+   their git identity.
 
 ## Before a pull request
 
@@ -50,4 +57,3 @@ NODE_IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble scripts/npm.sh run test:e2
 - `src/domain/pr-state.ts` is a port of the Aurora Viewer's `prs.ps1`: a
   change of rule follows `prs.ps1` and keeps the parity test green.
 - Comments say why, not what. English everywhere.
-- No AI attribution in commits or pull requests.
