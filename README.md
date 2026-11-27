@@ -136,6 +136,15 @@ NODE_IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble scripts/npm.sh run test:e2
 `scripts/npm.sh run web:dev` serves the web app with hot reload on :5173 and
 sends the rest to a hub on :8080 (`HUB_URL` to change it).
 
+Each task gets a worktree of its own, next to the checkout, so several can
+go on at once:
+
+```bash
+scripts/new-task.sh fix merge-queue-timer   # ../aurora-hub-work/merge-queue-timer, branch fix/merge-queue-timer
+scripts/end-task.sh --list                  # every task, and which can end
+scripts/end-task.sh merge-queue-timer       # once its pull request is merged
+```
+
 ### Layout
 
 | Path              | What                                                                                                                            |
