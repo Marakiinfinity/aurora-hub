@@ -1190,7 +1190,11 @@ fieldset.segmented {
   padding: 0;
   list-style: none;
 }
-.profiles > li {
+/* Scoped to the window, these rows are no less specific than the earlier card
+   rules on the same elements (.issues.nested li, .issues li.dim .issue-title),
+   which they never meet: a later, weaker rule would read as an override. Rows
+   no card rule shares an element with stay unscoped. */
+.priorities .profiles > li {
   padding: 8px 0;
 }
 .profile-head {
@@ -1216,7 +1220,7 @@ fieldset.segmented {
   content: counter(rank) ". ";
   color: var(--muted);
 }
-.label-edit li {
+.priorities .label-edit li {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1241,21 +1245,21 @@ fieldset.segmented {
   align-items: center;
   gap: 4px;
 }
-.preview-list li {
+.priorities .preview-list li {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 3px 0;
   font-size: 13px;
 }
-.preview-list .issue-title {
+.priorities .preview-list li .issue-title {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.history li {
+.priorities .history li {
   padding: 2px 0;
   font-size: 13px;
 }
