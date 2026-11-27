@@ -24,6 +24,8 @@ export interface Flag {
 }
 export function parseDiff(text: string): FileDiff[];
 export function reviewFlags(files: FileDiff[]): Flag[];
-/** Text as a Markdown code span it can't close. */
+/** Text with its control and bidi characters shown as `\u{1b}`. */
+export function visible(text: string): string;
+/** Text as a Markdown code span it can't close, its invisible characters shown. */
 export function code(text: string): string;
 export function formatReport(files: FileDiff[], flags?: Flag[]): string;

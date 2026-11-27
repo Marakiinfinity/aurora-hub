@@ -1,74 +1,103 @@
 #!/usr/bin/env bash
-# Gathers a pull request for review (docs/reviewing.md): its head in a
-# worktree of its own, and a report of what to look at closely. Read-only
-# toward GitHub: it reads with gh and git fetch, and never comments, labels,
-# approves or merges.
+# The review flow's helper (docs/reviewing.md). Read-only toward GitHub: it
+# reads with gh and git fetch, and never comments, labels, approves or merges.
 #
-# Usage: scripts/review-pr.sh <number>            the report and the worktree
-#        scripts/review-pr.sh <number> --checks   then the PR's checks, in a container
-#        scripts/review-pr.sh <number> --e2e      the checks and the browser tests
-#        scripts/review-pr.sh <number> --clean    removes the worktree and the checks' copy
+# Usage: scripts/review-pr.sh --list               the open PRs, and whose move each is
+#        scripts/review-pr.sh <number>            gathers one: its report
+#        scripts/review-pr.sh <number> --checks   then its checks, in containers
+#        scripts/review-pr.sh <number> --e2e      its checks and the browser tests
+#        scripts/review-pr.sh <number> --clean    removes what was gathered
 #
-# Everything lands in .scratch/review/ (ignored by git): pr-<n>.md (the
-# report), pr-<n>/ (the worktree, to read), pr-<n>.checks/ (the copy the
-# checks run in) and pr-<n>.checks.log.
+# The report goes to .scratch/review/pr-<n>.md (ignored by git); the PR's
+# commits to refs/review/pr-<n>, read with `git show` and `git diff`: no
+# checkout of them here, so no .gitattributes filter, hook or agent
+# instruction file of theirs acts on this machine.
 #
-# The pull request's own files never run on this machine: the report uses
-# this checkout's scripts, and the checks run in throwaway containers on a
-# plain copy of the PR (git archive: no .git a container could rewrite for
-# the host's next git command). Only `npm ci --ignore-scripts` gets the
-# network; everything that runs the PR's code runs without it.
+# The checks run on a copy outside the project
+# (${XDG_CACHE_HOME:-~/.cache}/aurora-hub-review/pr-<n>/), written file by
+# file from git's objects: no .git a container could rewrite for the host's
+# next git command, no symlink, nothing the PR's .gitattributes would change.
+# Only `npm ci --ignore-scripts` gets the network; what runs the PR's code
+# runs without it. The host writes nothing into the copy once it is made.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$(pwd -P)"
 
-usage() { sed -n '7,10p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '5,9p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 die() { echo "review-pr: $*" >&2; exit 1; }
-[ $# -ge 1 ] || usage
-n="$1"
-shift
-[[ "$n" =~ ^[0-9]+$ ]] || usage
+
 mode=report
-case "${1:-}" in
-  "") ;;
-  --checks) mode=checks ;;
-  --e2e) mode=e2e ;;
-  --clean) mode=clean ;;
+n=
+case "$#:${1:-}" in
+  1:--list) mode=list ;;
+  1:*) n="$1" ;;
+  2:*)
+    n="$1"
+    case "$2" in
+      --checks) mode=checks ;;
+      --e2e) mode=e2e ;;
+      --clean) mode=clean ;;
+      *) usage ;;
+    esac
+    ;;
   *) usage ;;
 esac
+[ "$mode" = list ] || [[ "$n" =~ ^[0-9]+$ ]] || usage
 
 out="$root/.scratch/review"
-wt="$out/pr-$n"
-box="$out/pr-$n.checks"
-ref="refs/review/pr-$n"
-report="$out/pr-$n.md"
-mkdir -p "$out"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/aurora-hub-review"
+mkdir -p "$out" "$cache"
 
 if [ "$mode" = clean ]; then
-  if [ -d "$wt" ]; then git worktree remove --force "$wt"; fi
-  git worktree prune
-  rm -rf "$box"
-  git update-ref -d "$ref" 2>/dev/null || true
-  echo "Removed the worktree and the checks' copy of #$n (the report stays: $report)."
+  rm -rf "$cache/pr-$n"
+  git update-ref -d "refs/review/pr-$n" 2>/dev/null || true
+  echo "Removed the checks' copy and refs/review/pr-$n (the report stays: $out/pr-$n.md)."
   exit 0
 fi
 
-for tool in gh jq; do
+for tool in gh jq perl; do
   command -v "$tool" >/dev/null || die "$tool is needed."
 done
-command -v node >/dev/null || command -v docker >/dev/null || die "node or docker is needed."
-if [ "$mode" != report ]; then command -v docker >/dev/null || die "docker is needed for the checks."; fi
 
-# Text from the pull request, made inert in Markdown: no HTML (a `<!--` would
-# hide the rest of the report), no code span or link of its own, no table cell.
-esc() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/`/\&#96;/g' -e 's/|/\\|/g' -e 's/\[/\\[/g'; }
+# Text from the pull request, made inert: control and bidi characters shown
+# as \u{1b} (an escape sequence or a carriage return could hide the rest of
+# the report in a terminal, or start a line of its own), then no HTML (a
+# `<!--` would hide the rest of it rendered), no code span, link or table
+# cell of its own.
+esc() {
+  perl -CSD -pe 's/([\x{0}-\x{8}\x{b}-\x{1f}\x{7f}-\x{9f}\x{200e}\x{200f}\x{202a}-\x{202e}\x{2066}-\x{2069}])/sprintf("\\u{%x}", ord $1)/ge;
+    s/&/&amp;/g; s/</&lt;/g; s/>/&gt;/g; s/`/&#96;/g; s/\|/\\|/g; s/\[/\\[/g'
+}
+
+repo="$(gh repo view --json owner,name --jq '.owner.login + "/" + .name')"
+owner="${repo%%/*}"
+name="${repo#*/}"
+
+# The queue's rules are the dashboard's (scripts/review-queue.ts): they run
+# from this checkout, in scripts/npm.sh's container.
+queue() {
+  [ -d "$root/node_modules/tsx" ] || { echo "(run scripts/npm.sh ci first: the queue needs this checkout's packages)"; return 0; }
+  "$root/scripts/npm.sh" npx --no tsx scripts/review-queue.ts "$@" 2>/dev/null ||
+    echo "(the queue couldn't be read)"
+}
+fields="$(cat "$root/src/github/queries/pr-fields.graphql")"
+
+if [ "$mode" = list ]; then
+  open_prs="$(cat "$root/src/github/queries/open-prs.graphql")"
+  gh api graphql -f query="$open_prs
+$fields" -F owner="$owner" -F name="$name" | queue
+  exit 0
+fi
+
+ref="refs/review/pr-$n"
+report="$out/pr-$n.md"
 
 # --- The pull request, as GitHub has it now -----------------------------------
-meta="$(gh pr view "$n" --json number,title,url,author,state,isDraft,isCrossRepository,headRepositoryOwner,headRefName,baseRefName,headRefOid,labels,reviewDecision)"
+meta="$(gh pr view "$n" --json number,title,url,author,state,isDraft,isCrossRepository,headRepositoryOwner,headRefName,baseRefName,headRefOid)"
 field() { jq -r "$1" <<<"$meta"; }
 base="$(field .baseRefName)"
 head_sha="$(field .headRefOid)"
-association="$(gh api "repos/{owner}/{repo}/pulls/$n" --jq .author_association 2>/dev/null || echo unknown)"
+association="$(gh api "repos/$repo/pulls/$n" --jq .author_association 2>/dev/null || echo unknown)"
 
 # --- Its commits, and the point it forked from -------------------------------
 git fetch --quiet origin "+refs/pull/$n/head:$ref" ||
@@ -78,16 +107,6 @@ git fetch --quiet origin "+refs/heads/$base:refs/remotes/origin/$base" ||
 fetched="$(git rev-parse "$ref")"
 merge_base="$(git merge-base "refs/remotes/origin/$base" "$ref")" ||
   die "#$n has no history in common with '$base'."
-
-# Git LFS would fetch from where the PR's .lfsconfig says: skip its smudge.
-export GIT_LFS_SKIP_SMUDGE=1
-git worktree prune
-if [ -d "$wt" ]; then
-  git -C "$wt" checkout --quiet --detach --force "$fetched"
-  git -C "$wt" clean --quiet -fdx
-else
-  git worktree add --quiet --detach "$wt" "$fetched"
-fi
 
 # The diff in one shape whatever the reviewer's git config: prefixes on,
 # paths unquoted where git allows, no external diff or textconv driver.
@@ -109,27 +128,34 @@ flags() {
 flagged="$(diff_pr | flags)"
 [[ "$flagged" == "## Flags"* ]] || die "scripts/review-flags.mjs gave no report."
 
-# What package.json's dependencies and scripts become, read as JSON (jq,
-# never npm); and every package the lock file fetches from elsewhere than
-# npm's registry.
+# package.json's dependencies, scripts and engines before and after, read as
+# JSON (jq, never npm), one row per change.
 packages() {
   local before after
-  before="$(git show "$merge_base:package.json" 2>/dev/null || echo '{}')"
-  after="$(git show "$ref:package.json" 2>/dev/null || echo '{}')"
+  before="$(mktemp)"
+  after="$(mktemp)"
+  git show "$merge_base:package.json" >"$before" 2>/dev/null || echo '{}' >"$before"
+  git show "$ref:package.json" >"$after" 2>/dev/null || echo '{}' >"$after"
+  jq -e . "$after" >/dev/null 2>&1 || { printf '\t%s\t\t\n' "the PR's package.json doesn't parse"; rm -f "$before" "$after"; return 0; }
+  jq -e . "$before" >/dev/null 2>&1 || echo '{}' >"$before"
   # shellcheck disable=SC2016
-  jq -rn --argjson a "$before" --argjson b "$after" '
+  jq -rn --slurpfile a "$before" --slurpfile b "$after" '
     def show: if . == null then "" elif type == "string" then . else tojson end;
     ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides", "scripts", "engines"][]
-    as $s | ($a[$s] // {}) as $o | ($b[$s] // {}) as $nw
+    as $s | ($a[0][$s] // {}) as $o | ($b[0][$s] // {}) as $nw
     | ([$o, $nw] | map(keys) | add | unique)[] as $k
     | select($o[$k] != $nw[$k])
-    | [$s, $k, ($o[$k] | show), ($nw[$k] | show)] | @tsv' 2>/dev/null ||
-    printf '\t%s\t\t\n' "package.json doesn't parse"
+    | [$s, $k, ($o[$k] | show), ($nw[$k] | show)] | @tsv'
+  rm -f "$before" "$after"
 }
+# Every place the lock file fetches from but npm's registry, whatever its
+# version's layout (packages, dependencies).
 elsewhere() {
-  git show "$ref:package-lock.json" 2>/dev/null |
-    jq -r '.packages // {} | to_entries[] | select(.value.resolved? and (.value.resolved | startswith("https://registry.npmjs.org/") | not)) | "\(.key): \(.value.resolved)"' 2>/dev/null |
-    sort -u || true
+  local lock
+  lock="$(git show "$ref:package-lock.json" 2>/dev/null)" || return 0
+  jq -r '[.. | objects | select(has("resolved")) | .resolved
+    | select(type != "string" or (startswith("https://registry.npmjs.org/") | not)) | tostring] | unique[]' \
+    <<<"$lock" 2>/dev/null || echo "the PR's package-lock.json doesn't parse"
 }
 
 {
@@ -142,11 +168,10 @@ elsewhere() {
   echo "| | |"
   echo "| --- | --- |"
   echo "| Pull request | $(field .url) |"
-  echo "| Author | $(field .author.login | esc) ($association) |"
+  echo "| Author | $(field '.author.login' | esc) ($association) |"
   echo "| From | $(field '(.headRepositoryOwner.login // "(deleted fork)") + ":" + .headRefName' | esc)$( [ "$(field .isCrossRepository)" = true ] && echo ', a fork') |"
   echo "| Into | $(esc <<<"$base") |"
-  echo "| State | $(field .state)$( [ "$(field .isDraft)" = true ] && echo ', draft'), review: $(field '.reviewDecision | if . == null or . == "" then "none" else . end') |"
-  echo "| Labels | $(field '[.labels[].name] | join(", ") | if . == "" then "none" else . end' | esc) |"
+  echo "| State | $(field .state)$( [ "$(field .isDraft)" = true ] && echo ', draft') |"
   echo "| Head | \`$fetched\` |"
   echo "| Merge base | \`$merge_base\` |"
   echo
@@ -155,13 +180,25 @@ elsewhere() {
     echo "> the PR moved while this ran. Run it again."
     echo
   fi
-  echo "## Commits"
+  echo "## Where it stands"
   echo
-  git log --no-merges --format='- %h %s' "$merge_base..$ref" | esc
+  gh api graphql -f query="query OnePr(\$owner: String!, \$name: String!) {
+  repository(owner: \$owner, name: \$name) { pullRequest(number: $n) { ...PrFields } }
+}
+$fields" -F owner="$owner" -F name="$name" | queue --markdown
   echo
   echo "## Checks on GitHub"
   echo
-  { gh pr checks "$n" 2>&1 || true; } | esc | sed 's/^/    /'
+  checks="$(gh pr checks "$n" --json name,bucket,workflow,link --jq '.[] | [.bucket, .workflow, .name, .link] | @tsv' 2>/dev/null || true)"
+  if [ -n "$checks" ]; then
+    esc <<<"$checks" | awk -F'\t' '{ printf "- **%s** %s / %s: %s\n", $1, $2, $3, $4 }'
+  else
+    echo "None yet (a fork's runs may be waiting for approval: see above)."
+  fi
+  echo
+  echo "## Commits"
+  echo
+  git log --no-merges --format='%h %s' "$merge_base..$ref" | esc | sed 's/^/- /'
   echo
   echo "$flagged"
   echo
@@ -178,7 +215,7 @@ elsewhere() {
   away="$(elsewhere)"
   if [ -n "$away" ]; then
     echo
-    echo "**Packages from elsewhere than npm's registry** (package-lock.json):"
+    echo "**Fetched from elsewhere than npm's registry** (package-lock.json):"
     echo
     esc <<<"$away" | sed 's/^/- /'
   fi
@@ -186,7 +223,7 @@ elsewhere() {
   echo "## Next"
   echo
   echo "- The whole diff: \`git diff $merge_base $ref\`"
-  echo "- Its files, to read: \`$wt\` (not in an editor that trusts the folder: its settings and tasks are the PR's)"
+  echo "- A file as the PR has it: \`git show $ref:<path>\`"
   echo "- Read every **STOP** file before \`scripts/review-pr.sh $n --checks\`."
 } >"$report"
 
@@ -196,23 +233,51 @@ echo "Report: $report"
 [ "$mode" = report ] && exit 0
 
 # --- The PR's checks, sandboxed -----------------------------------------------
-# A plain copy, new each run: what a container writes there never reaches git.
+command -v docker >/dev/null || die "docker is needed for the checks."
+box="$cache/pr-$n"
 rm -rf "$box"
 mkdir -p "$box"
-git archive "$fetched" | tar -x -C "$box"
 
-# The parity test fetches prs.ps1 at the commit the PR pins; the checks run
-# offline, so it is fetched here (a fixed host, a commit id checked as hex).
-sha="$(grep -oE "PRS_PS1_COMMIT = '[0-9a-f]{40}'" "$box/test/parity/parity.test.ts" 2>/dev/null | grep -oE '[0-9a-f]{40}' || true)"
+# Blob by blob, as git stores them: git archive and checkout would apply the
+# PR's .gitattributes (export-subst, export-ignore, filters) and recreate its
+# symlinks, so the checks would test a tree nobody reviewed.
+git ls-tree -r -z --full-tree "$fetched" | while IFS= read -r -d '' entry; do
+  meta="${entry%%$'\t'*}"
+  path="${entry#*$'\t'}"
+  read -r fmode _ oid <<<"$meta"
+  case "/$path/" in
+    */../* | */./* | *//* | */.git/*) die "unsafe path in the PR: $(esc <<<"$path")" ;;
+  esac
+  case "$fmode" in
+    100644 | 100755)
+      mkdir -p "$box/$(dirname -- "$path")"
+      git cat-file blob "$oid" >"$box/$path"
+      if [ "$fmode" = 100755 ]; then chmod +x "$box/$path"; fi
+      ;;
+    120000) die "the PR holds a symlink ($(esc <<<"$path")): its checks don't run here." ;;
+    160000) ;; # a submodule: not fetched
+    *) die "unknown file mode $fmode for $(esc <<<"$path")." ;;
+  esac
+done
+
+# The parity test reads prs.ps1 at the commit the PR pins. The checks run
+# offline, so it is fetched here, into the host's own folder (a fixed host, a
+# commit id checked as hex), and mounted read-only: the host writes nothing
+# into the copy.
+prs=()
+sha="$(grep -oE "PRS_PS1_COMMIT = '[0-9a-f]{40}'" "$box/test/parity/parity.test.ts" 2>/dev/null | head -n1 | grep -oE '[0-9a-f]{40}' || true)"
 if [ -n "$sha" ]; then
-  mkdir -p "$box/test/parity/.cache"
-  cached="$root/test/parity/.cache/prs-$sha.ps1"
-  if [ -f "$cached" ]; then
-    cp "$cached" "$box/test/parity/.cache/"
-  else
-    curl -fsSL "https://raw.githubusercontent.com/Aurora-Viewer/Aurora-Viewer/$sha/scripts/tools/prs.ps1" \
-      -o "$box/test/parity/.cache/prs-$sha.ps1" || echo "Couldn't fetch prs.ps1 at $sha: the parity test will fail."
+  mkdir -p "$cache/prs"
+  script="$cache/prs/prs-$sha.ps1"
+  if [ ! -f "$script" ]; then
+    if [ -f "$root/test/parity/.cache/prs-$sha.ps1" ]; then
+      cp "$root/test/parity/.cache/prs-$sha.ps1" "$script"
+    else
+      curl -fsSL "https://raw.githubusercontent.com/Aurora-Viewer/Aurora-Viewer/$sha/scripts/tools/prs.ps1" -o "$script" ||
+        { rm -f "$script"; echo "Couldn't fetch prs.ps1 at $sha: the parity test will fail."; }
+    fi
   fi
+  if [ -f "$script" ]; then prs=(-v "$script:/opt/prs/prs.ps1:ro" -e PRS_PS1=/opt/prs/prs.ps1); fi
 fi
 
 image="${NODE_IMAGE:-node:26-bookworm-slim}"
@@ -235,9 +300,9 @@ log="$out/pr-$n.checks.log"
 echo "Running the checks of #$n in $image (log: $log)…"
 set +e
 {
-  # The PR's .npmrc applies here: it is a STOP file of the report.
+  # The PR's .npmrc applies here: a STOP file of the report.
   docker run "${args[@]}" "$image" npm ci --ignore-scripts --no-audit --no-fund &&
-    docker run "${args[@]}" --network none "$image" sh -c "$steps"
+    docker run "${args[@]}" "${prs[@]}" --network none "$image" sh -c "$steps"
 } 2>&1 | tee "$log"
 status="${PIPESTATUS[0]}"
 set -e
