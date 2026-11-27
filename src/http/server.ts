@@ -11,6 +11,7 @@ import type { WidgetService } from '../widgets/service.js';
 import { registerWork } from '../work/route.js';
 import { registerApi } from './api.js';
 import { registerBrowse } from './browse.js';
+import { registerPriorities } from './priorities.js';
 import { registerStatus } from './status.js';
 import { registerWeb } from './web.js';
 
@@ -32,6 +33,8 @@ export interface ServerDeps {
   repo?: { owner: string; name: string };
   /** Logins left out of the board, like everywhere (hub.config.yaml `bots`). */
   bots?: string[];
+  /** Who may edit My queue's priority profiles (hub.config.yaml `planners`). */
+  planners?: string[];
   /** The status panel's facts about this Hub. */
   status?: { access: string; startedAt: string };
   /** Notifications (Web Push); off without. */
@@ -113,6 +116,12 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       widgets: deps.widgets,
       bus: deps.bus,
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
+    });
+    await registerPriorities(app, {
+      db: deps.db,
+      widgets: deps.widgets,
+      publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
+      planners: deps.planners ?? [],
     });
   }
 

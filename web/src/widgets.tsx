@@ -8,12 +8,14 @@ import {
   IconEyeOff,
   IconGitMerge,
   IconHourglassFilled,
+  IconListNumbers,
   IconUserFilled,
   IconUsers,
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useCardSlot } from './layout';
+import { openPriorities, Why } from './Priorities';
 import { PrList, PrRow } from './PrRow';
 import { Ago } from './time';
 import type { DecisionsModel, MeModel, OutsideModel, PrView, WidgetId, WidgetModel } from './types';
@@ -283,12 +285,37 @@ export function Me() {
           {group('In review', data.review)}
           {group('Waiting on me', data.waiting, true)}
           {group('On hold', data.hidden, true)}
+          <p className="focus">
+            <IconListNumbers size={14} />
+            <span>
+              Ordered by Priority, then{' '}
+              {data.focus.mine || data.focus.team ? (
+                <>
+                  {[data.focus.mine && `${data.focus.mine} (yours)`, data.focus.team && `${data.focus.team} (team)`]
+                    .filter(Boolean)
+                    .join(', ')}
+                </>
+              ) : (
+                'no profile'
+              )}
+              , then time waiting.
+            </span>
+            <button type="button" className="link-button" onClick={openPriorities}>
+              Priorities
+            </button>
+          </p>
           {data.next.length ? (
             <>
-              <h3 title="Ready for a review, not yours, nobody reviewing it, no conflict: the one waiting longest first">
+              <h3 title="Ready for a review, not yours, nobody reviewing it, no conflict; in queue order">
                 Next to review
               </h3>
-              <PrList items={data.next} empty="" />
+              <ul className="prs">
+                {data.next.map((pr) => (
+                  <PrRow key={pr.number} pr={pr}>
+                    <Why why={pr.why} />
+                  </PrRow>
+                ))}
+              </ul>
             </>
           ) : null}
           {data.issues.length ? (
@@ -303,9 +330,7 @@ export function Me() {
                     <a className="issue-title" href={i.url} target="_blank" rel="noreferrer" title={i.title}>
                       {i.title}
                     </a>
-                    <span className="ago">
-                      <Ago at={i.updatedAt} />
-                    </span>
+                    <Why why={i.why} />
                   </li>
                 ))}
               </ul>

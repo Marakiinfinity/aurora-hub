@@ -9,6 +9,16 @@
 
 import type { AwaitingRun } from '../db/schema.js';
 import { orderPrs, type PrState } from '../domain/pr-state.js';
+import {
+  focusOf,
+  type LinkedIssue,
+  NO_CHOICE,
+  prRankInput,
+  type QueueChoice,
+  type RankWhy,
+  rankingLabels,
+  sortRanked,
+} from '../domain/priorities.js';
 import { humanDecisions, verdictNote } from './findings.js';
 import { buildMergeQueue, type MergeQueueModel } from './merge-queue.js';
 import {
@@ -86,6 +96,10 @@ export interface SnapshotIssue {
   assignees: string[];
   labels: string[];
   updatedAt: string;
+  createdAt?: string | null;
+  /** The board's Priority field and its rank, 0 most urgent. */
+  priority?: string | null;
+  priorityRank?: number | null;
 }
 
 export interface Snapshot extends Phase2Snapshot {
@@ -97,6 +111,8 @@ export interface Snapshot extends Phase2Snapshot {
   staleDays: number;
   /** Review comments posted lately, for "review posted" and "being reviewed by". */
   reviewsPosted?: ReviewPosted[];
+  /** The queue profiles, the team focus and each person's pick (src/domain/priorities.ts). */
+  queue?: QueueChoice;
 }
 
 /** A PR as every widget shows it. */
@@ -140,19 +156,23 @@ export interface OutsideModel {
 }
 export interface MeModel {
   login: string;
+  /** The profiles ordering this queue: the team focus and your own. */
+  focus: { team: string | null; mine: string | null };
   /**
    * PRs to review next: ready for a review, not yours, nobody reviewing them,
-   * not conflicting, no review of yours since their last update. The one
-   * waiting longest first.
+   * not conflicting, no review of yours since their last update. Ordered by
+   * board Priority, then the profiles' labels, then the one waiting longest
+   * (src/domain/priorities.ts); `why` says what placed each one.
    */
-  next: PrView[];
+  next: (PrView & { why: RankWhy })[];
   decisions: PrView[];
   queue: PrView[];
   waiting: PrView[];
   review: PrView[];
   /** On hold or waiting for a slot. */
   hidden: PrView[];
-  issues: SnapshotIssue[];
+  /** Assigned to you, in the same order as `next`. */
+  issues: (SnapshotIssue & { why: RankWhy })[];
 }
 
 export type WidgetModel = { id: WidgetId; computedAt: string } & (
@@ -279,45 +299,104 @@ export function buildPerUser(id: PerUserWidgetId, login: string, snap: Snapshot)
 /** How many "next to review" suggestions My queue shows. */
 export const NEXT_COUNT = 3;
 
-/** For `login` (lower case): the PRs to review next, the one waiting longest first. */
-export function nextToReview(login: string, snap: Snapshot): SnapshotPr[] {
+/** The labels ordering `login`'s queue: their own profile's, then the team focus's. */
+export function queueLabels(login: string, snap: Snapshot): string[] {
+  const { team, mine } = focusOf(snap.queue ?? NO_CHOICE, login);
+  return rankingLabels(team, mine);
+}
+
+const linkedIssues = (snap: Snapshot) =>
+  new Map<number, LinkedIssue>(
+    snap.issues.map((i) => [
+      i.number,
+      { number: i.number, priority: i.priority ?? null, priorityRank: i.priorityRank ?? null, labels: i.labels },
+    ]),
+  );
+
+/** The PRs ready for a review by `login`: not theirs, not drafts, nobody on them, no conflict, not reviewed since. */
+function reviewable(login: string, snap: Snapshot): SnapshotPr[] {
   const mineSince = (p: SnapshotPr) =>
     (snap.reviewsPosted ?? []).some(
       (r) => r.pr === p.number && r.author.toLowerCase() === login && r.at >= p.updatedAt,
     );
-  const waitingSince = (p: SnapshotPr) => p.createdAt ?? p.updatedAt;
-  return visible(snap.prs)
-    .filter(
-      (p) =>
-        !p.state.hidden &&
-        !p.isDraft &&
-        isReview(p) &&
-        p.author?.toLowerCase() !== login &&
-        !(p.reviewing ?? []).length &&
-        p.mergeable !== 'CONFLICTING' &&
-        !mineSince(p),
-    )
-    .sort((a, b) => waitingSince(a).localeCompare(waitingSince(b)))
-    .slice(0, NEXT_COUNT);
+  return visible(snap.prs).filter(
+    (p) =>
+      !p.state.hidden &&
+      !p.isDraft &&
+      isReview(p) &&
+      p.author?.toLowerCase() !== login &&
+      !(p.reviewing ?? []).length &&
+      p.mergeable !== 'CONFLICTING' &&
+      !mineSince(p),
+  );
+}
+
+/** PRs in queue order for `labels`, each with what placed it (also the planners' preview). */
+export function rankPrs(prs: SnapshotPr[], snap: Snapshot, labels: string[]) {
+  const linked = linkedIssues(snap);
+  return sortRanked(prs, (p) => prRankInput({ ...p, createdAt: p.createdAt ?? null }, linked), labels);
+}
+
+/** Issues in queue order for `labels`, each with what placed it. */
+export function rankIssues(items: SnapshotIssue[], labels: string[]) {
+  return sortRanked(
+    items,
+    (i) => ({
+      priority: i.priority ?? null,
+      priorityRank: i.priorityRank ?? null,
+      labels: i.labels,
+      since: i.createdAt ?? i.updatedAt,
+    }),
+    labels,
+  );
+}
+
+/** How many rows the planners' preview shows of each list. */
+export const PREVIEW_COUNT = 8;
+
+/**
+ * The order `labels` gives, for the Priorities window: the PRs ready for a
+ * review (anyone's) and the board's Todo and In progress issues.
+ */
+export function previewQueue(snap: Snapshot, labels: string[]) {
+  const onBoard = new Map(snap.board.map((b) => [b.number, b.boardStatus]));
+  const open = snap.issues.filter((i) => ['Todo', 'In progress'].includes(onBoard.get(i.number) ?? ''));
+  return {
+    prs: rankPrs(reviewable('', snap), snap, labels)
+      .slice(0, PREVIEW_COUNT)
+      .map(({ item, why }) => ({ ...prView(item), why })),
+    issues: rankIssues(open, labels)
+      .slice(0, PREVIEW_COUNT)
+      .map(({ item, why }) => ({ ...item, why })),
+  };
+}
+
+/** For `login` (lower case): the PRs to review next, in queue order. */
+export function nextToReview(login: string, snap: Snapshot, labels = queueLabels(login, snap)) {
+  return rankPrs(reviewable(login, snap), snap, labels).slice(0, NEXT_COUNT);
 }
 
 /** The signed-in user's PRs, grouped like the shared widgets, and the issues assigned to them. */
 export function buildMe(login: string, snap: Snapshot): WidgetModel {
   const l = login.toLowerCase();
   const shown = visible(snap.prs.filter((p) => p.author?.toLowerCase() === l));
+  const { team, mine } = focusOf(snap.queue ?? NO_CHOICE, l);
+  const labels = rankingLabels(team, mine);
   return {
     id: 'me',
     computedAt: snap.computedAt,
     login,
-    next: nextToReview(l, snap).map(prView),
+    focus: { team: team?.name ?? null, mine: mine?.name ?? null },
+    next: nextToReview(l, snap, labels).map(({ item, why }) => ({ ...prView(item), why })),
     decisions: shown.filter(isDecision).map(prView),
     queue: shown.filter(isQueue).map(prView),
     waiting: shown.filter(isWaiting).map(prView),
     review: shown.filter(isReview).map(prView),
     hidden: snap.prs.filter((p) => p.author?.toLowerCase() === l && p.state.hidden).map(prView),
-    issues: snap.issues
-      .filter((i) => i.assignees.some((a) => a.toLowerCase() === l))
-      .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
+    issues: rankIssues(
+      snap.issues.filter((i) => i.assignees.some((a) => a.toLowerCase() === l)),
+      labels,
+    ).map(({ item, why }) => ({ ...item, why })),
   };
 }
 

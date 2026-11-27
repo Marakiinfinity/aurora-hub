@@ -18,6 +18,7 @@ import {
 } from '../db/schema.js';
 import { type CheckContext, lastReviewComment, type PrState } from '../domain/pr-state.js';
 import type { TasksSummary } from '../domain/tasks.js';
+import { loadQueueChoice } from '../priorities/store.js';
 import { iso } from '../state/pr-state-store.js';
 import { loadAgentTasks } from '../work/report.js';
 import type { Snapshot, SnapshotPr } from './model.js';
@@ -48,6 +49,7 @@ export async function loadSnapshot(
       ...EMPTY_PHASE2,
       agents: await loadAgentRows(db),
       staleDays: config.staleDays ?? 7,
+      queue: await loadQueueChoice(db),
     };
   }
 
@@ -109,6 +111,9 @@ export async function loadSnapshot(
       assignees: i.assignees,
       labels: i.labels,
       updatedAt: iso(i.updatedAt),
+      createdAt: i.createdAt ? iso(i.createdAt) : null,
+      priority: i.priority,
+      priorityRank: i.priorityRank,
     })),
     board: humanIssues.map((i) => ({
       number: i.number,
@@ -122,6 +127,7 @@ export async function loadSnapshot(
     })),
     agents: await loadAgentRows(db),
     staleDays: config.staleDays ?? 7,
+    queue: await loadQueueChoice(db),
     ...(await loadPhase2(db, repoId, config)),
     reviewsPosted: await loadReviewsPosted(db, repoId, now),
   };

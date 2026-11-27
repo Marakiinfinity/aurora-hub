@@ -84,7 +84,10 @@ export class WidgetService {
       this.shared.set(id, { model, key });
       await this.o.bus.publish(`widget:${id}`, JSON.stringify(model));
     }
-    const inputs: Record<PerUserWidgetId, unknown> = { me: [snap.prs, snap.issues], board: snap.board };
+    const inputs: Record<PerUserWidgetId, unknown> = {
+      me: [snap.prs, snap.issues, snap.queue, snap.reviewsPosted],
+      board: snap.board,
+    };
     for (const id of PER_USER_WIDGETS) {
       const key = JSON.stringify(inputs[id]);
       if (this.perUserKeys.get(id) === key) continue;
@@ -107,6 +110,11 @@ export class WidgetService {
     const snap = await this.ready();
     if ((PER_USER_WIDGETS as readonly string[]).includes(id)) return buildPerUser(id as PerUserWidgetId, login, snap);
     return this.shared.get(id as SharedWidgetId)?.model ?? buildShared(id as SharedWidgetId, snap);
+  }
+
+  /** The latest snapshot, for reads that rank it another way (the Priorities preview). */
+  async current(): Promise<Snapshot> {
+    return this.ready();
   }
 
   async prs(): Promise<{ computedAt: string; items: PrView[] }> {

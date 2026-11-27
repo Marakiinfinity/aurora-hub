@@ -23,6 +23,8 @@ export const FileConfig = z.object({
   /** Logins to ignore besides any author of type Bot or ending in [bot]. */
   bots: z.array(z.string()).default([]),
   hiddenLabels: z.array(z.string()).default(['on-hold', 'waiting-for-slot']),
+  /** Logins that may edit My queue's priority profiles and the team focus (the project manager…). */
+  planners: z.array(z.string()).default([]),
   project: z.object({ name: z.string() }).default({ name: 'Aurora Team Planning' }),
   staleDays: z.number().int().positive().default(7),
   calendar: z.object({ includeNightlies: z.boolean().default(false) }).default({ includeNightlies: false }),

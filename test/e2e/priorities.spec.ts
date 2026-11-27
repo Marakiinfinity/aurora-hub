@@ -1,0 +1,41 @@
+// Priorities: a planner makes a profile, sets it as the team focus, and My
+// queue says so, with each row's reason.
+
+import { expect, type Page, test } from '@playwright/test';
+
+const me = (page: Page) => page.locator('section.card', { has: page.locator('h2', { hasText: 'My queue' }) });
+
+test('a planner makes a profile, sets the team focus, and My queue follows it', async ({ page }) => {
+  await page.goto('/auth/login');
+  await expect(page.locator('.live')).toHaveText('Live');
+  await expect(me(page).locator('.focus')).toContainText('no profile');
+  // The urgent board issue assigned to the tester shows its Priority.
+  await expect(me(page).locator('.issues li', { hasText: 'Fog in busy regions' }).locator('.why')).toContainText(
+    'Urgent',
+  );
+
+  await page.getByRole('button', { name: 'Priorities: how My queue is ordered' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Priorities' });
+  await dialog.getByRole('button', { name: 'New profile' }).click();
+  await dialog.getByLabel('Profile name').fill('1.0 push');
+  await dialog.getByLabel('What it is for').fill('Bugs first');
+  await dialog.getByLabel('Add a label').fill('bug');
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await dialog.getByLabel('Add a label').fill('render');
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await dialog.locator('.label-edit li', { hasText: 'render' }).getByRole('button', { name: 'Up' }).click();
+  await expect(dialog.locator('.label-edit li').first()).toContainText('render');
+  await expect(dialog.locator('.preview')).toContainText('Board issues in Todo or In progress');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+
+  await expect(dialog.locator('.profiles > li', { hasText: '1.0 push' }).locator('.label-order li')).toHaveText([
+    'render',
+    'bug',
+  ]);
+  await dialog.getByLabel('Team focus').selectOption({ label: '1.0 push' });
+  await expect(dialog.locator('.history')).toContainText('tester set the team focus to "1.0 push"');
+  await expect(dialog.locator('.profiles > li', { hasText: '1.0 push' })).toContainText('team focus');
+  await page.keyboard.press('Escape');
+
+  await expect(me(page).locator('.focus')).toContainText('1.0 push (team)');
+});

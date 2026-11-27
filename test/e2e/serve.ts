@@ -115,6 +115,8 @@ const app = await buildServer({
   bus,
   widgets,
   webhookSecret: E2E_SECRET,
+  // The stand-in user may edit My queue's priorities.
+  planners: ['tester'],
   onEnqueued: () => worker.wake(),
   webRoot: new URL('../../dist/web', import.meta.url).pathname,
   push: { vapid: await loadVapid(db) },

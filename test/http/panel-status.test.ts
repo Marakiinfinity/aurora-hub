@@ -96,17 +96,21 @@ describe('next to review', () => {
         snapPr(8),
       ]),
     );
-    expect(list.map((p) => p.number)).toEqual([1, 6, 7]);
+    expect(list.map((p) => p.item.number)).toEqual([1, 6, 7]);
   });
 
   it('leaves out a PR I reviewed since its last update', () => {
     const prs = [snapPr(1), snapPr(6)];
     expect(
-      nextToReview('alice', snap(prs, [{ pr: 1, author: 'Alice', at: '2026-11-25T10:00:00Z' }])).map((p) => p.number),
+      nextToReview('alice', snap(prs, [{ pr: 1, author: 'Alice', at: '2026-11-25T10:00:00Z' }])).map(
+        (p) => p.item.number,
+      ),
     ).toEqual([6]);
     // Updated after my review: back on the list.
     expect(
-      nextToReview('alice', snap(prs, [{ pr: 1, author: 'alice', at: '2026-11-24T10:00:00Z' }])).map((p) => p.number),
+      nextToReview('alice', snap(prs, [{ pr: 1, author: 'alice', at: '2026-11-24T10:00:00Z' }])).map(
+        (p) => p.item.number,
+      ),
     ).toEqual([1, 6]);
   });
 });

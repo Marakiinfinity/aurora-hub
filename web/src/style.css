@@ -1110,3 +1110,141 @@ fieldset.segmented {
 .timer {
   font-variant-numeric: tabular-nums;
 }
+
+/* Priorities: the reasons under a queued row, My queue's focus line, the window. */
+.why {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.pr .why {
+  margin-top: 3px;
+}
+.issues li .why {
+  margin-left: auto;
+  flex: none;
+}
+.focus {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 14px 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.focus span {
+  flex: 1;
+  min-width: 0;
+}
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--violet-light);
+  font: inherit;
+  cursor: pointer;
+}
+.link-button:hover {
+  text-decoration: underline;
+}
+.link-button:focus-visible,
+.field:focus-visible {
+  outline: 2px solid var(--violet-light);
+  outline-offset: 1px;
+}
+.dialog.wide {
+  width: min(720px, calc(100vw - 24px));
+}
+.field {
+  max-width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+}
+.priorities ul,
+.priorities ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.profiles > li {
+  padding: 8px 0;
+}
+.profile-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.profile-head .muted {
+  margin-left: auto;
+  font-size: 12px;
+}
+.profiles .hint {
+  margin: 4px 0;
+}
+.label-order {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  counter-reset: rank;
+}
+.label-order li.tag::before {
+  counter-increment: rank;
+  content: counter(rank) ". ";
+  color: var(--muted);
+}
+.label-edit li,
+.people li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+}
+.label-rank {
+  width: 18px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.people li span {
+  flex: 1;
+}
+.editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.preview {
+  margin-top: 8px;
+}
+.preview h3 {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.preview-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 13px;
+}
+.preview-list .issue-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.history li {
+  padding: 2px 0;
+  font-size: 13px;
+}
+.preview .hint {
+  margin: 10px 0 4px;
+}

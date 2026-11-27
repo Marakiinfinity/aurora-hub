@@ -48,25 +48,26 @@ sends the rest to a hub on :8080 (`HUB_URL` to change it).
 
 ## Layout
 
-| Path            | What                                                                                                                            |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `src/domain/`   | Pure rules: PR classification (port of `prs.ps1`), CI rollup, `TASKS.md` summary                                                |
-| `src/webhooks/` | Signature check, intake route, payload handlers                                                                                 |
-| `src/worker/`   | The webhook queue worker                                                                                                        |
-| `src/github/`   | GitHub client (App token, or replay) and the GraphQL queries                                                                    |
-| `src/auth/`     | GitHub sign-in, the team gate, sessions, personal API tokens                                                                    |
-| `src/widgets/`  | Widget view models (pure), their snapshot of the database, push                                                                 |
-| `src/calendar/` | The iCalendar feed (`/calendar/<token>.ics`)                                                                                    |
-| `src/notify/`   | Chat notification rules (pure), Discord/Slack payloads, sending                                                                 |
-| `src/http/`     | Server, read API and websocket, the built web app                                                                               |
-| `web/`          | The web app: React, Vite and TanStack Query; draws the models. `web/public/`: manifest, icons, service worker, theme script     |
-| `src/sync/`     | Backfill, refreshes, 10-minute reconcile, redelivery; `repo-*`: issues and the board, milestones, releases, main's CI, TASKS.md |
-| `src/state/`    | Rebuilds each PR's rule input from the tables, stores `pr_state`                                                                |
-| `src/db/`       | Drizzle schema and client; migrations in `drizzle/`                                                                             |
-| `src/paths.ts`  | The folders read at run time (migrations, GraphQL documents, the web app), from one root                                        |
-| `src/config/`   | `hub.config.yaml` and environment loading                                                                                       |
-| `test/parity/`  | Runs the real `prs.ps1` on the same fixtures as the port                                                                        |
-| `test/e2e/`     | Playwright smoke test of the UI, and its fixture server                                                                         |
+| Path              | What                                                                                                                            |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `src/domain/`     | Pure rules: PR classification (port of `prs.ps1`), CI rollup, `TASKS.md` summary                                                |
+| `src/webhooks/`   | Signature check, intake route, payload handlers                                                                                 |
+| `src/worker/`     | The webhook queue worker                                                                                                        |
+| `src/github/`     | GitHub client (App token, or replay) and the GraphQL queries                                                                    |
+| `src/auth/`       | GitHub sign-in, the team gate, sessions, personal API tokens                                                                    |
+| `src/widgets/`    | Widget view models (pure), their snapshot of the database, push                                                                 |
+| `src/calendar/`   | The iCalendar feed (`/calendar/<token>.ics`)                                                                                    |
+| `src/notify/`     | Chat notification rules (pure), Discord/Slack payloads, sending                                                                 |
+| `src/http/`       | Server, read API and websocket, the built web app                                                                               |
+| `web/`            | The web app: React, Vite and TanStack Query; draws the models. `web/public/`: manifest, icons, service worker, theme script     |
+| `src/sync/`       | Backfill, refreshes, 10-minute reconcile, redelivery; `repo-*`: issues and the board, milestones, releases, main's CI, TASKS.md |
+| `src/state/`      | Rebuilds each PR's rule input from the tables, stores `pr_state`                                                                |
+| `src/db/`         | Drizzle schema and client; migrations in `drizzle/`                                                                             |
+| `src/priorities/` | Queue profiles, the team focus and each person's pick, and their history (the order itself: `src/domain/priorities.ts`)         |
+| `src/paths.ts`    | The folders read at run time (migrations, GraphQL documents, the web app), from one root                                        |
+| `src/config/`     | `hub.config.yaml` and environment loading                                                                                       |
+| `test/parity/`    | Runs the real `prs.ps1` on the same fixtures as the port                                                                        |
+| `test/e2e/`       | Playwright smoke test of the UI, and its fixture server                                                                         |
 
 ## Widgets
 
@@ -102,18 +103,22 @@ doesn't.
 
 Everything but the calendar feed needs a session or a personal API token.
 
-| Request                     | Returns                                                        | Token  |
-| --------------------------- | -------------------------------------------------------------- | ------ |
-| `GET /api/widgets/:id`      | One widget's model (`me` and `board` are the signed-in user's) | yes    |
-| `GET /api/prs`              | Every open PR, bots left out: panel order, hidden last         | yes    |
-| `GET /api/me/queue`         | The `me` model                                                 | yes    |
-| `GET /api/me`               | Who is signed in                                               | yes    |
-| `GET /api/ws` (websocket)   | Live models, below                                             | no     |
-| `GET /api/tokens`           | Your tokens (name, first characters, created, last used)       | no     |
-| `POST /api/tokens`          | `{"name":"…"}` → a new token, shown this once                  | no     |
-| `DELETE /api/tokens/:id`    | Revokes one of your tokens                                     | no     |
-| `PUT /api/work/report`      | A reporter's tasks for one PC (below)                          | report |
-| `GET /calendar/<token>.ics` | The calendar feed (no session: the token is the key)           | —      |
+| Request                                                                      | Returns                                                        | Token  |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------- | ------ |
+| `GET /api/widgets/:id`                                                       | One widget's model (`me` and `board` are the signed-in user's) | yes    |
+| `GET /api/prs`                                                               | Every open PR, bots left out: panel order, hidden last         | yes    |
+| `GET /api/me/queue`                                                          | The `me` model                                                 | yes    |
+| `GET /api/me`                                                                | Who is signed in                                               | yes    |
+| `GET /api/ws` (websocket)                                                    | Live models, below                                             | no     |
+| `GET /api/tokens`                                                            | Your tokens (name, first characters, created, last used)       | no     |
+| `POST /api/tokens`                                                           | `{"name":"…"}` → a new token, shown this once                  | no     |
+| `DELETE /api/tokens/:id`                                                     | Revokes one of your tokens                                     | no     |
+| `PUT /api/work/report`                                                       | A reporter's tasks for one PC (below)                          | report |
+| `GET /api/priorities`                                                        | Queue profiles, team focus, your pick, people, history         | yes    |
+| `POST /api/priorities/preview`                                               | `{"labels":[…]}` → the order those labels give                 | yes    |
+| `PUT /api/priorities/pick`                                                   | `{"profileId":n\|null}`: your own profile (`login`: planners)  | no     |
+| `POST/PUT/DELETE /api/priorities/profiles[/:id]`, `PUT /api/priorities/team` | Profiles and the team focus: planners only                     | no     |
+| `GET /calendar/<token>.ics`                                                  | The calendar feed (no session: the token is the key)           | —      |
 
 Tokens are made in **Settings** (the gear at the top right): for scripts and
 tools such as the aurora-tools panel or a task-manager sync, so they read the
@@ -146,8 +151,34 @@ whenever a model changes (after a webhook, a refresh or the reconcile, in a
   its points for a human.
 - **Next to review** (My queue): up to three PRs ready for a review that
   aren't yours. Left out: drafts, PRs on hold, PRs someone is reviewing now,
-  PRs that conflict, and PRs you reviewed since their last update. The one
-  open longest comes first.
+  PRs that conflict, and PRs you reviewed since their last update. In queue
+  order (below).
+
+## Priorities: the order of My queue
+
+My queue's **Next to review** and **Issues assigned to me** follow three
+keys, in this order (`src/domain/priorities.ts`):
+
+1. the board's **Priority** field (Urgent, High, Medium, Low, then none). A
+   PR is not on the board: it takes the best Priority of the issues it
+   closes;
+2. the **labels** of the profiles: your own profile's first, then the team
+   focus's, each in its planner's order. An item takes the place of its best
+   label; a PR counts its own labels and those of the issues it closes;
+3. **how long it has waited** (opened), the longest first.
+
+Each row shows what placed it: its Priority, the label it matched, and how
+long it has waited. A line at the top of My queue names the profiles in use.
+
+A **profile** is a name, what it is for, and labels in order. The
+**planners** (`planners:` in `hub.config.yaml`, the project manager and
+whoever else steers the work) make and change profiles in the
+**Priorities** window (the numbered-list icon in the top bar), set the
+**team focus** that orders everyone's queue, and set each person's profile.
+Everyone else sees the same window, picks their own profile, and can preview
+an order. Every change is kept in the window's history (who, what, when).
+Nothing is written to GitHub: the Priority and labels are read as they are.
+
 - **needs rebase**: GitHub's `mergeable` is read with every PR (and from
   `pull_request` webhooks once GitHub has worked it out). A PR whose branch
   conflicts with its base carries the tag.

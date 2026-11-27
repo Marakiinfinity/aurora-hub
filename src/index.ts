@@ -136,6 +136,7 @@ const app = await buildServer({
   db,
   bus,
   repo: { owner: config.repo.owner, name: config.repo.name },
+  planners: config.planners,
   bots: config.bots,
   push: { vapid, test: (userId) => pusher.test(userId) },
   status: { access, startedAt: new Date().toISOString() },

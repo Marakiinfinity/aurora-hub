@@ -501,3 +501,43 @@ export const pushSent = pgTable('push_sent', {
   key: text('key').primaryKey(),
   sentAt: ts('sent_at').notNull().defaultNow(),
 });
+
+/**
+ * My queue's priority profiles (src/domain/priorities.ts): a name, what it is
+ * for, and labels most important first. Made and changed by the planners
+ * (hub.config.yaml `planners`).
+ */
+export const queueProfiles = pgTable('queue_profiles', {
+  id: serial('id').primaryKey(),
+  name: text('name').notNull().unique(),
+  description: text('description').notNull().default(''),
+  labels: jsonb('labels').$type<string[]>().notNull().default([]),
+  updatedBy: text('updated_by').notNull(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+/**
+ * Which profile orders whose queue. `scope` is `*team` for the team focus,
+ * or a lower-case login for a person's own pick (theirs, or a planner's).
+ */
+export const queueChoices = pgTable('queue_choices', {
+  scope: text('scope').primaryKey(),
+  profileId: integer('profile_id')
+    .notNull()
+    .references(() => queueProfiles.id, { onDelete: 'cascade' }),
+  setBy: text('set_by').notNull(),
+  setAt: ts('set_at').notNull().defaultNow(),
+});
+
+/** Who changed the profiles or the choices, and when: the Priorities window's history. */
+export const queueLog = pgTable(
+  'queue_log',
+  {
+    id: serial('id').primaryKey(),
+    at: ts('at').notNull().defaultNow(),
+    by: text('by').notNull(),
+    text: text('text').notNull(),
+  },
+  (t) => [index('queue_log_at_idx').on(t.at)],
+);

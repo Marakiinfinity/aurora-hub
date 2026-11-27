@@ -1,0 +1,447 @@
+// Priorities: how My queue is ordered, and the profiles that steer it.
+// Everyone sees the order's rule, the team focus, the profiles and their
+// history, and picks a profile of their own; the planners (hub.config.yaml
+// `planners`) make and change profiles, set the team focus and each
+// person's profile. Opened from the top bar or My queue's focus line.
+
+import {
+  IconArrowDown,
+  IconArrowUp,
+  IconListNumbers,
+  IconPencilFilled,
+  IconPlus,
+  IconTrashFilled,
+  IconX,
+} from '@tabler/icons-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { Ago, Since } from './time';
+import type { PrioritiesAnswer, PrView, QueueProfileView, RankWhy, SnapshotIssue } from './types';
+
+const OPEN = 'hub-priorities';
+
+/** Opens the Priorities window from anywhere on the page. */
+export function openPriorities() {
+  dispatchEvent(new Event(OPEN));
+}
+
+const PRIORITY_TONE: Record<string, string> = { Urgent: 'danger', High: 'amber', Medium: 'teal', Low: 'muted' };
+
+/** What placed an item in the queue: its board Priority, the profile label it matched, how long it has waited. */
+export function Why({ why }: { why: RankWhy }) {
+  return (
+    <div className="why">
+      {why.priority ? (
+        <span className={`tag tone-${PRIORITY_TONE[why.priority] ?? 'muted'}`} title="Board Priority">
+          {why.priority}
+        </span>
+      ) : null}
+      {why.label ? (
+        <span className="tag tone-violet" title="Label of your profile or the team focus">
+          {why.label}
+        </span>
+      ) : null}
+      <span className="muted">
+        waiting <Ago at={why.since} />
+      </span>
+    </div>
+  );
+}
+
+async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(path, {
+    ...init,
+    headers: init?.body ? { 'content-type': 'application/json' } : undefined,
+  });
+  if (r.status === 401) location.assign('/signin');
+  if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `${r.status}`);
+  return (r.status === 204 || r.status === 201 ? await r.json().catch(() => null) : await r.json()) as T;
+}
+
+const put = (path: string, body: unknown) => api<null>(path, { method: 'PUT', body: JSON.stringify(body) });
+
+/** The labels an order uses: `first`'s, then `then`'s, each once (src/domain/priorities.ts rankingLabels). */
+function combine(first: string[], then: string[]) {
+  const seen = new Set<string>();
+  return [...first, ...then].filter((l) => {
+    const k = l.toLowerCase();
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+export function Priorities() {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const show = () => setOpen(true);
+    addEventListener(OPEN, show);
+    return () => removeEventListener(OPEN, show);
+  }, []);
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+  useEffect(() => {
+    const d = ref.current;
+    const outside = (e: MouseEvent) => {
+      if (e.target === d) setOpen(false);
+    };
+    d?.addEventListener('click', outside);
+    return () => d?.removeEventListener('click', outside);
+  }, []);
+  return (
+    <dialog ref={ref} className="dialog wide" aria-labelledby="priorities-title" onClose={() => setOpen(false)}>
+      {open ? (
+        <div className="dialog-body">
+          <header className="dialog-head">
+            <h2 id="priorities-title">Priorities</h2>
+            <button type="button" className="icon-button" title="Close" onClick={() => setOpen(false)}>
+              <IconX size={18} />
+            </button>
+          </header>
+          <Body />
+        </div>
+      ) : null}
+    </dialog>
+  );
+}
+
+function Body() {
+  const qc = useQueryClient();
+  const { data, error } = useQuery({
+    queryKey: ['priorities'],
+    queryFn: () => api<PrioritiesAnswer>('/api/priorities'),
+  });
+  const [editing, setEditing] = useState<QueueProfileView | 'new' | null>(null);
+  const done = () => void qc.invalidateQueries({ queryKey: ['priorities'] });
+  const pick = useMutation({
+    mutationFn: (b: { profileId: number | null; login?: string }) => put('/api/priorities/pick', b),
+    onSuccess: done,
+  });
+  const team = useMutation({
+    mutationFn: (profileId: number | null) => put('/api/priorities/team', { profileId }),
+    onSuccess: done,
+  });
+  const remove = useMutation({
+    mutationFn: (id: number) => api<null>(`/api/priorities/profiles/${id}`, { method: 'DELETE' }),
+    onSuccess: done,
+  });
+  if (error) return <p className="empty">{(error as Error).message}</p>;
+  if (!data) return <p className="empty">Loading…</p>;
+
+  const byId = (id: number | null) => data.profiles.find((p) => p.id === id) ?? null;
+  const teamProfile = byId(data.teamProfileId);
+  const failed = pick.error ?? team.error ?? remove.error;
+  const select = (value: number | null, onChange: (id: number | null) => void, label: string) => (
+    <select
+      className="field"
+      aria-label={label}
+      value={value ?? ''}
+      onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}
+    >
+      <option value="">None</option>
+      {data.profiles.map((p) => (
+        <option key={p.id} value={p.id}>
+          {p.name}
+        </option>
+      ))}
+    </select>
+  );
+
+  return (
+    <div className="setting priorities">
+      <p className="hint">
+        My queue's <b>Next to review</b> and <b>assigned issues</b> follow three keys, in this order: the board's{' '}
+        <b>Priority</b> (a PR takes the best one of the issues it closes), then the <b>labels</b> of your profile and of
+        the team focus (yours first, each in its order), then <b>how long it has waited</b>. Each row says what placed
+        it.
+      </p>
+      {failed ? <p className="hint tone-danger">{(failed as Error).message}</p> : null}
+
+      <h3>Team focus</h3>
+      {data.canEdit ? (
+        select(data.teamProfileId, (id) => team.mutate(id), 'Team focus')
+      ) : (
+        <p>{teamProfile ? <b>{teamProfile.name}</b> : <span className="muted">None set</span>}</p>
+      )}
+
+      <h3>Your profile</h3>
+      {data.profiles.length ? (
+        select(data.myProfileId, (id) => pick.mutate({ profileId: id }), 'Your profile')
+      ) : (
+        <p className="muted">No profiles yet{data.canEdit ? ': make the first one below.' : '.'}</p>
+      )}
+
+      <h3>Profiles</h3>
+      {editing ? (
+        <Editor
+          profile={editing === 'new' ? null : editing}
+          known={data.labels}
+          teamLabels={
+            teamProfile && editing !== 'new' && editing.id === teamProfile.id ? [] : (teamProfile?.labels ?? [])
+          }
+          onDone={() => {
+            setEditing(null);
+            done();
+          }}
+        />
+      ) : (
+        <>
+          {data.profiles.length ? (
+            <ul className="profiles">
+              {data.profiles.map((p) => (
+                <li key={p.id}>
+                  <div className="profile-head">
+                    <b>{p.name}</b>
+                    {p.id === data.teamProfileId ? <span className="tag tone-violet">team focus</span> : null}
+                    <span className="muted">
+                      {p.updatedBy}, <Ago at={p.updatedAt} />
+                    </span>
+                    {data.canEdit ? (
+                      <>
+                        <button type="button" className="icon-button" title="Edit" onClick={() => setEditing(p)}>
+                          <IconPencilFilled size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-button"
+                          title="Delete: the team focus and the picks using it are cleared"
+                          onClick={() => {
+                            if (confirm(`Delete the profile "${p.name}"?`)) remove.mutate(p.id);
+                          }}
+                        >
+                          <IconTrashFilled size={16} />
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
+                  {p.description ? <p className="hint">{p.description}</p> : null}
+                  <ol className="label-order">
+                    {p.labels.map((l) => (
+                      <li key={l} className="tag tone-violet">
+                        {l}
+                      </li>
+                    ))}
+                    {p.labels.length ? null : <li className="muted">no labels</li>}
+                  </ol>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {data.canEdit ? (
+            <button type="button" className="button" onClick={() => setEditing('new')}>
+              <IconPlus size={16} />
+              New profile
+            </button>
+          ) : (
+            <p className="hint">Planners make and change profiles: {data.planners.join(', ') || 'none set'}.</p>
+          )}
+        </>
+      )}
+
+      {data.canEdit && data.profiles.length ? (
+        <>
+          <h3>People</h3>
+          <ul className="people">
+            {data.members.map((m) => (
+              <li key={m.login}>
+                <span>{m.login}</span>
+                {select(m.profileId, (id) => pick.mutate({ profileId: id, login: m.login }), `${m.login}'s profile`)}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+
+      <h3>History</h3>
+      {data.log.length ? (
+        <ul className="history">
+          {data.log.map((l) => (
+            <li key={`${l.at}-${l.text}`}>
+              <b>{l.by}</b> {l.text}, <Since at={l.at} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">No changes yet.</p>
+      )}
+    </div>
+  );
+}
+
+function Editor({
+  profile,
+  known,
+  teamLabels,
+  onDone,
+}: {
+  profile: QueueProfileView | null;
+  known: string[];
+  teamLabels: string[];
+  onDone: () => void;
+}) {
+  const [name, setName] = useState(profile?.name ?? '');
+  const [description, setDescription] = useState(profile?.description ?? '');
+  const [labels, setLabels] = useState<string[]>(profile?.labels ?? []);
+  const [adding, setAdding] = useState('');
+  const save = useMutation({
+    mutationFn: () =>
+      api(profile ? `/api/priorities/profiles/${profile.id}` : '/api/priorities/profiles', {
+        method: profile ? 'PUT' : 'POST',
+        body: JSON.stringify({ name, description, labels }),
+      }),
+    onSuccess: onDone,
+  });
+  const add = (e: FormEvent) => {
+    e.preventDefault();
+    const l = adding.trim();
+    if (l && !labels.some((x) => x.toLowerCase() === l.toLowerCase())) setLabels([...labels, l]);
+    setAdding('');
+  };
+  const move = (i: number, by: -1 | 1) => {
+    const next = [...labels];
+    const [l] = next.splice(i, 1);
+    next.splice(i + by, 0, l as string);
+    setLabels(next);
+  };
+  const previewLabels = combine(labels, teamLabels);
+  return (
+    <div className="editor">
+      <div className="token-form">
+        <input
+          aria-label="Profile name"
+          placeholder="Name, e.g. 1.0 release push"
+          maxLength={60}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+      </div>
+      <div className="token-form">
+        <input
+          aria-label="What it is for"
+          placeholder="What it is for, e.g. crashes and render bugs first"
+          maxLength={300}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+        />
+      </div>
+      <p className="hint">Labels, the most important first:</p>
+      <ol className="label-edit">
+        {labels.map((l, i) => (
+          <li key={l}>
+            <span className="label-rank">{i + 1}</span>
+            <span className="tag tone-violet">{l}</span>
+            <span className="spacer" />
+            <button type="button" className="icon-button" title="Up" disabled={i === 0} onClick={() => move(i, -1)}>
+              <IconArrowUp size={15} />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              title="Down"
+              disabled={i === labels.length - 1}
+              onClick={() => move(i, 1)}
+            >
+              <IconArrowDown size={15} />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              title="Remove"
+              onClick={() => setLabels(labels.filter((x) => x !== l))}
+            >
+              <IconX size={15} />
+            </button>
+          </li>
+        ))}
+      </ol>
+      <form className="token-form" onSubmit={add}>
+        <input
+          aria-label="Add a label"
+          placeholder="Add a label"
+          list="priority-labels"
+          maxLength={50}
+          value={adding}
+          onChange={(e) => setAdding(e.target.value)}
+        />
+        <datalist id="priority-labels">
+          {known.map((l) => (
+            <option key={l} value={l} />
+          ))}
+        </datalist>
+        <button type="submit" className="button" disabled={!adding.trim()}>
+          <IconPlus size={16} />
+          Add
+        </button>
+      </form>
+      {save.error ? <p className="hint tone-danger">{(save.error as Error).message}</p> : null}
+      <div className="editor-actions">
+        <button type="button" className="button" onClick={onDone}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="button primary"
+          disabled={!name.trim() || save.isPending}
+          onClick={() => save.mutate()}
+        >
+          Save
+        </button>
+      </div>
+      <Preview labels={previewLabels} withTeam={teamLabels.length > 0} />
+    </div>
+  );
+}
+
+/** The order these labels give now: the review PRs and the board's Todo and In progress issues. */
+function Preview({ labels, withTeam }: { labels: string[]; withTeam: boolean }) {
+  const { data } = useQuery({
+    queryKey: ['priorities-preview', labels],
+    queryFn: () =>
+      api<{ prs: (PrView & { why: RankWhy })[]; issues: (SnapshotIssue & { why: RankWhy })[] }>(
+        '/api/priorities/preview',
+        { method: 'POST', body: JSON.stringify({ labels }) },
+      ),
+    placeholderData: (prev) => prev,
+  });
+  const row = (key: number, url: string, title: string, why: RankWhy) => (
+    <li key={key}>
+      <a className="pr-number" href={url} target="_blank" rel="noreferrer">
+        #{key}
+      </a>
+      <span className="issue-title" title={title}>
+        {title}
+      </span>
+      <Why why={why} />
+    </li>
+  );
+  return (
+    <div className="preview">
+      <h3>
+        <IconListNumbers size={14} /> Preview{withTeam ? ', with the team focus after it' : ''}
+      </h3>
+      {!data ? (
+        <p className="muted">Loading…</p>
+      ) : (
+        <>
+          <p className="hint">PRs ready for a review</p>
+          {data.prs.length ? (
+            <ol className="preview-list">{data.prs.map((p) => row(p.number, p.url, p.title, p.why))}</ol>
+          ) : (
+            <p className="muted">None.</p>
+          )}
+          <p className="hint">Board issues in Todo or In progress</p>
+          {data.issues.length ? (
+            <ol className="preview-list">{data.issues.map((i) => row(i.number, i.url, i.title, i.why))}</ol>
+          ) : (
+            <p className="muted">None.</p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

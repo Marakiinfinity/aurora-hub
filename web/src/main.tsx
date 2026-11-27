@@ -1,4 +1,11 @@
-import { IconEye, IconLayoutGridFilled, IconLogout, IconRefresh, IconSettingsFilled } from '@tabler/icons-react';
+import {
+  IconEye,
+  IconLayoutGridFilled,
+  IconListNumbers,
+  IconLogout,
+  IconRefresh,
+  IconSettingsFilled,
+} from '@tabler/icons-react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { type ReactNode, StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -6,6 +13,7 @@ import { Board, Tasks } from './browse';
 import { CardSlotProvider, useLayout } from './layout';
 import { useLive } from './live';
 import { MergeQueue } from './MergeQueue';
+import { openPriorities, Priorities } from './Priorities';
 import { PrPanelProvider } from './PrPanel';
 import { Activity, Builds, Milestones } from './phase2';
 import { Settings } from './Settings';
@@ -93,6 +101,14 @@ function App() {
           <IconLayoutGridFilled size={18} />
         </button>
         <StatusButton />
+        <button
+          type="button"
+          className="icon-button"
+          title="Priorities: how My queue is ordered"
+          onClick={openPriorities}
+        >
+          <IconListNumbers size={18} />
+        </button>
         <button type="button" className="icon-button" title="Settings" onClick={() => setSettings(true)}>
           <IconSettingsFilled size={18} />
         </button>
@@ -148,6 +164,7 @@ function App() {
         })}
       </main>
       <Settings open={settings} onClose={() => setSettings(false)} />
+      <Priorities />
     </>
   );
 }

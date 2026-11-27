@@ -1,0 +1,308 @@
+import type { FastifyInstance } from 'fastify';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createApiToken } from '../../src/auth/api-tokens.js';
+import { SESSION_COOKIE } from '../../src/auth/routes.js';
+import { createSession } from '../../src/auth/sessions.js';
+import type { Db } from '../../src/db/client.js';
+import { fromGraphQl } from '../../src/domain/pr-input.js';
+import { classify } from '../../src/domain/pr-state.js';
+import {
+  compareRanked,
+  focusOf,
+  prRankInput,
+  type QueueProfile,
+  rank,
+  rankingLabels,
+} from '../../src/domain/priorities.js';
+import { buildServer } from '../../src/http/server.js';
+import { cleanProfile, loadQueueChoice } from '../../src/priorities/store.js';
+import { localBus } from '../../src/redis.js';
+import { buildMe, type MeModel, type Snapshot, type SnapshotIssue, type SnapshotPr } from '../../src/widgets/model.js';
+import { EMPTY_PHASE2 } from '../../src/widgets/phase2.js';
+import { WidgetService } from '../../src/widgets/service.js';
+import { pr } from '../fixtures/prs/cases.js';
+import { testDb } from '../helpers/db.js';
+
+const profile = (id: number, name: string, labels: string[]): QueueProfile => ({ id, name, description: '', labels });
+
+describe('the queue order', () => {
+  const item = (o: { priority?: string; rank?: number; labels?: string[]; since: string }) => ({
+    priority: o.priority ?? null,
+    priorityRank: o.rank ?? null,
+    labels: o.labels ?? [],
+    since: o.since,
+  });
+
+  it('puts the board Priority first, then the labels, then the longest wait', () => {
+    const labels = ['render', 'avatar'];
+    const items = {
+      oldNothing: item({ since: '2026-01-01' }),
+      lowRender: item({ priority: 'Low', rank: 3, labels: ['render'], since: '2026-11-01' }),
+      urgentNew: item({ priority: 'Urgent', rank: 0, since: '2026-11-20' }),
+      urgentAvatar: item({ priority: 'Urgent', rank: 0, labels: ['Avatar'], since: '2026-11-25' }),
+      urgentRender: item({ priority: 'Urgent', rank: 0, labels: ['ui', 'render'], since: '2026-11-26' }),
+      noneRenderOld: item({ labels: ['render'], since: '2026-10-01' }),
+      noneRenderNew: item({ labels: ['render'], since: '2026-11-10' }),
+    };
+    const order = Object.entries(items)
+      .map(([k, v]) => ({ k, r: rank(v, labels) }))
+      .sort((a, b) => compareRanked(a.r, b.r))
+      .map((x) => x.k);
+    expect(order).toEqual([
+      'urgentRender',
+      'urgentAvatar',
+      'urgentNew',
+      'lowRender',
+      'noneRenderOld',
+      'noneRenderNew',
+      'oldNothing',
+    ]);
+    expect(rank(items.urgentAvatar, labels).why).toEqual({ priority: 'Urgent', label: 'avatar', since: '2026-11-25' });
+  });
+
+  it('takes your own profile first, then the team focus, each label once', () => {
+    const team = profile(1, '1.0', ['bug', 'render']);
+    const mine = profile(2, 'Avatar dev', ['avatar', 'Bug']);
+    expect(rankingLabels(team, mine)).toEqual(['avatar', 'Bug', 'render']);
+    expect(rankingLabels(team, null)).toEqual(['bug', 'render']);
+    expect(rankingLabels(null, null)).toEqual([]);
+    const choice = { profiles: [team, mine], teamProfileId: 1, picks: { carol: 2, dave: 99 } };
+    expect(focusOf(choice, 'Carol')).toEqual({ team, mine });
+    // A pick of a profile that no longer exists counts as none.
+    expect(focusOf(choice, 'dave').mine).toBeNull();
+  });
+
+  it('gives a PR the best Priority and the labels of the issues it closes', () => {
+    const issues = new Map([
+      [10, { number: 10, priority: 'Medium', priorityRank: 2, labels: ['render'] }],
+      [11, { number: 11, priority: 'High', priorityRank: 1, labels: ['avatar'] }],
+      [12, { number: 12, priority: null, priorityRank: null, labels: ['ui'] }],
+    ]);
+    expect(
+      prRankInput(
+        { labels: ['fix'], closesIssues: [10, 11, 12, 404], createdAt: '2026-11-01', updatedAt: '2026-11-20' },
+        issues,
+      ),
+    ).toEqual({
+      priority: 'High',
+      priorityRank: 1,
+      labels: ['fix', 'render', 'avatar', 'ui'],
+      since: '2026-11-01',
+    });
+    expect(
+      prRankInput({ labels: [], closesIssues: [], createdAt: null, updatedAt: '2026-11-20' }, issues),
+    ).toMatchObject({ priority: null, since: '2026-11-20' });
+  });
+
+  it('checks a profile from the page', () => {
+    expect(cleanProfile({ name: '  1.0   push ', description: ' x ', labels: ['bug', 'Bug', ' render '] })).toEqual({
+      name: '1.0 push',
+      description: 'x',
+      labels: ['bug', 'render'],
+    });
+    expect(cleanProfile({ name: '', labels: [] })).toMatch(/name/);
+    expect(cleanProfile({ name: 'x', labels: 'bug' })).toMatch(/list/);
+    expect(cleanProfile({ name: 'x', labels: [''] })).toMatch(/label/);
+    expect(cleanProfile({ name: 'x', labels: Array.from({ length: 31 }, (_, i) => `l${i}`) })).toMatch(/at most/);
+  });
+});
+
+describe('My queue with profiles', () => {
+  const snapPr = (n: number, extra: Partial<SnapshotPr> = {}): SnapshotPr => ({
+    number: n,
+    title: `PR ${n}`,
+    url: `https://github.com/x/pull/${n}`,
+    author: 'bob',
+    authorAssociation: 'MEMBER',
+    isBot: false,
+    isDraft: false,
+    additions: 1,
+    deletions: 1,
+    labels: [],
+    headSha: null,
+    headRef: null,
+    headRepoFullName: null,
+    updatedAt: '2026-11-25T00:00:00Z',
+    createdAt: `2026-11-${String(10 + n).padStart(2, '0')}T00:00:00Z`,
+    state: classify(fromGraphQl(pr(n, { rollup: 'SUCCESS' }))),
+    awaitingApproval: [],
+    closesIssues: [],
+    ...extra,
+  });
+  const issue = (n: number, extra: Partial<SnapshotIssue> = {}): SnapshotIssue => ({
+    number: n,
+    title: `Issue ${n}`,
+    url: `https://github.com/x/issues/${n}`,
+    assignees: ['alice'],
+    labels: [],
+    updatedAt: '2026-11-25T00:00:00Z',
+    createdAt: `2026-11-${String(n).padStart(2, '0')}T00:00:00Z`,
+    priority: null,
+    priorityRank: null,
+    ...extra,
+  });
+  const snap = (prs: SnapshotPr[], issues: SnapshotIssue[], picks: Record<string, number> = {}): Snapshot => ({
+    ...EMPTY_PHASE2,
+    prs,
+    issues,
+    computedAt: '2026-11-26T12:00:00Z',
+    agents: [],
+    staleDays: 7,
+    queue: {
+      profiles: [profile(1, 'Release', ['bug']), profile(2, 'Render', ['render'])],
+      teamProfileId: 1,
+      picks,
+    },
+  });
+
+  it('orders next to review and my issues, and says why', () => {
+    const s = snap(
+      [snapPr(1), snapPr(2, { labels: ['bug'] }), snapPr(3, { closesIssues: [20] }), snapPr(4, { labels: ['render'] })],
+      [
+        issue(5),
+        issue(6, { labels: ['bug'] }),
+        issue(7, { labels: ['render'] }),
+        issue(20, { priority: 'High', priorityRank: 1, assignees: [] }),
+      ],
+    );
+    const team = buildMe('alice', s) as MeModel;
+    expect(team.focus).toEqual({ team: 'Release', mine: null });
+    expect(team.next.map((p) => p.number)).toEqual([3, 2, 1]);
+    expect(team.next[0]?.why).toEqual({ priority: 'High', label: null, since: '2026-11-13T00:00:00Z' });
+    expect(team.issues.map((i) => i.number)).toEqual([6, 5, 7]);
+
+    const mine = buildMe('alice', { ...s, queue: { ...(s.queue as Snapshot['queue'] & object), picks: { alice: 2 } } });
+    const me = mine as MeModel;
+    expect(me.focus).toEqual({ team: 'Release', mine: 'Render' });
+    expect(me.next.map((p) => p.number)).toEqual([3, 4, 2]);
+    expect(me.issues.map((i) => i.number)).toEqual([7, 6, 5]);
+  });
+});
+
+describe('the priorities routes', () => {
+  const NOW = new Date('2026-11-26T12:00:00Z');
+  const IGAO = { id: 201, login: 'iGao', name: null, avatarUrl: null };
+  const BOB = { id: 202, login: 'bob', name: null, avatarUrl: null };
+  const ORIGIN = 'https://hub.example.test';
+  let db: Db;
+  let close: () => Promise<void>;
+  let app: FastifyInstance;
+  let planner: string;
+  let dev: string;
+  let devToken: string;
+  beforeEach(async () => {
+    ({ db, close } = await testDb());
+    const bus = localBus();
+    const widgets = new WidgetService({ db, bus, config: { repo: { owner: 'x', name: 'y' }, bots: [] } });
+    app = await buildServer({
+      db,
+      bus,
+      widgets,
+      webhookSecret: 'x',
+      planners: ['igao'],
+      auth: {
+        publicUrl: ORIGIN,
+        org: 'Aurora-Viewer',
+        team: 'Devs',
+        sessionSecret: 'a-session-secret-of-at-least-32-characters',
+        oauth: { authorizeUrl: () => '', userFromCode: async () => IGAO },
+        isMember: async () => 'active',
+        now: () => NOW,
+      },
+    });
+    planner = await createSession(db, IGAO, NOW);
+    dev = await createSession(db, BOB, NOW);
+    devToken = (await createApiToken(db, BOB.id, 'read', NOW))?.token as string;
+  });
+  afterEach(async () => {
+    await app.close();
+    await close();
+  });
+  const send = (method: 'POST' | 'PUT' | 'DELETE', url: string, session: string, payload?: unknown) =>
+    app.inject({
+      method,
+      url,
+      payload: payload as object,
+      cookies: { [SESSION_COOKIE]: session },
+      headers: { origin: ORIGIN },
+    });
+  const read = (session: string) =>
+    app.inject({ url: '/api/priorities', cookies: { [SESSION_COOKIE]: session } }).then((r) => r.json());
+
+  it('let a planner make profiles and set the team focus; a developer picks their own', async () => {
+    const made = await send('POST', '/api/priorities/profiles', planner, {
+      name: '1.0 push',
+      description: 'Bugs first',
+      labels: ['bug', 'render'],
+    });
+    expect(made.statusCode).toBe(201);
+    const id = made.json().id as number;
+    expect((await send('POST', '/api/priorities/profiles', planner, { name: '1.0 push', labels: [] })).statusCode).toBe(
+      409,
+    );
+    expect((await send('PUT', '/api/priorities/team', planner, { profileId: id })).statusCode).toBe(204);
+
+    // A developer can't edit profiles, the team focus or someone else's pick…
+    expect((await send('POST', '/api/priorities/profiles', dev, { name: 'Mine', labels: [] })).statusCode).toBe(403);
+    expect((await send('PUT', `/api/priorities/profiles/${id}`, dev, { name: 'x', labels: [] })).statusCode).toBe(403);
+    expect((await send('DELETE', `/api/priorities/profiles/${id}`, dev)).statusCode).toBe(403);
+    expect((await send('PUT', '/api/priorities/team', dev, { profileId: null })).statusCode).toBe(403);
+    expect((await send('PUT', '/api/priorities/pick', dev, { profileId: id, login: 'igao' })).statusCode).toBe(403);
+    // …but picks their own.
+    expect((await send('PUT', '/api/priorities/pick', dev, { profileId: id })).statusCode).toBe(204);
+    // A planner sets someone's.
+    expect((await send('PUT', '/api/priorities/pick', planner, { profileId: id, login: 'Carol' })).statusCode).toBe(
+      204,
+    );
+
+    const mine = await read(dev);
+    expect(mine).toMatchObject({ canEdit: false, teamProfileId: id, myProfileId: id });
+    expect(mine.profiles).toMatchObject([{ id, name: '1.0 push', labels: ['bug', 'render'], updatedBy: 'iGao' }]);
+    expect(mine.log.map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
+      'iGao set carol\'s profile to "1.0 push"',
+      'bob set their own profile to "1.0 push"',
+      'iGao set the team focus to "1.0 push"',
+      'iGao created the profile "1.0 push"',
+    ]);
+    expect((await read(planner)).canEdit).toBe(true);
+    expect(await loadQueueChoice(db)).toMatchObject({ teamProfileId: id, picks: { bob: id, carol: id } });
+
+    // Deleting a profile clears the choices that used it.
+    expect((await send('DELETE', `/api/priorities/profiles/${id}`, planner)).statusCode).toBe(204);
+    expect(await loadQueueChoice(db)).toEqual({ profiles: [], teamProfileId: null, picks: {} });
+  });
+
+  it('refuse other origins, API tokens for changes, bad input and unknown profiles', async () => {
+    const cross = await app.inject({
+      method: 'PUT',
+      url: '/api/priorities/pick',
+      payload: { profileId: null },
+      cookies: { [SESSION_COOKIE]: dev },
+      headers: { origin: 'https://evil.example' },
+    });
+    expect(cross.statusCode).toBe(403);
+    const byToken = await app.inject({
+      method: 'PUT',
+      url: '/api/priorities/pick',
+      payload: { profileId: null },
+      headers: { origin: ORIGIN, authorization: `Bearer ${devToken}` },
+    });
+    expect([401, 403]).toContain(byToken.statusCode);
+    expect((await send('PUT', '/api/priorities/pick', dev, { profileId: 'x' })).statusCode).toBe(400);
+    expect((await send('PUT', '/api/priorities/pick', dev, { profileId: 99 })).statusCode).toBe(404);
+    expect(
+      (await send('PUT', '/api/priorities/pick', planner, { profileId: null, login: 'no spaces' })).statusCode,
+    ).toBe(400);
+    expect((await send('PUT', '/api/priorities/profiles/99', planner, { name: 'x', labels: [] })).statusCode).toBe(404);
+    // Reading works with a token too, like the rest of the read API.
+    const r = await app.inject({ url: '/api/priorities', headers: { authorization: `Bearer ${devToken}` } });
+    expect(r.statusCode).toBe(200);
+    const preview = await app.inject({
+      method: 'POST',
+      url: '/api/priorities/preview',
+      payload: { labels: ['bug'] },
+      headers: { authorization: `Bearer ${devToken}` },
+    });
+    expect(preview.json()).toEqual({ prs: [], issues: [] });
+  });
+});
