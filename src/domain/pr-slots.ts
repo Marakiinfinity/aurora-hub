@@ -21,7 +21,7 @@ export interface SlotItem {
   protected: boolean;
   /** A maintainer started reviewing it: keeps its slot before the others. */
   reviewed: boolean;
-  /** When it was opened, sortable. */
+  /** When it was opened: GitHub's ISO time (sorted as the workflow does, createdKey). */
   created: string;
 }
 
@@ -39,6 +39,25 @@ export interface SlotPlan {
 // protected ones first.
 const flag = (b: boolean) => (b ? 0 : 1);
 const text = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+const ISO_UTC = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?Z$/;
+
+/**
+ * The order the workflow sorts `Created` in. scripts/pr-slots.ps1 reads
+ * GitHub's `createdAt` through ConvertFrom-Json, which makes it a DateTime,
+ * and `[string]` writes that as `MM/dd/yyyy HH:mm:ss`: the PRs sort by
+ * month, day, then year, so across a new year "oldest first" is not. The
+ * port sorts the same way, to say what the workflow will do; a fix there
+ * moves here with PR_SLOTS_COMMIT. Anything but a UTC ISO time stays as it is.
+ */
+export function createdKey(created: string): string {
+  const m = ISO_UTC.exec(created);
+  return m ? `${m[2]}/${m[3]}/${m[1]} ${m[4]}:${m[5]}:${m[6]}` : created;
+}
+
+/** The waiting PRs' order, the oldest (as the workflow reads it) first: the order they come back in. */
+export const byCreated = (a: SlotItem, b: SlotItem) =>
+  text(createdKey(a.created), createdKey(b.created)) || a.number - b.number;
 
 /**
  * One author's open pull requests -> what to do (Get-PrSlotPlan).
@@ -61,10 +80,10 @@ export function slotPlan(items: SlotItem[], limit = PR_SLOT_LIMIT, preferred: nu
         flag(a.protected) - flag(b.protected) ||
         flag(a.number === preferred) - flag(b.number === preferred) ||
         flag(a.reviewed) - flag(b.reviewed) ||
-        text(a.created, b.created) ||
+        text(createdKey(a.created), createdKey(b.created)) ||
         a.number - b.number,
     );
-  const waiting = active.filter((i) => i.waiting).sort((a, b) => text(a.created, b.created) || a.number - b.number);
+  const waiting = active.filter((i) => i.waiting).sort(byCreated);
   let wait: number[] = [];
   let back: number[] = [];
   if (ready.length > limit) {

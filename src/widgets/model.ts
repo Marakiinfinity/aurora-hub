@@ -9,7 +9,7 @@
 
 import type { AwaitingRun } from '../db/schema.js';
 import { DESCRIPTION_LABEL, descriptionProblems } from '../domain/pr-description.js';
-import { PR_SLOT_LABEL, PR_SLOT_LIMIT, type SlotItem, type SlotPlan, slotPlan } from '../domain/pr-slots.js';
+import { byCreated, PR_SLOT_LABEL, PR_SLOT_LIMIT, type SlotItem, type SlotPlan, slotPlan } from '../domain/pr-slots.js';
 import { orderPrs, type PrState } from '../domain/pr-state.js';
 import {
   focusOf,
@@ -102,6 +102,8 @@ export interface SnapshotPr {
   reviewedAt?: string | null;
   /** When changes were last asked for, if that is the last word. */
   askedAt?: string | null;
+  /** An outside contributor's PR a maintainer started reviewing, for its review slot (./snapshot.ts). */
+  slotReviewed?: boolean;
 }
 
 export interface SnapshotIssue {
@@ -301,10 +303,11 @@ function slotItem(p: SnapshotPr): SlotItem {
     onHold: has('on-hold'),
     // In the merge queue, or set to merge automatically.
     protected: p.state.queue.state !== '',
-    // The workflow reads the last 50 comments for a team member's review;
-    // the Hub has the verdict of the last 10, whoever wrote it.
-    reviewed: p.state.review.state !== 'Pending' || p.state.changesAsked,
-    created: p.createdAt ?? '',
+    // The workflow looks for a team member's review in the last 50 comments;
+    // the Hub, for one by anyone but the author and the bots in the last 10.
+    reviewed: p.slotReviewed ?? (p.state.review.state !== 'Pending' || p.state.changesAsked),
+    // Never missing on GitHub; a row without it is read again at the reconcile.
+    created: p.createdAt ?? p.updatedAt,
   };
 }
 
@@ -320,7 +323,7 @@ function slots(theirs: SnapshotPr[]): SlotView[] {
     const inReview = active.filter((i) => !i.waiting).length;
     const waiting = active
       .filter((i) => i.waiting)
-      .sort((a, b) => (a.created < b.created ? -1 : a.created > b.created ? 1 : a.number - b.number))
+      .sort(byCreated)
       .map((i) => prs.find((p) => p.number === i.number) as SnapshotPr);
     const owed = pending.wait.length + pending.back.length + pending.unlabel.length;
     if (!waiting.length && inReview < PR_SLOT_LIMIT && !owed) continue;

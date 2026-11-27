@@ -234,7 +234,10 @@ function SlotsOwed({ pending }: { pending: { wait: number[]; back: number[]; unl
   const owed = lines.filter(([n]) => n.length);
   if (!owed.length) return null;
   return (
-    <div className="pr-meta tone-amber" title="By the slot rules; the Review slots workflow does it at its next run">
+    <div
+      className="pr-meta tone-amber"
+      title="By the slot rules: the Review slots workflow does it on the PR's next event, or at its daily sweep"
+    >
       {owed.map(([numbers, what]) => (
         <span key={what}>
           {numbers.map((n) => `#${n}`).join(', ')} {what}
@@ -305,7 +308,9 @@ export function Outside() {
           )}
           {data.slots?.length ? (
             <>
-              <h3 title="Each outside contributor has up to 10 PRs in review; the others wait for a slot">
+              <h3
+                title={`Each outside contributor has up to ${data.slots[0]?.limit} PRs in review; the others wait for a slot`}
+              >
                 Review slots
               </h3>
               <ul className="milestones slots">
@@ -335,7 +340,11 @@ export function Outside() {
               </ul>
             </>
           ) : (
-            <p className="footnote">No PR waiting for a review slot.</p>
+            <p className="footnote">
+              {data.waitingForSlot
+                ? `${data.waitingForSlot} PR${data.waitingForSlot === 1 ? '' : 's'} waiting for a review slot.`
+                : 'No PR waiting for a review slot.'}
+            </p>
           )}
         </>
       )}

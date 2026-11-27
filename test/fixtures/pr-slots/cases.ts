@@ -137,4 +137,40 @@ export const cases: SlotCase[] = [
     plan: { ...none, wait: [11] },
   },
   { name: 'no PR', items: [], limit: 10, preferred: null, plan: none },
+  // The workflow sorts `createdAt` as `MM/dd/yyyy HH:mm:ss` (createdKey): by
+  // month and day before the year.
+  {
+    name: 'across a new year, January comes back before December',
+    items: [
+      pr(1),
+      pr(2),
+      pr(3, { waiting: true, created: '2026-12-20T00:00:00Z' }),
+      pr(4, { waiting: true, created: '2027-01-10T00:00:00Z' }),
+    ],
+    limit: 3,
+    preferred: null,
+    plan: { ...none, back: [4] },
+  },
+  {
+    name: 'across a new year, December waits before November',
+    items: [
+      pr(1, { created: '2025-12-20T00:00:00Z' }),
+      pr(2, { created: '2026-01-10T00:00:00Z' }),
+      pr(3, { created: '2026-11-10T00:00:00Z' }),
+    ],
+    limit: 2,
+    preferred: null,
+    plan: { ...none, wait: [1] },
+  },
+  {
+    name: 'the same day: by the time, fractions of a second left out',
+    items: [
+      pr(5, { created: '2026-11-10T09:00:00.900Z' }),
+      pr(4, { created: '2026-11-10T09:00:00.100Z' }),
+      pr(6, { created: '2026-11-10T08:59:59Z' }),
+    ],
+    limit: 1,
+    preferred: null,
+    plan: { ...none, wait: [4, 5] },
+  },
 ];

@@ -17,13 +17,14 @@ import {
   syncMeta,
   workflowRuns,
 } from '../db/schema.js';
+import { net } from '../domain/dotnet-regex.js';
 import { type CheckContext, lastAskComment, lastReviewComment, type PrState } from '../domain/pr-state.js';
 import type { TasksSummary } from '../domain/tasks.js';
 import { loadQueueChoice } from '../priorities/store.js';
 import { iso } from '../state/pr-state-store.js';
 import { loadAgentTasks } from '../work/report.js';
 import type { SnapshotCrash } from './crashes.js';
-import type { Snapshot, SnapshotPr } from './model.js';
+import { isOutside, type Snapshot, type SnapshotPr } from './model.js';
 import { EMPTY_PHASE2, type Phase2Snapshot } from './phase2.js';
 import { type ReviewPosted, reviewersByPr, type SnapshotAgentRow } from './work.js';
 
@@ -52,6 +53,9 @@ async function loadCrashes(db: Db, repoId: number): Promise<SnapshotCrash[]> {
     createdAt: c.createdAt ? iso(c.createdAt) : null,
   }));
 }
+
+/** A maintainer's review, as scripts/pr-slots.ps1 matches it (ConvertTo-SlotItem). */
+const SLOT_REVIEW = net(String.raw`^\s*## (Review|Relecture|Maintainer review|Changes requested)`);
 
 export async function loadSnapshot(
   db: Db,
@@ -104,13 +108,17 @@ export async function loadSnapshot(
   // Each open PR's last 10 comments (what prs.ps1 reads), in one query: the
   // review a Warn or Fail verdict came from, for its "For the human to
   // decide" lines, and when it was reviewed or asked to change, for the Ship
-  // view's clock.
-  const reviewed = prs.filter((p) => p.state.review.state !== 'Pending' || p.state.changesAsked).map((p) => p.number);
+  // view's clock. Outside contributors' PRs too: whether a review started,
+  // for their review slots.
+  const reviewed = prs
+    .filter((p) => p.state.review.state !== 'Pending' || p.state.changesAsked || isOutside(p))
+    .map((p) => p.number);
   if (reviewed.length) {
     const ranked = db
       .select({
         pr: prComments.prNumber,
         id: prComments.id,
+        author: prComments.authorLogin,
         body: prComments.body,
         createdAt: prComments.createdAt,
         n: sql<number>`row_number() over (partition by ${prComments.prNumber} order by ${prComments.createdAt} desc, ${prComments.id} desc)`.as(
@@ -132,6 +140,17 @@ export async function loadSnapshot(
       p.reviewedAt = review ? iso(review.createdAt) : null;
       const ask = p.state.changesAsked ? lastAskComment(last10) : undefined;
       p.askedAt = ask ? iso(ask.createdAt) : null;
+      // As the Review slots workflow reads it: a review comment by anyone but
+      // the author and the bots (it asks for a team member's, in 50 comments).
+      if (isOutside(p))
+        p.slotReviewed = last10.some(
+          (c) =>
+            !!c.body &&
+            SLOT_REVIEW.test(c.body) &&
+            c.author !== p.author &&
+            c.author !== 'github-actions' &&
+            !isBot(config, c.author),
+        );
     }
   }
 
