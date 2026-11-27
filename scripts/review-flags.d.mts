@@ -8,6 +8,10 @@ export interface FileDiff {
   oldPath: string;
   status: 'added' | 'deleted' | 'renamed' | 'modified';
   binary: boolean;
+  /** The new mode when the diff gives one (`100755`). */
+  mode: string | null;
+  /** The `diff --git` line couldn't be read: `path` holds it as it is. */
+  unparsed: boolean;
   added: AddedLine[];
   removed: number;
 }
@@ -20,4 +24,6 @@ export interface Flag {
 }
 export function parseDiff(text: string): FileDiff[];
 export function reviewFlags(files: FileDiff[]): Flag[];
+/** Text as a Markdown code span it can't close. */
+export function code(text: string): string;
 export function formatReport(files: FileDiff[], flags?: Flag[]): string;

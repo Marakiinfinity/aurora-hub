@@ -1,16 +1,72 @@
 // What a reviewer of this repository must look at closely in a pull
-// request, read from its diff (`git diff <merge-base> <head>`). It points at
-// places to read; it never decides: a clean report doesn't make a pull
-// request good. Used by scripts/review-pr.sh and by the tests;
-// docs/reviewing.md explains each flag to people.
+// request, read from its diff. It points at places to read; it never
+// decides: a clean report doesn't make a pull request good. Used by
+// scripts/review-pr.sh and by the tests; docs/reviewing.md explains each
+// flag to people.
 //
-// Usage: git diff <base> <head> | node scripts/review-flags.mjs
+// Usage: git diff --src-prefix=a/ --dst-prefix=b/ <base> <head> | node scripts/review-flags.mjs
+//
+// The diff is the pull request's: a path, a line or a hunk header can be
+// anything, so the parser counts each hunk's lines instead of trusting what
+// a line looks like, and the report never lets that text out of a code span.
 
-import { pathToFileURL } from 'node:url';
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 /** @typedef {{ line: number, text: string }} AddedLine */
-/** @typedef {{ path: string, oldPath: string, status: 'added' | 'deleted' | 'renamed' | 'modified', binary: boolean, added: AddedLine[], removed: number }} FileDiff */
+/** @typedef {{ path: string, oldPath: string, status: 'added' | 'deleted' | 'renamed' | 'modified', binary: boolean, mode: string | null, unparsed: boolean, added: AddedLine[], removed: number }} FileDiff */
 /** @typedef {{ id: string, level: 'stop' | 'look' | 'note', title: string, where: string[] }} Flag */
+
+const ESCAPES = { n: 10, t: 9, '"': 34, '\\': 92, a: 7, b: 8, f: 12, r: 13, v: 11 };
+
+/** A path as git quotes it (`"a/caf\303\251.md"`): C escapes, octal UTF-8 bytes. */
+function unquote(quoted) {
+  const bytes = [];
+  const utf8 = new TextEncoder();
+  for (let i = 1; i < quoted.length - 1; i++) {
+    const c = quoted[i];
+    if (c !== '\\') {
+      bytes.push(...utf8.encode(c));
+      continue;
+    }
+    const next = quoted[++i];
+    if (/[0-7]/.test(next)) {
+      bytes.push(Number.parseInt(quoted.slice(i, i + 3), 8));
+      i += 2;
+    } else {
+      bytes.push(ESCAPES[next] ?? next.charCodeAt(0));
+    }
+  }
+  return new TextDecoder().decode(new Uint8Array(bytes));
+}
+
+/** One path of a header line, quoted or not, without its `a/` or `b/`. */
+function headerPath(text, prefix) {
+  const path = text.startsWith('"') ? unquote(text) : text;
+  if (path === '/dev/null') return null;
+  return path.startsWith(prefix) ? path.slice(prefix.length) : undefined;
+}
+
+/** The two paths of `diff --git a/x b/y`, or null when they can't be told apart. */
+function gitHeader(rest) {
+  // Quoted: each path is a complete C string.
+  const quoted = /^("(?:[^"\\]|\\.)*"|a\/\S+) ("(?:[^"\\]|\\.)*"|b\/.+)$/.exec(rest);
+  if (quoted && (quoted[1].startsWith('"') || quoted[2].startsWith('"'))) {
+    const from = headerPath(quoted[1], 'a/');
+    const to = headerPath(quoted[2], 'b/');
+    if (from && to) return [from, to];
+  }
+  // Unquoted, same path on both sides (all but renames): split in the middle,
+  // so a path that holds " b/" is still read whole.
+  const half = (rest.length - 5) / 2;
+  if (Number.isInteger(half) && rest.startsWith('a/') && rest.slice(half + 2, half + 5) === ' b/') {
+    const from = rest.slice(2, half + 2);
+    if (from === rest.slice(half + 5)) return [from, from];
+  }
+  // A rename: the `rename from` and `rename to` lines say it exactly.
+  const plain = /^a\/(.+?) b\/(.+)$/.exec(rest);
+  return plain ? [plain[1], plain[2]] : null;
+}
 
 /** The files of a unified diff, with their added lines and those lines' numbers in the new file. */
 export function parseDiff(text) {
@@ -19,41 +75,79 @@ export function parseDiff(text) {
   /** @type {FileDiff | undefined} */
   let file;
   let next = 0;
+  let oldLeft = 0;
+  let newLeft = 0;
   for (const raw of text.split('\n')) {
     const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
-    const header = /^diff --git a\/(.+) b\/(.+)$/.exec(line);
-    if (header) {
-      file = { path: header[2], oldPath: header[1], status: 'modified', binary: false, added: [], removed: 0 };
+    if (oldLeft > 0 || newLeft > 0) {
+      // Inside a hunk every line is content, whatever it starts with.
+      if (line.startsWith('+')) {
+        file.added.push({ line: next++, text: line.slice(1) });
+        newLeft--;
+      } else if (line.startsWith('-')) {
+        file.removed++;
+        oldLeft--;
+      } else if (line.startsWith('\\')) {
+        // "\ No newline at end of file"
+      } else {
+        next++;
+        oldLeft--;
+        newLeft--;
+      }
+      continue;
+    }
+    if (line.startsWith('diff --git ')) {
+      const paths = gitHeader(line.slice('diff --git '.length));
+      file = {
+        path: paths?.[1] ?? line,
+        oldPath: paths?.[0] ?? line,
+        status: 'modified',
+        binary: false,
+        mode: null,
+        unparsed: !paths,
+        added: [],
+        removed: 0,
+      };
       files.push(file);
       continue;
     }
     if (!file) continue;
-    if (line.startsWith('new file mode')) file.status = 'added';
-    else if (line.startsWith('deleted file mode')) file.status = 'deleted';
-    else if (line.startsWith('rename from ')) file.status = 'renamed';
-    else if (line.startsWith('Binary files ')) file.binary = true;
-    else if (line.startsWith('@@')) {
-      const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
-      next = hunk ? Number(hunk[1]) : next;
-    } else if (line.startsWith('+++') || line.startsWith('---')) {
-      // The file names, already read from the `diff --git` line.
-    } else if (line.startsWith('+')) {
-      file.added.push({ line: next++, text: line.slice(1) });
-    } else if (line.startsWith('-')) {
-      file.removed++;
-    } else if (line.startsWith(' ')) {
-      next++;
+    const hunk = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
+    if (hunk) {
+      oldLeft = hunk[1] === undefined ? 1 : Number(hunk[1]);
+      next = Number(hunk[2]);
+      newLeft = hunk[3] === undefined ? 1 : Number(hunk[3]);
+    } else if (line.startsWith('new file mode ')) {
+      file.status = 'added';
+      file.mode = line.slice('new file mode '.length);
+    } else if (line.startsWith('deleted file mode')) {
+      file.status = 'deleted';
+    } else if (line.startsWith('new mode ')) {
+      file.mode = line.slice('new mode '.length);
+    } else if (line.startsWith('rename from ')) {
+      file.status = 'renamed';
+      file.oldPath = headerPath(line.slice('rename from '.length), '') ?? file.oldPath;
+    } else if (line.startsWith('rename to ')) {
+      file.path = headerPath(line.slice('rename to '.length), '') ?? file.path;
+    } else if (line.startsWith('--- ')) {
+      const from = headerPath(line.slice(4), 'a/');
+      if (from) file.oldPath = from;
+    } else if (line.startsWith('+++ ')) {
+      const to = headerPath(line.slice(4), 'b/');
+      if (to) file.path = to;
+    } else if (line.startsWith('Binary files ') || line === 'GIT binary patch') {
+      file.binary = true;
     }
   }
   return files;
 }
 
-// Files that run on the reviewer's machine, or in CI with its rights, as
-// soon as the pull request is installed, built or tested: read them before
-// running anything.
+// Files that run before or outside the tests: at install or build time, in
+// CI with the repository's rights, or on the reviewer's own machine (git,
+// an editor, a shell). Read them before running anything.
 const RUNS_EARLY = [
   /^package(-lock)?\.json$/,
-  /^\.npmrc$/,
+  /(^|\/)\.npmrc$/,
   /^scripts\//,
   /^\.github\//,
   /^Dockerfile$/,
@@ -62,10 +156,15 @@ const RUNS_EARLY = [
   /(^|\/)[\w.-]+\.config\.[cm]?[jt]s$/,
   /^web\/vite\.config\.ts$/,
   /^biome\.json$/,
-  /^tsconfig\.json$|^web\/tsconfig\.json$/,
+  /^(web\/)?tsconfig\.json$/,
   /^test\/parity\//,
   /^test\/e2e\/serve\.ts$/,
   /^test\/helpers\//,
+  /(^|\/)\.git(attributes|modules)$/,
+  /^\.lfsconfig$/,
+  /^\.(vscode|idea|devcontainer)\//,
+  /^\.(envrc|nvmrc|node-version|tool-versions)$/,
+  /^mise\.toml$|^\.mise\.toml$/,
 ];
 
 // What an attacker of a deployment goes for (SECURITY.md's scope).
@@ -82,16 +181,18 @@ const SECRETS = [
 ];
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
-// Addresses that stand for nobody: example domains, GitHub's no-reply ones.
-const PLACEHOLDER_EMAIL =
-  /@(?:(?:[\w-]+\.)*example\.(?:org|com|net)|users\.noreply\.github\.com)$|^noreply@|^no-reply@/i;
+// Addresses that stand for nobody (example domains, GitHub's no-reply ones,
+// git@ in a clone URL) and file names that only look like one (icon@2x.png).
+const NOT_AN_ADDRESS =
+  /@(?:(?:[\w-]+\.)*example\.(?:org|com|net)|users\.noreply\.github\.com)$|^no-?reply@|^git@|@\d+x\.(?:png|jpe?g|webp|svg)$/i;
 
-// The Hub only reads GitHub: in the server's code, a GraphQL mutation, an
-// Octokit route that isn't a GET (POST /graphql is how GraphQL reads; /api/
-// routes are the Hub's own), or a call that bypasses the client.
+// The Hub only reads GitHub. In the server's code: a GraphQL mutation (the
+// only sign of a write through POST /graphql), a route or a method that isn't
+// a GET (/api/ routes are the Hub's own), or a call around the client.
 const GITHUB_WRITE = [
-  /^\s*mutation\b/,
-  /['"`](?:POST|PUT|PATCH|DELETE) \/(?!graphql['"`]|api\/)/,
+  /\bmutation\s*(?:\w+\s*)?[({]/,
+  /['"`](?:POST|PUT|PATCH|DELETE)\s+(?!\/graphql\b|\/api\/)/,
+  /\bmethod:\s*['"`](?:POST|PUT|PATCH|DELETE)/i,
   /\boctokit\.(?:rest\.)?\w+\.(?:create|update|delete|add|remove|set|merge|lock|unlock)\w*\(/,
   /api\.github\.com/,
 ];
@@ -109,15 +210,14 @@ const RISKY_CODE = [
 const BIG_PR = 800;
 
 const where = (file, line) => (line === undefined ? file.path : `${file.path}:${line}`);
-const matching = (files, patterns) => files.filter((f) => patterns.some((p) => p.test(f.path)));
+/** Files whose old or new path matches: moving a file out of a watched place is a change of it too. */
+const matching = (files, patterns) => files.filter((f) => patterns.some((p) => p.test(f.path) || p.test(f.oldPath)));
+const label = (f) => (f.status === 'renamed' ? `${f.oldPath} → ${f.path}` : f.path);
 
-/** Lines added anywhere that match one of the patterns, as `file:line`. */
-function addedMatching(files, patterns, skip = () => false) {
+/** Lines added that match one of the patterns, as `file:line`. */
+function addedMatching(files, patterns) {
   const hits = [];
-  for (const f of files) {
-    if (skip(f)) continue;
-    for (const a of f.added) if (patterns.some((p) => p.test(a.text))) hits.push(where(f, a.line));
-  }
+  for (const f of files) for (const a of f.added) if (patterns.some((p) => p.test(a.text))) hits.push(where(f, a.line));
   return hits;
 }
 
@@ -131,45 +231,59 @@ export function reviewFlags(files) {
   const live = files.filter((f) => f.status !== 'deleted');
   const touched = (re) => files.some((f) => re.test(f.path) || re.test(f.oldPath));
   const isTest = (f) => /^test\//.test(f.path);
+  const server = live.filter((f) => /^src\//.test(f.path));
 
+  add(
+    'unparsed',
+    'stop',
+    "A file header the script couldn't read: look at it in the raw diff",
+    files.filter((f) => f.unparsed).map((f) => f.path),
+  );
   add('secret', 'stop', 'Text that looks like a secret (a token, a key, a webhook URL)', addedMatching(live, SECRETS));
   add(
     'runs-early',
     'stop',
-    'Runs at install, build or test time, or in CI: read these before running anything',
-    matching(files, RUNS_EARLY).map((f) => f.path),
+    'Runs before or outside the tests (install, build, CI, git, an editor): read these before running anything',
+    matching(files, RUNS_EARLY).map(label),
   );
   add(
     'github-write',
     'stop',
-    'May write to GitHub (a mutation, a REST route that is not a GET, a call around the client): the Hub is read-only',
-    addedMatching(live, GITHUB_WRITE, (f) => !/^src\//.test(f.path)),
+    "May write to GitHub (a mutation, a request that isn't a GET, a call around the client): the Hub is read-only",
+    addedMatching(server, GITHUB_WRITE),
   );
   add(
     'sensitive',
     'look',
     'Security-sensitive area (sign-in, webhooks, HTTP, calendar feed, settings): a code owner reviews it',
-    matching(files, SENSITIVE).map((f) => f.path),
+    matching(files, SENSITIVE).map(label),
   );
   add(
     'app-permissions',
     'look',
     "The GitHub App's permissions or webhook events may change: the PR's GitHub access section says why",
-    matching(files, [/^docs\/github-app\.md$/]).map((f) => f.path),
+    matching(files, [/^docs\/github-app\.md$/]).map(label),
   );
-  add('risky-code', 'look', 'HTML injection, eval or a child process', addedMatching(live, RISKY_CODE, isTest));
-
-  const deps = files
-    .filter((f) => f.path === 'package.json')
-    .flatMap((f) =>
-      f.added.filter((a) => /^\s*"(@?[\w.-]+(?:\/[\w.-]+)?)":\s*"[~^]?\d/.test(a.text)).map((a) => where(f, a.line)),
-    );
-  add('dependencies', 'look', 'A dependency is added or changes version: licence, upkeep, size, install scripts', deps);
+  add(
+    'risky-code',
+    'look',
+    'HTML injection, eval or a child process (outside the tests)',
+    addedMatching(
+      live.filter((f) => !isTest(f)),
+      RISKY_CODE,
+    ),
+  );
+  add(
+    'executable',
+    'look',
+    'A file becomes executable',
+    live.filter((f) => f.mode === '100755').map((f) => f.path),
+  );
 
   const emails = [];
   for (const f of live) {
     for (const a of f.added) {
-      if ((a.text.match(EMAIL) ?? []).some((e) => !PLACEHOLDER_EMAIL.test(e))) emails.push(where(f, a.line));
+      if ((a.text.match(EMAIL) ?? []).some((e) => !NOT_AN_ADDRESS.test(e))) emails.push(where(f, a.line));
     }
   }
   add('personal-data', 'look', 'An e-mail address that is not a placeholder (example.org, noreply)', emails);
@@ -193,14 +307,20 @@ export function reviewFlags(files) {
   );
 
   const code = live.filter((f) => /^(src|web\/src)\//.test(f.path));
-  if (code.length && !files.some(isTest)) {
+  if (code.length && !live.some(isTest)) {
     add(
       'no-tests',
       'note',
-      'Code changes without a test change',
+      'Code changes without a test added or changed',
       code.map((f) => f.path),
     );
   }
+  add(
+    'tests-deleted',
+    'note',
+    'Test files deleted: check that what they tested is gone too',
+    files.filter((f) => f.status === 'deleted' && isTest(f)).map((f) => f.path),
+  );
   if (code.length && !touched(/^(docs\/|README\.md$|CONTRIBUTING\.md$)/)) {
     add(
       'no-docs',
@@ -209,18 +329,29 @@ export function reviewFlags(files) {
       code.map((f) => f.path),
     );
   }
-  const ui = live.filter((f) => /^web\//.test(f.path));
   add(
     'ui',
     'note',
     'The web app changes: a screenshot with fixture data, and a Playwright test if a card changes',
-    ui.map((f) => f.path),
+    live.filter((f) => /^web\//.test(f.path)).map((f) => f.path),
   );
 
-  const added = files.reduce((n, f) => n + f.added.length, 0);
+  const added = files.filter((f) => f.path !== 'package-lock.json').reduce((n, f) => n + f.added.length, 0);
   if (added > BIG_PR) add('big', 'note', `${added} lines added: one topic per pull request`, ['(the whole diff)']);
 
   return flags;
+}
+
+/**
+ * Text from the pull request as a Markdown code span that it can't close
+ * (a longer run of backticks than any inside) and that keeps it on one line.
+ */
+export function code(text) {
+  const flat = text.replace(/\r/g, '\\r').replace(/\n/g, '\\n');
+  const longest = Math.max(0, ...(flat.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(longest + 1);
+  const pad = flat.startsWith('`') || flat.endsWith('`') ? ' ' : '';
+  return `${fence}${pad}${flat}${pad}${fence}`;
 }
 
 const LEVEL = { stop: 'STOP', look: 'LOOK', note: 'NOTE' };
@@ -233,20 +364,22 @@ export function formatReport(files, flags = reviewFlags(files)) {
   for (const f of flags) {
     out.push(`- **${LEVEL[f.level]}** ${f.title} (\`${f.id}\`)`);
     const shown = f.where.slice(0, 15);
-    for (const w of shown) out.push(`  - \`${w}\``);
+    for (const w of shown) out.push(`  - ${code(w)}`);
     if (f.where.length > shown.length) out.push(`  - … and ${f.where.length - shown.length} more`);
   }
   const plus = files.reduce((n, f) => n + f.added.length, 0);
   const minus = files.reduce((n, f) => n + f.removed, 0);
   out.push('', `## Files (${files.length}, +${plus} −${minus})`, '');
   for (const f of files) {
-    const name = f.status === 'renamed' ? `${f.oldPath} → ${f.path}` : f.path;
-    out.push(`- ${STATUS[f.status]} \`${name}\` ${f.binary ? '(binary)' : `+${f.added.length} −${f.removed}`}`);
+    const size = f.binary ? '(binary)' : `+${f.added.length} −${f.removed}`;
+    const mode = f.mode && f.mode !== '100644' ? ` (mode ${f.mode})` : '';
+    out.push(`- ${STATUS[f.status]} ${code(label(f))} ${size}${mode}`);
   }
   return `${out.join('\n')}\n`;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+const self = fileURLToPath(import.meta.url);
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(self)) {
   const chunks = [];
   for await (const chunk of process.stdin) chunks.push(chunk);
   process.stdout.write(formatReport(parseDiff(Buffer.concat(chunks).toString('utf8'))));
