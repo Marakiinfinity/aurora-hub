@@ -436,6 +436,109 @@ describe('iso', () => {
 });
 
 describe('the job runner', () => {
+  it('runs a refresh that had to wait before another waiting job, and the running job not again', async () => {
+    await upsertRepoInfo(db, REPO);
+    await db.transaction((tx) => storePrNode(tx, REPO.id, pr(1), '2026-11-20T00:00:00Z'));
+    await db.insert(syncMeta).values({ key: 'backfill', value: { at: 'x' } });
+    // A board change only the refresh reads (the reconcile doesn't): it shows the refresh ran.
+    await db.insert(syncMeta).values({ key: 'issue-nodes', value: ['I_board'] });
+    let release = () => {};
+    let reconciling = false;
+    const asked: string[] = [];
+    const answers = answeredLikeGitHub(asked, {
+      OpenPrs: () => ({ data: page([pr(1)], null, false) }),
+      IssuesByNode: () => ({ data: { nodes: [] } }),
+      OpenIssues: () => ({
+        data: { repository: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } },
+      }),
+    });
+    const gh: GitHubApi = {
+      ...answers,
+      async graphql<T>(query: string, vars: Record<string, unknown>, opts?: Parameters<GitHubApi['graphql']>[2]) {
+        if (operationName(query) === 'OpenPrs' && !reconciling) {
+          reconciling = true;
+          await new Promise<void>((r) => {
+            release = r;
+          });
+        }
+        return answers.graphql<T>(query, vars, opts);
+      },
+    };
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const jobs = new SyncJobs(ctx(gh), {
+      refreshEveryMs: 3000,
+      debounceMs: 0,
+      reconcileEveryMs: 2000,
+      issuesEveryMs: 4000,
+    });
+    try {
+      jobs.start();
+      vi.advanceTimersByTime(2000); // the reconcile starts and waits on GitHub
+      await vi.waitFor(() => expect(reconciling).toBe(true), { timeout: 5000 });
+      // Meanwhile a refresh (waits), another reconcile (dropped: one runs),
+      // and the issues sync (waits).
+      vi.advanceTimersByTime(2000);
+      expect(asked.filter((a) => a === 'IssuesByNode' || a === 'OpenIssues')).toEqual([]);
+      release();
+      await vi.waitFor(() => expect(asked).toContain('OpenIssues'), { timeout: 5000 });
+      expect(asked.indexOf('IssuesByNode')).toBeGreaterThan(-1);
+      expect(asked.indexOf('IssuesByNode')).toBeLessThan(asked.indexOf('OpenIssues'));
+      expect(asked.filter((a) => a === 'OpenPrs')).toHaveLength(1);
+      await vi.waitFor(async () => expect(await getMeta(db, 'issues')).toBeTruthy(), { timeout: 5000 });
+    } finally {
+      jobs.stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it('runs a reconcile that came while a refresh ran right after it, not an interval later', async () => {
+    await upsertRepoInfo(db, REPO);
+    await db.transaction((tx) => storePrNode(tx, REPO.id, pr(1), '2026-11-20T00:00:00Z'));
+    await db.insert(syncMeta).values({ key: 'backfill', value: { at: 'x' } });
+    await db.update(pullRequests).set({ refreshRequestedAt: new Date(Date.now() - 60_000).toISOString() });
+    let release = () => {};
+    let refreshing = false;
+    const asked: string[] = [];
+    const answers = answeredLikeGitHub(asked, {
+      OpenPrs: () => ({ data: page([pr(1)], null, false) }),
+      PrsByNumber: () => ({ data: { repository: { p1: pr(1) } } }),
+    });
+    const gh: GitHubApi = {
+      ...answers,
+      async graphql<T>(query: string, vars: Record<string, unknown>, opts?: Parameters<GitHubApi['graphql']>[2]) {
+        if (operationName(query) === 'PrsByNumber') {
+          refreshing = true;
+          await new Promise<void>((r) => {
+            release = r;
+          });
+        }
+        return answers.graphql<T>(query, vars, opts);
+      },
+    };
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const jobs = new SyncJobs(ctx(gh), {
+      refreshEveryMs: 1000,
+      debounceMs: 0,
+      reconcileEveryMs: 60_000,
+      issuesEveryMs: 3_600_000,
+    });
+    try {
+      jobs.start();
+      vi.advanceTimersByTime(1000); // the refresh starts, and waits on GitHub
+      await vi.waitFor(() => expect(refreshing).toBe(true), { timeout: 5000 });
+      vi.advanceTimersByTime(59_000); // the reconcile's turn: the refresh still runs
+      expect(asked).not.toContain('OpenPrs');
+      release();
+      // No timer moves from here: only the waiting reconcile can ask.
+      await vi.waitFor(() => expect(asked).toContain('OpenPrs'), { timeout: 5000 });
+      // Done before the database closes under it.
+      await vi.waitFor(async () => expect(await getMeta(db, 'reconcile')).toBeTruthy(), { timeout: 5000 });
+    } finally {
+      jobs.stop();
+      vi.useRealTimers();
+    }
+  });
+
   it('says a GitHub rate-limit pause once, not at every tick', async () => {
     await upsertRepoInfo(db, REPO);
     await db.transaction((tx) => storePrNode(tx, REPO.id, pr(1), '2026-11-20T00:00:00Z'));

@@ -3,7 +3,7 @@
 // carry (commit parent counts, queue position, reviewDecision, GitHub's own
 // rollup) is filled by a GraphQL refresh of the PR, requested here.
 
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import {
   checkRollups,
@@ -67,7 +67,8 @@ async function prsWithHead(tx: Tx, repoId: number, sha: string): Promise<number[
   const rows = await tx
     .select({ number: pullRequests.number })
     .from(pullRequests)
-    .where(and(eq(pullRequests.repoId, repoId), eq(pullRequests.headSha, sha), eq(pullRequests.state, 'open')));
+    .where(and(eq(pullRequests.repoId, repoId), eq(pullRequests.headSha, sha), eq(pullRequests.state, 'open')))
+    .orderBy(pullRequests.number);
   return rows.map((r) => r.number);
 }
 
@@ -123,6 +124,9 @@ const issueComment: Handler = async (tx, p) => {
   const c = p.comment;
   if (!repoId || !c) return [];
   const number = p.issue.number;
+  // A refresh that read the PR before this comment would write its older list
+  // over it: asked for again, the refresh after it brings the comment back.
+  await requestRefresh(tx, repoId, [number]);
   if (p.action === 'deleted') {
     await tx.delete(prComments).where(eq(prComments.id, c.id));
     return [number];
@@ -163,6 +167,10 @@ const checkRun: Handler = async (tx, p) => {
   const repoId = await upsertRepo(tx, p);
   const run = p.check_run;
   if (!repoId || !run?.head_sha) return [];
+  // The PRs first, then the rollup: the order the sync writes them in
+  // (storePrNode), so the two never wait on each other.
+  const numbers = await prsWithHead(tx, repoId, run.head_sha);
+  await requestRefresh(tx, repoId, numbers);
   await storeContext(tx, repoId, run.head_sha, {
     kind: 'CheckRun',
     name: run.name,
@@ -172,14 +180,15 @@ const checkRun: Handler = async (tx, p) => {
     url: run.html_url ?? run.details_url ?? null,
   });
   await requestHeadRefresh(tx, repoId, run.head_sha);
-  const numbers = await prsWithHead(tx, repoId, run.head_sha);
-  await requestRefresh(tx, repoId, numbers);
   return numbers;
 };
 
 const status: Handler = async (tx, p) => {
   const repoId = await upsertRepo(tx, p);
   if (!repoId || !p.sha || !p.context) return [];
+  // The PRs first, then the rollup, as for check runs.
+  const numbers = await prsWithHead(tx, repoId, p.sha);
+  await requestRefresh(tx, repoId, numbers);
   await storeContext(tx, repoId, p.sha, {
     kind: 'StatusContext',
     context: p.context,
@@ -187,8 +196,6 @@ const status: Handler = async (tx, p) => {
     url: p.target_url ?? null,
   });
   await requestHeadRefresh(tx, repoId, p.sha);
-  const numbers = await prsWithHead(tx, repoId, p.sha);
-  await requestRefresh(tx, repoId, numbers);
   return numbers;
 };
 
@@ -331,12 +338,3 @@ export const handlers: Record<string, Handler> = {
   pull_request_review: pullRequestReview,
   merge_group: mergeGroup,
 };
-
-/** Keeps the comment table small: only the last 10 per PR matter (prs.ps1). */
-export async function pruneComments(db: Db) {
-  await db.execute(sql`
-    delete from pr_comments c using (
-      select id, row_number() over (partition by repo_id, pr_number order by created_at desc) as rn
-      from pr_comments
-    ) r where c.id = r.id and r.rn > 10`);
-}

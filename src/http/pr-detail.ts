@@ -2,7 +2,8 @@
 // The PR as the cards show it, plus its checks (failed first, each linking to
 // its log), the last review's verdict and findings, and the issues it closes.
 // A merged or closed PR has no card view (`pr` is null): its summary, checks
-// and review are still there, so a link to it never ends on an error.
+// and review are still there (for 30 days after it closed: the daily purge,
+// src/sync/store.ts), so a link to it never ends on an error.
 
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { isBot } from '../config/config.js';

@@ -82,9 +82,9 @@ async function syncOpenPrs(ctx: SyncContext): Promise<{ repo: RepoInfo; numbers:
   if (quota) await setMeta(ctx.db, 'quota', { remaining: quota.remaining, at: fetchedAt });
   const info: RepoInfo = repo;
   await upsertRepoInfo(ctx.db, info);
-  await ctx.db.transaction(async (tx) => {
-    for (const n of nodes) await storePrNode(tx, info.id, n, fetchedAt);
-  });
+  // One PR per transaction: the rows of a few hundred PRs stay locked for
+  // moments, not for the whole sync, while webhooks write the same ones.
+  for (const n of nodes) await ctx.db.transaction((tx) => storePrNode(tx, info.id, n, fetchedAt));
   return { repo: info, numbers: nodes.map((n) => n.number), listedAt: fetchedAt };
 }
 
@@ -266,6 +266,12 @@ export interface SyncJobOptions {
 export class SyncJobs {
   private timers: NodeJS.Timeout[] = [];
   private busy = false;
+  /** Jobs that came while another ran, to run once it is done. */
+  private waiting = new Set<'reconcile' | 'issues'>();
+  /** A refresh tick came while another job ran. */
+  private refreshWaits = false;
+  /** The job running now. */
+  private running: 'refresh' | 'reconcile' | 'issues' | null = null;
   /** The end of the GitHub rate-limit pause last logged. */
   private pausedUntil = 0;
   private opts: SyncJobOptions;
@@ -293,6 +299,8 @@ export class SyncJobs {
   stop() {
     for (const t of this.timers) clearInterval(t);
     this.timers = [];
+    this.waiting.clear();
+    this.refreshWaits = false;
   }
 
   private async repoId(): Promise<number | null> {
@@ -308,10 +316,21 @@ export class SyncJobs {
     return r?.id ?? null;
   }
 
-  /** One job at a time: a reconcile and a refresh never write the same rows together. */
+  /**
+   * One job at a time: a reconcile and a refresh never write the same rows
+   * together. A job that comes while another runs runs right after it, not
+   * an interval later; a waiting refresh first.
+   */
   private async tick(kind: 'refresh' | 'reconcile' | 'issues') {
-    if (this.busy) return;
+    if (this.busy) {
+      // Not the job running now: when it takes longer than its interval, it
+      // would otherwise run again and again, the refresh never between.
+      if (kind === 'refresh') this.refreshWaits = true;
+      else if (kind !== this.running) this.waiting.add(kind);
+      return;
+    }
     this.busy = true;
+    this.running = kind;
     try {
       // A first fill that failed at start (GitHub down, a cut answer) is done
       // by the next reconcile instead: issues, milestones and releases with it.
@@ -342,6 +361,21 @@ export class SyncJobs {
       } else this.ctx.log?.(`${kind} failed`, e);
     } finally {
       this.busy = false;
+      this.running = null;
+      if (this.timers.length) {
+        // A refresh that had to wait goes between two other jobs, so webhooks
+        // are never answered last.
+        if (kind !== 'refresh' && this.refreshWaits) {
+          this.refreshWaits = false;
+          void this.tick('refresh');
+        } else {
+          const next = [...this.waiting][0];
+          if (next) {
+            this.waiting.delete(next);
+            void this.tick(next);
+          }
+        }
+      }
     }
   }
 }

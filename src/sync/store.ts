@@ -2,7 +2,7 @@
 // authoritative at the time it was fetched: it replaces the PR's commits,
 // last comments, rollup and queue entry that webhooks wrote before.
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { mergeQueueEntries, prComments, prCommits, pullRequests, repos } from '../db/schema.js';
 import type { GqlPullRequest } from '../domain/pr-input.js';
@@ -119,4 +119,57 @@ export async function storePrNode(tx: Tx, repoId: number, p: GqlPullRequest, fet
   } else {
     await tx.delete(mergeQueueEntries).where(entry);
   }
+}
+
+/**
+ * A closed or merged PR keeps its comments and its head's checks this long
+ * after it closed: its page shows them (src/http/pr-detail.ts), and the
+ * reviews posted widget reads two weeks back.
+ */
+const CLOSED_KEEP_MS = 30 * 86_400_000;
+/** A rollup no PR or main points to (a force-pushed commit) goes after this long. */
+const ROLLUP_MS = 7 * 86_400_000;
+
+/**
+ * What only grows otherwise: each PR's comments past the newest 10 (what
+ * prs.ps1 reads), the comments and head checks of PRs closed over 30 days
+ * ago, and the check rollups of commits nothing reads any more. Returns
+ * how many rows went.
+ */
+export async function pruneSyncData(db: Db, now: Date): Promise<{ comments: number; rollups: number }> {
+  const closedBefore = new Date(now.getTime() - CLOSED_KEEP_MS).toISOString();
+  const rollupsBefore = new Date(now.getTime() - ROLLUP_MS).toISOString();
+  const comments = await db.execute(sql`
+    delete from pr_comments c
+    where c.id in (
+      select id from (
+        select id, row_number() over (partition by repo_id, pr_number order by created_at desc, id desc) as rn
+        from pr_comments
+      ) r where r.rn > 10
+    )
+    or (
+      not exists (
+        select 1 from pull_requests p
+        where p.repo_id = c.repo_id and p.number = c.pr_number and p.state = 'open'
+      )
+      -- When its PR closed; the comment's own date for a PR the Hub doesn't have.
+      and coalesce(
+        (select coalesce(p.merged_at, p.closed_at) from pull_requests p
+         where p.repo_id = c.repo_id and p.number = c.pr_number),
+        c.created_at
+      ) < ${closedBefore}
+    )
+    returning c.id`);
+  const rollups = await db.execute(sql`
+    delete from check_rollups r
+    where r.updated_at < ${rollupsBefore}
+    and not exists (
+      select 1 from pull_requests p
+      where p.repo_id = r.repo_id and p.head_sha = r.sha
+      and (p.state = 'open' or coalesce(p.merged_at, p.closed_at, now()) >= ${closedBefore})
+    )
+    and not exists (select 1 from repos o where o.id = r.repo_id and o.head_sha = r.sha)
+    returning r.sha`);
+  const count = (r: unknown) => (Array.isArray(r) ? r.length : ((r as { rows?: unknown[] }).rows?.length ?? 0));
+  return { comments: count(comments), rollups: count(rollups) };
 }
