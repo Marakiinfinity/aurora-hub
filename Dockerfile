@@ -3,7 +3,8 @@
 # The build stage runs on the builder's own platform: its output (a bundled
 # server, scripts/bundle.mjs, and the web app) is plain JavaScript, so one
 # build serves every target platform and the arm64 image needs no emulation.
-# BuildKit sets BUILDPLATFORM; Docker's legacy builder does not (amd64 then).
+# BuildKit sets BUILDPLATFORM; Docker's legacy builder does not, and builds
+# this stage for amd64 then (on an arm64 host, that needs QEMU: use BuildKit).
 ARG BUILDPLATFORM
 FROM --platform=${BUILDPLATFORM:-linux/amd64} node:26-bookworm-slim AS build
 WORKDIR /app
@@ -11,6 +12,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY tsconfig.json ./
 COPY scripts/bundle.mjs ./scripts/
+COPY scripts/licenses ./scripts/licenses
 COPY src ./src
 COPY web ./web
 RUN npm run build

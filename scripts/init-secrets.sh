@@ -16,5 +16,5 @@ rand() { head -c 48 /dev/urandom | base64 | tr -d '/+=\n' | head -c 48; }
 for f in github_app_private_key.pem github_token github_client_secret notify_webhook_urls; do
   [ -e "secrets/$f" ] || : > "secrets/$f"
 done
-chmod 644 secrets/*   # the hub container runs as user node; keep the folder itself private
+chmod 644 secrets/*   # the hub container runs as uid 65532 (distroless nonroot); keep the folder itself private
 echo "secrets/ ready. Fill in: github_app_private_key.pem (or github_token without an App), github_client_secret, notify_webhook_urls"

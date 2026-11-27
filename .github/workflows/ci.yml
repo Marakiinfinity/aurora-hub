@@ -84,4 +84,6 @@ jobs:
           platforms: linux/arm64
           cache-from: type=gha
       - name: Image size
-        run: docker image inspect aurora-hub:ci --format '{{.Size}}' | numfmt --to=si --suffix=B >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          size="$(docker image inspect aurora-hub:ci --format '{{.Size}}' | numfmt --to=si --suffix=B)"
+          echo "Image size (amd64, uncompressed): $size" >> "$GITHUB_STEP_SUMMARY"

@@ -1,14 +1,19 @@
 // Bundles the server into dist/index.js and dist/backfill-cli.js, so the
 // image needs no node_modules. Both sit one level under the root, as
-// src/paths.ts expects. The folders read at run time (drizzle/,
-// src/github/queries/, dist/web/) are copied next to the bundle by the
-// Dockerfile.
+// src/paths.ts expects. The Dockerfile copies the folders read at run time
+// next to them: drizzle/ and src/github/queries/ (dist/web is built in
+// place). Runs after the web build, which empties dist/web.
 //
-// The bundles carry other people's code, so dist/web/THIRD-PARTY-LICENSES.txt
-// lists every package that went into them, and into the web app, with its
-// licence text: the image ships it, and the Hub serves it. Runs after the
-// web build, which empties dist/web.
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+// The bundles carry other people's code, so:
+// - dist/web/THIRD-PARTY-LICENSES.txt, which the Hub serves, gives every
+//   package of the server and the web app with its licence texts (names
+//   only: no versions, so a public Hub does not list what it runs);
+// - dist/sbom/<name>@<version>/package.json records each one with its
+//   version, where the image's SBOM scanner finds them (the bundle itself
+//   has no node_modules for it to read).
+// A package without a licence file takes the standard text of its SPDX
+// licence from scripts/licenses/; one with neither stops the build.
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { build } from 'esbuild';
 
@@ -54,27 +59,59 @@ function packageDir(input) {
   return parts.slice(0, i + n).join('/');
 }
 
-const dirs = new Set(
-  [...Object.keys(server.metafile.inputs), ...Object.keys(web.metafile.inputs)].map(packageDir).filter(Boolean),
-);
+// Vite adds its modulepreload polyfill to the web app.
+const dirs = new Set([
+  ...[...Object.keys(server.metafile.inputs), ...Object.keys(web.metafile.inputs)].map(packageDir).filter(Boolean),
+  'node_modules/vite',
+]);
+
+const LICENCE_FILE = /^(un)?(licen[cs]e|copying|notice)([.-]|$)/i;
+const authorOf = (a) => (typeof a === 'string' ? a : a?.name) ?? null;
+
+/** The package's own licence files, or the standard text of its SPDX licence. */
+function licenceTexts(dir, pkg, license) {
+  const files = readdirSync(dir)
+    .filter((f) => LICENCE_FILE.test(f))
+    .sort();
+  if (files.length) return files.map((f) => readFileSync(join(dir, f), 'utf8').trim());
+  const standard = join('scripts', 'licenses', `${license}.txt`);
+  if (!existsSync(standard)) {
+    throw new Error(`${pkg.name}@${pkg.version}: no licence file and no scripts/licenses/${license}.txt`);
+  }
+  const author = authorOf(pkg.author);
+  if (license === 'MIT' && !author) throw new Error(`${pkg.name}@${pkg.version}: MIT without a licence file or author`);
+  const text = readFileSync(standard, 'utf8')
+    .trim()
+    .replace('{copyright}', author ?? '');
+  return [author && license !== 'MIT' ? `Copyright ${author}\n\n${text}` : text];
+}
+
 const entries = [];
 for (const dir of dirs) {
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
-  const file = readdirSync(dir).find((f) => /^(licen[cs]e|copying|notice)(\.|$)/i.test(f));
-  entries.push({
-    id: `${pkg.name}@${pkg.version}`,
-    license: typeof pkg.license === 'string' ? pkg.license : JSON.stringify(pkg.license ?? 'unknown'),
-    text: file ? readFileSync(join(dir, file), 'utf8').trim() : null,
-  });
+  const license = typeof pkg.license === 'string' ? pkg.license : JSON.stringify(pkg.license ?? 'unknown');
+  entries.push({ name: pkg.name, version: pkg.version, license, texts: licenceTexts(dir, pkg, license) });
 }
-entries.sort((a, b) => a.id.localeCompare(b.id));
-const missing = entries.filter((e) => !e.text).map((e) => e.id);
-if (missing.length) console.warn(`no licence file in: ${missing.join(', ')}`);
+entries.sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
+
+// Two versions of a package with the same texts are listed once.
+const served = new Map();
+for (const e of entries) served.set(`${e.name}\n${e.texts.join('\n')}`, e);
 const rule = '-'.repeat(78);
 writeFileSync(
   'dist/web/THIRD-PARTY-LICENSES.txt',
-  `Aurora Hub bundles the following packages (server and web app).\n\n${entries
-    .map((e) => `${rule}\n${e.id} (${e.license})\n${rule}\n\n${e.text ?? `Licence: ${e.license}`}\n`)
+  `Aurora Hub bundles the following packages (server and web app).\n\n${[...served.values()]
+    .map((e) => `${rule}\n${e.name} (${e.license})\n${rule}\n\n${e.texts.join(`\n\n`)}\n`)
     .join('\n')}`,
 );
-console.log(`dist/web/THIRD-PARTY-LICENSES.txt: ${entries.length} packages`);
+
+rmSync('dist/sbom', { recursive: true, force: true });
+for (const e of entries) {
+  const dir = join('dist', 'sbom', `${e.name.replace('/', '__')}@${e.version}`);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, 'package.json'),
+    `${JSON.stringify({ name: e.name, version: e.version, license: e.license })}\n`,
+  );
+}
+console.log(`dist/web/THIRD-PARTY-LICENSES.txt and dist/sbom: ${entries.length} packages`);

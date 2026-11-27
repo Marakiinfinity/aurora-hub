@@ -50,6 +50,13 @@ Then fill in `secrets/` (each a file, never in git):
 `session_secret`, `calendar_token`, `github_webhook_secret` and the
 database password are random values `init-secrets.sh` made: keep them.
 
+The hub container runs as uid 65532, not as your user: each file in
+`secrets/`, and `hub.config.yaml`, must stay readable by others (mode 644,
+as `init-secrets.sh` sets them; `nano` keeps the mode). The `secrets/`
+folder itself stays private (700). A file copied in from elsewhere may be
+600: `chmod 644 secrets/*` fixes it, and `stat -c '%a %n' secrets/*
+hub.config.yaml` shows the modes.
+
 Edit them with `nano secrets/<file>`: a value never goes through a chat,
 a ticket or the shell history.
 
@@ -156,9 +163,9 @@ gh attestation verify oci://ghcr.io/marakiinfinity/aurora-hub:0.2.0 --repo Marak
 A released image only changes when you change `HUB_IMAGE`, so what reaches
 the VM is a version you chose, never whatever was merged last. Keep the
 checkout at the same tag (`git checkout v0.2.0`) when the compose file
-changed between versions. While the repository is private, its images are
-too: `docker login ghcr.io` with a token that can only read packages, typed
-on the VM.
+changed between versions. A package is private until its owner makes it
+public (`docs/maintaining.md`, "Releases"); until then, `docker login
+ghcr.io` with a token that can only read packages, typed on the VM.
 
 Migrations run on start. The image never needs the database emptied.
 
@@ -175,7 +182,8 @@ docker volume rm aurora-hub_pgdata
 docker compose up -d
 ```
 
-`docker compose run --rm hub dist/backfill-cli.js` fills it again in place.
+`docker compose run --rm hub --enable-source-maps dist/backfill-cli.js` fills it
+again in place.
 
 ## GitHub quota
 

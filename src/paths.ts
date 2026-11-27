@@ -15,5 +15,5 @@ export const migrationsFolder = join(appRoot, 'drizzle');
 /** The GraphQL documents, also sent as they are by scripts/record-github.sh. */
 export const queriesFolder = join(appRoot, 'src', 'github', 'queries');
 
-/** The built web app (Vite output); absent under `npm run dev` (a bare page then). */
+/** The built web app (Vite output, `npm run build:web`); without one, `/` shows a bare page. */
 export const webRoot = join(appRoot, 'dist', 'web');
