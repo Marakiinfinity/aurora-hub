@@ -26,3 +26,51 @@ export function teamMembership(gh: Pick<GitHubApi, 'get'>, org: string, team: st
     }
   };
 }
+
+/** A team's members, at most 1,000: the logins the planners can give a profile to. */
+export async function teamMembers(gh: Pick<GitHubApi, 'get'>, org: string, team: string): Promise<string[]> {
+  const logins: string[] = [];
+  for (let page = 1; page <= 10; page++) {
+    const batch = await gh.get<{ login: string }[]>('/orgs/{org}/teams/{team_slug}/members', {
+      org,
+      team_slug: team,
+      per_page: 100,
+      page,
+    });
+    logins.push(...batch.map((m) => m.login));
+    if (batch.length < 100) break;
+  }
+  return logins;
+}
+
+/**
+ * The team's members, read again at most every `ttlMs`. A failed read keeps
+ * the last list (or none): the People list then shows who has signed in.
+ */
+export function cachedTeamMembers(
+  read: () => Promise<string[]>,
+  ttlMs = 10 * 60_000,
+  now: () => number = Date.now,
+  onError?: (err: unknown) => void,
+): () => Promise<string[]> {
+  let cache: { at: number; logins: string[] } | null = null;
+  let pending: Promise<string[]> | null = null;
+  return async () => {
+    if (cache && now() - cache.at < ttlMs) return cache.logins;
+    pending ??= read()
+      .then((logins) => {
+        cache = { at: now(), logins };
+        return logins;
+      })
+      .catch((err) => {
+        onError?.(err);
+        // Try again on the next read, not on every one in the meantime.
+        cache = { at: now() - ttlMs + 60_000, logins: cache?.logins ?? [] };
+        return cache.logins;
+      })
+      .finally(() => {
+        pending = null;
+      });
+    return pending;
+  };
+}

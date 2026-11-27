@@ -227,6 +227,7 @@ describe('the priorities routes', () => {
       widgets,
       webhookSecret: 'x',
       planners: ['planner'],
+      teamMembers: async () => ['owner-a', 'bob', 'dev-c'],
       auth: {
         publicUrl: ORIGIN,
         org: 'Aurora-Viewer',
@@ -302,6 +303,18 @@ describe('the priorities routes', () => {
       'Planner created the profile "1.0 push"',
     ]);
     expect((await read(planner)).canEdit).toBe(true);
+    // People: the sign-in team and whoever signed in, each once.
+    expect(
+      (await read(planner)).members.map((m: { login: string; signedIn: boolean }) => [m.login, m.signedIn]),
+    ).toEqual([
+      ['bob', true],
+      ['dev-c', false],
+      ['owner-a', false],
+      ['Planner', true],
+    ]);
+    expect((await send('PUT', '/api/priorities/pick', planner, { profileId: id, login: 'owner-a' })).statusCode).toBe(
+      204,
+    );
     expect(await loadQueueChoice(db)).toMatchObject({ teamProfileId: id, picks: { bob: id, carol: id } });
 
     // Deleting a profile clears the choices that used it.
@@ -436,5 +449,50 @@ describe('the priorities routes', () => {
       headers: { authorization: `Bearer ${devToken}` },
     });
     expect(preview.json()).toEqual({ prs: [], issues: [] });
+  });
+});
+
+describe('the People list', () => {
+  it('reads the team in pages and keeps the last list when GitHub fails', async () => {
+    const { teamMembers, cachedTeamMembers } = await import('../../src/auth/team.js');
+    const pages = [Array.from({ length: 100 }, (_, i) => ({ login: `dev${i}` })), [{ login: 'owner-a' }]];
+    const asked: unknown[] = [];
+    const gh = {
+      get: async <T>(_route: string, params?: Record<string, unknown>) => {
+        asked.push(params?.page);
+        return pages[(params?.page as number) - 1] as T;
+      },
+    };
+    const all = await teamMembers(gh, 'Aurora-Viewer', 'Devs');
+    expect(all).toHaveLength(101);
+    expect(all.at(-1)).toBe('owner-a');
+    expect(asked).toEqual([1, 2]);
+
+    let t = 0;
+    let fail = false;
+    let reads = 0;
+    const errors: unknown[] = [];
+    const cached = cachedTeamMembers(
+      async () => {
+        reads++;
+        if (fail) throw new Error('GitHub down');
+        return ['owner-a', 'dev-c'];
+      },
+      600_000,
+      () => t,
+      (e) => errors.push(e),
+    );
+    expect(await cached()).toEqual(['owner-a', 'dev-c']);
+    t = 300_000;
+    expect(await cached()).toEqual(['owner-a', 'dev-c']);
+    expect(reads).toBe(1);
+    fail = true;
+    t = 700_000;
+    expect(await cached()).toEqual(['owner-a', 'dev-c']);
+    expect(errors).toHaveLength(1);
+    // After a failure, the next try waits a minute, not every request.
+    t = 730_000;
+    await cached();
+    expect(reads).toBe(2);
   });
 });

@@ -42,6 +42,8 @@ export interface PrioritiesOptions {
   widgets: WidgetService;
   publicUrl: string;
   planners: string[];
+  /** The sign-in team's members (GitHub), so a planner can set someone's profile before their first visit. */
+  teamMembers?: () => Promise<string[]>;
 }
 
 export type QueueProfileView = QueueProfile & { updatedBy: string; updatedAt: string };
@@ -55,8 +57,8 @@ export interface PrioritiesAnswer {
   profiles: QueueProfileView[];
   teamProfileId: number | null;
   myProfileId: number | null;
-  /** Everyone who has signed in, with their profile. */
-  members: { login: string; profileId: number | null }[];
+  /** The sign-in team and everyone who has signed in, with their profile. */
+  members: { login: string; profileId: number | null; signedIn: boolean }[];
   /** Labels on open issues and PRs, for the editor's suggestions. */
   labels: string[];
   log: { at: string; by: string; text: string }[];
@@ -89,7 +91,13 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     const me = user(req).login.toLowerCase();
     const choice = await loadQueueChoice(o.db);
     const snap = await o.widgets.current();
-    const members = await o.db.select({ login: users.login }).from(users).orderBy(asc(users.login));
+    const signedIn = await o.db.select({ login: users.login }).from(users).orderBy(asc(users.login));
+    const seen = new Set(signedIn.map((u) => u.login.toLowerCase()));
+    const teamLogins = (await o.teamMembers?.()) ?? [];
+    const members = [
+      ...signedIn.map((u) => ({ login: u.login, signedIn: true })),
+      ...teamLogins.filter((l) => !seen.has(l.toLowerCase())).map((login) => ({ login, signedIn: false })),
+    ].sort((a, b) => a.login.localeCompare(b.login, 'en', { sensitivity: 'base' }));
     const known = new Set<string>();
     for (const x of [...snap.issues, ...snap.prs]) for (const l of x.labels) known.add(l);
     const { team, mine } = focusOf(choice, me);
@@ -100,7 +108,7 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
       profiles: await listProfiles(o.db),
       teamProfileId: team?.id ?? null,
       myProfileId: mine?.id ?? null,
-      members: members.map((m) => ({ login: m.login, profileId: choice.picks[m.login.toLowerCase()] ?? null })),
+      members: members.map((m) => ({ ...m, profileId: choice.picks[m.login.toLowerCase()] ?? null })),
       labels: [...known].sort((a, b) => a.localeCompare(b)),
       log: await recentLog(o.db),
     };

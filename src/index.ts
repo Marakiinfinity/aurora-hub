@@ -4,7 +4,7 @@
 import pino from 'pino';
 import { githubOAuth } from './auth/github-oauth.js';
 import { purgeExpiredSessions } from './auth/sessions.js';
-import { teamMembership } from './auth/team.js';
+import { cachedTeamMembers, teamMembers, teamMembership } from './auth/team.js';
 import { githubAccess, loadConfig } from './config/config.js';
 import { openDb } from './db/client.js';
 import { type AppClient, createAppClient, createTokenClient, type GitHubApi } from './github/client.js';
@@ -137,6 +137,14 @@ const app = await buildServer({
   bus,
   repo: { owner: config.repo.owner, name: config.repo.name },
   planners: config.planners,
+  teamMembers: gh
+    ? cachedTeamMembers(
+        () => teamMembers(gh as GitHubApi, config.signIn.org, config.signIn.team),
+        undefined,
+        undefined,
+        (err) => log.warn({ err }, 'could not list the sign-in team: People shows who has signed in'),
+      )
+    : undefined,
   bots: config.bots,
   push: { vapid, test: (userId) => pusher.test(userId) },
   status: { access, startedAt: new Date().toISOString() },

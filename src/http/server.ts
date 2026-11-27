@@ -35,6 +35,8 @@ export interface ServerDeps {
   bots?: string[];
   /** Who may edit My queue's priority profiles (hub.config.yaml `planners`). */
   planners?: string[];
+  /** The sign-in team's members, for the Priorities window's People list. */
+  teamMembers?: () => Promise<string[]>;
   /** The status panel's facts about this Hub. */
   status?: { access: string; startedAt: string };
   /** Notifications (Web Push); off without. */
@@ -122,6 +124,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       widgets: deps.widgets,
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
       planners: deps.planners ?? [],
+      teamMembers: deps.teamMembers,
     });
   }
 

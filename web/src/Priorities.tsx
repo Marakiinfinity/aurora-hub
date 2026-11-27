@@ -308,7 +308,7 @@ function Body() {
           <h3>People</h3>
           <p className="hint">
             Each person's profile: a shared one, or labels of their own (the areas they work on, say). Their labels come
-            before the team focus, in their queue only. Someone appears here once they have signed in.
+            before the team focus, in their queue only. Everyone in the sign-in team is here, signed in yet or not.
           </p>
           <ul className="people">
             {data.members.map((m) => {
@@ -316,7 +316,10 @@ function Body() {
               return (
                 <li key={m.login}>
                   <div className="person">
-                    <span>{m.login}</span>
+                    <span>
+                      {m.login}
+                      {m.signedIn ? null : <span className="muted"> · not signed in yet</span>}
+                    </span>
                     {select(
                       m.profileId,
                       (id) => pick.mutate({ profileId: id, login: m.login }),

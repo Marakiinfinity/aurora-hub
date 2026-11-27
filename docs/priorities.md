@@ -27,8 +27,9 @@ window: a shared profile, or **their own labels**, an ordered list for that
 person alone (the areas they work on, say), edited with a preview of the
 order it gives. Their own labels come before the team focus, in their queue
 only, and can't be the team focus. Developers see their profile and its
-labels in the window, read-only. Someone appears under People once they have
-signed in.
+labels in the window, read-only. People lists everyone in the sign-in team
+(read from GitHub every 10 minutes) and anyone who has signed in, so a
+profile can be set before someone's first visit.
 
 Every change is kept in the window's history (who, what, when). Nothing is
 written to GitHub: the Priority and labels are read as they are.
