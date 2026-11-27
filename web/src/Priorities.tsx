@@ -15,6 +15,7 @@ import {
 } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { overlapsOf } from '../../src/domain/priorities';
 import { signIn } from './route';
 import { Ago, Since } from './time';
 import type { PrioritiesAnswer, PrView, QueueProfileView, RankWhy, SnapshotIssue } from './types';
@@ -309,8 +310,9 @@ function Body() {
           <h3>People</h3>
           <p className="hint">
             Each person's profile: a shared one, or labels of their own (the areas they work on, say). Their labels come
-            before the team focus, in their queue only. The sign-in team is listed, whether or not they have signed in
-            yet.
+            before the team focus, in their queue only, and are theirs alone: two people's own labels don't share a
+            label, even when they are not in use. The sign-in team is listed, whether or not they have signed in yet,
+            and anyone else who has own labels.
           </p>
           <ul className="people">
             {data.members.map((m) => {
@@ -362,6 +364,7 @@ function Body() {
                       login={m.login}
                       profile={own}
                       known={data.labels}
+                      others={data.profiles}
                       teamLabels={teamProfile?.labels ?? []}
                       onDone={() => {
                         setEditingFor(null);
@@ -402,6 +405,7 @@ function Editor({
   own = false,
   login,
   known,
+  others = [],
   teamLabels,
   onDone,
 }: {
@@ -410,6 +414,8 @@ function Editor({
   own?: boolean;
   login?: string;
   known: string[];
+  /** For own labels: every profile, so a label someone else's own labels have is marked. */
+  others?: QueueProfileView[];
   teamLabels: string[];
   onDone: () => void;
 }) {
@@ -417,6 +423,7 @@ function Editor({
   const [description, setDescription] = useState(profile?.description ?? '');
   const [labels, setLabels] = useState<string[]>(profile?.labels ?? []);
   const [adding, setAdding] = useState('');
+  const qc = useQueryClient();
   const save = useMutation({
     mutationFn: () =>
       own
@@ -426,6 +433,8 @@ function Editor({
             body: JSON.stringify({ name, description, labels }),
           }),
     onSuccess: onDone,
+    // Refused, perhaps for a label another planner gave someone meanwhile: the marks follow.
+    onError: () => void qc.invalidateQueries({ queryKey: ['priorities'] }),
   });
   const add = (e: FormEvent) => {
     e.preventDefault();
@@ -440,6 +449,9 @@ function Editor({
     setLabels(next);
   };
   const previewLabels = combine(labels, teamLabels);
+  /** Whose own labels already have `l`, when editing someone's own labels. */
+  const heldBy = (l: string) => (own ? overlapsOf([l], (login ?? '').toLowerCase(), others)[0]?.owner : undefined);
+  const clashes = labels.filter(heldBy);
   return (
     <div className="editor">
       {own ? null : (
@@ -474,6 +486,7 @@ function Editor({
           <li key={l}>
             <span className="label-rank">{i + 1}</span>
             <span className="tag tone-violet">{l}</span>
+            {heldBy(l) ? <span className="tag tone-danger">{heldBy(l)}'s</span> : null}
             <span className="spacer" />
             <button
               type="button"
@@ -517,15 +530,23 @@ function Editor({
           onChange={(e) => setAdding(e.target.value)}
         />
         <datalist id="priority-labels">
-          {known.map((l) => (
-            <option key={l} value={l} />
-          ))}
+          {known
+            .filter((l) => !heldBy(l))
+            .map((l) => (
+              <option key={l} value={l} />
+            ))}
         </datalist>
         <button type="submit" className="button" disabled={!adding.trim()}>
           <IconPlus size={16} />
           Add
         </button>
       </form>
+      {clashes.length ? (
+        <p className="hint tone-danger">
+          {clashes.map((l) => `${l} is ${heldBy(l)}'s`).join(', ')}: two people's own labels don't share a label.{' '}
+          {clashes.length > 1 ? 'Remove them here, or from theirs first.' : 'Remove it here, or from theirs first.'}
+        </p>
+      ) : null}
       {save.error ? <p className="hint tone-danger">{(save.error as Error).message}</p> : null}
       <div className="editor-actions">
         <button type="button" className="button" onClick={onDone}>
@@ -534,7 +555,7 @@ function Editor({
         <button
           type="button"
           className="button primary"
-          disabled={(!own && !name.trim()) || save.isPending}
+          disabled={(!own && !name.trim()) || clashes.length > 0 || save.isPending}
           onClick={() => save.mutate()}
         >
           Save

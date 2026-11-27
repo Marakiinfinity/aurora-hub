@@ -11,7 +11,8 @@
 //   DELETE /api/priorities/profiles/:id                             (planners)
 //   PUT    /api/priorities/team {profileId|null}                   (planners)
 //   PUT    /api/priorities/pick {profileId|null, login?}  someone's profile          (planners)
-//   PUT    /api/priorities/mine {labels, login?}  someone's own labels, made their profile (planners)
+//   PUT    /api/priorities/mine {labels, login?}  someone's own labels, made their profile (planners);
+//          409 with `overlaps` when another person's own labels have one of them
 //   DELETE /api/priorities/mine?login=                                              (planners)
 // Without `login`, the planner's own.
 
@@ -57,7 +58,7 @@ export interface PrioritiesAnswer {
   profiles: QueueProfileView[];
   teamProfileId: number | null;
   myProfileId: number | null;
-  /** The sign-in team and everyone who has signed in, with their profile. */
+  /** The sign-in team, everyone who has signed in and whoever has own labels, with their profile. */
   members: { login: string; profileId: number | null; signedIn: boolean }[];
   /** Labels on open issues and PRs, for the editor's suggestions. */
   labels: string[];
@@ -94,9 +95,18 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     const signedIn = await o.db.select({ login: users.login }).from(users).orderBy(asc(users.login));
     const seen = new Set(signedIn.map((u) => u.login.toLowerCase()));
     const teamLogins = (await o.teamMembers?.()) ?? [];
+    // Whoever has own labels too (a teammate who left before signing in): their labels hold, so a
+    // planner must be able to see and free them.
+    const holders = choice.profiles.flatMap((p) => (p.owner ? [p.owner] : []));
+    const others = [...teamLogins, ...holders].filter((l) => {
+      const k = l.toLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
     const members = [
       ...signedIn.map((u) => ({ login: u.login, signedIn: true })),
-      ...teamLogins.filter((l) => !seen.has(l.toLowerCase())).map((login) => ({ login, signedIn: false })),
+      ...others.map((login) => ({ login, signedIn: false })),
     ].sort((a, b) => a.login.localeCompare(b.login, 'en', { sensitivity: 'base' }));
     const known = new Set<string>();
     for (const x of [...snap.issues, ...snap.prs]) for (const l of x.labels) known.add(l);
@@ -189,11 +199,16 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     if (!whose) return reply;
     const p = cleanProfile({ name: 'own', labels: body.labels });
     if (typeof p === 'string') return reply.code(400).send({ error: p });
-    const id = await saveOwnLabels(o.db, whose, p.labels, user(req).login);
-    if (id === 'taken')
+    const saved = await saveOwnLabels(o.db, whose, p.labels, user(req).login);
+    if (saved === 'taken')
       return reply.code(409).send({ error: `a shared profile is called "@${whose}": a planner renames it first` });
+    if (typeof saved === 'object')
+      return reply.code(409).send({
+        error: `already in someone else's own labels: ${saved.overlaps.map((x) => `${x.label} (${x.owner})`).join(', ')}. Two people's own labels don't share a label.`,
+        overlaps: saved.overlaps,
+      });
     changed();
-    return reply.code(200).send({ id });
+    return reply.code(200).send({ id: saved });
   });
 
   app.delete('/api/priorities/mine', plannerWrite, async (req, reply) => {

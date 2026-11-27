@@ -130,6 +130,9 @@ a 503 with `Retry-After` ([sign-in](github-app.md#sign-in)). At most 20 per pers
 | `PUT /api/priorities/team`                       | The team focus: planners only                                                  | no    |
 
 Without `login`, a planner's request is about their own profile.
+`PUT /api/priorities/mine` answers 409 with `overlaps` (`[{label, owner}]`)
+when another person's own labels already have one of the labels: two
+people's own labels never share a label.
 
 How the order is worked out: [Priorities](priorities.md).
 

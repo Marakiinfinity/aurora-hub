@@ -127,3 +127,33 @@ export function sortRanked<T>(items: T[], input: (t: T) => RankInput, labels: st
     .sort((a, b) => compareRanked(a.ranked, b.ranked))
     .map(({ item, ranked }) => ({ item, why: ranked.why }));
 }
+
+/** A label of someone's own labels that another person's own labels already have. */
+export interface LabelOverlap {
+  /** As the other person's labels spell it. */
+  label: string;
+  /** Their lower-case login. */
+  owner: string;
+}
+
+/**
+ * The labels of `labels` that someone else's own labels have, compared
+ * without regard to case: two people's own labels never share a label. With
+ * `others` in name order, the first holder is named (the server and the page
+ * agree on it, even for overlaps from before the rule).
+ */
+export function overlapsOf(
+  labels: string[],
+  owner: string,
+  others: { owner?: string | null; labels: string[] }[],
+): LabelOverlap[] {
+  const held = new Map<string, LabelOverlap>();
+  for (const p of others) {
+    if (!p.owner || p.owner === owner) continue;
+    for (const label of p.labels) {
+      const k = label.toLowerCase();
+      if (!held.has(k)) held.set(k, { label, owner: p.owner });
+    }
+  }
+  return labels.flatMap((l) => held.get(l.toLowerCase()) ?? []);
+}

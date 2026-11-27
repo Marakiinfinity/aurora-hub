@@ -1,10 +1,10 @@
 // The queue profiles, the team focus and each person's pick, in the
 // database, with a line in the history for every change.
 
-import { and, asc, desc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { queueChoices, queueLog, queueProfiles } from '../db/schema.js';
-import type { QueueChoice, QueueProfile } from '../domain/priorities.js';
+import { type LabelOverlap, overlapsOf, type QueueChoice, type QueueProfile } from '../domain/priorities.js';
 import { iso } from '../state/pr-state-store.js';
 
 /** The team focus's scope: not a GitHub login, which can't contain `*`. */
@@ -198,14 +198,31 @@ export async function setChoice(
 
 /**
  * Sets `login`'s own labels (creating them the first time) and makes them
- * their profile. Returns the profile's id, or `taken` when a shared profile
- * already has their `@login` name (made before own labels existed).
+ * their profile. Two people's own labels never share a label, in use or not
+ * (picking them again is not checked): the areas a planner gives each
+ * person don't overlap. Returns the profile's id, `taken` when a shared
+ * profile already has their `@login` name (made before own labels existed),
+ * or the labels someone else already has.
  */
-export async function saveOwnLabels(db: Db, login: string, labels: string[], by: string): Promise<number | 'taken'> {
+export async function saveOwnLabels(
+  db: Db,
+  login: string,
+  labels: string[],
+  by: string,
+): Promise<number | 'taken' | { overlaps: LabelOverlap[] }> {
   const owner = login.toLowerCase();
   const at = new Date().toISOString();
   try {
     return await db.transaction(async (tx) => {
+      // One save of own labels at a time: two at once could both take a label.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'priorities:own-labels'}, 0))`);
+      const others = await tx
+        .select({ owner: queueProfiles.owner, labels: queueProfiles.labels })
+        .from(queueProfiles)
+        .where(and(isNotNull(queueProfiles.owner), ne(queueProfiles.owner, owner)))
+        .orderBy(asc(queueProfiles.name));
+      const overlaps = overlapsOf(labels, owner, others);
+      if (overlaps.length) return { overlaps };
       // By owner, never by name: a shared profile is never touched from here.
       const [row] = await tx
         .insert(queueProfiles)

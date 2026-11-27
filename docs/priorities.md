@@ -27,10 +27,15 @@ Each person's profile is set by a planner, under **People** in the same
 window: a shared profile, or **their own labels**, an ordered list for that
 person alone (the areas they work on, say), edited with a preview of the
 order it gives. Their own labels come before the team focus, in their queue
-only, and can't be the team focus. Developers see their profile and its
-labels in the window, read-only. People lists everyone in the sign-in team
-(read from GitHub every 10 minutes) and anyone who has signed in, so a
-profile can be set before someone's first visit.
+only, and can't be the team focus. Own labels are each person's alone: two
+people's own labels never share a label, even own labels that are not in
+use, so the areas a planner gives two people don't overlap. The editor marks
+a label someone else already has (and whose), and saving is refused until it
+is removed from one of the two. Shared profiles and the team focus can use
+any label. Developers see their profile and its labels in the window,
+read-only. People lists everyone in the sign-in team (read from GitHub every
+10 minutes), anyone who has signed in, and anyone else who has own labels,
+so a profile can be set before someone's first visit and any label freed.
 
 Every change is kept in the window's history (who, what, when). Nothing is
 written to GitHub: the Priority and labels are read as they are.
