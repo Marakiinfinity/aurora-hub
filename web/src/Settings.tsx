@@ -372,7 +372,19 @@ function Notifications() {
         setState(Notification.permission === 'denied' ? 'denied' : 'off');
         return;
       }
-      const reg = await navigator.serviceWorker.ready;
+      // `ready` never settles when the worker failed to register (main.tsx): say so instead of waiting.
+      const reg = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise<never>((_, reject) =>
+          setTimeout(
+            () =>
+              reject(
+                new Error('The notification helper (service worker) did not start: reload the page and try again.'),
+              ),
+            10_000,
+          ),
+        ),
+      ]);
       const { publicKey } = await api<{ publicKey: string }>('/api/push/key');
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) });
       try {

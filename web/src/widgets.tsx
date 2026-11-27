@@ -266,11 +266,11 @@ export function Outside() {
   );
 }
 
-/** The profiles ordering My queue, in words. */
+/** The profiles ordering My queue, in words; empty when none does. */
 function focusText(f: MeModel['focus']): string {
   if (f.mine && !f.mineIsOwn && f.mine === f.team) return `${f.mine} (yours and the team's)`;
   const parts = [f.mineIsOwn ? 'your own labels' : f.mine && `${f.mine} (yours)`, f.team && `${f.team} (team)`];
-  return parts.filter(Boolean).join(', ') || 'no profile';
+  return parts.filter(Boolean).join(', ');
 }
 
 export function Me() {
@@ -278,6 +278,7 @@ export function Me() {
   const count = data
     ? data.decisions.length + data.queue.length + data.waiting.length + data.review.length + data.issues.length
     : undefined;
+  const focus = data ? focusText(data.focus) : '';
   const group = (title: string, items: PrView[], dim?: boolean) =>
     items.length ? (
       <>
@@ -299,7 +300,7 @@ export function Me() {
           {group('On hold', data.hidden, true)}
           <p className="focus">
             <IconListNumbers size={14} />
-            <span>Ordered by Priority, then {focusText(data.focus)}, then time waiting.</span>
+            <span>Ordered by Priority, then {focus ? `${focus}, then ` : ''}time waiting.</span>
             <button type="button" className="link-button" onClick={openPriorities}>
               Priorities
             </button>

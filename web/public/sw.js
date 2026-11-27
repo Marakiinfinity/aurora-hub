@@ -1,9 +1,35 @@
 // Service worker: makes the Hub installable and gives it an offline page.
 // The dashboard itself and the API are never cached: they need a session
 // and show live data. Only the fingerprinted build files (immutable), the
-// icons and the offline page are kept.
-const CACHE = 'hub-static-v1';
+// icons and the offline page with its theme script are kept.
+// v2: v1 kept every build's files for good.
+const CACHE = 'hub-static-v2';
 const PRECACHE = ['/offline.html', '/theme.js', '/icons/favicon.svg', '/icons/icon-192.png'];
+/** The offline page's theme script, also loaded by every page: from the network when there is one. */
+const THEME = '/theme.js';
+/** Build files kept: a few builds' worth, the oldest dropped first. */
+const MAX_ASSETS = 40;
+
+/**
+ * Puts a copy of a good answer in the cache. Returns the write, for
+ * waitUntil: the worker may stop once the event is done, and a failed write
+ * (storage full) is no reason for an error.
+ */
+const keep = (req, res) => {
+  if (!res.ok) return Promise.resolve();
+  const copy = res.clone();
+  return caches
+    .open(CACHE)
+    .then((c) => c.put(req, copy))
+    .catch(() => {});
+};
+
+/** Drops the oldest build files past MAX_ASSETS (a cache lists its entries in the order they were put). */
+async function trimAssets() {
+  const c = await caches.open(CACHE);
+  const assets = (await c.keys()).filter((r) => new URL(r.url).pathname.startsWith('/assets/'));
+  await Promise.all(assets.slice(0, Math.max(0, assets.length - MAX_ASSETS)).map((r) => c.delete(r)));
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -30,20 +56,54 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (req.mode === 'navigate') {
-    // Network only; the offline page when there is no network at all.
-    event.respondWith(fetch(req).catch(() => caches.match('/offline.html')));
+    // Network only; the offline page when there is no network at all. With
+    // a network, the offline page is fetched again behind it: a deploy may
+    // change it without changing this worker.
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          event.waitUntil(
+            fetch('/offline.html').then(
+              (page) => keep('/offline.html', page),
+              () => {},
+            ),
+          );
+          return res;
+        })
+        .catch(() => caches.match('/offline.html')),
+    );
     return;
   }
-  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/')) {
+  if (url.pathname === THEME) {
+    // The offline page asks for its theme script with no network either.
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          event.waitUntil(keep(req, res));
+          return res;
+        })
+        .catch(() => caches.match(THEME)),
+    );
+    return;
+  }
+  if (url.pathname.startsWith('/icons/')) {
+    // Not fingerprinted: the cached one at once, refreshed behind it, so a new icon arrives.
+    const fresh = fetch(req).then((res) => {
+      event.waitUntil(keep(req, res));
+      return res;
+    });
+    event.respondWith(caches.match(req).then((hit) => hit || fresh));
+    event.waitUntil(fresh.catch(() => {}));
+    return;
+  }
+  if (url.pathname.startsWith('/assets/')) {
+    // Fingerprinted: a name never changes content, so the cache is enough.
     event.respondWith(
       caches.match(req).then(
         (hit) =>
           hit ||
           fetch(req).then((res) => {
-            if (res.ok) {
-              const copy = res.clone();
-              caches.open(CACHE).then((c) => c.put(req, copy));
-            }
+            event.waitUntil(keep(req, res).then(trimAssets));
             return res;
           }),
       ),

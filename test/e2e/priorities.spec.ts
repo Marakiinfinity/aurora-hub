@@ -8,7 +8,7 @@ const me = (page: Page) => page.locator('section.card', { has: page.locator('h2'
 test('a planner makes a profile, sets the team focus, and My queue follows it', async ({ page }) => {
   await page.goto('/auth/login');
   await expect(page.locator('.live')).toHaveText('Live');
-  await expect(me(page).locator('.focus')).toContainText('no profile');
+  await expect(me(page).locator('.focus')).toContainText('Ordered by Priority, then time waiting.');
   // The urgent board issue assigned to the tester shows its Priority.
   await expect(me(page).locator('.issues li', { hasText: 'Fog in busy regions' }).locator('.why')).toContainText(
     'Urgent',

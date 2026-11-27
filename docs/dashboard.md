@@ -179,8 +179,9 @@ old page code doesn't keep running against the new Hub.
 The Hub installs as an app (Chrome, Edge, Safari's "Add to Dock" or "Add to
 Home Screen", Android): `web/public/manifest.webmanifest` and its icons (the
 Aurora logo), and a service worker (`sw.js`) that keeps only the build files
-and icons, and shows an offline page with no network. The dashboard and the
-API are never cached.
+(the newest 40), the icons (refreshed in the background), and an offline page
+for when there is no network, in the theme chosen in Settings. The dashboard
+and the API are never cached.
 
 Settings has the theme: System (the default, following the OS), Dark or
 Light. The choice is kept in the browser (`localStorage`); `theme.js` applies

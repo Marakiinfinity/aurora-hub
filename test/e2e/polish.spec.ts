@@ -86,11 +86,14 @@ test('the Hub is installable: manifest, icons and a service worker', async ({ pa
   const sw = await request.get('/sw.js');
   expect(sw.headers()['cache-control']).toBe('no-cache');
 
-  // Offline, a navigation gets the offline page instead of the browser's error.
+  // Offline, a navigation gets the offline page instead of the browser's error,
+  // in the theme chosen (its theme script comes from the worker's cache).
+  await page.evaluate(() => localStorage.setItem('hub-theme', 'light'));
   await page.reload();
   await page.context().setOffline(true);
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'No connection' })).toBeVisible();
+  expect(await theme(page)).toBe('light');
   await page.context().setOffline(false);
 });
 

@@ -23,6 +23,14 @@ function useNow() {
 
 const since = (now: number, at: string | null) => (at ? now - Date.parse(at) : Number.POSITIVE_INFINITY);
 
+/** The newest report of someone's PCs: when they were last seen at all. */
+function lastReport(machines: { reportedAt: string }[]): string | undefined {
+  return machines.reduce<string | undefined>(
+    (last, m) => (!last || Date.parse(m.reportedAt) > Date.parse(last) ? m.reportedAt : last),
+    undefined,
+  );
+}
+
 export function Work() {
   const { data } = useWidget<WorkModel>('work');
   const now = useNow();
@@ -102,7 +110,7 @@ function Person({ person, model, now, me }: { person: WorkPerson; model: WorkMod
             </span>
           ) : (
             <span className="tone-amber" title="The reporter hasn't reported lately: PC off, or the reporter stopped">
-              <IconDeviceDesktopFilled size={13} /> offline <Ago at={person.machines[0]?.reportedAt} />
+              <IconDeviceDesktopFilled size={13} /> offline <Ago at={lastReport(person.machines)} />
             </span>
           )}
         </span>
