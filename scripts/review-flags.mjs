@@ -348,7 +348,7 @@ export function reviewFlags(files) {
     );
   }
   if (
-    touched(/^src\/domain\/pr-description\.ts$/) &&
+    touched(/^src\/domain\/(pr-description|dotnet-regex)\.ts$/) &&
     !touched(/^test\/parity\/(pr-description\.test\.ts|run-pr-description\.ps1)$/) &&
     !touched(/^test\/fixtures\/pr-description\//)
   ) {
@@ -357,6 +357,18 @@ export function reviewFlags(files) {
       'look',
       "The port of pr-description.ps1 changes without its parity fixtures: a rule change follows pr-description.ps1's",
       ['src/domain/pr-description.ts'],
+    );
+  }
+  if (
+    touched(/^src\/domain\/(crash-report|dotnet-regex)\.ts$/) &&
+    !touched(/^test\/parity\/(crash-report\.test\.ts|run-crash-report\.ps1)$/) &&
+    !touched(/^test\/fixtures\/crash-reports\//)
+  ) {
+    add(
+      'crash-report',
+      'look',
+      "The port of crash-triage.ps1 changes without its parity fixtures: a rule change follows crash-triage.ps1's",
+      ['src/domain/crash-report.ts'],
     );
   }
   add(

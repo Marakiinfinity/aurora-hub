@@ -52,6 +52,24 @@ only draws it. Bots' PRs and issues appear nowhere.
   board changes, so they can briefly disagree. Epics
   are left out of `work` (never In progress, never stale) and of My queue's
   issues.
+- **`crashes`**: the viewer's crash reports, grouped by the signature the
+  Crash triage workflow wrote into each (`scripts/tools/crash-triage.ps1` of
+  the Aurora Viewer repository, whose reading half `src/domain/crash-report.ts`
+  ports). The triage closes a report whose signature an open issue already
+  has as a duplicate of the lowest-numbered such issue: a group is that
+  issue, and its count every report signed alike, closed ones included, with
+  how many came in the last 7 days, when the last one came, the versions
+  (the latest report's first) and the system families. Groups with the most
+  reports this week come first, then the latest. A group with no open issue
+  left (fixed, or closed by hand) is gone. A signature counts only on an
+  issue labelled `crash-triaged`, which only a maintainer or the workflow
+  can set. Below: open reports labelled without a signature (a crash in a
+  module without an id, which the triage leaves to a human), and open
+  reports not labelled yet, waiting for the triage. The labelled reports are
+  read every 10 minutes (those changed since the last read, all of them the
+  first time) and from `issues` webhooks; the unlabelled ones from webhooks
+  only. Which reports are open and labelled is what the open issues, read
+  in full every 10 minutes, say: a lost webhook is put right there.
 - **`tasks`**: `TASKS.md`: the ⬜ 🔧 🟡 ✅ lines per `## ` section
   (sub-lines included) and the items of `## Priority`.
 - **`activity`**: merges, new issues and releases, newest first, the last 50.

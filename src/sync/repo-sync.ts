@@ -5,6 +5,8 @@
 //   plus the latest merge-queue runs (one REST request);
 // - open issues and their board Status (backfill, then on their own timer:
 //   3 points per 100 issues);
+// - crash reports the triage labelled, open and closed, changed since the last
+//   read (backfill, every reconcile; 1 point per 100);
 // - refreshes asked by webhooks: issues a board change named (by node id),
 //   the default branch's rollup after checks on it, TASKS.md after a push.
 
@@ -12,11 +14,12 @@ import { and, eq, inArray, isNotNull, lt } from 'drizzle-orm';
 import { issues, repos } from '../db/schema.js';
 import { parseTaskLines, parseTasks } from '../domain/tasks.js';
 import { paginate } from '../github/client.js';
-import { ISSUES_BY_NODE, MAIN_HEAD, OPEN_ISSUES, REPO_STATE } from '../github/queries.js';
+import { CRASH_ISSUES, ISSUES_BY_NODE, MAIN_HEAD, OPEN_ISSUES, REPO_STATE } from '../github/queries.js';
 import {
   closeIssuesNotIn,
   deleteRunnerJob,
   forgetIssueNodes,
+  type GqlCrashIssue,
   type GqlHead,
   type GqlIssue,
   type GqlMilestone,
@@ -26,6 +29,7 @@ import {
   pruneQueueRuns,
   pruneRunnerJobs,
   staleRunnerJobs,
+  storeCrashNode,
   storeHead,
   storeIssueNode,
   storeMilestoneNode,
@@ -70,6 +74,54 @@ export async function syncRepoState(ctx: SyncContext, repoId: number) {
   await syncQueueRuns(ctx, repoId);
   await syncRunnerJobs(ctx, repoId);
   await ctx.onPrsChanged?.(repoId, []);
+}
+
+interface CrashIssuesData {
+  repository: {
+    crashes: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: GqlCrashIssue[] };
+  };
+}
+
+/** Pages read in one sync: a first read of a few thousand reports. */
+const MAX_CRASH_PAGES = 30;
+/** The next read starts this long before the last one: the Hub's clock and GitHub's differ. */
+const CRASH_OVERLAP_MS = 5 * 60_000;
+
+/**
+ * The crash reports the triage labelled, open and closed, changed since the
+ * last read (all of them the first time), page after page. Read again,
+ * a report is stored again: the next read overlaps the last one. Stopped
+ * past MAX_CRASH_PAGES, the next goes on from the last change read; failed
+ * midway, from where the last one started.
+ */
+export async function syncCrashes(ctx: SyncContext, repoId: number) {
+  const since = ((await getMeta(ctx.db, 'crashes')) as { since?: string } | null)?.since ?? null;
+  const askedAt = Date.now();
+  let endCursor: string | null = null;
+  let last: string | null = null;
+  let count = 0;
+  let done = false;
+  for (let page = 1; ; page++) {
+    const data: CrashIssuesData = await ctx.gh.graphql<CrashIssuesData>(CRASH_ISSUES, {
+      owner: ctx.owner,
+      name: ctx.name,
+      crashesSince: since,
+      endCursor,
+    });
+    const conn = data.repository.crashes;
+    await ctx.db.transaction(async (tx) => {
+      for (const c of conn.nodes) await storeCrashNode(tx, repoId, c);
+    });
+    count += conn.nodes.length;
+    last = conn.nodes.at(-1)?.updatedAt ?? last;
+    done = !conn.pageInfo.hasNextPage;
+    if (done || page >= MAX_CRASH_PAGES) break;
+    endCursor = conn.pageInfo.endCursor;
+  }
+  const next = done ? new Date(askedAt - CRASH_OVERLAP_MS).toISOString() : (last ?? since);
+  await setMeta(ctx.db, 'crashes', { since: next, count, at: new Date().toISOString() });
+  if (count) await ctx.onPrsChanged?.(repoId, []);
+  return count;
 }
 
 /** Reads TASKS.md and keeps its summary (sync_meta "tasks"). */

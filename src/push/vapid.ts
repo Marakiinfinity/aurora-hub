@@ -69,6 +69,16 @@ const PUSH_HOSTS = [
   /^web\.push\.apple\.com$/,
 ];
 
+/**
+ * One spelling per address: a host's case or a #fragment doesn't make
+ * another device of a teammate's endpoint. Browsers give it this way already.
+ */
+export function canonicalEndpoint(endpoint: string): string {
+  const u = new URL(endpoint);
+  u.hash = '';
+  return u.href;
+}
+
 export function allowedEndpoint(endpoint: unknown): endpoint is string {
   if (typeof endpoint !== 'string' || endpoint.length > 1000) return false;
   try {

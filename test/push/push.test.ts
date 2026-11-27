@@ -245,12 +245,12 @@ describe('the push routes', () => {
     const added = await Promise.all(
       Array.from({ length: MAX_DEVICES + 3 }, (_, i) => addDevice(db, ALICE.id, `${FCM}-${i}`)),
     );
-    expect(added.filter(Boolean)).toHaveLength(MAX_DEVICES);
+    expect(added.filter((a) => a === 'added')).toHaveLength(MAX_DEVICES);
     expect(await db.select().from(pushSubscriptions)).toHaveLength(MAX_DEVICES);
   });
 
-  it('refuse a device past the limit, take one again that is on, and move one from someone else', async () => {
-    for (let i = 0; i < MAX_DEVICES; i++) expect(await addDevice(db, ALICE.id, `${FCM}-${i}`)).toBe(true);
+  it("refuse a device past the limit, take one again that is on, and never move someone else's", async () => {
+    for (let i = 0; i < MAX_DEVICES; i++) expect(await addDevice(db, ALICE.id, `${FCM}-${i}`)).toBe('added');
     const subscribe = (endpoint: string, as = cookie) =>
       app.inject({
         method: 'POST',
@@ -258,20 +258,49 @@ describe('the push routes', () => {
         headers: { cookie: as, ...page },
         payload: { endpoint },
       });
-    expect((await subscribe(`${FCM}-one-too-many`)).statusCode).toBe(409);
+    const full = await subscribe(`${FCM}-one-too-many`);
+    expect(full.statusCode).toBe(409);
+    expect(full.json().code).toBe('limit');
     expect((await subscribe(`${FCM}-0`)).statusCode).toBe(204); // already hers: fine at the limit
 
-    // A browser Bob used before, now signed in as Alice (with room): it's hers.
+    // Bob's device: Alice (with room) knowing its address is not enough to make it hers.
     const BOB = { id: 202, login: 'bob', name: null, avatarUrl: null };
     await createSession(db, BOB, NOW);
-    await addDevice(db, BOB.id, `${FCM}-shared`);
+    expect(await addDevice(db, BOB.id, `${FCM}-bobs`)).toBe('added');
     await db.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, `${FCM}-9`));
-    expect((await subscribe(`${FCM}-shared`)).statusCode).toBe(204);
-    const [shared] = await db
+    const taken = await subscribe(`${FCM}-bobs`);
+    expect(taken.statusCode).toBe(409);
+    expect(taken.json().code).toBe('taken');
+    // Nor another spelling of it.
+    const variant = `${FCM.replace('fcm.googleapis.com', 'FCM.GoogleAPIs.com')}-bobs#again`;
+    expect((await subscribe(variant)).json().code).toBe('taken');
+    const [bobs] = await db
       .select()
       .from(pushSubscriptions)
-      .where(eq(pushSubscriptions.endpoint, `${FCM}-shared`));
-    expect(shared?.userId).toBe(ALICE.id);
+      .where(eq(pushSubscriptions.endpoint, `${FCM}-bobs`));
+    expect(bobs?.userId).toBe(BOB.id);
+    expect(await db.select().from(pushSubscriptions)).toHaveLength(MAX_DEVICES); // nothing added for Alice
+    // The same browser, signed in as Alice, makes a fresh subscription instead: a new address, hers.
+    expect((await subscribe(`${FCM}-fresh`)).statusCode).toBe(204);
+  });
+
+  it("answer the limit before someone else's endpoint, so the page doesn't end it for nothing", async () => {
+    const BOB = { id: 202, login: 'bob', name: null, avatarUrl: null };
+    await createSession(db, BOB, NOW);
+    for (let i = 0; i < MAX_DEVICES; i++) await addDevice(db, ALICE.id, `${FCM}-${i}`);
+    await addDevice(db, BOB.id, `${FCM}-bobs`);
+    expect(await addDevice(db, ALICE.id, `${FCM}-bobs`)).toBe('limit');
+  });
+
+  // PGlite runs transactions one at a time: the second finds the first's row
+  // and answers `taken` before its insert. On Postgres, the insert's
+  // ON CONFLICT DO NOTHING gives the same answer when both pass that check.
+  it('give a new endpoint asked for by two people at once to one of them', async () => {
+    const BOB = { id: 202, login: 'bob', name: null, avatarUrl: null };
+    await createSession(db, BOB, NOW);
+    const both = await Promise.all([addDevice(db, ALICE.id, `${FCM}-race`), addDevice(db, BOB.id, `${FCM}-race`)]);
+    expect(both.sort()).toEqual(['added', 'taken']);
+    expect(await db.select().from(pushSubscriptions)).toHaveLength(1);
   });
 
   it('tell the service worker what is waiting, without a session nothing', async () => {

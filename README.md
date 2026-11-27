@@ -41,6 +41,10 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
 - **The board, milestones, epics and `TASKS.md`**, the board and
   `TASKS.md` searchable. Epics are landmarks, not work: each shows how many
   of its sub-issues are closed and open.
+- **Crashes**: the viewer's crash reports grouped by the signature the crash
+  triage wrote, each under its lowest-numbered open report, with how many
+  came, how many this week, versions and systems; and the reports the triage
+  hasn't reached ([the dashboard](docs/dashboard.md)).
 - **Today** at `/today`: only what needs you now, the most pressing first:
   your sessions and PRs waiting on you, your reviews, a maintainer's
   decisions and merges, your urgent or stalled issues
@@ -89,6 +93,7 @@ only draws it. The rules for each are in [the dashboard](docs/dashboard.md).
 | `board`      | Open issues per Status of the project board                             |
 | `milestones` | Open milestones, and those closed in the last 30 days                   |
 | `epics`      | Open epics, with their sub-issues closed, open and in progress          |
+| `crashes`    | Crash reports by the triage's signature, and those waiting for it       |
 | `tasks`      | `TASKS.md` lines per section, and its `## Priority` items               |
 | `activity`   | The last 50 merges, new issues and releases                             |
 | `work`       | Who works on what: agent tasks, their PRs, In progress issues (no epic) |
@@ -168,7 +173,7 @@ scripts/end-task.sh merge-queue-timer       # once its pull request is merged
 | `src/calendar/`   | The iCalendar feed (`/calendar/<token>.ics`)                                                                                    |
 | `src/config/`     | `hub.config.yaml` and environment loading                                                                                       |
 | `src/db/`         | Drizzle schema and client; migrations in `drizzle/`                                                                             |
-| `src/domain/`     | Pure rules: PR classification (port of `prs.ps1`), description check (`pr-description.ps1`), CI rollup, `TASKS.md`, queue order |
+| `src/domain/`     | Pure rules: PR classification, description check, crash reports (ports of the viewer's scripts), CI rollup, queue order         |
 | `src/github/`     | GitHub client (App token, or replay) and the GraphQL queries                                                                    |
 | `src/http/`       | Server, read API and websocket, the built web app                                                                               |
 | `src/jobs/`       | `npm run backfill`: fills the database from GitHub, or from recorded responses                                                  |
@@ -184,7 +189,7 @@ scripts/end-task.sh merge-queue-timer       # once its pull request is merged
 | `src/paths.ts`    | The folders read at run time (migrations, GraphQL documents, the web app), from one root                                        |
 | `web/`            | The web app: React, Vite and TanStack Query; draws the models. `web/public/`: manifest, icons, service worker, theme script     |
 | `test/e2e/`       | Playwright smoke test of the UI, and its fixture server                                                                         |
-| `test/parity/`    | Runs the real `prs.ps1` and `pr-description.ps1` on the same fixtures as their ports                                            |
+| `test/parity/`    | Runs the real `prs.ps1`, `pr-description.ps1` and `crash-triage.ps1` on the same fixtures as their ports                        |
 
 ## Contributing
 

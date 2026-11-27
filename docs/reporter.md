@@ -137,6 +137,11 @@ asks `/api/push/waiting` with your session what to show. Only the browsers'
 own push services are accepted as addresses. On an iPhone or iPad it needs
 the Hub added to the Home Screen. **Send a test** checks a device.
 
+A device's push address stays with the person who turned it on: the Hub never
+moves it to someone else, so knowing it is not enough to take a teammate's
+notifications. On a browser where someone else turned them on before, turning
+them on makes a fresh subscription for you, and theirs stops on that browser.
+
 ## Offline reporters
 
 A reporter that hasn't reported for 20 minutes shows as offline. One silent

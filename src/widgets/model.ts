@@ -20,6 +20,7 @@ import {
   rankingLabels,
   sortRanked,
 } from '../domain/priorities.js';
+import { buildCrashes, type CrashesModel, type SnapshotCrash } from './crashes.js';
 import { buildEpics, type EpicsModel, isEpic } from './epics.js';
 import { humanDecisions, verdictNote } from './findings.js';
 import { buildMergeQueue, type MergeQueueModel } from './merge-queue.js';
@@ -53,6 +54,7 @@ export const SHARED_WIDGETS = [
   'builds',
   'milestones',
   'epics',
+  'crashes',
   'tasks',
   'activity',
   'work',
@@ -129,6 +131,8 @@ export interface Snapshot extends Phase2Snapshot {
   queue?: QueueChoice;
   /** Every open issue, bots' included: what a PR takes its Priority and labels from. */
   linkedIssues?: LinkedIssue[];
+  /** Crash report issues, open and closed (./crashes.ts). */
+  crashes?: SnapshotCrash[];
   /** hub.config.yaml `planners`: Today shows them the maintainer's work. */
   planners?: string[];
 }
@@ -211,6 +215,7 @@ export type WidgetModel = { id: WidgetId; computedAt: string } & (
   | ({ id: 'board' } & BoardModel)
   | ({ id: 'milestones' } & MilestonesModel)
   | ({ id: 'epics' } & EpicsModel)
+  | ({ id: 'crashes' } & CrashesModel)
   | ({ id: 'tasks' } & { tasks: TasksModel | null })
   | ({ id: 'activity' } & ActivityModel)
   | ({ id: 'work' } & WorkModel)
@@ -321,6 +326,16 @@ export function buildShared(id: SharedWidgetId, snap: Snapshot): WidgetModel {
       return { id, ...base, ...buildMilestones(snap, new Date(snap.computedAt)) };
     case 'epics':
       return { id, ...base, ...buildEpics(snap.board) };
+    case 'crashes':
+      return {
+        id,
+        ...base,
+        ...buildCrashes(
+          snap.crashes ?? [],
+          new Date(snap.computedAt),
+          snap.linkedIssues && new Map(snap.linkedIssues.map((i) => [i.number, i.labels])),
+        ),
+      };
     case 'tasks':
       return { id, ...base, tasks: buildTasks(snap) };
     case 'activity':

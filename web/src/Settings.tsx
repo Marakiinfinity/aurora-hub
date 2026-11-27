@@ -43,10 +43,16 @@ function saveTheme(choice: ThemeChoice) {
   dispatchEvent(new Event('hub-theme'));
 }
 
+/** An API refusal: its message, and its `code` when the Hub gives one. */
+type ApiError = Error & { code?: string };
+
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, init);
   if (r.status === 401) signIn();
-  if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `${r.status}`);
+  if (!r.ok) {
+    const body = (await r.json().catch(() => null)) as { error?: string; code?: string } | null;
+    throw Object.assign(new Error(body?.error ?? `${r.status}`), { code: body?.code }) as ApiError;
+  }
   return (r.status === 204 ? null : await r.json()) as T;
 }
 
@@ -356,8 +362,16 @@ function Notifications() {
     void (async () => {
       const reg = await navigator.serviceWorker.getRegistration();
       const sub = await reg?.pushManager.getSubscription();
+      // On only when the subscription is yours: in a browser someone else
+      // turned them on in, it's theirs, and turning on makes you a fresh one.
+      const mine = sub
+        ? await api<{ endpoints: string[] }>('/api/push/status').then(
+            (s) => s.endpoints.includes(sub.endpoint),
+            () => true, // the Hub can't say: as the browser says
+          )
+        : false;
       if (gone) return;
-      setState(Notification.permission === 'denied' ? 'denied' : sub ? 'on' : 'off');
+      setState(Notification.permission === 'denied' ? 'denied' : mine ? 'on' : 'off');
     })();
     return () => {
       gone = true;
@@ -386,16 +400,35 @@ function Notifications() {
         ),
       ]);
       const { publicKey } = await api<{ publicKey: string }>('/api/push/key');
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) });
-      try {
-        await api<null>('/api/push/subscribe', {
+      const subscribe = () =>
+        reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) });
+      const send = (s: PushSubscription) =>
+        api<null>('/api/push/subscribe', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ endpoint: sub.endpoint }),
+          body: JSON.stringify({ endpoint: s.endpoint }),
         });
+      let sub = await subscribe();
+      try {
+        await send(sub);
       } catch (err) {
+        if ((err as ApiError).code !== 'taken') {
+          // Its failure would hide the Hub's answer.
+          await sub.unsubscribe().catch(() => false);
+          throw err;
+        }
+        // This browser's subscription is another account's (it signed in here
+        // before): the Hub won't move it, so this browser makes a fresh one.
         await sub.unsubscribe();
-        throw err;
+        sub = await subscribe();
+        try {
+          await send(sub);
+        } catch (again) {
+          await sub.unsubscribe().catch(() => false);
+          throw (again as ApiError).code === 'taken'
+            ? new Error('This browser could not get notifications of its own: try again.')
+            : again;
+        }
       }
       setState('on');
     } catch (err) {

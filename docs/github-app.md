@@ -41,7 +41,7 @@ Repository:
 | Metadata        | Read          | required by GitHub                                                                                                             |
 | Contents        | Read          | `TASKS.md`, `push` events                                                                                                      |
 | Pull requests   | Read          | PRs, reviews, merge queue                                                                                                      |
-| Issues          | Read          | issues, PR comments, milestones                                                                                                |
+| Issues          | Read          | issues, PR comments, milestones, crash reports (their body, read on arrival)                                                   |
 | Checks          | Read          | check runs and suites                                                                                                          |
 | Actions         | Read          | workflow runs and jobs, fork runs awaiting approval                                                                            |
 | Commit statuses | Read          | status contexts                                                                                                                |

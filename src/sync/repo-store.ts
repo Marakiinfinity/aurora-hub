@@ -1,12 +1,14 @@
 // Rows for everything that is not a PR: issues (with their board Status),
 // milestones, releases, the default branch's head and its CI, merge-queue
 // runs. Each has a GraphQL shape (backfill, reconcile, refresh) and, where a
-// webhook carries it, the REST shape of the payload.
+// webhook carries it, the REST shape of the payload. Crash reports keep what
+// the triage wrote in their body.
 
 import { and, desc, eq, gte, lt, ne, notInArray, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import {
   checkRollups,
+  crashReports,
   issues,
   milestones,
   type ReleaseAsset,
@@ -17,6 +19,7 @@ import {
   taskLines,
   workflowRuns,
 } from '../db/schema.js';
+import { osFamily, readCrashReport, TRIAGED_LABEL, triageSignature } from '../domain/crash-report.js';
 import type { GqlContext } from '../domain/pr-input.js';
 import type { TaskLine } from '../domain/tasks.js';
 
@@ -278,6 +281,111 @@ export async function storeIssueRest(db: Conn, repoId: number, i: Rest): Promise
   // The milestone's counts in an old payload are as old.
   if (i.milestone) await storeMilestoneRest(db, repoId, i.milestone);
   return true;
+}
+
+// --- Crash reports ------------------------------------------------------------
+
+/** A crash report issue as CrashIssues gives it: it carries `crash-triaged` (the query's filter). */
+export interface GqlCrashIssue {
+  number: number;
+  title: string;
+  url: string;
+  state: string;
+  stateReason?: string | null;
+  createdAt?: string | null;
+  updatedAt: string;
+  closedAt?: string | null;
+  body?: string | null;
+}
+
+interface CrashIssue {
+  number: number;
+  title: string;
+  url: string;
+  state: 'open' | 'closed';
+  stateReason: string | null;
+  createdAt: string | null;
+  updatedAt: string;
+  closedAt: string | null;
+  body: string | null;
+  /** Carries `crash-triaged`. */
+  triaged: boolean;
+}
+
+/**
+ * Keeps what the Hub reads of a crash report issue, or forgets an issue that
+ * is none (any more). A signature counts only on an issue the triage
+ * labelled. Never over newer data: a list and a webhook can cross.
+ */
+async function storeCrash(db: Conn, repoId: number, c: CrashIssue) {
+  const report = readCrashReport(c.body);
+  const triaged = c.triaged;
+  const key = and(eq(crashReports.repoId, repoId), eq(crashReports.number, c.number));
+  if (!report && !triaged) {
+    await db.delete(crashReports).where(and(key, sql`${crashReports.updatedAt} <= ${c.updatedAt}`));
+    return;
+  }
+  const row = {
+    repoId,
+    number: c.number,
+    title: c.title,
+    url: c.url,
+    state: c.state,
+    stateReason: c.stateReason,
+    triaged,
+    signature: triaged ? triageSignature(c.body) : null,
+    version: report?.version ?? null,
+    kind: report?.kind ?? null,
+    os: report ? osFamily(report.system) : null,
+    createdAt: c.createdAt,
+    updatedAt: c.updatedAt,
+    closedAt: c.closedAt,
+  };
+  const { repoId: _r, number: _n, ...set } = row;
+  await db
+    .insert(crashReports)
+    .values(row)
+    .onConflictDoUpdate({
+      target: [crashReports.repoId, crashReports.number],
+      set,
+      setWhere: sql`excluded.updated_at >= ${crashReports.updatedAt}`,
+    });
+}
+
+export function storeCrashNode(db: Conn, repoId: number, c: GqlCrashIssue) {
+  return storeCrash(db, repoId, {
+    number: c.number,
+    title: c.title,
+    url: c.url,
+    state: c.state === 'CLOSED' ? 'closed' : 'open',
+    stateReason: c.stateReason ? c.stateReason.toLowerCase() : null,
+    createdAt: c.createdAt ?? null,
+    updatedAt: c.updatedAt,
+    closedAt: c.closedAt ?? null,
+    body: c.body ?? null,
+    triaged: true,
+  });
+}
+
+/** An `issues` webhook's issue. */
+export function storeCrashRest(db: Conn, repoId: number, i: Rest) {
+  return storeCrash(db, repoId, {
+    number: i.number,
+    title: i.title,
+    url: i.html_url,
+    state: i.state === 'closed' ? 'closed' : 'open',
+    stateReason: typeof i.state_reason === 'string' ? i.state_reason.toLowerCase() : null,
+    createdAt: i.created_at ?? null,
+    updatedAt: i.updated_at ?? now(),
+    closedAt: i.closed_at ?? null,
+    body: typeof i.body === 'string' ? i.body : null,
+    // -contains ignores case; GitHub's label names do too.
+    triaged: (i.labels ?? []).some((l: { name: string }) => String(l.name).toLowerCase() === TRIAGED_LABEL),
+  });
+}
+
+export async function deleteCrash(db: Conn, repoId: number, number: number) {
+  await db.delete(crashReports).where(and(eq(crashReports.repoId, repoId), eq(crashReports.number, number)));
 }
 
 // --- Milestones ---------------------------------------------------------------
