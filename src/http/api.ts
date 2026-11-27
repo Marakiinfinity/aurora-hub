@@ -72,17 +72,9 @@ export async function registerApi(app: FastifyInstance, o: ApiOptions) {
     const { v } = await o.widgets.view(viewer(req));
     const view = (await o.widgets.prs(viewer(req))).items.find((p) => p.number === number) ?? null;
     const repoId = await findRepoId(o.db, o.repo.owner, o.repo.name);
-    const detail =
-      repoId != null ? await prDetail(o.db, repoId, number, view, o.bots, (i) => v.full || v.issue(i)) : null;
-    const facts = {
-      number,
-      author: detail?.summary.author ?? null,
-      labels: detail?.summary.labels ?? [],
-      closesIssues: detail?.closes.map((c) => c.number),
-      reviewing: view?.reviewing,
-    };
+    const detail = repoId != null ? await prDetail(o.db, repoId, number, view, o.bots, v) : null;
     // Not theirs to see: as if there were no such PR.
-    if (!detail || !v.pr(facts)) return reply.code(404).send({ error: `no PR #${number}` });
+    if (!detail) return reply.code(404).send({ error: `no PR #${number}` });
     return detail;
   });
   app.get('/api/me/queue', guarded, async (req) => o.widgets.get('me', viewer(req)));
@@ -93,11 +85,16 @@ export async function registerApi(app: FastifyInstance, o: ApiOptions) {
   const send = (c: Client, id: WidgetId, data: string) => {
     if (c.socket.readyState === c.socket.OPEN) c.socket.send(`{"type":"widget","id":"${id}","data":${data}}`);
   };
-  const sendModel = async (c: Client, id: WidgetId) => {
+  /**
+   * `onlyIfChanged`: for a resend nothing published asked for (the rules or
+   * what they read changed); a published change is always sent, its time
+   * with it (the Board asks for its list again on it).
+   */
+  const sendModel = async (c: Client, id: WidgetId, onlyIfChanged = false) => {
     try {
       const model = await o.widgets.get(id, c.viewer);
       const key = content(model);
-      if (c.sent.get(id) === key) return;
+      if (onlyIfChanged && c.sent.get(id) === key) return;
       c.sent.set(id, key);
       send(c, id, JSON.stringify(model));
     } catch (err) {
@@ -107,7 +104,7 @@ export async function registerApi(app: FastifyInstance, o: ApiOptions) {
   /** Their access changed (the rules, or their roles): the page is told, and sent every widget it follows again. */
   const accessChanged = (c: Client) => {
     if (c.socket.readyState === c.socket.OPEN) c.socket.send('{"type":"access"}');
-    for (const id of c.subs) void sendModel(c, id);
+    for (const id of c.subs) void sendModel(c, id, true);
   };
 
   await o.bus.subscribe((channel, message) => {
@@ -125,8 +122,11 @@ export async function registerApi(app: FastifyInstance, o: ApiOptions) {
       for (const c of clients)
         void o.widgets.seesAll(c.viewer).then(
           (all) => {
-            if (all) return;
-            for (const id of c.subs) if (!(PER_USER_WIDGETS as readonly string[]).includes(id)) void sendModel(c, id);
+            // Theirs only: the per-user widgets of those who see everything have their own keys.
+            for (const id of c.subs) {
+              const perUser = (PER_USER_WIDGETS as readonly string[]).includes(id);
+              if (!all || perUser) void sendModel(c, id, true);
+            }
           },
           (err) => app.log.warn({ err }, 'widget push failed'),
         );

@@ -10,8 +10,8 @@
 // the shared models as published; otherwise models built from the snapshot
 // as their rule scopes it, once per distinct access per snapshot. A change
 // of the rules is published on `widget:access`, for every page to be sent
-// its widgets again; a change of what the rules read (an issue's labels or
-// assignees, the board's QA field, the reviews posted) on `widget:scope`,
+// its widgets again; a change of what the rules read (an issue's or a PR's
+// labels, assignees, the board's QA field, the reviews) on `widget:scope`,
 // for the pages of those who see only some to be sent theirs again: the
 // shared models may not change with it.
 
@@ -152,7 +152,14 @@ export class WidgetService {
       await this.o.bus.publish(`widget:${id}`, snap.computedAt);
     }
     // After the models: a page sent its widgets again gets the new ones.
-    const scopeKey = JSON.stringify([snap.issues, snap.board, snap.reviewsPosted, snap.linkedIssues, snap.crashes]);
+    const scopeKey = JSON.stringify([
+      snap.prs.map((p) => [p.number, p.author, p.labels, p.closesIssues, p.reviewing]),
+      snap.issues,
+      snap.board,
+      snap.reviewsPosted,
+      snap.linkedIssues,
+      snap.crashes,
+    ]);
     if (this.accessPending) {
       await this.o.bus.publish(ACCESS_CHANNEL, snap.computedAt);
       this.accessPending = false;
@@ -180,6 +187,17 @@ export class WidgetService {
     this.rules = rules;
     this.rulesKey = key;
     return changed;
+  }
+
+  /**
+   * A planner changed the rules: this process follows them at once, and the
+   * next recompute tells every page (and the other processes).
+   */
+  async applyRules(): Promise<void> {
+    await this.loadRules();
+    this.scoped.clear();
+    this.accessPending = true;
+    this.schedule();
   }
 
   /** Another process saw the rules change: read them again, and build the scoped models anew. */

@@ -142,7 +142,7 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
     const done = await setAccessRule(o.db, { role }, rule, user(req).login);
     if (!done) return reply.code(404).send({ error: `the ${role} role has no rule` });
     // Applied before answering: a read right after already follows it.
-    await o.widgets.refresh();
+    await o.widgets.applyRules();
     return reply.code(204).send();
   });
 
@@ -154,7 +154,7 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
     const done = await setAccessRule(o.db, { login }, rule, user(req).login);
     if (!done) return reply.code(404).send({ error: `${login} has no rule of their own` });
     // Applied before answering: a read right after already follows it.
-    await o.widgets.refresh();
+    await o.widgets.applyRules();
     return reply.code(204).send();
   });
 }

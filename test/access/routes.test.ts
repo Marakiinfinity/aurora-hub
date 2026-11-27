@@ -181,6 +181,22 @@ describe('what each person is sent', () => {
     expect((await get('ann', '/api/prs/44')).statusCode).toBe(200);
   });
 
+  it("shows a PR by the label of an issue it closes, without that issue if it isn't theirs", async () => {
+    await storeIssueNode(db, REPO.id, issue(21, { assignees: ['bob'], labels: ['mac'] }), 'Aurora Team Planning');
+    await putRule('pm', '/api/access/people/ann', {
+      prs: { level: 'none', labels: ['mac'] },
+      issues: { level: 'none' },
+      qa: 'none',
+    });
+    await widgets.refresh();
+    expect((await numbers('ann', '/api/prs', (j: { items: { number: number }[] }) => j.items)).sort()).toEqual([
+      42, 44,
+    ]);
+    const r = await get('ann', '/api/prs/42');
+    expect(r.statusCode).toBe(200);
+    expect(r.json().closes).toEqual([]);
+  });
+
   it('gives a person their own rule instead of their role', async () => {
     await putRule('pm', '/api/access/people/ann', { prs: { level: 'all' }, issues: { level: 'none' }, qa: 'none' });
     await widgets.refresh();

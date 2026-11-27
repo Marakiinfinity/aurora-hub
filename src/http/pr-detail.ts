@@ -7,7 +7,7 @@
 // src/sync/store.ts), so a link to it never ends on an error.
 
 import { and, desc, eq, inArray } from 'drizzle-orm';
-import type { IssueFacts } from '../access/access.js';
+import type { Visibility } from '../access/access.js';
 import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import { checkRollups, issues, prComments, pullRequests, type StoredContext } from '../db/schema.js';
@@ -103,7 +103,8 @@ export function checksOf(contexts: StoredContext[]): PrCheck[] {
 /**
  * The panel's data, or null for a PR the Hub doesn't have or doesn't show (a
  * bot's). `view` is the PR as the cards show it, null when they don't.
- * `seesIssue`: which of the issues it closes the reader sees (src/access/).
+ * `v`: the reader's access (src/access/): null for a PR it doesn't show, and
+ * only the issues it shows among those the PR closes.
  */
 export async function prDetail(
   db: Db,
@@ -111,7 +112,7 @@ export async function prDetail(
   number: number,
   view: PrView | null,
   bots: string[] = [],
-  seesIssue: (i: IssueFacts) => boolean = () => true,
+  v?: Pick<Visibility, 'pr' | 'issue'>,
 ): Promise<PrDetail | null> {
   const [pr] = await db
     .select()
@@ -120,6 +121,8 @@ export async function prDetail(
   if (!pr) return null;
   // An open PR is in the cards unless it is a bot's; a closed one is checked here.
   if (!view && (pr.state === 'open' || isBot({ bots }, pr.authorLogin, pr.authorType))) return null;
+  // By every issue it closes, seen or not: a label on one shows the PR.
+  if (v && !v.pr({ ...pr, author: pr.authorLogin, reviewing: view?.reviewing })) return null;
   const [rollup] = pr.headSha
     ? await db
         .select()
@@ -151,7 +154,7 @@ export async function prDetail(
           .where(and(eq(issues.repoId, repoId), inArray(issues.number, pr.closesIssues)))
       : []
   )
-    .filter(seesIssue)
+    .filter((i) => !v || v.issue(i))
     .map(({ number, title, url, state }) => ({ number, title, url, state }));
   return {
     pr: view,
