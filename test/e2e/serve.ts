@@ -8,7 +8,7 @@ import { buildServer } from '../../src/http/server.js';
 import { loadVapid } from '../../src/push/vapid.js';
 import { localBus } from '../../src/redis.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
-import { storeHead, storeIssueNode, storeTaskLines } from '../../src/sync/repo-store.js';
+import { storeHead, storeIssueNode, storeMilestoneNode, storeTaskLines } from '../../src/sync/repo-store.js';
 import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
 import { WidgetService } from '../../src/widgets/service.js';
 import { QueueWorker } from '../../src/worker/queue.js';
@@ -87,9 +87,22 @@ const boardIssue = (n: number, title: string, status: string | null, extra: obje
   ...extra,
 });
 const PRIORITIES = { name: 'Priority', options: ['Urgent', 'High', 'Medium', 'Low'].map((name) => ({ name })) };
+// A milestone for its page: two issues and an epic in it.
+await storeMilestoneNode(db, REPO.id, {
+  number: 1,
+  title: '1.0 Release',
+  state: 'OPEN',
+  url: 'https://github.com/Aurora-Viewer/Aurora-Viewer/milestone/1',
+  dueOn: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+  closedAt: null,
+  updatedAt: at,
+  openIssues: { totalCount: 3 },
+  closedIssues: { totalCount: 5 },
+});
 for (const i of [
   boardIssue(900, 'A crash to sort', 'Triage'),
   boardIssue(901, 'Fog in busy regions', 'Todo', {
+    milestone: { number: 1 },
     assignees: { nodes: [{ login: 'tester' }] },
     issueType: { name: 'Bug' },
     issueFieldValues: { nodes: [{ name: 'Urgent', field: PRIORITIES }] },
@@ -97,10 +110,11 @@ for (const i of [
   boardIssue(902, 'Weather menu', 'Todo'),
   // An epic In progress with nobody assigned: on the Epics card, not in Work in progress.
   boardIssue(903, '1.0 HUDs', 'In progress', {
+    milestone: { number: 1 },
     issueType: { name: 'Epic' },
     subIssuesSummary: { total: 27, completed: 20 },
   }),
-  boardIssue(904, 'HUD scaling', 'In progress', { parent: { number: 903 } }),
+  boardIssue(904, 'HUD scaling', 'In progress', { parent: { number: 903 }, milestone: { number: 1 } }),
 ])
   await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
 await storeTaskLines(

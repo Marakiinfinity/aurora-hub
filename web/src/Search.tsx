@@ -14,12 +14,13 @@ import {
   IconLayoutGrid,
   IconRocket,
   IconSearch,
+  IconUser,
   IconX,
 } from '@tabler/icons-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ALL_KINDS, FILTER_KEYS, type FilterKey, IS_STATES } from '../../src/domain/search-query';
-import { navigate, prPath, signIn } from './route';
+import { epicPath, milestonePath, navigate, personPath, prPath, signIn } from './route';
 import { Since } from './time';
 import type { SearchAnswer } from './types';
 
@@ -317,8 +318,20 @@ function SearchDialog({
         number: i.number,
         title: i.title,
         meta: [i.type, i.state === 'open' ? i.status : 'closed', i.assignees.join(', ')].filter(Boolean).join(' · '),
-        href: i.url,
-        external: true,
+        // An epic has its page in the Hub; other issues open on GitHub.
+        href: i.type === 'Epic' ? epicPath(i.number) : i.url,
+        external: i.type !== 'Epic',
+        stale,
+      });
+    for (const login of data.people)
+      out.push({
+        key: `person-${login}`,
+        group: 'People',
+        icon: <IconUser size={16} />,
+        title: login,
+        meta: 'their PRs, reviews and issues',
+        href: personPath(login),
+        external: false,
         stale,
       });
     for (const m of data.milestones)
@@ -328,8 +341,8 @@ function SearchDialog({
         icon: <IconFlag size={16} />,
         title: m.title,
         meta: `${m.state} · ${m.closed} closed · ${m.open} open`,
-        href: m.url,
-        external: true,
+        href: milestonePath(m.number),
+        external: false,
         stale,
       });
     for (const t of data.tasks)

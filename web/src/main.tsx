@@ -14,6 +14,7 @@ import { CardSlotProvider, useLayout } from './layout';
 import { useLive } from './live';
 import { MergeQueue } from './MergeQueue';
 import { useMasonry } from './masonry';
+import { EpicPage, MilestonePage, PersonPage } from './Pages';
 import { openPriorities, Priorities } from './Priorities';
 import { MissingPage, PrPage } from './PrPage';
 import { PrPanelProvider } from './PrPanel';
@@ -196,6 +197,12 @@ function App() {
         <Dashboard layout={layout} editing={editing} />
       ) : route.page === 'ship' ? (
         <ShipPage me={me?.login ?? null} />
+      ) : route.page === 'person' ? (
+        <PersonPage login={route.login} />
+      ) : route.page === 'epic' ? (
+        <EpicPage number={route.number} />
+      ) : route.page === 'milestone' ? (
+        <MilestonePage number={route.number} />
       ) : route.page === 'pr' ? (
         <PrPage number={route.number} />
       ) : (

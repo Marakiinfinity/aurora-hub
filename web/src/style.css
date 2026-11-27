@@ -1587,3 +1587,47 @@ fieldset.segmented {
     padding: 4px 6px;
   }
 }
+
+/* Person, epic and milestone pages (web/src/Pages.tsx) */
+.page-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.page-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 17px;
+}
+.person-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.page-section {
+  margin-bottom: 12px;
+}
+.page-section .card-body {
+  max-height: none;
+}
+.page-summary p {
+  margin: 6px 14px 4px;
+}
+.page-meter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 14px;
+}
+.page-meter .meter {
+  flex: 1;
+}
+/* A name is a link: dotted, so it shows without a colour of its own. */
+a.person-link {
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+a.person-link:hover {
+  text-decoration-style: solid;
+}

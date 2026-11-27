@@ -14,8 +14,9 @@ import {
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { createContext, type MouseEvent, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { PersonLink } from './PersonLink';
 import { PrTags } from './PrRow';
-import { follow, prPath, signIn } from './route';
+import { follow, prPath, signIn, useNavigations } from './route';
 import { Ago, Since } from './time';
 import type { PrCheck, PrDetail } from './types';
 import { InlineCode } from './widgets';
@@ -34,6 +35,10 @@ export function useOpenPr() {
 
 export function PrPanelProvider({ children }: { children: ReactNode }) {
   const [number, setNumber] = useState<number | null>(null);
+  // A link in the panel (an author's page, say) leads away: the panel closes.
+  const navigations = useNavigations();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: closes on each navigation, which `navigations` counts.
+  useEffect(() => setNumber(null), [navigations]);
   return (
     <OpenPr.Provider value={setNumber}>
       {children}
@@ -139,7 +144,7 @@ export function Detail({ d }: { d: PrDetail }) {
       <h3 className="panel-title">{s.title}</h3>
       <div className="pr-meta">
         <span className="author">
-          {s.author ?? 'ghost'}
+          {s.author ? <PersonLink login={s.author} /> : 'ghost'}
           {p?.outside ? ' · outside' : ''}
           {p?.draft ? ' · draft' : ''}
         </span>

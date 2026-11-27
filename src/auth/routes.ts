@@ -401,7 +401,15 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
 }
 
 /** The web app's pages, served like `/`; anything else stays a 404. */
-export const APP_PAGES = ['/', '/ship', '/pr/:number(^[1-9]\\d{0,8}$)'];
+export const APP_PAGES = [
+  '/',
+  '/ship',
+  '/pr/:number(^[1-9]\\d{0,8}$)',
+  '/epic/:number(^[1-9]\\d{0,8}$)',
+  '/milestone/:number(^[1-9]\\d{0,8}$)',
+  // A GitHub login (src/http/pages.ts LOGIN checks it in full).
+  '/person/:login(^[A-Za-z0-9-]{1,39}$)',
+];
 
 export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

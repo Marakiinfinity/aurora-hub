@@ -5,6 +5,7 @@
 import { IconBriefcaseFilled, IconDeviceDesktopFilled, IconGitBranch } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
 import { PrRow, PrTags } from './PrRow';
 import { Ago } from './time';
@@ -88,7 +89,9 @@ function Person({ person, model, now, me }: { person: WorkPerson; model: WorkMod
   return (
     <div className={me ? 'person me' : 'person'}>
       <div className="person-head">
-        <b>{person.login}</b>
+        <b>
+          <PersonLink login={person.login} />
+        </b>
         {me ? <span className="tag tone-violet">you</span> : null}
         <span className="muted">
           {[

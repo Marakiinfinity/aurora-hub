@@ -6,6 +6,11 @@ import { type CheckContext, ciState, type PrInput, type PrState } from '../domai
 import type { TasksSummary } from '../domain/tasks.js';
 
 /** The board's columns, in its own order; a Status not listed here comes after. */
+/** Due dates are days: overdue once that whole day has passed. The card and the milestone's page agree. */
+export function isOverdue(m: { state: 'open' | 'closed'; dueOn: string | null }, now: Date): boolean {
+  return m.state === 'open' && !!m.dueOn && Date.parse(m.dueOn) + 86_400_000 <= now.getTime();
+}
+
 export const BOARD_STATUSES = [
   'Triage',
   'Todo',
@@ -340,8 +345,7 @@ export function buildMilestones(s: Phase2Snapshot, now: Date): MilestonesModel {
       return {
         ...m,
         percent: total ? Math.round((m.closedIssues / total) * 100) : 0,
-        // Due dates are days: overdue once that whole day has passed.
-        overdue: m.state === 'open' && !!m.dueOn && Date.parse(m.dueOn) + 86_400_000 <= now.getTime(),
+        overdue: isOverdue(m, now),
       };
     })
     .sort(

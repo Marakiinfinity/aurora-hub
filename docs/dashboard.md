@@ -61,13 +61,15 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
 
 - **Search** (Ctrl+K, ⌘K on a Mac, or `/`; the box at the top): PRs, issues,
   milestones, `TASKS.md` lines and the cards, a few of each (`GET
-  /api/search?q=`), and the Hub's views (`ship` finds Ship). Every word must
-  match: a PR's number, title, author, branch or labels; an issue's number,
-  title, assignees, labels, type, Priority or Status. A number, with `#` or
+  /api/search?q=`), the Hub's views (`ship` finds Ship), and for a single
+  word the people whose login holds it. Every word must match: a PR's
+  number, title, author, branch or labels; an issue's number, title,
+  assignees, labels, type, Priority or Status. A number, with `#` or
   without, puts that PR or issue first; open ones come before closed ones.
-  Arrows move, Enter opens, Ctrl+Enter opens in a new tab. A PR opens its
-  page; an issue, a milestone or a task opens on GitHub. A card is brought
-  into view, shown again if hidden and unfolded if folded.
+  Arrows move, Enter opens, Ctrl+Enter opens in a new tab. A PR, an epic, a
+  milestone and a person open their page; another issue or a task opens on
+  GitHub. A card is brought into view, shown again if hidden and unfolded if
+  folded.
 - **Filters**, as on GitHub, stack with the words and with each other:
   `pr:fog author:me label:render -is:draft`. `-` before one excludes, and a
   value with spaces goes in quotes (`milestone:"1.0 Release"`). Typing one
@@ -102,6 +104,35 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
   The side panel's **Page** button opens it. Signed out, the address goes
   through sign-in and comes back to the PR. The browser's Back returns to
   where you were, and the title at the top left to the dashboard.
+
+## People, epics and milestones
+
+Each has a page that gathers what the cards scatter. A name leads to the
+person's page: a PR's author (in the PR rows, the side panel and Ship), a
+person in Work in progress, and the people on these pages. An epic or a
+milestone opens its page from its card's title; all three from search.
+
+- **A person** (`/person/<login>`): their open PRs, each with its Ship lane
+  and how long it has been there (the furthest along first, on hold last);
+  the PRs they are reviewing now and what they would review next (as My
+  queue would suggest it to them); the open issues assigned to them by board
+  column, with the PR closing each, and their epics apart; their agent tasks;
+  their latest 10 merges; and when they were last active: their last commit
+  to an open PR, review comment or report from their reporter (not a PR's
+  update time, which CI, bots and others move). Someone with nothing open
+  gets an empty page, not an error.
+- **An epic** (`/epic/<n>`): how many of its sub-issues are closed (GitHub's
+  count), who has its open ones, the open ones by board column with the PR
+  closing each (an active one before one on hold, then the furthest along),
+  and the latest 20 closed.
+- **A milestone** (`/milestone/<n>`): its progress (GitHub's counts, which
+  take in every issue in it), due date (overdue once that day has passed,
+  as on the Milestones card), who has its open issues, its epics, then its
+  other issues the same way.
+
+Bots' issues and PRs are left out. The pages read the same snapshot as the
+cards, and refresh once the Hub pushes a change to the PRs, the board, the
+milestones or the reporters, and every minute.
 
 ## Ship
 

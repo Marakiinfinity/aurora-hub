@@ -5,6 +5,7 @@
 
 import { IconAlertTriangleFilled, IconRocket } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
+import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
 import { prPath } from './route';
 import { Ago, Since } from './time';
@@ -110,7 +111,7 @@ function Card({ card }: { card: ShipCard<PrView> }) {
         <span className="pr-number">#{pr.number}</span> {pr.title}
       </a>
       <div className="pr-meta">
-        <span className="author">{pr.author ?? 'ghost'}</span>
+        <span className="author">{pr.author ? <PersonLink login={pr.author} /> : 'ghost'}</span>
         <span className="tag tone-muted">{card.why}</span>
         {pr.conflicting ? <span className="tag tone-danger">needs rebase</span> : null}
         <span className={`ago age-${card.age}`} title="In this lane since">

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
 import { Ago } from './time';
 import type { PrView } from './types';
@@ -38,7 +39,7 @@ export function PrRow({ pr, children, dim }: { pr: PrView; children?: ReactNode;
       </div>
       <div className="pr-meta">
         <span className="author">
-          {pr.author ?? 'ghost'}
+          {pr.author ? <PersonLink login={pr.author} /> : 'ghost'}
           {pr.draft ? ', draft' : ''}
           {pr.outside ? (
             <span className="outside-mark" title="Outside contributor">

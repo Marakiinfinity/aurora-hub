@@ -1,0 +1,296 @@
+// The Hub's pages for a person, an epic and a milestone (/person/<login>,
+// /epic/<n>, /milestone/<n>): pure functions of the latest snapshot and the
+// few rows it doesn't hold (closed issues, someone's merges), which the
+// routes in src/http/pages.ts read. Each gathers what the cards scatter: a
+// person's PRs with where each stands, what they review, their issues and
+// their agents; an epic's or a milestone's issues by board column, with the
+// PR that closes each.
+
+import { isEpic } from './epics.js';
+import { nextToReview, type PrView, prView, type Snapshot, type SnapshotPr } from './model.js';
+import { BOARD_STATUSES, isOverdue } from './phase2.js';
+import { type Age, LANES, type LaneId, placeOf } from './ship.js';
+import { buildWork, type WorkPerson } from './work.js';
+
+/** An issue as the database holds it: what the epic and milestone routes read. */
+export interface PageIssueRow {
+  number: number;
+  title: string;
+  url: string;
+  state: 'open' | 'closed';
+  assignees: string[];
+  labels: string[];
+  boardStatus: string | null;
+  issueType: string | null;
+  subTotal: number | null;
+  subDone: number | null;
+  updatedAt: string;
+  closedAt: string | null;
+}
+
+/** An open PR with where it stands in the pipeline (the Ship view's lanes). */
+export interface PlacedPr {
+  pr: PrView;
+  lane: LaneId;
+  laneLabel: string;
+  since: string | null;
+  age: Age;
+  why: string;
+  /** On hold or waiting for a slot: out of the pipeline. */
+  onHold: boolean;
+}
+
+export interface PageIssue {
+  number: number;
+  title: string;
+  url: string;
+  state: 'open' | 'closed';
+  status: string | null;
+  type: string | null;
+  assignees: string[];
+  labels: string[];
+  updatedAt: string;
+  closedAt: string | null;
+  /** An epic's sub-issues. */
+  sub: { total: number; done: number } | null;
+  /** The open PR that closes it. */
+  pr: PlacedPr | null;
+}
+
+/** Issues under one board column, in the board's order. */
+export interface IssueGroup {
+  status: string;
+  items: PageIssue[];
+}
+
+export interface PersonModel {
+  login: string;
+  /** Their open PRs, each with its lane: the ones furthest along first. */
+  prs: PlacedPr[];
+  /** PRs they are reviewing now (their reporter or Claude hook says so). */
+  reviewing: PrView[];
+  /** What they would review next, as My queue would suggest it. */
+  next: PrView[];
+  /** Open issues assigned to them, by board column; epics apart. */
+  issues: IssueGroup[];
+  epics: PageIssue[];
+  /** Their agent tasks and sessions, when they run a reporter. */
+  work: WorkPerson | null;
+  /** Their latest merged PRs. */
+  merged: { number: number; title: string; url: string; at: string }[];
+  /**
+   * When they last did something themselves, as far as the Hub sees it: a
+   * commit to an open PR of theirs, a review comment, a report from their
+   * reporter. Not a PR's update time: CI, bots and others move that.
+   */
+  lastActive: string | null;
+}
+
+export interface EpicPageModel {
+  epic: PageIssue;
+  /** Open sub-issues by board column. */
+  open: IssueGroup[];
+  /** Closed ones, latest first. */
+  closed: PageIssue[];
+  /** Who has its open sub-issues. */
+  people: { login: string; open: number }[];
+}
+
+export interface MilestonePageModel {
+  milestone: {
+    number: number;
+    title: string;
+    url: string;
+    state: 'open' | 'closed';
+    dueOn: string | null;
+    overdue: boolean;
+    open: number;
+    closed: number;
+  };
+  open: IssueGroup[];
+  closed: PageIssue[];
+  /** Epics with issues in it. */
+  epics: PageIssue[];
+  people: { login: string; open: number }[];
+}
+
+/** Closed issues listed at most; the counts say how many there are. */
+export const CLOSED_LIMIT = 20;
+const NOT_ON_BOARD = 'Not on the board';
+
+const laneLabel = (id: LaneId) => LANES.find((l) => l.id === id)?.label ?? id;
+const same = (a: string | null | undefined, b: string) => a?.toLowerCase() === b.toLowerCase();
+
+export function placed(p: SnapshotPr, now: Date): PlacedPr {
+  const place = placeOf(p, now);
+  return { pr: prView(p), ...place, laneLabel: laneLabel(place.lane), onHold: p.state.hidden };
+}
+
+/** The open PR (not a bot's) that closes each issue: the furthest along if several do. */
+function closers(snap: Snapshot, now: Date): Map<number, PlacedPr> {
+  const order = LANES.map((l) => l.id);
+  const out = new Map<number, PlacedPr>();
+  for (const p of snap.prs.filter((x) => !x.isBot))
+    for (const n of p.closesIssues) {
+      const here = placed(p, now);
+      const there = out.get(n);
+      // An active PR before one on hold, then the furthest along.
+      const ahead =
+        !there ||
+        Number(there.onHold) - Number(here.onHold) > 0 ||
+        (here.onHold === there.onHold && order.indexOf(here.lane) > order.indexOf(there.lane));
+      if (ahead) out.set(n, here);
+    }
+  return out;
+}
+
+function issueView(i: PageIssueRow, prs: Map<number, PlacedPr>): PageIssue {
+  return {
+    number: i.number,
+    title: i.title,
+    url: i.url,
+    state: i.state,
+    status: i.boardStatus,
+    type: i.issueType,
+    assignees: i.assignees,
+    labels: i.labels,
+    updatedAt: i.updatedAt,
+    closedAt: i.closedAt,
+    sub: i.subTotal ? { total: i.subTotal, done: i.subDone ?? 0 } : null,
+    pr: i.state === 'open' ? (prs.get(i.number) ?? null) : null,
+  };
+}
+
+/** By board column, in the board's order; then unknown columns, then none. */
+export function byStatus(items: PageIssue[]): IssueGroup[] {
+  const groups = new Map<string, PageIssue[]>();
+  for (const i of items) {
+    const key = i.status ?? NOT_ON_BOARD;
+    groups.set(key, [...(groups.get(key) ?? []), i]);
+  }
+  const rank = (s: string) => {
+    const k = BOARD_STATUSES.indexOf(s);
+    return k >= 0 ? k : s === NOT_ON_BOARD ? 1000 : 500;
+  };
+  return [...groups.entries()]
+    .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
+    .map(([status, list]) => ({ status, items: list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) }));
+}
+
+function people(items: PageIssue[]): { login: string; open: number }[] {
+  const n = new Map<string, number>();
+  for (const i of items) for (const a of i.assignees) n.set(a, (n.get(a) ?? 0) + 1);
+  return [...n.entries()]
+    .map(([login, open]) => ({ login, open }))
+    .sort((a, b) => b.open - a.open || a.login.localeCompare(b.login));
+}
+
+const closedFirst = (a: PageIssue, b: PageIssue) => (b.closedAt ?? '').localeCompare(a.closedAt ?? '');
+
+export function buildPerson(
+  login: string,
+  snap: Snapshot,
+  merged: { number: number; title: string; url: string; at: string }[],
+  now: Date,
+): PersonModel {
+  const order = LANES.map((l) => l.id);
+  const humans = snap.prs.filter((p) => !p.isBot);
+  const prs = humans
+    .filter((p) => same(p.author, login))
+    .map((p) => placed(p, now))
+    // The furthest along first: what is about to land, down to what waits on them.
+    .sort((a, b) => Number(a.onHold) - Number(b.onHold) || order.indexOf(b.lane) - order.indexOf(a.lane));
+  const prsByIssue = closers(snap, now);
+  const theirs = snap.board
+    .filter((i) => i.assignees.some((a) => same(a, login)))
+    .map((i) =>
+      issueView(
+        {
+          ...i,
+          state: 'open',
+          boardStatus: i.boardStatus,
+          issueType: i.issueType ?? null,
+          subTotal: i.subTotal ?? null,
+          subDone: i.subDone ?? null,
+          updatedAt: i.updatedAt ?? i.createdAt ?? snap.computedAt,
+          closedAt: null,
+        },
+        prsByIssue,
+      ),
+    );
+  const work = buildWork(snap).people.find((p) => same(p.login, login)) ?? null;
+  const theirOwn = [
+    ...humans.filter((p) => same(p.author, login)).map((p) => p.state.lastAuthoredCommitAt),
+    ...(snap.reviewsPosted ?? []).filter((r) => same(r.author, login)).map((r) => r.at),
+    ...(work?.machines.map((m) => m.reportedAt) ?? []),
+  ]
+    .filter((t): t is string => !!t)
+    .sort((a, b) => Date.parse(a) - Date.parse(b));
+  // Their login as GitHub writes it, from wherever it shows.
+  const named = theirs.flatMap((i) => i.assignees).find((a) => same(a, login));
+  return {
+    login: prs[0]?.pr.author ?? work?.login ?? named ?? login,
+    prs,
+    reviewing: humans.filter((p) => (p.reviewing ?? []).some((r) => same(r, login))).map(prView),
+    next: nextToReview(login.toLowerCase(), snap).map(({ item }) => prView(item)),
+    issues: byStatus(theirs.filter((i) => !isEpic({ issueType: i.type }))),
+    epics: theirs.filter((i) => isEpic({ issueType: i.type })),
+    work,
+    merged,
+    lastActive: theirOwn.at(-1) ?? null,
+  };
+}
+
+export function buildEpic(epic: PageIssueRow, subs: PageIssueRow[], snap: Snapshot, now: Date): EpicPageModel {
+  const prs = closers(snap, now);
+  const items = subs.map((i) => issueView(i, prs));
+  const open = items.filter((i) => i.state === 'open');
+  return {
+    epic: issueView(epic, prs),
+    open: byStatus(open),
+    closed: items
+      .filter((i) => i.state === 'closed')
+      .sort(closedFirst)
+      .slice(0, CLOSED_LIMIT),
+    people: people(open),
+  };
+}
+
+export function buildMilestone(
+  m: {
+    number: number;
+    title: string;
+    url: string;
+    state: 'open' | 'closed';
+    dueOn: string | null;
+    openIssues: number;
+    closedIssues: number;
+  },
+  issues: PageIssueRow[],
+  snap: Snapshot,
+  now: Date,
+): MilestonePageModel {
+  const prs = closers(snap, now);
+  const items = issues.map((i) => issueView(i, prs));
+  const work = items.filter((i) => !isEpic({ issueType: i.type }));
+  const open = work.filter((i) => i.state === 'open');
+  return {
+    milestone: {
+      number: m.number,
+      title: m.title,
+      url: m.url,
+      state: m.state,
+      dueOn: m.dueOn,
+      overdue: isOverdue(m, now),
+      open: m.openIssues,
+      closed: m.closedIssues,
+    },
+    open: byStatus(open),
+    closed: work
+      .filter((i) => i.state === 'closed')
+      .sort(closedFirst)
+      .slice(0, CLOSED_LIMIT),
+    epics: items.filter((i) => isEpic({ issueType: i.type })),
+    people: people(open),
+  };
+}

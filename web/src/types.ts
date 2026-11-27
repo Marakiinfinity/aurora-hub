@@ -23,6 +23,14 @@ export type {
   WidgetModel,
 } from '../../src/widgets/model.js';
 export type {
+  EpicPageModel,
+  IssueGroup,
+  MilestonePageModel,
+  PageIssue,
+  PersonModel,
+  PlacedPr,
+} from '../../src/widgets/pages.js';
+export type {
   ActivityModel,
   BoardModel,
   BuildsModel,
