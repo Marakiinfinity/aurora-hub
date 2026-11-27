@@ -118,24 +118,32 @@ function Body() {
   });
   const [editing, setEditing] = useState<QueueProfileView | 'new' | null>(null);
   const done = () => void qc.invalidateQueries({ queryKey: ['priorities'] });
+  // Only the last change's error shows: a new change clears the others'.
+  const [failed, setFailed] = useState<Error | null>(null);
+  const onError = (e: Error) => setFailed(e);
   const pick = useMutation({
     mutationFn: (b: { profileId: number | null; login?: string }) => put('/api/priorities/pick', b),
+    onMutate: () => setFailed(null),
     onSuccess: done,
+    onError,
   });
   const team = useMutation({
     mutationFn: (profileId: number | null) => put('/api/priorities/team', { profileId }),
+    onMutate: () => setFailed(null),
     onSuccess: done,
+    onError,
   });
   const remove = useMutation({
     mutationFn: (id: number) => api<null>(`/api/priorities/profiles/${id}`, { method: 'DELETE' }),
+    onMutate: () => setFailed(null),
     onSuccess: done,
+    onError,
   });
   if (error) return <p className="empty">{(error as Error).message}</p>;
   if (!data) return <p className="empty">Loading…</p>;
 
   const byId = (id: number | null) => data.profiles.find((p) => p.id === id) ?? null;
   const teamProfile = byId(data.teamProfileId);
-  const failed = pick.error ?? team.error ?? remove.error;
   const select = (value: number | null, onChange: (id: number | null) => void, label: string) => (
     <select
       className="field"
@@ -160,7 +168,7 @@ function Body() {
         the team focus (yours first, each in its order), then <b>how long it has waited</b>. Each row says what placed
         it.
       </p>
-      {failed ? <p className="hint tone-danger">{(failed as Error).message}</p> : null}
+      {failed ? <p className="hint tone-danger">{failed.message}</p> : null}
 
       <h3>Team focus</h3>
       {data.canEdit ? (
@@ -179,6 +187,7 @@ function Body() {
       <h3>Profiles</h3>
       {editing ? (
         <Editor
+          key={editing === 'new' ? 'new' : editing.id}
           profile={editing === 'new' ? null : editing}
           known={data.labels}
           teamLabels={
@@ -203,13 +212,20 @@ function Body() {
                     </span>
                     {data.canEdit ? (
                       <>
-                        <button type="button" className="icon-button" title="Edit" onClick={() => setEditing(p)}>
+                        <button
+                          type="button"
+                          className="icon-button"
+                          title="Edit"
+                          aria-label={`Edit ${p.name}`}
+                          onClick={() => setEditing(p)}
+                        >
                           <IconPencilFilled size={16} />
                         </button>
                         <button
                           type="button"
                           className="icon-button"
                           title="Delete: the team focus and the picks using it are cleared"
+                          aria-label={`Delete ${p.name}`}
                           onClick={() => {
                             if (confirm(`Delete the profile "${p.name}"?`)) remove.mutate(p.id);
                           }}
@@ -261,7 +277,7 @@ function Body() {
       {data.log.length ? (
         <ul className="history">
           {data.log.map((l) => (
-            <li key={`${l.at}-${l.text}`}>
+            <li key={`${l.at}-${l.by}-${l.text}`}>
               <b>{l.by}</b> {l.text}, <Since at={l.at} />
             </li>
           ))}
@@ -336,13 +352,21 @@ function Editor({
             <span className="label-rank">{i + 1}</span>
             <span className="tag tone-violet">{l}</span>
             <span className="spacer" />
-            <button type="button" className="icon-button" title="Up" disabled={i === 0} onClick={() => move(i, -1)}>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={`Move ${l} up`}
+              title="Up"
+              disabled={i === 0}
+              onClick={() => move(i, -1)}
+            >
               <IconArrowUp size={15} />
             </button>
             <button
               type="button"
               className="icon-button"
               title="Down"
+              aria-label={`Move ${l} down`}
               disabled={i === labels.length - 1}
               onClick={() => move(i, 1)}
             >
@@ -352,6 +376,7 @@ function Editor({
               type="button"
               className="icon-button"
               title="Remove"
+              aria-label={`Remove ${l}`}
               onClick={() => setLabels(labels.filter((x) => x !== l))}
             >
               <IconX size={15} />

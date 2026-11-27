@@ -82,7 +82,7 @@ pushed whole; the browser only draws it. Bots' PRs and issues appear nowhere.
 | `waiting`    | PRs waiting on their author: DRAFT, CI FAIL, CHANGES ASKED                                                                                                                                                                                                                                                                                                     |
 | `review`     | Not waiting, not queued, verdict pending or reviewed without one                                                                                                                                                                                                                                                                                               |
 | `outside`    | PRs whose runs await a maintainer's approval (check suites `ACTION_REQUIRED` on the head commit), outside PRs needing a description, how many wait for a slot                                                                                                                                                                                                  |
-| `me`         | The signed-in user's PRs in the same groups, their hidden ones, and issues assigned to them                                                                                                                                                                                                                                                                    |
+| `me`         | The signed-in user's PRs in the same groups, their hidden ones, Next to review and issues assigned to them, in queue order (Priorities, below)                                                                                                                                                                                                                 |
 | `builds`     | `main`'s head and CI (failed checks named), the latest merge-queue runs, the latest nightly and stable release with downloads. Self-hosted runners worked out from their CI jobs (`workflow_job` webhooks, no Administration read): each runner's last job, busy or not, and the jobs queued for a runner's labels, amber past 15 minutes and red past an hour |
 | `board`      | Open issues per Status of project **Aurora Team Planning**, Triage oldest first, Waiting Review assigned to the signed-in user                                                                                                                                                                                                                                 |
 | `milestones` | Open milestones by due date (overdue flagged) and those closed in the last 30 days, with their progress                                                                                                                                                                                                                                                        |
@@ -154,6 +154,10 @@ whenever a model changes (after a webhook, a refresh or the reconcile, in a
   PRs that conflict, and PRs you reviewed since their last update. In queue
   order (below).
 
+- **needs rebase**: GitHub's `mergeable` is read with every PR (and from
+  `pull_request` webhooks once GitHub has worked it out). A PR whose branch
+  conflicts with its base carries the tag.
+
 ## Priorities: the order of My queue
 
 My queue's **Next to review** and **Issues assigned to me** follow three
@@ -168,7 +172,7 @@ keys, in this order (`src/domain/priorities.ts`):
 3. **how long it has waited** (opened), the longest first.
 
 Each row shows what placed it: its Priority, the label it matched, and how
-long it has waited. A line at the top of My queue names the profiles in use.
+long it has waited. A line above Next to review names the profiles in use.
 
 A **profile** is a name, what it is for, and labels in order. The
 **planners** (`planners:` in `hub.config.yaml`, the project manager and
@@ -178,10 +182,6 @@ whoever else steers the work) make and change profiles in the
 Everyone else sees the same window, picks their own profile, and can preview
 an order. Every change is kept in the window's history (who, what, when).
 Nothing is written to GitHub: the Priority and labels are read as they are.
-
-- **needs rebase**: GitHub's `mergeable` is read with every PR (and from
-  `pull_request` webhooks once GitHub has worked it out). A PR whose branch
-  conflicts with its base carries the tag.
 
 ## Hub status and your layout
 

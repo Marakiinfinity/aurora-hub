@@ -23,7 +23,7 @@ test('a planner makes a profile, sets the team focus, and My queue follows it', 
   await dialog.getByRole('button', { name: 'Add', exact: true }).click();
   await dialog.getByLabel('Add a label').fill('render');
   await dialog.getByRole('button', { name: 'Add', exact: true }).click();
-  await dialog.locator('.label-edit li', { hasText: 'render' }).getByRole('button', { name: 'Up' }).click();
+  await dialog.locator('.label-edit li', { hasText: 'render' }).getByRole('button', { name: 'Move render up' }).click();
   await expect(dialog.locator('.label-edit li').first()).toContainText('render');
   await expect(dialog.locator('.preview')).toContainText('Board issues in Todo or In progress');
   await dialog.getByRole('button', { name: 'Save' }).click();

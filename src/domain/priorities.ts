@@ -75,11 +75,14 @@ export function rank(item: RankInput, labels: string[]): Ranked {
   const has = new Set(item.labels.map((l) => l.toLowerCase()));
   const i = labels.findIndex((l) => has.has(l.toLowerCase()));
   return {
-    priorityRank: item.priority ? item.priorityRank : null,
+    // A Priority the option list doesn't know (renamed, removed) comes after the known ones.
+    priorityRank: item.priority ? (item.priorityRank ?? UNKNOWN_PRIORITY) : null,
     labelIndex: i < 0 ? null : i,
     why: { priority: item.priority ?? null, label: i < 0 ? null : (labels[i] as string), since: item.since },
   };
 }
+
+const UNKNOWN_PRIORITY = 1000;
 
 const nullsLast = (a: number | null, b: number | null) =>
   (a ?? Number.MAX_SAFE_INTEGER) - (b ?? Number.MAX_SAFE_INTEGER);

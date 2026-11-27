@@ -113,6 +113,8 @@ export interface Snapshot extends Phase2Snapshot {
   reviewsPosted?: ReviewPosted[];
   /** The queue profiles, the team focus and each person's pick (src/domain/priorities.ts). */
   queue?: QueueChoice;
+  /** Every open issue, bots' included: what a PR takes its Priority and labels from. */
+  linkedIssues?: LinkedIssue[];
 }
 
 /** A PR as every widget shows it. */
@@ -307,7 +309,7 @@ export function queueLabels(login: string, snap: Snapshot): string[] {
 
 const linkedIssues = (snap: Snapshot) =>
   new Map<number, LinkedIssue>(
-    snap.issues.map((i) => [
+    (snap.linkedIssues ?? snap.issues).map((i) => [
       i.number,
       { number: i.number, priority: i.priority ?? null, priorityRank: i.priorityRank ?? null, labels: i.labels },
     ]),
@@ -340,7 +342,8 @@ export function rankPrs(prs: SnapshotPr[], snap: Snapshot, labels: string[]) {
 /** Issues in queue order for `labels`, each with what placed it. */
 export function rankIssues(items: SnapshotIssue[], labels: string[]) {
   return sortRanked(
-    items,
+    // By number first: the sort is stable, so equal keys keep one order between recomputes.
+    [...items].sort((a, b) => a.number - b.number),
     (i) => ({
       priority: i.priority ?? null,
       priorityRank: i.priorityRank ?? null,

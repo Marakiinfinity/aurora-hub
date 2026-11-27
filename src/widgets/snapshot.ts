@@ -128,6 +128,12 @@ export async function loadSnapshot(
     agents: await loadAgentRows(db),
     staleDays: config.staleDays ?? 7,
     queue: await loadQueueChoice(db),
+    linkedIssues: open.map((i) => ({
+      number: i.number,
+      priority: i.priority,
+      priorityRank: i.priorityRank,
+      labels: i.labels,
+    })),
     ...(await loadPhase2(db, repoId, config)),
     reviewsPosted: await loadReviewsPosted(db, repoId, now),
   };

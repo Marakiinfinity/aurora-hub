@@ -85,7 +85,7 @@ export class WidgetService {
       await this.o.bus.publish(`widget:${id}`, JSON.stringify(model));
     }
     const inputs: Record<PerUserWidgetId, unknown> = {
-      me: [snap.prs, snap.issues, snap.queue, snap.reviewsPosted],
+      me: [snap.prs, snap.issues, snap.linkedIssues, snap.queue, snap.reviewsPosted],
       board: snap.board,
     };
     for (const id of PER_USER_WIDGETS) {

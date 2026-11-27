@@ -291,9 +291,11 @@ export function Me() {
               Ordered by Priority, then{' '}
               {data.focus.mine || data.focus.team ? (
                 <>
-                  {[data.focus.mine && `${data.focus.mine} (yours)`, data.focus.team && `${data.focus.team} (team)`]
-                    .filter(Boolean)
-                    .join(', ')}
+                  {data.focus.mine && data.focus.mine === data.focus.team
+                    ? `${data.focus.mine} (yours and the team's)`
+                    : [data.focus.mine && `${data.focus.mine} (yours)`, data.focus.team && `${data.focus.team} (team)`]
+                        .filter(Boolean)
+                        .join(', ')}
                 </>
               ) : (
                 'no profile'

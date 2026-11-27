@@ -88,7 +88,7 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     const { team, mine } = focusOf(choice, me);
     return {
       canEdit: isPlanner(req),
-      planners: [...planners],
+      planners: o.planners,
       profiles: await listProfiles(o.db),
       teamProfileId: team?.id ?? null,
       myProfileId: mine?.id ?? null,

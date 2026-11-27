@@ -60,6 +60,14 @@ describe('the queue order', () => {
     expect(rank(items.urgentAvatar, labels).why).toEqual({ priority: 'Urgent', label: 'avatar', since: '2026-11-25' });
   });
 
+  it('places a Priority the option list no longer knows after the known ones, before none', () => {
+    const labels: string[] = [];
+    const low = rank(item({ priority: 'Low', rank: 3, since: '2026-11-25' }), labels);
+    const renamed = rank(item({ priority: 'Critical', since: '2026-01-01' }), labels);
+    const none = rank(item({ since: '2025-01-01' }), labels);
+    expect([none, renamed, low].sort(compareRanked).map((r) => r.why.priority)).toEqual(['Low', 'Critical', null]);
+  });
+
   it('takes your own profile first, then the team focus, each label once', () => {
     const team = profile(1, '1.0', ['bug', 'render']);
     const mine = profile(2, 'Avatar dev', ['avatar', 'Bug']);
@@ -171,6 +179,14 @@ describe('My queue with profiles', () => {
     expect(team.next[0]?.why).toEqual({ priority: 'High', label: null, since: '2026-11-13T00:00:00Z' });
     expect(team.issues.map((i) => i.number)).toEqual([6, 5, 7]);
 
+    // A PR closing a bot-filed issue takes that issue's Priority too.
+    const fromBot = buildMe('alice', {
+      ...s,
+      prs: [snapPr(1), snapPr(8, { closesIssues: [30] })],
+      linkedIssues: [{ number: 30, priority: 'Urgent', priorityRank: 0, labels: [] }],
+    }) as MeModel;
+    expect(fromBot.next.map((p) => p.number)).toEqual([8, 1]);
+
     const mine = buildMe('alice', { ...s, queue: { ...(s.queue as Snapshot['queue'] & object), picks: { alice: 2 } } });
     const me = mine as MeModel;
     expect(me.focus).toEqual({ team: 'Release', mine: 'Render' });
@@ -181,7 +197,7 @@ describe('My queue with profiles', () => {
 
 describe('the priorities routes', () => {
   const NOW = new Date('2026-11-26T12:00:00Z');
-  const IGAO = { id: 201, login: 'iGao', name: null, avatarUrl: null };
+  const PM = { id: 201, login: 'Planner', name: null, avatarUrl: null };
   const BOB = { id: 202, login: 'bob', name: null, avatarUrl: null };
   const ORIGIN = 'https://hub.example.test';
   let db: Db;
@@ -199,18 +215,18 @@ describe('the priorities routes', () => {
       bus,
       widgets,
       webhookSecret: 'x',
-      planners: ['igao'],
+      planners: ['planner'],
       auth: {
         publicUrl: ORIGIN,
         org: 'Aurora-Viewer',
         team: 'Devs',
         sessionSecret: 'a-session-secret-of-at-least-32-characters',
-        oauth: { authorizeUrl: () => '', userFromCode: async () => IGAO },
+        oauth: { authorizeUrl: () => '', userFromCode: async () => PM },
         isMember: async () => 'active',
         now: () => NOW,
       },
     });
-    planner = await createSession(db, IGAO, NOW);
+    planner = await createSession(db, PM, NOW);
     dev = await createSession(db, BOB, NOW);
     devToken = (await createApiToken(db, BOB.id, 'read', NOW))?.token as string;
   });
@@ -241,13 +257,21 @@ describe('the priorities routes', () => {
       409,
     );
     expect((await send('PUT', '/api/priorities/team', planner, { profileId: id })).statusCode).toBe(204);
+    const other = (await send('POST', '/api/priorities/profiles', planner, { name: 'Other', labels: [] })).json().id;
+    expect(
+      (await send('PUT', `/api/priorities/profiles/${other}`, planner, { name: '1.0 push', labels: [] })).statusCode,
+    ).toBe(409);
+    expect((await send('DELETE', `/api/priorities/profiles/${other}`, planner)).statusCode).toBe(204);
+    expect((await send('PUT', '/api/priorities/pick', planner, { profileId: id, login: '*team' })).statusCode).toBe(
+      400,
+    );
 
     // A developer can't edit profiles, the team focus or someone else's pick…
     expect((await send('POST', '/api/priorities/profiles', dev, { name: 'Mine', labels: [] })).statusCode).toBe(403);
     expect((await send('PUT', `/api/priorities/profiles/${id}`, dev, { name: 'x', labels: [] })).statusCode).toBe(403);
     expect((await send('DELETE', `/api/priorities/profiles/${id}`, dev)).statusCode).toBe(403);
     expect((await send('PUT', '/api/priorities/team', dev, { profileId: null })).statusCode).toBe(403);
-    expect((await send('PUT', '/api/priorities/pick', dev, { profileId: id, login: 'igao' })).statusCode).toBe(403);
+    expect((await send('PUT', '/api/priorities/pick', dev, { profileId: id, login: 'planner' })).statusCode).toBe(403);
     // …but picks their own.
     expect((await send('PUT', '/api/priorities/pick', dev, { profileId: id })).statusCode).toBe(204);
     // A planner sets someone's.
@@ -257,12 +281,14 @@ describe('the priorities routes', () => {
 
     const mine = await read(dev);
     expect(mine).toMatchObject({ canEdit: false, teamProfileId: id, myProfileId: id });
-    expect(mine.profiles).toMatchObject([{ id, name: '1.0 push', labels: ['bug', 'render'], updatedBy: 'iGao' }]);
+    expect(mine.profiles).toMatchObject([{ id, name: '1.0 push', labels: ['bug', 'render'], updatedBy: 'Planner' }]);
     expect(mine.log.map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
-      'iGao set carol\'s profile to "1.0 push"',
+      'Planner set carol\'s profile to "1.0 push"',
       'bob set their own profile to "1.0 push"',
-      'iGao set the team focus to "1.0 push"',
-      'iGao created the profile "1.0 push"',
+      'Planner deleted the profile "Other"',
+      'Planner created the profile "Other"',
+      'Planner set the team focus to "1.0 push"',
+      'Planner created the profile "1.0 push"',
     ]);
     expect((await read(planner)).canEdit).toBe(true);
     expect(await loadQueueChoice(db)).toMatchObject({ teamProfileId: id, picks: { bob: id, carol: id } });

@@ -29,6 +29,7 @@ export function cleanProfile(body: unknown): ProfileInput | string {
   const description = typeof b.description === 'string' ? b.description.trim() : '';
   if (description.length > MAX_DESCRIPTION) return `the description is at most ${MAX_DESCRIPTION} characters`;
   if (!Array.isArray(b.labels)) return 'labels is a list';
+  if (b.labels.length > MAX_LABELS * 2) return `at most ${MAX_LABELS} labels`;
   const labels: string[] = [];
   for (const l of b.labels) {
     if (typeof l !== 'string') return 'each label is text';
@@ -79,7 +80,12 @@ export async function recentLog(db: Db, limit = 20) {
   return rows.map((r) => ({ at: iso(r.at), by: r.by, text: r.text }));
 }
 
-const nameTaken = (e: unknown) => /unique|duplicate/i.test(String((e as { cause?: unknown })?.cause ?? e));
+/** The Postgres error code of a failed query (postgres-js and PGlite both set it, under drizzle's `cause`). */
+const pgCode = (e: unknown) => {
+  const x = e as { code?: unknown; cause?: { code?: unknown } };
+  return String(x?.cause?.code ?? x?.code ?? '');
+};
+const nameTaken = (e: unknown) => pgCode(e) === '23505';
 
 /** The new profile's id; `taken` when the name is used, `full` past MAX_PROFILES. */
 export async function createProfile(db: Db, p: ProfileInput, by: string): Promise<number | 'taken' | 'full'> {
@@ -106,10 +112,12 @@ export async function updateProfile(
   const [before] = await db.select().from(queueProfiles).where(eq(queueProfiles.id, id));
   if (!before) return 'missing';
   try {
-    await db
+    const done = await db
       .update(queueProfiles)
       .set({ ...p, updatedBy: by, updatedAt: new Date().toISOString() })
-      .where(eq(queueProfiles.id, id));
+      .where(eq(queueProfiles.id, id))
+      .returning({ id: queueProfiles.id });
+    if (!done.length) return 'missing';
   } catch (e) {
     if (nameTaken(e)) return 'taken';
     throw e;
@@ -147,10 +155,16 @@ export async function setChoice(db: Db, scope: string, profileId: number | null,
   const [p] = await db.select({ name: queueProfiles.name }).from(queueProfiles).where(eq(queueProfiles.id, profileId));
   if (!p) return false;
   const at = new Date().toISOString();
-  await db
-    .insert(queueChoices)
-    .values({ scope, profileId, setBy: by, setAt: at })
-    .onConflictDoUpdate({ target: queueChoices.scope, set: { profileId, setBy: by, setAt: at } });
+  try {
+    await db
+      .insert(queueChoices)
+      .values({ scope, profileId, setBy: by, setAt: at })
+      .onConflictDoUpdate({ target: queueChoices.scope, set: { profileId, setBy: by, setAt: at } });
+  } catch (e) {
+    // Deleted in the meantime.
+    if (pgCode(e) === '23503') return false;
+    throw e;
+  }
   await log(db, by, `set ${whose} to "${p.name}"`);
   return true;
 }
