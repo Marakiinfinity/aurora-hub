@@ -24,7 +24,7 @@
     "test:e2e": "playwright test"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.8",
+    "@biomejs/biome": "^2.6.9",
     "@electric-sql/pglite": "^0.6.0",
     "@playwright/test": "^1.65.1",
     "@tabler/icons-react": "^3.52.0",
