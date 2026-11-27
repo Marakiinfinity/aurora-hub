@@ -233,6 +233,13 @@ const app = await buildServer({
     { team: 'Devs', role: 'dev' },
     { team: 'QA', role: 'qa' },
   ],
+  // The organisation's teams, for the planners to add a sign-in team.
+  orgTeams: async () => [
+    { slug: 'devs', name: 'Devs' },
+    { slug: 'qa', name: 'QA' },
+    { slug: 'qa-mac', name: 'QA Mac' },
+    { slug: 'docs', name: 'Docs' },
+  ],
   onEnqueued: () => worker.wake(),
   webRoot: new URL('../../dist/web', import.meta.url).pathname,
   push: { vapid: await loadVapid(db) },

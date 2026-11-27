@@ -4,7 +4,8 @@
 import pino from 'pino';
 import { githubOAuth } from './auth/github-oauth.js';
 import { purgeExpiredSessions } from './auth/sessions.js';
-import { cachedTeamMembers, teamMembers, teamMembership } from './auth/team.js';
+import { signInTeamsOf } from './auth/sign-in-teams.js';
+import { cachedTeamMembers, orgTeams, teamMembers, teamMembership } from './auth/team.js';
 import { githubAccess, loadConfig } from './config/config.js';
 import { openDb } from './db/client.js';
 import { type AppClient, createAppClient, createTokenClient, type GitHubApi } from './github/client.js';
@@ -133,20 +134,25 @@ if (gh) {
   })();
 }
 
+// The config's teams and those the planners added, read on every check.
+const signInTeams = signInTeamsOf(db, config.signIn.teams);
+const members = gh
+  ? cachedTeamMembers(
+      () => teamMembers(gh as GitHubApi, config.signIn.org, signInTeams),
+      undefined,
+      undefined,
+      (err) => log.warn({ err }, 'could not list the sign-in teams: People shows who has signed in'),
+    )
+  : undefined;
 const app = await buildServer({
   db,
   bus,
   repo: { owner: config.repo.owner, name: config.repo.name },
   planners: config.planners,
   signInTeams: config.signIn.teams,
-  teamMembers: gh
-    ? cachedTeamMembers(
-        () => teamMembers(gh as GitHubApi, config.signIn.org, config.signIn.teams),
-        undefined,
-        undefined,
-        (err) => log.warn({ err }, 'could not list the sign-in teams: People shows who has signed in'),
-      )
-    : undefined,
+  teamMembers: members,
+  orgTeams: gh ? () => orgTeams(gh as GitHubApi, config.signIn.org) : undefined,
+  onSignInTeamsChanged: () => members?.clear(),
   bots: config.bots,
   push: { vapid, test: (userId) => pusher.test(userId) },
   status: { access, startedAt: new Date().toISOString() },
@@ -166,13 +172,13 @@ const app = await buildServer({
   auth: {
     publicUrl: config.publicUrl,
     org: config.signIn.org,
-    teams: config.signIn.teams.map((t) => t.team),
+    teams: async () => (await signInTeams()).map((t) => t.team),
     sessionSecret: config.sessionSecret,
     oauth:
       config.github.clientId && config.github.clientSecret
         ? githubOAuth({ clientId: config.github.clientId, clientSecret: config.github.clientSecret })
         : null,
-    isMember: gh ? teamMembership(gh, config.signIn.org, config.signIn.teams) : null,
+    isMember: gh ? teamMembership(gh, config.signIn.org, signInTeams) : null,
   },
 });
 {

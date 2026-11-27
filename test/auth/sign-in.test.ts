@@ -25,6 +25,8 @@ let membershipCalls: string[];
 /** The roles of the teams an active member is on: dev unless set. */
 let roles: Record<string, string[]>;
 let exchanges: { code: string; codeVerifier: string; redirectUri: string }[];
+/** The sign-in teams, read again on every page, as the planners can add some. */
+let teamNames: string[];
 const byCode: Record<string, GitHubUser> = { 'code-alice': ALICE, 'code-mallory': MALLORY, 'code-pat': PAT };
 
 const oauth: GitHubOAuth = {
@@ -46,7 +48,7 @@ async function build(withAuth = true) {
       ? {
           publicUrl: PUBLIC,
           org: 'Aurora-Viewer',
-          teams: ['Devs'],
+          teams: async () => teamNames,
           sessionSecret: SECRET,
           oauth,
           isMember: async (login) => {
@@ -68,6 +70,7 @@ beforeEach(async () => {
   membershipCalls = [];
   roles = {};
   exchanges = [];
+  teamNames = ['Devs'];
   await build();
 });
 afterEach(async () => {
@@ -156,6 +159,14 @@ describe('sign-in', () => {
     expect(await db.select().from(sessions)).toHaveLength(0);
     expect(await db.select().from(users)).toHaveLength(0);
     expect(membershipCalls).toEqual(['mallory']);
+  });
+
+  it('names the sign-in teams as they are now', async () => {
+    expect((await app.inject({ url: '/signin' })).body).toContain('team <b>Aurora-Viewer/Devs</b>');
+    teamNames = ['Devs', 'qa-mac'];
+    expect((await app.inject({ url: '/signin' })).body).toContain(
+      'teams <b>Aurora-Viewer/Devs</b> or <b>Aurora-Viewer/qa-mac</b>',
+    );
   });
 
   it('refuses a pending invitation', async () => {

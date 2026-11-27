@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import { type AuthOptions, registerAuth } from '../auth/routes.js';
-import type { SignInTeam, TeamMember } from '../auth/team.js';
+import type { OrgTeam, SignInTeam, TeamMember } from '../auth/team.js';
 import { type CalendarRouteOptions, registerCalendar } from '../calendar/route.js';
 import type { Db } from '../db/client.js';
 import { registerPush } from '../push/routes.js';
@@ -43,6 +43,10 @@ export interface ServerDeps {
   teamMembers?: () => Promise<TeamMember[]>;
   /** hub.config.yaml `signIn.teams`, for the Access window's roles. */
   signInTeams?: SignInTeam[];
+  /** The organisation's teams, for the planners to add a sign-in team; none can be added without. */
+  orgTeams?: () => Promise<OrgTeam[]>;
+  /** The planners changed the sign-in teams: their members are read again. */
+  onSignInTeamsChanged?: () => void;
   /** The status panel's facts about this Hub. */
   status?: { access: string; startedAt: string };
   /** Notifications (Web Push); off without. */
@@ -162,6 +166,9 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       planners: deps.planners ?? [],
       teams: deps.signInTeams ?? [],
       teamMembers: deps.teamMembers,
+      orgTeams: deps.orgTeams,
+      onTeamsChanged: deps.onSignInTeamsChanged,
+      now: deps.auth?.now,
     });
   }
 

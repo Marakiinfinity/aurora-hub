@@ -1,19 +1,21 @@
 // Access: who sees what (src/access/). For the planners only (hub.config.yaml
-// `planners`), who see everything: each role's rule (the sign-in teams'
-// roles), each person's own rule instead of their roles', and the history.
+// `planners`), who see everything: the sign-in teams (the config's, and
+// those they add, each giving a role), each role's rule, each person's own
+// rule instead of their roles', and the history.
 // A rule gives PRs, issues and QA work a level each (all, their own, none);
 // PRs and issues can also list labels shown whatever the level. Opened from
 // the top bar.
 
-import { IconPencilFilled, IconPlus, IconTrashFilled, IconX } from '@tabler/icons-react';
+import { IconLockFilled, IconPencilFilled, IconPlus, IconTrashFilled, IconX } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { LEVEL_WORDS, widest } from '../../src/access/access';
 import { api, put } from './Priorities';
 import { Since } from './time';
-import type { AccessAnswer, Level, Rule, Scope } from './types';
+import type { AccessAnswer, AccessTeam, Level, OrgTeam, Rule, Scope } from './types';
 
 const OPEN = 'hub-access';
+const teamPath = (team: string) => `/api/access/teams/${encodeURIComponent(team)}`;
 
 /** Opens the Access window from anywhere on the page. */
 export function openAccess() {
@@ -85,8 +87,8 @@ export function AccessWindow() {
   );
 }
 
-/** Whose rule is being edited: a role's or a person's. */
-type Editing = { role: string } | { login: string } | null;
+/** What is being edited: a role's or a person's rule, a team's role, or a new team. */
+type Editing = { role: string } | { login: string } | { team: string } | { adding: true } | null;
 
 function Body() {
   const qc = useQueryClient();
@@ -105,10 +107,18 @@ function Body() {
     onSuccess: done,
     onError: (e: Error) => setFailed(e),
   });
+  const saveTeam = useMutation({
+    mutationFn: ({ team, role }: { team: string; role: string | null }) =>
+      role === null ? api<null>(teamPath(team), { method: 'DELETE' }) : put(teamPath(team), { role }),
+    onMutate: () => setFailed(null),
+    onSuccess: done,
+    onError: (e: Error) => setFailed(e),
+  });
   if (error) return <p className="empty">{(error as Error).message}</p>;
   if (!data) return <p className="empty">Loading…</p>;
 
   const rolePath = (role: string) => `/api/access/roles/${encodeURIComponent(role)}`;
+  const roleNames = data.roles.map((r) => r.role);
   const personPath = (login: string) => `/api/access/people/${encodeURIComponent(login)}`;
   const isEditing = (e: Editing) => JSON.stringify(e) === JSON.stringify(editing);
   const editor = (start: Rule, path: string) => (
@@ -132,10 +142,96 @@ function Body() {
       </p>
       {failed ? <p className="hint tone-danger">{failed.message}</p> : null}
 
-      <h3>Roles</h3>
+      <h3>Sign-in teams</h3>
       <p className="hint">
-        A role is a sign-in team's (hub.config.yaml <code>signIn.teams</code>). A role without a rule sees only its own.
+        The members of these GitHub teams may sign in, with the team's role. The teams of hub.config.yaml{' '}
+        <code>signIn.teams</code> are changed there only. A change reaches those signed in within a minute.
       </p>
+      <ul className="rules">
+        {data.teams.map((t) => (
+          <li key={t.team}>
+            <div className="rule-row">
+              <span className="rule-who">
+                <b>{t.name}</b>
+                <span className="muted">
+                  {t.from === 'config' ? (
+                    ' · hub.config.yaml'
+                  ) : (
+                    <>
+                      {' '}
+                      · added by {t.addedBy}, <Since at={t.addedAt ?? ''} />
+                    </>
+                  )}
+                </span>
+              </span>
+              <span className="tag tone-violet">{t.role}</span>
+              {t.from === 'config' ? (
+                <span className="icon-button" title="Set in hub.config.yaml">
+                  <IconLockFilled size={16} aria-label={`${t.name} is set in hub.config.yaml`} />
+                </span>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    title="Change the team's role"
+                    aria-label={`Change the ${t.name} team's role`}
+                    onClick={() => setEditing({ team: t.team })}
+                  >
+                    <IconPencilFilled size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    title="Remove the team"
+                    aria-label={`Remove the ${t.name} team`}
+                    onClick={() => {
+                      if (
+                        confirm(
+                          `Remove the sign-in team ${t.name}? Its members on no other sign-in team are signed out.`,
+                        )
+                      )
+                        saveTeam.mutate({ team: t.team, role: null });
+                    }}
+                  >
+                    <IconTrashFilled size={16} />
+                  </button>
+                </>
+              )}
+            </div>
+            {isEditing({ team: t.team }) ? (
+              <TeamEditor
+                start={t}
+                roles={roleNames}
+                saving={saveTeam.isPending}
+                onCancel={() => setEditing(null)}
+                onSave={(role) => saveTeam.mutate({ team: t.team, role })}
+              />
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {data.canAddTeams ? (
+        isEditing({ adding: true }) ? (
+          <TeamEditor
+            listed={data.teams}
+            roles={roleNames}
+            saving={saveTeam.isPending}
+            onCancel={() => setEditing(null)}
+            onSave={(role, team) => saveTeam.mutate({ team, role })}
+          />
+        ) : (
+          <button type="button" className="button" onClick={() => setEditing({ adding: true })}>
+            <IconPlus size={16} />
+            Add a team
+          </button>
+        )
+      ) : (
+        <p className="muted">Adding a team needs the Hub's GitHub access.</p>
+      )}
+
+      <h3>Roles</h3>
+      <p className="hint">A role is given by the sign-in teams. A role without a rule sees only its own.</p>
       <ul className="rules">
         {data.roles.map((r) => (
           <li key={r.role}>
@@ -251,6 +347,91 @@ function Body() {
         <p className="muted">No changes yet.</p>
       )}
     </div>
+  );
+}
+
+/**
+ * A team's role, or a new team (`listed`: the sign-in teams already there,
+ * left out of the organisation's teams to pick from).
+ */
+function TeamEditor({
+  start,
+  listed,
+  roles,
+  saving,
+  onCancel,
+  onSave,
+}: {
+  start?: AccessTeam;
+  listed?: AccessTeam[];
+  roles: string[];
+  saving: boolean;
+  onCancel: () => void;
+  onSave: (role: string, team: string) => void;
+}) {
+  const adding = !start;
+  const org = useQuery({
+    queryKey: ['org-teams'],
+    queryFn: () => api<{ teams: OrgTeam[] }>('/api/access/org-teams'),
+    enabled: adding,
+  });
+  const taken = new Set((listed ?? []).flatMap((t) => [t.team.toLowerCase(), t.name.toLowerCase()]));
+  const free = (org.data?.teams ?? []).filter(
+    (t) => !taken.has(t.slug.toLowerCase()) && !taken.has(t.name.toLowerCase()),
+  );
+  const [team, setTeam] = useState(start?.team ?? '');
+  const [role, setRole] = useState(start?.role ?? '');
+  const valid = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(role) && !!team && role !== start?.role;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (valid) onSave(role, team);
+  };
+  return (
+    <form className="rule-editor" onSubmit={submit}>
+      {adding ? (
+        <div className="rule-kind">
+          <span className="rule-kind-name">Team</span>
+          {org.error ? (
+            <span className="tone-danger">{(org.error as Error).message}</span>
+          ) : (
+            <select className="field" aria-label="Team" value={team} onChange={(e) => setTeam(e.target.value)}>
+              <option value="">{org.data ? (free.length ? 'Pick a team' : 'No other team') : 'Loading…'}</option>
+              {free.map((t) => (
+                <option key={t.slug} value={t.slug}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      ) : null}
+      <div className="rule-kind">
+        <span className="rule-kind-name">Role</span>
+        <input
+          className="field"
+          aria-label="Role"
+          placeholder="qa"
+          list="access-roles"
+          maxLength={40}
+          value={role}
+          onChange={(e) => setRole(e.target.value.trim().toLowerCase())}
+        />
+        <datalist id="access-roles">
+          {roles.map((r) => (
+            <option key={r} value={r} />
+          ))}
+        </datalist>
+        <span className="muted">an existing role, or a new one: lower-case words joined by dashes</span>
+      </div>
+      <div className="editor-actions">
+        <button type="button" className="button" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="submit" className="button primary" disabled={saving || !valid}>
+          {adding ? 'Add' : 'Save'}
+        </button>
+      </div>
+    </form>
   );
 }
 

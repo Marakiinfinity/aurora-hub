@@ -32,7 +32,8 @@ import { registerTokenRoutes } from './token-routes.js';
 export const SESSION_COOKIE = '__Host-hub_session';
 const STATE_COOKIE = '__Host-hub_oauth';
 const STATE_MINUTES = 10;
-const RECHECK_MS = 60 * 60_000;
+/** How long GitHub's answer on someone's teams holds before it is asked again. */
+export const RECHECK_MS = 60 * 60_000;
 /** After a failed recheck (GitHub down), try again in 5 minutes, not on every request. */
 const RETRY_MS = 5 * 60_000;
 /**
@@ -85,8 +86,8 @@ export interface AuthOptions {
   db: Db;
   publicUrl: string;
   org: string;
-  /** The sign-in teams' names, for the pages that say who may sign in. */
-  teams: string[];
+  /** The sign-in teams' names, for the pages that say who may sign in (read again each time: the planners can add some). */
+  teams: string[] | (() => Promise<string[]>);
   /** Sign-in is off (every protected route refuses) until all three are set. */
   sessionSecret: string | null;
   oauth: GitHubOAuth | null;
@@ -134,10 +135,16 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
   if (o.sessionSecret && o.sessionSecret.length < 32) throw new Error('SESSION_SECRET must be at least 32 characters');
   const enabled = !!(o.sessionSecret && o.oauth && o.isMember);
   const redirectUri = `${o.publicUrl}/auth/callback`;
-  const names = o.teams.map((t) => `${o.org}/${t}`);
+  const names = async () => (typeof o.teams === 'function' ? await o.teams() : o.teams).map((t) => `${o.org}/${t}`);
   // "team Org/Devs", "teams Org/Devs or Org/QA".
-  const teamName = `${names.length > 1 ? 'teams' : 'team'} ${names.join(' or ')}`;
-  const teamHtml = `${names.length > 1 ? 'teams' : 'team'} ${names.map((n) => `<b>${escapeHtml(n)}</b>`).join(' or ')}`;
+  const teamName = async () => {
+    const n = await names();
+    return `${n.length > 1 ? 'teams' : 'team'} ${n.join(' or ')}`;
+  };
+  const teamHtml = async () => {
+    const n = await names();
+    return `${n.length > 1 ? 'teams' : 'team'} ${n.map((x) => `<b>${escapeHtml(x)}</b>`).join(' or ')}`;
+  };
 
   await app.register(cookie, o.sessionSecret ? { secret: o.sessionSecret } : {});
   app.decorateRequest('user', null);
@@ -271,12 +278,12 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
       return reply.code(401).send({ error: 'sign-in required', signIn: '/signin' });
     }
     if ('tokenRefused' in r) return reply.code(403).send({ error: r.tokenRefused });
-    if ('refused' in r) return reply.code(403).send({ error: `not a member of ${teamName}` });
+    if ('refused' in r) return reply.code(403).send({ error: `not a member of ${await teamName()}` });
     if ('unconfirmed' in r)
       return reply
         .code(503)
         .header('retry-after', String(RETRY_MS / 1000))
-        .send({ error: `GitHub has not confirmed membership of ${teamName} for a day; try again later` });
+        .send({ error: `GitHub has not confirmed membership of ${await teamName()} for a day; try again later` });
   };
   app.decorate('requireUser', gate({ session: true, token: 'read' }));
   app.decorate('requireSession', gate({ session: true, token: null }));
@@ -297,7 +304,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
       reply,
       200,
       'Aurora Hub',
-      `<p>For members of ${teamHtml}.</p>
+      `<p>For members of ${await teamHtml()}.</p>
        <p><a class="button" href="/auth/login?next=${encodeURIComponent(next)}">Sign in with GitHub</a></p>`,
     );
   });
@@ -367,7 +374,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
         'Not a team member',
         `<p>You are signed in to GitHub as <b>${escapeHtml(user.login)}</b>, who is not ${
           pending ? 'yet an active' : 'a'
-        } member of ${teamHtml}.</p>${pending ? '<p>Accept the invitation on GitHub, then sign in again.</p>' : ''}`,
+        } member of ${await teamHtml()}.</p>${pending ? '<p>Accept the invitation on GitHub, then sign in again.</p>' : ''}`,
       );
     }
 
@@ -397,13 +404,14 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     // Back to the same page once signed in: a link to a PR survives the sign-in.
     if (!r || 'tokenRefused' in r)
       return reply.redirect(req.url === '/' ? '/signin' : `/signin?next=${encodeURIComponent(req.url)}`);
-    if ('refused' in r) return page(reply, 403, 'Not a team member', `<p>You are no longer on ${teamHtml}.</p>`);
+    if ('refused' in r)
+      return page(reply, 403, 'Not a team member', `<p>You are no longer on ${await teamHtml()}.</p>`);
     if ('unconfirmed' in r)
       return page(
         reply,
         503,
         'Could not check team membership',
-        `<p>GitHub has not confirmed for a day that you are on ${teamHtml}. ` +
+        `<p>GitHub has not confirmed for a day that you are on ${await teamHtml()}. ` +
           'The Hub opens again once it does. Its log says why (<code>docker compose logs hub | grep membership</code>).</p>',
       );
     if (o.serveApp) return o.serveApp(reply);

@@ -26,10 +26,19 @@ A role is lower-case words joined by dashes. Someone on two of the teams
 has both roles; two teams can give the same role. The older form,
 `signIn: {org, team}`, still works: its one team gives `dev`.
 
+The planners can add more teams of `signIn.org` in the
+[Access window](#the-access-window), each with its role, without touching
+the config or restarting. Those are kept in the database. The config's teams
+are shown there locked: only whoever runs the server changes them, so a
+planner can't lock the config's teams out. A team the config names later
+gives the config's role, whatever the planners set.
+
 Membership and roles are read from GitHub at sign-in and again every hour
 ([GitHub App](github-app.md#sign-in)). Someone moved to another team gets its
 role at that recheck; an open page is sent its cards again with the new
-role. Someone off every team is signed out.
+role. Someone off every team is signed out. A planner adding, changing or
+removing a team makes everyone's recheck due at once: it reaches those
+signed in at their next request, and an open page within a minute.
 
 ## Rules
 
@@ -89,7 +98,13 @@ without QA work, the PR cards and the issue cards).
 The planners set the rules in the **Access** window, the shield icon in the
 top bar, shown to planners only:
 
-- **Roles**: each role of `signIn.teams`, with its rule or "no rule: only
+- **Sign-in teams**: the config's teams (locked) and those the planners
+  added (who, when), each with its role. **Add a team** picks one of the
+  organisation's teams (read from GitHub) and gives it a role, an existing
+  one or a new one; the pencil changes an added team's role and the bin
+  removes it. A new role starts without a rule: its members see only their
+  own until a planner sets one.
+- **Roles**: each role the sign-in teams give, with its rule or "no rule: only
   their own", to edit or remove. A role whose team left the config keeps its
   rule until it is removed.
 - **People**: the sign-in teams' members (read from GitHub every 10

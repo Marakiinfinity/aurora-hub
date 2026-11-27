@@ -158,15 +158,20 @@ How the order is worked out: [Priorities](priorities.md).
 
 ## Access
 
-| Request                         | Returns                                                              | Token |
-| ------------------------------- | -------------------------------------------------------------------- | ----- |
-| `GET /api/access`               | The roles and their rules, the people, the labels, history: planners | no    |
-| `PUT /api/access/roles/:role`   | `{"rule":{…}\|null}`: a role's rule; null removes it: planners       | no    |
-| `PUT /api/access/people/:login` | `{"rule":{…}\|null}`: someone's own rule; null removes it: planners  | no    |
+| Request                          | Returns                                                              | Token |
+| -------------------------------- | -------------------------------------------------------------------- | ----- |
+| `GET /api/access`                | The roles and their rules, the people, the labels, history: planners | no    |
+| `PUT /api/access/roles/:role`    | `{"rule":{…}\|null}`: a role's rule; null removes it: planners       | no    |
+| `PUT /api/access/people/:login`  | `{"rule":{…}\|null}`: someone's own rule; null removes it: planners  | no    |
+| `GET /api/access/org-teams`      | The organisation's teams (`slug`, `name`), to add one: planners      | no    |
+| `PUT /api/access/teams/:team`    | `{"role":"qa"}`: adds a sign-in team (its slug), or changes its role | no    |
+| `DELETE /api/access/teams/:team` | Removes a sign-in team the planners added: planners                  | no    |
 
 A rule is `{"prs":{"level","labels"},"issues":{"level","labels"},"qa":level}`,
 each level `all`, `mine` or `none`. A role no sign-in team gives answers 404
-(its kept rule can still be removed). Who sees what: [Access](access.md).
+(its kept rule can still be removed). A team of hub.config.yaml answers 409
+to `PUT` and `DELETE` on `/api/access/teams` (it changes there only), and a
+team the organisation doesn't have 404. Who sees what: [Access](access.md).
 
 ## Reporter
 

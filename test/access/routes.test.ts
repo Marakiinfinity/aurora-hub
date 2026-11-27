@@ -4,9 +4,10 @@
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApiToken } from '../../src/auth/api-tokens.js';
-import { SESSION_COOKIE } from '../../src/auth/routes.js';
+import { RECHECK_MS, SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
+import { sessions } from '../../src/db/schema.js';
 import { buildServer } from '../../src/http/server.js';
 import { localBus } from '../../src/redis.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
@@ -60,6 +61,13 @@ let close: () => Promise<void>;
 let app: FastifyInstance;
 let widgets: WidgetService;
 const cookies: Record<string, string> = {};
+let teamsChanged = 0;
+const ORG_TEAMS = [
+  { slug: 'devs', name: 'Devs' },
+  { slug: 'qa', name: 'QA' },
+  { slug: 'qa-mac', name: 'QA Mac' },
+  { slug: 'docs', name: 'Docs' },
+];
 
 beforeEach(async () => {
   ({ db, close } = await testDb());
@@ -100,6 +108,10 @@ beforeEach(async () => {
       { login: 'ann', roles: ['qa'] },
       { login: 'ben', roles: ['qa'] },
     ],
+    orgTeams: async () => ORG_TEAMS,
+    onSignInTeamsChanged: () => {
+      teamsChanged++;
+    },
     auth: {
       publicUrl: ORIGIN,
       org: 'Aurora-Viewer',
@@ -110,6 +122,7 @@ beforeEach(async () => {
       now: () => NOW,
     },
   });
+  teamsChanged = 0;
   cookies.pm = await createSession(db, PM, NOW, ['dev']);
   cookies.bob = await createSession(db, BOB, NOW, ['dev']);
   cookies.ann = await createSession(db, ANN, NOW, ['qa']);
@@ -294,5 +307,99 @@ describe('the Access window', () => {
     expect((await putRule('pm', '/api/access/roles/qa', undefined)).statusCode).toBe(400);
     expect((await putRule('pm', '/api/access/roles/docs', QA_MAC)).statusCode).toBe(404);
     expect((await putRule('pm', '/api/access/roles/Not%20a%20role', QA_MAC)).statusCode).toBe(400);
+  });
+});
+
+describe('the sign-in teams', () => {
+  const putTeam = (who: string, team: string, role: unknown, origin = ORIGIN) =>
+    app.inject({
+      method: 'PUT',
+      url: `/api/access/teams/${team}`,
+      headers: { origin },
+      cookies: { [SESSION_COOKIE]: cookies[who] as string },
+      payload: { role },
+    });
+  const removeTeam = (who: string, team: string) =>
+    app.inject({
+      method: 'DELETE',
+      url: `/api/access/teams/${team}`,
+      headers: { origin: ORIGIN },
+      cookies: { [SESSION_COOKIE]: cookies[who] as string },
+    });
+  const teams = async () =>
+    (
+      (await get('pm', '/api/access')).json().teams as { team: string; role: string; from: string; addedBy: string }[]
+    ).map((t) => `${t.team} ${t.role} ${t.from}${t.addedBy ? ` ${t.addedBy}` : ''}`);
+  const checkedAt = async () =>
+    (await db.select({ at: sessions.checkedAt }).from(sessions)).map((s) => Date.parse(s.at));
+
+  it("lists the config's teams, which can't be changed here", async () => {
+    const a = (await get('pm', '/api/access')).json();
+    expect(a.canAddTeams).toBe(true);
+    expect(await teams()).toEqual(['Devs dev config', 'QA qa config']);
+    expect((await putTeam('pm', 'QA', 'dev')).statusCode).toBe(409);
+    expect((await putTeam('pm', 'devs', 'qa')).statusCode).toBe(409);
+    expect((await removeTeam('pm', 'Devs')).statusCode).toBe(409);
+  });
+
+  it("adds an organisation's team, changes its role and removes it, each in the history", async () => {
+    expect((await putTeam('pm', 'qa-mac', 'qa')).statusCode).toBe(204);
+    expect(await teams()).toEqual(['Devs dev config', 'QA qa config', 'qa-mac qa hub pm']);
+    let a = (await get('pm', '/api/access')).json();
+    expect(a.roles.find((r: { role: string }) => r.role === 'qa').teams).toEqual(['QA', 'qa-mac']);
+
+    expect((await putTeam('pm', 'qa-mac', 'mac-testers')).statusCode).toBe(204);
+    a = (await get('pm', '/api/access')).json();
+    expect(a.roles.map((r: { role: string; teams: string[] }) => `${r.role}: ${r.teams.join(', ')}`)).toEqual([
+      'dev: Devs',
+      'mac-testers: qa-mac',
+      'qa: QA',
+    ]);
+    // The role a planner's team gives takes a rule like any other.
+    expect((await putRule('pm', '/api/access/roles/mac-testers', QA_MAC)).statusCode).toBe(204);
+    // The same role again changes nothing.
+    expect((await putTeam('pm', 'qa-mac', 'mac-testers')).statusCode).toBe(204);
+
+    expect((await removeTeam('pm', 'qa-mac')).statusCode).toBe(204);
+    expect((await removeTeam('pm', 'qa-mac')).statusCode).toBe(404);
+    expect(await teams()).toEqual(['Devs dev config', 'QA qa config']);
+    expect(teamsChanged).toBe(3);
+    a = (await get('pm', '/api/access')).json();
+    expect(a.log.slice(0, 4).map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
+      'pm removed the sign-in team QA Mac (mac-testers)',
+      "pm set the mac-testers role's rule: PRs none + mac, issues none + mac, QA their own",
+      'pm gave the team QA Mac the role mac-testers (was qa)',
+      'pm added the sign-in team QA Mac, as qa',
+    ]);
+    // Its role keeps the rule, with no team giving it, until it is removed.
+    expect(a.roles.find((r: { role: string }) => r.role === 'mac-testers')).toEqual({
+      role: 'mac-testers',
+      teams: [],
+      rule: QA_MAC,
+    });
+  });
+
+  it('makes everyone due for their membership check, so the change reaches them now', async () => {
+    expect(await checkedAt()).toEqual([NOW.getTime(), NOW.getTime(), NOW.getTime()]);
+    expect((await putTeam('pm', 'qa-mac', 'qa')).statusCode).toBe(204);
+    expect(await checkedAt()).toEqual(Array(3).fill(NOW.getTime() - RECHECK_MS));
+  });
+
+  it('refuses a team the organisation lacks, a bad role, and anyone but a planner', async () => {
+    expect((await putTeam('pm', 'nobody', 'qa')).statusCode).toBe(404);
+    expect((await putTeam('pm', 'docs', 'Docs Team')).statusCode).toBe(400);
+    expect((await putTeam('pm', 'docs', undefined)).statusCode).toBe(400);
+    expect((await putTeam('bob', 'docs', 'docs')).statusCode).toBe(403);
+    expect((await putTeam('pm', 'docs', 'docs', 'https://evil.test')).statusCode).toBe(403);
+    expect((await removeTeam('ann', 'docs')).statusCode).toBe(403);
+    expect((await get('bob', '/api/access/org-teams')).statusCode).toBe(403);
+    expect((await get('pm', '/api/access/org-teams')).json().teams.map((t: { name: string }) => t.name)).toEqual([
+      'Devs',
+      'Docs',
+      'QA',
+      'QA Mac',
+    ]);
+    expect(await teams()).toEqual(['Devs dev config', 'QA qa config']);
+    expect(teamsChanged).toBe(0);
   });
 });

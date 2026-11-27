@@ -630,3 +630,16 @@ export const accessLog = pgTable(
   },
   (t) => [index('access_log_at_idx').on(t.at)],
 );
+
+/**
+ * Sign-in teams the planners added in the Access window, on top of
+ * hub.config.yaml `signIn.teams` (which they can't change): `team` is the
+ * GitHub team's slug, `name` its name when it was added.
+ */
+export const signInTeams = pgTable('sign_in_teams', {
+  team: text('team').primaryKey(),
+  name: text('name').notNull(),
+  role: text('role').notNull(),
+  addedBy: text('added_by').notNull(),
+  addedAt: ts('added_at').notNull().defaultNow(),
+});

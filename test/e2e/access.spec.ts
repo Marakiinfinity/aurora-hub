@@ -56,3 +56,45 @@ test('a QA sees their QA work and the issues their rule lists, and nothing else'
   await expect(titles.filter({ hasText: 'To review' })).toHaveCount(0);
   await expect(titles.filter({ hasText: 'Needs a decision' })).toHaveCount(0);
 });
+
+test('a planner adds a sign-in team, changes its role and removes it', async ({ page }) => {
+  await page.goto('/auth/login');
+  await expect(page.locator('.live')).toHaveText('Live');
+  await page.getByRole('button', { name: 'Access: who sees what' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Access' });
+  const teams = dialog.locator('.rules').first();
+  await expect(teams.locator('li')).toHaveCount(2);
+  await expect(teams.locator('li').first()).toContainText('Devs · hub.config.yaml');
+  await expect(dialog.getByLabel('Devs is set in hub.config.yaml')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Remove the Devs team' })).toHaveCount(0);
+
+  await dialog.getByRole('button', { name: 'Add a team' }).click();
+  // The config's teams are not offered again.
+  await expect(dialog.getByLabel('Team', { exact: true }).locator('option')).toHaveText([
+    'Pick a team',
+    'Docs',
+    'QA Mac',
+  ]);
+  await dialog.getByLabel('Team', { exact: true }).selectOption({ label: 'QA Mac' });
+  await dialog.getByLabel('Role', { exact: true }).fill('qa');
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  const mac = teams.locator('li', { hasText: 'QA Mac' });
+  await expect(mac).toContainText('added by tester');
+  await expect(mac.locator('.tag')).toHaveText('qa');
+  const qa = dialog.locator('.rules li', { has: page.locator('b', { hasText: /^qa$/ }) });
+  await expect(qa).toContainText('team QA, qa-mac');
+
+  await dialog.getByRole('button', { name: "Change the QA Mac team's role" }).click();
+  await dialog.getByLabel('Role', { exact: true }).fill('mac-testers');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(mac.locator('.tag')).toHaveText('mac-testers');
+  await expect(dialog.locator('.rules li', { has: page.locator('b', { hasText: /^mac-testers$/ }) })).toContainText(
+    'No rule: only their own',
+  );
+
+  page.once('dialog', (d) => d.accept());
+  await dialog.getByRole('button', { name: 'Remove the QA Mac team' }).click();
+  await expect(teams.locator('li')).toHaveCount(2);
+  await expect(dialog.locator('.history')).toContainText('tester removed the sign-in team QA Mac (mac-testers)');
+  await expect(dialog.locator('.history')).toContainText('tester added the sign-in team QA Mac, as qa');
+});
