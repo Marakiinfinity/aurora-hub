@@ -49,10 +49,10 @@ Repository:
 
 Organisation:
 
-| Permission | Access | Why                                                               |
-| ---------- | ------ | ----------------------------------------------------------------- |
-| Projects   | Read   | the **Aurora Team Planning** board                                |
-| Members    | Read   | `Devs` team membership at sign-in, and the Priorities People list |
+| Permission | Access | Why                                                                                |
+| ---------- | ------ | ---------------------------------------------------------------------------------- |
+| Projects   | Read   | the **Aurora Team Planning** board                                                 |
+| Members    | Read   | `Devs` team membership at sign-in and hourly after, and the Priorities People list |
 
 ### Events
 
@@ -135,9 +135,15 @@ count.
   `SameSite=Lax`, and lasts 30 days; the database keeps only its SHA-256.
 - Membership is checked again every hour while a session is used, an open
   page's live updates included: someone removed from the team is signed out
-  within the hour. If GitHub can't
-  answer, the session goes on and the check is retried 5 minutes later; at
-  sign-in, no answer means no session.
+  within the hour. If GitHub can't answer, the session (and the user's API
+  tokens) goes on and the check is retried every 5 minutes. Once GitHub's
+  last answer for a session or token is a day old and its checks have been
+  failing for an hour with none answered, the Hub answers 503 ("could not
+  check team membership", `Retry-After: 300`) until GitHub answers again.
+  Nothing is deleted, so the same session and tokens work again then. The
+  log says why (`grep membership`): a lasting failure usually means the
+  Hub's GitHub access can no longer read team membership (the App's
+  **Members: Read**). At sign-in, no answer means no session.
 - Sign-in stays off (every page and API refuses) until GitHub access (the
   App or a token), the client ID, the client secret and `SESSION_SECRET`
   (32 characters or more) are all set.

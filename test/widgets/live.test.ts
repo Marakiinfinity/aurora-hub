@@ -39,9 +39,14 @@ let widgets: WidgetService;
 let token: string;
 /** What the team membership check answers; `down` throws, as when GitHub doesn't answer. */
 let membership: 'active' | 'none' | 'down';
+let membershipCalls: number;
+/** How far the sign-in checks' clock runs ahead of the real one. */
+let ahead: number;
 
 beforeEach(async () => {
   membership = 'active';
+  membershipCalls = 0;
+  ahead = 0;
   ({ db, close } = await testDb());
   await upsertRepoInfo(db, REPO);
   const at = '2026-11-20T09:00:00Z';
@@ -68,9 +73,11 @@ beforeEach(async () => {
         userFromCode: async () => ({ id: 1, login: 'alice', name: null, avatarUrl: null }),
       },
       isMember: async () => {
+        membershipCalls++;
         if (membership === 'down') throw new Error('GitHub did not answer');
         return membership;
       },
+      now: () => new Date(Date.now() + ahead),
     },
     sessionCheckMs: 20,
   });
@@ -196,12 +203,22 @@ describe('websocket', () => {
 
       // The hourly recheck is due and GitHub is down: the session goes on.
       membership = 'down';
-      const old = new Date(Date.now() - 2 * 3_600_000).toISOString();
-      await db.update(sessions).set({ checkedAt: old });
+      await db.update(sessions).set({ checkedAt: new Date(Date.now() - 2 * 3_600_000).toISOString() });
       expect(await Promise.race([closed(ws), timeout(150)])).toBe('open');
-      const [s] = await db.select().from(sessions);
-      expect(Date.parse(s.checkedAt)).toBeGreaterThan(Date.parse(old)); // the recheck ran, and waits 5 minutes
+      expect(membershipCalls).toBe(1); // the socket's recheck ran once, and waits 5 minutes
       ws.terminate();
+    });
+
+    it('while GitHub has not answered for a day and its checks have failed for an hour', async () => {
+      const { ws } = await openSocket();
+      const code = closed(ws);
+      membership = 'down';
+      await db.update(sessions).set({ checkedAt: new Date(Date.now() - 25 * 3_600_000).toISOString() });
+      await until(() => (membershipCalls === 1 ? true : undefined)); // the first failure: still open
+      expect(await Promise.race([code, timeout(100)])).toBe('open');
+      ahead = 61 * 60_000;
+      expect(await code).toBe(SIGNED_OUT);
+      expect(await db.select().from(sessions)).toHaveLength(1); // kept for when GitHub answers
     });
 
     it('after signing out in another tab', async () => {

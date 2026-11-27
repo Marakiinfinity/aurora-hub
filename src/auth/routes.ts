@@ -2,7 +2,8 @@
 // (Devs of Aurora-Viewer by default) get a session; membership is checked at
 // sign-in and again every hour while the session (or one of their personal
 // API tokens) is used, so someone removed from the team loses access within
-// the hour.
+// the hour. While GitHub can't answer, access goes on (GRACE_MS, OUTAGE_MS),
+// then stops until it answers again.
 
 import cookie from '@fastify/cookie';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -30,10 +31,29 @@ const STATE_MINUTES = 10;
 const RECHECK_MS = 60 * 60_000;
 /** After a failed recheck (GitHub down), try again in 5 minutes, not on every request. */
 const RETRY_MS = 5 * 60_000;
+/**
+ * While the recheck can't get an answer, a session or token stays valid
+ * for this long from the last check GitHub answered for it. An outage
+ * doesn't lock the team out, but a check that can never succeed (the App
+ * lost Members: Read, a revoked token) doesn't keep someone removed from
+ * the team in for good either.
+ */
+const GRACE_MS = 24 * 60 * 60_000;
+/**
+ * ...and only once its own checks have been failing for this long with
+ * none answered: one error from GitHub doesn't lock out someone whose last
+ * answer is old because they were away for a few days.
+ */
+const OUTAGE_MS = 60 * 60_000;
+/** A failure record not touched for this long is forgotten (the session or token is gone or unused). */
+const FORGET_MS = 7 * 24 * 60 * 60_000;
 
 declare module 'fastify' {
   interface FastifyInstance {
-    /** preHandler for the read API: a session or a personal API token; 401 without, 403 once off the team. */
+    /**
+     * preHandler for the read API: a session or a personal API token; 401
+     * without, 403 once off the team, 503 while GitHub can't confirm it.
+     */
     requireUser: (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
     /** The same for what only the signed-in page may do (token management, the websocket). */
     requireSession: (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
@@ -41,8 +61,9 @@ declare module 'fastify' {
     requireReporter: (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
     /**
      * Whether the session cookie `req` came with still holds: not signed
-     * out, not expired, still on the team (the hourly recheck included).
-     * For what outlives its request, the websocket.
+     * out, not expired, still on the team (the hourly recheck included, and
+     * its limit while GitHub can't answer). For what outlives its request,
+     * the websocket.
      */
     sessionHolds: (req: FastifyRequest) => Promise<boolean>;
   }
@@ -50,6 +71,8 @@ declare module 'fastify' {
     user: SessionUser | null;
     /** How `user` was signed in. */
     authVia: 'session' | 'token' | null;
+    /** When GitHub last confirmed `user`'s membership for this session or token. */
+    confirmedAt: string | null;
   }
 }
 
@@ -83,7 +106,17 @@ const NOT_CONFIGURED =
   '<p>The Hub is missing a sign-in setting: the OAuth client ID or secret, the session secret, or its GitHub access. ' +
   'Its log says which (<code>docker compose logs hub | grep sign-in</code>).</p>';
 
-type Resolved = { user: SessionUser } | { refused: SessionUser } | { tokenRefused: string } | null;
+type Resolved =
+  | { user: SessionUser; confirmedAt: string }
+  | { refused: SessionUser }
+  | { unconfirmed: SessionUser }
+  | { tokenRefused: string }
+  | null;
+/**
+ * The hourly recheck: still on the team (as GitHub confirmed at
+ * `confirmedAt`), off it, or not known for longer than the grace period.
+ */
+type Recheck = { state: 'member'; confirmedAt: string } | { state: 'left' } | { state: 'unconfirmed' };
 /** What a route lets in: a session, and a token of this scope (none: sessions only). */
 type Allow = { session: boolean; token: TokenScope | null };
 
@@ -99,44 +132,76 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
   await app.register(cookie, o.sessionSecret ? { secret: o.sessionSecret } : {});
   app.decorateRequest('user', null);
   app.decorateRequest('authVia', null);
+  app.decorateRequest('confirmedAt', null);
 
   /**
-   * The hourly membership recheck for a session or a token last confirmed at
-   * `checkedAt`; false once the user is off the team (everything of theirs is
-   * then deleted).
+   * Sessions and tokens (by `key`) whose last recheck GitHub didn't answer:
+   * since when their checks have failed, and when to try again. Kept here,
+   * not in `checked_at`, which stays the last check GitHub answered. Lost on
+   * a restart: one more try then, and another OUTAGE_MS.
    */
-  async function stillMember(
+  const failing = new Map<string, { since: number; retryAt: number }>();
+
+  /**
+   * The hourly membership recheck for a session or a token GitHub last
+   * confirmed at `checkedAt`. Off the team: everything of theirs is deleted.
+   */
+  async function recheckMembership(
     req: FastifyRequest,
+    key: string,
     user: SessionUser,
     checkedAt: string,
     mark: (at: Date) => Promise<void>,
     t: Date,
-  ): Promise<boolean> {
-    if (t.getTime() - Date.parse(checkedAt) < recheckMs) return true;
+  ): Promise<Recheck> {
+    if (t.getTime() - Date.parse(checkedAt) < recheckMs) return { state: 'member', confirmedAt: checkedAt };
+    const unanswered = (f: { since: number }, at: number): Recheck =>
+      at - Date.parse(checkedAt) >= GRACE_MS && at - f.since >= OUTAGE_MS
+        ? { state: 'unconfirmed' }
+        : { state: 'member', confirmedAt: checkedAt };
+    const known = failing.get(key);
+    if (known && known.retryAt > t.getTime()) return unanswered(known, t.getTime());
+
+    let m: Awaited<ReturnType<MembershipCheck>>;
     try {
-      const m = await (o.isMember as MembershipCheck)(user.login);
-      if (m !== 'active') {
-        req.log.info({ login: user.login, membership: m }, 'left the sign-in team: sessions and API tokens ended');
-        await deleteUserSessions(o.db, user.id);
-        await deleteUserTokens(o.db, user.id);
-        return false;
-      }
-      await mark(t);
+      m = await (o.isMember as MembershipCheck)(user.login);
     } catch (err) {
-      // Valid when last checked: a GitHub outage doesn't lock the team out.
-      req.log.warn({ err, login: user.login }, 'membership recheck failed; retrying in 5 minutes');
-      await mark(new Date(t.getTime() - recheckMs + RETRY_MS));
+      // The time of the failure, not of the request: GitHub may have taken minutes.
+      const at = now().getTime();
+      for (const [k, f] of failing) if (f.retryAt < at - FORGET_MS) failing.delete(k);
+      const f = { since: failing.get(key)?.since ?? at, retryAt: at + RETRY_MS };
+      failing.set(key, f);
+      const r = unanswered(f, at);
+      if (r.state === 'member')
+        req.log.warn({ err, login: user.login }, 'membership recheck failed; retrying in 5 minutes');
+      else
+        req.log.error(
+          { err, login: user.login, checkedAt, failingSince: new Date(f.since).toISOString() },
+          'membership not confirmed by GitHub for a day: refused until it answers',
+        );
+      return r;
     }
-    return true;
+    // Answered: a database error from here on is not GitHub failing.
+    failing.delete(key);
+    if (m !== 'active') {
+      req.log.info({ login: user.login, membership: m }, 'left the sign-in team: sessions and API tokens ended');
+      await deleteUserSessions(o.db, user.id);
+      await deleteUserTokens(o.db, user.id);
+      return { state: 'left' };
+    }
+    await mark(t);
+    return { state: 'member', confirmedAt: t.toISOString() };
   }
 
-  /** A session cookie's user: null when unknown or expired, refused once off the team. */
+  /** A session cookie's user: null when unknown or expired, refused once off the team, unconfirmed past the grace. */
   async function sessionUser(req: FastifyRequest, token: string, t: Date): Promise<Resolved> {
     const session = await findSession(o.db, token, t);
     if (!session) return null;
-    if (!(await stillMember(req, session.user, session.checkedAt, (at) => markChecked(o.db, session.tokenHash, at), t)))
-      return { refused: session.user };
-    return { user: session.user };
+    const mark = (at: Date) => markChecked(o.db, session.tokenHash, at);
+    const m = await recheckMembership(req, `s:${session.tokenHash}`, session.user, session.checkedAt, mark, t);
+    if (m.state === 'left') return { refused: session.user };
+    if (m.state === 'unconfirmed') return { unconfirmed: session.user };
+    return { user: session.user, confirmedAt: m.confirmedAt };
   }
 
   /** The signed-in user, by session cookie or API token, as `allow` lets in. */
@@ -160,22 +225,25 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
               ? 'this token only reports agent tasks: make a read token for the API'
               : 'this needs a token made to report agent tasks',
         };
-      if (!(await stillMember(req, found.user, found.checkedAt, (at) => markTokenChecked(o.db, found.id, at), t)))
-        return { refused: found.user };
+      const mark = (at: Date) => markTokenChecked(o.db, found.id, at);
+      const m = await recheckMembership(req, `t:${found.id}`, found.user, found.checkedAt, mark, t);
+      if (m.state === 'left') return { refused: found.user };
+      if (m.state === 'unconfirmed') return { unconfirmed: found.user };
       await touchApiToken(o.db, found, t);
       req.user = found.user;
       req.authVia = 'token';
-      return { user: found.user };
+      req.confirmedAt = m.confirmedAt;
+      return { user: found.user, confirmedAt: m.confirmedAt };
     }
     const token = req.cookies[SESSION_COOKIE];
     if (!token || !allow.session) return null;
     const r = await sessionUser(req, token, t);
-    if (!r || !('user' in r)) {
-      reply.clearCookie(SESSION_COOKIE, cookieBase);
-      return r;
-    }
+    // Kept while unconfirmed: the same session works again once GitHub answers.
+    if (!r || 'refused' in r) reply.clearCookie(SESSION_COOKIE, cookieBase);
+    if (!r || !('user' in r)) return r;
     req.user = r.user;
     req.authVia = 'session';
+    req.confirmedAt = r.confirmedAt;
     return r;
   }
 
@@ -187,6 +255,11 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     }
     if ('tokenRefused' in r) return reply.code(403).send({ error: r.tokenRefused });
     if ('refused' in r) return reply.code(403).send({ error: `not a member of ${teamName}` });
+    if ('unconfirmed' in r)
+      return reply
+        .code(503)
+        .header('retry-after', String(RETRY_MS / 1000))
+        .send({ error: `GitHub has not confirmed membership of ${teamName} for a day; try again later` });
   };
   app.decorate('requireUser', gate({ session: true, token: 'read' }));
   app.decorate('requireSession', gate({ session: true, token: null }));
@@ -304,6 +377,14 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     if (!r || 'tokenRefused' in r) return reply.redirect('/signin');
     if ('refused' in r)
       return page(reply, 403, 'Not a team member', `<p>You are no longer on team <b>${teamHtml}</b>.</p>`);
+    if ('unconfirmed' in r)
+      return page(
+        reply,
+        503,
+        'Could not check team membership',
+        `<p>GitHub has not confirmed for a day that you are on team <b>${teamHtml}</b>. ` +
+          'The Hub opens again once it does. Its log says why (<code>docker compose logs hub | grep membership</code>).</p>',
+      );
     if (o.serveApp) return o.serveApp(reply);
     return page(
       reply,

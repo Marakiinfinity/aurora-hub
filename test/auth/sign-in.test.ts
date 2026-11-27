@@ -228,6 +228,60 @@ describe('sign-in', () => {
     expect((await me(token)).statusCode).toBe(403);
   });
 
+  it('stops after a day without an answer from GitHub, and opens again once it answers', async () => {
+    const token = cookieValue(setCookies(await signIn('code-alice'))[SESSION_COOKIE]);
+    const signedInAt = clock.getTime();
+    team.alice = 'throw';
+    // Retried every 5 minutes, valid all along, for a day from the last answer.
+    for (const minutes of [61, 23 * 60 + 59]) {
+      clock = new Date(signedInAt + minutes * 60_000);
+      expect((await me(token)).statusCode).toBe(200);
+    }
+    clock = new Date(signedInAt + 24 * 60 * 60_000 + 60_000);
+    const r = await me(token);
+    expect(r.statusCode).toBe(503);
+    expect(r.json().error).toMatch(/not confirmed membership of Aurora-Viewer\/Devs/);
+    expect(setCookies(r)[SESSION_COOKIE]).toBeUndefined(); // the cookie is kept
+    const home = await app.inject({ method: 'GET', url: '/', cookies: { [SESSION_COOKIE]: token } });
+    expect(home.statusCode).toBe(503);
+    expect(home.body).toContain('Could not check team membership');
+    expect(setCookies(home)[SESSION_COOKIE]).toBeUndefined();
+    expect(await db.select().from(sessions)).toHaveLength(1);
+    // Refused while waiting for the next try, without asking GitHub on every request.
+    const calls = membershipCalls.length;
+    expect((await me(token)).statusCode).toBe(503);
+    expect(membershipCalls).toHaveLength(calls);
+
+    team.alice = 'active';
+    clock = new Date(clock.getTime() + 5 * 60_000);
+    expect((await me(token)).statusCode).toBe(200);
+    const [s] = await db.select().from(sessions);
+    expect(Date.parse(s?.checkedAt ?? '')).toBe(clock.getTime());
+  });
+
+  it('keeps someone back from days away through a GitHub error', async () => {
+    const token = cookieValue(setCookies(await signIn('code-alice'))[SESSION_COOKIE]);
+    team.alice = 'throw';
+    clock = new Date(clock.getTime() + 3 * 24 * 60 * 60_000);
+    expect((await me(token)).statusCode).toBe(200);
+    team.alice = 'active';
+    clock = new Date(clock.getTime() + 5 * 60_000);
+    expect((await me(token)).statusCode).toBe(200);
+  });
+
+  it('still signs out someone GitHub says left the team, after a day without answers', async () => {
+    const token = cookieValue(setCookies(await signIn('code-alice'))[SESSION_COOKIE]);
+    team.alice = 'throw';
+    clock = new Date(clock.getTime() + 61 * 60_000);
+    expect((await me(token)).statusCode).toBe(200);
+    clock = new Date(clock.getTime() + 24 * 60 * 60_000);
+    expect((await me(token)).statusCode).toBe(503);
+    delete team.alice;
+    clock = new Date(clock.getTime() + 5 * 60_000);
+    expect((await me(token)).statusCode).toBe(403);
+    expect(await db.select().from(sessions)).toEqual([]);
+  });
+
   it('signs out', async () => {
     const token = cookieValue(setCookies(await signIn('code-alice'))[SESSION_COOKIE]);
     const res = await app.inject({ method: 'POST', url: '/auth/logout', cookies: { [SESSION_COOKIE]: token } });

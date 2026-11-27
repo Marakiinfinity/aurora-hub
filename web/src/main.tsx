@@ -66,7 +66,8 @@ function App() {
   const layout = useLayout(Object.keys(CARDS));
   const { data: me } = useQuery<SessionUser>({
     queryKey: ['me'],
-    queryFn: () => fetch('/api/me').then((r) => r.json()),
+    // An error body (401, or 503 while GitHub can't confirm membership) is not a user.
+    queryFn: () => fetch('/api/me').then((r) => (r.ok ? r.json() : Promise.reject(new Error(`/api/me: ${r.status}`)))),
   });
   return (
     <>

@@ -125,7 +125,7 @@ export async function registerApi(app: FastifyInstance, o: ApiOptions) {
           // socket closing for up to 30 s, with nothing left to check.
           clearInterval(recheck);
           clearInterval(ping);
-          socket.close(SIGNED_OUT, 'signed out');
+          socket.close(SIGNED_OUT, 'session ended');
         }
         failing = false;
       } catch (err) {

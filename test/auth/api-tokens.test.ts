@@ -177,6 +177,51 @@ describe('personal API tokens', () => {
     clock = new Date(clock.getTime() + 61 * 60_000);
     expect((await app.inject({ url: '/api/me', headers: bearer(token) })).statusCode).toBe(200);
   });
+
+  it('stop once GitHub has failed for an hour and last answered over a day ago, and work again once it answers', async () => {
+    const { token } = (await create(aliceCookie)).json();
+    const meWith = () => app.inject({ url: '/api/me', headers: bearer(token) });
+    team.alice = 'throw';
+    // Last answered a day ago, but this is the first failure: one error locks nobody out.
+    clock = new Date(clock.getTime() + 25 * 60 * 60_000);
+    expect((await meWith()).statusCode).toBe(200);
+    clock = new Date(clock.getTime() + 61 * 60_000);
+    const r = await meWith();
+    expect(r.statusCode).toBe(503);
+    expect(r.headers['retry-after']).toBe('300');
+    expect(await db.select().from(apiTokens)).toHaveLength(1);
+    team.alice = 'active';
+    clock = new Date(clock.getTime() + 5 * 60_000);
+    expect((await meWith()).statusCode).toBe(200);
+  });
+
+  it("don't count someone else's old failure against a person back from days away", async () => {
+    const meAs = (cookie: string) => app.inject({ url: '/api/me', headers: { cookie } });
+    // Friday: Bob's recheck fails once, and nothing is answered after it.
+    team.bob = 'throw';
+    clock = new Date(clock.getTime() + 2 * 60 * 60_000);
+    expect((await meAs(bobCookie)).statusCode).toBe(200);
+    // Monday: Alice's first check in days hits one error.
+    team.alice = 'throw';
+    clock = new Date(clock.getTime() + 3 * 24 * 60 * 60_000);
+    expect((await meAs(aliceCookie)).statusCode).toBe(200);
+  });
+
+  it('made from a session in its grace period, keep the last answer GitHub gave that session', async () => {
+    const confirmed = clock.toISOString();
+    team.alice = 'throw';
+    clock = new Date(clock.getTime() + 23 * 60 * 60_000);
+    const made = await create(aliceCookie);
+    expect(made.statusCode).toBe(201);
+    const [row] = await db.select().from(apiTokens);
+    expect(Date.parse(row?.checkedAt ?? '')).toBe(Date.parse(confirmed));
+    // So the token runs out of grace with the session (after its own hour of failures), not a day later.
+    const meWith = () => app.inject({ url: '/api/me', headers: bearer(made.json().token) });
+    clock = new Date(clock.getTime() + 2 * 60 * 60_000);
+    expect((await meWith()).statusCode).toBe(200);
+    clock = new Date(clock.getTime() + 61 * 60_000);
+    expect((await meWith()).statusCode).toBe(503);
+  });
 });
 
 describe('token helpers', () => {

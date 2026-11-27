@@ -29,7 +29,8 @@ export function Work() {
   // The signed-in person's own work first; everyone else in the Hub's order.
   const { data: me } = useQuery<SessionUser>({
     queryKey: ['me'],
-    queryFn: () => fetch('/api/me').then((r) => r.json()),
+    // An error body (401, or 503 while GitHub can't confirm membership) is not a user.
+    queryFn: () => fetch('/api/me').then((r) => (r.ok ? r.json() : Promise.reject(new Error(`/api/me: ${r.status}`)))),
   });
   const mine = me?.login.toLowerCase();
   const people = data

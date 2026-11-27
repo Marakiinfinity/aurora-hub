@@ -49,7 +49,14 @@ export async function registerTokenRoutes(app: FastifyInstance, o: TokenRouteOpt
     const scope = body?.scope ?? 'read';
     if (!(TOKEN_SCOPES as readonly unknown[]).includes(scope))
       return reply.code(400).send({ error: `scope is one of ${TOKEN_SCOPES.join(', ')}` });
-    const created = await createApiToken(o.db, user(req).id, name, o.now(), scope as TokenScope);
+    const created = await createApiToken(
+      o.db,
+      user(req).id,
+      name,
+      o.now(),
+      scope as TokenScope,
+      req.confirmedAt ?? undefined,
+    );
     if (!created)
       return reply.code(409).send({ error: `at most ${MAX_TOKENS_PER_USER} tokens: revoke one you no longer use` });
     req.log.info({ login: user(req).login, tokenId: created.id, scope }, 'API token created');

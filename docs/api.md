@@ -43,7 +43,8 @@ else. A **report** token only sends its owner's agent tasks and reads
 nothing. Either way it can't open the page, the websocket or manage tokens,
 so a leaked one mints no others. Only its SHA-256 is stored. It ends when
 revoked, or with the owner's sessions when they leave the team (checked
-hourly while it is used). At most 20 per person.
+hourly while it is used). While GitHub can't confirm that for long, it gets
+a 503 with `Retry-After` ([sign-in](github-app.md#sign-in)). At most 20 per person.
 
 ## Priorities
 
@@ -81,3 +82,6 @@ whenever a model changes (after a webhook, a refresh or the reconcile, in a
 The session is checked again every 30 seconds while the websocket is open.
 Once it no longer holds (signed out, expired, or off the team), the server
 closes the websocket with code 4401, and the page goes to the sign-in page.
+It closes the same way while GitHub can't confirm membership for long
+([sign-in](github-app.md#sign-in)); the page then stays offline and reconnects once
+GitHub answers.

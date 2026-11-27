@@ -65,21 +65,26 @@ export async function listApiTokens(db: Db, userId: number): Promise<ApiTokenInf
   return rows.map(info);
 }
 
-/** A new token for `userId`, or null at the limit. The token is in the result only. */
+/**
+ * A new token for `userId`, or null at the limit. The token is in the result
+ * only. `confirmedAt`: when GitHub last confirmed the creator's membership
+ * (default now), so a token made from a session in its grace period doesn't
+ * start a grace period of its own.
+ */
 export async function createApiToken(
   db: Db,
   userId: number,
   name: string,
   now: Date,
   scope: TokenScope = 'read',
+  confirmedAt: string = now.toISOString(),
 ): Promise<(ApiTokenInfo & { token: string }) | null> {
   const count = (await db.select({ id: apiTokens.id }).from(apiTokens).where(eq(apiTokens.userId, userId))).length;
   if (count >= MAX_TOKENS_PER_USER) return null;
   const token = TOKEN_PREFIX + randomToken();
-  const at = now.toISOString();
   const [row] = await db
     .insert(apiTokens)
-    .values({ userId, name, scope, tokenHash: hashToken(token), prefix: token.slice(0, 12), checkedAt: at })
+    .values({ userId, name, scope, tokenHash: hashToken(token), prefix: token.slice(0, 12), checkedAt: confirmedAt })
     .returning();
   return { ...info(row as typeof apiTokens.$inferSelect), token };
 }
