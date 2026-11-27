@@ -20,6 +20,9 @@ query RepoState($owner: String!, $name: String!) {
       }
     }
     milestones(first: 100, states: [OPEN, CLOSED], orderBy: { field: NUMBER, direction: DESC }) {
+      pageInfo {
+        hasNextPage
+      }
       nodes {
         number
         title

@@ -232,9 +232,9 @@ const issuesEvent: Handler = async (tx, p) => {
     await tx.delete(issues).where(and(eq(issues.repoId, repoId), eq(issues.number, i.number)));
     return [];
   }
-  await storeIssueRest(tx, repoId, i);
-  // Demilestoned: the old milestone's counts changed too.
-  if (p.milestone && p.milestone.number !== i.milestone?.number) await storeMilestoneRest(tx, repoId, p.milestone);
+  // Demilestoned: the old milestone's counts changed too (unless the payload is older than what is stored).
+  if ((await storeIssueRest(tx, repoId, i)) && p.milestone && p.milestone.number !== i.milestone?.number)
+    await storeMilestoneRest(tx, repoId, p.milestone);
   return [];
 };
 

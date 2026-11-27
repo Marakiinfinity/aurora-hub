@@ -16,7 +16,8 @@ import { classify, type PrState } from '../../src/domain/pr-state.js';
 import { checkedGraphql, type GitHubApi, GitHubRateLimitError } from '../../src/github/client.js';
 import { operationName } from '../../src/github/queries.js';
 import { iso, recomputePrStates } from '../../src/state/pr-state-store.js';
-import { refreshIssues } from '../../src/sync/repo-sync.js';
+import { requestIssueRefresh, storeIssueNode, storeIssueRest } from '../../src/sync/repo-store.js';
+import { refreshIssues, syncOpenIssues, syncRepoState } from '../../src/sync/repo-sync.js';
 import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
 import {
   backfill,
@@ -423,6 +424,171 @@ describe('reconcile and refresh', () => {
     asked.length = 0;
     expect(await refreshIssues(ctx(gh), REPO.id, 0)).toBe(0);
     expect(asked).toEqual([]);
+  });
+});
+
+describe('issues', () => {
+  const issueNode = (number: number, o: { updatedAt?: string; id?: string } = {}) => ({
+    id: o.id ?? `I_${number}`,
+    number,
+    title: `Issue ${number}`,
+    url: `u${number}`,
+    state: 'OPEN' as const,
+    updatedAt: o.updatedAt ?? '2026-11-23T00:00:00Z',
+    repository: { databaseId: REPO.id },
+  });
+  const openIssues = (nodes: ReturnType<typeof issueNode>[]) => ({
+    data: { repository: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } },
+  });
+  const state = async (n: number) => (await db.select().from(issues).where(eq(issues.number, n)))[0]?.state;
+
+  it('closes an open issue no longer listed, not one a webhook updated while the list was read', async () => {
+    await upsertRepoInfo(db, REPO);
+    const later = new Date(Date.now() + 60_000).toISOString();
+    for (const n of [issueNode(1), issueNode(2), issueNode(3, { updatedAt: later })])
+      await storeIssueNode(db, REPO.id, n, 'Aurora Team Planning');
+    const gh = answeredLikeGitHub([], { OpenIssues: () => openIssues([issueNode(1)]) });
+    await syncOpenIssues(ctx(gh), REPO.id);
+    expect([await state(1), await state(2), await state(3)]).toEqual(['open', 'closed', 'open']);
+  });
+
+  it('pages open issues by creation date, which never moves an issue across the cursor', async () => {
+    let query = '';
+    const gh = answeredLikeGitHub([], {});
+    gh.graphql = async <T>(q: string) => {
+      query = q;
+      return openIssues([]).data as T;
+    };
+    await upsertRepoInfo(db, REPO);
+    await syncOpenIssues(ctx(gh), REPO.id);
+    expect(query).toMatch(/orderBy: \{ field: CREATED_AT, direction: ASC \}/);
+  });
+
+  it('keeps an older delivery from overwriting a newer one', async () => {
+    await upsertRepoInfo(db, REPO);
+    const rest = (title: string, state: 'open' | 'closed', at: string) => ({
+      number: 9,
+      title,
+      state,
+      html_url: 'u9',
+      updated_at: at,
+      labels: [],
+      assignees: [],
+    });
+    await storeIssueRest(db, REPO.id, rest('Closed, then', 'closed', '2026-11-23T12:00:00Z'));
+    await storeIssueRest(db, REPO.id, rest('A day-old redelivery', 'open', '2026-11-22T12:00:00Z'));
+    expect((await db.select().from(issues))[0]).toMatchObject({ title: 'Closed, then', state: 'closed' });
+    await storeIssueRest(db, REPO.id, rest('Reopened', 'open', '2026-11-23T13:00:00Z'));
+    expect((await db.select().from(issues))[0]).toMatchObject({ title: 'Reopened', state: 'open' });
+  });
+
+  it('keeps the milestones past the newest 100, and drops one gone from among them or from a whole list', async () => {
+    await upsertRepoInfo(db, REPO);
+    const stored = (number: number) => ({
+      repoId: REPO.id,
+      number,
+      title: `m${number}`,
+      state: 'open' as const,
+      url: `m${number}`,
+      updatedAt: '2026-01-01T00:00:00Z',
+    });
+    // The newest 100 run from 150 up: 99 is older than all of them, 160 among them and gone.
+    await db.insert(milestones).values([stored(99), stored(160)]);
+    let more = true;
+    const gh = answeredLikeGitHub([], {
+      RepoState: () => {
+        const r = repoState();
+        const nodes = r.repository.milestones.nodes.map((m) => ({ ...m, number: 150 }));
+        return {
+          data: { ...r, repository: { ...r.repository, milestones: { nodes, pageInfo: { hasNextPage: more } } } },
+        };
+      },
+    });
+    await syncRepoState(ctx(gh), REPO.id);
+    expect((await db.select().from(milestones)).map((m) => m.number).sort((a, b) => a - b)).toEqual([99, 150]);
+    more = false;
+    await syncRepoState(ctx(gh), REPO.id);
+    expect((await db.select().from(milestones)).map((m) => m.number)).toEqual([150]);
+  });
+
+  it('keeps a board change asked while its issue was read, for the next refresh', async () => {
+    await upsertRepoInfo(db, REPO);
+    await storeIssueNode(db, REPO.id, issueNode(7), 'Aurora Team Planning');
+    await requestIssueRefresh(db, 'I_7');
+    await db.update(issues).set({ refreshRequestedAt: new Date(Date.now() - 60_000).toISOString() });
+    const gh = answeredLikeGitHub([], {});
+    gh.graphql = async <T>() => {
+      await requestIssueRefresh(db, 'I_7'); // moved again on the board while it was read
+      return { nodes: [issueNode(7)] } as T;
+    };
+    await refreshIssues(ctx(gh), REPO.id, 1000);
+    expect((await db.select().from(issues))[0]?.refreshRequestedAt).not.toBeNull();
+  });
+
+  it('keeps a list read before a webhook from putting older data back, and still takes its board Status', async () => {
+    await upsertRepoInfo(db, REPO);
+    await storeIssueRest(db, REPO.id, {
+      number: 5,
+      title: 'Closed now',
+      state: 'closed',
+      html_url: 'u5',
+      updated_at: '2026-11-23T12:00:00Z',
+      labels: [],
+      assignees: [],
+    });
+    const listed = {
+      ...issueNode(5, { updatedAt: '2026-11-23T11:00:00Z' }),
+      title: 'Before',
+      projectItems: {
+        nodes: [
+          { createdAt: '2026-11-20T00:00:00Z', project: { title: 'Aurora Team Planning' }, status: { name: 'Done' } },
+        ],
+      },
+    };
+    const gh = answeredLikeGitHub([], { OpenIssues: () => openIssues([listed]) });
+    await syncOpenIssues(ctx(gh), REPO.id);
+    expect((await db.select().from(issues))[0]).toMatchObject({
+      title: 'Closed now',
+      state: 'closed',
+      boardStatus: 'Done',
+    });
+  });
+
+  it("leaves the milestone's counts alone when the delivery is older than what is stored", async () => {
+    await upsertRepoInfo(db, REPO);
+    const rest = (at: string, open: number) => ({
+      number: 9,
+      title: 't',
+      state: 'open',
+      html_url: 'u9',
+      updated_at: at,
+      labels: [],
+      assignees: [],
+      milestone: {
+        number: 3,
+        title: 'm3',
+        state: 'open',
+        html_url: 'm3',
+        open_issues: open,
+        closed_issues: 0,
+        updated_at: at,
+      },
+    });
+    expect(await storeIssueRest(db, REPO.id, rest('2026-11-23T12:00:00Z', 4))).toBe(true);
+    expect(await storeIssueRest(db, REPO.id, rest('2026-11-22T12:00:00Z', 9))).toBe(false);
+    expect((await db.select().from(milestones))[0]?.openIssues).toBe(4);
+  });
+
+  it('leaves a board change made while it read the others for the next refresh', async () => {
+    await upsertRepoInfo(db, REPO);
+    await db.insert(syncMeta).values({ key: 'issue-nodes', value: ['I_7'] });
+    const gh = answeredLikeGitHub([], {});
+    gh.graphql = async <T>() => {
+      await requestIssueRefresh(db, 'I_late'); // a webhook meanwhile
+      return { nodes: [issueNode(7)] } as T;
+    };
+    expect(await refreshIssues(ctx(gh), REPO.id, 0)).toBe(1);
+    expect(await getMeta(db, 'issue-nodes')).toEqual(['I_late']);
   });
 });
 

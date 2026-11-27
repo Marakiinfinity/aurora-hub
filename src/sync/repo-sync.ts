@@ -8,14 +8,15 @@
 // - refreshes asked by webhooks: issues a board change named (by node id),
 //   the default branch's rollup after checks on it, TASKS.md after a push.
 
-import { and, eq, isNotNull, lt } from 'drizzle-orm';
-import { issues, repos, syncMeta } from '../db/schema.js';
+import { and, eq, inArray, isNotNull, lt } from 'drizzle-orm';
+import { issues, repos } from '../db/schema.js';
 import { parseTaskLines, parseTasks } from '../domain/tasks.js';
 import { paginate } from '../github/client.js';
 import { ISSUES_BY_NODE, MAIN_HEAD, OPEN_ISSUES, REPO_STATE } from '../github/queries.js';
 import {
   closeIssuesNotIn,
   deleteRunnerJob,
+  forgetIssueNodes,
   type GqlHead,
   type GqlIssue,
   type GqlMilestone,
@@ -40,7 +41,7 @@ interface RepoStateData {
     databaseId: number;
     defaultBranchRef: { name: string; target: GqlHead | null } | null;
     tasks: { oid: string } | null;
-    milestones: { nodes: GqlMilestone[] };
+    milestones: { pageInfo?: { hasNextPage: boolean }; nodes: GqlMilestone[] };
     releases: { nodes: GqlRelease[] };
   };
 }
@@ -51,10 +52,14 @@ export async function syncRepoState(ctx: SyncContext, repoId: number) {
   await ctx.db.transaction(async (tx) => {
     await storeHead(tx, repoId, r.defaultBranchRef?.target);
     for (const m of r.milestones.nodes) await storeMilestoneNode(tx, repoId, m);
+    // The list holds the newest 100: past them, the older ones are kept as the
+    // webhooks left them; among them, one missing is gone.
+    const numbers = r.milestones.nodes.map((m) => m.number);
     await keepOnlyMilestones(
       tx,
       repoId,
-      r.milestones.nodes.map((m) => m.number),
+      numbers,
+      r.milestones.pageInfo?.hasNextPage && numbers.length ? Math.min(...numbers) : undefined,
     );
     for (const rel of r.releases.nodes) await storeReleaseNode(tx, repoId, rel);
   });
@@ -125,6 +130,7 @@ type IssuesPage = {
 
 /** Every open issue with its board Status; those no longer open are marked closed. */
 export async function syncOpenIssues(ctx: SyncContext, repoId: number) {
+  const listedAt = new Date().toISOString();
   const nodes = await paginate<IssuesPage, GqlIssue>(
     ctx.gh,
     OPEN_ISSUES,
@@ -133,10 +139,16 @@ export async function syncOpenIssues(ctx: SyncContext, repoId: number) {
   );
   await ctx.db.transaction(async (tx) => {
     for (const i of nodes) await storeIssueNode(tx, repoId, i, ctx.projectName);
+    // Board changes asked before the list was read are in it; later ones wait.
+    await tx
+      .update(issues)
+      .set({ refreshRequestedAt: null })
+      .where(and(eq(issues.repoId, repoId), lt(issues.refreshRequestedAt, listedAt)));
     await closeIssuesNotIn(
       tx,
       repoId,
       nodes.map((i) => i.number),
+      listedAt,
     );
   });
   await ctx.onPrsChanged?.(repoId, []);
@@ -170,16 +182,15 @@ export async function refreshIssues(ctx: SyncContext, repoId: number, debounceMs
         // A board holds other repositories' issues too: only ours are kept.
         if (n?.number && n.repository?.databaseId === repoId) await storeIssueNode(tx, repoId, n, ctx.projectName);
       }
-      // Whatever GitHub answered, these were read.
+      // Whatever GitHub answered, these were read; only these: a request past
+      // the 200 read here, or one made meanwhile, waits for the next tick.
       await tx
         .update(issues)
         .set({ refreshRequestedAt: null })
-        .where(
-          and(eq(issues.repoId, repoId), isNotNull(issues.refreshRequestedAt), lt(issues.refreshRequestedAt, before)),
-        );
+        .where(and(eq(issues.repoId, repoId), inArray(issues.nodeId, batch), lt(issues.refreshRequestedAt, before)));
+      await forgetIssueNodes(tx, batch);
     });
   }
-  if (unknown.length) await ctx.db.delete(syncMeta).where(eq(syncMeta.key, 'issue-nodes'));
   await ctx.onPrsChanged?.(repoId, []);
   return ids.length;
 }

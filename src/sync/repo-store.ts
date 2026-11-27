@@ -3,7 +3,7 @@
 // runs. Each has a GraphQL shape (backfill, reconcile, refresh) and, where a
 // webhook carries it, the REST shape of the payload.
 
-import { and, desc, eq, lt, ne, notInArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, lt, ne, notInArray, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import {
   checkRollups,
@@ -151,7 +151,6 @@ export async function storeIssueNode(db: Conn, repoId: number, i: GqlIssue, proj
     closedAt: i.closedAt ?? null,
     boardStatus: item ? (item.status?.name ?? null) : null,
     boardAddedAt: item?.createdAt ?? null,
-    refreshRequestedAt: null,
     // Absent from older recordings (undefined): left as stored.
     ...(i.issueFieldValues !== undefined ? { priority: priorityOf(i).name, priorityRank: priorityOf(i).rank } : {}),
     ...(i.issueType !== undefined ? { issueType: i.issueType?.name ?? null } : {}),
@@ -165,18 +164,48 @@ export async function storeIssueNode(db: Conn, repoId: number, i: GqlIssue, proj
       ? { subTotal: i.subIssuesSummary?.total ?? null, subDone: i.subIssuesSummary?.completed ?? null }
       : {}),
   };
-  const { repoId: _r, number: _n, ...set } = row;
+  const { repoId: _r, number: _n, ...rest } = row;
+  // A list read before a webhook stored newer data doesn't put the older back;
+  // the board's Status and the issue fields webhooks don't carry are taken anyway.
+  const set: Record<string, unknown> = { ...rest };
+  for (const key of WEBHOOK_FIELDS) set[key] = keepNewer(key);
   await db
     .insert(issues)
     .values(row)
     .onConflictDoUpdate({ target: [issues.repoId, issues.number], set });
 }
 
-/** Issues stored open that GitHub no longer lists open: closed (or moved) meanwhile. */
-export async function closeIssuesNotIn(db: Conn, repoId: number, openNumbers: number[]) {
-  const where = openNumbers.length
-    ? and(eq(issues.repoId, repoId), eq(issues.state, 'open'), notInArray(issues.number, openNumbers))
-    : and(eq(issues.repoId, repoId), eq(issues.state, 'open'));
+/** The issue fields an `issues` webhook writes too: those a list read before it mustn't overwrite. */
+const WEBHOOK_FIELDS = [
+  'githubId',
+  'nodeId',
+  'title',
+  'url',
+  'state',
+  'authorLogin',
+  'authorType',
+  'assignees',
+  'labels',
+  'milestoneNumber',
+  'createdAt',
+  'updatedAt',
+  'closedAt',
+] as const;
+
+/** The incoming value, unless the stored row is newer by GitHub's updated_at. */
+function keepNewer(key: (typeof WEBHOOK_FIELDS)[number]) {
+  const column = issues[key];
+  return sql`case when excluded.updated_at >= ${issues.updatedAt} then excluded.${sql.identifier(column.name)} else ${column} end`;
+}
+
+/**
+ * Issues stored open that GitHub no longer lists open: closed (or moved)
+ * meanwhile. Not one a webhook updated after the list was asked for
+ * (`listedAt`): the list may predate the change, and the next one decides.
+ */
+export async function closeIssuesNotIn(db: Conn, repoId: number, openNumbers: number[], listedAt: string) {
+  const mine = and(eq(issues.repoId, repoId), eq(issues.state, 'open'), lt(issues.updatedAt, listedAt));
+  const where = openNumbers.length ? and(mine, notInArray(issues.number, openNumbers)) : mine;
   const gone = await db.update(issues).set({ state: 'closed' }).where(where).returning({ n: issues.number });
   return gone.map((g) => g.n);
 }
@@ -198,8 +227,24 @@ export async function requestIssueRefresh(db: Conn, nodeId: string) {
     ), updated_at = now()`);
 }
 
-/** The issue part of an `issues` payload. Board Status is left as it is: payloads don't carry it. */
-export async function storeIssueRest(db: Conn, repoId: number, i: Rest) {
+/** Board nodes read by the refresh: no longer waiting, the others left as they are. */
+export async function forgetIssueNodes(db: Conn, nodeIds: string[]) {
+  await db.execute(sql`
+    update sync_meta set value = (
+      select coalesce(jsonb_agg(x), '[]'::jsonb)
+      from jsonb_array_elements(value) x
+      where not exists (select 1 from jsonb_array_elements_text(${JSON.stringify(nodeIds)}::jsonb) y where y = x #>> '{}')
+    ), updated_at = now()
+    where key = 'issue-nodes'`);
+  await db.execute(sql`delete from sync_meta where key = 'issue-nodes' and value = '[]'::jsonb`);
+}
+
+/**
+ * The issue part of an `issues` payload. Board Status is left as it is:
+ * payloads don't carry it. False when newer data was already stored (the
+ * payload is older): nothing of it was written.
+ */
+export async function storeIssueRest(db: Conn, repoId: number, i: Rest): Promise<boolean> {
   const row = {
     repoId,
     number: i.number,
@@ -218,11 +263,21 @@ export async function storeIssueRest(db: Conn, repoId: number, i: Rest) {
     closedAt: i.closed_at ?? null,
   };
   const { repoId: _r, number: _n, ...set } = row;
-  await db
+  const written = await db
     .insert(issues)
     .values(row)
-    .onConflictDoUpdate({ target: [issues.repoId, issues.number], set });
+    // Not over newer data: deliveries arrive out of order, and a redelivery
+    // asked for at start may be a day old.
+    .onConflictDoUpdate({
+      target: [issues.repoId, issues.number],
+      set,
+      setWhere: sql`excluded.updated_at >= ${issues.updatedAt}`,
+    })
+    .returning({ n: issues.number });
+  if (!written.length) return false;
+  // The milestone's counts in an old payload are as old.
   if (i.milestone) await storeMilestoneRest(db, repoId, i.milestone);
+  return true;
 }
 
 // --- Milestones ---------------------------------------------------------------
@@ -279,11 +334,17 @@ export async function storeMilestoneRest(db: Conn, repoId: number, m: Rest) {
 }
 
 /** The milestones GitHub lists are all there are: drop the others (deleted). */
-export async function keepOnlyMilestones(db: Conn, repoId: number, numbers: number[]) {
-  const where = numbers.length
-    ? and(eq(milestones.repoId, repoId), notInArray(milestones.number, numbers))
-    : eq(milestones.repoId, repoId);
-  await db.delete(milestones).where(where);
+/**
+ * Deletes the milestones `numbers` doesn't hold. With `from`, only from that
+ * number up: the list then holds the newest ones only, and the older are
+ * kept as the webhooks left them.
+ */
+export async function keepOnlyMilestones(db: Conn, repoId: number, numbers: number[], from?: number) {
+  const mine =
+    from === undefined
+      ? eq(milestones.repoId, repoId)
+      : and(eq(milestones.repoId, repoId), gte(milestones.number, from));
+  await db.delete(milestones).where(numbers.length ? and(mine, notInArray(milestones.number, numbers)) : mine);
 }
 
 // --- Releases -----------------------------------------------------------------

@@ -1,10 +1,13 @@
+# Oldest first, by creation: an issue updated while the pages are read would
+# move ahead of the cursor in an order by update, be missed, and be closed as
+# if no longer open. A creation date never changes; a new issue comes last.
 query OpenIssues($owner: String!, $name: String!, $endCursor: String) {
   rateLimit {
     cost
     remaining
   }
   repository(owner: $owner, name: $name) {
-    issues(states: OPEN, first: 100, after: $endCursor, orderBy: { field: UPDATED_AT, direction: DESC }) {
+    issues(states: OPEN, first: 100, after: $endCursor, orderBy: { field: CREATED_AT, direction: ASC }) {
       pageInfo {
         hasNextPage
         endCursor
