@@ -1,0 +1,199 @@
+/* The Hub's colours (web/src), dark or light with the system. */
+:root {
+  color-scheme: dark;
+  --panel: #252830;
+  --field: #181b23;
+  --raised: #363b47;
+  --ink: #e8edfb;
+  --muted: #9aa6c6;
+  --violet: #8b5cf6;
+  --on-accent: #ffffff;
+  --success: #4ade80;
+  --danger: #f87171;
+  --amber: #fcd34d;
+  --radius: 3px;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --panel: #ffffff;
+    --field: #eef0f6;
+    --raised: #e2e5ee;
+    --ink: #171b2e;
+    --muted: #4a5470;
+    --violet: #7c3aed;
+    --success: #11713a;
+    --danger: #d42020;
+    --amber: #946000;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 20px 24px;
+  background: var(--panel);
+  color: var(--ink);
+  font:
+    14px / 1.45 system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+}
+
+header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.hint {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.hint.ok {
+  color: var(--success);
+}
+
+.hint.error {
+  color: var(--danger);
+}
+
+.note {
+  padding: 8px 10px;
+  border-left: 3px solid var(--amber);
+  background: var(--field);
+  font-size: 13px;
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+}
+
+label {
+  margin-top: 12px;
+  font-weight: 600;
+}
+
+input,
+select,
+button {
+  font: inherit;
+  color: inherit;
+}
+
+input:not([type="checkbox"]),
+select {
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--raised);
+  border-radius: var(--radius);
+  background: var(--field);
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: end;
+}
+
+fieldset {
+  margin: 16px 0 0;
+  padding: 4px 12px 12px;
+  border: 1px solid var(--raised);
+  border-radius: var(--radius);
+}
+
+legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+label.check {
+  display: flex;
+  gap: 8px;
+  align-items: start;
+  font-weight: normal;
+}
+
+label.check input {
+  margin-top: 3px;
+}
+
+code {
+  font-size: 12px;
+  word-break: break-all;
+}
+
+button {
+  padding: 6px 12px;
+  border: 1px solid var(--raised);
+  border-radius: var(--radius);
+  background: var(--raised);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+button.primary {
+  border-color: var(--violet);
+  background: var(--violet);
+  color: var(--on-accent);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  text-decoration: underline;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+details {
+  margin-top: 16px;
+}
+
+summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+pre {
+  max-height: 240px;
+  overflow: auto;
+  padding: 8px;
+  background: var(--field);
+  font-size: 12px;
+}
+
+footer {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 20px;
+  color: var(--muted);
+  font-size: 12px;
+}

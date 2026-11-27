@@ -13,10 +13,15 @@ first. It has three sources:
   not work items: they never show here (nor as stale), but an issue that
   belongs to one shows the epic's title, and the Epics card shows their
   progress.
-- **Reporters, opt-in per person:** a script on a team member's PC that
-  reports their tasks (below).
+- **Reporters, opt-in per person:** on a team member's PC, the
+  [desktop app](desktop.md) or the script it replaces, which reports their
+  tasks (below).
 
 ## What the reporter sends
+
+The [desktop app](desktop.md) sends the same report as the script, from
+the same settings folder, without PowerShell, and notifies its person on
+that PC when a session waits for them. What follows holds for both.
 
 `web/public/reporter/hub-reporter.ps1`, served at
 `/reporter/hub-reporter.ps1`, runs on a team member's PC. Every minute it

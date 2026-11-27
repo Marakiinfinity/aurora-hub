@@ -48,6 +48,9 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
 - **Who works on what**: open PRs, In progress issues and, opt-in, each
   person's agent tasks and Claude Code sessions, with a push when one is
   waiting for them ([the reporter](docs/reporter.md)).
+- **A tray app for Windows, macOS and Linux** that reports those tasks and
+  tells you on your PC when a Claude session waits for you, browser closed
+  or not ([the desktop app](docs/desktop.md)).
 - **Notifications and feeds**: Discord messages, an iCalendar feed and Web
   Push.
 - **An API for scripts**, with personal tokens ([API](docs/api.md)).
@@ -158,6 +161,7 @@ sends the rest to a hub on :8080 (`HUB_URL` to change it).
 | `src/work/`       | The reporters' endpoints and what a report holds                                                                                |
 | `src/worker/`     | The webhook queue worker                                                                                                        |
 | `src/paths.ts`    | The folders read at run time (migrations, GraphQL documents, the web app), from one root                                        |
+| `desktop/`        | The tray app (Rust, Tauri): the reporter, its Claude Code hook and notifications ([Desktop](docs/desktop.md))                   |
 | `web/`            | The web app: React, Vite and TanStack Query; draws the models. `web/public/`: manifest, icons, service worker, theme script     |
 | `test/e2e/`       | Playwright smoke test of the UI, and its fixture server                                                                         |
 | `test/parity/`    | Runs the real `prs.ps1` on the same fixtures as the port                                                                        |

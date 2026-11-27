@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Aurora Hub</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="setup.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <img src="logo.png" alt="" width="36" height="36" />
+      <div>
+        <h1>Aurora Hub</h1>
+        <p class="hint" id="status">Loading…</p>
+      </div>
+    </header>
+
+    <p id="script-note" class="note" hidden>
+      The PowerShell reporter (<code>hub-reporter.ps1</code>) runs on this PC. Saving stops it and moves its Claude Code
+      hook to the app: two reporters would send for the same PC in turn.
+    </p>
+
+    <form id="setup">
+      <p class="hint">
+        Shows your agents' tasks in <b>Work in progress</b>: every worktree of your Aurora checkout, with its branch, last
+        commit and when it last changed. It sends names, times and counts only: no paths, no code.
+      </p>
+
+      <label for="hub">Hub address</label>
+      <input id="hub" name="hub" type="url" placeholder="https://hub.example.org" required autocomplete="url" />
+
+      <label for="repo">Your Aurora Viewer folder</label>
+      <div class="row">
+        <input id="repo" name="repo" required spellcheck="false" />
+        <button type="button" id="browse">Browse…</button>
+      </div>
+
+      <label for="machine">Name for this PC, shown on the Hub</label>
+      <input id="machine" name="machine" maxlength="40" required />
+
+      <label for="token">Report token</label>
+      <input id="token" name="token" type="password" autocomplete="off" spellcheck="false" />
+      <p class="hint" id="token-hint">
+        In the Hub: Settings › Agent task reporter › <b>Create a report token</b>. It can only send your tasks. It is kept
+        in your system's keychain, or where there is none, in a file only you can read.
+      </p>
+
+      <fieldset>
+        <legend>Claude Code</legend>
+        <label class="check">
+          <input id="hook" type="checkbox" checked />
+          <span>
+            Show my Claude Code sessions under their task (working, waiting for you, idle). Adds a hook to your own
+            settings, <code id="claude-file"></code>; a copy of the file is kept.
+          </span>
+        </label>
+        <label for="notify">Notify me when a session waits for me</label>
+        <select id="notify">
+          <option value="0">Never</option>
+          <option value="15">After 15 seconds</option>
+          <option value="60">After 1 minute</option>
+          <option value="180">After 3 minutes</option>
+          <option value="600">After 10 minutes</option>
+        </select>
+      </fieldset>
+
+      <label class="check">
+        <input id="autostart" type="checkbox" checked />
+        <span>Start with my session</span>
+      </label>
+
+      <div class="actions">
+        <button type="submit" class="primary" id="save">Check and save</button>
+        <button type="button" id="open">Open the Hub</button>
+      </div>
+      <p id="result" class="hint" role="status"></p>
+    </form>
+
+    <details id="preview-box">
+      <summary>What it sends</summary>
+      <pre id="preview"></pre>
+    </details>
+
+    <footer>
+      <span id="version"></span>
+      <button type="button" id="forget" class="link">Remove from this PC…</button>
+    </footer>
+  </body>
+</html>

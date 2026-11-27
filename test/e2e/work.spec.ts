@@ -16,6 +16,9 @@ test('a report token sends tasks that show in Work in progress, and only reports
   const token = (await dialog.getByTestId('new-token').textContent()) ?? '';
   expect(token).toMatch(/^hub_/);
   await expect(dialog.locator('.tokens li', { hasText: 'Reporter (' })).toContainText('report');
+  // The desktop app first; the script's commands a click away.
+  await expect(dialog.getByRole('link', { name: 'Download the desktop app' })).toBeVisible();
+  await dialog.getByText('Script: Linux, macOS').click();
   await expect(dialog.locator('pre.commands')).toContainText('hub-reporter.ps1 -Setup -Hub http://localhost:18087');
   await page.keyboard.press('Escape');
 

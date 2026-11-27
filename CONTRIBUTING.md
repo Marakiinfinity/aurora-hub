@@ -40,6 +40,10 @@ NODE_IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble scripts/npm.sh run test:e2
 `src/db/schema.ts`, generate its migration with
 `scripts/npm.sh run db:generate -- --name <what-changed>` and commit it.
 
+The desktop app (`desktop/`) is Rust: its own checks and setup are in
+[docs/desktop.md](docs/desktop.md#developing), and its CI runs only when it
+changes.
+
 The parity test runs the real `prs.ps1` of the Aurora Viewer repository
 against the same fixtures as the TypeScript port (`src/domain/pr-state.ts`).
 It needs `pwsh` (CI has it). When the rules of `prs.ps1` change, the port,
