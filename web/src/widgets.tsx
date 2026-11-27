@@ -224,6 +224,26 @@ export const Waiting = () => (
   />
 );
 
+/** What the Review slots workflow has yet to do for an author: nothing, once it has run. */
+function SlotsOwed({ pending }: { pending: { wait: number[]; back: number[]; unlabel: number[] } }) {
+  const lines = [
+    [pending.back, 'back in review'],
+    [pending.wait, 'to wait for a slot'],
+    [pending.unlabel, 'to lose the label (draft or on hold)'],
+  ] as const;
+  const owed = lines.filter(([n]) => n.length);
+  if (!owed.length) return null;
+  return (
+    <div className="pr-meta tone-amber" title="By the slot rules; the Review slots workflow does it at its next run">
+      {owed.map(([numbers, what]) => (
+        <span key={what}>
+          {numbers.map((n) => `#${n}`).join(', ')} {what}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export function Outside() {
   const { data } = useWidget<OutsideModel>('outside');
   return (
@@ -283,9 +303,40 @@ export function Outside() {
           ) : (
             <p className="empty">None.</p>
           )}
-          <p className="footnote">
-            {data.waitingForSlot} PR{data.waitingForSlot === 1 ? '' : 's'} waiting for a review slot.
-          </p>
+          {data.slots?.length ? (
+            <>
+              <h3 title="Each outside contributor has up to 10 PRs in review; the others wait for a slot">
+                Review slots
+              </h3>
+              <ul className="milestones slots">
+                {data.slots.map((s) => (
+                  <li key={s.author}>
+                    <div className="pr-head">
+                      <span className="author">{s.author}</span>
+                      <span className={`tag ${s.inReview >= s.limit ? 'tone-warn' : 'tone-muted'}`}>
+                        {s.inReview}/{s.limit} in review
+                      </span>
+                      {s.waiting.length ? <span className="muted">{s.waiting.length} waiting</span> : null}
+                    </div>
+                    {s.waiting.length ? (
+                      <div className="pr-meta muted">
+                        <span>
+                          next back:{' '}
+                          <a className="pr-number" href={s.waiting[0].url} target="_blank" rel="noreferrer">
+                            #{s.waiting[0].number}
+                          </a>{' '}
+                          {s.waiting[0].title}
+                        </span>
+                      </div>
+                    ) : null}
+                    <SlotsOwed pending={s.pending} />
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="footnote">No PR waiting for a review slot.</p>
+          )}
         </>
       )}
     </Card>

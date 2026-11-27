@@ -87,7 +87,7 @@ only draws it. The rules for each are in [the dashboard](docs/dashboard.md).
 | `queue`      | ✅ PRs ready to merge                                                   |
 | `waiting`    | PRs waiting on their author: draft, CI failed, changes asked            |
 | `review`     | PRs waiting for a review                                                |
-| `outside`    | Outside contributors' PRs: runs to approve, descriptions, waiting slots |
+| `outside`    | Outside contributors' PRs: runs to approve, descriptions, review slots  |
 | `me`         | My queue: your PRs, Next to review, your issues                         |
 | `builds`     | `main`'s CI, merge-queue runs, releases, self-hosted runners            |
 | `board`      | Open issues per Status of the project board                             |
@@ -173,7 +173,7 @@ scripts/end-task.sh merge-queue-timer       # once its pull request is merged
 | `src/calendar/`   | The iCalendar feed (`/calendar/<token>.ics`)                                                                                    |
 | `src/config/`     | `hub.config.yaml` and environment loading                                                                                       |
 | `src/db/`         | Drizzle schema and client; migrations in `drizzle/`                                                                             |
-| `src/domain/`     | Pure rules: PR classification, description check, crash reports (ports of the viewer's scripts), CI rollup, queue order         |
+| `src/domain/`     | Pure rules: PR classification, description check, crash reports, review slots (ports of the viewer's scripts), queue order      |
 | `src/github/`     | GitHub client (App token, or replay) and the GraphQL queries                                                                    |
 | `src/http/`       | Server, read API and websocket, the built web app                                                                               |
 | `src/jobs/`       | `npm run backfill`: fills the database from GitHub, or from recorded responses                                                  |
@@ -189,7 +189,7 @@ scripts/end-task.sh merge-queue-timer       # once its pull request is merged
 | `src/paths.ts`    | The folders read at run time (migrations, GraphQL documents, the web app), from one root                                        |
 | `web/`            | The web app: React, Vite and TanStack Query; draws the models. `web/public/`: manifest, icons, service worker, theme script     |
 | `test/e2e/`       | Playwright smoke test of the UI, and its fixture server                                                                         |
-| `test/parity/`    | Runs the real `prs.ps1`, `pr-description.ps1` and `crash-triage.ps1` on the same fixtures as their ports                        |
+| `test/parity/`    | Runs the real `prs.ps1`, `pr-description.ps1`, `crash-triage.ps1` and `pr-slots.ps1` on their ports' fixtures                   |
 
 ## Contributing
 

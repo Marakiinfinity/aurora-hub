@@ -276,8 +276,8 @@ done
 # name a program for npm to run (git=…) while the network is on.
 [ ! -e "$box/.npmrc" ] || die "the PR holds an .npmrc: its checks don't run here."
 
-# The parity tests read prs.ps1, pr-description.ps1 and crash-triage.ps1 at
-# the commits the PR pins. The checks run offline, so they are fetched here, into the host's own
+# The parity tests read prs.ps1, pr-description.ps1, crash-triage.ps1 and
+# pr-slots.ps1 at the commits the PR pins. The checks run offline, so they are fetched here, into the host's own
 # folder (a fixed host, a commit id checked as hex), and mounted read-only:
 # the host writes nothing into the copies.
 prs=()
@@ -301,6 +301,7 @@ parity_script() {
 parity_script parity.test.ts PRS_PS1_COMMIT prs.ps1 PRS_PS1
 parity_script pr-description.test.ts PR_DESCRIPTION_COMMIT pr-description.ps1 PR_DESCRIPTION_PS1
 parity_script crash-report.test.ts CRASH_TRIAGE_COMMIT crash-triage.ps1 CRASH_TRIAGE_PS1
+parity_script pr-slots.test.ts PR_SLOTS_COMMIT pr-slots.ps1 PR_SLOTS_PS1
 
 image="${NODE_IMAGE:-node:26-bookworm-slim}"
 steps='npm rebuild && npm run lint && npm run typecheck && npm test && npm run build:web'
