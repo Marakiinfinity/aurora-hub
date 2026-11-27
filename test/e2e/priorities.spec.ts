@@ -1,7 +1,7 @@
 // Priorities: a planner makes a profile, sets it as the team focus, and My
 // queue says so, with each row's reason.
 
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const me = (page: Page) => page.locator('section.card', { has: page.locator('h2', { hasText: 'My queue' }) });
 
@@ -53,6 +53,11 @@ test('a planner makes a profile, sets the team focus, and My queue follows it', 
   await dialog.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(dialog.locator('.label-edit li', { hasText: 'UI' })).toContainText("tester's");
   await expect(dialog.locator('.editor')).toContainText("UI is tester's: two people's own labels don't share a label.");
+  // In the danger tone, not the grey of an ordinary hint.
+  const color = (l: Locator) => l.evaluate((e) => getComputedStyle(e).color);
+  expect(await color(dialog.locator('.editor .hint.tone-danger'))).not.toBe(
+    await color(dialog.locator('.people').locator('xpath=preceding-sibling::p[1]')),
+  );
   await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Remove UI' }).click();
   await dialog.getByLabel('Add a label').fill('audio');
