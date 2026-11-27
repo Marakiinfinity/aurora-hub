@@ -199,3 +199,12 @@ With the App, everything runs on the App's own rate limit, roughly:
 
 With a token instead of the App, the issues are read every 30 minutes, and
 all of it comes out of that account's 5,000 points an hour.
+
+When GitHub rate-limits the Hub (the hour's quota used up, or a secondary
+limit), the Hub stops asking until the time GitHub gives (`retry-after`, or
+the quota's reset). A secondary limit that gives no time is waited out a
+minute, then 2, 4… up to 15 minutes. GraphQL and REST have quotas of their
+own: an empty one pauses only its requests. The sync's log says so once
+(`grep paused`); other uses of GitHub log their own failures.
+Meanwhile the dashboard shows what it last read, webhooks are still stored,
+and sign-in checks count as GitHub not answering ([sign-in](github-app.md#sign-in)).

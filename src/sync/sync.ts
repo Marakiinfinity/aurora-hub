@@ -13,7 +13,7 @@ import { and, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-or
 import type { Db } from '../db/client.js';
 import { mergeQueueEntries, pullRequests, repos, syncMeta, webhookDeliveries } from '../db/schema.js';
 import type { GqlPullRequest } from '../domain/pr-input.js';
-import { type AppClient, type GitHubApi, paginate } from '../github/client.js';
+import { type AppClient, type GitHubApi, GitHubRateLimitError, paginate } from '../github/client.js';
 import { MERGED_PRS, OPEN_PRS, prsByNumber } from '../github/queries.js';
 import { recomputePrStates } from '../state/pr-state-store.js';
 import { refreshIssues, refreshMain, refreshTasksIfAsked, syncOpenIssues, syncRepoState } from './repo-sync.js';
@@ -266,6 +266,8 @@ export interface SyncJobOptions {
 export class SyncJobs {
   private timers: NodeJS.Timeout[] = [];
   private busy = false;
+  /** The end of the GitHub rate-limit pause last logged. */
+  private pausedUntil = 0;
   private opts: SyncJobOptions;
 
   constructor(
@@ -333,7 +335,11 @@ export class SyncJobs {
         }
       }
     } catch (e) {
-      this.ctx.log?.(`${kind} failed`, e);
+      if (e instanceof GitHubRateLimitError) {
+        // Every tick fails the same way until then, without asking GitHub: said once per pause.
+        if (e.until.getTime() !== this.pausedUntil) this.ctx.log?.(`${kind} paused`, e);
+        this.pausedUntil = e.until.getTime();
+      } else this.ctx.log?.(`${kind} failed`, e);
     } finally {
       this.busy = false;
     }

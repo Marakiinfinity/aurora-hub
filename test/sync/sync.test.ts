@@ -13,7 +13,7 @@ import {
 } from '../../src/db/schema.js';
 import { fromGraphQl, type GqlPullRequest } from '../../src/domain/pr-input.js';
 import { classify, type PrState } from '../../src/domain/pr-state.js';
-import { checkedGraphql, type GitHubApi } from '../../src/github/client.js';
+import { checkedGraphql, type GitHubApi, GitHubRateLimitError } from '../../src/github/client.js';
 import { operationName } from '../../src/github/queries.js';
 import { iso, recomputePrStates } from '../../src/state/pr-state-store.js';
 import { refreshIssues } from '../../src/sync/repo-sync.js';
@@ -436,6 +436,39 @@ describe('iso', () => {
 });
 
 describe('the job runner', () => {
+  it('says a GitHub rate-limit pause once, not at every tick', async () => {
+    await upsertRepoInfo(db, REPO);
+    await db.transaction((tx) => storePrNode(tx, REPO.id, pr(1), '2026-11-20T00:00:00Z'));
+    await db.insert(syncMeta).values({ key: 'backfill', value: { at: 'x' } });
+    await db.update(pullRequests).set({ refreshRequestedAt: new Date(Date.now() - 60_000).toISOString() });
+    const until = new Date(Date.now() + 3_600_000);
+    let asked = 0;
+    const gh: GitHubApi = {
+      async graphql() {
+        asked++;
+        throw new GitHubRateLimitError(until, 'waiting');
+      },
+      async get() {
+        throw new Error('no REST');
+      },
+      async getFile() {
+        return '';
+      },
+    };
+    const logged: string[] = [];
+    const jobs = new SyncJobs(
+      { ...ctx(gh), log: (msg) => logged.push(msg) },
+      { refreshEveryMs: 20, debounceMs: 0, reconcileEveryMs: 60_000, issuesEveryMs: 60_000 },
+    );
+    jobs.start();
+    try {
+      await vi.waitFor(() => expect(asked).toBeGreaterThanOrEqual(3), { timeout: 5000 });
+    } finally {
+      jobs.stop();
+    }
+    expect(logged).toEqual(['refresh paused']);
+  });
+
   it('does the first fill at the next reconcile when it failed at start', async () => {
     const { gh, calls } = fakeGitHub({
       OpenPrs: () => page([pr(1)], null, false),

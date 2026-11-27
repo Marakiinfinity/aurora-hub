@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkedGraphql, createTokenClient } from '../../src/github/client.js';
+import { checkedGraphql, createTokenClient, GitHubRateLimitError, rateLimitGate } from '../../src/github/client.js';
 
 type Answer = { status?: number; data: unknown; throws?: { status?: number; message: string } };
 
@@ -151,4 +151,134 @@ describe('the token client against a cut answer', () => {
     expect(await gh.graphql('query Q { ok }', {})).toEqual({ ok: 1 });
     expect(graphqlCalls).toBe(2);
   }, 10_000);
+});
+
+describe('rate limits', () => {
+  type Reply = { status?: number; headers?: Record<string, string>; data?: unknown; message?: string };
+  /** A requester answering from a script (an error for a 4xx), on a clock the test moves. */
+  function limited(replies: Reply[]) {
+    let t = Date.parse('2026-11-26T10:00:00Z');
+    let calls = 0;
+    const request = async () => {
+      const r = replies[Math.min(calls++, replies.length - 1)] as Reply;
+      const status = r.status ?? 200;
+      if (status >= 400)
+        throw Object.assign(new Error(r.message ?? `HTTP ${status}`), {
+          status,
+          response: { headers: r.headers ?? {} },
+        });
+      return { status, headers: r.headers ?? {}, data: r.data ?? { data: { ok: true } } };
+    };
+    const gate = rateLimitGate(request, () => t);
+    return {
+      gate,
+      calls: () => calls,
+      at: () => t,
+      wait: (ms: number) => {
+        t += ms;
+      },
+    };
+  }
+  const until = async (p: Promise<unknown>) => {
+    const err = await p.then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(GitHubRateLimitError);
+    return (err as GitHubRateLimitError).until.getTime();
+  };
+
+  it('stop asking GitHub until retry-after has passed', async () => {
+    const g = limited([{ status: 403, headers: { 'retry-after': '120' }, message: 'secondary rate limit' }, {}]);
+    expect(await until(g.gate('GET /x', {}))).toBe(g.at() + 120_000);
+    g.wait(119_000);
+    expect(await until(g.gate('GET /x', {}))).toBe(g.at() + 1000);
+    expect(g.calls()).toBe(1); // the second was refused here
+    g.wait(1000);
+    expect((await g.gate('GET /x', {})).status).toBe(200);
+  });
+
+  it('wait for the reset once the hour is used up, refused or not', async () => {
+    const reset = Date.parse('2026-11-26T10:30:00Z') / 1000;
+    const quota = { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(reset) };
+    const refused = limited([{ status: 403, headers: quota, message: 'API rate limit exceeded' }]);
+    expect(await until(refused.gate('GET /x', {}))).toBe(reset * 1000);
+
+    const last = limited([{ headers: quota }, {}]);
+    expect((await last.gate('GET /x', {})).status).toBe(200); // the last one of the hour is answered
+    expect(await until(last.gate('GET /x', {}))).toBe(reset * 1000);
+    expect(last.calls()).toBe(1);
+  });
+
+  it('back off a secondary limit that names no time, doubling, and start over after an answer', async () => {
+    const g = limited([{ status: 429 }, { status: 429 }, {}, { status: 429 }]);
+    expect(await until(g.gate('GET /x', {}))).toBe(g.at() + 60_000);
+    g.wait(60_000);
+    expect(await until(g.gate('GET /x', {}))).toBe(g.at() + 120_000);
+    g.wait(120_000);
+    expect((await g.gate('GET /x', {})).status).toBe(200);
+    expect(await until(g.gate('GET /x', {}))).toBe(g.at() + 60_000);
+  });
+
+  it("pause on GraphQL's RATE_LIMITED, and don't retry it", async () => {
+    const reset = Date.parse('2026-11-26T11:00:00Z') / 1000;
+    const g = limited([
+      {
+        headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(reset) },
+        data: { errors: [{ type: 'RATE_LIMITED', message: 'API rate limit exceeded' }] },
+      },
+    ]);
+    const waits: number[] = [];
+    const gql = checkedGraphql(g.gate, async (ms) => {
+      waits.push(ms);
+    });
+    expect(await until(gql('q', {}))).toBe(reset * 1000);
+    expect(waits).toEqual([]);
+    expect(g.calls()).toBe(1);
+  });
+
+  it('pause only the quota used up: REST goes on when GraphQL is spent', async () => {
+    const reset = Date.parse('2026-11-26T10:40:00Z') / 1000;
+    const g = limited([
+      {
+        headers: {
+          'x-ratelimit-remaining': '0',
+          'x-ratelimit-reset': String(reset),
+          'x-ratelimit-resource': 'graphql',
+        },
+      },
+      {},
+    ]);
+    expect((await g.gate('POST /graphql', {})).status).toBe(200);
+    expect(await until(g.gate('POST /graphql', {}))).toBe(reset * 1000);
+    expect((await g.gate('GET /orgs/{org}/teams/{team_slug}/memberships/{username}', {})).status).toBe(200);
+  });
+
+  it('pause everything on a secondary limit, also one GraphQL reports with quota left', async () => {
+    const plain = limited([{ status: 403, message: 'You have exceeded a secondary rate limit' }]);
+    const err = await plain.gate('POST /graphql', {}).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(GitHubRateLimitError);
+    expect((err as Error).cause).toMatchObject({ status: 403 }); // GitHub's own answer is kept
+    expect(await until(plain.gate('GET /x', {}))).toBe(plain.at() + 60_000);
+
+    const inBody = limited([
+      {
+        headers: { 'x-ratelimit-remaining': '4200' },
+        data: { errors: [{ type: 'RATE_LIMITED', message: 'slow down' }] },
+      },
+    ]);
+    expect(await until(inBody.gate('POST /graphql', {}))).toBe(inBody.at() + 60_000);
+  });
+
+  it('wait at least a minute when the reset GitHub names has passed by our clock', async () => {
+    const past = Date.parse('2026-11-26T09:59:00Z') / 1000;
+    const g = limited([{ status: 403, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(past) } }]);
+    expect(await until(g.gate('GET /x', {}))).toBe(g.at() + 60_000);
+  });
+
+  it('leave a 403 that is no limit as it is', async () => {
+    const g = limited([{ status: 403, message: 'Resource not accessible by integration' }, {}]);
+    await expect(g.gate('GET /x', {})).rejects.toThrow('Resource not accessible by integration');
+    await expect(g.gate('GET /x', {})).resolves.toMatchObject({ status: 200 });
+  });
 });

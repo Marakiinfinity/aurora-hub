@@ -47,6 +47,20 @@ export class GitHubResponseError extends Error {
   }
 }
 
+/** GitHub said to wait: the client's requests of that quota fail like this until `until`, without reaching GitHub. */
+export class GitHubRateLimitError extends GitHubResponseError {
+  constructor(
+    readonly until: Date,
+    why: string,
+    /** GitHub's own answer, when this is it (its message and documentation link). */
+    cause?: unknown,
+  ) {
+    super(`GitHub rate limit (${why}): paused until ${until.toISOString()}`, false);
+    this.name = 'GitHubRateLimitError';
+    if (cause !== undefined) this.cause = cause;
+  }
+}
+
 type Requester = (
   route: string,
   options: Record<string, unknown>,
@@ -55,6 +69,98 @@ type Requester = (
   headers: Record<string, unknown>;
   data: unknown;
 }>;
+
+/** A secondary limit that names no time: wait a minute, doubling while it lasts, as GitHub advises. */
+const SECONDARY_MS = 60_000;
+const SECONDARY_MAX_MS = 15 * 60_000;
+/** A refused request waits at least this long: a reset already past by our clock may not be by GitHub's. */
+const MIN_PAUSE_MS = 60_000;
+
+const headerOf = (headers: Record<string, unknown> | undefined, name: string) => {
+  const v = headers?.[name];
+  return v === undefined || v === null ? undefined : String(v);
+};
+
+/** When the hour's quota comes back, from `x-ratelimit-reset` (epoch seconds). */
+function resetAt(headers: Record<string, unknown> | undefined): number | null {
+  const reset = Number(headerOf(headers, 'x-ratelimit-reset'));
+  return Number.isFinite(reset) && reset > 0 ? reset * 1000 : null;
+}
+
+/**
+ * One client's requests, held back while GitHub rate-limits it. GitHub asks
+ * integrations to stop until a limit resets, and may block one that keeps
+ * asking; the sync would otherwise try again every 2 seconds. So once GitHub
+ * says so (a 403 or 429 with `retry-after` or an empty quota, a secondary
+ * limit, or GraphQL's RATE_LIMITED), requests fail at once with
+ * GitHubRateLimitError until then. An answer that used the hour's last
+ * request (`x-ratelimit-remaining: 0`) pauses until the reset too.
+ *
+ * GraphQL and REST have quotas of their own (`x-ratelimit-resource`): an
+ * empty one pauses only its requests, so the REST membership check behind
+ * sign-in goes on when GraphQL's quota is used up. A secondary limit pauses
+ * everything.
+ */
+export function rateLimitGate(request: Requester, now: () => number = Date.now): Requester {
+  /** When each quota ('graphql', 'core', …) and the secondary limit ('*') may be asked again. */
+  const until = new Map<string, number>();
+  let strikes = 0;
+  const resourceOf = (route: string) => (route === 'POST /graphql' ? 'graphql' : 'core');
+  const pause = (key: string, at: number, why: string, cause?: unknown) => {
+    const end = Math.max(until.get(key) ?? 0, at);
+    until.set(key, end);
+    return new GitHubRateLimitError(new Date(end), why, cause);
+  };
+  /** A secondary limit: one wait for every request already refused by it, doubling only after it. */
+  const secondary = (t: number, why: string, cause?: unknown) => {
+    const current = until.get('*') ?? 0;
+    if (current > t) return pause('*', current, why, cause);
+    return pause('*', t + Math.min(SECONDARY_MS * 2 ** strikes++, SECONDARY_MAX_MS), why, cause);
+  };
+
+  return async (route, options) => {
+    const resource = resourceOf(route);
+    const t = now();
+    const waitUntil = Math.max(until.get(resource) ?? 0, until.get('*') ?? 0);
+    if (t < waitUntil) throw new GitHubRateLimitError(new Date(waitUntil), 'waiting');
+    let res: Awaited<ReturnType<Requester>>;
+    try {
+      res = await request(route, options);
+    } catch (err) {
+      const e = err as { status?: number; message?: string; response?: { headers?: Record<string, unknown> } };
+      if (e.status !== 403 && e.status !== 429) throw err;
+      const headers = e.response?.headers;
+      const at = now();
+      const retryAfter = Number(headerOf(headers, 'retry-after'));
+      if (headerOf(headers, 'retry-after') !== undefined && Number.isFinite(retryAfter))
+        throw pause('*', at + Math.max(retryAfter * 1000, 1000), `${e.status}, retry-after ${retryAfter}s`, err);
+      const reset = resetAt(headers);
+      if (headerOf(headers, 'x-ratelimit-remaining') === '0' && reset !== null) {
+        const key = headerOf(headers, 'x-ratelimit-resource') ?? resource;
+        throw pause(key, Math.max(reset, at + MIN_PAUSE_MS), `${e.status}, ${key} quota used up`, err);
+      }
+      if (e.status === 429 || /secondary rate limit|abuse/i.test(e.message ?? ''))
+        throw secondary(at, `${e.status}, secondary limit`, err);
+      // A 403 for anything else (a missing permission) is not a limit.
+      throw err;
+    }
+    const at = now();
+    const reset = resetAt(res.headers);
+    const key = headerOf(res.headers, 'x-ratelimit-resource') ?? resource;
+    // When the quota this answer used up comes back; null while some is left.
+    const emptyUntil = headerOf(res.headers, 'x-ratelimit-remaining') === '0' ? reset : null;
+    const errors = (res.data as { errors?: { type?: string; message?: string }[] } | undefined)?.errors;
+    if (Array.isArray(errors) && errors.some((e) => e?.type === 'RATE_LIMITED')) {
+      // The quota used up, or (quota left) a secondary limit reported in the body.
+      if (emptyUntil !== null)
+        throw pause(key, Math.max(emptyUntil, at + MIN_PAUSE_MS), `GraphQL RATE_LIMITED, ${key} quota used up`, errors);
+      throw secondary(at, 'GraphQL RATE_LIMITED', errors);
+    }
+    strikes = 0;
+    if (emptyUntil !== null) pause(key, emptyUntil, `${key} quota used up`);
+    return res;
+  };
+}
 
 /**
  * POST /graphql with checks Octokit's own `graphql()` lacks: when GitHub's
@@ -122,7 +228,7 @@ async function graphqlOnce<T>(
   return { data: body.data, missing: [] };
 }
 
-/** A 5xx, a rate limit's 403/429 is not (it says when to come back), a network error is. */
+/** A 5xx is worth another try, and a network error; a rate limit's 403/429 is not (it says when to come back). */
 function isTransient(err: unknown): boolean {
   const status = (err as { status?: number }).status;
   if (typeof status === 'number') return status >= 500;
@@ -174,18 +280,19 @@ export async function createAppClient(o: AppClientOptions): Promise<AppClient> {
     repo: o.repo,
   });
   const octokit = await app.getInstallationOctokit(installation.id);
+  // The installation and the App itself have quotas of their own.
+  const request = rateLimitGate(octokit.request as unknown as Requester);
+  const appRequest = rateLimitGate(app.octokit.request as unknown as Requester);
   return {
-    graphql: checkedGraphql(octokit.request as unknown as Requester),
+    graphql: checkedGraphql(request),
     get: async <T>(route: string, params?: Record<string, unknown>) =>
-      (await octokit.request(`GET ${route}`, params)).data as T,
+      (await request(`GET ${route}`, params ?? {})).data as T,
     getFile: async (owner, repo, path) =>
-      String(
-        (await octokit.request('GET /repos/{owner}/{repo}/contents/{path}', { owner, repo, path, headers: RAW })).data,
-      ),
+      String((await request('GET /repos/{owner}/{repo}/contents/{path}', { owner, repo, path, headers: RAW })).data),
     appGet: async <T>(route: string, params?: Record<string, unknown>) =>
-      (await app.octokit.request(`GET ${route}`, params)).data as T,
+      (await appRequest(`GET ${route}`, params ?? {})).data as T,
     redeliver: async (id: number) => {
-      await app.octokit.request('POST /app/hook/deliveries/{delivery_id}/attempts', { delivery_id: id });
+      await appRequest('POST /app/hook/deliveries/{delivery_id}/attempts', { delivery_id: id });
     },
   };
 }
@@ -231,16 +338,15 @@ export async function createTokenClient(token: string, o: { baseUrl?: string } =
       `GITHUB_TOKEN has write scopes (${writes.join(', ')}): create one with only read:org and read:project`,
     );
   }
+  const request = rateLimitGate(octokit.request as unknown as Requester);
   return {
     login: res.data.login,
     scopes,
-    graphql: checkedGraphql(octokit.request as unknown as Requester),
+    graphql: checkedGraphql(request),
     get: async <T>(route: string, params?: Record<string, unknown>) =>
-      (await octokit.request(`GET ${route}`, params)).data as T,
+      (await request(`GET ${route}`, params ?? {})).data as T,
     getFile: async (owner, repo, path) =>
-      String(
-        (await octokit.request('GET /repos/{owner}/{repo}/contents/{path}', { owner, repo, path, headers: RAW })).data,
-      ),
+      String((await request('GET /repos/{owner}/{repo}/contents/{path}', { owner, repo, path, headers: RAW })).data),
   };
 }
 
