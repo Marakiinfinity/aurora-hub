@@ -42,8 +42,12 @@ export interface SearchOptions {
   widgets: WidgetService;
 }
 
-/** For someone who sees only some PRs or issues: read this many times more, keep what they see. */
-const SCOPED_READ = 4;
+/**
+ * For someone who sees only some PRs or issues: the matches read, newest
+ * first, before keeping what they see. Their own among older ones are not
+ * found: narrowing the words or a filter (`author:me`) finds them.
+ */
+const SCOPED_READ = 300;
 
 /** Results of each kind at most. */
 export const SEARCH_LIMITS = { prs: 8, issues: 8, milestones: 4, tasks: 5 } as const;
@@ -182,15 +186,14 @@ export async function search(
   db: Db,
   repoId: number,
   q: unknown,
-  o: Omit<SearchOptions, 'db' | 'widgets'> & { me?: string | null; v?: Visibility },
+  o: Omit<SearchOptions, 'db' | 'widgets'> & { me?: string | null; v: Visibility },
 ): Promise<SearchAnswer> {
   const query = parseSearch(q, o.me ?? null);
   const { words, filters, kinds } = query;
   if (!searchesSomething(query)) return empty(query);
   const shown = (k: keyof typeof SEARCH_LIMITS) => (kinds.length === 1 ? ONE_KIND_LIMIT : SEARCH_LIMITS[k]);
-  const scoped = !!o.v && !o.v.full;
-  const limit = (k: keyof typeof SEARCH_LIMITS) =>
-    shown(k) * (scoped && (k === 'prs' || k === 'issues') ? SCOPED_READ : 1);
+  const scoped = !o.v.full;
+  const limit = (k: keyof typeof SEARCH_LIMITS) => (scoped && (k === 'prs' || k === 'issues') ? SCOPED_READ : shown(k));
   const v = o.v;
   const lower = (c: SQL) => sql`lower(${c})`;
 
@@ -331,9 +334,7 @@ export async function search(
     query,
     people,
     prs: prRows
-      .filter(
-        (r) => !v || v.pr({ number: r.number, author: r.authorLogin, labels: r.labels, closesIssues: r.closesIssues }),
-      )
+      .filter((r) => v.pr({ number: r.number, author: r.authorLogin, labels: r.labels, closesIssues: r.closesIssues }))
       .slice(0, shown('prs'))
       .map((r) => ({
         number: r.number,
@@ -346,7 +347,7 @@ export async function search(
         updatedAt: iso(r.updatedAt),
       })),
     issues: issueRows
-      .filter((r) => !v || v.issue(r))
+      .filter((r) => v.issue(r))
       .slice(0, shown('issues'))
       .map((r) => ({
         number: r.number,

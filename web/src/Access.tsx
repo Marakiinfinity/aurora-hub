@@ -8,6 +8,7 @@
 import { IconPencilFilled, IconPlus, IconTrashFilled, IconX } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { LEVEL_WORDS, widest } from '../../src/access/access';
 import { api, put } from './Priorities';
 import { Since } from './time';
 import type { AccessAnswer, Level, Rule, Scope } from './types';
@@ -19,9 +20,12 @@ export function openAccess() {
   dispatchEvent(new Event(OPEN));
 }
 
-const LEVEL_NAMES: Record<Level, string> = { all: 'All', mine: 'Their own', none: 'None' };
+/** The level's words, as the history has them, starting with a capital in the menus. */
+const LEVEL_NAMES = Object.fromEntries(
+  (Object.entries(LEVEL_WORDS) as [Level, string][]).map(([l, w]) => [l, w[0]?.toUpperCase() + w.slice(1)]),
+) as Record<Level, string>;
 const KINDS = [
-  { key: 'prs', name: 'PRs', mine: 'the PRs they wrote or review' },
+  { key: 'prs', name: 'PRs', mine: 'the PRs they wrote, are reviewing or reviewed lately' },
   { key: 'issues', name: 'Issues', mine: 'the issues assigned to them' },
 ] as const;
 
@@ -29,7 +33,7 @@ const KINDS = [
 function RuleTags({ rule }: { rule: Rule }) {
   const scope = (name: string, s: Scope) => (
     <span className="tag tone-violet">
-      {name} {LEVEL_NAMES[s.level].toLowerCase()}
+      {name} {LEVEL_WORDS[s.level]}
       {s.labels.length ? ` + ${s.labels.join(', ')}` : ''}
     </span>
   );
@@ -37,7 +41,7 @@ function RuleTags({ rule }: { rule: Rule }) {
     <span className="rule-tags">
       {scope('PRs', rule.prs)}
       {scope('Issues', rule.issues)}
-      <span className="tag tone-teal">QA {LEVEL_NAMES[rule.qa].toLowerCase()}</span>
+      <span className="tag tone-teal">QA {LEVEL_WORDS[rule.qa]}</span>
     </span>
   );
 }
@@ -122,9 +126,9 @@ function Body() {
       <p className="hint">
         Who sees what in the Hub: the server leaves out of every view, page and search what someone's rule doesn't show.
         A rule gives <b>PRs</b>, <b>issues</b> and <b>QA</b> work a level each: <b>all</b>, <b>their own</b> (the PRs
-        they wrote or review, the issues assigned to them, the QA issues the board's QA field gives them) or <b>none</b>
-        . PRs and issues can also list labels, shown whatever the level. Each person follows the rule of their roles
-        (the widest, with several), unless they have their own. Planners see everything.
+        they wrote, are reviewing or reviewed lately, the issues assigned to them, the QA issues the board's QA field
+        gives them) or <b>none</b>. PRs and issues can also list labels, shown whatever the level. Each person follows
+        the rule of their roles (the widest, with several), unless they have their own. Planners see everything.
       </p>
       {failed ? <p className="hint tone-danger">{failed.message}</p> : null}
 
@@ -224,7 +228,8 @@ function Body() {
             </div>
             {isEditing({ login: p.login })
               ? editor(
-                  p.rule ?? data.roles.find((r) => p.roles.includes(r.role))?.rule ?? data.ownRule,
+                  p.rule ??
+                    widest(p.roles.map((role) => data.roles.find((r) => r.role === role)?.rule ?? data.ownRule)),
                   personPath(p.login),
                 )
               : null}
@@ -235,8 +240,9 @@ function Body() {
       <h3>History</h3>
       {data.log.length ? (
         <ul className="history">
-          {data.log.map((l) => (
-            <li key={`${l.at}-${l.by}-${l.text}`}>
+          {data.log.map((l, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: two identical changes at the same moment are two lines.
+            <li key={`${i}-${l.at}`}>
               <b>{l.by}</b> {l.text}, <Since at={l.at} />
             </li>
           ))}

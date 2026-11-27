@@ -37,9 +37,14 @@ A rule gives each kind a level:
 
 | Kind   | All                                    | Their own                                                                  | None                        |
 | ------ | -------------------------------------- | -------------------------------------------------------------------------- | --------------------------- |
-| PRs    | every PR                               | the PRs they wrote, are reviewing or posted a review on                    | no PR                       |
+| PRs    | every PR                               | the PRs they wrote, are reviewing now or posted a review on lately         | no PR                       |
 | Issues | every issue                            | the issues assigned to them                                                | no issue                    |
 | QA     | the QA page, every issue given to a QA | the issues given to them (`qa-assigned`, the board's QA field naming them) | no QA page, nothing to test |
+
+"Reviewing now" is what their reporter or Claude Code hook says
+([Work in progress](dashboard.md)); "lately" is the last 14 days of review
+comments. An issue to test that their QA level shows is shown as an issue
+too.
 
 PRs and issues can also list **labels**: an item carrying one shows whatever
 the level. A PR counts its own labels and those of the issues it closes. So
@@ -62,16 +67,20 @@ given to a QA still shows as an issue to whoever sees it, without its QA.
 What each kind holds:
 
 - **PRs**: the PR cards, the Ship view, the merge queue's runs (their
-  branches name the PRs), merges in Activity and on a person's page, a PR's
+  branches name the PRs; shown only with every PR), merges in Activity (by
+  their author only: Activity doesn't keep their labels) and on a person's
+  page, a PR's
   panel and page (as if there were no such PR otherwise), the PRs closing an
   issue (on the board, an epic's or milestone's page, Today).
 - **Issues**: the board, epics, crashes, the issues on a person's, epic's or
   milestone's page, Today's issues, opened issues in Activity, the issues a
-  PR closes.
+  PR closes. Crash reports and opened issues follow the open issues the
+  rule shows: with only some issues, closed ones and bots' are left out.
 - **QA**: the QA page, Today's To test, an issue's QA on the board.
 
 Milestones (their counts), releases, CI, the runners, `TASKS.md` and the
-reporters' tasks are none of these: everyone signed in sees them. The page
+reporters' tasks (Work in progress: each person's task, branch and last
+commit) are none of these: everyone signed in sees them. The page
 also leaves out the views and cards a rule empties (Ship without PRs, QA
 without QA work, the PR cards and the issue cards).
 
@@ -89,7 +98,19 @@ top bar, shown to planners only:
   from the pencil.
 - **History**: every change (who, what, when).
 
-A change applies at once: every open page is sent its cards again. Nothing
-is written to GitHub.
+A change applies at once: every open page is sent its cards again, and its
+views follow. Nothing is written to GitHub.
+
+## Upgrading to roles
+
+The first start with roles changes what the devs see:
+
+- Everyone who signed in before becomes `dev` (the one team they signed in
+  through) until the hourly recheck reads their teams. A config that names
+  the Devs team's role otherwise (`developer`, say) gives them that role
+  within the hour.
+- `dev` starts with QA none: the QA page and Today's To test go to the
+  planners until the QA team is added. Set `planners:` before upgrading:
+  without a planner, nobody can open the Access window to change it.
 
 The endpoints behind the window are in the [API](api.md#access).

@@ -16,6 +16,7 @@ import { SIGNED_OUT } from '../../src/http/api.js';
 import { buildServer } from '../../src/http/server.js';
 import { localBus } from '../../src/redis.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
+import { storeIssueNode } from '../../src/sync/repo-store.js';
 import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
 import { sign } from '../../src/webhooks/signature.js';
 import type { WidgetModel } from '../../src/widgets/model.js';
@@ -281,9 +282,60 @@ describe('websocket', () => {
       await setAccessRule(db, { role: 'qa' }, { prs: all, issues: all, qa: 'mine' }, 'pm');
       widgets.schedule();
       expect(await until(() => (waitingOf(qa.seen)?.length ? waitingOf(qa.seen) : undefined))).toEqual([43]);
-      // The rules changed, not what the devs see: theirs is sent again, the same.
-      expect(await until(() => waitingOf(dev.seen))).toEqual([43]);
+      // The rules changed, not what the devs see: nothing new is sent them.
+      expect(waitingOf(dev.seen)).toBeUndefined();
       dev.ws.terminate();
+      qa.ws.terminate();
+    });
+
+    it('sends them their cards again when what their rule reads changes, the shared ones unchanged', async () => {
+      const issue10 = (labels: string[], updatedAt: string) => ({
+        id: 'I_10',
+        number: 10,
+        title: 'Issue 10',
+        url: 'https://github.com/x/issues/10',
+        state: 'OPEN' as const,
+        stateReason: null,
+        createdAt: '2026-11-01T00:00:00Z',
+        updatedAt,
+        closedAt: null,
+        author: { login: 'someone', __typename: 'User' },
+        assignees: { nodes: [] },
+        labels: { nodes: labels.map((name) => ({ name })) },
+        milestone: null,
+        issueType: null,
+        parent: null,
+        subIssuesSummary: { total: 0, completed: 0 },
+        issueFieldValues: { nodes: [] },
+        projectItems: { nodes: [] },
+      });
+      const at = '2026-11-20T09:00:00Z';
+      await db.transaction((tx) =>
+        storePrNode(
+          tx,
+          REPO.id,
+          {
+            ...pr(43, { rollup: 'FAILURE' }),
+            author: { login: 'bob' },
+            closingIssuesReferences: { nodes: [{ number: 10 }] },
+          },
+          at,
+        ),
+      );
+      await recomputePrStates(db, REPO.id, HIDDEN);
+      await storeIssueNode(db, REPO.id, issue10(['mac'], '2026-11-20T00:00:00Z'), 'Aurora Team Planning');
+      const mac = { level: 'none' as const, labels: ['mac'] };
+      await setAccessRule(db, { role: 'qa' }, { prs: mac, issues: mac, qa: 'none' }, 'pm');
+      await widgets.refresh();
+      const carol = await createSession(db, { id: 3, login: 'carol', name: null, avatarUrl: null }, new Date(), ['qa']);
+      const qa = await openSocket(PUBLIC, `${SESSION_COOKIE}=${carol}`);
+      qa.ws.send(JSON.stringify({ type: 'subscribe', widgets: ['waiting'] }));
+      // #43 closes #10, labelled mac.
+      expect(await until(() => waitingOf(qa.seen))).toEqual([43]);
+
+      await storeIssueNode(db, REPO.id, issue10([], '2026-11-21T00:00:00Z'), 'Aurora Team Planning');
+      widgets.schedule();
+      expect(await until(() => (waitingOf(qa.seen)?.length === 0 ? [] : undefined))).toEqual([]);
       qa.ws.terminate();
     });
 

@@ -1,11 +1,11 @@
 // The access rules (./access.ts) in the database, with a line in the Access
 // window's history for every change.
 
-import { desc, eq } from 'drizzle-orm';
+import { asc, desc, eq } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { accessLog, accessRules } from '../db/schema.js';
 import { iso } from '../state/pr-state-store.js';
-import { type AccessRules, LEVELS, type Level, type Rule, type Scope } from './access.js';
+import { type AccessRules, LEVEL_WORDS, LEVELS, type Level, type Rule, type Scope } from './access.js';
 
 const ROLE = 'role:';
 const MAX_LABELS = 30;
@@ -49,8 +49,7 @@ export function cleanRule(raw: unknown): Rule | string {
   return { prs, issues, qa: r.qa };
 }
 
-/** The history's words for a level, as the window names it. */
-const levelText = (l: Level) => (l === 'mine' ? 'their own' : l);
+const levelText = (l: Level) => LEVEL_WORDS[l];
 const scopeText = (s: Scope) => `${levelText(s.level)}${s.labels.length ? ` + ${s.labels.join(', ')}` : ''}`;
 
 /** "PRs all, issues none + mac, QA their own": the history's words for a rule. */
@@ -60,7 +59,8 @@ export function describeRule(r: Rule): string {
 
 export async function loadAccessRules(db: Db): Promise<AccessRules> {
   const rules: AccessRules = { roles: {}, people: {} };
-  for (const row of await db.select().from(accessRules)) {
+  // In order: the rules' key (src/widgets/service.ts) changes only when they do.
+  for (const row of await db.select().from(accessRules).orderBy(asc(accessRules.scope))) {
     if (row.scope.startsWith(ROLE)) rules.roles[row.scope.slice(ROLE.length)] = row.rule;
     else rules.people[row.scope] = row.rule;
   }

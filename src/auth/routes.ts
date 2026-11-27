@@ -22,6 +22,7 @@ import {
   markChecked,
   SESSION_DAYS,
   type SessionUser,
+  sameRoles,
   setUserRoles,
 } from './sessions.js';
 import type { MembershipCheck } from './team.js';
@@ -429,10 +430,6 @@ export const APP_PAGES = [
   // A GitHub login (src/http/pages.ts LOGIN checks it in full).
   '/person/:login(^[A-Za-z0-9-]{1,39}$)',
 ];
-
-function sameRoles(a: string[], b: string[]) {
-  return a.length === b.length && a.every((r) => b.includes(r));
-}
 
 export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

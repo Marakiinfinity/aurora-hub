@@ -191,6 +191,22 @@ describe('what each person is sent', () => {
     expect(await numbers('ann', '/api/board?list=all', (j: { items: { number: number }[] }) => j.items)).toEqual([]);
   });
 
+  it('gives the devs the shared cards as the planners get them: none of them holds QA work', async () => {
+    const { SHARED_WIDGETS } = await import('../../src/widgets/model.js');
+    const { content } = await import('../../src/widgets/service.js');
+    expect(await widgets.seesAll({ login: 'bob', roles: ['dev'] })).toBe(true);
+    for (const id of SHARED_WIDGETS) {
+      const dev = (await get('bob', `/api/widgets/${id}`)).json();
+      const pm = (await get('pm', `/api/widgets/${id}`)).json();
+      expect(content(dev), id).toBe(content(pm));
+    }
+    // Built from the dev's scoped snapshot, they are the same too.
+    const { buildShared } = await import('../../src/widgets/model.js');
+    const { snap } = await widgets.view({ login: 'bob', roles: ['dev'] });
+    const full = await widgets.current();
+    for (const id of SHARED_WIDGETS) expect(content(buildShared(id, snap)), id).toBe(content(buildShared(id, full)));
+  });
+
   it('keeps QA work from the devs, and everything for the planners', async () => {
     expect((await get('bob', '/api/qa')).statusCode).toBe(403);
     expect(

@@ -84,11 +84,29 @@ export function resolveAccess(login: string, roles: string[], rules: AccessRules
   return { login, from: 'roles', ...widest(roles.map((r) => rules.roles[r] ?? OWN)) };
 }
 
-/** People with the same key get the same widgets: `full` for everything, so they share today's broadcast. */
+/**
+ * People with the same key get the same widgets: `full` for everything, so
+ * they share today's broadcast. The login counts only where a level is
+ * "their own": everyone with the same rule otherwise shares one build.
+ */
 export function accessKey(a: Access): string {
   if (isEverything(a)) return 'full';
-  return JSON.stringify([a.login.toLowerCase(), a.prs, a.issues, a.qa]);
+  const personal = a.prs.level === 'mine' || a.issues.level === 'mine' || a.qa === 'mine';
+  return JSON.stringify([personal ? a.login.toLowerCase() : null, a.prs, a.issues, a.qa]);
 }
+
+/**
+ * Whether the shared widgets (SHARED_WIDGETS) come out as they are for this
+ * access: every PR and every issue shown. None of them reads QA work (the
+ * board's QA field), which only Today and the QA page show; a test holds
+ * them to it.
+ */
+export function seesAllShared(a: Rule): boolean {
+  return a.prs.level === 'all' && a.issues.level === 'all';
+}
+
+/** The words the window and the history use for a level. */
+export const LEVEL_WORDS: Record<Level, string> = { all: 'all', mine: 'their own', none: 'none' };
 
 /** What a PR shows of itself to the rules. */
 export interface PrFacts {

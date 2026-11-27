@@ -56,10 +56,14 @@ describe('resolveAccess', () => {
     expect(r).toEqual(rule({ level: 'mine', labels: ['mac'] }, { level: 'mine', labels: ['Mac', 'ui'] }, 'none'));
   });
 
-  it('shares one key for everything, and a key of their own otherwise', () => {
+  it('shares one key for everything, one per rule, and a key of their own where it shows their own', () => {
     expect(accessKey(resolveAccess('pm', [], rules, ['pm']))).toBe('full');
     expect(accessKey(resolveAccess('ann', ['qa'], rules, []))).not.toBe(
       accessKey(resolveAccess('ben', ['qa'], rules, [])),
+    );
+    // The devs' rule has no "their own": every dev shares the same models.
+    expect(accessKey(resolveAccess('bob', ['dev'], rules, []))).toBe(
+      accessKey(resolveAccess('dan', ['dev'], rules, [])),
     );
   });
 });
@@ -255,9 +259,13 @@ describe('the sign-in config', () => {
     });
   });
 
-  it('refuses a role that is not lower-case words, and no team', async () => {
+  it('refuses a role that is not lower-case words, no team, and both forms', async () => {
     const { FileConfig } = await import('../../src/config/config.js');
     expect(() => FileConfig.parse({ ...base, signIn: { org: 'o', teams: [{ team: 'QA', role: 'Q A' }] } })).toThrow();
     expect(() => FileConfig.parse({ ...base, signIn: { org: 'o', teams: [] } })).toThrow();
+    // Both forms at once: neither is ignored silently.
+    expect(() =>
+      FileConfig.parse({ ...base, signIn: { org: 'o', team: 'Devs', teams: [{ team: 'QA', role: 'qa' }] } }),
+    ).toThrow();
   });
 });

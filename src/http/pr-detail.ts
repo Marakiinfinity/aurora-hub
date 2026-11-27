@@ -7,6 +7,7 @@
 // src/sync/store.ts), so a link to it never ends on an error.
 
 import { and, desc, eq, inArray } from 'drizzle-orm';
+import type { IssueFacts } from '../access/access.js';
 import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import { checkRollups, issues, prComments, pullRequests, type StoredContext } from '../db/schema.js';
@@ -102,6 +103,7 @@ export function checksOf(contexts: StoredContext[]): PrCheck[] {
 /**
  * The panel's data, or null for a PR the Hub doesn't have or doesn't show (a
  * bot's). `view` is the PR as the cards show it, null when they don't.
+ * `seesIssue`: which of the issues it closes the reader sees (src/access/).
  */
 export async function prDetail(
   db: Db,
@@ -109,6 +111,7 @@ export async function prDetail(
   number: number,
   view: PrView | null,
   bots: string[] = [],
+  seesIssue: (i: IssueFacts) => boolean = () => true,
 ): Promise<PrDetail | null> {
   const [pr] = await db
     .select()
@@ -132,12 +135,24 @@ export async function prDetail(
       .limit(10)
   ).reverse();
   const review = lastReviewComment(last10);
-  const closes = pr.closesIssues.length
-    ? await db
-        .select({ number: issues.number, title: issues.title, url: issues.url, state: issues.state })
-        .from(issues)
-        .where(and(eq(issues.repoId, repoId), inArray(issues.number, pr.closesIssues)))
-    : [];
+  const closes = (
+    pr.closesIssues.length
+      ? await db
+          .select({
+            number: issues.number,
+            title: issues.title,
+            url: issues.url,
+            state: issues.state,
+            assignees: issues.assignees,
+            labels: issues.labels,
+            qa: issues.qa,
+          })
+          .from(issues)
+          .where(and(eq(issues.repoId, repoId), inArray(issues.number, pr.closesIssues)))
+      : []
+  )
+    .filter(seesIssue)
+    .map(({ number, title, url, state }) => ({ number, title, url, state }));
   return {
     pr: view,
     state: pr.state,

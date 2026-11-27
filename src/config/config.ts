@@ -18,21 +18,28 @@ const NotificationRule = z.enum([
 export type NotificationRule = z.infer<typeof NotificationRule>;
 
 /** A role: lower-case words joined by dashes (dev, qa…), the name the Access window shows. */
-const Role = z.string().regex(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/, 'a role is lower-case words joined by dashes');
+export const ROLE_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+const Role = z.string().regex(ROLE_NAME, 'a role is lower-case words joined by dashes');
 
 /**
  * Who may sign in: the members of these teams of `org`, each team giving its
  * members a role. The older `team:` form (one team) is its members as `dev`.
  */
 const SignIn = z.union([
-  z.object({
-    org: z.string(),
-    teams: z.array(z.object({ team: z.string(), role: Role })).min(1),
-  }),
-  z.object({ org: z.string(), team: z.string() }).transform(({ org, team }) => ({
-    org,
-    teams: [{ team, role: 'dev' }],
-  })),
+  // Strict: `team` and `teams` together is a mistake, not one of them ignored.
+  z
+    .object({
+      org: z.string(),
+      teams: z.array(z.object({ team: z.string(), role: Role })).min(1, 'signIn.teams lists at least one team'),
+    })
+    .strict(),
+  z
+    .object({ org: z.string(), team: z.string() })
+    .strict()
+    .transform(({ org, team }) => ({
+      org,
+      teams: [{ team, role: 'dev' }],
+    })),
 ]);
 
 export const FileConfig = z.object({

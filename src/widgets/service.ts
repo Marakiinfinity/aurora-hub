@@ -10,7 +10,10 @@
 // the shared models as published; otherwise models built from the snapshot
 // as their rule scopes it, once per distinct access per snapshot. A change
 // of the rules is published on `widget:access`, for every page to be sent
-// its widgets again.
+// its widgets again; a change of what the rules read (an issue's labels or
+// assignees, the board's QA field, the reviews posted) on `widget:scope`,
+// for the pages of those who see only some to be sent theirs again: the
+// shared models may not change with it.
 
 import {
   type Access,
@@ -18,6 +21,7 @@ import {
   accessKey,
   resolveAccess,
   scopeSnapshot,
+  seesAllShared,
   type Visibility,
   visibilityFor,
 } from '../access/access.js';
@@ -57,9 +61,11 @@ export interface Viewer {
 
 /** The channel a change of the access rules is published on. */
 export const ACCESS_CHANNEL = 'widget:access';
+/** The channel a change of what the rules read is published on. */
+export const SCOPE_CHANNEL = 'widget:scope';
 
 /** A model without its computedAt, to tell a real change from a recompute. */
-const content = (m: { computedAt?: string }) => JSON.stringify({ ...m, computedAt: undefined });
+export const content = (m: { computedAt?: string }) => JSON.stringify({ ...m, computedAt: undefined });
 
 export class WidgetService {
   private snapshot: Snapshot | null = null;
@@ -71,6 +77,10 @@ export class WidgetService {
   private again = false;
   private rules: AccessRules = { roles: {}, people: {} };
   private rulesKey: string | null = null;
+  /** The rules changed and the pages are not told yet: kept until the publish goes through. */
+  private accessPending = false;
+  /** What the rules read in the last snapshot told about. */
+  private scopeKey: string | null = null;
   /** Per access key: the snapshot as it scopes it, and the shared models built from that. */
   private scoped = new Map<string, { snap: Snapshot; v: Visibility; models: Map<SharedWidgetId, WidgetModel> }>();
 
@@ -106,7 +116,7 @@ export class WidgetService {
     this.repoId ??= await findRepoId(this.o.db, this.o.config.repo.owner, this.o.config.repo.name);
     const snap = await loadSnapshot(this.o.db, this.repoId, this.o.config);
     snap.planners = this.o.config.planners ?? [];
-    const rulesChanged = await this.loadRules();
+    if (await this.loadRules()) this.accessPending = true;
     this.snapshot = snap;
     this.scoped.clear();
     for (const id of SHARED_WIDGETS) {
@@ -142,7 +152,14 @@ export class WidgetService {
       await this.o.bus.publish(`widget:${id}`, snap.computedAt);
     }
     // After the models: a page sent its widgets again gets the new ones.
-    if (rulesChanged) await this.o.bus.publish(ACCESS_CHANNEL, snap.computedAt);
+    const scopeKey = JSON.stringify([snap.issues, snap.board, snap.reviewsPosted, snap.linkedIssues, snap.crashes]);
+    if (this.accessPending) {
+      await this.o.bus.publish(ACCESS_CHANNEL, snap.computedAt);
+      this.accessPending = false;
+    } else if (this.scopeKey !== null && scopeKey !== this.scopeKey) {
+      await this.o.bus.publish(SCOPE_CHANNEL, snap.computedAt);
+    }
+    this.scopeKey = scopeKey;
     try {
       await this.o.onSnapshot?.(snap);
     } catch (err) {
@@ -196,16 +213,16 @@ export class WidgetService {
     if ((PER_USER_WIDGETS as readonly string[]).includes(id))
       return buildPerUser(id as PerUserWidgetId, viewer.login, snap);
     const shared = id as SharedWidgetId;
-    if (key === 'full') return this.shared.get(shared)?.model ?? buildShared(shared, snap);
+    if (await this.seesAll(viewer)) return this.shared.get(shared)?.model ?? buildShared(shared, await this.ready());
     const models = this.scoped.get(key)?.models;
     const built = models?.get(shared) ?? buildShared(shared, snap);
     models?.set(shared, built);
     return built;
   }
 
-  /** Whether `viewer` gets the shared models as published (everything), or their own. */
+  /** Whether `viewer` gets the shared models as published, or their own. */
   async seesAll(viewer: Viewer): Promise<boolean> {
-    return (await this.view(viewer)).key === 'full';
+    return seesAllShared(await this.accessFor(viewer));
   }
 
   /** The latest snapshot, whole: for what is not sent to anyone as is (the notifications' tests, the People list). */

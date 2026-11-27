@@ -5,7 +5,7 @@
 //   PUT /api/access/roles/:role       {rule|null}   a role's rule; null: its members see only their own
 //   PUT /api/access/people/:login     {rule|null}   a person's own rule; null: they follow their roles
 //
-// A change is applied at once: every open page is sent its widgets again.
+// A change is applied before the answer: every open page is sent its widgets again.
 
 import { asc } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -14,6 +14,7 @@ import { cleanRule, loadAccessRules, recentAccessLog, setAccessRule } from '../a
 import type {} from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
 import type { SignInTeam, TeamMember } from '../auth/team.js';
+import { ROLE_NAME } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import { users } from '../db/schema.js';
 import type { WidgetService } from '../widgets/service.js';
@@ -58,7 +59,6 @@ export interface AccessAnswer {
 }
 
 const LOGIN = /^[a-z\d](?:[a-z\d-]{0,38})$/i;
-const ROLE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const byName = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' });
 
 export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
@@ -133,7 +133,7 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
 
   app.put('/api/access/roles/:role', plannerWrite, async (req, reply) => {
     const { role } = req.params as { role: string };
-    if (!ROLE.test(role)) return reply.code(400).send({ error: 'not a role' });
+    if (!ROLE_NAME.test(role)) return reply.code(400).send({ error: 'not a role' });
     const rule = ruleOf(req);
     if (typeof rule === 'string') return reply.code(400).send({ error: rule });
     // A role no team gives can only lose the rule it kept.
@@ -141,7 +141,8 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
       return reply.code(404).send({ error: `no sign-in team gives the role ${role} (hub.config.yaml signIn.teams)` });
     const done = await setAccessRule(o.db, { role }, rule, user(req).login);
     if (!done) return reply.code(404).send({ error: `the ${role} role has no rule` });
-    o.widgets.schedule();
+    // Applied before answering: a read right after already follows it.
+    await o.widgets.refresh();
     return reply.code(204).send();
   });
 
@@ -152,7 +153,8 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
     if (typeof rule === 'string') return reply.code(400).send({ error: rule });
     const done = await setAccessRule(o.db, { login }, rule, user(req).login);
     if (!done) return reply.code(404).send({ error: `${login} has no rule of their own` });
-    o.widgets.schedule();
+    // Applied before answering: a read right after already follows it.
+    await o.widgets.refresh();
     return reply.code(204).send();
   });
 }

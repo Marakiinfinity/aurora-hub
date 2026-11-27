@@ -17,6 +17,11 @@ export interface SessionUser {
   roles: string[];
 }
 
+/** The same roles, in any order. */
+export function sameRoles(a: string[], b: string[]) {
+  return a.length === b.length && a.every((r) => b.includes(r));
+}
+
 /** The user a `users` row describes. */
 export function userOf(u: typeof users.$inferSelect): SessionUser {
   return { id: u.githubId, login: u.login, name: u.name, avatarUrl: u.avatarUrl, roles: u.roles };
