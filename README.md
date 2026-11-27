@@ -160,7 +160,8 @@ sends the rest to a hub on :8080 (`HUB_URL` to change it).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md); AI agents also read
 [AGENTS.md](AGENTS.md). Security problems go to [SECURITY.md](SECURITY.md),
-never a public issue. Repository settings:
+never a public issue. Reviewing a pull request:
+[Reviewing](docs/reviewing.md). Repository settings:
 [Maintaining](docs/maintaining.md).
 
 ## Licence
