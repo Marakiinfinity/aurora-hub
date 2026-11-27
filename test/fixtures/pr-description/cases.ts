@@ -1,6 +1,9 @@
 // Bodies for the PR description rules (src/domain/pr-description.ts): those
 // of scripts/test-pr-description.ps1 in Aurora-Viewer/Aurora-Viewer, the
 // template itself, and the corners where PowerShell and JavaScript differ.
+// None depends on .NET's globalization mode: with ICU (GitHub's runners),
+// -eq and -like ignore characters such as U+FEFF in a heading, and without
+// it (scripts/npm.sh) they don't, so such a body would pass in one only.
 // The parity test runs every one through the real pr-description.ps1 too.
 
 /** .github/pull_request_template.md at the commit the port follows (PR_DESCRIPTION_COMMIT). */
@@ -202,5 +205,4 @@ export const cases: DescriptionCase[] = [
     parts: ['Legacy Viewer origin'],
     contains: ['`## Straße`, `## STRASSE`'],
   },
-  { name: 'a heading ending in a byte order mark', body: swap('## Tests', '## Tests\uFEFF'), parts: ['Tests'] },
 ];

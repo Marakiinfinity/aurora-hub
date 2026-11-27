@@ -9,9 +9,11 @@
 // PowerShell's -match, -like and [ordered] keys ignore case, and .NET's
 // regular expressions are not JavaScript's: \w, \d, \s and \b are Unicode
 // with other sets, only \n ends a line for ^, $ and ., and Trim() has its
-// own whitespace. The helpers below spell .NET's out. One difference stays:
-// case folding of a few letters (the long s, the dotted I), where .NET itself
-// answers differently with and without ICU.
+// own whitespace. The helpers below spell .NET's out. Two differences stay,
+// where .NET itself answers differently with and without ICU: case folding
+// of a few letters (the long s, the dotted I), and headings holding
+// characters ICU ignores when it compares (U+FEFF, zero-width ones): with
+// ICU, as on GitHub's runners, `Tests\uFEFF` is the Tests section.
 
 /** The template's sections that must hold text of the author's own. */
 export const REQUIRED_SECTIONS = ['What it is for', 'Legacy Viewer origin', 'What changes', 'Tests'] as const;
