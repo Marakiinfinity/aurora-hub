@@ -1,7 +1,7 @@
-// My queue's priorities: the profiles, the team focus and each person's pick.
-// Everyone signed in can read them, pick a profile, set their own labels and
-// preview an order; only the planners (hub.config.yaml `planners`) change
-// shared profiles, the team focus, or someone else's pick or own labels.
+// My queue's priorities: the profiles, the team focus and each person's
+// profile. Everyone signed in can read them and preview an order; the
+// planners (hub.config.yaml `planners`) set everything else: the shared
+// profiles, the team focus, and each person's profile and own labels.
 // Nothing here reaches GitHub.
 //
 //   GET    /api/priorities                 → profiles, choices, members, history, known labels
@@ -10,9 +10,10 @@
 //   PUT    /api/priorities/profiles/:id {…}                         (planners)
 //   DELETE /api/priorities/profiles/:id                             (planners)
 //   PUT    /api/priorities/team {profileId|null}                   (planners)
-//   PUT    /api/priorities/pick {profileId|null, login?}  (login: planners only)
-//   PUT    /api/priorities/mine {labels, login?}  your own labels, made your profile
-//   DELETE /api/priorities/mine?login=   (login, not empty: planners only)
+//   PUT    /api/priorities/pick {profileId|null, login?}  someone's profile          (planners)
+//   PUT    /api/priorities/mine {labels, login?}  someone's own labels, made their profile (planners)
+//   DELETE /api/priorities/mine?login=                                              (planners)
+// Without `login`, the planner's own.
 
 import { asc } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -79,7 +80,6 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
   const plannerOnly = async (req: FastifyRequest, reply: FastifyReply) => {
     if (!isPlanner(req)) return reply.code(403).send({ error: 'only a planner can change this' });
   };
-  const write = { preHandler: [sameOrigin, app.requireSession, noStore] };
   const plannerWrite = { preHandler: [sameOrigin, app.requireSession, plannerOnly, noStore] };
   const changed = () => o.widgets.schedule();
   const profileId = (v: unknown): number | null | undefined =>
@@ -155,23 +155,17 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     return chose(await setChoice(o.db, TEAM, id, user(req).login), reply);
   });
 
-  /** Whose pick or own labels a request is about: the sender's, or (planners only) `login`'s. */
+  /** Whose profile or own labels a planner's request is about: `login`'s, or the planner's own. */
   const whoseFor = (req: FastifyRequest, reply: FastifyReply, login: unknown): string | null => {
-    const me = user(req).login.toLowerCase();
-    if (login === undefined || login === null) return me;
+    if (login === undefined || login === null) return user(req).login.toLowerCase();
     if (typeof login !== 'string' || !LOGIN.test(login)) {
       reply.code(400).send({ error: 'not a GitHub login' });
       return null;
     }
-    const whose = login.toLowerCase();
-    if (whose !== me && !isPlanner(req)) {
-      reply.code(403).send({ error: "only a planner can set someone else's" });
-      return null;
-    }
-    return whose;
+    return login.toLowerCase();
   };
 
-  app.put('/api/priorities/pick', write, async (req, reply) => {
+  app.put('/api/priorities/pick', plannerWrite, async (req, reply) => {
     const body = (req.body ?? {}) as { profileId?: unknown; login?: unknown };
     const id = profileId(body.profileId);
     if (id === undefined) return reply.code(400).send({ error: 'profileId is a profile id or null' });
@@ -180,8 +174,8 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     return chose(await setChoice(o.db, whose, id, user(req).login), reply);
   });
 
-  // Your own labels: anyone sets theirs (planners anyone's); they become your profile.
-  app.put('/api/priorities/mine', write, async (req, reply) => {
+  // Someone's own labels, set by a planner; they become that person's profile.
+  app.put('/api/priorities/mine', plannerWrite, async (req, reply) => {
     const body = (req.body ?? {}) as { labels?: unknown; login?: unknown };
     const whose = whoseFor(req, reply, body.login);
     if (!whose) return reply;
@@ -194,7 +188,7 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     return reply.code(200).send({ id });
   });
 
-  app.delete('/api/priorities/mine', write, async (req, reply) => {
+  app.delete('/api/priorities/mine', plannerWrite, async (req, reply) => {
     const whose = whoseFor(req, reply, (req.query as { login?: unknown }).login);
     if (!whose) return reply;
     if (!(await deleteOwnLabels(o.db, whose, user(req).login)))

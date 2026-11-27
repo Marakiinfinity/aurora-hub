@@ -261,6 +261,13 @@ export function Outside() {
   );
 }
 
+/** The profiles ordering My queue, in words. */
+function focusText(f: MeModel['focus']): string {
+  if (f.mine && !f.mineIsOwn && f.mine === f.team) return `${f.mine} (yours and the team's)`;
+  const parts = [f.mineIsOwn ? 'your own labels' : f.mine && `${f.mine} (yours)`, f.team && `${f.team} (team)`];
+  return parts.filter(Boolean).join(', ') || 'no profile';
+}
+
 export function Me() {
   const { data } = useWidget<MeModel>('me');
   const count = data
@@ -287,24 +294,7 @@ export function Me() {
           {group('On hold', data.hidden, true)}
           <p className="focus">
             <IconListNumbers size={14} />
-            <span>
-              Ordered by Priority, then{' '}
-              {data.focus.mine || data.focus.mineIsOwn || data.focus.team ? (
-                <>
-                  {data.focus.mine && !data.focus.mineIsOwn && data.focus.mine === data.focus.team
-                    ? `${data.focus.mine} (yours and the team's)`
-                    : [
-                        data.focus.mineIsOwn ? 'your own labels' : data.focus.mine && `${data.focus.mine} (yours)`,
-                        data.focus.team && `${data.focus.team} (team)`,
-                      ]
-                        .filter(Boolean)
-                        .join(', ')}
-                </>
-              ) : (
-                'no profile'
-              )}
-              , then time waiting.
-            </span>
+            <span>Ordered by Priority, then {focusText(data.focus)}, then time waiting.</span>
             <button type="button" className="link-button" onClick={openPriorities}>
               Priorities
             </button>

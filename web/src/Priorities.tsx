@@ -1,9 +1,8 @@
 // Priorities: how My queue is ordered, and the profiles that steer it.
-// Everyone sees the order's rule, the team focus, the profiles and their
-// history, picks a profile or sets their own labels; the planners
-// (hub.config.yaml `planners`) make and change the shared profiles, set the
-// team focus and each person's profile. Opened from the top bar or My
-// queue's focus line.
+// Everyone sees the order's rule, the team focus, their profile, the shared
+// profiles and the history; the planners (hub.config.yaml `planners`) set
+// them: shared profiles, the team focus, and each person's profile or own
+// labels, under People. Opened from the top bar or My queue's focus line.
 
 import {
   IconArrowDown,
@@ -118,7 +117,8 @@ function Body() {
     queryFn: () => api<PrioritiesAnswer>('/api/priorities'),
   });
   const [editing, setEditing] = useState<QueueProfileView | 'new' | null>(null);
-  const [editingOwn, setEditingOwn] = useState(false);
+  /** Whose own labels are being edited (planners), or null. */
+  const [editingFor, setEditingFor] = useState<string | null>(null);
   const done = () => void qc.invalidateQueries({ queryKey: ['priorities'] });
   // Only the last change's error shows: a new change clears the others'.
   const [failed, setFailed] = useState<Error | null>(null);
@@ -136,7 +136,8 @@ function Body() {
     onError,
   });
   const removeOwn = useMutation({
-    mutationFn: () => api<null>('/api/priorities/mine', { method: 'DELETE' }),
+    mutationFn: (login: string) =>
+      api<null>(`/api/priorities/mine?login=${encodeURIComponent(login)}`, { method: 'DELETE' }),
     onMutate: () => setFailed(null),
     onSuccess: done,
     onError,
@@ -154,7 +155,6 @@ function Body() {
   const teamProfile = byId(data.teamProfileId);
   const shared = data.profiles.filter((p) => !p.owner);
   const ownOf = (login: string) => data.profiles.find((p) => p.owner === login.toLowerCase()) ?? null;
-  const mine = ownOf(data.login);
   /** A choice among the shared profiles, and `own` (someone's own labels) when given. */
   const select = (
     value: number | null,
@@ -207,57 +207,21 @@ function Body() {
       )}
 
       <h3>Your profile</h3>
+      {(() => {
+        const p = byId(data.myProfileId);
+        if (!p) return <p className="muted">None yet: the board Priority and the team focus order your queue.</p>;
+        return (
+          <div className="own-labels">
+            <span className="muted">{p.owner ? 'Your own labels:' : <b>{p.name}</b>}</span>
+            {chips(p.labels)}
+          </div>
+        );
+      })()}
       <p className="hint">
-        A shared profile, or your own labels (the areas you work on, for example). Yours come first, then the team
-        focus.
+        {data.canEdit
+          ? "A planner sets each person's profile under People: a shared profile or their own labels. Yours too."
+          : `A planner sets it (${data.planners.join(', ') || 'none set'}): a shared profile or labels of your own. It comes before the team focus.`}
       </p>
-      {select(data.myProfileId, (id) => pick.mutate({ profileId: id }), 'Your profile', mine, 'My own labels')}
-      {editingOwn ? (
-        <Editor
-          own
-          profile={mine}
-          known={data.labels}
-          teamLabels={teamProfile?.labels ?? []}
-          onDone={() => {
-            setEditingOwn(false);
-            done();
-          }}
-        />
-      ) : (
-        <div className="own-labels">
-          {mine ? (
-            <>
-              <span className="muted">
-                My own labels{data.myProfileId === mine.id ? '' : ' (not in use: pick them above)'}:
-              </span>
-              {chips(mine.labels)}
-            </>
-          ) : null}
-          <button
-            type="button"
-            className="button"
-            onClick={() => {
-              setEditing(null);
-              setEditingOwn(true);
-            }}
-          >
-            <IconPencilFilled size={16} />
-            {mine ? 'Edit my own labels' : 'Set my own labels'}
-          </button>
-          {mine ? (
-            <button
-              type="button"
-              className="button"
-              onClick={() => {
-                if (confirm('Remove your own labels? If they are your profile, it becomes none.')) removeOwn.mutate();
-              }}
-            >
-              <IconTrashFilled size={16} />
-              Remove
-            </button>
-          ) : null}
-        </div>
-      )}
 
       <h3>Profiles</h3>
       {editing ? (
@@ -293,7 +257,7 @@ function Body() {
                           title="Edit"
                           aria-label={`Edit ${p.name}`}
                           onClick={() => {
-                            setEditingOwn(false);
+                            setEditingFor(null);
                             setEditing(p);
                           }}
                         >
@@ -326,7 +290,7 @@ function Body() {
               type="button"
               className="button"
               onClick={() => {
-                setEditingOwn(false);
+                setEditingFor(null);
                 setEditing('new');
               }}
             >
@@ -342,6 +306,10 @@ function Body() {
       {data.canEdit && data.members.length ? (
         <>
           <h3>People</h3>
+          <p className="hint">
+            Each person's profile: a shared one, or labels of their own (the areas they work on, say). Their labels come
+            before the team focus, in their queue only. Someone appears here once they have signed in.
+          </p>
           <ul className="people">
             {data.members.map((m) => {
               const own = ownOf(m.login);
@@ -356,8 +324,51 @@ function Body() {
                       own,
                       'Their own labels',
                     )}
+                    <button
+                      type="button"
+                      className="icon-button"
+                      title={own ? 'Edit their own labels' : 'Set their own labels'}
+                      aria-label={own ? `Edit ${m.login}'s own labels` : `Set ${m.login}'s own labels`}
+                      onClick={() => {
+                        setEditing(null);
+                        setEditingFor(m.login);
+                      }}
+                    >
+                      <IconPencilFilled size={16} />
+                    </button>
+                    {own ? (
+                      <button
+                        type="button"
+                        className="icon-button"
+                        title="Remove their own labels"
+                        aria-label={`Remove ${m.login}'s own labels`}
+                        onClick={() => {
+                          if (confirm(`Remove ${m.login}'s own labels? If they are their profile, it becomes none.`))
+                            removeOwn.mutate(m.login);
+                        }}
+                      >
+                        <IconTrashFilled size={16} />
+                      </button>
+                    ) : null}
                   </div>
-                  {own ? chips(own.labels) : null}
+                  {editingFor === m.login ? (
+                    <Editor
+                      own
+                      login={m.login}
+                      profile={own}
+                      known={data.labels}
+                      teamLabels={teamProfile?.labels ?? []}
+                      onDone={() => {
+                        setEditingFor(null);
+                        done();
+                      }}
+                    />
+                  ) : own ? (
+                    <div className="own-labels">
+                      <span className="muted">Own labels{m.profileId === own.id ? '' : ' (not in use)'}:</span>
+                      {chips(own.labels)}
+                    </div>
+                  ) : null}
                 </li>
               );
             })}
@@ -384,13 +395,15 @@ function Body() {
 function Editor({
   profile,
   own = false,
+  login,
   known,
   teamLabels,
   onDone,
 }: {
   profile: QueueProfileView | null;
-  /** Your own labels: no name or description, saved as yours. */
+  /** A person's own labels: no name or description, saved as `login`'s. */
   own?: boolean;
+  login?: string;
   known: string[];
   teamLabels: string[];
   onDone: () => void;
@@ -402,7 +415,7 @@ function Editor({
   const save = useMutation({
     mutationFn: () =>
       own
-        ? api('/api/priorities/mine', { method: 'PUT', body: JSON.stringify({ labels }) })
+        ? api('/api/priorities/mine', { method: 'PUT', body: JSON.stringify({ labels, login }) })
         : api(profile ? `/api/priorities/profiles/${profile.id}` : '/api/priorities/profiles', {
             method: profile ? 'PUT' : 'POST',
             body: JSON.stringify({ name, description, labels }),

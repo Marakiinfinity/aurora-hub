@@ -116,8 +116,8 @@ Everything but the calendar feed needs a session or a personal API token.
 | `PUT /api/work/report`                                                       | A reporter's tasks for one PC (below)                                    | report |
 | `GET /api/priorities`                                                        | Queue profiles, team focus, your pick, people, history                   | yes    |
 | `POST /api/priorities/preview`                                               | `{"labels":[…]}` → the order those labels give                           | yes    |
-| `PUT /api/priorities/pick`                                                   | `{"profileId":n\|null}`: your profile (`login`: planners)                | no     |
-| `PUT /api/priorities/mine`, `DELETE /api/priorities/mine`                    | `{"labels":[…]}`: your own labels, made your profile (`login`: planners) | no     |
+| `PUT /api/priorities/pick`                                                   | `{"profileId":n\|null,"login":…}`: someone's profile: planners          | no     |
+| `PUT /api/priorities/mine`, `DELETE /api/priorities/mine`                    | `{"labels":[…],"login":…}`: someone's own labels, made their profile: planners | no     |
 | `POST/PUT/DELETE /api/priorities/profiles[/:id]`, `PUT /api/priorities/team` | Shared profiles and the team focus: planners only                        | no     |
 | `GET /calendar/<token>.ics`                                                  | The calendar feed (no session: the token is the key)                     | —      |
 
@@ -181,13 +181,14 @@ whoever else steers the work) make and change the **shared profiles** in the
 **Priorities** window (the numbered-list icon in the top bar), set the
 **team focus** that orders everyone's queue, and set each person's profile.
 
-Your profile is a shared one, or **your own labels**: an ordered list you
-set yourself in the same window (the areas you work on, say), with a preview
-of the order it gives. Saving them makes them your profile; they come before
-the team focus, never in anyone else's queue, and can't be the team focus.
-Planners see everyone's own labels under People and can set them. Every
-change is kept in the window's history (who, what, when). Nothing is written
-to GitHub: the Priority and labels are read as they are.
+Each person's profile is set by a planner, under **People** in the same
+window: a shared profile, or **their own labels**, an ordered list for that
+person alone (the areas they work on, say), edited with a preview of the
+order it gives. Their own labels come before the team focus, in their queue
+only, and can't be the team focus. Developers see their profile and its
+labels in the window, read-only. Someone appears under People once they have
+signed in. Every change is kept in the window's history (who, what, when).
+Nothing is written to GitHub: the Priority and labels are read as they are.
 
 ## Hub status and your layout
 
