@@ -1,19 +1,51 @@
 # Priorities: the order of My queue
 
-My queue's **Next to review** and **Issues assigned to me** (epics left
-out: they are landmarks, on their own card) follow three keys, in this
-order (`src/domain/priorities.ts`):
+My queue's **Next up** is one list: the issues assigned to you (epics left
+out: they are landmarks, on their own card) and up to three PRs ready for
+your review. It follows three keys, in this order
+(`src/domain/priorities.ts`):
 
 1. the board's **Priority** field (Urgent, High, Medium, Low, then none). A
    PR is not on the board: it takes the best Priority of the issues it
    closes;
-2. the **labels** of the profiles: your own profile's first, then the team
-   focus's, each in its planner's order. An item takes the place of its best
-   label; a PR counts its own labels and those of the issues it closes;
+2. the **entries** of the profiles: your own profile's first, then the team
+   focus's, each in its planner's order. An entry is a **label**, or **PR
+   review**: the PRs ready for your review (not yours, nobody reviewing
+   them, no conflict, no review of yours since their last update). An item
+   takes the place of its best entry; a PR counts its own labels and those
+   of the issues it closes, and PR review;
 3. **how long it has waited** (opened), the longest first.
 
-Each row shows what placed it: its Priority, the label it matched, and how
-long it has waited. A line above Next to review names the profiles in use.
+So PR review placed first puts the PRs to review before your issues of the
+same Priority; placed last, after the issues with a listed label. Without
+it, a PR to review is placed by its labels like an issue. The board
+Priority still comes first: a PR that closes no prioritised issue comes
+after your prioritised issues, wherever PR review is.
+
+Each row shows what it is (an issue, or a PR to review), its Priority, the
+entry it matched, and how long it has waited. A line above Next up names
+the profiles in use.
+
+## Limits and priorities
+
+Each entry is either only a **priority** (the default) or a **limit** (the
+lock in the window). A priority orders the queue and leaves everything
+else in it. A limit also filters: when your profile or the team focus has
+limits, only the items matching one of them show, and a line under Next up
+counts the others (for PRs, those that would have had one of its three
+places). The limits of the two profiles add up: an item matching any of
+them shows, and a label can be a limit in one profile and only a priority in
+the other (a limit in either is a limit). So a team focus with `crash` as a
+limit keeps everyone on crashes; a person whose own labels have PR review as
+a limit, under a team focus without limits, sees only PRs to review.
+
+The limits hold for what you would pick up next: Today's next reviews and
+your issues follow them too, with the same count at the bottom, and a
+person's page suggests the PRs to review within them (saying so when they
+leave none). Your own PRs, the reviews you are in and a planner's
+maintenance work are never left out. A limit in the team focus holds for
+everyone: a team focus whose limits leave PR review out leaves the PRs to
+review out of everyone's suggestions, until it is ticked or added.
 
 [Today](dashboard.md#today) follows the same order in each of its groups:
 your PRs waiting on you, your reviews, a planner's maintenance work and your
@@ -24,7 +56,7 @@ the reviews you are in.
 
 ## Profiles
 
-A **profile** is a name, what it is for, and labels in order. The
+A **profile** is a name, what it is for, and entries in order. The
 **planners** (`planners:` in `hub.config.yaml`, the project manager and
 whoever else steers the work) make and change the **shared profiles** in the
 **Priorities** window (the numbered-list icon in the top bar), set the
@@ -36,13 +68,19 @@ person alone (the areas they work on, say), edited with a preview of the
 order it gives. Their own labels come before the team focus, in their queue
 only, and can't be the team focus. Own labels are each person's alone: two
 people's own labels never share a label, even own labels that are not in
-use, so the areas a planner gives two people don't overlap. The editor marks
-a label someone else already has (and whose), and saving is refused until it
-is removed from one of the two. Shared profiles and the team focus can use
-any label. Developers see their profile and its labels in the window,
+use, so the areas a planner gives two people don't overlap (PR review is
+not a label: anyone's own labels may have it). The editor marks a label
+someone else already has (and whose), and saving is refused until it is
+removed from one of the two. Shared profiles and the team focus can use
+any label. Developers see their profile and its entries in the window,
 read-only. People lists everyone in the sign-in team (read from GitHub every
 10 minutes), anyone who has signed in, and anyone else who has own labels,
 so a profile can be set before someone's first visit and any label freed.
+
+The editor's preview shows the order an edit gives, the team focus after
+it, in one list as Next up shows it: the first three PRs ready for a review
+(anyone's) and the board's Todo and In progress issues, with how many its
+limits leave out.
 
 Every change is kept in the window's history (who, what, when). Nothing is
 written to GitHub: the Priority and labels are read as they are.

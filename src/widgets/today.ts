@@ -12,21 +12,32 @@
 //    urgent ones not started and quiet ones flagged.
 //
 // Each group follows My queue's order (src/domain/priorities.ts): the board
-// Priority, then the labels of your profile and the team focus, then the
-// longest waiting, by the time the item shows; sessions come first, and what
-// to review next keeps My queue's own order. Each item says why it is there,
-// since when, and what placed it.
+// Priority, then the entries of your profile and the team focus (labels and
+// PR review), then the longest waiting, by the time the item shows; sessions
+// come first, and what to review next keeps My queue's own order. Each item
+// says why it is there, since when, and what placed it. The profiles' limits
+// hold for what you would pick up next, as in My queue: your issues and the
+// next reviews (the others are counted); what is already yours to move is
+// never left out.
 
-import { compareRanked, type RankInput, type RankWhy, rank } from '../domain/priorities.js';
+import {
+  compareRanked,
+  type ProfileEntry,
+  type RankInput,
+  type RankWhy,
+  rank,
+  withinLimits,
+} from '../domain/priorities.js';
 import { isEpic } from './epics.js';
 import {
   focusView,
+  nextLeftOut,
   nextToReview,
   type PrView,
   prRankInputOf,
   prView,
   type QueueFocus,
-  queueLabels,
+  queueEntries,
   type Snapshot,
   type SnapshotPr,
 } from './model.js';
@@ -43,7 +54,7 @@ export interface TodayItem {
   since: string | null;
   age: Age;
   /** What placed it, as My queue shows it (no time: `since` gives it); null for a session. */
-  rank: Pick<RankWhy, 'priority' | 'label'> | null;
+  rank: Pick<RankWhy, 'priority' | 'label' | 'review'> | null;
   pr: PrView | null;
   /** Its board column, and the open PRs that close it. */
   issue: { number: number; title: string; url: string; status: string | null; prs: number[] } | null;
@@ -68,6 +79,8 @@ export interface TodayModel {
   groups: TodayGroup[];
   /** Items across the groups. */
   count: number;
+  /** Issues and next reviews the profiles' limits left out, as My queue counts them. */
+  limited: number;
 }
 
 /** The board columns whose issues are work for their assignees. */
@@ -90,13 +103,13 @@ type RankedItem = TodayItem & { order: ReturnType<typeof rank> };
 
 function prItem(p: SnapshotPr, now: Date, ranking: Ranking, why?: string): RankedItem {
   const place = placeOf(p, now);
-  const order = rank({ ...ranking.input(p), since: place.since ?? NO_TIME }, ranking.labels);
+  const order = rank({ ...ranking.input(p), since: place.since ?? NO_TIME }, ranking.entries);
   return {
     key: `pr-${p.number}`,
     why: why ?? place.why,
     since: place.since,
     age: place.age,
-    rank: { priority: order.why.priority, label: order.why.label },
+    rank: { priority: order.why.priority, label: order.why.label, review: order.why.review },
     order,
     pr: prView(p),
     issue: null,
@@ -105,7 +118,7 @@ function prItem(p: SnapshotPr, now: Date, ranking: Ranking, why?: string): Ranke
 }
 
 interface Ranking {
-  labels: string[];
+  entries: ProfileEntry[];
   input: (p: SnapshotPr) => RankInput;
 }
 
@@ -117,7 +130,7 @@ const bare = ({ order: _, ...i }: RankedItem): TodayItem => i;
 export function buildToday(login: string, snap: Snapshot): TodayModel {
   const now = new Date(snap.computedAt);
   const l = login.toLowerCase();
-  const ranking: Ranking = { labels: queueLabels(l, snap), input: prRankInputOf(snap) };
+  const ranking: Ranking = { entries: queueEntries(l, snap), input: prRankInputOf(snap) };
   const prs = snap.prs.filter((p) => !p.isBot && !p.state.hidden);
   const mine = prs.filter((p) => same(p.author, login));
   const planner = (snap.planners ?? []).some((p) => same(p, login));
@@ -144,9 +157,10 @@ export function buildToday(login: string, snap: Snapshot): TodayModel {
   const reviewing = prs
     .filter((p) => (p.reviewing ?? []).some((r) => same(r, login)))
     .map((p) => prItem(p, now, ranking, 'you are reviewing it'));
-  // In My queue's order: its rank, not the time waiting.
-  const next = nextToReview(l, snap, ranking.labels).map(({ item }) =>
-    prItem(item, now, ranking, 'next for you to review'),
+  // In My queue's order: its rank, not the time waiting; each matches the PR review entry.
+  const toReview: Ranking = { ...ranking, input: prRankInputOf(snap, true) };
+  const next = nextToReview(l, snap, ranking.entries).map(({ item }) =>
+    prItem(item, now, toReview, 'next for you to review'),
   );
 
   // As a maintainer.
@@ -178,6 +192,7 @@ export function buildToday(login: string, snap: Snapshot): TodayModel {
     if (!p.isBot) for (const n of p.closesIssues) prsOf.set(n, [...(prsOf.get(n) ?? []), p.number]);
   for (const prs of prsOf.values()) prs.sort((a, b) => a - b);
   const issues: RankedItem[] = [];
+  let limited = nextLeftOut(l, snap, ranking.entries);
   for (const i of snap.issues) {
     const b = onBoard.get(i.number);
     const status = b?.boardStatus;
@@ -189,10 +204,12 @@ export function buildToday(login: string, snap: Snapshot): TodayModel {
     const quiet =
       status === 'In progress' && !prs.length && now.getTime() - Date.parse(updated) >= snap.staleDays * 86_400_000;
     const since = urgent || quiet ? updated : (i.createdAt ?? i.updatedAt);
-    const order = rank(
-      { priority: i.priority ?? null, priorityRank: i.priorityRank ?? null, labels: i.labels, since },
-      ranking.labels,
-    );
+    const input = { priority: i.priority ?? null, priorityRank: i.priorityRank ?? null, labels: i.labels, since };
+    if (!withinLimits(input, ranking.entries)) {
+      limited++;
+      continue;
+    }
+    const order = rank(input, ranking.entries);
     issues.push({
       key: `issue-${i.number}`,
       why: urgent ? 'urgent, not started' : quiet ? `In progress, no PR, quiet for ${snap.staleDays} days` : status,
@@ -203,7 +220,7 @@ export function buildToday(login: string, snap: Snapshot): TodayModel {
         : quiet
           ? ageOf('review', since, now, { slow: snap.staleDays * 24, stuck: snap.staleDays * 48 })
           : 'fresh',
-      rank: { priority: order.why.priority, label: order.why.label },
+      rank: { priority: order.why.priority, label: order.why.label, review: order.why.review },
       order,
       pr: null,
       issue: { number: i.number, title: i.title, url: i.url, status, prs },
@@ -239,5 +256,6 @@ export function buildToday(login: string, snap: Snapshot): TodayModel {
     mainRed: main?.ci.state === 'Fail' ? main.ci : null,
     groups,
     count: groups.reduce((n, g) => n + g.items.length, 0),
+    limited,
   };
 }

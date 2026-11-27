@@ -1,5 +1,6 @@
-// Priorities: a planner makes a profile, sets it as the team focus, and My
-// queue says so, with each row's reason.
+// Priorities: a planner makes a profile (labels, PR review, a limit tried
+// in the preview), sets it as the team focus, and My queue says so, with
+// each row's reason.
 
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
@@ -10,7 +11,7 @@ test('a planner makes a profile, sets the team focus, and My queue follows it', 
   await expect(page.locator('.live')).toHaveText('Live');
   await expect(me(page).locator('.focus')).toContainText('Ordered by Priority, then time waiting.');
   // The urgent board issue assigned to the tester shows its Priority.
-  await expect(me(page).locator('.issues li', { hasText: 'Fog in busy regions' }).locator('.why')).toContainText(
+  await expect(me(page).locator('.up-issue', { hasText: 'Fog in busy regions' }).locator('.why')).toContainText(
     'Urgent',
   );
 
@@ -25,12 +26,22 @@ test('a planner makes a profile, sets the team focus, and My queue follows it', 
   await dialog.getByRole('button', { name: 'Add', exact: true }).click();
   await dialog.locator('.label-edit li', { hasText: 'render' }).getByRole('button', { name: 'Move render up' }).click();
   await expect(dialog.locator('.label-edit li').first()).toContainText('render');
-  await expect(dialog.locator('.preview')).toContainText('Board issues in Todo or In progress');
+  await expect(dialog.locator('.preview')).toContainText('board issues in Todo or In progress');
+  // The PRs ready for a review, as an entry of their own, once.
+  await dialog.getByRole('button', { name: 'PR review', exact: true }).click();
+  await expect(dialog.locator('.label-edit li').nth(2)).toContainText('PR review');
+  await expect(dialog.getByRole('button', { name: 'PR review', exact: true })).toBeDisabled();
+  // A limit: only what matches it shows, the rest is counted; unticked, it only orders again.
+  await dialog.getByLabel('render is a limit').check();
+  await expect(dialog.locator('.preview')).toContainText('left out by the limits');
+  await dialog.getByLabel('render is a limit').uncheck();
+  await expect(dialog.locator('.preview')).not.toContainText('left out by the limits');
   await dialog.getByRole('button', { name: 'Save' }).click();
 
   await expect(dialog.locator('.profiles > li', { hasText: '1.0 push' }).locator('.label-order li')).toHaveText([
     'render',
     'bug',
+    'PR review',
   ]);
   await dialog.getByLabel('Team focus').selectOption({ label: '1.0 push' });
   await expect(dialog.locator('.history')).toContainText('tester set the team focus to "1.0 push"');
@@ -67,4 +78,6 @@ test('a planner makes a profile, sets the team focus, and My queue follows it', 
   await page.keyboard.press('Escape');
 
   await expect(me(page).locator('.focus')).toContainText('your own labels, 1.0 push (team)');
+  // The PRs to review in Next up say the review entry placed them.
+  await expect(me(page).locator('.up .pr', { hasText: '#45' }).locator('.why')).toContainText('PR review');
 });

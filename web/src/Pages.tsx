@@ -320,7 +320,11 @@ export function PersonPage({ login }: { login: string }) {
                 ))}
               </ul>
             ) : (
-              <p className="empty">Nothing waits for a review from them.</p>
+              <p className="empty">
+                {data.nextLimited
+                  ? `Nothing within their limits: ${data.nextLimited} left out by the limits of their profile or the team focus.`
+                  : 'Nothing waits for a review from them.'}
+              </p>
             )}
           </Section>
           <Section title="Issues" count={countOf(data.issues)}>

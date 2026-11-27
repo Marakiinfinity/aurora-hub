@@ -4,7 +4,7 @@
 export type { ApiTokenInfo } from '../../src/auth/api-tokens.js';
 export type { SessionUser } from '../../src/auth/sessions.js';
 export type { AgentSession } from '../../src/db/schema.js';
-export type { RankWhy } from '../../src/domain/priorities.js';
+export type { ProfileEntry, RankWhy } from '../../src/domain/priorities.js';
 export type { TaskMarker } from '../../src/domain/tasks.js';
 export type { BoardAnswer, BoardItem, TasksAnswer } from '../../src/http/browse.js';
 export type { PrCheck, PrDetail } from '../../src/http/pr-detail.js';
@@ -21,6 +21,7 @@ export type {
   PrView,
   QueueFocus,
   SnapshotIssue,
+  UpItem,
   WidgetId,
   WidgetModel,
 } from '../../src/widgets/model.js';

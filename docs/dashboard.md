@@ -54,8 +54,10 @@ only draws it. Bots' PRs and issues appear nowhere.
   50); and the Hub doesn't know which PR a maintainer has just given a slot.
   The footnote counts the labelled PRs when no contributor line is drawn.
 - **`me`** (My queue): the signed-in user's PRs in the same groups, their
-  hidden ones, **Next to review** and the issues assigned to them (epics
-  left out), in queue order ([Priorities](priorities.md)).
+  hidden ones, and **Next up**: the issues assigned to them (epics left out)
+  and the next PRs for them to review, in one list in queue order, within
+  the profiles' limits, with how many the limits leave out
+  ([Priorities](priorities.md)).
 - **`builds`**: `main`'s head and CI (failed checks named), the latest
   merge-queue runs, the latest nightly and stable release with downloads.
   Self-hosted runners are worked out from their CI jobs (`workflow_job`
@@ -170,15 +172,18 @@ the reviews you are in, then a maintainer's work (approving a PR's runs
 comes before reviewing it), then what to review next.
 
 Each group follows My queue's order ([priorities](priorities.md)): the
-board **Priority**, then the **labels** of your profile and the team focus,
-then the longest waiting, by the time each item shows (below). A PR takes
-the best Priority of the issues it closes, and their labels with its own.
+board **Priority**, then the **entries** of your profile and the team focus
+(labels, and PR review for the next reviews), then the longest waiting, by
+the time each item shows (below). A PR takes the best Priority of the issues
+it closes, and their labels with its own. The profiles' limits hold for the
+next reviews and your issues, as in My queue, and a line at the bottom
+counts what they leave out.
 Your sessions come first in Waiting on you, and the next reviews keep My
 queue's own order, after the reviews you are in. A line at the top names
 the profiles in use and opens the Priorities window.
 
 Each item gives why it is there and since when, with its Priority and the
-profile label that placed it. A PR's time is how long it has been in its
+profile entry that placed it. A PR's time is how long it has been in its
 place, Ship's clock. An issue also shows its board column and the open PRs
 that close it. Its time counts from when it was opened, except a flagged
 one's, from its last update. Ages are amber when slow and red when stuck:
@@ -294,7 +299,7 @@ The last column, **On main**, gives `main`'s CI and the PRs merged since the
 last nightly, what the next one will bring (of the latest 60 merges; with no
 nightly yet, those 60), then the nightly and stable releases.
 
-## PRs: side panel, next to review, conflicts
+## PRs: side panel, PRs to review, conflicts
 
 - **Side panel** (`GET /api/prs/:number`): any PR row opens it; Ctrl, Cmd or
   a middle click still goes to GitHub. It shows the PR's branch, dates,
@@ -311,10 +316,11 @@ nightly yet, those 60), then the nightly and stable releases.
   `## What changes` and `## Tests`, the template's placeholders and hidden
   comments not counting. The description is read with every PR and from
   `pull_request` webhooks.
-- **Next to review** (My queue): up to three PRs ready for a review that
-  aren't yours. Left out: drafts, PRs on hold, PRs someone is reviewing now,
-  PRs that conflict, and PRs you reviewed since their last update. In queue
-  order ([Priorities](priorities.md)).
+- **PRs to review** (My queue's Next up, marked _to review_): up to three
+  PRs ready for a review that aren't yours. Left out: drafts, PRs on hold,
+  PRs someone is reviewing now, PRs that conflict, and PRs you reviewed
+  since their last update. In queue order among your issues, where the
+  profiles' PR review entry puts them ([Priorities](priorities.md)).
 - **needs rebase**: GitHub's `mergeable` is read with every PR (and from
   `pull_request` webhooks once GitHub has worked it out). A PR whose branch
   conflicts with its base carries the tag.

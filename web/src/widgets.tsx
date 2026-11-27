@@ -361,8 +361,9 @@ export function focusText(f: QueueFocus): string {
 
 export function Me() {
   const { data } = useWidget<MeModel>('me');
+  const issues = data ? data.up.filter((u) => u.kind === 'issue').length : 0;
   const count = data
-    ? data.decisions.length + data.queue.length + data.waiting.length + data.review.length + data.issues.length
+    ? data.decisions.length + data.queue.length + data.waiting.length + data.review.length + issues
     : undefined;
   const focus = data ? focusText(data.focus) : '';
   const group = (title: string, items: PrView[], dim?: boolean) =>
@@ -378,7 +379,9 @@ export function Me() {
         loading
       ) : (
         <>
-          {count === 0 && !data.hidden.length ? <p className="empty">Nothing of yours is open.</p> : null}
+          {count === 0 && !data.hidden.length && !data.limited ? (
+            <p className="empty">Nothing of yours is open.</p>
+          ) : null}
           {group('Needs a decision', data.decisions)}
           {group('Ready and in queue', data.queue)}
           {group('In review', data.review)}
@@ -391,38 +394,45 @@ export function Me() {
               Priorities
             </button>
           </p>
-          {data.next.length ? (
+          {data.up.length ? (
             <>
-              <h3 title="Ready for a review, not yours, nobody reviewing it, no conflict; in queue order">
-                Next to review
+              <h3 title="Your issues and the PRs ready for your review (not yours, nobody reviewing them, no conflict), in queue order">
+                Next up
               </h3>
-              <ul className="prs">
-                {data.next.map((pr) => (
-                  <PrRow key={pr.number} pr={pr}>
-                    <Why why={pr.why} />
-                  </PrRow>
-                ))}
+              <ul className="prs up">
+                {data.up.map((u) =>
+                  u.kind === 'pr' ? (
+                    <PrRow key={`pr-${u.pr.number}`} pr={u.pr}>
+                      <Why why={u.why} kind="pr" />
+                    </PrRow>
+                  ) : (
+                    <li key={`issue-${u.issue.number}`} className="pr status-muted up-issue">
+                      <div className="pr-head">
+                        <a className="pr-number" href={u.issue.url} target="_blank" rel="noreferrer">
+                          #{u.issue.number}
+                        </a>
+                        <a
+                          className="pr-title"
+                          href={u.issue.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={u.issue.title}
+                        >
+                          {u.issue.title}
+                        </a>
+                      </div>
+                      <Why why={u.why} kind="issue" />
+                    </li>
+                  ),
+                )}
               </ul>
-              <LensLeftOut prs={data.next} />
+              <LensLeftOut prs={data.up.flatMap((u) => (u.kind === 'pr' ? [u.pr] : []))} />
             </>
           ) : null}
-          {data.issues.length ? (
-            <>
-              <h3>Issues assigned to me</h3>
-              <ul className="issues">
-                {data.issues.map((i) => (
-                  <li key={i.number}>
-                    <a className="pr-number" href={i.url} target="_blank" rel="noreferrer">
-                      #{i.number}
-                    </a>
-                    <a className="issue-title" href={i.url} target="_blank" rel="noreferrer" title={i.title}>
-                      {i.title}
-                    </a>
-                    <Why why={i.why} />
-                  </li>
-                ))}
-              </ul>
-            </>
+          {data.limited ? (
+            <p className="hint lens-hidden">
+              {data.limited} more left out by the limits of your profile or the team focus
+            </p>
           ) : null}
         </>
       )}

@@ -119,17 +119,21 @@ a 503 with `Retry-After` ([sign-in](github-app.md#sign-in)). At most 20 per pers
 
 ## Priorities
 
-| Request                                          | Returns                                                                        | Token |
-| ------------------------------------------------ | ------------------------------------------------------------------------------ | ----- |
-| `GET /api/priorities`                            | Queue profiles, team focus, your pick, people, history                         | read  |
-| `POST /api/priorities/preview`                   | `{"labels":[…]}` → the order those labels give                                 | read  |
-| `PUT /api/priorities/pick`                       | `{"profileId":n\|null,"login":…}`: someone's profile: planners                 | no    |
-| `PUT /api/priorities/mine`                       | `{"labels":[…],"login":…}`: someone's own labels, made their profile: planners | no    |
-| `DELETE /api/priorities/mine?login=`             | Drops someone's own labels: planners                                           | no    |
-| `POST/PUT/DELETE /api/priorities/profiles[/:id]` | Shared profiles: planners only                                                 | no    |
-| `PUT /api/priorities/team`                       | The team focus: planners only                                                  | no    |
+| Request                                          | Returns                                                                         | Token |
+| ------------------------------------------------ | ------------------------------------------------------------------------------- | ----- |
+| `GET /api/priorities`                            | Queue profiles, team focus, your pick, people, history                          | read  |
+| `POST /api/priorities/preview`                   | `{"entries":[…],"teamEntries":[…]}` → `{up, limited}`, the order they give      | read  |
+| `PUT /api/priorities/pick`                       | `{"profileId":n\|null,"login":…}`: someone's profile: planners                  | no    |
+| `PUT /api/priorities/mine`                       | `{"entries":[…],"login":…}`: someone's own labels, made their profile: planners | no    |
+| `DELETE /api/priorities/mine?login=`             | Drops someone's own labels: planners                                            | no    |
+| `POST/PUT/DELETE /api/priorities/profiles[/:id]` | Shared profiles: planners only                                                  | no    |
+| `PUT /api/priorities/team`                       | The team focus: planners only                                                   | no    |
 
-Without `login`, a planner's request is about their own profile.
+A profile's `entries` are in order, each `{"label":"bug","hard":false}` or
+`{"review":true,"hard":false}` (the PRs ready for a review); `hard: true`
+makes the entry a limit. A shared profile is sent as
+`{"name","description","entries"}`. Without `login`, a planner's request is
+about their own profile.
 `PUT /api/priorities/mine` answers 409 with `overlaps` (`[{label, owner}]`)
 when another person's own labels already have one of the labels: two
 people's own labels never share a label.

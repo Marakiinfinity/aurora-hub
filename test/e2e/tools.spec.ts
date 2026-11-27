@@ -1,4 +1,4 @@
-// The PR side panel, Next to review and the conflict tag, the Hub status,
+// The PR side panel, Next up's PRs to review and the conflict tag, the Hub status,
 // and arranging the cards.
 
 import { expect, type Page, test } from '@playwright/test';
@@ -53,7 +53,8 @@ test('the review slots say who waits, and what the slot workflow owes', async ({
 
 test('My queue suggests what to review next, and a conflicting PR says it needs a rebase', async ({ page }) => {
   const me = card(page, 'My queue');
-  await expect(me.getByRole('heading', { name: 'Next to review' })).toBeVisible();
+  await expect(me.getByRole('heading', { name: 'Next up' })).toBeVisible();
+  await expect(me.locator('.up .pr', { hasText: '#45' })).toContainText('to review');
   await expect(me).toContainText('#45');
   await expect(me).not.toContainText('#46');
   await expect(page.locator('.pr', { hasText: '#46' }).first()).toContainText('needs rebase');

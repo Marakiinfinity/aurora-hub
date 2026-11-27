@@ -10,28 +10,50 @@ import {
   compareRanked,
   focusOf,
   overlapsOf,
+  type ProfileEntry,
   prRankInput,
   type QueueProfile,
   rank,
-  rankingLabels,
+  rankingEntries,
+  sortRanked,
+  withinLimits,
 } from '../../src/domain/priorities.js';
 import { buildServer } from '../../src/http/server.js';
-import { cleanProfile, loadQueueChoice } from '../../src/priorities/store.js';
+import { cleanEntries, cleanProfile, loadQueueChoice } from '../../src/priorities/store.js';
 import { localBus } from '../../src/redis.js';
-import { buildMe, type MeModel, type Snapshot, type SnapshotIssue, type SnapshotPr } from '../../src/widgets/model.js';
+import {
+  buildMe,
+  type MeModel,
+  nextToReview,
+  previewQueue,
+  type Snapshot,
+  type SnapshotIssue,
+  type SnapshotPr,
+} from '../../src/widgets/model.js';
 import { EMPTY_PHASE2 } from '../../src/widgets/phase2.js';
 import { WidgetService } from '../../src/widgets/service.js';
 import { pr } from '../fixtures/prs/cases.js';
 import { testDb } from '../helpers/db.js';
 
-const profile = (id: number, name: string, labels: string[]): QueueProfile => ({ id, name, description: '', labels });
+const profile = (id: number, name: string, labels: string[] | ProfileEntry[]): QueueProfile => ({
+  id,
+  name,
+  description: '',
+  entries: labels.map((l) => (typeof l === 'string' ? { label: l, hard: false } : l)),
+});
+/** Soft label entries, as stored. */
+const softLabels = (labels: string[]): ProfileEntry[] => labels.map((label) => ({ label, hard: false }));
+/** Entries as the page sends them: a label, hard left out. */
+const soft = (labels: string[]) => labels.map((label) => ({ label }));
+const hard = (label: string): ProfileEntry => ({ label, hard: true });
+const REVIEW: ProfileEntry = { review: true, hard: false };
 
 describe("people's own labels", () => {
   it("finds the labels someone else's own labels have, without regard to case", () => {
     const others = [
-      { owner: 'bob', labels: ['Render', 'ui'] },
-      { owner: null, labels: ['audio'] },
-      { owner: 'carol', labels: ['web'] },
+      { owner: 'bob', entries: [...softLabels(['Render']), REVIEW, ...softLabels(['ui'])] },
+      { owner: null, entries: softLabels(['audio']) },
+      { owner: 'carol', entries: [REVIEW, ...softLabels(['web'])] },
     ];
     expect(overlapsOf(['render', 'audio', 'WEB', 'avatar'], 'carol', others)).toEqual([
       { label: 'Render', owner: 'bob' },
@@ -49,7 +71,7 @@ describe('the queue order', () => {
   });
 
   it('puts the board Priority first, then the labels, then the longest wait', () => {
-    const labels = ['render', 'avatar'];
+    const labels = softLabels(['render', 'avatar']);
     const items = {
       oldNothing: item({ since: '2026-01-01' }),
       lowRender: item({ priority: 'Low', rank: 3, labels: ['render'], since: '2026-11-01' }),
@@ -72,23 +94,36 @@ describe('the queue order', () => {
       'noneRenderNew',
       'oldNothing',
     ]);
-    expect(rank(items.urgentAvatar, labels).why).toEqual({ priority: 'Urgent', label: 'avatar', since: '2026-11-25' });
+    expect(rank(items.urgentAvatar, labels).why).toEqual({
+      priority: 'Urgent',
+      label: 'avatar',
+      review: false,
+      since: '2026-11-25',
+    });
   });
 
   it('places a Priority the option list no longer knows after the known ones, before none', () => {
-    const labels: string[] = [];
+    const labels: ProfileEntry[] = [];
     const low = rank(item({ priority: 'Low', rank: 3, since: '2026-11-25' }), labels);
     const renamed = rank(item({ priority: 'Critical', since: '2026-01-01' }), labels);
     const none = rank(item({ since: '2025-01-01' }), labels);
     expect([none, renamed, low].sort(compareRanked).map((r) => r.why.priority)).toEqual(['Low', 'Critical', null]);
   });
 
-  it('takes your own profile first, then the team focus, each label once', () => {
-    const team = profile(1, '1.0', ['bug', 'render']);
-    const mine = profile(2, 'Avatar dev', ['avatar', 'Bug']);
-    expect(rankingLabels(team, mine)).toEqual(['avatar', 'Bug', 'render']);
-    expect(rankingLabels(team, null)).toEqual(['bug', 'render']);
-    expect(rankingLabels(null, null)).toEqual([]);
+  it('takes your own profile first, then the team focus, each entry once', () => {
+    const team = profile(1, '1.0', [hard('bug'), REVIEW, ...softLabels(['render'])]);
+    const mine = profile(2, 'Avatar dev', [...softLabels(['avatar', 'Bug']), { review: true, hard: true }]);
+    // Where it first comes; a limit in either profile is a limit.
+    expect(rankingEntries(team, mine)).toEqual([
+      { label: 'avatar', hard: false },
+      { label: 'Bug', hard: true },
+      { review: true, hard: true },
+      { label: 'render', hard: false },
+    ]);
+    expect(rankingEntries(team, null)).toEqual(team.entries);
+    expect(rankingEntries(null, null)).toEqual([]);
+    // The profiles themselves are left as they were.
+    expect(mine.entries[1]).toEqual({ label: 'Bug', hard: false });
     const choice = { profiles: [team, mine], teamProfileId: 1, picks: { carol: 2, dave: 99 } };
     expect(focusOf(choice, 'Carol')).toEqual({ team, mine });
     // A pick of a profile that no longer exists counts as none.
@@ -110,6 +145,7 @@ describe('the queue order', () => {
       priority: 'High',
       priorityRank: 1,
       labels: ['fix', 'render', 'avatar', 'ui'],
+      review: false,
       since: '2026-11-01',
     });
     expect(
@@ -117,16 +153,66 @@ describe('the queue order', () => {
     ).toMatchObject({ priority: null, since: '2026-11-20' });
   });
 
+  it('places the PRs ready for a review where the review entry is, like a label', () => {
+    const entries: ProfileEntry[] = [REVIEW, ...softLabels(['bug'])];
+    const toReview = item({ labels: ['bug'], since: '2026-11-20' });
+    const reviewRank = rank({ ...toReview, review: true }, entries);
+    expect(reviewRank.why).toEqual({ priority: null, label: 'PR review', review: true, since: '2026-11-20' });
+    // Its best entry wins: before an older bug, after nothing of a better Priority.
+    const oldBug = rank(item({ labels: ['bug'], since: '2026-01-01' }), entries);
+    const urgent = rank(item({ priority: 'Urgent', rank: 0, since: '2026-11-26' }), entries);
+    expect([oldBug, urgent, reviewRank].sort(compareRanked).map((r) => r.why.label)).toEqual([
+      null,
+      'PR review',
+      'bug',
+    ]);
+    // Without the review entry, a PR ready for a review is placed by its labels.
+    expect(rank({ ...toReview, review: true }, softLabels(['bug'])).why.label).toBe('bug');
+  });
+
+  it('shows only what matches a limit when the profiles have limits, and counts the rest', () => {
+    const plain = item({ since: '2026-11-01' });
+    const ui = item({ labels: ['UI'], since: '2026-11-02' });
+    const pr = { ...item({ since: '2026-11-03' }), review: true };
+    // Soft entries only order: everything shows.
+    expect([plain, ui, pr].every((x) => withinLimits(x, softLabels(['ui'])))).toBe(true);
+    const limits: ProfileEntry[] = [hard('ui'), { review: true, hard: true }, ...softLabels(['render'])];
+    expect([plain, ui, pr].map((x) => withinLimits(x, limits))).toEqual([false, true, true]);
+    const sorted = sortRanked([plain, ui, pr], (x) => x, [hard('ui'), ...softLabels(['render'])]);
+    expect(sorted.items.map((x) => x.item)).toEqual([ui]);
+    expect(sorted.limited).toBe(2);
+  });
+
   it('checks a profile from the page', () => {
-    expect(cleanProfile({ name: '  1.0   push ', description: ' x ', labels: ['bug', 'Bug', ' render '] })).toEqual({
+    expect(
+      cleanProfile({
+        name: '  1.0   push ',
+        description: ' x ',
+        entries: [{ label: 'bug' }, { label: 'Bug', hard: true }, { review: true, hard: true }, { label: ' render ' }],
+      }),
+    ).toEqual({
       name: '1.0 push',
       description: 'x',
-      labels: ['bug', 'render'],
+      entries: [
+        { label: 'bug', hard: true },
+        { review: true, hard: true },
+        { label: 'render', hard: false },
+      ],
     });
-    expect(cleanProfile({ name: '', labels: [] })).toMatch(/name/);
-    expect(cleanProfile({ name: 'x', labels: 'bug' })).toMatch(/list/);
-    expect(cleanProfile({ name: 'x', labels: [''] })).toMatch(/label/);
-    expect(cleanProfile({ name: 'x', labels: Array.from({ length: 31 }, (_, i) => `l${i}`) })).toMatch(/at most/);
+    expect(cleanEntries([{ review: true }, { review: true, hard: true }])).toEqual([{ review: true, hard: true }]);
+    expect(cleanProfile({ name: '', entries: [] })).toMatch(/name/);
+    expect(cleanProfile({ name: 'x', entries: 'bug' })).toMatch(/list/);
+    expect(cleanProfile({ name: 'x', labels: ['bug'] })).toMatch(/list/);
+    expect(cleanProfile({ name: 'x', entries: [{ label: '' }] })).toMatch(/label/);
+    expect(cleanProfile({ name: 'x', entries: ['bug'] })).toMatch(/entry/);
+    expect(cleanProfile({ name: 'x', entries: [{ label: 'bug', review: true }] })).toMatch(/entry/);
+    expect(cleanProfile({ name: 'x', entries: [{ label: 'bug', hard: 'yes' }] })).toMatch(/hard/);
+    expect(cleanProfile({ name: 'x', entries: Array.from({ length: 31 }, (_, i) => ({ label: `l${i}` })) })).toMatch(
+      /at most/,
+    );
+    // The review entry comes on top of the labels.
+    const full = [...Array.from({ length: 30 }, (_, i) => ({ label: `l${i}` })), { review: true }];
+    expect(cleanEntries(full)).toHaveLength(31);
   });
 });
 
@@ -178,7 +264,12 @@ describe('My queue with profiles', () => {
     },
   });
 
-  it('orders next to review and my issues, and says why', () => {
+  /** Next up as `pr3` and `#7`, in order. */
+  const up = (m: MeModel) => m.up.map((u) => (u.kind === 'pr' ? `pr${u.pr.number}` : `#${u.issue.number}`));
+  const prsOf = (m: MeModel) => m.up.flatMap((u) => (u.kind === 'pr' ? [u.pr.number] : []));
+  const issuesOf = (m: MeModel) => m.up.flatMap((u) => (u.kind === 'issue' ? [u.issue.number] : []));
+
+  it('orders the PRs to review and my issues in one list, and says why', () => {
     const s = snap(
       [snapPr(1), snapPr(2, { labels: ['bug'] }), snapPr(3, { closesIssues: [20] }), snapPr(4, { labels: ['render'] })],
       [
@@ -190,9 +281,12 @@ describe('My queue with profiles', () => {
     );
     const team = buildMe('alice', s) as MeModel;
     expect(team.focus).toEqual({ team: 'Release', mine: null, mineIsOwn: false });
-    expect(team.next.map((p) => p.number)).toEqual([3, 2, 1]);
-    expect(team.next[0]?.why).toEqual({ priority: 'High', label: null, since: '2026-11-13T00:00:00Z' });
-    expect(team.issues.map((i) => i.number)).toEqual([6, 5, 7]);
+    expect(prsOf(team)).toEqual([3, 2, 1]);
+    expect(team.up[0]?.why).toEqual({ priority: 'High', label: null, review: false, since: '2026-11-13T00:00:00Z' });
+    expect(issuesOf(team)).toEqual([6, 5, 7]);
+    // The issues and the PRs interleave: Priority, then the labels, then the longest wait.
+    expect(up(team)).toEqual(['pr3', '#6', 'pr2', '#5', '#7', 'pr1']);
+    expect(team.limited).toBe(0);
 
     // A PR closing a bot-filed issue takes that issue's Priority too.
     const fromBot = buildMe('alice', {
@@ -200,7 +294,7 @@ describe('My queue with profiles', () => {
       prs: [snapPr(1), snapPr(8, { closesIssues: [30] })],
       linkedIssues: [{ number: 30, priority: 'Urgent', priorityRank: 0, labels: [] }],
     }) as MeModel;
-    expect(fromBot.next.map((p) => p.number)).toEqual([8, 1]);
+    expect(prsOf(fromBot)).toEqual([8, 1]);
 
     const own = buildMe('alice', {
       ...s,
@@ -211,13 +305,93 @@ describe('My queue with profiles', () => {
       },
     }) as MeModel;
     expect(own.focus).toEqual({ team: 'Release', mine: null, mineIsOwn: true });
-    expect(own.next.map((p) => p.number)).toEqual([3, 4, 2]);
+    expect(prsOf(own)).toEqual([3, 4, 2]);
 
     const mine = buildMe('alice', { ...s, queue: { ...(s.queue as Snapshot['queue'] & object), picks: { alice: 2 } } });
     const me = mine as MeModel;
     expect(me.focus).toEqual({ team: 'Release', mine: 'Render', mineIsOwn: false });
-    expect(me.next.map((p) => p.number)).toEqual([3, 4, 2]);
-    expect(me.issues.map((i) => i.number)).toEqual([7, 6, 5]);
+    expect(prsOf(me)).toEqual([3, 4, 2]);
+    expect(issuesOf(me)).toEqual([7, 6, 5]);
+  });
+
+  it('puts the PRs to review where the review entry is, and keeps only what the limits allow', () => {
+    const s = snap(
+      [snapPr(1), snapPr(2, { labels: ['bug'] }), snapPr(4, { labels: ['render'] })],
+      [issue(5), issue(6, { labels: ['bug'] }), issue(7, { labels: ['render'] })],
+    );
+    const withQueue = (profiles: QueueProfile[], picks: Record<string, number> = {}): Snapshot => ({
+      ...s,
+      queue: { profiles, teamProfileId: 1, picks },
+    });
+    // Reviews first for the team: every PR ready for a review comes before the bugs.
+    const reviewsFirst = buildMe(
+      'alice',
+      withQueue([profile(1, 'Reviews', [REVIEW, ...softLabels(['bug'])])]),
+    ) as MeModel;
+    expect(up(reviewsFirst)).toEqual(['pr1', 'pr2', 'pr4', '#6', '#5', '#7']);
+    expect(reviewsFirst.up[0]?.why).toMatchObject({ label: 'PR review', review: true });
+
+    // Render only, as a limit of alice's own labels: the rest is counted, not shown.
+    const renderOnly = buildMe(
+      'alice',
+      withQueue([profile(1, 'Release', ['bug']), { ...profile(3, '@alice', [hard('render')]), owner: 'alice' }], {
+        alice: 3,
+      }),
+    ) as MeModel;
+    expect(up(renderOnly)).toEqual(['#7', 'pr4']);
+    expect(renderOnly.limited).toBe(4);
+
+    // A limit on reviews keeps the PRs to review, the issues go.
+    const reviewsOnly = buildMe(
+      'alice',
+      withQueue([profile(1, 'Reviews only', [{ review: true, hard: true }, ...softLabels(['render'])])]),
+    ) as MeModel;
+    // Each matches the review entry first, ahead of render: the longest waiting first.
+    expect(up(reviewsOnly)).toEqual(['pr1', 'pr2', 'pr4']);
+    expect(reviewsOnly.limited).toBe(3);
+
+    // The old fields, for pages still on the previous build: the same rows, apart.
+    expect(renderOnly.next.map((p) => p.number)).toEqual([4]);
+    expect(renderOnly.issues.map((i) => i.number)).toEqual([7]);
+    expect(renderOnly.issues[0]?.why.label).toBe('render');
+
+    // The planners' preview follows the same rules, in one list.
+    const preview = previewQueue(
+      { ...s, board: [5, 6, 7].map((number) => ({ number, boardStatus: 'Todo' })) as Snapshot['board'] },
+      [hard('bug'), REVIEW],
+    );
+    expect(preview.up.map((u) => (u.kind === 'pr' ? `pr${u.pr.number}` : `#${u.issue.number}`))).toEqual(['#6', 'pr2']);
+    expect(preview.limited).toBe(4);
+  });
+
+  it('counts the PRs the limits leave out only up to the places My queue has for them', () => {
+    const many = Array.from({ length: 8 }, (_, i) => snapPr(i + 1, { labels: i === 0 ? ['render'] : [] }));
+    const s: Snapshot = {
+      ...snap(many, []),
+      queue: { profiles: [profile(1, 'Render', [hard('render')])], teamProfileId: 1, picks: {} },
+    };
+    const me = buildMe('alice', s) as MeModel;
+    expect(up(me)).toEqual(['pr1']);
+    // Without the limit, three of the eight would show: two places are lost, not seven.
+    expect(me.limited).toBe(2);
+    // Today and a person's page suggest within the same limits.
+    expect(nextToReview('alice', s).map(({ item }) => item.number)).toEqual([1]);
+    // The preview suggests as many PRs as My queue: three, before the issues.
+    const reviewsFirst = previewQueue(
+      {
+        ...snap(many, [issue(5), issue(6)]),
+        board: [5, 6].map((number) => ({ number, boardStatus: 'Todo' })) as Snapshot['board'],
+      },
+      [REVIEW],
+    );
+    expect(reviewsFirst.up.map((u) => (u.kind === 'pr' ? `pr${u.pr.number}` : `#${u.issue.number}`))).toEqual([
+      'pr1',
+      'pr2',
+      'pr3',
+      '#5',
+      '#6',
+    ]);
+    expect(reviewsFirst.limited).toBe(0);
   });
 });
 
@@ -276,17 +450,19 @@ describe('the priorities routes', () => {
     const made = await send('POST', '/api/priorities/profiles', planner, {
       name: '1.0 push',
       description: 'Bugs first',
-      labels: ['bug', 'render'],
+      entries: soft(['bug', 'render']),
     });
     expect(made.statusCode).toBe(201);
     const id = made.json().id as number;
-    expect((await send('POST', '/api/priorities/profiles', planner, { name: '1.0 push', labels: [] })).statusCode).toBe(
-      409,
-    );
-    expect((await send('PUT', '/api/priorities/team', planner, { profileId: id })).statusCode).toBe(204);
-    const other = (await send('POST', '/api/priorities/profiles', planner, { name: 'Other', labels: [] })).json().id;
     expect(
-      (await send('PUT', `/api/priorities/profiles/${other}`, planner, { name: '1.0 push', labels: [] })).statusCode,
+      (await send('POST', '/api/priorities/profiles', planner, { name: '1.0 push', entries: soft([]) })).statusCode,
+    ).toBe(409);
+    expect((await send('PUT', '/api/priorities/team', planner, { profileId: id })).statusCode).toBe(204);
+    const other = (await send('POST', '/api/priorities/profiles', planner, { name: 'Other', entries: soft([]) })).json()
+      .id;
+    expect(
+      (await send('PUT', `/api/priorities/profiles/${other}`, planner, { name: '1.0 push', entries: soft([]) }))
+        .statusCode,
     ).toBe(409);
     expect((await send('DELETE', `/api/priorities/profiles/${other}`, planner)).statusCode).toBe(204);
     expect((await send('PUT', '/api/priorities/pick', planner, { profileId: id, login: '*team' })).statusCode).toBe(
@@ -294,8 +470,12 @@ describe('the priorities routes', () => {
     );
 
     // A developer can't edit profiles, the team focus, or anyone's profile, their own included.
-    expect((await send('POST', '/api/priorities/profiles', dev, { name: 'Mine', labels: [] })).statusCode).toBe(403);
-    expect((await send('PUT', `/api/priorities/profiles/${id}`, dev, { name: 'x', labels: [] })).statusCode).toBe(403);
+    expect((await send('POST', '/api/priorities/profiles', dev, { name: 'Mine', entries: soft([]) })).statusCode).toBe(
+      403,
+    );
+    expect(
+      (await send('PUT', `/api/priorities/profiles/${id}`, dev, { name: 'x', entries: soft([]) })).statusCode,
+    ).toBe(403);
     expect((await send('DELETE', `/api/priorities/profiles/${id}`, dev)).statusCode).toBe(403);
     expect((await send('PUT', '/api/priorities/team', dev, { profileId: null })).statusCode).toBe(403);
     expect((await send('PUT', '/api/priorities/pick', dev, { profileId: id, login: 'planner' })).statusCode).toBe(403);
@@ -308,14 +488,16 @@ describe('the priorities routes', () => {
 
     const mine = await read(dev);
     expect(mine).toMatchObject({ canEdit: false, teamProfileId: id, myProfileId: id });
-    expect(mine.profiles).toMatchObject([{ id, name: '1.0 push', labels: ['bug', 'render'], updatedBy: 'Planner' }]);
+    expect(mine.profiles).toMatchObject([
+      { id, name: '1.0 push', entries: soft(['bug', 'render']), updatedBy: 'Planner' },
+    ]);
     expect(mine.log.map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
       'Planner set carol\'s profile to "1.0 push"',
       'Planner set bob\'s profile to "1.0 push"',
       'Planner deleted the profile "Other"',
-      'Planner created the profile "Other"',
+      'Planner created the profile "Other": none',
       'Planner set the team focus to "1.0 push"',
-      'Planner created the profile "1.0 push"',
+      'Planner created the profile "1.0 push": bug, render',
     ]);
     expect((await read(planner)).canEdit).toBe(true);
     // People: the sign-in team and whoever signed in, each once.
@@ -339,19 +521,21 @@ describe('the priorities routes', () => {
 
   it("let a planner set each person's own labels, used in that person's queue only", async () => {
     const shared = (
-      await send('POST', '/api/priorities/profiles', planner, { name: 'Release', labels: ['bug'] })
+      await send('POST', '/api/priorities/profiles', planner, { name: 'Release', entries: soft(['bug']) })
     ).json().id as number;
     // A shared profile can't take the name of someone's own labels.
-    expect((await send('POST', '/api/priorities/profiles', planner, { name: '@bob', labels: [] })).statusCode).toBe(
-      400,
-    );
+    expect(
+      (await send('POST', '/api/priorities/profiles', planner, { name: '@bob', entries: soft([]) })).statusCode,
+    ).toBe(400);
     // A developer can't set their own, nor anyone's.
-    expect((await send('PUT', '/api/priorities/mine', dev, { labels: ['avatar'] })).statusCode).toBe(403);
-    expect((await send('PUT', '/api/priorities/mine', dev, { labels: [], login: 'carol' })).statusCode).toBe(403);
+    expect((await send('PUT', '/api/priorities/mine', dev, { entries: soft(['avatar']) })).statusCode).toBe(403);
+    expect((await send('PUT', '/api/priorities/mine', dev, { entries: soft([]), login: 'carol' })).statusCode).toBe(
+      403,
+    );
     expect((await send('DELETE', '/api/priorities/mine', dev)).statusCode).toBe(403);
 
     const set = await send('PUT', '/api/priorities/mine', planner, {
-      labels: ['avatar', 'Bug', 'avatar'],
+      entries: soft(['avatar', 'Bug', 'avatar']),
       login: 'Bob',
     });
     expect(set.statusCode).toBe(200);
@@ -362,21 +546,21 @@ describe('the priorities routes', () => {
     expect(seen.profiles.find((p: { id: number }) => p.id === own)).toMatchObject({
       name: '@bob',
       owner: 'bob',
-      labels: ['avatar', 'Bug'],
+      entries: soft(['avatar', 'Bug']),
     });
     // Saving again changes the same profile.
-    expect((await send('PUT', '/api/priorities/mine', planner, { labels: ['render'], login: 'bob' })).json().id).toBe(
-      own,
-    );
+    expect(
+      (await send('PUT', '/api/priorities/mine', planner, { entries: soft(['render']), login: 'bob' })).json().id,
+    ).toBe(own);
 
     // Not the team focus, nobody else's profile, not editable or deletable as a shared profile.
     expect((await send('PUT', '/api/priorities/team', planner, { profileId: own })).statusCode).toBe(400);
     expect((await send('PUT', '/api/priorities/pick', planner, { profileId: own, login: 'carol' })).statusCode).toBe(
       400,
     );
-    expect((await send('PUT', `/api/priorities/profiles/${own}`, planner, { name: 'x', labels: [] })).statusCode).toBe(
-      404,
-    );
+    expect(
+      (await send('PUT', `/api/priorities/profiles/${own}`, planner, { name: 'x', entries: soft([]) })).statusCode,
+    ).toBe(404);
     expect((await send('DELETE', `/api/priorities/profiles/${own}`, planner)).statusCode).toBe(404);
 
     // A shared profile for bob, his own labels back, then removing them keeps a shared pick…
@@ -386,10 +570,10 @@ describe('the priorities routes', () => {
     expect((await send('DELETE', '/api/priorities/mine?login=bob', planner)).statusCode).toBe(404);
     expect(await loadQueueChoice(db)).toMatchObject({ picks: { bob: shared } });
     // …and clears one that was them; a planner's own labels go without `login`.
-    await send('PUT', '/api/priorities/mine', planner, { labels: ['ui'], login: 'carol' });
+    await send('PUT', '/api/priorities/mine', planner, { entries: soft(['ui']), login: 'carol' });
     expect((await send('DELETE', '/api/priorities/mine?login=carol', planner)).statusCode).toBe(204);
     expect((await loadQueueChoice(db)).picks.carol).toBeUndefined();
-    expect((await send('PUT', '/api/priorities/mine', planner, { labels: ['web'] })).statusCode).toBe(200);
+    expect((await send('PUT', '/api/priorities/mine', planner, { entries: soft(['web']) })).statusCode).toBe(200);
     expect((await loadQueueChoice(db)).picks.planner).toBeDefined();
 
     expect((await read(planner)).log.map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
@@ -402,20 +586,21 @@ describe('the priorities routes', () => {
       'Planner set bob\'s profile to "Release"',
       "Planner set bob's own labels: render",
       "Planner set bob's own labels: avatar, Bug",
-      'Planner created the profile "Release"',
+      'Planner created the profile "Release": bug',
     ]);
   });
 
   it("keep each person's own labels apart: a label is in one person's own labels at most", async () => {
     const shared = (
-      await send('POST', '/api/priorities/profiles', planner, { name: 'Release', labels: ['render', 'ui'] })
+      await send('POST', '/api/priorities/profiles', planner, { name: 'Release', entries: soft(['render', 'ui']) })
     ).json().id as number;
     expect(
-      (await send('PUT', '/api/priorities/mine', planner, { labels: ['render', 'UI'], login: 'bob' })).statusCode,
+      (await send('PUT', '/api/priorities/mine', planner, { entries: soft(['render', 'UI']), login: 'bob' }))
+        .statusCode,
     ).toBe(200);
     // Carol can't have bob's areas, whatever their case; nothing of hers is saved.
     const clash = await send('PUT', '/api/priorities/mine', planner, {
-      labels: ['audio', 'ui', 'Render'],
+      entries: soft(['audio', 'ui', 'Render']),
       login: 'carol',
     });
     expect(clash.statusCode).toBe(409);
@@ -431,21 +616,46 @@ describe('the priorities routes', () => {
 
     // Bob keeps his own labels when saved again; a shared profile and the team focus share labels freely.
     expect(
-      (await send('PUT', '/api/priorities/mine', planner, { labels: ['ui', 'render'], login: 'bob' })).statusCode,
+      (await send('PUT', '/api/priorities/mine', planner, { entries: soft(['ui', 'render']), login: 'bob' }))
+        .statusCode,
     ).toBe(200);
     expect((await send('PUT', '/api/priorities/team', planner, { profileId: shared })).statusCode).toBe(204);
     expect((await send('PUT', '/api/priorities/pick', planner, { profileId: shared, login: 'carol' })).statusCode).toBe(
       204,
     );
-    // Once bob lets go of a label, carol can have it.
-    expect((await send('PUT', '/api/priorities/mine', planner, { labels: ['render'], login: 'bob' })).statusCode).toBe(
-      200,
-    );
+    // The review entry is not a label: anyone's own labels may have it.
     expect(
-      (await send('PUT', '/api/priorities/mine', planner, { labels: ['audio', 'ui'], login: 'carol' })).statusCode,
+      (
+        await send('PUT', '/api/priorities/mine', planner, {
+          entries: [{ review: true, hard: true }, { label: 'render' }],
+          login: 'bob',
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      (await send('PUT', '/api/priorities/mine', planner, { entries: [{ review: true }], login: 'dave' })).statusCode,
+    ).toBe(200);
+    expect((await loadQueueChoice(db)).profiles.find((p) => p.owner === 'bob')?.entries).toEqual([
+      { review: true, hard: true },
+      { label: 'render', hard: false },
+    ]);
+    expect((await read(planner)).log[1].text).toBe("set bob's own labels: PR review (limit), render");
+    const { queueProfiles } = await import('../../src/db/schema.js');
+    const rows = await db.select().from(queueProfiles);
+    // The image before entries reads `labels`: kept in step for a rollback.
+    expect(rows.find((r) => r.owner === 'bob')?.labels).toEqual(['render']);
+    expect(rows.find((r) => r.owner === 'dave')?.labels).toEqual([]);
+    expect(rows.find((r) => r.name === 'Release')?.labels).toEqual(['render', 'ui']);
+    // Once bob lets go of a label, carol can have it.
+    expect(
+      (await send('PUT', '/api/priorities/mine', planner, { entries: soft(['render']), login: 'bob' })).statusCode,
+    ).toBe(200);
+    expect(
+      (await send('PUT', '/api/priorities/mine', planner, { entries: soft(['audio', 'ui']), login: 'carol' }))
+        .statusCode,
     ).toBe(200);
     // Someone outside the team and never signed in who holds labels is listed, so a planner can free them.
-    await send('PUT', '/api/priorities/mine', planner, { labels: ['web'], login: 'gone-dev' });
+    await send('PUT', '/api/priorities/mine', planner, { entries: soft(['web']), login: 'gone-dev' });
     expect((await read(planner)).members).toContainEqual({
       login: 'gone-dev',
       signedIn: false,
@@ -454,24 +664,27 @@ describe('the priorities routes', () => {
     // And when his own labels go, all of them are free.
     expect((await send('DELETE', '/api/priorities/mine?login=bob', planner)).statusCode).toBe(204);
     expect(
-      (await send('PUT', '/api/priorities/mine', planner, { labels: ['ui', 'render'], login: 'carol' })).statusCode,
+      (await send('PUT', '/api/priorities/mine', planner, { entries: soft(['ui', 'render']), login: 'carol' }))
+        .statusCode,
     ).toBe(200);
   });
 
   it('never touch a shared profile when someone saves their own labels', async () => {
     // A shared profile called @bob from before own labels existed (the migration renames such names).
     const { queueProfiles } = await import('../../src/db/schema.js');
-    await db.insert(queueProfiles).values({ name: '@bob', labels: ['keep'], updatedBy: 'Planner' });
-    expect((await send('PUT', '/api/priorities/mine', planner, { labels: ['mine'], login: 'bob' })).statusCode).toBe(
-      409,
-    );
-    expect((await loadQueueChoice(db)).profiles).toMatchObject([{ name: '@bob', labels: ['keep'], owner: null }]);
+    await db.insert(queueProfiles).values({ name: '@bob', entries: softLabels(['keep']), updatedBy: 'Planner' });
+    expect(
+      (await send('PUT', '/api/priorities/mine', planner, { entries: soft(['mine']), login: 'bob' })).statusCode,
+    ).toBe(409);
+    expect((await loadQueueChoice(db)).profiles).toMatchObject([
+      { name: '@bob', entries: soft(['keep']), owner: null },
+    ]);
     expect((await loadQueueChoice(db)).picks.bob).toBeUndefined();
     // Own labels need a session from the Hub's page, like every change.
     const cross = await app.inject({
       method: 'PUT',
       url: '/api/priorities/mine',
-      payload: { labels: [] },
+      payload: { entries: soft([]) },
       cookies: { [SESSION_COOKIE]: dev },
       headers: { origin: 'https://evil.example' },
     });
@@ -505,17 +718,70 @@ describe('the priorities routes', () => {
     expect(
       (await send('PUT', '/api/priorities/pick', planner, { profileId: null, login: 'no spaces' })).statusCode,
     ).toBe(400);
-    expect((await send('PUT', '/api/priorities/profiles/99', planner, { name: 'x', labels: [] })).statusCode).toBe(404);
+    expect(
+      (await send('PUT', '/api/priorities/profiles/99', planner, { name: 'x', entries: soft([]) })).statusCode,
+    ).toBe(404);
     // Reading works with a token too, like the rest of the read API.
     const r = await app.inject({ url: '/api/priorities', headers: { authorization: `Bearer ${devToken}` } });
     expect(r.statusCode).toBe(200);
     const preview = await app.inject({
       method: 'POST',
       url: '/api/priorities/preview',
-      payload: { labels: ['bug'] },
+      payload: { entries: soft(['bug']) },
       headers: { authorization: `Bearer ${devToken}` },
     });
-    expect(preview.json()).toEqual({ prs: [], issues: [] });
+    expect(preview.json()).toEqual({ up: [], limited: 0 });
+    const previewOf = (payload: unknown) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/priorities/preview',
+        payload: payload as object,
+        headers: { authorization: `Bearer ${devToken}` },
+      });
+    const team = await previewOf({ entries: soft(['bug']), teamEntries: [{ label: 'render', hard: true }] });
+    expect(team.statusCode).toBe(200);
+    expect((await previewOf({ entries: [], teamEntries: 'x' })).json().error).toMatch(/^teamEntries: /);
+    expect((await previewOf({ entries: [{ label: 'x', hard: 1 }] })).json().error).toMatch(/^entries: hard/);
+    // The shape before entries is refused, not read as no entries.
+    expect((await previewOf({ labels: ['bug'] })).statusCode).toBe(400);
+  });
+});
+
+describe('the profile entries migration', () => {
+  it('makes each label a soft entry, in the same order', async () => {
+    const { cp, mkdtemp, readFile, rm, writeFile } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { PGlite } = await import('@electric-sql/pglite');
+    const { drizzle } = await import('drizzle-orm/pglite');
+    const { migrate } = await import('drizzle-orm/pglite/migrator');
+    const { migrationsFolder } = await import('../../src/db/client.js');
+    // The migrations up to the one before entries, then the rest.
+    const before = await mkdtemp(join(tmpdir(), 'hub-migrations-'));
+    try {
+      await cp(migrationsFolder, before, { recursive: true });
+      const journal = JSON.parse(await readFile(join(before, 'meta/_journal.json'), 'utf8'));
+      const at = journal.entries.findIndex((e: { tag: string }) => e.tag === '0017_profile-entries');
+      journal.entries = journal.entries.slice(0, at);
+      await writeFile(join(before, 'meta/_journal.json'), JSON.stringify(journal));
+      const client = new PGlite();
+      const db = drizzle(client);
+      await migrate(db, { migrationsFolder: before });
+      await client.query(
+        `INSERT INTO queue_profiles (name, labels, updated_by) VALUES ('Release', '["bug","Render","ui"]', 'x'), ('Empty', '[]', 'x')`,
+      );
+      await migrate(db, { migrationsFolder });
+      const rows = await client.query<{ name: string; entries: unknown }>(
+        'SELECT name, entries FROM queue_profiles ORDER BY name',
+      );
+      expect(rows.rows).toEqual([
+        { name: 'Empty', entries: [] },
+        { name: 'Release', entries: softLabels(['bug', 'Render', 'ui']) },
+      ]);
+      await client.close();
+    } finally {
+      await rm(before, { recursive: true, force: true });
+    }
   });
 });
 

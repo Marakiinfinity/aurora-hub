@@ -75,6 +75,9 @@ export function TodayPage() {
           </div>
         </section>
       ))}
+      {data.limited ? (
+        <p className="hint lens-hidden">{data.limited} more left out by the limits of your profile or the team focus</p>
+      ) : null}
       {!data.count ? (
         <p className="empty">
           All clear.{' '}

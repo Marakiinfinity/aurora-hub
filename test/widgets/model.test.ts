@@ -233,7 +233,7 @@ describe('widgets', () => {
     expect(m.waiting.map((p) => p.number)).toEqual([7, 5]);
     expect(m.review.map((p) => p.number)).toEqual([1]);
     expect(m.hidden.map((p) => p.number)).toEqual([8]);
-    expect(m.issues.map((i) => i.number)).toEqual([500]);
+    expect(m.up.flatMap((u) => (u.kind === 'issue' ? [u.issue.number] : []))).toEqual([500]);
   });
 
   it("the planners' preview leaves epics out of the board's Todo and In progress", () => {
@@ -250,7 +250,7 @@ describe('widgets', () => {
       { ...s, board: [board(500, 'Todo'), board(501, 'In progress'), board(502, 'In progress')] },
       [],
     );
-    expect(p.issues.map((i) => i.number)).toEqual([500, 501]);
+    expect(p.up.flatMap((u) => (u.kind === 'issue' ? [u.issue.number] : []))).toEqual([500, 501]);
   });
 
   it('bots appear nowhere', () => {

@@ -2,12 +2,15 @@
 // Everyone sees the order's rule, the team focus, their profile, the shared
 // profiles and the history; the planners (hub.config.yaml `planners`) set
 // them: shared profiles, the team focus, and each person's profile or own
-// labels, under People. Opened from the top bar, or My queue's or Today's focus line.
+// labels, under People. A profile's entries are labels or "PR review", each
+// a limit (only matching items show) or only a priority. Opened from the top
+// bar, or My queue's or Today's focus line.
 
 import {
   IconArrowDown,
   IconArrowUp,
   IconListNumbers,
+  IconLock,
   IconPencilFilled,
   IconPlus,
   IconTrashFilled,
@@ -15,10 +18,10 @@ import {
 } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { overlapsOf } from '../../src/domain/priorities';
+import { entryName, isReviewEntry, labelsOf, overlapsOf } from '../../src/domain/priorities';
 import { signIn } from './route';
 import { Ago, Since } from './time';
-import type { PrioritiesAnswer, PrView, QueueProfileView, RankWhy, SnapshotIssue } from './types';
+import type { PrioritiesAnswer, ProfileEntry, QueueProfileView, RankWhy, UpItem } from './types';
 
 const OPEN = 'hub-priorities';
 
@@ -29,8 +32,8 @@ export function openPriorities() {
 
 const PRIORITY_TONE: Record<string, string> = { Urgent: 'danger', High: 'amber', Medium: 'teal', Low: 'muted' };
 
-/** The board Priority and the profile label that placed an item, as tags. */
-export function RankTags({ why }: { why: Pick<RankWhy, 'priority' | 'label'> }) {
+/** The board Priority and the profile entry that placed an item, as tags. */
+export function RankTags({ why }: { why: Pick<RankWhy, 'priority' | 'label'> & { review?: boolean } }) {
   return (
     <>
       {why.priority ? (
@@ -39,7 +42,10 @@ export function RankTags({ why }: { why: Pick<RankWhy, 'priority' | 'label'> }) 
         </span>
       ) : null}
       {why.label ? (
-        <span className="tag tone-violet" title="Label of your profile or the team focus">
+        <span
+          className={`tag ${why.review ? 'tone-teal' : 'tone-violet'}`}
+          title="Entry of your profile or the team focus"
+        >
           {why.label}
         </span>
       ) : null}
@@ -47,15 +53,45 @@ export function RankTags({ why }: { why: Pick<RankWhy, 'priority' | 'label'> }) 
   );
 }
 
-/** What placed an item in the queue: its board Priority, the profile label it matched, how long it has waited. */
-export function Why({ why }: { why: RankWhy }) {
+/** What placed an item in the queue: what it is, its board Priority, the profile entry it matched, how long it has waited. */
+export function Why({ why, kind }: { why: RankWhy; kind?: 'pr' | 'issue' }) {
   return (
     <div className="why">
+      {kind ? (
+        <span className="tag tone-muted" title={kind === 'pr' ? 'A PR ready for a review' : 'An issue'}>
+          {kind === 'pr' ? 'to review' : 'issue'}
+        </span>
+      ) : null}
       <RankTags why={why} />
       <span className="muted">
         waiting <Ago at={why.since} />
       </span>
     </div>
+  );
+}
+
+/** An entry's identity in a list: the review entry, or its label without regard to case. */
+const keyOf = (e: ProfileEntry) => (isReviewEntry(e) ? 'review' : `label:${e.label.toLowerCase()}`);
+
+const LIMIT_TITLE = 'Limit: only the items matching a limit show';
+const PRIORITY_TITLE = 'Priority: orders the queue, the other items still show';
+
+/** A profile's entries, in order: a lock marks a limit. */
+function Entries({ entries }: { entries: ProfileEntry[] }) {
+  return (
+    <ol className="label-order">
+      {entries.map((e) => (
+        <li
+          key={keyOf(e)}
+          className={`tag ${isReviewEntry(e) ? 'tone-teal' : 'tone-violet'}`}
+          title={e.hard ? LIMIT_TITLE : PRIORITY_TITLE}
+        >
+          {entryName(e)}
+          {e.hard ? <IconLock size={11} role="img" aria-label="limit" className="limit-mark" /> : null}
+        </li>
+      ))}
+      {entries.length ? null : <li className="muted">no entries</li>}
+    </ol>
   );
 }
 
@@ -70,17 +106,6 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 const put = (path: string, body: unknown) => api<null>(path, { method: 'PUT', body: JSON.stringify(body) });
-
-/** The labels an order uses: `first`'s, then `then`'s, each once (src/domain/priorities.ts rankingLabels). */
-function combine(first: string[], then: string[]) {
-  const seen = new Set<string>();
-  return [...first, ...then].filter((l) => {
-    const k = l.toLowerCase();
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  });
-}
 
 export function Priorities() {
   const [open, setOpen] = useState(false);
@@ -189,24 +214,17 @@ function Body() {
       ))}
     </select>
   );
-  const chips = (labels: string[]) => (
-    <ol className="label-order">
-      {labels.map((l) => (
-        <li key={l} className="tag tone-violet">
-          {l}
-        </li>
-      ))}
-      {labels.length ? null : <li className="muted">no labels</li>}
-    </ol>
-  );
+  const chips = (entries: ProfileEntry[]) => <Entries entries={entries} />;
 
   return (
     <div className="setting priorities">
       <p className="hint">
-        My queue's <b>Next to review</b> and <b>assigned issues</b>, and each group of <b>Today</b>, follow three keys,
-        in this order: the board's <b>Priority</b> (a PR takes the best one of the issues it closes), then the{' '}
-        <b>labels</b> of your profile and of the team focus (yours first, each in its order), then{' '}
-        <b>how long it has waited</b>. Each row says what placed it.
+        My queue's <b>Next up</b> (your issues and the PRs ready for your review), and each group of <b>Today</b>,
+        follow three keys, in this order: the board's <b>Priority</b> (a PR takes the best one of the issues it closes),
+        then the <b>entries</b> of your profile and of the team focus (yours first, each in its order), then{' '}
+        <b>how long it has waited</b>. An entry is a label, or <b>PR review</b> for the PRs ready for your review. An
+        entry marked <IconLock size={12} role="img" aria-label="with a lock" /> is a <b>limit</b>: when there are
+        limits, only the items matching one show. The others are only a priority. Each row says what placed it.
       </p>
       {failed ? <p className="hint tone-danger">{failed.message}</p> : null}
 
@@ -224,7 +242,7 @@ function Body() {
         return (
           <div className="own-labels">
             <span className="muted">{p.owner ? 'Your own labels:' : <b>{p.name}</b>}</span>
-            {chips(p.labels)}
+            {chips(p.entries)}
           </div>
         );
       })()}
@@ -240,8 +258,8 @@ function Body() {
           key={editing === 'new' ? 'new' : editing.id}
           profile={editing === 'new' ? null : editing}
           known={data.labels}
-          teamLabels={
-            teamProfile && editing !== 'new' && editing.id === teamProfile.id ? [] : (teamProfile?.labels ?? [])
+          teamEntries={
+            teamProfile && editing !== 'new' && editing.id === teamProfile.id ? [] : (teamProfile?.entries ?? [])
           }
           onDone={() => {
             setEditing(null);
@@ -289,7 +307,7 @@ function Body() {
                     ) : null}
                   </div>
                   {p.description ? <p className="hint">{p.description}</p> : null}
-                  {chips(p.labels)}
+                  {chips(p.entries)}
                 </li>
               ))}
             </ul>
@@ -320,8 +338,8 @@ function Body() {
           <p className="hint">
             Each person's profile: a shared one, or labels of their own (the areas they work on, say). Their labels come
             before the team focus, in their queue only, and are theirs alone: two people's own labels don't share a
-            label, even when they are not in use. The sign-in team is listed, whether or not they have signed in yet,
-            and anyone else who has own labels.
+            label, even when they are not in use (PR review is anyone's). The sign-in team is listed, whether or not
+            they have signed in yet, and anyone else who has own labels.
           </p>
           <ul className="people">
             {data.members.map((m) => {
@@ -374,7 +392,7 @@ function Body() {
                       profile={own}
                       known={data.labels}
                       others={data.profiles}
-                      teamLabels={teamProfile?.labels ?? []}
+                      teamEntries={teamProfile?.entries ?? []}
                       onDone={() => {
                         setEditingFor(null);
                         done();
@@ -383,7 +401,7 @@ function Body() {
                   ) : own ? (
                     <div className="own-labels">
                       <span className="muted">Own labels{m.profileId === own.id ? '' : ' (not in use)'}:</span>
-                      {chips(own.labels)}
+                      {chips(own.entries)}
                     </div>
                   ) : null}
                 </li>
@@ -415,7 +433,7 @@ function Editor({
   login,
   known,
   others = [],
-  teamLabels,
+  teamEntries,
   onDone,
 }: {
   profile: QueueProfileView | null;
@@ -425,42 +443,45 @@ function Editor({
   known: string[];
   /** For own labels: every profile, so a label someone else's own labels have is marked. */
   others?: QueueProfileView[];
-  teamLabels: string[];
+  teamEntries: ProfileEntry[];
   onDone: () => void;
 }) {
   const [name, setName] = useState(profile?.name ?? '');
   const [description, setDescription] = useState(profile?.description ?? '');
-  const [labels, setLabels] = useState<string[]>(profile?.labels ?? []);
+  const [entries, setEntries] = useState<ProfileEntry[]>(profile?.entries ?? []);
   const [adding, setAdding] = useState('');
   const qc = useQueryClient();
   const save = useMutation({
     mutationFn: () =>
       own
-        ? api('/api/priorities/mine', { method: 'PUT', body: JSON.stringify({ labels, login }) })
+        ? api('/api/priorities/mine', { method: 'PUT', body: JSON.stringify({ entries, login }) })
         : api(profile ? `/api/priorities/profiles/${profile.id}` : '/api/priorities/profiles', {
             method: profile ? 'PUT' : 'POST',
-            body: JSON.stringify({ name, description, labels }),
+            body: JSON.stringify({ name, description, entries }),
           }),
     onSuccess: onDone,
     // Refused, perhaps for a label another planner gave someone meanwhile: the marks follow.
     onError: () => void qc.invalidateQueries({ queryKey: ['priorities'] }),
   });
+  const has = (e: ProfileEntry) => entries.some((x) => keyOf(x) === keyOf(e));
   const add = (e: FormEvent) => {
     e.preventDefault();
     const l = adding.trim();
-    if (l && !labels.some((x) => x.toLowerCase() === l.toLowerCase())) setLabels([...labels, l]);
+    const entry: ProfileEntry = { label: l, hard: false };
+    if (l && !has(entry)) setEntries([...entries, entry]);
     setAdding('');
   };
   const move = (i: number, by: -1 | 1) => {
-    const next = [...labels];
-    const [l] = next.splice(i, 1);
-    next.splice(i + by, 0, l as string);
-    setLabels(next);
+    const next = [...entries];
+    const [e] = next.splice(i, 1);
+    next.splice(i + by, 0, e as ProfileEntry);
+    setEntries(next);
   };
-  const previewLabels = combine(labels, teamLabels);
+  const setHard = (i: number, hard: boolean) => setEntries(entries.map((e, j) => (j === i ? { ...e, hard } : e)));
   /** Whose own labels already have `l`, when editing someone's own labels. */
   const heldBy = (l: string) => (own ? overlapsOf([l], (login ?? '').toLowerCase(), others)[0]?.owner : undefined);
-  const clashes = labels.filter(heldBy);
+  const clashes = labelsOf(entries).filter(heldBy);
+  const review: ProfileEntry = { review: true, hard: false };
   return (
     <div className="editor">
       {own ? null : (
@@ -487,47 +508,62 @@ function Editor({
       )}
       <p className="hint">
         {own
-          ? 'My own labels, the most important first. Saving makes them your profile.'
-          : 'Labels, the most important first:'}
+          ? 'Their own labels, the most important first; saving makes them their profile. '
+          : 'Entries, the most important first. '}
+        Tick <b>Limit</b> to show only the items matching a limit; the others only order the queue.
       </p>
       <ol className="label-edit">
-        {labels.map((l, i) => (
-          <li key={l}>
-            <span className="label-rank">{i + 1}</span>
-            <span className="tag tone-violet">{l}</span>
-            {heldBy(l) ? <span className="tag tone-danger">{heldBy(l)}'s</span> : null}
-            <span className="spacer" />
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={`Move ${l} up`}
-              title="Up"
-              disabled={i === 0}
-              onClick={() => move(i, -1)}
-            >
-              <IconArrowUp size={15} />
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              title="Down"
-              aria-label={`Move ${l} down`}
-              disabled={i === labels.length - 1}
-              onClick={() => move(i, 1)}
-            >
-              <IconArrowDown size={15} />
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              title="Remove"
-              aria-label={`Remove ${l}`}
-              onClick={() => setLabels(labels.filter((x) => x !== l))}
-            >
-              <IconX size={15} />
-            </button>
-          </li>
-        ))}
+        {entries.map((e, i) => {
+          const n = entryName(e);
+          return (
+            <li key={keyOf(e)}>
+              <span className="label-rank">{i + 1}</span>
+              <span className={`tag ${isReviewEntry(e) ? 'tone-teal' : 'tone-violet'}`}>{n}</span>
+              {!isReviewEntry(e) && heldBy(e.label) ? (
+                <span className="tag tone-danger">{heldBy(e.label)}'s</span>
+              ) : null}
+              <span className="spacer" />
+              <label className="limit-toggle" title={e.hard ? LIMIT_TITLE : PRIORITY_TITLE}>
+                <input
+                  type="checkbox"
+                  aria-label={`${n} is a limit`}
+                  checked={e.hard}
+                  onChange={(ev) => setHard(i, ev.target.checked)}
+                />
+                Limit
+              </label>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={`Move ${n} up`}
+                title="Up"
+                disabled={i === 0}
+                onClick={() => move(i, -1)}
+              >
+                <IconArrowUp size={15} />
+              </button>
+              <button
+                type="button"
+                className="icon-button"
+                title="Down"
+                aria-label={`Move ${n} down`}
+                disabled={i === entries.length - 1}
+                onClick={() => move(i, 1)}
+              >
+                <IconArrowDown size={15} />
+              </button>
+              <button
+                type="button"
+                className="icon-button"
+                title="Remove"
+                aria-label={`Remove ${n}`}
+                onClick={() => setEntries(entries.filter((x) => x !== e))}
+              >
+                <IconX size={15} />
+              </button>
+            </li>
+          );
+        })}
       </ol>
       <form className="token-form" onSubmit={add}>
         <input
@@ -548,6 +584,16 @@ function Editor({
         <button type="submit" className="button" disabled={!adding.trim()}>
           <IconPlus size={16} />
           Add
+        </button>
+        <button
+          type="button"
+          className="button"
+          disabled={has(review)}
+          title="The PRs ready for the person's review: not theirs, nobody reviewing them, no conflict"
+          onClick={() => setEntries([...entries, review])}
+        >
+          <IconPlus size={16} />
+          PR review
         </button>
       </form>
       {clashes.length ? (
@@ -570,54 +616,57 @@ function Editor({
           Save
         </button>
       </div>
-      <Preview labels={previewLabels} withTeam={teamLabels.length > 0} />
+      <Preview entries={entries} teamEntries={teamEntries} />
     </div>
   );
 }
 
-/** The order these labels give now: the review PRs and the board's Todo and In progress issues. */
-function Preview({ labels, withTeam }: { labels: string[]; withTeam: boolean }) {
+/**
+ * The order these entries give now, the team focus after them: the PRs ready
+ * for a review (anyone's) and the board's Todo and In progress issues, in one
+ * list as My queue shows them.
+ */
+function Preview({ entries, teamEntries }: { entries: ProfileEntry[]; teamEntries: ProfileEntry[] }) {
   const { data } = useQuery({
-    queryKey: ['priorities-preview', labels],
+    queryKey: ['priorities-preview', entries, teamEntries],
     queryFn: () =>
-      api<{ prs: (PrView & { why: RankWhy })[]; issues: (SnapshotIssue & { why: RankWhy })[] }>(
-        '/api/priorities/preview',
-        { method: 'POST', body: JSON.stringify({ labels }) },
-      ),
+      api<{ up: UpItem[]; limited: number }>('/api/priorities/preview', {
+        method: 'POST',
+        body: JSON.stringify({ entries, teamEntries }),
+      }),
     placeholderData: (prev) => prev,
   });
-  const row = (key: number, url: string, title: string, why: RankWhy) => (
-    <li key={key}>
-      <a className="pr-number" href={url} target="_blank" rel="noreferrer">
-        #{key}
-      </a>
-      <span className="issue-title" title={title}>
-        {title}
-      </span>
-      <Why why={why} />
-    </li>
-  );
   return (
     <div className="preview">
       <h3>
-        <IconListNumbers size={14} /> Preview{withTeam ? ', with the team focus after it' : ''}
+        <IconListNumbers size={14} /> Preview{teamEntries.length ? ', with the team focus after it' : ''}
       </h3>
       {!data ? (
         <p className="muted">Loading…</p>
       ) : (
         <>
-          <p className="hint">PRs ready for a review</p>
-          {data.prs.length ? (
-            <ol className="preview-list">{data.prs.map((p) => row(p.number, p.url, p.title, p.why))}</ol>
+          <p className="hint">PRs ready for a review and board issues in Todo or In progress, epics left out</p>
+          {data.up.length ? (
+            <ol className="preview-list">
+              {data.up.map((u) => {
+                const { number, url, title } = u.kind === 'pr' ? u.pr : u.issue;
+                return (
+                  <li key={`${u.kind}-${number}`}>
+                    <a className="pr-number" href={url} target="_blank" rel="noreferrer">
+                      #{number}
+                    </a>
+                    <span className="issue-title" title={title}>
+                      {title}
+                    </span>
+                    <Why why={u.why} kind={u.kind} />
+                  </li>
+                );
+              })}
+            </ol>
           ) : (
             <p className="muted">None.</p>
           )}
-          <p className="hint">Board issues in Todo or In progress, epics left out</p>
-          {data.issues.length ? (
-            <ol className="preview-list">{data.issues.map((i) => row(i.number, i.url, i.title, i.why))}</ol>
-          ) : (
-            <p className="muted">None.</p>
-          )}
+          {data.limited ? <p className="hint">{data.limited} more left out by the limits.</p> : null}
         </>
       )}
     </div>

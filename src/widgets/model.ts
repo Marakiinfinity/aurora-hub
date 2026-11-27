@@ -15,11 +15,12 @@ import {
   focusOf,
   type LinkedIssue,
   NO_CHOICE,
+  type ProfileEntry,
   prRankInput,
   type QueueChoice,
   type RankInput,
   type RankWhy,
-  rankingLabels,
+  rankingEntries,
   sortRanked,
 } from '../domain/priorities.js';
 import { buildCrashes, type CrashesModel, type SnapshotCrash } from './crashes.js';
@@ -217,21 +218,33 @@ export interface MeModel {
   /** The profiles ordering this queue: the team focus and your own. */
   focus: QueueFocus;
   /**
-   * PRs to review next: ready for a review, not yours, nobody reviewing them,
-   * not conflicting, no review of yours since their last update. Ordered by
-   * board Priority, then the profiles' labels, then the one waiting longest
+   * What to do next, one list: the issues assigned to you (epics left out)
+   * and the first NEXT_COUNT PRs ready for your review (not yours, nobody
+   * reviewing them, not conflicting, no review of yours since their last
+   * update). Ordered by board Priority, then the profiles' entries ("PR
+   * review" among them), then the one waiting longest
    * (src/domain/priorities.ts); `why` says what placed each one.
    */
+  up: UpItem[];
+  /** How many the profiles' limits (hard entries) left out of `up`. */
+  limited: number;
+  /**
+   * `up`'s PRs and issues apart, as pages still running the build before
+   * `up` read them (they would break on a missing field until reloaded).
+   * Kept for one release, then removed.
+   */
   next: (PrView & { why: RankWhy })[];
+  issues: (SnapshotIssue & { why: RankWhy })[];
   decisions: PrView[];
   queue: PrView[];
   waiting: PrView[];
   review: PrView[];
   /** On hold or waiting for a slot. */
   hidden: PrView[];
-  /** Assigned to you, epics left out, in the same order as `next`. */
-  issues: (SnapshotIssue & { why: RankWhy })[];
 }
+
+/** A row of My queue's "Next up" (and of the planners' preview): a PR to review or an issue. */
+export type UpItem = { why: RankWhy } & ({ kind: 'pr'; pr: PrView } | { kind: 'issue'; issue: SnapshotIssue });
 
 export type WidgetModel = { id: WidgetId; computedAt: string } & (
   | ({ id: 'decisions' } & DecisionsModel)
@@ -433,13 +446,13 @@ export function buildPerUser(id: PerUserWidgetId, login: string, snap: Snapshot)
   return buildMe(login, snap);
 }
 
-/** How many "next to review" suggestions My queue shows. */
+/** How many PRs to review My queue's "Next up" (and Today, and a person's page) suggests. */
 export const NEXT_COUNT = 3;
 
-/** The labels ordering `login`'s queue: their own profile's, then the team focus's. */
-export function queueLabels(login: string, snap: Snapshot): string[] {
+/** The entries ordering `login`'s queue: their own profile's, then the team focus's. */
+export function queueEntries(login: string, snap: Snapshot): ProfileEntry[] {
   const { team, mine } = focusOf(snap.queue ?? NO_CHOICE, login);
-  return rankingLabels(team, mine);
+  return rankingEntries(team, mine);
 }
 
 const linkedIssues = (snap: Snapshot) =>
@@ -468,49 +481,69 @@ function reviewable(login: string, snap: Snapshot): SnapshotPr[] {
   );
 }
 
-/** What ranks a PR in queue order: the Priority and labels it takes from the issues it closes (Today shares it). */
-export function prRankInputOf(snap: Snapshot): (p: SnapshotPr) => RankInput {
-  const linked = linkedIssues(snap);
-  return (p) => prRankInput({ ...p, createdAt: p.createdAt ?? null }, linked);
+/**
+ * What ranks a PR in queue order: the Priority and labels it takes from the
+ * issues it closes (Today shares it). `review`: it is ready for the person's
+ * review, so it matches the "PR review" entry.
+ */
+export function prRankInputOf(
+  snap: Snapshot,
+  review = false,
+  linked = linkedIssues(snap),
+): (p: SnapshotPr) => RankInput {
+  return (p) => prRankInput({ ...p, createdAt: p.createdAt ?? null }, linked, review);
 }
 
-/** PRs in queue order for `labels`, each with what placed it (also the planners' preview). */
-export function rankPrs(prs: SnapshotPr[], snap: Snapshot, labels: string[]) {
-  return sortRanked(prs, prRankInputOf(snap), labels);
+const issueInput = (i: SnapshotIssue): RankInput => ({
+  priority: i.priority ?? null,
+  priorityRank: i.priorityRank ?? null,
+  labels: i.labels,
+  since: i.createdAt ?? i.updatedAt,
+});
+
+/** PRs ready for a review in queue order for `entries`, each with what placed it; the limits' leftovers counted. */
+export function rankPrs(prs: SnapshotPr[], snap: Snapshot, entries: ProfileEntry[], linked = linkedIssues(snap)) {
+  return sortRanked(prs, prRankInputOf(snap, true, linked), entries);
 }
 
-/** Issues in queue order for `labels`, each with what placed it. */
-export function rankIssues(items: SnapshotIssue[], labels: string[]) {
+/** Issues in queue order for `entries`, each with what placed it; the limits' leftovers counted. */
+export function rankIssues(items: SnapshotIssue[], entries: ProfileEntry[]) {
+  // By number first: the sort is stable, so equal keys keep one order between recomputes.
   return sortRanked(
-    // By number first: the sort is stable, so equal keys keep one order between recomputes.
     [...items].sort((a, b) => a.number - b.number),
-    (i) => ({
-      priority: i.priority ?? null,
-      priorityRank: i.priorityRank ?? null,
-      labels: i.labels,
-      since: i.createdAt ?? i.updatedAt,
-    }),
-    labels,
+    issueInput,
+    entries,
   );
 }
 
-/** How many rows the planners' preview shows of each list. */
-export const PREVIEW_COUNT = 8;
-
 /**
- * The order `labels` gives, for the Priorities window: the PRs ready for a
- * review (anyone's) and the board's Todo and In progress issues.
+ * One list of PRs to review (the first `prCount` of `prs` in queue order)
+ * and issues, in queue order for `entries`, with how many the limits left
+ * out: the issues, and the PRs that would have had a place without them.
  */
-export function previewQueue(snap: Snapshot, labels: string[]) {
-  const onBoard = new Map(snap.board.map((b) => [b.number, b.boardStatus]));
-  const open = snap.issues.filter((i) => !isEpic(i) && ['Todo', 'In progress'].includes(onBoard.get(i.number) ?? ''));
+function upNext(
+  prs: SnapshotPr[],
+  issues: SnapshotIssue[],
+  snap: Snapshot,
+  entries: ProfileEntry[],
+  prCount: number,
+): { up: UpItem[]; limited: number } {
+  const linked = linkedIssues(snap);
+  const rankedPrs = rankPrs(prs, snap, entries, linked);
+  const rankedIssues = rankIssues(issues, entries);
+  type Row = { kind: 'pr'; pr: SnapshotPr } | { kind: 'issue'; issue: SnapshotIssue };
+  const rows: Row[] = [
+    ...rankedPrs.items.slice(0, prCount).map(({ item }) => ({ kind: 'pr' as const, pr: item })),
+    ...rankedIssues.items.map(({ item }) => ({ kind: 'issue' as const, issue: item })),
+  ];
+  const toReview = prRankInputOf(snap, true, linked);
+  const merged = sortRanked(rows, (r) => (r.kind === 'pr' ? toReview(r.pr) : issueInput(r.issue)), entries);
   return {
-    prs: rankPrs(reviewable('', snap), snap, labels)
-      .slice(0, PREVIEW_COUNT)
-      .map(({ item, why }) => ({ ...prView(item), why })),
-    issues: rankIssues(open, labels)
-      .slice(0, PREVIEW_COUNT)
-      .map(({ item, why }) => ({ ...item, why })),
+    up: merged.items.map(
+      ({ item, why }): UpItem =>
+        item.kind === 'pr' ? { kind: 'pr', pr: prView(item.pr), why } : { kind: 'issue', issue: item.issue, why },
+    ),
+    limited: rankedIssues.limited + Math.min(prs.length, prCount) - Math.min(rankedPrs.items.length, prCount),
   };
 }
 
@@ -521,32 +554,60 @@ export function focusView(login: string, snap: Snapshot): QueueFocus {
   return { team: team?.name ?? null, mine: mine?.owner ? null : (mine?.name ?? null), mineIsOwn: !!mine?.owner };
 }
 
-/** For `login` (lower case): the PRs to review next, in queue order. */
-export function nextToReview(login: string, snap: Snapshot, labels = queueLabels(login, snap)) {
-  return rankPrs(reviewable(login, snap), snap, labels).slice(0, NEXT_COUNT);
+/** How many rows the planners' preview shows. */
+export const PREVIEW_COUNT = 12;
+
+/**
+ * The order `entries` gives, for the Priorities window: the PRs ready for a
+ * review (anyone's, as many as My queue suggests) and the board's Todo and
+ * In progress issues, in one list as My queue shows them, with how many the
+ * limits leave out.
+ */
+export function previewQueue(snap: Snapshot, entries: ProfileEntry[]) {
+  const onBoard = new Map(snap.board.map((b) => [b.number, b.boardStatus]));
+  const open = snap.issues.filter((i) => !isEpic(i) && ['Todo', 'In progress'].includes(onBoard.get(i.number) ?? ''));
+  const { up, limited } = upNext(reviewable('', snap), open, snap, entries, NEXT_COUNT);
+  return { up: up.slice(0, PREVIEW_COUNT), limited };
 }
 
-/** The signed-in user's PRs, grouped like the shared widgets, and the issues assigned to them. */
+/** For `login` (lower case): the PRs to review next, in queue order, within the limits. */
+export function nextToReview(login: string, snap: Snapshot, entries = queueEntries(login, snap)) {
+  return rankPrs(reviewable(login, snap), snap, entries).items.slice(0, NEXT_COUNT);
+}
+
+/** How many of the NEXT_COUNT PRs `login` would be told to review next the limits leave out. */
+export function nextLeftOut(login: string, snap: Snapshot, entries = queueEntries(login, snap)): number {
+  const all = reviewable(login, snap);
+  const kept = rankPrs(all, snap, entries).items.length;
+  return Math.min(all.length, NEXT_COUNT) - Math.min(kept, NEXT_COUNT);
+}
+
+/** The signed-in user's PRs, grouped like the shared widgets, and what they should do next. */
 export function buildMe(login: string, snap: Snapshot): WidgetModel {
   const l = login.toLowerCase();
   const shown = visible(snap.prs.filter((p) => p.author?.toLowerCase() === l));
-  const labels = queueLabels(l, snap);
+  const { up, limited } = upNext(
+    reviewable(l, snap),
+    // An epic is a landmark, not a work item: the Epics card shows it.
+    snap.issues.filter((i) => !isEpic(i) && i.assignees.some((a) => a.toLowerCase() === l)),
+    snap,
+    queueEntries(l, snap),
+    NEXT_COUNT,
+  );
   return {
     id: 'me',
     computedAt: snap.computedAt,
     login,
     focus: focusView(l, snap),
-    next: nextToReview(l, snap, labels).map(({ item, why }) => ({ ...prView(item), why })),
+    up,
+    limited,
+    next: up.flatMap((u) => (u.kind === 'pr' ? [{ ...u.pr, why: u.why }] : [])),
+    issues: up.flatMap((u) => (u.kind === 'issue' ? [{ ...u.issue, why: u.why }] : [])),
     decisions: shown.filter(isDecision).map(prView),
     queue: shown.filter(isQueue).map(prView),
     waiting: shown.filter(isWaiting).map(prView),
     review: shown.filter(isReview).map(prView),
     hidden: snap.prs.filter((p) => p.author?.toLowerCase() === l && p.state.hidden).map(prView),
-    issues: rankIssues(
-      // An epic is a landmark, not a work item: the Epics card shows it.
-      snap.issues.filter((i) => !isEpic(i) && i.assignees.some((a) => a.toLowerCase() === l)),
-      labels,
-    ).map(({ item, why }) => ({ ...item, why })),
   };
 }
 

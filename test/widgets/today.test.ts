@@ -126,15 +126,15 @@ describe('Today', () => {
       since: '2026-11-01T00:00:00Z',
       issue: { status: 'In progress', prs: [7] },
     });
-    expect(item('issue-30')?.rank).toEqual({ priority: 'Urgent', label: null });
+    expect(item('issue-30')?.rank).toEqual({ priority: 'Urgent', label: null, review: false });
     expect(m).toMatchObject({ planner: true, count: 11, mainRed: null });
   });
 
   it("follows the planner's order: Priority, then her profile's and the team focus's labels, then the longest waiting", () => {
     const queue: QueueChoice = {
       profiles: [
-        { id: 1, name: 'Release', description: '', labels: ['ui'] },
-        { id: 2, name: '@alice', description: '', labels: ['audio'], owner: 'alice' },
+        { id: 1, name: 'Release', description: '', entries: [{ label: 'ui', hard: false }] },
+        { id: 2, name: '@alice', description: '', entries: [{ label: 'audio', hard: false }], owner: 'alice' },
       ],
       teamProfileId: 1,
       picks: {},
@@ -210,7 +210,29 @@ describe('Today', () => {
     ]);
     const m = buildToday('alice', { ...s, queue: { ...queue, picks: { alice: 2 } } });
     expect(m.focus).toEqual({ team: 'Release', mine: null, mineIsOwn: true });
-    expect(m.groups.find((g) => g.id === 'you')?.items[0]?.rank).toEqual({ priority: 'High', label: null });
+    expect(m.groups.find((g) => g.id === 'you')?.items[0]?.rank).toEqual({
+      priority: 'High',
+      label: null,
+      review: false,
+    });
+    expect(m.limited).toBe(0);
+
+    // A limit of the team focus: only her ui issue is left to pick up, the others are counted;
+    // her own PRs, already hers to move, all stay.
+    const uiOnly: QueueChoice = {
+      ...queue,
+      profiles: [{ id: 1, name: 'Release', description: '', entries: [{ label: 'ui', hard: true }] }],
+    };
+    const limited = buildToday('alice', { ...s, queue: uiOnly });
+    expect(order(uiOnly)).toEqual({
+      you: [
+        ['pr-42', null],
+        ['pr-41', 'ui'],
+        ['pr-40', null],
+      ],
+      issues: [['issue-51', 'ui']],
+    });
+    expect(limited.limited).toBe(5);
   });
 
   it('ranks by the time an item shows: a PR in its Ship lane, a flagged issue since its last update', () => {

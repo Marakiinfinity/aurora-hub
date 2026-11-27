@@ -1236,6 +1236,18 @@ fieldset.segmented {
   gap: 6px;
   padding: 2px 0;
 }
+.limit-mark {
+  margin-left: 3px;
+  vertical-align: -1px;
+}
+.limit-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
 .label-rank {
   width: 18px;
   color: var(--muted);

@@ -5,13 +5,13 @@
 // Nothing here reaches GitHub.
 //
 //   GET    /api/priorities                 → profiles, choices, members, history, known labels
-//   POST   /api/priorities/preview {labels} → the order those labels give
-//   POST   /api/priorities/profiles {name, description, labels}   (planners)
+//   POST   /api/priorities/preview {entries, teamEntries?} → the order a profile gives, the team focus after it
+//   POST   /api/priorities/profiles {name, description, entries}  (planners)
 //   PUT    /api/priorities/profiles/:id {…}                         (planners)
 //   DELETE /api/priorities/profiles/:id                             (planners)
 //   PUT    /api/priorities/team {profileId|null}                   (planners)
 //   PUT    /api/priorities/pick {profileId|null, login?}  someone's profile          (planners)
-//   PUT    /api/priorities/mine {labels, login?}  someone's own labels, made their profile (planners);
+//   PUT    /api/priorities/mine {entries, login?}  someone's own labels, made their profile (planners);
 //          409 with `overlaps` when another person's own labels have one of them
 //   DELETE /api/priorities/mine?login=                                              (planners)
 // Without `login`, the planner's own.
@@ -21,8 +21,9 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { SessionUser } from '../auth/sessions.js';
 import type { Db } from '../db/client.js';
 import { users } from '../db/schema.js';
-import { focusOf, MAX_PREVIEW_LABELS, type QueueProfile } from '../domain/priorities.js';
+import { focusOf, type ProfileEntry, type QueueProfile, rankingEntries } from '../domain/priorities.js';
 import {
+  cleanEntries,
   cleanProfile,
   createProfile,
   deleteOwnLabels,
@@ -125,10 +126,14 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
   });
 
   app.post('/api/priorities/preview', { preHandler: [app.requireUser, noStore] }, async (req, reply) => {
-    const labels = (req.body as { labels?: unknown } | undefined)?.labels;
-    if (!Array.isArray(labels) || labels.length > MAX_PREVIEW_LABELS || labels.some((l) => typeof l !== 'string'))
-      return reply.code(400).send({ error: `labels is a list of at most ${MAX_PREVIEW_LABELS} names` });
-    return previewQueue(await o.widgets.current(), labels as string[]);
+    const body = (req.body ?? {}) as { entries?: unknown; teamEntries?: unknown };
+    const entries = cleanEntries(body.entries);
+    const team = cleanEntries(body.teamEntries ?? []);
+    if (typeof entries === 'string') return reply.code(400).send({ error: `entries: ${entries}` });
+    if (typeof team === 'string') return reply.code(400).send({ error: `teamEntries: ${team}` });
+    // Combined as a person's profile and the team focus are.
+    const as = (e: ProfileEntry[]) => ({ id: 0, name: '', description: '', entries: e });
+    return previewQueue(await o.widgets.current(), rankingEntries(as(team), as(entries)));
   });
 
   app.post('/api/priorities/profiles', plannerWrite, async (req, reply) => {
@@ -194,12 +199,12 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
 
   // Someone's own labels, set by a planner; they become that person's profile.
   app.put('/api/priorities/mine', plannerWrite, async (req, reply) => {
-    const body = (req.body ?? {}) as { labels?: unknown; login?: unknown };
+    const body = (req.body ?? {}) as { entries?: unknown; login?: unknown };
     const whose = whoseFor(req, reply, body.login);
     if (!whose) return reply;
-    const p = cleanProfile({ name: 'own', labels: body.labels });
-    if (typeof p === 'string') return reply.code(400).send({ error: p });
-    const saved = await saveOwnLabels(o.db, whose, p.labels, user(req).login);
+    const entries = cleanEntries(body.entries);
+    if (typeof entries === 'string') return reply.code(400).send({ error: entries });
+    const saved = await saveOwnLabels(o.db, whose, entries, user(req).login);
     if (saved === 'taken')
       return reply.code(409).send({ error: `a shared profile is called "@${whose}": a planner renames it first` });
     if (typeof saved === 'object')

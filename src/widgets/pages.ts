@@ -7,7 +7,7 @@
 // PR that closes each.
 
 import { isEpic } from './epics.js';
-import { nextToReview, type PrView, prView, type Snapshot, type SnapshotPr } from './model.js';
+import { nextLeftOut, nextToReview, type PrView, prView, type Snapshot, type SnapshotPr } from './model.js';
 import { BOARD_STATUSES, isOverdue } from './phase2.js';
 import { type Age, LANES, type LaneId, placeOf } from './ship.js';
 import { buildWork, type WorkPerson } from './work.js';
@@ -71,6 +71,8 @@ export interface PersonModel {
   reviewing: PrView[];
   /** What they would review next, as My queue would suggest it. */
   next: PrView[];
+  /** How many of those their profiles' limits leave out. */
+  nextLimited: number;
   /** Open issues assigned to them, by board column; epics apart. */
   issues: IssueGroup[];
   epics: PageIssue[];
@@ -233,6 +235,7 @@ export function buildPerson(
     prs,
     reviewing: humans.filter((p) => (p.reviewing ?? []).some((r) => same(r, login))).map(prView),
     next: nextToReview(login.toLowerCase(), snap).map(({ item }) => prView(item)),
+    nextLimited: nextLeftOut(login.toLowerCase(), snap),
     issues: byStatus(theirs.filter((i) => !isEpic({ issueType: i.type }))),
     epics: theirs.filter((i) => isEpic({ issueType: i.type })),
     work,

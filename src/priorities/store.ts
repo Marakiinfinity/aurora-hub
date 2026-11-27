@@ -4,12 +4,22 @@
 import { and, asc, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { queueChoices, queueLog, queueProfiles } from '../db/schema.js';
-import { type LabelOverlap, overlapsOf, type QueueChoice, type QueueProfile } from '../domain/priorities.js';
+import {
+  entryName,
+  isReviewEntry,
+  type LabelOverlap,
+  labelsOf,
+  overlapsOf,
+  type ProfileEntry,
+  type QueueChoice,
+  type QueueProfile,
+} from '../domain/priorities.js';
 import { iso } from '../state/pr-state-store.js';
 
 /** The team focus's scope: not a GitHub login, which can't contain `*`. */
 export const TEAM = '*team';
 export const MAX_PROFILES = 30;
+/** Labels of a profile; the review entry comes on top. */
 export const MAX_LABELS = 30;
 const MAX_NAME = 60;
 const MAX_DESCRIPTION = 300;
@@ -18,36 +28,64 @@ const MAX_LABEL = 50;
 export interface ProfileInput {
   name: string;
   description: string;
-  labels: string[];
+  entries: ProfileEntry[];
+}
+
+/**
+ * Entries as sent by the page, checked and tidied: a label once (the first
+ * spelling), the review entry once, each a limit if any of its copies is; a
+ * string says what is wrong.
+ */
+export function cleanEntries(raw: unknown): ProfileEntry[] | string {
+  if (!Array.isArray(raw)) return 'entries is a list';
+  if (raw.length > MAX_LABELS * 2) return `at most ${MAX_LABELS} labels`;
+  const entries: ProfileEntry[] = [];
+  for (const x of raw) {
+    const e = (x ?? {}) as { label?: unknown; review?: unknown; hard?: unknown };
+    if (e.hard !== undefined && typeof e.hard !== 'boolean') return 'hard is true or false';
+    const hard = e.hard === true;
+    if (e.review === true && e.label === undefined) {
+      const same = entries.find(isReviewEntry);
+      if (same) same.hard ||= hard;
+      else entries.push({ review: true, hard });
+      continue;
+    }
+    if (typeof e.label !== 'string' || e.review !== undefined)
+      return 'each entry is {label, hard} or {review: true, hard}';
+    const t = e.label.trim();
+    if (!t || t.length > MAX_LABEL) return `each label has 1 to ${MAX_LABEL} characters`;
+    // Once, where it first comes; a limit if either is, as profiles combine (rankingEntries).
+    const same = entries.find((x) => !isReviewEntry(x) && x.label.toLowerCase() === t.toLowerCase());
+    if (same) same.hard ||= hard;
+    else entries.push({ label: t, hard });
+  }
+  if (labelsOf(entries).length > MAX_LABELS) return `at most ${MAX_LABELS} labels`;
+  return entries;
 }
 
 /** A profile as sent by the page, checked and tidied; a string says what is wrong. */
 export function cleanProfile(body: unknown): ProfileInput | string {
-  const b = (body ?? {}) as { name?: unknown; description?: unknown; labels?: unknown };
+  const b = (body ?? {}) as { name?: unknown; description?: unknown; entries?: unknown };
   const name = typeof b.name === 'string' ? b.name.trim().replace(/\s+/g, ' ') : '';
   if (!name || name.length > MAX_NAME) return `a name of 1 to ${MAX_NAME} characters is needed`;
   // `@login` names people's own labels.
   if (name.startsWith('@')) return 'a name starts with a letter or a digit, not @';
   const description = typeof b.description === 'string' ? b.description.trim() : '';
   if (description.length > MAX_DESCRIPTION) return `the description is at most ${MAX_DESCRIPTION} characters`;
-  if (!Array.isArray(b.labels)) return 'labels is a list';
-  if (b.labels.length > MAX_LABELS * 2) return `at most ${MAX_LABELS} labels`;
-  const labels: string[] = [];
-  for (const l of b.labels) {
-    if (typeof l !== 'string') return 'each label is text';
-    const t = l.trim();
-    if (!t || t.length > MAX_LABEL) return `each label has 1 to ${MAX_LABEL} characters`;
-    if (!labels.some((x) => x.toLowerCase() === t.toLowerCase())) labels.push(t);
-  }
-  if (labels.length > MAX_LABELS) return `at most ${MAX_LABELS} labels`;
-  return { name, description, labels };
+  const entries = cleanEntries(b.entries);
+  if (typeof entries === 'string') return entries;
+  return { name, description, entries };
 }
+
+/** Entries as the history writes them: "PR review (limit), ui". */
+export const describeEntries = (entries: ProfileEntry[]) =>
+  entries.map((e) => `${entryName(e)}${e.hard ? ' (limit)' : ''}`).join(', ') || 'none';
 
 const toProfile = (r: typeof queueProfiles.$inferSelect): QueueProfile & { updatedBy: string; updatedAt: string } => ({
   id: r.id,
   name: r.name,
   description: r.description,
-  labels: r.labels,
+  entries: r.entries,
   owner: r.owner,
   updatedBy: r.updatedBy,
   updatedAt: iso(r.updatedAt),
@@ -58,11 +96,11 @@ export async function listProfiles(db: Db) {
 }
 
 export async function loadQueueChoice(db: Db): Promise<QueueChoice> {
-  const profiles = (await listProfiles(db)).map(({ id, name, description, labels, owner }) => ({
+  const profiles = (await listProfiles(db)).map(({ id, name, description, entries, owner }) => ({
     id,
     name,
     description,
-    labels,
+    entries,
     owner,
   }));
   const choices = await db.select().from(queueChoices);
@@ -98,9 +136,9 @@ export async function createProfile(db: Db, p: ProfileInput, by: string): Promis
   try {
     const [row] = await db
       .insert(queueProfiles)
-      .values({ ...p, updatedBy: by })
+      .values({ ...p, labels: labelsOf(p.entries), updatedBy: by })
       .returning({ id: queueProfiles.id });
-    await log(db, by, `created the profile "${p.name}"`);
+    await log(db, by, `created the profile "${p.name}": ${describeEntries(p.entries)}`);
     return row?.id as number;
   } catch (e) {
     if (nameTaken(e)) return 'taken';
@@ -122,7 +160,7 @@ export async function updateProfile(
   try {
     const done = await db
       .update(queueProfiles)
-      .set({ ...p, updatedBy: by, updatedAt: new Date().toISOString() })
+      .set({ ...p, labels: labelsOf(p.entries), updatedBy: by, updatedAt: new Date().toISOString() })
       .where(and(eq(queueProfiles.id, id), isNull(queueProfiles.owner)))
       .returning({ id: queueProfiles.id });
     if (!done.length) return 'missing';
@@ -134,8 +172,8 @@ export async function updateProfile(
     db,
     by,
     before.name === p.name
-      ? `changed the profile "${p.name}"`
-      : `changed the profile "${before.name}" (now "${p.name}")`,
+      ? `changed the profile "${p.name}": ${describeEntries(p.entries)}`
+      : `changed the profile "${before.name}" (now "${p.name}"): ${describeEntries(p.entries)}`,
   );
   return 'ok';
 }
@@ -202,12 +240,12 @@ export async function setChoice(
  * (picking them again is not checked): the areas a planner gives each
  * person don't overlap. Returns the profile's id, `taken` when a shared
  * profile already has their `@login` name (made before own labels existed),
- * or the labels someone else already has.
+ * or the labels someone else already has. The review entry is anyone's.
  */
 export async function saveOwnLabels(
   db: Db,
   login: string,
-  labels: string[],
+  entries: ProfileEntry[],
   by: string,
 ): Promise<number | 'taken' | { overlaps: LabelOverlap[] }> {
   const owner = login.toLowerCase();
@@ -217,26 +255,27 @@ export async function saveOwnLabels(
       // One save of own labels at a time: two at once could both take a label.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'priorities:own-labels'}, 0))`);
       const others = await tx
-        .select({ owner: queueProfiles.owner, labels: queueProfiles.labels })
+        .select({ owner: queueProfiles.owner, entries: queueProfiles.entries })
         .from(queueProfiles)
         .where(and(isNotNull(queueProfiles.owner), ne(queueProfiles.owner, owner)))
         .orderBy(asc(queueProfiles.name));
-      const overlaps = overlapsOf(labels, owner, others);
+      const overlaps = overlapsOf(labelsOf(entries), owner, others);
       if (overlaps.length) return { overlaps };
       // By owner, never by name: a shared profile is never touched from here.
       const [row] = await tx
         .insert(queueProfiles)
-        .values({ name: `@${owner}`, owner, labels, updatedBy: by, updatedAt: at })
-        .onConflictDoUpdate({ target: queueProfiles.owner, set: { labels, updatedBy: by, updatedAt: at } })
+        .values({ name: `@${owner}`, owner, entries, labels: labelsOf(entries), updatedBy: by, updatedAt: at })
+        .onConflictDoUpdate({
+          target: queueProfiles.owner,
+          set: { entries, labels: labelsOf(entries), updatedBy: by, updatedAt: at },
+        })
         .returning({ id: queueProfiles.id });
       const id = row?.id as number;
       await tx
         .insert(queueChoices)
         .values({ scope: owner, profileId: id, setBy: by, setAt: at })
         .onConflictDoUpdate({ target: queueChoices.scope, set: { profileId: id, setBy: by, setAt: at } });
-      await tx
-        .insert(queueLog)
-        .values({ by, text: `set ${whose(owner, by)} own labels: ${labels.join(', ') || 'none'}` });
+      await tx.insert(queueLog).values({ by, text: `set ${whose(owner, by)} own labels: ${describeEntries(entries)}` });
       return id;
     });
   } catch (e) {

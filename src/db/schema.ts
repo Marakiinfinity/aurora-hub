@@ -16,6 +16,7 @@ import {
   timestamp,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
+import type { ProfileEntry } from '../domain/priorities.js';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'string' });
 
@@ -539,9 +540,10 @@ export const pushSent = pgTable('push_sent', {
 
 /**
  * My queue's priority profiles (src/domain/priorities.ts): a name, what it is
- * for, and labels most important first. Shared ones (no owner) are made and
- * changed by the planners (hub.config.yaml `planners`); a person's own one
- * (`owner`, their lower-case login, named `@login`) by them, at most one each.
+ * for, and entries most important first (labels or "PR review", each hard
+ * or soft). Shared ones (no owner) are made and changed by the planners
+ * (hub.config.yaml `planners`); a person's own one (`owner`, their
+ * lower-case login, named `@login`) by them, at most one each.
  */
 export const queueProfiles = pgTable(
   'queue_profiles',
@@ -549,6 +551,10 @@ export const queueProfiles = pgTable(
     id: serial('id').primaryKey(),
     name: text('name').notNull().unique(),
     description: text('description').notNull().default(''),
+    entries: jsonb('entries').$type<ProfileEntry[]>().notNull().default([]),
+    // The labels of `entries`, written with them for one release: the image
+    // before entries reads this column, so rolling back keeps working (its
+    // labels only order). Dropped in a later migration.
     labels: jsonb('labels').$type<string[]>().notNull().default([]),
     owner: text('owner'),
     updatedBy: text('updated_by').notNull(),
