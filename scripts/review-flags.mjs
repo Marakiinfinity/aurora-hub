@@ -224,6 +224,7 @@ const RISKY_CODE = [
   /\bdocument\.write\(/,
 ];
 
+const CODE = /\.(?:[cm]?[jt]sx?|html?|vue|svelte)$/;
 const BIG_PR = 800;
 
 const where = (file, line) => (line === undefined ? file.path : `${file.path}:${line}`);
@@ -304,8 +305,9 @@ export function reviewFlags(files) {
     'risky-code',
     'look',
     'HTML injection, eval or a child process (outside the tests)',
+    // Code only: the docs name these to warn about them.
     addedMatching(
-      live.filter((f) => !isTest(f)),
+      live.filter((f) => !isTest(f) && CODE.test(f.path)),
       RISKY_CODE,
     ),
   );

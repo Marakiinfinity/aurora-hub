@@ -221,6 +221,13 @@ describe('the review flags', () => {
     ).toContain('secret');
   });
 
+  it('look for risky code in code, not in the docs that warn about it', () => {
+    expect(ids(newFile('web/src/x.tsx', ['<div dangerouslySetInnerHTML={{ __html: body }} />']))).toContain(
+      'risky-code',
+    );
+    expect(ids(newFile('docs/x.md', ['No `dangerouslySetInnerHTML`, no `eval(`.']))).not.toContain('risky-code');
+  });
+
   it('ask for a migration with a schema change', () => {
     expect(ids(change('src/db/schema.ts', 5, 'a', 'b'))).toContain('no-migration');
     expect(

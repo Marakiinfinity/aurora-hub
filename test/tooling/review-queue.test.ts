@@ -6,7 +6,7 @@ const REVIEWERS = ['maintainer'];
 const PUSHED = '2026-11-20T10:00:00Z';
 const HEAD = '0123456789abcdef0123456789abcdef01234567';
 
-type Check = { name: string; status?: string; conclusion: string | null };
+type Check = { name: string; status?: string; conclusion: string | null; startedAt?: string };
 
 /** An open PR as the OpenPrs query returns it: CI green, no comment. */
 function pr(over: Partial<GqlPullRequest> & { checks?: Check[]; suites?: string[] } = {}): GqlPullRequest {
@@ -104,6 +104,24 @@ describe('the review queue', () => {
     const again = 'review again (the head is not the one the last review names)';
     expect(next(reviewed(`## Review\n\n**Verdict: ✅**\n\n${at}`, { headRefOid: 'f'.repeat(40) }))).toBe(again);
     expect(next(reviewed('## Review\n\n**Verdict: ✅ ready to merge**'))).toBe(again);
+  });
+
+  it('reads each check from its latest run, as a description edited after a push leaves them', () => {
+    const run = (conclusion: string, startedAt: string) => ({ name: 'title-and-description', conclusion, startedAt });
+    const superseded = pr({
+      checks: [run('CANCELLED', '2026-11-20T10:00:00Z'), run('SUCCESS', '2026-11-20T10:00:03Z')],
+    });
+    expect(next(superseded)).toBe('review');
+    expect(queue([superseded], REVIEWERS)[0].ci).toBe('CI OK');
+    const broken = pr({ checks: [run('SUCCESS', '2026-11-20T10:00:00Z'), run('FAILURE', '2026-11-20T10:05:00Z')] });
+    expect(next(broken)).toMatch(/^title or description: the author/);
+    const rerun = pr({
+      checks: [
+        { name: 'e2e', conclusion: 'FAILURE', startedAt: '2026-11-20T10:00:00Z' },
+        { name: 'e2e', status: 'IN_PROGRESS', conclusion: null, startedAt: '2026-11-20T11:00:00Z' },
+      ],
+    });
+    expect(next(rerun)).toBe('CI running: wait for it');
   });
 
   it('ignores a review posted by anyone but the reviewers', () => {

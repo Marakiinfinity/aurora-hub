@@ -5,6 +5,11 @@
 // the port of prs.ps1), so `## Review`, `## Changes requested` and the
 // `Verdict:` line mean here what they mean on the dashboard.
 //
+// CI is read per check, from its latest run: GitHub's rollup (and so the
+// dashboard's CI state) counts every run of the head commit, and the PR
+// conventions check cancels its older run when a description is edited
+// right after a push, which the rollup calls a failure.
+//
 // Two differences, because here the author is not on the team: only
 // comments by the reviewers count (a contributor's own "## Review /
 // Verdict: ✅" must not move their PR along), and a review holds only for the
@@ -31,6 +36,8 @@ export interface QueueRow {
   association: string;
   /** Whose move it is, and what. */
   next: string;
+  /** CI from each check's latest run: `CI OK`, `CI RUN`, `CI FAIL <check>`, `NO CI`. */
+  ci: string;
   /** The dashboard's view: CI, review. */
   state: PrState;
 }
@@ -63,13 +70,57 @@ export function awaitingApproval(pr: GqlPullRequest): string[] {
     .map((s) => s.workflowRun?.workflow?.name ?? s.workflowRun?.url ?? 'a workflow');
 }
 
-function conventionsFailed(pr: GqlPullRequest): boolean {
+type Latest = { name: string; status: string; conclusion: string };
+
+/** Each check of the head commit by its latest run (statuses by their latest state). */
+export function latestChecks(pr: GqlPullRequest): Latest[] {
   const contexts = pr.commits.nodes[0]?.commit.statusCheckRollup?.contexts?.nodes ?? [];
-  return contexts.some((c) => c.name === CONVENTIONS && ['FAILURE', 'ERROR'].includes(c.conclusion ?? ''));
+  const byName = new Map<string, Latest & { at: string }>();
+  for (const c of contexts) {
+    const isStatus = c.__typename ? c.__typename === 'StatusContext' : 'context' in c;
+    const name = (isStatus ? c.context : c.name) ?? '?';
+    const run = isStatus
+      ? { name, status: 'COMPLETED', conclusion: (c.state ?? '').toUpperCase(), at: '' }
+      : {
+          name,
+          status: (c.status ?? '').toUpperCase(),
+          conclusion: (c.conclusion ?? '').toUpperCase(),
+          at: c.startedAt ?? '',
+        };
+    const seen = byName.get(name);
+    // ISO dates compare as text; a run not started yet is the newest.
+    if (!seen || !run.at || (seen.at && run.at >= seen.at)) byName.set(name, run);
+  }
+  return [...byName.values()].map(({ at: _, ...rest }) => rest);
+}
+
+const FAILED = ['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'STARTUP_FAILURE', 'ACTION_REQUIRED'];
+const RUNNING = ['QUEUED', 'IN_PROGRESS', 'WAITING', 'PENDING', 'REQUESTED', 'EXPECTED'];
+
+/** CI as the latest run of each check has it. */
+export function ciNow(pr: GqlPullRequest): {
+  state: 'None' | 'Ok' | 'Run' | 'Fail';
+  label: string;
+  failed: string | null;
+} {
+  const checks = latestChecks(pr);
+  const failed = checks.find((c) => FAILED.includes(c.conclusion));
+  if (failed) return { state: 'Fail', label: `CI FAIL ${failed.name}`, failed: failed.name };
+  // A status context's state is PENDING or EXPECTED while it runs.
+  if (checks.some((c) => RUNNING.includes(c.status) || RUNNING.includes(c.conclusion))) {
+    return { state: 'Run', label: 'CI RUN', failed: null };
+  }
+  return checks.length
+    ? { state: 'Ok', label: 'CI OK', failed: null }
+    : { state: 'None', label: 'NO CI', failed: null };
+}
+
+function conventionsFailed(pr: GqlPullRequest): boolean {
+  return latestChecks(pr).some((c) => c.name === CONVENTIONS && FAILED.includes(c.conclusion));
 }
 
 /** Whose move it is, in the order docs/reviewing.md takes the steps. */
-export function nextStep(pr: GqlPullRequest, reviewers: string[]): { next: string; state: PrState } {
+export function nextStep(pr: GqlPullRequest, reviewers: string[]): { next: string; state: PrState; ci: string } {
   const mine = reviewersOnly(pr, reviewers);
   const input = fromGraphQl(mine);
   const state = classify(input);
@@ -77,6 +128,7 @@ export function nextStep(pr: GqlPullRequest, reviewers: string[]): { next: strin
   const reviewedHead = review ? REVIEWED_AT.exec(review.body ?? '')?.[1]?.toLowerCase() : undefined;
   const current = !!reviewedHead && !!pr.headRefOid && pr.headRefOid.toLowerCase().startsWith(reviewedHead);
   const approvals = awaitingApproval(pr);
+  const ci = ciNow(pr);
 
   const next = (() => {
     if (pr.state && pr.state !== 'OPEN') return pr.state === 'MERGED' ? 'merged' : 'closed';
@@ -86,9 +138,8 @@ export function nextStep(pr: GqlPullRequest, reviewers: string[]): { next: strin
     if (conventionsFailed(pr)) return 'title or description: the author (the PR conventions check says what)';
     if (approvals.length) return `approve CI (${approvals.join(', ')}): a maintainer, after reading the STOP files`;
     if (state.changesAsked || pr.reviewDecision === 'CHANGES_REQUESTED') return 'changes asked: the author';
-    if (state.ci.state === 'Fail')
-      return `CI fails (${state.ci.failedContext ?? 'a check'}): ask the author for changes`;
-    if (state.ci.state === 'Run') return 'CI running: wait for it';
+    if (ci.state === 'Fail') return `CI fails (${ci.failed}): ask the author for changes`;
+    if (ci.state === 'Run') return 'CI running: wait for it';
     if (pr.mergeable === 'CONFLICTING') return 'conflicts with main: ask the author to update the branch';
     if (!current) return review ? 'review again (the head is not the one the last review names)' : 'review';
     if (state.review.state === 'Ok') return 'reviewed ✅: a maintainer approves and merges';
@@ -96,13 +147,13 @@ export function nextStep(pr: GqlPullRequest, reviewers: string[]): { next: strin
     if (state.review.state === 'Fail') return 'reviewed ❌: the author';
     return 'review (the last one has no verdict)';
   })();
-  return { next, state };
+  return { next, state, ci: ci.label };
 }
 
 /** The open PRs in the dashboard's order, with their next step. */
 export function queue(prs: GqlPullRequest[], reviewers: string[]): QueueRow[] {
   const rows = prs.map((pr) => {
-    const { next, state } = nextStep(pr, reviewers);
+    const { next, state, ci } = nextStep(pr, reviewers);
     return {
       input: fromGraphQl(pr),
       state,
@@ -112,6 +163,7 @@ export function queue(prs: GqlPullRequest[], reviewers: string[]): QueueRow[] {
         author: pr.author?.login ?? 'ghost',
         association: pr.authorAssociation ?? 'NONE',
         next,
+        ci,
         state,
       },
     };
@@ -125,7 +177,7 @@ export function queue(prs: GqlPullRequest[], reviewers: string[]): QueueRow[] {
 export function formatQueue(rows: QueueRow[], markdown = false): string {
   if (!rows.length) return 'No open pull request.\n';
   const lines = rows.map((r) => {
-    const facts = `${r.state.ci.label} · ${r.state.review.label} · ${r.author} (${r.association})`;
+    const facts = `${r.ci} · ${r.state.review.label} · ${r.author} (${r.association})`;
     // The next step can name a workflow or a job: the PR's own text.
     return markdown
       ? `- **#${r.number}** ${code(r.next)}\n  ${code(r.title)}, ${code(facts)}`

@@ -80,6 +80,9 @@ maintainer approves and merges`, `reviewed ⚠️: a maintainer decides`,
   A contributor's own `## Review` doesn't move their pull request along.
 - A review holds for the head it names: any commit after it, a merge of
   `main` or a commit dated in the past included, gives `review again`.
+- CI is read per check, from its latest run: a run the PR conventions
+  check cancelled when the description was edited after a push doesn't
+  count as a failure (GitHub's own rollup, and the dashboard, count it).
 - The query reads a pull request's last 10 comments: when more come after
   the last review, the queue says `review` again, never the other way.
 
@@ -124,7 +127,7 @@ decide. No flag doesn't mean a good pull request, and a flag can be fine
 | `agent-rules`     | STOP  | `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.cursor/` and other instructions for coding agents                                                                                                                   |
 | `sensitive`       | LOOK  | `src/auth/`, `src/webhooks/`, `src/http/`, `src/calendar/`, `src/config/`, changed or moved away                                                                                                            |
 | `app-permissions` | LOOK  | `docs/github-app.md` changes: maybe an App permission or a webhook event                                                                                                                                    |
-| `risky-code`      | LOOK  | Outside `test/`: `dangerouslySetInnerHTML`, `innerHTML =`, `eval`, `new Function`, a child process                                                                                                          |
+| `risky-code`      | LOOK  | In code outside `test/`: `dangerouslySetInnerHTML`, `innerHTML =`, `eval`, `new Function`, a child process                                                                                                  |
 | `submodule`       | LOOK  | A submodule: another repository's commit, outside the diff (the checks leave it out)                                                                                                                        |
 | `executable`      | LOOK  | A file becomes executable                                                                                                                                                                                   |
 | `personal-data`   | LOOK  | An e-mail address that isn't a placeholder (`example.org`, `.test`, `noreply`…)                                                                                                                             |
