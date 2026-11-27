@@ -77,3 +77,7 @@ The websocket only accepts the Hub's own origin. The client sends
 `{"type":"widget","id":"decisions","data":<model>}` for each, then again
 whenever a model changes (after a webhook, a refresh or the reconcile, in a
 150 ms debounce), through Redis channel `widget:<id>`.
+
+The session is checked again every 30 seconds while the websocket is open.
+Once it no longer holds (signed out, expired, or off the team), the server
+closes the websocket with code 4401, and the page goes to the sign-in page.

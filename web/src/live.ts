@@ -30,11 +30,16 @@ export function useLive(widgets: WidgetId[]): LiveState {
       socket.onclose = () => {
         setState('offline');
         if (stopped) return;
-        // Back off up to 30 s; the session may have ended, so check it too.
+        // Back off up to 30 s; the session may have ended (the server then
+        // closes with 4401), so check it too. Offline, the check fails as
+        // well, and the next reconnect tries again.
         timer = setTimeout(connect, Math.min(30_000, 1000 * 2 ** retry++));
-        void fetch('/api/me').then((r) => {
-          if (r.status === 401 || r.status === 403) location.assign('/signin');
-        });
+        fetch('/api/me').then(
+          (r) => {
+            if (r.status === 401 || r.status === 403) location.assign('/signin');
+          },
+          () => {},
+        );
       };
     };
     connect();

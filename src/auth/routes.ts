@@ -39,6 +39,12 @@ declare module 'fastify' {
     requireSession: (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
     /** A `report` token only: the reporter sending its owner's agent tasks. */
     requireReporter: (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
+    /**
+     * Whether the session cookie `req` came with still holds: not signed
+     * out, not expired, still on the team (the hourly recheck included).
+     * For what outlives its request, the websocket.
+     */
+    sessionHolds: (req: FastifyRequest) => Promise<boolean>;
   }
   interface FastifyRequest {
     user: SessionUser | null;
@@ -124,6 +130,15 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     return true;
   }
 
+  /** A session cookie's user: null when unknown or expired, refused once off the team. */
+  async function sessionUser(req: FastifyRequest, token: string, t: Date): Promise<Resolved> {
+    const session = await findSession(o.db, token, t);
+    if (!session) return null;
+    if (!(await stillMember(req, session.user, session.checkedAt, (at) => markChecked(o.db, session.tokenHash, at), t)))
+      return { refused: session.user };
+    return { user: session.user };
+  }
+
   /** The signed-in user, by session cookie or API token, as `allow` lets in. */
   async function resolve(
     req: FastifyRequest,
@@ -154,20 +169,14 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     }
     const token = req.cookies[SESSION_COOKIE];
     if (!token || !allow.session) return null;
-    const session = await findSession(o.db, token, t);
-    if (!session) {
+    const r = await sessionUser(req, token, t);
+    if (!r || !('user' in r)) {
       reply.clearCookie(SESSION_COOKIE, cookieBase);
-      return null;
+      return r;
     }
-    if (
-      !(await stillMember(req, session.user, session.checkedAt, (at) => markChecked(o.db, session.tokenHash, at), t))
-    ) {
-      reply.clearCookie(SESSION_COOKIE, cookieBase);
-      return { refused: session.user };
-    }
-    req.user = session.user;
+    req.user = r.user;
     req.authVia = 'session';
-    return { user: session.user };
+    return r;
   }
 
   const gate = (allow: Allow) => async (req: FastifyRequest, reply: FastifyReply) => {
@@ -182,6 +191,12 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
   app.decorate('requireUser', gate({ session: true, token: 'read' }));
   app.decorate('requireSession', gate({ session: true, token: null }));
   app.decorate('requireReporter', gate({ session: false, token: 'report' }));
+  app.decorate('sessionHolds', async (req: FastifyRequest) => {
+    const token = req.cookies[SESSION_COOKIE];
+    if (!enabled || !token) return false;
+    const r = await sessionUser(req, token, now());
+    return !!r && 'user' in r;
+  });
 
   app.get('/signin', async (req, reply) => {
     const next = safeNext((req.query as { next?: string }).next);

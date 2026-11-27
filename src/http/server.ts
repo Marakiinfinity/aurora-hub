@@ -43,6 +43,8 @@ export interface ServerDeps {
   push?: { vapid: Vapid; test?: (userId: number) => Promise<number> };
   /** Sign-in; without it every protected route refuses. */
   auth?: Omit<AuthOptions, 'db'>;
+  /** How often an open websocket's session is checked again (30 s; shorter in tests). */
+  sessionCheckMs?: number;
 }
 
 export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
@@ -118,6 +120,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       widgets: deps.widgets,
       bus: deps.bus,
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
+      sessionCheckMs: deps.sessionCheckMs,
     });
     await registerPriorities(app, {
       db: deps.db,

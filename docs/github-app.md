@@ -133,8 +133,9 @@ count.
 
 - The session cookie (`__Host-hub_session`) is `HttpOnly`, `Secure`,
   `SameSite=Lax`, and lasts 30 days; the database keeps only its SHA-256.
-- Membership is checked again every hour while a session is used: someone
-  removed from the team is signed out within the hour. If GitHub can't
+- Membership is checked again every hour while a session is used, an open
+  page's live updates included: someone removed from the team is signed out
+  within the hour. If GitHub can't
   answer, the session goes on and the check is retried 5 minutes later; at
   sign-in, no answer means no session.
 - Sign-in stays off (every page and API refuses) until GitHub access (the

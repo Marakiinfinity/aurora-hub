@@ -10,6 +10,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
+import { sessions } from '../../src/db/schema.js';
+import { SIGNED_OUT } from '../../src/http/api.js';
 import { buildServer } from '../../src/http/server.js';
 import { localBus } from '../../src/redis.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
@@ -35,8 +37,11 @@ let close: () => Promise<void>;
 let app: FastifyInstance;
 let widgets: WidgetService;
 let token: string;
+/** What the team membership check answers; `down` throws, as when GitHub doesn't answer. */
+let membership: 'active' | 'none' | 'down';
 
 beforeEach(async () => {
+  membership = 'active';
   ({ db, close } = await testDb());
   await upsertRepoInfo(db, REPO);
   const at = '2026-11-20T09:00:00Z';
@@ -62,8 +67,12 @@ beforeEach(async () => {
         authorizeUrl: () => '',
         userFromCode: async () => ({ id: 1, login: 'alice', name: null, avatarUrl: null }),
       },
-      isMember: async () => 'active',
+      isMember: async () => {
+        if (membership === 'down') throw new Error('GitHub did not answer');
+        return membership;
+      },
     },
+    sessionCheckMs: 20,
   });
   await app.ready();
   token = await createSession(db, { id: 1, login: 'alice', name: null, avatarUrl: null }, new Date());
@@ -174,6 +183,50 @@ describe('websocket', () => {
     if (me.data.id !== 'me') throw new Error();
     expect(me.data.decisions.map((p) => p.number)).toEqual([42]);
     ws.terminate();
+  });
+
+  describe('closes once the session no longer holds', () => {
+    const closed = (ws: Awaited<ReturnType<typeof openSocket>>['ws']) =>
+      new Promise<number>((resolve) => ws.on('close', (code: number) => resolve(code)));
+    const timeout = (ms: number) => new Promise<'open'>((r) => setTimeout(() => r('open'), ms));
+
+    it('stays open while it holds, and while GitHub cannot say', async () => {
+      const { ws } = await openSocket();
+      expect(await Promise.race([closed(ws), timeout(150)])).toBe('open');
+
+      // The hourly recheck is due and GitHub is down: the session goes on.
+      membership = 'down';
+      const old = new Date(Date.now() - 2 * 3_600_000).toISOString();
+      await db.update(sessions).set({ checkedAt: old });
+      expect(await Promise.race([closed(ws), timeout(150)])).toBe('open');
+      const [s] = await db.select().from(sessions);
+      expect(Date.parse(s.checkedAt)).toBeGreaterThan(Date.parse(old)); // the recheck ran, and waits 5 minutes
+      ws.terminate();
+    });
+
+    it('after signing out in another tab', async () => {
+      const { ws } = await openSocket();
+      const code = closed(ws);
+      const out = await app.inject({ method: 'POST', url: '/auth/logout', headers: { cookie: cookie() } });
+      expect(out.statusCode).toBe(303);
+      expect(await code).toBe(SIGNED_OUT);
+    });
+
+    it('when it expires', async () => {
+      const { ws } = await openSocket();
+      const code = closed(ws);
+      await db.update(sessions).set({ expiresAt: new Date(Date.now() - 1000).toISOString() });
+      expect(await code).toBe(SIGNED_OUT);
+    });
+
+    it('when the hourly recheck finds them off the team, though only the socket is used', async () => {
+      const { ws } = await openSocket();
+      const code = closed(ws);
+      membership = 'none';
+      await db.update(sessions).set({ checkedAt: new Date(Date.now() - 2 * 3_600_000).toISOString() });
+      expect(await code).toBe(SIGNED_OUT);
+      expect(await db.select().from(sessions)).toEqual([]);
+    });
   });
 
   it('pushes nothing when nothing changed', async () => {

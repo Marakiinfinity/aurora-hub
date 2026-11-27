@@ -25,7 +25,12 @@ export interface ApiOptions {
   /** Websocket upgrades are only accepted from the Hub's own pages. */
   publicUrl: string;
   pingMs?: number;
+  /** How often an open websocket's session is checked again (30 s). */
+  sessionCheckMs?: number;
 }
+
+/** Close code for a session that no longer holds; the page then checks /api/me and goes to sign-in. */
+export const SIGNED_OUT = 4401;
 
 const isWidget = (id: unknown): id is WidgetId => typeof id === 'string' && (WIDGETS as readonly string[]).includes(id);
 
@@ -105,6 +110,33 @@ export async function registerApi(app: FastifyInstance, o: ApiOptions) {
       alive = false;
       socket.ping();
     }, o.pingMs ?? 30_000);
+    // The session was checked at the upgrade only: without this, a page left
+    // open would keep receiving after sign-out, expiry or removal from the
+    // team, and a page used only through the socket would never have its
+    // membership rechecked.
+    let checking = false;
+    let failing = false;
+    const recheck = setInterval(async () => {
+      if (checking) return;
+      checking = true;
+      try {
+        if (!(await app.sessionHolds(req))) {
+          // Stopped now: a client that never answers the close keeps the
+          // socket closing for up to 30 s, with nothing left to check.
+          clearInterval(recheck);
+          clearInterval(ping);
+          socket.close(SIGNED_OUT, 'signed out');
+        }
+        failing = false;
+      } catch (err) {
+        // The database is down, say: the next check decides. Logged once
+        // per outage, not every 30 s for every open page.
+        if (!failing) app.log.warn({ err }, 'websocket session check failed');
+        failing = true;
+      } finally {
+        checking = false;
+      }
+    }, o.sessionCheckMs ?? 30_000);
     socket.on('message', (raw: unknown) => {
       let msg: { type?: string; widgets?: unknown[] };
       try {
@@ -129,6 +161,7 @@ export async function registerApi(app: FastifyInstance, o: ApiOptions) {
     });
     socket.on('close', () => {
       clearInterval(ping);
+      clearInterval(recheck);
       clients.delete(c);
     });
   });
