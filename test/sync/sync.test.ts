@@ -1,12 +1,22 @@
 import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '../../src/db/client.js';
-import { issues, milestones, prState, pullRequests, releases, repos, syncMeta } from '../../src/db/schema.js';
+import {
+  issues,
+  mergeQueueEntries,
+  milestones,
+  prState,
+  pullRequests,
+  releases,
+  repos,
+  syncMeta,
+} from '../../src/db/schema.js';
 import { fromGraphQl, type GqlPullRequest } from '../../src/domain/pr-input.js';
 import { classify, type PrState } from '../../src/domain/pr-state.js';
-import type { GitHubApi } from '../../src/github/client.js';
+import { checkedGraphql, type GitHubApi } from '../../src/github/client.js';
 import { operationName } from '../../src/github/queries.js';
 import { iso, recomputePrStates } from '../../src/state/pr-state-store.js';
+import { refreshIssues } from '../../src/sync/repo-sync.js';
 import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
 import {
   backfill,
@@ -108,6 +118,30 @@ function fakeGitHub(answers: Record<string, (vars: Record<string, unknown>, quer
     },
   };
   return { gh, calls };
+}
+
+/**
+ * GitHub through the real GraphQL client: each answer is the body GitHub
+ * sends (`data` and `errors`), so its error handling is part of the test.
+ */
+function answeredLikeGitHub(calls: string[], answers: Record<string, () => { data: unknown; errors?: unknown[] }>) {
+  const graphql = checkedGraphql(async (_route, options) => {
+    const op = operationName(String(options.query));
+    calls.push(op);
+    const answer = answers[op] ?? (op === 'RepoState' ? () => ({ data: repoState() }) : undefined);
+    if (!answer) throw new Error(`unexpected query ${op}`);
+    return { status: 200, headers: { 'content-type': 'application/json' }, data: answer() };
+  });
+  const gh: GitHubApi = {
+    graphql,
+    async get() {
+      throw new Error('no REST');
+    },
+    async getFile() {
+      return '';
+    },
+  };
+  return gh;
 }
 
 const repoBlock = {
@@ -271,6 +305,124 @@ describe('reconcile and refresh', () => {
     expect(await duePrRefreshes(db, 1000)).toHaveLength(0);
     const [one] = await db.select().from(prState).where(eq(prState.prNumber, 1));
     expect((one.state as PrState).review.state).toBe('Fail');
+  });
+
+  it('closes a PR GitHub deleted once it left the open list, and stops asking for it', async () => {
+    const notFound = (n: number) => ({
+      type: 'NOT_FOUND',
+      path: ['repository', `p${n}`],
+      message: `Could not resolve to a PullRequest with the number of ${n}.`,
+    });
+    let open = [pr(1), pr(2, { queue: { position: 1, state: 'QUEUED' } }), pr(3)];
+    const asked: string[] = [];
+    const gh = answeredLikeGitHub(asked, {
+      OpenPrs: () => ({ data: page(open, null, false) }),
+      // 2 was deleted; 3 was merged and is still found.
+      PrsByNumber: () => ({
+        data: { repository: { p2: null, p3: { ...pr(3), state: 'MERGED', mergedAt: '2026-11-21T00:00:00Z' } } },
+        errors: [notFound(2)],
+      }),
+    });
+    const changed: number[][] = [];
+    await reconcile(ctx(gh, changed));
+    expect((await db.select().from(prState)).length).toBe(3);
+    expect((await db.select().from(mergeQueueEntries)).map((q) => q.prNumber)).toEqual([2]);
+
+    open = [pr(1)];
+    expect((await reconcile(ctx(gh, changed))).closedSince).toEqual([2, 3]);
+    const row = async (n: number) =>
+      (
+        await db
+          .select()
+          .from(pullRequests)
+          .where(and(eq(pullRequests.repoId, REPO.id), eq(pullRequests.number, n)))
+      )[0];
+    expect(await row(2)).toMatchObject({ state: 'closed', closedAt: expect.anything() });
+    expect((await row(3)).state).toBe('merged');
+    expect((await db.select().from(prState)).map((s) => s.prNumber)).toEqual([1]);
+    expect(await db.select().from(mergeQueueEntries)).toEqual([]);
+    expect(await getMeta(db, 'reconcile')).toMatchObject({ closedSince: [2, 3] });
+    expect(changed.flat()).toEqual(expect.arrayContaining([2, 3]));
+
+    asked.length = 0;
+    expect((await reconcile(ctx(gh, changed))).closedSince).toEqual([]);
+    expect(asked).not.toContain('PrsByNumber');
+  });
+
+  it('closes no PR a webhook touched after the open list, or one only forbidden to the token', async () => {
+    const gh = answeredLikeGitHub([], {
+      OpenPrs: () => ({ data: page([pr(1)], null, false) }),
+      PrsByNumber: () => ({
+        data: { repository: { p5: null, p6: null } },
+        errors: [
+          { type: 'NOT_FOUND', path: ['repository', 'p5'], message: 'Could not resolve to a PullRequest' },
+          { type: 'FORBIDDEN', path: ['repository', 'p6'], message: 'Resource not accessible' },
+        ],
+      }),
+    });
+    await reconcile(ctx(gh));
+    for (const n of [5, 6]) await db.transaction((tx) => storePrNode(tx, REPO.id, pr(n), '2026-11-20T00:00:00Z'));
+    // 5 opened while the open list was being read: its webhook came after it.
+    const later = new Date(Date.now() + 60_000).toISOString();
+    await db.update(pullRequests).set({ refreshRequestedAt: later }).where(eq(pullRequests.number, 5));
+
+    expect((await reconcile(ctx(gh))).closedSince).toEqual([5, 6]);
+    const states = await db.select({ n: pullRequests.number, state: pullRequests.state }).from(pullRequests);
+    expect(states.sort((a, b) => a.n - b.n)).toEqual([
+      { n: 1, state: 'open' },
+      { n: 5, state: 'open' },
+      { n: 6, state: 'open' },
+    ]);
+  });
+
+  it('leaves open a PR a webhook asked for that GitHub cannot find by number yet', async () => {
+    await upsertRepoInfo(db, REPO);
+    await db.transaction((tx) => storePrNode(tx, REPO.id, pr(4), '2026-11-20T00:00:00Z'));
+    await db.update(pullRequests).set({ refreshRequestedAt: new Date(Date.now() - 5000).toISOString() });
+    const gh = answeredLikeGitHub([], {
+      PrsByNumber: () => ({
+        data: { repository: { p4: null } },
+        errors: [{ type: 'NOT_FOUND', path: ['repository', 'p4'], message: 'Could not resolve to a PullRequest' }],
+      }),
+    });
+    await refreshPrs(ctx(gh), REPO.id, [4]);
+    const [four] = await db.select().from(pullRequests);
+    expect(four.state).toBe('open');
+    expect(await duePrRefreshes(db, 1000)).toHaveLength(0);
+  });
+
+  it('reads the issues a board change asked for when one of them is gone', async () => {
+    await upsertRepoInfo(db, REPO);
+    const issue = (id: string, number: number) => ({
+      id,
+      number,
+      title: `Issue ${number}`,
+      url: `u${number}`,
+      state: 'OPEN',
+      updatedAt: '2026-11-23T00:00:00Z',
+      repository: { databaseId: REPO.id },
+    });
+    await db.insert(syncMeta).values({ key: 'issue-nodes', value: ['I_7', 'I_gone'] });
+    const asked: string[] = [];
+    const gh = answeredLikeGitHub(asked, {
+      IssuesByNode: () => ({
+        data: { nodes: [issue('I_7', 7), null] },
+        errors: [
+          {
+            type: 'NOT_FOUND',
+            path: ['nodes', 1],
+            message: "Could not resolve to a node with the global id of 'I_gone'",
+          },
+        ],
+      }),
+    });
+    expect(await refreshIssues(ctx(gh), REPO.id, 0)).toBe(2);
+    expect((await db.select().from(issues)).map((i) => i.number)).toEqual([7]);
+    expect(await getMeta(db, 'issue-nodes')).toBeFalsy();
+
+    asked.length = 0;
+    expect(await refreshIssues(ctx(gh), REPO.id, 0)).toBe(0);
+    expect(asked).toEqual([]);
   });
 });
 

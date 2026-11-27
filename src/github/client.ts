@@ -10,8 +10,21 @@ import { App } from '@octokit/app';
 import { Octokit } from '@octokit/core';
 import { operationName } from './queries.js';
 
+export type GqlPath = (string | number)[];
+
+export interface GraphqlOptions {
+  /**
+   * For a query that asks for items by number or node id: an item GitHub
+   * doesn't have (a deleted PR) comes back null with a NOT_FOUND error at
+   * its path, one level under the root field (`['repository', 'p12']`,
+   * `['nodes', 3]`). Given this, such an answer is kept and each path
+   * reported; without it, or for a NOT_FOUND anywhere else, the request fails.
+   */
+  onMissing?: (path: GqlPath) => void;
+}
+
 export interface GitHubApi {
-  graphql<T>(query: string, variables: Record<string, unknown>): Promise<T>;
+  graphql<T>(query: string, variables: Record<string, unknown>, opts?: GraphqlOptions): Promise<T>;
   /** GET only: the Hub never writes to GitHub. */
   get<T>(route: string, params?: Record<string, unknown>): Promise<T>;
   /** A file's raw text (the contents API's raw media type: files up to 100 MB). */
@@ -51,23 +64,36 @@ type Requester = (
  * what came back.
  */
 export function checkedGraphql(request: Requester, sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))) {
-  return async <T>(query: string, variables: Record<string, unknown>): Promise<T> => {
+  return async <T>(query: string, variables: Record<string, unknown>, opts: GraphqlOptions = {}): Promise<T> => {
     for (let attempt = 0; ; attempt++) {
+      let answer: { data: T; missing: GqlPath[] };
       try {
-        return await graphqlOnce<T>(request, query, variables);
+        answer = await graphqlOnce<T>(request, query, variables, !!opts.onMissing);
       } catch (err) {
         const transient = err instanceof GitHubResponseError ? err.transient : isTransient(err);
         const wait = RETRY_MS[attempt];
         if (!transient || wait === undefined) throw err;
         await sleep(wait);
+        continue;
       }
+      // Outside the retries: the caller's own error is not GitHub's to retry.
+      for (const path of answer.missing) opts.onMissing?.(path);
+      return answer.data;
     }
   };
 }
 
-async function graphqlOnce<T>(request: Requester, query: string, variables: Record<string, unknown>): Promise<T> {
+async function graphqlOnce<T>(
+  request: Requester,
+  query: string,
+  variables: Record<string, unknown>,
+  takesMissing: boolean,
+): Promise<{ data: T; missing: GqlPath[] }> {
   const res = await request('POST /graphql', { query, variables });
-  const body = res.data as { data?: T; errors?: { message?: string; type?: string }[] } | string | undefined;
+  const body = res.data as
+    | { data?: T; errors?: { message?: string; type?: string; path?: GqlPath }[] }
+    | string
+    | undefined;
   if (!body || typeof body !== 'object') {
     const text = typeof body === 'string' ? body : '';
     throw new GitHubResponseError(
@@ -79,7 +105,13 @@ async function graphqlOnce<T>(request: Requester, query: string, variables: Reco
   if (body.errors?.length) {
     // A field the token may not see (a classic token and an organisation
     // field, say) comes back null with a FORBIDDEN error: the rest is good.
-    if (body.data && body.errors.every((e) => e.type === 'FORBIDDEN')) return body.data;
+    // A NOT_FOUND is kept only where the caller can take an item missing:
+    // anywhere else its null may have bubbled up and emptied a list or an
+    // object, and storing that would lose data.
+    const missing = (e: { type?: string; path?: GqlPath }): e is { path: GqlPath } =>
+      takesMissing && e.type === 'NOT_FOUND' && e.path?.length === 2;
+    if (body.data && body.errors.every((e) => e.type === 'FORBIDDEN' || missing(e)))
+      return { data: body.data, missing: body.errors.filter(missing).map((e) => e.path) };
     const messages = body.errors.map((e) => e.message ?? e.type ?? 'unknown error');
     throw new GitHubResponseError(
       `GitHub GraphQL errors: ${messages.join('; ')}`,
@@ -87,7 +119,7 @@ async function graphqlOnce<T>(request: Requester, query: string, variables: Reco
     );
   }
   if (!body.data) throw new GitHubResponseError(`GitHub answered HTTP ${res.status} without data`, true);
-  return body.data;
+  return { data: body.data, missing: [] };
 }
 
 /** A 5xx, a rate limit's 403/429 is not (it says when to come back), a network error is. */

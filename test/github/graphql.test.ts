@@ -59,6 +59,63 @@ describe('GraphQL requests', () => {
     expect(await gql('q', {})).toEqual({ issue: { number: 1, priority: null } });
   });
 
+  it('keep the data when an item asked for by key is gone, only when the caller takes that', async () => {
+    const notFound = (
+      path: (string | number)[],
+      message = 'Could not resolve to a PullRequest with the number of 2.',
+    ) => ({
+      type: 'NOT_FOUND',
+      path,
+      message,
+    });
+    const answer = (data: unknown, ...errors: unknown[]) => scripted([{ data: { data, errors } }]);
+    const partial = { repository: { p1: { number: 1 }, p2: null } };
+
+    const missing: unknown[] = [];
+    const gone = answer(partial, notFound(['repository', 'p2']));
+    expect(await gone.gql('q', {}, { onMissing: (p) => missing.push(p) })).toEqual(partial);
+    expect(missing).toEqual([['repository', 'p2']]);
+
+    // Not asked for: the request fails as before.
+    await expect(answer(partial, notFound(['repository', 'p2'])).gql('q', {})).rejects.toThrow(
+      'Could not resolve to a PullRequest',
+    );
+    // Not one level under the root: a null that may have emptied a list or an object.
+    const ok = { onMissing: () => {} };
+    const deep = answer({ repository: { issues: null } }, notFound(['repository', 'issues', 'nodes', 4, 'parent']));
+    await expect(deep.gql('q', {}, ok)).rejects.toThrow('GitHub GraphQL errors');
+    const noRepo = answer({ repository: null }, notFound(['repository'], "Could not resolve to a Repository 'x'."));
+    await expect(noRepo.gql('q', {}, ok)).rejects.toThrow('Could not resolve to a Repository');
+    await expect(answer(partial, { type: 'NOT_FOUND', message: 'gone' }).gql('q', {}, ok)).rejects.toThrow('gone');
+    // Along with another error: that error stands.
+    const mixed = answer(partial, notFound(['repository', 'p2']), { type: 'INTERNAL', message: 'broken' });
+    const seen: unknown[] = [];
+    await expect(mixed.gql('q', {}, { onMissing: (p) => seen.push(p) })).rejects.toThrow('broken');
+    expect(seen).toEqual([]);
+    // With a forbidden field: both are taken.
+    const both = answer(partial, notFound(['repository', 'p2']), {
+      type: 'FORBIDDEN',
+      path: ['repository', 'p1', 'x'],
+      message: 'no access',
+    });
+    expect(await both.gql('q', {}, { onMissing: (p) => seen.push(p) })).toEqual(partial);
+    expect(seen).toEqual([['repository', 'p2']]);
+    // The caller's own error is not retried as if it were GitHub's.
+    const own = answer(partial, notFound(['repository', 'p2']));
+    await expect(
+      own.gql(
+        'q',
+        {},
+        {
+          onMissing: () => {
+            throw new Error('caller bug');
+          },
+        },
+      ),
+    ).rejects.toThrow('caller bug');
+    expect(own.calls).toHaveLength(1);
+  });
+
   it('report GraphQL errors, retrying only a timeout', async () => {
     const denied = scripted([{ data: { data: null, errors: [{ message: 'Resource not accessible' }] } }]);
     await expect(denied.gql('q', {})).rejects.toThrow('GitHub GraphQL errors: Resource not accessible');

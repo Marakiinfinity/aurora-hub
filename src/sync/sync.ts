@@ -11,7 +11,7 @@
 
 import { and, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { pullRequests, repos, syncMeta, webhookDeliveries } from '../db/schema.js';
+import { mergeQueueEntries, pullRequests, repos, syncMeta, webhookDeliveries } from '../db/schema.js';
 import type { GqlPullRequest } from '../domain/pr-input.js';
 import { type AppClient, type GitHubApi, paginate } from '../github/client.js';
 import { MERGED_PRS, OPEN_PRS, prsByNumber } from '../github/queries.js';
@@ -56,8 +56,8 @@ export async function getMeta(db: Db, key: string): Promise<unknown> {
   return row?.value ?? null;
 }
 
-/** Fetches every open PR; stores them and returns the repo and their numbers. */
-async function syncOpenPrs(ctx: SyncContext): Promise<{ repo: RepoInfo; numbers: number[] }> {
+/** Fetches every open PR; stores them and returns the repo, their numbers and when the list was asked for. */
+async function syncOpenPrs(ctx: SyncContext): Promise<{ repo: RepoInfo; numbers: number[]; listedAt: string }> {
   const fetchedAt = new Date().toISOString();
   let repo: RepoInfo | null = null;
   let quota: OpenPrsPage['rateLimit'];
@@ -85,23 +85,33 @@ async function syncOpenPrs(ctx: SyncContext): Promise<{ repo: RepoInfo; numbers:
   await ctx.db.transaction(async (tx) => {
     for (const n of nodes) await storePrNode(tx, info.id, n, fetchedAt);
   });
-  return { repo: info, numbers: nodes.map((n) => n.number) };
+  return { repo: info, numbers: nodes.map((n) => n.number), listedAt: fetchedAt };
 }
 
-/** Open PRs in the database that GitHub no longer lists as open get refreshed by number. */
-async function markVanished(ctx: SyncContext, repoId: number, openNow: number[]) {
+/**
+ * Open PRs in the database that GitHub no longer lists as open get refreshed
+ * by number; one GitHub then says it doesn't have is closed. Not one a
+ * webhook touched after the list was asked for: just opened, it may not be
+ * found by number yet, and the next reconcile decides.
+ */
+async function markVanished(ctx: SyncContext, repoId: number, openNow: number[], listedAt: string) {
   const stale = await ctx.db
-    .select({ number: pullRequests.number })
+    .select({
+      number: pullRequests.number,
+      touched: sql<boolean>`coalesce(${pullRequests.refreshRequestedAt} >= ${listedAt}::timestamptz, false)`,
+    })
     .from(pullRequests)
     .where(and(eq(pullRequests.repoId, repoId), eq(pullRequests.state, 'open')));
-  const gone = stale.map((r) => r.number).filter((n) => !openNow.includes(n));
-  if (gone.length) await refreshPrs(ctx, repoId, gone);
+  const left = stale.filter((r) => !openNow.includes(r.number));
+  const gone = left.map((r) => r.number);
+  if (gone.length)
+    await refreshPrs(ctx, repoId, gone, { closeIfGone: left.filter((r) => !r.touched).map((r) => r.number) });
   return gone;
 }
 
 export async function backfill(ctx: SyncContext) {
   const started = Date.now();
-  const { repo, numbers } = await syncOpenPrs(ctx);
+  const { repo, numbers, listedAt } = await syncOpenPrs(ctx);
 
   const fetchedAt = new Date().toISOString();
   const merged = await ctx.gh.graphql<{ repository: { pullRequests: { nodes: GqlPullRequest[] } } }>(MERGED_PRS, {
@@ -115,7 +125,7 @@ export async function backfill(ctx: SyncContext) {
   const openIssues = await syncOpenIssues(ctx, repo.id);
   await syncRepoState(ctx, repo.id);
 
-  const gone = await markVanished(ctx, repo.id, numbers);
+  const gone = await markVanished(ctx, repo.id, numbers, listedAt);
   await recomputePrStates(ctx.db, repo.id, ctx.hiddenLabels);
   await ctx.onPrsChanged?.(repo.id, [...numbers, ...gone]);
   const summary = {
@@ -130,8 +140,8 @@ export async function backfill(ctx: SyncContext) {
 }
 
 export async function reconcile(ctx: SyncContext) {
-  const { repo, numbers } = await syncOpenPrs(ctx);
-  const gone = await markVanished(ctx, repo.id, numbers);
+  const { repo, numbers, listedAt } = await syncOpenPrs(ctx);
+  const gone = await markVanished(ctx, repo.id, numbers, listedAt);
   await recomputePrStates(ctx.db, repo.id, ctx.hiddenLabels);
   await ctx.onPrsChanged?.(repo.id, [...numbers, ...gone]);
   await syncRepoState(ctx, repo.id);
@@ -139,17 +149,29 @@ export async function reconcile(ctx: SyncContext) {
   return { openPrs: numbers.length, closedSince: gone };
 }
 
-/** Fetches PRs by number, 25 per query, stores and recomputes them. */
-export async function refreshPrs(ctx: SyncContext, repoId: number, numbers: number[]) {
+/**
+ * Fetches PRs by number, 25 per query, stores and recomputes them. Those of
+ * `closeIfGone` GitHub says it doesn't have are closed, if open.
+ */
+export async function refreshPrs(
+  ctx: SyncContext,
+  repoId: number,
+  numbers: number[],
+  { closeIfGone = [] }: { closeIfGone?: number[] } = {},
+) {
   for (let i = 0; i < numbers.length; i += 25) {
     const batch = numbers.slice(i, i + 25);
     const fetchedAt = new Date().toISOString();
-    const data = await ctx.gh.graphql<{ repository: Record<string, GqlPullRequest | null> }>(prsByNumber(batch), {
-      owner: ctx.owner,
-      name: ctx.name,
-    });
+    const missing: number[] = [];
+    const data = await ctx.gh.graphql<{ repository: Record<string, GqlPullRequest | null> }>(
+      prsByNumber(batch),
+      { owner: ctx.owner, name: ctx.name },
+      { onMissing: ([, alias]) => missing.push(Number(String(alias).slice(1))) },
+    );
     await ctx.db.transaction(async (tx) => {
-      // A PR GitHub no longer returns (deleted, transferred) still counts as refreshed.
+      // A PR GitHub doesn't return still counts as refreshed, so a deleted
+      // one isn't asked for every 2 seconds. One just opened and not found
+      // yet waits for its next webhook or the reconcile instead.
       await tx
         .update(pullRequests)
         .set({ refreshedAt: fetchedAt })
@@ -157,6 +179,20 @@ export async function refreshPrs(ctx: SyncContext, repoId: number, numbers: numb
       for (const n of batch) {
         const node = data.repository[`p${n}`];
         if (node) await storePrNode(tx, repoId, node, fetchedAt);
+      }
+      // Deleted on GitHub: left open, it would stay on the board and be asked
+      // for at every reconcile (markVanished says which may be closed).
+      const gone = missing.filter((n) => batch.includes(n) && closeIfGone.includes(n));
+      if (gone.length) {
+        await tx
+          .update(pullRequests)
+          .set({ state: 'closed', closedAt: fetchedAt })
+          .where(
+            and(eq(pullRequests.repoId, repoId), eq(pullRequests.state, 'open'), inArray(pullRequests.number, gone)),
+          );
+        await tx
+          .delete(mergeQueueEntries)
+          .where(and(eq(mergeQueueEntries.repoId, repoId), inArray(mergeQueueEntries.prNumber, gone)));
       }
     });
     await recomputePrStates(ctx.db, repoId, ctx.hiddenLabels, batch);

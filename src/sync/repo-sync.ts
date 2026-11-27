@@ -157,7 +157,14 @@ export async function refreshIssues(ctx: SyncContext, repoId: number, debounceMs
   if (!ids.length) return 0;
   for (let i = 0; i < ids.length; i += 50) {
     const batch = ids.slice(i, i + 50);
-    const data = await ctx.gh.graphql<{ nodes: (GqlIssue | null)[] }>(ISSUES_BY_NODE, { ids: batch });
+    // An id GitHub can't resolve (a deleted issue) comes back null and is
+    // skipped like any other node: failing the batch would ask for it, and
+    // stop the refresh behind it, forever. The issues sync closes its row.
+    const data = await ctx.gh.graphql<{ nodes: (GqlIssue | null)[] }>(
+      ISSUES_BY_NODE,
+      { ids: batch },
+      { onMissing: () => {} },
+    );
     await ctx.db.transaction(async (tx) => {
       for (const n of data.nodes) {
         // A board holds other repositories' issues too: only ours are kept.
