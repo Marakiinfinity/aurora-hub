@@ -44,8 +44,10 @@ export async function teamMembers(gh: Pick<GitHubApi, 'get'>, org: string, team:
 }
 
 /**
- * The team's members, read again at most every `ttlMs`. A failed read keeps
- * the last list (or none): the People list then shows who has signed in.
+ * The team's members, read again at most every `ttlMs`. Only the first read
+ * waits for GitHub: later ones answer with the last list and refresh it in
+ * the background. A failed read keeps the last list (or none, and the People
+ * list then shows who has signed in) and is tried again a minute later.
  */
 export function cachedTeamMembers(
   read: () => Promise<string[]>,
@@ -55,22 +57,23 @@ export function cachedTeamMembers(
 ): () => Promise<string[]> {
   let cache: { at: number; logins: string[] } | null = null;
   let pending: Promise<string[]> | null = null;
-  return async () => {
-    if (cache && now() - cache.at < ttlMs) return cache.logins;
-    pending ??= read()
+  const refresh = () =>
+    (pending ??= read()
       .then((logins) => {
         cache = { at: now(), logins };
         return logins;
       })
       .catch((err) => {
         onError?.(err);
-        // Try again on the next read, not on every one in the meantime.
         cache = { at: now() - ttlMs + 60_000, logins: cache?.logins ?? [] };
         return cache.logins;
       })
       .finally(() => {
         pending = null;
-      });
-    return pending;
+      }));
+  return async () => {
+    if (!cache) return refresh();
+    if (now() - cache.at >= ttlMs) void refresh();
+    return cache.logins;
   };
 }

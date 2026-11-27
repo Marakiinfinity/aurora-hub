@@ -49,10 +49,10 @@ Repository:
 
 Organisation:
 
-| Permission | Access | Why                                |
-| ---------- | ------ | ---------------------------------- |
-| Projects   | Read   | the **Aurora Team Planning** board |
-| Members    | Read   | `Devs` team membership at sign-in  |
+| Permission | Access | Why                                                               |
+| ---------- | ------ | ----------------------------------------------------------------- |
+| Projects   | Read   | the **Aurora Team Planning** board                                |
+| Members    | Read   | `Devs` team membership at sign-in, and the Priorities People list |
 
 ### Events
 

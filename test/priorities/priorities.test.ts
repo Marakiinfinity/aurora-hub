@@ -486,13 +486,33 @@ describe('the People list', () => {
     t = 300_000;
     expect(await cached()).toEqual(['owner-a', 'dev-c']);
     expect(reads).toBe(1);
+    // A refresh happens in the background: the last list answers at once.
     fail = true;
     t = 700_000;
     expect(await cached()).toEqual(['owner-a', 'dev-c']);
+    expect(reads).toBe(2);
+    await new Promise((r) => setTimeout(r, 0));
     expect(errors).toHaveLength(1);
-    // After a failure, the next try waits a minute, not every request.
+    // After a failure, the next try waits a minute, not every request…
     t = 730_000;
     await cached();
     expect(reads).toBe(2);
+    // …and then succeeds.
+    fail = false;
+    t = 760_001;
+    await cached();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(reads).toBe(3);
+  });
+
+  it('wait for GitHub only on the first read, shared by callers at the same time', async () => {
+    const { cachedTeamMembers } = await import('../../src/auth/team.js');
+    let reads = 0;
+    const cached = cachedTeamMembers(async () => {
+      reads++;
+      throw new Error('down');
+    });
+    expect(await Promise.all([cached(), cached()])).toEqual([[], []]);
+    expect(reads).toBe(1);
   });
 });

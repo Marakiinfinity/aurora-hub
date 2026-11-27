@@ -308,7 +308,8 @@ function Body() {
           <h3>People</h3>
           <p className="hint">
             Each person's profile: a shared one, or labels of their own (the areas they work on, say). Their labels come
-            before the team focus, in their queue only. Everyone in the sign-in team is here, signed in yet or not.
+            before the team focus, in their queue only. The sign-in team is listed, whether or not they have signed in
+            yet.
           </p>
           <ul className="people">
             {data.members.map((m) => {
