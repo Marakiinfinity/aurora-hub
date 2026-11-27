@@ -58,7 +58,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Version = '6'
+$Version = '7'
 $TaskName = 'Aurora Hub reporter'
 $ServiceName = 'aurora-hub-reporter'
 
@@ -115,11 +115,47 @@ function Read-Config {
 }
 
 function Save-Config($Config) {
-  New-Item -ItemType Directory -Force -Path $Dir | Out-Null
   $json = $Config | ConvertTo-Json
-  [IO.File]::WriteAllText($ConfigFile, $json, (New-Object Text.UTF8Encoding $false))
-  # The token is in there: only you may read it.
-  if (-not $OnWindows) { & chmod 600 $ConfigFile }
+  if ($OnWindows) {
+    # %APPDATA% is already private to its user.
+    New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+    [IO.File]::WriteAllText($ConfigFile, $json, (New-Object Text.UTF8Encoding $false))
+    return
+  }
+  # The token is in there: neither the folder nor the file may be readable by
+  # anyone else, not even for the moment between writing and a chmod.
+  if (-not (Test-Path -LiteralPath $Dir)) { & mkdir -p -m 700 -- $Dir }
+  # No `--` here: BSD chmod (macOS) reads it as a file once the mode is given; $Dir is absolute.
+  & chmod 700 $Dir
+  if ($LASTEXITCODE -ne 0) { throw "Could not make $Dir private to you: the token was not saved." }
+  $tmp = Join-Path $Dir ('.reporter.json.' + [Guid]::NewGuid().ToString('N'))
+  & sh -c 'umask 077 && : > "$1"' sh $tmp
+  if ($LASTEXITCODE -ne 0) { throw "Could not create $tmp`: the token was not saved." }
+  try {
+    [IO.File]::WriteAllText($tmp, $json, (New-Object Text.UTF8Encoding $false))
+    # A rename: the file appears whole, with the temp file's mode (an older
+    # reporter's world-readable file is replaced, not rewritten).
+    [IO.File]::Move($tmp, $ConfigFile, $true)
+  } finally {
+    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+  }
+}
+
+# The token goes in an Authorization header: never over plain HTTP, but for a
+# Hub on this very PC (local development, the e2e server). IsLoopback, not a
+# text comparison: PowerShell compares strings by culture, where look-alike
+# characters can pass for "localhost".
+function Test-HubAddress([string]$Address) {
+  $uri = $null
+  if (-not [Uri]::TryCreate($Address, [UriKind]::Absolute, [ref]$uri)) { return $false }
+  if ($uri.Scheme -eq 'https') { return $true }
+  return ($uri.Scheme -eq 'http' -and $uri.IsLoopback)
+}
+
+function Assert-HubAddress([string]$Address) {
+  if (-not (Test-HubAddress $Address)) {
+    throw "The Hub address $Address is not https: the token would cross the network in clear. Run this script with -Setup -Hub https://… (plain http only works for localhost)."
+  }
 }
 
 function Invoke-Git([string]$Path, [string[]]$GitArgs) {
@@ -277,6 +313,7 @@ $script:HubRepo = $null
 function Get-ExpectedRepo($Config) {
   if ($script:HubRepo) { return $script:HubRepo }
   try {
+    Assert-HubAddress $Config.hub
     $r = Invoke-RestMethod -Uri ($Config.hub.TrimEnd('/') + '/api/work/repo') -Headers @{ Authorization = "Bearer $($Config.token)" } -TimeoutSec 20
     if ($r.owner -and $r.name) { $script:HubRepo = "$($r.owner)/$($r.name)"; return $script:HubRepo }
   } catch { }
@@ -331,6 +368,8 @@ function Get-Report($Config) {
 }
 
 function Send-Report($Config, $Report) {
+  # Also here: a config an older reporter saved may hold an http address.
+  Assert-HubAddress $Config.hub
   $json = $Report | ConvertTo-Json -Depth 5 -Compress
   $headers = @{ Authorization = "Bearer $($Config.token)" }
   $uri = $Config.hub.TrimEnd('/') + '/api/work/report'
@@ -432,6 +471,46 @@ function Add-ClaudeHook {
   }
 }
 
+# The launch agent's text: paths are XML-escaped, or an & or < in one breaks the plist.
+function Get-LaunchAgentPlist([string]$Pwsh, [string]$Script) {
+  $p = [System.Security.SecurityElement]::Escape($Pwsh)
+  $s = [System.Security.SecurityElement]::Escape($Script)
+  return @"
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>org.aurora-hub.reporter</string>
+  <key>ProgramArguments</key><array><string>$p</string><string>-NoProfile</string><string>-File</string><string>$s</string><string>-Run</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+</dict></plist>
+"@
+}
+
+# One ExecStart word: systemd reads \ and " inside quotes and expands % (and,
+# in arguments only, $), so a path holding one of them would run something else.
+function ConvertTo-SystemdWord([string]$Text, [switch]$Argument) {
+  $word = $Text.Replace('\', '\\').Replace('"', '\"').Replace('%', '%%')
+  if ($Argument) { $word = $word.Replace('$', '$$') }
+  return '"' + $word + '"'
+}
+
+# The systemd user unit, apart from installing it so its quoting can be checked on its own.
+function Get-SystemdUnit([string]$Pwsh, [string]$Script) {
+  return @"
+[Unit]
+Description=Aurora Hub agent task reporter
+
+[Service]
+ExecStart=$(ConvertTo-SystemdWord $Pwsh) -NoProfile -File $(ConvertTo-SystemdWord $Script -Argument) -Run
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target
+"@
+}
+
 function Install-Service {
   if ($OnWindows) {
     $arg = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$Installed`" -Run"
@@ -460,36 +539,14 @@ function Install-Service {
     $agents = Join-Path $HOME 'Library/LaunchAgents'
     New-Item -ItemType Directory -Force -Path $agents | Out-Null
     $plist = Join-Path $agents "org.aurora-hub.reporter.plist"
-    $pwsh = (Get-Process -Id $PID).Path
-    @"
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>org.aurora-hub.reporter</string>
-  <key>ProgramArguments</key><array><string>$pwsh</string><string>-NoProfile</string><string>-File</string><string>$Installed</string><string>-Run</string></array>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-</dict></plist>
-"@ | Set-Content -Path $plist -Encoding UTF8
+    Get-LaunchAgentPlist (Get-Process -Id $PID).Path $Installed | Set-Content -Path $plist -Encoding UTF8
     & launchctl unload $plist 2>$null
     & launchctl load $plist
     Write-Host "Started, and starts at each login (launch agent org.aurora-hub.reporter)."
   } else {
     $units = Join-Path $HOME '.config/systemd/user'
     New-Item -ItemType Directory -Force -Path $units | Out-Null
-    $pwsh = (Get-Process -Id $PID).Path
-    @"
-[Unit]
-Description=Aurora Hub agent task reporter
-
-[Service]
-ExecStart="$pwsh" -NoProfile -File "$Installed" -Run
-Restart=always
-RestartSec=30
-
-[Install]
-WantedBy=default.target
-"@ | Set-Content -Path (Join-Path $units "$ServiceName.service") -Encoding UTF8
+    Get-SystemdUnit (Get-Process -Id $PID).Path $Installed | Set-Content -Path (Join-Path $units "$ServiceName.service") -Encoding UTF8
     & systemctl --user daemon-reload
     & systemctl --user enable --now "$ServiceName.service"
     & systemctl --user restart "$ServiceName.service"
@@ -630,6 +687,12 @@ if ($Setup) {
   if (-not $Hub -and $old) { $Hub = $old.hub }
   while (-not $Hub) { $Hub = Read-Host 'Hub address (https://…)' }
   $Hub = $Hub.TrimEnd('/')
+  if (-not (Test-HubAddress $Hub)) {
+    Write-Host "$Hub is not an https address: the token would cross the network in clear."
+    Write-Host 'Give the Hub''s https:// address (plain http only works for this PC: localhost, 127.0.0.1, [::1]). Nothing was changed:'
+    Write-Host 'a reporter installed before with an http address still sends to it, until -Setup succeeds or -Uninstall stops it.'
+    exit 1
+  }
 
   $defaultRepo = Resolve-Repo (Get-Location).Path
   if (-not $defaultRepo -and $old) { $defaultRepo = $old.repo }
@@ -717,7 +780,8 @@ if (-not $config) {
 
 if ($Status) {
   $masked = if ($config.token) { $config.token.Substring(0, [Math]::Min(8, $config.token.Length)) + '…' } else { '(none)' }
-  Write-Host "Hub:     $($config.hub)"
+  $refused = if (Test-HubAddress $config.hub) { '' } else { ' (not https: this version sends nothing, but a reporter installed before it still does; run -Setup again with the https address)' }
+  Write-Host "Hub:     $($config.hub)$refused"
   Write-Host "Aurora:  $($config.repo)"
   $slug = Get-ExpectedRepo $config
   $match = if (Test-Checkout $config.repo $slug) { 'yes' } else { 'NO: nothing is reported' }

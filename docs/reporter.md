@@ -58,9 +58,18 @@ It works with Windows PowerShell 5.1 and PowerShell 7.
    scheduled task (or the Startup folder) on Windows, a systemd user service
    on Linux, a launch agent on macOS.
 
+The Hub's address must be `https://`: the token travels in each request's
+`Authorization` header. `-Setup` refuses a plain `http://` address, and this
+version of the reporter sends nothing to one. A reporter installed before
+version 7 with an `http://` address goes on sending to it: run `-Setup` again
+with the https address, which replaces it, or `-Uninstall`. Only a Hub on the
+same PC (`http://localhost`, `http://127.0.0.1`, `http://[::1]`) may use plain
+http, for local development.
+
 `-Status` shows what it sends; `-Uninstall` stops it. Settings live in
-`%APPDATA%\aurora-hub` or `~/.config/aurora-hub`, and the token never goes
-in a repository.
+`%APPDATA%\aurora-hub` or `~/.config/aurora-hub` (on Linux and macOS, a
+folder only you can open, and a file only you can read), and the token never
+goes in a repository.
 
 ## Claude Code sessions (optional)
 
