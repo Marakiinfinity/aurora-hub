@@ -4,7 +4,7 @@
 import pino from 'pino';
 import { githubOAuth } from './auth/github-oauth.js';
 import { purgeExpiredSessions } from './auth/sessions.js';
-import { signInTeamsOf } from './auth/sign-in-teams.js';
+import { dropConfigTeams, signInTeamsOf } from './auth/sign-in-teams.js';
 import { cachedTeamMembers, orgTeams, teamMembers, teamMembership } from './auth/team.js';
 import { githubAccess, loadConfig } from './config/config.js';
 import { openDb } from './db/client.js';
@@ -134,6 +134,14 @@ if (gh) {
   })();
 }
 
+{
+  const dropped = await dropConfigTeams(db, config.signIn.teams);
+  if (dropped.length)
+    log.info(
+      { teams: dropped },
+      'sign-in teams now in hub.config.yaml: the ones added in the Access window are forgotten',
+    );
+}
 // The config's teams and those the planners added, read on every check.
 const signInTeams = signInTeamsOf(db, config.signIn.teams);
 const members = gh

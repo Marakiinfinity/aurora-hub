@@ -380,7 +380,7 @@ export const users = pgTable('users', {
   avatarUrl: text('avatar_url'),
   /**
    * The roles of the sign-in teams they are on (hub.config.yaml
-   * `signIn.teams`), as GitHub answered at sign-in or the hourly recheck.
+   * `signIn.teams` and those the planners added), as GitHub answered at sign-in or the hourly recheck.
    */
   roles: jsonb('roles').$type<string[]>().notNull().default([]),
   createdAt: ts('created_at').notNull().defaultNow(),

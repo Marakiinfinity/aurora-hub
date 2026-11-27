@@ -16,13 +16,12 @@
 
 import { asc } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { OWN, type Rule } from '../access/access.js';
+import { MAX_ROLE, OWN, ROLE_NAME, type Rule, ruleIn } from '../access/access.js';
 import { cleanRule, loadAccessRules, recentAccessLog, setAccessRule } from '../access/store.js';
 import { RECHECK_MS } from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
 import { loadHubTeams, mergeTeams, recheckSoon, removeHubTeam, setHubTeam } from '../auth/sign-in-teams.js';
 import type { OrgTeam, SignInTeam, TeamMember } from '../auth/team.js';
-import { ROLE_NAME } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import { users } from '../db/schema.js';
 import type { WidgetService } from '../widgets/service.js';
@@ -41,6 +40,8 @@ export interface AccessOptions {
   /** The sign-in teams changed: their members are read again. */
   onTeamsChanged?: () => void;
   now?: () => Date;
+  /** The membership recheck's interval (src/auth/routes.ts), to make everyone due after a team change. */
+  recheckMs?: number;
 }
 
 export interface AccessTeam {
@@ -56,7 +57,7 @@ export interface AccessTeam {
 
 export interface AccessRole {
   role: string;
-  /** The sign-in teams giving it; none for a role whose team left the config (its rule can be removed). */
+  /** The sign-in teams giving it, by name; none once no team gives it (its rule can still be removed). */
   teams: string[];
   /** Null: its members see only their own (`ownRule`). */
   rule: Rule | null;
@@ -109,11 +110,12 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
   const now = o.now ?? (() => new Date());
   const fromConfig = (team: string) => o.teams.some((t) => t.team.toLowerCase() === team.toLowerCase());
 
-  /** Each role, with the teams giving it. */
+  /** Each role, with the names of the teams giving it. */
   const configured = async () => {
+    const hub = await loadHubTeams(o.db);
+    const nameOf = (team: string) => hub.find((h) => h.team === team)?.name ?? team;
     const teams = new Map<string, string[]>();
-    for (const t of mergeTeams(o.teams, await loadHubTeams(o.db)))
-      teams.set(t.role, [...(teams.get(t.role) ?? []), t.team]);
+    for (const t of mergeTeams(o.teams, hub)) teams.set(t.role, [...(teams.get(t.role) ?? []), nameOf(t.team)]);
     return teams;
   };
 
@@ -135,7 +137,7 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
     ];
     const teams = await configured();
     const roleNames = [...new Set([...teams.keys(), ...Object.keys(rules.roles)])];
-    const roles = roleNames.map((role) => ({ role, teams: teams.get(role) ?? [], rule: rules.roles[role] ?? null }));
+    const roles = roleNames.map((role) => ({ role, teams: teams.get(role) ?? [], rule: ruleIn(rules.roles, role) }));
 
     // GitHub's answer first (their roles now), then who signed in (their roles then), then who has a rule.
     const people = new Map<string, { login: string; roles: string[]; signedIn: boolean }>();
@@ -162,7 +164,7 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
         .map((p) => ({
           ...p,
           planner: planners.has(p.login.toLowerCase()),
-          rule: rules.people[p.login.toLowerCase()] ?? null,
+          rule: ruleIn(rules.people, p.login.toLowerCase()),
         }))
         .sort((a, b) => byName(a.login, b.login)),
       ownRule: OWN,
@@ -227,14 +229,14 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
 
   const teamsChanged = async () => {
     o.onTeamsChanged?.();
-    await recheckSoon(o.db, now(), RECHECK_MS);
+    await recheckSoon(o.db, now(), o.recheckMs ?? RECHECK_MS);
   };
 
   app.put('/api/access/teams/:team', plannerWrite, async (req, reply) => {
     const { team } = req.params as { team: string };
     const { role } = (req.body ?? {}) as { role?: unknown };
-    if (typeof role !== 'string' || !ROLE_NAME.test(role))
-      return reply.code(400).send({ error: 'role: lower-case words joined by dashes' });
+    if (typeof role !== 'string' || !ROLE_NAME.test(role) || role.length > MAX_ROLE)
+      return reply.code(400).send({ error: `role: lower-case words joined by dashes, at most ${MAX_ROLE} characters` });
     if (fromConfig(team))
       return reply.code(409).send({ error: `the team ${team} is in hub.config.yaml: change it there` });
     const teams = await readOrgTeams(req);

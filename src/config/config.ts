@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import { z } from 'zod';
+import { ROLE_NAME } from '../access/access.js';
 
 const NotificationRule = z.enum([
   'verdict-warn-fail',
@@ -17,8 +18,6 @@ const NotificationRule = z.enum([
 
 export type NotificationRule = z.infer<typeof NotificationRule>;
 
-/** A role: lower-case words joined by dashes (dev, qa…), the name the Access window shows. */
-export const ROLE_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const Role = z.string().regex(ROLE_NAME, 'a role is lower-case words joined by dashes');
 
 /**

@@ -82,7 +82,7 @@ test('a planner adds a sign-in team, changes its role and removes it', async ({ 
   await expect(mac).toContainText('added by tester');
   await expect(mac.locator('.tag')).toHaveText('qa');
   const qa = dialog.locator('.rules li', { has: page.locator('b', { hasText: /^qa$/ }) });
-  await expect(qa).toContainText('team QA, qa-mac');
+  await expect(qa).toContainText('team QA, QA Mac');
 
   await dialog.getByRole('button', { name: "Change the QA Mac team's role" }).click();
   await dialog.getByLabel('Role', { exact: true }).fill('mac-testers');

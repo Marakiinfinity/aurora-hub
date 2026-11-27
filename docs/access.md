@@ -31,7 +31,15 @@ The planners can add more teams of `signIn.org` in the
 the config or restarting. Those are kept in the database. The config's teams
 are shown there locked: only whoever runs the server changes them, so a
 planner can't lock the config's teams out. A team the config names later
-gives the config's role, whatever the planners set.
+gives the config's role: at its next start, the Hub forgets the planners'
+entry for it (a line in the history says so), so taking it out of the config
+again does take its members out.
+
+- Only the organisation's visible teams can be added, not secret ones: the
+  sign-in page, which anyone can open, names every sign-in team.
+- Removing a team signs out its members who are on no other sign-in team,
+  planners included: a planner whose only team is one added here can't sign
+  back in to undo it, only a change of hub.config.yaml can.
 
 Membership and roles are read from GitHub at sign-in and again every hour
 ([GitHub App](github-app.md#sign-in)). Someone moved to another team gets its
@@ -105,16 +113,18 @@ top bar, shown to planners only:
   removes it. A new role starts without a rule: its members see only their
   own until a planner sets one.
 - **Roles**: each role the sign-in teams give, with its rule or "no rule: only
-  their own", to edit or remove. A role whose team left the config keeps its
-  rule until it is removed.
+  their own", to edit or remove. A role no team gives any more (its team left
+  the config, or was removed here) keeps its rule until it is removed.
 - **People**: the sign-in teams' members (read from GitHub every 10
   minutes), anyone who has signed in, and anyone with a rule of their own,
   with their roles. Each follows their roles, or has a rule of their own, set
   from the pencil.
 - **History**: every change (who, what, when).
 
-A change applies at once: every open page is sent its cards again, and its
-views follow. Nothing is written to GitHub.
+A rule's change applies at once: every open page is sent its cards again,
+and its views follow. A team's change reaches those signed in at their next
+membership check (an open page: within a minute), while GitHub answers.
+Nothing is written to GitHub.
 
 ## Upgrading to roles
 

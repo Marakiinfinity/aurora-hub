@@ -48,6 +48,12 @@ describe('resolveAccess', () => {
     expect(resolveAccess('erin', [], rules, [])).toMatchObject(OWN);
   });
 
+  it("reads a role or a login named like an object's own property as any other name", () => {
+    const empty = { roles: {}, people: {} };
+    expect(resolveAccess('erin', ['constructor', 'toString'], empty, [])).toMatchObject({ from: 'roles', ...OWN });
+    expect(resolveAccess('constructor', [], empty, [])).toMatchObject({ from: 'roles', ...OWN });
+  });
+
   it('keeps the labels of the narrower roles together', () => {
     const r = widest([
       rule({ level: 'none', labels: ['mac'] }, mine, 'none'),

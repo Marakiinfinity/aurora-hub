@@ -41,7 +41,7 @@ export interface ServerDeps {
   planners?: string[];
   /** The sign-in teams' members with their roles, for the People lists (Priorities, Access). */
   teamMembers?: () => Promise<TeamMember[]>;
-  /** hub.config.yaml `signIn.teams`, for the Access window's roles. */
+  /** hub.config.yaml `signIn.teams`, which the Access window shows locked; the planners add teams on top. */
   signInTeams?: SignInTeam[];
   /** The organisation's teams, for the planners to add a sign-in team; none can be added without. */
   orgTeams?: () => Promise<OrgTeam[]>;
@@ -169,6 +169,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       orgTeams: deps.orgTeams,
       onTeamsChanged: deps.onSignInTeamsChanged,
       now: deps.auth?.now,
+      recheckMs: deps.auth?.recheckMs,
     });
   }
 

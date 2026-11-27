@@ -9,6 +9,18 @@
 import { hasQaLabel } from '../domain/qa.js';
 import type { Snapshot } from '../widgets/model.js';
 
+/** A role: lower-case words joined by dashes (dev, qa…), the name the Access window shows. */
+export const ROLE_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+export const MAX_ROLE = 40;
+
+/**
+ * A rule kept under `key`, never one `Object.prototype` has: a role or a
+ * login named `constructor` is a name like any other.
+ */
+export function ruleIn(rules: Record<string, Rule>, key: string): Rule | null {
+  return Object.hasOwn(rules, key) ? (rules[key] as Rule) : null;
+}
+
 export const LEVELS = ['all', 'mine', 'none'] as const;
 export type Level = (typeof LEVELS)[number];
 
@@ -79,9 +91,9 @@ export function isEverything(r: Rule): boolean {
 /** A planner sees everything; otherwise their own rule, or the widest of their roles' (OWN for a role without one). */
 export function resolveAccess(login: string, roles: string[], rules: AccessRules, planners: string[]): Access {
   if (planners.some((p) => same(p, login))) return { login, from: 'planner', ...EVERYTHING };
-  const own = rules.people[login.toLowerCase()];
+  const own = ruleIn(rules.people, login.toLowerCase());
   if (own) return { login, from: 'person', ...own };
-  return { login, from: 'roles', ...widest(roles.map((r) => rules.roles[r] ?? OWN)) };
+  return { login, from: 'roles', ...widest(roles.map((r) => ruleIn(rules.roles, r) ?? OWN)) };
 }
 
 /**

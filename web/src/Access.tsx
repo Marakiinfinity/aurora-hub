@@ -9,7 +9,7 @@
 import { IconLockFilled, IconPencilFilled, IconPlus, IconTrashFilled, IconX } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { LEVEL_WORDS, widest } from '../../src/access/access';
+import { LEVEL_WORDS, MAX_ROLE, ROLE_NAME, widest } from '../../src/access/access';
 import { api, put } from './Priorities';
 import { Since } from './time';
 import type { AccessAnswer, AccessTeam, Level, OrgTeam, Rule, Scope } from './types';
@@ -145,7 +145,8 @@ function Body() {
       <h3>Sign-in teams</h3>
       <p className="hint">
         The members of these GitHub teams may sign in, with the team's role. The teams of hub.config.yaml{' '}
-        <code>signIn.teams</code> are changed there only. A change reaches those signed in within a minute.
+        <code>signIn.teams</code> are changed there only. A change reaches those signed in at their next membership
+        check: within a minute, while GitHub answers.
       </p>
       <ul className="rules">
         {data.teams.map((t) => (
@@ -188,7 +189,7 @@ function Body() {
                     onClick={() => {
                       if (
                         confirm(
-                          `Remove the sign-in team ${t.name}? Its members on no other sign-in team are signed out.`,
+                          `Remove the sign-in team ${t.name}? Its members on no other sign-in team are signed out, planners too: only hub.config.yaml lets them back in.`,
                         )
                       )
                         saveTeam.mutate({ team: t.team, role: null });
@@ -381,7 +382,7 @@ function TeamEditor({
   );
   const [team, setTeam] = useState(start?.team ?? '');
   const [role, setRole] = useState(start?.role ?? '');
-  const valid = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(role) && !!team && role !== start?.role;
+  const valid = ROLE_NAME.test(role) && !!team && role !== start?.role;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (valid) onSave(role, team);
@@ -412,7 +413,7 @@ function TeamEditor({
           aria-label="Role"
           placeholder="qa"
           list="access-roles"
-          maxLength={40}
+          maxLength={MAX_ROLE}
           value={role}
           onChange={(e) => setRole(e.target.value.trim().toLowerCase())}
         />

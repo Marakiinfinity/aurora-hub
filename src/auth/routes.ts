@@ -1,5 +1,6 @@
-// Sign-in routes and the session gate. Only members of the configured teams
-// (hub.config.yaml `signIn.teams`: Devs, QA…) get a session, with the roles
+// Sign-in routes and the session gate. Only members of the sign-in teams
+// (hub.config.yaml `signIn.teams`: Devs, QA…, and those the planners added in
+// the Access window) get a session, with the roles
 // those teams give; membership is checked at sign-in and again every hour
 // while the session (or one of their personal API tokens) is used, so
 // someone removed from every team loses access within the hour, and someone

@@ -55,7 +55,13 @@ export async function setHubTeam(
       await tx.insert(accessLog).values({ by, text: `gave the team ${was.name} the role ${t.role} (was ${was.role})` });
       return 'changed';
     }
-    await tx.insert(signInTeams).values({ team, name: t.name, role: t.role, addedBy: by });
+    // Another planner may have added it since the read: theirs stands.
+    const added = await tx
+      .insert(signInTeams)
+      .values({ team, name: t.name, role: t.role, addedBy: by })
+      .onConflictDoNothing()
+      .returning();
+    if (!added.length) return 'same';
     await tx.insert(accessLog).values({ by, text: `added the sign-in team ${t.name}, as ${t.role}` });
     return 'added';
   });
@@ -69,6 +75,27 @@ export async function removeHubTeam(db: Db, team: string, by: string): Promise<b
     await tx.insert(accessLog).values({ by, text: `removed the sign-in team ${gone.name} (${gone.role})` });
     return true;
   });
+}
+
+/**
+ * Forgets the planners' teams that hub.config.yaml now names: the config's
+ * role is the one given, and a team taken out of the config later must not
+ * come back with the planners' old role. At start, in the history.
+ */
+export async function dropConfigTeams(db: Db, config: SignInTeam[]): Promise<string[]> {
+  const dropped: string[] = [];
+  for (const h of await loadHubTeams(db)) {
+    if (!config.some((c) => same(c.team, h.team))) continue;
+    await db.transaction(async (tx) => {
+      await tx.delete(signInTeams).where(eq(signInTeams.team, h.team));
+      await tx.insert(accessLog).values({
+        by: 'hub',
+        text: `forgot the sign-in team ${h.name} (${h.role}) added here: hub.config.yaml now names it`,
+      });
+    });
+    dropped.push(h.team);
+  }
+  return dropped;
 }
 
 /**

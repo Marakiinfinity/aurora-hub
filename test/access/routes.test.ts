@@ -7,7 +7,7 @@ import { createApiToken } from '../../src/auth/api-tokens.js';
 import { RECHECK_MS, SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
-import { sessions } from '../../src/db/schema.js';
+import { apiTokens, sessions } from '../../src/db/schema.js';
 import { buildServer } from '../../src/http/server.js';
 import { localBus } from '../../src/redis.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
@@ -62,6 +62,9 @@ let app: FastifyInstance;
 let widgets: WidgetService;
 const cookies: Record<string, string> = {};
 let teamsChanged = 0;
+let orgTeamsDown = false;
+/** Who the gate asked GitHub about: the membership rechecks. */
+let membershipChecks: string[] = [];
 const ORG_TEAMS = [
   { slug: 'devs', name: 'Devs' },
   { slug: 'qa', name: 'QA' },
@@ -108,7 +111,10 @@ beforeEach(async () => {
       { login: 'ann', roles: ['qa'] },
       { login: 'ben', roles: ['qa'] },
     ],
-    orgTeams: async () => ORG_TEAMS,
+    orgTeams: async () => {
+      if (orgTeamsDown) throw Object.assign(new Error('GitHub is down'), { status: 502 });
+      return ORG_TEAMS;
+    },
     onSignInTeamsChanged: () => {
       teamsChanged++;
     },
@@ -118,11 +124,16 @@ beforeEach(async () => {
       teams: ['Devs', 'QA'],
       sessionSecret: 'a-session-secret-of-at-least-32-characters',
       oauth: { authorizeUrl: () => '', userFromCode: async () => PM },
-      isMember: async () => ({ state: 'active', roles: ['dev'] }),
+      isMember: async (login) => {
+        membershipChecks.push(login);
+        return { state: 'active', roles: ['dev'] };
+      },
       now: () => NOW,
     },
   });
   teamsChanged = 0;
+  orgTeamsDown = false;
+  membershipChecks = [];
   cookies.pm = await createSession(db, PM, NOW, ['dev']);
   cookies.bob = await createSession(db, BOB, NOW, ['dev']);
   cookies.ann = await createSession(db, ANN, NOW, ['qa']);
@@ -346,13 +357,13 @@ describe('the sign-in teams', () => {
     expect((await putTeam('pm', 'qa-mac', 'qa')).statusCode).toBe(204);
     expect(await teams()).toEqual(['Devs dev config', 'QA qa config', 'qa-mac qa hub pm']);
     let a = (await get('pm', '/api/access')).json();
-    expect(a.roles.find((r: { role: string }) => r.role === 'qa').teams).toEqual(['QA', 'qa-mac']);
+    expect(a.roles.find((r: { role: string }) => r.role === 'qa').teams).toEqual(['QA', 'QA Mac']);
 
     expect((await putTeam('pm', 'qa-mac', 'mac-testers')).statusCode).toBe(204);
     a = (await get('pm', '/api/access')).json();
     expect(a.roles.map((r: { role: string; teams: string[] }) => `${r.role}: ${r.teams.join(', ')}`)).toEqual([
       'dev: Devs',
-      'mac-testers: qa-mac',
+      'mac-testers: QA Mac',
       'qa: QA',
     ]);
     // The role a planner's team gives takes a rule like any other.
@@ -380,9 +391,46 @@ describe('the sign-in teams', () => {
   });
 
   it('makes everyone due for their membership check, so the change reaches them now', async () => {
-    expect(await checkedAt()).toEqual([NOW.getTime(), NOW.getTime(), NOW.getTime()]);
+    const DUE = NOW.getTime() - RECHECK_MS;
+    const OLD = '2026-11-27T09:00:00.000Z';
+    await createApiToken(db, PM.id, 'read', NOW);
+    // Already past due (GitHub hasn't answered for it since): left as it is.
+    await createSession(db, BOB, new Date(OLD), ['dev']);
+    const tokenChecks = async () =>
+      (await db.select({ at: apiTokens.checkedAt }).from(apiTokens)).map((t) => Date.parse(t.at));
+    expect((await checkedAt()).sort()).toEqual([Date.parse(OLD), ...Array(3).fill(NOW.getTime())]);
+
+    expect((await get('bob', '/api/me')).statusCode).toBe(200);
+    expect(membershipChecks).toEqual([]);
     expect((await putTeam('pm', 'qa-mac', 'qa')).statusCode).toBe(204);
-    expect(await checkedAt()).toEqual(Array(3).fill(NOW.getTime() - RECHECK_MS));
+    expect((await checkedAt()).sort()).toEqual([Date.parse(OLD), DUE, DUE, DUE]);
+    expect(await tokenChecks()).toEqual([DUE]);
+    // The next request asks GitHub again.
+    expect((await get('bob', '/api/me')).statusCode).toBe(200);
+    expect(membershipChecks).toEqual(['bob']);
+
+    // Removing it too.
+    await db.update(sessions).set({ checkedAt: NOW.toISOString() });
+    expect((await removeTeam('pm', 'qa-mac')).statusCode).toBe(204);
+    expect(await checkedAt()).toEqual(Array(4).fill(DUE));
+  });
+
+  it("says so when GitHub can't list the organisation's teams", async () => {
+    orgTeamsDown = true;
+    expect((await get('pm', '/api/access/org-teams')).statusCode).toBe(502);
+    expect((await putTeam('pm', 'qa-mac', 'qa')).statusCode).toBe(502);
+    expect(await teams()).toEqual(['Devs dev config', 'QA qa config']);
+  });
+
+  it('names the teams by their name in the roles, and takes any role name', async () => {
+    expect((await putTeam('pm', 'qa-mac', 'constructor')).statusCode).toBe(204);
+    const a = (await get('pm', '/api/access')).json();
+    expect(a.roles.find((r: { role: string }) => r.role === 'constructor')).toEqual({
+      role: 'constructor',
+      teams: ['QA Mac'],
+      rule: null,
+    });
+    expect((await putTeam('pm', 'qa-mac', `a${'-b'.repeat(20)}`)).statusCode).toBe(400);
   });
 
   it('refuses a team the organisation lacks, a bad role, and anyone but a planner', async () => {
