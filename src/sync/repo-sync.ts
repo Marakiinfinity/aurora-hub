@@ -248,7 +248,7 @@ export async function syncOpenIssues(ctx: SyncContext, repoId: number) {
   return nodes.length;
 }
 
-/** Issues a board change asked for, by node id, 50 per request. */
+/** Issues a board change, a comment on a QA's issue or a QA issue's change asked for, by node id, 50 per request. */
 export async function refreshIssues(ctx: SyncContext, repoId: number, debounceMs: number) {
   const before = new Date(Date.now() - debounceMs).toISOString();
   const due = await ctx.db

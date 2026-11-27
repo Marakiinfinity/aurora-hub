@@ -211,11 +211,15 @@ export const issues = pgTable(
     boardAddedAt: ts('board_added_at'),
     /** The board's QA field: the login of the QA who tests it, null when none is named. */
     qa: text('qa'),
-    /** When its board Status last changed, as GitHub's timeline has it (QA issues only). */
+    /**
+     * When its board Status last changed, as GitHub's timeline has it (or
+     * when it was added to the board): read with the QA issues and the
+     * refresh by node id, not the open issues list.
+     */
     statusSince: ts('status_since'),
-    /** Its QA's latest comment (QA issues only): a QA in Waiting Review has had their say after it. */
+    /** Its QA's latest comment, read as statusSince is: a QA in Waiting Review has had their say after it. */
     qaCommentedAt: ts('qa_commented_at'),
-    /** A board change (projects_v2_item) asked for this issue to be read again. */
+    /** A board change (projects_v2_item), a comment on a QA's issue or its change asked for it to be read again. */
     refreshRequestedAt: ts('refresh_requested_at'),
     /** The organisation's issue type: Bug, Feature, Task, Epic. */
     issueType: text('issue_type'),

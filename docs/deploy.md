@@ -216,7 +216,7 @@ With the App, everything runs on the App's own rate limit, roughly:
 | Crash reports, with each reconcile      | 1 point per 100 changed since the last read                          |
 | QA issues, with each reconcile          | 6 points per 100 changed since the last read; about 6 even with none |
 | Open issues and the board, every 10 min | 3 points per 100 open issues (about 24)                              |
-| Refresh after webhooks                  | 1 point per 25 PRs, 50 issues, or main's CI                          |
+| Refresh after webhooks                  | 1 point per 25 PRs or main's CI; 3 per 50 issues                     |
 | TASKS.md                                | 1 REST request, only when it changed                                 |
 | Merge-queue runs                        | 1 REST request per reconcile                                         |
 

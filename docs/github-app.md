@@ -41,7 +41,7 @@ Repository:
 | Metadata        | Read          | required by GitHub                                                                                                             |
 | Contents        | Read          | `TASKS.md`, `push` events                                                                                                      |
 | Pull requests   | Read          | PRs, reviews, merge queue                                                                                                      |
-| Issues          | Read          | issues, PR comments, milestones, crash reports (their body, read on arrival)                                                   |
+| Issues          | Read          | issues, PR comments, who commented on a QA's issue and when, milestones, crash reports (their body, read on arrival)           |
 | Checks          | Read          | check runs and suites                                                                                                          |
 | Actions         | Read          | workflow runs and jobs, fork runs awaiting approval                                                                            |
 | Commit statuses | Read          | status contexts                                                                                                                |
@@ -63,7 +63,9 @@ Milestone, Push, Release, Label. With organisation Projects read, also
 seconds (the Hub reads that one issue again). Without it, the board's Status
 comes with the open issues, read again every 10 minutes (3 points per 100
 issues), and a closed issue's Status or QA set later (a QA's issue moved to
-Done) is read only once the issue itself changes again.
+Done) is read only once the issue itself changes again. A comment on a QA's
+issue (`qa-assigned`) has the Hub read that issue again too, for Today's To
+test.
 
 ## 2. Keys and IDs
 

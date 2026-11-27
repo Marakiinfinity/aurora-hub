@@ -240,13 +240,13 @@ export function buildToday(login: string, snap: Snapshot): TodayModel {
 
   // To test: in Waiting Review, given to you as QA, and not commented on by
   // you since it got there. Waiting from then; slow and stuck as a review is.
-  const priorityOf = new Map(snap.issues.map((i) => [i.number, i]));
+  const issueOf = new Map(snap.issues.map((i) => [i.number, i]));
   const toTest: RankedItem[] = [];
   for (const b of snap.board) {
     if (b.boardStatus !== TO_TEST || !same(b.qa, login) || !hasQaLabel(b.labels) || isEpic(b)) continue;
-    // Not known when it got there (not read since the Hub keeps it): shown.
+    // Not read with its Status changes and comments yet: shown.
     if (b.qaCommentedAt && b.statusSince && Date.parse(b.qaCommentedAt) > Date.parse(b.statusSince)) continue;
-    const i = priorityOf.get(b.number);
+    const i = issueOf.get(b.number);
     const since = b.statusSince ?? b.updatedAt ?? b.createdAt;
     const input = {
       priority: i?.priority ?? null,

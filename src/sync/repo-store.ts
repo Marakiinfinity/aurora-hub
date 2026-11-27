@@ -21,6 +21,7 @@ import {
 } from '../db/schema.js';
 import { osFamily, readCrashReport, TRIAGED_LABEL, triageSignature } from '../domain/crash-report.js';
 import type { GqlContext } from '../domain/pr-input.js';
+import { hasQaLabel } from '../domain/qa.js';
 import type { TaskLine } from '../domain/tasks.js';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -139,18 +140,27 @@ const latest = (times: (string | undefined)[]) =>
   times.filter((t): t is string => !!t).sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
 
 /**
- * From QaFields: when its Status last changed on project `projectName`, and
- * when its QA last commented among the latest comments. Without them (any
- * other read): nothing, the stored values kept.
+ * From QaFields: when its Status last changed on project `projectName` (when
+ * it was added to it, if the timeline shows no change: added with its
+ * Status), and when its QA last commented among the latest comments.
+ * Without them (any other read): nothing, the stored values kept.
  */
-function qaFieldsOf(i: GqlIssue, projectName: string, qa: string | null | undefined) {
+function qaFieldsOf(
+  i: GqlIssue,
+  projectName: string,
+  item: { createdAt: string } | undefined,
+  qa: string | null | undefined,
+) {
   const out: { statusSince?: string | null; qaCommentedAt?: string | null } = {};
   if (i.statusChanges !== undefined)
-    out.statusSince = latest(
-      (i.statusChanges?.nodes ?? [])
-        .filter((e) => e?.project?.title.toLowerCase() === projectName.toLowerCase())
-        .map((e) => e?.createdAt),
-    );
+    out.statusSince =
+      latest(
+        (i.statusChanges?.nodes ?? [])
+          .filter((e) => e?.project?.title.toLowerCase() === projectName.toLowerCase())
+          .map((e) => e?.createdAt),
+      ) ??
+      item?.createdAt ??
+      null;
   if (i.comments !== undefined && qa !== undefined)
     out.qaCommentedAt = qa
       ? latest(
@@ -193,7 +203,7 @@ export async function storeIssueNode(db: Conn, repoId: number, i: GqlIssue, proj
     boardAddedAt: item?.createdAt ?? null,
     // Absent from older recordings (undefined): left as stored.
     ...(!item ? { qa: null } : item.qa !== undefined ? { qa: item.qa?.name ?? null } : {}),
-    ...qaFieldsOf(i, projectName, !item ? null : item.qa === undefined ? undefined : (item.qa?.name ?? null)),
+    ...qaFieldsOf(i, projectName, item, !item ? null : item.qa === undefined ? undefined : (item.qa?.name ?? null)),
     ...(i.stateReason !== undefined ? { stateReason: i.stateReason?.toLowerCase() ?? null } : {}),
     ...(i.issueFieldValues !== undefined ? { priority: priorityOf(i).name, priorityRank: priorityOf(i).rank } : {}),
     ...(i.issueType !== undefined ? { issueType: i.issueType?.name ?? null } : {}),
@@ -212,9 +222,32 @@ export async function storeIssueNode(db: Conn, repoId: number, i: GqlIssue, proj
   // the board's Status and the issue fields webhooks don't carry are taken anyway.
   const set: Record<string, unknown> = { ...rest };
   for (const key of WEBHOOK_FIELDS) set[key] = keepNewer(key);
+  const values: typeof issues.$inferInsert = { ...row };
+  // A QA's issue: when its QA last commented, and when its Status changed
+  // (Today's To test). The SET expressions see the row as stored.
+  const qaChanged = sql`lower(${issues.qa}) is distinct from lower(excluded.qa)`;
+  if (i.statusChanges !== undefined) {
+    // Read with QaFields. A QA's note older than the latest comments read
+    // is kept: more than 20 comments after it don't bring the issue back.
+    if ('qaCommentedAt' in row)
+      set.qaCommentedAt = sql`case when ${qaChanged} then excluded.qa_commented_at else greatest(${issues.qaCommentedAt}, excluded.qa_commented_at) end`;
+  } else if (hasQaLabel(row.labels)) {
+    // Read without them (the open issues list), its Status or its QA
+    // changed: read again with them (the refresh), as a board webhook
+    // would ask. Another QA meanwhile: the last one's note isn't theirs.
+    const changed =
+      'qa' in row
+        ? sql`(${issues.boardStatus} is distinct from excluded.board_status or ${qaChanged})`
+        : sql`${issues.boardStatus} is distinct from excluded.board_status`;
+    const asked = new Date().toISOString();
+    set.refreshRequestedAt = sql`case when ${changed} then ${asked}::timestamptz else ${issues.refreshRequestedAt} end`;
+    if ('qa' in row) set.qaCommentedAt = sql`case when ${qaChanged} then null else ${issues.qaCommentedAt} end`;
+    // New to the Hub: not read with them yet.
+    values.refreshRequestedAt = asked;
+  }
   await db
     .insert(issues)
-    .values(row)
+    .values(values)
     .onConflictDoUpdate({ target: [issues.repoId, issues.number], set });
 }
 
@@ -253,7 +286,7 @@ export async function closeIssuesNotIn(db: Conn, repoId: number, openNumbers: nu
   return gone.map((g) => g.n);
 }
 
-/** A board item changed: its issue is read again by node id (see the refresh). */
+/** A board item changed, or a QA's issue was commented on: the issue is read again by node id (see the refresh). */
 export async function requestIssueRefresh(db: Conn, nodeId: string) {
   const hit = await db
     .update(issues)

@@ -27,7 +27,7 @@ only draws it. Bots' PRs and issues appear nowhere.
   those needing a description, and the review slots. A PR needs a
   description when the description check labelled it `needs-description`;
   its row names the parts the check's rules still find missing (`Issue
-line`, `Sections`, or a section of the template). It names none once the
+  line`, `Sections`, or a section of the template). It names none once the
   author has fixed them (until the check takes the label off), for a draft
   (the check skips them), and while the Hub has not read the description
   yet (up to the next reconcile after an update).
@@ -109,7 +109,7 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
 
 - **Search** (Ctrl+K, ⌘K on a Mac, or `/`; the box at the top): PRs, issues,
   milestones, `TASKS.md` lines and the cards, a few of each (`GET
-/api/search?q=`), the Hub's views (`ship` finds Ship), and for a single
+  /api/search?q=`), the Hub's views (`ship` finds Ship), and for a single
   word the people whose login holds it. Every word must match: a PR's
   number, title, author, branch or labels; an issue's number, title,
   assignees, labels, type, Priority or Status. A number, with `#` or
@@ -146,7 +146,6 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
   more suggestions, so Enter opens the first result. A quote left open
   takes the rest of the query into the value. At most 12 words and filters
   count.
-
 - **PR page** (`/pr/<number>`): what the side panel shows, at its own
   address, to share or keep open. Merged and closed PRs too, with when they
   were merged or closed, so a link never ends on an error; bots' PRs never.
@@ -178,8 +177,9 @@ board **Priority**, then the **entries** of your profile and the team focus
 (labels, and PR review for the next reviews), then the longest waiting, by
 the time each item shows (below). A PR takes the best Priority of the issues
 it closes, and their labels with its own. The profiles' limits hold for the
-next reviews, the issues to test and your issues, as in My queue, and a line at the bottom
-counts what they leave out of those this page would have listed.
+next reviews, the issues to test and your issues, as in My queue, and a
+line at the bottom counts what they leave out of those this page would have
+listed.
 Your sessions come first in Waiting on you, and the next reviews keep My
 queue's own order, after the reviews you are in. A line at the top names
 the profiles in use and opens the Priorities window.
@@ -199,16 +199,14 @@ is left out, except a planner's. Only issues on the project board count.
 
 An issue to test leaves once its QA comments on it after it reached Waiting
 Review (any comment of theirs: their note that all is well is their part
-done), and comes back if it leaves Waiting Review and returns. The Hub reads
-when its board Status last changed and its latest 20 comments with the QA
-issues, and again after a board change or a comment on it (the **Projects
-v2 item** and **Issue comment** webhooks); without the board's webhook, a
-Status change is seen only once the issue itself changes again. One the Hub
-hasn't read that way yet shows until it has.
-Today is pushed again whenever the Hub recomputes and something it reads has
-changed: the PRs, issues, board, reporters, reviews or the priorities, or,
-once 10 minutes have passed, the ages. The 10-minute reconcile recomputes
-while the Hub reads GitHub.
+done), and comes back if it leaves Waiting Review and returns, or is given
+to another QA. The Hub reads when its board Status last changed (when it
+was added to the board, if it came with its Status) and its latest 20
+comments with the QA issues, and again whenever its Status or its QA
+changes or it is commented on: within seconds through the **Projects v2
+item** and **Issue comment** webhooks, or, without them, at the next read
+of the open issues or the QA issues (every 10 minutes). A QA's note stays counted however many comments follow it.
+One the Hub hasn't read that way yet shows until it has.
 
 ## People, epics and milestones
 

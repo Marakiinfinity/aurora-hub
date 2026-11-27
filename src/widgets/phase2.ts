@@ -81,7 +81,7 @@ export interface SnapshotBoardIssue {
   /** An epic's sub-issues: all, and the closed ones. */
   subTotal?: number | null;
   subDone?: number | null;
-  /** The board's QA field: who tests it, when it carries `qa-assigned`. */
+  /** The board's QA field: who tests it (Today's To test wants the `qa-assigned` label too). */
   qa?: string | null;
   /** When its board Status last changed, and its QA's latest comment (QA issues only). */
   statusSince?: string | null;
