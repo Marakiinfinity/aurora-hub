@@ -226,7 +226,7 @@ describe('the panel and status routes', () => {
       id: 'd1',
       event: 'issue_comment',
       status: 'failed',
-      error: 'boom',
+      error: 'Error: boom\n    at handler (/app/dist/index.js:1:2)',
       receivedAt: '2026-11-26T11:00:00Z',
     });
     const bus = localBus();
@@ -293,7 +293,7 @@ describe('the panel and status routes', () => {
       health: 'warn',
       access: 'token',
       sync: { reconcileAt: '2026-11-26T11:58:00Z', quota: { remaining: 4321 } },
-      webhooks: { day: { failed: 1 }, failures: [{ event: 'issue_comment', error: 'boom' }] },
+      webhooks: { day: { failed: 1 }, failures: [{ event: 'issue_comment', error: 'Error: boom' }] }, // no stack trace
     });
     expect(s.notes).toEqual(['1 webhook deliveries failed in the last day.']);
     expect((await app.inject({ url: '/api/status' })).statusCode).toBe(401);

@@ -140,7 +140,8 @@ export async function registerStatus(app: FastifyInstance, o: StatusOptions) {
         lastAt: last ? iso(last.at) : null,
         lastEvent: last?.event ?? null,
         day: { done: n('done'), pending: n('pending') + n('processing'), failed: n('failed') },
-        failures: failures.map((f) => ({ event: f.event, at: iso(f.at), error: f.error })),
+        // The error's first line: the stack is for the server log, not every member and read token.
+        failures: failures.map((f) => ({ event: f.event, at: iso(f.at), error: f.error?.split('\n')[0] || null })),
       },
       reporters: reporters.map((r) => ({ ...r, reportedAt: iso(r.reportedAt) })),
       discord: (meta('discord') as Delivery) ?? null,

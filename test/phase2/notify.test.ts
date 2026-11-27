@@ -149,6 +149,44 @@ describe('notification rules', () => {
     expect(run(snap([]), fresh, fresh).out).toEqual([[], ['release-published'], []]);
   });
 
+  it('a release with a long name keeps its title under what Discord accepts', () => {
+    const release = {
+      id: 2,
+      tag: 'v2',
+      name: 'x'.repeat(400),
+      prerelease: false,
+      url: 'u',
+      publishedAt: '2026-11-23T11:00:00Z',
+      updatedAt: '2026-11-23T11:00:00Z',
+      assets: [],
+    };
+    const r = evaluate(snap([], { releases: [release] }), new Map(), ['release-published'], NOW);
+    expect(r.messages).toHaveLength(1);
+    expect(r.messages[0]?.title.length).toBeLessThanOrEqual(250);
+  });
+
+  it('never ends a clipped title on half of an emoji', () => {
+    const release = (name: string) => ({
+      id: 3,
+      tag: 'v3',
+      name,
+      prerelease: false,
+      url: 'u',
+      publishedAt: '2026-11-23T11:00:00Z',
+      updatedAt: '2026-11-23T11:00:00Z',
+      assets: [],
+    });
+    // '🚀 Released: ' is 13 units; the emoji then straddles the cut at 249.
+    const title = evaluate(
+      snap([], { releases: [release(`${'x'.repeat(235)}😀${'y'.repeat(20)}`)] }),
+      new Map(),
+      ['release-published'],
+      NOW,
+    ).messages[0]?.title as string;
+    expect(title.endsWith('…')).toBe(true);
+    expect(/[\uD800-\uDBFF]…$/.test(title)).toBe(false);
+  });
+
   it('a rule left out of the config sends nothing', () => {
     const r = evaluate(snap([], main('FAILURE', 'webhook')), new Map([['main-ci', 'Ok']]), ['verdict-warn-fail'], NOW);
     expect(r.messages).toEqual([]);

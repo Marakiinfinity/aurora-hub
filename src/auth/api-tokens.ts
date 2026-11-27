@@ -1,7 +1,7 @@
 // Personal API tokens: `hub_` and 43 random characters, sent as
 // `Authorization: Bearer hub_…`. Only the SHA-256 is stored.
 
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { apiTokens, users } from '../db/schema.js';
 import { randomToken } from './github-oauth.js';
@@ -79,14 +79,18 @@ export async function createApiToken(
   scope: TokenScope = 'read',
   confirmedAt: string = now.toISOString(),
 ): Promise<(ApiTokenInfo & { token: string }) | null> {
-  const count = (await db.select({ id: apiTokens.id }).from(apiTokens).where(eq(apiTokens.userId, userId))).length;
-  if (count >= MAX_TOKENS_PER_USER) return null;
-  const token = TOKEN_PREFIX + randomToken();
-  const [row] = await db
-    .insert(apiTokens)
-    .values({ userId, name, scope, tokenHash: hashToken(token), prefix: token.slice(0, 12), checkedAt: confirmedAt })
-    .returning();
-  return { ...info(row as typeof apiTokens.$inferSelect), token };
+  return db.transaction(async (tx) => {
+    // One at a time per person: two requests at once would both count under the limit.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`api-tokens:${userId}`}, 0))`);
+    const count = (await tx.select({ id: apiTokens.id }).from(apiTokens).where(eq(apiTokens.userId, userId))).length;
+    if (count >= MAX_TOKENS_PER_USER) return null;
+    const token = TOKEN_PREFIX + randomToken();
+    const [row] = await tx
+      .insert(apiTokens)
+      .values({ userId, name, scope, tokenHash: hashToken(token), prefix: token.slice(0, 12), checkedAt: confirmedAt })
+      .returning();
+    return { ...info(row as typeof apiTokens.$inferSelect), token };
+  });
 }
 
 /** Deletes one of the user's tokens; false when it isn't theirs or doesn't exist. */

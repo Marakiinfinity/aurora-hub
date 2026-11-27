@@ -66,7 +66,7 @@ describe('calendar feed', () => {
   });
 
   it('escapes text and folds long lines without splitting a character', () => {
-    expect(escapeText('a,b;c\\d\ne')).toBe('a\\,b;c\\\\d\\ne');
+    expect(escapeText('a,b;c\\d\ne')).toBe('a\\,b\\;c\\\\d\\ne');
     const folded = fold(`SUMMARY:${'é'.repeat(60)}`);
     for (const l of folded.split('\r\n')) expect(Buffer.byteLength(l)).toBeLessThanOrEqual(75);
     expect(folded.replace(/\r\n /g, '')).toBe(`SUMMARY:${'é'.repeat(60)}`);

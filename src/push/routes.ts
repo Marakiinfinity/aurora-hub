@@ -8,7 +8,7 @@
 //   GET    /api/push/waiting    → {items}: your sessions waiting now
 //   POST   /api/push/test       → {devices}: a push to your devices, to try them
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type {} from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
@@ -30,6 +30,25 @@ export interface PushRouteOptions {
 
 /** A person's devices at most: phones, laptops, a desktop app or two. */
 export const MAX_DEVICES = 10;
+
+/** Turns notifications on for `endpoint`, as `userId`'s; false at the device limit. */
+export async function addDevice(db: Db, userId: number, endpoint: string): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    // One at a time per person: two requests at once would both count under the limit.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`push-devices:${userId}`}, 0))`);
+    const mine = await tx
+      .select({ endpoint: pushSubscriptions.endpoint })
+      .from(pushSubscriptions)
+      .where(eq(pushSubscriptions.userId, userId));
+    if (mine.length >= MAX_DEVICES && !mine.some((m) => m.endpoint === endpoint)) return false;
+    await tx
+      .insert(pushSubscriptions)
+      .values({ userId, endpoint })
+      // A browser signed in as someone else before: it's now this person's.
+      .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId } });
+    return true;
+  });
+}
 
 export async function registerPush(app: FastifyInstance, o: PushRouteOptions) {
   const now = o.now ?? (() => new Date());
@@ -58,17 +77,8 @@ export async function registerPush(app: FastifyInstance, o: PushRouteOptions) {
   app.post('/api/push/subscribe', { preHandler: [sameOrigin, app.requireSession] }, async (req, reply) => {
     const endpoint = endpointOf(req);
     if (!allowedEndpoint(endpoint)) return reply.code(400).send({ error: 'not a browser push service address' });
-    const mine = await o.db
-      .select({ endpoint: pushSubscriptions.endpoint })
-      .from(pushSubscriptions)
-      .where(eq(pushSubscriptions.userId, user(req).id));
-    if (mine.length >= MAX_DEVICES && !mine.some((m) => m.endpoint === endpoint))
+    if (!(await addDevice(o.db, user(req).id, endpoint)))
       return reply.code(409).send({ error: `at most ${MAX_DEVICES} devices: turn one off first` });
-    await o.db
-      .insert(pushSubscriptions)
-      .values({ userId: user(req).id, endpoint })
-      // A browser signed in as someone else before: it's now this person's.
-      .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId: user(req).id } });
     req.log.info({ login: user(req).login, host: new URL(endpoint).host }, 'notifications on');
     return reply.code(204).send();
   });

@@ -1,4 +1,5 @@
 import { createPublicKey, verify } from 'node:crypto';
+import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
@@ -7,6 +8,7 @@ import type { Db } from '../../src/db/client.js';
 import { pushSubscriptions } from '../../src/db/schema.js';
 import { buildServer } from '../../src/http/server.js';
 import { dueWaits, Pusher } from '../../src/push/pusher.js';
+import { addDevice, MAX_DEVICES } from '../../src/push/routes.js';
 import { allowedEndpoint, loadVapid, type Vapid, vapidHeader } from '../../src/push/vapid.js';
 import type { Snapshot } from '../../src/widgets/model.js';
 import { EMPTY_PHASE2 } from '../../src/widgets/phase2.js';
@@ -235,6 +237,41 @@ describe('the push routes', () => {
       payload: { endpoint: FCM },
     });
     expect(await db.select().from(pushSubscriptions)).toEqual([]);
+  });
+
+  // As for tokens: PGlite runs transactions one at a time, so the advisory
+  // lock itself isn't tested here, only the one transaction.
+  it('stop at the device limit when many devices turn on at once', async () => {
+    const added = await Promise.all(
+      Array.from({ length: MAX_DEVICES + 3 }, (_, i) => addDevice(db, ALICE.id, `${FCM}-${i}`)),
+    );
+    expect(added.filter(Boolean)).toHaveLength(MAX_DEVICES);
+    expect(await db.select().from(pushSubscriptions)).toHaveLength(MAX_DEVICES);
+  });
+
+  it('refuse a device past the limit, take one again that is on, and move one from someone else', async () => {
+    for (let i = 0; i < MAX_DEVICES; i++) expect(await addDevice(db, ALICE.id, `${FCM}-${i}`)).toBe(true);
+    const subscribe = (endpoint: string, as = cookie) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/push/subscribe',
+        headers: { cookie: as, ...page },
+        payload: { endpoint },
+      });
+    expect((await subscribe(`${FCM}-one-too-many`)).statusCode).toBe(409);
+    expect((await subscribe(`${FCM}-0`)).statusCode).toBe(204); // already hers: fine at the limit
+
+    // A browser Bob used before, now signed in as Alice (with room): it's hers.
+    const BOB = { id: 202, login: 'bob', name: null, avatarUrl: null };
+    await createSession(db, BOB, NOW);
+    await addDevice(db, BOB.id, `${FCM}-shared`);
+    await db.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, `${FCM}-9`));
+    expect((await subscribe(`${FCM}-shared`)).statusCode).toBe(204);
+    const [shared] = await db
+      .select()
+      .from(pushSubscriptions)
+      .where(eq(pushSubscriptions.endpoint, `${FCM}-shared`));
+    expect(shared?.userId).toBe(ALICE.id);
   });
 
   it('tell the service worker what is waiting, without a session nothing', async () => {

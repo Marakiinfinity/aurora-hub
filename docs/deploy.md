@@ -69,6 +69,8 @@ curl -s localhost:8080/healthz    # {"ok":true,"checks":{"db":"ok","redis":"ok"}
 docker compose logs -f hub        # "backfill done" on the first start
 ```
 
+A part that isn't answering shows `down` there (`503`), and `docker compose logs hub` says why.
+
 Migrations run on every start. The first start fills the database from
 GitHub (about a minute); a restart catches up on what changed while down.
 

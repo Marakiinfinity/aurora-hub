@@ -14,6 +14,7 @@ import {
   webhookDeliveries,
 } from '../../src/db/schema.js';
 import { buildServer } from '../../src/http/server.js';
+import type { Bus } from '../../src/redis.js';
 import { forThisRepo } from '../../src/webhooks/route.js';
 import { sign } from '../../src/webhooks/signature.js';
 import { processOne } from '../../src/worker/queue.js';
@@ -127,6 +128,22 @@ describe('webhook intake', () => {
     const res = await app.inject({ method: 'GET', url: '/healthz' });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ ok: true, checks: { db: 'ok' } });
+  });
+
+  it('says what is down on /healthz, not the error (it names hosts and ports)', async () => {
+    const down = await buildServer({
+      db,
+      webhookSecret: SECRET,
+      bus: {
+        ping: async () => {
+          throw new Error('connect ECONNREFUSED 10.0.0.5:6379');
+        },
+      } as unknown as Bus,
+    });
+    const res = await down.inject({ method: 'GET', url: '/healthz' });
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toEqual({ ok: false, checks: { db: 'ok', redis: 'down' } });
+    await down.close();
   });
 });
 

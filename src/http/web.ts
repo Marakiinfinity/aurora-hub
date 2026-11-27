@@ -38,6 +38,8 @@ export async function registerWeb(app: FastifyInstance, root: string) {
     root,
     wildcard: false,
     index: false,
+    // index.html only as `/` serves it: behind sign-in, with the page's CSP.
+    globIgnore: ['index.html'],
     setHeaders: (res, path) => {
       // Vite fingerprints asset names: they never change once built.
       const file = relative(root, path).split(sep).join('/');

@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cleanName, looksLikeToken, MAX_TOKENS_PER_USER } from '../../src/auth/api-tokens.js';
+import { cleanName, createApiToken, looksLikeToken, MAX_TOKENS_PER_USER } from '../../src/auth/api-tokens.js';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession, hashToken } from '../../src/auth/sessions.js';
 import type { Membership } from '../../src/auth/team.js';
@@ -157,6 +157,17 @@ describe('personal API tokens', () => {
     for (let i = 0; i < MAX_TOKENS_PER_USER; i++) expect((await create(aliceCookie, `t${i}`)).statusCode).toBe(201);
     expect((await create(aliceCookie, 'one too many')).statusCode).toBe(409);
     expect((await create(bobCookie, 'bob has room')).statusCode).toBe(201);
+  });
+
+  // PGlite runs transactions one at a time, so this covers the count and the
+  // insert sharing one transaction; the advisory lock that does the same on
+  // Postgres (READ COMMITTED) isn't tested here.
+  it('stop at the limit when many are asked for at once', async () => {
+    const made = await Promise.all(
+      Array.from({ length: MAX_TOKENS_PER_USER + 5 }, (_, i) => createApiToken(db, ALICE.id, `t${i}`, clock)),
+    );
+    expect(made.filter(Boolean)).toHaveLength(MAX_TOKENS_PER_USER);
+    expect(await db.select().from(apiTokens)).toHaveLength(MAX_TOKENS_PER_USER);
   });
 
   it('stop working, with the sessions, once their owner leaves the team', async () => {

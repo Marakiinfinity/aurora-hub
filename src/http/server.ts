@@ -53,21 +53,24 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     ? Fastify({ loggerInstance: deps.logger, trustProxy: true })
     : Fastify({ logger: false, trustProxy: true });
 
-  // Docker polls it every 30 s: keep it out of the info log.
-  app.get('/healthz', { logLevel: 'warn' }, async (_req, reply) => {
+  // Docker polls it every 30 s: keep it out of the info log. Anyone can ask,
+  // so it says what is down, and the log says why (an error names hosts and ports).
+  app.get('/healthz', { logLevel: 'warn' }, async (req, reply) => {
     const checks: Record<string, string> = {};
     try {
       await deps.db.execute(sql`select 1`);
       checks.db = 'ok';
-    } catch (e) {
-      checks.db = (e as Error).message;
+    } catch (err) {
+      req.log.warn({ err }, 'health: database down');
+      checks.db = 'down';
     }
     if (deps.bus) {
       try {
         await deps.bus.ping();
         checks.redis = 'ok';
-      } catch (e) {
-        checks.redis = (e as Error).message;
+      } catch (err) {
+        req.log.warn({ err }, 'health: redis down');
+        checks.redis = 'down';
       }
     }
     const ok = Object.values(checks).every((v) => v === 'ok');

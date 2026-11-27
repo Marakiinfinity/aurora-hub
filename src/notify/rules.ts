@@ -24,7 +24,12 @@ export interface RuleResult {
   messages: Message[];
 }
 
-const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+/** At most n UTF-16 units (Discord's count), never ending on half of an emoji. */
+const clip = (s: string, n: number) => {
+  if (s.length <= n) return s;
+  const cut = s.slice(0, n - 1);
+  return `${/[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut}…`;
+};
 
 export function evaluate(
   snap: Snapshot,
@@ -117,7 +122,7 @@ export function evaluate(
         .map((c) => (c.kind === 'CheckRun' ? c.name : c.context));
       messages.push({
         rule: 'main-ci-red',
-        title: `🔴 ${repo.defaultBranch} CI is red`,
+        title: clip(`🔴 ${repo.defaultBranch} CI is red`, 250),
         url: commit,
         description: clip(`${what}\nFailed: ${failed.join(', ') || 'a check'}`, 1500),
         colour: 'danger',
@@ -126,7 +131,7 @@ export function evaluate(
     if (st === 'Ok' && prev === 'Fail' && on('main-ci-recovered')) {
       messages.push({
         rule: 'main-ci-recovered',
-        title: `🟢 ${repo.defaultBranch} CI is green again`,
+        title: clip(`🟢 ${repo.defaultBranch} CI is green again`, 250),
         url: commit,
         description: clip(what, 1500),
         colour: 'success',
@@ -142,7 +147,8 @@ export function evaluate(
     if (fresh && on('release-published')) {
       messages.push({
         rule: 'release-published',
-        title: r.prerelease ? `🌙 Nightly ${r.tag}` : `🚀 Released: ${r.name || r.tag}`,
+        // Discord refuses a title over 256 characters, and with it the message.
+        title: clip(r.prerelease ? `🌙 Nightly ${r.tag}` : `🚀 Released: ${r.name || r.tag}`, 250),
         url: r.url,
         description: `${r.tag}${r.assets.length ? ` · ${r.assets.length} downloads` : ''}`,
         colour: r.prerelease ? 'violet' : 'success',
