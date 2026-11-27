@@ -11,6 +11,7 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { type ReactNode, StrictMode, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Board, Tasks } from './browse';
+import { ChangesChip, ChangesProvider } from './changes';
 import { CardSlotProvider, useLayout } from './layout';
 import { LensBar } from './lens';
 import { useLive } from './live';
@@ -135,6 +136,7 @@ function App() {
           {live === 'live' ? 'Live' : live === 'connecting' ? 'Connecting' : 'Reconnecting'}
         </span>
         <span className="spacer" />
+        <ChangesChip />
         <Search cards={searchCards} onCard={onCard} />
         {updated ? (
           <span className="update" role="status">
@@ -287,7 +289,9 @@ createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
     <QueryClientProvider client={client}>
       <PrPanelProvider>
-        <App />
+        <ChangesProvider>
+          <App />
+        </ChangesProvider>
       </PrPanelProvider>
     </QueryClientProvider>
   </StrictMode>,
