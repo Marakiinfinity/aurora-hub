@@ -99,7 +99,7 @@ test('a planner adds a sign-in team, changes its role and removes it', async ({ 
   await expect(dialog.locator('.history')).toContainText('tester added the sign-in team QA Mac, as qa');
 });
 
-test('a planner lets someone outside the teams sign in by their login, then takes them off', async ({
+test('a planner lets someone outside the teams sign in by their login, offers them an issue, then takes them off', async ({
   page,
   browser,
 }) => {
@@ -135,6 +135,28 @@ test('a planner lets someone outside the teams sign in by their login, then take
     roles: ['contributor'],
     access: { prs: { level: 'mine' }, issues: { level: 'mine' }, qa: 'none' },
   });
+  // Only a contributor: they start on their view, nothing offered yet.
+  await expect(them).toHaveURL(/\/contribute$/);
+  await expect(them.getByText('Nothing offered to you yet.')).toBeVisible();
+
+  // A planner offers them an issue, they ask for it, the planner sees it asked for.
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await page.goto('/contribute');
+  const theirSection = page.locator('section', { has: page.locator('h2', { hasText: /^Cleo$/ }) });
+  await theirSection.getByLabel('An issue to offer Cleo').selectOption({ label: '#902 Weather menu (Todo)' });
+  await theirSection.getByRole('button', { name: 'Offer', exact: true }).click();
+  await expect(theirSection).toContainText('offered by tester');
+  await them.reload();
+  const offer = them.locator('li', { hasText: 'Weather menu' });
+  await offer.getByRole('button', { name: "I'd like this" }).click();
+  await expect(offer).toContainText('you asked for it');
+  await page.reload();
+  await expect(theirSection).toContainText('asked for it');
+  await theirSection.getByRole('button', { name: 'Withdraw' }).click();
+  await expect(theirSection).toContainText('Nothing offered to Cleo yet.');
+  await them.reload();
+  await expect(them.getByText('Nothing offered to you yet.')).toBeVisible();
+  await page.getByRole('button', { name: 'Access: who sees what' }).click();
 
   page.once('dialog', (d) => d.accept());
   await dialog.getByRole('button', { name: 'Take Cleo off the list' }).click();

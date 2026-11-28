@@ -282,6 +282,46 @@ Bots' issues count like anyone's: the label says they are QA work. The page
 reads the database and refreshes every minute and when the Hub pushes a
 change.
 
+## Contribute
+
+The contributor view (`/contribute`, from the bar's views and from search)
+holds the issues the planners would like someone to take
+(`src/domain/contribute.ts`). It is in the bar for the planners and for
+whoever has the `contributor` role (the role a
+[sign-in login](access.md#sign-in-logins) starts with); someone who has no
+other role opens the Hub on it.
+
+An issue is **offered** to someone when:
+
+1. a planner offered it to them, here: any open issue nobody is assigned,
+   in any column, epics left out;
+2. or it is on the board in **Todo**, nobody is assigned, not an epic, and
+   it carries a label that is a **limit** in their own Priorities profile
+   (a shared profile or their own labels, [Priorities](priorities.md)): a
+   `good first issue` limit offers every such issue. The team focus's
+   limits offer nothing: they hold for everyone.
+
+An issue stops being offered once anyone is assigned on GitHub: to them, it
+moves to theirs; to someone else, it is taken. Their rule lets what is
+offered to them through, whatever its issues level ([Access](access.md)).
+
+- **For a contributor**: **Offered to you**, a planner's picks first, then
+  the profile's, each in their queue's order (Priority, then their
+  profile's entries, then the longest waiting), with why it is offered (who
+  offered it, when; or the label it matched). **I'd like this** asks for
+  one: the planners see it, and assign it on GitHub (the Hub writes nothing
+  there); **Never mind** takes the request back. **Yours**: the open issues
+  assigned to them, epics left out, with the PRs closing them that their
+  access shows.
+- **For a planner**: everyone with the `contributor` role, and whoever has
+  an offer, each with what is offered to them (a request shows as "asked
+  for it"), an **Offer** picker (the open issues nobody is assigned, epics
+  left out), **Withdraw** for their own picks (the request goes with it),
+  and the issues theirs. Offers and withdrawals are in the Priorities
+  window's history.
+
+The page refreshes every minute, and after each change.
+
 ## Since your last visit
 
 Every open PR that is new or has moved since your last visit carries a mark

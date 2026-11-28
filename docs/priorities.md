@@ -57,6 +57,12 @@ lane, an urgent or quiet issue's time since its last update, and an issue
 to test's since it reached Waiting Review. The next reviews keep My queue's
 order, after the reviews you are in.
 
+A limit in someone's own profile also **offers** them the Todo issues
+nobody is assigned that carry its label, on the
+[contributor view](dashboard.md#contribute): a contributor whose own labels
+have `good first issue` as a limit is offered those. The team focus's limits
+offer nothing.
+
 ## Profiles
 
 A **profile** is a name, what it is for, and entries in order. The

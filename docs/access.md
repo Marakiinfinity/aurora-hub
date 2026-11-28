@@ -62,7 +62,7 @@ team (it writes nothing to GitHub); this is how they sign in without one.
   window shows their new login at their next sign-in), and whoever takes
   up a login they gave up is not let in.
 - The role starts as `contributor`, whose rule the Hub seeds: PRs their
-  own, issues their own, QA none (unless the role already had a rule, or a
+  own, issues their own (and those offered to them), QA none (unless the role already had a rule, or a
   team the planners added gives it: its members keep what they saw). Its
   rule can be edited before anyone has the role. A planner can give the
   role another rule, or a person another role, like any other.
@@ -86,7 +86,8 @@ A rule gives each kind a level:
 "Reviewing now" is what their reporter or Claude Code hook says
 ([Work in progress](dashboard.md)); "lately" is the last 14 days of review
 comments. An issue to test that their QA level shows is shown as an issue
-too.
+too, and so is an issue offered to them to take
+([Contribute](dashboard.md#contribute)), whatever their issues level.
 
 PRs and issues can also list **labels**: an item carrying one shows whatever
 the level. A PR counts its own labels and those of the issues it closes. So

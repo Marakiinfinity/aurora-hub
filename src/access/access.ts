@@ -6,6 +6,8 @@
 // the pages, search), so what a rule leaves out never reaches the page.
 // docs/access.md.
 
+import { offeredTo } from '../domain/contribute.js';
+import { focusOf, NO_CHOICE } from '../domain/priorities.js';
 import { hasQaLabel } from '../domain/qa.js';
 import type { Snapshot } from '../widgets/model.js';
 
@@ -109,11 +111,13 @@ export function resolveAccess(login: string, roles: string[], rules: AccessRules
 /**
  * People with the same key get the same widgets: `full` for everything, so
  * they share today's broadcast. The login counts only where a level is
- * "their own": everyone with the same rule otherwise shares one build.
+ * "their own", or issues are offered to them (`offered`): everyone with the
+ * same rule otherwise shares one build.
  */
-export function accessKey(a: Access): string {
+export function accessKey(a: Access, offered = false): string {
   if (isEverything(a)) return 'full';
-  const personal = a.prs.level === 'mine' || a.issues.level === 'mine' || a.qa === 'mine';
+  const personal =
+    a.prs.level === 'mine' || a.issues.level === 'mine' || a.qa === 'mine' || (offered && a.issues.level !== 'all');
   return JSON.stringify([personal ? a.login.toLowerCase() : null, a.prs, a.issues, a.qa]);
 }
 
@@ -148,10 +152,14 @@ export interface IssueFacts {
   qa?: string | null;
 }
 
-/** What else a PR's visibility depends on: the labels of the issues it closes, the PRs they posted a review on. */
+/**
+ * What else visibility depends on: the labels of the issues a PR closes, the
+ * PRs they posted a review on, the issues offered to them.
+ */
 export interface VisibilityContext {
   issueLabels?: (n: number) => string[] | undefined;
   reviewed?: (n: number) => boolean;
+  offered?: (n: number) => boolean;
 }
 
 const hasLabel = (labels: string[], wanted: string[]) => labels.some((l) => wanted.some((w) => same(w, l)));
@@ -180,6 +188,8 @@ export class Visibility {
     if (level === 'all') return true;
     if (level === 'mine' && i.assignees.some((a) => same(a, this.access.login))) return true;
     if (hasLabel(i.labels, labels)) return true;
+    // An issue offered to them to take (src/domain/contribute.ts), whatever the level.
+    if (this.ctx.offered?.(i.number)) return true;
     // An issue to test is shown to whoever its QA work is shown to.
     return this.qa(i);
   }
@@ -199,13 +209,26 @@ export class Visibility {
   }
 }
 
-/** The rule's view of a snapshot: the labels of its open issues, the reviews they posted. */
-export function visibilityFor(access: Access, snap: Pick<Snapshot, 'issues' | 'board' | 'reviewsPosted'>): Visibility {
+/** The issues offered to `login` in a snapshot: a planner's picks and their profile's limits. */
+export function offeredIn(login: string, snap: Pick<Snapshot, 'board' | 'offers' | 'queue'>) {
+  return offeredTo(login, snap.board, snap.offers ?? [], focusOf(snap.queue ?? NO_CHOICE, login).mine);
+}
+
+/** The rule's view of a snapshot: the labels of its open issues, the reviews they posted, what is offered to them. */
+export function visibilityFor(
+  access: Access,
+  snap: Pick<Snapshot, 'issues' | 'board' | 'reviewsPosted' | 'offers' | 'queue'>,
+): Visibility {
   const labels = new Map<number, string[]>();
   for (const i of snap.issues) labels.set(i.number, i.labels);
   for (const b of snap.board) if (!labels.has(b.number)) labels.set(b.number, b.labels);
   const reviewed = new Set((snap.reviewsPosted ?? []).filter((r) => same(r.author, access.login)).map((r) => r.pr));
-  return new Visibility(access, { issueLabels: (n) => labels.get(n), reviewed: (n) => reviewed.has(n) });
+  const offered = offeredIn(access.login, snap);
+  return new Visibility(access, {
+    issueLabels: (n) => labels.get(n),
+    reviewed: (n) => reviewed.has(n),
+    offered: (n) => offered.has(n),
+  });
 }
 
 /**

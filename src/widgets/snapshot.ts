@@ -2,6 +2,7 @@
 
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { type FileConfig, isBot } from '../config/config.js';
+import { loadOffers, loadRequests } from '../contribute/store.js';
 import type { Db } from '../db/client.js';
 import {
   checkRollups,
@@ -73,6 +74,8 @@ export async function loadSnapshot(
       agents: await loadAgentRows(db),
       staleDays: config.staleDays ?? 7,
       queue: await loadQueueChoice(db),
+      offers: await loadOffers(db),
+      requests: await loadRequests(db),
     };
   }
 
@@ -195,6 +198,8 @@ export async function loadSnapshot(
     agents: await loadAgentRows(db),
     staleDays: config.staleDays ?? 7,
     queue: await loadQueueChoice(db),
+    offers: await loadOffers(db),
+    requests: await loadRequests(db),
     linkedIssues: open.map((i) => ({
       number: i.number,
       priority: i.priority,

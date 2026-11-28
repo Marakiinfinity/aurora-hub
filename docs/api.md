@@ -24,6 +24,7 @@ models leave out the rest.
 | `GET /api/epics/:number`             | An epic: its sub-issues by board column, with the PRs closing them                                                | read  |
 | `GET /api/milestones/:number`        | A milestone: its issues by board column, its epics                                                                | read  |
 | `GET /api/qa`                        | The issues given to a QA, and what each QA has done ([below](#people-epics-and-milestones))                       | read  |
+| `GET /api/contribute`                | The issues offered to you to take, and yours; a planner: everyone's ([below](#people-epics-and-milestones))       | read  |
 | `GET /api/me/queue`                  | The `me` model                                                                                                    | read  |
 | `GET /api/me`                        | Who is signed in, their roles and `access`: what they see, and why (`from`: `planner`, `person` or `roles`)       | read  |
 | `GET /api/board?list=&q=&mine=1`     | One board list, searched                                                                                          | read  |
@@ -108,6 +109,28 @@ Bots' issues and PRs are left out.
 `number`, `title`, `url`, `status`, `qa`, `unlabelled` (a QA named, the
 label missing), `assignees`, `updatedAt` and `closedAt`. Bots' issues count:
 the label says they are QA work.
+
+`GET /api/contribute` ([the contributor view](dashboard.md#contribute)):
+`planner`, `people` (yours alone; a planner: the contributors and whoever
+has an offer or a request, each `{ login, offered, theirs }`) and
+`offerable` (for a planner: the open issues nobody is assigned, not epics,
+`{ number, title, status }`). An offered issue gives `number`, `title`,
+`url`, `status`, `labels`, `priority`, `entry` (the profile entry it
+matched), `why` (`{ from: "planner", by, at }` or `{ from: "profile",
+label }`) and `requestedAt` (null until asked for); one of theirs, `number`,
+`title`, `url`, `status`, `priority` and `prs` (`number`, `title`, `url`,
+`draft`, `author`).
+
+| Request                                        | Does                                                         | Token |
+| ---------------------------------------------- | ------------------------------------------------------------ | ----- |
+| `PUT /api/contribute/offers/:number/:login`    | Offers an open issue nobody is assigned to someone: planners | no    |
+| `DELETE /api/contribute/offers/:number/:login` | Withdraws it, and the request for it: planners               | no    |
+| `PUT /api/contribute/requests/:number`         | "I'd like this", for an issue offered to you                 | no    |
+| `DELETE /api/contribute/requests/:number`      | No longer                                                    | no    |
+
+An issue taken, an epic or not open answers 409 to the offer; a request
+for an issue not offered to you, 404. Writes come from the Hub's own page
+only.
 
 ## Tokens
 

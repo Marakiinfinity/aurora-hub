@@ -1,0 +1,220 @@
+// The contributor view through its routes: a planner offers issues, a
+// contributor sees them (and only them, beyond their own), asks for one.
+
+import type { FastifyInstance } from 'fastify';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { SESSION_COOKIE } from '../../src/auth/routes.js';
+import { createSession } from '../../src/auth/sessions.js';
+import type { Db } from '../../src/db/client.js';
+import { buildServer } from '../../src/http/server.js';
+import { createProfile, recentLog, saveOwnLabels, setChoice, TEAM } from '../../src/priorities/store.js';
+import { localBus } from '../../src/redis.js';
+import { storeIssueNode } from '../../src/sync/repo-store.js';
+import { upsertRepoInfo } from '../../src/sync/store.js';
+import type { ContributeModel } from '../../src/widgets/contribute.js';
+import { WidgetService } from '../../src/widgets/service.js';
+import { testDb } from '../helpers/db.js';
+
+const ORIGIN = 'https://hub.example.test';
+const REPO = { id: 1000001, owner: 'Aurora-Viewer', name: 'Aurora-Viewer', defaultBranch: 'main' };
+const NOW = new Date('2026-11-27T12:00:00Z');
+const PM = { id: 1, login: 'pm', name: null, avatarUrl: null };
+const CARLA = { id: 7, login: 'Carla', name: null, avatarUrl: null };
+const BOB = { id: 2, login: 'bob', name: null, avatarUrl: null };
+
+function issue(
+  n: number,
+  o: { status?: string; assignees?: string[]; labels?: string[]; type?: string; priority?: string } = {},
+) {
+  return {
+    id: `I_${n}`,
+    number: n,
+    title: `Issue ${n}`,
+    url: `https://github.com/x/issues/${n}`,
+    state: 'OPEN' as const,
+    stateReason: null,
+    createdAt: `2026-11-${String(n % 28 || 1).padStart(2, '0')}T00:00:00Z`,
+    updatedAt: '2026-11-20T00:00:00Z',
+    closedAt: null,
+    author: { login: 'someone', __typename: 'User' },
+    assignees: { nodes: (o.assignees ?? []).map((login) => ({ login })) },
+    labels: { nodes: (o.labels ?? []).map((name) => ({ name })) },
+    milestone: null,
+    issueType: o.type ? { name: o.type } : null,
+    parent: null,
+    subIssuesSummary: { total: 0, completed: 0 },
+    issueFieldValues: { nodes: [] },
+    projectItems: {
+      nodes: [
+        {
+          createdAt: '2026-11-01T00:00:00Z',
+          project: { title: 'Aurora Team Planning' },
+          status: { name: o.status ?? 'Todo' },
+          priority: o.priority ? { name: o.priority } : null,
+          qa: null,
+        },
+      ],
+    },
+  };
+}
+
+let db: Db;
+let close: () => Promise<void>;
+let app: FastifyInstance;
+let widgets: WidgetService;
+const cookies: Record<string, string> = {};
+
+beforeEach(async () => {
+  ({ db, close } = await testDb());
+  await upsertRepoInfo(db, REPO);
+  for (const i of [
+    issue(10),
+    issue(11, { labels: ['good first issue'] }),
+    issue(12, { labels: ['good first issue'], assignees: ['bob'] }),
+    issue(13, { assignees: ['Carla'], status: 'In progress' }),
+    issue(14, { type: 'Epic' }),
+    issue(15, { labels: ['secret'] }),
+  ])
+    await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
+  const bus = localBus();
+  widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [], planners: ['pm'] } });
+  app = await buildServer({
+    db,
+    bus,
+    widgets,
+    webhookSecret: 'x',
+    planners: ['pm'],
+    teamMembers: async () => [
+      { login: 'pm', roles: ['dev'] },
+      { login: 'bob', roles: ['dev'] },
+      { login: 'Dana', roles: ['contributor'] },
+    ],
+    auth: {
+      publicUrl: ORIGIN,
+      org: 'Aurora-Viewer',
+      teams: ['Devs'],
+      sessionSecret: 'a-session-secret-of-at-least-32-characters',
+      oauth: { authorizeUrl: () => '', userFromCode: async () => PM },
+      isMember: async (login) => ({ state: 'active', roles: login === 'Carla' ? ['contributor'] : ['dev'] }),
+      now: () => NOW,
+    },
+  });
+  cookies.pm = await createSession(db, PM, NOW, ['dev']);
+  cookies.carla = await createSession(db, CARLA, NOW, ['contributor']);
+  cookies.bob = await createSession(db, BOB, NOW, ['dev']);
+});
+afterEach(async () => {
+  widgets.stop();
+  await app.close();
+  await close();
+});
+
+const get = async (who: string) =>
+  (
+    await app.inject({ url: '/api/contribute', cookies: { [SESSION_COOKIE]: cookies[who] as string } })
+  ).json() as ContributeModel;
+const send = (who: string, method: 'PUT' | 'DELETE', url: string, origin = ORIGIN) =>
+  app.inject({ method, url, headers: { origin }, cookies: { [SESSION_COOKIE]: cookies[who] as string } });
+const offered = (m: ContributeModel, login: string) =>
+  m.people.find((p) => p.login.toLowerCase() === login.toLowerCase())?.offered.map((i) => i.number);
+/** The board as Carla's access shows it. */
+const carlaSees = async () =>
+  (await widgets.view({ login: 'Carla', roles: ['contributor'] })).snap.board.map((b) => b.number).sort();
+
+describe('the contributor view', () => {
+  it('shows a contributor nothing offered and their own issue, and only those', async () => {
+    const m = await get('carla');
+    expect(m).toMatchObject({ planner: false, offerable: [] });
+    expect(m.people).toEqual([
+      {
+        login: 'Carla',
+        offered: [],
+        theirs: [expect.objectContaining({ number: 13, status: 'In progress', prs: [] })],
+      },
+    ]);
+    expect(await carlaSees()).toEqual([13]);
+  });
+
+  it('lets a planner offer an issue, which the contributor then sees, asks for, and the planner sees asked', async () => {
+    expect((await send('pm', 'PUT', '/api/contribute/offers/10/Carla')).statusCode).toBe(204);
+    // Again: nothing changes.
+    expect((await send('pm', 'PUT', '/api/contribute/offers/10/carla')).statusCode).toBe(204);
+    expect(offered(await get('carla'), 'carla')).toEqual([10]);
+    expect(await carlaSees()).toEqual([10, 13]);
+
+    expect((await send('carla', 'PUT', '/api/contribute/requests/10')).statusCode).toBe(204);
+    expect((await get('carla')).people[0]?.offered[0]).toMatchObject({
+      number: 10,
+      why: { from: 'planner', by: 'pm' },
+      requestedAt: expect.any(String),
+    });
+    const pm = await get('pm');
+    expect(pm.planner).toBe(true);
+    // The contributors (by role), and whoever has an offer.
+    expect(pm.people.map((p) => p.login)).toEqual(['carla', 'Dana']);
+    expect(pm.people[0]?.offered[0]?.requestedAt).toEqual(expect.any(String));
+    // Open, nobody assigned, not an epic.
+    expect(pm.offerable.map((i) => i.number)).toEqual([15, 11, 10]);
+
+    // Withdrawn: gone from their view, their request with it.
+    expect((await send('pm', 'DELETE', '/api/contribute/offers/10/Carla')).statusCode).toBe(204);
+    expect((await send('pm', 'DELETE', '/api/contribute/offers/10/Carla')).statusCode).toBe(404);
+    expect(offered(await get('carla'), 'carla')).toEqual([]);
+    expect(await carlaSees()).toEqual([13]);
+    expect((await send('carla', 'DELETE', '/api/contribute/requests/10')).statusCode).toBe(404);
+    expect((await recentLog(db)).map((l) => `${l.by} ${l.text}`).slice(0, 2)).toEqual([
+      'pm withdrew the offer of #10 to Carla',
+      'pm offered #10 to Carla',
+    ]);
+  });
+
+  it('offers the Todo issues their own profile limits to, in their order, after the picks', async () => {
+    await saveOwnLabels(db, 'Carla', [{ label: 'good first issue', hard: true }], 'pm');
+    await send('pm', 'PUT', '/api/contribute/offers/15/carla');
+    await widgets.refresh();
+    const m = await get('carla');
+    expect(m.people[0]?.offered.map((i) => [i.number, i.why.from])).toEqual([
+      [15, 'planner'],
+      [11, 'profile'],
+    ]);
+    expect(await carlaSees()).toEqual([11, 13, 15]);
+  });
+
+  it("offers nothing by the team focus's limits, which hold for everyone", async () => {
+    const id = await createProfile(
+      db,
+      { name: 'Secrets', description: '', entries: [{ label: 'secret', hard: true }] },
+      'pm',
+    );
+    expect(await setChoice(db, TEAM, id as number, 'pm')).toBe('ok');
+    await widgets.refresh();
+    expect(offered(await get('carla'), 'carla')).toEqual([]);
+    expect(await carlaSees()).toEqual([13]);
+  });
+
+  it('refuses an offer of a taken, epic or closed issue, a request for what is not offered, and anyone but a planner', async () => {
+    expect((await send('pm', 'PUT', '/api/contribute/offers/12/carla')).json()).toEqual({
+      error: '#12 is assigned already',
+    });
+    expect((await send('pm', 'PUT', '/api/contribute/offers/14/carla')).statusCode).toBe(409);
+    expect((await send('pm', 'PUT', '/api/contribute/offers/99/carla')).statusCode).toBe(409);
+    expect((await send('pm', 'PUT', '/api/contribute/offers/10/-carla')).statusCode).toBe(400);
+    expect((await send('pm', 'PUT', '/api/contribute/offers/x/carla')).statusCode).toBe(400);
+    expect((await send('bob', 'PUT', '/api/contribute/offers/10/carla')).statusCode).toBe(403);
+    expect((await send('carla', 'PUT', '/api/contribute/offers/10/carla')).statusCode).toBe(403);
+    expect((await send('pm', 'PUT', '/api/contribute/offers/10/carla', 'https://evil.test')).statusCode).toBe(403);
+    expect((await send('carla', 'PUT', '/api/contribute/requests/10')).json()).toEqual({
+      error: '#10 is not offered to you',
+    });
+    expect(await carlaSees()).toEqual([13]);
+  });
+
+  it('drops an offer once someone is assigned: to them it is theirs', async () => {
+    await send('pm', 'PUT', '/api/contribute/offers/10/carla');
+    await storeIssueNode(db, REPO.id, issue(10, { assignees: ['Carla'] }), 'Aurora Team Planning');
+    await widgets.refresh();
+    const m = await get('carla');
+    expect(m.people[0]?.offered).toEqual([]);
+    expect(m.people[0]?.theirs.map((i) => i.number)).toEqual([10, 13]);
+  });
+});

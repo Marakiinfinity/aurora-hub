@@ -162,6 +162,13 @@
       "when": 1795823873055,
       "tag": "0022_sign-in-people",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795826026063,
+      "tag": "0023_contributor-offers",
+      "breakpoints": true
     }
   ]
 }

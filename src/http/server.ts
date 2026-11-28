@@ -14,6 +14,7 @@ import { registerWork } from '../work/route.js';
 import { registerAccess } from './access.js';
 import { registerApi } from './api.js';
 import { registerBrowse } from './browse.js';
+import { registerContribute } from './contribute.js';
 import { registerPages } from './pages.js';
 import { registerPriorities } from './priorities.js';
 import { registerSearch } from './search.js';
@@ -159,6 +160,13 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
       bots: deps.bots ?? [],
       widgets: deps.widgets,
+    });
+    await registerContribute(app, {
+      db: deps.db,
+      widgets: deps.widgets,
+      publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
+      planners: deps.planners ?? [],
+      teamMembers: members,
     });
     await registerPriorities(app, {
       db: deps.db,

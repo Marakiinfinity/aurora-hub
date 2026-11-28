@@ -11,6 +11,7 @@ import {
   IconFilter,
   IconFlag,
   IconGitPullRequest,
+  IconHandFinger,
   IconLayoutGrid,
   IconRocket,
   IconSearch,
@@ -78,6 +79,12 @@ const PAGES = [
     title: 'QA',
     hint: "the issues given to a QA, each QA's done ones",
     icon: <IconUserCheck size={16} />,
+  },
+  {
+    path: '/contribute',
+    title: 'Contribute',
+    hint: 'the issues offered to take, and yours',
+    icon: <IconHandFinger size={16} />,
   },
   { path: '/', title: 'Dashboard', hint: 'the cards', icon: <IconLayoutGrid size={16} /> },
 ];

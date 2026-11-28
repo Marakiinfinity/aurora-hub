@@ -2,19 +2,26 @@
 // /milestone/<n>): each gathers what the cards scatter, computed on the Hub
 // (src/widgets/pages.ts). Names, epics and milestones link here from the
 // cards, the side panel, Ship and search. And the QA page (/qa), from the
-// bar's views: the issues given to a QA (src/widgets/qa.ts).
+// bar's views: the issues given to a QA (src/widgets/qa.ts). And the
+// contributor view (/contribute): the issues offered to someone to take,
+// and theirs (src/widgets/contribute.ts); a planner offers issues there.
 
 import { IconArrowLeft, IconBrandGithubFilled, IconFilter, IconX } from '@tabler/icons-react';
-import { useQuery } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { PersonLink } from './PersonLink';
+import { api, put } from './Priorities';
 import { useOpenPr } from './PrPanel';
 import { epicPath, follow, navigate, prPath, setLens, signIn } from './route';
 import { Ago, Since } from './time';
 import type {
+  ContributeModel,
+  ContributePerson,
   EpicPageModel,
   IssueGroup,
   MilestonePageModel,
+  OfferableIssue,
+  OfferedIssue,
   PageIssue,
   PersonModel,
   PlacedPr,
@@ -680,6 +687,248 @@ export function QaPage() {
               <p className="empty">None done lately.</p>
             )}
           </Section>
+        </>
+      )}
+    </Shell>
+  );
+}
+
+const CONTRIBUTE = '/api/contribute';
+
+/** Why an issue is offered: a planner's pick, or their profile's limit. */
+function OfferedWhy({ i }: { i: OfferedIssue }) {
+  return i.why.from === 'planner' ? (
+    <span className="muted" title={`Offered ${new Date(i.why.at).toLocaleString()}`}>
+      offered by <PersonLink login={i.why.by} />, <Since at={i.why.at} />
+    </span>
+  ) : (
+    <span className="muted">matches {i.why.label}</span>
+  );
+}
+
+function OfferedRow({
+  i,
+  planner,
+  busy,
+  onRequest,
+  onWithdraw,
+}: {
+  i: OfferedIssue;
+  planner: boolean;
+  busy: boolean;
+  onRequest: (wanted: boolean) => void;
+  onWithdraw: () => void;
+}) {
+  return (
+    <li className="pr">
+      <div className="pr-head">
+        <a className="pr-number" href={i.url} target="_blank" rel="noreferrer">
+          #{i.number}
+        </a>
+        <a className="pr-title" href={i.url} target="_blank" rel="noreferrer" title={i.title}>
+          {i.title}
+        </a>
+      </div>
+      <div className="pr-meta">
+        {i.priority ? <span className="tag tone-violet">{i.priority}</span> : null}
+        {i.status ? <span className="tag tone-muted">{i.status}</span> : null}
+        {i.labels.map((l) => (
+          <span key={l} className="tag tone-muted">
+            {l}
+          </span>
+        ))}
+        <OfferedWhy i={i} />
+        {i.requestedAt ? (
+          <span className="tag tone-teal" title={new Date(i.requestedAt).toLocaleString()}>
+            {planner ? 'asked for it' : 'you asked for it'}, <Since at={i.requestedAt} />
+          </span>
+        ) : null}
+        <span className="spacer" />
+        {planner ? (
+          i.why.from === 'planner' ? (
+            <button type="button" className="button" disabled={busy} onClick={onWithdraw}>
+              Withdraw
+            </button>
+          ) : null
+        ) : (
+          <button
+            type="button"
+            className={`button${i.requestedAt ? '' : ' primary'}`}
+            disabled={busy}
+            onClick={() => onRequest(!i.requestedAt)}
+          >
+            {i.requestedAt ? 'Never mind' : "I'd like this"}
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+/** The issues theirs: assigned, with the PRs closing them. */
+function TheirRows({ person }: { person: ContributePerson }) {
+  return (
+    <ul className="prs">
+      {person.theirs.map((i) => (
+        <li key={i.number} className="pr">
+          <div className="pr-head">
+            <a className="pr-number" href={i.url} target="_blank" rel="noreferrer">
+              #{i.number}
+            </a>
+            <a className="pr-title" href={i.url} target="_blank" rel="noreferrer" title={i.title}>
+              {i.title}
+            </a>
+          </div>
+          <div className="pr-meta">
+            {i.priority ? <span className="tag tone-violet">{i.priority}</span> : null}
+            {i.status ? <span className="tag tone-muted">{i.status}</span> : null}
+            {i.prs.length ? (
+              i.prs.map((p) => (
+                <a key={p.number} href={prPath(p.number)} onClick={follow(prPath(p.number))}>
+                  PR #{p.number}
+                  {p.draft ? ' (draft)' : ''}
+                </a>
+              ))
+            ) : (
+              <span className="muted">no PR yet</span>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A planner offers someone an open issue nobody is assigned. */
+function OfferForm({
+  login,
+  offerable,
+  taken,
+  busy,
+  onOffer,
+}: {
+  login: string;
+  offerable: OfferableIssue[];
+  taken: Set<number>;
+  busy: boolean;
+  onOffer: (n: number) => void;
+}) {
+  const [n, setN] = useState('');
+  const free = offerable.filter((i) => !taken.has(i.number));
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (n) onOffer(Number(n));
+    setN('');
+  };
+  return (
+    <form className="token-form" onSubmit={submit}>
+      <select
+        className="field"
+        aria-label={`An issue to offer ${login}`}
+        value={n}
+        onChange={(e) => setN(e.target.value)}
+      >
+        <option value="">{free.length ? 'Pick an issue' : 'No unassigned issue'}</option>
+        {free.map((i) => (
+          <option key={i.number} value={i.number}>
+            #{i.number} {i.title}
+            {i.status ? ` (${i.status})` : ''}
+          </option>
+        ))}
+      </select>
+      <button type="submit" className="button" disabled={busy || !n}>
+        Offer
+      </button>
+    </form>
+  );
+}
+
+export function ContributePage() {
+  const qc = useQueryClient();
+  const { data, error } = usePage<ContributeModel>(CONTRIBUTE);
+  const [failed, setFailed] = useState<Error | null>(null);
+  useTitle('Contribute');
+  const change = useMutation({
+    mutationFn: ({ path, method }: { path: string; method: 'PUT' | 'DELETE' }) =>
+      method === 'PUT' ? put(path, {}) : api<null>(path, { method: 'DELETE' }),
+    onMutate: () => setFailed(null),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['page', CONTRIBUTE] }),
+    onError: (e: Error) => setFailed(e),
+  });
+  const offerPath = (n: number, login: string) => `${CONTRIBUTE}/offers/${n}/${encodeURIComponent(login)}`;
+  const requestPath = (n: number) => `${CONTRIBUTE}/requests/${n}`;
+  const offered = (p: ContributePerson, planner: boolean) =>
+    p.offered.length ? (
+      <ul className="prs">
+        {p.offered.map((i) => (
+          <OfferedRow
+            key={i.number}
+            i={i}
+            planner={planner}
+            busy={change.isPending}
+            onRequest={(wanted) => change.mutate({ path: requestPath(i.number), method: wanted ? 'PUT' : 'DELETE' })}
+            onWithdraw={() => change.mutate({ path: offerPath(i.number, p.login), method: 'DELETE' })}
+          />
+        ))}
+      </ul>
+    ) : (
+      <p className="empty">Nothing offered {planner ? `to ${p.login}` : 'to you'} yet.</p>
+    );
+  return (
+    <Shell title="Contribute">
+      {!data ? (
+        <Status error={error} what="the issues offered" />
+      ) : (
+        <>
+          {failed ? <p className="hint tone-danger">{failed.message}</p> : null}
+          <section className="card page-section">
+            <div className="card-body page-summary">
+              <p className="muted">
+                {data.planner
+                  ? 'The issues offered to each contributor: those you offered, then the Todo issues nobody is assigned that match a limit of their Priorities profile. "Asked for it" means they would like it: assign it on GitHub, and it moves to theirs.'
+                  : 'Issues the planners would like you to take: those offered to you, then the Todo issues that match your Priorities profile. Ask for one, and a planner assigns it to you on GitHub.'}
+              </p>
+            </div>
+          </section>
+          {data.planner ? (
+            data.people.length ? (
+              data.people.map((p) => (
+                <Section key={p.login} title={p.login} count={p.offered.length}>
+                  {offered(p, true)}
+                  <OfferForm
+                    login={p.login}
+                    offerable={data.offerable}
+                    taken={new Set(p.offered.filter((i) => i.why.from === 'planner').map((i) => i.number))}
+                    busy={change.isPending}
+                    onOffer={(n) => change.mutate({ path: offerPath(n, p.login), method: 'PUT' })}
+                  />
+                  {p.theirs.length ? (
+                    <>
+                      <h3>
+                        Theirs <span className="muted">{p.theirs.length}</span>
+                      </h3>
+                      <TheirRows person={p} />
+                    </>
+                  ) : null}
+                </Section>
+              ))
+            ) : (
+              <p className="empty">
+                No contributor yet: let someone sign in by their login, as contributor, in the Access window.
+              </p>
+            )
+          ) : (
+            data.people.map((p) => (
+              <div key={p.login}>
+                <Section title="Offered to you" count={p.offered.length}>
+                  {offered(p, false)}
+                </Section>
+                <Section title="Yours" count={p.theirs.length}>
+                  {p.theirs.length ? <TheirRows person={p} /> : <p className="empty">No issue assigned to you yet.</p>}
+                </Section>
+              </div>
+            ))
+          )}
         </>
       )}
     </Shell>

@@ -60,6 +60,11 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   board names, those with none named or missing the label flagged, and how
   many each QA has done in the last 30 days and in all
   ([the dashboard](docs/dashboard.md#qa)).
+- **Contribute** at `/contribute`: the issues the planners offer a
+  contributor to take (their picks, then the Todo issues their profile's
+  limits match), in their queue's order, an "I'd like this" for the planners
+  to assign on GitHub, and their own issues with the PRs closing them. The
+  planners offer issues there ([the dashboard](docs/dashboard.md#contribute)).
 - **Who sees what**: each sign-in team gives a role (Devs, QA…), and the
   planners set what each role, or one person, sees of the PRs, the issues
   and the QA work: all, their own or none, plus labels. They can add sign-in
@@ -188,6 +193,7 @@ scripts/end-task.sh merge-queue-timer       # once its pull request is merged
 | `src/access/`     | Who sees what: the roles' and people's rules, and the snapshot as a rule scopes it                                              |
 | `src/auth/`       | GitHub sign-in, the teams gate and their roles, sessions, personal API tokens                                                   |
 | `src/calendar/`   | The iCalendar feed (`/calendar/<token>.ics`)                                                                                    |
+| `src/contribute/` | The planners' offers of issues to take, and the requests for them (the rule itself: `src/domain/contribute.ts`)                 |
 | `src/config/`     | `hub.config.yaml` and environment loading                                                                                       |
 | `src/db/`         | Drizzle schema and client; migrations in `drizzle/`                                                                             |
 | `src/domain/`     | Pure rules: PR classification, description check, crash reports, review slots (ports of the viewer's scripts), queue order      |

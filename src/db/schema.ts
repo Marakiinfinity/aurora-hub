@@ -662,3 +662,32 @@ export const signInPeople = pgTable('sign_in_people', {
   addedBy: text('added_by').notNull(),
   addedAt: ts('added_at').notNull().defaultNow(),
 });
+
+/**
+ * Issues a planner offers someone to take (the contributor view, /contribute):
+ * `login` lower case. Kept by issue number, the Hub's one repository's.
+ */
+export const issueOffers = pgTable(
+  'issue_offers',
+  {
+    number: integer('number').notNull(),
+    login: text('login').notNull(),
+    offeredBy: text('offered_by').notNull(),
+    offeredAt: ts('offered_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.number, t.login] })],
+);
+
+/**
+ * "I'd like this": someone asking for an issue offered to them, for a
+ * planner to assign on GitHub. `login` lower case.
+ */
+export const issueRequests = pgTable(
+  'issue_requests',
+  {
+    number: integer('number').notNull(),
+    login: text('login').notNull(),
+    requestedAt: ts('requested_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.number, t.login] })],
+);

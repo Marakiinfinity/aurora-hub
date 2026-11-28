@@ -9,8 +9,9 @@ import {
   IconShieldLock,
 } from '@tabler/icons-react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { type ReactNode, StrictMode, useRef, useState } from 'react';
+import { type ReactNode, StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { LOGIN_ROLE } from '../../src/access/access';
 import { AccessWindow, openAccess } from './Access';
 import { Board, Tasks } from './browse';
 import { Crashes } from './Crashes';
@@ -20,7 +21,7 @@ import { LensBar } from './lens';
 import { useLive } from './live';
 import { MergeQueue } from './MergeQueue';
 import { useMasonry } from './masonry';
-import { EpicPage, MilestonePage, PersonPage, QaPage } from './Pages';
+import { ContributePage, EpicPage, MilestonePage, PersonPage, QaPage } from './Pages';
 import { openPriorities, Priorities } from './Priorities';
 import { MissingPage, PrPage } from './PrPage';
 import { PrPanelProvider } from './PrPanel';
@@ -115,6 +116,14 @@ function App() {
   const dashboard = route.page === 'dashboard';
   const seesPrs = access?.prs.level !== 'none' || !!access?.prs.labels.length;
   const seesQa = access?.qa !== 'none';
+  // The planners offer issues there; a contributor takes them.
+  const contributes = access?.from === 'planner' || !!me?.roles.includes(LOGIN_ROLE);
+  // Someone who is only a contributor starts on their view: the dashboard holds little of theirs.
+  const onlyContributes =
+    !!me && access?.from !== 'planner' && me.roles.length > 0 && me.roles.every((r) => r === LOGIN_ROLE);
+  useEffect(() => {
+    if (onlyContributes && location.pathname === '/' && !location.search) navigate('/contribute');
+  }, [onlyContributes]);
   const searchCards = cards.map((id) => ({
     id,
     title: CARDS[id]?.title ?? id,
@@ -164,6 +173,15 @@ function App() {
           {seesQa ? (
             <a href="/qa" aria-current={route.page === 'qa' ? 'page' : undefined} onClick={follow('/qa')}>
               QA
+            </a>
+          ) : null}
+          {contributes ? (
+            <a
+              href="/contribute"
+              aria-current={route.page === 'contribute' ? 'page' : undefined}
+              onClick={follow('/contribute')}
+            >
+              Contribute
             </a>
           ) : null}
         </nav>
@@ -270,6 +288,8 @@ function App() {
         <ShipPage me={me?.login ?? null} />
       ) : route.page === 'qa' ? (
         <QaPage />
+      ) : route.page === 'contribute' ? (
+        <ContributePage />
       ) : route.page === 'person' ? (
         <PersonPage login={route.login} />
       ) : route.page === 'epic' ? (
