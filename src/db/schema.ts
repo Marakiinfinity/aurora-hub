@@ -643,3 +643,18 @@ export const signInTeams = pgTable('sign_in_teams', {
   addedBy: text('added_by').notNull(),
   addedAt: ts('added_at').notNull().defaultNow(),
 });
+
+/**
+ * People the planners let sign in by their GitHub login, outside the
+ * sign-in teams (contributors outside the organisation, say), each with a
+ * role. Kept by GitHub user id, which a rename doesn't change: someone who
+ * takes up a freed login is not let in. `login` is the one GitHub last gave
+ * (when added, then at each sign-in).
+ */
+export const signInPeople = pgTable('sign_in_people', {
+  githubId: bigint('github_id', { mode: 'number' }).primaryKey(),
+  login: text('login').notNull(),
+  role: text('role').notNull(),
+  addedBy: text('added_by').notNull(),
+  addedAt: ts('added_at').notNull().defaultNow(),
+});

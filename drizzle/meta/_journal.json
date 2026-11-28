@@ -155,6 +155,13 @@
       "when": 1795817755950,
       "tag": "0021_sign-in-teams",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1795823873055,
+      "tag": "0022_sign-in-people",
+      "breakpoints": true
     }
   ]
 }

@@ -217,6 +217,8 @@ const worker = new QueueWorker(db, async (p) => {
   if (p.repoId && p.prs.length) await recomputePrStates(db, p.repoId, hidden, p.prs);
   widgets.schedule();
 });
+/** Someone outside the organisation, whom a planner lets sign in by login. */
+const CONTRIBUTOR = { id: 50, login: 'Cleo' };
 const app = await buildServer({
   db,
   bus,
@@ -240,6 +242,8 @@ const app = await buildServer({
     { slug: 'qa-mac', name: 'QA Mac' },
     { slug: 'docs', name: 'Docs' },
   ],
+  // GitHub's users, for the planners to let someone outside the teams sign in.
+  githubAccount: async (login) => (login.toLowerCase() === CONTRIBUTOR.login.toLowerCase() ? CONTRIBUTOR : null),
   onEnqueued: () => worker.wake(),
   webRoot: new URL('../../dist/web', import.meta.url).pathname,
   push: { vapid: await loadVapid(db) },
@@ -254,9 +258,15 @@ const app = await buildServer({
       userFromCode: async ({ code }) =>
         QAS.includes(code)
           ? { id: 2 + QAS.indexOf(code), login: code, name: null, avatarUrl: null }
-          : { id: 1, login: 'tester', name: 'Tester', avatarUrl: null },
+          : code === CONTRIBUTOR.login
+            ? { ...CONTRIBUTOR, name: null, avatarUrl: null }
+            : { id: 1, login: 'tester', name: 'Tester', avatarUrl: null },
     },
-    isMember: async (login) => ({ state: 'active', roles: QAS.includes(login) ? ['qa'] : ['dev'] }),
+    // The contributor is on no team: only the planners' list lets them in.
+    isMember: async (login) =>
+      login === CONTRIBUTOR.login
+        ? { state: 'none' }
+        : { state: 'active', roles: QAS.includes(login) ? ['qa'] : ['dev'] },
   },
 });
 app.get('/e2e/authorize', async (req, reply) => {

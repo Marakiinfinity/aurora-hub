@@ -136,6 +136,10 @@ membership (`signIn.org` / `signIn.teams` in `hub.config.yaml`: each team of
 organisation **Members: Read** (without an App, with the token: below). An
 invitation not yet accepted does not count. Each team is asked, and the
 roles of all those someone is on decide what they see ([Access](access.md)).
+The people the planners list by login ([Access](access.md#sign-in-logins))
+are let in too, matched by their GitHub user id; their teams are still
+asked, for the roles they give. Adding someone looks their login up
+(`GET /users/{login}`, public: no permission needed).
 
 - The session cookie (`__Host-hub_session`) is `HttpOnly`, `Secure`,
   `SameSite=Lax`, and lasts 30 days; the database keeps only its SHA-256.

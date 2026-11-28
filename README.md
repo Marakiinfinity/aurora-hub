@@ -63,8 +63,9 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
 - **Who sees what**: each sign-in team gives a role (Devs, QA…), and the
   planners set what each role, or one person, sees of the PRs, the issues
   and the QA work: all, their own or none, plus labels. They can add sign-in
-  teams in the page too, on top of the config's. The server leaves out the
-  rest everywhere ([Access](docs/access.md)).
+  teams in the page too, on top of the config's, and let people outside the
+  teams (contributors) sign in by their GitHub login. The server leaves out
+  the rest everywhere ([Access](docs/access.md)).
 - **What changed since your last visit**: a mark on each PR that is new or
   moved (CI red, reviewed, queued…) and a list of them with what was merged
   ([the dashboard](docs/dashboard.md#since-your-last-visit)).

@@ -4,7 +4,9 @@
 // those teams give; membership is checked at sign-in and again every hour
 // while the session (or one of their personal API tokens) is used, so
 // someone removed from every team loses access within the hour, and someone
-// moved to another team gets its role. While GitHub can't answer, access goes on (GRACE_MS, OUTAGE_MS),
+// moved to another team gets its role. The people the planners list by
+// login (./sign-in-people.ts) are let in the same way, through the same
+// check. While GitHub can't answer, access goes on (GRACE_MS, OUTAGE_MS),
 // then stops until it answers again.
 
 import cookie from '@fastify/cookie';
@@ -93,6 +95,8 @@ export interface AuthOptions {
   sessionSecret: string | null;
   oauth: GitHubOAuth | null;
   isMember: MembershipCheck | null;
+  /** Whether the planners listed anyone by login: the pages then say so, without naming them. */
+  peopleListed?: () => Promise<boolean>;
   recheckMs?: number;
   now?: () => Date;
   /** Sends the web app's page to a signed-in user at `/`. */
@@ -146,6 +150,8 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     const n = await names();
     return `${n.length > 1 ? 'teams' : 'team'} ${n.map((x) => `<b>${escapeHtml(x)}</b>`).join(' or ')}`;
   };
+  /** Who else may sign in, after the teams: the planners' list, when it has anyone. */
+  const listedToo = async () => ((await o.peopleListed?.()) ? ', or listed by the planners' : '');
 
   await app.register(cookie, o.sessionSecret ? { secret: o.sessionSecret } : {});
   app.decorateRequest('user', null);
@@ -184,7 +190,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
 
     let m: Awaited<ReturnType<MembershipCheck>>;
     try {
-      m = await (o.isMember as MembershipCheck)(user.login);
+      m = await (o.isMember as MembershipCheck)(user.login, user.id);
     } catch (err) {
       // The time of the failure, not of the request: GitHub may have taken minutes.
       const at = now().getTime();
@@ -279,7 +285,8 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
       return reply.code(401).send({ error: 'sign-in required', signIn: '/signin' });
     }
     if ('tokenRefused' in r) return reply.code(403).send({ error: r.tokenRefused });
-    if ('refused' in r) return reply.code(403).send({ error: `not a member of ${await teamName()}` });
+    if ('refused' in r)
+      return reply.code(403).send({ error: `not a member of ${await teamName()}${await listedToo()}` });
     if ('unconfirmed' in r)
       return reply
         .code(503)
@@ -305,7 +312,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
       reply,
       200,
       'Aurora Hub',
-      `<p>For members of ${await teamHtml()}.</p>
+      `<p>For members of ${await teamHtml()}${await listedToo()}.</p>
        <p><a class="button" href="/auth/login?next=${encodeURIComponent(next)}">Sign in with GitHub</a></p>`,
     );
   });
@@ -360,7 +367,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
 
     let membership: Awaited<ReturnType<MembershipCheck>>;
     try {
-      membership = await (o.isMember as MembershipCheck)(user.login);
+      membership = await (o.isMember as MembershipCheck)(user.login, user.id);
     } catch (err) {
       // Fail closed: no answer is not a yes.
       req.log.error({ err, login: user.login }, 'team membership check failed');
@@ -375,7 +382,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
         'Not a team member',
         `<p>You are signed in to GitHub as <b>${escapeHtml(user.login)}</b>, who is not ${
           pending ? 'yet an active' : 'a'
-        } member of ${await teamHtml()}.</p>${pending ? '<p>Accept the invitation on GitHub, then sign in again.</p>' : ''}`,
+        } member of ${await teamHtml()}${(await o.peopleListed?.()) ? ', nor listed by the planners' : ''}.</p>${pending ? '<p>Accept the invitation on GitHub, then sign in again.</p>' : ''}`,
       );
     }
 
@@ -406,7 +413,12 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     if (!r || 'tokenRefused' in r)
       return reply.redirect(req.url === '/' ? '/signin' : `/signin?next=${encodeURIComponent(req.url)}`);
     if ('refused' in r)
-      return page(reply, 403, 'Not a team member', `<p>You are no longer on ${await teamHtml()}.</p>`);
+      return page(
+        reply,
+        403,
+        'Not a team member',
+        `<p>You are no longer on ${await teamHtml()}${(await o.peopleListed?.()) ? ', nor listed by the planners' : ''}.</p>`,
+      );
     if ('unconfirmed' in r)
       return page(
         reply,

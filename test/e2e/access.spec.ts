@@ -98,3 +98,50 @@ test('a planner adds a sign-in team, changes its role and removes it', async ({ 
   await expect(dialog.locator('.history')).toContainText('tester removed the sign-in team QA Mac (mac-testers)');
   await expect(dialog.locator('.history')).toContainText('tester added the sign-in team QA Mac, as qa');
 });
+
+test('a planner lets someone outside the teams sign in by their login, then takes them off', async ({
+  page,
+  browser,
+}) => {
+  await page.goto('/auth/login');
+  await expect(page.locator('.live')).toHaveText('Live');
+  await page.getByRole('button', { name: 'Access: who sees what' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Access' });
+  await expect(dialog.getByText('Nobody yet.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Add a login' }).click();
+  await expect(dialog.getByLabel('Role', { exact: true })).toHaveValue('contributor');
+  await dialog.getByLabel('GitHub login').fill('nobody-here');
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(dialog.getByText('GitHub has no user nobody-here')).toBeVisible();
+  await dialog.getByLabel('GitHub login').fill('@cleo');
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  // As GitHub spells it.
+  const cleo = dialog.locator('.rules li', { has: page.locator('b', { hasText: /^Cleo$/ }) });
+  await expect(cleo).toContainText('added by tester');
+  await expect(cleo.locator('.tag')).toHaveText('contributor');
+  const role = dialog.locator('.rules li', { has: page.locator('b', { hasText: /^contributor$/ }) });
+  await expect(role).toContainText('· Cleo');
+  await expect(role).toContainText('PRs their own');
+  await expect(role).toContainText('QA none');
+
+  // They sign in, and see only their own.
+  const theirs = await browser.newContext();
+  await theirs.addCookies([{ name: 'e2e-as', value: 'Cleo', url: 'http://localhost:18087' }]);
+  const them = await theirs.newPage();
+  await them.goto('/auth/login');
+  await expect(them.locator('.live')).toHaveText('Live');
+  expect(await (await them.request.get('/api/me')).json()).toMatchObject({
+    login: 'Cleo',
+    roles: ['contributor'],
+    access: { prs: { level: 'mine' }, issues: { level: 'mine' }, qa: 'none' },
+  });
+
+  page.once('dialog', (d) => d.accept());
+  await dialog.getByRole('button', { name: 'Take Cleo off the list' }).click();
+  await expect(dialog.getByText('Nobody yet.')).toBeVisible();
+  await expect(dialog.locator('.history')).toContainText('tester no longer lets Cleo sign in (contributor)');
+  await expect(dialog.locator('.history')).toContainText('tester let Cleo sign in, as contributor');
+  // Signed out at their next request.
+  expect((await them.request.get('/api/me')).status()).toBe(403);
+  await theirs.close();
+});

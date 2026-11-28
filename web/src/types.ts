@@ -8,7 +8,7 @@ export type { OrgTeam } from '../../src/auth/team.js';
 export type { AgentSession } from '../../src/db/schema.js';
 export type { ProfileEntry, RankWhy } from '../../src/domain/priorities.js';
 export type { TaskMarker } from '../../src/domain/tasks.js';
-export type { AccessAnswer, AccessPerson, AccessRole, AccessTeam } from '../../src/http/access.js';
+export type { AccessAnswer, AccessLogin, AccessPerson, AccessRole, AccessTeam } from '../../src/http/access.js';
 export type { BoardAnswer, BoardItem, TasksAnswer } from '../../src/http/browse.js';
 export type { PrCheck, PrDetail } from '../../src/http/pr-detail.js';
 export type { PrioritiesAnswer, QueueProfileView } from '../../src/http/priorities.js';

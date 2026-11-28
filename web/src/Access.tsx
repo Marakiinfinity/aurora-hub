@@ -1,6 +1,7 @@
 // Access: who sees what (src/access/). For the planners only (hub.config.yaml
 // `planners`), who see everything: the sign-in teams (the config's, and
-// those they add, each giving a role), each role's rule, each person's own
+// those they add, each giving a role), the people they let sign in by
+// their login (with a role too), each role's rule, each person's own
 // rule instead of their roles', and the history.
 // A rule gives PRs, issues and QA work a level each (all, their own, none);
 // PRs and issues can also list labels shown whatever the level. Opened from
@@ -12,10 +13,15 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { LEVEL_WORDS, MAX_ROLE, ROLE_NAME, widest } from '../../src/access/access';
 import { api, put } from './Priorities';
 import { Since } from './time';
-import type { AccessAnswer, AccessTeam, Level, OrgTeam, Rule, Scope } from './types';
+import type { AccessAnswer, AccessLogin, AccessTeam, Level, OrgTeam, Rule, Scope } from './types';
 
 const OPEN = 'hub-access';
+/** A GitHub login, as src/http/access.ts checks it. */
+const LOGIN = /^[a-z\d](?:[a-z\d-]{0,38})$/i;
 const teamPath = (team: string) => `/api/access/teams/${encodeURIComponent(team)}`;
+const loginPath = (login: string) => `/api/access/logins/${encodeURIComponent(login)}`;
+/** The role a new login starts with: the people listed are mostly contributors. */
+const LOGIN_ROLE = 'contributor';
 
 /** Opens the Access window from anywhere on the page. */
 export function openAccess() {
@@ -87,8 +93,15 @@ export function AccessWindow() {
   );
 }
 
-/** What is being edited: a role's or a person's rule, a team's role, or a new team. */
-type Editing = { role: string } | { login: string } | { team: string } | { adding: true } | null;
+/** What is being edited: a role's or a person's rule, a team's or a listed login's role, or a new team or login. */
+type Editing =
+  | { role: string }
+  | { login: string }
+  | { team: string }
+  | { adding: true }
+  | { listed: string }
+  | { listing: true }
+  | null;
 
 function Body() {
   const qc = useQueryClient();
@@ -110,6 +123,13 @@ function Body() {
   const saveTeam = useMutation({
     mutationFn: ({ team, role }: { team: string; role: string | null }) =>
       role === null ? api<null>(teamPath(team), { method: 'DELETE' }) : put(teamPath(team), { role }),
+    onMutate: () => setFailed(null),
+    onSuccess: done,
+    onError: (e: Error) => setFailed(e),
+  });
+  const saveLogin = useMutation({
+    mutationFn: ({ login, role }: { login: string; role: string | null }) =>
+      role === null ? api<null>(loginPath(login), { method: 'DELETE' }) : put(loginPath(login), { role }),
     onMutate: () => setFailed(null),
     onSuccess: done,
     onError: (e: Error) => setFailed(e),
@@ -231,8 +251,86 @@ function Body() {
         <p className="muted">Adding a team needs the Hub's GitHub access.</p>
       )}
 
+      <h3>Sign-in logins</h3>
+      <p className="hint">
+        People outside the teams (contributors outside the organisation, say) who may sign in, with a role. Kept by
+        their GitHub account, so whoever takes up a login they give up is not let in. The sign-in page doesn't name
+        them. A change reaches them at their next request.
+      </p>
+      {data.logins.length ? (
+        <ul className="rules">
+          {data.logins.map((l) => (
+            <li key={l.login}>
+              <div className="rule-row">
+                <span className="rule-who">
+                  <b>{l.login}</b>
+                  <span className="muted">
+                    {' '}
+                    · added by {l.addedBy}, <Since at={l.addedAt} />
+                  </span>
+                </span>
+                <span className="tag tone-violet">{l.role}</span>
+                <button
+                  type="button"
+                  className="icon-button"
+                  title="Change their role"
+                  aria-label={`Change ${l.login}'s role`}
+                  onClick={() => setEditing({ listed: l.login })}
+                >
+                  <IconPencilFilled size={16} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  title="Take them off the list"
+                  aria-label={`Take ${l.login} off the list`}
+                  onClick={() => {
+                    if (
+                      confirm(
+                        `Take ${l.login} off the list? Unless they are on a sign-in team, they are signed out at their next request.`,
+                      )
+                    )
+                      saveLogin.mutate({ login: l.login, role: null });
+                  }}
+                >
+                  <IconTrashFilled size={16} />
+                </button>
+              </div>
+              {isEditing({ listed: l.login }) ? (
+                <LoginEditor
+                  start={l}
+                  roles={roleNames}
+                  saving={saveLogin.isPending}
+                  onCancel={() => setEditing(null)}
+                  onSave={(role) => saveLogin.mutate({ login: l.login, role })}
+                />
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">Nobody yet.</p>
+      )}
+      {data.canAddLogins ? (
+        isEditing({ listing: true }) ? (
+          <LoginEditor
+            roles={roleNames}
+            saving={saveLogin.isPending}
+            onCancel={() => setEditing(null)}
+            onSave={(role, login) => saveLogin.mutate({ login, role })}
+          />
+        ) : (
+          <button type="button" className="button" onClick={() => setEditing({ listing: true })}>
+            <IconPlus size={16} />
+            Add a login
+          </button>
+        )
+      ) : (
+        <p className="muted">Adding a login needs the Hub's GitHub access.</p>
+      )}
+
       <h3>Roles</h3>
-      <p className="hint">A role is given by the sign-in teams. A role without a rule sees only its own.</p>
+      <p className="hint">A role is given by the sign-in teams and logins. A role without a rule sees only its own.</p>
       <ul className="rules">
         {data.roles.map((r) => (
           <li key={r.role}>
@@ -240,11 +338,13 @@ function Body() {
               <span className="rule-who">
                 <b>{r.role}</b>
                 <span className="muted">
-                  {r.teams.length ? ` · team ${r.teams.join(', ')}` : ' · no sign-in team gives it'}
+                  {r.teams.length ? ` · team ${r.teams.join(', ')}` : ''}
+                  {r.logins.length ? ` · ${r.logins.join(', ')}` : ''}
+                  {r.teams.length || r.logins.length ? '' : ' · no sign-in team or login gives it'}
                 </span>
               </span>
               {r.rule ? <RuleTags rule={r.rule} /> : <span className="muted">No rule: only their own</span>}
-              {r.teams.length ? (
+              {r.teams.length || r.logins.length ? (
                 <button
                   type="button"
                   className="icon-button"
@@ -277,7 +377,7 @@ function Body() {
 
       <h3>People</h3>
       <p className="hint">
-        The sign-in teams, whether or not they have signed in yet, and anyone else with a rule of their own.
+        The sign-in teams and logins, whether or not they have signed in yet, and anyone else with a rule of their own.
       </p>
       <ul className="rules">
         {data.people.map((p) => (
@@ -419,6 +519,74 @@ function TeamEditor({
         />
         <datalist id="access-roles">
           {roles.map((r) => (
+            <option key={r} value={r} />
+          ))}
+        </datalist>
+        <span className="muted">an existing role, or a new one: lower-case words joined by dashes</span>
+      </div>
+      <div className="editor-actions">
+        <button type="button" className="button" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="submit" className="button primary" disabled={saving || !valid}>
+          {adding ? 'Add' : 'Save'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** A listed login's role, or a new login (with the role new logins start with). */
+function LoginEditor({
+  start,
+  roles,
+  saving,
+  onCancel,
+  onSave,
+}: {
+  start?: AccessLogin;
+  roles: string[];
+  saving: boolean;
+  onCancel: () => void;
+  onSave: (role: string, login: string) => void;
+}) {
+  const adding = !start;
+  const [login, setLogin] = useState(start?.login ?? '');
+  const [role, setRole] = useState(start?.role ?? LOGIN_ROLE);
+  const valid = ROLE_NAME.test(role) && LOGIN.test(login) && role !== start?.role;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (valid) onSave(role, login);
+  };
+  return (
+    <form className="rule-editor" onSubmit={submit}>
+      {adding ? (
+        <div className="rule-kind">
+          <span className="rule-kind-name">Login</span>
+          <input
+            className="field"
+            aria-label="GitHub login"
+            placeholder="octocat"
+            maxLength={39}
+            value={login}
+            onChange={(e) => setLogin(e.target.value.trim().replace(/^@/, ''))}
+          />
+          <span className="muted">their GitHub login, looked up on GitHub</span>
+        </div>
+      ) : null}
+      <div className="rule-kind">
+        <span className="rule-kind-name">Role</span>
+        <input
+          className="field"
+          aria-label="Role"
+          placeholder={LOGIN_ROLE}
+          list="access-login-roles"
+          maxLength={MAX_ROLE}
+          value={role}
+          onChange={(e) => setRole(e.target.value.trim().toLowerCase())}
+        />
+        <datalist id="access-login-roles">
+          {[...new Set([LOGIN_ROLE, ...roles])].map((r) => (
             <option key={r} value={r} />
           ))}
         </datalist>

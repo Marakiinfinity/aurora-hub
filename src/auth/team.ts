@@ -16,7 +16,12 @@ export interface SignInTeam {
 /** Active in at least one team (with the roles of all of them), invited only, or in none. */
 export type Membership = { state: 'active'; roles: string[] } | { state: 'pending' } | { state: 'none' };
 
-export type MembershipCheck = (login: string) => Promise<Membership>;
+/**
+ * Whether `login` may sign in, and with which roles. `id`, their GitHub user
+ * id, where known (a sign-in, a session): the people the planners list are
+ * matched by it (./sign-in-people.ts).
+ */
+export type MembershipCheck = (login: string, id?: number) => Promise<Membership>;
 
 /** A member of one of the sign-in teams, with the roles their teams give. */
 export interface TeamMember {

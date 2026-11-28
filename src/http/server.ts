@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import { type AuthOptions, registerAuth } from '../auth/routes.js';
+import { type GitHubAccount, hasHubPeople, membersWithHubPeople, withHubPeople } from '../auth/sign-in-people.js';
 import type { OrgTeam, SignInTeam, TeamMember } from '../auth/team.js';
 import { type CalendarRouteOptions, registerCalendar } from '../calendar/route.js';
 import type { Db } from '../db/client.js';
@@ -47,6 +48,8 @@ export interface ServerDeps {
   orgTeams?: () => Promise<OrgTeam[]>;
   /** The planners changed the sign-in teams: their members are read again. */
   onSignInTeamsChanged?: () => void;
+  /** A GitHub account by login, for the planners to let someone sign in by it; nobody can be listed without. */
+  githubAccount?: (login: string) => Promise<GitHubAccount | null>;
   /** The status panel's facts about this Hub. */
   status?: { access: string; startedAt: string };
   /** Notifications (Web Push); off without. */
@@ -88,6 +91,9 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
 
   if (deps.calendar) await registerCalendar(app, { db: deps.db, ...deps.calendar });
 
+  // The People lists (Priorities, Access): the teams' members and the people listed by login.
+  const members = membersWithHubPeople(deps.db, deps.teamMembers);
+
   // Encapsulated: its raw-body parser applies to the webhook route only.
   const web = deps.webRoot ? await registerWeb(app, deps.webRoot) : null;
   await registerAuth(app, {
@@ -97,8 +103,10 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     teams: [],
     sessionSecret: null,
     oauth: null,
-    isMember: null,
     ...deps.auth,
+    // The people the planners list by login are let in by any check (./access.ts).
+    isMember: deps.auth?.isMember ? withHubPeople(deps.db, deps.auth.isMember) : null,
+    peopleListed: () => hasHubPeople(deps.db),
     serveApp: web ?? undefined,
     accessOf: deps.widgets ? (u) => (deps.widgets as WidgetService).accessFor(u) : undefined,
   });
@@ -157,7 +165,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       widgets: deps.widgets,
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
       planners: deps.planners ?? [],
-      teamMembers: deps.teamMembers,
+      teamMembers: members,
     });
     await registerAccess(app, {
       db: deps.db,
@@ -165,8 +173,9 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
       planners: deps.planners ?? [],
       teams: deps.signInTeams ?? [],
-      teamMembers: deps.teamMembers,
+      teamMembers: members,
       orgTeams: deps.orgTeams,
+      githubAccount: deps.githubAccount,
       onTeamsChanged: deps.onSignInTeamsChanged,
       now: deps.auth?.now,
       recheckMs: deps.auth?.recheckMs,

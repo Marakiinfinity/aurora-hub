@@ -2,7 +2,8 @@ import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { GitHubOAuth, GitHubUser } from '../../src/auth/github-oauth.js';
-import { SESSION_COOKIE, safeNext } from '../../src/auth/routes.js';
+import { RECHECK_MS, SESSION_COOKIE, safeNext } from '../../src/auth/routes.js';
+import { loadHubPeople, recheckPersonSoon, removeHubPerson, setHubPerson } from '../../src/auth/sign-in-people.js';
 import type { Membership } from '../../src/auth/team.js';
 import type { Db } from '../../src/db/client.js';
 import { sessions, users } from '../../src/db/schema.js';
@@ -159,6 +160,48 @@ describe('sign-in', () => {
     expect(await db.select().from(sessions)).toHaveLength(0);
     expect(await db.select().from(users)).toHaveLength(0);
     expect(membershipCalls).toEqual(['mallory']);
+  });
+
+  it('lets in someone the planners listed, by their GitHub account, with the role they gave', async () => {
+    await setHubPerson(db, { id: MALLORY.id, login: 'mallory', role: 'contributor' }, 'pm');
+    const res = await signIn('code-mallory');
+    expect(res.statusCode).toBe(302);
+    const token = cookieValue(setCookies(res)[SESSION_COOKIE]);
+    expect((await me(token)).json()).toMatchObject({ login: 'mallory', roles: ['contributor'] });
+    // On a team as well: both roles.
+    team.mallory = 'active';
+    roles.mallory = ['qa'];
+    clock = new Date(clock.getTime() + 61 * 60_000);
+    expect((await me(token)).json()).toMatchObject({ roles: ['qa', 'contributor'] });
+  });
+
+  it('refuses whoever took up a login the listed person gave up, and follows their rename', async () => {
+    await setHubPerson(db, { id: MALLORY.id, login: 'mallory', role: 'contributor' }, 'pm');
+    byCode['code-taker'] = { id: 909, login: 'mallory', name: null, avatarUrl: null };
+    expect((await signIn('code-taker')).statusCode).toBe(403);
+    // The listed person, under the name they took.
+    byCode['code-renamed'] = { ...MALLORY, login: 'mal' };
+    expect((await signIn('code-renamed')).statusCode).toBe(302);
+    expect((await loadHubPeople(db)).map((p) => p.login)).toEqual(['mal']);
+  });
+
+  it('signs out someone taken off the list at their next request', async () => {
+    await setHubPerson(db, { id: MALLORY.id, login: 'mallory', role: 'contributor' }, 'pm');
+    const token = cookieValue(setCookies(await signIn('code-mallory'))[SESSION_COOKIE]);
+    expect((await me(token)).statusCode).toBe(200);
+    await removeHubPerson(db, 'Mallory', 'pm');
+    await recheckPersonSoon(db, MALLORY.id, clock, RECHECK_MS);
+    expect((await me(token)).statusCode).toBe(403);
+    expect(await db.select().from(sessions)).toHaveLength(0);
+  });
+
+  it('says the planners list people, without naming them', async () => {
+    expect((await app.inject({ url: '/signin' })).body).not.toContain('listed');
+    await setHubPerson(db, { id: MALLORY.id, login: 'mallory', role: 'contributor' }, 'pm');
+    const page = (await app.inject({ url: '/signin' })).body;
+    expect(page).toContain('team <b>Aurora-Viewer/Devs</b>, or listed by the planners.');
+    expect(page).not.toContain('mallory');
+    expect((await signIn('code-pat')).body).toContain(', nor listed by the planners.');
   });
 
   it('names the sign-in teams as they are now', async () => {

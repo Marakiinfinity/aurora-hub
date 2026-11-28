@@ -63,6 +63,10 @@ let widgets: WidgetService;
 const cookies: Record<string, string> = {};
 let teamsChanged = 0;
 let orgTeamsDown = false;
+/** GitHub's users, for listing someone by login; `throw`: GitHub is down. */
+let githubUsers: Record<string, { id: number; login: string } | 'throw'> = {};
+/** The logins looked up on GitHub. */
+let lookups: string[] = [];
 /** Who the gate asked GitHub about: the membership rechecks. */
 let membershipChecks: string[] = [];
 const ORG_TEAMS = [
@@ -118,6 +122,12 @@ beforeEach(async () => {
     onSignInTeamsChanged: () => {
       teamsChanged++;
     },
+    githubAccount: async (login) => {
+      lookups.push(login);
+      const u = githubUsers[login.toLowerCase()];
+      if (u === 'throw') throw Object.assign(new Error('GitHub is down'), { status: 502 });
+      return u ?? null;
+    },
     auth: {
       publicUrl: ORIGIN,
       org: 'Aurora-Viewer',
@@ -134,6 +144,8 @@ beforeEach(async () => {
   teamsChanged = 0;
   orgTeamsDown = false;
   membershipChecks = [];
+  githubUsers = { carla: { id: 7, login: 'Carla' }, dan: { id: 9, login: 'dan' } };
+  lookups = [];
   cookies.pm = await createSession(db, PM, NOW, ['dev']);
   cookies.bob = await createSession(db, BOB, NOW, ['dev']);
   cookies.ann = await createSession(db, ANN, NOW, ['qa']);
@@ -272,8 +284,10 @@ describe('the Access window', () => {
   it('lists the roles, the people and the history', async () => {
     const a = (await get('pm', '/api/access')).json();
     expect(a.roles).toEqual([
-      { role: 'dev', teams: ['Devs'], rule: expect.objectContaining({ qa: 'none' }) },
-      { role: 'qa', teams: ['QA'], rule: null },
+      // Seeded for the people listed by login, before any is.
+      { role: 'contributor', teams: [], logins: [], rule: expect.objectContaining({ qa: 'none' }) },
+      { role: 'dev', teams: ['Devs'], logins: [], rule: expect.objectContaining({ qa: 'none' }) },
+      { role: 'qa', teams: ['QA'], logins: [], rule: null },
     ]);
     expect(
       a.people.map((p: { login: string; roles: string[]; signedIn: boolean; planner: boolean }) => [
@@ -290,6 +304,7 @@ describe('the Access window', () => {
     ]);
     expect(a.labels).toEqual(['mac', 'qa-assigned']);
     expect(a.log.map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
+      "hub set the contributor role's rule: PRs their own, issues their own, QA none",
       "hub set the dev role's rule: PRs all, issues all, QA none",
     ]);
   });
@@ -362,6 +377,7 @@ describe('the sign-in teams', () => {
     expect((await putTeam('pm', 'qa-mac', 'mac-testers')).statusCode).toBe(204);
     a = (await get('pm', '/api/access')).json();
     expect(a.roles.map((r: { role: string; teams: string[] }) => `${r.role}: ${r.teams.join(', ')}`)).toEqual([
+      'contributor: ',
       'dev: Devs',
       'mac-testers: QA Mac',
       'qa: QA',
@@ -386,6 +402,7 @@ describe('the sign-in teams', () => {
     expect(a.roles.find((r: { role: string }) => r.role === 'mac-testers')).toEqual({
       role: 'mac-testers',
       teams: [],
+      logins: [],
       rule: QA_MAC,
     });
   });
@@ -428,6 +445,7 @@ describe('the sign-in teams', () => {
     expect(a.roles.find((r: { role: string }) => r.role === 'constructor')).toEqual({
       role: 'constructor',
       teams: ['QA Mac'],
+      logins: [],
       rule: null,
     });
     expect((await putTeam('pm', 'qa-mac', `a${'-b'.repeat(20)}`)).statusCode).toBe(400);
@@ -449,5 +467,97 @@ describe('the sign-in teams', () => {
     ]);
     expect(await teams()).toEqual(['Devs dev config', 'QA qa config']);
     expect(teamsChanged).toBe(0);
+  });
+});
+
+describe('the sign-in logins', () => {
+  const CARLA = { id: 7, login: 'Carla', name: null, avatarUrl: null };
+  const putLogin = (who: string, login: string, role: unknown, origin = ORIGIN) =>
+    app.inject({
+      method: 'PUT',
+      url: `/api/access/logins/${login}`,
+      headers: { origin },
+      cookies: { [SESSION_COOKIE]: cookies[who] as string },
+      payload: { role },
+    });
+  const removeLogin = (who: string, login: string) =>
+    app.inject({
+      method: 'DELETE',
+      url: `/api/access/logins/${login}`,
+      headers: { origin: ORIGIN },
+      cookies: { [SESSION_COOKIE]: cookies[who] as string },
+    });
+  const listed = async () =>
+    ((await get('pm', '/api/access')).json().logins as { login: string; role: string; addedBy: string }[]).map(
+      (l) => `${l.login} ${l.role} ${l.addedBy}`,
+    );
+
+  it('lists someone by the login GitHub gives, changes their role and takes them off, each in the history', async () => {
+    expect((await get('pm', '/api/access')).json()).toMatchObject({ logins: [], canAddLogins: true });
+    expect((await putLogin('pm', 'carla', 'contributor')).statusCode).toBe(204);
+    expect(await listed()).toEqual(['Carla contributor pm']);
+    let a = (await get('pm', '/api/access')).json();
+    expect(a.roles.find((r: { role: string }) => r.role === 'contributor')).toMatchObject({
+      teams: [],
+      logins: ['Carla'],
+    });
+    expect(a.people.find((p: { login: string }) => p.login === 'Carla')).toMatchObject({
+      roles: ['contributor'],
+      signedIn: false,
+    });
+
+    // Listed already: their role changes without asking GitHub again.
+    expect((await putLogin('pm', 'CARLA', 'docs')).statusCode).toBe(204);
+    expect(lookups).toEqual(['carla']);
+    // A role a login gives takes a rule like any other.
+    expect((await putRule('pm', '/api/access/roles/docs', QA_MAC)).statusCode).toBe(204);
+    expect(await listed()).toEqual(['Carla docs pm']);
+
+    expect((await removeLogin('pm', 'carla')).statusCode).toBe(204);
+    expect((await removeLogin('pm', 'carla')).statusCode).toBe(404);
+    expect(await listed()).toEqual([]);
+    a = (await get('pm', '/api/access')).json();
+    expect(a.log.slice(0, 4).map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
+      'pm no longer lets Carla sign in (docs)',
+      "pm set the docs role's rule: PRs none + mac, issues none + mac, QA their own",
+      'pm gave Carla the role docs (was contributor)',
+      'pm let Carla sign in, as contributor',
+    ]);
+    // Their sign-in teams' cache isn't theirs: it is not read again.
+    expect(teamsChanged).toBe(0);
+  });
+
+  it('makes only their sessions due, so a change reaches them at their next request', async () => {
+    const DUE = NOW.getTime() - RECHECK_MS;
+    cookies.carla = await createSession(db, CARLA, NOW, []);
+    const mine = async () =>
+      (await db.select({ at: sessions.checkedAt, user: sessions.userId }).from(sessions))
+        .map((s) => `${s.user} ${Date.parse(s.at) === DUE ? 'due' : 'checked'}`)
+        .sort();
+    expect((await putLogin('pm', 'carla', 'contributor')).statusCode).toBe(204);
+    expect(await mine()).toEqual(['1 checked', '2 checked', '3 checked', '7 due']);
+    // Signed in again since, and taken off: due again.
+    await db.update(sessions).set({ checkedAt: NOW.toISOString() });
+    expect((await removeLogin('pm', 'carla')).statusCode).toBe(204);
+    expect(await mine()).toEqual(['1 checked', '2 checked', '3 checked', '7 due']);
+    // The same role again changes nothing.
+    await db.update(sessions).set({ checkedAt: NOW.toISOString() });
+    expect((await putLogin('pm', 'dan', 'contributor')).statusCode).toBe(204);
+    expect((await putLogin('pm', 'dan', 'contributor')).statusCode).toBe(204);
+    expect(await mine()).toEqual(['1 checked', '2 checked', '3 checked', '7 checked']);
+  });
+
+  it('refuses a login GitHub lacks, a bad login or role, GitHub down, and anyone but a planner', async () => {
+    expect((await putLogin('pm', 'nobody', 'contributor')).json()).toEqual({ error: 'GitHub has no user nobody' });
+    expect((await putLogin('pm', '-carla', 'contributor')).statusCode).toBe(400);
+    expect((await putLogin('pm', 'carla', 'Contributors')).statusCode).toBe(400);
+    expect((await putLogin('pm', 'carla', undefined)).statusCode).toBe(400);
+    githubUsers.carla = 'throw';
+    expect((await putLogin('pm', 'carla', 'contributor')).statusCode).toBe(502);
+    githubUsers.carla = { id: 7, login: 'Carla' };
+    expect((await putLogin('bob', 'carla', 'contributor')).statusCode).toBe(403);
+    expect((await putLogin('pm', 'carla', 'contributor', 'https://evil.test')).statusCode).toBe(403);
+    expect((await removeLogin('ann', 'carla')).statusCode).toBe(403);
+    expect(await listed()).toEqual([]);
   });
 });

@@ -7,12 +7,17 @@
 //   GET /api/access/org-teams                       the organisation's teams, to add one
 //   PUT /api/access/teams/:team       {role}        adds a sign-in team, or gives it another role
 //   DELETE /api/access/teams/:team                  removes a sign-in team the planners added
+//   PUT /api/access/logins/:login     {role}        lets someone sign in by their login, or gives them another role
+//   DELETE /api/access/logins/:login                takes them off the list
 //
 // A rule's change is applied before the answer: every open page is sent its
 // widgets again. A team's change reaches those signed in at their next
 // membership check, made due at once (src/auth/sign-in-teams.ts). The teams
 // of hub.config.yaml can't be changed here: only whoever runs the server
-// does, so a planner can never lock out the config's teams.
+// does, so a planner can never lock out the config's teams. Someone listed
+// by login (src/auth/sign-in-people.ts) is kept by their GitHub user id, read
+// from GitHub when they are added; a change reaches them at their next
+// request.
 
 import { asc } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -20,6 +25,13 @@ import { MAX_ROLE, OWN, ROLE_NAME, type Rule, ruleIn } from '../access/access.js
 import { cleanRule, loadAccessRules, recentAccessLog, setAccessRule } from '../access/store.js';
 import { RECHECK_MS } from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
+import {
+  type GitHubAccount,
+  loadHubPeople,
+  recheckPersonSoon,
+  removeHubPerson,
+  setHubPerson,
+} from '../auth/sign-in-people.js';
 import { loadHubTeams, mergeTeams, recheckSoon, removeHubTeam, setHubTeam } from '../auth/sign-in-teams.js';
 import type { OrgTeam, SignInTeam, TeamMember } from '../auth/team.js';
 import type { Db } from '../db/client.js';
@@ -39,6 +51,8 @@ export interface AccessOptions {
   orgTeams?: () => Promise<OrgTeam[]>;
   /** The sign-in teams changed: their members are read again. */
   onTeamsChanged?: () => void;
+  /** A GitHub account by login (GitHub); without it, nobody can be listed. */
+  githubAccount?: (login: string) => Promise<GitHubAccount | null>;
   now?: () => Date;
   /** The membership recheck's interval (src/auth/routes.ts), to make everyone due after a team change. */
   recheckMs?: number;
@@ -55,10 +69,20 @@ export interface AccessTeam {
   addedAt: string | null;
 }
 
+/** Someone the planners let sign in by their login. */
+export interface AccessLogin {
+  login: string;
+  role: string;
+  addedBy: string;
+  addedAt: string;
+}
+
 export interface AccessRole {
   role: string;
   /** The sign-in teams giving it, by name; none once no team gives it (its rule can still be removed). */
   teams: string[];
+  /** The people listed by login with it. */
+  logins: string[];
   /** Null: its members see only their own (`ownRule`). */
   rule: Rule | null;
 }
@@ -78,6 +102,10 @@ export interface AccessAnswer {
   teams: AccessTeam[];
   /** Whether a team can be added: the Hub can read the organisation's teams. */
   canAddTeams: boolean;
+  /** Who may sign in by their login, outside the teams. */
+  logins: AccessLogin[];
+  /** Whether someone can be listed: the Hub can look a login up on GitHub. */
+  canAddLogins: boolean;
   roles: AccessRole[];
   people: AccessPerson[];
   /** What a role without a rule shows. */
@@ -110,13 +138,15 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
   const now = o.now ?? (() => new Date());
   const fromConfig = (team: string) => o.teams.some((t) => t.team.toLowerCase() === team.toLowerCase());
 
-  /** Each role, with the names of the teams giving it. */
+  /** Each role, with the names of the teams giving it and the logins listed with it. */
   const configured = async () => {
     const hub = await loadHubTeams(o.db);
     const nameOf = (team: string) => hub.find((h) => h.team === team)?.name ?? team;
-    const teams = new Map<string, string[]>();
-    for (const t of mergeTeams(o.teams, hub)) teams.set(t.role, [...(teams.get(t.role) ?? []), nameOf(t.team)]);
-    return teams;
+    const given = new Map<string, { teams: string[]; logins: string[] }>();
+    const of = (role: string) => given.get(role) ?? given.set(role, { teams: [], logins: [] }).get(role);
+    for (const t of mergeTeams(o.teams, hub)) of(t.role)?.teams.push(nameOf(t.team));
+    for (const p of await loadHubPeople(o.db)) of(p.role)?.logins.push(p.login);
+    return given;
   };
 
   app.get('/api/access', plannerRead, async (): Promise<AccessAnswer> => {
@@ -135,9 +165,14 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
           addedAt: h.addedAt,
         })),
     ];
-    const teams = await configured();
-    const roleNames = [...new Set([...teams.keys(), ...Object.keys(rules.roles)])];
-    const roles = roleNames.map((role) => ({ role, teams: teams.get(role) ?? [], rule: ruleIn(rules.roles, role) }));
+    const given = await configured();
+    const roleNames = [...new Set([...given.keys(), ...Object.keys(rules.roles)])];
+    const roles = roleNames.map((role) => ({
+      role,
+      teams: given.get(role)?.teams ?? [],
+      logins: given.get(role)?.logins ?? [],
+      rule: ruleIn(rules.roles, role),
+    }));
 
     // GitHub's answer first (their roles now), then who signed in (their roles then), then who has a rule.
     const people = new Map<string, { login: string; roles: string[]; signedIn: boolean }>();
@@ -159,6 +194,10 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
     return {
       teams: signIn,
       canAddTeams: !!o.orgTeams,
+      logins: (await loadHubPeople(o.db))
+        .map(({ login, role, addedBy, addedAt }) => ({ login, role, addedBy, addedAt }))
+        .sort((a, b) => byName(a.login, b.login)),
+      canAddLogins: !!o.githubAccount,
       roles: roles.sort((a, b) => byName(a.role, b.role)),
       people: [...people.values()]
         .map((p) => ({
@@ -187,9 +226,9 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
     if (!ROLE_NAME.test(role)) return reply.code(400).send({ error: 'not a role' });
     const rule = ruleOf(req);
     if (typeof rule === 'string') return reply.code(400).send({ error: rule });
-    // A role no team gives can only lose the rule it kept.
+    // A role nobody is given can only lose the rule it kept.
     if (rule && !(await configured()).has(role))
-      return reply.code(404).send({ error: `no sign-in team gives the role ${role}` });
+      return reply.code(404).send({ error: `no sign-in team or listed login gives the role ${role}` });
     const done = await setAccessRule(o.db, { role }, rule, user(req).login);
     if (!done) return reply.code(404).send({ error: `the ${role} role has no rule` });
     // Applied before answering: a read right after already follows it.
@@ -232,11 +271,17 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
     await recheckSoon(o.db, now(), o.recheckMs ?? RECHECK_MS);
   };
 
+  /** The body's role, or null when it is not one. */
+  const roleOf = (req: FastifyRequest): string | null => {
+    const { role } = (req.body ?? {}) as { role?: unknown };
+    return typeof role === 'string' && ROLE_NAME.test(role) && role.length <= MAX_ROLE ? role : null;
+  };
+  const BAD_ROLE = `role: lower-case words joined by dashes, at most ${MAX_ROLE} characters`;
+
   app.put('/api/access/teams/:team', plannerWrite, async (req, reply) => {
     const { team } = req.params as { team: string };
-    const { role } = (req.body ?? {}) as { role?: unknown };
-    if (typeof role !== 'string' || !ROLE_NAME.test(role) || role.length > MAX_ROLE)
-      return reply.code(400).send({ error: `role: lower-case words joined by dashes, at most ${MAX_ROLE} characters` });
+    const role = roleOf(req);
+    if (!role) return reply.code(400).send({ error: BAD_ROLE });
     if (fromConfig(team))
       return reply.code(409).send({ error: `the team ${team} is in hub.config.yaml: change it there` });
     const teams = await readOrgTeams(req);
@@ -256,6 +301,40 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
     if (!(await removeHubTeam(o.db, team, user(req).login)))
       return reply.code(404).send({ error: `${team} is not a sign-in team added here` });
     await teamsChanged();
+    return reply.code(204).send();
+  });
+
+  const personChanged = (githubId: number) => recheckPersonSoon(o.db, githubId, now(), o.recheckMs ?? RECHECK_MS);
+
+  app.put('/api/access/logins/:login', plannerWrite, async (req, reply) => {
+    const { login } = req.params as { login: string };
+    if (!LOGIN.test(login)) return reply.code(400).send({ error: 'not a GitHub login' });
+    const role = roleOf(req);
+    if (!role) return reply.code(400).send({ error: BAD_ROLE });
+    // Someone listed keeps their id: a new role doesn't ask GitHub, which
+    // might give a renamed login's new owner instead.
+    const listed = (await loadHubPeople(o.db)).find((p) => p.login.toLowerCase() === login.toLowerCase());
+    let found: GitHubAccount | null = listed ? { id: listed.githubId, login: listed.login } : null;
+    if (!found) {
+      if (!o.githubAccount) return reply.code(503).send({ error: 'the Hub has no GitHub access to look the login up' });
+      try {
+        found = await o.githubAccount(login);
+      } catch (err) {
+        req.log.warn({ err, login }, 'could not look a login up on GitHub');
+        return reply.code(502).send({ error: 'could not look the login up on GitHub' });
+      }
+      if (!found) return reply.code(404).send({ error: `GitHub has no user ${login}` });
+    }
+    const done = await setHubPerson(o.db, { ...found, role }, user(req).login);
+    if (done !== 'same') await personChanged(found.id);
+    return reply.code(204).send();
+  });
+
+  app.delete('/api/access/logins/:login', plannerWrite, async (req, reply) => {
+    const { login } = req.params as { login: string };
+    const gone = await removeHubPerson(o.db, login, user(req).login);
+    if (!gone) return reply.code(404).send({ error: `${login} is not listed` });
+    await personChanged(gone.githubId);
     return reply.code(204).send();
   });
 }

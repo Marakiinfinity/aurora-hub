@@ -241,7 +241,10 @@ describe('the access migration', () => {
         { login: 'bob', roles: ['dev'] },
       ]);
       const rules = await client.query<{ scope: string; rule: unknown }>('SELECT scope, rule FROM access_rules');
-      expect(rules.rows).toEqual([{ scope: 'role:dev', rule: rule(all, all, 'none') }]);
+      expect(rules.rows).toEqual([
+        { scope: 'role:dev', rule: rule(all, all, 'none') },
+        { scope: 'role:contributor', rule: rule(mine, mine, 'none') },
+      ]);
       await client.close();
     } finally {
       await rm(before, { recursive: true, force: true });

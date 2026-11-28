@@ -1,7 +1,8 @@
 # Access: who sees what
 
 Who may sign in, and what each person sees once they have, follow two
-things: the **role** their GitHub team gives them, and the **rule** the
+things: the **role** their GitHub team (or the planners' list of
+[sign-in logins](#sign-in-logins)) gives them, and the **rule** the
 planners set for that role (or for them alone). The Hub applies the rule on
 the server, to everything it sends: the cards and their live updates, Today,
 the pages, search, the board, a PR's side panel. What a rule leaves out never
@@ -44,9 +45,30 @@ again does take its members out.
 Membership and roles are read from GitHub at sign-in and again every hour
 ([GitHub App](github-app.md#sign-in)). Someone moved to another team gets its
 role at that recheck; an open page is sent its cards again with the new
-role. Someone off every team is signed out. A planner adding, changing or
-removing a team makes everyone's recheck due at once: it reaches those
-signed in at their next request, and an open page within a minute.
+role. Someone off every team (and not a sign-in login) is signed out. A
+planner adding, changing or removing a team makes everyone's recheck due at
+once: it reaches those signed in at their next request, and an open page
+within a minute.
+
+### Sign-in logins
+
+Someone outside the teams (a contributor outside the organisation, say)
+can be let in by their GitHub login, with a role: the planners add them in
+the [Access window](#the-access-window). The Hub can't invite anyone to a
+team (it writes nothing to GitHub); this is how they sign in without one.
+
+- The login is looked up on GitHub when it is added, and the person is kept
+  by their GitHub user id. A rename doesn't lock them out (the Access
+  window shows their new login at their next sign-in), and whoever takes
+  up a login they gave up is not let in.
+- The role starts as `contributor`, whose rule the Hub seeds: PRs their
+  own, issues their own, QA none. A planner can give the role another
+  rule, or a person another role, like any other.
+- Someone listed and on a team has the roles of both.
+- The sign-in page says the planners list people, without naming them.
+- Taking someone off signs them out at their next request, unless a
+  sign-in team still lets them in. A change of their role reaches them at
+  their next request too.
 
 ## Rules
 
@@ -112,11 +134,15 @@ top bar, shown to planners only:
   one or a new one; the pencil changes an added team's role and the bin
   removes it. A new role starts without a rule: its members see only their
   own until a planner sets one.
-- **Roles**: each role the sign-in teams give, with its rule or "no rule: only
+- **Sign-in logins**: the people let in by their login (who added them,
+  when), each with its role. **Add a login** takes a GitHub login and a
+  role (`contributor` to start with); the pencil changes the role and the
+  bin takes them off.
+- **Roles**: each role the sign-in teams and logins give, with its rule or "no rule: only
   their own", to edit or remove. A role no team gives any more (its team left
   the config, or was removed here) keeps its rule until it is removed.
 - **People**: the sign-in teams' members (read from GitHub every 10
-  minutes), anyone who has signed in, and anyone with a rule of their own,
+  minutes), the sign-in logins, anyone who has signed in, and anyone with a rule of their own,
   with their roles. Each follows their roles, or has a rule of their own, set
   from the pencil.
 - **History**: every change (who, what, when).
