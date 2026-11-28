@@ -314,11 +314,16 @@ offered to them through, whatever its issues level ([Access](access.md)).
   assigned to them, epics left out, with the PRs closing them that their
   access shows.
 - **For a planner**: everyone with the `contributor` role, and whoever has
-  an offer, each with what is offered to them (a request shows as "asked
-  for it"), an **Offer** picker (the open issues nobody is assigned, epics
-  left out), **Withdraw** for their own picks (the request goes with it),
-  and the issues theirs. Offers and withdrawals are in the Priorities
-  window's history.
+  a planner's offer, each with what is offered to them (a request shows as
+  "asked for it"), an **Offer** picker (the open issues on the board nobody
+  is assigned, epics and bots' issues left out), **Withdraw** for any
+  planner's pick (the request goes with it), and the issues theirs. Offers
+  and withdrawals are in the [Access window](access.md#the-access-window)'s
+  history, which only the planners read: an offer widens what someone sees.
+
+Once an issue is closed or anyone is assigned, its offers and requests are
+forgotten: reopened or unassigned, it is offered again only if a planner
+offers it again (or the profile's limits match it).
 
 The page refreshes every minute, and after each change.
 

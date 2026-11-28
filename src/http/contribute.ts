@@ -7,16 +7,17 @@
 //   DELETE /api/contribute/requests/:number       no longer
 //
 // Nothing is written to GitHub: a planner assigns there, and the issue then
-// leaves the offers. A change is in the snapshot before the answer, so the
+// leaves the offers. An offer is in the snapshot before the answer, so the
 // next read follows it, and every page whose access it changes is sent its
-// widgets again (src/widgets/service.ts).
+// widgets again (src/widgets/service.ts). A request changes no one's view:
+// it is read from the database, not the snapshot.
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { GITHUB_LOGIN, LOGIN_ROLE, offeredIn } from '../access/access.js';
 import type {} from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
 import type { TeamMember } from '../auth/team.js';
-import { offerIssue, setRequest, withdrawOffer } from '../contribute/store.js';
+import { loadRequests, offerIssue, setRequest, withdrawOffer } from '../contribute/store.js';
 import type { Db } from '../db/client.js';
 import { buildContribute, type ContributeModel } from '../widgets/contribute.js';
 import { isEpic } from '../widgets/epics.js';
@@ -56,7 +57,7 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
   app.get('/api/contribute', { preHandler: [app.requireUser, noStore] }, async (req): Promise<ContributeModel> => {
     if (!isPlanner(req)) {
       const { snap } = await o.widgets.view(viewerOf(req));
-      return buildContribute(snap, { login: user(req).login, planner: false });
+      return buildContribute(snap, { login: user(req).login, planner: false }, await loadRequests(o.db));
     }
     let contributors: string[] = [];
     try {
@@ -65,13 +66,18 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
       // GitHub can't list the teams: those with an offer or a request are still listed.
       req.log.warn({ err }, 'could not list the contributors');
     }
-    return buildContribute(await o.widgets.current(), { login: user(req).login, planner: true }, contributors);
+    return buildContribute(
+      await o.widgets.current(),
+      { login: user(req).login, planner: true },
+      await loadRequests(o.db),
+      contributors,
+    );
   });
 
   /** The open issue `n` can be offered: on the board, nobody assigned, not an epic; or why not. */
   const offerable = async (n: number): Promise<string | null> => {
     const b = (await o.widgets.current()).board.find((x) => x.number === n);
-    if (!b) return `#${n} is not an open issue`;
+    if (!b) return `#${n} is not an open issue on the board (bots' issues are not)`;
     if (isEpic(b)) return `#${n} is an epic`;
     if (b.assignees.length) return `#${n} is assigned already`;
     return null;
@@ -114,7 +120,7 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
     const me = user(req).login;
     if (!offeredIn(me, await o.widgets.current()).has(n))
       return reply.code(404).send({ error: `#${n} is not offered to you` });
-    if (await setRequest(o.db, n, me, true)) await o.widgets.refresh();
+    await setRequest(o.db, n, me, true);
     return reply.code(204).send();
   });
 
@@ -123,7 +129,6 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
     if (!n) return reply.code(400).send({ error: 'not an issue number' });
     if (!(await setRequest(o.db, n, user(req).login, false)))
       return reply.code(404).send({ error: `you have not asked for #${n}` });
-    await o.widgets.refresh();
     return reply.code(204).send();
   });
 }

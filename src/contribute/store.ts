@@ -1,11 +1,12 @@
 // The planners' offers and the requests for them (the contributor view,
-// src/domain/contribute.ts). Offers go in the Priorities history (who,
-// what, when): they steer who takes what, as the profiles do. Nothing is
-// written to GitHub: a planner assigns there.
+// src/domain/contribute.ts). Offers go in the Access history (who, what,
+// when), which only the planners read: an offer widens what someone sees,
+// and the Priorities history is read by everyone. Nothing is written to
+// GitHub: a planner assigns there.
 
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { issueOffers, issueRequests, queueLog } from '../db/schema.js';
+import { accessLog, issueOffers, issueRequests, issues } from '../db/schema.js';
 import type { IssueOffer, IssueRequest } from '../domain/contribute.js';
 import { iso } from '../state/pr-state-store.js';
 
@@ -28,7 +29,7 @@ export async function offerIssue(db: Db, number: number, login: string, by: stri
       .onConflictDoNothing()
       .returning();
     if (!added.length) return false;
-    await tx.insert(queueLog).values({ by, text: `offered #${number} to ${login}` });
+    await tx.insert(accessLog).values({ by, text: `offered #${number} to ${login}` });
     return true;
   });
 }
@@ -43,7 +44,7 @@ export async function withdrawOffer(db: Db, number: number, login: string, by: s
       .returning();
     if (!gone.length) return false;
     await tx.delete(issueRequests).where(and(eq(issueRequests.number, number), eq(issueRequests.login, who)));
-    await tx.insert(queueLog).values({ by, text: `withdrew the offer of #${number} to ${login}` });
+    await tx.insert(accessLog).values({ by, text: `withdrew the offer of #${number} to ${login}` });
     return true;
   });
 }
@@ -60,4 +61,20 @@ export async function setRequest(db: Db, number: number, login: string, wanted: 
     .where(and(eq(issueRequests.number, number), eq(issueRequests.login, who)))
     .returning();
   return gone.length > 0;
+}
+
+/**
+ * Forgets the offers and requests of issues closed or assigned since: done
+ * with, they would come back (with an old request) once reopened or
+ * unassigned. Only what the issues table says, never an issue it lacks.
+ */
+export async function dropSpentOffers(db: Db, repoId: number): Promise<void> {
+  const spent = db
+    .select({ number: issues.number })
+    .from(issues)
+    .where(
+      and(eq(issues.repoId, repoId), or(eq(issues.state, 'closed'), sql`jsonb_array_length(${issues.assignees}) > 0`)),
+    );
+  await db.delete(issueOffers).where(inArray(issueOffers.number, spent));
+  await db.delete(issueRequests).where(inArray(issueRequests.number, spent));
 }

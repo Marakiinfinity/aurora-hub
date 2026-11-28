@@ -122,7 +122,7 @@ function App() {
   const onlyContributes =
     !!me && access?.from !== 'planner' && me.roles.length > 0 && me.roles.every((r) => r === LOGIN_ROLE);
   useEffect(() => {
-    if (onlyContributes && location.pathname === '/' && !location.search) navigate('/contribute');
+    if (onlyContributes && location.pathname === '/' && !location.search) navigate('/contribute', true);
   }, [onlyContributes]);
   const searchCards = cards.map((id) => ({
     id,

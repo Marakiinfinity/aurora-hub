@@ -3,6 +3,8 @@
 
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { recentAccessLog } from '../../src/access/store.js';
+import { createApiToken } from '../../src/auth/api-tokens.js';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
@@ -150,7 +152,7 @@ describe('the contributor view', () => {
     });
     const pm = await get('pm');
     expect(pm.planner).toBe(true);
-    // The contributors (by role), and whoever has an offer.
+    // The contributors (by role), and whoever has a planner's offer.
     expect(pm.people.map((p) => p.login)).toEqual(['carla', 'Dana']);
     expect(pm.people[0]?.offered[0]?.requestedAt).toEqual(expect.any(String));
     // Open, nobody assigned, not an epic.
@@ -162,10 +164,12 @@ describe('the contributor view', () => {
     expect(offered(await get('carla'), 'carla')).toEqual([]);
     expect(await carlaSees()).toEqual([13]);
     expect((await send('carla', 'DELETE', '/api/contribute/requests/10')).statusCode).toBe(404);
-    expect((await recentLog(db)).map((l) => `${l.by} ${l.text}`).slice(0, 2)).toEqual([
+    // In the Access history, which only the planners read; not in the Priorities one, which everyone does.
+    expect((await recentAccessLog(db)).map((l) => `${l.by} ${l.text}`).slice(0, 2)).toEqual([
       'pm withdrew the offer of #10 to Carla',
       'pm offered #10 to Carla',
     ]);
+    expect(await recentLog(db)).toEqual([]);
   });
 
   it('offers the Todo issues their own profile limits to, in their order, after the picks', async () => {
@@ -207,6 +211,52 @@ describe('the contributor view', () => {
       error: '#10 is not offered to you',
     });
     expect(await carlaSees()).toEqual([13]);
+  });
+
+  it("shows a contributor only their own offers, and takes no request for someone else's", async () => {
+    await send('pm', 'PUT', '/api/contribute/offers/11/dana');
+    expect(offered(await get('carla'), 'carla')).toEqual([]);
+    expect((await get('carla')).people.map((p) => p.login)).toEqual(['Carla']);
+    expect(await carlaSees()).toEqual([13]);
+    expect((await send('carla', 'PUT', '/api/contribute/requests/11')).statusCode).toBe(404);
+    // Bob, on the same rule with nothing offered, doesn't share a view with whoever has an offer.
+    await send('pm', 'PUT', '/api/contribute/offers/10/carla');
+    const contributor = { prs: { level: 'mine', labels: [] }, issues: { level: 'none', labels: [] }, qa: 'none' };
+    await app.inject({
+      method: 'PUT',
+      url: '/api/access/people/bob',
+      headers: { origin: ORIGIN },
+      cookies: { [SESSION_COOKIE]: cookies.pm as string },
+      payload: { rule: contributor },
+    });
+    await app.inject({
+      method: 'PUT',
+      url: '/api/access/people/carla',
+      headers: { origin: ORIGIN },
+      cookies: { [SESSION_COOKIE]: cookies.pm as string },
+      payload: { rule: contributor },
+    });
+    expect((await widgets.view({ login: 'bob', roles: ['dev'] })).snap.board.map((b) => b.number)).toEqual([]);
+    expect(await carlaSees()).toEqual([10]);
+  });
+
+  it('answers a read token too', async () => {
+    const made = await createApiToken(db, CARLA.id, 'scripts', NOW);
+    const r = await app.inject({ url: '/api/contribute', headers: { authorization: `Bearer ${made?.token}` } });
+    expect(r.statusCode).toBe(200);
+    expect((r.json() as ContributeModel).people[0]?.login).toBe('Carla');
+  });
+
+  it('forgets the offer and request of an issue taken: unassigned again, it is not offered again', async () => {
+    await send('pm', 'PUT', '/api/contribute/offers/10/carla');
+    await send('carla', 'PUT', '/api/contribute/requests/10');
+    await storeIssueNode(db, REPO.id, issue(10, { assignees: ['bob'] }), 'Aurora Team Planning');
+    await widgets.refresh();
+    await storeIssueNode(db, REPO.id, issue(10), 'Aurora Team Planning');
+    await widgets.refresh();
+    expect(offered(await get('carla'), 'carla')).toEqual([]);
+    expect((await get('pm')).people.map((p) => p.login)).toEqual(['Dana']);
+    expect((await send('carla', 'DELETE', '/api/contribute/requests/10')).statusCode).toBe(404);
   });
 
   it('drops an offer once someone is assigned: to them it is theirs', async () => {

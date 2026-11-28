@@ -73,10 +73,12 @@ const subscribe = (f: () => void) => {
 // even when its link leads to the page under it.
 let navigations = 0;
 
-export function navigate(path: string) {
+/** Goes to `path`; `replace`: in place of the current entry, so Back skips it (a redirect). */
+export function navigate(path: string, replace = false) {
   navigations++;
   if (path !== location.pathname) {
-    history.pushState(null, '', withLens(path));
+    if (replace) history.replaceState(null, '', withLens(path));
+    else history.pushState(null, '', withLens(path));
     scrollTo(0, 0);
   }
   for (const f of listeners) f();

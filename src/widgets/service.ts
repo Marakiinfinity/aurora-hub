@@ -29,6 +29,7 @@ import {
 } from '../access/access.js';
 import { loadAccessRules } from '../access/store.js';
 import type { FileConfig } from '../config/config.js';
+import { dropSpentOffers } from '../contribute/store.js';
 import type { Db } from '../db/client.js';
 import type { Bus } from '../redis.js';
 import {
@@ -116,6 +117,8 @@ export class WidgetService {
 
   private async recompute() {
     this.repoId ??= await findRepoId(this.o.db, this.o.config.repo.owner, this.o.config.repo.name);
+    // Offers of issues taken or closed since: before the snapshot reads them.
+    if (this.repoId != null) await dropSpentOffers(this.o.db, this.repoId);
     const snap = await loadSnapshot(this.o.db, this.repoId, this.o.config);
     snap.planners = this.o.config.planners ?? [];
     if (await this.loadRules()) this.accessPending = true;

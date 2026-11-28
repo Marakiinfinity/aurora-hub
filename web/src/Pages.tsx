@@ -746,7 +746,13 @@ function OfferedRow({
         <span className="spacer" />
         {planner ? (
           i.why.from === 'planner' ? (
-            <button type="button" className="button" disabled={busy} onClick={onWithdraw}>
+            <button
+              type="button"
+              className="button"
+              aria-label={`Withdraw #${i.number}`}
+              disabled={busy}
+              onClick={onWithdraw}
+            >
               Withdraw
             </button>
           ) : null
@@ -754,6 +760,7 @@ function OfferedRow({
           <button
             type="button"
             className={`button${i.requestedAt ? '' : ' primary'}`}
+            aria-label={i.requestedAt ? `Never mind #${i.number}` : `I'd like #${i.number}`}
             disabled={busy}
             onClick={() => onRequest(!i.requestedAt)}
           >
@@ -885,7 +892,7 @@ export function ContributePage() {
             <div className="card-body page-summary">
               <p className="muted">
                 {data.planner
-                  ? 'The issues offered to each contributor: those you offered, then the Todo issues nobody is assigned that match a limit of their Priorities profile. "Asked for it" means they would like it: assign it on GitHub, and it moves to theirs.'
+                  ? 'The issues offered to each contributor: those a planner offered, then the Todo issues nobody is assigned that match a limit of their own Priorities profile. "Asked for it" means they would like it: assign it on GitHub, and it moves to theirs.'
                   : 'Issues the planners would like you to take: those offered to you, then the Todo issues that match your Priorities profile. Ask for one, and a planner assigns it to you on GitHub.'}
               </p>
             </div>

@@ -148,11 +148,11 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   await expect(theirSection).toContainText('offered by tester');
   await them.reload();
   const offer = them.locator('li', { hasText: 'Weather menu' });
-  await offer.getByRole('button', { name: "I'd like this" }).click();
+  await offer.getByRole('button', { name: "I'd like #902" }).click();
   await expect(offer).toContainText('you asked for it');
   await page.reload();
   await expect(theirSection).toContainText('asked for it');
-  await theirSection.getByRole('button', { name: 'Withdraw' }).click();
+  await theirSection.getByRole('button', { name: 'Withdraw #902' }).click();
   await expect(theirSection).toContainText('Nothing offered to Cleo yet.');
   await them.reload();
   await expect(them.getByText('Nothing offered to you yet.')).toBeVisible();

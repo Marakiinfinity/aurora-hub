@@ -5,7 +5,7 @@
 // access, src/access/) that the route in src/http/contribute.ts reads.
 
 import { offeredIn } from '../access/access.js';
-import type { Offered } from '../domain/contribute.js';
+import type { IssueRequest, Offered } from '../domain/contribute.js';
 import { compareRanked, type Ranked, rank } from '../domain/priorities.js';
 import { isEpic } from './epics.js';
 import { queueEntries, type Snapshot } from './model.js';
@@ -60,12 +60,10 @@ export interface ContributeModel {
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** One person's offered and own issues, as `snap` (the reader's view) holds them. */
-export function contributePerson(login: string, snap: Snapshot): ContributePerson {
+export function contributePerson(login: string, snap: Snapshot, requests: IssueRequest[]): ContributePerson {
   const issueOf = new Map(snap.issues.map((i) => [i.number, i]));
   const entries = queueEntries(login, snap);
-  const requested = new Map(
-    (snap.requests ?? []).filter((r) => same(r.login, login)).map((r) => [r.number, r.at] as const),
-  );
+  const requested = new Map(requests.filter((r) => same(r.login, login)).map((r) => [r.number, r.at] as const));
   const offered: (OfferedIssue & { order: Ranked })[] = [];
   for (const [number, why] of offeredIn(login, snap)) {
     const b = snap.board.find((x) => x.number === number);
@@ -118,30 +116,32 @@ export function contributePerson(login: string, snap: Snapshot): ContributePerso
 
 /**
  * The page: the reader's own, or for a planner everyone's (`people`: the
- * contributors and whoever has an offer or a request), with the issues they
- * can offer.
+ * contributors, and whoever still has something offered by a planner), with
+ * the issues they can offer. `requests`: every "I'd like this", read apart
+ * from the snapshot (they change no one's view).
  */
 export function buildContribute(
   snap: Snapshot,
   reader: { login: string; planner: boolean },
+  requests: IssueRequest[],
   people: string[] = [],
 ): ContributeModel {
   if (!reader.planner)
     return {
       computedAt: snap.computedAt,
       planner: false,
-      people: [contributePerson(reader.login, snap)],
+      people: [contributePerson(reader.login, snap, requests)],
       offerable: [],
     };
   const logins = new Map<string, string>();
-  for (const l of [...people, ...(snap.offers ?? []).map((o) => o.login), ...(snap.requests ?? []).map((r) => r.login)])
+  for (const l of [...people, ...(snap.offers ?? []).map((o) => o.login)])
     if (!logins.has(l.toLowerCase())) logins.set(l.toLowerCase(), l);
   return {
     computedAt: snap.computedAt,
     planner: true,
     people: [...logins.values()]
       .sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }))
-      .map((l) => contributePerson(l, snap)),
+      .map((l) => contributePerson(l, snap, requests)),
     offerable: snap.board
       .filter((b) => !b.assignees.length && !isEpic(b))
       .map((b) => ({ number: b.number, title: b.title, status: b.boardStatus }))

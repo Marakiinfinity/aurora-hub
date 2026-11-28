@@ -8,7 +8,7 @@
 // waiting. Unlike the panel, bots' PRs are left out everywhere.
 
 import type { AwaitingRun } from '../db/schema.js';
-import type { IssueOffer, IssueRequest } from '../domain/contribute.js';
+import type { IssueOffer } from '../domain/contribute.js';
 import { DESCRIPTION_LABEL, descriptionProblems } from '../domain/pr-description.js';
 import { byCreated, PR_SLOT_LABEL, PR_SLOT_LIMIT, type SlotItem, type SlotPlan, slotPlan } from '../domain/pr-slots.js';
 import { orderPrs, type PrState } from '../domain/pr-state.js';
@@ -141,9 +141,8 @@ export interface Snapshot extends Phase2Snapshot {
   crashes?: SnapshotCrash[];
   /** hub.config.yaml `planners`: Today shows them the maintainer's work. */
   planners?: string[];
-  /** The planners' offers, and the requests for them (src/domain/contribute.ts). */
+  /** The planners' offers (src/domain/contribute.ts). */
   offers?: IssueOffer[];
-  requests?: IssueRequest[];
 }
 
 /** A PR as every widget shows it. */
