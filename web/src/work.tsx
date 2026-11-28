@@ -6,7 +6,7 @@
 import { IconBriefcaseFilled, IconDeviceDesktopFilled, IconGitBranch } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { LensLeftOut } from './lens';
+import { LensLeftOut, useLens } from './lens';
 import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
 import { PrRow, PrTags } from './PrRow';
@@ -144,20 +144,24 @@ function Person({ person, model, now, me }: { person: WorkPerson; model: WorkMod
 }
 
 /**
- * The most recent tasks (`shown.tasks`) changed within `staleDays` or with a
- * session going on; the others folded below.
+ * Tasks with a session going on, always (one waiting for days keeps an old
+ * activity time); then the most recent ones changed within `staleDays`, up to
+ * `shown.tasks` in all. The others folded below.
  */
 function TaskList({ person, model, now }: { person: WorkPerson; model: WorkModel; now: number }) {
   const cutoff = model.staleDays * 86_400_000;
+  const busy = (t: WorkTask) => t.sessions.some((x) => x.state !== 'idle');
+  let room = person.shown.tasks - person.tasks.filter(busy).length;
   const recent: WorkTask[] = [];
   const rest: WorkTask[] = [];
   for (const t of person.tasks) {
-    const busy = t.sessions.some((x) => x.state !== 'idle');
-    (recent.length < person.shown.tasks && (busy || since(now, t.lastActivityAt) < cutoff) ? recent : rest).push(t);
+    if (busy(t)) recent.push(t);
+    else if (room > 0 && since(now, t.lastActivityAt) < cutoff) {
+      recent.push(t);
+      room--;
+    } else rest.push(t);
   }
-  const older = rest.filter(
-    (t) => !t.sessions.some((x) => x.state !== 'idle') && since(now, t.lastActivityAt) >= cutoff,
-  );
+  const older = rest.filter((t) => since(now, t.lastActivityAt) >= cutoff);
   const row = (t: WorkTask) => (
     <Task key={`${t.machine}/${t.name}`} task={t} model={model} now={now} login={person.login} />
   );
@@ -180,8 +184,11 @@ function TaskList({ person, model, now }: { person: WorkPerson; model: WorkModel
 
 /** Their open PRs and In progress issues, the latest first: `shown.github` of them, the rest folded. */
 function GithubList({ person }: { person: WorkPerson }) {
-  const shown = person.github.slice(0, person.shown.github);
-  const rest = person.github.slice(person.shown.github);
+  // The filter first: a PR it hides would otherwise take a place among the first ones.
+  const lens = useLens();
+  const items = person.github.filter((x) => x.kind !== 'pr' || lens.matches(x.pr));
+  const shown = items.slice(0, person.shown.github);
+  const rest = items.slice(person.shown.github);
   const prs = person.github.flatMap((x) => (x.kind === 'pr' ? [x.pr] : []));
   return (
     <>

@@ -389,14 +389,14 @@ export function buildWork(s: WorkSnapshot): WorkModel {
   for (const p of people.values()) {
     p.tasks.sort((a, b) => (b.lastActivityAt ?? '').localeCompare(a.lastActivityAt ?? ''));
     p.prs.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    // Stale last: the ones worth a look stay on top.
+    // Stale last, for whoever reads the list; the card reads `github` below.
     p.issues.sort((a, b) => Number(a.stale) - Number(b.stale) || (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
     // The card reads the latest first, whichever kind: a stale issue sinks on its own.
     p.github = [
       ...p.prs.map((pr): WorkGithubItem => ({ kind: 'pr', pr })),
       ...p.issues.map((issue): WorkGithubItem => ({ kind: 'issue', issue })),
     ].sort((a, b) => githubAt(b).localeCompare(githubAt(a)));
-    // No reporter, no tasks: their GitHub work takes the room.
+    // No reporter: their GitHub work takes the room tasks would have.
     if (!p.machines.length) p.shown.github = GITHUB_SHOWN_NO_REPORTER;
   }
   // Live tasks first (a reporter sees work as it happens), then the latest PR or issue update.

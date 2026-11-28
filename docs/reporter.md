@@ -17,7 +17,8 @@ first. It has three sources:
   [desktop app](desktop.md) or the script it replaces, which reports their
   tasks (below).
 
-Each person shows their 5 most recent tasks, then their 5 most recent PRs
+Each person shows their 5 most recent tasks (a task with a Claude session
+working or waiting always shows), then their 5 most recent PRs
 and In progress issues together, by latest update; the rest fold under
 "N more". Someone with no reporter has no tasks, and shows 10 PRs and
 issues instead.
