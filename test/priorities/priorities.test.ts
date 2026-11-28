@@ -233,7 +233,8 @@ describe('My queue with profiles', () => {
     headRef: null,
     headRepoFullName: null,
     updatedAt: '2026-11-25T00:00:00Z',
-    createdAt: `2026-11-${String(10 + n).padStart(2, '0')}T00:00:00Z`,
+    // A day apart from the 11th, the lowest number first: past the month's end too.
+    createdAt: new Date(Date.UTC(2026, 10, 10 + n)).toISOString().replace('.000Z', 'Z'),
     state: classify(fromGraphQl(pr(n, { rollup: 'SUCCESS' }))),
     awaitingApproval: [],
     closesIssues: [],
@@ -313,6 +314,16 @@ describe('My queue with profiles', () => {
     expect(me.focus).toEqual({ team: 'Release', mine: 'Render', mineIsOwn: false });
     expect(prsOf(me)).toEqual([3, 4, 2, 1]);
     expect(issuesOf(me)).toEqual([7, 6, 5]);
+  });
+
+  it('gives the places for PRs to review by rank, not by age alone', () => {
+    // One PR more than the places: the newest has the team focus's label, so it takes a place.
+    const prs = Array.from({ length: NEXT_COUNT + 1 }, (_, i) =>
+      snapPr(i + 1, { labels: i === NEXT_COUNT ? ['bug'] : [] }),
+    );
+    const me = buildMe('alice', snap(prs, [])) as MeModel;
+    expect(prsOf(me)).toEqual([NEXT_COUNT + 1, ...Array.from({ length: NEXT_COUNT - 1 }, (_, i) => i + 1)]);
+    expect(me.limited).toBe(0);
   });
 
   it('puts the PRs to review where the review entry is, and keeps only what the limits allow', () => {

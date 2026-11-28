@@ -566,8 +566,11 @@ export function focusView(login: string, snap: Snapshot): QueueFocus {
   return { team: team?.name ?? null, mine: mine?.owner ? null : (mine?.name ?? null), mineIsOwn: !!mine?.owner };
 }
 
-/** How many rows the planners' preview shows. */
-export const PREVIEW_COUNT = 12;
+/**
+ * How many rows the planners' preview shows: room for nine issues after the
+ * PRs, so it still shows how an edit orders the issues when PR review is first.
+ */
+export const PREVIEW_COUNT = NEXT_COUNT + 9;
 
 /**
  * The order `entries` gives, for the Priorities window: the PRs ready for a

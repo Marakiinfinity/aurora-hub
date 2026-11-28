@@ -93,8 +93,8 @@ before someone's first visit and any label freed.
 
 The editor's preview shows the order an edit gives, the team focus after
 it, in one list as Next up shows it: the first ten PRs ready for a review
-(anyone's) and the board's Todo and In progress issues, with how many its
-limits leave out.
+(anyone's) and the board's Todo and In progress issues, 19 rows at most, with
+how many its limits leave out.
 
 Every change is kept in the window's history (who, what, when). Nothing is
 written to GitHub: the Priority and labels are read as they are.

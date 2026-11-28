@@ -93,7 +93,7 @@ describe('next to review', () => {
         snapPr(5, { isDraft: true }),
         // One more ready PR than the places: the newest is left for later.
         ...Array.from({ length: NEXT_COUNT }, (_, i) =>
-          snapPr(6 + i, { createdAt: `2026-11-${String(12 + i).padStart(2, '0')}T00:00:00Z` }),
+          snapPr(6 + i, { createdAt: new Date(Date.UTC(2026, 10, 12 + i)).toISOString() }),
         ),
       ]),
     );
