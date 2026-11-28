@@ -256,6 +256,8 @@ describe('My queue with profiles', () => {
     ...EMPTY_PHASE2,
     prs,
     issues,
+    // My queue takes only the board's Todo.
+    board: issues.map((i) => ({ number: i.number, boardStatus: 'Todo' })) as Snapshot['board'],
     computedAt: '2026-11-26T12:00:00Z',
     agents: [],
     staleDays: 7,

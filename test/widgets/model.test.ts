@@ -225,8 +225,21 @@ describe('widgets', () => {
     ]);
   });
 
-  it('me: my PRs grouped like the shared widgets, hidden apart, and the issues assigned to me', () => {
-    const m = buildMe('ALICE', s);
+  const onBoard = (n: number, boardStatus: string) => ({
+    number: n,
+    title: `Issue ${n}`,
+    url: `u${n}`,
+    assignees: [],
+    labels: [],
+    createdAt: null,
+    boardStatus,
+  });
+
+  it('me: my PRs grouped like the shared widgets, hidden apart, and my Todo issues', () => {
+    const m = buildMe('ALICE', {
+      ...s,
+      board: [onBoard(500, 'Todo'), onBoard(501, 'Todo'), onBoard(502, 'Todo')],
+    });
     if (m.id !== 'me') throw new Error();
     expect(m.decisions.map((p) => p.number)).toEqual([6, 7]);
     expect(m.queue.map((p) => p.number)).toEqual([4, 3, 2]);
@@ -236,21 +249,38 @@ describe('widgets', () => {
     expect(m.up.flatMap((u) => (u.kind === 'issue' ? [u.issue.number] : []))).toEqual([500]);
   });
 
-  it("the planners' preview leaves epics out of the board's Todo and In progress", () => {
-    const board = (n: number, boardStatus: string) => ({
-      number: n,
-      title: `Issue ${n}`,
-      url: `u${n}`,
-      assignees: [],
-      labels: [],
-      createdAt: null,
-      boardStatus,
+  it("me: only the board's Todo, not the issues picked up, waiting for a test or not yet planned", () => {
+    const mine = (n: number) => ({ number: n, title: `Issue ${n}`, url: `u${n}`, assignees: ['alice'], labels: [] });
+    const m = buildMe('alice', {
+      ...s,
+      issues: [500, 501, 502, 503, 504, 505].map((n) => ({ ...mine(n), updatedAt: T(5) })),
+      // #505 is on no board.
+      board: [
+        onBoard(500, 'Todo'),
+        onBoard(501, 'In progress'),
+        onBoard(502, 'Waiting Review'),
+        onBoard(503, 'Triage'),
+        onBoard(504, 'Done'),
+      ],
     });
+    if (m.id !== 'me') throw new Error();
+    expect(m.up.flatMap((u) => (u.kind === 'issue' ? [u.issue.number] : []))).toEqual([500]);
+  });
+
+  it("the planners' preview takes the board's Todo, epics left out", () => {
     const p = previewQueue(
-      { ...s, board: [board(500, 'Todo'), board(501, 'In progress'), board(502, 'In progress')] },
+      {
+        ...s,
+        board: [
+          onBoard(500, 'Todo'),
+          onBoard(501, 'In progress'),
+          onBoard(502, 'Todo'),
+          onBoard(503, 'Waiting Review'),
+        ],
+      },
       [],
     );
-    expect(p.up.flatMap((u) => (u.kind === 'issue' ? [u.issue.number] : []))).toEqual([500, 501]);
+    expect(p.up.flatMap((u) => (u.kind === 'issue' ? [u.issue.number] : []))).toEqual([500]);
   });
 
   it('bots appear nowhere', () => {

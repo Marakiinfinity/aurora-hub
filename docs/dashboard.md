@@ -59,8 +59,9 @@ work).
   50); and the Hub doesn't know which PR a maintainer has just given a slot.
   The footnote counts the labelled PRs when no contributor line is drawn.
 - **`me`** (My queue): the signed-in user's PRs in the same groups, their
-  hidden ones, and **Next up**: the issues assigned to them (epics left out)
-  and the next PRs for them to review, in one list in queue order, within
+  hidden ones, and **Next up**: the issues assigned to them in the board's
+  Todo (epics left out; not In progress, Waiting Review or any other
+  status, claims included) and the next PRs for them to review, in one list in queue order, within
   the profiles' limits, with how many the limits leave out
   ([Priorities](priorities.md)).
 - **`builds`**: `main`'s head and CI (failed checks named), the latest

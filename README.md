@@ -33,8 +33,8 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   ([the dashboard](docs/dashboard.md#search-and-pages)).
 - **The merge queue, live**: each PR's stage, with timers for its time in
   the queue and its merge group's CI.
-- **My queue**: your PRs, then Next up, your issues and the next PRs to
-  review in one list, ordered by board Priority, the labels the planners
+- **My queue**: your PRs, then Next up, your Todo issues and the next PRs
+  to review in one list, ordered by board Priority, the labels the planners
   choose (PR review among them), and time waiting; a planner's limits keep
   only what matches them ([Priorities](docs/priorities.md)).
 - **Builds**: `main`'s CI, merge-queue runs, nightly and stable releases, and
@@ -111,7 +111,7 @@ only draws it. The rules for each are in [the dashboard](docs/dashboard.md).
 | `waiting`    | PRs waiting on their author: draft, CI failed, changes asked            |
 | `review`     | PRs waiting for a review                                                |
 | `outside`    | Outside contributors' PRs: runs to approve, descriptions, review slots  |
-| `me`         | My queue: your PRs, Next up (your issues and PRs to review)             |
+| `me`         | My queue: your PRs, Next up (your Todo issues and PRs to review)        |
 | `builds`     | `main`'s CI, merge-queue runs, releases, self-hosted runners            |
 | `board`      | Open issues per Status of the project board                             |
 | `milestones` | Open milestones, and those closed in the last 30 days                   |

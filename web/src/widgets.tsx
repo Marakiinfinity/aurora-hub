@@ -396,7 +396,7 @@ export function Me() {
           </p>
           {data.up.length ? (
             <>
-              <h3 title="Your issues and the PRs ready for your review (not yours, nobody reviewing them, no conflict), in queue order">
+              <h3 title="Your Todo issues and the PRs ready for your review (not yours, nobody reviewing them, no conflict), in queue order">
                 Next up
               </h3>
               <ul className="prs up">

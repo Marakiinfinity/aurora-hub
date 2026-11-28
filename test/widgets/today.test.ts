@@ -309,7 +309,7 @@ describe('Today', () => {
     expect(reviewsOnly.limited).toBe(3);
   });
 
-  it('lists the issues you claimed from any column until past In progress, whatever the limits: you chose them', () => {
+  it('lists the issues you claimed from any column until past In progress, whatever the limits: you chose them (My queue: from Todo)', () => {
     const claim = (number: number) => ({ number, login: 'Alice', at: '2026-11-27T09:00:00Z' });
     const claimed = snap({
       // In the snapshot a claim is among the assignees already (withClaims).
@@ -335,9 +335,14 @@ describe('Today', () => {
       why: 'you claimed it',
       issue: { number: 34, status: 'Backlog' },
     });
-    // My queue too: the claims, past the ui limit; #35 is left out by it.
-    const me = buildPerUser('me', 'alice', claimed) as unknown as MeModel;
-    expect(me.up.flatMap((u) => (u.kind === 'issue' ? [u.issue.number] : []))).toEqual([34, 36, 37]);
+    // My queue too, past the ui limit, but only from the board's Todo: #38; the limit leaves #39 out.
+    const me = buildPerUser('me', 'alice', {
+      ...claimed,
+      issues: [...claimed.issues, issue(38, null), issue(39, null)],
+      board: [...claimed.board, board(38, 'Todo'), board(39, 'Todo')],
+      claims: [...(claimed.claims ?? []), claim(38)],
+    }) as unknown as MeModel;
+    expect(me.up.flatMap((u) => (u.kind === 'issue' ? [u.issue.number] : []))).toEqual([38]);
     expect(me.limited).toBeGreaterThanOrEqual(1);
   });
 

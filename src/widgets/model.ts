@@ -223,7 +223,7 @@ export interface MeModel {
   /** The profiles ordering this queue: the team focus and your own. */
   focus: QueueFocus;
   /**
-   * What to do next, one list: the issues assigned to you (epics left out)
+   * What to do next, one list: the issues assigned to you in the board's Todo (epics left out)
    * and the first NEXT_COUNT PRs ready for your review (not yours, nobody
    * reviewing them, not conflicting, no review of yours since their last
    * update). Ordered by board Priority, then the profiles' entries ("PR
@@ -454,6 +454,19 @@ export function buildPerUser(id: PerUserWidgetId, login: string, snap: Snapshot)
 /** How many PRs to review My queue's "Next up" (and Today, and a person's page) suggests. */
 export const NEXT_COUNT = 10;
 
+/**
+ * The board Status of the issues My queue suggests: what is left to pick up.
+ * In progress is already picked up (Work in progress shows it), and Waiting
+ * Review is with the QA, not the developer.
+ */
+export const QUEUE_STATUS = 'Todo';
+
+/** The issues on the board in My queue's status, epics left out: they are landmarks, on the Epics card. */
+const queueable = (snap: Snapshot) => {
+  const todo = new Set(snap.board.filter((b) => b.boardStatus === QUEUE_STATUS).map((b) => b.number));
+  return snap.issues.filter((i) => !isEpic(i) && todo.has(i.number));
+};
+
 /** The entries ordering `login`'s queue: their own profile's, then the team focus's. */
 export function queueEntries(login: string, snap: Snapshot): ProfileEntry[] {
   const { team, mine } = focusOf(snap.queue ?? NO_CHOICE, login);
@@ -574,14 +587,12 @@ export const PREVIEW_COUNT = NEXT_COUNT + 9;
 
 /**
  * The order `entries` gives, for the Priorities window: the PRs ready for a
- * review (anyone's, as many as My queue suggests) and the board's Todo and
- * In progress issues, in one list as My queue shows them, with how many the
- * limits leave out.
+ * review (anyone's, as many as My queue suggests) and the board's Todo
+ * issues, in one list as My queue shows them, with how many the limits leave
+ * out.
  */
 export function previewQueue(snap: Snapshot, entries: ProfileEntry[]) {
-  const onBoard = new Map(snap.board.map((b) => [b.number, b.boardStatus]));
-  const open = snap.issues.filter((i) => !isEpic(i) && ['Todo', 'In progress'].includes(onBoard.get(i.number) ?? ''));
-  const { up, limited } = upNext(reviewable('', snap), open, snap, entries, NEXT_COUNT);
+  const { up, limited } = upNext(reviewable('', snap), queueable(snap), snap, entries, NEXT_COUNT);
   return { up: up.slice(0, PREVIEW_COUNT), limited };
 }
 
@@ -614,8 +625,7 @@ export function buildMe(login: string, snap: Snapshot): WidgetModel {
   const shown = visible(snap.prs.filter((p) => p.author?.toLowerCase() === l));
   const { up, limited } = upNext(
     reviewable(l, snap),
-    // An epic is a landmark, not a work item: the Epics card shows it.
-    snap.issues.filter((i) => !isEpic(i) && i.assignees.some((a) => a.toLowerCase() === l)),
+    queueable(snap).filter((i) => i.assignees.some((a) => a.toLowerCase() === l)),
     snap,
     queueEntries(l, snap),
     NEXT_COUNT,
