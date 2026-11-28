@@ -107,9 +107,10 @@ export interface TodayModel {
   /** Items across the groups. */
   count: number;
   /**
-   * Your issues and next reviews the profiles' limits left out: of those this
-   * page would have listed (board issues in its columns; the reviews that
-   * would have had one of the next places), not shown elsewhere on it.
+   * What the profiles' limits left out, of what this page would have listed
+   * (your board issues in its columns, the issues to test, the reviews that
+   * would have had one of the next places, a maintainer's work), not shown
+   * elsewhere on it.
    */
   limited: number;
 }
@@ -223,13 +224,18 @@ export function buildToday(login: string, snap: Snapshot): TodayModel {
   // As a maintainer, within the label limits. The PR review entry is about
   // PRs waiting for a review, not a maintainer's work: it neither limits
   // nor places these, or a profile limited to reviews would hide them all.
+  // Never left out: your own PR (this group is its only place on the page
+  // once it waits for a decision or a merge), nor one suggested to you to
+  // review (shown anyway: its runs to approve come first).
   const labelLimits = ranking.entries.filter((e) => !isReviewEntry(e));
+  const suggestedPrs = new Set(suggested.items.map(({ item }) => item.number));
   const maintain: RankedItem[] = [];
   if (planner)
     for (const p of prs) {
       const why = maintainerWhy(p, now);
       if (!why) continue;
-      if (withinLimits(ranking.input(p), labelLimits)) maintain.push(prItem(p, now, ranking, why));
+      const kept = same(p.author, login) || suggestedPrs.has(p.number);
+      if (kept || withinLimits(ranking.input(p), labelLimits)) maintain.push(prItem(p, now, ranking, why));
       else leftOutPrs.add(p.number);
     }
 

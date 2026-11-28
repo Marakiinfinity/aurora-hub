@@ -412,8 +412,39 @@ describe('Today', () => {
       }),
     );
     const maintain = m.groups.find((g) => g.id === 'maintain')?.items ?? [];
-    expect(maintain.map((i) => i.key).sort()).toEqual(['pr-6', 'pr-7']);
-    expect(maintain.map((i) => i.rank?.label)).toEqual(['renderer', 'renderer']);
+    // #8 has neither, but is next for her to review: its runs to approve show first.
+    expect(maintain.map((i) => i.key).sort()).toEqual(['pr-6', 'pr-7', 'pr-8']);
+    expect(maintain.filter((i) => i.key !== 'pr-8').map((i) => i.rank?.label)).toEqual(['renderer', 'renderer']);
+  });
+
+  it("keeps a planner's own PR, and runs to approve on a PR suggested for review, whatever the label limits", () => {
+    const ui: QueueChoice = {
+      profiles: [
+        {
+          id: 1,
+          name: 'Focus',
+          description: '',
+          entries: [
+            { review: true, hard: true },
+            { label: 'ui', hard: true },
+          ],
+        },
+      ],
+      teamProfileId: 1,
+      picks: {},
+    };
+    const base = snap();
+    // #6 waits for her decision on her own PR; #8's runs wait, and it is next for her to review.
+    const m = buildToday(
+      'alice',
+      snap({ queue: ui, prs: base.prs.map((p) => (p.number === 6 ? { ...p, author: 'alice' } : p)) }),
+    );
+    expect([...(keys(m).maintain ?? [])].sort()).toEqual(['pr-6', 'pr-8']);
+    const runs = m.groups.find((g) => g.id === 'maintain')?.items.find((i) => i.key === 'pr-8');
+    expect(runs?.why).toBe('runs to approve');
+    expect(keys(m).review).toEqual(['pr-4', 'pr-5']);
+    // #7 and #9 only.
+    expect(m.limited).toBe(2 + 3);
   });
 
   it("leaves the maintainer's group to planners", () => {

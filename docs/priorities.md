@@ -46,7 +46,8 @@ count at the bottom of what it would have listed (its board issues; the
 reviews that would have had one of the next places, unless the page shows
 them as a maintainer's work; the maintenance work), and a
 person's page suggests the PRs to review within them, with how many they
-took a place from. Your own PRs, the reviews you are in and the issues you
+took a place from. Your own PRs, the reviews you are in, a maintainer's
+work on a PR suggested to you to review and the issues you
 [claimed](dashboard.md#contribute) are never left out. A limit in the team focus holds for
 everyone: a team focus whose limits leave PR review out leaves the PRs to
 review out of everyone's suggestions, until it is ticked or added.

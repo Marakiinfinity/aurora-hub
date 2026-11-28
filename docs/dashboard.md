@@ -169,7 +169,7 @@ once, in the order the planners steer the work:
 | Waiting on you  | A Claude session of yours blocked on you (from a reporter that is online); your PRs with red CI, changes asked, or a conflict to rebase                                                                               |
 | Reviews         | The PRs you are reviewing now, then the next ones My queue suggests                                                                                                                                                   |
 | To test         | As a QA: the issues given to you (`qa-assigned`, the board's QA field naming you) in Waiting Review, until you comment on them after they got there; not for a rule without QA work                                   |
-| As a maintainer | For planners (hub.config.yaml `planners`): runs to approve, decisions after a review, PRs ready to merge (not conflicting), a blocked or stuck merge queue; the first five shown, the rest folded                     |
+| As a maintainer | For planners (hub.config.yaml `planners`): runs to approve, decisions after a review, PRs ready to merge (not conflicting), a blocked or stuck merge queue; past six, the rest folded under the first five            |
 | Your issues     | Every issue assigned to you in Triage, Todo or In progress (epics left out), and the ones you [claimed](#contribute) there or in a column before them (Backlog, none); urgent ones not started and quiet ones flagged |
 
 Drafts and PRs on hold are left out: nothing presses there, a conflict
