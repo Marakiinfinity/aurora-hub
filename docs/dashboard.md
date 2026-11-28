@@ -434,7 +434,7 @@ nightly yet, those 60), then the nightly and stable releases.
   `## What changes` and `## Tests`, the template's placeholders and hidden
   comments not counting. The description is read with every PR and from
   `pull_request` webhooks.
-- **PRs to review** (My queue's Next up, marked _to review_): up to three
+- **PRs to review** (My queue's Next up, marked _to review_): up to ten
   PRs ready for a review that aren't yours. Left out: drafts, PRs on hold,
   PRs someone is reviewing now, PRs that conflict, and PRs you reviewed
   since their last update. In queue order among your issues, where the

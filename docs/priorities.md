@@ -1,7 +1,7 @@
 # Priorities: the order of My queue
 
 My queue's **Next up** is one list: the issues assigned to you (epics left
-out: they are landmarks, on their own card) and up to three PRs ready for
+out: they are landmarks, on their own card) and up to ten PRs ready for
 your review. It follows three keys, in this order
 (`src/domain/priorities.ts`):
 
@@ -32,7 +32,7 @@ Each entry is either only a **priority** (the default) or a **limit** (the
 lock in the window). A priority orders the queue and leaves everything
 else in it. A limit also filters: when your profile or the team focus has
 limits, only the items matching one of them show, and a line under Next up
-counts the others (for PRs, those that would have had one of its three
+counts the others (for PRs, those that would have had one of its ten
 places). The limits of the two profiles add up: an item matching any of
 them shows, and a label can be a limit in one profile and only a priority in
 the other (a limit in either is a limit). So a team focus with `crash` as a
@@ -92,7 +92,7 @@ signed in, and anyone else who has own labels, so a profile can be set
 before someone's first visit and any label freed.
 
 The editor's preview shows the order an edit gives, the team focus after
-it, in one list as Next up shows it: the first three PRs ready for a review
+it, in one list as Next up shows it: the first ten PRs ready for a review
 (anyone's) and the board's Todo and In progress issues, with how many its
 limits leave out.
 

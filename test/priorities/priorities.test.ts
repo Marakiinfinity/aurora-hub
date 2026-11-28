@@ -24,6 +24,7 @@ import { localBus } from '../../src/redis.js';
 import {
   buildMe,
   type MeModel,
+  NEXT_COUNT,
   nextToReview,
   previewQueue,
   type Snapshot,
@@ -281,11 +282,11 @@ describe('My queue with profiles', () => {
     );
     const team = buildMe('alice', s) as MeModel;
     expect(team.focus).toEqual({ team: 'Release', mine: null, mineIsOwn: false });
-    expect(prsOf(team)).toEqual([3, 2, 1]);
+    expect(prsOf(team)).toEqual([3, 2, 1, 4]);
     expect(team.up[0]?.why).toEqual({ priority: 'High', label: null, review: false, since: '2026-11-13T00:00:00Z' });
     expect(issuesOf(team)).toEqual([6, 5, 7]);
     // The issues and the PRs interleave: Priority, then the labels, then the longest wait.
-    expect(up(team)).toEqual(['pr3', '#6', 'pr2', '#5', '#7', 'pr1']);
+    expect(up(team)).toEqual(['pr3', '#6', 'pr2', '#5', '#7', 'pr1', 'pr4']);
     expect(team.limited).toBe(0);
 
     // A PR closing a bot-filed issue takes that issue's Priority too.
@@ -305,12 +306,12 @@ describe('My queue with profiles', () => {
       },
     }) as MeModel;
     expect(own.focus).toEqual({ team: 'Release', mine: null, mineIsOwn: true });
-    expect(prsOf(own)).toEqual([3, 4, 2]);
+    expect(prsOf(own)).toEqual([3, 4, 2, 1]);
 
     const mine = buildMe('alice', { ...s, queue: { ...(s.queue as Snapshot['queue'] & object), picks: { alice: 2 } } });
     const me = mine as MeModel;
     expect(me.focus).toEqual({ team: 'Release', mine: 'Render', mineIsOwn: false });
-    expect(prsOf(me)).toEqual([3, 4, 2]);
+    expect(prsOf(me)).toEqual([3, 4, 2, 1]);
     expect(issuesOf(me)).toEqual([7, 6, 5]);
   });
 
@@ -365,18 +366,18 @@ describe('My queue with profiles', () => {
   });
 
   it('counts the PRs the limits leave out only up to the places My queue has for them', () => {
-    const many = Array.from({ length: 8 }, (_, i) => snapPr(i + 1, { labels: i === 0 ? ['render'] : [] }));
+    const many = Array.from({ length: NEXT_COUNT + 5 }, (_, i) => snapPr(i + 1, { labels: i === 0 ? ['render'] : [] }));
     const s: Snapshot = {
       ...snap(many, []),
       queue: { profiles: [profile(1, 'Render', [hard('render')])], teamProfileId: 1, picks: {} },
     };
     const me = buildMe('alice', s) as MeModel;
     expect(up(me)).toEqual(['pr1']);
-    // Without the limit, three of the eight would show: two places are lost, not seven.
-    expect(me.limited).toBe(2);
+    // Without the limit, NEXT_COUNT of them would show: all but one of those places are lost, not every PR.
+    expect(me.limited).toBe(NEXT_COUNT - 1);
     // Today and a person's page suggest within the same limits.
     expect(nextToReview('alice', s).map(({ item }) => item.number)).toEqual([1]);
-    // The preview suggests as many PRs as My queue: three, before the issues.
+    // The preview suggests as many PRs as My queue, before the issues.
     const reviewsFirst = previewQueue(
       {
         ...snap(many, [issue(5), issue(6)]),
@@ -385,9 +386,7 @@ describe('My queue with profiles', () => {
       [REVIEW],
     );
     expect(reviewsFirst.up.map((u) => (u.kind === 'pr' ? `pr${u.pr.number}` : `#${u.issue.number}`))).toEqual([
-      'pr1',
-      'pr2',
-      'pr3',
+      ...Array.from({ length: NEXT_COUNT }, (_, i) => `pr${i + 1}`),
       '#5',
       '#6',
     ]);

@@ -452,7 +452,7 @@ export function buildPerUser(id: PerUserWidgetId, login: string, snap: Snapshot)
 }
 
 /** How many PRs to review My queue's "Next up" (and Today, and a person's page) suggests. */
-export const NEXT_COUNT = 3;
+export const NEXT_COUNT = 10;
 
 /** The entries ordering `login`'s queue: their own profile's, then the team focus's. */
 export function queueEntries(login: string, snap: Snapshot): ProfileEntry[] {
