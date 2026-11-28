@@ -2,7 +2,7 @@
 
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { type FileConfig, isBot } from '../config/config.js';
-import { loadOffers } from '../contribute/store.js';
+import { loadClaims, loadOffers } from '../contribute/store.js';
 import type { Db } from '../db/client.js';
 import {
   checkRollups,
@@ -18,6 +18,7 @@ import {
   syncMeta,
   workflowRuns,
 } from '../db/schema.js';
+import { liveClaims, withClaims } from '../domain/contribute.js';
 import { net } from '../domain/dotnet-regex.js';
 import { type CheckContext, lastAskComment, lastReviewComment, type PrState } from '../domain/pr-state.js';
 import type { TasksSummary } from '../domain/tasks.js';
@@ -162,42 +163,51 @@ export async function loadSnapshot(
     .where(and(eq(issues.repoId, repoId), eq(issues.state, 'open')));
 
   const humanIssues = open.filter((i) => !isBot(config, i.authorLogin, i.authorType));
+  // A claim counts as the assignment, for every widget (src/domain/contribute.ts).
+  const claims = liveClaims(humanIssues, await loadClaims(db));
   const snapshot: Snapshot = {
     computedAt,
     prs,
-    issues: humanIssues.map((i) => ({
-      number: i.number,
-      title: i.title,
-      url: i.url,
-      assignees: i.assignees,
-      labels: i.labels,
-      updatedAt: iso(i.updatedAt),
-      createdAt: i.createdAt ? iso(i.createdAt) : null,
-      priority: i.priority,
-      priorityRank: i.priorityRank,
-      issueType: i.issueType,
-    })),
-    board: humanIssues.map((i) => ({
-      number: i.number,
-      title: i.title,
-      url: i.url,
-      assignees: i.assignees,
-      labels: i.labels,
-      createdAt: iso(i.createdAt),
-      updatedAt: iso(i.updatedAt),
-      boardStatus: i.boardStatus,
-      issueType: i.issueType,
-      parentNumber: i.parentNumber,
-      subTotal: i.subTotal,
-      subDone: i.subDone,
-      qa: i.qa,
-      statusSince: i.statusSince ? iso(i.statusSince) : null,
-      qaCommentedAt: i.qaCommentedAt ? iso(i.qaCommentedAt) : null,
-    })),
+    issues: withClaims(
+      humanIssues.map((i) => ({
+        number: i.number,
+        title: i.title,
+        url: i.url,
+        assignees: i.assignees,
+        labels: i.labels,
+        updatedAt: iso(i.updatedAt),
+        createdAt: i.createdAt ? iso(i.createdAt) : null,
+        priority: i.priority,
+        priorityRank: i.priorityRank,
+        issueType: i.issueType,
+      })),
+      claims,
+    ),
+    board: withClaims(
+      humanIssues.map((i) => ({
+        number: i.number,
+        title: i.title,
+        url: i.url,
+        assignees: i.assignees,
+        labels: i.labels,
+        createdAt: iso(i.createdAt),
+        updatedAt: iso(i.updatedAt),
+        boardStatus: i.boardStatus,
+        issueType: i.issueType,
+        parentNumber: i.parentNumber,
+        subTotal: i.subTotal,
+        subDone: i.subDone,
+        qa: i.qa,
+        statusSince: i.statusSince ? iso(i.statusSince) : null,
+        qaCommentedAt: i.qaCommentedAt ? iso(i.qaCommentedAt) : null,
+      })),
+      claims,
+    ),
     agents: await loadAgentRows(db),
     staleDays: config.staleDays ?? 7,
     queue: await loadQueueChoice(db),
     offers: await loadOffers(db),
+    claims,
     linkedIssues: open.map((i) => ({
       number: i.number,
       priority: i.priority,

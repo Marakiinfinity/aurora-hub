@@ -1,5 +1,5 @@
 // The contributor view through its routes: a planner offers issues, a
-// contributor sees them (and only them, beyond their own), asks for one.
+// contributor sees them (and only them, beyond their own), claims one.
 
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -7,6 +7,7 @@ import { recentAccessLog } from '../../src/access/store.js';
 import { createApiToken } from '../../src/auth/api-tokens.js';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
+import { claimIssue } from '../../src/contribute/store.js';
 import type { Db } from '../../src/db/client.js';
 import { buildServer } from '../../src/http/server.js';
 import { createProfile, recentLog, saveOwnLabels, setChoice, TEAM } from '../../src/priorities/store.js';
@@ -16,6 +17,7 @@ import { storeIssueNode } from '../../src/sync/repo-store.js';
 import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
 import type { ContributeModel } from '../../src/widgets/contribute.js';
 import { WidgetService } from '../../src/widgets/service.js';
+import type { TodayModel } from '../../src/widgets/today.js';
 import { pr } from '../fixtures/prs/cases.js';
 import { testDb } from '../helpers/db.js';
 
@@ -25,6 +27,7 @@ const NOW = new Date('2026-11-27T12:00:00Z');
 const PM = { id: 1, login: 'pm', name: null, avatarUrl: null };
 const CARLA = { id: 7, login: 'Carla', name: null, avatarUrl: null };
 const BOB = { id: 2, login: 'bob', name: null, avatarUrl: null };
+const DANA = { id: 8, login: 'Dana', name: null, avatarUrl: null };
 
 function issue(
   n: number,
@@ -100,13 +103,17 @@ beforeEach(async () => {
       teams: ['Devs'],
       sessionSecret: 'a-session-secret-of-at-least-32-characters',
       oauth: { authorizeUrl: () => '', userFromCode: async () => PM },
-      isMember: async (login) => ({ state: 'active', roles: login === 'Carla' ? ['contributor'] : ['dev'] }),
+      isMember: async (login) => ({
+        state: 'active',
+        roles: login === 'Carla' || login === 'Dana' ? ['contributor'] : ['dev'],
+      }),
       now: () => NOW,
     },
   });
   cookies.pm = await createSession(db, PM, NOW, ['dev']);
   cookies.carla = await createSession(db, CARLA, NOW, ['contributor']);
   cookies.bob = await createSession(db, BOB, NOW, ['dev']);
+  cookies.dana = await createSession(db, DANA, NOW, ['contributor']);
 });
 afterEach(async () => {
   widgets.stop();
@@ -122,6 +129,13 @@ const send = (who: string, method: 'PUT' | 'DELETE', url: string, origin = ORIGI
   app.inject({ method, url, headers: { origin }, cookies: { [SESSION_COOKIE]: cookies[who] as string } });
 const offered = (m: ContributeModel, login: string) =>
   m.people.find((p) => p.login.toLowerCase() === login.toLowerCase())?.offered.map((i) => i.number);
+const claimed = (m: ContributeModel, login: string) =>
+  m.people.find((p) => p.login.toLowerCase() === login.toLowerCase())?.claimed.map((i) => i.number);
+/** Their Today's issues: number and why. */
+const today = async (login: string) =>
+  ((await widgets.get('today', { login, roles: ['contributor'] })) as unknown as TodayModel).groups
+    .find((g) => g.id === 'issues')
+    ?.items.map((i) => [i.issue?.number, i.why]) ?? [];
 /** The board as Carla's access shows it. */
 const carlaSees = async () =>
   (await widgets.view({ login: 'Carla', roles: ['contributor'] })).snap.board.map((b) => b.number).sort();
@@ -134,6 +148,7 @@ describe('the contributor view', () => {
       {
         login: 'Carla',
         offered: [],
+        claimed: [],
         theirs: [expect.objectContaining({ number: 13, status: 'In progress', prs: [] })],
         prs: [],
       },
@@ -141,39 +156,107 @@ describe('the contributor view', () => {
     expect(await carlaSees()).toEqual([13]);
   });
 
-  it('lets a planner offer an issue, which the contributor then sees, asks for, and the planner sees asked', async () => {
+  it('lets a planner offer an issue, which the contributor then sees, and the planner withdraw it', async () => {
     expect((await send('pm', 'PUT', '/api/contribute/offers/10/Carla')).statusCode).toBe(204);
     // Again: nothing changes.
     expect((await send('pm', 'PUT', '/api/contribute/offers/10/carla')).statusCode).toBe(204);
     expect(offered(await get('carla'), 'carla')).toEqual([10]);
-    expect(await carlaSees()).toEqual([10, 13]);
-
-    expect((await send('carla', 'PUT', '/api/contribute/requests/10')).statusCode).toBe(204);
     expect((await get('carla')).people[0]?.offered[0]).toMatchObject({
       number: 10,
       why: { from: 'planner', by: 'pm' },
-      requestedAt: expect.any(String),
     });
+    expect(await carlaSees()).toEqual([10, 13]);
     const pm = await get('pm');
     expect(pm.planner).toBe(true);
     // The contributors, by the role of their teams or logins.
     expect(pm.people.map((p) => p.login)).toEqual(['Carla', 'Dana']);
-    expect(pm.people[0]?.offered[0]?.requestedAt).toEqual(expect.any(String));
     // Open, nobody assigned, not an epic.
     expect(pm.offerable.map((i) => i.number)).toEqual([15, 11, 10]);
 
-    // Withdrawn: gone from their view, their request with it.
+    // Withdrawn: gone from their view.
     expect((await send('pm', 'DELETE', '/api/contribute/offers/10/Carla')).statusCode).toBe(204);
     expect((await send('pm', 'DELETE', '/api/contribute/offers/10/Carla')).statusCode).toBe(404);
     expect(offered(await get('carla'), 'carla')).toEqual([]);
     expect(await carlaSees()).toEqual([13]);
-    expect((await send('carla', 'DELETE', '/api/contribute/requests/10')).statusCode).toBe(404);
     // In the Access history, which only the planners read; not in the Priorities one, which everyone does.
     expect((await recentAccessLog(db)).map((l) => `${l.by} ${l.text}`).slice(0, 2)).toEqual([
       'pm withdrew the offer of #10 to Carla',
       'pm offered #10 to Carla',
     ]);
     expect(await recentLog(db)).toEqual([]);
+  });
+
+  it("makes a claim the assignment: off everyone else's offers, in the claimer's Today, until let go", async () => {
+    await send('pm', 'PUT', '/api/contribute/offers/10/Carla');
+    await send('pm', 'PUT', '/api/contribute/offers/10/Dana');
+    expect(offered(await get('pm'), 'dana')).toEqual([10]);
+
+    expect((await send('carla', 'PUT', '/api/contribute/claims/10')).statusCode).toBe(204);
+    // Again: theirs already.
+    expect((await send('carla', 'PUT', '/api/contribute/claims/10')).statusCode).toBe(204);
+    const carla = (await get('carla')).people[0];
+    expect(carla?.offered).toEqual([]);
+    expect(carla?.claimed).toEqual([
+      expect.objectContaining({ number: 10, status: 'Todo', claimedAt: expect.any(String) }),
+    ]);
+    // Assigned on GitHub stays apart.
+    expect(carla?.theirs.map((i) => i.number)).toEqual([13]);
+    expect(await carlaSees()).toEqual([10, 13]);
+    expect(await today('Carla')).toEqual([
+      [10, 'you claimed it'],
+      [13, 'In progress, no PR, quiet for 7 days'],
+    ]);
+
+    // Taken from Dana's offers, and from what a planner can offer.
+    const pm = await get('pm');
+    expect(offered(pm, 'dana')).toEqual([]);
+    expect(claimed(pm, 'carla')).toEqual([10]);
+    expect(pm.offerable.map((i) => i.number)).toEqual([15, 11]);
+    expect((await send('dana', 'PUT', '/api/contribute/claims/10')).json()).toEqual({
+      error: '#10 is not offered to you',
+    });
+    expect((await send('pm', 'PUT', '/api/contribute/offers/10/Dana')).json()).toEqual({
+      error: '#10 is claimed already',
+    });
+    // Two at once: the first wins.
+    expect(await claimIssue(db, 10, 'Dana')).toBe('taken');
+
+    // Let go: offered again to both.
+    expect((await send('dana', 'DELETE', '/api/contribute/claims/10')).statusCode).toBe(404);
+    expect((await send('carla', 'DELETE', '/api/contribute/claims/10')).statusCode).toBe(204);
+    expect(offered(await get('pm'), 'dana')).toEqual([10]);
+    expect(offered(await get('carla'), 'carla')).toEqual([10]);
+    expect(await today('Carla')).toEqual([[13, 'In progress, no PR, quiet for 7 days']]);
+
+    // A planner releases anyone's.
+    expect((await send('dana', 'PUT', '/api/contribute/claims/10')).statusCode).toBe(204);
+    expect(offered(await get('carla'), 'carla')).toEqual([]);
+    expect(await carlaSees()).toEqual([13]);
+    expect((await send('pm', 'DELETE', '/api/contribute/claims/10')).statusCode).toBe(204);
+    expect((await send('pm', 'DELETE', '/api/contribute/claims/10')).json()).toEqual({ error: 'nobody claimed #10' });
+    expect(claimed(await get('pm'), 'dana')).toEqual([]);
+    expect((await recentAccessLog(db)).map((l) => `${l.by} ${l.text}`).slice(0, 4)).toEqual([
+      "pm released Dana's claim of #10",
+      'Dana claimed #10',
+      'Carla let #10 go',
+      'Carla claimed #10',
+    ]);
+  });
+
+  it('keeps a claim through a rule showing them nothing, and lists a claimer known by nothing else', async () => {
+    await saveOwnLabels(db, 'Carla', [{ label: 'secret', hard: false }], 'pm');
+    await widgets.refresh();
+    expect((await send('carla', 'PUT', '/api/contribute/claims/15')).statusCode).toBe(204);
+    await app.inject({
+      method: 'PUT',
+      url: '/api/access/people/carla',
+      headers: { origin: ORIGIN },
+      cookies: { [SESSION_COOKIE]: cookies.pm as string },
+      payload: { rule: { prs: { level: 'none', labels: [] }, issues: { level: 'none', labels: [] }, qa: 'none' } },
+    });
+    // Their profile no longer offers it (it is theirs), and their rule shows nothing: the claim still does.
+    expect(await carlaSees()).toEqual([15]);
+    expect(claimed(await get('carla'), 'carla')).toEqual([15]);
   });
 
   it("offers the Todo issues carrying a label of a contributor's profile, after the picks", async () => {
@@ -209,7 +292,7 @@ describe('the contributor view', () => {
     await widgets.refresh();
     expect(offered(await get('bob'), 'bob')).toEqual([]);
     expect((await widgets.view({ login: 'bob', roles: ['dev'] })).snap.board.map((b) => b.number)).toEqual([12]);
-    expect((await send('bob', 'PUT', '/api/contribute/requests/15')).statusCode).toBe(404);
+    expect((await send('bob', 'PUT', '/api/contribute/claims/15')).statusCode).toBe(404);
   });
 
   it("keeps a contributor's profile offers under a rule of their own", async () => {
@@ -250,7 +333,7 @@ describe('the contributor view', () => {
     expect(await carlaSees()).toEqual([13]);
   });
 
-  it('refuses an offer of a taken, epic or closed issue, a request for what is not offered, and anyone but a planner', async () => {
+  it('refuses an offer of a taken, epic or closed issue, a claim of what is not offered, and anyone but a planner', async () => {
     expect((await send('pm', 'PUT', '/api/contribute/offers/12/carla')).json()).toEqual({
       error: '#12 is assigned already',
     });
@@ -261,18 +344,18 @@ describe('the contributor view', () => {
     expect((await send('bob', 'PUT', '/api/contribute/offers/10/carla')).statusCode).toBe(403);
     expect((await send('carla', 'PUT', '/api/contribute/offers/10/carla')).statusCode).toBe(403);
     expect((await send('pm', 'PUT', '/api/contribute/offers/10/carla', 'https://evil.test')).statusCode).toBe(403);
-    expect((await send('carla', 'PUT', '/api/contribute/requests/10')).json()).toEqual({
+    expect((await send('carla', 'PUT', '/api/contribute/claims/10')).json()).toEqual({
       error: '#10 is not offered to you',
     });
     expect(await carlaSees()).toEqual([13]);
   });
 
-  it("shows a contributor only their own offers, and takes no request for someone else's", async () => {
+  it("shows a contributor only their own offers, and takes no claim of someone else's", async () => {
     await send('pm', 'PUT', '/api/contribute/offers/11/dana');
     expect(offered(await get('carla'), 'carla')).toEqual([]);
     expect((await get('carla')).people.map((p) => p.login)).toEqual(['Carla']);
     expect(await carlaSees()).toEqual([13]);
-    expect((await send('carla', 'PUT', '/api/contribute/requests/11')).statusCode).toBe(404);
+    expect((await send('carla', 'PUT', '/api/contribute/claims/11')).statusCode).toBe(404);
     // Bob, on the same rule with nothing offered, doesn't share a view with whoever has an offer.
     await send('pm', 'PUT', '/api/contribute/offers/10/carla');
     const contributor = { prs: { level: 'mine', labels: [] }, issues: { level: 'none', labels: [] }, qa: 'none' };
@@ -301,9 +384,9 @@ describe('the contributor view', () => {
     expect((r.json() as ContributeModel).people[0]?.login).toBe('Carla');
   });
 
-  it('forgets the offer and request of an issue taken: unassigned again, it is not offered again', async () => {
+  it('forgets the offer and claim of an issue assigned on GitHub: unassigned again, it is not offered again', async () => {
     await send('pm', 'PUT', '/api/contribute/offers/10/carla');
-    await send('carla', 'PUT', '/api/contribute/requests/10');
+    await send('carla', 'PUT', '/api/contribute/claims/10');
     await storeIssueNode(db, REPO.id, issue(10, { assignees: ['bob'] }), 'Aurora Team Planning');
     await widgets.refresh();
     await storeIssueNode(db, REPO.id, issue(10), 'Aurora Team Planning');
@@ -313,7 +396,8 @@ describe('the contributor view', () => {
       ['Carla', []],
       ['Dana', []],
     ]);
-    expect((await send('carla', 'DELETE', '/api/contribute/requests/10')).statusCode).toBe(404);
+    expect(claimed(await get('pm'), 'carla')).toEqual([]);
+    expect((await send('carla', 'DELETE', '/api/contribute/claims/10')).statusCode).toBe(404);
   });
 
   it('drops an offer once someone is assigned: to them it is theirs', async () => {

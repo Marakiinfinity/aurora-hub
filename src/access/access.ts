@@ -156,7 +156,7 @@ export interface IssueFacts {
 
 /**
  * What else visibility depends on: the labels of the issues a PR closes, the
- * PRs they posted a review on, the issues offered to them.
+ * PRs they posted a review on, the issues offered to them or claimed by them.
  */
 export interface VisibilityContext {
   issueLabels?: (n: number) => string[] | undefined;
@@ -190,7 +190,7 @@ export class Visibility {
     if (level === 'all') return true;
     if (level === 'mine' && i.assignees.some((a) => same(a, this.access.login))) return true;
     if (hasLabel(i.labels, labels)) return true;
-    // An issue offered to them to take (src/domain/contribute.ts), whatever the level.
+    // An issue offered to them to take, or claimed (src/domain/contribute.ts), whatever the level.
     if (this.ctx.offered?.(i.number)) return true;
     // An issue to test is shown to whoever its QA work is shown to.
     return this.qa(i);
@@ -227,20 +227,35 @@ export function offeredIn(
   return offeredTo(login, snap.board, snap.offers ?? [], profile);
 }
 
+/** The issues `login` claimed: theirs whatever their rule, as what is offered is. */
+export function claimedIn(login: string, snap: Pick<Snapshot, 'claims'>): Set<number> {
+  return new Set((snap.claims ?? []).filter((c) => same(c.login, login)).map((c) => c.number));
+}
+
+/** Whether `login` has issues offered or claimed: a view of their own (accessKey). */
+export function hasOffers(
+  login: string,
+  roles: readonly string[] | undefined,
+  snap: Pick<Snapshot, 'board' | 'offers' | 'queue' | 'claims'>,
+): boolean {
+  return claimedIn(login, snap).size > 0 || offeredIn(login, roles, snap).size > 0;
+}
+
 /** The rule's view of a snapshot: the labels of its open issues, the reviews they posted, what is offered to them. */
 export function visibilityFor(
   access: Access,
-  snap: Pick<Snapshot, 'issues' | 'board' | 'reviewsPosted' | 'offers' | 'queue'>,
+  snap: Pick<Snapshot, 'issues' | 'board' | 'reviewsPosted' | 'offers' | 'queue' | 'claims'>,
 ): Visibility {
   const labels = new Map<number, string[]>();
   for (const i of snap.issues) labels.set(i.number, i.labels);
   for (const b of snap.board) if (!labels.has(b.number)) labels.set(b.number, b.labels);
   const reviewed = new Set((snap.reviewsPosted ?? []).filter((r) => same(r.author, access.login)).map((r) => r.pr));
   const offered = offeredIn(access.login, access.roles, snap);
+  const claimed = claimedIn(access.login, snap);
   return new Visibility(access, {
     issueLabels: (n) => labels.get(n),
     reviewed: (n) => reviewed.has(n),
-    offered: (n) => offered.has(n),
+    offered: (n) => offered.has(n) || claimed.has(n),
   });
 }
 
@@ -271,6 +286,7 @@ export function scopeSnapshot(snap: Snapshot, v: Visibility): Snapshot {
     board,
     linkedIssues: snap.linkedIssues?.filter((l) => issueShows(l.number)),
     crashes: snap.crashes?.filter((c) => issueShows(c.number)),
+    claims: snap.claims?.filter((c) => seenIssues.has(c.number)),
     reviewsPosted: snap.reviewsPosted?.filter((r) => seenPrs.has(r.pr)),
     // Merge queue runs are PRs' runs: their branches name the PRs.
     queueRuns: v.access.prs.level === 'all' ? snap.queueRuns : [],

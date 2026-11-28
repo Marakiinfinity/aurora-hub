@@ -169,6 +169,20 @@
       "when": 1795826026063,
       "tag": "0023_contributor-offers",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795830804168,
+      "tag": "0024_exclusive-claims",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795830804798,
+      "tag": "0025_drop-issue-requests",
+      "breakpoints": true
     }
   ]
 }

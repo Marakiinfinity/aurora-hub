@@ -4,8 +4,11 @@
 // (a "good first issue" entry, say: a priority or a limit alike, as a
 // planner making a contributor's profile means it to offer what it names).
 // An issue stops being offered once anyone is assigned: to them, it is
-// theirs; to someone else, it is taken. Epics are landmarks, not
-// work: never offered. The access rules let what is offered through
+// theirs; to someone else, it is taken. A claim counts as the assignment
+// (withClaims): the first to claim an offered issue takes it from everyone
+// else's offers, and has it as theirs until they or a planner let it go, or
+// someone is assigned on GitHub. Epics are landmarks, not work: never
+// offered. The access rules let what is offered through
 // (src/access/access.ts), so someone who sees only their own sees these too.
 // Pure, for the tests.
 
@@ -20,11 +23,32 @@ export interface IssueOffer {
   at: string;
 }
 
-/** "I'd like this": `login` lower case. */
-export interface IssueRequest {
+/** A contributor's claim: one per issue, `login` as they signed in. */
+export interface IssueClaim {
   number: number;
   login: string;
   at: string;
+}
+
+/**
+ * The claims counting as the assignment: an issue nobody is assigned on
+ * GitHub gets its claimer as its assignee, so whatever follows assignees
+ * (Today, My queue, the offers, the access rules) follows the claim. A claim
+ * of an issue assigned on GitHub is spent: it is dropped at the next sync.
+ */
+export function withClaims<T extends { number: number; assignees: string[] }>(items: T[], claims: IssueClaim[]): T[] {
+  if (!claims.length) return items;
+  const by = new Map(claims.map((c) => [c.number, c.login]));
+  return items.map((i) => {
+    const login = by.get(i.number);
+    return login && !i.assignees.length ? { ...i, assignees: [login] } : i;
+  });
+}
+
+/** The claims still counting: of open issues (`items`) nobody is assigned on GitHub. */
+export function liveClaims(items: { number: number; assignees: string[] }[], claims: IssueClaim[]): IssueClaim[] {
+  const free = new Set(items.filter((i) => !i.assignees.length).map((i) => i.number));
+  return claims.filter((c) => free.has(c.number));
 }
 
 /** What an open issue on the board shows of itself to the offers. */

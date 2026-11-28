@@ -164,13 +164,13 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
 signed-in person) lists only what needs you now, in five groups, each item
 once, in the order the planners steer the work:
 
-| Group           | What                                                                                                                                                                                |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Waiting on you  | A Claude session of yours blocked on you (from a reporter that is online); your PRs with red CI, changes asked, or a conflict to rebase                                             |
-| Reviews         | The PRs you are reviewing now, then the next ones My queue suggests                                                                                                                 |
-| To test         | As a QA: the issues given to you (`qa-assigned`, the board's QA field naming you) in Waiting Review, until you comment on them after they got there; not for a rule without QA work |
-| As a maintainer | For planners (hub.config.yaml `planners`): runs to approve, decisions after a review, PRs ready to merge (not conflicting), a blocked or stuck merge queue                          |
-| Your issues     | Every issue assigned to you in Triage, Todo or In progress (epics left out); urgent ones not started and quiet ones flagged                                                         |
+| Group           | What                                                                                                                                                                                 |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Waiting on you  | A Claude session of yours blocked on you (from a reporter that is online); your PRs with red CI, changes asked, or a conflict to rebase                                              |
+| Reviews         | The PRs you are reviewing now, then the next ones My queue suggests                                                                                                                  |
+| To test         | As a QA: the issues given to you (`qa-assigned`, the board's QA field naming you) in Waiting Review, until you comment on them after they got there; not for a rule without QA work  |
+| As a maintainer | For planners (hub.config.yaml `planners`): runs to approve, decisions after a review, PRs ready to merge (not conflicting), a blocked or stuck merge queue                           |
+| Your issues     | Every issue assigned to you in Triage, Todo or In progress (epics left out), and the issues you [claimed](#contribute) in any column; urgent ones not started and quiet ones flagged |
 
 Drafts and PRs on hold are left out: nothing presses there, a conflict
 included. Each item shows once, where it presses most: waiting on you, then
@@ -307,28 +307,38 @@ An issue stops being offered once anyone is assigned on GitHub: to them, it
 moves to theirs; to someone else, it is taken. Their rule lets what is
 offered to them through, whatever its issues level ([Access](access.md)).
 
+**Claim** takes an offered issue. A claim counts as the assignment, in the
+Hub only (it writes nothing to GitHub): the first to claim an issue has it,
+it leaves everyone else's offers and the planners' **Offer** picker, and it
+is theirs everywhere the Hub follows assignees: their Today (under Your
+issues, in any column, whatever their profile's limits), My queue, their
+person page. Their rule lets it through, as what is offered to them. A
+claim lasts until they let it go (**Never mind**), a planner releases it
+(**Release**), or someone is assigned on GitHub; let go, the issue is
+offered again as before.
+
 - **For a contributor**: **Offered to you**, a planner's picks first, then
   the profile's, each in their queue's order (Priority, then their
   profile's entries, then the longest waiting), with why it is offered (who
-  offered it, when; or the label it matched). **I'd like this** asks for
-  one: the planners see it, and assign it on GitHub (the Hub writes nothing
-  there); **Never mind** takes the request back. **Yours**: the open issues
-  assigned to them, epics left out, with the PRs closing them that their
-  access shows. **Your PRs**: the open PRs they wrote that their access
+  offered it, when; or the label it matched), and **Claim**. **Claimed by
+  you**: their claims, oldest first, each with **Never mind**. **Assigned to
+  you**: the open issues assigned to them on GitHub, epics left out. Both
+  with the PRs closing them that their access shows. **Your PRs**: the open PRs they wrote that their access
   shows, newest first, each with where it stands, as on the cards.
 - **For a planner**: everyone with the `contributor` role (from their
-  sign-in teams or logins), and whoever has a
-  planner's offer, each with what is offered to them (a request shows as
-  "asked for it"), an **Offer** picker (the open issues on the board nobody
-  is assigned, epics and bots' issues left out), **Withdraw** for any
-  planner's pick (the request goes with it), the issues theirs and their
-  open PRs. Offers
-  and withdrawals are in the [Access window](access.md#the-access-window)'s
-  history, which only the planners read: an offer widens what someone sees.
+  sign-in teams or logins), and whoever has a planner's offer or a claim,
+  each with what is offered to them, an **Offer** picker (the open issues on
+  the board nobody is assigned or claimed, epics and bots' issues left out),
+  **Withdraw** for any planner's pick, their claims (**Claimed**, each with
+  **Release**), the issues assigned to them on GitHub and their open PRs.
+  Offers, withdrawals, claims and releases are in the
+  [Access window](access.md#the-access-window)'s history, which only the
+  planners read: an offer widens what someone sees, a claim narrows what
+  the others are offered.
 
-Once an issue is closed or anyone is assigned, its offers and requests are
-forgotten: reopened or unassigned, it is offered again only if a planner
-offers it again (or their profile's labels match it).
+Once an issue is closed or anyone is assigned on GitHub, its offers and
+claim are forgotten: reopened or unassigned, it is offered again only if a
+planner offers it again (or their profile's labels match it).
 
 The page refreshes every minute, and after each change.
 

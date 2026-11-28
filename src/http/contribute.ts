@@ -3,21 +3,21 @@
 //   GET    /api/contribute                        your offered and own issues; a planner: everyone's
 //   PUT    /api/contribute/offers/:number/:login  a planner offers an issue to someone
 //   DELETE /api/contribute/offers/:number/:login  and withdraws it
-//   PUT    /api/contribute/requests/:number       "I'd like this", for an issue offered to you
-//   DELETE /api/contribute/requests/:number       no longer
+//   PUT    /api/contribute/claims/:number         claim an issue offered to you
+//   DELETE /api/contribute/claims/:number         let your claim go; a planner: anyone's
 //
-// Nothing is written to GitHub: a planner assigns there, and the issue then
-// leaves the offers. An offer is in the snapshot before the answer, so the
-// next read follows it, and every page whose access it changes is sent its
-// widgets again (src/widgets/service.ts). A request changes no one's view:
-// it is read from the database, not the snapshot.
+// Nothing is written to GitHub: a claim counts as the assignment in the Hub
+// alone, and takes the issue from everyone else's offers. An offer or a
+// claim is in the snapshot before the answer, so the next read follows it,
+// and every page whose access it changes is sent its widgets again
+// (src/widgets/service.ts).
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { GITHUB_LOGIN, isContributor, offeredIn } from '../access/access.js';
 import type {} from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
 import type { TeamMember } from '../auth/team.js';
-import { loadRequests, offerIssue, setRequest, withdrawOffer } from '../contribute/store.js';
+import { claimIssue, offerIssue, releaseClaim, withdrawOffer } from '../contribute/store.js';
 import type { Db } from '../db/client.js';
 import { buildContribute, type ContributeModel } from '../widgets/contribute.js';
 import { isEpic } from '../widgets/epics.js';
@@ -57,11 +57,7 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
   app.get('/api/contribute', { preHandler: [app.requireUser, noStore] }, async (req): Promise<ContributeModel> => {
     if (!isPlanner(req)) {
       const { snap } = await o.widgets.view(viewerOf(req));
-      return buildContribute(
-        snap,
-        { login: user(req).login, roles: user(req).roles, planner: false },
-        await loadRequests(o.db),
-      );
+      return buildContribute(snap, { login: user(req).login, roles: user(req).roles, planner: false });
     }
     // The sign-in teams' members and the listed logins, with their roles now: not
     // the roles of a last sign-in, which stay after someone is taken off.
@@ -75,17 +71,18 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
     return buildContribute(
       await o.widgets.current(),
       { login: user(req).login, roles: user(req).roles, planner: true },
-      await loadRequests(o.db),
       contributors,
     );
   });
 
-  /** The open issue `n` can be offered: on the board, nobody assigned, not an epic; or why not. */
+  /** The open issue `n` can be offered: on the board, nobody assigned or claiming it, not an epic; or why not. */
   const offerable = async (n: number): Promise<string | null> => {
     const b = (await o.widgets.current()).board.find((x) => x.number === n);
     if (!b) return `#${n} is not an open issue on the board (bots' issues are not)`;
     if (isEpic(b)) return `#${n} is an epic`;
-    if (b.assignees.length) return `#${n} is assigned already`;
+    // A claim is among the assignees (src/domain/contribute.ts).
+    if (b.assignees.length)
+      return `#${n} is ${(await o.widgets.current()).claims?.some((c) => c.number === n) ? 'claimed' : 'assigned'} already`;
     return null;
   };
   const params = (req: FastifyRequest) => {
@@ -120,21 +117,29 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
     },
   );
 
-  app.put('/api/contribute/requests/:number', write, async (req, reply) => {
+  app.put('/api/contribute/claims/:number', write, async (req, reply) => {
     const { n } = params(req);
     if (!n) return reply.code(400).send({ error: 'not an issue number' });
     const me = user(req).login;
-    if (!offeredIn(me, user(req).roles, await o.widgets.current()).has(n))
+    const snap = await o.widgets.current();
+    // Already theirs: offered no more, as anything claimed.
+    if (snap.claims?.some((c) => c.number === n && c.login.toLowerCase() === me.toLowerCase()))
+      return reply.code(204).send();
+    if (!offeredIn(me, user(req).roles, snap).has(n))
       return reply.code(404).send({ error: `#${n} is not offered to you` });
-    await setRequest(o.db, n, me, true);
+    // Two at once: the first wins, at the database.
+    const got = await claimIssue(o.db, n, me);
+    if (got === 'taken') return reply.code(409).send({ error: `#${n} is claimed already` });
+    if (got === 'claimed') await o.widgets.refresh();
     return reply.code(204).send();
   });
 
-  app.delete('/api/contribute/requests/:number', write, async (req, reply) => {
+  app.delete('/api/contribute/claims/:number', write, async (req, reply) => {
     const { n } = params(req);
     if (!n) return reply.code(400).send({ error: 'not an issue number' });
-    if (!(await setRequest(o.db, n, user(req).login, false)))
-      return reply.code(404).send({ error: `you have not asked for #${n}` });
+    if (!(await releaseClaim(o.db, n, user(req).login, isPlanner(req))))
+      return reply.code(404).send({ error: isPlanner(req) ? `nobody claimed #${n}` : `you have not claimed #${n}` });
+    await o.widgets.refresh();
     return reply.code(204).send();
   });
 }

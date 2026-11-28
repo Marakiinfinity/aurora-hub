@@ -302,6 +302,28 @@ describe('Today', () => {
     expect(reviewsOnly.limited).toBe(3);
   });
 
+  it('lists the issues you claimed in any column, whatever the limits: you chose them', () => {
+    const claim = { number: 34, login: 'Alice', at: '2026-11-27T09:00:00Z' };
+    const claimed = snap({
+      // In the snapshot a claim is among the assignees already (withClaims).
+      issues: [issue(34, null), issue(35, null)],
+      board: [board(34, 'Backlog'), board(35, 'Backlog')],
+      claims: [claim],
+      queue: {
+        profiles: [{ id: 1, name: 'Focus', description: '', entries: [{ label: 'ui', hard: true }] }],
+        teamProfileId: 1,
+        picks: {},
+      },
+    });
+    const m = buildToday('alice', claimed);
+    // #35, assigned on GitHub in Backlog, is no work yet.
+    expect(keys(m).issues).toEqual(['issue-34']);
+    expect(m.groups.find((g) => g.id === 'issues')?.items[0]).toMatchObject({
+      why: 'you claimed it',
+      issue: { number: 34, status: 'Backlog' },
+    });
+  });
+
   it('lists the issues given to you as QA in Waiting Review, until you comment after they got there', () => {
     const qa = (n: number, o: Partial<SnapshotBoardIssue> = {}) =>
       board(n, 'Waiting Review', {

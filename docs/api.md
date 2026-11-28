@@ -112,25 +112,27 @@ the label says they are QA work.
 
 `GET /api/contribute` ([the contributor view](dashboard.md#contribute)):
 `planner`, `people` (yours alone; a planner: the contributors and whoever
-has an offer, each `{ login, offered, theirs, prs }`, `prs` their open PRs
+has an offer or a claim, each `{ login, offered, claimed, theirs, prs }`,
+`prs` their open PRs
 as [`/api/prs`](#reading) gives them) and `offerable` (for a planner: the
-open issues on the board nobody is assigned, not epics,
+open issues on the board nobody is assigned or claimed, not epics,
 `{ number, title, status }`). An offered issue gives `number`, `title`,
 `url`, `status`, `labels`, `priority`, `entry` (the profile entry it
 matched), `why` (`{ from: "planner", by, at }` or `{ from: "profile",
-label }`) and `requestedAt` (null until asked for); one of theirs, `number`,
+label }`); one of theirs (`theirs`: assigned on GitHub), `number`,
 `title`, `url`, `status`, `priority` and `prs` (`number`, `title`, `url`,
-`draft`, `author`).
+`draft`, `author`); one they claimed, the same and `claimedAt`.
 
-| Request                                        | Does                                                         | Token |
-| ---------------------------------------------- | ------------------------------------------------------------ | ----- |
-| `PUT /api/contribute/offers/:number/:login`    | Offers an open issue nobody is assigned to someone: planners | no    |
-| `DELETE /api/contribute/offers/:number/:login` | Withdraws it, and the request for it: planners               | no    |
-| `PUT /api/contribute/requests/:number`         | "I'd like this", for an issue offered to you                 | no    |
-| `DELETE /api/contribute/requests/:number`      | No longer                                                    | no    |
+| Request                                        | Does                                                          | Token |
+| ---------------------------------------------- | ------------------------------------------------------------- | ----- |
+| `PUT /api/contribute/offers/:number/:login`    | Offers an open issue nobody is assigned to someone: planners  | no    |
+| `DELETE /api/contribute/offers/:number/:login` | Withdraws it, and their claim of it: planners                 | no    |
+| `PUT /api/contribute/claims/:number`           | Claims an issue offered to you: yours, offered to no one else | no    |
+| `DELETE /api/contribute/claims/:number`        | Lets your claim go; a planner: anyone's                       | no    |
 
-An issue taken, an epic or not open answers 409 to the offer; a request
-for an issue not offered to you, 404. Writes come from the Hub's own page
+An issue assigned, claimed, an epic or not open answers 409 to the offer; a
+claim of an issue not offered to you, 404, and of one someone claimed
+first, 409. Writes come from the Hub's own page
 only.
 
 ## Tokens

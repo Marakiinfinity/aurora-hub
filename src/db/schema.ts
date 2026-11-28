@@ -679,15 +679,12 @@ export const issueOffers = pgTable(
 );
 
 /**
- * "I'd like this": someone asking for an issue offered to them, for a
- * planner to assign on GitHub. `login` lower case.
+ * A contributor's claim of an issue offered to them: one per issue, the
+ * first wins. It counts as the assignment in the Hub (src/domain/contribute.ts):
+ * the Hub writes nothing to GitHub. `login` as they signed in.
  */
-export const issueRequests = pgTable(
-  'issue_requests',
-  {
-    number: integer('number').notNull(),
-    login: text('login').notNull(),
-    requestedAt: ts('requested_at').notNull().defaultNow(),
-  },
-  (t) => [primaryKey({ columns: [t.number, t.login] })],
-);
+export const issueClaims = pgTable('issue_claims', {
+  number: integer('number').primaryKey(),
+  login: text('login').notNull(),
+  claimedAt: ts('claimed_at').notNull().defaultNow(),
+});

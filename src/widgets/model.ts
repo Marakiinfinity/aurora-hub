@@ -8,7 +8,7 @@
 // waiting. Unlike the panel, bots' PRs are left out everywhere.
 
 import type { AwaitingRun } from '../db/schema.js';
-import type { IssueOffer } from '../domain/contribute.js';
+import type { IssueClaim, IssueOffer } from '../domain/contribute.js';
 import { DESCRIPTION_LABEL, descriptionProblems } from '../domain/pr-description.js';
 import { byCreated, PR_SLOT_LABEL, PR_SLOT_LIMIT, type SlotItem, type SlotPlan, slotPlan } from '../domain/pr-slots.js';
 import { orderPrs, type PrState } from '../domain/pr-state.js';
@@ -143,6 +143,8 @@ export interface Snapshot extends Phase2Snapshot {
   planners?: string[];
   /** The planners' offers (src/domain/contribute.ts). */
   offers?: IssueOffer[];
+  /** The claims counting as the assignment, already in `issues` and `board` as their assignees. */
+  claims?: IssueClaim[];
 }
 
 /** A PR as every widget shows it. */

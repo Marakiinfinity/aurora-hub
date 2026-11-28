@@ -2,8 +2,8 @@
 // profile's limits; and the access rules letting it through.
 
 import { describe, expect, it } from 'vitest';
-import { accessKey, type Rule, scopeSnapshot, visibilityFor } from '../../src/access/access.js';
-import { type OfferIssue, offeredTo } from '../../src/domain/contribute.js';
+import { accessKey, hasOffers, type Rule, scopeSnapshot, visibilityFor } from '../../src/access/access.js';
+import { liveClaims, type OfferIssue, offeredTo, withClaims } from '../../src/domain/contribute.js';
 import type { QueueProfile } from '../../src/domain/priorities.js';
 import type { Snapshot } from '../../src/widgets/model.js';
 
@@ -64,6 +64,34 @@ describe('offeredTo', () => {
   });
 });
 
+describe('claims', () => {
+  const claim = (number: number, login = 'Carla') => ({ number, login, at: '2026-11-27T11:00:00Z' });
+
+  it('count as the assignment of an issue nobody is assigned on GitHub, and only then', () => {
+    const claimed = withClaims(BOARD, [claim(1), claim(4), claim(6, 'dan')]);
+    expect(claimed.map((i) => [i.number, i.assignees])).toEqual([
+      [1, ['Carla']],
+      [2, []],
+      [3, []],
+      // Assigned on GitHub: the claim is spent.
+      [4, ['dan']],
+      [5, []],
+      [6, ['dan']],
+      [7, ['carla']],
+    ]);
+    expect(liveClaims(BOARD, [claim(1), claim(4), claim(99)])).toEqual([claim(1)]);
+    expect(withClaims(BOARD, [])).toBe(BOARD);
+  });
+
+  it("take an issue from everyone's offers, the claimer's own included: it is theirs now", () => {
+    const board = withClaims(BOARD, [claim(2, 'dan')]);
+    const starters = profile([{ label: 'good first issue', hard: false }]);
+    expect([...offeredTo('carla', BOARD, [pick(2)], starters).keys()]).toEqual([2]);
+    expect([...offeredTo('carla', board, [pick(2)], starters).keys()]).toEqual([]);
+    expect([...offeredTo('dan', board, [pick(2, 'dan')], starters).keys()]).toEqual([]);
+  });
+});
+
 describe('the access rules', () => {
   const none = { level: 'none' as const, labels: [] };
   const mine = { level: 'mine' as const, labels: [] };
@@ -104,6 +132,25 @@ describe('the access rules', () => {
       ).board.map((b) => b.number);
     expect(board(['contributor'])).toEqual([1, 6]);
     expect(board(['qa'])).toEqual([1]);
+  });
+
+  it('shows them what they claimed, whatever their issues level, and no one else', () => {
+    const claims = [{ number: 2, login: 'Carla', at: '2026-11-27T11:00:00Z' }];
+    const claimed = {
+      ...snap,
+      issues: withClaims(snap.issues, claims),
+      board: withClaims(BOARD, claims),
+      claims,
+    } as unknown as Snapshot;
+    const sees = (login: string) => {
+      const access = { login, from: 'roles' as const, ...rule(none) };
+      const s = scopeSnapshot(claimed, visibilityFor(access, claimed));
+      return [s.board.map((b) => b.number), s.claims?.map((c) => c.number)];
+    };
+    expect(sees('carla')).toEqual([[1, 2], [2]]);
+    expect(sees('dan')).toEqual([[6], []]);
+    expect(hasOffers('carla', [], { ...claimed, offers: [] })).toBe(true);
+    expect(hasOffers('eve', [], claimed)).toBe(false);
   });
 
   it('builds them a view of their own once something is offered', () => {

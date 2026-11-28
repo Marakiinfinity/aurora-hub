@@ -15,6 +15,7 @@ export type { PrioritiesAnswer, QueueProfileView } from '../../src/http/prioriti
 export type { SearchAnswer } from '../../src/http/search.js';
 export type { HubStatus } from '../../src/http/status.js';
 export type {
+  ClaimedIssue,
   ContributeModel,
   ContributePerson,
   OfferableIssue,

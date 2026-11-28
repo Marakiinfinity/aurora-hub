@@ -139,7 +139,7 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   await expect(them).toHaveURL(/\/contribute$/);
   await expect(them.getByText('Nothing offered to you yet.')).toBeVisible();
 
-  // A planner offers them an issue, they ask for it, the planner sees it asked for.
+  // A planner offers them an issue, they claim it: theirs, in their Today, until the planner releases it.
   await dialog.getByRole('button', { name: 'Close' }).click();
   await page.goto('/contribute');
   const theirSection = page.locator('section', { has: page.locator('h2', { hasText: /^Cleo$/ }) });
@@ -147,14 +147,19 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   await theirSection.getByRole('button', { name: 'Offer', exact: true }).click();
   await expect(theirSection).toContainText('offered by tester');
   await them.reload();
-  const offer = them.locator('li', { hasText: 'Weather menu' });
-  await offer.getByRole('button', { name: "I'd like #902" }).click();
-  await expect(offer).toContainText('you asked for it');
+  await them.locator('li', { hasText: 'Weather menu' }).getByRole('button', { name: 'Claim #902' }).click();
+  await expect(them.getByText('Nothing offered to you yet.')).toBeVisible();
+  const claimedByThem = them.locator('section', { has: them.locator('h2', { hasText: 'Claimed by you' }) });
+  await expect(claimedByThem.locator('li', { hasText: 'Weather menu' })).toContainText('claimed');
+  await them.goto('/today');
+  await expect(them.locator('li', { hasText: 'Weather menu' })).toContainText('you claimed it');
   await page.reload();
-  await expect(theirSection).toContainText('asked for it');
+  await expect(theirSection).toContainText('Nothing offered to Cleo yet.');
+  await theirSection.getByRole('button', { name: 'Release #902' }).click();
+  await expect(theirSection).toContainText('offered by tester');
   await theirSection.getByRole('button', { name: 'Withdraw #902' }).click();
   await expect(theirSection).toContainText('Nothing offered to Cleo yet.');
-  await them.reload();
+  await them.goto('/contribute');
   await expect(them.getByText('Nothing offered to you yet.')).toBeVisible();
   await expect(them.getByText('No open PR of yours.')).toBeVisible();
 

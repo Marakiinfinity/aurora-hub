@@ -17,6 +17,7 @@ import { PrList } from './PrRow';
 import { epicPath, follow, navigate, prPath, setLens, signIn } from './route';
 import { Ago, Since } from './time';
 import type {
+  ClaimedIssue,
   ContributeModel,
   ContributePerson,
   EpicPageModel,
@@ -30,6 +31,7 @@ import type {
   PrView,
   QaIssue,
   QaPageModel,
+  TheirIssue,
 } from './types';
 
 /** A page's data; refreshed every minute and when the Hub pushes a change (live.ts). */
@@ -712,13 +714,13 @@ function OfferedRow({
   i,
   planner,
   busy,
-  onRequest,
+  onClaim,
   onWithdraw,
 }: {
   i: OfferedIssue;
   planner: boolean;
   busy: boolean;
-  onRequest: (wanted: boolean) => void;
+  onClaim: () => void;
   onWithdraw: () => void;
 }) {
   return (
@@ -740,11 +742,6 @@ function OfferedRow({
           </span>
         ))}
         <OfferedWhy i={i} />
-        {i.requestedAt ? (
-          <span className="tag tone-teal" title={new Date(i.requestedAt).toLocaleString()}>
-            {planner ? 'asked for it' : 'you asked for it'}, <Since at={i.requestedAt} />
-          </span>
-        ) : null}
         <span className="spacer" />
         {planner ? (
           i.why.from === 'planner' ? (
@@ -761,12 +758,12 @@ function OfferedRow({
         ) : (
           <button
             type="button"
-            className={`button${i.requestedAt ? '' : ' primary'}`}
-            aria-label={i.requestedAt ? `Never mind #${i.number}` : `I'd like #${i.number}`}
+            className="button primary"
+            aria-label={`Claim #${i.number}`}
             disabled={busy}
-            onClick={() => onRequest(!i.requestedAt)}
+            onClick={onClaim}
           >
-            {i.requestedAt ? 'Never mind' : "I'd like this"}
+            Claim
           </button>
         )}
       </div>
@@ -774,11 +771,20 @@ function OfferedRow({
   );
 }
 
-/** The issues theirs: assigned, with the PRs closing them. */
-function TheirRows({ person }: { person: ContributePerson }) {
+/**
+ * Issues theirs, with the PRs closing them: assigned on GitHub, or claimed
+ * (`release`: the button letting the claim go, with its label).
+ */
+function TheirRows({
+  items,
+  release,
+}: {
+  items: (TheirIssue | ClaimedIssue)[];
+  release?: { label: string; busy: boolean; onRelease: (n: number) => void };
+}) {
   return (
     <ul className="prs">
-      {person.theirs.map((i) => (
+      {items.map((i) => (
         <li key={i.number} className="pr">
           <div className="pr-head">
             <a className="pr-number" href={i.url} target="_blank" rel="noreferrer">
@@ -791,6 +797,11 @@ function TheirRows({ person }: { person: ContributePerson }) {
           <div className="pr-meta">
             {i.priority ? <span className="tag tone-violet">{i.priority}</span> : null}
             {i.status ? <span className="tag tone-muted">{i.status}</span> : null}
+            {'claimedAt' in i ? (
+              <span className="tag tone-teal" title={new Date(i.claimedAt).toLocaleString()}>
+                claimed <Since at={i.claimedAt} />
+              </span>
+            ) : null}
             {i.prs.length ? (
               i.prs.map((p) => (
                 <a key={p.number} href={prPath(p.number)} onClick={follow(prPath(p.number))}>
@@ -801,6 +812,20 @@ function TheirRows({ person }: { person: ContributePerson }) {
             ) : (
               <span className="muted">no PR yet</span>
             )}
+            {release ? (
+              <>
+                <span className="spacer" />
+                <button
+                  type="button"
+                  className="button"
+                  aria-label={`${release.label} #${i.number}`}
+                  disabled={release.busy}
+                  onClick={() => release.onRelease(i.number)}
+                >
+                  {release.label}
+                </button>
+              </>
+            ) : null}
           </div>
         </li>
       ))}
@@ -865,7 +890,12 @@ export function ContributePage() {
     onError: (e: Error) => setFailed(e),
   });
   const offerPath = (n: number, login: string) => `${CONTRIBUTE}/offers/${n}/${encodeURIComponent(login)}`;
-  const requestPath = (n: number) => `${CONTRIBUTE}/requests/${n}`;
+  const claimPath = (n: number) => `${CONTRIBUTE}/claims/${n}`;
+  const release = (label: string) => ({
+    label,
+    busy: change.isPending,
+    onRelease: (n: number) => change.mutate({ path: claimPath(n), method: 'DELETE' }),
+  });
   const offered = (p: ContributePerson, planner: boolean) =>
     p.offered.length ? (
       <ul className="prs">
@@ -875,7 +905,7 @@ export function ContributePage() {
             i={i}
             planner={planner}
             busy={change.isPending}
-            onRequest={(wanted) => change.mutate({ path: requestPath(i.number), method: wanted ? 'PUT' : 'DELETE' })}
+            onClaim={() => change.mutate({ path: claimPath(i.number), method: 'PUT' })}
             onWithdraw={() => change.mutate({ path: offerPath(i.number, p.login), method: 'DELETE' })}
           />
         ))}
@@ -894,8 +924,8 @@ export function ContributePage() {
             <div className="card-body page-summary">
               <p className="muted">
                 {data.planner
-                  ? 'The issues offered to each contributor: those a planner offered, then the Todo issues nobody is assigned that carry a label of their own Priorities profile. "Asked for it" means they would like it: assign it on GitHub, and it moves to theirs.'
-                  : 'Issues the planners would like you to take: those offered to you, then the Todo issues carrying a label of your Priorities profile. Ask for one, and a planner assigns it to you on GitHub.'}
+                  ? "The issues offered to each contributor: those a planner offered, then the Todo issues nobody is assigned that carry a label of their own Priorities profile. A claim counts as the assignment in the Hub: the issue leaves everyone else's offers and goes in the claimer's Today, until they let it go, you release it, or someone is assigned on GitHub."
+                  : "Issues the planners would like you to take: those offered to you, then the Todo issues carrying a label of your Priorities profile. Claim one and it is yours: it leaves everyone else's offers and goes in your Today."}
               </p>
             </div>
           </section>
@@ -911,12 +941,20 @@ export function ContributePage() {
                     busy={change.isPending}
                     onOffer={(n) => change.mutate({ path: offerPath(n, p.login), method: 'PUT' })}
                   />
+                  {p.claimed.length ? (
+                    <>
+                      <h3>
+                        Claimed <span className="muted">{p.claimed.length}</span>
+                      </h3>
+                      <TheirRows items={p.claimed} release={release('Release')} />
+                    </>
+                  ) : null}
                   {p.theirs.length ? (
                     <>
                       <h3>
-                        Theirs <span className="muted">{p.theirs.length}</span>
+                        Assigned <span className="muted">{p.theirs.length}</span>
                       </h3>
-                      <TheirRows person={p} />
+                      <TheirRows items={p.theirs} />
                     </>
                   ) : null}
                   {p.prs.length ? (
@@ -940,8 +978,19 @@ export function ContributePage() {
                 <Section title="Offered to you" count={p.offered.length}>
                   {offered(p, false)}
                 </Section>
-                <Section title="Yours" count={p.theirs.length}>
-                  {p.theirs.length ? <TheirRows person={p} /> : <p className="empty">No issue assigned to you yet.</p>}
+                <Section title="Claimed by you" count={p.claimed.length}>
+                  {p.claimed.length ? (
+                    <TheirRows items={p.claimed} release={release('Never mind')} />
+                  ) : (
+                    <p className="empty">Nothing claimed yet.</p>
+                  )}
+                </Section>
+                <Section title="Assigned to you" count={p.theirs.length}>
+                  {p.theirs.length ? (
+                    <TheirRows items={p.theirs} />
+                  ) : (
+                    <p className="empty">No issue assigned to you yet.</p>
+                  )}
                 </Section>
                 <Section title="Your PRs" count={p.prs.length}>
                   <PrList items={p.prs} empty="No open PR of yours." />

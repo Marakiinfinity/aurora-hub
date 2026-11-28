@@ -1,12 +1,12 @@
 // The contributor view (/contribute): for each person, the issues offered
-// to them to take (src/domain/contribute.ts) in their queue's order, which
-// of them they asked for, the issues already theirs with the PRs closing
-// them, and their own open PRs. A pure function of the snapshot (scoped by
+// to them to take (src/domain/contribute.ts) in their queue's order, the
+// ones they claimed, the issues assigned to them on GitHub, each with the
+// PRs closing them, and their own open PRs. A pure function of the snapshot (scoped by
 // the reader's access, src/access/) that the route in
 // src/http/contribute.ts reads.
 
 import { offeredIn } from '../access/access.js';
-import type { IssueRequest, Offered } from '../domain/contribute.js';
+import type { Offered } from '../domain/contribute.js';
 import { compareRanked, type Ranked, rank } from '../domain/priorities.js';
 import { isEpic } from './epics.js';
 import { type PrView, prView, queueEntries, type Snapshot } from './model.js';
@@ -21,8 +21,6 @@ export interface OfferedIssue {
   priority: string | null;
   entry: string | null;
   why: Offered;
-  /** When they asked for it ("I'd like this"); null when they haven't. */
-  requestedAt: string | null;
 }
 
 export interface TheirIssue {
@@ -35,16 +33,23 @@ export interface TheirIssue {
   prs: { number: number; title: string; url: string; draft: boolean; author: string | null }[];
 }
 
+/** An issue they claimed: theirs in the Hub, nobody assigned on GitHub. */
+export interface ClaimedIssue extends TheirIssue {
+  claimedAt: string;
+}
+
 export interface ContributePerson {
   login: string;
   offered: OfferedIssue[];
-  /** Assigned to them, open, not an epic. */
+  /** Claimed by them, open, oldest claim first. */
+  claimed: ClaimedIssue[];
+  /** Assigned to them on GitHub, open, not an epic. */
   theirs: TheirIssue[];
   /** The open PRs they wrote, newest first. */
   prs: PrView[];
 }
 
-/** An issue a planner can offer: open, on the board, nobody assigned, not an epic. */
+/** An issue a planner can offer: open, on the board, nobody assigned or claiming it, not an epic. */
 export interface OfferableIssue {
   number: number;
   title: string;
@@ -66,15 +71,11 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
  * One person's offered and own issues, and their PRs, as `snap` (the
  * reader's view) holds them. `roles`: theirs, for their profile's offers.
  */
-export function contributePerson(
-  login: string,
-  roles: readonly string[],
-  snap: Snapshot,
-  requests: IssueRequest[],
-): ContributePerson {
+export function contributePerson(login: string, roles: readonly string[], snap: Snapshot): ContributePerson {
   const issueOf = new Map(snap.issues.map((i) => [i.number, i]));
   const entries = queueEntries(login, snap);
-  const requested = new Map(requests.filter((r) => same(r.login, login)).map((r) => [r.number, r.at] as const));
+  // Their claims are among their assignees in the snapshot: told apart here.
+  const claimedAt = new Map((snap.claims ?? []).filter((c) => same(c.login, login)).map((c) => [c.number, c.at]));
   const offered: (OfferedIssue & { order: Ranked })[] = [];
   for (const [number, why] of offeredIn(login, roles, snap)) {
     const b = snap.board.find((x) => x.number === number);
@@ -98,7 +99,6 @@ export function contributePerson(
       priority: order.why.priority,
       entry: order.why.label,
       why,
-      requestedAt: requested.get(number) ?? null,
       order,
     });
   }
@@ -108,7 +108,7 @@ export function contributePerson(
   );
 
   const prs = snap.prs.filter((p) => !p.isBot);
-  const theirs = snap.board
+  const own = snap.board
     .filter((b) => !isEpic(b) && b.assignees.some((a) => same(a, login)))
     .map((b) => ({
       number: b.number,
@@ -119,46 +119,50 @@ export function contributePerson(
       prs: prs
         .filter((p) => p.closesIssues.includes(b.number))
         .map((p) => ({ number: p.number, title: p.title, url: p.url, draft: p.isDraft, author: p.author })),
-    }))
-    .sort((a, b) => a.number - b.number);
+    }));
+  const theirs = own.filter((i) => !claimedAt.has(i.number)).sort((a, b) => a.number - b.number);
+  const claimed = own
+    .flatMap((i) => {
+      const at = claimedAt.get(i.number);
+      return at ? [{ ...i, claimedAt: at }] : [];
+    })
+    .sort((a, b) => a.claimedAt.localeCompare(b.claimedAt) || a.number - b.number);
 
   const mine = prs
     .filter((p) => !!p.author && same(p.author, login))
     .sort((a, b) => b.number - a.number)
     .map(prView);
 
-  return { login, offered: offered.map(({ order: _, ...o }) => o), theirs, prs: mine };
+  return { login, offered: offered.map(({ order: _, ...o }) => o), claimed, theirs, prs: mine };
 }
 
 /**
  * The page: the reader's own, or for a planner everyone's (`people`: the
  * contributors with their roles, and whoever still has something offered
- * by a planner), with the issues they can offer. `requests`: every "I'd
- * like this", read apart from the snapshot (they change no one's view).
+ * by a planner or claimed), with the issues they can offer.
  */
 export function buildContribute(
   snap: Snapshot,
   reader: { login: string; roles: readonly string[]; planner: boolean },
-  requests: IssueRequest[],
   people: { login: string; roles: readonly string[] }[] = [],
 ): ContributeModel {
   if (!reader.planner)
     return {
       computedAt: snap.computedAt,
       planner: false,
-      people: [contributePerson(reader.login, reader.roles, snap, requests)],
+      people: [contributePerson(reader.login, reader.roles, snap)],
       offerable: [],
     };
   const byLogin = new Map<string, { login: string; roles: readonly string[] }>();
-  // Someone known only by a planner's offer: no role known, so only the picks.
-  for (const p of [...people, ...(snap.offers ?? []).map((o) => ({ login: o.login, roles: [] }))])
-    if (!byLogin.has(p.login.toLowerCase())) byLogin.set(p.login.toLowerCase(), p);
+  // Someone known only by a planner's offer or a claim: no role known, so only the picks.
+  const known = [...(snap.claims ?? []), ...(snap.offers ?? [])].map((o) => ({ login: o.login, roles: [] }));
+  for (const p of [...people, ...known]) if (!byLogin.has(p.login.toLowerCase())) byLogin.set(p.login.toLowerCase(), p);
   return {
     computedAt: snap.computedAt,
     planner: true,
     people: [...byLogin.values()]
       .sort((a, b) => a.login.localeCompare(b.login, 'en', { sensitivity: 'base' }))
-      .map((p) => contributePerson(p.login, p.roles, snap, requests)),
+      .map((p) => contributePerson(p.login, p.roles, snap)),
     offerable: snap.board
       .filter((b) => !b.assignees.length && !isEpic(b))
       .map((b) => ({ number: b.number, title: b.title, status: b.boardStatus }))

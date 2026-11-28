@@ -16,7 +16,8 @@ const HINTS: Record<TodayGroup['id'], string> = {
   review: "The reviews you're in the middle of, then the next ones My queue suggests.",
   test: 'Given to you as QA and in Waiting Review, until you comment that all is well.',
   maintain: 'Decisions after a review, PRs ready to merge, runs to approve, a blocked queue.',
-  issues: 'Assigned to you in Triage, Todo or In progress; urgent ones not started and quiet ones flagged.',
+  issues:
+    'Assigned to you in Triage, Todo or In progress, and the ones you claimed; urgent ones not started and quiet ones flagged.',
 };
 
 export function TodayPage() {

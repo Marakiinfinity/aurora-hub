@@ -12,7 +12,8 @@
 // 4. As a maintainer (planners only): decisions after a review, PRs ready to
 //    merge, outside contributors' runs to approve, a blocked or stuck queue.
 // 5. Your issues: the ones assigned to you in Triage, Todo or In progress,
-//    urgent ones not started and quiet ones flagged.
+//    urgent ones not started and quiet ones flagged, and the ones you
+//    claimed (src/domain/contribute.ts) in any column.
 //
 // Each group follows My queue's order (src/domain/priorities.ts): the board
 // Priority, then the entries of your profile and the team focus (labels and
@@ -21,7 +22,8 @@
 // says why it is there, since when, and what placed it. The profiles' limits
 // hold for what you would pick up next, as in My queue: your issues, the
 // issues to test and the next reviews (the others are counted); what is
-// already yours to move is never left out.
+// already yours to move is never left out, nor an issue you claimed: you
+// chose it.
 
 import type { WaitingFor } from '../db/schema.js';
 import {
@@ -233,10 +235,19 @@ export function buildToday(login: string, snap: Snapshot): TodayModel {
   // A PR the limits took from the next reviews may still show as a maintainer's work: not left out then.
   const asMaintainer = new Set(maintain.map((i) => i.key));
   let limited = suggested.leftOut.filter((p) => !asMaintainer.has(`pr-${p.number}`)).length;
+  // A claim is among the assignees already: wherever the planner offered it from.
+  const claimed = new Set((snap.claims ?? []).filter((c) => same(c.login, login)).map((c) => c.number));
   for (const i of snap.issues) {
     const b = onBoard.get(i.number);
     const status = b?.boardStatus;
-    if (!b || !status || !WORK_STATUSES.includes(status) || isEpic(b) || !b.assignees.some((a) => same(a, login)))
+    const mine = claimed.has(i.number);
+    if (
+      !b ||
+      !status ||
+      !(mine || WORK_STATUSES.includes(status)) ||
+      isEpic(b) ||
+      !b.assignees.some((a) => same(a, login))
+    )
       continue;
     const prs = prsOf.get(i.number) ?? [];
     const updated = b.updatedAt ?? i.updatedAt;
@@ -245,14 +256,20 @@ export function buildToday(login: string, snap: Snapshot): TodayModel {
       status === 'In progress' && !prs.length && now.getTime() - Date.parse(updated) >= snap.staleDays * 86_400_000;
     const since = urgent || quiet ? updated : (i.createdAt ?? i.updatedAt);
     const input = { priority: i.priority ?? null, priorityRank: i.priorityRank ?? null, labels: i.labels, since };
-    if (!withinLimits(input, ranking.entries)) {
+    if (!mine && !withinLimits(input, ranking.entries)) {
       limited++;
       continue;
     }
     const order = rank(input, ranking.entries);
     issues.push({
       key: `issue-${i.number}`,
-      why: urgent ? 'urgent, not started' : quiet ? `In progress, no PR, quiet for ${snap.staleDays} days` : status,
+      why: urgent
+        ? 'urgent, not started'
+        : quiet
+          ? `In progress, no PR, quiet for ${snap.staleDays} days`
+          : mine
+            ? 'you claimed it'
+            : status,
       since,
       // Quiet ones are past staleDays already: slow from there, stuck at twice that.
       age: urgent
