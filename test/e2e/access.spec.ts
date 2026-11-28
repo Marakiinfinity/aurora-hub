@@ -138,6 +138,14 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   // Only a contributor: they start on their view, nothing offered yet.
   await expect(them).toHaveURL(/\/contribute$/);
   await expect(them.getByText('Nothing offered to you yet.')).toBeVisible();
+  // The offers fold to their title, and stay folded in this browser.
+  await them.getByRole('button', { name: 'Fold Offered to you' }).click();
+  await expect(them.getByText('Nothing offered to you yet.')).toBeHidden();
+  await them.reload();
+  await expect(them.getByRole('heading', { name: 'Claimed by you' })).toBeVisible();
+  await expect(them.getByText('Nothing offered to you yet.')).toBeHidden();
+  await them.getByRole('button', { name: 'Unfold Offered to you' }).click();
+  await expect(them.getByText('Nothing offered to you yet.')).toBeVisible();
 
   // A planner offers them an issue, they claim it: theirs, in their Today, until the planner releases it.
   await dialog.getByRole('button', { name: 'Close' }).click();

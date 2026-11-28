@@ -322,7 +322,8 @@ offered again as before.
 - **For a contributor**: **Offered to you**, a planner's picks first, then
   the profile's, each in their queue's order (Priority, then their
   profile's entries, then the longest waiting), with why it is offered (who
-  offered it, when; or the label it matched), and **Claim**. **Claimed by
+  offered it, when; or the label it matched), and **Claim**; it folds to
+  its title and its count (kept in this browser). **Claimed by
   you**: their claims, oldest first, each with **Never mind**. **Assigned to
   you**: the open issues assigned to them on GitHub, epics left out. Both
   with the PRs closing them that their access shows. **Your PRs**: the open PRs they wrote that their access
