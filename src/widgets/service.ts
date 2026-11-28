@@ -133,8 +133,16 @@ export class WidgetService {
     }
     const inputs: Record<PerUserWidgetId, unknown> = {
       // Without the descriptions: My queue doesn't read them, and an edited
-      // description would rebuild it for every connection.
-      me: [snap.prs.map(({ body: _, ...p }) => p), snap.issues, snap.linkedIssues, snap.queue, snap.reviewsPosted],
+      // description would rebuild it for every connection. The board's
+      // statuses: an issue leaving Todo leaves Next up.
+      me: [
+        snap.prs.map(({ body: _, ...p }) => p),
+        snap.issues,
+        snap.linkedIssues,
+        snap.queue,
+        snap.reviewsPosted,
+        snap.board.map((b) => [b.number, b.boardStatus]),
+      ],
       board: snap.board,
       // Ages move with the clock too: at most every 10 minutes when nothing else does.
       today: [

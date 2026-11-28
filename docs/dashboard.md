@@ -60,8 +60,7 @@ work).
   The footnote counts the labelled PRs when no contributor line is drawn.
 - **`me`** (My queue): the signed-in user's PRs in the same groups, their
   hidden ones, and **Next up**: the issues assigned to them in the board's
-  Todo (epics left out; not In progress, Waiting Review or any other
-  status, claims included) and the next PRs for them to review, in one list in queue order, within
+  Todo (epics left out; claims too stay only while in Todo) and the next PRs for them to review, in one list in queue order, within
   the profiles' limits, with how many the limits leave out
   ([Priorities](priorities.md)).
 - **`builds`**: `main`'s head and CI (failed checks named), the latest
@@ -316,7 +315,8 @@ Hub only (it writes nothing to GitHub): the first to claim an issue has it,
 it leaves everyone else's offers and the planners' **Offer** picker, and it
 is theirs everywhere the Hub follows assignees: their Today (under Your
 issues, from whatever column a planner offered it, until it moves past In
-progress), My queue (both whatever their profile's limits), their person
+progress), My queue (while it is in Todo; both whatever their profile's
+limits), their person
 page, the Board, epics and milestones (GitHub's own pages and the Hub's
 search by `assignee:` show GitHub's assignees only). Their rule lets it through, as what is offered to them. A
 claim lasts until they let it go (**Never mind**), a planner releases it

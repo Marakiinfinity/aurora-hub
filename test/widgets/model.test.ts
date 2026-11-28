@@ -271,6 +271,10 @@ describe('widgets', () => {
     const p = previewQueue(
       {
         ...s,
+        issues: [
+          ...s.issues,
+          { number: 503, title: 'Tested', url: 'u503', assignees: [], labels: [], updatedAt: T(6) },
+        ],
         board: [
           onBoard(500, 'Todo'),
           onBoard(501, 'In progress'),

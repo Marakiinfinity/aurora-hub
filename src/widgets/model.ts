@@ -223,7 +223,8 @@ export interface MeModel {
   /** The profiles ordering this queue: the team focus and your own. */
   focus: QueueFocus;
   /**
-   * What to do next, one list: the issues assigned to you in the board's Todo (epics left out)
+   * What to do next, one list: the issues assigned to you in the board's
+   * Todo (epics left out)
    * and the first NEXT_COUNT PRs ready for your review (not yours, nobody
    * reviewing them, not conflicting, no review of yours since their last
    * update). Ordered by board Priority, then the profiles' entries ("PR
@@ -459,7 +460,7 @@ export const NEXT_COUNT = 10;
  * In progress is already picked up (Work in progress shows it), and Waiting
  * Review is with the QA, not the developer.
  */
-export const QUEUE_STATUS = 'Todo';
+const QUEUE_STATUS = 'Todo';
 
 /** The issues on the board in My queue's status, epics left out: they are landmarks, on the Epics card. */
 const queueable = (snap: Snapshot) => {

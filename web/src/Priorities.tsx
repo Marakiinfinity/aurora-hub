@@ -646,7 +646,7 @@ function Preview({ entries, teamEntries }: { entries: ProfileEntry[]; teamEntrie
         <p className="muted">Loading…</p>
       ) : (
         <>
-          <p className="hint">PRs ready for a review and board issues in Todo or In progress, epics left out</p>
+          <p className="hint">PRs ready for a review and board issues in Todo, epics left out</p>
           {data.up.length ? (
             <ol className="preview-list">
               {data.up.map((u) => {

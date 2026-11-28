@@ -26,7 +26,7 @@ test('a planner makes a profile, sets the team focus, and My queue follows it', 
   await dialog.getByRole('button', { name: 'Add', exact: true }).click();
   await dialog.locator('.label-edit li', { hasText: 'render' }).getByRole('button', { name: 'Move render up' }).click();
   await expect(dialog.locator('.label-edit li').first()).toContainText('render');
-  await expect(dialog.locator('.preview')).toContainText('board issues in Todo or In progress');
+  await expect(dialog.locator('.preview')).toContainText('board issues in Todo, epics left out');
   // The PRs ready for a review, as an entry of their own, once.
   await dialog.getByRole('button', { name: 'PR review', exact: true }).click();
   await expect(dialog.locator('.label-edit li').nth(2)).toContainText('PR review');

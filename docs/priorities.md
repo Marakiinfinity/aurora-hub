@@ -1,11 +1,12 @@
 # Priorities: the order of My queue
 
-My queue's **Next up** is one list: the issues assigned to you that are in
-the board's **Todo** (epics left out: they are landmarks, on their own
-card) and up to ten PRs ready for your review. Only Todo: an issue In
-progress is picked up already (Who works on what shows it), one in Waiting
-Review is with its QA, and one in Triage, Backlog or on no board isn't
-planned yet; Today still lists your claims from those. It follows three keys, in this order
+My queue's **Next up** is one list: the issues assigned to you that are
+in the board's **Todo** (epics left out: they are landmarks, on their own
+card) and up to ten PRs ready for your review. Only Todo, the ones you
+claimed included: an issue In progress is picked up already (Work in
+progress shows it), one in Waiting Review is with its QA, and one in
+Triage, Backlog or on no board isn't planned yet. Today keeps its own
+statuses. It follows three keys, in this order
 (`src/domain/priorities.ts`):
 
 1. the board's **Priority** field (Urgent, High, Medium, Low, then none). A

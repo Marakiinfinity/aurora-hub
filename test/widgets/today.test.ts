@@ -309,7 +309,7 @@ describe('Today', () => {
     expect(reviewsOnly.limited).toBe(3);
   });
 
-  it('lists the issues you claimed from any column until past In progress, whatever the limits: you chose them (My queue: from Todo)', () => {
+  it('lists the issues you claimed from any column until past In progress, whatever the limits: you chose them', () => {
     const claim = (number: number) => ({ number, login: 'Alice', at: '2026-11-27T09:00:00Z' });
     const claimed = snap({
       // In the snapshot a claim is among the assignees already (withClaims).
