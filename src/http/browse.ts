@@ -17,6 +17,7 @@ import type {} from '../auth/routes.js';
 import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import { issues, pullRequests, taskLines } from '../db/schema.js';
+import { withClaims } from '../domain/contribute.js';
 import type { TaskMarker } from '../domain/tasks.js';
 import { iso } from '../state/pr-state-store.js';
 import { BOARD_STATUSES } from '../widgets/phase2.js';
@@ -180,7 +181,10 @@ export async function registerBrowse(app: FastifyInstance, o: BrowseOptions) {
       .from(issues)
       .where(and(eq(issues.repoId, id), eq(issues.state, 'open')));
     const { snap, v } = await o.widgets.view(viewerOf(req));
-    const open = rows.filter((i) => !isBot({ bots: o.bots }, i.authorLogin, i.authorType) && v.issue(i));
+    // A claim counts as the assignment, as in the widgets (src/domain/contribute.ts).
+    const open = withClaims(rows, snap.claims ?? []).filter(
+      (i) => !isBot({ bots: o.bots }, i.authorLogin, i.authorType) && v.issue(i),
+    );
     const shownPrs = new Set(snap.prs.map((p) => p.number));
     const prRows = await o.db
       .select({ number: pullRequests.number, url: pullRequests.url, closes: pullRequests.closesIssues })

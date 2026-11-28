@@ -86,8 +86,10 @@ A rule gives each kind a level:
 "Reviewing now" is what their reporter or Claude Code hook says
 ([Work in progress](dashboard.md)); "lately" is the last 14 days of review
 comments. An issue to test that their QA level shows is shown as an issue
-too, and so is an issue offered to them to take
-([Contribute](dashboard.md#contribute)), whatever their issues level.
+too, and so is an issue offered to them to take, or one they claimed
+([Contribute](dashboard.md#contribute)), whatever their issues level. A
+claim keeps showing them its issue until it ends (a planner's **Release**
+ends it at once), even once their role or profile would no longer offer it.
 
 PRs and issues can also list **labels**: an item carrying one shows whatever
 the level. A PR counts its own labels and those of the issues it closes. So

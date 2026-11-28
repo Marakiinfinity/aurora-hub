@@ -932,7 +932,7 @@ export function ContributePage() {
           {data.planner ? (
             data.people.length ? (
               data.people.map((p) => (
-                <Section key={p.login} title={p.login} count={p.offered.length}>
+                <Section key={p.login} title={p.login} count={p.offered.length + p.claimed.length}>
                   {offered(p, true)}
                   <OfferForm
                     login={p.login}

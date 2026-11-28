@@ -44,14 +44,16 @@ issues to test and your issues follow them too, with a count at the bottom of wh
 have listed (its board issues; the reviews that would have had one of the
 next places, unless the page shows them as a maintainer's work), and a
 person's page suggests the PRs to review within them, with how many they
-took a place from. Your own PRs, the reviews you are in and a planner's
-maintenance work are never left out. A limit in the team focus holds for
+took a place from. Your own PRs, the reviews you are in, a planner's
+maintenance work and the issues you [claimed](dashboard.md#contribute) are
+never left out. A limit in the team focus holds for
 everyone: a team focus whose limits leave PR review out leaves the PRs to
 review out of everyone's suggestions, until it is ticked or added.
 
 [Today](dashboard.md#today) follows the same order in each of its groups:
 your PRs waiting on you, your reviews, the issues you test as a QA, a
-planner's maintenance work and your issues (Triage, Todo and In progress).
+planner's maintenance work and your issues (Triage, Todo and In progress,
+and the ones you claimed).
 There the third key is the time an item shows: a PR's time in its Ship
 lane, an urgent or quiet issue's time since its last update, and an issue
 to test's since it reached Waiting Review. The next reviews keep My queue's

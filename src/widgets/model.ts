@@ -512,12 +512,13 @@ export function rankPrs(prs: SnapshotPr[], snap: Snapshot, entries: ProfileEntry
 }
 
 /** Issues in queue order for `entries`, each with what placed it; the limits' leftovers counted. */
-export function rankIssues(items: SnapshotIssue[], entries: ProfileEntry[]) {
+export function rankIssues(items: SnapshotIssue[], entries: ProfileEntry[], claimed = new Set<number>()) {
   // By number first: the sort is stable, so equal keys keep one order between recomputes.
   return sortRanked(
     [...items].sort((a, b) => a.number - b.number),
     issueInput,
     entries,
+    (i) => claimed.has(i.number),
   );
 }
 
@@ -532,17 +533,23 @@ function upNext(
   snap: Snapshot,
   entries: ProfileEntry[],
   prCount: number,
+  claimed = new Set<number>(),
 ): { up: UpItem[]; limited: number } {
   const linked = linkedIssues(snap);
   const rankedPrs = rankPrs(prs, snap, entries, linked);
-  const rankedIssues = rankIssues(issues, entries);
+  const rankedIssues = rankIssues(issues, entries, claimed);
   type Row = { kind: 'pr'; pr: SnapshotPr } | { kind: 'issue'; issue: SnapshotIssue };
   const rows: Row[] = [
     ...rankedPrs.items.slice(0, prCount).map(({ item }) => ({ kind: 'pr' as const, pr: item })),
     ...rankedIssues.items.map(({ item }) => ({ kind: 'issue' as const, issue: item })),
   ];
   const toReview = prRankInputOf(snap, true, linked);
-  const merged = sortRanked(rows, (r) => (r.kind === 'pr' ? toReview(r.pr) : issueInput(r.issue)), entries);
+  const merged = sortRanked(
+    rows,
+    (r) => (r.kind === 'pr' ? toReview(r.pr) : issueInput(r.issue)),
+    entries,
+    (r) => r.kind === 'issue' && claimed.has(r.issue.number),
+  );
   return {
     up: merged.items.map(
       ({ item, why }): UpItem =>
@@ -609,6 +616,8 @@ export function buildMe(login: string, snap: Snapshot): WidgetModel {
     snap,
     queueEntries(l, snap),
     NEXT_COUNT,
+    // Their claims: they chose them, so the limits never leave them out (as in Today).
+    new Set((snap.claims ?? []).filter((c) => c.login.toLowerCase() === l).map((c) => c.number)),
   );
   return {
     id: 'me',

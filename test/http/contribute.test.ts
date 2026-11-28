@@ -212,30 +212,44 @@ describe('the contributor view', () => {
     expect(offered(pm, 'dana')).toEqual([]);
     expect(claimed(pm, 'carla')).toEqual([10]);
     expect(pm.offerable.map((i) => i.number)).toEqual([15, 11]);
+    // Dana, whose page still offers it, is told; Bob, never offered it, is not.
     expect((await send('dana', 'PUT', '/api/contribute/claims/10')).json()).toEqual({
+      error: '#10 is claimed already',
+    });
+    expect((await send('bob', 'PUT', '/api/contribute/claims/10')).json()).toEqual({
       error: '#10 is not offered to you',
     });
+    // The Board shows the claim as the assignment, and in Carla's own.
+    const board = async (who: string, q = '') =>
+      (
+        await app.inject({ url: `/api/board?list=Todo${q}`, cookies: { [SESSION_COOKIE]: cookies[who] as string } })
+      ).json() as { items: { number: number; assignees: string[] }[] };
+    expect((await board('pm')).items.find((i) => i.number === 10)?.assignees).toEqual(['Carla']);
+    expect((await board('carla', '&mine=1')).items.map((i) => i.number)).toEqual([10]);
+    // A withdrawn offer leaves the claim: Release ends it.
+    expect((await send('pm', 'DELETE', '/api/contribute/offers/10/Carla')).statusCode).toBe(204);
+    expect(claimed(await get('pm'), 'carla')).toEqual([10]);
     expect((await send('pm', 'PUT', '/api/contribute/offers/10/Dana')).json()).toEqual({
       error: '#10 is claimed already',
     });
     // Two at once: the first wins.
     expect(await claimIssue(db, 10, 'Dana')).toBe('taken');
 
-    // Let go: offered again to both.
+    // Let go: offered again, to Dana alone now that Carla's offer is withdrawn.
     expect((await send('dana', 'DELETE', '/api/contribute/claims/10')).statusCode).toBe(404);
     expect((await send('carla', 'DELETE', '/api/contribute/claims/10')).statusCode).toBe(204);
     expect(offered(await get('pm'), 'dana')).toEqual([10]);
-    expect(offered(await get('carla'), 'carla')).toEqual([10]);
+    expect(offered(await get('carla'), 'carla')).toEqual([]);
     expect(await today('Carla')).toEqual([[13, 'In progress, no PR, quiet for 7 days']]);
 
     // A planner releases anyone's.
     expect((await send('dana', 'PUT', '/api/contribute/claims/10')).statusCode).toBe(204);
-    expect(offered(await get('carla'), 'carla')).toEqual([]);
     expect(await carlaSees()).toEqual([13]);
     expect((await send('pm', 'DELETE', '/api/contribute/claims/10')).statusCode).toBe(204);
     expect((await send('pm', 'DELETE', '/api/contribute/claims/10')).json()).toEqual({ error: 'nobody claimed #10' });
     expect(claimed(await get('pm'), 'dana')).toEqual([]);
-    expect((await recentAccessLog(db)).map((l) => `${l.by} ${l.text}`).slice(0, 4)).toEqual([
+    const claims = (await recentAccessLog(db)).map((l) => `${l.by} ${l.text}`).filter((l) => !l.includes('offer'));
+    expect(claims.slice(0, 4)).toEqual([
       "pm released Dana's claim of #10",
       'Dana claimed #10',
       'Carla let #10 go',

@@ -164,13 +164,13 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
 signed-in person) lists only what needs you now, in five groups, each item
 once, in the order the planners steer the work:
 
-| Group           | What                                                                                                                                                                                 |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Waiting on you  | A Claude session of yours blocked on you (from a reporter that is online); your PRs with red CI, changes asked, or a conflict to rebase                                              |
-| Reviews         | The PRs you are reviewing now, then the next ones My queue suggests                                                                                                                  |
-| To test         | As a QA: the issues given to you (`qa-assigned`, the board's QA field naming you) in Waiting Review, until you comment on them after they got there; not for a rule without QA work  |
-| As a maintainer | For planners (hub.config.yaml `planners`): runs to approve, decisions after a review, PRs ready to merge (not conflicting), a blocked or stuck merge queue                           |
-| Your issues     | Every issue assigned to you in Triage, Todo or In progress (epics left out), and the issues you [claimed](#contribute) in any column; urgent ones not started and quiet ones flagged |
+| Group           | What                                                                                                                                                                                                                  |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Waiting on you  | A Claude session of yours blocked on you (from a reporter that is online); your PRs with red CI, changes asked, or a conflict to rebase                                                                               |
+| Reviews         | The PRs you are reviewing now, then the next ones My queue suggests                                                                                                                                                   |
+| To test         | As a QA: the issues given to you (`qa-assigned`, the board's QA field naming you) in Waiting Review, until you comment on them after they got there; not for a rule without QA work                                   |
+| As a maintainer | For planners (hub.config.yaml `planners`): runs to approve, decisions after a review, PRs ready to merge (not conflicting), a blocked or stuck merge queue                                                            |
+| Your issues     | Every issue assigned to you in Triage, Todo or In progress (epics left out), and the ones you [claimed](#contribute) there or in a column before them (Backlog, none); urgent ones not started and quiet ones flagged |
 
 Drafts and PRs on hold are left out: nothing presses there, a conflict
 included. Each item shows once, where it presses most: waiting on you, then
@@ -311,8 +311,10 @@ offered to them through, whatever its issues level ([Access](access.md)).
 Hub only (it writes nothing to GitHub): the first to claim an issue has it,
 it leaves everyone else's offers and the planners' **Offer** picker, and it
 is theirs everywhere the Hub follows assignees: their Today (under Your
-issues, in any column, whatever their profile's limits), My queue, their
-person page. Their rule lets it through, as what is offered to them. A
+issues, from whatever column a planner offered it, until it moves past In
+progress), My queue (both whatever their profile's limits), their person
+page, the Board, epics and milestones (GitHub's own pages and the Hub's
+search by `assignee:` show GitHub's assignees only). Their rule lets it through, as what is offered to them. A
 claim lasts until they let it go (**Never mind**), a planner releases it
 (**Release**), or someone is assigned on GitHub; let go, the issue is
 offered again as before.

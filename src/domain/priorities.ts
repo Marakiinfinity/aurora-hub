@@ -180,10 +180,19 @@ export interface Sorted<T> {
   limited: number;
 }
 
-/** Sorts items by their rank, keeping each one's reason; the ones the hard entries leave out are only counted. */
-export function sortRanked<T>(items: T[], input: (t: T) => RankInput, entries: ProfileEntry[]): Sorted<T> {
+/**
+ * Sorts items by their rank, keeping each one's reason; the ones the hard
+ * entries leave out are only counted. `chosen`: items the limits never
+ * leave out (an issue someone claimed: they chose it).
+ */
+export function sortRanked<T>(
+  items: T[],
+  input: (t: T) => RankInput,
+  entries: ProfileEntry[],
+  chosen: (t: T) => boolean = () => false,
+): Sorted<T> {
   const all = items.map((item) => ({ item, input: input(item) }));
-  const kept = all.filter((x) => withinLimits(x.input, entries));
+  const kept = all.filter((x) => chosen(x.item) || withinLimits(x.input, entries));
   return {
     items: kept
       .map(({ item, input }) => ({ item, ranked: rank(input, entries) }))

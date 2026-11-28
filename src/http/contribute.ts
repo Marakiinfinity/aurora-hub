@@ -125,8 +125,14 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
     // Already theirs: offered no more, as anything claimed.
     if (snap.claims?.some((c) => c.number === n && c.login.toLowerCase() === me.toLowerCase()))
       return reply.code(204).send();
-    if (!offeredIn(me, user(req).roles, snap).has(n))
+    if (!offeredIn(me, user(req).roles, snap).has(n)) {
+      // Someone else's claim took it from their offers: told so, but only if it would be offered to them.
+      const free = { ...snap, board: snap.board.map((x) => (x.number === n ? { ...x, assignees: [] } : x)) };
+      const claimed = snap.claims?.some((c) => c.number === n);
+      if (claimed && offeredIn(me, user(req).roles, free).has(n))
+        return reply.code(409).send({ error: `#${n} is claimed already` });
       return reply.code(404).send({ error: `#${n} is not offered to you` });
+    }
     // Two at once: the first wins, at the database.
     const got = await claimIssue(o.db, n, me);
     if (got === 'taken') return reply.code(409).send({ error: `#${n} is claimed already` });

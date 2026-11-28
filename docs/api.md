@@ -126,7 +126,7 @@ label }`); one of theirs (`theirs`: assigned on GitHub), `number`,
 | Request                                        | Does                                                          | Token |
 | ---------------------------------------------- | ------------------------------------------------------------- | ----- |
 | `PUT /api/contribute/offers/:number/:login`    | Offers an open issue nobody is assigned to someone: planners  | no    |
-| `DELETE /api/contribute/offers/:number/:login` | Withdraws it, and their claim of it: planners                 | no    |
+| `DELETE /api/contribute/offers/:number/:login` | Withdraws it (a claim of it stays): planners                  | no    |
 | `PUT /api/contribute/claims/:number`           | Claims an issue offered to you: yours, offered to no one else | no    |
 | `DELETE /api/contribute/claims/:number`        | Lets your claim go; a planner: anyone's                       | no    |
 

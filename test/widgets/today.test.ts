@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { fromGraphQl, type GqlPullRequest } from '../../src/domain/pr-input.js';
 import { classify } from '../../src/domain/pr-state.js';
 import type { QueueChoice } from '../../src/domain/priorities.js';
-import { buildPerUser, type Snapshot, type SnapshotIssue, type SnapshotPr } from '../../src/widgets/model.js';
+import {
+  buildPerUser,
+  type MeModel,
+  type Snapshot,
+  type SnapshotIssue,
+  type SnapshotPr,
+} from '../../src/widgets/model.js';
 import { EMPTY_PHASE2, type SnapshotBoardIssue } from '../../src/widgets/phase2.js';
 import { buildToday } from '../../src/widgets/today.js';
 import { pr } from '../fixtures/prs/cases.js';
@@ -302,13 +308,19 @@ describe('Today', () => {
     expect(reviewsOnly.limited).toBe(3);
   });
 
-  it('lists the issues you claimed in any column, whatever the limits: you chose them', () => {
-    const claim = { number: 34, login: 'Alice', at: '2026-11-27T09:00:00Z' };
+  it('lists the issues you claimed from any column until past In progress, whatever the limits: you chose them', () => {
+    const claim = (number: number) => ({ number, login: 'Alice', at: '2026-11-27T09:00:00Z' });
     const claimed = snap({
       // In the snapshot a claim is among the assignees already (withClaims).
-      issues: [issue(34, null), issue(35, null)],
-      board: [board(34, 'Backlog'), board(35, 'Backlog')],
-      claims: [claim],
+      issues: [issue(34, null), issue(35, null), issue(36, null), issue(37, null)],
+      board: [
+        board(34, 'Backlog'),
+        board(35, 'Backlog'),
+        // On no board, and on to its review.
+        { ...board(36, 'Todo'), boardStatus: null },
+        board(37, 'Waiting Review'),
+      ],
+      claims: [claim(34), claim(36), claim(37)],
       queue: {
         profiles: [{ id: 1, name: 'Focus', description: '', entries: [{ label: 'ui', hard: true }] }],
         teamProfileId: 1,
@@ -316,12 +328,16 @@ describe('Today', () => {
       },
     });
     const m = buildToday('alice', claimed);
-    // #35, assigned on GitHub in Backlog, is no work yet.
-    expect(keys(m).issues).toEqual(['issue-34']);
+    // #35, assigned on GitHub in Backlog, is no work yet; #37 is QA's turn.
+    expect(keys(m).issues).toEqual(['issue-34', 'issue-36']);
     expect(m.groups.find((g) => g.id === 'issues')?.items[0]).toMatchObject({
       why: 'you claimed it',
       issue: { number: 34, status: 'Backlog' },
     });
+    // My queue too: the claims, past the ui limit; #35 is left out by it.
+    const me = buildPerUser('me', 'alice', claimed) as unknown as MeModel;
+    expect(me.up.flatMap((u) => (u.kind === 'issue' ? [u.issue.number] : []))).toEqual([34, 36, 37]);
+    expect(me.limited).toBeGreaterThanOrEqual(1);
   });
 
   it('lists the issues given to you as QA in Waiting Review, until you comment after they got there', () => {

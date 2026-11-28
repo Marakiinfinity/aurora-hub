@@ -47,7 +47,7 @@ import {
   type Snapshot,
   type SnapshotPr,
 } from './model.js';
-import { type BuildsModel, buildBuilds } from './phase2.js';
+import { BOARD_STATUSES, type BuildsModel, buildBuilds } from './phase2.js';
 import { type Age, ageOf, placeOf } from './ship.js';
 import { OFFLINE_MS, waitingSessions } from './work.js';
 
@@ -235,20 +235,16 @@ export function buildToday(login: string, snap: Snapshot): TodayModel {
   // A PR the limits took from the next reviews may still show as a maintainer's work: not left out then.
   const asMaintainer = new Set(maintain.map((i) => i.key));
   let limited = suggested.leftOut.filter((p) => !asMaintainer.has(`pr-${p.number}`)).length;
-  // A claim is among the assignees already: wherever the planner offered it from.
+  // A claim is among the assignees already. A planner may offer an issue
+  // from any column, or one on no board: claimed, it is work from there,
+  // until it moves past In progress as an assigned one does.
   const claimed = new Set((snap.claims ?? []).filter((c) => same(c.login, login)).map((c) => c.number));
   for (const i of snap.issues) {
     const b = onBoard.get(i.number);
-    const status = b?.boardStatus;
+    const status = b?.boardStatus ?? null;
     const mine = claimed.has(i.number);
-    if (
-      !b ||
-      !status ||
-      !(mine || WORK_STATUSES.includes(status)) ||
-      isEpic(b) ||
-      !b.assignees.some((a) => same(a, login))
-    )
-      continue;
+    const atWork = status ? WORK_STATUSES.includes(status) || (mine && !BOARD_STATUSES.includes(status)) : mine;
+    if (!b || !atWork || isEpic(b) || !b.assignees.some((a) => same(a, login))) continue;
     const prs = prsOf.get(i.number) ?? [];
     const updated = b.updatedAt ?? i.updatedAt;
     const urgent = i.priority === 'Urgent' && (status === 'Triage' || status === 'Todo');
@@ -267,7 +263,7 @@ export function buildToday(login: string, snap: Snapshot): TodayModel {
         ? 'urgent, not started'
         : quiet
           ? `In progress, no PR, quiet for ${snap.staleDays} days`
-          : mine
+          : mine || !status
             ? 'you claimed it'
             : status,
       since,

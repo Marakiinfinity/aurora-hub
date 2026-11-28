@@ -35,7 +35,7 @@ export async function offerIssue(db: Db, number: number, login: string, by: stri
   });
 }
 
-/** Withdraws an offer, and their claim of it; false when there was none. */
+/** Withdraws an offer; false when there was none. A claim of it stays: it is ended by Release. */
 export async function withdrawOffer(db: Db, number: number, login: string, by: string): Promise<boolean> {
   const who = login.toLowerCase();
   return db.transaction(async (tx) => {
@@ -44,7 +44,6 @@ export async function withdrawOffer(db: Db, number: number, login: string, by: s
       .where(and(eq(issueOffers.number, number), eq(issueOffers.login, who)))
       .returning();
     if (!gone.length) return false;
-    await tx.delete(issueClaims).where(and(eq(issueClaims.number, number), sql`lower(${issueClaims.login}) = ${who}`));
     await tx.insert(accessLog).values({ by, text: `withdrew the offer of #${number} to ${login}` });
     return true;
   });
