@@ -139,12 +139,12 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   await expect(them).toHaveURL(/\/contribute$/);
   await expect(them.getByText('Nothing offered to you yet.')).toBeVisible();
   // The offers fold to their title, and stay folded in this browser.
-  await them.getByRole('button', { name: 'Fold Offered to you' }).click();
+  await them.getByRole('button', { name: 'Fold Offered to you', expanded: true }).click();
   await expect(them.getByText('Nothing offered to you yet.')).toBeHidden();
   await them.reload();
   await expect(them.getByRole('heading', { name: 'Claimed by you' })).toBeVisible();
   await expect(them.getByText('Nothing offered to you yet.')).toBeHidden();
-  await them.getByRole('button', { name: 'Unfold Offered to you' }).click();
+  await them.getByRole('button', { name: 'Fold Offered to you', expanded: false }).click();
   await expect(them.getByText('Nothing offered to you yet.')).toBeVisible();
 
   // A planner offers them an issue, they claim it: theirs, in their Today, until the planner releases it.
@@ -154,7 +154,10 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   await theirSection.getByLabel('An issue to offer Cleo').selectOption({ label: '#902 Weather menu (Todo)' });
   await theirSection.getByRole('button', { name: 'Offer', exact: true }).click();
   await expect(theirSection).toContainText('offered by tester');
+  // Folded with nothing offered: a new offer opens it again.
+  await them.getByRole('button', { name: 'Fold Offered to you', expanded: true }).click();
   await them.reload();
+  await expect(them.getByRole('button', { name: 'Fold Offered to you', expanded: true })).toBeVisible();
   await them.locator('li', { hasText: 'Weather menu' }).getByRole('button', { name: 'Claim #902' }).click();
   await expect(them.getByText('Nothing offered to you yet.')).toBeVisible();
   const claimedByThem = them.locator('section', { has: them.locator('h2', { hasText: 'Claimed by you' }) });
