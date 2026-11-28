@@ -102,9 +102,11 @@ work).
 - **`tasks`**: `TASKS.md`: the ⬜ 🔧 🟡 ✅ lines per `## ` section
   (sub-lines included) and the items of `## Priority`.
 - **`activity`**: merges, new issues and releases, newest first, the last 50.
-- **`work`**: who works on what: each person's agent tasks (from their
-  reporter) with their PR, and their In progress issues; then the In
-  progress issues nobody is assigned to ([the reporter](reporter.md)).
+- **`work`**: who works on what: each person's 5 most recent agent tasks
+  (from their reporter) with their PR, then their 5 most recent open PRs and
+  In progress issues, in one list by latest update (10 for someone with no
+  reporter), the rest folded; then the In progress issues nobody is
+  assigned to ([the reporter](reporter.md)).
   Epics are left out; an issue that belongs to one shows its title.
 
 Outside contributors are authors whose association is not OWNER, MEMBER or

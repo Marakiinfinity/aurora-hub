@@ -418,6 +418,31 @@ describe('the Work in progress model', () => {
     expect(model.people[3]).toMatchObject({ tasks: [], prs: [], issues: [], machines: [{ machine: 'pc' }] });
   });
 
+  it('lists PRs and In progress issues together, the latest first: 5 shown, or 10 with no reporter', () => {
+    const day = (d: number) => `2026-11-${String(d).padStart(2, '0')}T00:00:00Z`;
+    const model = buildWork({
+      computedAt: NOW,
+      staleDays: 7,
+      prs: [
+        snapPr(800, { updatedAt: day(20) }),
+        snapPr(801, { updatedAt: day(24) }),
+        snapPr(802, { author: 'bob', updatedAt: day(1) }),
+      ],
+      board: [issue(80, ['alice'], day(22)), issue(81, ['alice'], day(25)), issue(82, ['bob'], day(2))],
+      agents: [agent('alice', 'desk', 'gaze')],
+    });
+    const alice = model.people.find((p) => p.login === 'alice');
+    expect(alice?.github.map((x) => (x.kind === 'pr' ? `PR ${x.pr.number}` : `#${x.issue.number}`))).toEqual([
+      '#81',
+      'PR 801',
+      '#80',
+      'PR 800',
+    ]);
+    expect(alice?.shown).toEqual({ tasks: 5, github: 5 });
+    // No reporter, no tasks: twice the room for GitHub work.
+    expect(model.people.find((p) => p.login === 'bob')?.shown).toEqual({ tasks: 5, github: 10 });
+  });
+
   it('leaves epics out of In progress and stale, and shows each issue under its epic', () => {
     const epic = (n: number, assignees: string[]): SnapshotBoardIssue => ({
       ...issue(n, assignees, '2026-10-01T00:00:00Z'),

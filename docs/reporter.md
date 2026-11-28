@@ -17,6 +17,11 @@ first. It has three sources:
   [desktop app](desktop.md) or the script it replaces, which reports their
   tasks (below).
 
+Each person shows their 5 most recent tasks, then their 5 most recent PRs
+and In progress issues together, by latest update; the rest fold under
+"N more". Someone with no reporter has no tasks, and shows 10 PRs and
+issues instead.
+
 ## What the reporter sends
 
 The [desktop app](desktop.md) sends the same report as the script, from
@@ -35,7 +40,8 @@ makes) and sends, for each one:
 
 It sends no paths, no file names and no code. Worktrees on no branch (a
 release build) are skipped, and at most the 100 most recently active are
-sent; the card folds those unchanged for `staleDays`. The Hub keeps the
+sent; the card folds those unchanged for `staleDays`, and those past the
+5 most recent. The Hub keeps the
 first 100 tasks of a longer report, and the first 20 Claude sessions of a
 task or of the main checkout, rather than refusing it: a reporter older or
 newer than the Hub still reports. A worktree removed by

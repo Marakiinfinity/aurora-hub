@@ -19,6 +19,11 @@ import type { SnapshotBoardIssue } from './phase2.js';
 export const ACTIVE_MS = 15 * 60_000;
 /** A reporter that hasn't reported for this long (it reports every minute) is "offline". */
 export const OFFLINE_MS = 20 * 60_000;
+/** A person's most recent tasks the card shows; the rest fold. */
+export const TASKS_SHOWN = 5;
+/** Their most recent PRs and issues after the tasks: twice as many for someone with no reporter, who has no tasks. */
+export const GITHUB_SHOWN = 5;
+export const GITHUB_SHOWN_NO_REPORTER = 10;
 
 export interface SnapshotAgentRow {
   login: string;
@@ -107,6 +112,9 @@ export interface WorkTask {
   issues: WorkIssue[];
 }
 
+/** One of a person's open PRs or In progress issues, in one list newest first. */
+export type WorkGithubItem = { kind: 'pr'; pr: PrView } | { kind: 'issue'; issue: WorkIssue };
+
 export interface WorkPerson {
   login: string;
   tasks: WorkTask[];
@@ -118,6 +126,10 @@ export interface WorkPerson {
   machines: { machine: string; reportedAt: string }[];
   /** Claude Code sessions in their main checkout, by PC (not in a task's worktree). */
   mainSessions: { machine: string; reportedAt: string; sessions: WorkSession[] }[];
+  /** `prs` and `issues` together, the latest update first. */
+  github: WorkGithubItem[];
+  /** How many of their tasks and of `github` the card shows before it folds the rest. */
+  shown: { tasks: number; github: number };
 }
 
 /** A Claude session blocked on its human, for the "Needs you" strip and the push notifications. */
@@ -184,6 +196,8 @@ const bySession = (list: AgentSession[]) =>
   [...list].sort(
     (a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state] || (b.lastAt ?? '').localeCompare(a.lastAt ?? ''),
   );
+
+const githubAt = (x: WorkGithubItem) => (x.kind === 'pr' ? x.pr.updatedAt : (x.issue.updatedAt ?? ''));
 
 const newest = (...ts: (string | null)[]) =>
   ts.filter((t): t is string => !!t).reduce<string | null>((a, b) => (a && a > b ? a : b), null);
@@ -300,7 +314,16 @@ export function buildWork(s: WorkSnapshot): WorkModel {
     const key = login.toLowerCase();
     let p = people.get(key);
     if (!p) {
-      p = { login, tasks: [], prs: [], issues: [], machines: [], mainSessions: [] };
+      p = {
+        login,
+        tasks: [],
+        prs: [],
+        issues: [],
+        machines: [],
+        mainSessions: [],
+        github: [],
+        shown: { tasks: TASKS_SHOWN, github: GITHUB_SHOWN },
+      };
       people.set(key, p);
     }
     return p;
@@ -368,6 +391,13 @@ export function buildWork(s: WorkSnapshot): WorkModel {
     p.prs.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     // Stale last: the ones worth a look stay on top.
     p.issues.sort((a, b) => Number(a.stale) - Number(b.stale) || (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
+    // The card reads the latest first, whichever kind: a stale issue sinks on its own.
+    p.github = [
+      ...p.prs.map((pr): WorkGithubItem => ({ kind: 'pr', pr })),
+      ...p.issues.map((issue): WorkGithubItem => ({ kind: 'issue', issue })),
+    ].sort((a, b) => githubAt(b).localeCompare(githubAt(a)));
+    // No reporter, no tasks: their GitHub work takes the room.
+    if (!p.machines.length) p.shown.github = GITHUB_SHOWN_NO_REPORTER;
   }
   // Live tasks first (a reporter sees work as it happens), then the latest PR or issue update.
   const lastTask = (p: WorkPerson) =>

@@ -58,6 +58,7 @@ export type { Age, LaneId, ShipCard, ShipLane, ShipModel } from '../../src/widge
 export type { TodayGroup, TodayItem, TodayModel, TodaySession } from '../../src/widgets/today.js';
 export type {
   WaitingSession,
+  WorkGithubItem,
   WorkIssue,
   WorkModel,
   WorkPerson,
