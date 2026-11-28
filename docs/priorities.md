@@ -77,8 +77,9 @@ someone else already has (and whose), and saving is refused until it is
 removed from one of the two. Shared profiles and the team focus can use
 any label. Developers see their profile and its entries in the window,
 read-only. People lists everyone in the sign-in teams (read from GitHub every
-10 minutes), anyone who has signed in, and anyone else who has own labels,
-so a profile can be set before someone's first visit and any label freed.
+10 minutes), the [sign-in logins](access.md#sign-in-logins), anyone who has
+signed in, and anyone else who has own labels, so a profile can be set
+before someone's first visit and any label freed.
 
 The editor's preview shows the order an edit gives, the team focus after
 it, in one list as Next up shows it: the first three PRs ready for a review

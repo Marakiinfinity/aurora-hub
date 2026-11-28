@@ -62,13 +62,16 @@ team (it writes nothing to GitHub); this is how they sign in without one.
   window shows their new login at their next sign-in), and whoever takes
   up a login they gave up is not let in.
 - The role starts as `contributor`, whose rule the Hub seeds: PRs their
-  own, issues their own, QA none. A planner can give the role another
-  rule, or a person another role, like any other.
+  own, issues their own, QA none (unless the role already had a rule, or a
+  team the planners added gives it: its members keep what they saw). Its
+  rule can be edited before anyone has the role. A planner can give the
+  role another rule, or a person another role, like any other.
 - Someone listed and on a team has the roles of both.
 - The sign-in page says the planners list people, without naming them.
-- Taking someone off signs them out at their next request, unless a
-  sign-in team still lets them in. A change of their role reaches them at
-  their next request too.
+- Taking someone off signs them out at once and revokes their API tokens,
+  without waiting on GitHub; a sign-in team that still lets them in lets
+  them sign in again. A change of their role reaches them at their next
+  request.
 
 ## Rules
 
@@ -138,8 +141,9 @@ top bar, shown to planners only:
   when), each with its role. **Add a login** takes a GitHub login and a
   role (`contributor` to start with); the pencil changes the role and the
   bin takes them off.
-- **Roles**: each role the sign-in teams and logins give, with its rule or "no rule: only
-  their own", to edit or remove. A role no team gives any more (its team left
+- **Roles**: each role the sign-in teams and logins give (and `contributor`,
+  the one new logins start with), with its rule or "no rule: only their
+  own", to edit or remove. A role nobody is given any more (its team left
   the config, or was removed here) keeps its rule until it is removed.
 - **People**: the sign-in teams' members (read from GitHub every 10
   minutes), the sign-in logins, anyone who has signed in, and anyone with a rule of their own,

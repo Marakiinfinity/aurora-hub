@@ -494,6 +494,9 @@ describe('the sign-in logins', () => {
 
   it('lists someone by the login GitHub gives, changes their role and takes them off, each in the history', async () => {
     expect((await get('pm', '/api/access')).json()).toMatchObject({ logins: [], canAddLogins: true });
+    // The role they start with takes a rule before anyone has it.
+    const OWN_PRS = { prs: { level: 'mine', labels: [] }, issues: { level: 'none', labels: [] }, qa: 'none' };
+    expect((await putRule('pm', '/api/access/roles/contributor', OWN_PRS)).statusCode).toBe(204);
     expect((await putLogin('pm', 'carla', 'contributor')).statusCode).toBe(204);
     expect(await listed()).toEqual(['Carla contributor pm']);
     let a = (await get('pm', '/api/access')).json();
@@ -523,28 +526,32 @@ describe('the sign-in logins', () => {
       'pm gave Carla the role docs (was contributor)',
       'pm let Carla sign in, as contributor',
     ]);
+    expect(a.roles.find((r: { role: string }) => r.role === 'contributor')).toMatchObject({ rule: OWN_PRS });
     // Their sign-in teams' cache isn't theirs: it is not read again.
     expect(teamsChanged).toBe(0);
   });
 
-  it('makes only their sessions due, so a change reaches them at their next request', async () => {
+  it('makes only their sessions due for a new role, and ends them when they are taken off', async () => {
     const DUE = NOW.getTime() - RECHECK_MS;
     cookies.carla = await createSession(db, CARLA, NOW, []);
+    await createApiToken(db, CARLA.id, 'read', NOW);
     const mine = async () =>
       (await db.select({ at: sessions.checkedAt, user: sessions.userId }).from(sessions))
         .map((s) => `${s.user} ${Date.parse(s.at) === DUE ? 'due' : 'checked'}`)
         .sort();
     expect((await putLogin('pm', 'carla', 'contributor')).statusCode).toBe(204);
     expect(await mine()).toEqual(['1 checked', '2 checked', '3 checked', '7 due']);
-    // Signed in again since, and taken off: due again.
-    await db.update(sessions).set({ checkedAt: NOW.toISOString() });
-    expect((await removeLogin('pm', 'carla')).statusCode).toBe(204);
-    expect(await mine()).toEqual(['1 checked', '2 checked', '3 checked', '7 due']);
     // The same role again changes nothing.
     await db.update(sessions).set({ checkedAt: NOW.toISOString() });
-    expect((await putLogin('pm', 'dan', 'contributor')).statusCode).toBe(204);
-    expect((await putLogin('pm', 'dan', 'contributor')).statusCode).toBe(204);
+    expect((await putLogin('pm', 'carla', 'contributor')).statusCode).toBe(204);
     expect(await mine()).toEqual(['1 checked', '2 checked', '3 checked', '7 checked']);
+    expect((await putLogin('pm', 'carla', 'docs')).statusCode).toBe(204);
+    expect(await mine()).toEqual(['1 checked', '2 checked', '3 checked', '7 due']);
+    // Taken off: signed out, their API token revoked, nobody else's.
+    expect((await removeLogin('pm', 'carla')).statusCode).toBe(204);
+    expect(await mine()).toEqual(['1 checked', '2 checked', '3 checked']);
+    expect(await db.select().from(apiTokens)).toEqual([]);
+    expect((await get('carla', '/api/me')).statusCode).toBe(401);
   });
 
   it('refuses a login GitHub lacks, a bad login or role, GitHub down, and anyone but a planner', async () => {

@@ -14,6 +14,16 @@ export const ROLE_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 export const MAX_ROLE = 40;
 
 /**
+ * The role someone let in by their login starts with, whose rule the Hub
+ * seeds (drizzle/0022): editable before anyone has it, so a planner can set
+ * it before letting the first one in.
+ */
+export const LOGIN_ROLE = 'contributor';
+
+/** A GitHub login, as the Access window takes one. */
+export const GITHUB_LOGIN = /^[a-z\d](?:[a-z\d-]{0,38})$/i;
+
+/**
  * A rule kept under `key`, never one `Object.prototype` has: a role or a
  * login named `constructor` is a name like any other.
  */

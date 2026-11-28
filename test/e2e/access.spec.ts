@@ -141,7 +141,7 @@ test('a planner lets someone outside the teams sign in by their login, then take
   await expect(dialog.getByText('Nobody yet.')).toBeVisible();
   await expect(dialog.locator('.history')).toContainText('tester no longer lets Cleo sign in (contributor)');
   await expect(dialog.locator('.history')).toContainText('tester let Cleo sign in, as contributor');
-  // Signed out at their next request.
-  expect((await them.request.get('/api/me')).status()).toBe(403);
+  // Signed out at once.
+  expect((await them.request.get('/api/me')).status()).toBe(401);
   await theirs.close();
 });

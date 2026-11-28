@@ -5,6 +5,7 @@ import { eq, lt } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { sessions, users } from '../db/schema.js';
 import { type GitHubUser, randomToken } from './github-oauth.js';
+import { renameHubPerson } from './sign-in-people.js';
 
 export const SESSION_DAYS = 30;
 
@@ -56,6 +57,8 @@ export async function createSession(db: Db, user: GitHubUser, now: Date, roles: 
       target: users.githubId,
       set: { login: user.login, name: user.name, avatarUrl: user.avatarUrl, roles, lastSignInAt: at },
     });
+  // Listed by login, they may have renamed since: the list follows.
+  await renameHubPerson(db, user.id, user.login);
   await db.insert(sessions).values({
     tokenHash: hashToken(token),
     userId: user.id,

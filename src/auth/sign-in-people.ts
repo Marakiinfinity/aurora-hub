@@ -3,9 +3,10 @@
 // organisation, say), each with a role. Kept by GitHub user id, which a
 // rename doesn't change: whoever takes up a freed login later is not let in.
 // Read on every membership check, so each hub process follows a change at
-// once, and without asking GitHub: being listed doesn't depend on it.
+// once. Taking someone off ends their sessions and API tokens there and
+// then: unlike a team's change, it needs no answer from GitHub to hold.
 
-import { and, asc, eq, gt } from 'drizzle-orm';
+import { and, asc, eq, gt, ne } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { accessLog, apiTokens, sessions, signInPeople } from '../db/schema.js';
 import type { GitHubApi } from '../github/client.js';
@@ -65,13 +66,20 @@ export async function setHubPerson(
   });
 }
 
-/** Takes someone off the list, by their login as listed; who it was, or null when nobody listed has it. */
+/**
+ * Takes someone off the list, by their login as listed, and ends their
+ * sessions and API tokens: while GitHub can't answer, the membership
+ * recheck would keep them in for up to a day. Someone a sign-in team still
+ * lets in signs in again. Who it was, or null when nobody listed has it.
+ */
 export async function removeHubPerson(db: Db, login: string, by: string): Promise<HubPerson | null> {
   return db.transaction(async (tx) => {
     const listed = await tx.select().from(signInPeople);
     const found = listed.find((p) => p.login.toLowerCase() === login.toLowerCase());
     if (!found) return null;
     await tx.delete(signInPeople).where(eq(signInPeople.githubId, found.githubId));
+    await tx.delete(sessions).where(eq(sessions.userId, found.githubId));
+    await tx.delete(apiTokens).where(eq(apiTokens.userId, found.githubId));
     await tx.insert(accessLog).values({ by, text: `no longer lets ${found.login} sign in (${found.role})` });
     return { ...found, addedAt: iso(found.addedAt) };
   });
@@ -81,8 +89,9 @@ export async function removeHubPerson(db: Db, login: string, by: string): Promis
  * The teams' check, with the listed people let in too: someone listed is
  * active with the list's role, added to the roles of the teams they are on.
  * The teams are still asked (and a failure there still fails the check, as
- * for everyone), so their roles don't drop while GitHub can't answer. Their
- * login is kept up to date, for the Access window and the history.
+ * for everyone), so their roles don't drop while GitHub can't answer. It
+ * writes nothing: the login a recheck gives is the one of their last
+ * sign-in, which may be older than the list's (renameHubPerson).
  */
 export function withHubPeople(db: Db, teams: MembershipCheck): MembershipCheck {
   return async (login, id) => {
@@ -90,11 +99,18 @@ export function withHubPeople(db: Db, teams: MembershipCheck): MembershipCheck {
     if (id === undefined) return fromTeams;
     const [listed] = await db.select().from(signInPeople).where(eq(signInPeople.githubId, id));
     if (!listed) return fromTeams;
-    if (listed.login !== login) await db.update(signInPeople).set({ login }).where(eq(signInPeople.githubId, id));
     const roles = fromTeams.state === 'active' ? [...fromTeams.roles] : [];
     if (!roles.includes(listed.role)) roles.push(listed.role);
     return { state: 'active', roles } satisfies Membership;
   };
+}
+
+/** Their login as GitHub gave it at sign-in, for the Access window and the history. */
+export async function renameHubPerson(db: Db, id: number, login: string) {
+  await db
+    .update(signInPeople)
+    .set({ login })
+    .where(and(eq(signInPeople.githubId, id), ne(signInPeople.login, login)));
 }
 
 /** The teams' members, and the listed people with their role: the People lists. */

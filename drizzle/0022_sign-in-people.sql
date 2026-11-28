@@ -8,10 +8,12 @@ CREATE TABLE "sign_in_people" (
 --> statement-breakpoint
 -- The people the planners list are mostly contributors: their own PRs and
 -- issues (and, later, the issues offered to them), no QA work. Not over a
--- rule a planner already gave the role.
+-- rule a planner already gave the role, nor for a team the planners added
+-- that gives it already: its members keep what they see.
 WITH "added" AS (
-  INSERT INTO "access_rules" ("scope", "rule", "set_by") VALUES
-    ('role:contributor', '{"prs":{"level":"mine","labels":[]},"issues":{"level":"mine","labels":[]},"qa":"none"}'::jsonb, 'hub')
+  INSERT INTO "access_rules" ("scope", "rule", "set_by")
+  SELECT 'role:contributor', '{"prs":{"level":"mine","labels":[]},"issues":{"level":"mine","labels":[]},"qa":"none"}'::jsonb, 'hub'
+  WHERE NOT EXISTS (SELECT 1 FROM "sign_in_teams" WHERE "role" = 'contributor')
   ON CONFLICT ("scope") DO NOTHING
   RETURNING "scope"
 )

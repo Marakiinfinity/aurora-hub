@@ -3,17 +3,21 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { recentAccessLog } from '../../src/access/store.js';
+import { createApiToken } from '../../src/auth/api-tokens.js';
+import { createSession } from '../../src/auth/sessions.js';
 import {
   githubAccount,
   hasHubPeople,
   loadHubPeople,
   membersWithHubPeople,
   removeHubPerson,
+  renameHubPerson,
   setHubPerson,
   withHubPeople,
 } from '../../src/auth/sign-in-people.js';
 import type { Membership } from '../../src/auth/team.js';
 import type { Db } from '../../src/db/client.js';
+import { apiTokens, sessions } from '../../src/db/schema.js';
 import { testDb } from '../helpers/db.js';
 
 let db: Db;
@@ -40,9 +44,20 @@ describe('the list', () => {
     expect((await loadHubPeople(db)).map((p) => [p.githubId, p.login, p.role, p.addedBy])).toEqual([
       [7, 'carla-b', 'docs', 'pm'],
     ]);
+    // Their sign-in gives the list the login GitHub has now.
+    await renameHubPerson(db, 7, 'carla-c');
+    await renameHubPerson(db, 8, 'someone-else');
+    expect((await loadHubPeople(db)).map((p) => p.login)).toEqual(['carla-c']);
+    await renameHubPerson(db, 7, 'carla-b');
+    // Taken off: their sessions and API tokens end with it.
+    await createSession(db, { id: 7, login: 'carla-b', name: null, avatarUrl: null }, new Date(), ['docs']);
+    await createApiToken(db, 7, 'read', new Date());
+    await createSession(db, { id: 8, login: 'other', name: null, avatarUrl: null }, new Date(), ['dev']);
     expect(await removeHubPerson(db, 'Carla', 'pm')).toBeNull();
     expect(await removeHubPerson(db, 'CARLA-B', 'pm')).toMatchObject({ githubId: 7, login: 'carla-b' });
     expect(await loadHubPeople(db)).toEqual([]);
+    expect((await db.select().from(sessions)).map((s) => s.userId)).toEqual([8]);
+    expect(await db.select().from(apiTokens)).toEqual([]);
     expect((await history()).slice(0, 3)).toEqual([
       'pm no longer lets carla-b sign in (docs)',
       'pm gave Carla the role docs (was contributor)',
@@ -76,9 +91,10 @@ describe('the membership check', () => {
     await setHubPerson(db, { ...CARLA, role: 'contributor' }, 'pm');
     expect(await check()('Carla', 8)).toEqual({ state: 'none' });
     expect(await check()('Carla')).toEqual({ state: 'none' });
-    // Renamed on GitHub: still them, under the new login.
+    // Renamed on GitHub: still them. The check writes nothing: the list
+    // follows at their sign-in.
     expect(await check()('carla-b', 7)).toEqual({ state: 'active', roles: ['contributor'] });
-    expect((await loadHubPeople(db)).map((p) => p.login)).toEqual(['carla-b']);
+    expect((await loadHubPeople(db)).map((p) => p.login)).toEqual(['Carla']);
   });
 
   it("fails as the teams' check does while GitHub can't answer", async () => {
@@ -128,7 +144,7 @@ describe('looking a login up', () => {
 });
 
 describe('the contributor rule', () => {
-  it('is seeded once, and never over a rule a planner gave the role', async () => {
+  it('is seeded once, and never over a rule a planner gave the role, nor a team that gives it', async () => {
     const { cp, mkdtemp, readFile, rm, writeFile } = await import('node:fs/promises');
     const { tmpdir } = await import('node:os');
     const { join } = await import('node:path');
@@ -143,6 +159,16 @@ describe('the contributor rule', () => {
       const at = journal.entries.findIndex((e: { tag: string }) => e.tag === '0022_sign-in-people');
       journal.entries = journal.entries.slice(0, at);
       await writeFile(join(before, 'meta/_journal.json'), JSON.stringify(journal));
+      // A team the planners added gives the role: its members keep what they see.
+      const withTeam = new PGlite();
+      await migrate(drizzle(withTeam), { migrationsFolder: before });
+      await withTeam.query(
+        "INSERT INTO sign_in_teams (team, name, role, added_by) VALUES ('helpers', 'Helpers', 'contributor', 'pm')",
+      );
+      await migrate(drizzle(withTeam), { migrationsFolder });
+      expect((await withTeam.query("SELECT 1 FROM access_rules WHERE scope = 'role:contributor'")).rows).toEqual([]);
+      await withTeam.close();
+
       const client = new PGlite();
       const old = drizzle(client);
       await migrate(old, { migrationsFolder: before });

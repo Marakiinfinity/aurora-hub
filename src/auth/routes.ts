@@ -152,6 +152,8 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
   };
   /** Who else may sign in, after the teams: the planners' list, when it has anyone. */
   const listedToo = async () => ((await o.peopleListed?.()) ? ', or listed by the planners' : '');
+  /** The same, for who is refused. */
+  const norListed = async () => ((await o.peopleListed?.()) ? ', nor listed by the planners' : '');
 
   await app.register(cookie, o.sessionSecret ? { secret: o.sessionSecret } : {});
   app.decorateRequest('user', null);
@@ -286,7 +288,9 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     }
     if ('tokenRefused' in r) return reply.code(403).send({ error: r.tokenRefused });
     if ('refused' in r)
-      return reply.code(403).send({ error: `not a member of ${await teamName()}${await listedToo()}` });
+      return reply.code(403).send({
+        error: `not a member of ${await teamName()}${await norListed()}`,
+      });
     if ('unconfirmed' in r)
       return reply
         .code(503)
@@ -382,7 +386,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
         'Not a team member',
         `<p>You are signed in to GitHub as <b>${escapeHtml(user.login)}</b>, who is not ${
           pending ? 'yet an active' : 'a'
-        } member of ${await teamHtml()}${(await o.peopleListed?.()) ? ', nor listed by the planners' : ''}.</p>${pending ? '<p>Accept the invitation on GitHub, then sign in again.</p>' : ''}`,
+        } member of ${await teamHtml()}${await norListed()}.</p>${pending ? '<p>Accept the invitation on GitHub, then sign in again.</p>' : ''}`,
       );
     }
 
@@ -417,7 +421,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
         reply,
         403,
         'Not a team member',
-        `<p>You are no longer on ${await teamHtml()}${(await o.peopleListed?.()) ? ', nor listed by the planners' : ''}.</p>`,
+        `<p>You are no longer on ${await teamHtml()}${await norListed()}.</p>`,
       );
     if ('unconfirmed' in r)
       return page(

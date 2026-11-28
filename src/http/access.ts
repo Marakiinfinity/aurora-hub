@@ -21,7 +21,7 @@
 
 import { asc } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { MAX_ROLE, OWN, ROLE_NAME, type Rule, ruleIn } from '../access/access.js';
+import { GITHUB_LOGIN, LOGIN_ROLE, MAX_ROLE, OWN, ROLE_NAME, type Rule, ruleIn } from '../access/access.js';
 import { cleanRule, loadAccessRules, recentAccessLog, setAccessRule } from '../access/store.js';
 import { RECHECK_MS } from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
@@ -115,7 +115,7 @@ export interface AccessAnswer {
   log: { at: string; by: string; text: string }[];
 }
 
-const LOGIN = /^[a-z\d](?:[a-z\d-]{0,38})$/i;
+const LOGIN = GITHUB_LOGIN;
 const byName = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' });
 
 export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
@@ -142,7 +142,8 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
   const configured = async () => {
     const hub = await loadHubTeams(o.db);
     const nameOf = (team: string) => hub.find((h) => h.team === team)?.name ?? team;
-    const given = new Map<string, { teams: string[]; logins: string[] }>();
+    // The role new logins start with, even before anyone has it.
+    const given = new Map([[LOGIN_ROLE, { teams: [] as string[], logins: [] as string[] }]]);
     const of = (role: string) => given.get(role) ?? given.set(role, { teams: [], logins: [] }).get(role);
     for (const t of mergeTeams(o.teams, hub)) of(t.role)?.teams.push(nameOf(t.team));
     for (const p of await loadHubPeople(o.db)) of(p.role)?.logins.push(p.login);
@@ -332,9 +333,9 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
 
   app.delete('/api/access/logins/:login', plannerWrite, async (req, reply) => {
     const { login } = req.params as { login: string };
-    const gone = await removeHubPerson(o.db, login, user(req).login);
-    if (!gone) return reply.code(404).send({ error: `${login} is not listed` });
-    await personChanged(gone.githubId);
+    // Their sessions and API tokens end with it.
+    if (!(await removeHubPerson(o.db, login, user(req).login)))
+      return reply.code(404).send({ error: `${login} is not listed` });
     return reply.code(204).send();
   });
 }

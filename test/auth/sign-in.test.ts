@@ -185,14 +185,22 @@ describe('sign-in', () => {
     expect((await loadHubPeople(db)).map((p) => p.login)).toEqual(['mal']);
   });
 
-  it('signs out someone taken off the list at their next request', async () => {
+  it('signs out someone taken off the list at once, even while GitHub cannot answer', async () => {
     await setHubPerson(db, { id: MALLORY.id, login: 'mallory', role: 'contributor' }, 'pm');
     const token = cookieValue(setCookies(await signIn('code-mallory'))[SESSION_COOKIE]);
     expect((await me(token)).statusCode).toBe(200);
+    team.mallory = 'throw';
     await removeHubPerson(db, 'Mallory', 'pm');
-    await recheckPersonSoon(db, MALLORY.id, clock, RECHECK_MS);
-    expect((await me(token)).statusCode).toBe(403);
+    expect((await me(token)).statusCode).toBe(401);
     expect(await db.select().from(sessions)).toHaveLength(0);
+  });
+
+  it('gives a listed person a new role at their next check', async () => {
+    await setHubPerson(db, { id: MALLORY.id, login: 'mallory', role: 'contributor' }, 'pm');
+    const token = cookieValue(setCookies(await signIn('code-mallory'))[SESSION_COOKIE]);
+    await setHubPerson(db, { id: MALLORY.id, login: 'mallory', role: 'docs' }, 'pm');
+    await recheckPersonSoon(db, MALLORY.id, clock, RECHECK_MS);
+    expect((await me(token)).json()).toMatchObject({ roles: ['docs'] });
   });
 
   it('says the planners list people, without naming them', async () => {

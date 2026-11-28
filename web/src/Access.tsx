@@ -10,18 +10,15 @@
 import { IconLockFilled, IconPencilFilled, IconPlus, IconTrashFilled, IconX } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { LEVEL_WORDS, MAX_ROLE, ROLE_NAME, widest } from '../../src/access/access';
+import { GITHUB_LOGIN, LEVEL_WORDS, LOGIN_ROLE, MAX_ROLE, ROLE_NAME, widest } from '../../src/access/access';
 import { api, put } from './Priorities';
 import { Since } from './time';
 import type { AccessAnswer, AccessLogin, AccessTeam, Level, OrgTeam, Rule, Scope } from './types';
 
 const OPEN = 'hub-access';
-/** A GitHub login, as src/http/access.ts checks it. */
-const LOGIN = /^[a-z\d](?:[a-z\d-]{0,38})$/i;
+
 const teamPath = (team: string) => `/api/access/teams/${encodeURIComponent(team)}`;
 const loginPath = (login: string) => `/api/access/logins/${encodeURIComponent(login)}`;
-/** The role a new login starts with: the people listed are mostly contributors. */
-const LOGIN_ROLE = 'contributor';
 
 /** Opens the Access window from anywhere on the page. */
 export function openAccess() {
@@ -255,7 +252,7 @@ function Body() {
       <p className="hint">
         People outside the teams (contributors outside the organisation, say) who may sign in, with a role. Kept by
         their GitHub account, so whoever takes up a login they give up is not let in. The sign-in page doesn't name
-        them. A change reaches them at their next request.
+        them. A new role reaches them at their next request; taking them off signs them out at once.
       </p>
       {data.logins.length ? (
         <ul className="rules">
@@ -287,7 +284,7 @@ function Body() {
                   onClick={() => {
                     if (
                       confirm(
-                        `Take ${l.login} off the list? Unless they are on a sign-in team, they are signed out at their next request.`,
+                        `Take ${l.login} off the list? They are signed out at once, their API tokens revoked; a sign-in team that still lets them in lets them sign in again.`,
                       )
                     )
                       saveLogin.mutate({ login: l.login, role: null });
@@ -340,11 +337,15 @@ function Body() {
                 <span className="muted">
                   {r.teams.length ? ` · team ${r.teams.join(', ')}` : ''}
                   {r.logins.length ? ` · ${r.logins.join(', ')}` : ''}
-                  {r.teams.length || r.logins.length ? '' : ' · no sign-in team or login gives it'}
+                  {r.teams.length || r.logins.length
+                    ? ''
+                    : r.role === LOGIN_ROLE
+                      ? ' · the role new logins start with'
+                      : ' · no sign-in team or login gives it'}
                 </span>
               </span>
               {r.rule ? <RuleTags rule={r.rule} /> : <span className="muted">No rule: only their own</span>}
-              {r.teams.length || r.logins.length ? (
+              {r.teams.length || r.logins.length || r.role === LOGIN_ROLE ? (
                 <button
                   type="button"
                   className="icon-button"
@@ -553,7 +554,7 @@ function LoginEditor({
   const adding = !start;
   const [login, setLogin] = useState(start?.login ?? '');
   const [role, setRole] = useState(start?.role ?? LOGIN_ROLE);
-  const valid = ROLE_NAME.test(role) && LOGIN.test(login) && role !== start?.role;
+  const valid = ROLE_NAME.test(role) && GITHUB_LOGIN.test(login) && role !== start?.role;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (valid) onSave(role, login);
