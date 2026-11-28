@@ -314,10 +314,10 @@ offered to them through, whatever its issues level ([Access](access.md)).
   one: the planners see it, and assign it on GitHub (the Hub writes nothing
   there); **Never mind** takes the request back. **Yours**: the open issues
   assigned to them, epics left out, with the PRs closing them that their
-  access shows. **Your PRs**: the open PRs they wrote, newest first, each
-  with where it stands, as on the cards.
+  access shows. **Your PRs**: the open PRs they wrote that their access
+  shows, newest first, each with where it stands, as on the cards.
 - **For a planner**: everyone with the `contributor` role (from their
-  sign-in teams or logins, or their last sign-in), and whoever has a
+  sign-in teams or logins), and whoever has a
   planner's offer, each with what is offered to them (a request shows as
   "asked for it"), an **Offer** picker (the open issues on the board nobody
   is assigned, epics and bots' issues left out), **Withdraw** for any

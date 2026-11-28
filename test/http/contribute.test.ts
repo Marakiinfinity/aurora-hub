@@ -92,6 +92,7 @@ beforeEach(async () => {
       { login: 'pm', roles: ['dev'] },
       { login: 'bob', roles: ['dev'] },
       { login: 'Dana', roles: ['contributor'] },
+      { login: 'Carla', roles: ['contributor'] },
     ],
     auth: {
       publicUrl: ORIGIN,
@@ -155,7 +156,7 @@ describe('the contributor view', () => {
     });
     const pm = await get('pm');
     expect(pm.planner).toBe(true);
-    // The contributors: by their teams' or logins' role, or that of their last sign-in.
+    // The contributors, by the role of their teams or logins.
     expect(pm.people.map((p) => p.login)).toEqual(['Carla', 'Dana']);
     expect(pm.people[0]?.offered[0]?.requestedAt).toEqual(expect.any(String));
     // Open, nobody assigned, not an epic.
@@ -196,10 +197,33 @@ describe('the contributor view', () => {
   });
 
   it("offers nothing by the profile of someone who isn't a contributor: it only orders their queue", async () => {
+    // Bob sees only his own issues, as a contributor does.
+    await app.inject({
+      method: 'PUT',
+      url: '/api/access/people/bob',
+      headers: { origin: ORIGIN },
+      cookies: { [SESSION_COOKIE]: cookies.pm as string },
+      payload: { rule: { prs: { level: 'mine', labels: [] }, issues: { level: 'mine', labels: [] }, qa: 'none' } },
+    });
     await saveOwnLabels(db, 'bob', [{ label: 'secret', hard: false }], 'pm');
     await widgets.refresh();
     expect(offered(await get('bob'), 'bob')).toEqual([]);
+    expect((await widgets.view({ login: 'bob', roles: ['dev'] })).snap.board.map((b) => b.number)).toEqual([12]);
     expect((await send('bob', 'PUT', '/api/contribute/requests/15')).statusCode).toBe(404);
+  });
+
+  it("keeps a contributor's profile offers under a rule of their own", async () => {
+    await saveOwnLabels(db, 'Carla', [{ label: 'secret', hard: false }], 'pm');
+    await app.inject({
+      method: 'PUT',
+      url: '/api/access/people/carla',
+      headers: { origin: ORIGIN },
+      cookies: { [SESSION_COOKIE]: cookies.pm as string },
+      payload: { rule: { prs: { level: 'none', labels: [] }, issues: { level: 'none', labels: [] }, qa: 'none' } },
+    });
+    await widgets.refresh();
+    expect(offered(await get('carla'), 'carla')).toEqual([15]);
+    expect(await carlaSees()).toEqual([15]);
   });
 
   it('lists their open PRs, and only theirs', async () => {

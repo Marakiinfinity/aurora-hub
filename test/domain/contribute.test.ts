@@ -86,6 +86,26 @@ describe('the access rules', () => {
     }
   });
 
+  it('shows a contributor what their profile offers, and no one else what theirs would', () => {
+    const withProfile = {
+      ...snap,
+      queue: {
+        profiles: [
+          { id: 1, name: '@carla', description: '', entries: [{ label: 'docs', hard: false }], owner: 'carla' },
+        ],
+        teamProfileId: null,
+        picks: { carla: 1 },
+      },
+    } as unknown as Snapshot;
+    const board = (roles: string[]) =>
+      scopeSnapshot(
+        withProfile,
+        visibilityFor({ login: 'carla', roles, from: 'roles', ...rule(none) }, withProfile),
+      ).board.map((b) => b.number);
+    expect(board(['contributor'])).toEqual([1, 6]);
+    expect(board(['qa'])).toEqual([1]);
+  });
+
   it('builds them a view of their own once something is offered', () => {
     const access = { login: 'carla', from: 'roles' as const, ...rule(none) };
     expect(accessKey(access)).toBe(accessKey({ ...access, login: 'dan' }));

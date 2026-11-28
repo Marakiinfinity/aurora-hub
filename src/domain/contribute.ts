@@ -2,8 +2,9 @@
 // the issues a planner offered them, then, for a contributor, the board's
 // unassigned Todo issues carrying a label of their own Priorities profile
 // (a "good first issue" entry, say: a priority or a limit alike, as a
-// planner making a contributor's profile means it to offer what it names). An issue stops being offered once anyone is assigned: to
-// them, it is theirs; to someone else, it is taken. Epics are landmarks, not
+// planner making a contributor's profile means it to offer what it names).
+// An issue stops being offered once anyone is assigned: to them, it is
+// theirs; to someone else, it is taken. Epics are landmarks, not
 // work: never offered. The access rules let what is offered through
 // (src/access/access.ts), so someone who sees only their own sees these too.
 // Pure, for the tests.

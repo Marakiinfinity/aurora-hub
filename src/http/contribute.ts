@@ -19,7 +19,6 @@ import type { SessionUser } from '../auth/sessions.js';
 import type { TeamMember } from '../auth/team.js';
 import { loadRequests, offerIssue, setRequest, withdrawOffer } from '../contribute/store.js';
 import type { Db } from '../db/client.js';
-import { users } from '../db/schema.js';
 import { buildContribute, type ContributeModel } from '../widgets/contribute.js';
 import { isEpic } from '../widgets/epics.js';
 import type { WidgetService } from '../widgets/service.js';
@@ -64,17 +63,15 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
         await loadRequests(o.db),
       );
     }
-    let members: TeamMember[] = [];
+    // The sign-in teams' members and the listed logins, with their roles now: not
+    // the roles of a last sign-in, which stay after someone is taken off.
+    let contributors: TeamMember[] = [];
     try {
-      members = (await o.teamMembers?.()) ?? [];
+      contributors = ((await o.teamMembers?.()) ?? []).filter((m) => isContributor(m.roles));
     } catch (err) {
-      // GitHub can't list the teams: who signed in and who has an offer are still listed.
+      // GitHub can't list the teams: those with an offer are still listed.
       req.log.warn({ err }, 'could not list the contributors');
     }
-    // GitHub's answer first (their roles now), then the roles of their last sign-in: a
-    // contributor's profile offers them issues, as their own page shows.
-    const signedIn = await o.db.select({ login: users.login, roles: users.roles }).from(users);
-    const contributors = [...members, ...signedIn].filter((m) => isContributor(m.roles));
     return buildContribute(
       await o.widgets.current(),
       { login: user(req).login, roles: user(req).roles, planner: true },

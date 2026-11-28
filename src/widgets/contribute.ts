@@ -1,8 +1,9 @@
 // The contributor view (/contribute): for each person, the issues offered
 // to them to take (src/domain/contribute.ts) in their queue's order, which
 // of them they asked for, the issues already theirs with the PRs closing
-// them, and their own open PRs. A pure function of the snapshot (scoped by the reader's
-// access, src/access/) that the route in src/http/contribute.ts reads.
+// them, and their own open PRs. A pure function of the snapshot (scoped by
+// the reader's access, src/access/) that the route in
+// src/http/contribute.ts reads.
 
 import { offeredIn } from '../access/access.js';
 import type { IssueRequest, Offered } from '../domain/contribute.js';
