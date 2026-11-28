@@ -224,7 +224,7 @@ export class WidgetService {
   async view(viewer: Viewer): Promise<{ snap: Snapshot; v: Visibility; key: string }> {
     const snap = await this.ready();
     const access = await this.accessFor(viewer);
-    const key = accessKey(access, offeredIn(access.login, snap).size > 0);
+    const key = accessKey(access, offeredIn(access.login, access.roles, snap).size > 0);
     let s = this.scoped.get(key);
     if (!s) {
       const v = visibilityFor(access, snap);

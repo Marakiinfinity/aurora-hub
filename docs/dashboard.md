@@ -295,11 +295,13 @@ An issue is **offered** to someone when:
 
 1. a planner offered it to them, here: any open issue nobody is assigned,
    in any column, epics left out;
-2. or it is on the board in **Todo**, nobody is assigned, not an epic, and
-   it carries a label that is a **limit** in their own Priorities profile
-   (a shared profile or their own labels, [Priorities](priorities.md)): a
-   `good first issue` limit offers every such issue. The team focus's
-   limits offer nothing: they hold for everyone.
+2. or, for a contributor (the `contributor` role), it is on the board in
+   **Todo**, nobody is assigned, not an epic, and it carries a label of
+   their own Priorities profile (a shared profile set as theirs, or their
+   own labels, [Priorities](priorities.md)), a priority or a limit alike: a
+   `good first issue` entry offers every such issue. The team focus offers
+   nothing: it holds for everyone. Anyone else's profile only orders their
+   queue.
 
 An issue stops being offered once anyone is assigned on GitHub: to them, it
 moves to theirs; to someone else, it is taken. Their rule lets what is
@@ -312,18 +314,21 @@ offered to them through, whatever its issues level ([Access](access.md)).
   one: the planners see it, and assign it on GitHub (the Hub writes nothing
   there); **Never mind** takes the request back. **Yours**: the open issues
   assigned to them, epics left out, with the PRs closing them that their
-  access shows.
-- **For a planner**: everyone with the `contributor` role, and whoever has
-  a planner's offer, each with what is offered to them (a request shows as
+  access shows. **Your PRs**: the open PRs they wrote, newest first, each
+  with where it stands, as on the cards.
+- **For a planner**: everyone with the `contributor` role (from their
+  sign-in teams or logins, or their last sign-in), and whoever has a
+  planner's offer, each with what is offered to them (a request shows as
   "asked for it"), an **Offer** picker (the open issues on the board nobody
   is assigned, epics and bots' issues left out), **Withdraw** for any
-  planner's pick (the request goes with it), and the issues theirs. Offers
+  planner's pick (the request goes with it), the issues theirs and their
+  open PRs. Offers
   and withdrawals are in the [Access window](access.md#the-access-window)'s
   history, which only the planners read: an offer widens what someone sees.
 
 Once an issue is closed or anyone is assigned, its offers and requests are
 forgotten: reopened or unassigned, it is offered again only if a planner
-offers it again (or the profile's limits match it).
+offers it again (or their profile's labels match it).
 
 The page refreshes every minute, and after each change.
 

@@ -156,6 +156,25 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   await expect(theirSection).toContainText('Nothing offered to Cleo yet.');
   await them.reload();
   await expect(them.getByText('Nothing offered to you yet.')).toBeVisible();
+  await expect(them.getByText('No open PR of yours.')).toBeVisible();
+
+  // Their profile, its label a plain priority, offers them the Todo issues carrying it.
+  await page.getByRole('button', { name: 'Priorities: how My queue and Today are ordered' }).click();
+  const priorities = page.getByRole('dialog', { name: 'Priorities' });
+  await priorities.getByRole('button', { name: "Set Cleo's own labels" }).click();
+  await priorities.getByLabel('Add a label').fill('good first issue');
+  await priorities.getByRole('button', { name: 'Add', exact: true }).click();
+  await priorities.getByRole('button', { name: 'Save' }).click();
+  await expect(priorities.locator('.people li', { hasText: 'Cleo' }).locator('.own-labels')).toContainText(
+    'good first issue',
+  );
+  await page.keyboard.press('Escape');
+  await expect(async () => {
+    await them.reload();
+    await expect(them.locator('li', { hasText: 'Tooltip typo in the map' })).toContainText('matches good first issue', {
+      timeout: 1000,
+    });
+  }).toPass({ timeout: 10_000 });
   await page.getByRole('button', { name: 'Access: who sees what' }).click();
 
   page.once('dialog', (d) => d.accept());

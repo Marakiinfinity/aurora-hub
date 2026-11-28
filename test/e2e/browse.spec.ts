@@ -20,7 +20,7 @@ test('the board switches lists, searches, narrows to mine, and shows epics', asy
   // Urgent first.
   await expect(board.locator('.board-item').first()).toContainText('Fog in busy regions');
   await expect(board.locator('.board-item').first()).toContainText('Urgent');
-  await expect(board.locator('.board-item')).toHaveCount(2);
+  await expect(board.locator('.board-item')).toHaveCount(3);
 
   await board.getByRole('searchbox').fill('weather');
   await expect(board.locator('.board-item')).toHaveText([/Weather menu/]);

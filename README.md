@@ -61,10 +61,11 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   many each QA has done in the last 30 days and in all
   ([the dashboard](docs/dashboard.md#qa)).
 - **Contribute** at `/contribute`: the issues the planners offer a
-  contributor to take (their picks, then the Todo issues their profile's
-  limits match), in their queue's order, an "I'd like this" for the planners
-  to assign on GitHub, and their own issues with the PRs closing them. The
-  planners offer issues there ([the dashboard](docs/dashboard.md#contribute)).
+  contributor to take (their picks, then the Todo issues carrying a label of
+  their profile), in their queue's order, an "I'd like this" for the
+  planners to assign on GitHub, their own issues with the PRs closing them,
+  and their open PRs. The planners offer issues there
+  ([the dashboard](docs/dashboard.md#contribute)).
 - **Who sees what**: each sign-in team gives a role (Devs, QA…), and the
   planners set what each role, or one person, sees of the PRs, the issues
   and the QA work: all, their own or none, plus labels. They can add sign-in

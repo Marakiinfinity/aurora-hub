@@ -112,9 +112,10 @@ the label says they are QA work.
 
 `GET /api/contribute` ([the contributor view](dashboard.md#contribute)):
 `planner`, `people` (yours alone; a planner: the contributors and whoever
-has an offer or a request, each `{ login, offered, theirs }`) and
-`offerable` (for a planner: the open issues on the board nobody is
-assigned, not epics, `{ number, title, status }`). An offered issue gives `number`, `title`,
+has an offer, each `{ login, offered, theirs, prs }`, `prs` their open PRs
+as [`/api/prs`](#reading) gives them) and `offerable` (for a planner: the
+open issues on the board nobody is assigned, not epics,
+`{ number, title, status }`). An offered issue gives `number`, `title`,
 `url`, `status`, `labels`, `priority`, `entry` (the profile entry it
 matched), `why` (`{ from: "planner", by, at }` or `{ from: "profile",
 label }`) and `requestedAt` (null until asked for); one of theirs, `number`,

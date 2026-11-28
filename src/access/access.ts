@@ -57,6 +57,8 @@ export interface AccessRules {
 /** What one person sees, and why. */
 export interface Access extends Rule {
   login: string;
+  /** The roles of their sign-in teams and logins: a contributor's profile offers issues (offeredIn). */
+  roles?: string[];
   /** `planner`: hub.config.yaml `planners`, who see everything; `person`: their own rule; `roles`: their roles'. */
   from: 'planner' | 'person' | 'roles';
 }
@@ -102,10 +104,10 @@ export function isEverything(r: Rule): boolean {
 
 /** A planner sees everything; otherwise their own rule, or the widest of their roles' (OWN for a role without one). */
 export function resolveAccess(login: string, roles: string[], rules: AccessRules, planners: string[]): Access {
-  if (planners.some((p) => same(p, login))) return { login, from: 'planner', ...EVERYTHING };
+  if (planners.some((p) => same(p, login))) return { login, roles, from: 'planner', ...EVERYTHING };
   const own = ruleIn(rules.people, login.toLowerCase());
-  if (own) return { login, from: 'person', ...own };
-  return { login, from: 'roles', ...widest(roles.map((r) => ruleIn(rules.roles, r) ?? OWN)) };
+  if (own) return { login, roles, from: 'person', ...own };
+  return { login, roles, from: 'roles', ...widest(roles.map((r) => ruleIn(rules.roles, r) ?? OWN)) };
 }
 
 /**
@@ -209,9 +211,20 @@ export class Visibility {
   }
 }
 
-/** The issues offered to `login` in a snapshot: a planner's picks and their profile's limits. */
-export function offeredIn(login: string, snap: Pick<Snapshot, 'board' | 'offers' | 'queue'>) {
-  return offeredTo(login, snap.board, snap.offers ?? [], focusOf(snap.queue ?? NO_CHOICE, login).mine);
+/** Whether these roles make someone a contributor, whose own profile offers them issues. */
+export const isContributor = (roles: readonly string[] | undefined) => !!roles?.includes(LOGIN_ROLE);
+
+/**
+ * The issues offered to `login` in a snapshot: a planner's picks, and for a
+ * contributor (`roles`) their own profile's labels.
+ */
+export function offeredIn(
+  login: string,
+  roles: readonly string[] | undefined,
+  snap: Pick<Snapshot, 'board' | 'offers' | 'queue'>,
+) {
+  const profile = isContributor(roles) ? focusOf(snap.queue ?? NO_CHOICE, login).mine : null;
+  return offeredTo(login, snap.board, snap.offers ?? [], profile);
 }
 
 /** The rule's view of a snapshot: the labels of its open issues, the reviews they posted, what is offered to them. */
@@ -223,7 +236,7 @@ export function visibilityFor(
   for (const i of snap.issues) labels.set(i.number, i.labels);
   for (const b of snap.board) if (!labels.has(b.number)) labels.set(b.number, b.labels);
   const reviewed = new Set((snap.reviewsPosted ?? []).filter((r) => same(r.author, access.login)).map((r) => r.pr));
-  const offered = offeredIn(access.login, snap);
+  const offered = offeredIn(access.login, access.roles, snap);
   return new Visibility(access, {
     issueLabels: (n) => labels.get(n),
     reviewed: (n) => reviewed.has(n),

@@ -4,7 +4,8 @@
 // cards, the side panel, Ship and search. And the QA page (/qa), from the
 // bar's views: the issues given to a QA (src/widgets/qa.ts). And the
 // contributor view (/contribute): the issues offered to someone to take,
-// and theirs (src/widgets/contribute.ts); a planner offers issues there.
+// theirs, and their PRs (src/widgets/contribute.ts); a planner offers issues
+// there.
 
 import { IconArrowLeft, IconBrandGithubFilled, IconFilter, IconX } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,6 +13,7 @@ import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { PersonLink } from './PersonLink';
 import { api, put } from './Priorities';
 import { useOpenPr } from './PrPanel';
+import { PrList } from './PrRow';
 import { epicPath, follow, navigate, prPath, setLens, signIn } from './route';
 import { Ago, Since } from './time';
 import type {
@@ -892,8 +894,8 @@ export function ContributePage() {
             <div className="card-body page-summary">
               <p className="muted">
                 {data.planner
-                  ? 'The issues offered to each contributor: those a planner offered, then the Todo issues nobody is assigned that match a limit of their own Priorities profile. "Asked for it" means they would like it: assign it on GitHub, and it moves to theirs.'
-                  : 'Issues the planners would like you to take: those offered to you, then the Todo issues that match your Priorities profile. Ask for one, and a planner assigns it to you on GitHub.'}
+                  ? 'The issues offered to each contributor: those a planner offered, then the Todo issues nobody is assigned that carry a label of their own Priorities profile. "Asked for it" means they would like it: assign it on GitHub, and it moves to theirs.'
+                  : 'Issues the planners would like you to take: those offered to you, then the Todo issues carrying a label of your Priorities profile. Ask for one, and a planner assigns it to you on GitHub.'}
               </p>
             </div>
           </section>
@@ -917,6 +919,14 @@ export function ContributePage() {
                       <TheirRows person={p} />
                     </>
                   ) : null}
+                  {p.prs.length ? (
+                    <>
+                      <h3>
+                        Their PRs <span className="muted">{p.prs.length}</span>
+                      </h3>
+                      <PrList items={p.prs} empty="" />
+                    </>
+                  ) : null}
                 </Section>
               ))
             ) : (
@@ -932,6 +942,9 @@ export function ContributePage() {
                 </Section>
                 <Section title="Yours" count={p.theirs.length}>
                   {p.theirs.length ? <TheirRows person={p} /> : <p className="empty">No issue assigned to you yet.</p>}
+                </Section>
+                <Section title="Your PRs" count={p.prs.length}>
+                  <PrList items={p.prs} empty="No open PR of yours." />
                 </Section>
               </div>
             ))

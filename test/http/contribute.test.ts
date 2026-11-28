@@ -11,10 +11,12 @@ import type { Db } from '../../src/db/client.js';
 import { buildServer } from '../../src/http/server.js';
 import { createProfile, recentLog, saveOwnLabels, setChoice, TEAM } from '../../src/priorities/store.js';
 import { localBus } from '../../src/redis.js';
+import { recomputePrStates } from '../../src/state/pr-state-store.js';
 import { storeIssueNode } from '../../src/sync/repo-store.js';
-import { upsertRepoInfo } from '../../src/sync/store.js';
+import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
 import type { ContributeModel } from '../../src/widgets/contribute.js';
 import { WidgetService } from '../../src/widgets/service.js';
+import { pr } from '../fixtures/prs/cases.js';
 import { testDb } from '../helpers/db.js';
 
 const ORIGIN = 'https://hub.example.test';
@@ -132,6 +134,7 @@ describe('the contributor view', () => {
         login: 'Carla',
         offered: [],
         theirs: [expect.objectContaining({ number: 13, status: 'In progress', prs: [] })],
+        prs: [],
       },
     ]);
     expect(await carlaSees()).toEqual([13]);
@@ -152,8 +155,8 @@ describe('the contributor view', () => {
     });
     const pm = await get('pm');
     expect(pm.planner).toBe(true);
-    // The contributors (by role), and whoever has a planner's offer.
-    expect(pm.people.map((p) => p.login)).toEqual(['carla', 'Dana']);
+    // The contributors: by their teams' or logins' role, or that of their last sign-in.
+    expect(pm.people.map((p) => p.login)).toEqual(['Carla', 'Dana']);
     expect(pm.people[0]?.offered[0]?.requestedAt).toEqual(expect.any(String));
     // Open, nobody assigned, not an epic.
     expect(pm.offerable.map((i) => i.number)).toEqual([15, 11, 10]);
@@ -172,8 +175,14 @@ describe('the contributor view', () => {
     expect(await recentLog(db)).toEqual([]);
   });
 
-  it('offers the Todo issues their own profile limits to, in their order, after the picks', async () => {
-    await saveOwnLabels(db, 'Carla', [{ label: 'good first issue', hard: true }], 'pm');
+  it("offers the Todo issues carrying a label of a contributor's profile, after the picks", async () => {
+    // A shared profile set as theirs, its label a plain priority: as a planner makes one.
+    const id = await createProfile(
+      db,
+      { name: 'Starters', description: '', entries: [{ label: 'good first issue', hard: false }] },
+      'pm',
+    );
+    expect(await setChoice(db, 'carla', id as number, 'pm')).toBe('ok');
     await send('pm', 'PUT', '/api/contribute/offers/15/carla');
     await widgets.refresh();
     const m = await get('carla');
@@ -182,6 +191,27 @@ describe('the contributor view', () => {
       [11, 'profile'],
     ]);
     expect(await carlaSees()).toEqual([11, 13, 15]);
+    // The planner sees the same for them.
+    expect(offered(await get('pm'), 'carla')).toEqual([15, 11]);
+  });
+
+  it("offers nothing by the profile of someone who isn't a contributor: it only orders their queue", async () => {
+    await saveOwnLabels(db, 'bob', [{ label: 'secret', hard: false }], 'pm');
+    await widgets.refresh();
+    expect(offered(await get('bob'), 'bob')).toEqual([]);
+    expect((await send('bob', 'PUT', '/api/contribute/requests/15')).statusCode).toBe(404);
+  });
+
+  it('lists their open PRs, and only theirs', async () => {
+    for (const n of [
+      { ...pr(60, { rollup: 'SUCCESS' }), author: { login: 'Carla' } },
+      { ...pr(61, { rollup: 'SUCCESS' }), author: { login: 'bob' } },
+    ])
+      await db.transaction((tx) => storePrNode(tx, REPO.id, n, NOW.toISOString()));
+    await recomputePrStates(db, REPO.id, []);
+    await widgets.refresh();
+    expect((await get('carla')).people[0]?.prs.map((p) => [p.number, p.author])).toEqual([[60, 'Carla']]);
+    expect((await get('pm')).people.find((p) => p.login === 'Dana')?.prs).toEqual([]);
   });
 
   it("offers nothing by the team focus's limits, which hold for everyone", async () => {
@@ -255,7 +285,10 @@ describe('the contributor view', () => {
     await storeIssueNode(db, REPO.id, issue(10), 'Aurora Team Planning');
     await widgets.refresh();
     expect(offered(await get('carla'), 'carla')).toEqual([]);
-    expect((await get('pm')).people.map((p) => p.login)).toEqual(['Dana']);
+    expect((await get('pm')).people.map((p) => [p.login, p.offered])).toEqual([
+      ['Carla', []],
+      ['Dana', []],
+    ]);
     expect((await send('carla', 'DELETE', '/api/contribute/requests/10')).statusCode).toBe(404);
   });
 

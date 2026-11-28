@@ -13,12 +13,13 @@
 // it is read from the database, not the snapshot.
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { GITHUB_LOGIN, LOGIN_ROLE, offeredIn } from '../access/access.js';
+import { GITHUB_LOGIN, isContributor, offeredIn } from '../access/access.js';
 import type {} from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
 import type { TeamMember } from '../auth/team.js';
 import { loadRequests, offerIssue, setRequest, withdrawOffer } from '../contribute/store.js';
 import type { Db } from '../db/client.js';
+import { users } from '../db/schema.js';
 import { buildContribute, type ContributeModel } from '../widgets/contribute.js';
 import { isEpic } from '../widgets/epics.js';
 import type { WidgetService } from '../widgets/service.js';
@@ -57,18 +58,26 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
   app.get('/api/contribute', { preHandler: [app.requireUser, noStore] }, async (req): Promise<ContributeModel> => {
     if (!isPlanner(req)) {
       const { snap } = await o.widgets.view(viewerOf(req));
-      return buildContribute(snap, { login: user(req).login, planner: false }, await loadRequests(o.db));
+      return buildContribute(
+        snap,
+        { login: user(req).login, roles: user(req).roles, planner: false },
+        await loadRequests(o.db),
+      );
     }
-    let contributors: string[] = [];
+    let members: TeamMember[] = [];
     try {
-      contributors = ((await o.teamMembers?.()) ?? []).filter((m) => m.roles.includes(LOGIN_ROLE)).map((m) => m.login);
+      members = (await o.teamMembers?.()) ?? [];
     } catch (err) {
-      // GitHub can't list the teams: those with an offer or a request are still listed.
+      // GitHub can't list the teams: who signed in and who has an offer are still listed.
       req.log.warn({ err }, 'could not list the contributors');
     }
+    // GitHub's answer first (their roles now), then the roles of their last sign-in: a
+    // contributor's profile offers them issues, as their own page shows.
+    const signedIn = await o.db.select({ login: users.login, roles: users.roles }).from(users);
+    const contributors = [...members, ...signedIn].filter((m) => isContributor(m.roles));
     return buildContribute(
       await o.widgets.current(),
-      { login: user(req).login, planner: true },
+      { login: user(req).login, roles: user(req).roles, planner: true },
       await loadRequests(o.db),
       contributors,
     );
@@ -118,7 +127,7 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
     const { n } = params(req);
     if (!n) return reply.code(400).send({ error: 'not an issue number' });
     const me = user(req).login;
-    if (!offeredIn(me, await o.widgets.current()).has(n))
+    if (!offeredIn(me, user(req).roles, await o.widgets.current()).has(n))
       return reply.code(404).send({ error: `#${n} is not offered to you` });
     await setRequest(o.db, n, me, true);
     return reply.code(204).send();

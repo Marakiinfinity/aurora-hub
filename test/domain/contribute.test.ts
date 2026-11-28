@@ -41,18 +41,21 @@ describe('offeredTo', () => {
     ]);
   });
 
-  it("offers the unassigned Todo issues their own profile's limits match, after the picks", () => {
+  it('offers the unassigned Todo issues carrying a label of their profile, a priority or a limit, after the picks', () => {
     const entries = [
-      { label: 'good first issue', hard: true },
       { label: 'docs', hard: false },
+      { label: 'good first issue', hard: true },
       { review: true as const, hard: true },
     ];
-    expect([...offeredTo('carla', BOARD, [pick(6)], profile(entries))]).toEqual([
-      [6, { from: 'planner', by: 'pm', at: '2026-11-27T10:00:00Z' }],
+    expect([...offeredTo('carla', BOARD, [pick(1)], profile(entries))]).toEqual([
+      [1, { from: 'planner', by: 'pm', at: '2026-11-27T10:00:00Z' }],
       [2, { from: 'profile', label: 'good first issue' }],
+      [6, { from: 'profile', label: 'docs' }],
     ]);
-    // Priorities only, no limit: nothing beyond the picks.
-    expect(offeredTo('carla', BOARD, [], profile([{ label: 'docs', hard: false }])).size).toBe(0);
+    // A priority alone offers too: what a planner making their profile means.
+    expect([...offeredTo('carla', BOARD, [], profile([{ label: 'docs', hard: false }])).keys()]).toEqual([6]);
+    // PR review is no label: it offers nothing.
+    expect(offeredTo('carla', BOARD, [], profile([{ review: true, hard: false }])).size).toBe(0);
   });
 
   it('keeps a pick its reason when the profile matches it too', () => {

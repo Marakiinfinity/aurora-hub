@@ -136,6 +136,8 @@ for (const i of [
     subIssuesSummary: { total: 27, completed: 20 },
   }),
   boardIssue(904, 'HUD scaling', 'In progress', { parent: { number: 903 }, milestone: { number: 1 } }),
+  // For a contributor's profile to offer: Todo, nobody on it, labelled.
+  boardIssue(930, 'Tooltip typo in the map', 'Todo', { labels: { nodes: [{ name: 'good first issue' }] } }),
 ])
   await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
 // Crash reports: one crash, its first report open and two duplicates; another
