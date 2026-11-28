@@ -15,10 +15,17 @@ const HINTS: Record<TodayGroup['id'], string> = {
   you: 'Your sessions blocked on you, and your PRs whose next move is yours.',
   review: "The reviews you're in the middle of, then the next ones My queue suggests.",
   test: 'Given to you as QA and in Waiting Review, until you comment that all is well.',
-  maintain: 'Decisions after a review, PRs ready to merge, runs to approve, a blocked queue.',
+  maintain:
+    'Decisions after a review, PRs ready to merge, runs to approve, a blocked queue; within the label limits of the profiles.',
   issues:
     'Assigned to you in Triage, Todo or In progress, and the ones you claimed; urgent ones not started and quiet ones flagged.',
 };
+
+/**
+ * How many items a group shows before folding the rest: a maintainer's work
+ * is the whole team's, and a long list reads as a wall, not a next step.
+ */
+const SHOWN: Partial<Record<TodayGroup['id'], number>> = { maintain: 5 };
 
 export function TodayPage() {
   const { data, error } = useWidget<TodayModel>('today');
@@ -65,15 +72,7 @@ export function TodayPage() {
           </header>
           <div className="card-body">
             <p className="hint today-hint">{HINTS[g.id]}</p>
-            {g.items.length ? (
-              <ul className="prs">
-                {g.items.map((i) => (
-                  <Item key={i.key} item={i} />
-                ))}
-              </ul>
-            ) : (
-              <p className="empty">Nothing here now.</p>
-            )}
+            {g.items.length ? <Items group={g} /> : <p className="empty">Nothing here now.</p>}
           </div>
         </section>
       ))}
@@ -91,6 +90,25 @@ export function TodayPage() {
         <p className="footnote">{data.limited} more left out by the limits of your profile or the team focus.</p>
       ) : null}
     </main>
+  );
+}
+
+/** A group's items, past its first ones folded (SHOWN); folding a single one would save nothing. */
+function Items({ group }: { group: TodayGroup }) {
+  const shown = SHOWN[group.id] ?? group.items.length;
+  const fold = group.items.length > shown + 1;
+  const row = (i: TodayItem) => <Item key={i.key} item={i} />;
+  const rest = group.items.slice(shown);
+  return (
+    <>
+      <ul className="prs">{(fold ? group.items.slice(0, shown) : group.items).map(row)}</ul>
+      {fold ? (
+        <details className="today-more">
+          <summary>{rest.length} more</summary>
+          <ul className="prs">{rest.map(row)}</ul>
+        </details>
+      ) : null}
+    </>
   );
 }
 

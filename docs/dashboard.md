@@ -169,7 +169,7 @@ once, in the order the planners steer the work:
 | Waiting on you  | A Claude session of yours blocked on you (from a reporter that is online); your PRs with red CI, changes asked, or a conflict to rebase                                                                               |
 | Reviews         | The PRs you are reviewing now, then the next ones My queue suggests                                                                                                                                                   |
 | To test         | As a QA: the issues given to you (`qa-assigned`, the board's QA field naming you) in Waiting Review, until you comment on them after they got there; not for a rule without QA work                                   |
-| As a maintainer | For planners (hub.config.yaml `planners`): runs to approve, decisions after a review, PRs ready to merge (not conflicting), a blocked or stuck merge queue                                                            |
+| As a maintainer | For planners (hub.config.yaml `planners`): runs to approve, decisions after a review, PRs ready to merge (not conflicting), a blocked or stuck merge queue; the first five shown, the rest folded                     |
 | Your issues     | Every issue assigned to you in Triage, Todo or In progress (epics left out), and the ones you [claimed](#contribute) there or in a column before them (Backlog, none); urgent ones not started and quiet ones flagged |
 
 Drafts and PRs on hold are left out: nothing presses there, a conflict
@@ -182,9 +182,10 @@ board **Priority**, then the **entries** of your profile and the team focus
 (labels, and PR review for the next reviews), then the longest waiting, by
 the time each item shows (below). A PR takes the best Priority of the issues
 it closes, and their labels with its own. The profiles' limits hold for the
-next reviews, the issues to test and your issues, as in My queue, and a
-line at the bottom counts what they leave out of those this page would have
-listed.
+next reviews, the issues to test and your issues, as in My queue, and their
+label limits for a maintainer's work (PR review is about the PRs waiting
+for a review: it doesn't limit those). A line at the bottom counts what
+they leave out of those this page would have listed.
 Your sessions come first in Waiting on you, and the next reviews keep My
 queue's own order, after the reviews you are in. A line at the top names
 the profiles in use and opens the Priorities window.

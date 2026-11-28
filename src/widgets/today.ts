@@ -10,7 +10,9 @@
 //    field naming you) in Waiting Review, until you comment on them after
 //    they got there: your note that all is well is your part done.
 // 4. As a maintainer (planners only): decisions after a review, PRs ready to
-//    merge, outside contributors' runs to approve, a blocked or stuck queue.
+//    merge, outside contributors' runs to approve, a blocked or stuck queue,
+//    within the profiles' label limits (the whole team's PRs: a planner
+//    limited to some labels keeps to them here too).
 // 5. Your issues: the ones assigned to you in Triage, Todo or In progress,
 //    urgent ones not started and quiet ones flagged, and the ones you
 //    claimed (src/domain/contribute.ts) in any column.
@@ -21,13 +23,14 @@
 // come first, and what to review next keeps My queue's own order. Each item
 // says why it is there, since when, and what placed it. The profiles' limits
 // hold for what you would pick up next, as in My queue: your issues, the
-// issues to test and the next reviews (the others are counted); what is
-// already yours to move is never left out, nor an issue you claimed: you
-// chose it.
+// issues to test, the next reviews and a maintainer's work (the others are
+// counted); what is already yours to move is never left out, nor an issue
+// you claimed: you chose it.
 
 import type { WaitingFor } from '../db/schema.js';
 import {
   compareRanked,
+  isReviewEntry,
   type ProfileEntry,
   type RankInput,
   type RankWhy,
@@ -157,6 +160,17 @@ const byRank = (a: RankedItem, b: RankedItem) =>
 /** Drops the sort key: the page doesn't read it. */
 const bare = ({ order: _, ...i }: RankedItem): TodayItem => i;
 
+/** Why a planner should act on `p` now, or null. */
+function maintainerWhy(p: SnapshotPr, now: Date): string | null {
+  const place = placeOf(p, now);
+  if (p.awaitingApproval.length) return 'runs to approve';
+  if (place.lane === 'decision') return `decide: ${place.why}`;
+  if (place.lane === 'ready' && p.mergeable !== 'CONFLICTING') return 'ready to merge';
+  if (place.lane === 'queue' && p.state.queue.state === 'Blocked') return 'blocked in the merge queue';
+  if (place.lane === 'queue' && place.age === 'stuck') return 'stuck in the merge queue';
+  return null;
+}
+
 function sessionPr(snap: Snapshot, n: number | null): TodaySession['pr'] {
   const p = n ? snap.prs.find((x) => x.number === n) : undefined;
   return p ? { number: p.number, title: p.title } : null;
@@ -203,24 +217,20 @@ export function buildToday(login: string, snap: Snapshot): TodayModel {
   const suggested = nextReviews(l, snap, ranking.entries);
   const next = suggested.items.map(({ item }) => prItem(item, now, toReview, 'next for you to review'));
 
-  // As a maintainer.
+  // PRs the limits left out, counted at the end unless a group shows them.
+  const leftOutPrs = new Set(suggested.leftOut.map((p) => p.number));
+
+  // As a maintainer, within the label limits. The PR review entry is about
+  // PRs waiting for a review, not a maintainer's work: it neither limits
+  // nor places these, or a profile limited to reviews would hide them all.
+  const labelLimits = ranking.entries.filter((e) => !isReviewEntry(e));
   const maintain: RankedItem[] = [];
   if (planner)
     for (const p of prs) {
-      const place = placeOf(p, now);
-      if (p.awaitingApproval.length) maintain.push(prItem(p, now, ranking, 'runs to approve'));
-      else if (place.lane === 'decision') maintain.push(prItem(p, now, ranking, `decide: ${place.why}`));
-      else if (place.lane === 'ready' && p.mergeable !== 'CONFLICTING')
-        maintain.push(prItem(p, now, ranking, 'ready to merge'));
-      else if (place.lane === 'queue' && (p.state.queue.state === 'Blocked' || place.age === 'stuck'))
-        maintain.push(
-          prItem(
-            p,
-            now,
-            ranking,
-            p.state.queue.state === 'Blocked' ? 'blocked in the merge queue' : 'stuck in the merge queue',
-          ),
-        );
+      const why = maintainerWhy(p, now);
+      if (!why) continue;
+      if (withinLimits(ranking.input(p), labelLimits)) maintain.push(prItem(p, now, ranking, why));
+      else leftOutPrs.add(p.number);
     }
 
   // Your issues: all your work on the board, in My queue's keys; urgent
@@ -232,9 +242,7 @@ export function buildToday(login: string, snap: Snapshot): TodayModel {
     if (!p.isBot) for (const n of p.closesIssues) prsOf.set(n, [...(prsOf.get(n) ?? []), p.number]);
   for (const prs of prsOf.values()) prs.sort((a, b) => a - b);
   const issues: RankedItem[] = [];
-  // A PR the limits took from the next reviews may still show as a maintainer's work: not left out then.
-  const asMaintainer = new Set(maintain.map((i) => i.key));
-  let limited = suggested.leftOut.filter((p) => !asMaintainer.has(`pr-${p.number}`)).length;
+  let limited = 0;
   // A claim is among the assignees already. A planner may offer an issue
   // from any column, or one on no board: claimed, it is work from there,
   // until it moves past In progress as an assigned one does.
@@ -336,6 +344,8 @@ export function buildToday(login: string, snap: Snapshot): TodayModel {
     { id: 'maintain' as const, label: 'As a maintainer', items: maintaining },
     { id: 'issues' as const, label: 'Your issues', items: issues.sort(byRank).map(bare) },
   ].filter((g) => g.items.length || (g.id === 'maintain' && planner));
+  // A PR the limits took from the next reviews may still show as a maintainer's work: not left out then.
+  for (const n of leftOutPrs) if (!seen.has(`pr-${n}`)) limited++;
   const main = buildBuilds(snap, now).main;
   return {
     login,

@@ -291,20 +291,21 @@ describe('Today', () => {
     ]);
     expect(soft.limited).toBe(0);
 
-    // A ui limit: #5 loses its place in the next reviews and is counted; #8 too, but as a
-    // maintainer's work (runs to approve) it still shows, so it isn't. Her three issues go.
+    // A ui limit: #5 and #8 lose their places in the next reviews; #6 to #9, a maintainer's
+    // work without ui, go too. Each PR is counted once, with her three issues.
     const ui = focus([{ label: 'ui', hard: true }]);
     const planner = buildToday('alice', snap({ queue: ui }));
     expect(keys(planner).review).toEqual(['pr-4']);
-    expect(keys(planner).maintain).toContain('pr-8');
+    expect(keys(planner).maintain).toEqual([]);
     expect(keys(planner).issues).toBeUndefined();
-    expect(planner.limited).toBe(1 + 3);
-    // Not a planner: #8 shows nowhere, so it counts.
+    expect(planner.limited).toBe(5 + 3);
+    // Not a planner: only #5 and #8 would have shown.
     expect(buildToday('alice', snap({ queue: ui, planners: [] })).limited).toBe(2 + 3);
 
-    // A limit on reviews keeps the next reviews; the issues are counted.
+    // A limit on reviews keeps the next reviews, and leaves a maintainer's work alone; the issues are counted.
     const reviewsOnly = buildToday('alice', snap({ queue: focus([{ review: true, hard: true }]) }));
     expect(keys(reviewsOnly).review).toEqual(['pr-4', 'pr-5']);
+    expect([...(keys(reviewsOnly).maintain ?? [])].sort()).toEqual(['pr-6', 'pr-7', 'pr-8', 'pr-9']);
     expect(reviewsOnly.limited).toBe(3);
   });
 
@@ -387,7 +388,32 @@ describe('Today', () => {
     };
     const limited = buildToday('alice', snap({ queue: ui, board: [qa(41)], issues: [issue(41, null)] }));
     expect(keys(limited).test).toBeUndefined();
-    expect(limited.limited).toBe(1 + 1);
+    // With the five PRs without ui (next to review, a maintainer's work).
+    expect(limited.limited).toBe(1 + 5);
+  });
+
+  it("keeps a maintainer's work to the label limits: the PR's labels or its issues'", () => {
+    const own = (entries: QueueChoice['profiles'][number]['entries']): QueueChoice => ({
+      profiles: [{ id: 1, name: '@alice', description: '', entries, owner: 'alice' }],
+      teamProfileId: null,
+      picks: { alice: 1 },
+    });
+    const base = snap();
+    const m = buildToday(
+      'alice',
+      snap({
+        queue: own([
+          { review: true, hard: true },
+          { label: 'renderer', hard: true },
+        ]),
+        // #6 has the label; #7 closes an issue that has it.
+        prs: base.prs.map((p) => (p.number === 6 ? { ...p, labels: ['Renderer'] } : p)),
+        issues: base.issues.map((i) => (i.number === 32 ? { ...i, labels: ['renderer'] } : i)),
+      }),
+    );
+    const maintain = m.groups.find((g) => g.id === 'maintain')?.items ?? [];
+    expect(maintain.map((i) => i.key).sort()).toEqual(['pr-6', 'pr-7']);
+    expect(maintain.map((i) => i.rank?.label)).toEqual(['renderer', 'renderer']);
   });
 
   it("leaves the maintainer's group to planners", () => {
