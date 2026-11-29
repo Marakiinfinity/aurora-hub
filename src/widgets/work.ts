@@ -52,6 +52,12 @@ export interface ReviewPosted {
   pr: number;
   author: string;
   at: string;
+  /**
+   * That latest comment asks for changes (`## Maintainer review` or
+   * `## Changes requested`, prs.ps1's headings): the next move is the
+   * author's, then a re-review. Absent from rows built before it: false.
+   */
+  askedChanges?: boolean;
 }
 
 export interface WorkSnapshot {

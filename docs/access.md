@@ -50,6 +50,21 @@ planner adding, changing or removing a team makes everyone's recheck due at
 once: it reaches those signed in at their next request, and an open page
 within a minute.
 
+### The maintainer role
+
+A dev who approves runs, decides after a review and merges has the
+`maintainer` role as well as `dev`: from a sign-in team that gives it, or
+their login in the Access window. Give it only to people with write access
+to the repository: those moves need it. It shows them no more data: it puts
+the maintainer's moves on the team's PRs into their own work
+([dashboard](dashboard.md#your-work-one-engine)). Planners (hub.config.yaml
+`planners`) are the project managers: they see everything, but a
+maintainer's moves are theirs only if they have the role too.
+
+The Hub reads the roles as four hats, for the homes and tags of the pages:
+`qa` is a QA, `contributor` a contributor, a planner is a planner, and any
+other role (`dev`, `maintainer`, a team's own) is a dev.
+
 ### Sign-in logins
 
 Someone outside the teams (a contributor outside the organisation, say)

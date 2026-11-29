@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '../../src/db/client.js';
+import { ageOf, laneOf } from '../../src/domain/pipeline.js';
 import { fromGraphQl, type GqlPullRequest } from '../../src/domain/pr-input.js';
 import { classify } from '../../src/domain/pr-state.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
 import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
 import { buildShared, type Snapshot, type SnapshotPr } from '../../src/widgets/model.js';
 import { EMPTY_PHASE2, type SnapshotRelease } from '../../src/widgets/phase2.js';
-import { ageOf, buildShip, laneOf } from '../../src/widgets/ship.js';
+import { buildShip } from '../../src/widgets/ship.js';
 import { loadSnapshot } from '../../src/widgets/snapshot.js';
 import { pr } from '../fixtures/prs/cases.js';
 import { testDb } from '../helpers/db.js';

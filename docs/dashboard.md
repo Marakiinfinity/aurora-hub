@@ -220,6 +220,45 @@ item** and **Issue comment** webhooks, or, without them, at the next read
 of the open issues or the QA issues (every 10 minutes). A QA's note stays counted however many comments follow it.
 One the Hub hasn't read that way yet shows until it has.
 
+## Your work, one engine
+
+Today, My queue and a person's page each chose a person's items with rules
+of their own, and disagreed. They move one by one to a single engine,
+`buildMyWork` (`src/widgets/my-work.ts`), and then only filter what it
+gives. It places each item of a person once, in the first of five stages
+that takes it:
+
+| Stage             | What                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Act now           | Your waiting Claude sessions (reporter online); your PRs with red CI, changes asked or a conflict; the reviews you are in, and those back for your re-review (your last review asked for changes and the author has committed since); your issues to test; a maintainer's moves for [maintainers](access.md#the-maintainer-role); the project's items for planners (below) |
+| Up next           | The next PRs to review (the ten My queue suggests); your Todo issues, your urgent Triage issues, your claims not started                                                                                                                                                                                                                                                   |
+| In flight         | Your In progress issues (quiet ones first); your PRs waiting for a decision, ready or in the merge queue; a reporter's task with commits and no PR, which after `openPrDays` (hub.config.yaml, 3 days after its last commit) asks "Open a PR?"                                                                                                                             |
+| Waiting on others | Your PRs waiting for a review, a review slot or runs to be approved; your issues with the QA (Waiting Review); PRs whose author has yet to answer the changes you asked for                                                                                                                                                                                                |
+| Parked            | Your drafts and PRs on hold, and what the profiles' limits left out of Act now and Up next, counted                                                                                                                                                                                                                                                                        |
+
+A maintainer's moves are the team's runs to approve, decisions after a
+review, PRs ready to merge and a blocked or stuck merge queue, within the
+profiles' label limits (never leaving out your own PR or one suggested to
+you). They go to people with the `maintainer` role, not to the planners: the
+planner is the project manager, whose Act now holds the project's items
+only: Triage issues with no Priority or nobody assigned, In progress issues
+nobody is assigned to, claims with no PR quiet for `staleDays`, milestones
+due within a week with open issues, and other people blocked: a Claude
+session waiting a day, a PR stuck on its author or its reviewers (Ship's
+limits), an In progress issue untouched for twice `staleDays`.
+
+Within a stage, My queue's order ([priorities](priorities.md)); sessions
+come first in Act now, the next reviews keep My queue's order, and quiet
+issues come first in In flight. A PR waits since it entered its place
+(Ship's clock); an issue since it was opened, or since its last update when
+it is urgent and not started, or quiet. A review a profile's limits leave
+out of the next ten, an issue or a test they leave out, is parked, so the
+counts always add up. Each item says which of your hats it belongs to (dev,
+QA, contributor, planner) for the pages to tag it when you wear several.
+Epics and bots never show. The reporter is optional: without one there are
+no sessions, reviews in progress or tasks, and every other item is the same.
+The engine reads only what your [access](access.md) lets you see.
+
 ## People, epics and milestones
 
 Each has a page that gathers what the cards scatter. A name leads to the

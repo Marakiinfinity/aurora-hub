@@ -51,6 +51,8 @@ export const FileConfig = z.object({
   planners: z.array(z.string()).default([]),
   project: z.object({ name: z.string() }).default({ name: 'Aurora Team Planning' }),
   staleDays: z.number().int().positive().default(7),
+  /** Days after its last commit before a task with commits and no PR asks "Open a PR?" (a person's work). */
+  openPrDays: z.number().int().positive().default(3),
   calendar: z.object({ includeNightlies: z.boolean().default(false) }).default({ includeNightlies: false }),
   notifications: z
     .object({ rules: z.array(NotificationRule).default(NotificationRule.options) })

@@ -214,6 +214,21 @@ export class Visibility {
 /** Whether these roles make someone a contributor, whose own profile offers them issues. */
 export const isContributor = (roles: readonly string[] | undefined) => !!roles?.includes(LOGIN_ROLE);
 
+/** The role of a QA: the Test bench is their home. */
+export const QA_ROLE = 'qa';
+
+/**
+ * The role of a maintainer dev, on top of their dev role: decisions after a
+ * review, PRs ready to merge, runs to approve and a blocked or stuck merge
+ * queue are theirs (a person's work, src/widgets/my-work.ts). Planners give
+ * it, through a sign-in team or the Access window, only to people with write
+ * access: approving and merging needs it.
+ */
+export const MAINTAINER_ROLE = 'maintainer';
+
+/** Whether a maintainer's moves on the team's PRs are someone's work: every check goes through this. */
+export const isMaintainer = (access: Pick<Access, 'roles'>) => !!access.roles?.includes(MAINTAINER_ROLE);
+
 /**
  * The issues offered to `login` in a snapshot: a planner's picks, and for a
  * contributor (`roles`) their own profile's labels.

@@ -6,10 +6,10 @@
 // their agents; an epic's or a milestone's issues by board column, with the
 // PR that closes each.
 
+import { type Age, LANES, type LaneId, placeOf } from '../domain/pipeline.js';
 import { isEpic } from './epics.js';
 import { nextReviews, type PrView, prView, type Snapshot, type SnapshotPr } from './model.js';
 import { BOARD_STATUSES, isOverdue } from './phase2.js';
-import { type Age, LANES, type LaneId, placeOf } from './ship.js';
 import { buildWork, type WorkPerson } from './work.js';
 
 /** An issue as the database holds it: what the epic and milestone routes read. */

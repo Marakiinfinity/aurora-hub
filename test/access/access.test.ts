@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   accessKey,
   EVERYTHING,
+  isMaintainer,
   OWN,
   type Rule,
   resolveAccess,
@@ -71,6 +72,16 @@ describe('resolveAccess', () => {
     expect(accessKey(resolveAccess('bob', ['dev'], rules, []))).toBe(
       accessKey(resolveAccess('dan', ['dev'], rules, [])),
     );
+  });
+});
+
+describe('isMaintainer', () => {
+  it('is the maintainer role, on top of any other', () => {
+    expect(isMaintainer({ roles: ['dev', 'maintainer'] })).toBe(true);
+    expect(isMaintainer({ roles: ['dev'] })).toBe(false);
+    expect(isMaintainer({ roles: undefined })).toBe(false);
+    // A planner is the project manager, not a maintainer by that alone.
+    expect(isMaintainer(resolveAccess('pm', [], { roles: {}, people: {} }, ['pm']))).toBe(false);
   });
 });
 

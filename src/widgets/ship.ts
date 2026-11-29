@@ -7,23 +7,12 @@
 // Each lane says how long a PR has been in it, and flags the slow and the
 // stuck ones: days for the people's lanes, hours for the merge queue.
 
-import type { PrState } from '../domain/pr-state.js';
+import { type Age, LANES, type LaneId, laneOf, placeOf } from '../domain/pipeline.js';
 import type { SnapshotPr } from './model.js';
 import { type BuildsModel, buildBuilds, type Phase2Snapshot, type ReleaseView } from './phase2.js';
 
-export type LaneId = 'waiting' | 'review' | 'decision' | 'ready' | 'queue';
-
-/** Hours in a lane before a PR is slow, and stuck. */
-export const LANE_LIMITS: Record<LaneId, { slow: number; stuck: number }> = {
-  waiting: { slow: 3 * 24, stuck: 7 * 24 },
-  review: { slow: 3 * 24, stuck: 7 * 24 },
-  decision: { slow: 2 * 24, stuck: 5 * 24 },
-  ready: { slow: 1 * 24, stuck: 3 * 24 },
-  // A green merge group takes under an hour.
-  queue: { slow: 2, stuck: 6 },
-};
-
-export type Age = 'fresh' | 'slow' | 'stuck';
+// The lanes' rules live in src/domain/pipeline.ts: a person's work and the pages read them too.
+export type { Age, LaneId } from '../domain/pipeline.js';
 
 export interface ShipCard<P> {
   pr: P;
@@ -57,74 +46,6 @@ export interface ShipModel<P> {
 
 /** A release without its downloads: they change all the time, and the page doesn't show them. */
 export type ShipRelease = Pick<ReleaseView, 'tag' | 'name' | 'url' | 'publishedAt'>;
-
-export const LANES: { id: LaneId; label: string; hint: string }[] = [
-  { id: 'waiting', label: 'Waiting on the author', hint: 'the author: a draft, red CI or changes asked' },
-  { id: 'review', label: 'To review', hint: 'a reviewer' },
-  { id: 'decision', label: 'Needs a decision', hint: 'a human, after the review' },
-  { id: 'ready', label: 'Ready to merge', hint: 'a maintainer' },
-  { id: 'queue', label: 'Merge queue', hint: 'GitHub' },
-];
-
-/**
- * The one lane a PR is in: where its next move is. A verdict with red CI or
- * changes asked waits on the author first, as the cards have it.
- */
-export function laneOf(s: PrState): LaneId {
-  if (s.queue.state) return 'queue';
-  if (s.waiting) return 'waiting';
-  if (s.review.state === 'Warn' || s.review.state === 'Fail') return 'decision';
-  if (s.review.state === 'Ok') return 'ready';
-  return 'review';
-}
-
-/**
- * When the PR entered its lane, as far as the Hub can tell: when it joined
- * the merge queue, when its review was posted, when changes were asked for;
- * otherwise its author's last commit (the last that isn't a merge of main),
- * after which nothing of theirs moved it. The Hub doesn't know when CI
- * turned red: that counts from the commit too.
- */
-export function sinceOf(p: SnapshotPr, lane: LaneId): string | null {
-  const committed = p.state.lastAuthoredCommitAt ?? p.createdAt ?? p.updatedAt;
-  // Auto-merge waits on what GitHub requires (a review, say), not on a queue.
-  if (lane === 'queue') return p.state.queue.since ?? p.reviewedAt ?? committed;
-  if (lane === 'waiting' && p.state.waiting === 'CHANGES ASKED') return p.askedAt ?? committed;
-  if (lane === 'decision' || lane === 'ready') return p.reviewedAt ?? committed;
-  return committed;
-}
-
-/** Auto-merge requests get the ready lane's limits: days, not the queue's hours. */
-const limitsOf = (p: SnapshotPr, lane: LaneId) =>
-  LANE_LIMITS[lane === 'queue' && p.state.queue.state === 'Auto' ? 'ready' : lane];
-
-export function ageOf(
-  lane: LaneId,
-  since: string | null,
-  now: Date,
-  limit: { slow: number; stuck: number } = LANE_LIMITS[lane],
-): Age {
-  if (!since) return 'fresh';
-  const hours = (now.getTime() - Date.parse(since)) / 3_600_000;
-  return hours >= limit.stuck ? 'stuck' : hours >= limit.slow ? 'slow' : 'fresh';
-}
-
-/** Where a PR stands in the pipeline: its lane, since when, how long that is, and why. */
-export function placeOf(p: SnapshotPr, now: Date): { lane: LaneId; since: string | null; age: Age; why: string } {
-  const lane = laneOf(p.state);
-  const since = sinceOf(p, lane);
-  return { lane, since, age: ageOf(lane, since, now, limitsOf(p, lane)), why: whyOf(p, lane) };
-}
-
-function whyOf(p: SnapshotPr, lane: LaneId): string {
-  const s = p.state;
-  if (lane === 'queue') return s.queue.label;
-  if (lane === 'waiting') return s.waiting === 'CI FAIL' ? s.ci.label : s.waiting;
-  // A maintainer must let its CI run first (outside contributors' PRs).
-  if (lane === 'review' && p.awaitingApproval.length) return 'runs to approve';
-  if (lane === 'review') return s.ci.state === 'Run' ? 'CI running' : s.review.label;
-  return s.review.label;
-}
 
 /** `prs`: the open PRs, bots left out. `view` turns one into what the page draws. */
 export function buildShip<P>(

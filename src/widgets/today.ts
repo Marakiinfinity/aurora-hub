@@ -28,6 +28,7 @@
 // you claimed: you chose it.
 
 import type { WaitingFor } from '../db/schema.js';
+import { type Age, ageOf, maintainerWhy, placeOf } from '../domain/pipeline.js';
 import {
   compareRanked,
   isReviewEntry,
@@ -51,7 +52,6 @@ import {
   type SnapshotPr,
 } from './model.js';
 import { BOARD_STATUSES, type BuildsModel, buildBuilds } from './phase2.js';
-import { type Age, ageOf, placeOf } from './ship.js';
 import { OFFLINE_MS, waitingSessions } from './work.js';
 
 export type TodayGroupId = 'you' | 'review' | 'test' | 'maintain' | 'issues';
@@ -161,17 +161,6 @@ const byRank = (a: RankedItem, b: RankedItem) =>
 /** Drops the sort key: the page doesn't read it. */
 const bare = ({ order: _, ...i }: RankedItem): TodayItem => i;
 
-/** Why a planner should act on `p` now, or null. */
-function maintainerWhy(p: SnapshotPr, now: Date): string | null {
-  const place = placeOf(p, now);
-  if (p.awaitingApproval.length) return 'runs to approve';
-  if (place.lane === 'decision') return `decide: ${place.why}`;
-  if (place.lane === 'ready' && p.mergeable !== 'CONFLICTING') return 'ready to merge';
-  if (place.lane === 'queue' && p.state.queue.state === 'Blocked') return 'blocked in the merge queue';
-  if (place.lane === 'queue' && place.age === 'stuck') return 'stuck in the merge queue';
-  return null;
-}
-
 function sessionPr(snap: Snapshot, n: number | null): TodaySession['pr'] {
   const p = n ? snap.prs.find((x) => x.number === n) : undefined;
   return p ? { number: p.number, title: p.title } : null;
@@ -232,7 +221,7 @@ export function buildToday(login: string, snap: Snapshot): TodayModel {
   const maintain: RankedItem[] = [];
   if (planner)
     for (const p of prs) {
-      const why = maintainerWhy(p, now);
+      const why = maintainerWhy(p, now)?.why;
       if (!why) continue;
       const kept = same(p.author, login) || suggestedPrs.has(p.number);
       if (kept || withinLimits(ranking.input(p), labelLimits)) maintain.push(prItem(p, now, ranking, why));

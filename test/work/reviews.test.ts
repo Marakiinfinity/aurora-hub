@@ -167,7 +167,7 @@ describe('posted reviews', () => {
   });
   afterEach(async () => close());
 
-  it('are the latest review comment per PR and author', async () => {
+  it('are the latest review comment per PR and author, and whether it asks for changes', async () => {
     const REPO = { id: 1, owner: 'Aurora-Viewer', name: 'Aurora-Viewer', defaultBranch: 'main' };
     await upsertRepoInfo(db, REPO);
     const c = (id: number, prNumber: number, authorLogin: string, body: string, createdAt: string) =>
@@ -177,10 +177,17 @@ describe('posted reviews', () => {
     await c(3, 10, 'bob', 'Thanks!', '2026-11-26T11:30:00Z');
     await c(4, 11, 'carol', '## Changes requested\n\n…', '2026-11-26T09:00:00Z');
     await c(5, 12, 'dave', '## Review\n\nold', '2026-10-01T00:00:00Z');
+    // Whether the latest asks for changes: a review after an ask, an ask after a review.
+    await c(6, 13, 'erin', '## Changes requested\n\nfirst', '2026-11-25T09:00:00Z');
+    await c(7, 13, 'erin', '## Review\n\n**Verdict: ✅**', '2026-11-26T09:00:00Z');
+    await c(8, 14, 'erin', '## Review\n\n**Verdict: ⚠️**', '2026-11-25T09:00:00Z');
+    await c(9, 14, 'erin', '  ## Maintainer review\n\nplease', '2026-11-26T09:00:00Z');
     const snap = await loadSnapshot(db, 1, { bots: [] }, new Date(NOW));
     expect(snap.reviewsPosted?.sort((a, b) => a.pr - b.pr)).toEqual([
-      { pr: 10, author: 'alice', at: '2026-11-26T11:00:00.000Z' },
-      { pr: 11, author: 'carol', at: '2026-11-26T09:00:00.000Z' },
+      { pr: 10, author: 'alice', at: '2026-11-26T11:00:00.000Z', askedChanges: false },
+      { pr: 11, author: 'carol', at: '2026-11-26T09:00:00.000Z', askedChanges: true },
+      { pr: 13, author: 'erin', at: '2026-11-26T09:00:00.000Z', askedChanges: false },
+      { pr: 14, author: 'erin', at: '2026-11-26T09:00:00.000Z', askedChanges: true },
     ]);
   });
 });

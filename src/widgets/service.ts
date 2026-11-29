@@ -50,7 +50,7 @@ import { findRepoId, loadSnapshot } from './snapshot.js';
 export interface WidgetServiceOptions {
   db: Db;
   bus: Bus;
-  config: Pick<FileConfig, 'repo' | 'bots'> & Partial<Pick<FileConfig, 'staleDays' | 'planners'>>;
+  config: Pick<FileConfig, 'repo' | 'bots'> & Partial<Pick<FileConfig, 'staleDays' | 'openPrDays' | 'planners'>>;
   debounceMs?: number;
   log?: (msg: string, err?: unknown) => void;
   onSnapshot?: (snap: Snapshot) => Promise<void> | void;

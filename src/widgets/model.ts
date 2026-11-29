@@ -131,6 +131,8 @@ export interface Snapshot extends Phase2Snapshot {
   /** The reporters and their tasks (Work in progress). */
   agents: SnapshotAgentRow[];
   staleDays: number;
+  /** hub.config.yaml `openPrDays`: when a task with commits and no PR asks "Open a PR?" (./my-work.ts); 3 when absent. */
+  openPrDays?: number;
   /** Review comments posted lately, for "review posted" and "being reviewed by". */
   reviewsPosted?: ReviewPosted[];
   /** The queue profiles, the team focus and each person's pick (src/domain/priorities.ts). */
@@ -482,8 +484,11 @@ const linkedIssues = (snap: Snapshot) =>
     ]),
   );
 
-/** The PRs ready for a review by `login`: not theirs, not drafts, nobody on them, no conflict, not reviewed since. */
-function reviewable(login: string, snap: Snapshot): SnapshotPr[] {
+/**
+ * The PRs ready for a review by `login`: not theirs, not drafts, nobody on
+ * them, no conflict, not reviewed since, not in `exclude`.
+ */
+function reviewable(login: string, snap: Snapshot, exclude?: ReadonlySet<number>): SnapshotPr[] {
   const mineSince = (p: SnapshotPr) =>
     (snap.reviewsPosted ?? []).some(
       (r) => r.pr === p.number && r.author.toLowerCase() === login && r.at >= p.updatedAt,
@@ -496,7 +501,8 @@ function reviewable(login: string, snap: Snapshot): SnapshotPr[] {
       p.author?.toLowerCase() !== login &&
       !(p.reviewing ?? []).length &&
       p.mergeable !== 'CONFLICTING' &&
-      !mineSince(p),
+      !mineSince(p) &&
+      !exclude?.has(p.number),
   );
 }
 
@@ -601,9 +607,16 @@ export function previewQueue(snap: Snapshot, entries: ProfileEntry[]) {
  * For `login` (lower case): the PRs to review next, in queue order, within
  * the limits, and the ones the limits took a place from: those that would
  * have been suggested without them. Today and a person's page share it.
+ * `exclude`: PRs that are theirs to review elsewhere (a re-review) or wait
+ * on their author: they take no place.
  */
-export function nextReviews(login: string, snap: Snapshot, entries = queueEntries(login, snap)) {
-  const all = reviewable(login, snap);
+export function nextReviews(
+  login: string,
+  snap: Snapshot,
+  entries = queueEntries(login, snap),
+  exclude?: ReadonlySet<number>,
+) {
+  const all = reviewable(login, snap, exclude);
   const linked = linkedIssues(snap);
   const items = rankPrs(all, snap, entries, linked).items.slice(0, NEXT_COUNT);
   const kept = new Set(items.map(({ item }) => item.number));

@@ -62,7 +62,7 @@ const SLOT_REVIEW = net(String.raw`^\s*## (Review|Relecture|Maintainer review|Ch
 export async function loadSnapshot(
   db: Db,
   repoId: number | null,
-  config: Pick<FileConfig, 'bots'> & Partial<Pick<FileConfig, 'staleDays'>>,
+  config: Pick<FileConfig, 'bots'> & Partial<Pick<FileConfig, 'staleDays' | 'openPrDays'>>,
   now = new Date(),
 ): Promise<Snapshot> {
   const computedAt = now.toISOString();
@@ -74,6 +74,7 @@ export async function loadSnapshot(
       ...EMPTY_PHASE2,
       agents: await loadAgentRows(db),
       staleDays: config.staleDays ?? 7,
+      openPrDays: config.openPrDays ?? 3,
       queue: await loadQueueChoice(db),
       offers: await loadOffers(db),
     };
@@ -205,6 +206,7 @@ export async function loadSnapshot(
     ),
     agents: await loadAgentRows(db),
     staleDays: config.staleDays ?? 7,
+    openPrDays: config.openPrDays ?? 3,
     queue: await loadQueueChoice(db),
     offers: await loadOffers(db),
     claims,
@@ -224,11 +226,17 @@ export async function loadSnapshot(
   return snapshot;
 }
 
-/** The latest review comment (`## Review`, `## Maintainer review`, `## Changes requested`) per PR and author, in the last two weeks. */
+/** The latest review comment (`## Review`, `## Maintainer review`, `## Changes requested`) per PR and author, in the last two weeks, and whether it asks for changes. */
 async function loadReviewsPosted(db: Db, repoId: number, now: Date): Promise<ReviewPosted[]> {
   const since = new Date(now.getTime() - 14 * 86_400_000).toISOString();
   const rows = await db
-    .select({ pr: prComments.prNumber, author: prComments.authorLogin, at: sql<string>`max(${prComments.createdAt})` })
+    .select({
+      pr: prComments.prNumber,
+      author: prComments.authorLogin,
+      at: sql<string>`max(${prComments.createdAt})`,
+      // Whether the latest one asks for changes: the headings of ASK_HEADING (src/domain/pr-state.ts).
+      asked: sql<boolean>`(array_agg(${prComments.body} ~* '^\\s*## (Maintainer review|Changes requested)' order by ${prComments.createdAt} desc, ${prComments.id} desc))[1]`,
+    })
     .from(prComments)
     .where(
       and(
@@ -239,7 +247,9 @@ async function loadReviewsPosted(db: Db, repoId: number, now: Date): Promise<Rev
       ),
     )
     .groupBy(prComments.prNumber, prComments.authorLogin);
-  return rows.filter((r) => r.author).map((r) => ({ pr: r.pr, author: r.author as string, at: iso(r.at) }));
+  return rows
+    .filter((r) => r.author)
+    .map((r) => ({ pr: r.pr, author: r.author as string, at: iso(r.at), askedChanges: !!r.asked }));
 }
 
 /** The reporters' tasks, times as ISO. */

@@ -6,6 +6,7 @@ export type { ApiTokenInfo } from '../../src/auth/api-tokens.js';
 export type { SessionUser } from '../../src/auth/sessions.js';
 export type { OrgTeam } from '../../src/auth/team.js';
 export type { AgentSession } from '../../src/db/schema.js';
+export type { Age, LaneId } from '../../src/domain/pipeline.js';
 export type { ProfileEntry, RankWhy } from '../../src/domain/priorities.js';
 export type { TaskMarker } from '../../src/domain/tasks.js';
 export type { AccessAnswer, AccessLogin, AccessPerson, AccessRole, AccessTeam } from '../../src/http/access.js';
@@ -54,7 +55,7 @@ export type {
   TasksModel,
 } from '../../src/widgets/phase2.js';
 export type { QaIssue, QaPageModel, QaPerson } from '../../src/widgets/qa.js';
-export type { Age, LaneId, ShipCard, ShipLane, ShipModel } from '../../src/widgets/ship.js';
+export type { ShipCard, ShipLane, ShipModel } from '../../src/widgets/ship.js';
 export type { TodayGroup, TodayItem, TodayModel, TodaySession } from '../../src/widgets/today.js';
 export type {
   WaitingSession,
