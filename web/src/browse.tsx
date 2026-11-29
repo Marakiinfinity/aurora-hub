@@ -4,10 +4,10 @@
 
 import { IconLayoutKanbanFilled, IconListCheck, IconSearch } from '@tabler/icons-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { signIn } from './route';
-import { Ago } from './time';
 import type { BoardAnswer, BoardItem, TaskMarker, TasksAnswer } from './types';
+import { Tag, WorkRow } from './WorkRow';
 import { Card, InlineCode, loading, useWidget } from './widgets';
 
 /** A choice kept in this browser between visits. */
@@ -71,9 +71,6 @@ function SearchBox({
   );
 }
 
-const priorityTone: Record<string, string> = { Urgent: 'danger', High: 'warn', Medium: 'amber', Low: 'muted' };
-const typeTone: Record<string, string> = { Bug: 'danger', Feature: 'teal', Task: 'muted', Epic: 'violet' };
-
 export function Board() {
   // The per-user board widget changes when an issue does: the list follows it.
   const { data: widget } = useWidget<{ computedAt: string }>('board');
@@ -122,7 +119,7 @@ export function Board() {
             ))}
           </div>
           {data.items.length ? (
-            <ul className={`issues board-items${isFetching ? ' fetching' : ''}`}>
+            <ul className={`rows board-items${isFetching ? ' fetching' : ''}`}>
               {data.items.map((i) => (
                 <BoardRow key={i.number} item={i} triage={list === 'Triage'} />
               ))}
@@ -142,39 +139,45 @@ export function Board() {
 }
 
 function BoardRow({ item: i, triage }: { item: BoardItem; triage: boolean }) {
+  const tags: ReactNode[] = [];
+  if (i.priority)
+    tags.push(
+      <Tag key="p" tone={i.priority === 'Urgent' ? 'danger' : 'muted'} title="Board Priority">
+        {i.priority}
+      </Tag>,
+    );
+  if (i.type && i.type !== 'Epic') tags.push(<Tag key="t">{i.type}</Tag>);
+  const detail = [
+    i.type === 'Epic' && i.status ? i.status : null,
+    i.assignees.length > 1 ? i.assignees.join(', ') : null,
+    i.pr ? `PR #${i.pr.number}` : null,
+  ].filter(Boolean);
   return (
-    <li className="board-item">
-      <div className="pr-head">
-        <a className="pr-number" href={i.url} target="_blank" rel="noreferrer">
-          #{i.number}
-        </a>
-        <a className="issue-title" href={i.url} target="_blank" rel="noreferrer" title={i.title}>
-          {i.title}
-        </a>
-        <span className="ago" title={triage ? 'Opened' : 'Last updated'}>
-          <Ago at={triage ? i.createdAt : i.updatedAt} />
-        </span>
-      </div>
-      <div className="pr-meta">
-        {i.type ? <span className={`tag tone-${typeTone[i.type] ?? 'muted'}`}>{i.type}</span> : null}
-        {i.priority ? <span className={`tag tone-${priorityTone[i.priority] ?? 'muted'}`}>{i.priority}</span> : null}
-        {i.sub ? (
+    <WorkRow
+      kind="issue"
+      title={i.title}
+      number={i.number}
+      url={i.url}
+      // Urgent is broken until someone is on it.
+      rail={i.priority === 'Urgent' ? 'danger' : null}
+      detail={
+        i.sub ? (
           <span className="epic-progress" title={`${i.sub.done} of ${i.sub.total} sub-issues closed`}>
             <span className="meter">
               <span style={{ width: `${Math.round((100 * i.sub.done) / i.sub.total)}%` }} />
             </span>
             {i.sub.done}/{i.sub.total}
+            {detail.length ? ` · ${detail.join(' · ')}` : ''}
           </span>
-        ) : null}
-        {i.status && i.type === 'Epic' ? <span className="muted">{i.status}</span> : null}
-        {i.assignees.length ? <span className="author">{i.assignees.join(', ')}</span> : null}
-        {i.pr ? (
-          <a className="tag tone-violet" href={i.pr.url} target="_blank" rel="noreferrer">
-            PR #{i.pr.number}
-          </a>
-        ) : null}
-      </div>
-    </li>
+        ) : (
+          detail.join(' · ') || null
+        )
+      }
+      tags={tags}
+      person={i.assignees[0] ?? null}
+      since={triage ? i.createdAt : i.updatedAt}
+      sinceTitle={triage ? 'Opened' : 'Last updated'}
+    />
   );
 }
 

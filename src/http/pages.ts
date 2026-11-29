@@ -1,6 +1,7 @@
 // The person, epic and milestone pages' data (src/widgets/pages.ts):
 //
 //   GET /api/people/:login       their work by stage, epics, agents, merges
+//   GET /api/issues/:number      one issue: its column, Priority, people, epic and the PRs closing it
 //   GET /api/epics/:number       an epic's sub-issues by board column, with the PRs closing them
 //   GET /api/milestones/:number  a milestone's issues the same way, and its epics
 //   GET /api/qa                  the issues given to a QA, and what each QA has done
@@ -22,7 +23,7 @@ import { withClaims } from '../domain/contribute.js';
 import { QA_LABEL } from '../domain/qa.js';
 import { iso } from '../state/pr-state-store.js';
 import { isEpic } from '../widgets/epics.js';
-import { buildEpic, buildMilestone, buildPerson, type PageIssueRow } from '../widgets/pages.js';
+import { buildEpic, buildIssueDetail, buildMilestone, buildPerson, type PageIssueRow } from '../widgets/pages.js';
 import { buildQa } from '../widgets/qa.js';
 import type { WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
@@ -142,6 +143,81 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
     const shown = subs.filter((i) => human(i) && v.issue(i));
     // A claim counts as the assignment, as in the widgets (src/domain/contribute.ts); an epic is never offered.
     return buildEpic(pageRow(epic), withClaims(shown, snap.claims ?? []).map(pageRow), snap, new Date(snap.computedAt));
+  });
+
+  app.get('/api/issues/:number', guarded, async (req, reply) => {
+    const n = number((req.params as { number: string }).number);
+    if (n == null) return reply.code(400).send({ error: 'not an issue number' });
+    const id = await repo();
+    const [row] =
+      id == null
+        ? []
+        : await o.db
+            .select()
+            .from(issues)
+            .where(and(eq(issues.repoId, id), eq(issues.number, n)));
+    const { snap, v } = await o.widgets.view(viewerOf(req));
+    // A claim counts as the assignment, here as everywhere (src/domain/contribute.ts).
+    const [i] = row ? withClaims([row], snap.claims ?? []) : [];
+    // Not theirs to see, or a bot's: as if there were none.
+    if (!i || !human(i) || !v.issue(i)) return reply.code(404).send({ error: `no issue #${n}` });
+    const closing = await o.db
+      .select({
+        number: pullRequests.number,
+        title: pullRequests.title,
+        url: pullRequests.url,
+        author: pullRequests.authorLogin,
+        labels: pullRequests.labels,
+        at: pullRequests.mergedAt,
+      })
+      .from(pullRequests)
+      .where(
+        and(
+          eq(pullRequests.repoId, i.repoId),
+          eq(pullRequests.state, 'merged'),
+          sql`${pullRequests.closesIssues} @> ${JSON.stringify([n])}::jsonb`,
+        ),
+      )
+      .limit(MERGED_LIMIT);
+    const [m] =
+      i.milestoneNumber == null
+        ? []
+        : await o.db
+            .select({ title: milestones.title })
+            .from(milestones)
+            .where(and(eq(milestones.repoId, i.repoId), eq(milestones.number, i.milestoneNumber)));
+    const claim = (snap.claims ?? []).find((c) => c.number === n);
+    return buildIssueDetail(
+      {
+        number: i.number,
+        title: i.title,
+        url: i.url,
+        state: i.state,
+        stateReason: i.stateReason,
+        author: i.authorLogin,
+        status: i.boardStatus,
+        type: i.issueType,
+        priority: i.priority,
+        labels: i.labels,
+        assignees: i.assignees,
+        claimedBy: claim && !row?.assignees.length ? claim.login : null,
+        // Their QA field only where their QA work shows, as on the board.
+        qa: v.qa({ ...i, qa: i.qa }) ? i.qa : null,
+        createdAt: i.createdAt ? iso(i.createdAt) : null,
+        updatedAt: iso(i.updatedAt),
+        closedAt: i.closedAt ? iso(i.closedAt) : null,
+        parentNumber: i.parentNumber,
+        milestoneNumber: i.milestoneNumber,
+        subTotal: i.subTotal,
+        subDone: i.subDone,
+      },
+      snap,
+      closing
+        .filter((p) => p.at && v.pr({ number: p.number, author: p.author, labels: p.labels }))
+        .map((p) => ({ number: p.number, title: p.title, url: p.url, at: iso(p.at as string) })),
+      m?.title ?? null,
+      new Date(snap.computedAt),
+    );
   });
 
   app.get('/api/milestones/:number', guarded, async (req, reply) => {

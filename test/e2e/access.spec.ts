@@ -164,7 +164,7 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   const claimedByThem = them.locator('section', { has: them.locator('h2', { hasText: 'Claimed by you' }) });
   await expect(claimedByThem.locator('li', { hasText: 'Weather menu' })).toContainText('claimed');
   await them.goto('/today');
-  await expect(them.locator('li', { hasText: 'Weather menu' })).toContainText('you claimed it');
+  await expect(them.locator('li', { hasText: 'Weather menu' })).toContainText('Start it');
   await page.reload();
   await expect(theirSection).toContainText('Nothing offered to Cleo yet.');
   await theirSection.getByRole('button', { name: 'Release #902' }).click();

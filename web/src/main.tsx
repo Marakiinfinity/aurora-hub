@@ -16,6 +16,7 @@ import { AccessWindow, openAccess } from './Access';
 import { Board, Tasks } from './browse';
 import { Crashes } from './Crashes';
 import { ChangesChip, ChangesProvider } from './changes';
+import { IssuePanelProvider } from './IssuePanel';
 import { CardSlotProvider, useLayout } from './layout';
 import { LensBar } from './lens';
 import { useLive } from './live';
@@ -373,9 +374,11 @@ createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
     <QueryClientProvider client={client}>
       <PrPanelProvider>
-        <ChangesProvider>
-          <App />
-        </ChangesProvider>
+        <IssuePanelProvider>
+          <ChangesProvider>
+            <App />
+          </ChangesProvider>
+        </IssuePanelProvider>
       </PrPanelProvider>
     </QueryClientProvider>
   </StrictMode>,

@@ -18,6 +18,7 @@ models leave out the rest.
 | `GET /api/widgets/:id`               | One widget's model (`me`, `board` and `today` are the signed-in user's)                                     | read  |
 | `GET /api/prs`                       | Every open PR, bots left out: panel order, hidden last                                                      | read  |
 | `GET /api/prs/:number`               | One PR: branch, checks, last review; merged and closed too ([below](#one-pr))                               | read  |
+| `GET /api/issues/:number`            | One issue: column, Priority, people, epic, the PRs closing it ([below](#one-issue))                         | read  |
 | `GET /api/search?q=`                 | PRs, issues, milestones and TASKS.md lines: words and filters ([below](#search))                            | read  |
 | `GET /api/search/values?key=&q=`     | The values a search filter can take                                                                         | read  |
 | `GET /api/people/:login`             | Someone: their work by stage, epics, agents, merges ([below](#people-epics-and-milestones))                 | read  |
@@ -51,6 +52,19 @@ a page should leave as text). `problems` is empty when the description is
 complete; `description` is `null` for a draft, a merged or closed PR, or a
 description not read yet. A PR the Hub doesn't have, a bot's, or an open
 one not yet read into the cards (just opened) is a 404.
+
+### One issue
+
+`GET /api/issues/:number` is an issue's side panel: `title`, `url`, `state`
+(`open` or `closed`) and `stateReason`, `author`, `status` (its board
+column), `type`, `priority`, `labels`, `assignees` (a claim in the Hub
+counts, and `claimedBy` names it then), `qa` (the board's QA field, when the
+reader sees QA work), `milestone`, `epic`, `sub` (an epic's sub-issues: all
+and closed), `createdAt`, `updatedAt`, `closedAt`, `prs` (the open PRs that
+close it, each with its Ship lane, as on a person's page) and `merged` (the
+merged ones the reader may see, latest first). The Hub keeps no issue's
+text or comments: GitHub has them, a link away. An issue the reader may not
+see, a bot's, or one the Hub doesn't have is a 404.
 
 ### Search
 

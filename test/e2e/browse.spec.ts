@@ -15,22 +15,22 @@ test.beforeEach(async ({ page }) => {
 
 test('the board switches lists, searches, narrows to mine, and shows epics', async ({ page }) => {
   const board = card(page, 'Board');
-  await expect(board.locator('.board-item')).toHaveText([/A crash to sort/]);
+  await expect(board.locator('.board-items .row')).toHaveText([/A crash to sort/]);
   await board.getByRole('tab', { name: /^Todo/ }).click();
   // Urgent first.
-  await expect(board.locator('.board-item').first()).toContainText('Fog in busy regions');
-  await expect(board.locator('.board-item').first()).toContainText('Urgent');
-  await expect(board.locator('.board-item')).toHaveCount(3);
+  await expect(board.locator('.board-items .row').first()).toContainText('Fog in busy regions');
+  await expect(board.locator('.board-items .row').first()).toContainText('Urgent');
+  await expect(board.locator('.board-items .row')).toHaveCount(3);
 
   await board.getByRole('searchbox').fill('weather');
-  await expect(board.locator('.board-item')).toHaveText([/Weather menu/]);
+  await expect(board.locator('.board-items .row')).toHaveText([/Weather menu/]);
   await board.getByRole('searchbox').fill('');
   await board.getByText('Mine', { exact: true }).click();
-  await expect(board.locator('.board-item')).toHaveText([/Fog in busy regions/]);
+  await expect(board.locator('.board-items .row')).toHaveText([/Fog in busy regions/]);
 
   await board.getByText('Everyone', { exact: true }).click();
   await board.getByRole('tab', { name: /^Epics/ }).click();
-  await expect(board.locator('.board-item')).toHaveText([/1.0 HUDs.*20\/27/]);
+  await expect(board.locator('.board-items .row')).toHaveText([/1.0 HUDs.*20\/27/]);
 
   // The choice is kept.
   await page.reload();

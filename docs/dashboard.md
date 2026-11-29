@@ -443,7 +443,10 @@ nightly yet, those 60), then the nightly and stable releases.
 ## PRs: side panel, PRs to review, conflicts
 
 - **Side panel** (`GET /api/prs/:number`): any PR row opens it; Ctrl, Cmd or
-  a middle click still goes to GitHub. It shows the PR's branch, dates,
+  a middle click still goes to GitHub. An issue's row opens an issue panel
+  the same way (`GET /api/issues/:number`): its column, Priority, type,
+  people (a claim, the QA), epic, milestone and the PRs that close it; its
+  text and comments are on GitHub. It shows the PR's branch, dates,
   labels, who is reviewing it and the issues it closes. Its checks are
   listed failed first, each linking to its run (`detailsUrl` / `targetUrl`,
   read with every PR). The last review shows its verdict, its reason and

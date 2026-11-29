@@ -17,7 +17,7 @@ test('a member signs in, sees the widgets, and a review comment arrives live', a
   await expect(page.locator('.live')).toHaveText('Live');
   await expect(page.locator('.user')).toHaveText('tester');
   await expect(card(page, 'To review')).toContainText('#42');
-  await expect(card(page, 'Waiting on the author')).toContainText('CI FAIL');
+  await expect(card(page, 'Waiting on the author')).toContainText('Red CI');
   await expect(card(page, 'Needs a decision')).toContainText('For the human to decide: A or B');
   await expect(card(page, 'My queue')).toContainText('waiting on others');
   await expect(page.locator('section.card')).toHaveCount(15);

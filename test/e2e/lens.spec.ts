@@ -12,7 +12,7 @@ test('the filter narrows the cards and Ship, and travels in the address', async 
   await expect(page).toHaveURL(/\?f=author%3Asomeone%20fix$/);
 
   const toReview = page.locator('#card-review');
-  await expect(toReview.locator('.pr .pr-number')).toHaveText(['#46']);
+  await expect(toReview.locator('.row .row-number')).toHaveText(['#46']);
   await expect(toReview).toContainText('left out by the filter');
 
   await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Ship' }).click();

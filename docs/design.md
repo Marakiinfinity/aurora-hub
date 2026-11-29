@@ -52,3 +52,22 @@ violet and indigo. The state colours are not checked on the raised and
 highlight levels: none is written there. The dialogs' backdrops are a
 see-through navy, not a surface. The light theme is the
 dark one's roles moved in lightness.
+
+## The row
+
+Every list draws its items with one row (`web/src/WorkRow.tsx`): Today, a
+person's page, My queue, the PR cards and the Board.
+
+- **Line 1**: the state's icon, the title (one line, cut with an ellipsis),
+  then the number, muted.
+- **Line 2**: what to do or what it waits on, in a few words, in the
+  state's colour ("Fix red CI", "Rebase", "Review it", "Test it",
+  "Decide"; on someone else's page, what they wait on), then one detail.
+  Healthy states (CI OK, a review pending) are not written.
+- **At the end**: at most two tags (the hat, when someone wears several; the
+  Priority, or the entry that placed it), the avatar of whose it is (their
+  initial in a colour of their own, to their page), and the age, amber when
+  slow and red when stuck, never coloured otherwise.
+- **The rail** on the left is the state's colour; a healthy row has none.
+- **A click** on a PR or an issue opens its side panel; Ctrl, Cmd or a middle
+  click, GitHub.

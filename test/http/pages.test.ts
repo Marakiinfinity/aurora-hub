@@ -168,6 +168,30 @@ describe('the page routes', () => {
     expect(nobody.myWork.items.map((i: { reason: string }) => i.reason)).toEqual(['next-review']);
   });
 
+  it('give an issue for its side panel: its column, people, epic, milestone and the PRs closing it', async () => {
+    const res = await get('/api/issues/21');
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({
+      number: 21,
+      title: 'Issue 21',
+      state: 'open',
+      status: 'In progress',
+      assignees: ['alice'],
+      claimedBy: null,
+      epic: { number: 20, title: 'Issue 20' },
+      milestone: { number: 3, title: '1.0 Release' },
+      sub: null,
+      prs: [{ pr: { number: 42 }, lane: 'review', onHold: false }],
+      merged: [],
+    });
+    // An epic shows its progress.
+    expect((await get('/api/issues/20')).json()).toMatchObject({ type: 'Epic', sub: { total: 3, done: 1 } });
+    // A bot's, unknown, or not a number.
+    expect((await get('/api/issues/23')).statusCode).toBe(404);
+    expect((await get('/api/issues/999')).statusCode).toBe(404);
+    expect((await get('/api/issues/x')).statusCode).toBe(400);
+  });
+
   it('give an epic: its sub-issues by column, the closed ones, bots left out', async () => {
     const m = (await get('/api/epics/20')).json();
     expect(m.epic).toMatchObject({ number: 20, type: 'Epic', sub: { total: 3, done: 1 } });

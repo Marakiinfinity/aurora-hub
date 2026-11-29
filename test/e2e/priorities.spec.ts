@@ -79,6 +79,6 @@ test('a planner makes a profile, sets the team focus, and My queue follows it', 
   const next = page.locator('section.page-section', {
     has: page.getByRole('heading', { name: 'Up next', exact: true }),
   });
-  await expect(next.locator('.today-item', { hasText: '#45' })).toContainText('PR review');
-  await expect(next.locator('.today-item', { hasText: 'Fog in busy regions' })).toContainText('Urgent');
+  await expect(next.locator('.row', { hasText: '#45' })).toContainText('PR review');
+  await expect(next.locator('.row', { hasText: 'Fog in busy regions' })).toContainText('Urgent');
 });

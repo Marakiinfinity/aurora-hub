@@ -85,6 +85,68 @@ export interface PersonModel {
   lastActive: string | null;
 }
 
+/** One issue in full, for its side panel (`GET /api/issues/:number`). */
+export interface IssueDetail {
+  number: number;
+  title: string;
+  url: string;
+  state: 'open' | 'closed';
+  /** GitHub's close reason: completed, not_planned, duplicate. */
+  stateReason: string | null;
+  author: string | null;
+  status: string | null;
+  type: string | null;
+  priority: string | null;
+  labels: string[];
+  /** On GitHub, or their claim (src/domain/contribute.ts). */
+  assignees: string[];
+  /** Taken by a claim in the Hub, not assigned on GitHub. */
+  claimedBy: string | null;
+  /** The board's QA field, when the reader sees QA work. */
+  qa: string | null;
+  milestone: { number: number; title: string } | null;
+  epic: { number: number; title: string; url: string } | null;
+  /** An epic's sub-issues: all, and the closed ones. */
+  sub: { total: number; done: number } | null;
+  createdAt: string | null;
+  updatedAt: string;
+  closedAt: string | null;
+  /** The open PRs that close it, each where it stands, the furthest along first. */
+  prs: PlacedPr[];
+  /** The merged ones the reader sees, latest first. */
+  merged: { number: number; title: string; url: string; at: string }[];
+}
+
+export function buildIssueDetail(
+  i: Omit<IssueDetail, 'prs' | 'merged' | 'epic' | 'milestone' | 'sub'> & {
+    parentNumber: number | null;
+    milestoneNumber: number | null;
+    subTotal: number | null;
+    subDone: number | null;
+  },
+  snap: Snapshot,
+  merged: IssueDetail['merged'],
+  milestoneTitle: string | null,
+  now: Date,
+): IssueDetail {
+  const order = LANES.map((l) => l.id);
+  const prs = snap.prs
+    .filter((p) => !p.isBot && p.closesIssues.includes(i.number))
+    .map((p) => placed(p, now))
+    .sort((a, b) => Number(a.onHold) - Number(b.onHold) || order.indexOf(b.lane) - order.indexOf(a.lane));
+  const parent = i.parentNumber != null ? snap.board.find((b) => b.number === i.parentNumber) : undefined;
+  const { parentNumber: _, milestoneNumber, subTotal, subDone, ...rest } = i;
+  return {
+    ...rest,
+    milestone:
+      milestoneNumber != null ? { number: milestoneNumber, title: milestoneTitle ?? `#${milestoneNumber}` } : null,
+    epic: parent && isEpic(parent) ? { number: parent.number, title: parent.title, url: parent.url } : null,
+    sub: subTotal ? { total: subTotal, done: subDone ?? 0 } : null,
+    prs,
+    merged: [...merged].sort((a, b) => b.at.localeCompare(a.at)),
+  };
+}
+
 export interface EpicPageModel {
   epic: PageIssue;
   /** Open sub-issues by board column. */

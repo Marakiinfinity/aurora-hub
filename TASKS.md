@@ -22,9 +22,16 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
 - 🟡 PR 2: Today, My queue and the person pages from one engine ([PR #66](https://github.com/Marakiinfinity/aurora-hub/pull/66), 2026-11-29; task `personal-views-one-engine`): the same fixture gives the same items in Today and My queue; the legacy `MeModel` fields are gone.
   - To check once deployed: reload the pages left open on the old build (they break until then), then Today, My queue and a person's page list the same work.
   - ⬜ Later: the planners' Priorities preview still orders the board's Todo issues and anyone's PRs to review, not a person's whole Up next.
-- ⬜ PR 3: your work over the API (`GET /api/me/work`), a badge in the nav, the title and the app icon, and Web Push when an item enters Act now, for the reasons each person picks in Settings.
-- ⬜ PR 4: design tokens for type, spacing, surfaces and density; every rule of `style.css` on them, 4.5:1 text contrast in both themes.
-- ⬜ PR 5: one row for every list (`<WorkRow>`) and a side panel for issues (`GET /api/issues/:number`), in Today, Reviews, Pull requests, Board and People.
+- 🟡 PR 3: your work over the API, the Act now count, and pushes for what enters Act now ([PR #67](https://github.com/Marakiinfinity/aurora-hub/pull/67), 2026-11-29; task `act-now-badge-and-pushes`): `GET /api/me/work`; the count on Today's link, the tab title and the app icon; Settings › Notifications picks the reasons (a waiting session by default), each item announced once; migration `0026_push-reasons`.
+  - To check once deployed: turn on a reason besides sessions on a device, make a PR of yours go red: one notification, opening Today; the installed app's icon shows the count.
+  - ⬜ Later: an item whose time moves while it stays in Act now (a conflicting PR then reviewed) is announced again.
+  - ⬜ Later: the pushes are sent within the widget recompute; with many subscribers the next refresh waits on them.
+- 🟡 PR 4: design tokens for type, spacing, surfaces and density ([PR #70](https://github.com/Marakiinfinity/aurora-hub/pull/70), 2026-11-29; task `design-tokens`): every rule of `style.css` on six sizes, six steps and four surfaces (`docs/design.md`), the dark theme's navy, Settings › Density; `test/web/contrast.test.ts` keeps 4.5:1 in both themes.
+  - To check once deployed: both themes and Compact on the real data; the bar on the widths people use.
+  - ⬜ Later: the phone layout at 720 px was not looked at.
+- 🟡 PR 5: one row for every list and a side panel for issues (task `work-row-and-issue-panel`): `web/src/WorkRow.tsx` in Today, My queue, a person's page, the PR cards and the Board, a reason in words, at most two tags, an avatar, an age coloured only when slow or stuck; `GET /api/issues/:number` and its panel.
+  - To check once deployed: an issue's panel on real issues (claims, QA, epics, merged PRs).
+  - ⬜ Later: the Reviews and Pull requests pages don't exist yet: they take the row in PR 6 and PR 14.
 - ⬜ PR 6: a sidebar with Me, Team and Project, and a page per card; the dashboard becomes Pulse, a Pull requests page replaces Ship (`/ship` redirects), a My machines page; every old URL still works.
 - ⬜ PR 7: Today as a focus page: a next action card, stage sections, a Done today strip, role tags.
 - ⬜ PR 8: a home for each role: `/` by role, a Start page setting, a role-aware Me zone.

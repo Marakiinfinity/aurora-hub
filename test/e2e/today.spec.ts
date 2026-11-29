@@ -19,26 +19,38 @@ test('Today lists your work by stage: reviews, tests, a planner’s items and yo
   await expect(page).toHaveTitle(`(${count}) Today · Aurora Hub`);
   await expect(group(page, 'Up next')).toContainText('#45');
   // tester is a planner in the fixtures, not a maintainer: the project's items, no PR to decide.
-  const triage = group(page, 'Act now').locator('.today-item', { hasText: 'A crash to sort' });
+  const triage = group(page, 'Act now').locator('.row', { hasText: 'A crash to sort' });
+  await expect(triage).toContainText('Triage it');
   await expect(triage).toContainText('Triage: no Priority, nobody assigned');
   await expect(group(page, 'Act now')).not.toContainText('decide');
   // In the planners' order, each item saying what placed it.
   await expect(page.locator('.today-focus')).toContainText('Each stage by Priority');
-  const urgent = group(page, 'Up next').locator('.today-item', { hasText: 'Fog in busy regions' });
-  await expect(urgent).toContainText('urgent, not started');
+  const urgent = group(page, 'Up next').locator('.row', { hasText: 'Fog in busy regions' });
+  await expect(urgent).toContainText('Start it: urgent');
   await expect(urgent.getByTitle('Board Priority')).toHaveText('Urgent');
-  await expect(urgent.getByTitle('Board column')).toHaveText('Todo');
+  // Its column, the one detail the reason leaves out.
+  await expect(urgent.locator('.row-detail')).toHaveText('Todo');
   // Each PR once.
-  const numbers = await page.locator('.today-item .pr-number').allTextContents();
+  const numbers = await page.locator('.rows .row-number').allTextContents();
   expect(new Set(numbers).size).toBe(numbers.length);
 
   // As QA: the issue waiting for their test, not the one they have commented on since; tagged
   // with its hat, as they wear several.
-  const toTest = group(page, 'Act now').locator('.today-item', { hasText: 'Weather presets' });
-  await expect(toTest).toContainText('waiting for your test');
+  const toTest = group(page, 'Act now').locator('.row', { hasText: 'Weather presets' });
+  await expect(toTest).toContainText('Test it');
   await expect(toTest).toContainText('QA');
-  await expect(page.locator('.today-item', { hasText: 'Sky colours' })).toHaveCount(0);
+  await expect(page.locator('.row', { hasText: 'Sky colours' })).toHaveCount(0);
 
-  await group(page, 'Up next').getByRole('link', { name: /#45/ }).click();
-  await expect(page.getByRole('dialog', { name: 'PR #45' })).toBeVisible();
+  await group(page, 'Up next').locator('.row', { hasText: '#45' }).locator('.row-title').click();
+  const prPanel = page.getByRole('dialog', { name: 'PR #45' });
+  await expect(prPanel).toBeVisible();
+  await prPanel.getByRole('button', { name: 'Close' }).click();
+
+  // An issue's row opens its own side panel: its column, its people, the way to GitHub.
+  await urgent.locator('.row-title').click();
+  const issuePanel = page.getByRole('dialog', { name: 'Issue #901' });
+  await expect(issuePanel).toContainText('Fog in busy regions');
+  await expect(issuePanel.getByTitle('Board column')).toHaveText('Todo');
+  await expect(issuePanel).toContainText('tester');
+  await expect(issuePanel.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', /\/issues\/901$/);
 });

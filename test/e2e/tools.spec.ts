@@ -27,7 +27,7 @@ test('a PR row opens the side panel, with its checks and review', async ({ page 
 
 test('an outside PR says what its description misses, on its row and in its panel', async ({ page }) => {
   const outside = card(page, 'Outside contributors');
-  const row = outside.locator('.pr', { hasText: '#47' });
+  const row = outside.locator('.row', { hasText: '#47' });
   await expect(row).toContainText('missing');
   await expect(row).toContainText('Issue line');
   await expect(row).toContainText('Legacy Viewer origin');
@@ -56,8 +56,8 @@ test('My queue sums up your work and opens Today, and a conflicting PR says it n
   await expect(me.locator('.me-counts')).toContainText('act now');
   await expect(me.locator('.me-counts')).toContainText('up next');
   // The first of Act now: a project item of the planner's.
-  await expect(me.locator('.today-item').first()).toBeVisible();
-  await expect(page.locator('.pr', { hasText: '#46' }).first()).toContainText('needs rebase');
+  await expect(me.locator('.row').first()).toBeVisible();
+  await expect(page.locator('.row', { hasText: '#46' }).first()).toContainText('Conflicts with main');
   await me.getByRole('link', { name: 'Open Today' }).click();
   await expect(page).toHaveURL(/\/today$/);
 });

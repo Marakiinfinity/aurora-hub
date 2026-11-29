@@ -60,15 +60,15 @@ test('a report token sends tasks that show in Work in progress, and only reports
   // That session runs `gh pr` on someone else's PR: a review, shown on the PR too.
   await expect(card(page).locator('.main-sessions')).toContainText('on #43');
   const waitingCard = page.locator('section.card', { has: page.locator('h2', { hasText: 'Waiting on the author' }) });
-  await expect(waitingCard.locator('.pr', { hasText: '#43' })).toContainText('being reviewed by tester');
+  await expect(waitingCard.locator('.row', { hasText: '#43' })).toContainText('tester reviewing');
 
   const read = await request.get('/api/prs', { headers: { authorization: `Bearer ${token}` } });
   expect(read.status()).toBe(403);
 
   // On Today, the waiting session says what it waits for and where.
   await page.goto('/today');
-  const session = page.locator('.today-item', { hasText: 'Claude asks you a question' });
+  const session = page.locator('.row', { hasText: 'Answer Claude' });
+  await expect(session).toContainText('a question');
   await expect(session).toContainText('review-flow');
   await expect(session).toContainText('e2e-pc');
-  await expect(session).toContainText('session open');
 });

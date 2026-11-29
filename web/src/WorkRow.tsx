@@ -1,0 +1,244 @@
+// One row for every list (docs/design.md, "The row"): line 1 the state's
+// icon, the title and the number; line 2 what to do or what it waits on, in
+// a few words, then one detail; at the end at most two tags, whose it is
+// (an avatar) and how long it has been so, coloured only when slow or stuck.
+// The rail on the left is the state's colour; a healthy row has none, and
+// healthy states (CI OK, review pending) aren't written. A click opens the
+// side panel, for a PR or an issue; Ctrl, Cmd or a middle click, GitHub.
+
+import {
+  IconCircleDot,
+  IconFlag,
+  IconGitBranch,
+  IconGitMerge,
+  IconGitPullRequest,
+  IconGitPullRequestDraft,
+  IconMessageCircleQuestion,
+  IconTestPipe,
+} from '@tabler/icons-react';
+import type { ReactNode } from 'react';
+import { ChangeMark } from './changes';
+import { useOpenIssue } from './IssuePanel';
+import { useLens } from './lens';
+import { useOpenPr } from './PrPanel';
+import { follow, personPath, prPath } from './route';
+import { Ago } from './time';
+import type { PrView, WorkItem } from './types';
+
+/** A state's colour: the rail, the reason. Colour means state, and nothing else. */
+export type Tone = 'danger' | 'warn' | 'amber' | 'teal' | 'violet';
+export type Age = 'fresh' | 'slow' | 'stuck';
+
+export interface RowProps {
+  kind: 'pr' | 'issue' | 'session' | 'task' | 'milestone' | 'test';
+  /** A PR's icon: open, draft or queued. */
+  prState?: 'open' | 'draft' | 'queue';
+  title: string;
+  number?: number | null;
+  /** GitHub's address: a modified click goes there. */
+  url?: string | null;
+  rail?: Tone | null;
+  /** What to do, or what it waits on: a few words. */
+  reason?: { text: string; tone?: Tone | null } | null;
+  /** One detail after the reason. */
+  detail?: ReactNode;
+  /** Never more than two: the rest is in the side panel. */
+  tags?: ReactNode[];
+  person?: string | null;
+  since?: string | null;
+  age?: Age;
+  /** What the age counts from, for its title. */
+  sinceTitle?: string;
+  /** Under the row: a card's own note. */
+  children?: ReactNode;
+  dim?: boolean;
+}
+
+const ICONS = {
+  issue: IconCircleDot,
+  session: IconMessageCircleQuestion,
+  task: IconGitBranch,
+  milestone: IconFlag,
+  test: IconTestPipe,
+};
+const PR_ICONS = { open: IconGitPullRequest, draft: IconGitPullRequestDraft, queue: IconGitMerge };
+
+export function WorkRow(p: RowProps) {
+  const openPr = useOpenPr();
+  const openIssue = useOpenIssue();
+  const Icon = p.kind === 'pr' ? PR_ICONS[p.prState ?? 'open'] : ICONS[p.kind];
+  const n = p.number ?? null;
+  // A PR or an issue opens its side panel; the rest goes to GitHub, when there is an address.
+  const open =
+    n == null
+      ? undefined
+      : p.kind === 'pr'
+        ? openPr(n)
+        : p.kind === 'issue' || p.kind === 'test'
+          ? openIssue(n)
+          : undefined;
+  const href = n != null && p.kind === 'pr' ? prPath(n) : (p.url ?? undefined);
+  const title = href ? (
+    <a className="row-title" href={href} onClick={open} title={p.title}>
+      {p.title}
+    </a>
+  ) : (
+    <span className="row-title" title={p.title}>
+      {p.title}
+    </span>
+  );
+  return (
+    <li className={`row${p.rail ? ` rail-${p.rail}` : ''}${p.dim ? ' dim' : ''}`}>
+      <div className="row-main">
+        <div className="row-line">
+          <Icon size={16} className={`row-icon${p.rail ? ` tone-${p.rail}` : ''}`} aria-hidden />
+          {title}
+          {n != null ? <span className="row-number">#{n}</span> : null}
+          {n != null && p.kind === 'pr' ? <ChangeMark number={n} /> : null}
+        </div>
+        {p.reason || p.detail ? (
+          <div className="row-line row-sub">
+            {p.reason ? (
+              <span className={`row-reason${p.reason.tone ? ` tone-${p.reason.tone}` : ''}`}>{p.reason.text}</span>
+            ) : null}
+            {p.detail ? <span className="row-detail">{p.detail}</span> : null}
+          </div>
+        ) : null}
+        {p.children}
+      </div>
+      <div className="row-end">
+        {(p.tags ?? []).slice(0, 2)}
+        {p.person ? <Avatar login={p.person} /> : null}
+        {p.since !== undefined ? (
+          <span className={`row-age${p.age && p.age !== 'fresh' ? ` age-${p.age}` : ''}`} title={p.sinceTitle}>
+            <Ago at={p.since} />
+          </span>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+/** A soft tag; at most two on a row. */
+export function Tag({ tone, title, children }: { tone?: Tone | 'muted'; title?: string; children: ReactNode }) {
+  return (
+    <span className={`tag tone-${tone ?? 'muted'}`} title={title}>
+      {children}
+    </span>
+  );
+}
+
+/** Whose it is: their initial in a colour of their own, and their page. */
+export function Avatar({ login }: { login: string }) {
+  let h = 0;
+  for (const c of login.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return (
+    <a
+      className="avatar"
+      href={personPath(login)}
+      onClick={follow(personPath(login))}
+      title={login}
+      aria-label={login}
+      // Dark enough in both themes for the white initial (4.5:1 and more).
+      style={{ background: `hsl(${h} 55% 28%)` }}
+    >
+      {login.slice(0, 1).toUpperCase()}
+    </a>
+  );
+}
+
+/** What a PR's row says it waits on; nothing when all is well. */
+export function prReason(pr: PrView): RowProps['reason'] {
+  if (pr.queue.state === 'Blocked') return { text: 'Blocked in the merge queue', tone: 'danger' };
+  if (pr.queue.state) return { text: pr.queue.label, tone: 'teal' };
+  if (pr.draft) return { text: 'Draft' };
+  if (pr.waiting === 'CI FAIL') return { text: 'Red CI', tone: 'danger' };
+  if (pr.conflicting) return { text: 'Conflicts with main', tone: 'danger' };
+  if (pr.waiting === 'CHANGES ASKED') return { text: 'Changes asked', tone: 'warn' };
+  if (pr.review.state === 'Warn' || pr.review.state === 'Fail') return { text: 'Needs a decision', tone: 'warn' };
+  if (pr.review.state === 'Ok') return { text: 'Ready to merge' };
+  if (pr.ci.state === 'Run') return { text: 'CI running' };
+  return null;
+}
+
+/** A PR in any list: the cards, the side panel's lists. */
+export function PrRow({ pr, children, dim }: { pr: PrView; children?: ReactNode; dim?: boolean }) {
+  // The shared filter (lens.tsx): a PR it leaves out isn't drawn.
+  if (!useLens().matches(pr)) return null;
+  const reason = prReason(pr);
+  const tags: ReactNode[] = [];
+  if (pr.reviewing.length)
+    tags.push(
+      <Tag key="reviewing" tone="teal" title="Reviewing it now: a Claude session or a review checkout">
+        {pr.reviewing.join(', ')} reviewing
+      </Tag>,
+    );
+  if (pr.outside) tags.push(<Tag key="outside">Contributor</Tag>);
+  return (
+    <WorkRow
+      kind="pr"
+      prState={pr.queue.state ? 'queue' : pr.draft ? 'draft' : 'open'}
+      title={pr.title}
+      number={pr.number}
+      url={pr.url}
+      rail={reason?.tone === 'danger' || reason?.tone === 'warn' ? reason.tone : null}
+      reason={reason}
+      // A conflict under another reason still needs a rebase.
+      detail={pr.conflicting && reason?.text !== 'Conflicts with main' ? 'needs a rebase' : null}
+      tags={tags}
+      person={pr.author}
+      since={pr.updatedAt}
+      sinceTitle="Last updated"
+      dim={dim}
+    >
+      {children}
+    </WorkRow>
+  );
+}
+
+/** What each reason of a person's work asks, in words, and the state's colour. */
+const REASONS: Record<WorkItem['reason'], { text: string; tone?: Tone; theirs?: string }> = {
+  session: { text: 'Answer Claude', tone: 'amber', theirs: 'Claude waits for them' },
+  'ci-failed': { text: 'Fix red CI', tone: 'danger', theirs: 'Red CI' },
+  'changes-asked': { text: 'Make the changes', tone: 'warn', theirs: 'Changes asked' },
+  conflict: { text: 'Rebase', tone: 'danger', theirs: 'Conflicts with main' },
+  reviewing: { text: 'Finish your review', tone: 'amber', theirs: 'Reviewing it' },
+  're-review': { text: 'Review it again', tone: 'amber', theirs: 'Back for their re-review' },
+  'to-test': { text: 'Test it', tone: 'teal', theirs: 'Waiting for their test' },
+  'runs-to-approve': { text: 'Approve its runs', tone: 'amber' },
+  decision: { text: 'Decide', tone: 'warn' },
+  'to-merge': { text: 'Merge it', tone: 'amber' },
+  'queue-blocked': { text: 'Unblock the queue', tone: 'danger' },
+  'queue-stuck': { text: 'Check the queue', tone: 'danger' },
+  triage: { text: 'Triage it', tone: 'warn' },
+  'nobody-on-it': { text: 'Find someone for it', tone: 'amber' },
+  'claim-quiet': { text: 'Check on the claim', tone: 'amber' },
+  'milestone-due': { text: 'Check the milestone', tone: 'amber' },
+  'blocked-session': { text: 'Unblock them', tone: 'danger' },
+  'stuck-pr': { text: 'Unstick it', tone: 'danger' },
+  'stuck-issue': { text: 'Check on it', tone: 'danger' },
+  'next-review': { text: 'Review it', theirs: 'Next for them to review' },
+  todo: { text: 'Pick it up', theirs: 'Todo' },
+  urgent: { text: 'Start it: urgent', tone: 'danger', theirs: 'Urgent, not started' },
+  claimed: { text: 'Start it', theirs: 'Claimed' },
+  'in-progress': { text: 'In progress' },
+  'awaits-decision': { text: 'Waiting for a decision', tone: 'warn' },
+  ready: { text: 'Ready to merge' },
+  'merge-queue': { text: 'In the merge queue', tone: 'teal' },
+  'no-pr': { text: 'Open a PR', tone: 'amber' },
+  'in-review': { text: 'In review' },
+  'runs-pending': { text: 'Runs to approve' },
+  slot: { text: 'Waiting for a review slot' },
+  'with-qa': { text: 'With the QA', tone: 'teal' },
+  'with-author': { text: 'With the author' },
+  draft: { text: 'Draft' },
+  'on-hold': { text: 'On hold' },
+};
+
+/** The words of a reason: for the reader (Today), or for someone else (their page). */
+export function reasonOf(i: WorkItem, theirs = false): NonNullable<RowProps['reason']> {
+  const r = REASONS[i.reason];
+  // A quiet issue In progress is the reader's to move or hand over.
+  if (i.reason === 'in-progress' && i.flags.quiet) return { text: 'Quiet: push it or hand it over', tone: 'amber' };
+  return { text: theirs ? (r.theirs ?? r.text) : r.text, tone: r.tone ?? null };
+}

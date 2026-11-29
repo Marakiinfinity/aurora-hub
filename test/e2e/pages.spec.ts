@@ -16,7 +16,7 @@ test("a name leads to the person's page: their work by stage, as their own Today
   await expect(panel).toBeHidden();
   await expect(page).toHaveTitle(/^(\(\d+\) )?someone · Aurora Hub$/);
   // Red CI waits on them; a decision after a review is under way.
-  await expect(section(page, 'Act now').locator('li', { hasText: '#43' })).toContainText('CI FAIL');
+  await expect(section(page, 'Act now').locator('li', { hasText: '#43' })).toContainText('Red CI');
   await expect(section(page, 'In flight')).toContainText('#44');
 });
 
