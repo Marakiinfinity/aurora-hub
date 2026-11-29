@@ -132,7 +132,8 @@ a:hover {
   align-items: center;
   gap: var(--sp-2);
 }
-.live::before {
+.live::before,
+.bar-live::before {
   content: "";
   width: 8px;
   height: 8px;
@@ -374,7 +375,7 @@ a:hover {
 @media (max-width: 720px) {
   /* A phone: the title keeps its room; one tag (the Priority, first), and the avatar without the login. */
   .row-end .tag + .tag,
-  .avatar-login {
+  .row-end .avatar-login {
     display: none;
   }
 }
@@ -1688,6 +1689,7 @@ fieldset.segmented {
   top: 0;
   height: 100vh;
   overflow-y: auto;
+  scrollbar-width: thin;
   background: var(--surface-1);
   border-right: 1px solid var(--surface-2);
 }
@@ -1717,13 +1719,20 @@ fieldset.segmented {
   flex-direction: column;
   gap: var(--sp-4);
 }
-.nav-zone {
+.nav-zone ul {
   display: flex;
   flex-direction: column;
   gap: var(--sp-half);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* The header's live dot: on a phone only, where the sidebar's is in the menu. */
+.bar-live {
+  display: none;
 }
 .zone-label {
-  margin: 0;
+  display: block;
   padding: 0 var(--sp-2) var(--sp-1);
   color: var(--muted-dim);
   font-size: var(--fs-12);
@@ -1822,12 +1831,19 @@ fieldset.segmented {
   color: var(--ink);
 }
 .side-drawer::backdrop {
-  background: rgb(0 0 0 / 0.5);
+  background: rgb(7 11 31 / 0.55);
+}
+.side-drawer .side-inner {
+  padding-bottom: max(var(--sp-4), env(safe-area-inset-bottom));
 }
 
 @media (max-width: 1199px) {
   .shell {
     grid-template-columns: 60px minmax(0, 1fr);
+  }
+  /* A scrollbar would take a third of the rail: it scrolls without one. */
+  .side {
+    scrollbar-width: none;
   }
   .side .side-inner {
     padding: var(--sp-4) var(--sp-2);
@@ -1835,7 +1851,7 @@ fieldset.segmented {
   }
   .side .nav-label,
   .side .zone-label,
-  .side .live,
+  .side .live-text,
   .side .avatar-login {
     position: absolute;
     width: 1px;
@@ -1866,11 +1882,14 @@ fieldset.segmented {
 @media (max-width: 720px) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
-    /* Clear of the tab bar. */
-    padding-bottom: calc(2 * var(--sp-6));
+    /* Clear of the tab bar, and of a phone's home indicator under it. */
+    padding-bottom: calc(2 * var(--sp-6) + env(safe-area-inset-bottom));
   }
   .side {
     display: none;
+  }
+  .bar-live {
+    display: inline-flex;
   }
   .card-page {
     padding: var(--sp-2);
@@ -1881,7 +1900,9 @@ fieldset.segmented {
     inset: auto 0 0;
     z-index: 2;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    /* As many columns as tabs: a QA alone has four. */
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     padding: var(--sp-1) var(--sp-1) max(var(--sp-2), env(safe-area-inset-bottom));
     background: var(--surface-1);
     border-top: 1px solid var(--surface-2);

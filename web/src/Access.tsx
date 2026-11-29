@@ -5,7 +5,7 @@
 // rule instead of their roles', and the history.
 // A rule gives PRs, issues and QA work a level each (all, their own, none);
 // PRs and issues can also list labels shown whatever the level. Opened from
-// the top bar.
+// the foot of the sidebar.
 
 import { IconLockFilled, IconPencilFilled, IconPlus, IconTrashFilled, IconX } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';

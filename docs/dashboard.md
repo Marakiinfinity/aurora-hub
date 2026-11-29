@@ -40,7 +40,7 @@ Roles only decide what is offered: a page left out still opens from a link
 or search, with what your access shows. A page your access empties (Ship
 without PRs, the board without issues) is left out, as a card is.
 
-Every card has a page of its own, its cards one above the other:
+The cards have pages of their own, the cards one above the other:
 `/people` (Work in progress), `/builds` (Build health and the merge
 queue), `/board`, `/epics` (Epics and Milestones), `/crashes`, `/tasks`
 and `/activity` (search finds it; it isn't in the sidebar). The PR cards
@@ -164,7 +164,9 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
   without, puts that PR or issue first; open ones come before closed ones.
   Arrows move, Enter opens, Ctrl+Enter opens in a new tab. A PR, an epic, a
   milestone and a person open their page; another issue or a task opens on
-  GitHub. A card is brought into view, shown again if hidden and unfolded if
+  GitHub. A card with a page of its own opens that page (`activity` opens
+  Activity, `build health` Builds); one of the PR cards or My queue is
+  brought into view on the dashboard, shown again if hidden and unfolded if
   folded.
 - **Filters**, as on GitHub, stack with the words and with each other:
   `pr:fog author:me label:render -is:draft`. `-` before one excludes, and a
@@ -432,15 +434,15 @@ with what the page showed when you left. A first visit marks nothing.
 
 ## The shared filter
 
-The filter button at the top (on Dashboard and Ship) opens a bar that
-narrows the PRs every card and Ship's lanes show, in the search box's
+The filter button at the top (on the dashboard, Ship, People and Builds)
+opens a bar that narrows the PRs every card and Ship's lanes show, in the search box's
 language: `author:circuskid label:render -is:draft fog`. It reads what a PR
 row has: `author:` (`me` is you), `label:`, `is:draft` and `is:open`, `-` to
 exclude, and words against the title or a PR's `#number` (exactly that PR).
 Filters a PR row hasn't (`status:`, `milestone:`, `is:merged`…) are not used,
 and the bar says so; `author:me` waits until the Hub knows who you are.
 
-It applies as typing pauses, stays while you move between Dashboard and Ship,
+It applies as typing pauses, stays while you move between these pages,
 and lives in the address (`?f=`), so a filtered view can be shared. Under a
 card, a line says how many of its PRs it left out; the cards' counts stay
 the whole team's. On Ship the lanes' counts, slow and stuck follow it; its

@@ -23,7 +23,7 @@ import { isLensView, navigate, setLens, useLensText, usePath, useRoute } from '.
 import { Search } from './Search';
 import { Settings } from './Settings';
 import { ShipPage } from './Ship';
-import { Sidebar, TabBar } from './Sidebar';
+import { liveText, Sidebar, TabBar } from './Sidebar';
 import { TodayPage } from './Today';
 import { setActCount, setPageTitle } from './title';
 import type { Access, MeModel, SessionUser, WidgetId } from './types';
@@ -99,13 +99,13 @@ function App() {
   const [editing, setEditing] = useState(false);
   const [lensOpen, setLensOpen] = useState(false);
   const lensText = useLensText();
-  const { data: me } = useQuery<MeAnswer>({
+  const { data: me, isError: meFailed } = useQuery<MeAnswer>({
     queryKey: ['me'],
     // An error body (401, or 503 while GitHub can't confirm membership) is not a user.
     queryFn: () => fetch('/api/me').then((r) => (r.ok ? r.json() : Promise.reject(new Error(`/api/me: ${r.status}`)))),
   });
   const access = me?.access;
-  // Your Act now count: on Today's link, the tab title and the app's icon; nothing at zero.
+  // Your Act now count: on your home's entry in the sidebar, the tab title and the app's icon; nothing at zero.
   const act = useWidget<MeModel>('me').data?.counts?.act ?? 0;
   useEffect(() => setActCount(act), [act]);
   const cards = cardsFor(access);
@@ -113,11 +113,13 @@ function App() {
   const route = useRoute();
   const dashboard = route.page === 'dashboard';
   const seesPrs = seesOf(access).prs;
-  // Which pages the sidebar offers them (web/src/nav.ts): none until /api/me answers, not a guess.
+  // Which pages the sidebar offers them (web/src/nav.ts): none until /api/me answers, not a guess;
+  // if it can't answer, a dev's, so the pages stay in reach (the server still shows only what they may see).
+  const known = !!me || meFailed;
   const roles = navRoles(me?.roles ?? [], access);
-  const zones = me ? navFor(roles, access) : [];
+  const zones = known ? navFor(roles, access) : [];
   const offered = zones.flatMap((z) => z.pages);
-  const tabs = me ? tabsFor(roles, access) : [];
+  const tabs = known ? tabsFor(roles, access) : [];
   // Search finds every page their access leaves something in, offered or not; one entry per address.
   const searchPages = [...offered, ...NAV.filter((p) => pageShows(p, access))].filter(
     (p, i, all) => all.findIndex((q) => q.path === p.path) === i,
@@ -126,7 +128,7 @@ function App() {
   const here: NavPage | undefined = navAt(path, offered);
   // Your Act now count: on your home's entry (the first of Me), the tab title and the app's icon.
   const actOn = offered.find((p) => p.zone === 'me')?.id;
-  const lensView = isLensView(path) && route.page !== 'missing';
+  const lensView = isLensView(path);
   // Someone who is only a contributor starts on their view: the dashboard holds little of theirs.
   const onlyContributes =
     !!me && access?.from !== 'planner' && me.roles.length > 0 && me.roles.every((r) => r === LOGIN_ROLE);
@@ -171,7 +173,7 @@ function App() {
     live,
     login: me?.login,
     // Priorities: a dev reads them, a planner edits them (docs/priorities.md).
-    priorities: roles.has('dev') || roles.has('planner'),
+    priorities: !!me && (roles.has('dev') || roles.has('planner')),
     planner: access?.from === 'planner',
     onSettings: () => setSettings(true),
   };
@@ -183,6 +185,10 @@ function App() {
       <div className="content">
         <header className="bar">
           <h1>{here?.label ?? 'Aurora Hub'}</h1>
+          {/* On a phone the sidebar is in the menu: the live dot stays in sight here. */}
+          <span className={`bar-live live-${live}`} title={liveText(live)}>
+            <span className="visually-hidden">{liveText(live)}</span>
+          </span>
           <span className="spacer" />
           <ChangesChip />
           <Search pages={searchPages} cards={searchCards} onCard={onCard} />

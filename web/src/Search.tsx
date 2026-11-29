@@ -96,7 +96,7 @@ const quote = (v: string) => (/\s/.test(v) ? `"${v}"` : v);
 const typing = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
 
-const OPEN = 'hub:search';
+const OPEN = 'hub-search';
 /** Opens the search box from elsewhere: the phone's tab bar. */
 export const openSearch = () => dispatchEvent(new Event(OPEN));
 

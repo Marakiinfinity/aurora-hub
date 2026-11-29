@@ -226,6 +226,24 @@ export const QA_ROLE = 'qa';
  */
 export const MAINTAINER_ROLE = 'maintainer';
 
+/** The Hub's four hats, for the homes, the sidebar and the tags of a person's work. */
+export type Hat = 'dev' | 'qa' | 'planner' | 'contributor';
+
+/**
+ * The hats `roles` give: `qa` a QA, `contributor` a contributor, any other
+ * role (dev, maintainer, a team's own) a dev; a planner from `planners`.
+ * The server's work engine and the web app's sidebar both read it.
+ */
+export function workRoles(roles: readonly string[] | undefined, planner: boolean): Hat[] {
+  const r = roles ?? [];
+  const out: Hat[] = [];
+  if (r.some((x) => x !== LOGIN_ROLE && x !== QA_ROLE)) out.push('dev');
+  if (r.includes(QA_ROLE)) out.push('qa');
+  if (r.includes(LOGIN_ROLE)) out.push('contributor');
+  if (planner) out.push('planner');
+  return out.length ? out : ['dev'];
+}
+
 /** Whether a maintainer's moves on the team's PRs are someone's work: every check goes through this. */
 export const isMaintainer = (access: Pick<Access, 'roles'>) => !!access.roles?.includes(MAINTAINER_ROLE);
 

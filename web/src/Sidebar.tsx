@@ -12,7 +12,7 @@ import {
   IconSettingsFilled,
   IconShieldLock,
 } from '@tabler/icons-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { openAccess } from './Access';
 import type { NavPage, navFor } from './nav';
 import { PAGE_ICONS } from './navIcons';
@@ -65,7 +65,13 @@ function Entry({ p, on, count }: { p: NavPage; on: boolean; count: number }) {
   );
 }
 
+/** Your link to the Hub's state: Live, Connecting or Reconnecting. */
+export const liveText = (live: ShellProps['live']) =>
+  live === 'live' ? 'Live' : live === 'connecting' ? 'Connecting' : 'Reconnecting';
+
 export function Sidebar(p: ShellProps) {
+  // Its own ids: the phone's menu draws a second sidebar while the first is hidden.
+  const id = useId();
   return (
     <div className="side-inner">
       <a className="side-brand" href="/" onClick={follow('/')} title="Aurora Hub">
@@ -87,10 +93,16 @@ export function Sidebar(p: ShellProps) {
       <nav className="side-nav" aria-label="Pages">
         {p.zones.map((z) => (
           <div key={z.id} className="nav-zone">
-            <h2 className="zone-label">{z.label}</h2>
-            {z.pages.map((pg) => (
-              <Entry key={pg.id} p={pg} on={pg.id === p.current} count={pg.id === p.actOn ? p.act : 0} />
-            ))}
+            <span className="zone-label" id={`${id}-${z.id}`}>
+              {z.label}
+            </span>
+            <ul aria-labelledby={`${id}-${z.id}`}>
+              {z.pages.map((pg) => (
+                <li key={pg.id}>
+                  <Entry p={pg} on={pg.id === p.current} count={pg.id === p.actOn ? p.act : 0} />
+                </li>
+              ))}
+            </ul>
           </div>
         ))}
       </nav>
@@ -125,8 +137,9 @@ export function Sidebar(p: ShellProps) {
         </button>
         <div className="side-status">
           <StatusButton />
+          {/* The rail keeps the dot; its words on hover. */}
           <span className={`live live-${p.live}`} title={p.live === 'live' ? 'Updates arrive live' : 'Reconnecting…'}>
-            {p.live === 'live' ? 'Live' : p.live === 'connecting' ? 'Connecting' : 'Reconnecting'}
+            <span className="live-text">{liveText(p.live)}</span>
           </span>
         </div>
         {p.login ? (
@@ -194,7 +207,15 @@ export function TabBar(p: ShellProps) {
           Menu
         </button>
       </nav>
-      <dialog ref={ref} className="side-drawer" aria-label="Menu" onClose={() => setMenu(false)}>
+      <dialog
+        ref={ref}
+        className="side-drawer"
+        aria-label="Menu"
+        // Its own close only: the Hub status opened from it closes into it.
+        onClose={(e) => {
+          if (e.target === e.currentTarget) setMenu(false);
+        }}
+      >
         {menu ? <Sidebar {...p} /> : null}
       </dialog>
     </>

@@ -24,8 +24,8 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
 ## Features
 
 - **A sidebar for your role**: Me, Team and Project, offering the pages a
-  dev, a QA, a contributor or a planner uses; every card has a page of its
-  own (`/board`, `/builds`…). An icon rail on a narrower screen, a tab bar
+  dev, a QA, a contributor or a planner uses; the cards have pages of
+  their own (`/board`, `/builds`…), the PR cards and My queue aside. An icon rail on a narrower screen, a tab bar
   on a phone
   ([the dashboard](docs/dashboard.md#pages-and-the-sidebar)).
 - **Every PR, sorted**: ready to merge, waiting on its author, ready for
@@ -83,7 +83,7 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   moved (CI red, reviewed, queued…) and a list of them with what was merged
   ([the dashboard](docs/dashboard.md#since-your-last-visit)).
 - **One filter for every view**: `author:me label:render -is:draft` narrows
-  the PRs on the dashboard, on Ship and on the cards' pages, kept in the address to share
+  the PRs on the dashboard, on Ship, People and Builds, kept in the address to share
   ([the dashboard](docs/dashboard.md#the-shared-filter)).
 - **Ship**, the PR pipeline at `/ship`: each open PR once, in lanes from
   waiting on its author to the merge queue, the slow and stuck ones

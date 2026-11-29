@@ -35,6 +35,9 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
 - 🟡 PR 6a: a sidebar with Me, Team and Project, and a page per card (2026-11-29; task `sidebar-and-pages`): `web/src/nav.ts` holds which pages each role is offered (`test/web/nav.test.ts`), read by the sidebar, the phone's tab bar and search; an icon rail under 1200 px; `/people`, `/builds`, `/board`, `/epics`, `/crashes`, `/tasks` and `/activity`; the old addresses unchanged.
   - To check once deployed: each role's sidebar on the real teams (a QA alone, a contributor, a planner); the rail and the tab bar on the devices people use.
   - ⬜ Later: the role switcher and a role-aware Me zone come with PR 8; My PRs and Reviews with PRs 7 and 14.
+  - ⬜ Later: the rail names its pages on hover only; a keyboard user tabbing through it sees no name.
+  - ⬜ Later: beside the sidebar the dashboard fits a column fewer (two at 1440 px); Pulse replaces it in PR 6b.
+  - ⬜ Later: the page's title in the bar repeats the heading under it on Today, Ship and the QA page.
 - ⬜ PR 6b: the dashboard becomes Pulse, fixed tiles, without the layout editor and the masonry.
 - ⬜ PR 6c: a Pull requests page replaces Ship and the five PR cards (`/ship` redirects there); a My machines page.
 - ⬜ PR 7: Today as a focus page: a next action card, stage sections, a Done today strip, role tags.

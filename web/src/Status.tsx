@@ -1,4 +1,4 @@
-// The Hub's own health: a dot in the top bar (green, amber, red) and, on a
+// The Hub's own health: a dot at the foot of the sidebar (green, amber, red) and, on a
 // click, when GitHub was last read, the webhooks, the quota, the reporters
 // and the last Discord and push deliveries.
 

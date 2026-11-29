@@ -4,11 +4,11 @@
 // Access rule's, on the server (src/access/). A page whose cards the reader's
 // access empties is left out, as the dashboard leaves out such a card.
 
-import { LOGIN_ROLE } from '../../src/access/access.js';
+import { type Hat, workRoles } from '../../src/access/access.js';
 import type { Access } from './types.js';
 
 /** The roles the pages are offered by; `planner` is hub.config.yaml's `planners`, not a team role. */
-export type NavRole = 'dev' | 'qa' | 'contributor' | 'planner';
+export type NavRole = Hat;
 export type Zone = 'me' | 'team' | 'project';
 /** What a page needs the reader's access to leave something in. */
 export type Needs = 'prs' | 'issues' | 'both' | 'qa' | null;
@@ -28,6 +28,8 @@ export interface NavPage {
   tab?: number;
   /** The dashboard cards it shows, for a page of cards. */
   cards?: string[];
+  /** Its cards list PRs the shared filter narrows (lens.tsx): the filter shows there. */
+  lens?: true;
 }
 
 const any =
@@ -92,10 +94,11 @@ export const NAV: NavPage[] = [
     label: 'People',
     path: '/people',
     zone: 'team',
-    hint: "everyone's work in progress: agents, worktrees, PRs, issues",
+    hint: "Work in progress: everyone's agents, worktrees, PRs and issues",
     needs: 'both',
     shows: any('dev', 'planner'),
     cards: ['work'],
+    lens: true,
   },
   {
     id: 'qa-team',
@@ -120,10 +123,11 @@ export const NAV: NavPage[] = [
     label: 'Builds',
     path: '/builds',
     zone: 'team',
-    hint: "main's CI, the nightly and the release, the merge queue",
+    hint: "Build health: main's CI, the nightly and the release; the merge queue",
     needs: null,
     shows: any('dev', 'qa', 'planner'),
     cards: ['builds', 'mergequeue'],
+    lens: true,
   },
   {
     id: 'board',
@@ -191,16 +195,13 @@ export const ZONES: { id: Zone; label: string }[] = [
 ];
 
 /**
- * The roles the pages are offered by: their teams' roles, and planner from
- * the `planners:` list. Anyone with none of them (a role named otherwise in
- * the config) is offered a dev's pages, as everyone was before roles.
+ * The roles the pages are offered by: the hats the work engine gives
+ * (src/access/access.ts workRoles), so the sidebar offers the pages of the
+ * work Today holds. Any role but qa and contributor is a dev's; planner is
+ * the `planners:` list.
  */
 export function navRoles(roles: readonly string[], access: Pick<Access, 'from'> | null | undefined): Set<NavRole> {
-  const r = new Set<NavRole>();
-  for (const x of roles) if (x === 'dev' || x === 'qa' || x === LOGIN_ROLE) r.add(x as NavRole);
-  if (access?.from === 'planner') r.add('planner');
-  if (!r.size) r.add('dev');
-  return r;
+  return new Set(workRoles(roles, access?.from === 'planner'));
 }
 
 /** What the reader's access leaves something in. */

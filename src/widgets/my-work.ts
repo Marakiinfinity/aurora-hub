@@ -30,7 +30,7 @@
 // tasks, and nothing else changes. Pure, for the tests: the snapshot is the
 // one their access scopes (src/access/access.ts).
 
-import { isMaintainer, LOGIN_ROLE, QA_ROLE } from '../access/access.js';
+import { type Hat, isMaintainer, workRoles } from '../access/access.js';
 import type { WaitingFor } from '../db/schema.js';
 import { type Age, ageOf, maintainerWhy, placeOf } from '../domain/pipeline.js';
 import { PR_SLOT_LABEL } from '../domain/pr-slots.js';
@@ -84,7 +84,7 @@ export type Stage = 'act' | 'next' | 'flight' | 'others' | 'parked';
 export const STAGES: readonly Stage[] = ['act', 'next', 'flight', 'others', 'parked'];
 
 /** The hats a person wears in the Hub: which home is theirs, and which items a role home shows. */
-export type Role = 'dev' | 'qa' | 'planner' | 'contributor';
+export type Role = Hat;
 
 /** Why an item is where it is: a closed list, which the pages put in words. */
 export type ReasonCode =
@@ -213,17 +213,8 @@ const NO_TIME = '9999-12-31T23:59:59.999Z';
 const same = (a: string | null | undefined, b: string) => a?.toLowerCase() === b.toLowerCase();
 const hasLabel = (labels: string[], l: string) => labels.some((x) => x.toLowerCase() === l);
 
-/** The hats `roles` give: the sign-in roles mapped onto the Hub's, a planner from `planners`. */
-export function workRoles(roles: readonly string[] | undefined, planner: boolean): Role[] {
-  const r = roles ?? [];
-  const out: Role[] = [];
-  // dev, maintainer, or a team's own role name: work on the code.
-  if (r.some((x) => x !== LOGIN_ROLE && x !== QA_ROLE)) out.push('dev');
-  if (r.includes(QA_ROLE)) out.push('qa');
-  if (r.includes(LOGIN_ROLE)) out.push('contributor');
-  if (planner) out.push('planner');
-  return out.length ? out : ['dev'];
-}
+// The hats (workRoles) live with the roles, in src/access/access.ts: the web app's sidebar reads them too.
+export { workRoles };
 
 /** An item while it is built: with the key it sorts by. */
 type Draft = WorkItem & { order: Ranked; first?: boolean };

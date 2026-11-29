@@ -8,7 +8,7 @@ test('the sidebar leads to a page per card, and marks where you are', async ({ p
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto('/auth/login?next=/today');
   const nav = page.getByRole('navigation', { name: 'Pages' });
-  await expect(nav.getByRole('heading')).toHaveText(['Me', 'Team', 'Project']);
+  for (const zone of ['Me', 'Team', 'Project']) await expect(nav.getByRole('list', { name: zone })).toBeVisible();
 
   await nav.getByRole('link', { name: 'Board', exact: true }).click();
   await expect(page).toHaveURL(/\/board$/);
@@ -16,10 +16,13 @@ test('the sidebar leads to a page per card, and marks where you are', async ({ p
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Board');
   await expect(page).toHaveTitle(/Board · Aurora Hub/);
   await expect(page.locator('main section.card h2')).toHaveText(['Board']);
+  // The board's rows aren't PR rows: no PR filter to offer.
+  await expect(page.getByRole('button', { name: /Filter the PRs/ })).toHaveCount(0);
 
   // Builds: main's CI and the merge queue together.
   await nav.getByRole('link', { name: 'Builds', exact: true }).click();
   await expect(page.locator('main section.card h2')).toHaveText(['Build health', 'Merge queue']);
+  await expect(page.getByRole('button', { name: /Filter the PRs/ })).toBeVisible();
 
   // Every old address still opens its page.
   for (const [path, heading] of [
@@ -50,14 +53,21 @@ test('on a phone, a tab bar: a home, two pages, search and the menu', async ({ p
   const tabs = page.getByRole('navigation', { name: 'Tabs' });
   await expect(tabs.getByRole('link')).toHaveText([/^Today/, 'Board', 'Ship']);
   await expect(tabs.getByRole('link', { name: /^Today/ })).toHaveAttribute('aria-current', 'page');
+  // The live dot stays in sight, in the header.
+  await expect(page.locator('.bar-live')).toBeVisible();
+  await expect(page.locator('.bar-live')).toHaveText('Live');
 
   await tabs.getByRole('button', { name: 'Search' }).click();
   await expect(page.getByRole('dialog', { name: 'Search' })).toBeVisible();
   await page.keyboard.press('Escape');
 
-  // The menu: every page, and a pick closes it.
+  // The menu: every page; Escape closes it, and so does a pick.
   await tabs.getByRole('button', { name: 'Menu' }).click();
   const menu = page.getByRole('dialog', { name: 'Menu' });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await tabs.getByRole('button', { name: 'Menu' }).click();
   await menu.getByRole('link', { name: 'Crashes' }).click();
   await expect(page).toHaveURL(/\/crashes$/);
   await expect(menu).toBeHidden();

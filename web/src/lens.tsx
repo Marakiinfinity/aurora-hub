@@ -1,6 +1,7 @@
 // The shared filter on the page: one query (src/domain/lens.ts) narrowing the
-// PRs of the dashboard's cards and Ship's lanes, edited in the bar under the
-// header and kept in the address (`?f=`).
+// PRs of the dashboard's cards, Ship's lanes and the People and Builds pages
+// (web/src/nav.ts, `lens`), edited in the bar under the header and kept in the
+// address (`?f=`).
 
 import { IconFilter, IconX } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';

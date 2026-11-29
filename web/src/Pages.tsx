@@ -2,7 +2,7 @@
 // /milestone/<n>): each gathers what the cards scatter, computed on the Hub
 // (src/widgets/pages.ts). Names, epics and milestones link here from the
 // cards, the side panel, Ship and search. And the QA page (/qa), from the
-// bar's views: the issues given to a QA (src/widgets/qa.ts). And the
+// sidebar: the issues given to a QA (src/widgets/qa.ts). And the
 // contributor view (/contribute): the issues offered to someone to take,
 // theirs, and their PRs (src/widgets/contribute.ts); a planner offers issues
 // there.
