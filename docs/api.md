@@ -13,26 +13,26 @@ models leave out the rest.
 
 ## Reading
 
-| Request                              | Returns                                                                                                           | Token |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | ----- |
-| `GET /api/widgets/:id`               | One widget's model (`me`, `board` and `today` are the signed-in user's)                                           | read  |
-| `GET /api/prs`                       | Every open PR, bots left out: panel order, hidden last                                                            | read  |
-| `GET /api/prs/:number`               | One PR: branch, checks, last review; merged and closed too ([below](#one-pr))                                     | read  |
-| `GET /api/search?q=`                 | PRs, issues, milestones and TASKS.md lines: words and filters ([below](#search))                                  | read  |
-| `GET /api/search/values?key=&q=`     | The values a search filter can take                                                                               | read  |
-| `GET /api/people/:login`             | Someone: their PRs and where each stands, reviews, issues, agents, merges ([below](#people-epics-and-milestones)) | read  |
-| `GET /api/epics/:number`             | An epic: its sub-issues by board column, with the PRs closing them                                                | read  |
-| `GET /api/milestones/:number`        | A milestone: its issues by board column, its epics                                                                | read  |
-| `GET /api/qa`                        | The issues given to a QA, and what each QA has done ([below](#people-epics-and-milestones))                       | read  |
-| `GET /api/contribute`                | The issues offered to you to take, and yours; a planner: everyone's ([below](#people-epics-and-milestones))       | read  |
-| `GET /api/me/queue`                  | The `me` model                                                                                                    | read  |
-| `GET /api/me`                        | Who is signed in, their roles and `access`: what they see, and why (`from`: `planner`, `person` or `roles`)       | read  |
-| `GET /api/board?list=&q=&mine=1`     | One board list, searched                                                                                          | read  |
-| `GET /api/tasks?marker=&section=&q=` | TASKS.md lines, by state and section, searched                                                                    | read  |
-| `GET /api/status`                    | The Hub's status panel                                                                                            | read  |
-| `GET /api/ws` (websocket)            | Live models ([below](#websocket))                                                                                 | no    |
-| `GET /api/version`                   | The running Hub's build id                                                                                        | —     |
-| `GET /calendar/<token>.ics`          | The calendar feed (no session: the token is the key)                                                              | —     |
+| Request                              | Returns                                                                                                     | Token |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------- | ----- |
+| `GET /api/widgets/:id`               | One widget's model (`me`, `board` and `today` are the signed-in user's)                                     | read  |
+| `GET /api/prs`                       | Every open PR, bots left out: panel order, hidden last                                                      | read  |
+| `GET /api/prs/:number`               | One PR: branch, checks, last review; merged and closed too ([below](#one-pr))                               | read  |
+| `GET /api/search?q=`                 | PRs, issues, milestones and TASKS.md lines: words and filters ([below](#search))                            | read  |
+| `GET /api/search/values?key=&q=`     | The values a search filter can take                                                                         | read  |
+| `GET /api/people/:login`             | Someone: their work by stage, epics, agents, merges ([below](#people-epics-and-milestones))                 | read  |
+| `GET /api/epics/:number`             | An epic: its sub-issues by board column, with the PRs closing them                                          | read  |
+| `GET /api/milestones/:number`        | A milestone: its issues by board column, its epics                                                          | read  |
+| `GET /api/qa`                        | The issues given to a QA, and what each QA has done ([below](#people-epics-and-milestones))                 | read  |
+| `GET /api/contribute`                | The issues offered to you to take, and yours; a planner: everyone's ([below](#people-epics-and-milestones)) | read  |
+| `GET /api/me/queue`                  | The `me` model: your work's counts by stage and its first items                                             | read  |
+| `GET /api/me`                        | Who is signed in, their roles and `access`: what they see, and why (`from`: `planner`, `person` or `roles`) | read  |
+| `GET /api/board?list=&q=&mine=1`     | One board list, searched                                                                                    | read  |
+| `GET /api/tasks?marker=&section=&q=` | TASKS.md lines, by state and section, searched                                                              | read  |
+| `GET /api/status`                    | The Hub's status panel                                                                                      | read  |
+| `GET /api/ws` (websocket)            | Live models ([below](#websocket))                                                                           | no    |
+| `GET /api/version`                   | The running Hub's build id                                                                                  | —     |
+| `GET /calendar/<token>.ics`          | The calendar feed (no session: the token is the key)                                                        | —     |
 
 ### One PR
 
@@ -82,14 +82,14 @@ dashboard](dashboard.md#search-and-pages).
 The pages of [the dashboard](dashboard.md#people-epics-and-milestones), from
 the latest snapshot and the rows it doesn't hold:
 
-- `GET /api/people/:login`: `prs` (their open PRs, each with its Ship
-  `lane`, `laneLabel`, `since`, `age`, `why`, and `onHold`), `reviewing`,
-  `next` (what they'd review next, within their profiles' limits),
-  `nextLimited` (how many the limits took from it), `issues` (open ones assigned to them, by
-  board column: `{ status, items }`), `epics`, `work` (their agent tasks and
-  sessions, or null), `merged` (their latest 10) and `lastActive` (their own
-  last commit, review or report). Any login GitHub allows; someone with
-  nothing open gets empty lists. A login GitHub wouldn't allow is a 400.
+- `GET /api/people/:login`: `myWork` (their work as their own Today has it,
+  from what the reader may see: `items`, each with its `stage`, `reason`,
+  `role`, `why`, `since` and `age`, and `counts` by stage; the
+  [engine](dashboard.md#your-work-one-engine)), `epics`, `work` (their agent
+  tasks and sessions, or null), `merged` (their latest 10) and `lastActive`
+  (their own last commit, review or report). Any login GitHub allows;
+  someone with nothing open gets empty lists. A login GitHub wouldn't allow
+  is a 400.
 - `GET /api/epics/:number`: `epic`, `open` (its open sub-issues by board
   column), `closed` (the latest 20) and `people` (who has its open ones). Not
   an epic, or unknown: a 404.

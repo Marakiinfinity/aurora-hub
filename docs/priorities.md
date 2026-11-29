@@ -1,12 +1,13 @@
-# Priorities: the order of My queue
+# Priorities: the order of your work
 
-My queue's **Next up** is one list: the issues assigned to you that are
-in the board's **Todo** (epics left out: they are landmarks, on their own
-card) and up to ten PRs ready for your review. Only Todo, the ones you
-claimed included: an issue In progress is picked up already (Work in
-progress shows it), one in Waiting Review is with its QA, and one in
-Triage, Backlog or on no board isn't planned yet. Today keeps its own
-statuses. It follows three keys, in this order
+Your [work](dashboard.md#your-work-one-engine), which Today, My queue and
+your person page show, is in five stages; **Up next** is one list: up to ten
+PRs ready for your review and the issues assigned to you that are in the
+board's **Todo**, your urgent ones in **Triage**, and the ones you claimed
+and haven't started (epics left out: they are landmarks, on their own
+card). An issue In progress is under way (In flight), one in Waiting Review
+is with its QA, and one in Triage that isn't urgent, in Backlog or on no
+board isn't planned yet. Every stage follows three keys, in this order
 (`src/domain/priorities.ts`):
 
 1. the board's **Priority** field (Urgent, High, Medium, Low, then none). A
@@ -27,43 +28,36 @@ Priority still comes first: a PR that closes no prioritised issue comes
 after your prioritised issues, wherever PR review is.
 
 Each row shows what it is (an issue, or a PR to review), its Priority, the
-entry it matched, and how long it has waited. A line above Next up names
-the profiles in use.
+entry it matched, and how long it has waited. A line above Today's stages
+names the profiles in use.
 
 ## Limits and priorities
 
 Each entry is either only a **priority** (the default) or a **limit** (the
 lock in the window). A priority orders the queue and leaves everything
 else in it. A limit also filters: when your profile or the team focus has
-limits, only the items matching one of them show, and a line under Next up
-counts the others (for PRs, those that would have had one of its ten
-places). The limits of the two profiles add up: an item matching any of
+limits, only the items matching one of them show; the others are parked
+and counted (for PRs, those that would have had one of the ten places). The limits of the two profiles add up: an item matching any of
 them shows, and a label can be a limit in one profile and only a priority in
 the other (a limit in either is a limit). So a team focus with `crash` as a
 limit keeps everyone on crashes; a person whose own labels have PR review as
 a limit, under a team focus without limits, sees only PRs to review.
 
-The limits hold for what you would pick up next: Today's next reviews,
-issues to test and your issues follow them too, and a planner's
-maintenance work its label limits (PR review doesn't limit it), with a
-count at the bottom of what it would have listed (its board issues; the
-reviews that would have had one of the next places, unless the page shows
-them as a maintainer's work; the maintenance work), and a
-person's page suggests the PRs to review within them, with how many they
-took a place from. Your own PRs, the reviews you are in, a maintainer's
-work on a PR suggested to you to review and the issues you
+The limits hold for what you would pick up next, in Act now and Up next:
+the next reviews, the issues to test and your Todo and urgent issues, and a
+maintainer's moves their label limits (PR review doesn't limit those); what
+they leave out is parked and counted, once, unless another stage shows it.
+Your own PRs, the reviews you are in, your work under way, a maintainer's
+move on your PR or on a PR suggested to you to review, and the issues you
 [claimed](dashboard.md#contribute) are never left out. A limit in the team focus holds for
 everyone: a team focus whose limits leave PR review out leaves the PRs to
 review out of everyone's suggestions, until it is ticked or added.
 
-[Today](dashboard.md#today) follows the same order in each of its groups:
-your PRs waiting on you, your reviews, the issues you test as a QA, a
-planner's maintenance work and your issues (Triage, Todo and In progress,
-and the ones you claimed).
-There the third key is the time an item shows: a PR's time in its Ship
-lane, an urgent or quiet issue's time since its last update, and an issue
-to test's since it reached Waiting Review. The next reviews keep My queue's
-order, after the reviews you are in.
+The third key is the time an item shows: a PR's time in its Ship lane, an
+urgent or quiet issue's time since its last update, an issue to test's
+since it reached Waiting Review, any other issue's since it was opened.
+Your waiting sessions come first in Act now, and the next reviews keep
+their own order (by the time since they were opened) within Up next.
 
 A contributor's own profile (a shared one set as theirs, or their own
 labels) also **offers** them the Todo issues nobody is assigned that carry
@@ -98,7 +92,7 @@ signed in, and anyone else who has own labels, so a profile can be set
 before someone's first visit and any label freed.
 
 The editor's preview shows the order an edit gives, the team focus after
-it, in one list as Next up shows it: the first ten PRs ready for a review
+it, in one list as Up next orders it: the first ten PRs ready for a review
 (anyone's) and the board's Todo issues, 19 rows at most, with
 how many its limits leave out.
 

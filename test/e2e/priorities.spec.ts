@@ -10,10 +10,6 @@ test('a planner makes a profile, sets the team focus, and My queue follows it', 
   await page.goto('/auth/login');
   await expect(page.locator('.live')).toHaveText('Live');
   await expect(me(page).locator('.focus')).toContainText('Ordered by Priority, then time waiting.');
-  // The urgent board issue assigned to the tester shows its Priority.
-  await expect(me(page).locator('.up-issue', { hasText: 'Fog in busy regions' }).locator('.why')).toContainText(
-    'Urgent',
-  );
 
   await page.getByRole('button', { name: 'Priorities: how My queue and Today are ordered' }).click();
   const dialog = page.getByRole('dialog', { name: 'Priorities' });
@@ -78,6 +74,11 @@ test('a planner makes a profile, sets the team focus, and My queue follows it', 
   await page.keyboard.press('Escape');
 
   await expect(me(page).locator('.focus')).toContainText('your own labels, 1.0 push (team)');
-  // The PRs to review in Next up say the review entry placed them.
-  await expect(me(page).locator('.up .pr', { hasText: '#45' }).locator('.why')).toContainText('PR review');
+  // On Today, the PRs to review up next say the review entry placed them; the urgent issue its Priority.
+  await page.goto('/today');
+  const next = page.locator('section.page-section', {
+    has: page.getByRole('heading', { name: 'Up next', exact: true }),
+  });
+  await expect(next.locator('.today-item', { hasText: '#45' })).toContainText('PR review');
+  await expect(next.locator('.today-item', { hasText: 'Fog in busy regions' })).toContainText('Urgent');
 });

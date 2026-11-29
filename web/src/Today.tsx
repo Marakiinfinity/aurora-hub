@@ -1,31 +1,34 @@
-// Today (/today): only what needs you now, in the order the planners steer the
-// work, computed for you on the Hub (src/widgets/today.ts) and pushed live.
+// Today (/today): what needs you now, by stage, from your work as the Hub
+// computes it (src/widgets/my-work.ts, src/widgets/today.ts), pushed live.
+// The rows are shared with My queue and a person's page: the same items,
+// drawn the same way.
 
 import { IconAlertTriangleFilled, IconListNumbers, IconSunHigh } from '@tabler/icons-react';
 import { useEffect } from 'react';
 import { PersonLink } from './PersonLink';
 import { openPriorities, RankTags } from './Priorities';
 import { useOpenPr } from './PrPanel';
-import { follow, prPath } from './route';
+import { prPath } from './route';
 import { Ago } from './time';
-import type { TodayGroup, TodayItem, TodayModel, TodaySession } from './types';
+import type { TodayGroup, TodayModel, TodaySession, WorkItem } from './types';
 import { focusText, useWidget } from './widgets';
 
 const HINTS: Record<TodayGroup['id'], string> = {
-  you: 'Your sessions blocked on you, and your PRs whose next move is yours.',
-  review: "The reviews you're in the middle of, then the next ones My queue suggests.",
-  test: 'Given to you as QA and in Waiting Review, until you comment that all is well.',
-  maintain:
-    'Decisions after a review, PRs ready to merge, runs to approve, a blocked queue; within the label limits of the profiles.',
-  issues:
-    'Assigned to you in Triage, Todo or In progress, and the ones you claimed; urgent ones not started and quiet ones flagged.',
+  act: 'Your sessions and PRs waiting on you, the reviews you are in or that came back to you, your tests, and your part as a maintainer or planner.',
+  next: 'The next PRs for you to review, and your issues to pick up: Todo, urgent ones in Triage, your claims.',
+  flight:
+    'Your work under way: In progress issues (quiet ones first), PRs waiting for a decision, ready or in the merge queue.',
+  others:
+    'Waiting on someone else: your PRs in review or waiting for a slot, your issues with the QA, changes you asked for.',
 };
 
-/**
- * How many items a group shows before folding the rest: a maintainer's work
- * is the whole team's, and a long list reads as a wall, not a next step.
- */
-const SHOWN: Partial<Record<TodayGroup['id'], number>> = { maintain: 5 };
+/** What a hat is called on a tag. */
+const ROLE_NAME: Record<WorkItem['role'], string> = {
+  dev: 'Dev',
+  qa: 'QA',
+  contributor: 'Contributor',
+  planner: 'Planner',
+};
 
 export function TodayPage() {
   const { data, error } = useWidget<TodayModel>('today');
@@ -44,15 +47,13 @@ export function TodayPage() {
         <h2>
           <IconSunHigh size={18} /> Today
         </h2>
-        <span className="muted">
-          {data.count ? `${data.count} thing${data.count === 1 ? '' : 's'} for you` : 'Nothing waits on you'}
-        </span>
+        <span className="muted">{data.count ? `${data.count} to act on now` : 'Nothing waits on you now'}</span>
       </header>
       <p className="focus today-focus">
         <IconListNumbers size={14} />
         <span>
-          Each group by Priority, then {focus ? `${focus}, then ` : ''}time waiting; your sessions first, and the
-          reviews you're in before the next ones.
+          Each stage by Priority, then {focus ? `${focus}, then ` : ''}time waiting; your sessions first, and the next
+          reviews in their own order.
         </span>
         <button type="button" className="link-button" onClick={openPriorities}>
           Priorities
@@ -72,94 +73,166 @@ export function TodayPage() {
           </header>
           <div className="card-body">
             <p className="hint today-hint">{HINTS[g.id]}</p>
-            {g.items.length ? <Items group={g} /> : <p className="empty">Nothing here now.</p>}
+            {!g.items.length ? (
+              <p className="empty">Nothing here now.</p>
+            ) : g.folded ? (
+              <details className="today-more">
+                <summary>
+                  {g.items.length} item{g.items.length === 1 ? '' : 's'}
+                </summary>
+                <WorkList items={g.items} roles={data.tagRoles} />
+              </details>
+            ) : (
+              <WorkList items={g.items} roles={data.tagRoles} />
+            )}
           </div>
         </section>
       ))}
-      {!data.count ? (
-        <p className="empty">
-          All clear.{' '}
-          <a href="/ship" onClick={follow('/ship')}>
-            Ship
-          </a>{' '}
-          shows where the team's work stands.
-        </p>
-      ) : null}
-      {data.limited ? (
+      {data.parked ? (
         // On the page, between cards: a footnote's margins, not a card's hint.
-        <p className="footnote">{data.limited} more left out by the limits of your profile or the team focus.</p>
+        <p className="footnote">
+          {data.parked} parked
+          {data.parked > data.limited ? ': drafts and PRs on hold' : ''}
+          {data.limited
+            ? `${data.parked > data.limited ? ', and' : ':'} ${data.limited} left out by the limits of your profile or the team focus`
+            : ''}
+          .
+        </p>
       ) : null}
     </main>
   );
 }
 
-/** A group's items, past its first ones folded (SHOWN); folding a single one would save nothing. */
-function Items({ group }: { group: TodayGroup }) {
-  const shown = SHOWN[group.id] ?? group.items.length;
-  const fold = group.items.length > shown + 1;
-  const row = (i: TodayItem) => <Item key={i.key} item={i} />;
-  const rest = group.items.slice(shown);
+/**
+ * Items of a person's work, one row each. `roles`: tag each with its hat
+ * (several hats). `theirs`: someone else's work, said in the third person.
+ */
+export function WorkList({
+  items,
+  roles = false,
+  theirs = false,
+}: {
+  items: WorkItem[];
+  roles?: boolean;
+  theirs?: boolean;
+}) {
+  return (
+    <ul className="prs">
+      {items.map((i) => (
+        <Item key={i.key} item={theirs ? { ...i, why: theirWhy(i) } : i} role={roles} />
+      ))}
+    </ul>
+  );
+}
+
+/** The reasons the Hub words for the reader, for someone else's work. */
+const THEIR_WHY: Partial<Record<WorkItem['reason'], string>> = {
+  reviewing: 'reviewing it',
+  're-review': 'back for their re-review',
+  'next-review': 'next for them to review',
+  'with-author': 'they asked for changes',
+  'to-test': 'waiting for their test',
+  claimed: 'they claimed it',
+  session: 'a Claude session waits for them',
+};
+
+function theirWhy(i: WorkItem): string {
+  return THEIR_WHY[i.reason] ?? i.why.replace(/\byou\b/g, 'them').replace(/\byour\b/g, 'their');
+}
+
+const ageTone = (age: WorkItem['age']) =>
+  age === 'fresh' ? 'tone-muted' : age === 'slow' ? 'tone-amber' : 'tone-danger';
+
+/** The tags every row ends with: its hat, who it is about, what placed it, how long it has waited. */
+function Tail({ item, role }: { item: WorkItem; role: boolean }) {
   return (
     <>
-      <ul className="prs">{(fold ? group.items.slice(0, shown) : group.items).map(row)}</ul>
-      {fold ? (
-        <details className="today-more">
-          <summary>{rest.length} more</summary>
-          <ul className="prs">{rest.map(row)}</ul>
-        </details>
-      ) : null}
+      {role ? <span className="tag tone-violet">{ROLE_NAME[item.role]}</span> : null}
+      {item.person ? <PersonLink login={item.person} /> : null}
+      {item.rank ? <RankTags why={item.rank} /> : null}
+      <span className={`ago age-${item.age}`}>
+        <Ago at={item.since} />
+      </span>
     </>
   );
 }
 
-function Item({ item }: { item: TodayItem }) {
-  if (item.pr) return <PrItem item={item} />;
-  if (item.session) return <SessionItem item={item} session={item.session} />;
-  const title = item.issue ? (
-    <>
-      <a className="pr-number" href={item.issue.url} target="_blank" rel="noreferrer">
-        #{item.issue.number}
-      </a>
-      <a className="pr-title" href={item.issue.url} target="_blank" rel="noreferrer" title={item.issue.title}>
-        {item.issue.title}
-      </a>
-    </>
-  ) : null;
+function Item({ item, role }: { item: WorkItem; role: boolean }) {
+  if (item.pr) return <PrItem item={item} role={role} />;
+  if (item.session) return <SessionItem item={item} session={item.session} role={role} />;
+  if (item.milestone) {
+    const m = item.milestone;
+    return (
+      <li className={`pr today-item age-${item.age}`}>
+        <div className="pr-head">
+          {m.url ? (
+            <a className="pr-title" href={m.url} target="_blank" rel="noreferrer">
+              {m.title}
+            </a>
+          ) : (
+            <span className="pr-title">{m.title}</span>
+          )}
+        </div>
+        <div className="pr-meta">
+          <span className={`tag ${ageTone(item.age)}`}>{item.why}</span>
+          <Tail item={item} role={role} />
+        </div>
+      </li>
+    );
+  }
+  if (!item.issue) {
+    // A reporter's task with commits and no PR.
+    const t = item.tasks[0];
+    return (
+      <li className={`pr today-item age-${item.age}`}>
+        <div className="pr-head">
+          <span className="pr-title">{t?.branch ?? t?.name}</span>
+        </div>
+        <div className="pr-meta">
+          {t ? (
+            <span className="muted" title="The PC it is on">
+              {t.machine}
+            </span>
+          ) : null}
+          <span className={`tag ${ageTone(item.age)}`}>{item.why}</span>
+          <Tail item={item} role={role} />
+        </div>
+      </li>
+    );
+  }
+  const issue = item.issue;
   return (
     <li className={`pr today-item age-${item.age}`}>
-      <div className="pr-head">{title}</div>
+      <div className="pr-head">
+        <a className="pr-number" href={issue.url} target="_blank" rel="noreferrer">
+          #{issue.number}
+        </a>
+        <a className="pr-title" href={issue.url} target="_blank" rel="noreferrer" title={issue.title}>
+          {issue.title}
+        </a>
+      </div>
       <div className="pr-meta">
-        <span
-          className={`tag ${item.age === 'fresh' ? 'tone-muted' : item.age === 'slow' ? 'tone-amber' : 'tone-danger'}`}
-        >
-          {item.why}
-        </span>
-        {item.issue && item.why !== item.issue.status && item.issue.status ? (
+        <span className={`tag ${ageTone(item.age)}`}>{item.why}</span>
+        {item.why !== issue.status && issue.status ? (
           <span className="tag tone-muted" title="Board column">
-            {item.issue.status}
+            {issue.status}
           </span>
         ) : null}
-        {item.rank ? <RankTags why={item.rank} /> : null}
-        {item.issue?.prs.map((n) => (
+        {issue.prs.map((n) => (
           <IssuePr key={n} number={n} />
         ))}
-        <span className={`ago age-${item.age}`}>
-          <Ago at={item.since} />
-        </span>
+        <Tail item={item} role={role} />
       </div>
     </li>
   );
 }
-
-const ageTone = (age: TodayItem['age']) =>
-  age === 'fresh' ? 'tone-muted' : age === 'slow' ? 'tone-amber' : 'tone-danger';
 
 /**
  * A Claude session waiting for you: the PR it works on when there is one (so
  * two sessions in the same checkout read apart), where it runs, what it waits
  * for and how long it has been going.
  */
-function SessionItem({ item, session }: { item: TodayItem; session: TodaySession }) {
+function SessionItem({ item, session, role }: { item: WorkItem; session: TodaySession; role: boolean }) {
   const open = useOpenPr()(session.pr?.number ?? 0);
   const place = session.task ?? 'main checkout';
   const pr = session.pr;
@@ -198,15 +271,13 @@ function SessionItem({ item, session }: { item: TodayItem; session: TodaySession
             session open <Ago at={session.startedAt} />
           </span>
         ) : null}
-        <span className={`ago age-${item.age}`} title="Waiting since">
-          <Ago at={item.since} />
-        </span>
+        <Tail item={item} role={role} />
       </div>
     </li>
   );
 }
 
-function PrItem({ item }: { item: TodayItem }) {
+function PrItem({ item, role }: { item: WorkItem; role: boolean }) {
   const pr = item.pr;
   const open = useOpenPr()(pr?.number ?? 0);
   if (!pr) return null;
@@ -221,17 +292,15 @@ function PrItem({ item }: { item: TodayItem }) {
         </a>
       </div>
       <div className="pr-meta">
-        {pr.author ? <PersonLink login={pr.author} /> : null}
-        <span
-          className={`tag ${item.age === 'fresh' ? 'tone-muted' : item.age === 'slow' ? 'tone-amber' : 'tone-danger'}`}
-        >
-          {item.why}
-        </span>
-        {pr.conflicting && item.why !== 'needs rebase' ? <span className="tag tone-danger">needs rebase</span> : null}
-        {item.rank ? <RankTags why={item.rank} /> : null}
-        <span className={`ago age-${item.age}`}>
-          <Ago at={item.since} />
-        </span>
+        {pr.author && !item.person ? <PersonLink login={pr.author} /> : null}
+        <span className={`tag ${ageTone(item.age)}`}>{item.why}</span>
+        {pr.conflicting && item.reason !== 'conflict' ? <span className="tag tone-danger">needs rebase</span> : null}
+        {item.tasks.length ? (
+          <span className="tag tone-violet" title={item.tasks.map((t) => `${t.name} on ${t.machine}`).join(', ')}>
+            agent on it
+          </span>
+        ) : null}
+        <Tail item={item} role={role} />
       </div>
     </li>
   );

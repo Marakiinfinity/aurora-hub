@@ -118,6 +118,8 @@ beforeEach(async () => {
     bus,
     widgets,
     webhookSecret: 'x',
+    // GitHub says alice is a maintainer now, though she signed in as a dev only.
+    teamMembers: async () => [{ login: 'alice', roles: ['dev', 'maintainer'] }],
     auth: {
       publicUrl: 'https://hub.example.test',
       org: 'Aurora-Viewer',
@@ -142,8 +144,14 @@ describe('the page routes', () => {
     const res = await get('/api/people/ALICE');
     expect(res.statusCode).toBe(200);
     const m = res.json();
-    expect(m.prs.map((p: { pr: { number: number }; lane: string }) => [p.pr.number, p.lane])).toEqual([[42, 'review']]);
-    expect(m.issues).toMatchObject([{ status: 'In progress', items: [{ number: 21, pr: { pr: { number: 42 } } }] }]);
+    // Their work as their own Today has it: their PR in review, their issue In progress with it.
+    expect(m.myWork.items.map((i: { key: string; stage: string }) => [i.key, i.stage])).toEqual([
+      ['issue-21', 'flight'],
+      ['pr-42', 'others'],
+    ]);
+    expect(m.myWork.items[0]).toMatchObject({ issue: { number: 21, prs: [42] } });
+    // Her roles as GitHub gives them now, not as she last signed in.
+    expect(m.myWork).toMatchObject({ maintainer: true, roles: ['dev'] });
     expect(m.merged).toEqual([
       {
         number: 43,
@@ -154,7 +162,10 @@ describe('the page routes', () => {
     ]);
     expect((await get('/api/people/no--such')).statusCode).toBe(400);
     // Someone with nothing open: an empty page, not an error.
-    expect((await get('/api/people/nobody')).json()).toMatchObject({ prs: [], issues: [], merged: [] });
+    const nobody = (await get('/api/people/nobody')).json();
+    expect(nobody).toMatchObject({ epics: [], merged: [] });
+    // Nothing of their own: only the PRs anyone could review next.
+    expect(nobody.myWork.items.map((i: { reason: string }) => i.reason)).toEqual(['next-review']);
   });
 
   it('give an epic: its sub-issues by column, the closed ones, bots left out', async () => {

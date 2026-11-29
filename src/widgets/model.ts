@@ -28,6 +28,7 @@ import { buildCrashes, type CrashesModel, type SnapshotCrash } from './crashes.j
 import { buildEpics, type EpicsModel, isEpic } from './epics.js';
 import { humanDecisions, verdictNote } from './findings.js';
 import { buildMergeQueue, type MergeQueueModel } from './merge-queue.js';
+import { buildMyWork, type MyWork, type Stage, type WorkFor, type WorkItem } from './my-work.js';
 import {
   type ActivityModel,
   type BoardModel,
@@ -141,7 +142,7 @@ export interface Snapshot extends Phase2Snapshot {
   linkedIssues?: LinkedIssue[];
   /** Crash report issues, open and closed (./crashes.ts). */
   crashes?: SnapshotCrash[];
-  /** hub.config.yaml `planners`: Today shows them the maintainer's work. */
+  /** hub.config.yaml `planners`: the project manager's items are theirs (./my-work.ts). */
   planners?: string[];
   /** The planners' offers (src/domain/contribute.ts). */
   offers?: IssueOffer[];
@@ -220,38 +221,25 @@ export interface QueueFocus {
   mineIsOwn: boolean;
 }
 
+/**
+ * My queue: a compact summary of the signed-in person's work (./my-work.ts),
+ * the same items as Today: how many in each stage, and the first ones to do.
+ */
 export interface MeModel {
   login: string;
-  /** The profiles ordering this queue: the team focus and your own. */
+  /** The profiles ordering the stages: the team focus and your own. */
   focus: QueueFocus;
-  /**
-   * What to do next, one list: the issues assigned to you in the board's
-   * Todo (epics left out)
-   * and the first NEXT_COUNT PRs ready for your review (not yours, nobody
-   * reviewing them, not conflicting, no review of yours since their last
-   * update). Ordered by board Priority, then the profiles' entries ("PR
-   * review" among them), then the one waiting longest
-   * (src/domain/priorities.ts); `why` says what placed each one.
-   */
-  up: UpItem[];
-  /** How many the profiles' limits (hard entries) left out of `up`. */
+  counts: Record<Stage, number>;
+  /** The first ME_TOP of Act now, then of Up next, in Today's order. */
+  top: WorkItem[];
+  /** Of the parked, what the profiles' limits left out. */
   limited: number;
-  /**
-   * `up`'s PRs and issues apart, as pages still running the build before
-   * `up` read them (they would break on a missing field until reloaded).
-   * Kept for one release, then removed.
-   */
-  next: (PrView & { why: RankWhy })[];
-  issues: (SnapshotIssue & { why: RankWhy })[];
-  decisions: PrView[];
-  queue: PrView[];
-  waiting: PrView[];
-  review: PrView[];
-  /** On hold or waiting for a slot. */
-  hidden: PrView[];
 }
 
-/** A row of My queue's "Next up" (and of the planners' preview): a PR to review or an issue. */
+/** How many items My queue shows: the rest is on Today. */
+export const ME_TOP = 5;
+
+/** A row of the planners' preview: a PR to review or an issue. */
 export type UpItem = { why: RankWhy } & ({ kind: 'pr'; pr: PrView } | { kind: 'issue'; issue: SnapshotIssue });
 
 export type WidgetModel = { id: WidgetId; computedAt: string } & (
@@ -448,13 +436,14 @@ export function buildShared(id: SharedWidgetId, snap: Snapshot): WidgetModel {
   }
 }
 
-export function buildPerUser(id: PerUserWidgetId, login: string, snap: Snapshot): WidgetModel {
-  if (id === 'board') return { id, computedAt: snap.computedAt, ...buildBoard(login, snap) };
-  if (id === 'today') return { id, computedAt: snap.computedAt, ...buildToday(login, snap) };
-  return buildMe(login, snap);
+/** `who`: their login, and the roles of their sign-in teams and logins (the maintainer's work, the hats). */
+export function buildPerUser(id: PerUserWidgetId, who: { login: string } & WorkFor, snap: Snapshot): WidgetModel {
+  if (id === 'board') return { id, computedAt: snap.computedAt, ...buildBoard(who.login, snap) };
+  if (id === 'today') return { id, computedAt: snap.computedAt, ...buildToday(who.login, snap, who) };
+  return buildMe(who.login, snap, who);
 }
 
-/** How many PRs to review My queue's "Next up" (and Today, and a person's page) suggests. */
+/** How many PRs to review a person's work suggests (Today, My queue, a person's page). */
 export const NEXT_COUNT = 10;
 
 /**
@@ -633,33 +622,20 @@ export function nextToReview(login: string, snap: Snapshot, entries = queueEntri
   return nextReviews(login, snap, entries).items;
 }
 
-/** The signed-in user's PRs, grouped like the shared widgets, and what they should do next. */
-export function buildMe(login: string, snap: Snapshot): WidgetModel {
-  const l = login.toLowerCase();
-  const shown = visible(snap.prs.filter((p) => p.author?.toLowerCase() === l));
-  const { up, limited } = upNext(
-    reviewable(l, snap),
-    queueable(snap).filter((i) => i.assignees.some((a) => a.toLowerCase() === l)),
-    snap,
-    queueEntries(l, snap),
-    NEXT_COUNT,
-    // Their claims: they chose them, so the limits never leave them out (as in Today).
-    new Set((snap.claims ?? []).filter((c) => c.login.toLowerCase() === l).map((c) => c.number)),
-  );
+/** My queue, from the person's work: the counts and the first items of Act now and Up next. */
+export function buildMe(login: string, snap: Snapshot, who: WorkFor = {}): WidgetModel {
+  return { id: 'me', computedAt: snap.computedAt, ...meOf(buildMyWork(login, snap, who)) };
+}
+
+/** My queue from a person's work already built. */
+export function meOf(work: MyWork): MeModel {
+  const first = (stage: Stage) => work.items.filter((i) => i.stage === stage);
   return {
-    id: 'me',
-    computedAt: snap.computedAt,
-    login,
-    focus: focusView(l, snap),
-    up,
-    limited,
-    next: up.flatMap((u) => (u.kind === 'pr' ? [{ ...u.pr, why: u.why }] : [])),
-    issues: up.flatMap((u) => (u.kind === 'issue' ? [{ ...u.issue, why: u.why }] : [])),
-    decisions: shown.filter(isDecision).map(prView),
-    queue: shown.filter(isQueue).map(prView),
-    waiting: shown.filter(isWaiting).map(prView),
-    review: shown.filter(isReview).map(prView),
-    hidden: snap.prs.filter((p) => p.author?.toLowerCase() === l && p.state.hidden).map(prView),
+    login: work.login,
+    focus: work.focus,
+    counts: work.counts,
+    top: [...first('act'), ...first('next')].slice(0, ME_TOP),
+    limited: work.items.filter((i) => i.limited).length,
   };
 }
 

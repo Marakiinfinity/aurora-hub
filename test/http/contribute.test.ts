@@ -131,11 +131,12 @@ const offered = (m: ContributeModel, login: string) =>
   m.people.find((p) => p.login.toLowerCase() === login.toLowerCase())?.offered.map((i) => i.number);
 const claimed = (m: ContributeModel, login: string) =>
   m.people.find((p) => p.login.toLowerCase() === login.toLowerCase())?.claimed.map((i) => i.number);
-/** Their Today's issues: number and why. */
+/** Their Today's issues, whatever the stage: number and why. */
 const today = async (login: string) =>
   ((await widgets.get('today', { login, roles: ['contributor'] })) as unknown as TodayModel).groups
-    .find((g) => g.id === 'issues')
-    ?.items.map((i) => [i.issue?.number, i.why]) ?? [];
+    .flatMap((g) => g.items)
+    .filter((i) => i.kind === 'issue')
+    .map((i) => [i.issue?.number, i.why]);
 /** The board as Carla's access shows it. */
 const carlaSees = async () =>
   (await widgets.view({ login: 'Carla', roles: ['contributor'] })).snap.board.map((b) => b.number).sort();

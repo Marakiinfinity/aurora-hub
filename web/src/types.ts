@@ -37,6 +37,7 @@ export type {
   WidgetId,
   WidgetModel,
 } from '../../src/widgets/model.js';
+export type { MyWork, Stage, WorkItem } from '../../src/widgets/my-work.js';
 export type {
   EpicPageModel,
   IssueGroup,

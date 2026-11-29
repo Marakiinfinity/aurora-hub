@@ -31,6 +31,7 @@
 // one their access scopes (src/access/access.ts).
 
 import { isMaintainer, LOGIN_ROLE, QA_ROLE } from '../access/access.js';
+import type { WaitingFor } from '../db/schema.js';
 import { type Age, ageOf, maintainerWhy, placeOf } from '../domain/pipeline.js';
 import { PR_SLOT_LABEL } from '../domain/pr-slots.js';
 import {
@@ -58,8 +59,26 @@ import {
   type SnapshotPr,
 } from './model.js';
 import { type BuildsModel, buildBuilds, isOverdue } from './phase2.js';
-import { sessionWhy, type TodaySession } from './today.js';
 import { OFFLINE_MS, reviewedPr, waitingSessions } from './work.js';
+
+/** A Claude session waiting for its human, as a person's work shows it. */
+export interface TodaySession {
+  machine: string;
+  /** Its task (worktree name), or null in the main checkout. */
+  task: string | null;
+  waitingFor: WaitingFor | null;
+  startedAt: string | null;
+  /** The PR it last ran `gh pr` on, when it is one of the open PRs they may see. */
+  pr: { number: number; title: string } | null;
+}
+
+/** What a waiting session's line says it waits for. */
+export function sessionWhy(waitingFor: WaitingFor | null): string {
+  if (waitingFor === 'question') return 'Claude asks you a question';
+  if (waitingFor === 'permission') return 'Claude asks for your approval';
+  if (waitingFor === 'reply') return 'Claude waits for your reply';
+  return 'a Claude session waits for you';
+}
 
 export type Stage = 'act' | 'next' | 'flight' | 'others' | 'parked';
 export const STAGES: readonly Stage[] = ['act', 'next', 'flight', 'others', 'parked'];
@@ -389,7 +408,8 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
   // author has committed since. Until then the PR is with its author.
   for (const p of open)
     if ((p.reviewing ?? []).some((r) => same(r, login)))
-      act.push(prItem(p, { relation: 'reviewer', reason: 'reviewing', why: 'you are reviewing it', review: true }));
+      // Not placed by the PR review entry: that is for PRs waiting for a review, and this one has its reviewer.
+      act.push(prItem(p, { relation: 'reviewer', reason: 'reviewing', why: 'you are reviewing it' }));
   const asked = (snap.reviewsPosted ?? []).filter((r) => r.askedChanges && same(r.author, login));
   const notForNext = new Set<number>();
   for (const r of asked) {
@@ -407,7 +427,6 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
           reason: 'with-author',
           why: 'you asked for changes',
           since: r.at,
-          review: true,
         }),
       );
   }
@@ -452,9 +471,6 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
       (kept || withinLimits(prInput(p), labelLimits) ? act : limited).push(item);
     }
   }
-
-  // A planner's items: the project's, never a PR's decision, merge or runs.
-  if (planner) act.push(...plannerItems(snap, now, login, base, prItem, issueInput, issueView, waiting));
 
   // Up next: the next reviews, in their own order; their issues to pick up.
   const reviews = suggested.items.map(({ item: p }) =>
@@ -554,6 +570,17 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
         rank: null,
         tasks: [t],
       }),
+    );
+  }
+
+  // A planner's items: the project's, never a PR's decision, merge or runs.
+  // Never in place of their own part in it: a stuck PR that is next for them
+  // to review stays a review of theirs.
+  if (planner) {
+    // What a limit left out isn't shown as theirs: the project's signal stays.
+    const theirs = new Set([...act, ...next, ...flight, ...others, ...parked].map((d) => d.key));
+    act.push(
+      ...plannerItems(snap, now, login, base, prItem, issueInput, issueView, waiting).filter((d) => !theirs.has(d.key)),
     );
   }
 

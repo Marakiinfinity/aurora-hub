@@ -34,11 +34,9 @@ describe('a person’s work on the fixtures', () => {
     expect(by['test-928']).toEqual(['act', 'to-test', 'qa']);
     expect(by['test-929']).toBeUndefined();
     expect(by['issue-901']).toEqual(['next', 'urgent', 'dev']);
-    // #45 is eight days in review: stuck, so a project item before it is a review for her, once.
-    expect(by['pr-45']).toEqual(['act', 'stuck-pr', 'planner']);
+    // #45 is eight days in review, stuck: still a review of hers, not a project item in its place.
+    expect(by['pr-45']).toEqual(['next', 'next-review', 'dev']);
     expect(m.items.filter((i) => i.key === 'pr-45')).toHaveLength(1);
-    const asDev = buildMyWork('tester', { ...snap, planners: [] }, { roles: roles('tester') });
-    expect(asDev.items.find((i) => i.key === 'pr-45')).toMatchObject({ stage: 'next', reason: 'next-review' });
     // Her own PR #42 waits for a review.
     expect(by['pr-42']).toEqual(['others', 'in-review', 'dev']);
     // The project's: Triage with no Priority, In progress with nobody on it; never the epic.

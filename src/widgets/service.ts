@@ -131,33 +131,26 @@ export class WidgetService {
       this.shared.set(id, { model, key });
       await this.o.bus.publish(`widget:${id}`, JSON.stringify(model));
     }
-    const inputs: Record<PerUserWidgetId, unknown> = {
-      // Without the descriptions: My queue doesn't read them, and an edited
-      // description would rebuild it for every connection. The board's
-      // statuses: an issue leaving Todo leaves Next up.
-      me: [
-        snap.prs.map(({ body: _, ...p }) => p),
-        snap.issues,
-        snap.linkedIssues,
-        snap.queue,
-        snap.reviewsPosted,
-        snap.board.map((b) => [b.number, b.boardStatus]),
-      ],
-      board: snap.board,
-      // Ages move with the clock too: at most every 10 minutes when nothing else does.
-      today: [
-        snap.prs,
-        snap.issues,
-        snap.board,
-        snap.agents,
-        snap.reviewsPosted,
-        snap.linkedIssues,
-        snap.repo,
-        snap.planners,
-        snap.queue,
-        Math.floor(Date.parse(snap.computedAt) / 600_000),
-      ],
-    };
+    // What a person's work reads (./my-work.ts), Today and My queue alike;
+    // without the descriptions, which it doesn't read. Ages move with the
+    // clock too: at most every 10 minutes when nothing else does.
+    const work = [
+      snap.prs.map(({ body: _, ...p }) => p),
+      snap.issues,
+      snap.board,
+      snap.agents,
+      snap.reviewsPosted,
+      snap.linkedIssues,
+      snap.repo,
+      snap.planners,
+      snap.queue,
+      snap.claims,
+      snap.milestones,
+      snap.staleDays,
+      snap.openPrDays,
+      Math.floor(Date.parse(snap.computedAt) / 600_000),
+    ];
+    const inputs: Record<PerUserWidgetId, unknown> = { me: work, board: snap.board, today: work };
     for (const id of PER_USER_WIDGETS) {
       const key = JSON.stringify(inputs[id]);
       if (this.perUserKeys.get(id) === key) continue;
@@ -245,8 +238,7 @@ export class WidgetService {
 
   async get(id: WidgetId, viewer: Viewer): Promise<WidgetModel> {
     const { snap, key } = await this.view(viewer);
-    if ((PER_USER_WIDGETS as readonly string[]).includes(id))
-      return buildPerUser(id as PerUserWidgetId, viewer.login, snap);
+    if ((PER_USER_WIDGETS as readonly string[]).includes(id)) return buildPerUser(id as PerUserWidgetId, viewer, snap);
     const shared = id as SharedWidgetId;
     if (await this.seesAll(viewer)) return this.shared.get(shared)?.model ?? buildShared(shared, await this.ready());
     const models = this.scoped.get(key)?.models;

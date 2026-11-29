@@ -16,9 +16,10 @@ import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useCardSlot } from './layout';
 import { LensLeftOut } from './lens';
-import { openPriorities, Why } from './Priorities';
+import { openPriorities } from './Priorities';
 import { PrList, PrRow } from './PrRow';
-import { signIn } from './route';
+import { follow, signIn } from './route';
+import { WorkList } from './Today';
 import { Ago } from './time';
 import type { DecisionsModel, MeModel, OutsideModel, PrView, QueueFocus, WidgetId, WidgetModel } from './types';
 
@@ -359,34 +360,37 @@ export function focusText(f: QueueFocus): string {
   return parts.filter(Boolean).join(', ');
 }
 
+/** What each stage is called on My queue's counts line. */
+const STAGE_NAMES = [
+  ['act', 'act now'],
+  ['next', 'up next'],
+  ['flight', 'in flight'],
+  ['others', 'waiting on others'],
+] as const;
+
+/**
+ * My queue: a summary of your work, the same items as Today
+ * (src/widgets/my-work.ts): how many in each stage, the first ones to do,
+ * and Today for the rest. The shared filter doesn't apply: it is yours.
+ */
 export function Me() {
   const { data } = useWidget<MeModel>('me');
-  const issues = data ? data.up.filter((u) => u.kind === 'issue').length : 0;
-  const count = data
-    ? data.decisions.length + data.queue.length + data.waiting.length + data.review.length + issues
-    : undefined;
   const focus = data ? focusText(data.focus) : '';
-  const group = (title: string, items: PrView[], dim?: boolean) =>
-    items.length ? (
-      <>
-        <h3>{title}</h3>
-        <PrList items={items} empty="" dim={dim} />
-      </>
-    ) : null;
   return (
-    <Card title="My queue" icon={<IconUserFilled size={18} />} tone="violet" count={count}>
+    <Card title="My queue" icon={<IconUserFilled size={18} />} tone="violet" count={data?.counts.act}>
       {!data ? (
         loading
       ) : (
         <>
-          {count === 0 && !data.hidden.length && !data.limited ? (
-            <p className="empty">Nothing of yours is open.</p>
-          ) : null}
-          {group('Needs a decision', data.decisions)}
-          {group('Ready and in queue', data.queue)}
-          {group('In review', data.review)}
-          {group('Waiting on me', data.waiting, true)}
-          {group('On hold', data.hidden, true)}
+          <p className="me-counts">
+            {STAGE_NAMES.map(([id, name], i) => (
+              <span key={id}>
+                {i ? ' · ' : ''}
+                <strong className="num">{data.counts[id]}</strong> {name}
+              </span>
+            ))}
+          </p>
+          {data.top.length ? <WorkList items={data.top} /> : <p className="empty">Nothing waits on you now.</p>}
           <p className="focus">
             <IconListNumbers size={14} />
             <span>Ordered by Priority, then {focus ? `${focus}, then ` : ''}time waiting.</span>
@@ -394,46 +398,12 @@ export function Me() {
               Priorities
             </button>
           </p>
-          {data.up.length ? (
-            <>
-              <h3 title="Your Todo issues and the PRs ready for your review (not yours, nobody reviewing them, no conflict), in queue order">
-                Next up
-              </h3>
-              <ul className="prs up">
-                {data.up.map((u) =>
-                  u.kind === 'pr' ? (
-                    <PrRow key={`pr-${u.pr.number}`} pr={u.pr}>
-                      <Why why={u.why} kind="pr" />
-                    </PrRow>
-                  ) : (
-                    <li key={`issue-${u.issue.number}`} className="pr status-muted up-issue">
-                      <div className="pr-head">
-                        <a className="pr-number" href={u.issue.url} target="_blank" rel="noreferrer">
-                          #{u.issue.number}
-                        </a>
-                        <a
-                          className="pr-title"
-                          href={u.issue.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          title={u.issue.title}
-                        >
-                          {u.issue.title}
-                        </a>
-                      </div>
-                      <Why why={u.why} kind="issue" />
-                    </li>
-                  ),
-                )}
-              </ul>
-              <LensLeftOut prs={data.up.flatMap((u) => (u.kind === 'pr' ? [u.pr] : []))} />
-            </>
-          ) : null}
-          {data.limited ? (
-            <p className="hint lens-hidden">
-              {data.limited} more left out by the limits of your profile or the team focus
-            </p>
-          ) : null}
+          <p className="footnote">
+            <a href="/today" onClick={follow('/today')}>
+              Open Today
+            </a>
+            {data.limited ? ` · ${data.limited} left out by the limits of your profile or the team focus` : ''}
+          </p>
         </>
       )}
     </Card>

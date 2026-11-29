@@ -51,13 +51,15 @@ test('the review slots say who waits, and what the slot workflow owes', async ({
   await expect(slots).toContainText('#48 back in review');
 });
 
-test('My queue suggests what to review next, and a conflicting PR says it needs a rebase', async ({ page }) => {
+test('My queue sums up your work and opens Today, and a conflicting PR says it needs a rebase', async ({ page }) => {
   const me = card(page, 'My queue');
-  await expect(me.getByRole('heading', { name: 'Next up' })).toBeVisible();
-  await expect(me.locator('.up .pr', { hasText: '#45' })).toContainText('to review');
-  await expect(me).toContainText('#45');
-  await expect(me).not.toContainText('#46');
+  await expect(me.locator('.me-counts')).toContainText('act now');
+  await expect(me.locator('.me-counts')).toContainText('up next');
+  // The first of Act now: a project item of the planner's.
+  await expect(me.locator('.today-item').first()).toBeVisible();
   await expect(page.locator('.pr', { hasText: '#46' }).first()).toContainText('needs rebase');
+  await me.getByRole('link', { name: 'Open Today' }).click();
+  await expect(page).toHaveURL(/\/today$/);
 });
 
 test('the status button shows the Hub health', async ({ page }) => {
