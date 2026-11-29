@@ -1,6 +1,6 @@
 // The person, epic and milestone pages' data (src/widgets/pages.ts):
 //
-//   GET /api/people/:login       their PRs with where each stands, reviews, issues, agents, merges
+//   GET /api/people/:login       their work by stage, epics, agents, merges
 //   GET /api/epics/:number       an epic's sub-issues by board column, with the PRs closing them
 //   GET /api/milestones/:number  a milestone's issues the same way, and its epics
 //   GET /api/qa                  the issues given to a QA, and what each QA has done
@@ -14,6 +14,7 @@
 import { and, desc, eq, isNotNull, or, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type {} from '../auth/routes.js';
+import type { TeamMember } from '../auth/team.js';
 import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import { issues, milestones, pullRequests, users } from '../db/schema.js';
@@ -32,6 +33,8 @@ export interface PagesOptions {
   repo: { owner: string; name: string };
   bots: string[];
   widgets: WidgetService;
+  /** The sign-in teams' members and logins with their roles now: a person's hats (a maintainer's moves). */
+  teamMembers?: () => Promise<TeamMember[]>;
 }
 
 /** A GitHub login: letters, digits and single hyphens, at most 39. */
@@ -95,12 +98,17 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       .orderBy(desc(pullRequests.mergedAt))
       .limit(MERGED_LIMIT);
     const { snap, v } = await o.widgets.view(viewerOf(req));
-    // Their roles as they last signed in: a maintainer's moves and their hats are theirs.
-    const [user] = await o.db
-      .select({ roles: users.roles })
-      .from(users)
-      .where(sql`lower(${users.login}) = ${login.toLowerCase()}`)
-      .limit(1);
+    // Their roles, as the Access window has them: GitHub's answer now, else as they last signed in.
+    const member = ((await o.teamMembers?.().catch(() => [])) ?? []).find(
+      (m) => m.login.toLowerCase() === login.toLowerCase(),
+    );
+    const [user] = member
+      ? [member]
+      : await o.db
+          .select({ roles: users.roles })
+          .from(users)
+          .where(sql`lower(${users.login}) = ${login.toLowerCase()}`)
+          .limit(1);
     return buildPerson(
       login,
       snap,

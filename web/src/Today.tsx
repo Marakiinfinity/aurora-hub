@@ -53,7 +53,7 @@ export function TodayPage() {
         <IconListNumbers size={14} />
         <span>
           Each stage by Priority, then {focus ? `${focus}, then ` : ''}time waiting; your sessions first, and the next
-          reviews in My queue's order.
+          reviews in their own order.
         </span>
         <button type="button" className="link-button" onClick={openPriorities}>
           Priorities
@@ -91,8 +91,12 @@ export function TodayPage() {
       {data.parked ? (
         // On the page, between cards: a footnote's margins, not a card's hint.
         <p className="footnote">
-          {data.parked} parked: drafts and PRs on hold
-          {data.limited ? `, and ${data.limited} left out by the limits of your profile or the team focus` : ''}.
+          {data.parked} parked
+          {data.parked > data.limited ? ': drafts and PRs on hold' : ''}
+          {data.limited
+            ? `${data.parked > data.limited ? ', and' : ':'} ${data.limited} left out by the limits of your profile or the team focus`
+            : ''}
+          .
         </p>
       ) : null}
     </main>

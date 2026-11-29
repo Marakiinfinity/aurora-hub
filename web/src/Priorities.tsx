@@ -220,12 +220,12 @@ function Body() {
   return (
     <div className="setting priorities">
       <p className="hint">
-        My queue's <b>Next up</b> (your Todo issues and the PRs ready for your review), and each group of <b>Today</b>,
-        follow three keys, in this order: the board's <b>Priority</b> (a PR takes the best one of the issues it closes),
-        then the <b>entries</b> of your profile and of the team focus (yours first, each in its order), then{' '}
-        <b>how long it has waited</b>. An entry is a label, or <b>PR review</b> for the PRs ready for your review. An
-        entry marked <IconLock size={12} role="img" aria-label="with a lock" /> is a <b>limit</b>: when there are
-        limits, only the items matching one show. The others are only a priority. Each row says what placed it.
+        Each stage of your work on <b>Today</b> and <b>My queue</b> (Up next: the PRs ready for your review and your
+        issues to pick up) follows three keys, in this order: the board's <b>Priority</b> (a PR takes the best one of
+        the issues it closes), then the <b>entries</b> of your profile and of the team focus (yours first, each in its
+        order), then <b>how long it has waited</b>. An entry is a label, or <b>PR review</b> for the PRs ready for your
+        review. An entry marked <IconLock size={12} role="img" aria-label="with a lock" /> is a <b>limit</b>: when there
+        are limits, only the items matching one show. The others are only a priority. Each row says what placed it.
       </p>
       {failed ? <p className="hint tone-danger">{failed.message}</p> : null}
 
@@ -624,8 +624,8 @@ function Editor({
 
 /**
  * The order these entries give now, the team focus after them: the PRs ready
- * for a review (anyone's) and the board's Todo issues, in one list as My
- * queue shows them.
+ * for a review (anyone's) and the board's Todo issues, in one list, as Up
+ * next orders them.
  */
 function Preview({ entries, teamEntries }: { entries: ProfileEntry[]; teamEntries: ProfileEntry[] }) {
   const { data } = useQuery({

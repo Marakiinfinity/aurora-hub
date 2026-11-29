@@ -577,7 +577,8 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
   // Never in place of their own part in it: a stuck PR that is next for them
   // to review stays a review of theirs.
   if (planner) {
-    const theirs = new Set([...act, ...next, ...flight, ...others, ...parked, ...limited].map((d) => d.key));
+    // What a limit left out isn't shown as theirs: the project's signal stays.
+    const theirs = new Set([...act, ...next, ...flight, ...others, ...parked].map((d) => d.key));
     act.push(
       ...plannerItems(snap, now, login, base, prItem, issueInput, issueView, waiting).filter((d) => !theirs.has(d.key)),
     );

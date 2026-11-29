@@ -436,6 +436,18 @@ describe('a person’s work', () => {
     expect(item(m, 'issue-65')).toMatchObject({ person: 'dave' });
     expect(item(m, 'pr-70')).toMatchObject({ person: 'carol', why: 'stuck: CI FAIL' });
     expect(m.items.some((i) => i.key === 'pr-72' && i.relation === 'planner')).toBe(false);
+
+    // Her own part in a PR comes first; but one a limit left out of her reviews stays the project's signal.
+    const reviewer = snapPr(pr(73, { rollup: 'SUCCESS' }), { author: 'carol' }); // stuck in review 8 days
+    const own = buildMyWork('alice', { ...s, prs: [reviewer] }, {});
+    expect(item(own, 'pr-73')).toMatchObject({ stage: 'next', reason: 'next-review' });
+    const hard: QueueChoice = {
+      profiles: [{ id: 1, name: 'Audio', description: '', entries: [{ label: 'audio', hard: true }] }],
+      teamProfileId: 1,
+      picks: {},
+    };
+    const limitedOut = buildMyWork('alice', { ...s, prs: [reviewer], queue: hard }, {});
+    expect(item(limitedOut, 'pr-73')).toMatchObject({ stage: 'act', reason: 'stuck-pr', relation: 'planner' });
   });
 
   it('parks a maintainer’s move and a test the limits leave out, each once', () => {

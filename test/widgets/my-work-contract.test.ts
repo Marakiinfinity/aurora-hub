@@ -71,10 +71,14 @@ describe('the personal views follow one engine', () => {
       for (const i of work.items) expect(listed.has(i.key)).toBe(i.stage !== 'parked');
       expect(today.count).toBe(work.counts.act);
       expect(today.parked).toBe(work.counts.parked);
+      const limited = work.items.filter((i) => i.limited).length;
+      expect(today.limited).toBe(limited);
+      expect(today.tagRoles).toBe(work.roles.length > 1);
 
       // My queue: the engine's counts, and the first of Act now then Up next, as Today lists them.
       const me = buildPerUser('me', { login, roles }, snap) as unknown as MeModel;
       expect(me.counts).toEqual(work.counts);
+      expect(me.limited).toBe(limited);
       const first = today.groups.filter((g) => g.id === 'act' || g.id === 'next').flatMap((g) => g.items);
       expect(me.top.map((i) => i.key)).toEqual(first.slice(0, ME_TOP).map((i) => i.key));
       for (const i of me.top) expect(['act', 'next']).toContain(stageOf.get(i.key));
@@ -93,6 +97,11 @@ describe('the personal views follow one engine', () => {
         buildMyWork(login, full, { roles }).items.map((i) => [i.key, i.stage]),
       );
     }
+  });
+
+  it('gives the maintainer reader a maintainer’s move, so those are covered too', () => {
+    const work = buildMyWork('someone', viewOf('someone', ['dev', 'maintainer']), { roles: ['dev', 'maintainer'] });
+    expect(work.items.some((i) => i.relation === 'maintainer')).toBe(true);
   });
 
   it('covers every kind of item on the fixtures', () => {

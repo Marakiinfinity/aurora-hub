@@ -118,6 +118,8 @@ beforeEach(async () => {
     bus,
     widgets,
     webhookSecret: 'x',
+    // GitHub says alice is a maintainer now, though she signed in as a dev only.
+    teamMembers: async () => [{ login: 'alice', roles: ['dev', 'maintainer'] }],
     auth: {
       publicUrl: 'https://hub.example.test',
       org: 'Aurora-Viewer',
@@ -148,6 +150,8 @@ describe('the page routes', () => {
       ['pr-42', 'others'],
     ]);
     expect(m.myWork.items[0]).toMatchObject({ issue: { number: 21, prs: [42] } });
+    // Her roles as GitHub gives them now, not as she last signed in.
+    expect(m.myWork).toMatchObject({ maintainer: true, roles: ['dev'] });
     expect(m.merged).toEqual([
       {
         number: 43,

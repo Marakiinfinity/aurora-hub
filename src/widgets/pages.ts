@@ -2,9 +2,9 @@
 // /epic/<n>, /milestone/<n>): pure functions of the latest snapshot and the
 // few rows it doesn't hold (closed issues, someone's merges), which the
 // routes in src/http/pages.ts read. Each gathers what the cards scatter: a
-// person's PRs with where each stands, what they review, their issues and
-// their agents; an epic's or a milestone's issues by board column, with the
-// PR that closes each.
+// person's work as their own Today has it (./my-work.ts), their epics and
+// agents; an epic's or a milestone's issues by board column, with the PR
+// that closes each.
 
 import { type Age, LANES, type LaneId, placeOf } from '../domain/pipeline.js';
 import { isEpic } from './epics.js';
