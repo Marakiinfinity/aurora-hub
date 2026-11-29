@@ -391,6 +391,7 @@ describe('sign-in', () => {
     ).toBe(200);
     for (const url of [
       '/ship',
+      '/pulls',
       '/today',
       '/qa',
       '/people',

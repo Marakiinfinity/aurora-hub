@@ -1,13 +1,9 @@
 import {
-  IconAlertTriangleFilled,
   IconArrowDown,
   IconArrowUp,
   IconChevronDown,
   IconChevronRight,
-  IconEyeFilled,
   IconEyeOff,
-  IconGitMerge,
-  IconHourglassFilled,
   IconListNumbers,
   IconUserFilled,
   IconUsers,
@@ -17,11 +13,11 @@ import type { ReactNode } from 'react';
 import { useCardSlot } from './layout';
 import { LensLeftOut } from './lens';
 import { openPriorities } from './Priorities';
-import { PrList, PrRow } from './PrRow';
+import { PrRow } from './PrRow';
 import { follow, signIn } from './route';
 import { WorkList } from './Today';
 import { Ago } from './time';
-import type { DecisionsModel, MeModel, OutsideModel, PrView, QueueFocus, WidgetId, WidgetModel } from './types';
+import type { MeModel, OutsideModel, QueueFocus, WidgetId, WidgetModel } from './types';
 
 async function fetchWidget(id: WidgetId): Promise<WidgetModel> {
   const r = await fetch(`/api/widgets/${id}`);
@@ -130,100 +126,6 @@ export function InlineCode({ text }: { text: string }) {
     </>
   );
 }
-
-export function Decisions() {
-  const { data } = useWidget<DecisionsModel>('decisions');
-  return (
-    <Card title="Needs a decision" icon={<IconAlertTriangleFilled size={18} />} tone="warn" count={data?.items.length}>
-      {!data ? (
-        loading
-      ) : !data.items.length ? (
-        <p className="empty">Nothing waits on a human decision.</p>
-      ) : (
-        <>
-          <ul className="prs">
-            {data.items.map(({ pr, note, decisions, reviewUrl }) => (
-              <PrRow key={pr.number} pr={pr}>
-                {note || decisions.length ? (
-                  <ul className="decisions">
-                    {note ? (
-                      <li className="note">
-                        <InlineCode text={note} />
-                      </li>
-                    ) : null}
-                    {decisions.map((d) => (
-                      <li key={d}>
-                        <InlineCode text={d} />
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                {reviewUrl ? (
-                  <a className="review-link" href={reviewUrl} target="_blank" rel="noreferrer">
-                    Read the review
-                  </a>
-                ) : null}
-              </PrRow>
-            ))}
-          </ul>
-          <LensLeftOut prs={data.items.map((i) => i.pr)} />
-        </>
-      )}
-    </Card>
-  );
-}
-
-function ListWidget({
-  id,
-  title,
-  icon,
-  tone,
-  empty,
-  dim,
-}: {
-  id: 'queue' | 'waiting' | 'review';
-  title: string;
-  icon: ReactNode;
-  tone: string;
-  empty: string;
-  dim?: boolean;
-}) {
-  const { data } = useWidget<{ items: PrView[] }>(id);
-  return (
-    <Card title={title} icon={icon} tone={tone} count={data?.items.length}>
-      {data ? <PrList items={data.items} empty={empty} dim={dim} /> : loading}
-    </Card>
-  );
-}
-
-export const Queue = () => (
-  <ListWidget
-    id="queue"
-    title="Ready to merge"
-    icon={<IconGitMerge size={18} />}
-    tone="teal"
-    empty="No PR is ready to merge."
-  />
-);
-export const Review = () => (
-  <ListWidget
-    id="review"
-    title="To review"
-    icon={<IconEyeFilled size={18} />}
-    tone="violet"
-    empty="Nothing to review."
-  />
-);
-export const Waiting = () => (
-  <ListWidget
-    id="waiting"
-    title="Waiting on the author"
-    icon={<IconHourglassFilled size={18} />}
-    tone="muted"
-    empty="No PR waits on its author."
-    dim
-  />
-);
 
 /** What the Review slots workflow has yet to do for an author: nothing, once it has run. */
 function SlotsOwed({ pending }: { pending: { wait: number[]; back: number[]; unlabel: number[] } }) {

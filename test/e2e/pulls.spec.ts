@@ -1,0 +1,60 @@
+// The Pull requests page: every open PR once, by lane, with views, a sort and
+// a decision's notes; Ship's old address leads here. Other specs move #42
+// (the dashboard test reviews it): these assertions leave it out.
+
+import { expect, type Page, test } from '@playwright/test';
+
+const lane = (page: Page, name: string) =>
+  page.locator('section.pulls-lane', { has: page.getByRole('heading', { name: new RegExp(`^${name}`) }) });
+const numbers = (page: Page) => page.locator('.pulls .row .row-number').allTextContents();
+
+test('every open PR once, by lane, the stuck flagged and the held last', async ({ page }) => {
+  // Ship's address: Pull requests, in place of it in the history.
+  await page.goto('/auth/login?next=%2Fship');
+  await expect(page).toHaveURL(/\/pulls$/);
+  await expect(page).toHaveTitle(/^(\(\d+\) )?Pull requests · Aurora Hub$/);
+  await expect(lane(page, 'Waiting on the author')).toContainText('#43');
+  await expect(lane(page, 'Waiting on the author').getByRole('heading')).toContainText('1 stuck');
+  await expect(lane(page, 'Waiting on the author').locator('.row', { hasText: '#43' })).toContainText('Red CI');
+  // A decision keeps its review's notes under its row, and its clock starts at the review.
+  const decision = lane(page, 'Needs a decision').locator('.row', { hasText: '#44' });
+  await expect(decision).toContainText('For the human to decide: A or B');
+  await expect(decision.locator('.row-age')).not.toHaveClass(/age-(slow|stuck)/);
+  // The Priority of the issue it closes.
+  await expect(decision).toContainText('High');
+  // Held ones last: waiting for a review slot.
+  await expect(lane(page, 'On hold').locator('.row', { hasText: '#48' })).toContainText('Waiting for a review slot');
+  const all = await numbers(page);
+  expect(new Set(all).size).toBe(all.length);
+  expect(all).toEqual(expect.arrayContaining(['#43', '#44', '#45', '#46', '#47', '#48']));
+
+  await lane(page, 'Waiting on the author')
+    .getByRole('link', { name: /a PR with red CI/ })
+    .click();
+  await expect(page.getByRole('dialog', { name: 'PR #43' })).toBeVisible();
+  await page.keyboard.press('Escape');
+});
+
+test('views narrow it, and the sort reorders it', async ({ page }) => {
+  await page.goto('/auth/login?next=%2Fpulls');
+  const view = (name: string) => page.getByRole('button', { name: new RegExp(`^${name}`) });
+
+  await view('Needs a decision').click();
+  await expect(view('Needs a decision')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.pulls .row .row-number')).toHaveText(['#44']);
+
+  await view("Contributors'").click();
+  await expect(page.locator('.pulls-lane .row .row-number')).toHaveText(['#47', '#48']);
+  // Their runs, descriptions and review slots, under the list.
+  await expect(page.locator('.pulls section.card h2', { hasText: 'Outside contributors' })).toBeVisible();
+
+  await view('Stuck').click();
+  await expect(page.locator('.pulls .row', { hasText: '#43' })).toBeVisible();
+  await expect(page.locator('.pulls .row', { hasText: '#44' })).toHaveCount(0);
+
+  // By Priority: the one closing a High issue first, its lane said on its row.
+  await view('All').click();
+  await page.getByLabel('Sort by').selectOption({ label: 'Priority' });
+  await expect(page.locator('.pulls-lane')).toHaveCount(0);
+  await expect(page.locator('.pulls .row').first()).toContainText('#44');
+});

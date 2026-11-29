@@ -1,7 +1,7 @@
 // The person, epic and milestone pages (/person/<login>, /epic/<n>,
 // /milestone/<n>): each gathers what the cards scatter, computed on the Hub
 // (src/widgets/pages.ts). Names, epics and milestones link here from the
-// cards, the side panel, Ship and search. And the QA page (/qa), from the
+// cards, the side panel, Pull requests and search. And the QA page (/qa), from the
 // sidebar: the issues given to a QA (src/widgets/qa.ts). And the
 // contributor view (/contribute): the issues offered to someone to take,
 // theirs, and their PRs (src/widgets/contribute.ts); a planner offers issues
@@ -326,16 +326,16 @@ export function PersonPage({ login }: { login: string }) {
       actions={
         <a
           className="button"
-          href={`/ship?f=${encodeURIComponent(`author:${who}`)}`}
-          title="Ship, filtered to their PRs"
+          href={`/pulls?f=${encodeURIComponent(`author:${who}`)}`}
+          title="Pull requests, filtered to their PRs"
           onClick={(e) => {
             if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
             e.preventDefault();
             setLens(`author:${who}`);
-            navigate('/ship');
+            navigate('/pulls');
           }}
         >
-          Their PRs on Ship
+          Their pull requests
         </a>
       }
     >

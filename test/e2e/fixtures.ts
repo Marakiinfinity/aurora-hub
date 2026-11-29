@@ -56,6 +56,7 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
       ...pr(44, { rollup: 'SUCCESS', comments: [[at, WARN]], updatedAt: at }),
       title: 'feat(render): a PR needing a decision',
       author: { login: 'someone' },
+      closingIssuesReferences: { nodes: [{ number: 941 }] },
     },
     {
       ...pr(45, { rollup: 'SUCCESS', updatedAt: at }),
@@ -146,6 +147,11 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
     }),
     boardIssue(904, 'HUD scaling', 'In progress', { parent: { number: 903 }, milestone: { number: 1 } }),
     boardIssue(940, 'Spatial audio', 'In review', { assignees: { nodes: [{ login: 'someone' }] } }),
+    // High: the Priority PR #44, which closes it, shows on Pull requests.
+    boardIssue(941, 'Cloud shadows', 'In review', {
+      assignees: { nodes: [{ login: 'someone' }] },
+      issueFieldValues: { nodes: [{ name: 'High', field: PRIORITIES }] },
+    }),
     // For a contributor's profile to offer: Todo, nobody on it, labelled.
     boardIssue(930, 'Tooltip typo in the map', 'Todo', { labels: { nodes: [{ name: 'good first issue' }] } }),
   ])

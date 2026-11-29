@@ -24,11 +24,12 @@ async function plantLastVisit(page: Page) {
   );
 }
 
-const mark43 = (page: Page) => page.locator('#card-waiting .row', { hasText: '#43' }).locator('.change-mark');
+const row43 = (page: Page) => page.locator('.pulls .row', { hasText: '#43' });
+const mark43 = (page: Page) => row43(page).locator('.change-mark');
 
 test('PRs that moved since the last visit are marked, listed and can be marked seen', async ({ page }) => {
   await plantLastVisit(page);
-  await page.goto('/auth/login');
+  await page.goto('/auth/login?next=/pulls');
   await expect(mark43(page)).toHaveText('CI turned red');
 
   await page.getByRole('button', { name: /changed since your last visit/ }).click();
@@ -42,13 +43,13 @@ test('PRs that moved since the last visit are marked, listed and can be marked s
   await expect(mark43(page)).toHaveCount(0);
   // Seen stays seen after a reload.
   await page.reload();
-  await expect(page.locator('#card-waiting .row', { hasText: '#43' })).toBeVisible();
+  await expect(row43(page)).toBeVisible();
   await expect(mark43(page)).toHaveCount(0);
 });
 
 test('hiding the page stores what it showed, and the marks stay while it is open', async ({ page }) => {
   await plantLastVisit(page);
-  await page.goto('/auth/login');
+  await page.goto('/auth/login?next=/pulls');
   await expect(mark43(page)).toHaveText('CI turned red');
   await page.evaluate(() => {
     Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });

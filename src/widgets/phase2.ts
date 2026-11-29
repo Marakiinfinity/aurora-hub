@@ -152,6 +152,8 @@ export interface BuildsModel {
   queueRuns: (SnapshotQueueRun & { pr: number | null })[];
   nightly: ReleaseView | null;
   stable: ReleaseView | null;
+  /** Merged since the last nightly: what the next one will bring, newest first (of the latest merges read). */
+  landed: SnapshotActivity['merged'];
   /** Self-hosted runners, worked out from their jobs; null when none was seen this week. */
   runners: RunnersModel | null;
 }
@@ -313,11 +315,14 @@ export function buildBuilds(s: Phase2Snapshot, now = new Date()): BuildsModel {
     };
   }
   const published = s.releases.filter((r) => r.publishedAt);
+  const nightly = releaseView(published.find((r) => r.prerelease));
+  const after = nightly?.publishedAt ?? null;
   return {
     main,
     queueRuns: s.queueRuns.slice(0, 8).map((r) => ({ ...r, pr: queueRunPr(r.headBranch) })),
-    nightly: releaseView(published.find((r) => r.prerelease)),
+    nightly,
     stable: releaseView(published.find((r) => !r.prerelease)),
+    landed: s.activity.merged.filter((m) => !after || m.at > after).sort((a, b) => b.at.localeCompare(a.at)),
     runners: buildRunners(s.runnerJobs ?? [], now),
   };
 }

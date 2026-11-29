@@ -7,9 +7,9 @@ const section = (page: import('@playwright/test').Page, name: string) =>
   page.locator('section.page-section', { has: page.getByRole('heading', { name, exact: true }) });
 
 test("a name leads to the person's page: their work by stage, as their own Today has it", async ({ page }) => {
-  await page.goto('/auth/login');
+  await page.goto('/auth/login?next=/pulls');
   // From the side panel: the panel closes on the way.
-  await page.locator('#card-waiting').getByRole('link', { name: 'fix(chat): a PR with red CI' }).click();
+  await page.locator('.pulls').getByRole('link', { name: 'fix(chat): a PR with red CI' }).click();
   const panel = page.getByRole('dialog', { name: 'PR #43' });
   await panel.getByRole('link', { name: 'someone' }).click();
   await expect(page).toHaveURL(/\/person\/someone$/);

@@ -51,10 +51,10 @@ test('search opens a page or brings a card into view, words narrow the results, 
 
   // One without: the dashboard, scrolled to it.
   await page.keyboard.press('Control+k');
-  await box.fill('waiting on the author');
-  await search.getByRole('option', { name: /Waiting on the author/ }).click();
+  await box.fill('my queue');
+  await search.getByRole('option', { name: /My queue/ }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.locator('#card-waiting')).toBeInViewport();
+  await expect(page.locator('#card-me')).toBeInViewport();
 
   await page.keyboard.press('Control+k');
   await box.fill('fix conflicts');
@@ -64,9 +64,9 @@ test('search opens a page or brings a card into view, words narrow the results, 
 });
 
 test('the side panel opens the PR page', async ({ page }) => {
-  await page.goto('/auth/login');
+  await page.goto('/auth/login?next=/pulls');
   // #43: the other tests leave it where it is (the dashboard test moves #42).
-  await page.locator('#card-waiting').getByRole('link', { name: 'fix(chat): a PR with red CI' }).click();
+  await page.locator('.pulls').getByRole('link', { name: 'fix(chat): a PR with red CI' }).click();
   const panel = page.getByRole('dialog', { name: 'PR #43' });
   await panel.getByRole('link', { name: 'Page' }).click();
   await expect(page).toHaveURL(/\/pr\/43$/);

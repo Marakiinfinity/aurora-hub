@@ -25,7 +25,7 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
 
 - **A sidebar for your role**: Me, Team and Project, offering the pages a
   dev, a QA, a contributor or a planner uses; the cards have pages of
-  their own (`/board`, `/builds`…), the PR cards and My queue aside. An icon rail on a narrower screen, a tab bar
+  their own (`/board`, `/builds`…), My queue aside. An icon rail on a narrower screen, a tab bar
   on a phone
   ([the dashboard](docs/dashboard.md#pages-and-the-sidebar)).
 - **Every PR, sorted**: ready to merge, waiting on its author, ready for
@@ -83,12 +83,15 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   moved (CI red, reviewed, queued…) and a list of them with what was merged
   ([the dashboard](docs/dashboard.md#since-your-last-visit)).
 - **One filter for every view**: `author:me label:render -is:draft` narrows
-  the PRs on the dashboard, on Ship, People and Builds, kept in the address to share
+  the PRs on the dashboard, Pull requests, People and Builds, kept in the address to share
   ([the dashboard](docs/dashboard.md#the-shared-filter)).
-- **Ship**, the PR pipeline at `/ship`: each open PR once, in lanes from
+- **Pull requests** at `/pulls`: each open PR once, in its lane from
   waiting on its author to the merge queue, the slow and stuck ones
-  flagged, then what has landed on `main` since the last nightly
-  ([the dashboard](docs/dashboard.md#ship)).
+  flagged, with views (stuck, contributors', needing a decision, yours), a
+  sort (lane, time in lane, Priority, last update), a decision's notes under
+  its row, and the outside contributors' runs, descriptions and review
+  slots. It replaces Ship (`/ship` leads there) and the five PR cards
+  ([the dashboard](docs/dashboard.md#pull-requests)).
 - **Who works on what**: open PRs, In progress issues and, opt-in, each
   person's agent tasks and Claude Code sessions ([the reporter](docs/reporter.md)).
 - **Notifications**: a Web Push when something enters your Act now for the
@@ -108,29 +111,30 @@ Bots' PRs and issues appear nowhere.
 
 ## Widgets
 
-Each card is a widget: a model computed on the server
+Each card and page is drawn from a widget: a model computed on the server
 (`src/widgets/model.ts`) and pushed whole over the websocket; the browser
-only draws it. The rules for each are in [the dashboard](docs/dashboard.md).
+only draws it. `queue`, `waiting` and `review` no longer have a card (Pull
+requests shows those PRs) and are still served over the API. The rules for each are in [the dashboard](docs/dashboard.md).
 
-| ID           | Shows                                                                   |
-| ------------ | ----------------------------------------------------------------------- |
-| `decisions`  | Reviews with a ⚠️ or ❌ verdict, and what they leave to a human         |
-| `mergequeue` | The merge queue and auto-merge requests, with live timers               |
-| `queue`      | ✅ PRs ready to merge                                                   |
-| `waiting`    | PRs waiting on their author: draft, CI failed, changes asked            |
-| `review`     | PRs waiting for a review                                                |
-| `outside`    | Outside contributors' PRs: runs to approve, descriptions, review slots  |
-| `me`         | My queue: a summary of your work (counts by stage, the first items)     |
-| `builds`     | `main`'s CI, merge-queue runs, releases, self-hosted runners            |
-| `board`      | Open issues per Status of the project board                             |
-| `milestones` | Open milestones, and those closed in the last 30 days                   |
-| `epics`      | Open epics, with their sub-issues closed, open and in progress          |
-| `crashes`    | Crash reports by the triage's signature, and those waiting for it       |
-| `tasks`      | `TASKS.md` lines per section, and its `## Priority` items               |
-| `activity`   | The last 50 merges, new issues and releases                             |
-| `work`       | Who works on what: agent tasks, their PRs, In progress issues (no epic) |
-| `ship`       | The Ship view: each PR in one lane, slow and stuck ones, what landed    |
-| `today`      | Today: your work by stage (yours: built for each signed-in user)        |
+| ID           | Shows                                                                      |
+| ------------ | -------------------------------------------------------------------------- |
+| `decisions`  | Reviews with a ⚠️ or ❌ verdict, and what they leave to a human            |
+| `mergequeue` | The merge queue and auto-merge requests, with live timers                  |
+| `queue`      | ✅ PRs ready to merge                                                      |
+| `waiting`    | PRs waiting on their author: draft, CI failed, changes asked               |
+| `review`     | PRs waiting for a review                                                   |
+| `outside`    | Outside contributors' PRs: runs to approve, descriptions, review slots     |
+| `me`         | My queue: a summary of your work (counts by stage, the first items)        |
+| `builds`     | `main`'s CI, merge-queue runs, merged since the nightly, releases, runners |
+| `board`      | Open issues per Status of the project board                                |
+| `milestones` | Open milestones, and those closed in the last 30 days                      |
+| `epics`      | Open epics, with their sub-issues closed, open and in progress             |
+| `crashes`    | Crash reports by the triage's signature, and those waiting for it          |
+| `tasks`      | `TASKS.md` lines per section, and its `## Priority` items                  |
+| `activity`   | The last 50 merges, new issues and releases                                |
+| `work`       | Who works on what: agent tasks, their PRs, In progress issues (no epic)    |
+| `pulls`      | Pull requests: each open PR in its lane, slow and stuck, its Priority      |
+| `today`      | Today: your work by stage (yours: built for each signed-in user)           |
 
 ## Deploy
 

@@ -164,6 +164,26 @@ export function Builds() {
           ) : (
             <p className="empty">None lately.</p>
           )}
+          {/* Ship's On main: what the next nightly will bring (of the latest merges read). */}
+          <h3>{data.nightly ? 'Merged since the nightly' : 'Merged lately'}</h3>
+          {data.landed?.length ? (
+            <ul className="issues landed">
+              {data.landed.slice(0, 10).map((m) => (
+                <li key={m.number}>
+                  <a className="issue-title" href={m.url} target="_blank" rel="noreferrer">
+                    #{m.number} {m.title}
+                  </a>
+                  <span className="muted">{m.author ?? 'ghost'}</span>
+                  <span className="ago">
+                    <Ago at={m.at} />
+                  </span>
+                </li>
+              ))}
+              {data.landed.length > 10 ? <li className="muted">and {data.landed.length - 10} more</li> : null}
+            </ul>
+          ) : (
+            <p className="empty">Nothing merged since.</p>
+          )}
           <h3>Releases</h3>
           <Release label="Nightly" r={data.nightly} />
           <Release label="Stable" r={data.stable} />

@@ -3,10 +3,12 @@
 // (APP_PAGES in src/auth/routes.ts); this decides what it shows.
 
 import { type MouseEvent, useSyncExternalStore } from 'react';
-import { CARD_PAGES } from './nav';
+import { CARD_PAGES, NAV } from './nav';
 
 export type Route =
   | { page: 'dashboard' }
+  | { page: 'pulls' }
+  /** Ship's old address: sent on to Pull requests, its filter with it. */
   | { page: 'ship' }
   | { page: 'today' }
   | { page: 'qa' }
@@ -22,6 +24,7 @@ export type Route =
 export function parseRoute(path: string): Route {
   if (path === '/' || path === '') return { page: 'dashboard' };
   if (path === '/ship') return { page: 'ship' };
+  if (path === '/pulls') return { page: 'pulls' };
   if (path === '/today') return { page: 'today' };
   if (path === '/qa') return { page: 'qa' };
   if (path === '/contribute') return { page: 'contribute' };
@@ -48,14 +51,8 @@ const onPop = () => {
 
 // The shared filter (src/domain/lens.ts): kept while moving around, and in
 // the address of the views it narrows, so a filtered view can be shared.
-// The dashboard, Ship, and the cards' pages whose cards list PRs it narrows (People, Builds).
-const LENS_VIEWS = [
-  '/',
-  '/ship',
-  ...Object.values(CARD_PAGES)
-    .filter((p) => p.lens)
-    .map((p) => p.path),
-];
+// The dashboard, and the pages whose PRs it narrows (Pull requests, People, Builds: `lens` in nav.ts).
+const LENS_VIEWS = ['/', ...NAV.filter((p) => p.lens).map((p) => p.path)];
 /** Whether the shared filter narrows this page's PRs, and so shows its bar. */
 export const isLensView = (path: string) => LENS_VIEWS.includes(path);
 let lens = new URLSearchParams(location.search).get('f') ?? '';

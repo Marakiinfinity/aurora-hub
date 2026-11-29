@@ -6,6 +6,12 @@ import { expect, type Page, test } from '@playwright/test';
 const card = (page: Page, title: string) =>
   page.locator('section.card', { has: page.locator('h2', { hasText: new RegExp(`^${title}$`) }) });
 
+/** The Pull requests page, in a view: the PR cards' place since the dashboard lost them. */
+async function pulls(page: Page, view?: string) {
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Pull requests' }).click();
+  if (view) await page.getByRole('button', { name: new RegExp(`^${view}`) }).click();
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/auth/login');
   await page.evaluate(() => localStorage.clear());
@@ -14,7 +20,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('a PR row opens the side panel, with its checks and review', async ({ page }) => {
-  await card(page, 'Needs a decision').getByRole('link', { name: 'feat(render): a PR needing a decision' }).click();
+  await pulls(page, 'Needs a decision');
+  await page.locator('.pulls').getByRole('link', { name: 'feat(render): a PR needing a decision' }).click();
   const panel = page.getByRole('dialog', { name: 'PR #44' });
   await expect(panel).toBeVisible();
   await expect(panel).toContainText('feat(render): a PR needing a decision');
@@ -26,6 +33,7 @@ test('a PR row opens the side panel, with its checks and review', async ({ page 
 });
 
 test('an outside PR says what its description misses, on its row and in its panel', async ({ page }) => {
+  await pulls(page, "Contributors'");
   const outside = card(page, 'Outside contributors');
   const row = outside.locator('.row', { hasText: '#47' });
   await expect(row).toContainText('missing');
@@ -43,6 +51,7 @@ test('an outside PR says what its description misses, on its row and in its pane
 });
 
 test('the review slots say who waits, and what the slot workflow owes', async ({ page }) => {
+  await pulls(page, "Contributors'");
   const slots = card(page, 'Outside contributors').locator('ul.slots li', { hasText: 'visitor' });
   await expect(slots).toContainText('1/10 in review');
   await expect(slots).toContainText('1 waiting');

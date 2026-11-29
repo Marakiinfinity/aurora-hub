@@ -9,13 +9,13 @@ only draws it. Bots' PRs and issues appear nowhere.
 
 Everything below is as the reader's access shows it ([Access](access.md)):
 each model is built from what their rule lets them see, and the cards and
-views it empties are left off the page (Ship without PRs, QA without QA
-work).
+views it empties are left off the page (Pull requests without PRs, QA
+without QA work).
 
 ## Pages and the sidebar
 
 The sidebar (`web/src/Sidebar.tsx`) has three zones: **Me** (your home:
-Today, QA or Contribute), **Team** (the dashboard, Ship, People, Builds;
+Today, QA or Contribute), **Team** (the dashboard, Pull requests, People, Builds;
 QA and Offers for the planners) and **Project** (Board, Epics and
 milestones, Crashes, Tasks). Its footer holds Priorities, Access (planners),
 Settings, the Hub's status with the live dot, and you with Sign out.
@@ -23,29 +23,30 @@ Settings, the Hub's status with the live dot, and you with Sign out.
 Which pages it offers follows your roles, from one table
 (`web/src/nav.ts`, tested in `test/web/nav.test.ts`):
 
-| Page                 | Dev | QA                     | Contributor | Planner      |
-| -------------------- | --- | ---------------------- | ----------- | ------------ |
-| Today                | yes | only with another role | no          | yes          |
-| QA                   | no  | yes, as home           | no          | under Team   |
-| Contribute           | no  | no                     | yes, home   | Offers, Team |
-| Dashboard, Builds    | yes | yes                    | no          | yes          |
-| Ship, People         | yes | no                     | no          | yes          |
-| Board, Tasks         | yes | no                     | no          | yes          |
-| Epics and milestones | yes | yes                    | no          | yes          |
-| Crashes              | yes | yes                    | no          | yes          |
+| Page                  | Dev | QA                     | Contributor | Planner      |
+| --------------------- | --- | ---------------------- | ----------- | ------------ |
+| Today                 | yes | only with another role | no          | yes          |
+| QA                    | no  | yes, as home           | no          | under Team   |
+| Contribute            | no  | no                     | yes, home   | Offers, Team |
+| Dashboard, Builds     | yes | yes                    | no          | yes          |
+| Pull requests, People | yes | no                     | no          | yes          |
+| Board, Tasks          | yes | no                     | no          | yes          |
+| Epics and milestones  | yes | yes                    | no          | yes          |
+| Crashes               | yes | yes                    | no          | yes          |
 
 Planner is the `planners:` list of `hub.config.yaml`; with several roles
 you get the pages of each. Someone with none of these roles gets a dev's.
 Roles only decide what is offered: a page left out still opens from a link
-or search, with what your access shows. A page your access empties (Ship
-without PRs, the board without issues) is left out, as a card is.
+or search, with what your access shows. A page your access empties (Pull
+requests without PRs, the board without issues) is left out, as a card is.
 
 The cards have pages of their own, the cards one above the other:
 `/people` (Work in progress), `/builds` (Build health and the merge
 queue), `/board`, `/epics` (Epics and Milestones), `/crashes`, `/tasks`
-and `/activity` (search finds it; it isn't in the sidebar). The PR cards
-and My queue stay on the dashboard. The old addresses (`/`, `/ship`,
-`/today`, `/qa`, `/contribute`, a PR's, a person's) open what they did.
+and `/activity` (search finds it; it isn't in the sidebar). My queue stays
+on the dashboard; the five PR cards gave way to [Pull requests](#pull-requests).
+The old addresses (`/`, `/today`, `/qa`, `/contribute`, a PR's, a person's)
+open what they did, and `/ship` opens Pull requests.
 
 Your Act now count shows on your home's entry. Under 1200 px wide the
 sidebar is a rail of icons, each named on hover; on a phone (720 px and
@@ -53,6 +54,11 @@ under) it gives way to a tab bar at the bottom: your home, two more pages,
 Search, and Menu, which opens the whole sidebar.
 
 ## The cards
+
+`decisions`, `queue`, `waiting`, `review` and `outside` have no card since
+[Pull requests](#pull-requests) shows every open PR; their models are kept
+and still served (`GET /api/widgets/:id`). `decisions` gives the notes
+under a decision's row there, and `outside` the Contributors' view.
 
 - **`decisions`**: reviews whose verdict is ⚠️ or ❌, and not hidden. Each
   row gives the reason after the verdict and the Findings bullets "For the
@@ -104,7 +110,10 @@ Search, and Menu, which opens the whole sidebar.
   profiles' limits leave out ([Priorities](priorities.md)), and a link to
   Today. The shared filter doesn't apply to it: it is yours.
 - **`builds`**: `main`'s head and CI (failed checks named), the latest
-  merge-queue runs, the latest nightly and stable release with downloads.
+  merge-queue runs, the PRs merged since the last nightly (what the next
+  one will bring, of the latest 60 merges; with no nightly yet, those 60;
+  the first ten shown), the latest nightly and stable release with
+  downloads.
   Self-hosted runners are worked out from their CI jobs (`workflow_job`
   webhooks, no Administration read): each runner's last job, busy or not,
   and the jobs queued for a runner's labels, amber past 15 minutes and red
@@ -156,7 +165,7 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
 
 - **Search** (Ctrl+K, ⌘K on a Mac, or `/`; the box at the top): PRs, issues,
   milestones, `TASKS.md` lines and the cards, a few of each (`GET
-  /api/search?q=`), the Hub's pages (`ship` finds Ship, `crash` Crashes, whether
+  /api/search?q=`), the Hub's pages (`ship` finds Pull requests, `crash` Crashes, whether
   the sidebar offers them or not), and for a single
   word the people whose login holds it. Every word must match: a PR's
   number, title, author, branch or labels; an issue's number, title,
@@ -218,13 +227,13 @@ planner), each item is tagged with its own.
 Each item is one row ([the row](design.md#the-row)): what to do, in a few
 words in the state's colour, one detail, its Priority or else the profile
 entry that placed it, whose it is and since when. A PR's time is how long it
-has been in its place, Ship's clock. An issue's detail is its board column
+has been in its place, the pipeline's clock. An issue's detail is its board column
 and the open PRs that close it; a PR's, what it waits on when the reason
 doesn't say it, and a conflict whatever the reason. A waiting Claude session
 shows what it waits for (a question, a tool use to approve, or your reply
 after its turn ended), where it runs (its task or the main checkout, and the
 PC) and the open PR it last ran `gh pr` on (when it is one you may see),
-which opens in the side panel. Ages are amber when slow and red when stuck: Ship's limits for PRs;
+which opens in the side panel. Ages are amber when slow and red when stuck: the pipeline's limits for PRs;
 two and five days for an urgent issue in Triage or Todo; `staleDays` and
 twice that for an In progress issue with no PR and no update for
 `staleDays`; a quarter of an hour and an hour for a waiting session; three
@@ -267,7 +276,7 @@ planner is the project manager, whose Act now holds the project's items
 only: Triage issues with no Priority or nobody assigned, In progress issues
 nobody is assigned to, claims with no PR quiet for `staleDays`, milestones
 due within a week with open issues, and other people blocked: a Claude
-session waiting a day, a PR stuck on its author or its reviewers (Ship's
+session waiting a day, a PR stuck on its author or its reviewers (the pipeline's
 limits), an In progress issue untouched for twice `staleDays`. A project
 item never takes the place of the planner's own part in the same PR or
 issue: a stuck PR that is next for them to review stays a review of theirs.
@@ -275,7 +284,7 @@ issue: a stuck PR that is next for them to review stays a review of theirs.
 Within a stage, My queue's order ([priorities](priorities.md)); sessions
 come first in Act now, the next reviews keep My queue's order, and quiet
 issues come first in In flight. A PR waits since it entered its place
-(Ship's clock); an issue since it was opened, or since its last update when
+(the pipeline's clock); an issue since it was opened, or since its last update when
 it is urgent and not started, or quiet. A review a profile's limits leave
 out of the next ten, an issue or a test they leave out, is parked, so the
 counts always add up. Each item says which of your hats it belongs to (dev,
@@ -287,7 +296,7 @@ The engine reads only what your [access](access.md) lets you see.
 ## People, epics and milestones
 
 Each has a page that gathers what the cards scatter. A name leads to the
-person's page: a PR's author (in the PR rows, the side panel and Ship), a
+person's page: a PR's author (in the PR rows, the side panel and Pull requests), a
 person in Work in progress, and the people on these pages. An epic or a
 milestone opens its page from its card's title; all three from search.
 
@@ -434,8 +443,8 @@ with what the page showed when you left. A first visit marks nothing.
 
 ## The shared filter
 
-The filter button at the top (on the dashboard, Ship, People and Builds)
-opens a bar that narrows the PRs every card and Ship's lanes show, in the search box's
+The filter button at the top (on the dashboard, Pull requests, People and
+Builds) opens a bar that narrows the PRs every card and Pull requests show, in the search box's
 language: `author:circuskid label:render -is:draft fog`. It reads what a PR
 row has: `author:` (`me` is you), `label:`, `is:draft` and `is:open`, `-` to
 exclude, and words against the title or a PR's `#number` (exactly that PR).
@@ -445,16 +454,17 @@ and the bar says so; `author:me` waits until the Hub knows who you are.
 It applies as typing pauses, stays while you move between these pages,
 and lives in the address (`?f=`), so a filtered view can be shared. Under a
 card, a line says how many of its PRs it left out; the cards' counts stay
-the whole team's. On Ship the lanes' counts, slow and stuck follow it; its
-On main column doesn't. A person's page opens Ship filtered to their PRs.
+the whole team's. On Pull requests the counts of the views and lanes follow
+it. A person's page opens Pull requests filtered to their PRs.
 Escape, ✕ or the filter button clears it.
 
-## Ship
+## Pull requests
 
-**Ship** (`/ship`, at the top next to Dashboard; widget `ship`) shows the PR
-pipeline as lanes, left to right, each open PR in exactly one: where its next
-move is. A verdict with red CI or changes asked waits on the author first,
-as the cards have it.
+**Pull requests** (`/pulls`, under Team; widget `pulls`,
+`src/widgets/pulls.ts`) lists every open PR once, in the lane of the
+pipeline where its next move is (`src/domain/pipeline.ts`). A verdict with
+red CI or changes asked waits on the author first. It replaces Ship, whose
+address leads here, and the dashboard's five PR cards.
 
 | Lane                  | A PR is here when                       | Slow, stuck after |
 | --------------------- | --------------------------------------- | ----------------- |
@@ -473,16 +483,29 @@ waits on what GitHub requires, so it gets Ready to merge's days, not the
 queue's hours. A PR whose runs wait for a maintainer's approval (an outside
 contributor's) says so in To review.
 
-The longest in a lane come first (the merge queue by position). Slow cards
-are amber, stuck ones red, and each lane counts both. Ages are worked out
-whenever the Hub recomputes, at least every 10 minutes while it reads
-GitHub. PRs on hold or waiting for a slot are out of the pipeline: the
-header counts them. **Mine** keeps your own PRs. A card opens the side
-panel; Ctrl, Cmd or a middle click its page.
+By lane, each under its heading with how many are slow and stuck, the
+longest in a lane first (the merge queue by position); PRs on hold or
+waiting for a review slot are out of the pipeline and come last, **On
+hold**. A row says what the PR waits on when it needs someone (red CI, a
+conflict, changes asked, a decision, runs to approve), and nothing more
+when all is well; its age is its time in the lane, amber when slow and red
+when stuck. Ages are worked out whenever the Hub recomputes, at least every
+10 minutes while it reads GitHub. Its tags: the best board Priority of the
+issues it closes, and who reviews it now or Contributor. A decision's row
+keeps its review's reason and "For the human to decide" bullets, with a
+link to the review.
 
-The last column, **On main**, gives `main`'s CI and the PRs merged since the
-last nightly, what the next one will bring (of the latest 60 merges; with no
-nightly yet, those 60), then the nightly and stable releases.
+- **Views**: All, **Stuck**, **Contributors'** (with the outside
+  contributors' runs awaiting approval, missing descriptions and review
+  slots under the list, as the `outside` card had them), **Needs a
+  decision**, **Mine**.
+- **Sort**: by lane, by the longest in its lane, by Priority, or by the
+  last update; sorted otherwise than by lane, each row names its lane.
+- The [shared filter](#the-shared-filter) narrows it, and its counts.
+
+A row opens the side panel; Ctrl, Cmd or a middle click its page. What
+landed on `main` since the last nightly, which Ship's last column gave, is
+on Builds.
 
 ## PRs: side panel, PRs to review, conflicts
 

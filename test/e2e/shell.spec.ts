@@ -27,7 +27,8 @@ test('the sidebar leads to a page per card, and marks where you are', async ({ p
   // Every old address still opens its page.
   for (const [path, heading] of [
     ['/', 'Dashboard'],
-    ['/ship', 'Ship'],
+    // Ship is retired: its address opens Pull requests.
+    ['/ship', 'Pull requests'],
     ['/today', 'Today'],
     ['/qa', 'QA'],
   ]) {
@@ -51,7 +52,7 @@ test('on a phone, a tab bar: a home, two pages, search and the menu', async ({ p
   await page.goto('/auth/login?next=/today');
   await expect(page.getByRole('navigation', { name: 'Pages' })).toBeHidden();
   const tabs = page.getByRole('navigation', { name: 'Tabs' });
-  await expect(tabs.getByRole('link')).toHaveText([/^Today/, 'Board', 'Ship']);
+  await expect(tabs.getByRole('link')).toHaveText([/^Today/, 'Board', 'Pull requests']);
   await expect(tabs.getByRole('link', { name: /^Today/ })).toHaveAttribute('aria-current', 'page');
   // The live dot stays in sight, in the header.
   await expect(page.locator('.bar-live')).toBeVisible();

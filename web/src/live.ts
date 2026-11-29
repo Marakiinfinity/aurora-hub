@@ -71,7 +71,7 @@ function receive(client: QueryClient, raw: unknown) {
       // The person, epic and milestone pages read the same snapshot: a change
       // to the PRs, the board or the reporters is one to them too. One
       // recompute pushes several of these: the pages are asked again once.
-      if (['ship', 'epics', 'milestones', 'work'].includes(msg.id)) {
+      if (['pulls', 'epics', 'milestones', 'work'].includes(msg.id)) {
         clearTimeout(pagesTimer);
         pagesTimer = setTimeout(() => void client.invalidateQueries({ queryKey: ['page'] }), 1000);
       }

@@ -1,5 +1,5 @@
 // The shared filter on the page: one query (src/domain/lens.ts) narrowing the
-// PRs of the dashboard's cards, Ship's lanes and the People and Builds pages
+// PRs of the dashboard's cards and of the Pull requests, People and Builds pages
 // (web/src/nav.ts, `lens`), edited in the bar under the header and kept in the
 // address (`?f=`).
 
@@ -30,7 +30,7 @@ export function useLens() {
 }
 
 /** The bar: shown while a filter is on, or once opened from the header. */
-export function LensBar({ open, onClose, ship }: { open: boolean; onClose: () => void; ship: boolean }) {
+export function LensBar({ open, onClose, counts }: { open: boolean; onClose: () => void; counts: boolean }) {
   const lens = useLens();
   const [draft, setDraft] = useState(lens.text);
   // The filter changed elsewhere (Back, a link): the field follows. Not
@@ -70,7 +70,7 @@ export function LensBar({ open, onClose, ship }: { open: boolean; onClose: () =>
         </span>
       ) : lens.active ? (
         <span className="muted">
-          {ship ? 'PRs that match only' : "PRs that match only; the cards' counts are the whole team's"}
+          {counts ? 'PRs that match only' : "PRs that match only; the cards' counts are the whole team's"}
         </span>
       ) : null}
       <button

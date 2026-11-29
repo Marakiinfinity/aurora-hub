@@ -1,0 +1,252 @@
+// The Pull requests page (/pulls): every open PR once, one row each, placed
+// in the pipeline on the server (src/widgets/pulls.ts). Views narrow it (the
+// stuck ones, contributors', those needing a decision, yours), the shared
+// filter too (lens.tsx), and it sorts by lane, time in lane, Priority or the
+// last update. It replaces Ship and the dashboard's five PR cards: a decision's
+// notes stay under its row, and the Contributors' view keeps the outside
+// contributors' runs to approve, descriptions and review slots.
+
+import { useQuery } from '@tanstack/react-query';
+import { type ReactNode, useEffect, useState } from 'react';
+import { useLens } from './lens';
+import { setPageTitle } from './title';
+import type { DecisionsModel, PrView, PullLane, PullRow, PullsModel, SessionUser } from './types';
+import { prReason, Tag, type Tone, WorkRow } from './WorkRow';
+import { InlineCode, Outside, useWidget } from './widgets';
+
+type View = 'all' | 'stuck' | 'outside' | 'decision' | 'mine';
+type Sort = 'lane' | 'since' | 'priority' | 'updated';
+
+const VIEWS: { id: View; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'stuck', label: 'Stuck' },
+  { id: 'outside', label: "Contributors'" },
+  { id: 'decision', label: 'Needs a decision' },
+  { id: 'mine', label: 'Mine' },
+];
+const SORTS: { id: Sort; label: string }[] = [
+  { id: 'lane', label: 'Lane' },
+  { id: 'since', label: 'Longest in its lane' },
+  { id: 'priority', label: 'Priority' },
+  { id: 'updated', label: 'Last updated' },
+];
+/** A lane's colour where it waits on someone in particular: colour means state. */
+const LANE_TONE: Partial<Record<PullLane, Tone>> = { decision: 'warn', queue: 'teal' };
+
+export function PullsPage() {
+  const { data, error } = useWidget<PullsModel<PrView>>('pulls');
+  const decisions = useWidget<DecisionsModel>('decisions').data;
+  const { data: me } = useQuery<SessionUser>({ queryKey: ['me'], enabled: false });
+  const lens = useLens();
+  const [view, setView] = useState<View>('all');
+  const [sort, setSort] = useState<Sort>('lane');
+  useEffect(() => {
+    setPageTitle('Pull requests');
+    return () => setPageTitle(null);
+  }, []);
+  if (error && !data) return <p className="empty page">The pull requests could not be read ({String(error)}).</p>;
+  if (!data) return <p className="empty page">Loading…</p>;
+
+  const login = me?.login.toLowerCase();
+  const inView: Record<View, (r: PullRow<PrView>) => boolean> = {
+    all: () => true,
+    stuck: (r) => r.age === 'stuck',
+    outside: (r) => r.pr.outside,
+    decision: (r) => r.lane === 'decision',
+    mine: (r) => !!login && r.pr.author?.toLowerCase() === login,
+  };
+  // The shared filter narrows every view, and their counts with it.
+  const filtered = data.rows.filter((r) => lens.matches(r.pr));
+  const rows = sorted(filtered.filter(inView[view]), sort);
+  const count = (v: View) => filtered.filter(inView[v]).length;
+  const label = (lane: PullLane) => data.lanes.find((l) => l.id === lane)?.label ?? lane;
+  const notes = new Map((decisions?.items ?? []).map((d) => [d.pr.number, d]));
+  const held = filtered.filter((r) => r.lane === 'held').length;
+
+  const drawn = (r: PullRow<PrView>) => (
+    <PullItem key={r.pr.number} r={r} lane={label(r.lane)} grouped={sort === 'lane'} note={notes.get(r.pr.number)} />
+  );
+  return (
+    <main className="page pulls">
+      <p className="pulls-summary muted">
+        {filtered.length - held} open in the pipeline
+        {count('stuck') ? (
+          <>
+            {' · '}
+            <span className="tone-danger">{count('stuck')} stuck</span>
+          </>
+        ) : null}
+        {count('decision') ? ` · ${count('decision')} need${count('decision') === 1 ? 's' : ''} a decision` : ''}
+        {held ? ` · ${held} held (on hold or waiting for a slot)` : ''}
+      </p>
+      <div className="pulls-tools">
+        <fieldset className="chips">
+          <legend className="visually-hidden">Views</legend>
+          {VIEWS.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              className="chip"
+              aria-pressed={view === v.id}
+              onClick={() => setView(v.id)}
+            >
+              {v.label}
+              {v.id !== 'all' && v.id !== 'mine' ? <span className="chip-count">{count(v.id)}</span> : null}
+            </button>
+          ))}
+        </fieldset>
+        <span className="spacer" />
+        <label className="pulls-sort">
+          Sort by{' '}
+          <select aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+            {SORTS.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {!rows.length ? (
+        <p className="empty">{view === 'all' && !lens.active ? 'No open PR.' : 'No PR in this view.'}</p>
+      ) : sort === 'lane' ? (
+        // By lane: a heading each, with how many are slow and stuck.
+        data.lanes
+          .map((l) => ({ l, items: rows.filter((r) => r.lane === l.id) }))
+          .filter((g) => g.items.length)
+          .map(({ l, items }) => (
+            <section key={l.id} className="pulls-lane" aria-labelledby={`lane-${l.id}`}>
+              <h2 id={`lane-${l.id}`}>
+                {l.label} <span className="count">{items.length}</span>
+                <LaneAges items={items} />
+              </h2>
+              <ul className="rows">{items.map(drawn)}</ul>
+            </section>
+          ))
+      ) : (
+        <ul className="rows">{rows.map(drawn)}</ul>
+      )}
+      {/* The outside contributors' runs to approve, descriptions and review slots: no row says them all. */}
+      {view === 'outside' ? <Outside /> : null}
+    </main>
+  );
+}
+
+function LaneAges({ items }: { items: PullRow<PrView>[] }) {
+  const slow = items.filter((r) => r.age === 'slow').length;
+  const stuck = items.filter((r) => r.age === 'stuck').length;
+  return (
+    <>
+      {slow ? <span className="lane-age age-slow">{slow} slow</span> : null}
+      {stuck ? <span className="lane-age age-stuck">{stuck} stuck</span> : null}
+    </>
+  );
+}
+
+/** One PR: what it waits on, its lane and why, its Priority, who reviews it; aged in its lane. */
+function PullItem({
+  r,
+  lane,
+  grouped,
+  note,
+}: {
+  r: PullRow<PrView>;
+  lane: string;
+  /** Under its lane's heading: the row needn't name the lane. */
+  grouped: boolean;
+  note?: DecisionsModel['items'][number];
+}) {
+  const pr = r.pr;
+  // Held: why it is held. Otherwise what it waits on (runs a maintainer must approve first); a
+  // healthy PR says nothing under its lane's heading, its lane in a list sorted otherwise.
+  const reason =
+    r.lane === 'held'
+      ? { text: r.why }
+      : (prReason(pr) ??
+        (r.why === 'runs to approve'
+          ? { text: 'Runs to approve', tone: 'amber' as const }
+          : grouped
+            ? null
+            : { text: lane, tone: LANE_TONE[r.lane] ?? null }));
+  const tags: ReactNode[] = [];
+  if (r.priority)
+    tags.push(
+      <Tag key="p" tone={r.priority === 'Urgent' ? 'danger' : 'muted'} title="Board Priority of the issues it closes">
+        {r.priority}
+      </Tag>,
+    );
+  if (pr.reviewing.length)
+    tags.push(
+      <Tag key="r" tone="teal" title="Reviewing it now: a Claude session or a review checkout">
+        {pr.reviewing.join(', ')} reviewing
+      </Tag>,
+    );
+  else if (pr.outside) tags.push(<Tag key="o">Contributor</Tag>);
+  // The lane, unless its heading or the reason says it; a conflict under another reason.
+  const detail = [
+    grouped || !reason || reason.text === lane || r.lane === 'held' ? null : lane,
+    pr.conflicting && reason?.text !== 'Conflicts with main' ? 'needs a rebase' : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <WorkRow
+      kind="pr"
+      prState={pr.queue.state ? 'queue' : pr.draft ? 'draft' : 'open'}
+      title={pr.title}
+      number={pr.number}
+      url={pr.url}
+      rail={reason?.tone ?? null}
+      reason={reason}
+      detail={detail || null}
+      tags={tags}
+      person={pr.author}
+      since={r.lane === 'held' ? pr.updatedAt : r.since}
+      age={r.age}
+      sinceTitle={r.lane === 'held' ? 'Last updated' : 'In this lane since'}
+      dim={r.lane === 'held'}
+    >
+      {note && (note.note || note.decisions.length) ? (
+        <ul className="decisions">
+          {note.note ? (
+            <li className="note">
+              <InlineCode text={note.note} />
+            </li>
+          ) : null}
+          {note.decisions.map((d) => (
+            <li key={d}>
+              <InlineCode text={d} />
+            </li>
+          ))}
+          {note.reviewUrl ? (
+            <li>
+              <a className="review-link" href={note.reviewUrl} target="_blank" rel="noreferrer">
+                Read the review
+              </a>
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
+    </WorkRow>
+  );
+}
+
+const time = (s: string | null) => (s ? Date.parse(s) : Number.POSITIVE_INFINITY);
+
+/** The rows in the order picked; the server's order (lane, then the longest in it) breaks ties. */
+export function sorted<R extends PullRow<PrView>>(rows: R[], by: Sort): R[] {
+  if (by === 'lane') return rows;
+  const at = new Map(rows.map((r, i) => [r, i]));
+  const tie = (a: R, b: R) => (at.get(a) ?? 0) - (at.get(b) ?? 0);
+  const out = [...rows];
+  // Held ones have no time in a lane: last.
+  const heldLast = (a: R, b: R) => Number(a.lane === 'held') - Number(b.lane === 'held');
+  if (by === 'since') out.sort((a, b) => heldLast(a, b) || time(a.since) - time(b.since) || tie(a, b));
+  if (by === 'updated') out.sort((a, b) => b.pr.updatedAt.localeCompare(a.pr.updatedAt) || tie(a, b));
+  if (by === 'priority')
+    out.sort(
+      (a, b) =>
+        (a.priorityRank ?? Number.POSITIVE_INFINITY) - (b.priorityRank ?? Number.POSITIVE_INFINITY) || tie(a, b),
+    );
+  return out;
+}

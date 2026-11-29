@@ -53,7 +53,7 @@ move on your PR or on a PR suggested to you to review, and the issues you
 everyone: a team focus whose limits leave PR review out leaves the PRs to
 review out of everyone's suggestions, until it is ticked or added.
 
-The third key is the time an item shows: a PR's time in its Ship lane, an
+The third key is the time an item shows: a PR's time in its lane (`src/domain/pipeline.ts`), an
 urgent or quiet issue's time since its last update, an issue to test's
 since it reached Waiting Review, any other issue's since it was opened.
 Your waiting sessions come first in Act now, and the next reviews keep

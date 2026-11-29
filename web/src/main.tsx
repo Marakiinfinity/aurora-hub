@@ -18,17 +18,17 @@ import { ContributePage, EpicPage, MilestonePage, PersonPage, QaPage } from './P
 import { Priorities } from './Priorities';
 import { MissingPage, PrPage } from './PrPage';
 import { PrPanelProvider } from './PrPanel';
+import { PullsPage } from './Pulls';
 import { Activity, Builds, Epics, Milestones } from './phase2';
 import { isLensView, navigate, setLens, useLensText, usePath, useRoute } from './route';
 import { Search } from './Search';
 import { Settings } from './Settings';
-import { ShipPage } from './Ship';
 import { liveText, Sidebar, TabBar } from './Sidebar';
 import { TodayPage } from './Today';
 import { setActCount, setPageTitle } from './title';
 import type { Access, MeModel, SessionUser, WidgetId } from './types';
 import { useHubUpdated } from './update';
-import { Decisions, Me, Outside, Queue, Review, useWidget, Waiting } from './widgets';
+import { Me, useWidget } from './widgets';
 import { Work } from './work';
 import './style.css';
 
@@ -36,9 +36,6 @@ const WIDGETS: WidgetId[] = [
   'decisions',
   'mergequeue',
   'me',
-  'queue',
-  'review',
-  'waiting',
   'outside',
   'builds',
   'board',
@@ -48,7 +45,7 @@ const WIDGETS: WidgetId[] = [
   'tasks',
   'activity',
   'work',
-  'ship',
+  'pulls',
   'today',
 ];
 const client = new QueryClient({ defaultOptions: { queries: { retry: 2, refetchOnWindowFocus: false } } });
@@ -61,13 +58,8 @@ const CARDS: Record<string, { title: string; Component: () => ReactNode; kind: C
   work: { title: 'Work in progress', Component: Work, kind: 'both' },
   builds: { title: 'Build health', Component: Builds, kind: null },
   mergequeue: { title: 'Merge queue', Component: MergeQueue, kind: 'prs' },
-  decisions: { title: 'Needs a decision', Component: Decisions, kind: 'prs' },
   me: { title: 'My queue', Component: Me, kind: 'both' },
-  queue: { title: 'Ready to merge', Component: Queue, kind: 'prs' },
-  review: { title: 'To review', Component: Review, kind: 'prs' },
-  waiting: { title: 'Waiting on the author', Component: Waiting, kind: 'prs' },
   board: { title: 'Board', Component: Board, kind: 'issues' },
-  outside: { title: 'Outside contributors', Component: Outside, kind: 'prs' },
   milestones: { title: 'Milestones', Component: Milestones, kind: null },
   epics: { title: 'Epics', Component: Epics, kind: 'issues' },
   crashes: { title: 'Crashes', Component: Crashes, kind: 'issues' },
@@ -228,7 +220,9 @@ function App() {
             </button>
           ) : null}
         </header>
-        {lensView ? <LensBar open={lensOpen} onClose={() => setLensOpen(false)} ship={route.page === 'ship'} /> : null}
+        {lensView ? (
+          <LensBar open={lensOpen} onClose={() => setLensOpen(false)} counts={route.page === 'pulls'} />
+        ) : null}
         {dashboard && editing ? (
           <div className="layout-bar">
             <span>Move or hide cards: kept in this browser.</span>
@@ -255,8 +249,11 @@ function App() {
           <Dashboard layout={layout} editing={editing} cards={cards} />
         ) : route.page === 'today' ? (
           <TodayPage />
+        ) : route.page === 'pulls' ? (
+          <PullsPage />
         ) : route.page === 'ship' ? (
-          <ShipPage me={me?.login ?? null} />
+          // Ship is retired: Pull requests has its lanes (navigate keeps the filter).
+          <Redirect to="/pulls" />
         ) : route.page === 'qa' ? (
           <QaPage />
         ) : route.page === 'contribute' ? (
@@ -281,6 +278,12 @@ function App() {
       {access?.from === 'planner' ? <AccessWindow /> : null}
     </div>
   );
+}
+
+/** Sends an old address on to its page, in place of it in the history. */
+function Redirect({ to }: { to: string }) {
+  useEffect(() => navigate(to, true), [to]);
+  return null;
 }
 
 /** A card's own page (web/src/nav.ts): its cards one above the other, those their access leaves something in. */

@@ -59,8 +59,8 @@ test('a report token sends tasks that show in Work in progress, and only reports
   await expect(card(page).locator('.main-sessions')).toContainText('working');
   // That session runs `gh pr` on someone else's PR: a review, shown on the PR too.
   await expect(card(page).locator('.main-sessions')).toContainText('on #43');
-  const waitingCard = page.locator('section.card', { has: page.locator('h2', { hasText: 'Waiting on the author' }) });
-  await expect(waitingCard.locator('.row', { hasText: '#43' })).toContainText('tester reviewing');
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Pull requests' }).click();
+  await expect(page.locator('.pulls .row', { hasText: '#43' })).toContainText('tester reviewing');
 
   const read = await request.get('/api/prs', { headers: { authorization: `Bearer ${token}` } });
   expect(read.status()).toBe(403);

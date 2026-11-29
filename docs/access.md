@@ -128,7 +128,7 @@ given to a QA still shows as an issue to whoever sees it, without its QA.
 
 What each kind holds:
 
-- **PRs**: the PR cards, the Ship view, the merge queue's runs (their
+- **PRs**: Pull requests, the PR rows, the merge queue's runs (their
   branches name the PRs; shown only with every PR), merges in Activity (by
   their author only: Activity doesn't keep their labels) and on a person's
   page, a PR's
@@ -143,7 +143,7 @@ What each kind holds:
 Milestones (their counts), releases, CI, the runners, `TASKS.md` and the
 reporters' tasks (Work in progress: each person's task, branch and last
 commit) are none of these: everyone signed in sees them. The page
-also leaves out the views and cards a rule empties (Ship without PRs, QA
+also leaves out the views and cards a rule empties (Pull requests without PRs, QA
 without QA work, the PR cards and the issue cards).
 
 ## The Access window

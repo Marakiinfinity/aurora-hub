@@ -42,7 +42,7 @@ import {
   type Phase2Snapshot,
   type TasksModel,
 } from './phase2.js';
-import { buildShip, type ShipModel } from './ship.js';
+import { buildPulls, type PullsModel } from './pulls.js';
 import { buildToday, type TodayModel } from './today.js';
 import { buildWork, type ReviewPosted, type SnapshotAgentRow, type WorkModel } from './work.js';
 
@@ -63,7 +63,7 @@ export const SHARED_WIDGETS = [
   'tasks',
   'activity',
   'work',
-  'ship',
+  'pulls',
 ] as const;
 /** Built for each signed-in user. */
 export const PER_USER_WIDGETS = ['me', 'board', 'today'] as const;
@@ -102,7 +102,7 @@ export interface SnapshotPr {
   createdAt?: string | null;
   /** The comment the verdict was read from, when it is Warn or Fail. */
   review?: { id: number; body: string | null } | null;
-  /** When its last review comment was posted (any verdict): the Ship view's clock. */
+  /** When its last review comment was posted (any verdict): the pipeline's clock (src/domain/pipeline.ts). */
   reviewedAt?: string | null;
   /** When changes were last asked for, if that is the last word. */
   askedAt?: string | null;
@@ -256,7 +256,7 @@ export type WidgetModel = { id: WidgetId; computedAt: string } & (
   | ({ id: 'tasks' } & { tasks: TasksModel | null })
   | ({ id: 'activity' } & ActivityModel)
   | ({ id: 'work' } & WorkModel)
-  | ({ id: 'ship' } & ShipModel<PrView>)
+  | ({ id: 'pulls' } & PullsModel<PrView>)
   | ({ id: 'today' } & TodayModel)
 );
 
@@ -421,14 +421,14 @@ export function buildShared(id: SharedWidgetId, snap: Snapshot): WidgetModel {
       return { id, ...base, ...buildActivity(snap) };
     case 'work':
       return { id, ...base, ...buildWork(snap) };
-    case 'ship':
-      // Hidden ones too: the page counts what is on hold.
+    case 'pulls':
+      // Held ones too: the page lists every open PR.
       return {
         id,
         ...base,
-        ...buildShip(
+        ...buildPulls(
           snap.prs.filter((p) => !p.isBot),
-          snap,
+          linkedIssues(snap),
           prView,
           new Date(snap.computedAt),
         ),

@@ -6,8 +6,8 @@ import { classify } from '../../src/domain/pr-state.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
 import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
 import { buildShared, type Snapshot, type SnapshotPr } from '../../src/widgets/model.js';
-import { EMPTY_PHASE2, type SnapshotRelease } from '../../src/widgets/phase2.js';
-import { buildShip } from '../../src/widgets/ship.js';
+import { buildBuilds, EMPTY_PHASE2, type SnapshotRelease } from '../../src/widgets/phase2.js';
+import { buildPulls } from '../../src/widgets/pulls.js';
 import { loadSnapshot } from '../../src/widgets/snapshot.js';
 import { pr } from '../fixtures/prs/cases.js';
 import { testDb } from '../helpers/db.js';
@@ -52,32 +52,115 @@ const prs = [
   snap(pr(9, { draft: true })), // waiting: DRAFT
 ];
 
-const numbers = (lane: { items: { pr: SnapshotPr }[] }) => lane.items.map((c) => c.pr.number);
+const none = new Map();
+const lanes = (m: ReturnType<typeof buildPulls<SnapshotPr>>) => {
+  const by: Record<string, number[]> = {};
+  for (const r of m.rows) by[r.lane] = [...(by[r.lane] ?? []), r.pr.number];
+  return by;
+};
+const row = (m: ReturnType<typeof buildPulls<SnapshotPr>>, n: number) => m.rows.find((r) => r.pr.number === n);
 
-describe('the ship pipeline', () => {
-  it('puts each PR in one lane, the furthest along, and counts the ones on hold', () => {
-    const m = buildShip(prs, EMPTY_PHASE2, (p) => p, later(1));
-    expect(Object.fromEntries(m.lanes.map((l) => [l.id, numbers(l)]))).toEqual({
+describe('the pull requests, placed in the pipeline', () => {
+  it('puts each PR in one lane, the furthest along, and the held ones last', () => {
+    const m = buildPulls(prs, none, (p) => p, later(1));
+    expect(lanes(m)).toEqual({
       waiting: [5, 7, 9],
       review: [1],
       decision: [6],
       ready: [2],
       queue: [4, 3],
+      held: [8],
     });
-    expect(m.onHold).toBe(1);
-    expect(m.lanes.find((l) => l.id === 'waiting')?.items.map((c) => c.why)).toEqual(['CI FAIL', 'CI FAIL', 'DRAFT']);
+    // In pipeline order, held last.
+    expect(m.rows.map((r) => r.lane)).toEqual([
+      'waiting',
+      'waiting',
+      'waiting',
+      'review',
+      'decision',
+      'ready',
+      'queue',
+      'queue',
+      'held',
+    ]);
+    expect(m.lanes.map((l) => l.id)).toEqual(['waiting', 'review', 'decision', 'ready', 'queue', 'held']);
+    expect(m.rows.filter((r) => r.lane === 'waiting').map((r) => r.why)).toEqual(['CI FAIL', 'CI FAIL', 'DRAFT']);
+    expect(row(m, 8)?.why).toBe('On hold');
+  });
+
+  it('says why a held PR is held: on hold, or waiting for a review slot', () => {
+    const slot = snap(pr(10, { labels: ['waiting-for-slot'] }));
+    expect(
+      row(
+        buildPulls([slot], none, (p) => p, later(1)),
+        10,
+      )?.why,
+    ).toBe('Waiting for a review slot');
   });
 
   it('flags the slow and the stuck: days for people, hours for the merge queue', () => {
-    const lane = (m: ReturnType<typeof buildShip<SnapshotPr>>, id: string) => m.lanes.find((l) => l.id === id);
-    const soon = buildShip(prs, EMPTY_PHASE2, (p) => p, later(3));
-    expect([lane(soon, 'review')?.items[0]?.age, lane(soon, 'queue')?.slow]).toEqual(['fresh', 2]);
-    const week = buildShip(prs, EMPTY_PHASE2, (p) => p, later(8 * 24));
-    expect([lane(week, 'review')?.stuck, lane(week, 'queue')?.stuck, lane(week, 'waiting')?.stuck]).toEqual([1, 2, 3]);
+    const ages = (m: ReturnType<typeof buildPulls<SnapshotPr>>, lane: string) =>
+      m.rows.filter((r) => r.lane === lane).map((r) => r.age);
+    const soon = buildPulls(prs, none, (p) => p, later(3));
+    expect([ages(soon, 'review'), ages(soon, 'queue')]).toEqual([['fresh'], ['slow', 'slow']]);
+    const week = buildPulls(prs, none, (p) => p, later(8 * 24));
+    expect([ages(week, 'review'), ages(week, 'queue'), ages(week, 'waiting')]).toEqual([
+      ['stuck'],
+      ['stuck', 'stuck'],
+      ['stuck', 'stuck', 'stuck'],
+    ]);
     expect([ageOf('ready', null, later(999)), ageOf('ready', PUSHED, later(30))]).toEqual(['fresh', 'slow']);
   });
 
-  it('shows what landed on main since the last nightly', () => {
+  it('gives each PR the best Priority of the issues it closes', () => {
+    const closing = { ...snap(pr(11, { rollup: 'SUCCESS' })), closesIssues: [70, 71, 72] };
+    const linked = new Map([
+      [70, { number: 70, priority: 'Low', priorityRank: 3, labels: [] }],
+      [71, { number: 71, priority: 'High', priorityRank: 1, labels: [] }],
+      [72, { number: 72, priority: null, priorityRank: null, labels: [] }],
+    ]);
+    const m = buildPulls([closing, prs[0] as SnapshotPr], linked, (p) => p, later(1));
+    expect([row(m, 11)?.priority, row(m, 11)?.priorityRank]).toEqual(['High', 1]);
+    expect(row(m, 1)?.priority).toBeNull();
+  });
+
+  it('is a shared widget, bots left out, held ones in', () => {
+    const s: Snapshot = {
+      ...EMPTY_PHASE2,
+      agents: [],
+      staleDays: 7,
+      issues: [],
+      prs: [...prs, snap(pr(20, { rollup: 'SUCCESS' }), { bot: true })],
+      computedAt: later(1).toISOString(),
+    };
+    const m = buildShared('pulls', s);
+    if (m.id !== 'pulls') throw new Error('not the pulls model');
+    expect(m.rows.map((r) => r.pr.number).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  });
+
+  it('counts a decision or a ready PR from its review, not its last commit', () => {
+    const reviewedNow = { ...prs[5], reviewedAt: later(8 * 24).toISOString() } as SnapshotPr;
+    const m = buildPulls([reviewedNow, prs[1] as SnapshotPr], none, (p) => p, later(8 * 24 + 1));
+    expect(row(m, 6)?.age).toBe('fresh');
+    // No review time known (an older row): the commit, a week ago.
+    expect(row(m, 2)?.age).toBe('stuck');
+  });
+
+  it('times auto-merge requests in days, and says when runs wait for approval', () => {
+    const auto = snap(pr(30, { rollup: 'SUCCESS', auto: true }));
+    const outside = { ...snap(pr(31)), awaitingApproval: [{ id: 1, name: 'CI', url: null, createdAt: PUSHED }] };
+    const m = buildPulls([auto, outside], none, (p) => p, later(10));
+    expect([row(m, 30)?.why, row(m, 30)?.age]).toEqual(['AUTO-MERGE', 'fresh']);
+    expect(row(m, 31)?.why).toBe('runs to approve');
+  });
+
+  it('reads the lane from the state alone', () => {
+    expect(laneOf(prs[6]?.state as SnapshotPr['state'])).toBe('waiting');
+  });
+});
+
+describe('Builds: what landed since the nightly', () => {
+  it('lists the merges after the last nightly, newest first', () => {
     const release = (tag: string, at: string, prerelease: boolean): SnapshotRelease => ({
       id: tag.length,
       tag,
@@ -89,8 +172,7 @@ describe('the ship pipeline', () => {
       assets: [],
     });
     const merged = (n: number, at: string) => ({ number: n, title: `PR ${n}`, url: `u${n}`, author: 'alice', at });
-    const m = buildShip(
-      [],
+    const m = buildBuilds(
       {
         ...EMPTY_PHASE2,
         releases: [
@@ -106,55 +188,17 @@ describe('the ship pipeline', () => {
           opened: [],
         },
       },
-      (p) => p,
       later(200),
     );
     expect(m.landed.map((x) => x.number)).toEqual([12, 11]);
     expect([m.nightly?.tag, m.stable?.tag]).toEqual(['nightly-2', 'v1']);
-  });
-
-  it('is a shared widget, bots left out', () => {
-    const s: Snapshot = {
-      ...EMPTY_PHASE2,
-      agents: [],
-      staleDays: 7,
-      issues: [],
-      prs: [...prs, snap(pr(20, { rollup: 'SUCCESS' }), { bot: true })],
-      computedAt: later(1).toISOString(),
-    };
-    const m = buildShared('ship', s);
-    if (m.id !== 'ship') throw new Error('not the ship model');
-    expect(m.lanes.flatMap((l) => l.items.map((c) => c.pr.number)).sort((a, b) => a - b)).toEqual([
-      1, 2, 3, 4, 5, 6, 7, 9,
-    ]);
-  });
-
-  it('counts a decision or a ready PR from its review, not its last commit', () => {
-    const reviewedNow = { ...prs[5], reviewedAt: later(8 * 24).toISOString() } as SnapshotPr;
-    const m = buildShip([reviewedNow, prs[1] as SnapshotPr], EMPTY_PHASE2, (p) => p, later(8 * 24 + 1));
-    expect(m.lanes.find((l) => l.id === 'decision')?.items[0]?.age).toBe('fresh');
-    // No review time known (an older row): the commit, a week ago.
-    expect(m.lanes.find((l) => l.id === 'ready')?.items[0]?.age).toBe('stuck');
-  });
-
-  it('times auto-merge requests in days, and says when runs wait for approval', () => {
-    const auto = snap(pr(30, { rollup: 'SUCCESS', auto: true }));
-    const outside = { ...snap(pr(31)), awaitingApproval: [{ id: 1, name: 'CI', url: null, createdAt: PUSHED }] };
-    const m = buildShip([auto, outside], EMPTY_PHASE2, (p) => p, later(10));
-    const queue = m.lanes.find((l) => l.id === 'queue');
-    expect([queue?.items[0]?.why, queue?.items[0]?.age]).toEqual(['AUTO-MERGE', 'fresh']);
-    expect(m.lanes.find((l) => l.id === 'review')?.items[0]?.why).toBe('runs to approve');
-  });
-
-  it('reads the lane from the state alone', () => {
-    expect(laneOf(prs[6]?.state as SnapshotPr['state'])).toBe('waiting');
   });
 });
 
 // Its own block, as every database test: starting PGlite and running the
 // migrations belongs in a hook (10 s), not in the test's 5 s, which a loaded
 // machine can spend on them alone.
-describe('the snapshot behind the Ship clock', () => {
+describe('the snapshot behind the pipeline clock', () => {
   const REPO = { id: 1000001, owner: 'Aurora-Viewer', name: 'Aurora-Viewer', defaultBranch: 'main' };
   let db: Db;
   let close: () => Promise<void>;

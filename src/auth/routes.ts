@@ -453,7 +453,9 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
 /** The web app's pages, served like `/`; anything else stays a 404. */
 export const APP_PAGES = [
   '/',
+  // Ship's old address: the web app sends it on to Pull requests.
   '/ship',
+  '/pulls',
   '/today',
   '/qa',
   '/contribute',

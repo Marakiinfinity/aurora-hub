@@ -1,23 +1,20 @@
-// The shared filter: typed once, it narrows the PRs on the dashboard and on
-// Ship, stays in the address, and says what it leaves out.
+// The shared filter: typed once, it narrows the PRs on Pull requests and the
+// other pages of PRs, stays in the address, and says what it leaves out.
 
 import { expect, test } from '@playwright/test';
 
-test('the filter narrows the cards and Ship, and travels in the address', async ({ page }) => {
-  await page.goto('/auth/login');
+test('the filter narrows Pull requests, and travels in the address', async ({ page }) => {
+  await page.goto('/auth/login?next=%2Fpulls');
   await page.getByRole('button', { name: /Filter the PRs/ }).click();
   const field = page.getByRole('textbox', { name: 'Filter the PRs' });
   await field.fill('author:someone fix');
   await field.press('Enter');
-  await expect(page).toHaveURL(/\?f=author%3Asomeone%20fix$/);
+  await expect(page).toHaveURL(/\/pulls\?f=author%3Asomeone%20fix$/);
+  await expect(page.locator('.pulls .row .row-number')).toHaveText(['#43', '#46']);
 
-  const toReview = page.locator('#card-review');
-  await expect(toReview.locator('.row .row-number')).toHaveText(['#46']);
-  await expect(toReview).toContainText('left out by the filter');
-
-  await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Ship' }).click();
-  await expect(page).toHaveURL(/\/ship\?f=author%3Asomeone%20fix$/);
-  await expect(page.locator('.lane:not(.lane-landed) .ship-card .pr-number')).toHaveText(['#43', '#46']);
+  // To another page it narrows, the filter with it.
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'People' }).click();
+  await expect(page).toHaveURL(/\/people\?f=author%3Asomeone%20fix$/);
 
   // A filter a PR row hasn't is not used, and the bar says so.
   await field.fill('status:todo');
@@ -25,17 +22,17 @@ test('the filter narrows the cards and Ship, and travels in the address', async 
   await expect(page.locator('.lens-bar')).toContainText('not used by the filter');
 
   await page.locator('.lens-bar').getByRole('button', { name: 'Clear the filter' }).click();
-  await expect(page).toHaveURL(/\/ship$/);
+  await expect(page).toHaveURL(/\/people$/);
   await expect(page.locator('.lens-bar')).toHaveCount(0);
 });
 
-test("a person's page opens Ship on their PRs", async ({ page }) => {
+test("a person's page opens Pull requests on their PRs", async ({ page }) => {
   await page.goto('/auth/login?next=%2Fperson%2Fsomeone');
-  await page.getByRole('link', { name: 'Their PRs on Ship' }).click();
-  await expect(page).toHaveURL(/\/ship\?f=author%3Asomeone$/);
-  // The Ship model comes over the websocket after the page: wait for the cards
+  await page.getByRole('link', { name: 'Their pull requests' }).click();
+  await expect(page).toHaveURL(/\/pulls\?f=author%3Asomeone$/);
+  // The model comes over the websocket after the page: wait for the rows
   // before reading them (only the dashboard test moves a PR, tester's #42).
-  const cards = page.locator('.lane:not(.lane-landed) .ship-card .pr-number');
-  await expect(cards).toHaveCount(4);
-  expect((await cards.allTextContents()).sort()).toEqual(['#43', '#44', '#45', '#46']);
+  const rows = page.locator('.pulls .row .row-number');
+  await expect(rows).toHaveCount(4);
+  expect((await rows.allTextContents()).sort()).toEqual(['#43', '#44', '#45', '#46']);
 });
