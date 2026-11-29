@@ -47,7 +47,9 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
   - To check once deployed: Pulse's numbers against the pages behind them; My machines with the desktop app and with the script, one PC offline.
   - ⬜ Later: Pulse's builds tile has no strip of the last 7 nightlies (no model holds them), and a lane's bar doesn't open Pull requests on that lane (no lane filter before PR 12).
   - ⬜ Later: `/` becomes each role's home with PR 8; Pulse stays at `/pulse`.
-- ⬜ PR 7: Today as a focus page: a next action card, stage sections, a Done today strip, role tags.
+- 🟡 PR 7: Today as a focus page (2026-11-29; task `today-focus`): a next action card on top; Act now and Up next under headings kept in view, hints behind info icons, an empty stage one line; In flight, Waiting on others and Parked folded to a line each; beside them Done today (reviews posted and PRs merged since your midnight: `done` in the `today` model), My PRs through the pipeline's steps, My machines (one line without a reporter) and main.
+  - To check once deployed: Done today across midnight in your timezone; the next action for a dev, a QA and a planner; the side column on a phone.
+  - ⬜ Later: the next action of a session or a task says which PC, with no way to answer from the Hub.
 - ⬜ PR 8: a home for each role: `/` by role, a Start page setting, a role-aware Me zone.
 - ⬜ PR 9: the Test bench for QA, each ready item naming its nightly or its release.
 - ⬜ PR 10: Contribute explains itself: a contributor's pull requests grouped by whose move it is, with no team-only term.

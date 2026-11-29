@@ -589,3 +589,36 @@ describe('Today', () => {
     expect(m).toMatchObject({ id: 'today', login: 'alice', maintainer: true, roles: ['dev'] });
   });
 });
+
+describe('what they did lately, for Done today', () => {
+  it("keeps their reviews posted and their PRs merged in the last 36 hours, nobody else's", () => {
+    const merged = (number: number, author: string, at: string) => ({
+      number,
+      title: `PR ${number}`,
+      url: 'u',
+      author,
+      at,
+    });
+    const m = buildToday(
+      'Alice',
+      snap({
+        reviewsPosted: [
+          { pr: 40, author: 'alice', at: '2026-11-28T08:00:00.000Z' },
+          { pr: 41, author: 'bob', at: '2026-11-28T08:00:00.000Z' },
+          // Two days ago: not today, wherever the reader is.
+          { pr: 39, author: 'alice', at: '2026-11-26T08:00:00.000Z' },
+        ],
+        activity: {
+          merged: [
+            merged(50, 'alice', '2026-11-28T09:00:00.000Z'),
+            merged(51, 'bob', '2026-11-28T09:00:00.000Z'),
+            merged(49, 'alice', '2026-11-26T09:00:00.000Z'),
+          ],
+          opened: [],
+        },
+      }),
+    );
+    expect(m.done?.reviewed).toEqual([{ pr: 40, at: '2026-11-28T08:00:00.000Z' }]);
+    expect(m.done?.merged.map((x) => x.number)).toEqual([50]);
+  });
+});

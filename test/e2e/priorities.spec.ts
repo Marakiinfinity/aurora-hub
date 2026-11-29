@@ -5,12 +5,12 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
 /** Today's line on how it is ordered. */
-const order = (page: Page) => page.locator('.today-focus');
+const order = (page: Page) => page.locator('.today-order');
 
 test('a planner makes a profile, sets the team focus, and Today follows it', async ({ page }) => {
   await page.goto('/auth/login?next=/today');
   await expect(page.locator('.live')).toHaveText('Live');
-  await expect(order(page)).toContainText('Each stage by Priority, then time waiting');
+  await expect(order(page)).toContainText('Priority, then time waiting');
 
   await page.getByRole('button', { name: 'Priorities: how Today is ordered' }).click();
   const dialog = page.getByRole('dialog', { name: 'Priorities' });
@@ -77,7 +77,7 @@ test('a planner makes a profile, sets the team focus, and Today follows it', asy
   await expect(order(page)).toContainText('your own labels, 1.0 push (team)');
   // On Today, the PRs to review up next say the review entry placed them; the urgent issue its Priority.
   await page.goto('/today');
-  const next = page.locator('section.page-section', {
+  const next = page.locator('section.stage', {
     has: page.getByRole('heading', { name: 'Up next', exact: true }),
   });
   await expect(next.locator('.row', { hasText: '#45' })).toContainText('PR review');

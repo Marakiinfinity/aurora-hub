@@ -64,7 +64,8 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   set (Priority, then the profiles' entries, within their limits): your sessions and PRs waiting on
   you, your reviews, the issues waiting for your test as a QA, a
   maintainer's decisions and merges, the issues you are working on, urgent
-  or stalled ones flagged
+  or stalled ones flagged; the next action on top, and beside them what you
+  did today, your PRs through the pipeline, your machines and `main`
   ([the dashboard](docs/dashboard.md#today)).
 - **A page for each person, epic and milestone**: someone's PRs and where
   each stands, their reviews, issues and agents; an epic's or a milestone's

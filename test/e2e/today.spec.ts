@@ -1,9 +1,10 @@
-// Today: the signed-in person's work by stage, each item once, opening the PR.
+// Today: the signed-in person's work by stage, each item once, opening the PR;
+// the next action on top, the later stages folded, and the side column.
 
 import { expect, test } from '@playwright/test';
 
 const group = (page: import('@playwright/test').Page, name: string) =>
-  page.locator('section.page-section', { has: page.getByRole('heading', { name, exact: true }) });
+  page.locator('section.stage', { has: page.getByRole('heading', { name, exact: true }) });
 
 test('Today lists your work by stage: reviews, tests, a planner’s items and your issues, by Priority', async ({
   page,
@@ -13,7 +14,7 @@ test('Today lists your work by stage: reviews, tests, a planner’s items and yo
   const today = page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: /^Today/ });
   await expect(today).toHaveAttribute('aria-current', 'page');
   // The Act now count: on Today's link and leading the tab title, the same number as the page's.
-  const count = (await page.locator('.page-head .muted').textContent())?.match(/^(\d+) to act on now/)?.[1];
+  const count = (await page.locator('.today-lead').textContent())?.match(/(\d+) to act on/)?.[1];
   expect(count).toBeTruthy();
   await expect(today.locator('.nav-count')).toHaveText(`, ${count} to act on now`);
   await expect(page).toHaveTitle(`(${count}) Today · Aurora Hub`);
@@ -24,7 +25,8 @@ test('Today lists your work by stage: reviews, tests, a planner’s items and yo
   await expect(triage).toContainText('Triage: no Priority, nobody assigned');
   await expect(group(page, 'Act now')).not.toContainText('decide');
   // In the planners' order, each item saying what placed it.
-  await expect(page.locator('.today-focus')).toContainText('Each stage by Priority');
+  // Its start: the planners may change the rest meanwhile (priorities.spec).
+  await expect(page.locator('.today-order')).toContainText('Priority, then');
   const urgent = group(page, 'Up next').locator('.row', { hasText: 'Fog in busy regions' });
   await expect(urgent).toContainText('Start it: urgent');
   await expect(urgent.getByTitle('Board Priority')).toHaveText('Urgent');
@@ -33,6 +35,26 @@ test('Today lists your work by stage: reviews, tests, a planner’s items and yo
   // Each PR once.
   const numbers = await page.locator('.rows .row-number').allTextContents();
   expect(new Set(numbers).size).toBe(numbers.length);
+
+  // Act now's first, on top: what to do, on what (which item: another spec may add a waiting
+  // session meanwhile, and sessions come first), the rest of Act now under it.
+  const next = page.getByRole('region', { name: 'Next action' });
+  await expect(next.locator('.next-what')).not.toBeEmpty();
+  await expect(next.locator('.next-on')).not.toBeEmpty();
+  await expect(page.locator('.stage-head', { hasText: 'Act now' })).toContainText(/\d+ more/);
+  // The later stages, a line each, opening on a click (#42 moves between them as the dashboard
+  // spec reviews it: whichever comes first).
+  const later = page.locator('details.later-stage').first();
+  await expect(later.locator('summary')).toContainText(/#\d+/);
+  await expect(later.locator('.row').first()).toBeHidden();
+  await later.locator('summary').click();
+  await expect(later.locator('.row').first()).toBeVisible();
+  // Beside them: what you did today, your PRs through the pipeline, main.
+  const side = page.getByRole('complementary', { name: 'Around your work' });
+  await expect(side.getByRole('heading', { name: 'Done today' })).toBeVisible();
+  await expect(side.locator('.my-pr', { hasText: '#42' })).toBeVisible();
+  await expect(side.getByRole('heading', { name: 'My machines' })).toBeVisible();
+  await expect(side.getByRole('heading', { name: 'main' })).toBeVisible();
 
   // As QA: the issue waiting for their test, not the one they have commented on since; tagged
   // with its hat, as they wear several.

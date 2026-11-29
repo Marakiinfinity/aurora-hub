@@ -219,15 +219,33 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
 
 ## Today
 
-**Today** (`/today`, first at the top; widget `today`, built for each
-signed-in person) is your [work](#your-work-one-engine) by stage, each item
-once: **Act now** and **Up next** in full, **In flight** and **Waiting on
-others** folded (shown only when they hold something), and what is parked
-(drafts, PRs on hold, what the limits left out) as a count at the bottom.
-The header counts Act now, and so do your home's entry in the sidebar, the
-tab's title ("(3) Today · Aurora Hub") and the installed app's
-icon; none shows at zero. When you wear several hats (dev, QA, contributor,
-planner), each item is tagged with its own.
+**Today** (`/today`, first in the sidebar; widget `today`, built for each
+signed-in person) is a focus page on your [work](#your-work-one-engine) by
+stage, each item once (`web/src/Today.tsx`):
+
+- **Next action**, on top: Act now's first item, big: what to do, on what,
+  since when, and the way to it (its side panel, or the PC a session or a
+  task is on).
+- **Act now** (the rest of it) and **Up next** in full, each under a heading
+  that stays in view while its rows scroll, with an info icon for what the
+  stage holds. A stage with nothing is one line. Up next's heading says how
+  it is ordered and opens the Priorities window.
+- **In flight** and **Waiting on others** folded to one line each (how
+  many, and the first two), opening on a click; **Parked** (drafts, PRs on
+  hold, what the limits left out) a line under them.
+- Beside them (under them on a narrower screen): **Done today** (the PRs you
+  posted a review on and your PRs merged since midnight where you are; the
+  model sends the last 36 hours' and the page counts its own day), **My
+  PRs** (each open PR of yours through the pipeline's steps: draft, review,
+  decide, ready, queue; red when back with you), **My machines** for a dev
+  or a contributor (each PC a line: waiting, working, idle or offline; one
+  line to set a reporter up without one), and **main** (its CI and the
+  nightly).
+
+The line at the top counts Act now, Up next and In flight; your home's entry
+in the sidebar, the tab's title ("(3) Today · Aurora Hub") and the installed
+app's icon count Act now; none shows at zero. When you wear several hats
+(dev, QA, contributor, planner), each item is tagged with its own.
 
 Each item is one row ([the row](design.md#the-row)): what to do, in a few
 words in the state's colour, one detail, its Priority or else the profile
@@ -243,8 +261,7 @@ two and five days for an urgent issue in Triage or Todo; `staleDays` and
 twice that for an In progress issue with no PR and no update for
 `staleDays`; a quarter of an hour and an hour for a waiting session; three
 and seven days for an issue to test, as for a review. When `main`'s CI is
-red, a line at the top says so. A line at the top names the profiles in use
-and opens the Priorities window.
+red, a banner at the top says so: everyone's business.
 
 An issue to test leaves once its QA comments on it after it reached Waiting
 Review (any comment of theirs: their note that all is well is their part
