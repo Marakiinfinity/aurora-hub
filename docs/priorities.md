@@ -28,8 +28,8 @@ Priority still comes first: a PR that closes no prioritised issue comes
 after your prioritised issues, wherever PR review is.
 
 Each row shows what it is (an issue, or a PR to review), its Priority, the
-entry it matched, and how long it has waited. A line above Today's stages
-names the profiles in use.
+entry it matched, and how long it has waited. Up next's line on Today names
+the profiles in use and opens the Priorities window, its stage empty or not.
 
 ## Limits and priorities
 

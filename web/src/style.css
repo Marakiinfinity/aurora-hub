@@ -2345,7 +2345,8 @@ a.person-link:hover {
   align-items: center;
   gap: var(--sp-3);
   padding: var(--sp-4);
-  border: 1px solid var(--surface-3);
+  /* An outline that shows against the page in both themes, the state's rail on the left. */
+  border: 1px solid var(--muted-dim);
   border-left: 3px solid var(--violet);
   border-radius: var(--radius);
   background: var(--surface-3);
@@ -2374,6 +2375,9 @@ a.person-link:hover {
   margin: 0;
 }
 .next-label {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
   margin: 0;
   color: var(--muted);
   font-size: var(--fs-12);
@@ -2383,9 +2387,10 @@ a.person-link:hover {
   font-size: var(--fs-20);
   font-weight: 600;
 }
-.next-where {
-  color: var(--violet-light);
-  font-weight: 600;
+.next-detail {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--sp-3);
 }
 .stage-head {
   position: sticky;
@@ -2404,6 +2409,10 @@ a.person-link:hover {
   font-size: var(--fs-16);
 }
 .stage-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
   margin: 0;
   padding: var(--sp-2) 0;
 }
@@ -2414,10 +2423,6 @@ a.person-link:hover {
   color: var(--muted);
   font-size: var(--fs-12);
 }
-.hint-icon {
-  position: relative;
-  display: inline-flex;
-}
 .icon-button.bare {
   padding: var(--sp-half);
   background: none;
@@ -2427,19 +2432,9 @@ a.person-link:hover {
   background: none;
   color: var(--ink);
 }
-.hint-pop {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  z-index: 2;
-  width: 280px;
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--radius);
-  background: var(--surface-2);
-  box-shadow: var(--shadow);
-  color: var(--ink);
+.stage-hint {
+  margin: 0 0 var(--sp-2);
   font-size: var(--fs-12);
-  font-weight: 400;
 }
 .today-later {
   display: flex;
@@ -2537,10 +2532,13 @@ a.person-link:hover {
   flex: 1;
   height: var(--sp-1);
   border-radius: 2px;
-  background: var(--surface-2);
+  /* Visible against the panel (3:1 for a graphic): the text under it says the step too. */
+  background: var(--muted-dim);
+  opacity: 0.5;
 }
 .step.on {
   background: var(--violet);
+  opacity: 1;
 }
 .step.on.back {
   background: var(--danger);

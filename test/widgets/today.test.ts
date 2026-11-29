@@ -605,6 +605,8 @@ describe('what they did lately, for Done today', () => {
         reviewsPosted: [
           { pr: 40, author: 'alice', at: '2026-11-28T08:00:00.000Z' },
           { pr: 41, author: 'bob', at: '2026-11-28T08:00:00.000Z' },
+          // Her own review of her own PR: not a review done.
+          { pr: 50, author: 'alice', at: '2026-11-28T08:30:00.000Z' },
           // Two days ago: not today, wherever the reader is.
           { pr: 39, author: 'alice', at: '2026-11-26T08:00:00.000Z' },
         ],

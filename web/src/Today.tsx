@@ -57,6 +57,12 @@ export function TodayPage() {
       setPageTitle(null);
     };
   }, []);
+  // The date and Done today move on at midnight, a push or not.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 60_000);
+    return () => clearInterval(t);
+  }, []);
   if (error && !data) return <p className="empty page">Today could not be read ({String(error)}).</p>;
   if (!data) return <p className="empty page">Loading…</p>;
   const group = (id: TodayGroup['id']) => data.groups.find((g) => g.id === id);
@@ -72,7 +78,7 @@ export function TodayPage() {
     <main className="page today">
       <p className="today-lead">
         <span className="muted">
-          {new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
+          {new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
         </span>{' '}
         · {count('act')} to act on · {count('next')} up next · {count('flight')} in flight
       </p>
@@ -87,7 +93,7 @@ export function TodayPage() {
       ) : null}
       <div className="today-grid">
         <div className="today-main">
-          {first ? <NextAction item={first} /> : null}
+          {first ? <NextAction item={first} roles={data.tagRoles} /> : null}
           <Stage
             id="act"
             label="Act now"
@@ -140,7 +146,10 @@ export function TodayPage() {
             </section>
           ) : null}
         </div>
-        <aside className="today-side" aria-label="Around your work">
+        <aside className="today-side" aria-labelledby="today-side">
+          <h2 id="today-side" className="visually-hidden">
+            Around your work
+          </h2>
           <DoneToday done={data.done} />
           <MyPrs login={data.login} />
           {reports ? <MyMachines login={data.login} /> : null}
@@ -151,7 +160,10 @@ export function TodayPage() {
   );
 }
 
-/** A stage: its heading, kept in view while its rows scroll, a hint behind an icon; empty, one line. */
+/**
+ * A stage: its heading, kept in view while its rows scroll, and what it holds
+ * behind an info button; empty, one line (its tools still there).
+ */
 function Stage({
   id,
   label,
@@ -167,10 +179,13 @@ function Stage({
   tools?: ReactNode;
   children: ReactNode;
 }) {
+  const [hint, setHint] = useState(false);
   if (!children)
     return (
       <p className="stage-empty">
         <b>{label}</b> <span className="muted">{empty}</span>
+        <span className="spacer" />
+        {tools}
       </p>
     );
   return (
@@ -178,36 +193,27 @@ function Stage({
       <header className="stage-head">
         <h2 id={`today-${id}`}>{label}</h2>
         {note ? <span className="muted">{note}</span> : null}
-        <Hint text={HINTS[id]} />
+        <button
+          type="button"
+          className="icon-button bare"
+          aria-label={`What ${label} holds`}
+          aria-expanded={hint}
+          aria-controls={`today-${id}-hint`}
+          onClick={() => setHint(!hint)}
+        >
+          <IconInfoCircle size={15} />
+        </button>
         <span className="spacer" />
         {tools}
       </header>
+      {/* Under the heading, in the page's flow: nothing to cover or to close. */}
+      {hint ? (
+        <p className="hint stage-hint" id={`today-${id}-hint`}>
+          {HINTS[id]}
+        </p>
+      ) : null}
       {children}
     </section>
-  );
-}
-
-/** A hint behind an icon: on hover, and to a screen reader or a keyboard's focus. */
-function Hint({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <span className="hint-icon">
-      <button
-        type="button"
-        className="icon-button bare"
-        aria-label="What is here"
-        aria-expanded={open}
-        title={text}
-        onClick={() => setOpen(!open)}
-      >
-        <IconInfoCircle size={15} />
-      </button>
-      {open ? (
-        <span className="hint-pop" role="note">
-          {text}
-        </span>
-      ) : null}
-    </span>
   );
 }
 
@@ -221,13 +227,15 @@ function glimpse(items: WorkItem[]): string {
   return items.length > 2 ? `${shown}, and ${items.length - 2} more` : shown;
 }
 
-/** Act now's first item, big: what to do, on what, and the way to it. */
-function NextAction({ item: i }: { item: WorkItem }) {
+/** Act now's first item, big: what to do, on what, since when, and the way to it. */
+function NextAction({ item: i, roles }: { item: WorkItem; roles: boolean }) {
   const reason = reasonOf(i);
   const openPr = useOpenPr();
   const openIssue = useOpenIssue();
   const n = itemNumber(i);
-  // A PR or an issue opens its side panel; a session or a task is on a PC: it says which.
+  const url = itemUrl(i);
+  // A PR or an issue opens its side panel; anything else with an address (a milestone) opens it.
+  // A session or a task is on a PC, which its detail names: nothing to open from here.
   const go =
     i.pr && n ? (
       <a className="button primary" href={prPath(n)} onClick={openPr(n)}>
@@ -237,30 +245,32 @@ function NextAction({ item: i }: { item: WorkItem }) {
       <a className="button primary" href={i.issue.url} onClick={openIssue(n)}>
         Open #{n}
       </a>
-    ) : i.session ? (
-      <span className="next-where">On {i.session.machine}</span>
-    ) : i.tasks[0] ? (
-      <span className="next-where">On {i.tasks[0].machine}</span>
+    ) : url && !i.session && !i.tasks.length ? (
+      <a className="button primary" href={url} target="_blank" rel="noreferrer">
+        Open
+      </a>
     ) : null;
+  const detail = itemDetail(i, reason.text, openPr);
   return (
     <section className={`next-action${reason.tone ? ` rail-${reason.tone}` : ''}`} aria-labelledby="next-action">
       <IconPlayerPlayFilled size={20} className="next-icon" aria-hidden />
       <div className="next-body">
         <h2 id="next-action" className="next-label">
           Next action
+          {roles ? <Tag title="Which of your hats">{ROLE_NAME[i.role]}</Tag> : null}
         </h2>
         <p className="next-what">{reason.text}</p>
         <p className="next-on">
           {itemTitle(i)}
           {n ? <span className="muted"> #{n}</span> : null}
+          {i.person ? <span className="muted"> · {i.person}</span> : null}
         </p>
         <p className="muted next-detail">
-          <ItemDetail i={i} reasonText={reason.text} />
+          {detail ? <span>{detail}</span> : null}
           {i.since ? (
-            <>
-              {' · waiting '}
-              <Ago at={i.since} />
-            </>
+            <span>
+              waiting <Ago at={i.since} />
+            </span>
           ) : null}
         </p>
       </div>
@@ -269,7 +279,7 @@ function NextAction({ item: i }: { item: WorkItem }) {
   );
 }
 
-/** What you did today: your reviews posted and your PRs merged, from midnight where you are. */
+/** What you did today: the PRs you reviewed and your PRs merged, from midnight where you are. */
 function DoneToday({ done }: { done: TodayModel['done'] }) {
   if (!done) return null;
   const midnight = new Date();
@@ -282,7 +292,7 @@ function DoneToday({ done }: { done: TodayModel['done'] }) {
       <h3 id="done-today">Done today</h3>
       <div className="done-counts">
         <span>
-          <b className="done-n">{reviewed}</b> review{reviewed === 1 ? '' : 's'} posted
+          <b className="done-n">{reviewed}</b> PR{reviewed === 1 ? '' : 's'} reviewed
         </span>
         <span>
           <b className="done-n">{merged}</b> PR{merged === 1 ? '' : 's'} merged
@@ -313,30 +323,40 @@ function MyPrs({ login }: { login: string }) {
       <ul className="my-prs">
         {mine.map((r) => {
           // A draft sits before review; waiting on its author (red CI, changes asked), back at review.
+          // A draft sits before review; waiting on its author (red CI, changes asked), back at review;
+          // held (on hold, waiting for a slot), out of the steps.
+          const held = r.lane === 'held';
           const at = r.pr.draft
             ? 'draft'
-            : r.lane === 'waiting' || r.lane === 'held'
+            : r.lane === 'waiting' || held
               ? 'review'
               : (r.lane as (typeof STEPS)[number]['id']);
-          const back = !r.pr.draft && r.lane === 'waiting';
-          const reason = prReason(r.pr);
+          // Back with you: red CI, changes asked, a conflict.
+          const back = !r.pr.draft && !held && (r.lane === 'waiting' || r.pr.conflicting);
+          const reason = held ? { text: r.why, tone: null } : prReason(r.pr);
+          const stepLabel = STEPS.find((s) => s.id === at)?.label;
           return (
             <li key={r.pr.number} className="my-pr">
               <a href={prPath(r.pr.number)} onClick={openPr(r.pr.number)} className="my-pr-title">
                 #{r.pr.number} {r.pr.title}
               </a>
-              <span className="steps" role="img" aria-label={`At ${STEPS.find((s) => s.id === at)?.label}`}>
+              <span
+                className="steps"
+                role="img"
+                aria-label={held ? r.why : `At ${stepLabel}${back ? ', back with you' : ''}`}
+              >
                 {STEPS.map((s) => (
                   <span
                     key={s.id}
-                    className={`step${s.id === at ? ` on${back ? ' back' : ''}` : ''}`}
+                    className={`step${!held && s.id === at ? ` on${back ? ' back' : ''}` : ''}`}
                     title={s.label}
                     aria-hidden
                   />
                 ))}
               </span>
-              <span className={`muted my-pr-why${reason?.tone ? ` tone-${reason.tone}` : ''}`}>
-                {reason?.text ?? STEPS.find((s) => s.id === at)?.label}
+              {/* Its state's colour, or muted when all is well: never both (.muted would win). */}
+              <span className={`my-pr-why ${reason?.tone ? `tone-${reason.tone}` : 'muted'}`}>
+                {reason?.text ?? stepLabel}
               </span>
             </li>
           );
@@ -502,14 +522,13 @@ function itemTitle(i: WorkItem): string {
 const itemNumber = (i: WorkItem) => i.pr?.number ?? i.issue?.number ?? null;
 const itemUrl = (i: WorkItem) => i.pr?.url ?? i.issue?.url ?? i.milestone?.url ?? null;
 
-/** One detail: what the reason leaves out. */
-function ItemDetail({ i, reasonText }: { i: WorkItem; reasonText: string }) {
-  const openPr = useOpenPr();
+/** One detail: what the reason leaves out; null when it leaves nothing out. */
+function itemDetail(i: WorkItem, reasonText: string, openPr: ReturnType<typeof useOpenPr>): ReactNode {
   const pr = i.pr;
   const sessionPr = i.session?.pr ?? null;
   // A planner's items say what is wrong (no Priority, stuck on red CI…): their own words.
-  if (i.relation === 'planner') return <>{i.why}</>;
-  if (pr) return <>{prDetail(pr, i.reason)}</>;
+  if (i.relation === 'planner') return i.why || null;
+  if (pr) return prDetail(pr, i.reason);
   if (i.session)
     return (
       <>
@@ -525,24 +544,23 @@ function ItemDetail({ i, reasonText }: { i: WorkItem; reasonText: string }) {
         ) : null}
       </>
     );
-  if (i.kind === 'task') return <>{`${i.tasks[0]?.machine ?? ''}${i.why === 'Open a PR?' ? '' : ` · ${i.why}`}`}</>;
-  if (i.milestone) return <>{i.why}</>;
+  if (i.kind === 'task') return `${i.tasks[0]?.machine ?? ''}${i.why === 'Open a PR?' ? '' : ` · ${i.why}`}` || null;
+  if (i.milestone) return i.why || null;
   if (i.issue)
     return (
-      <>
-        {[
-          i.issue.status && i.issue.status !== reasonText ? i.issue.status : null,
-          i.issue.prs.length ? i.issue.prs.map((n) => `PR #${n}`).join(', ') : null,
-        ]
-          .filter(Boolean)
-          .join(' · ')}
-      </>
+      [
+        i.issue.status && i.issue.status !== reasonText ? i.issue.status : null,
+        i.issue.prs.length ? i.issue.prs.map((n) => `PR #${n}`).join(', ') : null,
+      ]
+        .filter(Boolean)
+        .join(' · ') || null
     );
   return null;
 }
 
 function ItemRow({ item: i, roles, theirs }: { item: WorkItem; roles: boolean; theirs: boolean }) {
   const reason = reasonOf(i, theirs);
+  const openPr = useOpenPr();
   // At most two tags: the Priority, or the entry that placed it; then the hat when there are several.
   const tags: ReactNode[] = [];
   if (i.rank?.priority)
@@ -573,7 +591,7 @@ function ItemRow({ item: i, roles, theirs }: { item: WorkItem; roles: boolean; t
       url={itemUrl(i)}
       rail={reason.tone ?? null}
       reason={reason}
-      detail={<ItemDetail i={i} reasonText={reason.text} />}
+      detail={itemDetail(i, reason.text, openPr)}
       tags={tags}
       person={i.person ?? pr?.author ?? null}
       since={i.since}

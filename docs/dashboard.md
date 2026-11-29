@@ -225,19 +225,21 @@ stage, each item once (`web/src/Today.tsx`):
 
 - **Next action**, on top: Act now's first item, big: what to do, on what,
   since when, and the way to it (its side panel, or the PC a session or a
-  task is on).
+  task is on: its detail names the PC).
 - **Act now** (the rest of it) and **Up next** in full, each under a heading
-  that stays in view while its rows scroll, with an info icon for what the
-  stage holds. A stage with nothing is one line. Up next's heading says how
-  it is ordered and opens the Priorities window.
+  that stays in view while its rows scroll, with an info button that shows
+  what the stage holds under it. A stage with nothing is one line. Up next's
+  line says how it is ordered and opens the Priorities window, empty or not.
 - **In flight** and **Waiting on others** folded to one line each (how
   many, and the first two), opening on a click; **Parked** (drafts, PRs on
   hold, what the limits left out) a line under them.
-- Beside them (under them on a narrower screen): **Done today** (the PRs you
-  posted a review on and your PRs merged since midnight where you are; the
-  model sends the last 36 hours' and the page counts its own day), **My
-  PRs** (each open PR of yours through the pipeline's steps: draft, review,
-  decide, ready, queue; red when back with you), **My machines** for a dev
+- Beside them (under them on a narrower screen): **Done today** (the PRs of
+  others you posted a review on, each once, and your PRs merged, since
+  midnight where you are; the model sends the last 36 hours' and the page
+  counts its own day; a reader whose access shows only some PRs keeps a
+  review only while its PR is open), **My PRs** (each open PR of yours through the pipeline's steps: draft, review,
+  decide, ready, queue; red when back with you: red CI, changes asked, a
+  conflict; a held PR says why), **My machines** for a dev
   or a contributor (each PC a line: waiting, working, idle or offline; one
   line to set a reporter up without one), and **main** (its CI and the
   nightly).

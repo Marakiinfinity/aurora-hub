@@ -69,8 +69,12 @@ test('a report token sends tasks that show in Work in progress, and only reports
 
   // On Today, the waiting session says what it waits for and where.
   await page.goto('/today');
-  // Its own row: My machines' test has a session waiting too.
-  const session = page.locator('.row', { hasText: 'Answer Claude' }).filter({ hasText: 'review-flow' });
+  // Its own row (My machines' test has a session waiting too), or the next action card when it is
+  // Act now's first.
+  const session = page
+    .locator('.row, .next-action')
+    .filter({ hasText: 'Answer Claude' })
+    .filter({ hasText: 'review-flow' });
   await expect(session).toContainText('a question');
   await expect(session).toContainText('review-flow');
   await expect(session).toContainText('e2e-pc');

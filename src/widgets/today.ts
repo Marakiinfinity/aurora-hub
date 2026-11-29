@@ -35,11 +35,14 @@ export interface TodayModel extends Pick<MyWork, 'login' | 'planner' | 'maintain
   /** Several hats: each item says which it belongs to. */
   tagRoles: boolean;
   /**
-   * What they did in the last 36 hours: the PRs they posted a review on,
-   * and their PRs merged. The page counts those of its own day. Absent from
-   * a model built before it.
+   * What they did in the last 36 hours: someone else's PRs they posted a
+   * review on (the latest per PR, so a PR counts once), and their PRs
+   * merged. The page counts those of its own day. A reader whose access
+   * shows only some PRs keeps a review only while its PR is open and theirs
+   * to see (src/access/access.ts scopeSnapshot). Absent from a model built
+   * before it.
    */
-  done?: { reviewed: { pr: number; at: string }[]; merged: { number: number; title: string; at: string }[] };
+  done?: { reviewed: { pr: number; at: string }[]; merged: { number: number; at: string }[] };
 }
 
 /** How far back `done` looks: a whole day wherever the reader is. */
@@ -80,16 +83,21 @@ export function buildToday(login: string, snap: Snapshot, who: WorkFor = {}): To
   return { ...todayOf(buildMyWork(login, snap, who)), done: doneOf(login, snap) };
 }
 
-/** Their reviews posted and PRs merged lately (`DONE_MS`). */
+/** Their reviews of others' PRs and their PRs merged lately (`DONE_MS`). */
 export function doneOf(login: string, snap: Snapshot): NonNullable<TodayModel['done']> {
   const after = new Date(Date.parse(snap.computedAt) - DONE_MS).toISOString();
   const mine = (who: string | null) => who?.toLowerCase() === login.toLowerCase();
+  // An author's own `## Review` on their PR (the agents' workflow posts one) isn't a review done.
+  const own = new Set([
+    ...snap.prs.filter((p) => mine(p.author)).map((p) => p.number),
+    ...snap.activity.merged.filter((m) => mine(m.author)).map((m) => m.number),
+  ]);
   return {
     reviewed: (snap.reviewsPosted ?? [])
-      .filter((r) => mine(r.author) && r.at >= after)
+      .filter((r) => mine(r.author) && r.at >= after && !own.has(r.pr))
       .map((r) => ({ pr: r.pr, at: r.at })),
     merged: snap.activity.merged
       .filter((m) => mine(m.author) && m.at >= after)
-      .map((m) => ({ number: m.number, title: m.title, at: m.at })),
+      .map((m) => ({ number: m.number, at: m.at })),
   };
 }

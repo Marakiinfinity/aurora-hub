@@ -126,25 +126,25 @@ longer have a card (Pull requests shows those PRs, with the decisions'
 notes and the outside contributors' slots) and are still served over the
 API. The rules for each are in [the dashboard](docs/dashboard.md).
 
-| ID           | Shows                                                                      |
-| ------------ | -------------------------------------------------------------------------- |
-| `decisions`  | Reviews with a ⚠️ or ❌ verdict, and what they leave to a human            |
-| `mergequeue` | The merge queue and auto-merge requests, with live timers                  |
-| `queue`      | ✅ PRs ready to merge                                                      |
-| `waiting`    | PRs waiting on their author: draft, CI failed, changes asked               |
-| `review`     | PRs waiting for a review                                                   |
-| `outside`    | Outside contributors' PRs: runs to approve, descriptions, review slots     |
-| `me`         | My queue: a summary of your work (counts by stage): Pulse's You tile       |
-| `builds`     | `main`'s CI, merge-queue runs, merged since the nightly, releases, runners |
-| `board`      | Open issues per Status of the project board                                |
-| `milestones` | Open milestones, and those closed in the last 30 days                      |
-| `epics`      | Open epics, with their sub-issues closed, open and in progress             |
-| `crashes`    | Crash reports by the triage's signature, and those waiting for it          |
-| `tasks`      | `TASKS.md` lines per section, and its `## Priority` items                  |
-| `activity`   | The last 50 merges, new issues and releases                                |
-| `work`       | Who works on what: agent tasks, their PRs, In progress issues (no epic)    |
-| `pulls`      | Pull requests: each open PR in its lane, slow and stuck, its Priority      |
-| `today`      | Today: your work by stage (yours: built for each signed-in user)           |
+| ID           | Shows                                                                                     |
+| ------------ | ----------------------------------------------------------------------------------------- |
+| `decisions`  | Reviews with a ⚠️ or ❌ verdict, and what they leave to a human                           |
+| `mergequeue` | The merge queue and auto-merge requests, with live timers                                 |
+| `queue`      | ✅ PRs ready to merge                                                                     |
+| `waiting`    | PRs waiting on their author: draft, CI failed, changes asked                              |
+| `review`     | PRs waiting for a review                                                                  |
+| `outside`    | Outside contributors' PRs: runs to approve, descriptions, review slots                    |
+| `me`         | My queue: a summary of your work (counts by stage): Pulse's You tile                      |
+| `builds`     | `main`'s CI, merge-queue runs, merged since the nightly, releases, runners                |
+| `board`      | Open issues per Status of the project board                                               |
+| `milestones` | Open milestones, and those closed in the last 30 days                                     |
+| `epics`      | Open epics, with their sub-issues closed, open and in progress                            |
+| `crashes`    | Crash reports by the triage's signature, and those waiting for it                         |
+| `tasks`      | `TASKS.md` lines per section, and its `## Priority` items                                 |
+| `activity`   | The last 50 merges, new issues and releases                                               |
+| `work`       | Who works on what: agent tasks, their PRs, In progress issues (no epic)                   |
+| `pulls`      | Pull requests: each open PR in its lane, slow and stuck, its Priority                     |
+| `today`      | Today: your work by stage, and what you did lately (yours: built for each signed-in user) |
 
 ## Deploy
 
