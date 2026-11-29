@@ -38,7 +38,7 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
   - ⬜ Later: the rail names its pages on hover only; a keyboard user tabbing through it sees no name.
   - ⬜ Later: beside the sidebar the dashboard fits a column fewer (two at 1440 px); Pulse replaces it in PR 6c.
   - ⬜ Later: the page's title in the bar repeats the heading under it on Today and the QA page.
-- 🟡 PR 6b: a Pull requests page replaces Ship and the five PR cards (2026-11-29; task `pull-requests-page`; done before Pulse, so that no card is left without a page): every open PR once in its lane (`src/widgets/pulls.ts`, widget `pulls` in place of `ship`), held ones last, the Priority of the issues it closes; views (All, Stuck, Contributors', Needs a decision, Mine) and a sort; `/ship` leads there; what landed since the nightly moves to Builds.
+- 🟡 PR 6b: a Pull requests page replaces Ship and the five PR cards ([PR #74](https://github.com/Marakiinfinity/aurora-hub/pull/74), 2026-11-29; task `pull-requests-page`; done before Pulse, so that no card is left without a page): every open PR once in its lane (`src/widgets/pulls.ts`, widget `pulls` in place of `ship`), held ones last, the Priority of the issues it closes; views (All, Stuck, Contributors', Needs a decision, Mine) and a sort; `/ship` leads there; what landed since the nightly moves to Builds.
   - To check once deployed: the lanes and the stuck ones against what the team knows of its PRs; a decision's notes; the Contributors' view with real outside PRs.
   - ⬜ Later: the views and the sort aren't kept in the address yet (PR 12's filter bar and saved views); a `lane:` filter term neither.
   - ⬜ Later: a PR's review claim (Claimed by) comes with PR 14.
