@@ -26,7 +26,7 @@ test('the Ship view puts each PR in one lane and flags the stuck', async ({ page
   await page.getByRole('button', { name: 'Mine' }).click();
   await expect(page.locator('.lane:not(.lane-landed) .ship-card .pr-number')).toHaveText(['#42']);
 
-  await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Dashboard' }).click();
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Dashboard' }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator('section.card').first()).toBeVisible();
 });

@@ -1,18 +1,9 @@
-import {
-  IconEye,
-  IconFilter,
-  IconLayoutGridFilled,
-  IconListNumbers,
-  IconLogout,
-  IconRefresh,
-  IconSettingsFilled,
-  IconShieldLock,
-} from '@tabler/icons-react';
+import { IconEye, IconFilter, IconLayoutGridFilled, IconRefresh } from '@tabler/icons-react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { type ReactNode, StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LOGIN_ROLE } from '../../src/access/access';
-import { AccessWindow, openAccess } from './Access';
+import { AccessWindow } from './Access';
 import { Board, Tasks } from './browse';
 import { Crashes } from './Crashes';
 import { ChangesChip, ChangesProvider } from './changes';
@@ -22,18 +13,19 @@ import { LensBar } from './lens';
 import { useLive } from './live';
 import { MergeQueue } from './MergeQueue';
 import { useMasonry } from './masonry';
+import { CARD_PAGES, NAV, type NavPage, navAt, navFor, navRoles, pageShows, seesOf, tabsFor } from './nav';
 import { ContributePage, EpicPage, MilestonePage, PersonPage, QaPage } from './Pages';
-import { openPriorities, Priorities } from './Priorities';
+import { Priorities } from './Priorities';
 import { MissingPage, PrPage } from './PrPage';
 import { PrPanelProvider } from './PrPanel';
 import { Activity, Builds, Epics, Milestones } from './phase2';
-import { follow, navigate, setLens, useLensText, useRoute } from './route';
+import { isLensView, navigate, setLens, useLensText, usePath, useRoute } from './route';
 import { Search } from './Search';
 import { Settings } from './Settings';
 import { ShipPage } from './Ship';
-import { StatusButton } from './Status';
+import { Sidebar, TabBar } from './Sidebar';
 import { TodayPage } from './Today';
-import { setActCount } from './title';
+import { setActCount, setPageTitle } from './title';
 import type { Access, MeModel, SessionUser, WidgetId } from './types';
 import { useHubUpdated } from './update';
 import { Decisions, Me, Outside, Queue, Review, useWidget, Waiting } from './widgets';
@@ -88,13 +80,14 @@ const CARDS: Record<string, { title: string; Component: () => ReactNode; kind: C
  * it leaves out (src/access/): a card it empties is only left off the page.
  */
 function cardsFor(access: Access | null | undefined): string[] {
-  const prs = access?.prs.level !== 'none' || !!access?.prs.labels.length;
-  const issues = access?.issues.level !== 'none' || !!access?.issues.labels.length;
-  const shows: Record<NonNullable<CardKind>, boolean> = { prs, issues, both: prs || issues };
+  const sees = seesOf(access);
   return Object.entries(CARDS)
-    .filter(([, c]) => !c.kind || shows[c.kind])
+    .filter(([, c]) => !c.kind || sees[c.kind])
     .map(([id]) => id);
 }
+
+/** The cards with a page of their own: search leads there, not to the dashboard. */
+const PAGED = new Set(Object.values(CARD_PAGES).flatMap((p) => p.cards ?? []));
 
 /** /api/me: the user, and what they see. */
 type MeAnswer = SessionUser & { access: Access | null };
@@ -119,21 +112,35 @@ function App() {
   const layout = useLayout(Object.keys(CARDS));
   const route = useRoute();
   const dashboard = route.page === 'dashboard';
-  const seesPrs = access?.prs.level !== 'none' || !!access?.prs.labels.length;
-  const seesQa = access?.qa !== 'none';
-  // The planners offer issues there; a contributor takes them.
-  const contributes = access?.from === 'planner' || !!me?.roles.includes(LOGIN_ROLE);
+  const seesPrs = seesOf(access).prs;
+  // Which pages the sidebar offers them (web/src/nav.ts): none until /api/me answers, not a guess.
+  const roles = navRoles(me?.roles ?? [], access);
+  const zones = me ? navFor(roles, access) : [];
+  const offered = zones.flatMap((z) => z.pages);
+  const tabs = me ? tabsFor(roles, access) : [];
+  // Search finds every page their access leaves something in, offered or not; one entry per address.
+  const searchPages = [...offered, ...NAV.filter((p) => pageShows(p, access))].filter(
+    (p, i, all) => all.findIndex((q) => q.path === p.path) === i,
+  );
+  const path = usePath();
+  const here: NavPage | undefined = navAt(path, offered);
+  // Your Act now count: on your home's entry (the first of Me), the tab title and the app's icon.
+  const actOn = offered.find((p) => p.zone === 'me')?.id;
+  const lensView = isLensView(path) && route.page !== 'missing';
   // Someone who is only a contributor starts on their view: the dashboard holds little of theirs.
   const onlyContributes =
     !!me && access?.from !== 'planner' && me.roles.length > 0 && me.roles.every((r) => r === LOGIN_ROLE);
   useEffect(() => {
     if (onlyContributes && location.pathname === '/' && !location.search) navigate('/contribute', true);
   }, [onlyContributes]);
-  const searchCards = cards.map((id) => ({
-    id,
-    title: CARDS[id]?.title ?? id,
-    hidden: layout.hidden.includes(id),
-  }));
+  // Search's cards: those with no page of their own, on the dashboard.
+  const searchCards = cards
+    .filter((id) => !PAGED.has(id))
+    .map((id) => ({
+      id,
+      title: CARDS[id]?.title ?? id,
+      hidden: layout.hidden.includes(id),
+    }));
   // A card from search: shown and unfolded if need be, then brought into view.
   const onCard = (id: string) => {
     navigate('/');
@@ -155,168 +162,141 @@ function App() {
     };
     setTimeout(bring, 0);
   };
+  const shell = {
+    zones,
+    tabs,
+    current: here?.id,
+    act,
+    actOn,
+    live,
+    login: me?.login,
+    // Priorities: a dev reads them, a planner edits them (docs/priorities.md).
+    priorities: roles.has('dev') || roles.has('planner'),
+    planner: access?.from === 'planner',
+    onSettings: () => setSettings(true),
+  };
   return (
-    <>
-      <header className="bar">
-        <h1>
-          <a href="/" onClick={follow('/')}>
-            Aurora Hub
-          </a>
-        </h1>
-        <nav className="views" aria-label="Views">
-          <a href="/today" aria-current={route.page === 'today' ? 'page' : undefined} onClick={follow('/today')}>
-            Today
-            {act ? (
-              <span className="nav-count" title={`${act} to act on now`}>
-                <span className="visually-hidden">, </span>
-                {act}
-                <span className="visually-hidden"> to act on now</span>
-              </span>
-            ) : null}
-          </a>
-          <a href="/" aria-current={dashboard ? 'page' : undefined} onClick={follow('/')}>
-            Dashboard
-          </a>
-          {seesPrs ? (
-            <a href="/ship" aria-current={route.page === 'ship' ? 'page' : undefined} onClick={follow('/ship')}>
-              Ship
-            </a>
-          ) : null}
-          {seesQa ? (
-            <a href="/qa" aria-current={route.page === 'qa' ? 'page' : undefined} onClick={follow('/qa')}>
-              QA
-            </a>
-          ) : null}
-          {contributes ? (
-            <a
-              href="/contribute"
-              aria-current={route.page === 'contribute' ? 'page' : undefined}
-              onClick={follow('/contribute')}
-            >
-              Contribute
-            </a>
-          ) : null}
-        </nav>
-        <span className={`live live-${live}`} title={live === 'live' ? 'Updates arrive live' : 'Reconnecting…'}>
-          {live === 'live' ? 'Live' : live === 'connecting' ? 'Connecting' : 'Reconnecting'}
-        </span>
-        <span className="spacer" />
-        <ChangesChip />
-        <Search cards={searchCards} onCard={onCard} />
-        {updated ? (
-          <span className="update" role="status">
-            The Hub was updated.
-            <button type="button" className="button primary" onClick={() => location.reload()}>
-              <IconRefresh size={16} />
-              Reload
-            </button>
-          </span>
-        ) : null}
-        {me ? (
-          <span className="user">
-            {me.avatarUrl ? <img src={`${me.avatarUrl}${me.avatarUrl.includes('?') ? '&' : '?'}s=48`} alt="" /> : null}
-            {me.login}
-          </span>
-        ) : null}
-        {(dashboard || route.page === 'ship') && seesPrs ? (
-          <button
-            type="button"
-            className={`icon-button${lensOpen || lensText ? ' active' : ''}`}
-            title={lensText ? 'Clear the filter' : 'Filter the PRs: a person, a label, words'}
-            aria-pressed={lensOpen || !!lensText}
-            onClick={() => {
-              // On: the bar shows while a filter is set, so the button clears it.
-              if (lensText) setLens('');
-              setLensOpen(!(lensOpen || lensText));
-            }}
-          >
-            <IconFilter size={18} />
-          </button>
-        ) : null}
-        {dashboard ? (
-          <button
-            type="button"
-            className={`icon-button${editing ? ' active' : ''}`}
-            title="Arrange the cards"
-            aria-pressed={editing}
-            onClick={() => setEditing(!editing)}
-          >
-            <IconLayoutGridFilled size={18} />
-          </button>
-        ) : null}
-        <StatusButton />
-        <button
-          type="button"
-          className="icon-button"
-          title="Priorities: how My queue and Today are ordered"
-          onClick={openPriorities}
-        >
-          <IconListNumbers size={18} />
-        </button>
-        {access?.from === 'planner' ? (
-          <button type="button" className="icon-button" title="Access: who sees what" onClick={openAccess}>
-            <IconShieldLock size={18} />
-          </button>
-        ) : null}
-        <button type="button" className="icon-button" title="Settings" onClick={() => setSettings(true)}>
-          <IconSettingsFilled size={18} />
-        </button>
-        <form method="post" action="/auth/logout">
-          <button type="submit" className="icon-button" title="Sign out">
-            <IconLogout size={18} />
-          </button>
-        </form>
-      </header>
-      {dashboard || route.page === 'ship' ? (
-        <LensBar open={lensOpen} onClose={() => setLensOpen(false)} ship={route.page === 'ship'} />
-      ) : null}
-      {dashboard && editing ? (
-        <div className="layout-bar">
-          <span>Move or hide cards: kept in this browser.</span>
-          {layout.hidden.length ? (
-            <span className="chips">
-              Hidden:
-              {layout.hidden.map((id) => (
-                <button key={id} type="button" className="chip" title="Show it again" onClick={() => layout.show(id)}>
-                  {CARDS[id]?.title ?? id} <IconEye size={13} />
-                </button>
-              ))}
+    <div className="shell">
+      <aside className="side">
+        <Sidebar {...shell} />
+      </aside>
+      <div className="content">
+        <header className="bar">
+          <h1>{here?.label ?? 'Aurora Hub'}</h1>
+          <span className="spacer" />
+          <ChangesChip />
+          <Search pages={searchPages} cards={searchCards} onCard={onCard} />
+          {updated ? (
+            <span className="update" role="status">
+              The Hub was updated.
+              <button type="button" className="button primary" onClick={() => location.reload()}>
+                <IconRefresh size={16} />
+                Reload
+              </button>
             </span>
           ) : null}
-          <span className="spacer" />
-          <button type="button" className="button" onClick={layout.reset}>
-            Reset
-          </button>
-          <button type="button" className="button primary" onClick={() => setEditing(false)}>
-            Done
-          </button>
-        </div>
-      ) : null}
-      {route.page === 'dashboard' ? (
-        <Dashboard layout={layout} editing={editing} cards={cards} />
-      ) : route.page === 'today' ? (
-        <TodayPage />
-      ) : route.page === 'ship' ? (
-        <ShipPage me={me?.login ?? null} />
-      ) : route.page === 'qa' ? (
-        <QaPage />
-      ) : route.page === 'contribute' ? (
-        <ContributePage />
-      ) : route.page === 'person' ? (
-        <PersonPage login={route.login} />
-      ) : route.page === 'epic' ? (
-        <EpicPage number={route.number} />
-      ) : route.page === 'milestone' ? (
-        <MilestonePage number={route.number} />
-      ) : route.page === 'pr' ? (
-        <PrPage number={route.number} />
-      ) : (
-        <MissingPage path={route.path} />
-      )}
+          {lensView && seesPrs ? (
+            <button
+              type="button"
+              className={`icon-button${lensOpen || lensText ? ' active' : ''}`}
+              title={lensText ? 'Clear the filter' : 'Filter the PRs: a person, a label, words'}
+              aria-pressed={lensOpen || !!lensText}
+              onClick={() => {
+                // On: the bar shows while a filter is set, so the button clears it.
+                if (lensText) setLens('');
+                setLensOpen(!(lensOpen || lensText));
+              }}
+            >
+              <IconFilter size={18} />
+            </button>
+          ) : null}
+          {dashboard ? (
+            <button
+              type="button"
+              className={`icon-button${editing ? ' active' : ''}`}
+              title="Arrange the cards"
+              aria-pressed={editing}
+              onClick={() => setEditing(!editing)}
+            >
+              <IconLayoutGridFilled size={18} />
+            </button>
+          ) : null}
+        </header>
+        {lensView ? <LensBar open={lensOpen} onClose={() => setLensOpen(false)} ship={route.page === 'ship'} /> : null}
+        {dashboard && editing ? (
+          <div className="layout-bar">
+            <span>Move or hide cards: kept in this browser.</span>
+            {layout.hidden.length ? (
+              <span className="chips">
+                Hidden:
+                {layout.hidden.map((id) => (
+                  <button key={id} type="button" className="chip" title="Show it again" onClick={() => layout.show(id)}>
+                    {CARDS[id]?.title ?? id} <IconEye size={13} />
+                  </button>
+                ))}
+              </span>
+            ) : null}
+            <span className="spacer" />
+            <button type="button" className="button" onClick={layout.reset}>
+              Reset
+            </button>
+            <button type="button" className="button primary" onClick={() => setEditing(false)}>
+              Done
+            </button>
+          </div>
+        ) : null}
+        {route.page === 'dashboard' ? (
+          <Dashboard layout={layout} editing={editing} cards={cards} />
+        ) : route.page === 'today' ? (
+          <TodayPage />
+        ) : route.page === 'ship' ? (
+          <ShipPage me={me?.login ?? null} />
+        ) : route.page === 'qa' ? (
+          <QaPage />
+        ) : route.page === 'contribute' ? (
+          <ContributePage />
+        ) : route.page === 'cards' ? (
+          <CardPage path={route.path} cards={cards} />
+        ) : route.page === 'person' ? (
+          <PersonPage login={route.login} />
+        ) : route.page === 'epic' ? (
+          <EpicPage number={route.number} />
+        ) : route.page === 'milestone' ? (
+          <MilestonePage number={route.number} />
+        ) : route.page === 'pr' ? (
+          <PrPage number={route.number} />
+        ) : (
+          <MissingPage path={route.path} />
+        )}
+      </div>
+      <TabBar {...shell} />
       <Settings open={settings} onClose={() => setSettings(false)} />
       <Priorities />
       {access?.from === 'planner' ? <AccessWindow /> : null}
-    </>
+    </div>
+  );
+}
+
+/** A card's own page (web/src/nav.ts): its cards one above the other, those their access leaves something in. */
+function CardPage({ path, cards }: { path: string; cards: string[] }) {
+  const page = CARD_PAGES[path];
+  const ids = (page?.cards ?? []).filter((id) => cards.includes(id));
+  // Its name in the tab, as the other pages have theirs.
+  useEffect(() => {
+    setPageTitle(page?.label ?? null);
+    return () => setPageTitle(null);
+  }, [page]);
+  return (
+    <main className="card-page">
+      {ids.length ? (
+        ids.map((id) => {
+          const Card = CARDS[id]?.Component;
+          return Card ? <Card key={id} /> : null;
+        })
+      ) : (
+        <p className="empty">Your access leaves nothing on this page.</p>
+      )}
+    </main>
   );
 }
 

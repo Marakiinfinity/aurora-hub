@@ -1,0 +1,100 @@
+// The pages each role is offered (web/src/nav.ts), as the plan's table has
+// them, and the server serving every one of them.
+
+import { describe, expect, it } from 'vitest';
+import { EVERYTHING } from '../../src/access/access.js';
+import { APP_PAGES } from '../../src/auth/routes.js';
+import { NAV, navFor, navRoles, tabsFor } from '../../web/src/nav.js';
+import type { Access } from '../../web/src/types.js';
+
+const all: Access = { ...EVERYTHING, login: 'someone', from: 'roles' };
+const planner: Access = { ...all, from: 'planner' };
+/** A QA's usual rule: their QA work and crash reports, no PRs. */
+const qaRule: Access = {
+  login: 'qa-ann',
+  from: 'roles',
+  prs: { level: 'none', labels: [] },
+  issues: { level: 'none', labels: ['crash-triaged'] },
+  qa: 'mine',
+};
+const none: Access = {
+  login: 'visitor',
+  from: 'roles',
+  prs: { level: 'none', labels: [] },
+  issues: { level: 'none', labels: [] },
+  qa: 'none',
+};
+
+/** Each zone and its labels. */
+const sidebar = (roles: string[], access: Access) =>
+  Object.fromEntries(navFor(navRoles(roles, access), access).map((z) => [z.label, z.pages.map((p) => p.label)]));
+
+describe('the pages each role is offered', () => {
+  it('a dev: Today, the team pages and the project', () => {
+    expect(sidebar(['dev'], all)).toEqual({
+      Me: ['Today'],
+      Team: ['Dashboard', 'Ship', 'People', 'Builds'],
+      Project: ['Board', 'Epics and milestones', 'Crashes', 'Tasks'],
+    });
+  });
+
+  it('a QA alone: their QA page as home, no Today, no PRs nor board', () => {
+    expect(sidebar(['qa'], qaRule)).toEqual({
+      Me: ['QA'],
+      Team: ['Dashboard', 'Builds'],
+      Project: ['Epics and milestones', 'Crashes'],
+    });
+  });
+
+  it('a QA who is also a dev: Today and the QA page both', () => {
+    expect(sidebar(['dev', 'qa'], all).Me).toEqual(['Today', 'QA']);
+  });
+
+  it('a contributor alone: Contribute, and no team page', () => {
+    expect(sidebar(['contributor'], all)).toEqual({ Me: ['Contribute'] });
+  });
+
+  it('a planner: Today, and QA and Offers under Team', () => {
+    expect(sidebar([], planner)).toEqual({
+      Me: ['Today'],
+      Team: ['Dashboard', 'Ship', 'People', 'QA', 'Offers', 'Builds'],
+      Project: ['Board', 'Epics and milestones', 'Crashes', 'Tasks'],
+    });
+  });
+
+  it('a planner on the QA team keeps QA under Me, not twice', () => {
+    const s = sidebar(['qa'], planner);
+    expect(s.Me).toEqual(['Today', 'QA']);
+    expect(s.Team).not.toContain('QA');
+  });
+
+  it("anyone with no known role is offered a dev's pages, as before roles", () => {
+    expect(sidebar(['release-manager'], all)).toEqual(sidebar(['dev'], all));
+  });
+
+  it('a page their access empties is left out', () => {
+    // No PR and no issue: Ship, People, the board and crashes go.
+    expect(sidebar(['dev'], none)).toEqual({
+      Me: ['Today'],
+      Team: ['Dashboard', 'Builds'],
+      Project: ['Epics and milestones', 'Tasks'],
+    });
+  });
+
+  it('the phone tab bar: their home first, then two pages', () => {
+    const tabs = (roles: string[], access: Access) => tabsFor(navRoles(roles, access), access).map((p) => p.label);
+    expect(tabs(['dev'], all)).toEqual(['Today', 'Board', 'Ship']);
+    expect(tabs(['qa'], qaRule)).toEqual(['QA', 'Dashboard']);
+    expect(tabs(['contributor'], all)).toEqual(['Contribute']);
+  });
+});
+
+describe('every page has an address', () => {
+  it('each entry has a unique id', () => {
+    expect(new Set(NAV.map((p) => p.id)).size).toBe(NAV.length);
+  });
+
+  it('the server serves each page at its path', () => {
+    for (const p of NAV) expect(APP_PAGES, p.path).toContain(p.path);
+  });
+});

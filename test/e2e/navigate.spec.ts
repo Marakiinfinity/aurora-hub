@@ -37,15 +37,24 @@ test('Ctrl+K finds a PR by number and opens its page; Back returns', async ({ pa
   await expect(page).toHaveURL(/\/pr\/46$/);
 });
 
-test('search brings a card into view, words narrow the results, Escape closes', async ({ page }) => {
+test('search opens a page or brings a card into view, words narrow the results, Escape closes', async ({ page }) => {
   await page.goto('/auth/login');
   await page.getByRole('button', { name: /Search/ }).click();
   const search = page.getByRole('dialog', { name: 'Search' });
   const box = search.getByRole('combobox');
+  // A card with a page of its own: its page.
   await box.fill('activity');
   await expect(search.getByRole('option')).toHaveCount(1);
   await box.press('Enter');
-  await expect(page.locator('#card-activity')).toBeInViewport();
+  await expect(page).toHaveURL(/\/activity$/);
+  await expect(page.locator('section.card h2', { hasText: 'Activity' })).toBeVisible();
+
+  // One without: the dashboard, scrolled to it.
+  await page.keyboard.press('Control+k');
+  await box.fill('waiting on the author');
+  await search.getByRole('option', { name: /Waiting on the author/ }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator('#card-waiting')).toBeInViewport();
 
   await page.keyboard.press('Control+k');
   await box.fill('fix conflicts');

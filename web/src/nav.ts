@@ -1,0 +1,238 @@
+// Which pages the sidebar offers whom: one table, read by the sidebar, the
+// phone's tab bar and search. The roles only decide what is offered: a page
+// left out still opens from a link or search, and what a page shows is the
+// Access rule's, on the server (src/access/). A page whose cards the reader's
+// access empties is left out, as the dashboard leaves out such a card.
+
+import { LOGIN_ROLE } from '../../src/access/access.js';
+import type { Access } from './types.js';
+
+/** The roles the pages are offered by; `planner` is hub.config.yaml's `planners`, not a team role. */
+export type NavRole = 'dev' | 'qa' | 'contributor' | 'planner';
+export type Zone = 'me' | 'team' | 'project';
+/** What a page needs the reader's access to leave something in. */
+export type Needs = 'prs' | 'issues' | 'both' | 'qa' | null;
+
+export interface NavPage {
+  /** Unique; several entries may lead to one path (QA, for a QA and for a planner). */
+  id: string;
+  label: string;
+  path: string;
+  zone: Zone;
+  /** For search: what is on it. */
+  hint: string;
+  needs: Needs;
+  /** Whom the sidebar offers it. */
+  shows: (r: ReadonlySet<NavRole>) => boolean;
+  /** Its place on the phone's tab bar, the lowest first; none: in the menu only. */
+  tab?: number;
+  /** The dashboard cards it shows, for a page of cards. */
+  cards?: string[];
+}
+
+const any =
+  (...roles: NavRole[]) =>
+  (r: ReadonlySet<NavRole>) =>
+    roles.some((x) => r.has(x));
+
+export const NAV: NavPage[] = [
+  {
+    id: 'today',
+    label: 'Today',
+    path: '/today',
+    zone: 'me',
+    hint: 'what needs you now',
+    needs: null,
+    // A QA's home is the QA page; with another role, Today gathers both.
+    shows: (r) => r.has('dev') || r.has('planner') || (r.has('qa') && r.size > 1),
+    tab: 1,
+  },
+  {
+    id: 'qa',
+    label: 'QA',
+    path: '/qa',
+    zone: 'me',
+    hint: "the issues given to a QA, each QA's done ones",
+    needs: 'qa',
+    shows: any('qa'),
+    tab: 1,
+  },
+  {
+    id: 'contribute',
+    label: 'Contribute',
+    path: '/contribute',
+    zone: 'me',
+    hint: 'the issues offered to take, and yours',
+    needs: null,
+    shows: (r) => r.has('contributor') && !r.has('planner'),
+    tab: 1,
+  },
+  {
+    id: 'dashboard',
+    label: 'Dashboard',
+    path: '/',
+    zone: 'team',
+    hint: 'the cards',
+    needs: null,
+    shows: any('dev', 'qa', 'planner'),
+    tab: 4,
+  },
+  {
+    id: 'ship',
+    label: 'Ship',
+    path: '/ship',
+    zone: 'team',
+    hint: 'the PR pipeline, lane by lane',
+    needs: 'prs',
+    shows: any('dev', 'planner'),
+    tab: 3,
+  },
+  {
+    id: 'people',
+    label: 'People',
+    path: '/people',
+    zone: 'team',
+    hint: "everyone's work in progress: agents, worktrees, PRs, issues",
+    needs: 'both',
+    shows: any('dev', 'planner'),
+    cards: ['work'],
+  },
+  {
+    id: 'qa-team',
+    label: 'QA',
+    path: '/qa',
+    zone: 'team',
+    hint: "the issues given to a QA, each QA's done ones",
+    needs: 'qa',
+    shows: (r) => r.has('planner') && !r.has('qa'),
+  },
+  {
+    id: 'offers',
+    label: 'Offers',
+    path: '/contribute',
+    zone: 'team',
+    hint: 'the issues offered to contributors, and who took them',
+    needs: null,
+    shows: any('planner'),
+  },
+  {
+    id: 'builds',
+    label: 'Builds',
+    path: '/builds',
+    zone: 'team',
+    hint: "main's CI, the nightly and the release, the merge queue",
+    needs: null,
+    shows: any('dev', 'qa', 'planner'),
+    cards: ['builds', 'mergequeue'],
+  },
+  {
+    id: 'board',
+    label: 'Board',
+    path: '/board',
+    zone: 'project',
+    hint: 'the project board, column by column',
+    needs: 'issues',
+    shows: any('dev', 'planner'),
+    tab: 2,
+    cards: ['board'],
+  },
+  {
+    id: 'epics',
+    label: 'Epics and milestones',
+    path: '/epics',
+    zone: 'project',
+    hint: 'the epics and the milestones, how far each is',
+    needs: null,
+    shows: any('dev', 'qa', 'planner'),
+    cards: ['epics', 'milestones'],
+  },
+  {
+    id: 'crashes',
+    label: 'Crashes',
+    path: '/crashes',
+    zone: 'project',
+    hint: 'crash reports, by crash, with their duplicates',
+    needs: 'issues',
+    shows: any('dev', 'qa', 'planner'),
+    cards: ['crashes'],
+  },
+  {
+    id: 'tasks',
+    label: 'Tasks',
+    path: '/tasks',
+    zone: 'project',
+    hint: "TASKS.md's lines: what is left to do",
+    needs: null,
+    shows: any('dev', 'planner'),
+    cards: ['tasks'],
+  },
+  {
+    // Not offered in the sidebar: search and a link open it.
+    id: 'activity',
+    label: 'Activity',
+    path: '/activity',
+    zone: 'team',
+    hint: 'the latest merges, reviews and releases',
+    needs: 'both',
+    shows: () => false,
+    cards: ['activity'],
+  },
+];
+
+/** The pages of cards, by path: what the router shows at each. */
+export const CARD_PAGES: Record<string, NavPage> = Object.fromEntries(
+  NAV.filter((p) => p.cards).map((p) => [p.path, p]),
+);
+
+export const ZONES: { id: Zone; label: string }[] = [
+  { id: 'me', label: 'Me' },
+  { id: 'team', label: 'Team' },
+  { id: 'project', label: 'Project' },
+];
+
+/**
+ * The roles the pages are offered by: their teams' roles, and planner from
+ * the `planners:` list. Anyone with none of them (a role named otherwise in
+ * the config) is offered a dev's pages, as everyone was before roles.
+ */
+export function navRoles(roles: readonly string[], access: Pick<Access, 'from'> | null | undefined): Set<NavRole> {
+  const r = new Set<NavRole>();
+  for (const x of roles) if (x === 'dev' || x === 'qa' || x === LOGIN_ROLE) r.add(x as NavRole);
+  if (access?.from === 'planner') r.add('planner');
+  if (!r.size) r.add('dev');
+  return r;
+}
+
+/** What the reader's access leaves something in. */
+export function seesOf(access: Access | null | undefined): Record<NonNullable<Needs>, boolean> {
+  const prs = access?.prs.level !== 'none' || !!access?.prs.labels.length;
+  const issues = access?.issues.level !== 'none' || !!access?.issues.labels.length;
+  return { prs, issues, both: prs || issues, qa: access?.qa !== 'none' };
+}
+
+/** Whether the reader's access leaves the page anything to show. */
+export function pageShows(p: NavPage, access: Access | null | undefined): boolean {
+  return !p.needs || seesOf(access)[p.needs];
+}
+
+/** The sidebar: each zone with the pages it offers them, empty zones left out. */
+export function navFor(roles: ReadonlySet<NavRole>, access: Access | null | undefined) {
+  return ZONES.map((z) => ({
+    ...z,
+    pages: NAV.filter((p) => p.zone === z.id && p.shows(roles) && pageShows(p, access)),
+  })).filter((z) => z.pages.length);
+}
+
+/** The phone's tab bar: their first three pages by `tab`, a home first. */
+export function tabsFor(roles: ReadonlySet<NavRole>, access: Access | null | undefined): NavPage[] {
+  return navFor(roles, access)
+    .flatMap((z) => z.pages)
+    .filter((p) => p.tab != null)
+    .sort((a, b) => (a.tab ?? 0) - (b.tab ?? 0))
+    .slice(0, 3);
+}
+
+/** The entry of the current path, for the page's title and the sidebar's mark. */
+export function navAt(path: string, offered: NavPage[]): NavPage | undefined {
+  return offered.find((p) => p.path === path) ?? NAV.find((p) => p.path === path);
+}

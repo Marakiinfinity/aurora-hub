@@ -15,7 +15,7 @@ test('a member signs in, sees the widgets, and a review comment arrives live', a
   await page.getByRole('link', { name: 'Sign in with GitHub' }).click();
 
   await expect(page.locator('.live')).toHaveText('Live');
-  await expect(page.locator('.user')).toHaveText('tester');
+  await expect(page.locator('.side-user .avatar-login')).toHaveText('tester');
   await expect(card(page, 'To review')).toContainText('#42');
   await expect(card(page, 'Waiting on the author')).toContainText('Red CI');
   await expect(card(page, 'Needs a decision')).toContainText('For the human to decide: A or B');
@@ -59,7 +59,8 @@ test('the phone layout is one column', async ({ page }) => {
 });
 
 test('a card goes under a shorter card, not below the tallest of its row', async ({ page }) => {
-  await page.setViewportSize({ width: 1500, height: 1100 });
+  // Three columns of cards beside the sidebar.
+  await page.setViewportSize({ width: 1800, height: 1100 });
   await page.goto('/auth/login');
   await expect(page.locator('section.card')).toHaveCount(15);
   // The fixture data, not the Loading… placeholders, sets the heights.

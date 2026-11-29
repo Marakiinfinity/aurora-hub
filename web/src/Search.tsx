@@ -11,18 +11,16 @@ import {
   IconFilter,
   IconFlag,
   IconGitPullRequest,
-  IconHandFinger,
   IconLayoutGrid,
-  IconRocket,
   IconSearch,
-  IconSunHigh,
   IconUser,
-  IconUserCheck,
   IconX,
 } from '@tabler/icons-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ALL_KINDS, FILTER_KEYS, type FilterKey, IS_STATES } from '../../src/domain/search-query';
+import type { NavPage } from './nav';
+import { PAGE_ICONS } from './navIcons';
 import { epicPath, milestonePath, navigate, personPath, prPath, signIn } from './route';
 import { Since } from './time';
 import type { SearchAnswer } from './types';
@@ -70,25 +68,6 @@ const KEYS: Record<FilterKey | 'is' | 'pr' | 'issue', string> = {
   pr: 'PRs only',
   issue: 'issues only',
 };
-/** The Hub's views, besides a PR's page. */
-const PAGES = [
-  { path: '/today', title: 'Today', hint: 'what needs you now', icon: <IconSunHigh size={16} /> },
-  { path: '/ship', title: 'Ship', hint: 'the PR pipeline, lane by lane', icon: <IconRocket size={16} /> },
-  {
-    path: '/qa',
-    title: 'QA',
-    hint: "the issues given to a QA, each QA's done ones",
-    icon: <IconUserCheck size={16} />,
-  },
-  {
-    path: '/contribute',
-    title: 'Contribute',
-    hint: 'the issues offered to take, and yours',
-    icon: <IconHandFinger size={16} />,
-  },
-  { path: '/', title: 'Dashboard', hint: 'the cards', icon: <IconLayoutGrid size={16} /> },
-];
-
 type Key = keyof typeof KEYS;
 const isKey = (k: string): k is Key => k in KEYS;
 /** Qualifiers whose values the Hub suggests (GET /api/search/values). */
@@ -117,8 +96,21 @@ const quote = (v: string) => (/\s/.test(v) ? `"${v}"` : v);
 const typing = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
 
+const OPEN = 'hub:search';
+/** Opens the search box from elsewhere: the phone's tab bar. */
+export const openSearch = () => dispatchEvent(new Event(OPEN));
+
 /** The search box and the key that opens it; `onCard` brings a card into view. */
-export function Search({ cards, onCard }: { cards: SearchCard[]; onCard: (id: string) => void }) {
+export function Search({
+  pages,
+  cards,
+  onCard,
+}: {
+  /** The Hub's pages, besides a PR's: all their access leaves something in, offered in the sidebar or not. */
+  pages: NavPage[];
+  cards: SearchCard[];
+  onCard: (id: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   // Focus goes back where it was once the box closes.
   const opener = useRef<HTMLElement | null>(null);
@@ -145,7 +137,11 @@ export function Search({ cards, onCard }: { cards: SearchCard[]; onCard: (id: st
       }
     };
     addEventListener('keydown', key);
-    return () => removeEventListener('keydown', key);
+    addEventListener(OPEN, show);
+    return () => {
+      removeEventListener('keydown', key);
+      removeEventListener(OPEN, show);
+    };
   }, [show]);
   return (
     <>
@@ -159,16 +155,18 @@ export function Search({ cards, onCard }: { cards: SearchCard[]; onCard: (id: st
         <span className="search-label">Search</span>
         <kbd>{SEARCH_KEY}</kbd>
       </button>
-      {open ? <SearchDialog cards={cards} onCard={onCard} onClose={close} /> : null}
+      {open ? <SearchDialog pages={pages} cards={cards} onCard={onCard} onClose={close} /> : null}
     </>
   );
 }
 
 function SearchDialog({
+  pages,
   cards,
   onCard,
   onClose,
 }: {
+  pages: NavPage[];
   cards: SearchCard[];
   onCard: (id: string) => void;
   onClose: () => void;
@@ -267,15 +265,20 @@ function SearchDialog({
     // Pages and cards match words only: with qualifiers, it is about PRs and issues.
     const pageHits: Hit[] = QUALIFIER.test(q)
       ? []
-      : PAGES.filter((pg) => words.every((w) => `${pg.title} ${pg.hint}`.toLowerCase().includes(w))).map((pg) => ({
-          key: `page-${pg.path}`,
-          group: 'Pages',
-          icon: pg.icon,
-          title: pg.title,
-          meta: pg.hint,
-          href: pg.path,
-          external: false,
-        }));
+      : pages
+          .filter((pg) => words.every((w) => `${pg.label} ${pg.hint}`.toLowerCase().includes(w)))
+          .map((pg) => {
+            const Icon = PAGE_ICONS[pg.id] ?? IconLayoutGrid;
+            return {
+              key: `page-${pg.id}`,
+              group: 'Pages',
+              icon: <Icon size={16} />,
+              title: pg.label,
+              meta: pg.hint,
+              href: pg.path,
+              external: false,
+            };
+          });
     // A page named by what was typed comes first; any other after the results.
     const named = (h: Hit) => !!words.length && h.title.toLowerCase().startsWith(words.join(' '));
     out.push(...pageHits.filter(named));

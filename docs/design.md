@@ -34,7 +34,7 @@ Four levels, from the page up, flat (no glow):
 | Token         | Dark      | Light     | For                                                                              |
 | ------------- | --------- | --------- | -------------------------------------------------------------------------------- |
 | `--surface-0` | `#080b1d` | `#eceef6` | the page, and what is set into a card: fields, tags, a card's or a dialog's head |
-| `--surface-1` | `#10132a` | `#ffffff` | cards, dialogs, the bar                                                          |
+| `--surface-1` | `#10132a` | `#ffffff` | cards, dialogs, the bar, the sidebar                                             |
 | `--surface-2` | `#1c2141` | `#e2e5ee` | what is raised on them: a row that needs you, a key, a hover                     |
 | `--surface-3` | `#1a1640` | `#ede9fe` | a highlight: the current view, the selection                                     |
 

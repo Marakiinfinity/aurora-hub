@@ -15,7 +15,7 @@ test('the filter narrows the cards and Ship, and travels in the address', async 
   await expect(toReview.locator('.row .row-number')).toHaveText(['#46']);
   await expect(toReview).toContainText('left out by the filter');
 
-  await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Ship' }).click();
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Ship' }).click();
   await expect(page).toHaveURL(/\/ship\?f=author%3Asomeone%20fix$/);
   await expect(page.locator('.lane:not(.lane-landed) .ship-card .pr-number')).toHaveText(['#43', '#46']);
 

@@ -12,6 +12,46 @@ each model is built from what their rule lets them see, and the cards and
 views it empties are left off the page (Ship without PRs, QA without QA
 work).
 
+## Pages and the sidebar
+
+The sidebar (`web/src/Sidebar.tsx`) has three zones: **Me** (your home:
+Today, QA or Contribute), **Team** (the dashboard, Ship, People, Builds;
+QA and Offers for the planners) and **Project** (Board, Epics and
+milestones, Crashes, Tasks). Its footer holds Priorities, Access (planners),
+Settings, the Hub's status with the live dot, and you with Sign out.
+
+Which pages it offers follows your roles, from one table
+(`web/src/nav.ts`, tested in `test/web/nav.test.ts`):
+
+| Page                 | Dev | QA                     | Contributor | Planner      |
+| -------------------- | --- | ---------------------- | ----------- | ------------ |
+| Today                | yes | only with another role | no          | yes          |
+| QA                   | no  | yes, as home           | no          | under Team   |
+| Contribute           | no  | no                     | yes, home   | Offers, Team |
+| Dashboard, Builds    | yes | yes                    | no          | yes          |
+| Ship, People         | yes | no                     | no          | yes          |
+| Board, Tasks         | yes | no                     | no          | yes          |
+| Epics and milestones | yes | yes                    | no          | yes          |
+| Crashes              | yes | yes                    | no          | yes          |
+
+Planner is the `planners:` list of `hub.config.yaml`; with several roles
+you get the pages of each. Someone with none of these roles gets a dev's.
+Roles only decide what is offered: a page left out still opens from a link
+or search, with what your access shows. A page your access empties (Ship
+without PRs, the board without issues) is left out, as a card is.
+
+Every card has a page of its own, its cards one above the other:
+`/people` (Work in progress), `/builds` (Build health and the merge
+queue), `/board`, `/epics` (Epics and Milestones), `/crashes`, `/tasks`
+and `/activity` (search finds it; it isn't in the sidebar). The PR cards
+and My queue stay on the dashboard. The old addresses (`/`, `/ship`,
+`/today`, `/qa`, `/contribute`, a PR's, a person's) open what they did.
+
+Your Act now count shows on your home's entry. Under 1200 px wide the
+sidebar is a rail of icons, each named on hover; on a phone (720 px and
+under) it gives way to a tab bar at the bottom: your home, two more pages,
+Search, and Menu, which opens the whole sidebar.
+
 ## The cards
 
 - **`decisions`**: reviews whose verdict is ⚠️ or ❌, and not hidden. Each
@@ -116,7 +156,8 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
 
 - **Search** (Ctrl+K, ⌘K on a Mac, or `/`; the box at the top): PRs, issues,
   milestones, `TASKS.md` lines and the cards, a few of each (`GET
-  /api/search?q=`), the Hub's views (`ship` finds Ship), and for a single
+  /api/search?q=`), the Hub's pages (`ship` finds Ship, `crash` Crashes, whether
+  the sidebar offers them or not), and for a single
   word the people whose login holds it. Every word must match: a PR's
   number, title, author, branch or labels; an issue's number, title,
   assignees, labels, type, Priority or Status. A number, with `#` or
@@ -167,8 +208,8 @@ signed-in person) is your [work](#your-work-one-engine) by stage, each item
 once: **Act now** and **Up next** in full, **In flight** and **Waiting on
 others** folded (shown only when they hold something), and what is parked
 (drafts, PRs on hold, what the limits left out) as a count at the bottom.
-The header counts Act now, and so do Today's link at the top of every
-page, the tab's title ("(3) Today · Aurora Hub") and the installed app's
+The header counts Act now, and so do your home's entry in the sidebar, the
+tab's title ("(3) Today · Aurora Hub") and the installed app's
 icon; none shows at zero. When you wear several hats (dev, QA, contributor,
 planner), each item is tagged with its own.
 
@@ -270,7 +311,7 @@ milestones or the reporters, and every minute.
 
 ## QA
 
-The QA page (`/qa`, from the bar's views and from search) follows the issues
+The QA page (`/qa`, from the sidebar and from search) follows the issues
 given to a QA. It is for those whose rule shows QA work, the QAs and the
 planners: all of it, or a QA's own issues only ([Access](access.md)). An issue is given to one when it carries the `qa-assigned`
 label; the board's **QA** field (a single select, an option per QA, named as
@@ -305,9 +346,9 @@ change.
 
 ## Contribute
 
-The contributor view (`/contribute`, from the bar's views and from search)
+The contributor view (`/contribute`, from the sidebar and from search)
 holds the issues the planners would like someone to take
-(`src/domain/contribute.ts`). It is in the bar for the planners and for
+(`src/domain/contribute.ts`). It is in the sidebar for the planners (as Offers) and for
 whoever has the `contributor` role (the role a
 [sign-in login](access.md#sign-in-logins) starts with); someone who has no
 other role opens the Hub on it.

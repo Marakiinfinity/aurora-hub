@@ -38,11 +38,13 @@ test('a QA sees their QA work and the issues their rule lists, and nothing else'
   await context.addCookies([{ name: 'e2e-as', value: 'qa-ann', url: 'http://localhost:18087' }]);
   await page.goto('/auth/login?next=/qa');
   await expect(page.locator('.live')).toHaveText('Live');
-  await expect(page.getByRole('navigation', { name: 'Views' }).getByRole('link')).toHaveText([
-    // Their test waits: Today's link counts it.
-    'Today, 1 to act on now',
+  await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link')).toHaveText([
+    // A QA alone: their QA page is home, and counts their test that waits; no Today, no PRs nor board.
+    'QA, 1 to act on now',
     'Dashboard',
-    'QA',
+    'Builds',
+    'Epics and milestones',
+    'Crashes',
   ]);
   await expect(page.getByRole('button', { name: 'Access: who sees what' })).toHaveCount(0);
   // Her issues only: not the one with no QA named, nor qa-ben's.

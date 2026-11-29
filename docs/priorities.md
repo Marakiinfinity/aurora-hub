@@ -72,7 +72,7 @@ nothing.
 A **profile** is a name, what it is for, and entries in order. The
 **planners** (`planners:` in `hub.config.yaml`, the project manager and
 whoever else steers the work) make and change the **shared profiles** in the
-**Priorities** window (the numbered-list icon in the top bar), set the
+**Priorities** window (at the foot of the sidebar), set the
 **team focus** that orders everyone's queue, and set each person's profile.
 
 Each person's profile is set by a planner, under **People** in the same

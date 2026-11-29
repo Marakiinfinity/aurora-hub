@@ -61,7 +61,7 @@ test('an unknown epic or milestone says so', async ({ page }) => {
 
 test("the QA page: each QA's open and done issues, and one QA's alone", async ({ page }) => {
   await page.goto('/auth/login');
-  await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'QA' }).click();
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'QA' }).click();
   await expect(page).toHaveURL(/\/qa$/);
   await expect(page).toHaveTitle(/^(\(\d+\) )?QA · Aurora Hub$/);
   await expect(page.locator('.page-summary')).toContainText('5 open issues with a QA, 1 with none named');

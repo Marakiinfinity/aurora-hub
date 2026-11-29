@@ -148,8 +148,8 @@ without QA work, the PR cards and the issue cards).
 
 ## The Access window
 
-The planners set the rules in the **Access** window, the shield icon in the
-top bar, shown to planners only:
+The planners set the rules in the **Access** window, at the foot of the
+sidebar, shown to planners only:
 
 - **Sign-in teams**: the config's teams (locked) and those the planners
   added (who, when), each with its role. **Add a team** picks one of the

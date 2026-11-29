@@ -10,7 +10,7 @@ test('Today lists your work by stage: reviews, tests, a planner’s items and yo
 }) => {
   await page.goto('/auth/login?next=%2Ftoday');
   await expect(page).toHaveTitle(/^(\(\d+\) )?Today · Aurora Hub$/);
-  const today = page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: /^Today/ });
+  const today = page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: /^Today/ });
   await expect(today).toHaveAttribute('aria-current', 'page');
   // The Act now count: on Today's link and leading the tab title, the same number as the page's.
   const count = (await page.locator('.page-head .muted').textContent())?.match(/^(\d+) to act on now/)?.[1];
