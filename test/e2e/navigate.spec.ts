@@ -15,7 +15,7 @@ test('a link to a PR page survives the sign-in', async ({ page }) => {
 
 test('Ctrl+K finds a PR by number and opens its page; Back returns', async ({ page }) => {
   await page.goto('/auth/login');
-  await expect(page.locator('section.card').first()).toBeVisible();
+  await expect(page.locator('.tile').first()).toBeVisible();
   await page.keyboard.press('Control+k');
   const box = page.getByRole('dialog', { name: 'Search' }).getByRole('combobox');
   await expect(box).toBeFocused();
@@ -25,8 +25,8 @@ test('Ctrl+K finds a PR by number and opens its page; Back returns', async ({ pa
   await expect(page).toHaveURL(/\/pr\/43$/);
   await expect(page.locator('.page-card')).toContainText('CI FAIL');
   await page.goBack();
-  await expect(page).toHaveURL(/\/$/);
-  await expect(page.locator('main.grid')).toHaveClass(/masonry/);
+  await expect(page).toHaveURL(/\/pulse$/);
+  await expect(page.locator('.tile').first()).toBeVisible();
 
   // Enter right after typing waits for this query's answer, not the last one's.
   await page.keyboard.press('Control+k');
@@ -37,7 +37,7 @@ test('Ctrl+K finds a PR by number and opens its page; Back returns', async ({ pa
   await expect(page).toHaveURL(/\/pr\/46$/);
 });
 
-test('search opens a page or brings a card into view, words narrow the results, Escape closes', async ({ page }) => {
+test('search opens a page, by its name or an old one, words narrow the results, Escape closes', async ({ page }) => {
   await page.goto('/auth/login');
   await page.getByRole('button', { name: /Search/ }).click();
   const search = page.getByRole('dialog', { name: 'Search' });
@@ -49,12 +49,11 @@ test('search opens a page or brings a card into view, words narrow the results, 
   await expect(page).toHaveURL(/\/activity$/);
   await expect(page.locator('section.card h2', { hasText: 'Activity' })).toBeVisible();
 
-  // One without: the dashboard, scrolled to it.
+  // A page by its old name: the dashboard is Pulse now.
   await page.keyboard.press('Control+k');
-  await box.fill('my queue');
-  await search.getByRole('option', { name: /My queue/ }).click();
-  await expect(page).toHaveURL(/\/$/);
-  await expect(page.locator('#card-me')).toBeInViewport();
+  await box.fill('dashboard');
+  await search.getByRole('option', { name: /Pulse/ }).click();
+  await expect(page).toHaveURL(/\/pulse$/);
 
   await page.keyboard.press('Control+k');
   await box.fill('fix conflicts');

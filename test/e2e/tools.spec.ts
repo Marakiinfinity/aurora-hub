@@ -1,5 +1,5 @@
-// The PR side panel, Next up's PRs to review and the conflict tag, the Hub status,
-// and arranging the cards.
+// The PR side panel, an outside PR's description and review slots, Pulse's
+// You tile, and the Hub status.
 
 import { expect, type Page, test } from '@playwright/test';
 
@@ -60,14 +60,11 @@ test('the review slots say who waits, and what the slot workflow owes', async ({
   await expect(slots).toContainText('#48 back in review');
 });
 
-test('My queue sums up your work and opens Today, and a conflicting PR says it needs a rebase', async ({ page }) => {
-  const me = card(page, 'My queue');
-  await expect(me.locator('.me-counts')).toContainText('act now');
-  await expect(me.locator('.me-counts')).toContainText('up next');
-  // The first of Act now: a project item of the planner's.
-  await expect(me.locator('.row').first()).toBeVisible();
-  await expect(page.locator('.row', { hasText: '#46' }).first()).toContainText('Conflicts with main');
-  await me.getByRole('link', { name: 'Open Today' }).click();
+test("Pulse's You tile counts your work and opens your home", async ({ page }) => {
+  const you = page.locator('.tile.you');
+  await expect(you).toContainText('to act on');
+  await expect(you).toContainText('up next');
+  await you.click();
   await expect(page).toHaveURL(/\/today$/);
 });
 
@@ -77,32 +74,4 @@ test('the status button shows the Hub health', async ({ page }) => {
   await expect(dialog.getByRole('heading', { name: 'GitHub' })).toBeVisible();
   await expect(dialog.getByRole('heading', { name: 'Webhooks' })).toBeVisible();
   await expect(dialog.getByRole('heading', { name: /^Reporters/ })).toBeVisible();
-});
-
-test('cards fold, move and hide, and the layout is kept', async ({ page }) => {
-  // Fold Build health to its title.
-  await card(page, 'Build health').getByRole('button', { name: 'Fold to its title' }).click();
-  await expect(card(page, 'Build health').locator('.card-body')).toHaveCount(0);
-
-  await page.getByRole('button', { name: 'Arrange the cards' }).click();
-  await card(page, 'Activity').getByRole('button', { name: 'Hide this card' }).click();
-  await expect(card(page, 'Activity')).toHaveCount(0);
-  await card(page, 'Build health').getByRole('button', { name: 'Move earlier' }).click();
-  await page.getByRole('button', { name: 'Done' }).click();
-  await expect(page.locator('section.card h2').first()).toHaveText('Build health');
-
-  await page.reload();
-  await expect(page.locator('section.card h2').first()).toHaveText('Build health');
-  await expect(card(page, 'Activity')).toHaveCount(0);
-  await expect(card(page, 'Build health').locator('.card-body')).toHaveCount(0);
-
-  await page.getByRole('button', { name: 'Arrange the cards' }).click();
-  await page
-    .locator('.layout-bar')
-    .getByRole('button', { name: /Activity/ })
-    .click();
-  await page.getByRole('button', { name: 'Reset' }).click();
-  await page.getByRole('button', { name: 'Done' }).click();
-  await expect(page.locator('section.card h2').first()).toHaveText('Work in progress');
-  await expect(card(page, 'Activity')).toHaveCount(1);
 });

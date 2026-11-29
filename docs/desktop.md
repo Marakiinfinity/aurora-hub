@@ -21,7 +21,7 @@
   nothing from the Hub. Sessions on your other PCs still reach you by
   [Web Push](reporter.md#notifications).
 - **Sits in the tray**: the last report, the sessions waiting for you, Open
-  the Hub, Report now, Settings. The dashboard itself stays the web app.
+  the Hub, Report now, Settings. The pages themselves stay the web app.
 - **Starts with your session** (a login item), if you leave that ticked.
 
 It sends nothing that the script doesn't: names, times and counts, no paths,

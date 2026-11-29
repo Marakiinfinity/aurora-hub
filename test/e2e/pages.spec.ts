@@ -21,8 +21,8 @@ test("a name leads to the person's page: their work by stage, as their own Today
 });
 
 test("an epic's and a milestone's pages: their issues by board column", async ({ page }) => {
-  await page.goto('/auth/login');
-  await page.locator('#card-epics').getByRole('link', { name: '1.0 HUDs' }).click();
+  await page.goto('/auth/login?next=/epics');
+  await page.locator('.card-page').getByRole('link', { name: '1.0 HUDs' }).click();
   await expect(page).toHaveURL(/\/epic\/903$/);
   await expect(section(page, 'Open')).toContainText('In progress');
   await expect(section(page, 'Open')).toContainText('#904');

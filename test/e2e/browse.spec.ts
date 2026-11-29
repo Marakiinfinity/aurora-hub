@@ -14,6 +14,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('the board switches lists, searches, narrows to mine, and shows epics', async ({ page }) => {
+  await page.goto('/board');
   const board = card(page, 'Board');
   await expect(board.locator('.board-items .row')).toHaveText([/A crash to sort/]);
   await board.getByRole('tab', { name: /^Todo/ }).click();
@@ -38,6 +39,7 @@ test('the board switches lists, searches, narrows to mine, and shows epics', asy
 });
 
 test('tasks filter by state and section, and search', async ({ page }) => {
+  await page.goto('/tasks');
   const tasks = card(page, 'Tasks');
   // Priority, open, by default.
   await expect(tasks.locator('.task-line')).toHaveText([/Volumetric fog/, /Wind debris/]);
@@ -51,6 +53,7 @@ test('tasks filter by state and section, and search', async ({ page }) => {
 });
 
 test('the signed-in person comes first in Work in progress', async ({ page }) => {
+  await page.goto('/people');
   const work = card(page, 'Work in progress');
   await expect(work.locator('.person').first()).toContainText('tester');
   await expect(work.locator('.person.me .person-head .tag')).toHaveText('you');

@@ -41,7 +41,7 @@ test('a QA sees their QA work and the issues their rule lists, and nothing else'
   await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link')).toHaveText([
     // A QA alone: their QA page is home, and counts their test that waits; no Today, no PRs nor board.
     'QA, 1 to act on now',
-    'Dashboard',
+    'Pulse',
     'Builds',
     'Epics and milestones',
     'Crashes',
@@ -53,11 +53,12 @@ test('a QA sees their QA work and the issues their rule lists, and nothing else'
   await expect(page.locator('main')).not.toContainText('Inventory search');
   await expect(page.locator('main')).not.toContainText('Minimap zoom');
 
-  await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
-  const titles = page.locator('section.card h2');
-  await expect(titles.filter({ hasText: 'Crashes' })).toHaveCount(1);
-  await expect(titles.filter({ hasText: 'To review' })).toHaveCount(0);
-  await expect(titles.filter({ hasText: 'Needs a decision' })).toHaveCount(0);
+  // Pulse: what her rule leaves something in, and no team tile (PRs, the merge queue, the board).
+  await page.getByRole('link', { name: 'Pulse', exact: true }).click();
+  const tiles = page.locator('.tiles .tile .tile-head span:first-child');
+  await expect(tiles).toHaveText(['main and builds', 'Milestones', 'Crashes this week', 'Latest']);
+  // Her You tile opens her home, the QA page.
+  await expect(page.locator('.tile.you')).toContainText('Open QA');
 });
 
 test('a planner adds a sign-in team, changes its role and removes it', async ({ page }) => {
@@ -178,7 +179,7 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   await expect(them.getByText('No open PR of yours.')).toBeVisible();
 
   // Their profile, its label a plain priority, offers them the Todo issues carrying it.
-  await page.getByRole('button', { name: 'Priorities: how My queue and Today are ordered' }).click();
+  await page.getByRole('button', { name: 'Priorities: how Today is ordered' }).click();
   const priorities = page.getByRole('dialog', { name: 'Priorities' });
   await priorities.getByRole('button', { name: "Set Cleo's own labels" }).click();
   await priorities.getByLabel('Add a label').fill('good first issue');

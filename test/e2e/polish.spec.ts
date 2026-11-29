@@ -21,7 +21,7 @@ test('the theme follows the system until one is chosen, and the choice survives 
   await settings(page).getByText('Light', { exact: true }).click();
   await expect.poll(() => theme(page)).toBe('light');
   const bg = await page
-    .locator('section.card')
+    .locator('.tiles .tile')
     .first()
     .evaluate((e) => getComputedStyle(e).backgroundColor);
   expect(bg).toBe('rgb(255, 255, 255)');

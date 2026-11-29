@@ -69,7 +69,7 @@ test('hiding the page stores what it showed, and the marks stay while it is open
 
 test('a first visit marks nothing, and remembers what it saw', async ({ page }) => {
   await page.goto('/auth/login');
-  await expect(page.locator('section.card').first()).toBeVisible();
+  await expect(page.locator('.tile').first()).toBeVisible();
   await expect(page.locator('.change-mark')).toHaveCount(0);
   await expect
     .poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null')?.prs?.['43']?.ci, KEY))

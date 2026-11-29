@@ -160,31 +160,6 @@ a:hover {
   color: var(--on-accent);
 }
 
-.grid {
-  display: grid;
-  gap: var(--sp-4);
-  padding: var(--sp-4);
-  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
-  align-items: start;
-}
-/* Set by useMasonry (web/src/masonry.ts), with the short rows, once each card
-   spans its height; the gap under a card is in its span. */
-.grid.masonry {
-  row-gap: 0;
-}
-@media (min-width: 1000px) {
-  .card.wide {
-    grid-column: span 2;
-  }
-}
-@media (max-width: 720px) {
-  .grid {
-    grid-template-columns: 1fr;
-    padding: var(--sp-2);
-    gap: var(--sp-2);
-  }
-}
-
 .card {
   background: var(--surface-1);
   border-radius: var(--radius);
@@ -1211,51 +1186,6 @@ fieldset.segmented {
   height: 10px;
 }
 
-/* Your layout */
-.card-head .fold {
-  display: inline-flex;
-  margin: 0 calc(-1 * var(--sp-half)) 0 calc(-1 * var(--sp-2));
-  padding: var(--sp-half);
-  border: 0;
-  border-radius: var(--radius);
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-}
-.card-head .fold:hover {
-  color: var(--ink);
-}
-.card-tools {
-  display: inline-flex;
-  gap: var(--sp-1);
-  margin-left: var(--sp-2);
-}
-.card-tools .icon-button {
-  padding: var(--sp-half);
-}
-.card.editing {
-  outline: 1px dashed var(--violet-light);
-  outline-offset: 2px;
-}
-.card.folded .card-head {
-  opacity: 0.85;
-}
-.layout-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-  margin: var(--sp-3) var(--sp-4) 0;
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--radius);
-  background: var(--surface-1);
-  font-size: var(--fs-13);
-  color: var(--muted);
-}
-.layout-bar .chips {
-  padding: 0;
-  align-items: center;
-}
 .icon-button.active {
   background: var(--violet);
   color: var(--on-accent);
@@ -1511,15 +1441,6 @@ fieldset.segmented {
 }
 .page-body {
   padding: var(--sp-2) 0 var(--sp-4);
-}
-.card {
-  /* Clear of the sticky bar when search brings a card into view. */
-  scroll-margin-top: 60px;
-}
-.card.flash {
-  outline: 2px solid var(--violet-light);
-  outline-offset: 2px;
-  transition: outline-color 1.5s;
 }
 
 /* Search (web/src/Search.tsx) */
@@ -2026,6 +1947,230 @@ fieldset.segmented {
   margin-top: var(--sp-4);
 }
 
+/* Pulse (web/src/Pulse.tsx): tiles only, each a link to the page behind it. */
+.pulse {
+  max-width: 1180px;
+  margin: 0;
+}
+.pulse-lead {
+  margin: 0 0 var(--sp-4);
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--sp-3);
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: var(--sp-4);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  color: var(--ink);
+  font-size: var(--fs-13);
+}
+.tile:hover {
+  border-color: var(--violet-light);
+  color: var(--ink);
+}
+.tile:focus-visible {
+  outline: 2px solid var(--violet-light);
+  outline-offset: 2px;
+}
+@media (min-width: 1000px) {
+  .tile.wide {
+    grid-column: span 2;
+  }
+}
+.tile-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  color: var(--muted);
+}
+.tile-big {
+  font-size: var(--fs-20);
+  font-weight: 600;
+}
+.tile-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+.tile-line.spread {
+  justify-content: space-between;
+}
+.tile-clip {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tile-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+.tile.you {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
+  border-color: var(--surface-3);
+  background: var(--surface-3);
+  font-size: var(--fs-14);
+}
+.you-counts {
+  flex: 1;
+  min-width: 220px;
+}
+.you-link {
+  color: var(--violet-light);
+  font-weight: 600;
+}
+.lane-bars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  font-size: var(--fs-12);
+}
+.lane-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 9em) 1fr 2em;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.tile-bar {
+  display: block;
+  height: var(--sp-2);
+  border-radius: var(--sp-1);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.tile-bar-fill {
+  display: block;
+  height: 100%;
+}
+.bar-count {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.fill-danger {
+  background: var(--danger);
+}
+.fill-violet {
+  background: var(--violet);
+}
+.fill-warn {
+  background: var(--warn);
+}
+.fill-success {
+  background: var(--success);
+}
+.fill-teal {
+  background: var(--teal);
+}
+.fill-muted {
+  background: var(--muted-dim);
+}
+.stack-bar {
+  display: flex;
+  gap: var(--sp-half);
+  height: var(--sp-2);
+  border-radius: var(--sp-1);
+  overflow: hidden;
+}
+.stack-0 {
+  background: var(--amber);
+}
+.stack-1 {
+  background: var(--indigo);
+}
+.stack-2 {
+  background: var(--violet);
+}
+.stack-3 {
+  background: var(--teal);
+}
+.stack-4 {
+  background: var(--muted-dim);
+}
+.latest {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.latest-item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+.latest-item .tile-clip {
+  flex: 1;
+}
+.latest-kind {
+  flex: none;
+  width: 5em;
+  font-weight: 600;
+}
+.kind-merge {
+  color: var(--success);
+}
+.kind-release {
+  color: var(--teal);
+}
+.kind-issue {
+  color: var(--violet-light);
+}
+
+/* My machines (web/src/Machines.tsx) */
+.machines {
+  max-width: 1000px;
+  margin: 0;
+}
+.machine {
+  margin-bottom: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+}
+.machine-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+}
+.machine-title {
+  margin: 0;
+  font-size: var(--fs-16);
+}
+.machine-dot {
+  width: var(--sp-2);
+  height: var(--sp-2);
+  border-radius: 50%;
+  background: var(--teal);
+}
+.machine.offline .machine-dot {
+  background: var(--amber);
+}
+.machine-title.none {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-16);
+}
+.machine-add summary {
+  color: var(--violet-light);
+  cursor: pointer;
+}
+
 /* Person, epic and milestone pages (web/src/Pages.tsx) */
 .page-head {
   display: flex;
@@ -2192,16 +2337,6 @@ a.person-link:hover {
   .changes-label {
     display: none;
   }
-}
-
-/* My queue's counts line: one number per stage of your work. */
-.me-counts {
-  margin: 0 0 var(--sp-2);
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.me-counts strong {
-  color: var(--ink);
 }
 
 /* Settings › Notifications: the reasons, one per line. */

@@ -456,6 +456,8 @@ export const APP_PAGES = [
   // Ship's old address: the web app sends it on to Pull requests.
   '/ship',
   '/pulls',
+  '/pulse',
+  '/machines',
   '/today',
   '/qa',
   '/contribute',

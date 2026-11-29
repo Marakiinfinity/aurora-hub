@@ -1,9 +1,10 @@
 # The dashboard
 
-What each card shows and how the page behaves. The README has the short
-version; this page has the rules.
+What each page, tile and card shows, and how they behave. The README has
+the short version; this page has the rules. The dashboard of cards gave way
+to [Pulse](#pulse) and a page per card; the file keeps its name.
 
-Each card is a widget: a model computed on the server
+Each card and tile is drawn from a widget: a model computed on the server
 (`src/widgets/model.ts`) and pushed whole over the websocket. The browser
 only draws it. Bots' PRs and issues appear nowhere.
 
@@ -15,7 +16,7 @@ without QA work).
 ## Pages and the sidebar
 
 The sidebar (`web/src/Sidebar.tsx`) has three zones: **Me** (your home:
-Today, QA or Contribute), **Team** (the dashboard, Pull requests, People, Builds;
+Today, QA or Contribute, then My machines), **Team** (Pulse, Pull requests, People, Builds;
 QA and Offers for the planners) and **Project** (Board, Epics and
 milestones, Crashes, Tasks). Its footer holds Priorities, Access (planners),
 Settings, the Hub's status with the live dot, and you with Sign out.
@@ -28,7 +29,8 @@ Which pages it offers follows your roles, from one table
 | Today                 | yes | only with another role | no          | yes          |
 | QA                    | no  | yes, as home           | no          | under Team   |
 | Contribute            | no  | no                     | yes, home   | Offers, Team |
-| Dashboard, Builds     | yes | yes                    | no          | yes          |
+| My machines           | yes | no                     | yes         | no           |
+| Pulse, Builds         | yes | yes                    | no          | yes          |
 | Pull requests, People | yes | no                     | no          | yes          |
 | Board, Tasks          | yes | no                     | no          | yes          |
 | Epics and milestones  | yes | yes                    | no          | yes          |
@@ -43,10 +45,11 @@ requests without PRs, the board without issues) is left out, as a card is.
 The cards have pages of their own, the cards one above the other:
 `/people` (Work in progress), `/builds` (Build health and the merge
 queue), `/board`, `/epics` (Epics and Milestones), `/crashes`, `/tasks`
-and `/activity` (search finds it; it isn't in the sidebar). My queue stays
-on the dashboard; the five PR cards gave way to [Pull requests](#pull-requests).
-The old addresses (`/`, `/today`, `/qa`, `/contribute`, a PR's, a person's)
-open what they did, and `/ship` opens Pull requests.
+and `/activity` (search finds it; it isn't in the sidebar). The five PR
+cards gave way to [Pull requests](#pull-requests), My queue to Pulse's You
+tile. `/` opens [Pulse](#pulse) (`/pulse`), or Contribute for a contributor
+alone; `/ship` opens Pull requests; the other old addresses (`/today`,
+`/qa`, `/contribute`, a PR's, a person's) open what they did.
 
 Your Act now count shows on your home's entry. Under 1200 px wide the
 sidebar is a rail of icons, each named on hover; on a phone (720 px and
@@ -107,8 +110,9 @@ under a decision's row there, and `outside` the Contributors' view.
 - **`me`** (My queue): a summary of the signed-in user's
   [work](#your-work-one-engine), the same items as Today: how many are in
   each stage, the first five of Act now then Up next, how many the
-  profiles' limits leave out ([Priorities](priorities.md)), and a link to
-  Today. The shared filter doesn't apply to it: it is yours.
+  profiles' limits leave out ([Priorities](priorities.md)). No card draws
+  it since Pulse: its counts are Pulse's You tile, and the Act now count of
+  the sidebar, the tab and the app.
 - **`builds`**: `main`'s head and CI (failed checks named), the latest
   merge-queue runs, the PRs merged since the last nightly (what the next
   one will bring, of the latest 60 merges; with no nightly yet, those 60;
@@ -174,10 +178,9 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
   without, puts that PR or issue first; open ones come before closed ones.
   Arrows move, Enter opens, Ctrl+Enter opens in a new tab. A PR, an epic, a
   milestone and a person open their page; another issue or a task opens on
-  GitHub. A card with a page of its own opens that page (`activity` opens
-  Activity, `build health` Builds, `ship` Pull requests); My queue, the one
-  card without, is brought into view on the dashboard, shown again if
-  hidden and unfolded if folded.
+  GitHub. A page is found by its name and by what it holds (`activity`
+  opens Activity, `build health` Builds, `ship` Pull requests, `dashboard`
+  Pulse).
 - **Filters**, as on GitHub, stack with the words and with each other:
   `pr:fog author:me label:render -is:draft`. `-` before one excludes, and a
   value with spaces goes in quotes (`milestone:"1.0 Release"`). Typing one
@@ -211,7 +214,7 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
   were merged or closed, so a link never ends on an error; bots' PRs never.
   The side panel's **Page** button opens it. Signed out, the address goes
   through sign-in and comes back to the PR. The browser's Back returns to
-  where you were, and the title at the top left to the dashboard.
+  where you were, and the logo at the top left to Pulse.
 
 ## Today
 
@@ -444,8 +447,8 @@ with what the page showed when you left. A first visit marks nothing.
 
 ## The shared filter
 
-The filter button at the top (on the dashboard, Pull requests, People and
-Builds) opens a bar that narrows the PRs every card and Pull requests show, in the search box's
+The filter button at the top (on Pull requests, People and Builds) opens a
+bar that narrows the PRs their cards and rows show, in the search box's
 language: `author:circuskid label:render -is:draft fog`. It reads what a PR
 row has: `author:` (`me` is you), `label:`, `is:draft` and `is:open`, `-` to
 exclude, and words against the title or a PR's `#number` (exactly that PR).
@@ -576,17 +579,51 @@ It turns amber when GitHub was last read more than two reconciles ago, a
 webhook or a delivery failed, or under 500 points are left. It turns red
 when GitHub hasn't been read for an hour, or the Hub has no GitHub access.
 
-## Your layout
+## Pulse
 
-**Layout** (the grid icon) moves or hides cards, and any card folds to its
-title with its chevron. The layout is kept in the browser (`localStorage`),
-so a phone and a desktop each keep their own. **Reset** brings back the
-default.
+**Pulse** (`/pulse`, under Team; `web/src/Pulse.tsx`) says how the project
+is doing at a glance, for anyone and on a shared screen. Tiles only, no
+lists: each tile is one link to the page behind it, and every number comes
+from a model a page already reads (Pulse adds no rule of its own). Fixed:
+nothing to arrange, fold or hide.
 
-The cards keep their order, left to right and down, and each one goes in the
-first free spot after the card before it: under a shorter card rather than
-below the tallest card of the row. A card that grows, folds or is hidden
-moves the cards after it, sometimes into another column.
+- **You**: your Act now, Up next and In flight counts (the `me` widget),
+  opening your home: Today, or the QA page for a QA alone.
+- **main and builds**: `main`'s CI, the nightly and when, what merged since,
+  the self-hosted runners busy and queued. To Builds.
+- **Pull requests**: open in the pipeline, how many stuck, a bar per lane.
+  To Pull requests.
+- **Merge queue**: how many PRs in it (blocked ones in red), how long a
+  passing batch usually takes, and how many wait ready to merge. To Builds.
+- **Board**: open issues per column, a bar per column, Triage's oldest. To
+  the Board.
+- **Milestones**: the next due open milestone, done of all, due in or
+  overdue by how many days. To Epics and milestones.
+- **Contributors**: outside contributors' open PRs, how many to review and
+  the oldest, those waiting for a review slot or with runs to approve. To
+  Pull requests.
+- **Crashes this week**: crashes reported in the last 7 days and their
+  reports, the most reported, those waiting for the triage. To Crashes.
+- **Latest**: the five newest merges, new issues and releases. To Activity.
+
+A tile the reader's access empties is left out, as a card was: a QA alone
+gets builds, milestones, crashes and the latest. The tiles of the team's
+work (pull requests, the merge queue, the board, contributors) are a dev's
+and a planner's.
+
+## My machines
+
+**My machines** (`/machines`, under Me for devs and contributors;
+`web/src/Machines.tsx`) shows your PCs that run a [reporter](reporter.md),
+which is optional. For each: its reporter (the desktop app or
+`hub-reporter.ps1`) and version, when it last reported (offline past 20
+minutes), how many Claude sessions wait for you, then its tasks, waiting
+ones first (what each waits on: an answer to Claude, its PR's state, a
+review, or no PR yet, with its branch, commits ahead and files changed) and
+the sessions in the main checkout. It is drawn from Work in progress's model
+(you, as the card has you) and the Hub status' reporters (their versions).
+With no reporter, it says what one adds and how to set one up (the same as
+Settings); with one, **Another PC** offers it again.
 
 ## Updates reach open pages
 
@@ -602,7 +639,7 @@ The Hub installs as an app (Chrome, Edge, Safari's "Add to Dock" or "Add to
 Home Screen", Android): `web/public/manifest.webmanifest` and its icons (the
 Aurora logo), and a service worker (`sw.js`) that keeps only the build files
 (the newest 40), the icons (refreshed in the background), and an offline page
-for when there is no network, in the theme chosen in Settings. The dashboard
+for when there is no network, in the theme chosen in Settings. The pages
 and the API are never cached.
 
 Settings has the theme: System (the default, following the OS), Dark or

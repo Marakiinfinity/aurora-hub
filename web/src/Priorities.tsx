@@ -1,4 +1,4 @@
-// Priorities: how My queue and Today are ordered, and the profiles that steer it.
+// Priorities: how Today is ordered, and the profiles that steer it.
 // Everyone sees the order's rule, the team focus, their profile, the shared
 // profiles and the history; the planners (hub.config.yaml `planners`) set
 // them: shared profiles, the team focus, and each person's profile or own

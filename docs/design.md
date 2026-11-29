@@ -56,7 +56,7 @@ dark one's roles moved in lightness.
 ## The row
 
 Every list draws its items with one row (`web/src/WorkRow.tsx`): Today, a
-person's page, My queue, Pull requests and the Board.
+person's page, Pull requests, My machines and the Board.
 
 - **Line 1**: the state's icon, the title (one line, cut with an ellipsis),
   then the number, muted.

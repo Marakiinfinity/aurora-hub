@@ -1,23 +1,11 @@
-import {
-  IconArrowDown,
-  IconArrowUp,
-  IconChevronDown,
-  IconChevronRight,
-  IconEyeOff,
-  IconListNumbers,
-  IconUserFilled,
-  IconUsers,
-} from '@tabler/icons-react';
+import { IconUsers } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { useCardSlot } from './layout';
 import { LensLeftOut } from './lens';
-import { openPriorities } from './Priorities';
 import { PrRow } from './PrRow';
-import { follow, signIn } from './route';
-import { WorkList } from './Today';
+import { signIn } from './route';
 import { Ago } from './time';
-import type { MeModel, OutsideModel, QueueFocus, WidgetId, WidgetModel } from './types';
+import type { OutsideModel, QueueFocus, WidgetId, WidgetModel } from './types';
 
 async function fetchWidget(id: WidgetId): Promise<WidgetModel> {
   const r = await fetch(`/api/widgets/${id}`);
@@ -54,57 +42,14 @@ export function Card({
   wide?: boolean;
   children: ReactNode;
 }) {
-  // Its place in your layout (web/src/layout.tsx): fold, move, hide.
-  const slot = useCardSlot();
-  const folded = !!slot?.collapsed && !slot.editing;
   return (
-    <section
-      // Search brings a card into view by this id.
-      id={slot ? `card-${slot.id}` : undefined}
-      className={`card${wide ? ' wide' : ''}${folded ? ' folded' : ''}${slot?.editing ? ' editing' : ''}`}
-    >
+    <section className={`card${wide ? ' wide' : ''}`}>
       <header className={`card-head tone-${tone}`}>
-        {slot && !slot.editing ? (
-          <button
-            type="button"
-            className="fold"
-            aria-expanded={!folded}
-            title={folded ? 'Unfold' : 'Fold to its title'}
-            onClick={slot.toggle}
-          >
-            {folded ? <IconChevronRight size={14} /> : <IconChevronDown size={14} />}
-          </button>
-        ) : null}
         {icon}
         <h2>{title}</h2>
         {count != null ? <span className="count">{count}</span> : null}
-        {slot?.editing ? (
-          <span className="card-tools">
-            <button
-              type="button"
-              className="icon-button"
-              title="Move earlier"
-              disabled={slot.first}
-              onClick={() => slot.move(-1)}
-            >
-              <IconArrowUp size={15} />
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              title="Move later"
-              disabled={slot.last}
-              onClick={() => slot.move(1)}
-            >
-              <IconArrowDown size={15} />
-            </button>
-            <button type="button" className="icon-button" title="Hide this card" onClick={slot.hide}>
-              <IconEyeOff size={15} />
-            </button>
-          </span>
-        ) : null}
       </header>
-      {folded ? null : <div className="card-body">{children}</div>}
+      <div className="card-body">{children}</div>
     </section>
   );
 }
@@ -260,54 +205,4 @@ export function focusText(f: QueueFocus): string {
   if (f.mine && !f.mineIsOwn && f.mine === f.team) return `${f.mine} (yours and the team's)`;
   const parts = [f.mineIsOwn ? 'your own labels' : f.mine && `${f.mine} (yours)`, f.team && `${f.team} (team)`];
   return parts.filter(Boolean).join(', ');
-}
-
-/** What each stage is called on My queue's counts line. */
-const STAGE_NAMES = [
-  ['act', 'act now'],
-  ['next', 'up next'],
-  ['flight', 'in flight'],
-  ['others', 'waiting on others'],
-] as const;
-
-/**
- * My queue: a summary of your work, the same items as Today
- * (src/widgets/my-work.ts): how many in each stage, the first ones to do,
- * and Today for the rest. The shared filter doesn't apply: it is yours.
- */
-export function Me() {
-  const { data } = useWidget<MeModel>('me');
-  const focus = data ? focusText(data.focus) : '';
-  return (
-    <Card title="My queue" icon={<IconUserFilled size={18} />} tone="violet" count={data?.counts.act}>
-      {!data ? (
-        loading
-      ) : (
-        <>
-          <p className="me-counts">
-            {STAGE_NAMES.map(([id, name], i) => (
-              <span key={id}>
-                {i ? ' · ' : ''}
-                <strong className="num">{data.counts[id]}</strong> {name}
-              </span>
-            ))}
-          </p>
-          {data.top.length ? <WorkList items={data.top} /> : <p className="empty">Nothing waits on you now.</p>}
-          <p className="focus">
-            <IconListNumbers size={14} />
-            <span>Ordered by Priority, then {focus ? `${focus}, then ` : ''}time waiting.</span>
-            <button type="button" className="link-button" onClick={openPriorities}>
-              Priorities
-            </button>
-          </p>
-          <p className="footnote">
-            <a href="/today" onClick={follow('/today')}>
-              Open Today
-            </a>
-            {data.limited ? ` · ${data.limited} left out by the limits of your profile or the team focus` : ''}
-          </p>
-        </>
-      )}
-    </Card>
-  );
 }

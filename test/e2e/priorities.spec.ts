@@ -1,17 +1,18 @@
 // Priorities: a planner makes a profile (labels, PR review, a limit tried
-// in the preview), sets it as the team focus, and My queue says so, with
-// each row's reason.
+// in the preview), sets it as the team focus, and Today says so, with each
+// row's reason.
 
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
-const me = (page: Page) => page.locator('section.card', { has: page.locator('h2', { hasText: 'My queue' }) });
+/** Today's line on how it is ordered. */
+const order = (page: Page) => page.locator('.today-focus');
 
-test('a planner makes a profile, sets the team focus, and My queue follows it', async ({ page }) => {
-  await page.goto('/auth/login');
+test('a planner makes a profile, sets the team focus, and Today follows it', async ({ page }) => {
+  await page.goto('/auth/login?next=/today');
   await expect(page.locator('.live')).toHaveText('Live');
-  await expect(me(page).locator('.focus')).toContainText('Ordered by Priority, then time waiting.');
+  await expect(order(page)).toContainText('Each stage by Priority, then time waiting');
 
-  await page.getByRole('button', { name: 'Priorities: how My queue and Today are ordered' }).click();
+  await page.getByRole('button', { name: 'Priorities: how Today is ordered' }).click();
   const dialog = page.getByRole('dialog', { name: 'Priorities' });
   await dialog.getByRole('button', { name: 'New profile' }).click();
   await dialog.getByLabel('Profile name').fill('1.0 push');
@@ -73,7 +74,7 @@ test('a planner makes a profile, sets the team focus, and My queue follows it', 
   await expect(dialog.locator('.people li', { hasText: 'someone' }).locator('.own-labels')).toContainText('audio');
   await page.keyboard.press('Escape');
 
-  await expect(me(page).locator('.focus')).toContainText('your own labels, 1.0 push (team)');
+  await expect(order(page)).toContainText('your own labels, 1.0 push (team)');
   // On Today, the PRs to review up next say the review entry placed them; the urgent issue its Priority.
   await page.goto('/today');
   const next = page.locator('section.page-section', {

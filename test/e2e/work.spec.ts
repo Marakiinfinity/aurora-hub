@@ -5,7 +5,7 @@ import { expect, type Page, test } from '@playwright/test';
 const card = (page: Page) => page.locator('section.card', { has: page.locator('h2', { hasText: 'Work in progress' }) });
 
 test('a report token sends tasks that show in Work in progress, and only reports', async ({ page, request }) => {
-  await page.goto('/auth/login');
+  await page.goto('/auth/login?next=/people');
   await expect(page.locator('.live')).toHaveText('Live');
   await expect(card(page)).toBeVisible();
 
@@ -15,7 +15,8 @@ test('a report token sends tasks that show in Work in progress, and only reports
   await dialog.getByRole('button', { name: 'Create a report token' }).click();
   const token = (await dialog.getByTestId('new-token').textContent()) ?? '';
   expect(token).toMatch(/^hub_/);
-  await expect(dialog.locator('.tokens li', { hasText: 'Reporter (' })).toContainText('report');
+  // My machines' test makes one too, at the same time: the first will do.
+  await expect(dialog.locator('.tokens li', { hasText: 'Reporter (' }).first()).toContainText('report');
   // The desktop app first; the script's commands a click away.
   await expect(dialog.getByRole('link', { name: 'Download the desktop app' })).toBeVisible();
   await dialog.getByText('Script: Linux, macOS').click();
@@ -53,8 +54,9 @@ test('a report token sends tasks that show in Work in progress, and only reports
   await expect(card(page).locator('.needs-you')).toContainText('tester');
   await expect(card(page).locator('.needs-you')).toContainText('review-flow · e2e-pc');
   await expect(card(page).locator('.needs-you')).toContainText('asks a question');
-  // Its Claude session, and one in the main checkout.
-  await expect(card(page).locator('.session', { hasText: 'waiting for tester' })).toBeVisible();
+  // Its Claude session (My machines' test reports another PC at the same time: by its id), and one in
+  // the main checkout.
+  await expect(card(page).getByTitle('Claude Code session abcd1234')).toContainText('waiting for tester');
   await expect(card(page).locator('.main-sessions')).toContainText('main checkout · e2e-pc');
   await expect(card(page).locator('.main-sessions')).toContainText('working');
   // That session runs `gh pr` on someone else's PR: a review, shown on the PR too.
@@ -67,7 +69,8 @@ test('a report token sends tasks that show in Work in progress, and only reports
 
   // On Today, the waiting session says what it waits for and where.
   await page.goto('/today');
-  const session = page.locator('.row', { hasText: 'Answer Claude' });
+  // Its own row: My machines' test has a session waiting too.
+  const session = page.locator('.row', { hasText: 'Answer Claude' }).filter({ hasText: 'review-flow' });
   await expect(session).toContainText('a question');
   await expect(session).toContainText('review-flow');
   await expect(session).toContainText('e2e-pc');

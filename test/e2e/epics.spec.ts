@@ -16,9 +16,11 @@ test.beforeEach(async ({ page }) => {
 test('an epic shows its progress on the Epics card, and its sub-issue carries it in Work in progress', async ({
   page,
 }) => {
+  await page.goto('/epics');
   const epics = card(page, 'Epics');
   await expect(epics.locator('li')).toHaveText([/#903.*1\.0 HUDs.*74%.*20\/27 closed · 7 open · 1 in progress/]);
 
+  await page.goto('/people');
   const work = card(page, 'Work in progress');
   const unassigned = work.locator('h3', { hasText: 'nobody assigned' });
   await expect(unassigned).toHaveText(/In progress, nobody assigned \(1\)/);

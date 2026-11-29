@@ -32,8 +32,8 @@ const sidebar = (roles: string[], access: Access) =>
 describe('the pages each role is offered', () => {
   it('a dev: Today, the team pages and the project', () => {
     expect(sidebar(['dev'], all)).toEqual({
-      Me: ['Today'],
-      Team: ['Dashboard', 'Pull requests', 'People', 'Builds'],
+      Me: ['Today', 'My machines'],
+      Team: ['Pulse', 'Pull requests', 'People', 'Builds'],
       Project: ['Board', 'Epics and milestones', 'Crashes', 'Tasks'],
     });
   });
@@ -41,23 +41,23 @@ describe('the pages each role is offered', () => {
   it('a QA alone: their QA page as home, no Today, no PRs nor board', () => {
     expect(sidebar(['qa'], qaRule)).toEqual({
       Me: ['QA'],
-      Team: ['Dashboard', 'Builds'],
+      Team: ['Pulse', 'Builds'],
       Project: ['Epics and milestones', 'Crashes'],
     });
   });
 
   it('a QA who is also a dev: Today and the QA page both', () => {
-    expect(sidebar(['dev', 'qa'], all).Me).toEqual(['Today', 'QA']);
+    expect(sidebar(['dev', 'qa'], all).Me).toEqual(['Today', 'QA', 'My machines']);
   });
 
   it('a contributor alone: Contribute, and no team page', () => {
-    expect(sidebar(['contributor'], all)).toEqual({ Me: ['Contribute'] });
+    expect(sidebar(['contributor'], all)).toEqual({ Me: ['Contribute', 'My machines'] });
   });
 
   it('a planner: Today, and QA and Offers under Team', () => {
     expect(sidebar([], planner)).toEqual({
       Me: ['Today'],
-      Team: ['Dashboard', 'Pull requests', 'People', 'QA', 'Offers', 'Builds'],
+      Team: ['Pulse', 'Pull requests', 'People', 'QA', 'Offers', 'Builds'],
       Project: ['Board', 'Epics and milestones', 'Crashes', 'Tasks'],
     });
   });
@@ -70,10 +70,10 @@ describe('the pages each role is offered', () => {
 
   it("any other role is a dev's, as the work engine has it: a QA maintainer gets a dev's pages too", () => {
     const s = sidebar(['qa', 'maintainer'], all);
-    expect(s.Me).toEqual(['Today', 'QA']);
+    expect(s.Me).toEqual(['Today', 'QA', 'My machines']);
     expect(s.Project).toEqual(['Board', 'Epics and milestones', 'Crashes', 'Tasks']);
     // A contributor on a team of their own: a dev with Contribute besides.
-    expect(sidebar(['contributor', 'frontend'], all).Me).toEqual(['Today', 'Contribute']);
+    expect(sidebar(['contributor', 'frontend'], all).Me).toEqual(['Today', 'Contribute', 'My machines']);
   });
 
   it("anyone with no known role is offered a dev's pages, as before roles", () => {
@@ -83,8 +83,8 @@ describe('the pages each role is offered', () => {
   it('a page their access empties is left out', () => {
     // No PR and no issue: Pull requests, People, the board and crashes go.
     expect(sidebar(['dev'], none)).toEqual({
-      Me: ['Today'],
-      Team: ['Dashboard', 'Builds'],
+      Me: ['Today', 'My machines'],
+      Team: ['Pulse', 'Builds'],
       Project: ['Epics and milestones', 'Tasks'],
     });
   });
@@ -92,7 +92,7 @@ describe('the pages each role is offered', () => {
   it('the phone tab bar: their home first, then two pages', () => {
     const tabs = (roles: string[], access: Access) => tabsFor(navRoles(roles, access), access).map((p) => p.label);
     expect(tabs(['dev'], all)).toEqual(['Today', 'Board', 'Pull requests']);
-    expect(tabs(['qa'], qaRule)).toEqual(['QA', 'Dashboard']);
+    expect(tabs(['qa'], qaRule)).toEqual(['QA', 'Pulse']);
     expect(tabs(['contributor'], all)).toEqual(['Contribute']);
   });
 });

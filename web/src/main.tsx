@@ -1,6 +1,6 @@
-import { IconEye, IconFilter, IconLayoutGridFilled, IconRefresh } from '@tabler/icons-react';
+import { IconFilter, IconRefresh } from '@tabler/icons-react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { type ReactNode, StrictMode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LOGIN_ROLE } from '../../src/access/access';
 import { AccessWindow } from './Access';
@@ -8,17 +8,17 @@ import { Board, Tasks } from './browse';
 import { Crashes } from './Crashes';
 import { ChangesChip, ChangesProvider } from './changes';
 import { IssuePanelHost, IssuePanelProvider } from './IssuePanel';
-import { CardSlotProvider, useLayout } from './layout';
 import { LensBar } from './lens';
 import { useLive } from './live';
+import { MachinesPage } from './Machines';
 import { MergeQueue } from './MergeQueue';
-import { useMasonry } from './masonry';
 import { CARD_PAGES, NAV, type NavPage, navAt, navFor, navRoles, pageShows, seesOf, tabsFor } from './nav';
 import { ContributePage, EpicPage, MilestonePage, PersonPage, QaPage } from './Pages';
 import { Priorities } from './Priorities';
 import { MissingPage, PrPage } from './PrPage';
 import { PrPanelProvider } from './PrPanel';
 import { PullsPage } from './Pulls';
+import { PulsePage } from './Pulse';
 import { Activity, Builds, Epics, Milestones } from './phase2';
 import { isLensView, navigate, setLens, useLensText, usePath, useRoute } from './route';
 import { Search } from './Search';
@@ -28,7 +28,7 @@ import { TodayPage } from './Today';
 import { setActCount, setPageTitle } from './title';
 import type { Access, MeModel, SessionUser, WidgetId } from './types';
 import { useHubUpdated } from './update';
-import { Me, useWidget } from './widgets';
+import { useWidget } from './widgets';
 import { Work } from './work';
 import './style.css';
 
@@ -58,7 +58,6 @@ const CARDS: Record<string, { title: string; Component: () => ReactNode; kind: C
   work: { title: 'Work in progress', Component: Work, kind: 'both' },
   builds: { title: 'Build health', Component: Builds, kind: null },
   mergequeue: { title: 'Merge queue', Component: MergeQueue, kind: 'prs' },
-  me: { title: 'My queue', Component: Me, kind: 'both' },
   board: { title: 'Board', Component: Board, kind: 'issues' },
   milestones: { title: 'Milestones', Component: Milestones, kind: null },
   epics: { title: 'Epics', Component: Epics, kind: 'issues' },
@@ -78,9 +77,6 @@ function cardsFor(access: Access | null | undefined): string[] {
     .map(([id]) => id);
 }
 
-/** The cards with a page of their own: search leads there, not to the dashboard. */
-const PAGED = new Set(Object.values(CARD_PAGES).flatMap((p) => p.cards ?? []));
-
 /** /api/me: the user, and what they see. */
 type MeAnswer = SessionUser & { access: Access | null };
 
@@ -88,7 +84,6 @@ function App() {
   const live = useLive(WIDGETS);
   const updated = useHubUpdated(live);
   const [settings, setSettings] = useState(false);
-  const [editing, setEditing] = useState(false);
   const [lensOpen, setLensOpen] = useState(false);
   const lensText = useLensText();
   const { data: me, isError: meFailed } = useQuery<MeAnswer>({
@@ -101,9 +96,7 @@ function App() {
   const act = useWidget<MeModel>('me').data?.counts?.act ?? 0;
   useEffect(() => setActCount(act), [act]);
   const cards = cardsFor(access);
-  const layout = useLayout(Object.keys(CARDS));
   const route = useRoute();
-  const dashboard = route.page === 'dashboard';
   const seesPrs = seesOf(access).prs;
   // Which pages the sidebar offers them (web/src/nav.ts): none until /api/me answers, not a guess;
   // if it can't answer, a dev's, so the pages stay in reach (the server still shows only what they may see).
@@ -121,41 +114,13 @@ function App() {
   // Your Act now count: on your home's entry (the first of Me), the tab title and the app's icon.
   const actOn = offered.find((p) => p.zone === 'me')?.id;
   const lensView = isLensView(path);
-  // Someone who is only a contributor starts on their view: the dashboard holds little of theirs.
+  // Someone who is only a contributor starts on their view; anyone else on Pulse, until a home
+  // per role (PR 8 of the overhaul).
   const onlyContributes =
     !!me && access?.from !== 'planner' && me.roles.length > 0 && me.roles.every((r) => r === LOGIN_ROLE);
-  useEffect(() => {
-    if (onlyContributes && location.pathname === '/' && !location.search) navigate('/contribute', true);
-  }, [onlyContributes]);
-  // Search's cards: those with no page of their own, on the dashboard.
-  const searchCards = cards
-    .filter((id) => !PAGED.has(id))
-    .map((id) => ({
-      id,
-      title: CARDS[id]?.title ?? id,
-      hidden: layout.hidden.includes(id),
-    }));
-  // A card from search: shown and unfolded if need be, then brought into view.
-  const onCard = (id: string) => {
-    navigate('/');
-    if (layout.hidden.includes(id) || layout.collapsed(id)) layout.reveal(id);
-    // Once the dashboard is drawn and its masonry placed (web/src/masonry.ts):
-    // scrolled any earlier, the card would move away under the view.
-    const started = Date.now();
-    const bring = () => {
-      const el = document.getElementById(`card-${id}`);
-      const placed = !!document.querySelector('main.grid.masonry');
-      const waited = Date.now() - started;
-      if (!el || (!placed && waited < 1000)) {
-        if (waited < 3000) setTimeout(bring, 50);
-        return;
-      }
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      el.classList.add('flash');
-      setTimeout(() => el.classList.remove('flash'), 1600);
-    };
-    setTimeout(bring, 0);
-  };
+  // Your home, for Pulse's You tile: the first page of Me.
+  const homePage = offered.find((p) => p.zone === 'me');
+  const home = { path: homePage?.path ?? '/today', label: homePage?.label ?? 'Today' };
   const shell = {
     zones,
     tabs,
@@ -183,7 +148,7 @@ function App() {
           </span>
           <span className="spacer" />
           <ChangesChip />
-          <Search pages={searchPages} cards={searchCards} onCard={onCard} />
+          <Search pages={searchPages} />
           {updated ? (
             <span className="update" role="status">
               The Hub was updated.
@@ -208,45 +173,19 @@ function App() {
               <IconFilter size={18} />
             </button>
           ) : null}
-          {dashboard ? (
-            <button
-              type="button"
-              className={`icon-button${editing ? ' active' : ''}`}
-              title="Arrange the cards"
-              aria-pressed={editing}
-              onClick={() => setEditing(!editing)}
-            >
-              <IconLayoutGridFilled size={18} />
-            </button>
-          ) : null}
         </header>
         {lensView ? (
           <LensBar open={lensOpen} onClose={() => setLensOpen(false)} counts={route.page === 'pulls'} />
         ) : null}
-        {dashboard && editing ? (
-          <div className="layout-bar">
-            <span>Move or hide cards: kept in this browser.</span>
-            {layout.hidden.length ? (
-              <span className="chips">
-                Hidden:
-                {layout.hidden.map((id) => (
-                  <button key={id} type="button" className="chip" title="Show it again" onClick={() => layout.show(id)}>
-                    {CARDS[id]?.title ?? id} <IconEye size={13} />
-                  </button>
-                ))}
-              </span>
-            ) : null}
-            <span className="spacer" />
-            <button type="button" className="button" onClick={layout.reset}>
-              Reset
-            </button>
-            <button type="button" className="button primary" onClick={() => setEditing(false)}>
-              Done
-            </button>
-          </div>
-        ) : null}
-        {route.page === 'dashboard' ? (
-          <Dashboard layout={layout} editing={editing} cards={cards} />
+        {route.page === 'home' ? (
+          // Once the Hub knows who you are: a contributor alone to Contribute, anyone else to Pulse.
+          known ? (
+            <Redirect to={onlyContributes ? '/contribute' : '/pulse'} />
+          ) : null
+        ) : route.page === 'pulse' ? (
+          <PulsePage roles={roles} home={home} />
+        ) : route.page === 'machines' ? (
+          <MachinesPage login={me?.login} />
         ) : route.page === 'today' ? (
           <TodayPage />
         ) : route.page === 'pulls' ? (
@@ -305,47 +244,6 @@ function CardPage({ path, cards }: { path: string; cards: string[] }) {
       ) : (
         <p className="empty">Your access leaves nothing on this page.</p>
       )}
-    </main>
-  );
-}
-
-/** The cards, in your layout. Its own component: the grid comes back after a PR page, and the masonry with it. */
-function Dashboard({
-  layout,
-  editing,
-  cards,
-}: {
-  layout: ReturnType<typeof useLayout>;
-  editing: boolean;
-  /** The cards their access leaves something in. */
-  cards: string[];
-}) {
-  const grid = useRef<HTMLElement>(null);
-  useMasonry(grid);
-  const visible = layout.visible.filter((id) => cards.includes(id));
-  return (
-    <main className="grid" ref={grid}>
-      {visible.map((id, i) => {
-        const Card = CARDS[id]?.Component;
-        if (!Card) return null;
-        return (
-          <CardSlotProvider
-            key={id}
-            slot={{
-              id,
-              editing,
-              collapsed: layout.collapsed(id),
-              first: i === 0,
-              last: i === visible.length - 1,
-              toggle: () => layout.toggle(id),
-              move: (by) => layout.move(id, by),
-              hide: () => layout.hide(id),
-            }}
-          >
-            <Card />
-          </CardSlotProvider>
-        );
-      })}
     </main>
   );
 }

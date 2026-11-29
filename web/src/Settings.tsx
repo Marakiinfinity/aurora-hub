@@ -302,7 +302,7 @@ const WAYS = { app: 'Desktop app', linux: 'Script: Linux, macOS', windows: 'Scri
 type Way = keyof typeof WAYS;
 
 /** How to run the agent-task reporter, set up once per PC: the desktop app, or the script the Hub serves. */
-function Reporter() {
+export function Reporter() {
   const qc = useQueryClient();
   const [made, setMade] = useState<(ApiTokenInfo & { token: string }) | null>(null);
   const create = useMutation({

@@ -11,7 +11,7 @@
 
 </div>
 
-![The dashboard, with fixture data](docs/images/dashboard.png)
+![Pulse, with fixture data](docs/images/dashboard.png)
 
 Aurora Hub puts the team's open PRs and their reviews, the merge queue, CI
 and builds, the project board, milestones and `TASKS.md` on one
@@ -25,24 +25,32 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
 
 - **A sidebar for your role**: Me, Team and Project, offering the pages a
   dev, a QA, a contributor or a planner uses; the cards have pages of
-  their own (`/board`, `/builds`…), My queue aside. An icon rail on a narrower screen, a tab bar
-  on a phone
+  their own (`/board`, `/builds`…). An icon rail on a narrower screen, a
+  tab bar on a phone
   ([the dashboard](docs/dashboard.md#pages-and-the-sidebar)).
+- **Pulse**: how the project is doing at a glance, in tiles, each opening
+  the page behind it: your counts, `main` and the builds, the pull requests
+  by lane, the merge queue, the board, the next milestone, contributors,
+  crashes this week and the latest
+  ([the dashboard](docs/dashboard.md#pulse)).
+- **My machines**: your PCs that run a reporter, opt-in: each one's tasks
+  and Claude sessions, waiting ones first, its reporter's version and last
+  report ([the dashboard](docs/dashboard.md#my-machines)).
 - **Every PR, sorted**: ready to merge, waiting on its author, ready for
   review, needing a decision, or from an outside contributor. Any row opens
   a side panel with its checks and its last review, and each PR has its own
   page to share.
 - **Search everything** (Ctrl+K): PRs, issues, milestones, `TASKS.md` and
-  the cards, by number or words, narrowed with GitHub-style filters
+  the pages, by number or words, narrowed with GitHub-style filters
   (`author:me label:render -is:draft`) that the box suggests as you type
   ([the dashboard](docs/dashboard.md#search-and-pages)).
 - **The merge queue, live**: each PR's stage, with timers for its time in
   the queue and its merge group's CI.
-- **Today and My queue**: your work in five stages (Act now, Up next, In
+- **Today**: your work in five stages (Act now, Up next, In
   flight, Waiting on others, Parked), one engine for every personal view,
   ordered by board Priority, the labels the planners choose (PR review among
   them), and time waiting; a planner's limits keep only what matches them
-  ([Priorities](docs/priorities.md)). My queue sums it up on the dashboard.
+  ([Priorities](docs/priorities.md)). Pulse's You tile sums it up.
 - **Builds**: `main`'s CI, merge-queue runs, nightly and stable releases, and
   the self-hosted runners with their queues.
 - **The board, milestones, epics and `TASKS.md`**, the board and
@@ -104,8 +112,7 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
 - **Notifications and feeds**: Discord messages, an iCalendar feed and Web
   Push.
 - **An API for scripts**, with personal tokens ([API](docs/api.md)).
-- **Installs as an app**, with dark and light themes and a layout kept per
-  device.
+- **Installs as an app**, with dark and light themes.
 
 Bots' PRs and issues appear nowhere.
 
@@ -126,7 +133,7 @@ API. The rules for each are in [the dashboard](docs/dashboard.md).
 | `waiting`    | PRs waiting on their author: draft, CI failed, changes asked               |
 | `review`     | PRs waiting for a review                                                   |
 | `outside`    | Outside contributors' PRs: runs to approve, descriptions, review slots     |
-| `me`         | My queue: a summary of your work (counts by stage, the first items)        |
+| `me`         | My queue: a summary of your work (counts by stage): Pulse's You tile       |
 | `builds`     | `main`'s CI, merge-queue runs, merged since the nightly, releases, runners |
 | `board`      | Open issues per Status of the project board                                |
 | `milestones` | Open milestones, and those closed in the last 30 days                      |

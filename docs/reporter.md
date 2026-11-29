@@ -17,6 +17,10 @@ first. It has three sources:
   [desktop app](desktop.md) or the script it replaces, which reports their
   tasks (below).
 
+Your own PCs have a page, **My machines** (`/machines`): each one's
+reporter and version, last report, tasks and sessions
+([the dashboard](dashboard.md#my-machines)).
+
 Each person shows their 5 most recent tasks (a task with a Claude session
 working or waiting always shows), then their 5 most recent PRs
 and In progress issues together, by latest update; the rest fold under
@@ -63,7 +67,7 @@ use those scripts, and nothing about the Hub reaches them.
 
 It works with Windows PowerShell 5.1 and PowerShell 7.
 
-1. In Settings › **Agent task reporter**, press **Create a report token**.
+1. In Settings › **Agent task reporter** (or on My machines), press **Create a report token**.
    The section also shows the two commands for each system.
 2. Run `hub-reporter.ps1 -Setup`. It asks for the **report** token and the Aurora folder,
    checks them with one report, then starts the reporter with the session: a

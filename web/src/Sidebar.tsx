@@ -111,8 +111,8 @@ export function Sidebar(p: ShellProps) {
           <button
             type="button"
             className="nav-item"
-            title="Priorities: how My queue and Today are ordered"
-            aria-label="Priorities: how My queue and Today are ordered"
+            title="Priorities: how Today is ordered"
+            aria-label="Priorities: how Today is ordered"
             onClick={openPriorities}
           >
             <IconListNumbers size={18} className="nav-icon" aria-hidden />

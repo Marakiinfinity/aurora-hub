@@ -138,16 +138,23 @@ export function Tag({ tone, title, children }: { tone?: Tone | 'muted'; title?: 
 
 /** Whose it is: their initial in a colour of their own, and their login, to their page. */
 export function Avatar({ login }: { login: string }) {
+  return (
+    <a className="avatar" href={personPath(login)} onClick={follow(personPath(login))} title={login}>
+      <AvatarDot login={login} />
+      <span className="avatar-login">{login}</span>
+    </a>
+  );
+}
+
+/** Their initial in a colour of their own, alone: inside another link, where a link can't be. */
+export function AvatarDot({ login }: { login: string }) {
   let h = 0;
   for (const c of login.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 360;
   return (
-    <a className="avatar" href={personPath(login)} onClick={follow(personPath(login))} title={login}>
-      {/* Dark enough in both themes for the white initial (5.3:1 at the worst hue). */}
-      <span className="avatar-dot" style={{ background: `hsl(${h} 55% 28%)` }} aria-hidden>
-        {login.slice(0, 1).toUpperCase()}
-      </span>
-      <span className="avatar-login">{login}</span>
-    </a>
+    // Dark enough in both themes for the white initial (5.3:1 at the worst hue).
+    <span className="avatar-dot" style={{ background: `hsl(${h} 55% 28%)` }} aria-hidden>
+      {login.slice(0, 1).toUpperCase()}
+    </span>
   );
 }
 

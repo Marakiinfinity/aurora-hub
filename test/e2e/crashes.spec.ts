@@ -14,6 +14,7 @@ test.beforeEach(async ({ page }) => {
 test('a crash shows under its first report with its duplicates counted, and what waits for the triage', async ({
   page,
 }) => {
+  await page.goto('/crashes');
   const c = card(page);
   const group = c.locator('li', { hasText: '#905' });
   await expect(group).toContainText('Crash: native exception 0xC0000005 in aurora_render::draw');

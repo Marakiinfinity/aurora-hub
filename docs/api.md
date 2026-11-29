@@ -94,7 +94,7 @@ dashboard](dashboard.md#search-and-pages).
 
 ### Your work
 
-`GET /api/me/work` is the engine behind Today, My queue and the person page
+`GET /api/me/work` is the engine behind Today, Pulse's You tile and the person page
 ([dashboard](dashboard.md#your-work-one-engine)), as JSON, for the reader
 (a token reads as its owner): `login`, `planner`, `maintainer`, `roles`
 (their hats: `dev`, `qa`, `contributor`, `planner`), `focus` (the profiles

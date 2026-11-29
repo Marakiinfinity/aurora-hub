@@ -2,7 +2,7 @@
 // phone's tab bar and search. The roles only decide what is offered: a page
 // left out still opens from a link or search, and what a page shows is the
 // Access rule's, on the server (src/access/). A page whose cards the reader's
-// access empties is left out, as the dashboard leaves out such a card.
+// access empties is left out, as Pulse leaves out such a tile.
 
 import { type Hat, workRoles } from '../../src/access/access.js';
 import type { Access } from './types.js';
@@ -28,7 +28,7 @@ export interface NavPage {
   shows: (r: ReadonlySet<NavRole>) => boolean;
   /** Its place on the phone's tab bar, the lowest first; none: in the menu only. */
   tab?: number;
-  /** The dashboard cards it shows, for a page of cards. */
+  /** The cards it shows, for a page of cards. */
   cards?: string[];
   /** It lists PRs the shared filter narrows (lens.tsx): the filter shows there. */
   lens?: true;
@@ -72,11 +72,22 @@ export const NAV: NavPage[] = [
     tab: 1,
   },
   {
-    id: 'dashboard',
-    label: 'Dashboard',
-    path: '/',
+    // A dev's and a contributor's PCs, when they run a reporter (opt-in: docs/reporter.md).
+    id: 'machines',
+    label: 'My machines',
+    path: '/machines',
+    zone: 'me',
+    hint: "your PCs' reporters: their tasks, Claude sessions, version and last report",
+    needs: null,
+    shows: any('dev', 'contributor'),
+  },
+  {
+    id: 'pulse',
+    label: 'Pulse',
+    path: '/pulse',
     zone: 'team',
-    hint: 'the cards',
+    // The dashboard's old name too: search finds it by either.
+    hint: 'how the project is doing, at a glance: the dashboard, as tiles',
     needs: null,
     shows: any('dev', 'qa', 'planner'),
     tab: 4,

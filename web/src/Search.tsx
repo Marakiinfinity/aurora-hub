@@ -1,6 +1,6 @@
 // Search everything, from anywhere: Ctrl+K (⌘K on a Mac) or `/`. PRs,
-// issues, milestones and TASKS.md lines come from GET /api/search; the cards
-// are matched here. Arrows move, Enter opens, Ctrl+Enter opens in a new tab.
+// issues, milestones and TASKS.md lines come from GET /api/search; the Hub's
+// pages (web/src/nav.ts) are matched here. Arrows move, Enter opens, Ctrl+Enter opens in a new tab.
 // Qualifiers (`author:me label:render -is:draft`) narrow the results: the box
 // suggests them and their values as they are typed, and shows each one the
 // Hub understood as a chip to take it out again.
@@ -25,12 +25,6 @@ import { epicPath, milestonePath, navigate, personPath, prPath, signIn } from '.
 import { Since } from './time';
 import type { SearchAnswer } from './types';
 
-export interface SearchCard {
-  id: string;
-  title: string;
-  hidden: boolean;
-}
-
 interface Hit {
   key: string;
   group: string;
@@ -41,7 +35,7 @@ interface Hit {
   /** A Hub page, or a page on GitHub (opened in a new tab). */
   href: string;
   external: boolean;
-  /** Instead of following href: a card is shown in place, a filter completed. */
+  /** Instead of following href: a filter completed. */
   run?: () => void;
   /** The box stays open after `run` (a filter being typed). */
   keep?: boolean;
@@ -100,16 +94,12 @@ const OPEN = 'hub-search';
 /** Opens the search box from elsewhere: the phone's tab bar. */
 export const openSearch = () => dispatchEvent(new Event(OPEN));
 
-/** The search box and the key that opens it; `onCard` brings a card into view. */
+/** The search box and the key that opens it. */
 export function Search({
   pages,
-  cards,
-  onCard,
 }: {
   /** The Hub's pages, besides a PR's: all their access leaves something in, offered in the sidebar or not. */
   pages: NavPage[];
-  cards: SearchCard[];
-  onCard: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   // Focus goes back where it was once the box closes.
@@ -148,29 +138,19 @@ export function Search({
       <button
         type="button"
         className="search-button"
-        title="Search PRs, issues, milestones, tasks and cards"
+        title="Search PRs, issues, milestones, tasks and pages"
         onClick={show}
       >
         <IconSearch size={16} />
         <span className="search-label">Search</span>
         <kbd>{SEARCH_KEY}</kbd>
       </button>
-      {open ? <SearchDialog pages={pages} cards={cards} onCard={onCard} onClose={close} /> : null}
+      {open ? <SearchDialog pages={pages} onClose={close} /> : null}
     </>
   );
 }
 
-function SearchDialog({
-  pages,
-  cards,
-  onCard,
-  onClose,
-}: {
-  pages: NavPage[];
-  cards: SearchCard[];
-  onCard: (id: string) => void;
-  onClose: () => void;
-}) {
+function SearchDialog({ pages, onClose }: { pages: NavPage[]; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState('');
@@ -262,7 +242,7 @@ function SearchDialog({
             keep: true,
           });
     }
-    // Pages and cards match words only: with qualifiers, it is about PRs and issues.
+    // Pages match words only: with qualifiers, it is about PRs and issues.
     const pageHits: Hit[] = QUALIFIER.test(q)
       ? []
       : pages
@@ -282,18 +262,6 @@ function SearchDialog({
     // A page named by what was typed comes first; any other after the results.
     const named = (h: Hit) => !!words.length && h.title.toLowerCase().startsWith(words.join(' '));
     out.push(...pageHits.filter(named));
-    if (!QUALIFIER.test(q))
-      for (const c of cards.filter((c) => words.every((w) => c.title.toLowerCase().includes(w))))
-        out.push({
-          key: `card-${c.id}`,
-          group: 'Cards',
-          icon: <IconLayoutGrid size={16} />,
-          title: c.title,
-          meta: c.hidden ? 'hidden: shows it again' : 'on the dashboard',
-          href: '/',
-          external: false,
-          run: () => onCard(c.id),
-        });
     const filterKeys = (): Hit[] => {
       // Every qualifier on an empty box; those starting with the word being typed.
       const keys = (Object.keys(KEYS) as Key[]).filter((k) =>
