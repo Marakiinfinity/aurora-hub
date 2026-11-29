@@ -14,6 +14,7 @@ import {
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { createContext, type MouseEvent, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { useOpenIssue } from './IssuePanel';
 import { PersonLink } from './PersonLink';
 import { PrTags } from './PrRow';
 import { follow, prPath, signIn, useNavigations } from './route';
@@ -135,6 +136,7 @@ export function prError(e: unknown, number: number) {
 }
 
 export function Detail({ d }: { d: PrDetail }) {
+  const openIssue = useOpenIssue();
   // `p`, the card view, only while it is open.
   const p = d.pr;
   const s = d.summary;
@@ -216,7 +218,8 @@ export function Detail({ d }: { d: PrDetail }) {
             <dd>
               {d.closes.map((i) => (
                 <div key={i.number}>
-                  <a className="pr-number" href={i.url} target="_blank" rel="noreferrer">
+                  {/* Its own panel; a modified click, GitHub. */}
+                  <a className="pr-number" href={i.url} target="_blank" rel="noreferrer" onClick={openIssue(i.number)}>
                     #{i.number}
                   </a>{' '}
                   {i.title}

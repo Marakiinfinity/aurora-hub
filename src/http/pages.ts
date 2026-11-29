@@ -167,6 +167,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
         title: pullRequests.title,
         url: pullRequests.url,
         author: pullRequests.authorLogin,
+        authorType: pullRequests.authorType,
         labels: pullRequests.labels,
         at: pullRequests.mergedAt,
       })
@@ -178,6 +179,8 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
           sql`${pullRequests.closesIssues} @> ${JSON.stringify([n])}::jsonb`,
         ),
       )
+      // The latest: what a QA tests next.
+      .orderBy(desc(pullRequests.mergedAt))
       .limit(MERGED_LIMIT);
     const [m] =
       i.milestoneNumber == null
@@ -202,7 +205,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
         assignees: i.assignees,
         claimedBy: claim && !row?.assignees.length ? claim.login : null,
         // Their QA field only where their QA work shows, as on the board.
-        qa: v.qa({ ...i, qa: i.qa }) ? i.qa : null,
+        qa: v.qa(i) ? i.qa : null,
         createdAt: i.createdAt ? iso(i.createdAt) : null,
         updatedAt: iso(i.updatedAt),
         closedAt: i.closedAt ? iso(i.closedAt) : null,
@@ -213,7 +216,13 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       },
       snap,
       closing
-        .filter((p) => p.at && v.pr({ number: p.number, author: p.author, labels: p.labels }))
+        // Bots' left out, as from every list of PRs.
+        .filter(
+          (p) =>
+            p.at &&
+            !isBot({ bots: o.bots }, p.author, p.authorType) &&
+            v.pr({ number: p.number, author: p.author, labels: p.labels }),
+        )
         .map((p) => ({ number: p.number, title: p.title, url: p.url, at: iso(p.at as string) })),
       m?.title ?? null,
       new Date(snap.computedAt),

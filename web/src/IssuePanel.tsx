@@ -9,7 +9,7 @@ import { useQuery } from '@tanstack/react-query';
 import { createContext, type MouseEvent, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
-import { epicPath, follow, prPath, signIn, useNavigations } from './route';
+import { epicPath, follow, milestonePath, prPath, signIn, useNavigations } from './route';
 import { Since } from './time';
 import type { IssueDetail } from './types';
 
@@ -115,7 +115,7 @@ function IssueFacts({ d }: { d: IssueDetail }) {
           </span>
         ) : null}
         {closed ? (
-          <span className="tag tone-violet">{d.stateReason === 'not_planned' ? 'Closed, not planned' : 'Closed'}</span>
+          <span className="tag tone-muted">{d.stateReason === 'not_planned' ? 'Closed, not planned' : 'Closed'}</span>
         ) : d.status ? (
           <span className="tag tone-muted" title="Board column">
             {d.status}
@@ -159,7 +159,7 @@ function IssueFacts({ d }: { d: IssueDetail }) {
           <>
             <dt>Milestone</dt>
             <dd>
-              <a href={`/milestone/${d.milestone.number}`} onClick={follow(`/milestone/${d.milestone.number}`)}>
+              <a href={milestonePath(d.milestone.number)} onClick={follow(milestonePath(d.milestone.number))}>
                 {d.milestone.title}
               </a>
             </dd>

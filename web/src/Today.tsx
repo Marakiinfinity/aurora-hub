@@ -6,8 +6,10 @@
 import { IconAlertTriangleFilled, IconListNumbers, IconSunHigh } from '@tabler/icons-react';
 import { type ReactNode, useEffect } from 'react';
 import { openPriorities } from './Priorities';
+import { useOpenPr } from './PrPanel';
+import { prPath } from './route';
 import { setPageTitle } from './title';
-import type { TodayGroup, TodayModel, TodaySession, WorkItem } from './types';
+import type { PrView, TodayGroup, TodayModel, TodaySession, WorkItem } from './types';
 import { prReason, reasonOf, Tag, WorkRow } from './WorkRow';
 import { focusText, useWidget } from './widgets';
 
@@ -130,16 +132,32 @@ function sessionDetail(s: TodaySession): string {
   return s.waitingFor ? `${what[s.waitingFor]}, ${place}` : place;
 }
 
+/** The reasons whose words already say what the PR waits on. */
+const SAYS_IT: Partial<Record<WorkItem['reason'], string>> = {
+  'ci-failed': 'Red CI',
+  'changes-asked': 'Changes asked',
+  conflict: 'Conflicts with main',
+  'awaits-decision': 'Needs a decision',
+  decision: 'Needs a decision',
+  ready: 'Ready to merge',
+  'to-merge': 'Ready to merge',
+};
+
+/** What a PR in someone's work waits on, unless its reason says so; a conflict, whatever the reason. */
+function prDetail(pr: PrView, reason: WorkItem['reason']): string | null {
+  const state = prReason(pr)?.text ?? null;
+  const parts = [
+    state && state !== SAYS_IT[reason] && !(reason === 'merge-queue' && pr.queue.state) ? state : null,
+    pr.conflicting && reason !== 'conflict' && state !== 'Conflicts with main' ? 'needs a rebase' : null,
+  ];
+  return parts.filter(Boolean).join(' · ') || null;
+}
+
 function ItemRow({ item: i, roles, theirs }: { item: WorkItem; roles: boolean; theirs: boolean }) {
   const reason = reasonOf(i, theirs);
-  // At most two tags: the hat when there are several, then the Priority, or the entry that placed it.
+  const openPr = useOpenPr();
+  // At most two tags: the Priority, or the entry that placed it; then the hat when there are several.
   const tags: ReactNode[] = [];
-  if (roles)
-    tags.push(
-      <Tag key="role" tone="violet">
-        {ROLE_NAME[i.role]}
-      </Tag>,
-    );
   if (i.rank?.priority)
     tags.push(
       <Tag key="p" tone={i.rank.priority === 'Urgent' ? 'danger' : 'muted'} title="Board Priority">
@@ -148,38 +166,50 @@ function ItemRow({ item: i, roles, theirs }: { item: WorkItem; roles: boolean; t
     );
   else if (i.rank?.label)
     tags.push(
-      <Tag key="l" tone="violet" title={i.rank.review ? 'Placed by the PR review entry' : 'Placed by this label'}>
+      <Tag key="l" title={i.rank.review ? 'Placed by the PR review entry' : 'Placed by this label'}>
         {i.rank.label}
+      </Tag>,
+    );
+  if (roles)
+    tags.push(
+      <Tag key="role" title="Which of your hats">
+        {ROLE_NAME[i.role]}
       </Tag>,
     );
   // One detail: what the reason leaves out.
   const pr = i.pr;
+  const sessionPr = i.session?.pr ?? null;
   // A planner's items say what is wrong (no Priority, stuck on red CI…): their own words.
-  const detail =
-    i.relation === 'planner'
-      ? i.why
-      : pr
-        ? (() => {
-            // What the PR waits on, unless the reason already says it (the same state, the same colour).
-            const state = prReason(pr);
-            return state && state.text !== reason.text && (state.tone ?? null) !== (reason.tone ?? null)
-              ? state.text
-              : null;
-          })()
-        : i.session
-          ? sessionDetail(i.session)
-          : i.kind === 'task'
-            ? `${i.tasks[0]?.machine ?? ''}${i.why === 'Open a PR?' ? '' : ` · ${i.why}`}`
-            : i.milestone
-              ? i.why
-              : i.issue
-                ? [
-                    i.issue.status && i.issue.status !== reason.text ? i.issue.status : null,
-                    i.issue.prs.length ? i.issue.prs.map((n) => `PR #${n}`).join(', ') : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ') || null
-                : null;
+  const detail: ReactNode =
+    i.relation === 'planner' ? (
+      i.why
+    ) : pr ? (
+      prDetail(pr, i.reason)
+    ) : i.session ? (
+      <>
+        {sessionDetail(i.session)}
+        {sessionPr ? (
+          <>
+            {' · on '}
+            {/* The PR it works on, in its panel: not a row's number, the PR may be an item of its own. */}
+            <a href={sessionPr.number ? prPath(sessionPr.number) : undefined} onClick={openPr(sessionPr.number)}>
+              #{sessionPr.number}
+            </a>
+          </>
+        ) : null}
+      </>
+    ) : i.kind === 'task' ? (
+      `${i.tasks[0]?.machine ?? ''}${i.why === 'Open a PR?' ? '' : ` · ${i.why}`}`
+    ) : i.milestone ? (
+      i.why
+    ) : i.issue ? (
+      [
+        i.issue.status && i.issue.status !== reason.text ? i.issue.status : null,
+        i.issue.prs.length ? i.issue.prs.map((n) => `PR #${n}`).join(', ') : null,
+      ]
+        .filter(Boolean)
+        .join(' · ') || null
+    ) : null;
   const title =
     pr?.title ??
     i.issue?.title ??
@@ -193,7 +223,7 @@ function ItemRow({ item: i, roles, theirs }: { item: WorkItem; roles: boolean; t
       kind={i.kind}
       prState={pr ? (pr.queue.state ? 'queue' : pr.draft ? 'draft' : 'open') : undefined}
       title={i.session && !i.session.pr ? (i.session.task ?? 'main checkout') : title}
-      number={pr?.number ?? i.issue?.number ?? i.session?.pr?.number ?? null}
+      number={pr?.number ?? i.issue?.number ?? null}
       url={pr?.url ?? i.issue?.url ?? i.milestone?.url ?? null}
       rail={reason.tone ?? null}
       reason={reason}

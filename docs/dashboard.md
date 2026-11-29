@@ -172,15 +172,16 @@ page, the tab's title ("(3) Today · Aurora Hub") and the installed app's
 icon; none shows at zero. When you wear several hats (dev, QA, contributor,
 planner), each item is tagged with its own.
 
-Each item gives why it is there and since when, with its Priority and the
-profile entry that placed it. A PR's time is how long it has been in its
-place, Ship's clock. An issue also shows its board column and the open PRs
-that close it. A PR one of your reporter's tasks is on says an agent is on
-it. A waiting Claude session shows what it waits for (a question, a tool use
-to approve, or your reply after its turn ended), the open PR it last ran
-`gh pr` on with its title (when it is one you may see), where it runs (its
-task or the main checkout, and the PC) and how long the session has been
-open. Ages are amber when slow and red when stuck: Ship's limits for PRs;
+Each item is one row ([the row](design.md#the-row)): what to do, in a few
+words in the state's colour, one detail, its Priority or else the profile
+entry that placed it, whose it is and since when. A PR's time is how long it
+has been in its place, Ship's clock. An issue's detail is its board column
+and the open PRs that close it; a PR's, what it waits on when the reason
+doesn't say it, and a conflict whatever the reason. A waiting Claude session
+shows what it waits for (a question, a tool use to approve, or your reply
+after its turn ended), where it runs (its task or the main checkout, and the
+PC) and the open PR it last ran `gh pr` on (when it is one you may see),
+which opens in the side panel. Ages are amber when slow and red when stuck: Ship's limits for PRs;
 two and five days for an urgent issue in Triage or Todo; `staleDays` and
 twice that for an In progress issue with no PR and no update for
 `staleDays`; a quarter of an hour and an hour for a waiting session; three

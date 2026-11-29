@@ -4,6 +4,7 @@ import { EVERYTHING } from '../../src/access/access.js';
 import { setAccessRule } from '../../src/access/store.js';
 import { createApiToken } from '../../src/auth/api-tokens.js';
 import { createSession } from '../../src/auth/sessions.js';
+import { claimIssue } from '../../src/contribute/store.js';
 import type { Db } from '../../src/db/client.js';
 import { buildServer } from '../../src/http/server.js';
 import { localBus } from '../../src/redis.js';
@@ -192,6 +193,45 @@ describe('the page routes', () => {
     expect((await get('/api/issues/x')).statusCode).toBe(400);
   });
 
+  it('give an issue only as the rule shows it: its QA, its merged PRs, a claim', async () => {
+    // Two merged PRs close #24: someone's, and a bot's, which never shows.
+    for (const n of [
+      { ...pr(50), state: 'MERGED' as const, author: { login: 'bob' }, mergedAt: '2026-11-24T10:00:00Z' },
+      {
+        ...pr(51),
+        state: 'MERGED' as const,
+        author: { login: 'renovate[bot]', __typename: 'Bot' },
+        mergedAt: '2026-11-25T10:00:00Z',
+      },
+    ])
+      await db.transaction((tx) =>
+        storePrNode(tx, REPO.id, { ...n, closingIssuesReferences: { nodes: [{ number: 24 }] } }, NOW),
+      );
+    await claimIssue(db, 24, 'alice');
+    await widgets.refresh();
+    const i24 = (await get('/api/issues/24')).json();
+    expect(i24.merged.map((m: { number: number }) => m.number)).toEqual([50]);
+    // Nobody on it on GitHub: her claim counts, and says so.
+    expect(i24).toMatchObject({ assignees: ['alice'], claimedBy: 'alice' });
+    // A dev sees no QA work (the rule the Hub starts with): #30's QA isn't named to her.
+    expect((await get('/api/issues/30')).json().qa).toBeNull();
+    await setAccessRule(db, { role: 'dev' }, EVERYTHING, 'pm');
+    await widgets.refresh();
+    expect((await get('/api/issues/30')).json().qa).toBe('bob');
+    // Only her own issues: someone else's is as if it weren't there.
+    await setAccessRule(
+      db,
+      { role: 'dev' },
+      { prs: { level: 'mine', labels: [] }, issues: { level: 'mine', labels: [] }, qa: 'none' },
+      'pm',
+    );
+    await widgets.refresh();
+    expect((await get('/api/issues/21')).statusCode).toBe(200);
+    expect((await get('/api/issues/34')).statusCode).toBe(404);
+    // Bob's merged PR isn't hers to see.
+    expect((await get('/api/issues/24')).json().merged).toEqual([]);
+  });
+
   it('give an epic: its sub-issues by column, the closed ones, bots left out', async () => {
     const m = (await get('/api/epics/20')).json();
     expect(m.epic).toMatchObject({ number: 20, type: 'Epic', sub: { total: 3, done: 1 } });
@@ -233,7 +273,7 @@ describe('the page routes', () => {
   });
 
   it('need a sign-in', async () => {
-    for (const url of ['/api/people/alice', '/api/epics/20', '/api/milestones/3', '/api/qa'])
+    for (const url of ['/api/people/alice', '/api/issues/21', '/api/epics/20', '/api/milestones/3', '/api/qa'])
       expect((await app.inject({ url })).statusCode).toBe(401);
   });
 });

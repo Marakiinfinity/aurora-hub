@@ -77,9 +77,17 @@ export function WorkRow(p: RowProps) {
         : p.kind === 'issue' || p.kind === 'test'
           ? openIssue(n)
           : undefined;
-  const href = n != null && p.kind === 'pr' ? prPath(n) : (p.url ?? undefined);
+  // GitHub's page, for a modified click and for rows with no panel; the Hub's own page of a PR when that is all there is.
+  const href = p.url ?? (n != null && p.kind === 'pr' ? prPath(n) : undefined);
+  const external = !!href && /^https?:/.test(href);
   const title = href ? (
-    <a className="row-title" href={href} onClick={open} title={p.title}>
+    <a
+      className="row-title"
+      href={href}
+      onClick={open}
+      title={p.title}
+      {...(external ? { target: '_blank', rel: 'noreferrer' } : {})}
+    >
       {p.title}
     </a>
   ) : (
@@ -128,21 +136,17 @@ export function Tag({ tone, title, children }: { tone?: Tone | 'muted'; title?: 
   );
 }
 
-/** Whose it is: their initial in a colour of their own, and their page. */
+/** Whose it is: their initial in a colour of their own, and their login, to their page. */
 export function Avatar({ login }: { login: string }) {
   let h = 0;
   for (const c of login.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 360;
   return (
-    <a
-      className="avatar"
-      href={personPath(login)}
-      onClick={follow(personPath(login))}
-      title={login}
-      aria-label={login}
-      // Dark enough in both themes for the white initial (4.5:1 and more).
-      style={{ background: `hsl(${h} 55% 28%)` }}
-    >
-      {login.slice(0, 1).toUpperCase()}
+    <a className="avatar" href={personPath(login)} onClick={follow(personPath(login))} title={login}>
+      {/* Dark enough in both themes for the white initial (5.3:1 at the worst hue). */}
+      <span className="avatar-dot" style={{ background: `hsl(${h} 55% 28%)` }} aria-hidden>
+        {login.slice(0, 1).toUpperCase()}
+      </span>
+      <span className="avatar-login">{login}</span>
     </a>
   );
 }
@@ -181,7 +185,7 @@ export function PrRow({ pr, children, dim }: { pr: PrView; children?: ReactNode;
       title={pr.title}
       number={pr.number}
       url={pr.url}
-      rail={reason?.tone === 'danger' || reason?.tone === 'warn' ? reason.tone : null}
+      rail={reason?.tone ?? null}
       reason={reason}
       // A conflict under another reason still needs a rebase.
       detail={pr.conflicting && reason?.text !== 'Conflicts with main' ? 'needs a rebase' : null}
@@ -205,18 +209,18 @@ const REASONS: Record<WorkItem['reason'], { text: string; tone?: Tone; theirs?: 
   reviewing: { text: 'Finish your review', tone: 'amber', theirs: 'Reviewing it' },
   're-review': { text: 'Review it again', tone: 'amber', theirs: 'Back for their re-review' },
   'to-test': { text: 'Test it', tone: 'teal', theirs: 'Waiting for their test' },
-  'runs-to-approve': { text: 'Approve its runs', tone: 'amber' },
-  decision: { text: 'Decide', tone: 'warn' },
-  'to-merge': { text: 'Merge it', tone: 'amber' },
-  'queue-blocked': { text: 'Unblock the queue', tone: 'danger' },
-  'queue-stuck': { text: 'Check the queue', tone: 'danger' },
-  triage: { text: 'Triage it', tone: 'warn' },
-  'nobody-on-it': { text: 'Find someone for it', tone: 'amber' },
-  'claim-quiet': { text: 'Check on the claim', tone: 'amber' },
-  'milestone-due': { text: 'Check the milestone', tone: 'amber' },
-  'blocked-session': { text: 'Unblock them', tone: 'danger' },
-  'stuck-pr': { text: 'Unstick it', tone: 'danger' },
-  'stuck-issue': { text: 'Check on it', tone: 'danger' },
+  'runs-to-approve': { text: 'Approve its runs', tone: 'amber', theirs: 'Runs for them to approve' },
+  decision: { text: 'Decide', tone: 'warn', theirs: 'For them to decide' },
+  'to-merge': { text: 'Merge it', tone: 'amber', theirs: 'For them to merge' },
+  'queue-blocked': { text: 'Unblock the queue', tone: 'danger', theirs: 'Blocked in the merge queue' },
+  'queue-stuck': { text: 'Check the queue', tone: 'danger', theirs: 'Stuck in the merge queue' },
+  triage: { text: 'Triage it', tone: 'warn', theirs: 'For them to triage' },
+  'nobody-on-it': { text: 'Find someone for it', tone: 'amber', theirs: 'Nobody on it' },
+  'claim-quiet': { text: 'Check on the claim', tone: 'amber', theirs: 'A claim gone quiet' },
+  'milestone-due': { text: 'Check the milestone', tone: 'amber', theirs: 'A milestone due' },
+  'blocked-session': { text: 'Unblock them', tone: 'danger', theirs: 'Someone blocked' },
+  'stuck-pr': { text: 'Unstick it', tone: 'danger', theirs: 'Stuck' },
+  'stuck-issue': { text: 'Check on it', tone: 'danger', theirs: 'Untouched' },
   'next-review': { text: 'Review it', theirs: 'Next for them to review' },
   todo: { text: 'Pick it up', theirs: 'Todo' },
   urgent: { text: 'Start it: urgent', tone: 'danger', theirs: 'Urgent, not started' },
@@ -225,7 +229,7 @@ const REASONS: Record<WorkItem['reason'], { text: string; tone?: Tone; theirs?: 
   'awaits-decision': { text: 'Waiting for a decision', tone: 'warn' },
   ready: { text: 'Ready to merge' },
   'merge-queue': { text: 'In the merge queue', tone: 'teal' },
-  'no-pr': { text: 'Open a PR', tone: 'amber' },
+  'no-pr': { text: 'Open a PR', tone: 'amber', theirs: 'No PR yet' },
   'in-review': { text: 'In review' },
   'runs-pending': { text: 'Runs to approve' },
   slot: { text: 'Waiting for a review slot' },
@@ -239,6 +243,7 @@ const REASONS: Record<WorkItem['reason'], { text: string; tone?: Tone; theirs?: 
 export function reasonOf(i: WorkItem, theirs = false): NonNullable<RowProps['reason']> {
   const r = REASONS[i.reason];
   // A quiet issue In progress is the reader's to move or hand over.
-  if (i.reason === 'in-progress' && i.flags.quiet) return { text: 'Quiet: push it or hand it over', tone: 'amber' };
+  if (i.reason === 'in-progress' && i.flags.quiet)
+    return { text: theirs ? 'Gone quiet' : 'Quiet: push it or hand it over', tone: 'amber' };
   return { text: theirs ? (r.theirs ?? r.text) : r.text, tone: r.tone ?? null };
 }

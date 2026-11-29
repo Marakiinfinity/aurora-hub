@@ -292,9 +292,6 @@ a:hover {
 .row.rail-violet {
   border-left-color: var(--violet);
 }
-.row.dim {
-  opacity: 0.75;
-}
 .row-main {
   flex: 1;
   min-width: 0;
@@ -316,6 +313,10 @@ a:hover {
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* A row of less interest: its title steps back, still at 4.5:1. */
+.row.dim .row-title {
+  color: var(--muted);
 }
 .row-number {
   flex: none;
@@ -357,25 +358,37 @@ a:hover {
 .row-age.age-stuck {
   color: var(--danger);
 }
-/* Whose it is: an initial, white on a dark colour of their own (5:1 and more). */
+/* Whose it is: an initial, white on a dark colour of their own (5.3:1 at the worst hue), and the login. */
 .avatar {
-  display: inline-grid;
+  display: inline-flex;
   flex: none;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--muted);
+  font-size: var(--fs-13);
+}
+.avatar:hover {
+  color: var(--violet-light);
+}
+.avatar-dot {
+  display: inline-grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
-  color: #fff;
+  color: var(--on-accent);
   font-size: var(--fs-12);
   font-weight: 600;
 }
-.avatar:hover {
-  color: #fff;
-  outline: 2px solid var(--violet-light);
+.row-title:focus-visible,
+.avatar:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
 }
 @media (max-width: 720px) {
-  /* A phone: the tags give way to the title. */
-  .row-end .tag {
+  /* A phone: the title keeps its room; one tag (the Priority, first), and the avatar without the login. */
+  .row-end .tag + .tag,
+  .avatar-login {
     display: none;
   }
 }
@@ -426,9 +439,6 @@ a:hover {
 }
 .author {
   color: var(--muted-dim);
-}
-.outside-mark {
-  color: var(--teal);
 }
 .diff {
   font-variant-numeric: tabular-nums;
@@ -506,9 +516,6 @@ a:hover {
 }
 .muted {
   color: var(--muted-dim);
-}
-.pr.dim .pr-title {
-  color: var(--muted);
 }
 .runs {
   display: flex;
@@ -1000,10 +1007,6 @@ fieldset.segmented {
 }
 .fetching {
   opacity: 0.6;
-}
-.board-items li.board-item {
-  display: block;
-  padding: var(--sp-1) var(--sp-4);
 }
 .epic-progress {
   display: inline-flex;

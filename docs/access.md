@@ -5,8 +5,10 @@ things: the **role** their GitHub team (or the planners' list of
 [sign-in logins](#sign-in-logins)) gives them, and the **rule** the
 planners set for that role (or for them alone). The Hub applies the rule on
 the server, to everything it sends: the cards and their live updates, Today,
-the pages, search, the board, a PR's side panel. What a rule leaves out never
-reaches the page (`src/access/`).
+the pages, search, the board, a PR's or an issue's side panel (an issue
+they may not see is a 404 there; its QA is named only to who sees QA work,
+and the PRs that close it only as their rule shows PRs). What a rule leaves
+out never reaches the page (`src/access/`).
 
 ## Roles
 
