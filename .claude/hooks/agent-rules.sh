@@ -11,7 +11,8 @@
 # It refuses:
 # - a forced push, a push to main (or of every branch), and any change to the
 #   pr-screenshots branch but through scripts/pr-screenshots.sh;
-# - reading or touching ./secrets/, and scripts/init-secrets.sh;
+# - reading or touching ./secrets/, and scripts/init-secrets.sh; printing
+#   gh's token;
 # - npm, npx, node, yarn or pnpm run on the machine itself: they go through
 #   scripts/npm.sh, in a container.
 # It doesn't refuse merging a pull request: that is the human's to ask for.
@@ -26,9 +27,9 @@
 # It runs before every call, so:
 # - builtins only (no cat, sed, jq: one more process each);
 # - whatever it does not understand goes through;
-# - it reads commands where they start (after ; & | ( { ` and a new line),
-#   not inside the text of another command, and skips the lines of a
-#   here-document: a file written that way may talk of secrets/;
+# - it reads commands where they start (after ; & | ( { ` and a new line,
+#   outside quotes), not inside the text of another command, and skips the
+#   lines of a here-document: a file written that way may talk of secrets/;
 # - the input is decoded in pieces: bash slows down badly on long texts.
 # Bash 3.2 (macOS) to 5: no ${var,,}, no associative array.
 
@@ -41,17 +42,19 @@ while IFS= read -r -N 65536 block 2> /dev/null; do input+=$block; done
 input+=$block
 [[ -n $input ]] || IFS= read -r -d '' input
 case $input in
-    *push* | *pr-screenshots* | *secrets* | *npm* | *npx* | *node* | *yarn* | *pnpm*) ;;
+    *push* | *pr-screenshots* | *secrets* | *npm* | *npx* | *node* | *yarn* | *pnpm* | *corepack* | *auth*) ;;
     *) exit 0 ;;
 esac
 
-# A Bash call carries a command; Read, Edit and Write a file; Grep a folder.
+# A Bash call carries a command; Read, Edit and Write a file; Grep a
+# folder; Glob a pattern.
 re_tool='"tool_name"[[:space:]]*:[[:space:]]*"([A-Za-z]+)"'
 [[ $input =~ $re_tool ]] || exit 0
 case ${BASH_REMATCH[1]} in
     Bash) key=command ;;
     Read | Edit | Write) key=file_path ;;
     Grep) key=path ;;
+    Glob) key=pattern ;;
     *) exit 0 ;;
 esac
 
@@ -119,57 +122,111 @@ refuse() {
 }
 
 no_secrets='./secrets/ is the human'"'"'s: an agent never reads, writes or lists it, and never runs scripts/init-secrets.sh (AGENTS.md, rule 1).'
+# A path that is secrets/ or inside it: secrets, ./secrets/x, /srv/hub/secrets.
+re_secret_word='^(.*/)?secrets(/.*)?$'
 
 if [[ $key != command ]]; then
-    re_secret_path='(^|/)secrets(/|$)'
-    if [[ $cmd =~ $re_secret_path ]]; then refuse "$no_secrets"; fi
+    if [[ $cmd =~ $re_secret_word ]]; then refuse "$no_secrets"; fi
     exit 0
 fi
 
+# --- The text of the command --------------------------------------------------
+# 1. The lines of a here-document are text, not commands: a file written that
+#    way may talk of secrets/ or npm. They go, and the rest of their line
+#    stays (`cat <<EOF; npm test`). `<<<` (a here-string) and `1<<b`
+#    (arithmetic) start none: the `<<` stands after a space.
+re_heredoc='(^|[[:space:]])<<-?[[:space:]]*["'"'"']?([A-Za-z_][A-Za-z0-9_-]*)'
+kept=
+heredoc=
+IFS=$nl
+for line in $cmd; do
+    if [[ -n $heredoc ]]; then
+        trimmed=${line#"${line%%[![:space:]]*}"}
+        trimmed=${trimmed%"${trimmed##*[![:space:]]}"}
+        [[ $trimmed == "$heredoc" ]] && heredoc=
+        continue
+    fi
+    [[ $line =~ $re_heredoc ]] && heredoc=${BASH_REMATCH[2]}
+    kept+=$line$nl
+done
+
+# 2. Inside quotes, what would end a command does not: a commit message, a
+#    PR body or a GraphQL query may hold ; | ( or a new line. Those
+#    characters become a stand-in there, so the splitting below keeps the
+#    quoted text in the command it belongs to. The quotes themselves stay.
+#    Each step jumps to the next quote: the text is never walked character
+#    by character.
+held=$'\005'
+re_open='^([^"'"'"']*)(["'"'"'])(.*)$'
+re_single="^([^']*)'(.*)$"
+re_double='^((\\.|[^"\\])*)"(.*)$'
+text=
+rest=$kept
+while [[ $rest =~ $re_open ]]; do
+    text+=${BASH_REMATCH[1]}
+    q=${BASH_REMATCH[2]}
+    rest=${BASH_REMATCH[3]}
+    if [[ $q == "'" && $rest =~ $re_single ]]; then
+        inner=${BASH_REMATCH[1]} rest=${BASH_REMATCH[2]}
+    elif [[ $q == '"' && $rest =~ $re_double ]]; then
+        inner=${BASH_REMATCH[1]} rest=${BASH_REMATCH[3]}
+    else
+        inner=$rest rest=
+    fi
+    for c in "$nl" ';' '&' '|' '(' ')' '{' '`'; do inner=${inner//"$c"/$held}; done
+    text+=$q$inner$q
+done
+text+=$rest
+
 # --- Command by command ---------------------------------------------------------
-# What may stand before the program: a wrapper word, VAR=value assignments.
-# Then its folder (group 4), its name (5) and its arguments (6).
-re_command='^[[:space:]]*((time|sudo|command|exec|env|nohup)[[:space:]]+)*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*([^[:space:]]*/)?([^[:space:]/]+)(.*)$'
-# A path into secrets/: ./secrets/x, secrets/, /srv/hub/secrets/x.
-re_secret='(^|[[:space:]"'"'"'=<>:])([^[:space:]"'"'"']*/)?secrets/'
-re_secret_dir='^[[:space:]]*(\./)?secrets/?[[:space:]]*$'
-# The start of a here-document (not a here-string), and its word.
-re_heredoc='<<-?[[:space:]]*["'"'"']?([A-Za-z_][A-Za-z0-9_]*)'
+# What may stand before the program: a shell keyword or a wrapper word with
+# its options, VAR=value assignments. Then its folder (group 5), its name (6)
+# and its arguments (7).
+re_command='^[[:space:]]*((if|then|else|elif|do|while|until|!|time|sudo|command|builtin|exec|env|nohup)([[:space:]]+-[^[:space:]]+)*[[:space:]]+)*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*\\?([^[:space:]]*/)?([^[:space:]/]+)(.*)$'
+# A redirection into or out of secrets/, whatever the program.
+re_secret_redirect='[<>][[:space:]]*["'"'"']?([^[:space:]"'"'"']*/)?secrets(/|[[:space:]"'"'"']|$)'
 # git's own options before its subcommand: -C <dir>, -c <name=value>, --x=y.
 re_git='^[[:space:]]*((-C|-c)[[:space:]]+[^[:space:]]+[[:space:]]+|--[a-z-]+(=[^[:space:]]+)?[[:space:]]+|-[a-z][[:space:]]+)*([a-z-]+)(.*)$'
 re_force='(^|[[:space:]])(--force|--force-with-lease(=[^[:space:]]*)?|--force-if-includes|-[A-Za-z]*f[A-Za-z]*|\+[^[:space:]]+)([[:space:]]|$)'
 re_main='(^|[[:space:]:])(refs/heads/)?main([[:space:]]|$)|(^|[[:space:]])--(all|mirror)([[:space:]]|$)'
 re_screenshots='(^|[[:space:]/:])pr-screenshots([[:space:]]|$)'
+re_token='(^|[[:space:]])auth[[:space:]]+token([[:space:]]|$)|--show-token'
 
-# Word splitting again, on what a command can start after.
-heredoc=
 IFS=$nl';&|({`'
-for part in $cmd; do
-    if [[ -n $heredoc ]]; then
-        trimmed=${part#"${part%%[![:space:]]*}"}
-        trimmed=${trimmed%"${trimmed##*[![:space:]]}"}
-        [[ $trimmed == "$heredoc" ]] && heredoc=
-        continue
-    fi
-    [[ $part =~ $re_heredoc ]] && heredoc=${BASH_REMATCH[1]}
+for part in $text; do
     [[ $part =~ $re_command ]] || continue
-    name=${BASH_REMATCH[5]}
-    args=${BASH_REMATCH[6]}
-    if [[ $name == init-secrets.sh || $args =~ $re_secret ]]; then refuse "$no_secrets"; fi
+    name=${BASH_REMATCH[6]}
+    args=${BASH_REMATCH[7]}
+    if [[ $name == init-secrets.sh || $part =~ $re_secret_redirect ]]; then refuse "$no_secrets"; fi
     case $name in
-        cd | pushd | ls | cat | less | head | tail | cp | mv | rm | find | tar)
-            # A word of its own: `cd secrets`, `ls secrets`.
-            for word in ${args// /$nl}; do
-                if [[ $word =~ $re_secret_dir ]]; then refuse "$no_secrets"; fi
+        cat | less | more | head | tail | cp | mv | rm | ls | find | tar | zip | stat | file | wc | xxd | od | base64 | \
+            tee | touch | chmod | chown | ln | source | . | sed | awk | sort | diff | vi | vim | nano | code | \
+            grep | egrep | fgrep | rg | cd | pushd)
+            # Any of its words: cat secrets/x, ls /srv/hub/secrets, cd secrets.
+            # A search's first word is its pattern: grep secrets/ docs/ reads docs.
+            pattern=
+            case $name in grep | egrep | fgrep | rg) pattern=yes ;; esac
+            IFS=$' \t'
+            for word in $args; do
+                word=${word//[\"\']/}
+                if [[ -n $pattern && $word != -* ]]; then pattern=; continue; fi
+                if [[ $word =~ $re_secret_word ]]; then refuse "$no_secrets"; fi
             done
+            IFS=$nl';&|({`'
             ;;
         npm | npx | node | yarn | pnpm | corepack)
             refuse 'Node runs in a container here: scripts/npm.sh <npm arguments> (scripts/npm.sh test, scripts/npm.sh run lint, scripts/npm.sh npx tsx <file>). CONTRIBUTING.md, "Set up".'
             ;;
+        gh)
+            if [[ $args =~ $re_token ]]; then
+                refuse 'that prints gh'"'"'s token: an agent never reads one (AGENTS.md, rule 1). gh auth status tells whether gh is signed in.'
+            fi
+            ;;
         git)
             [[ $args =~ $re_git ]] || continue
             sub=${BASH_REMATCH[4]}
-            rest=${BASH_REMATCH[5]}
+            # Quotes and the end of a ( … ) group don't hide a word: "main", -f).
+            rest=${BASH_REMATCH[5]//[\"\'\)]/}
             case $sub in
                 push)
                     if [[ $rest =~ $re_force ]]; then
@@ -182,7 +239,7 @@ for part in $cmd; do
                         refuse 'the pr-screenshots branch is pushed only by scripts/pr-screenshots.sh <image>... (CONTRIBUTING.md, "Screenshots").'
                     fi
                     ;;
-                log | show | diff | fetch | ls-tree | ls-remote | cat-file | rev-parse | rev-list | blame | grep | status) ;;
+                log | show | diff | fetch | ls-tree | ls-remote | cat-file | rev-parse | rev-list | blame | grep | status | commit) ;;
                 *)
                     if [[ $rest =~ $re_screenshots ]]; then
                         refuse 'never check out, merge, rebase or branch from pr-screenshots: scripts/pr-screenshots.sh <image>... adds to it, and git show origin/pr-screenshots:<path> reads it (CONTRIBUTING.md, "Screenshots").'

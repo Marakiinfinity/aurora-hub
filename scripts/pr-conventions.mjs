@@ -164,11 +164,15 @@ if (main) {
     );
     process.exit(2);
   }
-  const { errors, labels } = checkPr({
-    title: args.title,
-    body: readFileSync(args.bodyFile, 'utf8'),
-    author: args.author,
-  });
+  let body;
+  try {
+    body = readFileSync(args.bodyFile, 'utf8');
+  } catch {
+    // scripts/npm.sh runs this in a container that sees only the repository.
+    console.error(`No file ${args.bodyFile}: give one inside the repository, such as .scratch/pr.md.`);
+    process.exit(2);
+  }
+  const { errors, labels } = checkPr({ title: args.title, body, author: args.author });
   if (errors.length) {
     console.log(['The pull request misses:', ...errors.map((e) => `- ${e}`)].join('\n'));
     process.exit(1);

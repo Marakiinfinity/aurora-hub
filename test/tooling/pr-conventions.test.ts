@@ -139,4 +139,12 @@ describe('the draft check', () => {
     expect(r.status).toBe(2);
     expect(r.stderr).toContain('Usage');
   });
+
+  it('says a body file is missing, with exit code 2', () => {
+    const r = spawnSync(process.execPath, [script, '--title', 'x', '--body-file', '/nowhere/pr.md'], {
+      encoding: 'utf8',
+    });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('No file /nowhere/pr.md: give one inside the repository');
+  });
 });

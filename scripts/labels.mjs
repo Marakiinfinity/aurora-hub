@@ -10,14 +10,15 @@ import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { AREAS, BREAKING, TYPES } from './pr-conventions.mjs';
 
-/** The colour of each type label; every area is grey, so the type stands out. */
-const TYPE_COLOURS = {
-  feature: '8b5cf6',
-  fix: 'f59e0b',
-  performance: '10b981',
-  docs: '0ea5e9',
-  maintenance: '9ca3af',
+/** The colour of each type label, and the description of one that several title types share. */
+const TYPE_STYLES = {
+  feature: { color: '8b5cf6' },
+  fix: { color: 'f59e0b' },
+  performance: { color: '10b981' },
+  docs: { color: '0ea5e9' },
+  maintenance: { color: '9ca3af', about: 'refactor, tests, CI, build, tooling, dependencies' },
 };
+/** Every area is grey, so the type stands out. */
 const AREA_COLOUR = 'd4d4d8';
 const BREAKING_COLOUR = 'dc2626';
 
@@ -33,15 +34,15 @@ function byLabel(kinds) {
 export function wantedLabels() {
   const out = [];
   for (const [name, abouts] of byLabel(TYPES)) {
-    const color = TYPE_COLOURS[name];
-    if (!color) throw new Error(`No colour for the type label ${name}: add it to TYPE_COLOURS.`);
-    out.push({ name, color, description: `Type: ${abouts.join('; ')}` });
+    const style = TYPE_STYLES[name];
+    if (!style) throw new Error(`No colour for the type label ${name}: add it to TYPE_STYLES.`);
+    out.push({ name, color: style.color, description: `Type: ${style.about ?? abouts.join('; ')}` });
   }
   out.push({ name: BREAKING.label, color: BREAKING_COLOUR, description: `Breaking: ${BREAKING.about}` });
+  // Areas sharing a label (Dependabot's two) take the first one's words.
   for (const [name, abouts] of byLabel(AREAS))
-    out.push({ name, color: AREA_COLOUR, description: `Area: ${abouts.join('; ')}` });
-  // GitHub caps a label's description at 100 characters.
-  return out.map((l) => ({ ...l, description: l.description.slice(0, 100) }));
+    out.push({ name, color: AREA_COLOUR, description: `Area: ${abouts[0]}` });
+  return out;
 }
 
 /** The wanted labels a repository lacks; GitHub compares names without case. */

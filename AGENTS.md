@@ -24,8 +24,11 @@ side. These rules keep anyone from breaking someone else's work.
 3. **The Hub is read-only toward GitHub.** Never add code that writes to
    GitHub (comments, labels, merges, workflow dispatches), and never add an
    App permission or webhook event without your human's agreement. (The
-   rule is about the Hub's code: this repository's own PR conventions
-   workflow labelling its pull requests is the agreed exception.)
+   rule is about the Hub's code. The agreed exceptions are this
+   repository's own PR conventions workflow labelling its pull requests,
+   and the maintainers' scripts a person runs on their machine with their
+   own `gh`: `pr-screenshots.sh` pushes its branch, `setup-labels.sh`
+   creates labels, `issue-board.sh` moves an issue's Status.)
 4. **Never deploy.** The human updates the server. You can tell them the
    commands to run.
 5. **Changes go through a pull request.** Work on a branch, run the checks
@@ -59,6 +62,9 @@ Before the task you were given:
 3. **Fresh data**: `git fetch origin`, and read `TASKS.md` from
    `origin/main` (`git show origin/main:TASKS.md`). The main checkout may be
    on an old branch: never take it for `main`.
+4. **Issues in progress**: `scripts/issue-board.sh --list 'In progress'`.
+   One assigned to your human with no open pull request or worktree is
+   work left half-done: tell them.
 
 ## One worktree per task
 
@@ -184,6 +190,10 @@ before the pull request, every check.
   `scripts/npm.sh run --silent check-pr -- --title "<title>" --body-file .scratch/pr.md`.
   Don't set the type or area labels by hand: the check sets them from the
   title.
+- A new type or area in `scripts/pr-conventions.mjs` needs its label:
+  `scripts/setup-labels.sh --dry-run` shows what it would create, and the
+  label is created (without `--dry-run`) once your human agrees, as it
+  writes to GitHub (docs/maintaining.md, "Labels").
 
 ## Reviews
 
@@ -255,9 +265,9 @@ scripts/issue-board.sh <n> --status 'In progress'   # moves it (adds it to the b
   open an issue only when your human asks.
 - **Take it** before the code: assign it to your human
   (`gh issue edit <n> --add-assignee @me`) and set its Status to
-  `In progress` (`scripts/issue-board.sh <n> --status 'In progress'`). These two need no go-ahead: they are
-  undone as easily. One assigned to someone else is their work: tell your
-  human instead. If the script says gh's token lacks the `project` scope,
+  `In progress` (`scripts/issue-board.sh <n> --status 'In progress'`).
+  These two need no go-ahead: they are undone as easily. One assigned to
+  someone else is their work: tell your human instead. If the script says gh's token lacks the `project` scope,
   give your human `gh auth refresh -s project` to run themselves; if you
   can't move the Status, tell them which one to set.
 - **Link it**: the pull request's description starts with `Closes #<n>`
@@ -271,8 +281,8 @@ scripts/issue-board.sh <n> --status 'In progress'   # moves it (adds it to the b
   agree. Close only when its pull requests are merged and the check it
   needs has passed; then the Status is `Done`.
 - **Dropping it**: remove the assignment, put the Status back to `Todo`
-  (`--status Todo`),
-  and say where the work stands in a comment, shown first like any other.
+  (`scripts/issue-board.sh <n> --status Todo`), and say where the work
+  stands in a comment, shown first like any other.
 
 ## Releases
 
@@ -297,7 +307,8 @@ human's (rule 4). After a `v*` release, archive the finished tasks
 - **Answer from fresh data.** A question on the state of the project (what
   is left, an issue, a pull request, what was merged) is answered after
   `git fetch origin`, from `git show origin/main:TASKS.md`,
-  `gh issue list`, `gh pr list --state open` and
+  `gh issue list`, the board (`scripts/issue-board.sh --todo`, `--list
+  'In progress'`), `gh pr list --state open` and
   `gh pr list --state merged --limit 30`: never from memory, a session
   summary or a checkout that is behind. Say what changed since your last
   answer, and say so when something couldn't be refreshed.
@@ -305,22 +316,29 @@ human's (rule 4). After a `v*` release, archive the finished tasks
 ## What your tool refuses
 
 Claude Code runs `.claude/hooks/agent-rules.sh` before each command and
-each file it reads, searches or writes (`.claude/settings.json`), and
-refuses what breaks an absolute rule:
+each file it reads, searches, lists or writes (`.claude/settings.json`),
+and refuses what breaks a rule of this file:
 
-- a forced push (merge `origin/main` instead of rebasing), a push to
-  `main` or of every branch, and any change to `pr-screenshots` but through
+- a forced push (merge `origin/main` instead of rebasing, never force:
+  rule 5 and CONTRIBUTING.md, "Screenshots"), a push to `main` or of every
+  branch, and any change to `pr-screenshots` but through
   `scripts/pr-screenshots.sh`;
-- reading, listing or writing `./secrets/`, and `scripts/init-secrets.sh`;
-- `npm`, `npx`, `node`, `yarn` or `pnpm` on the machine itself: they go
-  through `scripts/npm.sh`.
+- reading, listing or writing `./secrets/`, `scripts/init-secrets.sh`, and
+  printing gh's token (rule 1);
+- `npm`, `npx`, `node`, `yarn`, `pnpm` or `corepack` on the machine itself:
+  they go through `scripts/npm.sh` (CONTRIBUTING.md, "Set up").
+
+It reads commands where they start, outside quotes, and skips the lines of
+a here-document: a commit message or a PR body may name `npm` or
+`secrets/`.
 
 Its message names what to do instead: do that, never reword the refused
 command to get it through. If it refuses a command that breaks none of
 these rules, tell your human. A rule that changes here changes in the hook
 and in its test table (`test/tooling/agent-hook.test.ts`) in the same pull
-request. The hook catches the usual commands, not every way around: the
-rules still hold where it is silent. It is read from the folder the session
+request. The hook catches the usual commands, not every way around
+(`bash -c "…"`, `sudo -u <user> …`, a quoted `git -C` folder): the rules
+still hold where it is silent. It is read from the folder the session
 started in, so a session started in a checkout that is behind `main` may
 not have it.
 

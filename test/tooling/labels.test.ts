@@ -9,6 +9,8 @@ describe('the labels setup-labels.sh creates', () => {
     expect([...names].sort()).toEqual([...MANAGED_LABELS].sort());
   });
 
+  // GitHub refuses a description over 100 characters: the test says so
+  // before setup-labels.sh does, halfway through.
   it('have a colour and a description GitHub takes', () => {
     for (const l of wantedLabels()) {
       expect(l.color).toMatch(/^[0-9a-f]{6}$/);
@@ -17,8 +19,11 @@ describe('the labels setup-labels.sh creates', () => {
     }
   });
 
-  it('give the type shared by several title types all their uses', () => {
-    expect(wantedLabels().find((l) => l.name === 'maintenance')?.description).toContain('CI workflows');
+  it('describe a label shared by several title types or areas once', () => {
+    expect(wantedLabels().find((l) => l.name === 'maintenance')?.description).toBe(
+      'Type: refactor, tests, CI, build, tooling, dependencies',
+    );
+    expect(wantedLabels().find((l) => l.name === 'dependencies')?.description).toBe('Area: dependencies (Dependabot)');
   });
 
   it('leave out the ones a repository has, whatever their case', () => {

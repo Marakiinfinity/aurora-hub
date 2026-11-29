@@ -15,6 +15,7 @@ const SCRIPT = join(import.meta.dirname, '../../scripts/issue-board.sh');
 const STUB = `#!/usr/bin/env bash
 printf '%s\\n---\\n' "$*" >> "$STUB/calls.log"
 if [ -f "$STUB/fail" ] && [ "$1" = api ]; then cat "$STUB/fail" >&2; exit 1; fi
+if [ -f "$STUB/moved" ] && [ -f "$STUB/fail-after" ]; then cat "$STUB/fail-after" >&2; exit 1; fi
 case "$1 $2" in
   "repo view") echo "o/r" ;;
   "api graphql")
@@ -49,12 +50,15 @@ const board = (number: number, closed = false) => ({
     ],
   },
 });
+/** An item's fields as fieldValueByName gives them: null when unset. */
 const values = (f: Record<string, string>) => ({
-  nodes: [{}, ...Object.entries(f).map(([field, name]) => ({ name, field: { name: field } }))],
+  status: f.Status ? { name: f.Status } : null,
+  priority: f.Priority ? { name: f.Priority } : null,
+  size: f.Size ? { name: f.Size } : null,
 });
 const item = (number: number, f: Record<string, string>, state = 'OPEN', repo = 'o/r') => ({
   content: { number, title: `Issue ${number}`, state, repository: { nameWithOwner: repo } },
-  fieldValues: values(f),
+  ...values(f),
 });
 const issue = (onBoard: Record<string, string> | null, project = 'B2') => ({
   data: {
@@ -66,7 +70,7 @@ const issue = (onBoard: Record<string, string> | null, project = 'B2') => ({
         state: 'OPEN',
         milestone: { title: '1.0' },
         projectItems: {
-          nodes: onBoard ? [{ id: 'ITEM', project: { id: project }, fieldValues: values(onBoard) }] : [],
+          nodes: onBoard ? [{ id: 'ITEM', project: { id: project }, ...values(onBoard) }] : [],
         },
       },
     },
@@ -111,7 +115,7 @@ describe.skipIf(!has('jq'))('issue-board.sh', () => {
               item(6, { Status: 'Done', Priority: 'P0' }),
               item(7, { Status: 'Todo', Priority: 'P0' }, 'CLOSED'),
               item(8, { Status: 'Todo', Priority: 'P0' }, 'OPEN', 'o/other'),
-              { content: {}, fieldValues: values({ Status: 'Todo' }) },
+              { content: {}, ...values({ Status: 'Todo' }) },
             ],
           },
         },
@@ -177,15 +181,32 @@ describe.skipIf(!has('jq'))('issue-board.sh', () => {
     expect(run(['47'], { HUB_BOARD: '3' }).out).toContain('Status: Done');
   });
 
-  it('names the fix when the token lacks the project scope', () => {
+  it('asks for the project scope through the human, and says when gh itself failed', () => {
     writeFileSync(join(stub, 'fail'), "Your token has not been granted the required scopes: ['read:project']");
-    const r = run(['--todo']);
+    expect(run(['--todo']).out).toContain('Ask your human to run, in their own terminal: gh auth refresh -s project');
+    writeFileSync(join(stub, 'fail'), 'error connecting to api.github.com');
+    expect(run(['--todo']).out).toContain('gh failed (signed in? online?): error connecting to api.github.com');
+  });
+
+  it('fails when it cannot read the issue back after a move', () => {
+    write('issue.json', issue({ Status: 'Todo' }));
+    writeFileSync(join(stub, 'fail-after'), '{"errors":[{"message":"Something went wrong"}]}');
+    const r = run(['47', '--status', 'Done']);
     expect(r.code).toBe(1);
-    expect(r.out).toContain('gh auth refresh -s project');
+    expect(r.out).toContain('GitHub refused: Something went wrong');
   });
 
   it('shows its usage on bad arguments', () => {
-    for (const args of [[], ['--status', 'Todo'], ['47', '--todo'], ['4x'], ['--list']]) {
+    for (const args of [
+      [],
+      ['--status', 'Todo'],
+      ['47', '--todo'],
+      ['4x'],
+      ['--list'],
+      ['--todo', '--status', 'Done'],
+      ['--list', 'Done', '--todo'],
+      ['47', '48'],
+    ]) {
       expect(run(args).code).toBe(2);
     }
   });

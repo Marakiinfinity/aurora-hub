@@ -25,10 +25,10 @@ issue=
 status=
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --todo) mode=list status=Todo ;;
-    --list) [ "$#" -ge 2 ] || usage; mode=list status="$2"; shift ;;
-    --status) [ "$#" -ge 2 ] || usage; status="$2"; shift ;;
-    [0-9]*) [[ "$1" =~ ^[0-9]+$ ]] || usage; issue="$1" ;;
+    --todo) [ -z "$status" ] || usage; mode=list status=Todo ;;
+    --list) [ "$#" -ge 2 ] && [ -z "$status" ] || usage; mode=list status="$2"; shift ;;
+    --status) [ "$#" -ge 2 ] && [ -z "$status" ] || usage; status="$2"; shift ;;
+    [0-9]*) [[ "$1" =~ ^[0-9]+$ ]] && [ -z "$issue" ] || usage; issue="$1" ;;
     *) usage ;;
   esac
   shift
@@ -44,13 +44,14 @@ gql() {
   local out
   if ! out="$(gh api graphql "$@" 2>&1)"; then
     if grep -qiE 'INSUFFICIENT_SCOPES|required scopes|read:project|project scope' <<<"$out"; then
-      die "gh's token lacks the project scope. Run once, yourself: gh auth refresh -s project"
+      die "gh's token lacks the project scope. Ask your human to run, in their own terminal: gh auth refresh -s project"
     fi
     # gh prints the reply's JSON, then a line of its own: the reply's first
     # error says it best, and gh's line is the rest (a network failure).
     local message
     message="$(grep -o '"message":"[^"]*"' <<<"$out" | head -n 1 | sed 's/^"message":"//; s/"$//' || true)"
-    die "GitHub refused: ${message:-$out}"
+    [ -n "$message" ] && die "GitHub refused: $message"
+    die "gh failed (signed in? online?): $out"
   fi
   printf '%s\n' "$out"
 }
@@ -92,8 +93,10 @@ if [ -n "$status" ]; then
   [ -n "$option" ] || die "no Status '$status' on $board_title: $(jq -r '[.options[].name] | join(", ")' <<<"$status_field")."
 fi
 
-# The board's single-select values of an item, as {field: value}.
-values='reduce (.fieldValues.nodes[] | select(.name)) as $v ({}; .[$v.field.name] = $v.name)'
+# An item's Status, Priority and Size (null when unset, or when the board
+# has no such field). An item archived on the board is left out of both
+# reads: the board doesn't show it.
+values='{Status: .status.name, Priority: .priority.name, Size: .size.name}'
 
 if [ "$mode" = list ]; then
   gql --paginate -f query='
@@ -104,9 +107,9 @@ query($id: ID!, $endCursor: String) {
         pageInfo { hasNextPage endCursor }
         nodes {
           content { ... on Issue { number title state repository { nameWithOwner } } }
-          fieldValues(first: 20) {
-            nodes { ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2FieldCommon { name } } } }
-          }
+          status: fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
+          priority: fieldValueByName(name: "Priority") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
+          size: fieldValueByName(name: "Size") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
         }
       }
     }
@@ -129,12 +132,12 @@ query($owner: String!, $name: String!, $n: Int!) {
   repository(owner: $owner, name: $name) {
     issue(number: $n) {
       id number title state milestone { title }
-      projectItems(first: 20) {
+      projectItems(first: 20, includeArchived: false) {
         nodes {
           id project { id }
-          fieldValues(first: 20) {
-            nodes { ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2FieldCommon { name } } } }
-          }
+          status: fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
+          priority: fieldValueByName(name: "Priority") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
+          size: fieldValueByName(name: "Size") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
         }
       }
     }
@@ -171,4 +174,5 @@ mutation($board: ID!, $item: ID!, $field: ID!, $option: String!) {
     projectId: $board, itemId: $item, fieldId: $field, value: { singleSelectOptionId: $option }
   }) { projectV2Item { id } }
 }' -f board="$board_id" -f item="$item" -f field="$(jq -r .id <<<"$status_field")" -f option="$option" >/dev/null
-show "$(read_issue)"
+after="$(read_issue)"
+show "$after"

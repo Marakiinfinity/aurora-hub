@@ -13,18 +13,20 @@ const settings = JSON.parse(readFileSync(join(ROOT, '.claude/settings.json'), 'u
 const entry = settings.hooks.PreToolUse[0];
 const commandLine: string = entry.hooks[0].command;
 
-function hook(tool: string, input: Record<string, string>) {
-  const json = JSON.stringify({
+function input(tool: string, fields: Record<string, string>) {
+  return JSON.stringify({
     session_id: 'test',
     transcript_path: '/home/someone/.claude/projects/hub/test.jsonl',
     cwd: '/home/someone/aurora-hub-work/some-task',
     hook_event_name: 'PreToolUse',
     tool_name: tool,
-    tool_input: { ...input, description: 'What the command does' },
+    tool_input: { ...fields, description: 'What the command does' },
     tool_use_id: 'toolu_test',
   });
+}
+function hook(tool: string, fields: Record<string, string>) {
   const r = spawnSync('bash', ['-c', commandLine], {
-    input: json,
+    input: input(tool, fields),
     encoding: 'utf8',
     env: { ...process.env, CLAUDE_PROJECT_DIR: ROOT },
   });
@@ -67,6 +69,27 @@ const REFUSED: [string, string][] = [
   ['yarn install', 'scripts/npm.sh'],
   ['pnpm test', 'scripts/npm.sh'],
   ['echo a\nnpm test', 'scripts/npm.sh'],
+  ['if true; then npm test; fi', 'scripts/npm.sh'],
+  ['for f in a b; do node $f; done', 'scripts/npm.sh'],
+  ['! npm test', 'scripts/npm.sh'],
+  ['\\npm test', 'scripts/npm.sh'],
+  ['env -i node x.js', 'scripts/npm.sh'],
+  ['corepack enable', 'scripts/npm.sh'],
+  ['grep -q x <<< foo; npm test', 'scripts/npm.sh'],
+  ['echo $((1<<b)); npm test', 'scripts/npm.sh'],
+  ['cat <<EOF; npm test\nbody\nEOF', 'scripts/npm.sh'],
+  ["cat <<'END-X'\nbody\nEND-X\nnpm test", 'scripts/npm.sh'],
+  ['git commit -m "a ; b" && npm test', 'scripts/npm.sh'],
+  ['git push origin "main"', 'never push to main'],
+  ["git push origin 'main'", 'never push to main'],
+  ['(git push -f)', 'forced push'],
+  ['ls /srv/hub/secrets', 'secrets'],
+  ['grep -r token secrets', 'secrets'],
+  ['rg -n token ./secrets/', 'secrets'],
+  ['cat "secrets/github_token"', 'secrets'],
+  ['docker compose exec hub cat < secrets/x', 'secrets'],
+  ['gh auth token', "gh's token"],
+  ['gh auth status --show-token', "gh's token"],
 ];
 
 const ALLOWED = [
@@ -90,11 +113,23 @@ const ALLOWED = [
   "cat > docs/x.md <<'EOF'\nPut the token in ./secrets/github_token.\nnpm test\nEOF\necho done",
   'python3 - <<EOF\nprint("secrets/")\nEOF',
   'echo secrets',
+  'gh api graphql -f query=\'{ node(id: "PVT_x") { id } }\'',
+  'git commit -m "fix(deps): pin types (node 26)"',
+  'git commit -m "chore: bump deps; npm audit is clean"',
+  'gh pr comment 4 --body "Works | node 26"',
+  'gh pr create --title "x" --body "Line one\nnode 26 runs it\nnpm test passes"',
+  'grep secrets/ docs/deploy.md',
+  'rg -n "secrets/" docs',
+  'git log -- secrets/',
+  'git commit -m "docs(deploy): say ./secrets/ holds the token"',
+  'echo "see ./secrets/github_token"',
+  'gh auth status',
+  'git commit -m "it\\"s; npm"',
 ];
 
 describe('the agents hook', () => {
   it('is set up for the tools it reads', () => {
-    expect(entry.matcher).toBe('Bash|Read|Grep|Edit|Write');
+    expect(entry.matcher).toBe('Bash|Read|Grep|Glob|Edit|Write');
   });
 
   it.each(REFUSED)('refuses %j', (command, says) => {
@@ -117,16 +152,40 @@ describe('the agents hook', () => {
     expect(hook('Read', { file_path: '/home/someone/aurora-hub/docs/deploy.md' }).code).toBe(0);
     expect(hook('Read', { file_path: '/home/someone/aurora-hub/scripts/init-secrets.sh' }).code).toBe(0);
     expect(hook('Grep', { pattern: 'secrets/', path: '/home/someone/aurora-hub/docs' }).code).toBe(0);
-    expect(hook('Glob', { pattern: 'secrets/*' }).code).toBe(0);
+    expect(hook('Glob', { pattern: 'secrets/*' }).code).toBe(2);
+    expect(hook('Glob', { pattern: '**/*.ts' }).code).toBe(0);
   });
 
   it('reads a command whatever piece of the input its escapes fall on', () => {
     // The hook decodes 4096 characters at a time: an escape cut in two
-    // must still decode, and a rule after it still apply.
-    for (let pad = 4000; pad < 4110; pad++) {
-      const command = `echo "${'x'.repeat(pad)}\\"\\\\\\n" ; git push --force`;
-      expect(bash(command).code, `padding ${pad}`).toBe(2);
+    // must still decode, and a rule after it still apply. The escapes are
+    // placed on each side of the first cut.
+    const escapes = '\\"\\\\\\n';
+    const command = (pad: number) => `echo "${'x'.repeat(pad)}${escapes}" ; git push --force`;
+    const json = input('Bash', { command: command(0) });
+    const at = json.indexOf('"command":"') + '"command":"'.length + 'echo "'.length;
+    const first = 4096 - at - JSON.stringify(escapes).length;
+    expect(first).toBeGreaterThan(0);
+    for (let pad = first - 2; pad < first + JSON.stringify(escapes).length + 2; pad++) {
+      expect(bash(command(pad)).code, `padding ${pad}`).toBe(2);
     }
+  });
+
+  it('stays quick on a long here-document', () => {
+    const body = Array.from({ length: 4000 }, (_, i) => `line ${i}: "quoted" 'and' ./secrets/x; npm`).join('\n');
+    const started = Date.now();
+    expect(bash(`cat > docs/x.md <<'EOF'\n${body}\nEOF\ngit push --force`).code).toBe(2);
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  it('stays quick on many quotes', () => {
+    // Each quote costs a pass over the rest of the text: 1000 quotes in
+    // 15 KB, a long command, take a fraction of a second. Past the
+    // settings' 5 s timeout, Claude Code lets the call through.
+    const args = Array.from({ length: 500 }, (_, i) => `"a${i}; b"`).join(' ');
+    const started = Date.now();
+    expect(bash(`echo ${args}; npm test`).code).toBe(2);
+    expect(Date.now() - started).toBeLessThan(2000);
   });
 
   it('lets everything through when it is broken, never refuses everything', () => {

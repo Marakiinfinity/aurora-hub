@@ -437,5 +437,11 @@ puts in scope. A code owner reviews them.
 - [ ] Workflows keep `permissions: contents: read` unless a job needs more,
       and say why; no `pull_request_target`, no secret given to a fork's
       code, no third-party action that isn't pinned to a commit.
-- [ ] Scripts don't send anything anywhere, and don't read `secrets/`.
+- [ ] Scripts don't send anything anywhere, and don't read `secrets/`. The
+      exceptions are the maintainers' scripts that say what they write and
+      write only that: `pr-screenshots.sh` (its branch), `setup-labels.sh`
+      (missing labels), `issue-board.sh` (an issue's Status).
+- [ ] A change to `.claude/` (the agents' hook and its settings) is
+      read as code that runs on every agent's machine: what it refuses,
+      what it lets through, and its test table changed with it.
 - [ ] The image still runs as before (CI's `image` job smoke-tests it).

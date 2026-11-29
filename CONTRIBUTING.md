@@ -36,10 +36,13 @@ scripts/npm.sh run build:web
 NODE_IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble scripts/npm.sh run test:e2e
 ```
 
-`scripts/check.sh` runs them all in that order and stops at the first that
+`scripts/check.sh` runs the checks as CI does (lint, typecheck, the tests,
+the web build, the browser tests; not `npm ci`) and stops at the first that
 fails (`--no-e2e` to leave out the browser tests). A draft title and
 description can be checked before the pull request exists:
-`scripts/npm.sh run --silent check-pr -- --title "<title>" --body-file <file>`.
+`scripts/npm.sh run --silent check-pr -- --title "<title>" --body-file <file>`,
+with the file inside the repository (`.scratch/` is ignored by git): the
+check runs in a container that sees only the repository.
 
 `scripts/npm.sh run format` fixes formatting. After a change to
 `src/db/schema.ts`, generate its migration with
