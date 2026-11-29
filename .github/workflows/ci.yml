@@ -35,9 +35,9 @@ jobs:
         env:
           CI: "true"
 
+  # The three jobs run side by side: the run lasts as long as the slowest.
   e2e:
     runs-on: ubuntu-latest
-    needs: check
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,7 +63,6 @@ jobs:
   # amd64 one against Postgres and Redis (scripts/smoke-image.sh).
   image:
     runs-on: ubuntu-latest
-    needs: check
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
