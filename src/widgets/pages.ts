@@ -2,13 +2,14 @@
 // /epic/<n>, /milestone/<n>): pure functions of the latest snapshot and the
 // few rows it doesn't hold (closed issues, someone's merges), which the
 // routes in src/http/pages.ts read. Each gathers what the cards scatter: a
-// person's PRs with where each stands, what they review, their issues and
-// their agents; an epic's or a milestone's issues by board column, with the
-// PR that closes each.
+// person's work as their own Today has it (./my-work.ts), their epics and
+// agents; an epic's or a milestone's issues by board column, with the PR
+// that closes each.
 
 import { type Age, LANES, type LaneId, placeOf } from '../domain/pipeline.js';
 import { isEpic } from './epics.js';
-import { nextReviews, type PrView, prView, type Snapshot, type SnapshotPr } from './model.js';
+import { type PrView, prView, type Snapshot, type SnapshotPr } from './model.js';
+import { buildMyWork, type MyWork } from './my-work.js';
 import { BOARD_STATUSES, isOverdue } from './phase2.js';
 import { buildWork, type WorkPerson } from './work.js';
 
@@ -65,16 +66,12 @@ export interface IssueGroup {
 
 export interface PersonModel {
   login: string;
-  /** Their open PRs, each with its lane: the ones furthest along first. */
-  prs: PlacedPr[];
-  /** PRs they are reviewing now (their reporter or Claude hook says so). */
-  reviewing: PrView[];
-  /** What they would review next, as My queue would suggest it. */
-  next: PrView[];
-  /** How many of those their profiles' limits leave out. */
-  nextLimited: number;
-  /** Open issues assigned to them, by board column; epics apart. */
-  issues: IssueGroup[];
+  /**
+   * Their work as their own Today has it (./my-work.ts), from what the
+   * reader may see: the same items in the same stages.
+   */
+  myWork: MyWork;
+  /** Epics assigned to them: landmarks, not work. */
   epics: PageIssue[];
   /** Their agent tasks and sessions, when they run a reporter. */
   work: WorkPerson | null;
@@ -189,22 +186,18 @@ function people(items: PageIssue[]): { login: string; open: number }[] {
 
 const closedFirst = (a: PageIssue, b: PageIssue) => (b.closedAt ?? '').localeCompare(a.closedAt ?? '');
 
+/** `roles`: theirs, as they last signed in (none when they never did). */
 export function buildPerson(
   login: string,
   snap: Snapshot,
   merged: { number: number; title: string; url: string; at: string }[],
   now: Date,
+  roles: string[] = [],
 ): PersonModel {
-  const order = LANES.map((l) => l.id);
   const humans = snap.prs.filter((p) => !p.isBot);
-  const prs = humans
-    .filter((p) => same(p.author, login))
-    .map((p) => placed(p, now))
-    // The furthest along first: what is about to land, down to what waits on them.
-    .sort((a, b) => Number(a.onHold) - Number(b.onHold) || order.indexOf(b.lane) - order.indexOf(a.lane));
   const prsByIssue = closers(snap, now);
-  const theirs = snap.board
-    .filter((i) => i.assignees.some((a) => same(a, login)))
+  const epics = snap.board
+    .filter((i) => isEpic(i) && i.assignees.some((a) => same(a, login)))
     .map((i) =>
       issueView(
         {
@@ -229,16 +222,14 @@ export function buildPerson(
     .filter((t): t is string => !!t)
     .sort((a, b) => Date.parse(a) - Date.parse(b));
   // Their login as GitHub writes it, from wherever it shows.
-  const named = theirs.flatMap((i) => i.assignees).find((a) => same(a, login));
-  const suggested = nextReviews(login.toLowerCase(), snap);
+  const named =
+    humans.find((p) => same(p.author, login))?.author ??
+    snap.board.flatMap((i) => i.assignees).find((a) => same(a, login));
+  const shown = work?.login ?? named ?? login;
   return {
-    login: prs[0]?.pr.author ?? work?.login ?? named ?? login,
-    prs,
-    reviewing: humans.filter((p) => (p.reviewing ?? []).some((r) => same(r, login))).map(prView),
-    next: suggested.items.map(({ item }) => prView(item)),
-    nextLimited: suggested.leftOut.length,
-    issues: byStatus(theirs.filter((i) => !isEpic({ issueType: i.type }))),
-    epics: theirs.filter((i) => isEpic({ issueType: i.type })),
+    login: shown,
+    myWork: buildMyWork(shown, snap, { roles }),
+    epics,
     work,
     merged,
     lastActive: theirOwn.at(-1) ?? null,

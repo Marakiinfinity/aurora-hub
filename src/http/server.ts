@@ -160,6 +160,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
       bots: deps.bots ?? [],
       widgets: deps.widgets,
+      teamMembers: members,
     });
     await registerContribute(app, {
       db: deps.db,

@@ -201,8 +201,9 @@ describe('what each person is sent', () => {
     const today = (await get('ann', '/api/widgets/today')).json();
     expect(
       today.groups
-        .find((g: { id: string }) => g.id === 'test')
-        ?.items.map((i: { issue: { number: number } }) => i.issue.number),
+        .flatMap((g: { items: { kind: string; issue: { number: number } }[] }) => g.items)
+        .filter((i: { kind: string }) => i.kind === 'test')
+        .map((i: { issue: { number: number } }) => i.issue.number),
     ).toEqual([30]);
   });
 
@@ -265,7 +266,11 @@ describe('what each person is sent', () => {
       (await numbers('bob', '/api/board?list=all', (j: { items: { number: number }[] }) => j.items)).sort(),
     ).toEqual([21, 22, 30, 31]);
     const today = (await get('bob', '/api/widgets/today')).json();
-    expect(today.groups.find((g: { id: string }) => g.id === 'test')).toBeUndefined();
+    expect(
+      today.groups
+        .flatMap((g: { items: { kind: string }[] }) => g.items)
+        .filter((i: { kind: string }) => i.kind === 'test'),
+    ).toEqual([]);
     expect((await get('pm', '/api/qa')).statusCode).toBe(200);
     expect((await numbers('pm', '/api/prs', (j: { items: { number: number }[] }) => j.items)).sort()).toEqual([42, 44]);
   });

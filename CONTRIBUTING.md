@@ -39,6 +39,9 @@ NODE_IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble scripts/npm.sh run test:e2
 `scripts/npm.sh run format` fixes formatting. After a change to
 `src/db/schema.ts`, generate its migration with
 `scripts/npm.sh run db:generate -- --name <what-changed>` and commit it.
+The tests' databases are migrated once per run (`test/helpers/global-db.ts`),
+never inside a test: to test what a migration does to existing rows, add its
+tag to `BEFORE` there and start from `testDbBefore('<tag>')`.
 
 The desktop app (`desktop/`) is Rust: its own checks and setup are in
 [docs/desktop.md](docs/desktop.md#developing), and its CI runs only when it

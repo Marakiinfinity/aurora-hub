@@ -22,6 +22,7 @@ import { api, put } from './Priorities';
 import { useOpenPr } from './PrPanel';
 import { PrList } from './PrRow';
 import { epicPath, follow, navigate, prPath, setLens, signIn } from './route';
+import { WorkList } from './Today';
 import { Ago, Since } from './time';
 import type {
   ClaimedIssue,
@@ -35,7 +36,6 @@ import type {
   PageIssue,
   PersonModel,
   PlacedPr,
-  PrView,
   QaIssue,
   QaPageModel,
   TheirIssue,
@@ -210,53 +210,6 @@ function Meter({ done, total }: { done: number; total: number }) {
   );
 }
 
-/** An open PR with its lane, as on Ship. */
-function PlacedRow({ p }: { p: PlacedPr }) {
-  const open = useOpenPr()(p.pr.number);
-  return (
-    <li className={`pr status-${p.pr.status}`}>
-      <div className="pr-head">
-        <a className="pr-number" href={prPath(p.pr.number)} onClick={open}>
-          #{p.pr.number}
-        </a>
-        <a className="pr-title" href={prPath(p.pr.number)} onClick={open} title={p.pr.title}>
-          {p.pr.title}
-        </a>
-      </div>
-      <div className="pr-meta">
-        <span className={`tag ${p.onHold ? 'tone-muted' : 'tone-violet'}`}>{p.onHold ? 'ON HOLD' : p.laneLabel}</span>
-        <span className="tag tone-muted">{p.why}</span>
-        {p.pr.conflicting ? <span className="tag tone-danger">needs rebase</span> : null}
-        <span className={`ago age-${p.age}`} title="In this lane since">
-          <Ago at={p.since} />
-        </span>
-      </div>
-    </li>
-  );
-}
-
-function PrLine({ pr }: { pr: PrView }) {
-  const open = useOpenPr()(pr.number);
-  return (
-    <li className={`pr status-${pr.status}`}>
-      <div className="pr-head">
-        <a className="pr-number" href={prPath(pr.number)} onClick={open}>
-          #{pr.number}
-        </a>
-        <a className="pr-title" href={prPath(pr.number)} onClick={open} title={pr.title}>
-          {pr.title}
-        </a>
-      </div>
-      <div className="pr-meta">
-        {pr.author ? <PersonLink login={pr.author} /> : null}
-        <span className="ago">
-          <Ago at={pr.updatedAt} />
-        </span>
-      </div>
-    </li>
-  );
-}
-
 function IssueRow({ i }: { i: PageIssue }) {
   const epic = i.type === 'Epic';
   return (
@@ -342,6 +295,15 @@ const dueDate = (iso: string) =>
 
 const countOf = (groups: IssueGroup[]) => groups.reduce((n, g) => n + g.items.length, 0);
 
+/** A person's work by stage, as their own Today has it (src/widgets/my-work.ts). */
+const PERSON_STAGES = [
+  ['act', 'Act now'],
+  ['next', 'Up next'],
+  ['flight', 'In flight'],
+  ['others', 'Waiting on others'],
+  ['parked', 'Parked'],
+] as const;
+
 export function PersonPage({ login }: { login: string }) {
   const { data, error } = usePage<PersonModel>(`/api/people/${encodeURIComponent(login)}`);
   useTitle(data?.login ?? login);
@@ -380,55 +342,23 @@ export function PersonPage({ login }: { login: string }) {
         <Status error={error} what={`anyone called ${login}`} invalid={`${login} is not a GitHub login.`} />
       ) : (
         <>
-          <Section title="Their PRs" count={data.prs.length}>
-            {data.prs.length ? (
-              <ul className="prs">
-                {data.prs.map((p) => (
-                  <PlacedRow key={p.pr.number} p={p} />
-                ))}
-              </ul>
-            ) : (
-              <p className="empty">No open PR.</p>
-            )}
-          </Section>
-          <Section title="Reviewing" count={data.reviewing.length}>
-            {data.reviewing.length ? (
-              <>
-                <h3>Now</h3>
-                <ul className="prs">
-                  {data.reviewing.map((p) => (
-                    <PrLine key={p.number} pr={p} />
-                  ))}
-                </ul>
-              </>
-            ) : null}
-            <h3>Next</h3>
-            {data.next.length ? (
-              <ul className="prs">
-                {data.next.map((p) => (
-                  <PrLine key={p.number} pr={p} />
-                ))}
-              </ul>
-            ) : (
-              <p className="empty">
-                {data.nextLimited ? 'Nothing within their limits.' : 'Nothing waits for a review from them.'}
-              </p>
-            )}
-            {data.nextLimited ? (
-              <p className="hint lens-hidden">
-                {data.nextLimited} left out by the limits of their profile or the team focus
-              </p>
-            ) : null}
-          </Section>
-          <Section title="Issues" count={countOf(data.issues)}>
-            <Groups groups={data.issues} empty="No open issue assigned." />
-            {data.epics.length ? (
-              <>
-                <h3>Epics</h3>
-                <Issues items={data.epics} empty="" />
-              </>
-            ) : null}
-          </Section>
+          {PERSON_STAGES.map(([stage, title]) => {
+            const items = data.myWork.items.filter((i) => i.stage === stage);
+            return (
+              <Section key={stage} title={title} count={items.length}>
+                {items.length ? (
+                  <WorkList items={items} roles={data.myWork.roles.length > 1} theirs />
+                ) : (
+                  <p className="empty">Nothing here now.</p>
+                )}
+              </Section>
+            );
+          })}
+          {data.epics.length ? (
+            <Section title="Epics" count={data.epics.length}>
+              <Issues items={data.epics} empty="" />
+            </Section>
+          ) : null}
           {data.work?.tasks.length ? (
             <Section title="Agent tasks" count={data.work.tasks.length}>
               <ul className="prs">

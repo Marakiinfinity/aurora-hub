@@ -18,7 +18,7 @@ import {
 import type { Membership } from '../../src/auth/team.js';
 import type { Db } from '../../src/db/client.js';
 import { apiTokens, sessions } from '../../src/db/schema.js';
-import { testDb } from '../helpers/db.js';
+import { testDb, testDbBefore } from '../helpers/db.js';
 
 let db: Db;
 let close: () => Promise<void>;
@@ -145,49 +145,29 @@ describe('looking a login up', () => {
 
 describe('the contributor rule', () => {
   it('is seeded once, and never over a rule a planner gave the role, nor a team that gives it', async () => {
-    const { cp, mkdtemp, readFile, rm, writeFile } = await import('node:fs/promises');
-    const { tmpdir } = await import('node:os');
-    const { join } = await import('node:path');
-    const { PGlite } = await import('@electric-sql/pglite');
-    const { drizzle } = await import('drizzle-orm/pglite');
-    const { migrate } = await import('drizzle-orm/pglite/migrator');
-    const { migrationsFolder } = await import('../../src/db/client.js');
-    const before = await mkdtemp(join(tmpdir(), 'hub-migrations-'));
-    try {
-      await cp(migrationsFolder, before, { recursive: true });
-      const journal = JSON.parse(await readFile(join(before, 'meta/_journal.json'), 'utf8'));
-      const at = journal.entries.findIndex((e: { tag: string }) => e.tag === '0022_sign-in-people');
-      journal.entries = journal.entries.slice(0, at);
-      await writeFile(join(before, 'meta/_journal.json'), JSON.stringify(journal));
-      // A team the planners added gives the role: its members keep what they see.
-      const withTeam = new PGlite();
-      await migrate(drizzle(withTeam), { migrationsFolder: before });
-      await withTeam.query(
-        "INSERT INTO sign_in_teams (team, name, role, added_by) VALUES ('helpers', 'Helpers', 'contributor', 'pm')",
-      );
-      await migrate(drizzle(withTeam), { migrationsFolder });
-      expect((await withTeam.query("SELECT 1 FROM access_rules WHERE scope = 'role:contributor'")).rows).toEqual([]);
-      await withTeam.close();
+    // A team the planners added gives the role: its members keep what they see.
+    const withTeam = await testDbBefore('0022_sign-in-people');
+    await withTeam.client.query(
+      "INSERT INTO sign_in_teams (team, name, role, added_by) VALUES ('helpers', 'Helpers', 'contributor', 'pm')",
+    );
+    await withTeam.migrateRest();
+    expect((await withTeam.client.query("SELECT 1 FROM access_rules WHERE scope = 'role:contributor'")).rows).toEqual(
+      [],
+    );
+    await withTeam.client.close();
 
-      const client = new PGlite();
-      const old = drizzle(client);
-      await migrate(old, { migrationsFolder: before });
-      const theirs = '{"prs":{"level":"all","labels":[]},"issues":{"level":"all","labels":[]},"qa":"none"}';
-      await client.query(
-        `INSERT INTO access_rules (scope, rule, set_by) VALUES ('role:contributor', '${theirs}', 'pm')`,
-      );
-      await migrate(old, { migrationsFolder });
-      const rules = await client.query<{ rule: unknown; set_by: string }>(
-        "SELECT rule, set_by FROM access_rules WHERE scope = 'role:contributor'",
-      );
-      expect(rules.rows).toEqual([{ rule: JSON.parse(theirs), set_by: 'pm' }]);
-      const log = await client.query<{ text: string }>('SELECT text FROM access_log');
-      expect(log.rows.map((r) => r.text)).not.toContain(
-        "set the contributor role's rule: PRs their own, issues their own, QA none",
-      );
-      await client.close();
-    } finally {
-      await rm(before, { recursive: true, force: true });
-    }
+    const { client, migrateRest } = await testDbBefore('0022_sign-in-people');
+    const theirs = '{"prs":{"level":"all","labels":[]},"issues":{"level":"all","labels":[]},"qa":"none"}';
+    await client.query(`INSERT INTO access_rules (scope, rule, set_by) VALUES ('role:contributor', '${theirs}', 'pm')`);
+    await migrateRest();
+    const rules = await client.query<{ rule: unknown; set_by: string }>(
+      "SELECT rule, set_by FROM access_rules WHERE scope = 'role:contributor'",
+    );
+    expect(rules.rows).toEqual([{ rule: JSON.parse(theirs), set_by: 'pm' }]);
+    const log = await client.query<{ text: string }>('SELECT text FROM access_log');
+    expect(log.rows.map((r) => r.text)).not.toContain(
+      "set the contributor role's rule: PRs their own, issues their own, QA none",
+    );
+    await client.close();
   });
 });

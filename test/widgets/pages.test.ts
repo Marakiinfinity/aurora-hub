@@ -68,7 +68,7 @@ const snapshot = (prs: SnapshotPr[], issues: SnapshotBoardIssue[] = []): Snapsho
   board: issues,
   agents: [],
   staleDays: 7,
-  issues: [],
+  issues: issues.map((i) => ({ ...i, updatedAt: i.updatedAt ?? '2026-11-15T00:00:00Z' })),
   prs,
   computedAt: NOW.toISOString(),
 });
@@ -94,22 +94,20 @@ describe('the person page', () => {
   const merged = [{ number: 9, title: 'PR 9', url: 'u9', at: '2026-11-21T09:00:00Z' }];
   const m = buildPerson('ALICE', s, merged, NOW);
 
-  it('lists their PRs furthest along first, each with its lane, on hold last', () => {
-    expect(m.prs.map((p) => [p.pr.number, p.lane, p.onHold])).toEqual([
-      [2, 'ready', false],
-      [1, 'review', false],
-      [3, 'waiting', false],
-      [4, 'review', true],
-    ]);
-    expect(m.prs[0]?.laneLabel).toBe('Ready to merge');
-  });
-
-  it('shows what they review, what to review next, their issues by column and their merges', () => {
-    expect(m.reviewing.map((p) => p.number)).toEqual([5]);
-    // Not their own, not one someone is reviewing already.
-    expect(m.next.map((p) => p.number)).toEqual([7]);
-    expect(m.nextLimited).toBe(0);
-    // A limit their next review doesn't match: none suggested, and the page says how many.
+  it('shows their work in the stages of their own Today', () => {
+    expect(Object.fromEntries(m.myWork.items.map((i) => [i.key, [i.stage, i.reason]]))).toEqual({
+      'pr-3': ['act', 'ci-failed'],
+      'pr-5': ['act', 'reviewing'],
+      // Not their own, not one someone is reviewing already.
+      'pr-7': ['next', 'next-review'],
+      'issue-12': ['next', 'todo'],
+      'pr-2': ['flight', 'ready'],
+      'issue-11': ['flight', 'in-progress'],
+      'pr-1': ['others', 'in-review'],
+      'pr-4': ['parked', 'on-hold'],
+    });
+    expect(m.myWork.items.find((i) => i.key === 'issue-12')?.issue?.prs).toEqual([2]);
+    // A limit their next review and their Todo issue don't match: parked, counted.
     const limited = buildPerson(
       'ALICE',
       {
@@ -123,18 +121,21 @@ describe('the person page', () => {
       merged,
       NOW,
     );
-    expect(limited.next).toEqual([]);
-    expect(limited.nextLimited).toBe(1);
-    expect(m.issues.map((g) => [g.status, g.items.map((i) => i.number)])).toEqual([
-      ['Todo', [12]],
-      ['In progress', [11]],
-    ]);
-    expect(m.issues[0]?.items[0]?.pr?.pr.number).toBe(2);
+    expect(limited.myWork.items.filter((i) => i.limited).map((i) => i.key)).toEqual(['issue-12', 'pr-7']);
+  });
+
+  it('takes their roles: a maintainer’s moves are theirs', () => {
+    const asMaintainer = buildPerson('ALICE', s, merged, NOW, ['dev', 'maintainer']);
+    expect(asMaintainer.myWork.items.find((i) => i.key === 'pr-2')).toMatchObject({ stage: 'act', reason: 'to-merge' });
+  });
+
+  it('shows their epics, their merges, and when they were last active', () => {
     expect(m.epics.map((e) => e.number)).toEqual([13]);
     expect(m.merged).toEqual(merged);
     // Their own commits, not the merge (a maintainer's) nor a PR's update time.
     expect(m.lastActive).toBe('2026-11-20T10:00:00Z');
     expect(m.login).toBe('alice');
+    expect(m.myWork.login).toBe('alice');
   });
 });
 

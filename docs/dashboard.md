@@ -58,11 +58,11 @@ work).
   author and the bots (the workflow asks for a team member, in the last
   50); and the Hub doesn't know which PR a maintainer has just given a slot.
   The footnote counts the labelled PRs when no contributor line is drawn.
-- **`me`** (My queue): the signed-in user's PRs in the same groups, their
-  hidden ones, and **Next up**: the issues assigned to them in the board's
-  Todo (epics left out; claims too stay only while in Todo) and the next PRs for them to review, in one list in queue order, within
-  the profiles' limits, with how many the limits leave out
-  ([Priorities](priorities.md)).
+- **`me`** (My queue): a summary of the signed-in user's
+  [work](#your-work-one-engine), the same items as Today: how many are in
+  each stage, the first five of Act now then Up next, how many the
+  profiles' limits leave out ([Priorities](priorities.md)), and a link to
+  Today. The shared filter doesn't apply to it: it is yours.
 - **`builds`**: `main`'s head and CI (failed checks named), the latest
   merge-queue runs, the latest nightly and stable release with downloads.
   Self-hosted runners are worked out from their CI jobs (`workflow_job`
@@ -79,8 +79,8 @@ work).
   the open ones, and how many of those are In progress on the board. The
   counts come with the 10-minute issues sync, the In progress ones as the
   board changes, so they can briefly disagree. Epics
-  are left out of `work` (never In progress, never stale) and of My queue's
-  issues.
+  are left out of `work` (never In progress, never stale) and of everyone's
+  [work](#your-work-one-engine).
 - **`crashes`**: the viewer's crash reports, grouped by the signature the
   Crash triage workflow wrote into each (`scripts/tools/crash-triage.ps1` of
   the Aurora Viewer repository, whose reading half `src/domain/crash-report.ts`
@@ -163,51 +163,28 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
 ## Today
 
 **Today** (`/today`, first at the top; widget `today`, built for each
-signed-in person) lists only what needs you now, in five groups, each item
-once, in the order the planners steer the work:
-
-| Group           | What                                                                                                                                                                                                                  |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Waiting on you  | A Claude session of yours blocked on you (from a reporter that is online); your PRs with red CI, changes asked, or a conflict to rebase                                                                               |
-| Reviews         | The PRs you are reviewing now, then the next ones My queue suggests                                                                                                                                                   |
-| To test         | As a QA: the issues given to you (`qa-assigned`, the board's QA field naming you) in Waiting Review, until you comment on them after they got there; not for a rule without QA work                                   |
-| As a maintainer | For planners (hub.config.yaml `planners`): runs to approve, decisions after a review, PRs ready to merge (not conflicting), a blocked or stuck merge queue; past six, the rest folded under the first five            |
-| Your issues     | Every issue assigned to you in Triage, Todo or In progress (epics left out), and the ones you [claimed](#contribute) there or in a column before them (Backlog, none); urgent ones not started and quiet ones flagged |
-
-Drafts and PRs on hold are left out: nothing presses there, a conflict
-included. Each item shows once, where it presses most: waiting on you, then
-the reviews you are in, then a maintainer's work (approving a PR's runs
-comes before reviewing it), then what to review next.
-
-Each group follows My queue's order ([priorities](priorities.md)): the
-board **Priority**, then the **entries** of your profile and the team focus
-(labels, and PR review for the next reviews), then the longest waiting, by
-the time each item shows (below). A PR takes the best Priority of the issues
-it closes, and their labels with its own. The profiles' limits hold for the
-next reviews, the issues to test and your issues, as in My queue, and their
-label limits for a maintainer's work (PR review is about the PRs waiting
-for a review: it doesn't limit those). A line at the bottom counts what
-they leave out of those this page would have listed.
-Your sessions come first in Waiting on you, and the next reviews keep My
-queue's own order, after the reviews you are in. A line at the top names
-the profiles in use and opens the Priorities window.
+signed-in person) is your [work](#your-work-one-engine) by stage, each item
+once: **Act now** and **Up next** in full, **In flight** and **Waiting on
+others** folded (shown only when they hold something), and what is parked
+(drafts, PRs on hold, what the limits left out) as a count at the bottom.
+The header counts Act now. When you wear several hats (dev, QA, contributor,
+planner), each item is tagged with its own.
 
 Each item gives why it is there and since when, with its Priority and the
 profile entry that placed it. A PR's time is how long it has been in its
 place, Ship's clock. An issue also shows its board column and the open PRs
-that close it. A waiting Claude session shows what it waits for (a
-question, a tool use to approve, or your reply after its turn ended), the
-open PR it last ran `gh pr` on with its title (when it is one you may see),
-where it runs (its task or the main checkout, and the PC) and how long the
-session has been open. An issue's time counts from when it was opened, except a flagged
-one's, from its last update, and one to test's, from when it reached
-Waiting Review. Ages are amber when slow and red when stuck:
-Ship's limits for PRs; two and five days for an urgent issue in Triage or
-Todo; `staleDays` and twice that for an In progress issue with no PR and no
-update for `staleDays`; a quarter of an hour and an hour for a waiting
-session; three and seven days for an issue to test, as for a review. When
-`main`'s CI is red, a line at the top says so. An empty group
-is left out, except a planner's. Only issues on the project board count.
+that close it. A PR one of your reporter's tasks is on says an agent is on
+it. A waiting Claude session shows what it waits for (a question, a tool use
+to approve, or your reply after its turn ended), the open PR it last ran
+`gh pr` on with its title (when it is one you may see), where it runs (its
+task or the main checkout, and the PC) and how long the session has been
+open. Ages are amber when slow and red when stuck: Ship's limits for PRs;
+two and five days for an urgent issue in Triage or Todo; `staleDays` and
+twice that for an In progress issue with no PR and no update for
+`staleDays`; a quarter of an hour and an hour for a waiting session; three
+and seven days for an issue to test, as for a review. When `main`'s CI is
+red, a line at the top says so. A line at the top names the profiles in use
+and opens the Priorities window.
 
 An issue to test leaves once its QA comments on it after it reached Waiting
 Review (any comment of theirs: their note that all is well is their part
@@ -222,11 +199,11 @@ One the Hub hasn't read that way yet shows until it has.
 
 ## Your work, one engine
 
-Today, My queue and a person's page each chose a person's items with rules
-of their own, and disagreed. They move one by one to a single engine,
-`buildMyWork` (`src/widgets/my-work.ts`), and then only filter what it
-gives. It places each item of a person once, in the first of five stages
-that takes it:
+Today, My queue and a person's page show one engine's answer, `buildMyWork`
+(`src/widgets/my-work.ts`): none of them selects anything of its own, and a
+test fails if one starts to (`test/widgets/my-work-contract.test.ts`). It
+places each item of a person once, in the first of five stages that takes
+it:
 
 | Stage             | What                                                                                                                                                                                                                                                                                                                                                                       |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -239,14 +216,15 @@ that takes it:
 A maintainer's moves are the team's runs to approve, decisions after a
 review, PRs ready to merge and a blocked or stuck merge queue, within the
 profiles' label limits (never leaving out your own PR or one suggested to
-you). They go to people with the `maintainer` role, not to the planners (Today
-still gives them to the planners until it follows the engine): the
+you). They go to people with the `maintainer` role, not to the planners: the
 planner is the project manager, whose Act now holds the project's items
 only: Triage issues with no Priority or nobody assigned, In progress issues
 nobody is assigned to, claims with no PR quiet for `staleDays`, milestones
 due within a week with open issues, and other people blocked: a Claude
 session waiting a day, a PR stuck on its author or its reviewers (Ship's
-limits), an In progress issue untouched for twice `staleDays`.
+limits), an In progress issue untouched for twice `staleDays`. A project
+item never takes the place of the planner's own part in the same PR or
+issue: a stuck PR that is next for them to review stays a review of theirs.
 
 Within a stage, My queue's order ([priorities](priorities.md)); sessions
 come first in Act now, the next reviews keep My queue's order, and quiet
@@ -267,16 +245,13 @@ person's page: a PR's author (in the PR rows, the side panel and Ship), a
 person in Work in progress, and the people on these pages. An epic or a
 milestone opens its page from its card's title; all three from search.
 
-- **A person** (`/person/<login>`): their open PRs, each with its Ship lane
-  and how long it has been there (the furthest along first, on hold last);
-  the PRs they are reviewing now and what they would review next (as My
-  queue would suggest it to them, within their profiles' limits, with how
-  many the limits took a place from); the open issues assigned to them by board
-  column, with the PR closing each, and their epics apart; their agent tasks;
-  their latest 10 merges; and when they were last active: their last commit
-  to an open PR, review comment or report from their reporter (not a PR's
-  update time, which CI, bots and others move). Someone with nothing open
-  gets an empty page, not an error.
+- **A person** (`/person/<login>`): their [work](#your-work-one-engine) by
+  stage, the same items in the same stages as their own Today (with the roles
+  they last signed in with), from what you may see, worded in the third
+  person; their epics; their agent tasks; their latest 10 merges; and when
+  they were last active: their last commit to an open PR, review comment or
+  report from their reporter (not a PR's update time, which CI, bots and
+  others move). Someone with nothing open gets an empty page, not an error.
 - **An epic** (`/epic/<n>`): how many of its sub-issues are closed (GitHub's
   count), who has its open ones, the open ones by board column with the PR
   closing each (an active one before one on hold, then the furthest along),
@@ -353,10 +328,10 @@ offered to them through, whatever its issues level ([Access](access.md)).
 **Claim** takes an offered issue. A claim counts as the assignment, in the
 Hub only (it writes nothing to GitHub): the first to claim an issue has it,
 it leaves everyone else's offers and the planners' **Offer** picker, and it
-is theirs everywhere the Hub follows assignees: their Today (under Your
-issues, from whatever column a planner offered it, until it moves past In
-progress), My queue (while it is in Todo; both whatever their profile's
-limits), their person
+is theirs everywhere the Hub follows assignees: their
+[work](#your-work-one-engine) (Up next from whatever column a planner
+offered it, In flight once In progress, whatever their profile's limits),
+Today and My queue, their person
 page, the Board, epics and milestones (GitHub's own pages and the Hub's
 search by `assignee:` show GitHub's assignees only). Their rule lets it through, as what is offered to them. A
 claim lasts until they let it go (**Never mind**), a planner releases it
@@ -480,7 +455,7 @@ nightly yet, those 60), then the nightly and stable releases.
   `## What changes` and `## Tests`, the template's placeholders and hidden
   comments not counting. The description is read with every PR and from
   `pull_request` webhooks.
-- **PRs to review** (My queue's Next up, marked _to review_): up to ten
+- **PRs to review** (Up next in your [work](#your-work-one-engine), _next for you to review_): up to ten
   PRs ready for a review that aren't yours. Left out: drafts, PRs on hold,
   PRs someone is reviewing now, PRs that conflict, and PRs you reviewed
   since their last update. In queue order among your issues, where the
