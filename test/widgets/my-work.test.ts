@@ -438,6 +438,47 @@ describe('a person’s work', () => {
     expect(m.items.some((i) => i.key === 'pr-72' && i.relation === 'planner')).toBe(false);
   });
 
+  it('parks a maintainer’s move and a test the limits leave out, each once', () => {
+    const queue: QueueChoice = {
+      profiles: [{ id: 1, name: 'Audio', description: '', entries: [{ label: 'audio', hard: true }] }],
+      teamProfileId: 1,
+      picks: {},
+    };
+    const s = snap({
+      queue,
+      prs: [
+        snapPr(pr(8, { rollup: 'SUCCESS' }), { awaiting: true }), // runs, and a review: left out of both
+        snapPr(pr(9, { rollup: 'SUCCESS', queue: { position: 1, state: 'QUEUED' }, labels: ['audio'] })), // queued 8 days
+      ],
+      issues: [],
+      board: [board(51, 'Waiting Review', { qa: 'ALICE', labels: ['qa-assigned'], statusSince: RECENT })],
+    });
+    const m = buildMyWork('Alice', s, MAINTAINER);
+    expect(item(m, 'pr-9')).toMatchObject({ stage: 'act', reason: 'queue-stuck' });
+    expect(m.items.filter((i) => i.key === 'pr-8').map((i) => [i.stage, i.limited])).toEqual([['parked', true]]);
+    expect(item(m, 'test-51')).toMatchObject({ stage: 'parked', limited: true, reason: 'to-test' });
+  });
+
+  it('follows a claim through In progress and Waiting Review, whatever the case of the login', () => {
+    const s = snap({
+      prs: [],
+      issues: [issue(60, null, { assignees: [] }), issue(61, null, { assignees: [] })],
+      board: [
+        board(60, 'In progress', { assignees: ['ALICE'] }),
+        board(61, 'Waiting Review', { assignees: ['ALICE'] }),
+      ],
+      claims: [
+        { number: 60, login: 'ALICE', at: '2026-11-27T00:00:00Z' },
+        { number: 61, login: 'ALICE', at: '2026-11-27T00:00:00Z' },
+      ],
+    });
+    const m = buildMyWork('alice', s, DEV);
+    expect(m.items.map((i) => [i.key, i.stage, i.reason, i.relation])).toEqual([
+      ['issue-60', 'flight', 'in-progress', 'claimer'],
+      ['issue-61', 'others', 'with-qa', 'claimer'],
+    ]);
+  });
+
   it('maps sign-in roles onto the Hub’s', () => {
     expect(workRoles(['dev'], false)).toEqual(['dev']);
     expect(workRoles(['dev', 'maintainer', 'qa'], true)).toEqual(['dev', 'qa', 'planner']);

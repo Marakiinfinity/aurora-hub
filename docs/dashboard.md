@@ -239,7 +239,8 @@ that takes it:
 A maintainer's moves are the team's runs to approve, decisions after a
 review, PRs ready to merge and a blocked or stuck merge queue, within the
 profiles' label limits (never leaving out your own PR or one suggested to
-you). They go to people with the `maintainer` role, not to the planners: the
+you). They go to people with the `maintainer` role, not to the planners (Today
+still gives them to the planners until it follows the engine): the
 planner is the project manager, whose Act now holds the project's items
 only: Triage issues with no Priority or nobody assigned, In progress issues
 nobody is assigned to, claims with no PR quiet for `staleDays`, milestones

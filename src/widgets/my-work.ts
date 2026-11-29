@@ -293,7 +293,9 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
   ): Draft => {
     const place = placeOf(p, now);
     const { review, ...rest } = o;
-    const order = rank({ ...(review ? reviewInput : prInput)(p), since: place.since ?? NO_TIME }, entries);
+    // Sorted by the time it shows: its lane's, unless the item gives its own.
+    const shown = o.since === undefined ? place.since : o.since;
+    const order = rank({ ...(review ? reviewInput : prInput)(p), since: shown ?? NO_TIME }, entries);
     return base({
       key: `pr-${p.number}`,
       kind: 'pr',
@@ -661,8 +663,10 @@ function plannerItems(
   for (const c of snap.claims ?? []) {
     const b = snap.board.find((x) => x.number === c.number);
     const i = issueOf.get(c.number);
-    if (!i || closing.has(c.number) || (b && (b.boardStatus === TO_TEST || b.boardStatus === 'Done'))) continue;
-    const last = [c.at, b?.updatedAt ?? i.updatedAt].sort().at(-1) as string;
+    if (!i || isEpic(i) || closing.has(c.number) || (b && (b.boardStatus === TO_TEST || b.boardStatus === 'Done')))
+      continue;
+    const updated = b?.updatedAt ?? i.updatedAt;
+    const last = Date.parse(c.at) > Date.parse(updated) ? c.at : updated;
     if (ago(last) < staleMs) continue;
     out.push(
       base({

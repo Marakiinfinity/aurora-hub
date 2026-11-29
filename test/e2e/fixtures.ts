@@ -1,6 +1,8 @@
 // The fixture data of the UI smoke test (./serve.ts), for the tests that
-// build widgets from it too (a person's work on every fixture user). Times
-// are relative to `now`, so ages read the same whenever it runs.
+// build widgets from it too (a person's work on every fixture user). Its
+// own times are relative to `now`; the PRs' commits are at the PR fixtures'
+// fixed time (test/fixtures/prs/cases.ts), so their ages grow with the date:
+// a test pins `now`.
 
 import type { Db } from '../../src/db/client.js';
 import { parseTaskLines } from '../../src/domain/tasks.js';

@@ -23,7 +23,7 @@ project:
   name: Aurora Team Planning
 staleDays: 7
 # Days after its last commit before a reporter's task with commits and no PR
-# says "Open a PR?" (Today).
+# says "Open a PR?" (a person's work: docs/dashboard.md).
 openPrDays: 3
 calendar:
   includeNightlies: false
