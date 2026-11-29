@@ -6,7 +6,8 @@ import { expect, type Page, test } from '@playwright/test';
 
 const SECRET = 'e2e-webhook-secret';
 
-const tile = (page: Page, name: string) => page.getByRole('link', { name: new RegExp(`^${name}: open`) });
+const tile = (page: Page, name: string) =>
+  page.locator('.tile', { has: page.locator('.tile-name', { hasText: new RegExp(`^${name}$`) }) });
 /** A lane of the Pull requests page, by its heading. */
 const lane = (page: Page, name: string) =>
   page.locator('section.pulls-lane', { has: page.getByRole('heading', { name: new RegExp(`^${name}`) }) });

@@ -95,7 +95,7 @@ function Shell({
   return (
     <main className="page">
       <header className="page-head">
-        <a className="icon-button" href="/" title="Back to the dashboard" onClick={follow('/')}>
+        <a className="icon-button" href="/" title="Back to your start page" onClick={follow('/')}>
           <IconArrowLeft size={16} />
         </a>
         <h2>{title}</h2>

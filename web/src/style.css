@@ -1186,6 +1186,23 @@ fieldset.segmented {
   height: 10px;
 }
 
+/* Folding a page's section to its title (web/src/Pages.tsx). */
+.card-head .fold {
+  display: inline-flex;
+  margin: 0 calc(-1 * var(--sp-half)) 0 calc(-1 * var(--sp-2));
+  padding: var(--sp-half);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.card-head .fold:hover {
+  color: var(--ink);
+}
+.card.folded .card-head {
+  opacity: 0.85;
+}
 .icon-button.active {
   background: var(--violet);
   color: var(--on-accent);
@@ -2100,7 +2117,20 @@ fieldset.segmented {
   background: var(--teal);
 }
 .stack-4 {
+  background: var(--warn);
+}
+.stack-5 {
+  background: var(--success);
+}
+.stack-6 {
   background: var(--muted-dim);
+}
+.swatch {
+  display: inline-block;
+  width: var(--sp-2);
+  height: var(--sp-2);
+  margin-right: var(--sp-1);
+  border-radius: 2px;
 }
 .latest {
   display: flex;

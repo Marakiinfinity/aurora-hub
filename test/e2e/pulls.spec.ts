@@ -16,6 +16,8 @@ test('every open PR once, by lane, the stuck flagged and the held last', async (
   await expect(lane(page, 'Waiting on the author')).toContainText('#43');
   await expect(lane(page, 'Waiting on the author').getByRole('heading')).toContainText('1 stuck');
   await expect(lane(page, 'Waiting on the author').locator('.row', { hasText: '#43' })).toContainText('Red CI');
+  // A conflict says so, in red, until the author rebases.
+  await expect(page.locator('.pulls .row', { hasText: '#46' })).toContainText('Conflicts with main');
   // A decision keeps its review's notes under its row, and its clock starts at the review.
   const decision = lane(page, 'Needs a decision').locator('.row', { hasText: '#44' });
   await expect(decision).toContainText('For the human to decide: A or B');

@@ -54,16 +54,16 @@ const client = new QueryClient({ defaultOptions: { queries: { retry: 2, refetchO
 type CardKind = 'prs' | 'issues' | 'both' | null;
 
 /** Every card, in its default order. */
-const CARDS: Record<string, { title: string; Component: () => ReactNode; kind: CardKind }> = {
-  work: { title: 'Work in progress', Component: Work, kind: 'both' },
-  builds: { title: 'Build health', Component: Builds, kind: null },
-  mergequeue: { title: 'Merge queue', Component: MergeQueue, kind: 'prs' },
-  board: { title: 'Board', Component: Board, kind: 'issues' },
-  milestones: { title: 'Milestones', Component: Milestones, kind: null },
-  epics: { title: 'Epics', Component: Epics, kind: 'issues' },
-  crashes: { title: 'Crashes', Component: Crashes, kind: 'issues' },
-  tasks: { title: 'Tasks', Component: Tasks, kind: null },
-  activity: { title: 'Activity', Component: Activity, kind: 'both' },
+const CARDS: Record<string, { Component: () => ReactNode; kind: CardKind }> = {
+  work: { Component: Work, kind: 'both' },
+  builds: { Component: Builds, kind: null },
+  mergequeue: { Component: MergeQueue, kind: 'prs' },
+  board: { Component: Board, kind: 'issues' },
+  milestones: { Component: Milestones, kind: null },
+  epics: { Component: Epics, kind: 'issues' },
+  crashes: { Component: Crashes, kind: 'issues' },
+  tasks: { Component: Tasks, kind: null },
+  activity: { Component: Activity, kind: 'both' },
 };
 
 /**

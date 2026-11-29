@@ -214,7 +214,8 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
   were merged or closed, so a link never ends on an error; bots' PRs never.
   The side panel's **Page** button opens it. Signed out, the address goes
   through sign-in and comes back to the PR. The browser's Back returns to
-  where you were, and the logo at the top left to Pulse.
+  where you were, and the logo at the top left to your start page (Pulse, or
+  Contribute for a contributor alone).
 
 ## Today
 
@@ -258,7 +259,7 @@ One the Hub hasn't read that way yet shows until it has.
 
 ## Your work, one engine
 
-Today, My queue and a person's page show one engine's answer, `buildMyWork`
+Today, Pulse's You tile and a person's page show one engine's answer, `buildMyWork`
 (`src/widgets/my-work.ts`): none of them selects anything of its own, and a
 test fails if one starts to (`test/widgets/my-work-contract.test.ts`). It
 places each item of a person once, in the first of five stages that takes
@@ -267,7 +268,7 @@ it:
 | Stage             | What                                                                                                                                                                                                                                                                                                                                                                       |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Act now           | Your waiting Claude sessions (reporter online); your PRs with red CI, changes asked or a conflict; the reviews you are in, and those back for your re-review (your last review asked for changes and the author has committed since); your issues to test; a maintainer's moves for [maintainers](access.md#the-maintainer-role); the project's items for planners (below) |
-| Up next           | The next PRs to review (the ten My queue suggests); your Todo issues, your urgent Triage issues, your claims not started                                                                                                                                                                                                                                                   |
+| Up next           | The next PRs to review (the ten the queue suggests); your Todo issues, your urgent Triage issues, your claims not started                                                                                                                                                                                                                                                  |
 | In flight         | Your In progress issues (quiet ones first); your PRs waiting for a decision, ready or in the merge queue; a reporter's task with commits and no PR, which after `openPrDays` (hub.config.yaml, 3 days after its last commit) asks "Open a PR?"                                                                                                                             |
 | Waiting on others | Your PRs waiting for a review, a review slot or runs to be approved; your issues with the QA (Waiting Review); PRs whose author has yet to answer the changes you asked for                                                                                                                                                                                                |
 | Parked            | Your drafts and PRs on hold, and what the profiles' limits left out of Act now and Up next, counted                                                                                                                                                                                                                                                                        |
@@ -285,8 +286,8 @@ limits), an In progress issue untouched for twice `staleDays`. A project
 item never takes the place of the planner's own part in the same PR or
 issue: a stuck PR that is next for them to review stays a review of theirs.
 
-Within a stage, My queue's order ([priorities](priorities.md)); sessions
-come first in Act now, the next reviews keep My queue's order, and quiet
+Within a stage, the queue's order ([priorities](priorities.md)); sessions
+come first in Act now, the next reviews keep the queue's order, and quiet
 issues come first in In flight. A PR waits since it entered its place
 (the pipeline's clock); an issue since it was opened, or since its last update when
 it is urgent and not started, or quiet. A review a profile's limits leave
@@ -390,7 +391,7 @@ it leaves everyone else's offers and the planners' **Offer** picker, and it
 is theirs everywhere the Hub follows assignees: their
 [work](#your-work-one-engine) (Up next from whatever column a planner
 offered it, In flight once In progress, whatever their profile's limits),
-Today and My queue, their person
+Today and Pulse's You tile, their person
 page, the Board, epics and milestones (GitHub's own pages and the Hub's
 search by `assignee:` show GitHub's assignees only). Their rule lets it through, as what is offered to them. A
 claim lasts until they let it go (**Never mind**), a planner releases it
@@ -591,14 +592,16 @@ nothing to arrange, fold or hide.
   opening your home: Today, or the QA page for a QA alone.
 - **main and builds**: `main`'s CI, the nightly and when, what merged since,
   the self-hosted runners busy and queued. To Builds.
-- **Pull requests**: open in the pipeline, how many stuck, a bar per lane.
-  To Pull requests.
-- **Merge queue**: how many PRs in it (blocked ones in red), how long a
-  passing batch usually takes, and how many wait ready to merge. To Builds.
-- **Board**: open issues per column, a bar per column, Triage's oldest. To
-  the Board.
+- **Pull requests**: how many in the pipeline, how many stuck and held, a
+  bar per lane. To Pull requests.
+- **Merge queue**: how many PRs in it, as its card counts them (blocked
+  ones in red), how long a passing batch usually takes, how many wait ready
+  to merge, and the auto-merge requests apart. To Builds.
+- **Board**: open issues per column, a bar with a colour per column and
+  its swatch in the legend, Triage's oldest. To the Board.
 - **Milestones**: the next due open milestone, done of all, due in or
-  overdue by how many days. To Epics and milestones.
+  overdue by how many days (overdue once its whole due day has passed, as
+  the card says). To Epics and milestones.
 - **Contributors**: outside contributors' open PRs, how many to review and
   the oldest, those waiting for a review slot or with runs to approve. To
   Pull requests.
@@ -606,7 +609,9 @@ nothing to arrange, fold or hide.
   reports, the most reported, those waiting for the triage. To Crashes.
 - **Latest**: the five newest merges, new issues and releases. To Activity.
 
-A tile the reader's access empties is left out, as a card was: a QA alone
+A tile whose model can't be read says so. A tile's link reads as what the
+tile says, numbers included. A tile the reader's access empties is left
+out, as a card was: a QA alone
 gets builds, milestones, crashes and the latest. The tiles of the team's
 work (pull requests, the merge queue, the board, contributors) are a dev's
 and a planner's.
@@ -617,7 +622,8 @@ and a planner's.
 `web/src/Machines.tsx`) shows your PCs that run a [reporter](reporter.md),
 which is optional. For each: its reporter (the desktop app or
 `hub-reporter.ps1`) and version, when it last reported (offline past 20
-minutes), how many Claude sessions wait for you, then its tasks, waiting
+minutes, its sessions then shown as last known, none waiting), how many
+Claude sessions wait for you, then its tasks, waiting
 ones first (what each waits on: an answer to Claude, its PR's state, a
 review, or no PR yet, with its branch, commits ahead and files changed) and
 the sessions in the main checkout. It is drawn from Work in progress's model

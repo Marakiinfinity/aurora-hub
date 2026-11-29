@@ -6,7 +6,8 @@
 // its own. With no reporter, how to set one up: nothing else needs one.
 
 import { useQuery } from '@tanstack/react-query';
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useId, useState } from 'react';
+import { reporterKind } from './format';
 import { Reporter } from './Settings';
 import { Since } from './time';
 import { setPageTitle } from './title';
@@ -32,6 +33,12 @@ export function MachinesPage({ login }: { login?: string }) {
   useEffect(() => {
     setPageTitle('My machines');
     return () => setPageTitle(null);
+  }, []);
+  // A PC that stops reporting sends nothing: the clock marks it offline, as Work in progress does.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 30_000);
+    return () => clearInterval(t);
   }, []);
   if (error && !data) return <p className="empty page">Your machines could not be read ({String(error)}).</p>;
   if (!data || !login) return <p className="empty page">Loading…</p>;
@@ -76,12 +83,6 @@ export function MachinesPage({ login }: { login?: string }) {
   );
 }
 
-/** Which reporter a PC runs, from the version it sends: the desktop app's is `app-x.y.z`. */
-export function reporterKind(v: string | null): string {
-  if (!v) return 'Reporter';
-  return v.startsWith('app-') ? `Desktop app ${v.slice(4)}` : `hub-reporter.ps1 ${/^\d/.test(v) ? `v${v}` : v}`;
-}
-
 function Machine({
   person,
   machine,
@@ -95,9 +96,13 @@ function Machine({
   version: string | null;
   offline: boolean;
 }) {
+  const id = useId();
   const tasks = person.tasks.filter((t) => t.machine === machine);
   const main = person.mainSessions.find((s) => s.machine === machine)?.sessions ?? [];
-  const waiting = [...tasks.flatMap((t) => t.sessions), ...main].filter((s) => s.state === 'waiting').length;
+  // An offline PC's sessions are their last known state, not waiting now: Today leaves them out too.
+  const waiting = offline
+    ? 0
+    : [...tasks.flatMap((t) => t.sessions), ...main].filter((s) => s.state === 'waiting').length;
   // Waiting ones first, then the latest.
   const ordered = [...tasks].sort(
     (a, b) =>
@@ -105,10 +110,10 @@ function Machine({
       (b.lastActivityAt ?? '').localeCompare(a.lastActivityAt ?? ''),
   );
   return (
-    <section className={`machine${offline ? ' offline' : ''}`} aria-labelledby={`machine-${machine}`}>
+    <section className={`machine${offline ? ' offline' : ''}`} aria-labelledby={id}>
       <header className="machine-head">
         <span className="machine-dot" aria-hidden />
-        <h2 className="machine-title" id={`machine-${machine}`}>
+        <h2 className="machine-title" id={id}>
           {machine}
         </h2>
         <span className="muted">
@@ -125,10 +130,10 @@ function Machine({
       {tasks.length || main.length ? (
         <ul className="rows">
           {ordered.map((t) => (
-            <TaskRow key={t.name} t={t} />
+            <TaskRow key={t.name} t={t} offline={offline} />
           ))}
           {main.map((s) => (
-            <SessionRow key={s.id} s={s} />
+            <SessionRow key={s.id} s={s} offline={offline} />
           ))}
         </ul>
       ) : (
@@ -138,8 +143,10 @@ function Machine({
   );
 }
 
-/** A session's state, in words: what to do when it waits, quiet otherwise. */
-function sessionReason(s: WorkSession): RowProps['reason'] {
+/** A session's state, in words: what to do when it waits, quiet otherwise; an offline PC's, as last known. */
+function sessionReason(s: WorkSession, offline: boolean): RowProps['reason'] {
+  if (offline)
+    return s.state === 'idle' ? null : { text: `Last known: ${s.state === 'waiting' ? 'waiting' : 'working'}` };
   if (s.state === 'waiting') {
     const what = { question: 'a question', permission: 'an approval', reply: 'a reply' } as const;
     return { text: s.waitingFor ? `Answer Claude: ${what[s.waitingFor]}` : 'Answer Claude', tone: 'amber' };
@@ -147,11 +154,11 @@ function sessionReason(s: WorkSession): RowProps['reason'] {
   return s.state === 'working' ? { text: 'Claude is working' } : null;
 }
 
-function TaskRow({ t }: { t: WorkTask }) {
-  const waiting = t.sessions.find((s) => s.state === 'waiting');
+function TaskRow({ t, offline }: { t: WorkTask; offline: boolean }) {
+  const waiting = offline ? undefined : t.sessions.find((s) => s.state === 'waiting');
   const pr: PrView | null = t.pr ?? null;
   const reason: RowProps['reason'] = waiting
-    ? sessionReason(waiting)
+    ? sessionReason(waiting, offline)
     : pr
       ? (prReason(pr) ?? { text: `PR #${pr.number}` })
       : t.review
@@ -161,7 +168,7 @@ function TaskRow({ t }: { t: WorkTask }) {
     t.branch,
     t.ahead ? `${t.ahead} commit${t.ahead === 1 ? '' : 's'} ahead` : null,
     t.changedFiles ? `${t.changedFiles} file${t.changedFiles === 1 ? '' : 's'} changed` : null,
-    !waiting && t.sessions.some((s) => s.state === 'working') ? 'Claude is working' : null,
+    !waiting && !offline && t.sessions.some((s) => s.state === 'working') ? 'Claude is working' : null,
   ].filter(Boolean);
   return (
     <WorkRow
@@ -178,8 +185,8 @@ function TaskRow({ t }: { t: WorkTask }) {
   );
 }
 
-function SessionRow({ s }: { s: WorkSession }) {
-  const reason = sessionReason(s);
+function SessionRow({ s, offline }: { s: WorkSession; offline: boolean }) {
+  const reason = sessionReason(s, offline);
   return (
     <WorkRow
       kind="session"

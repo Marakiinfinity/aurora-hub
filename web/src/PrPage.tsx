@@ -20,7 +20,7 @@ export function PrPage({ number }: { number: number }) {
     <main className="page">
       <section className="card page-card">
         <header className="card-head">
-          <a className="icon-button" href="/" title="Back to the dashboard" onClick={follow('/')}>
+          <a className="icon-button" href="/" title="Back to your start page" onClick={follow('/')}>
             <IconArrowLeft size={16} />
           </a>
           <h2>PR #{number}</h2>
@@ -46,7 +46,7 @@ export function MissingPage({ path }: { path: string }) {
     <main className="page">
       <section className="card page-card">
         <header className="card-head">
-          <a className="icon-button" href="/" title="Back to the dashboard" onClick={follow('/')}>
+          <a className="icon-button" href="/" title="Back to your start page" onClick={follow('/')}>
             <IconArrowLeft size={16} />
           </a>
           <h2>Nothing at {path}</h2>

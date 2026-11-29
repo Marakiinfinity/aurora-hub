@@ -7,6 +7,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect } from 'react';
+import { dueText } from './format';
 import { type NavRole, type Needs, seesOf } from './nav';
 import { follow } from './route';
 import { Ago } from './time';
@@ -81,9 +82,10 @@ function Tile({
   children: ReactNode;
 }) {
   return (
-    <a className={`tile${wide ? ' wide' : ''}`} href={to} onClick={follow(to)} aria-label={`${name}: open ${label}`}>
+    // Its words are its name, numbers included: a screen reader reads what the tile says.
+    <a className={`tile${wide ? ' wide' : ''}`} href={to} onClick={follow(to)} title={`Open ${label}`}>
       <span className="tile-head">
-        <span>{name}</span>
+        <span className="tile-name">{name}</span>
         <span aria-hidden>{label} →</span>
       </span>
       {children}
@@ -94,17 +96,18 @@ function Tile({
 const Big = ({ children, tone }: { children: ReactNode; tone?: string }) => (
   <span className={`tile-big${tone ? ` tone-${tone}` : ''}`}>{children}</span>
 );
+/** The board's columns, a colour each (style.css .stack-0 to .stack-6): seven, the board's own count. */
+const STACK_COLOURS = 7;
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** A due date in days: "due in 5 d", "due today", "3 d overdue". */
-export function dueText(dueOn: string, now = Date.now()): string {
-  const days = Math.round((Date.parse(dueOn) - now) / 86_400_000);
-  return days > 0 ? `due in ${days} d` : days === 0 ? 'due today' : `${-days} d overdue`;
+/** While a model loads, or when it can't be read: a tile never waits forever in silence. */
+function Waiting({ error }: { error: unknown }) {
+  return <span className="muted">{error ? 'Could not be read: reload the page' : 'Loading…'}</span>;
 }
 
 /** You: My queue's counts (decision 3: the `me` widget is this tile), to your home. */
 function YouTile({ login, home }: { login?: string; home: { path: string; label: string } }) {
-  const { data } = useWidget<MeModel>('me');
+  const { data, error } = useWidget<MeModel>('me');
   const c = data?.counts;
   return (
     <a className="tile you" href={home.path} onClick={follow(home.path)}>
@@ -119,7 +122,7 @@ function YouTile({ login, home }: { login?: string; home: { path: string; label:
             </span>
           </>
         ) : (
-          'Loading…'
+          <Waiting error={error} />
         )}
       </span>
       <span className="you-link">Open {home.label} →</span>
@@ -128,14 +131,14 @@ function YouTile({ login, home }: { login?: string; home: { path: string; label:
 }
 
 function BuildsTile() {
-  const { data } = useWidget<BuildsModel>('builds');
+  const { data, error } = useWidget<BuildsModel>('builds');
   const ci = data?.main?.ci;
   const busy = data?.runners?.runners.filter((r) => r.busy).length ?? 0;
   const queued = data?.runners?.waiting.reduce((n, w) => n + w.count, 0) ?? 0;
   return (
     <Tile name="main and builds" to="/builds" label="Builds">
       {!data ? (
-        <span className="muted">Loading…</span>
+        <Waiting error={error} />
       ) : (
         <>
           <Big
@@ -169,7 +172,10 @@ function BuildsTile() {
             )}
           </span>
           <span className="muted">
-            {data.landed?.length ? `${plural(data.landed.length, 'PR')} merged since` : 'Nothing merged since'}
+            {/* Since the nightly; with none yet, of the latest merges read. */}
+            {data.landed?.length
+              ? `${plural(data.landed.length, 'PR')} merged ${data.nightly ? 'since' : 'lately'}`
+              : `Nothing merged ${data.nightly ? 'since' : 'lately'}`}
             {data.runners
               ? ` · runners: ${busy} of ${data.runners.runners.length} busy, ${queued ? `${queued} queued` : 'none queued'}`
               : ''}
@@ -181,20 +187,22 @@ function BuildsTile() {
 }
 
 function PullsTile() {
-  const { data } = useWidget<PullsModel<PrView>>('pulls');
+  const { data, error } = useWidget<PullsModel<PrView>>('pulls');
   const open = data?.rows.filter((r) => r.lane !== 'held') ?? [];
+  const held = (data?.rows.length ?? 0) - open.length;
   const stuck = open.filter((r) => r.age === 'stuck').length;
   const lanes = data?.lanes.filter((l) => l.id !== 'held') ?? [];
   const most = Math.max(1, ...lanes.map((l) => open.filter((r) => r.lane === l.id).length));
   return (
     <Tile name="Pull requests" to="/pulls" label="Pull requests">
       {!data ? (
-        <span className="muted">Loading…</span>
+        <Waiting error={error} />
       ) : (
         <>
           <span className="tile-line">
-            <Big>{open.length} open</Big>
+            <Big>{open.length} in the pipeline</Big>
             {stuck ? <span className="tone-danger">{stuck} stuck</span> : null}
+            {held ? <span className="muted">{held} held</span> : null}
           </span>
           <span className="lane-bars">
             {lanes.map((l) => {
@@ -220,19 +228,20 @@ function PullsTile() {
 }
 
 function QueueTile() {
-  const { data } = useWidget<MergeQueueModel<PrView>>('mergequeue');
+  const { data, error } = useWidget<MergeQueueModel<PrView>>('mergequeue');
   const pulls = useWidget<PullsModel<PrView>>('pulls').data;
   const ready = pulls?.rows.filter((r) => r.lane === 'ready').length ?? 0;
-  const blocked = data?.items.filter((i) => i.stage === 'blocked').length ?? 0;
+  // In the queue, as the Merge queue card counts it; auto-merge requests apart.
+  const queued = data?.items.filter((i) => i.place > 0) ?? [];
+  const auto = (data?.items.length ?? 0) - queued.length;
+  const blocked = queued.filter((i) => i.stage === 'blocked').length;
   return (
     <Tile name="Merge queue" to="/builds" label="Builds">
       {!data ? (
-        <span className="muted">Loading…</span>
+        <Waiting error={error} />
       ) : (
         <>
-          <Big tone={blocked ? 'danger' : undefined}>
-            {data.items.length ? plural(data.items.length, 'PR') : 'Empty'}
-          </Big>
+          <Big tone={blocked ? 'danger' : undefined}>{queued.length ? plural(queued.length, 'PR') : 'Empty'}</Big>
           <span>
             {blocked
               ? `${blocked} blocked`
@@ -242,6 +251,7 @@ function QueueTile() {
           </span>
           <span className="muted">
             {ready ? `${plural(ready, 'PR')} ready to merge, waiting for a maintainer` : 'None ready to merge'}
+            {auto ? ` · ${plural(auto, 'auto-merge request')}` : ''}
           </span>
         </>
       )}
@@ -250,13 +260,13 @@ function QueueTile() {
 }
 
 function BoardTile() {
-  const { data } = useWidget<BoardModel>('board');
+  const { data, error } = useWidget<BoardModel>('board');
   const total = data?.counts.reduce((n, c) => n + c.count, 0) ?? 0;
   const oldest = data?.triage[0]?.createdAt ?? null;
   return (
     <Tile name="Board" to="/board" label="Board">
       {!data ? (
-        <span className="muted">Loading…</span>
+        <Waiting error={error} />
       ) : (
         <>
           <span className="tile-line">
@@ -269,12 +279,14 @@ function BoardTile() {
           </span>
           <span className="stack-bar" aria-hidden>
             {data.counts.map((c, i) => (
-              <span key={c.status} className={`stack-${i % 5}`} style={{ flex: c.count }} />
+              <span key={c.status} className={`stack-${i % STACK_COLOURS}`} style={{ flex: c.count }} />
             ))}
           </span>
           <span className="tile-legend">
-            {data.counts.map((c) => (
+            {/* A swatch each, so a colour of the bar names its column. */}
+            {data.counts.map((c, i) => (
               <span key={c.status}>
+                <span className={`swatch stack-${i % STACK_COLOURS}`} aria-hidden />
                 {c.status} {c.count}
               </span>
             ))}
@@ -286,14 +298,14 @@ function BoardTile() {
 }
 
 function MilestonesTile() {
-  const { data } = useWidget<MilestonesModel>('milestones');
+  const { data, error } = useWidget<MilestonesModel>('milestones');
   const open = data?.items.filter((m) => m.state === 'open') ?? [];
   // The next due first: what is at risk shows.
   const next = [...open].sort((a, b) => (a.dueOn ?? '9999').localeCompare(b.dueOn ?? '9999'))[0];
   return (
     <Tile name="Milestones" to="/epics" label="Epics and milestones">
       {!data ? (
-        <span className="muted">Loading…</span>
+        <Waiting error={error} />
       ) : !next ? (
         <span className="muted">No open milestone</span>
       ) : (
@@ -316,7 +328,7 @@ function MilestonesTile() {
 }
 
 function ContributorsTile() {
-  const pulls = useWidget<PullsModel<PrView>>('pulls').data;
+  const { data: pulls, error } = useWidget<PullsModel<PrView>>('pulls');
   const outside = useWidget<OutsideModel>('outside').data;
   const rows = pulls?.rows.filter((r) => r.pr.outside) ?? [];
   const authors = new Set(rows.map((r) => r.pr.author)).size;
@@ -324,7 +336,7 @@ function ContributorsTile() {
   return (
     <Tile name="Contributors" to="/pulls" label="Pull requests">
       {!pulls ? (
-        <span className="muted">Loading…</span>
+        <Waiting error={error} />
       ) : (
         <>
           <span className="tile-line">
@@ -353,13 +365,13 @@ function ContributorsTile() {
 }
 
 function CrashesTile() {
-  const { data } = useWidget<CrashesModel>('crashes');
+  const { data, error } = useWidget<CrashesModel>('crashes');
   const week = data?.groups.filter((g) => g.recent) ?? [];
   const reports = week.reduce((n, g) => n + g.recent, 0);
   return (
     <Tile name="Crashes this week" to="/crashes" label="Crashes">
       {!data ? (
-        <span className="muted">Loading…</span>
+        <Waiting error={error} />
       ) : (
         <>
           <span className="tile-line">
@@ -380,13 +392,13 @@ function CrashesTile() {
 const KIND = { merge: 'Merged', issue: 'Opened', release: 'Released' } as const;
 
 function LatestTile() {
-  const { data } = useWidget<ActivityModel>('activity');
+  const { data, error } = useWidget<ActivityModel>('activity');
   // The model's own items: the widget union mixes in other widgets' `items`.
   const items = (data?.items ?? []) as ActivityModel['items'];
   return (
     <Tile name="Latest" to="/activity" label="Activity" wide>
       {!data ? (
-        <span className="muted">Loading…</span>
+        <Waiting error={error} />
       ) : !items.length ? (
         <span className="muted">Nothing lately</span>
       ) : (
