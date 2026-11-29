@@ -36,9 +36,20 @@ scripts/npm.sh run build:web
 NODE_IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble scripts/npm.sh run test:e2e
 ```
 
+`scripts/check.sh` runs the checks as CI does (lint, typecheck, the tests,
+the web build, the browser tests; not `npm ci`) and stops at the first that
+fails (`--no-e2e` to leave out the browser tests). A draft title and
+description can be checked before the pull request exists:
+`scripts/npm.sh run --silent check-pr -- --title "<title>" --body-file <file>`,
+with the file inside the repository (`.scratch/` is ignored by git): the
+check runs in a container that sees only the repository.
+
 `scripts/npm.sh run format` fixes formatting. After a change to
 `src/db/schema.ts`, generate its migration with
 `scripts/npm.sh run db:generate -- --name <what-changed>` and commit it.
+The tests' databases are migrated once per run (`test/helpers/global-db.ts`),
+never inside a test: to test what a migration does to existing rows, add its
+tag to `BEFORE` there and start from `testDbBefore('<tag>')`.
 
 The desktop app (`desktop/`) is Rust: its own checks and setup are in
 [docs/desktop.md](docs/desktop.md#developing), and its CI runs only when it
@@ -64,7 +75,10 @@ together.
    Docker build; all three must pass.
 4. Open the pull request with a title and a description that follow the
    rules below, and the template filled in, with the
-   [screenshots](#screenshots) of a UI change.
+   [screenshots](#screenshots) of a UI change. With write access, add or
+   update the task's line in [TASKS.md](TASKS.md) in the same pull request
+   (AGENTS.md, "TASKS.md"); from a fork, a maintainer adds it in their next
+   `TASKS.md` change.
 5. A maintainer reviews it, the way [docs/reviewing.md](docs/reviewing.md)
    describes: reading it first shows what a review looks for. The review is
    a comment: `## Changes requested` when something must change (push a

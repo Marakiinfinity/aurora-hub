@@ -35,7 +35,7 @@ import { buildMyWork } from '../../src/widgets/my-work.js';
 import { EMPTY_PHASE2 } from '../../src/widgets/phase2.js';
 import { WidgetService } from '../../src/widgets/service.js';
 import { pr } from '../fixtures/prs/cases.js';
-import { testDb } from '../helpers/db.js';
+import { testDb, testDbBefore } from '../helpers/db.js';
 
 const profile = (id: number, name: string, labels: string[] | ProfileEntry[]): QueueProfile => ({
   id,
@@ -754,39 +754,19 @@ describe('the priorities routes', () => {
 
 describe('the profile entries migration', () => {
   it('makes each label a soft entry, in the same order', async () => {
-    const { cp, mkdtemp, readFile, rm, writeFile } = await import('node:fs/promises');
-    const { tmpdir } = await import('node:os');
-    const { join } = await import('node:path');
-    const { PGlite } = await import('@electric-sql/pglite');
-    const { drizzle } = await import('drizzle-orm/pglite');
-    const { migrate } = await import('drizzle-orm/pglite/migrator');
-    const { migrationsFolder } = await import('../../src/db/client.js');
-    // The migrations up to the one before entries, then the rest.
-    const before = await mkdtemp(join(tmpdir(), 'hub-migrations-'));
-    try {
-      await cp(migrationsFolder, before, { recursive: true });
-      const journal = JSON.parse(await readFile(join(before, 'meta/_journal.json'), 'utf8'));
-      const at = journal.entries.findIndex((e: { tag: string }) => e.tag === '0017_profile-entries');
-      journal.entries = journal.entries.slice(0, at);
-      await writeFile(join(before, 'meta/_journal.json'), JSON.stringify(journal));
-      const client = new PGlite();
-      const db = drizzle(client);
-      await migrate(db, { migrationsFolder: before });
-      await client.query(
-        `INSERT INTO queue_profiles (name, labels, updated_by) VALUES ('Release', '["bug","Render","ui"]', 'x'), ('Empty', '[]', 'x')`,
-      );
-      await migrate(db, { migrationsFolder });
-      const rows = await client.query<{ name: string; entries: unknown }>(
-        'SELECT name, entries FROM queue_profiles ORDER BY name',
-      );
-      expect(rows.rows).toEqual([
-        { name: 'Empty', entries: [] },
-        { name: 'Release', entries: softLabels(['bug', 'Render', 'ui']) },
-      ]);
-      await client.close();
-    } finally {
-      await rm(before, { recursive: true, force: true });
-    }
+    const { client, migrateRest } = await testDbBefore('0017_profile-entries');
+    await client.query(
+      `INSERT INTO queue_profiles (name, labels, updated_by) VALUES ('Release', '["bug","Render","ui"]', 'x'), ('Empty', '[]', 'x')`,
+    );
+    await migrateRest();
+    const rows = await client.query<{ name: string; entries: unknown }>(
+      'SELECT name, entries FROM queue_profiles ORDER BY name',
+    );
+    expect(rows.rows).toEqual([
+      { name: 'Empty', entries: [] },
+      { name: 'Release', entries: softLabels(['bug', 'Render', 'ui']) },
+    ]);
+    await client.close();
   });
 });
 

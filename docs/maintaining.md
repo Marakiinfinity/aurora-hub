@@ -75,7 +75,10 @@ create a missing one in a default colour.
   `reporter`, `db`, `deploy`, `tooling`, `dependencies`.
 
 A new type or area goes into the script, CONTRIBUTING.md's tables and this
-list, and its label is created by hand (`gh label create`).
+list; then `scripts/setup-labels.sh` creates its label (`--dry-run` lists
+what it would create). It creates only the missing ones, with the colours
+of `scripts/labels.mjs`, and never changes or deletes a label. On a new
+repository, it creates them all.
 
 ## Settings › Code security
 
@@ -105,6 +108,8 @@ list, and its label is created by hand (`gh label create`).
 5. On the server: `HUB_IMAGE=ghcr.io/<owner>/aurora-hub:0.2.0` in `.env`,
    then `docker compose pull hub && docker compose up -d`
    (`docs/deploy.md`, "Updating").
+6. Archive the finished tasks of `TASKS.md` in a `docs` pull request:
+   `scripts/npm.sh run archive-tasks -- --apply` (AGENTS.md, "TASKS.md").
 
 The desktop app has its own tags (`desktop-v0.1.0`) and workflow, and its
 release is a draft to publish: [Desktop › Releases](desktop.md#releases).

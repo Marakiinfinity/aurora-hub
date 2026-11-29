@@ -1,5 +1,9 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { AREAS, checkPr, MANAGED_LABELS, TYPES } from '../../scripts/pr-conventions.mjs';
+import { AREAS, checkPr, cliArgs, MANAGED_LABELS, TYPES } from '../../scripts/pr-conventions.mjs';
 
 const BODY = `Closes #12
 
@@ -98,5 +102,49 @@ describe('the PR conventions', () => {
     for (const k of [...Object.values(TYPES), ...Object.values(AREAS)]) expect(MANAGED_LABELS).toContain(k.label);
     expect(MANAGED_LABELS).toContain('breaking');
     expect(MANAGED_LABELS).not.toContain('bug');
+  });
+});
+
+describe('the draft check', () => {
+  const script = join(import.meta.dirname, '../../scripts/pr-conventions.mjs');
+  function check(title: string, body: string) {
+    const file = join(mkdtempSync(join(tmpdir(), 'check-pr-')), 'pr.md');
+    writeFileSync(file, body);
+    const r = spawnSync(process.execPath, [script, '--title', title, '--body-file', file], { encoding: 'utf8' });
+    return { code: r.status, out: r.stdout + r.stderr };
+  }
+
+  it('reads its arguments, and refuses unknown or missing ones', () => {
+    expect(cliArgs(['--title', 't', '--body-file', 'f'])).toEqual({ title: 't', bodyFile: 'f', author: null });
+    expect(cliArgs(['--title', 't'])).toBeNull();
+    expect(cliArgs(['--title', 't', '--body-file', 'f', '--labels', 'x'])).toBeNull();
+    expect(cliArgs(['--title'])).toBeNull();
+  });
+
+  it('passes a good draft and names its labels', () => {
+    const r = check('feat(web): a live timer in the merge queue card', BODY);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('feature, web');
+  });
+
+  it('lists what a draft misses, with exit code 1', () => {
+    const r = check('a timer', 'Some text.');
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('`type(area): summary`');
+    expect(r.out).toContain('`Closes #n`');
+  });
+
+  it('shows its usage on bad arguments', () => {
+    const r = spawnSync(process.execPath, [script, '--title', 'x'], { encoding: 'utf8' });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('Usage');
+  });
+
+  it('says a body file is missing, with exit code 2', () => {
+    const r = spawnSync(process.execPath, [script, '--title', 'x', '--body-file', '/nowhere/pr.md'], {
+      encoding: 'utf8',
+    });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('No file /nowhere/pr.md: give one inside the repository');
   });
 });

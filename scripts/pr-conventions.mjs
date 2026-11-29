@@ -7,6 +7,13 @@
 // required); `type(area)!` marks a breaking change (settings, database,
 // deployment). GitHub's Revert button gives `Revert "<title>"` and a body
 // `Reverts owner/repo#n`: accepted as they are.
+//
+// A draft, before `gh pr create` (writes nothing anywhere; exit 1 when it
+// misses something):
+//   scripts/npm.sh run --silent check-pr -- --title "<title>" --body-file .scratch/pr.md
+
+import { readFileSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 /** Title types, and the label each one gives (the release notes group by it). */
 export const TYPES = {
@@ -129,4 +136,46 @@ export function checkPr({ title, body, author }) {
     }
   }
   return { errors, labels: titleOk ? [...labels].sort() : null };
+}
+
+/** `--title`, `--body-file` and `--author` of the command line; null when one is missing or unknown. */
+export function cliArgs(argv) {
+  const out = { title: null, bodyFile: null, author: null };
+  const keys = { '--title': 'title', '--body-file': 'bodyFile', '--author': 'author' };
+  for (let i = 0; i < argv.length; i += 2) {
+    const key = keys[argv[i]];
+    if (!key || argv[i + 1] === undefined) return null;
+    out[key] = argv[i + 1];
+  }
+  return out.title === null || out.bodyFile === null ? null : out;
+}
+
+// The workflow imports this file from github-script, where argv[1] is not it.
+const self = fileURLToPath(import.meta.url);
+let main = false;
+try {
+  main = Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(self);
+} catch {}
+if (main) {
+  const args = cliArgs(process.argv.slice(2));
+  if (!args) {
+    console.error(
+      'Usage: scripts/npm.sh run --silent check-pr -- --title "<title>" --body-file <file> [--author <login>]',
+    );
+    process.exit(2);
+  }
+  let body;
+  try {
+    body = readFileSync(args.bodyFile, 'utf8');
+  } catch {
+    // scripts/npm.sh runs this in a container that sees only the repository.
+    console.error(`No file ${args.bodyFile}: give one inside the repository, such as .scratch/pr.md.`);
+    process.exit(2);
+  }
+  const { errors, labels } = checkPr({ title: args.title, body, author: args.author });
+  if (errors.length) {
+    console.log(['The pull request misses:', ...errors.map((e) => `- ${e}`)].join('\n'));
+    process.exit(1);
+  }
+  console.log(`Title and description pass. Labels the check will set: ${labels?.join(', ') || 'none'}.`);
 }

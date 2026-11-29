@@ -225,41 +225,24 @@ describe('cleanRule', () => {
 
 describe('the access migration', () => {
   it('makes everyone signed in so far a dev, and keeps QA work from the devs', async () => {
-    const { cp, mkdtemp, readFile, rm, writeFile } = await import('node:fs/promises');
-    const { tmpdir } = await import('node:os');
-    const { join } = await import('node:path');
-    const { PGlite } = await import('@electric-sql/pglite');
-    const { drizzle } = await import('drizzle-orm/pglite');
-    const { migrate } = await import('drizzle-orm/pglite/migrator');
-    const { migrationsFolder } = await import('../../src/db/client.js');
-    const before = await mkdtemp(join(tmpdir(), 'hub-migrations-'));
-    try {
-      await cp(migrationsFolder, before, { recursive: true });
-      const journal = JSON.parse(await readFile(join(before, 'meta/_journal.json'), 'utf8'));
-      const at = journal.entries.findIndex((e: { tag: string }) => e.tag === '0020_access-rules');
-      journal.entries = journal.entries.slice(0, at);
-      await writeFile(join(before, 'meta/_journal.json'), JSON.stringify(journal));
-      const client = new PGlite();
-      const db = drizzle(client);
-      await migrate(db, { migrationsFolder: before });
-      await client.query(`INSERT INTO users (github_id, login) VALUES (1, 'alice'), (2, 'bob')`);
-      await migrate(db, { migrationsFolder });
-      const users = await client.query<{ login: string; roles: unknown }>(
-        'SELECT login, roles FROM users ORDER BY login',
-      );
-      expect(users.rows).toEqual([
-        { login: 'alice', roles: ['dev'] },
-        { login: 'bob', roles: ['dev'] },
-      ]);
-      const rules = await client.query<{ scope: string; rule: unknown }>('SELECT scope, rule FROM access_rules');
-      expect(rules.rows).toEqual([
-        { scope: 'role:dev', rule: rule(all, all, 'none') },
-        { scope: 'role:contributor', rule: rule(mine, mine, 'none') },
-      ]);
-      await client.close();
-    } finally {
-      await rm(before, { recursive: true, force: true });
-    }
+    // Only this test needs a database: the rest of the file loads none.
+    const { testDbBefore } = await import('../helpers/db.js');
+    const { client, migrateRest } = await testDbBefore('0020_access-rules');
+    await client.query(`INSERT INTO users (github_id, login) VALUES (1, 'alice'), (2, 'bob')`);
+    await migrateRest();
+    const users = await client.query<{ login: string; roles: unknown }>(
+      'SELECT login, roles FROM users ORDER BY login',
+    );
+    expect(users.rows).toEqual([
+      { login: 'alice', roles: ['dev'] },
+      { login: 'bob', roles: ['dev'] },
+    ]);
+    const rules = await client.query<{ scope: string; rule: unknown }>('SELECT scope, rule FROM access_rules');
+    expect(rules.rows).toEqual([
+      { scope: 'role:dev', rule: rule(all, all, 'none') },
+      { scope: 'role:contributor', rule: rule(mine, mine, 'none') },
+    ]);
+    await client.close();
   });
 });
 
