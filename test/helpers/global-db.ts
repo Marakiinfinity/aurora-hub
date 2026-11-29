@@ -1,8 +1,8 @@
 // Vitest's global setup: migrates one database for the whole run, before any
-// worker starts. Migrating from nothing took 1 to 3 s per test file on CI's
-// 2-CPU runners, two workers at a time, and the migration tests did it again
-// inside a test (twice in one), past the 5 s timeout. Loading a dump costs
-// ~0.1 s.
+// worker starts. Each test file used to migrate its own from nothing (its
+// first database test took 5 to 8 s on CI's 2-CPU runners, two workers at a
+// time), and the migration tests did it again inside a test, twice in one,
+// past Vitest's 5 s timeout. Loading a copy of a dump costs ~0.1 s.
 
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -28,8 +28,8 @@ declare module 'vitest' {
 
 type Entry = { tag: string };
 
-export default async function setup(project: TestProject): Promise<() => Promise<void>> {
-  const dir = await mkdtemp(join(tmpdir(), 'hub-test-db-'));
+/** Migrates a database from nothing into `dir`, and says where each dump is. */
+async function migrateOnce(dir: string): Promise<Record<string, string>> {
   const journal = JSON.parse(await readFile(join(migrationsFolder, 'meta/_journal.json'), 'utf8'));
   const tags = (journal.entries as Entry[]).map((e) => e.tag);
   const stops = BEFORE.map((tag) => {
@@ -49,22 +49,43 @@ export default async function setup(project: TestProject): Promise<() => Promise
     await writeFile(file, Buffer.from(await (await client.dumpDataDir('none')).arrayBuffer()));
     dumps[name] = file;
   };
-  // One database, migrated a stretch at a time: each stop is the migrations
-  // folder with its journal cut before that tag.
-  for (const { tag, at } of stops) {
-    const folder = join(dir, `migrations-${tag}`);
-    await cp(migrationsFolder, folder, { recursive: true });
-    await writeFile(
-      join(folder, 'meta/_journal.json'),
-      JSON.stringify({ ...journal, entries: journal.entries.slice(0, at) }),
-    );
-    await migrate(db, { migrationsFolder: folder });
-    await dump(`before:${tag}`);
+  try {
+    // One database, migrated a stretch at a time: each stop is the
+    // migrations folder with its journal cut before that tag. Each stretch
+    // is a transaction of its own, where a fresh install has one for all;
+    // test/e2e/serve.ts still migrates in one go.
+    for (const { tag, at } of stops) {
+      const folder = join(dir, `migrations-${tag}`);
+      await cp(migrationsFolder, folder, { recursive: true });
+      await writeFile(
+        join(folder, 'meta/_journal.json'),
+        JSON.stringify({ ...journal, entries: journal.entries.slice(0, at) }),
+      );
+      await migrate(db, { migrationsFolder: folder });
+      await dump(`before:${tag}`);
+    }
+    await migrate(db, { migrationsFolder });
+    await dump('migrated');
+  } finally {
+    await client.close();
   }
-  await migrate(db, { migrationsFolder });
-  await dump('migrated');
-  await client.close();
+  return dumps;
+}
 
-  project.provide('dbDumps', dumps);
-  return () => rm(dir, { recursive: true, force: true });
+export default async function setup(project: TestProject): Promise<() => Promise<void>> {
+  const dir = await mkdtemp(join(tmpdir(), 'hub-test-db-'));
+  const remove = () => rm(dir, { recursive: true, force: true });
+  try {
+    project.provide('dbDumps', await migrateOnce(dir));
+  } catch (err) {
+    // Vitest keeps the teardown only once setup returns.
+    await remove();
+    throw err;
+  }
+  // In watch mode setup runs once: a migration changed since must still be
+  // in the databases of the next run.
+  project.onTestsRerun(async () => {
+    project.provide('dbDumps', await migrateOnce(dir));
+  });
+  return remove;
 }

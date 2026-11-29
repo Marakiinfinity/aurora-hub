@@ -24,9 +24,14 @@ function dataDir(name: string): Promise<Blob> {
 
 /** A fresh in-memory Postgres with the real migrations applied. */
 export async function testDb(): Promise<{ db: Db; close: () => Promise<void> }> {
-  const client = process.env.VITEST ? new PGlite({ loadDataDir: await dataDir('migrated') }) : new PGlite();
+  let client: PGlite;
+  if (process.env.VITEST) {
+    client = new PGlite({ loadDataDir: await dataDir('migrated') });
+  } else {
+    client = new PGlite();
+    await migrate(drizzle(client), { migrationsFolder });
+  }
   const db = drizzle(client, { schema });
-  if (!process.env.VITEST) await migrate(db, { migrationsFolder });
   return { db: db as unknown as Db, close: () => client.close() };
 }
 

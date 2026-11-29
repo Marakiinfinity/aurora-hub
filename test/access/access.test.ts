@@ -225,6 +225,7 @@ describe('cleanRule', () => {
 
 describe('the access migration', () => {
   it('makes everyone signed in so far a dev, and keeps QA work from the devs', async () => {
+    // Only this test needs a database: the rest of the file loads none.
     const { testDbBefore } = await import('../helpers/db.js');
     const { client, migrateRest } = await testDbBefore('0020_access-rules');
     await client.query(`INSERT INTO users (github_id, login) VALUES (1, 'alice'), (2, 'bob')`);
