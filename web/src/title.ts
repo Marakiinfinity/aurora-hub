@@ -3,11 +3,12 @@
 // and shows on the installed app's icon. Both clear at zero.
 
 let page: string | null = null;
-let count = 0;
+/** Unknown at first: the first count is always applied, so an icon's badge from a last visit is cleared. */
+let count = -1;
 
 function apply() {
   const base = page ? `${page} · Aurora Hub` : 'Aurora Hub';
-  document.title = count ? `(${count}) ${base}` : base;
+  document.title = count > 0 ? `(${count}) ${base}` : base;
 }
 
 /** The page's own name, or null for the Hub's. */

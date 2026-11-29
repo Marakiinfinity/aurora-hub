@@ -136,7 +136,14 @@ export async function registerPush(app: FastifyInstance, o: PushRouteOptions) {
     const t = now();
     const u = user(req);
     const reasons = await reasonsFor(u.id);
-    const work = o.workOf && reasons.some((r) => r !== 'session') ? await o.workOf(u) : null;
+    // Without the work (a failure), the waits still show.
+    const work =
+      o.workOf && reasons.some((r) => r !== 'session')
+        ? await o.workOf(u).catch((err) => {
+            req.log.warn({ err: String(err) }, 'push: work not built');
+            return null;
+          })
+        : null;
     return {
       items: reasons.includes('session') ? myWaits(waitingSessions(await loadAgentRows(o.db)), u.login, t) : [],
       // What the notification needs, no more: the PR or issue, and why.

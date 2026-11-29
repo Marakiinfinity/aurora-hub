@@ -258,7 +258,7 @@ export class WidgetService {
     return this.ready();
   }
 
-  /** `viewer`'s work (./my-work.ts), from what they may see: `GET /api/me/work`, the badges, the pushes. */
+  /** `viewer`'s work (./my-work.ts), from what they may see: `GET /api/me/work` and the pushes. */
   async work(viewer: Viewer): Promise<MyWork & { computedAt: string }> {
     const { snap } = await this.view(viewer);
     return { ...buildMyWork(viewer.login, snap, { roles: viewer.roles }), computedAt: snap.computedAt };

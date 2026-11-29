@@ -1712,6 +1712,10 @@ fieldset.segmented {
   .views a {
     padding: 4px 6px;
   }
+  /* Its icon only, sized to it: a wrapped row keeps a flex basis. */
+  .bar .search-button {
+    flex: none;
+  }
 }
 
 /* Person, epic and milestone pages (web/src/Pages.tsx) */

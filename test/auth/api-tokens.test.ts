@@ -6,7 +6,7 @@ import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession, hashToken } from '../../src/auth/sessions.js';
 import type { Membership } from '../../src/auth/team.js';
 import type { Db } from '../../src/db/client.js';
-import { apiTokens, sessions } from '../../src/db/schema.js';
+import { apiTokens, pushSubscriptions, sessions } from '../../src/db/schema.js';
 import { buildServer } from '../../src/http/server.js';
 import { testDb } from '../helpers/db.js';
 
@@ -170,14 +170,19 @@ describe('personal API tokens', () => {
     expect(await db.select().from(apiTokens)).toHaveLength(MAX_TOKENS_PER_USER);
   });
 
-  it('stop working, with the sessions, once their owner leaves the team', async () => {
+  it('stop working, with the sessions and the notifications, once their owner leaves the team', async () => {
     const { token } = (await create(aliceCookie)).json();
+    await db.insert(pushSubscriptions).values([
+      { userId: ALICE.id, endpoint: 'https://fcm.googleapis.com/fcm/send/alice' },
+      { userId: BOB.id, endpoint: 'https://fcm.googleapis.com/fcm/send/bob' },
+    ]);
     team.alice = 'none';
     clock = new Date(clock.getTime() + 61 * 60_000);
     const res = await app.inject({ url: '/api/me', headers: bearer(token) });
     expect(res.statusCode).toBe(403);
     expect(await db.select().from(apiTokens)).toEqual([]);
     expect(await db.select().from(sessions).where(eq(sessions.userId, ALICE.id))).toEqual([]);
+    expect((await db.select().from(pushSubscriptions)).map((p) => p.userId)).toEqual([BOB.id]);
     // Bob is untouched.
     expect((await app.inject({ url: '/api/me', headers: { cookie: bobCookie } })).statusCode).toBe(200);
   });

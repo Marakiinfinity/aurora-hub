@@ -85,8 +85,11 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   flagged, then what has landed on `main` since the last nightly
   ([the dashboard](docs/dashboard.md#ship)).
 - **Who works on what**: open PRs, In progress issues and, opt-in, each
-  person's agent tasks and Claude Code sessions, with a push when one is
-  waiting for them ([the reporter](docs/reporter.md)).
+  person's agent tasks and Claude Code sessions ([the reporter](docs/reporter.md)).
+- **Notifications**: a Web Push when something enters your Act now for the
+  reasons you pick: a Claude session waiting for you, red CI, changes asked,
+  a conflict, an issue to test, a decision as a maintainer
+  ([the reporter](docs/reporter.md#notifications)).
 - **A tray app for Windows, macOS and Linux** that reports those tasks and
   tells you on your PC when a Claude session waits for you, browser closed
   or not ([the desktop app](docs/desktop.md)).
@@ -205,7 +208,7 @@ scripts/end-task.sh merge-queue-timer       # once its pull request is merged
 | `src/jobs/`       | `npm run backfill`: fills the database from GitHub, or from recorded responses                                                                      |
 | `src/notify/`     | Chat notification rules (pure), Discord/Slack payloads, sending                                                                                     |
 | `src/priorities/` | Queue profiles, the team focus and each person's pick, and their history (the order itself: `src/domain/priorities.ts`)                             |
-| `src/push/`       | Web Push: the VAPID key, subscriptions, the waiting-session pushes                                                                                  |
+| `src/push/`       | Web Push: the VAPID key, subscriptions, the reasons each person picks, the Act now pushes                                                           |
 | `src/state/`      | Rebuilds each PR's rule input from the tables, stores `pr_state`                                                                                    |
 | `src/sync/`       | Backfill, refreshes, 10-minute reconcile, redelivery; `repo-*`: issues and the board, milestones, releases, main's CI, TASKS.md                     |
 | `src/webhooks/`   | Signature check, intake route, payload handlers                                                                                                     |

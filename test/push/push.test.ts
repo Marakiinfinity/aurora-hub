@@ -160,8 +160,9 @@ describe('the pusher', () => {
     expect(dueWaits(waitingSessions([row('bob', 'waiting', ago(10))]), NOW)).toHaveLength(1);
   });
 
-  it('pushes once when an item enters Act now for a reason they picked, and again only when it comes back anew', async () => {
+  it('pushes once when an item enters Act now for a reason they picked, on each device, and again only when it comes back anew', async () => {
     await subscribe('alice', 101);
+    await db.insert(pushSubscriptions).values({ userId: 101, endpoint: `${FCM}-laptop` });
     await subscribe('bob', 102, `${FCM}-bob`);
     await db
       .update(users)
@@ -169,32 +170,56 @@ describe('the pusher', () => {
       .where(eq(users.githubId, 101));
     const { f, calls } = fakeFetch();
     let clock = NOW;
-    let since = '2026-11-26T11:00:00Z';
+    let items: { key: string; stage: string; reason: string; since: string }[] = [
+      // Red before she chose the reason: not news.
+      { key: 'pr-1', stage: 'act', reason: 'ci-failed', since: '2026-11-26T11:00:00Z' },
+    ];
     const asked: string[] = [];
     const workOf = async (v: { login: string }) => {
       asked.push(v.login);
-      return {
-        items: [
-          { key: 'pr-1', stage: 'act', reason: 'ci-failed', since },
-          { key: 'pr-2', stage: 'act', reason: 'conflict', since },
-        ],
-      } as unknown as MyWork;
+      return { items } as unknown as MyWork;
     };
     const pusher = new Pusher({ db, vapid, publicUrl: PUBLIC, fetch: f, now: () => clock, workOf });
     await pusher.onSnapshot(snap([]));
-    // Alice's red CI, on her device only; bob chose nothing but sessions, so his work isn't even built.
-    expect(calls.map((c) => c.url)).toEqual([FCM]);
+    expect(calls).toHaveLength(0);
+    // Bob chose nothing but sessions: his work isn't even built.
     expect(asked).toEqual(['alice']);
-    // Still red the next days: seen each time, never announced again.
-    for (const days of [1, 1.5, 3]) {
+
+    // A conflict (not her reason) arrives: nothing. Then her PR #2 goes red: on both her devices.
+    items = [...items, { key: 'pr-2', stage: 'act', reason: 'conflict', since: '2026-11-26T11:30:00Z' }];
+    await pusher.onSnapshot(snap([]));
+    expect(calls).toHaveLength(0);
+    items = [...items, { key: 'pr-3', stage: 'act', reason: 'ci-failed', since: '2026-11-26T11:45:00Z' }];
+    await pusher.onSnapshot(snap([]));
+    expect(calls.map((c) => c.url).sort()).toEqual([FCM, `${FCM}-laptop`]);
+
+    // Still red the next days, the Hub down for three of them: never announced again.
+    for (const days of [1, 4]) {
       clock = new Date(NOW.getTime() + days * 86_400_000);
       await pusher.onSnapshot(snap([]));
     }
-    expect(calls).toHaveLength(1);
-    // Fixed, then red again after a new commit: news again.
-    since = '2026-11-29T13:00:00Z';
-    await pusher.onSnapshot(snap([]));
     expect(calls).toHaveLength(2);
+    // Fixed, then red again after a new commit: news again.
+    items = items.map((i) => (i.key === 'pr-3' ? { ...i, since: '2026-11-30T13:00:00Z' } : i));
+    await pusher.onSnapshot(snap([]));
+    expect(calls).toHaveLength(4);
+  });
+
+  it('tells nothing when the work cannot be built, and tries again next time', async () => {
+    await subscribe('alice', 101);
+    await db
+      .update(users)
+      .set({ pushReasons: ['session', 'ci-failed'] })
+      .where(eq(users.githubId, 101));
+    const { f, calls } = fakeFetch();
+    const workOf = async () => {
+      throw new Error('no snapshot');
+    };
+    await new Pusher({ db, vapid, publicUrl: PUBLIC, fetch: f, now: () => NOW, workOf }).onSnapshot(
+      snap([row('alice', 'waiting', ago(10))]),
+    );
+    // The wait still counts.
+    expect(calls).toHaveLength(1);
   });
 
   it('leaves out waiting sessions for someone who turned them off', async () => {

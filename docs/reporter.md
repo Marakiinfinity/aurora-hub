@@ -162,8 +162,12 @@ once per time it gets there. The reasons, the same for all your devices:
 - a PR needs your decision, as a [maintainer](access.md#the-maintainer-role).
 
 Red CI again after a fix (a new commit) is announced again; one that stays
-red is not, however long it lasts. Several at once come as one notification
-listing them; clicking it opens Today.
+red is not, however long it lasts. What was already there when you pick a
+reason is not announced either: only what enters after. A notification lists
+everything in your Act now for your reasons at that moment, the new item
+among them; clicking it opens Today. **Send a test** shows that list too, or
+says that nothing needs you. Leaving the sign-in teams turns off your
+devices' notifications.
 
 The push carries nothing: the Hub signs it with its own VAPID key (made on
 first start, kept in the database, no library), and the service worker then

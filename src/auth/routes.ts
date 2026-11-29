@@ -10,9 +10,11 @@
 // then stops until it answers again.
 
 import cookie from '@fastify/cookie';
+import { eq } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Access } from '../access/access.js';
 import type { Db } from '../db/client.js';
+import { pushSubscriptions } from '../db/schema.js';
 import { deleteUserTokens, findApiToken, markTokenChecked, type TokenScope, touchApiToken } from './api-tokens.js';
 import { type GitHubOAuth, pkceChallenge, randomToken } from './github-oauth.js';
 import { page } from './pages.js';
@@ -212,9 +214,14 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     // Answered: a database error from here on is not GitHub failing.
     failing.delete(key);
     if (m.state !== 'active') {
-      req.log.info({ login: user.login, membership: m.state }, 'left the sign-in teams: sessions and API tokens ended');
+      req.log.info(
+        { login: user.login, membership: m.state },
+        'left the sign-in teams: sessions, API tokens and notifications ended',
+      );
       await deleteUserSessions(o.db, user.id);
       await deleteUserTokens(o.db, user.id);
+      // Their devices too: nothing of the team's reaches them any more, not even a ping.
+      await o.db.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, user.id));
       return { state: 'left' };
     }
     if (!sameRoles(m.roles, user.roles)) {

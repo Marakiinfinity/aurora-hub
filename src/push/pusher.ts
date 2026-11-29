@@ -13,7 +13,7 @@ import { recordDelivery } from '../notify/notifier.js';
 import type { Snapshot } from '../widgets/model.js';
 import type { MyWork } from '../widgets/my-work.js';
 import { OFFLINE_MS, type WaitingSession, waitingSessions } from '../widgets/work.js';
-import { announced, reasonsOf } from './reasons.js';
+import { announced, choiceOf, reasonsOf } from './reasons.js';
 import { type Vapid, vapidHeader } from './vapid.js';
 
 /** Waiting this long earns a notification. */
@@ -48,6 +48,8 @@ const waitKey = (w: WaitingSession) => `${w.login.toLowerCase()}/${w.machine}/${
 /** An item in Act now, once per time it got there: red CI again after a fix is news again. */
 const actKey = (login: string, i: MyWork['items'][number]) =>
   `act:${login.toLowerCase()}/${i.key}/${i.reason}/${i.since ?? ''}`;
+/** A reason someone chose has been looked at for them: what is there then was there before. */
+const primedKey = (login: string, reason: string | undefined) => `primed:${login.toLowerCase()}/${reason ?? ''}`;
 
 export class Pusher {
   private running: Promise<void> = Promise.resolve();
@@ -61,8 +63,6 @@ export class Pusher {
 
   private async run(snap: Snapshot) {
     const now = this.o.now?.() ?? new Date();
-    // Marks of what is gone: kept a while, so a flicker isn't announced twice.
-    await this.o.db.delete(pushSent).where(lt(pushSent.sentAt, new Date(now.getTime() - MARK_KEEP_MS).toISOString()));
     const subs = await this.o.db
       .select({
         id: pushSubscriptions.id,
@@ -73,7 +73,6 @@ export class Pusher {
       })
       .from(pushSubscriptions)
       .innerJoin(users, eq(users.githubId, pushSubscriptions.userId));
-    if (!subs.length) return;
     const people = new Map<
       string,
       { login: string; roles: string[]; reasons: string[] | null; devices: typeof subs }
@@ -89,31 +88,46 @@ export class Pusher {
       people.set(s.login.toLowerCase(), p);
     }
 
-    // What each person would be told of now.
+    // What each person would be told of now: waits past the mark, and Act now
+    // items by the reason that covers them. A reason's first look is silent
+    // (its `primed` mark): what was there before it was chosen isn't news.
     const due = dueWaits(waitingSessions(snap.agents), now);
-    const keysOf = new Map<string, string[]>();
+    const plans = new Map<string, { waits: string[]; items: { key: string; primed: string }[]; primed: string[] }>();
     for (const [l, p] of people) {
       const reasons = reasonsOf(p.reasons);
-      const keys = reasons.includes('session') ? due.filter((w) => w.login.toLowerCase() === l).map(waitKey) : [];
-      const items = this.o.workOf && reasons.some((r) => r !== 'session') ? await this.workOf(p) : [];
-      keys.push(...announced(items, reasons).map((i) => actKey(l, i)));
-      if (keys.length) keysOf.set(l, keys);
+      const waits = reasons.includes('session') ? due.filter((w) => w.login.toLowerCase() === l).map(waitKey) : [];
+      const chosen = reasons.filter((r) => r !== 'session');
+      const work = this.o.workOf && chosen.length ? await this.workOf(p) : [];
+      const items = announced(work, reasons).map((i) => ({
+        key: actKey(l, i),
+        primed: primedKey(l, choiceOf(i.reason)),
+      }));
+      plans.set(l, { waits, items, primed: chosen.map((r) => primedKey(l, r)) });
     }
-    const all = [...new Set([...keysOf.values()].flat())];
-    if (!all.length) return;
-    const sent = new Set(
-      (await this.o.db.select({ key: pushSent.key }).from(pushSent).where(inArray(pushSent.key, all))).map(
-        (r) => r.key,
-      ),
-    );
-    // Seen now, announced or not: an item still in Act now in two days isn't announced again.
-    await this.o.db
-      .insert(pushSent)
-      .values(all.map((key) => ({ key, sentAt: now.toISOString() })))
-      .onConflictDoUpdate({ target: pushSent.key, set: { sentAt: sql`excluded.sent_at` } });
-    // One push per person and device: the service worker shows all of it.
-    for (const [l, keys] of keysOf)
-      if (keys.some((k) => !sent.has(k))) for (const d of people.get(l)?.devices ?? []) await this.push(d, now);
+    const all = [
+      ...new Set([...plans.values()].flatMap((x) => [...x.waits, ...x.items.map((i) => i.key), ...x.primed])),
+    ];
+    if (all.length) {
+      const sent = new Set(
+        (await this.o.db.select({ key: pushSent.key }).from(pushSent).where(inArray(pushSent.key, all))).map(
+          (r) => r.key,
+        ),
+      );
+      // Seen now, announced or not: an item still in Act now in two days isn't announced again.
+      await this.o.db
+        .insert(pushSent)
+        .values(all.map((key) => ({ key, sentAt: now.toISOString() })))
+        .onConflictDoUpdate({ target: pushSent.key, set: { sentAt: sql`excluded.sent_at` } });
+      // One push per person and device: the service worker shows all of it.
+      for (const [l, plan] of plans) {
+        const news =
+          plan.waits.some((k) => !sent.has(k)) || plan.items.some((i) => sent.has(i.primed) && !sent.has(i.key));
+        if (news) for (const d of people.get(l)?.devices ?? []) await this.push(d, now);
+      }
+    }
+    // Marks of what is gone, after the ones still there were refreshed: a Hub
+    // down for days doesn't announce again what was there all along.
+    await this.o.db.delete(pushSent).where(lt(pushSent.sentAt, new Date(now.getTime() - MARK_KEEP_MS).toISOString()));
   }
 
   /** Their Act now; nothing when it can't be built (the next snapshot tries again). */

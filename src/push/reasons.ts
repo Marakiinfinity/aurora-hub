@@ -1,6 +1,6 @@
 // What a person can be notified of: an item entering their Act now
-// (src/widgets/my-work.ts) for one of the reasons they pick in Settings. The
-// Web Push here and the desktop app read the same list. Pure, for the tests.
+// (src/widgets/my-work.ts) for one of the reasons they pick in Settings: the
+// one list of them, for every way the Hub tells someone. Pure, for the tests.
 
 import type { ReasonCode, WorkItem } from '../widgets/my-work.js';
 
@@ -31,6 +31,11 @@ export const PUSH_REASON_NAMES: Record<PushReason, string> = {
   'to-test': 'An issue is given to you to test',
   decision: 'A PR needs your decision, as a maintainer',
 };
+
+/** The choice that covers an Act now reason, if any. */
+export function choiceOf(code: ReasonCode): PushReason | undefined {
+  return PUSH_REASONS.find((r) => COVERS[r].includes(code));
+}
 
 /** Someone's choices as stored (null: never chose), each known one once, in Settings' order. */
 export function reasonsOf(stored: readonly string[] | null | undefined): PushReason[] {
