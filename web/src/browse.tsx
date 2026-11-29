@@ -248,7 +248,11 @@ export function Tasks() {
           {data.items.length ? (
             <ul className={`task-lines${isFetching ? ' fetching' : ''}`}>
               {data.items.map((t) => (
-                <li key={t.line} className="task-line" style={{ paddingLeft: `${14 + Math.min(t.depth, 4) * 16}px` }}>
+                <li
+                  key={t.line}
+                  className="task-line"
+                  style={{ paddingLeft: `calc(var(--sp-4) * ${1 + Math.min(t.depth, 4)})` }}
+                >
                   <span className="marker">{t.marker}</span>
                   <span className="task-text" title={t.text}>
                     <InlineCode text={t.text} />

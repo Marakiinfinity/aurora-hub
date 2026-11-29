@@ -1,0 +1,49 @@
+# Design tokens
+
+Every rule of `web/src/style.css` takes its type sizes, its spacing and its
+backgrounds from a few custom properties at its top. A new rule uses them;
+`test/web/contrast.test.ts` fails on a font size, a padding, a margin or a
+gap written in pixels, and on a text colour that reads below 4.5:1.
+
+## Type
+
+Six sizes, 14 px the body: `--fs-12` (labels, keys, tags), `--fs-13` (a
+row's details: reasons, ages), `--fs-14` (body, row titles), `--fs-16`
+(section headings), `--fs-20` and `--fs-28` (page titles, the next action).
+Counts, ages and timers use tabular numerals.
+
+## Spacing
+
+Six steps for padding, margins and gaps: `--sp-1` 4 px, `--sp-2` 8, `--sp-3`
+12, `--sp-4` 16, `--sp-5` 24, `--sp-6` 32. `--sp-half` (2 px) is for the
+inside of a chip or a tag only, never between two things. Widths, heights,
+borders and positions stay in pixels: they are sizes, not spacing.
+
+**Density** (Settings, per device, kept like the theme): Comfortable, the
+default, or Compact, which brings the middle steps closer (`--sp-2` 6 px,
+`--sp-3` 10, `--sp-4` 14) for more on a screen; type stays.
+`web/public/theme.js` sets `data-density` on `<html>` before the first
+paint.
+
+## Surfaces
+
+Four levels, from the page up, flat (no glow):
+
+| Token         | Dark      | Light     | For                                                                   |
+| ------------- | --------- | --------- | --------------------------------------------------------------------- |
+| `--surface-0` | `#080b1d` | `#eceef6` | the page, and fields and tags set into a card                         |
+| `--surface-1` | `#10132a` | `#ffffff` | cards, dialogs, the bar                                               |
+| `--surface-2` | `#1c2141` | `#e2e5ee` | what is raised on them: a row that needs you, a key, the current view |
+| `--surface-3` | `#1a1640` | `#ede9fe` | a highlight: selection, focus                                         |
+
+## Colour means state
+
+Violet for focus, selection and the one primary button; red for broken (red
+CI, a conflict, stuck, Urgent); orange for a decision a human must take;
+amber for slow, or waiting on you; teal for QA and builds; green only for a
+status dot: a healthy row shows no colour.
+
+Each text colour (`--ink`, `--muted`, `--muted-dim`, `--violet-light` and the
+state colours) reads at 4.5:1 or more on the page and the cards, in both
+themes; ink, muted and violet-light on every level. The light theme is the
+dark one's roles moved in lightness.

@@ -531,6 +531,8 @@ for when there is no network, in the theme chosen in Settings. The dashboard
 and the API are never cached.
 
 Settings has the theme: System (the default, following the OS), Dark or
-Light. The choice is kept in the browser (`localStorage`); `theme.js` applies
-it before the first paint, in every open tab. The light palette is the dark
-one's roles moved in lightness, every text colour at 4.5:1 or more.
+Light, and the density: Comfortable (the default) or Compact, for more on a
+screen. Both are kept in the browser (`localStorage`); `theme.js` applies
+them before the first paint, in every open tab. The light palette is the
+dark one's roles moved in lightness, every text colour at 4.5:1 or more
+([Design tokens](design.md)).

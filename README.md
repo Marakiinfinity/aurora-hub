@@ -160,6 +160,9 @@ The requests, the two kinds of token and the websocket: [API](docs/api.md).
 
 ## Develop
 
+The web app's type, spacing and surfaces come from a few tokens:
+[Design tokens](docs/design.md).
+
 Only Docker is needed: `scripts/npm.sh` runs npm in a `node:26` container
 (and mounts the host's `pwsh`, when there is one, for the parity tests).
 
