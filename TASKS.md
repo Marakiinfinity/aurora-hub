@@ -19,7 +19,8 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
   - ⬜ Later: a contributor-only person's own PRs and reviews carry the `contributor` role, where the plan says `dev`.
   - ⬜ Later: re-review and with-author follow the posted reviews and the author's commits until review claims (PR 14) replace them.
   - ⬜ Later: the `maintainer` role is a role name only; nothing checks write access.
-- 🔧 PR 2: Today, My queue and the person pages from one engine ([PR #66](https://github.com/Marakiinfinity/aurora-hub/pull/66); task `personal-views-one-engine`): the same fixture gives the same items in Today and My queue; the legacy `MeModel` fields go. Deploying it breaks pages left open on the old build until they reload.
+- 🟡 PR 2: Today, My queue and the person pages from one engine ([PR #66](https://github.com/Marakiinfinity/aurora-hub/pull/66), 2026-11-29; task `personal-views-one-engine`): the same fixture gives the same items in Today and My queue; the legacy `MeModel` fields are gone.
+  - To check once deployed: reload the pages left open on the old build (they break until then), then Today, My queue and a person's page list the same work.
   - ⬜ Later: the planners' Priorities preview still orders the board's Todo issues and anyone's PRs to review, not a person's whole Up next.
 - ⬜ PR 3: your work over the API (`GET /api/me/work`), a badge in the nav, the title and the app icon, and Web Push when an item enters Act now, for the reasons each person picks in Settings.
 - ⬜ PR 4: design tokens for type, spacing, surfaces and density; every rule of `style.css` on them, 4.5:1 text contrast in both themes.
@@ -37,7 +38,7 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
 
 ## Priorities
 
-- ⬜ After the next release is deployed, drop `queue_profiles.labels` with a migration: it is still written from the entries for one release so that a rollback to the previous image works ([PR #46](https://github.com/Marakiinfinity/aurora-hub/pull/46)). `MeModel.next` and `MeModel.issues`, kept for the same reason, go with PR #66.
+- ⬜ After the next release is deployed, drop `queue_profiles.labels` with a migration: it is still written from the entries for one release so that a rollback to the previous image works ([PR #46](https://github.com/Marakiinfinity/aurora-hub/pull/46)). `MeModel.next` and `MeModel.issues`, kept for the same reason, went with PR #66.
 
 ## Access
 
