@@ -92,7 +92,6 @@ scripts/end-task.sh merge-queue-timer        # once its pull request is merged
 
 1. **Start**: `scripts/new-task.sh`, then look for an issue that covers the
    task ([Issues](#issues)), even when your human asked for it directly.
-   Add the task's line to `TASKS.md` as 🔧, or set its line to 🔧.
 2. **Develop** in small commits, with tests for the rules
    (CONTRIBUTING.md, "Pull requests").
 3. **Check**: the commands of [Before a pull request](#before-a-pull-request)
@@ -103,51 +102,59 @@ scripts/end-task.sh merge-queue-timer        # once its pull request is merged
    they deploy it. Wait for their answer; fix and show again if they find a
    problem. A change with no effect on the running Hub (docs, CI, scripts)
    only needs a word on what it changes.
-5. **Say what is left**: a part not done, or a limit found, goes in
-   `TASKS.md` as a ⬜ line and in the pull request's description. Ask your
-   human whether to open the pull request now or finish first.
+5. **Write it down**: the task's line in `TASKS.md`, in this pull request
+   ([TASKS.md](#tasksmd)). A part not done, or a limit found, is a ⬜ line
+   there and in the description's limits. Ask your human whether to open
+   the pull request now or finish first.
 6. **Open the pull request**: one per finished task, never for an
    intermediate step. Then [your own pull request's review](#reviews),
    without handing back while CI runs.
 7. **Merge** only when your human says so.
-8. **After the merge**: set the task's line to ✅, or 🟡 while it waits for
-   a check on a deployment; end the task (`scripts/end-task.sh`), close its
-   issue ([Issues](#issues)), and tell your human what changed, the state of
-   the issue, and what they still have to check.
-
-The `TASKS.md` change rides in the task's own pull request: set the line to
-✅ or 🟡 before the merge when nothing is left to check, so no other pull
-request is needed.
+8. **After the merge**: end the task (`scripts/end-task.sh`). An issue the
+   pull request said `Closes` is closed by GitHub: check that its Status is
+   `Done`. One it said `Refs` stays open until what is left is done
+   ([Issues](#issues)). Then tell your human what changed, the state of
+   the issue, and what they still have to check on their deployment.
 
 ## TASKS.md
 
 [TASKS.md](TASKS.md) is the list of the work: ✅ done (and checked on a
 deployment when it depends on one), 🟡 merged but not checked on a
-deployment yet, 🔧 in progress, ⬜ to do.
+deployment yet, 🔧 in progress, ⬜ to do. Read it from `origin/main`.
 
 - A task is one top-level line, `- <status> <summary>`, under the `## `
-  heading of its area or project, with indented lines for details and the
-  points left. The line names its issue, then its pull request, and the
-  task's worktree name: `([#47](…), [PR #50](…); task \`qa-page\`)`.
-- Update it as the task moves: 🔧 when it starts, ✅ or 🟡 when it is
-  merged, with a short summary of what was done (the rule, the setting and
-  its default, the endpoint).
+  heading of its area or project (no `### ` headings), with indented
+  ` -` lines for details and the points left. The line names its issue,
+  its pull request and the task's worktree name:
+  ``([#47](…), [PR #50](…); task `qa-page`)``. The pull request's link
+  is added once it is open.
+- **The line rides in the task's own pull request**, in the state it will
+  have once merged: ✅ when nothing is left to check, 🟡 when your human
+  has to check it on a deployment, with what to check in an indented line.
+  No pull request is opened only for `TASKS.md`. A 🔧 line on `main` is a
+  project of several pull requests (the UI overhaul) or a ⬜ line someone
+  has started; each pull request of it updates its own line.
+- Every task has its line, except Dependabot's pull requests, the archive
+  itself, and a change with nothing to remember (a typo).
 - What is left goes in a ⬜ line: an indented one under the task
   (`  - ⬜ Later: …`) when it belongs to it, a top-level one otherwise.
   Known limits are ⬜ lines too.
-- A 🟡 line becomes ✅ once your human says the check on their deployment
-  passed.
-- Never rewrite another task's lines; a line you find wrong is reported to
-  your human.
+- **A 🟡 line becomes ✅** once your human says the check on their
+  deployment passed: in the next pull request that changes `TASKS.md`, or
+  in the archive's, which asks your human which 🟡 lines were checked.
+  That is the one change to another task's lines that is allowed; any
+  other line you find wrong is reported to your human.
+- **Conflicts**: add your line at the end of its section. A conflict in
+  `TASKS.md` with another pull request keeps both sides' lines.
 - **Archive**: `TASKS.md` holds the open work and what was finished since
-  the last release. After a release, a `docs` task runs
+  the last release. After a `v*` release, a `docs` task runs
   `scripts/npm.sh run archive-tasks` (what would move), then
   `scripts/npm.sh run archive-tasks -- --apply`, and opens the pull
-  request. It moves each ✅
-  task with its lines to [docs/TASKS_ARCHIVE.md](docs/TASKS_ARCHIVE.md),
-  under the same heading, and keeps a ✅ task that still lists an open
-  point. Never archive by hand, never a 🟡 task. Don't read the archive at
-  the start of a session: search it for a feature's history.
+  request. It moves each ✅ task with its lines to
+  [docs/TASKS_ARCHIVE.md](docs/TASKS_ARCHIVE.md), under the same heading,
+  and keeps a ✅ task that still lists an open point. Never archive by
+  hand, never a 🟡 task. Don't read the archive at the start of a session:
+  search it for a feature's history.
 
 ## Before a pull request
 
@@ -225,7 +232,9 @@ Issues are followed on the **Aurora Hub** project board: Status `Todo`,
 `In progress` or `Done`, and a Priority and a Size that the owner sets.
 Never change the Priority, the Size, the milestone or the parent issue; if
 one looks wrong, tell your human. When they ask what to take next, propose
-from the board's `Todo`, highest Priority first.
+from the board's `Todo`, highest Priority first
+(`gh project item-list <number> --owner <owner> --format json`, filtered
+with `--jq`; `gh project list --owner <owner>` gives the number).
 
 - **Read it whole**: the description, every comment
   (`gh api repos/{owner}/{repo}/issues/<n>/comments --paginate`), and the
@@ -238,33 +247,37 @@ from the board's `Todo`, highest Priority first.
   open an issue only when your human asks.
 - **Take it** before the code: assign it to your human
   (`gh issue edit <n> --add-assignee @me`) and set its Status to
-  `In progress`. One assigned to someone else is their work: tell your
-  human instead. If moving the Status asks for the `project` scope, give
-  your human `gh auth refresh -s project` to run themselves.
+  `In progress` on the board. These two need no go-ahead: they are
+  undone as easily. One assigned to someone else is their work: tell your
+  human instead. If the board refuses for want of the `project` scope,
+  give your human `gh auth refresh -s project` to run themselves; if you
+  can't move the Status, tell them which one to set.
 - **Link it**: the pull request's description starts with `Closes #<n>`
   when it resolves the whole issue, `Refs #<n>` while a part or a check on a
   deployment stays, `No issue` otherwise (CONTRIBUTING.md); the `TASKS.md`
   line names it.
-- **Comment and close**: a comment on an issue is public, in your human's
-  name. Draft it in `.scratch/`, with facts (what was done, the pull request
-  `#<PR>`, what is left), show it to your human, and post it
+- **Comment and close**: every comment on an issue is public, in your
+  human's name. Draft it in `.scratch/`, with facts (what was done, the
+  pull request `#<PR>`, what is left), show it to your human, and post it
   (`gh issue comment <n> --body-file …`) or close the issue only once they
   agree. Close only when its pull requests are merged and the check it
-  needs has passed; then the Status is `Done`, even after an automatic
-  close by `Closes #<n>`.
+  needs has passed; then the Status is `Done`.
 - **Dropping it**: remove the assignment, put the Status back to `Todo`,
-  and say where the work stands in a comment.
+  and say where the work stands in a comment, shown first like any other.
 
 ## Releases
 
 A release is made when your human asks for it, never on your own. If they
 give no number, propose one from the type labels of the pull requests
-merged since the last `v*` tag (before 1.0: a feature bumps the minor, a
-fix the patch) and wait for their agreement. The steps are in
+merged since the last `v*` tag (since the start, for the first; before
+1.0, a feature bumps the minor and a fix the patch) and wait for their
+agreement. The steps are in
 [docs/maintaining.md](docs/maintaining.md#releases); the desktop app has
 its own ([docs/desktop.md](docs/desktop.md#releases)). `main`'s CI is green
-first. A release is not a deployment: updating the server stays your
-human's (rule 4). Then archive the finished tasks ([TASKS.md](#tasksmd)).
+first, and the tag is pushed only once your human has said so for that
+number. A release is not a deployment: updating the server stays your
+human's (rule 4). After a `v*` release, archive the finished tasks
+([TASKS.md](#tasksmd)); a `desktop-v*` release doesn't.
 
 ## Talking to your human
 

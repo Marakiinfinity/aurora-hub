@@ -1,7 +1,13 @@
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ARCHIVE_HEADER, countTasks, mergeArchive, splitTasks } from '../../scripts/archive-tasks.mjs';
 import { parseTasks } from '../../src/domain/tasks.js';
+
+const ROOT = join(import.meta.dirname, '..', '..');
+const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 
 const TASKS = [
   '# Aurora Hub: tasks',
@@ -133,23 +139,64 @@ describe('mergeArchive', () => {
       ].join('\n'),
     );
   });
+
+  it('takes an empty archive for a new one', () => {
+    expect(mergeArchive('', moved, '\n')).toBe(mergeArchive(null, moved, '\n'));
+  });
+
+  it('writes Windows line ends when TASKS.md has them', () => {
+    expect(mergeArchive(null, moved, '\r\n')).toBe(mergeArchive(null, moved, '\n').replaceAll('\n', '\r\n'));
+  });
+});
+
+describe('the command', () => {
+  function repo() {
+    const dir = mkdtempSync(join(tmpdir(), 'archive-tasks-'));
+    mkdirSync(join(dir, 'scripts'));
+    mkdirSync(join(dir, 'docs'));
+    copyFileSync(join(ROOT, 'scripts/archive-tasks.mjs'), join(dir, 'scripts/archive-tasks.mjs'));
+    writeFileSync(join(dir, 'TASKS.md'), TASKS);
+    return dir;
+  }
+  const run = (dir: string, ...args: string[]) =>
+    execFileSync(process.execPath, [join(dir, 'scripts/archive-tasks.mjs'), ...args], { encoding: 'utf8' });
+
+  it('only says what would move without --apply', () => {
+    const dir = repo();
+    expect(run(dir)).toContain('3 task(s) would move');
+    expect(readFileSync(join(dir, 'TASKS.md'), 'utf8')).toBe(TASKS);
+  });
+
+  it('moves the tasks with --apply', () => {
+    const dir = repo();
+    expect(run(dir, '--apply')).toContain('3 task(s) moved');
+    expect(readFileSync(join(dir, 'TASKS.md'), 'utf8')).toBe(splitTasks(TASKS).kept);
+    expect(readFileSync(join(dir, 'docs/TASKS_ARCHIVE.md'), 'utf8')).toContain('- ✅ A sync fix');
+  });
 });
 
 describe('the repository', () => {
-  it('starts every task of TASKS.md with a status, so the script can read it', () => {
-    const tasks = readFileSync('TASKS.md', 'utf8').split('\n');
-    const unread = tasks.filter((l) => l.startsWith('- ') && !/^- (✅|🟡|🔧|⬜) \S/.test(l));
+  it('writes every task of TASKS.md the way the script reads it', () => {
+    const lines = read('TASKS.md').split('\n');
+    // A `* ` bullet or a variation selector would be counted by the Tasks
+    // card but never archived; a `### ` heading would be left behind empty.
+    const unread = lines.filter(
+      (l) =>
+        /^\s*[-*] (✅|🟡|🔧|⬜)/.test(l) !== /^( {2})*- (✅|🟡|🔧|⬜) \S/.test(l) ||
+        (/^- /.test(l) && !/^- (✅|🟡|🔧|⬜) \S/.test(l)) ||
+        l.startsWith('### '),
+    );
     expect(unread).toEqual([]);
   });
 
   it("reads like the Aurora Viewer's, so the Tasks card can show it", () => {
-    const { sections } = parseTasks(readFileSync('TASKS.md', 'utf8'));
+    const { sections } = parseTasks(read('TASKS.md'));
     expect(sections.length).toBeGreaterThan(0);
     expect(sections.map((s) => s.name)).not.toContain('Top of the file');
   });
 
   it('has an archive with its header', () => {
-    const archive = readFileSync('docs/TASKS_ARCHIVE.md', 'utf8');
+    const archive = read('docs/TASKS_ARCHIVE.md');
     expect(archive.startsWith(ARCHIVE_HEADER.join('\n'))).toBe(true);
   });
 });

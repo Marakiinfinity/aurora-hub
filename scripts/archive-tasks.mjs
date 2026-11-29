@@ -10,7 +10,10 @@
 // archive, unless one of its indented lines is still open (⬜, 🔧 or 🟡):
 // then it stays, with the open point it lists. Nothing else moves, so a 🟡
 // task waits in TASKS.md until it is checked on a deployment. Port of the
-// Aurora Viewer's scripts/archive-tasks.ps1.
+// Aurora Viewer's scripts/archive-tasks.ps1, with one difference: a heading
+// found twice in the archive keeps both lists, where the .ps1 keeps the
+// last. Tasks are `- ` lines with a bare status, no `* ` and no variation
+// selector: the repository's test holds TASKS.md to that.
 
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -75,7 +78,7 @@ export function splitTasks(tasks) {
 /**
  * The archive with the moved tasks at the top of their sections; sections
  * keep the order in which they first appeared, new ones go last.
- * @param {string | null} archive the text of docs/TASKS_ARCHIVE.md, or null when there is none
+ * @param {string | null} archive the text of docs/TASKS_ARCHIVE.md, or null (or empty) when there is none
  * @param {Map<string, string[]>} moved
  * @param {string} eol
  */
@@ -84,7 +87,7 @@ export function mergeArchive(archive, moved, eol) {
   let header = [];
   /** @type {Map<string, string[]>} */
   const sections = new Map();
-  if (archive === null) {
+  if (archive === null || archive.trim() === '') {
     header = [...ARCHIVE_HEADER];
   } else {
     let current = null;
@@ -110,7 +113,7 @@ export function countTasks(block) {
 }
 
 const self = fileURLToPath(import.meta.url);
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(self)) {
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(self)) {
   const apply = process.argv.slice(2).includes('--apply');
   const repo = join(dirname(self), '..');
   const tasksPath = join(repo, 'TASKS.md');
