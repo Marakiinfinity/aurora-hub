@@ -16,7 +16,7 @@ import { AccessWindow, openAccess } from './Access';
 import { Board, Tasks } from './browse';
 import { Crashes } from './Crashes';
 import { ChangesChip, ChangesProvider } from './changes';
-import { IssuePanelProvider } from './IssuePanel';
+import { IssuePanelHost, IssuePanelProvider } from './IssuePanel';
 import { CardSlotProvider, useLayout } from './layout';
 import { LensBar } from './lens';
 import { useLive } from './live';
@@ -373,13 +373,15 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
     <QueryClientProvider client={client}>
-      <PrPanelProvider>
-        <IssuePanelProvider>
+      {/* The issue panel opens PRs and the PR panel opens issues: both are drawn inside both providers. */}
+      <IssuePanelProvider>
+        <PrPanelProvider>
           <ChangesProvider>
             <App />
           </ChangesProvider>
-        </IssuePanelProvider>
-      </PrPanelProvider>
+          <IssuePanelHost />
+        </PrPanelProvider>
+      </IssuePanelProvider>
     </QueryClientProvider>
   </StrictMode>,
 );

@@ -44,6 +44,12 @@ test('Today lists your work by stage: reviews, tests, a planner’s items and yo
   await group(page, 'Up next').locator('.row', { hasText: '#45' }).locator('.row-title').click();
   const prPanel = page.getByRole('dialog', { name: 'PR #45' });
   await expect(prPanel).toBeVisible();
+  // The issue it closes opens its own panel, which leads back to the PR.
+  await prPanel.getByRole('link', { name: '#940' }).click();
+  const closed = page.getByRole('dialog', { name: 'Issue #940' });
+  await expect(closed).toContainText('Spatial audio');
+  await expect(closed.getByRole('link', { name: /#45 / })).toBeVisible();
+  await closed.getByRole('button', { name: 'Close' }).click();
   await prPanel.getByRole('button', { name: 'Close' }).click();
 
   // An issue's row opens its own side panel: its column, its people, the way to GitHub.

@@ -6,7 +6,16 @@
 
 import { IconBrandGithubFilled, IconX } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { createContext, type MouseEvent, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import {
+  createContext,
+  type MouseEvent,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
 import { epicPath, follow, milestonePath, prPath, signIn, useNavigations } from './route';
@@ -14,6 +23,7 @@ import { Since } from './time';
 import type { IssueDetail } from './types';
 
 const OpenIssue = createContext<(n: number) => void>(() => {});
+const ShownIssue = createContext<{ number: number | null; close: () => void }>({ number: null, close: () => {} });
 
 /** A click on an issue link: the panel, unless the person asked for a new tab. */
 export function useOpenIssue() {
@@ -25,18 +35,29 @@ export function useOpenIssue() {
   };
 }
 
+/** Which issue is open. The panel itself is drawn by IssuePanelHost, inside the PR panel's provider. */
 export function IssuePanelProvider({ children }: { children: ReactNode }) {
   const [number, setNumber] = useState<number | null>(null);
   // A link in the panel (a PR, a person's page) leads away: the panel closes.
   const navigations = useNavigations();
   // biome-ignore lint/correctness/useExhaustiveDependencies: closes on each navigation, which `navigations` counts.
   useEffect(() => setNumber(null), [navigations]);
+  const close = useCallback(() => setNumber(null), []);
   return (
     <OpenIssue.Provider value={setNumber}>
-      {children}
-      <IssuePanel number={number} onClose={() => setNumber(null)} />
+      <ShownIssue.Provider value={{ number, close }}>{children}</ShownIssue.Provider>
     </OpenIssue.Provider>
   );
+}
+
+/**
+ * The issue panel, apart from its provider: each panel opens the other (a PR
+ * that closes the issue, the issues a PR closes), so each must be drawn
+ * inside both providers.
+ */
+export function IssuePanelHost() {
+  const { number, close } = useContext(ShownIssue);
+  return <IssuePanel number={number} onClose={close} />;
 }
 
 function IssuePanel({ number, onClose }: { number: number | null; onClose: () => void }) {

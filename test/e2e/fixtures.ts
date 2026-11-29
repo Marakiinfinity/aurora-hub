@@ -61,6 +61,8 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
       ...pr(45, { rollup: 'SUCCESS', updatedAt: at }),
       title: 'feat(audio): a PR nobody reviews yet',
       author: { login: 'someone' },
+      // For the side panels to lead from one to the other.
+      closingIssuesReferences: { nodes: [{ number: 940 }] },
     },
     {
       ...pr(46, { rollup: 'SUCCESS', updatedAt: at }),
@@ -143,6 +145,7 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
       subIssuesSummary: { total: 27, completed: 20 },
     }),
     boardIssue(904, 'HUD scaling', 'In progress', { parent: { number: 903 }, milestone: { number: 1 } }),
+    boardIssue(940, 'Spatial audio', 'In review', { assignees: { nodes: [{ login: 'someone' }] } }),
     // For a contributor's profile to offer: Todo, nobody on it, labelled.
     boardIssue(930, 'Tooltip typo in the map', 'Todo', { labels: { nodes: [{ name: 'good first issue' }] } }),
   ])
