@@ -64,7 +64,9 @@ together.
    Docker build; all three must pass.
 4. Open the pull request with a title and a description that follow the
    rules below, and the template filled in, with the
-   [screenshots](#screenshots) of a UI change.
+   [screenshots](#screenshots) of a UI change. With write access, add or
+   update the task's line in [TASKS.md](TASKS.md) in the same pull request
+   (AGENTS.md, "TASKS.md"); from a fork, a maintainer does it.
 5. A maintainer reviews it, the way [docs/reviewing.md](docs/reviewing.md)
    describes: reading it first shows what a review looks for. The review is
    a comment: `## Changes requested` when something must change (push a

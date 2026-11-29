@@ -21,7 +21,8 @@
     "backfill:dev": "tsx src/jobs/backfill-cli.ts",
     "web:dev": "vite web",
     "build:web": "vite build web",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "archive-tasks": "node scripts/archive-tasks.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.8",

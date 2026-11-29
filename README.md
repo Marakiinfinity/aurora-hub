@@ -220,7 +220,8 @@ scripts/end-task.sh merge-queue-timer       # once its pull request is merged
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md); AI agents also read
-[AGENTS.md](AGENTS.md). Security problems go to [SECURITY.md](SECURITY.md),
+[AGENTS.md](AGENTS.md). The work open and done since the last release:
+[TASKS.md](TASKS.md). Security problems go to [SECURITY.md](SECURITY.md),
 never a public issue. Reviewing a pull request:
 [Reviewing](docs/reviewing.md). Repository settings:
 [Maintaining](docs/maintaining.md).

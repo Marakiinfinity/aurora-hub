@@ -105,6 +105,8 @@ list, and its label is created by hand (`gh label create`).
 5. On the server: `HUB_IMAGE=ghcr.io/<owner>/aurora-hub:0.2.0` in `.env`,
    then `docker compose pull hub && docker compose up -d`
    (`docs/deploy.md`, "Updating").
+6. Archive the finished tasks of `TASKS.md` in a `docs` pull request:
+   `scripts/npm.sh run archive-tasks -- --apply` (AGENTS.md, "TASKS.md").
 
 The desktop app has its own tags (`desktop-v0.1.0`) and workflow, and its
 release is a draft to publish: [Desktop › Releases](desktop.md#releases).
