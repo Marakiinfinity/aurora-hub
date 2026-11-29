@@ -29,7 +29,7 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
 - 🟡 PR 4: design tokens for type, spacing, surfaces and density ([PR #70](https://github.com/Marakiinfinity/aurora-hub/pull/70), 2026-11-29; task `design-tokens`): every rule of `style.css` on six sizes, six steps and four surfaces (`docs/design.md`), the dark theme's navy, Settings › Density; `test/web/contrast.test.ts` keeps 4.5:1 in both themes.
   - To check once deployed: both themes and Compact on the real data; the bar on the widths people use.
   - ⬜ Later: the phone layout at 720 px was not looked at.
-- 🟡 PR 5: one row for every list and a side panel for issues (task `work-row-and-issue-panel`): `web/src/WorkRow.tsx` in Today, My queue, a person's page, the PR cards and the Board, a reason in words, at most two tags, an avatar, an age coloured only when slow or stuck; `GET /api/issues/:number` and its panel.
+- 🟡 PR 5: one row for every list and a side panel for issues ([PR #72](https://github.com/Marakiinfinity/aurora-hub/pull/72), 2026-11-29; task `work-row-and-issue-panel`): `web/src/WorkRow.tsx` in Today, My queue, a person's page, the PR cards and the Board, a reason in words, at most two tags, an avatar, an age coloured only when slow or stuck; `GET /api/issues/:number` and its panel.
   - To check once deployed: an issue's panel on real issues (claims, QA, epics, merged PRs).
   - ⬜ Later: the Reviews and Pull requests pages don't exist yet: they take the row in PR 6 and PR 14.
 - ⬜ PR 6: a sidebar with Me, Team and Project, and a page per card; the dashboard becomes Pulse, a Pull requests page replaces Ship (`/ship` redirects), a My machines page; every old URL still works.
