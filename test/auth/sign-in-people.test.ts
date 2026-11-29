@@ -144,8 +144,6 @@ describe('looking a login up', () => {
 });
 
 describe('the contributor rule', () => {
-  // It starts three databases and runs every migration on them, each one
-  // more as the schema grows: past the default 5 s on 2-CPU runners.
   it('is seeded once, and never over a rule a planner gave the role, nor a team that gives it', async () => {
     const { cp, mkdtemp, readFile, rm, writeFile } = await import('node:fs/promises');
     const { tmpdir } = await import('node:os');
@@ -191,5 +189,5 @@ describe('the contributor rule', () => {
     } finally {
       await rm(before, { recursive: true, force: true });
     }
-  }, 20_000);
+  });
 });
