@@ -52,8 +52,12 @@ export function useMasonry(ref: RefObject<HTMLElement | null>) {
       for (const card of cards()) setSpan(card, card.getBoundingClientRect().height);
     };
     window.addEventListener('resize', resized);
+    // Settings' density changes the gap too (theme.js applies it on this event).
+    const restyled = () => requestAnimationFrame(resized);
+    window.addEventListener('hub-theme', restyled);
     return () => {
       window.removeEventListener('resize', resized);
+      window.removeEventListener('hub-theme', restyled);
       mo.disconnect();
       ro.disconnect();
       grid.classList.remove('masonry');

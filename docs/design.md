@@ -16,12 +16,14 @@ Counts, ages and timers use tabular numerals.
 
 Six steps for padding, margins and gaps: `--sp-1` 4 px, `--sp-2` 8, `--sp-3`
 12, `--sp-4` 16, `--sp-5` 24, `--sp-6` 32. `--sp-half` (2 px) is for the
-inside of a chip or a tag only, never between two things. Widths, heights,
-borders and positions stay in pixels: they are sizes, not spacing.
+inside of a chip, a tag or a key, and the tightest gaps within one group
+(the choices of a switch, a heading and its line). Widths, heights, borders
+and positions stay in pixels: they are sizes, not spacing.
 
 **Density** (Settings, per device, kept like the theme): Comfortable, the
 default, or Compact, which brings the middle steps closer (`--sp-2` 6 px,
-`--sp-3` 10, `--sp-4` 14) for more on a screen; type stays.
+`--sp-3` 10, `--sp-4` 14) for more on a screen, a little tighter than the
+Hub was before the tokens; type stays.
 `web/public/theme.js` sets `data-density` on `<html>` before the first
 paint.
 
@@ -29,12 +31,12 @@ paint.
 
 Four levels, from the page up, flat (no glow):
 
-| Token         | Dark      | Light     | For                                                                   |
-| ------------- | --------- | --------- | --------------------------------------------------------------------- |
-| `--surface-0` | `#080b1d` | `#eceef6` | the page, and fields and tags set into a card                         |
-| `--surface-1` | `#10132a` | `#ffffff` | cards, dialogs, the bar                                               |
-| `--surface-2` | `#1c2141` | `#e2e5ee` | what is raised on them: a row that needs you, a key, the current view |
-| `--surface-3` | `#1a1640` | `#ede9fe` | a highlight: selection, focus                                         |
+| Token         | Dark      | Light     | For                                                                              |
+| ------------- | --------- | --------- | -------------------------------------------------------------------------------- |
+| `--surface-0` | `#080b1d` | `#eceef6` | the page, and what is set into a card: fields, tags, a card's or a dialog's head |
+| `--surface-1` | `#10132a` | `#ffffff` | cards, dialogs, the bar                                                          |
+| `--surface-2` | `#1c2141` | `#e2e5ee` | what is raised on them: a row that needs you, a key, a hover                     |
+| `--surface-3` | `#1a1640` | `#ede9fe` | a highlight: the current view, the selection                                     |
 
 ## Colour means state
 
@@ -45,5 +47,8 @@ status dot: a healthy row shows no colour.
 
 Each text colour (`--ink`, `--muted`, `--muted-dim`, `--violet-light` and the
 state colours) reads at 4.5:1 or more on the page and the cards, in both
-themes; ink, muted and violet-light on every level. The light theme is the
+themes; ink, muted and violet-light on every level; white (`--on-accent`) on
+violet and indigo. The state colours are not checked on the raised and
+highlight levels: none is written there. The dialogs' backdrops are a
+see-through navy, not a surface. The light theme is the
 dark one's roles moved in lightness.

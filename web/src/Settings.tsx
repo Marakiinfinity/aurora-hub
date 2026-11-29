@@ -37,9 +37,12 @@ function saveTheme(choice: ThemeChoice) {
     if (choice === 'system') localStorage.removeItem(THEME_KEY);
     else localStorage.setItem(THEME_KEY, choice);
   } catch {
-    // Storage blocked: the choice lasts until the page closes.
-    document.documentElement.dataset.theme =
+    // Storage blocked: the choice lasts until the page closes (theme.js keeps it).
+    const root = document.documentElement;
+    root.dataset.theme =
       choice === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : choice;
+    if (choice === 'system') delete root.dataset.themeChosen;
+    else root.dataset.themeChosen = '1';
   }
   dispatchEvent(new Event('hub-theme'));
 }
@@ -61,7 +64,7 @@ function saveDensity(choice: DensityChoice) {
     if (choice === 'comfortable') localStorage.removeItem(DENSITY_KEY);
     else localStorage.setItem(DENSITY_KEY, choice);
   } catch {
-    // Storage blocked: the choice lasts until the page closes.
+    // Storage blocked: the choice lasts until the page closes (theme.js keeps it).
     if (choice === 'compact') document.documentElement.dataset.density = 'compact';
     else delete document.documentElement.dataset.density;
   }

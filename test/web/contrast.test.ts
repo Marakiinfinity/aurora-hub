@@ -48,14 +48,25 @@ describe('the design tokens', () => {
           const r = ratio(theme[text] as string, theme[surface] as string);
           if (r < 4.5) low.push(`${text} on ${surface}: ${r.toFixed(2)}`);
         }
+      // White on the accents: the active choice, the primary button, Today's count.
+      for (const fill of ['violet', 'indigo']) {
+        const r = ratio(theme['on-accent'] as string, theme[fill] as string);
+        if (r < 4.5) low.push(`on-accent on ${fill}: ${r.toFixed(2)}`);
+      }
       expect(low).toEqual([]);
     });
 
   it('give every rule its type sizes and spacing', () => {
     const rules = css.slice(css.indexOf('* {'));
-    // A size in pixels where a token belongs.
+    // A size where a token belongs, in any unit, the font shorthand included.
     expect(rules.match(/font-size:\s*[\d.]+(px|em|rem)/g) ?? []).toEqual([]);
-    expect(rules.match(/\n\s*(padding|margin|gap|row-gap|column-gap)(-[a-z-]+)?:[^;]*\d+px/g) ?? []).toEqual([]);
+    expect(rules.match(/\bfont:\s*[\d.]+(px|em|rem)/g) ?? []).toEqual([]);
+    expect(rules.match(/\n\s*(padding|margin|gap|row-gap|column-gap)(-[a-z-]+)?:[^;]*\d(px|em|rem)/g) ?? []).toEqual(
+      [],
+    );
+    // Every token a rule names is defined.
+    const named = new Set([...rules.matchAll(/var\(--((?:fs|sp|surface)-[a-z0-9-]+)\)/g)].map((m) => m[1]));
+    expect([...named].filter((n) => !(n in dark))).toEqual([]);
     // The scale is the one the tokens name.
     expect(['12', '13', '14', '16', '20', '28'].map((n) => dark[`fs-${n}`])).toEqual([
       '12px',

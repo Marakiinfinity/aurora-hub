@@ -4,23 +4,31 @@
 // localStorage["hub-theme"] and ["hub-density"], and fires a "hub-theme" event.
 (() => {
   const media = matchMedia('(prefers-color-scheme: light)');
+  const root = document.documentElement;
   const apply = () => {
     let choice = null;
+    let density = null;
+    let stored = true;
     try {
       choice = localStorage.getItem('hub-theme');
-    } catch {
-      // Storage blocked: follow the system.
-    }
-    const theme = choice === 'light' || choice === 'dark' ? choice : media.matches ? 'light' : 'dark';
-    document.documentElement.dataset.theme = theme;
-    let density = null;
-    try {
       density = localStorage.getItem('hub-density');
     } catch {
-      // Storage blocked: comfortable.
+      // Storage blocked: Settings set the attributes itself, for this page; keep them.
+      stored = false;
     }
-    if (density === 'compact') document.documentElement.dataset.density = 'compact';
-    else delete document.documentElement.dataset.density;
+    const theme =
+      choice === 'light' || choice === 'dark'
+        ? choice
+        : !stored && root.dataset.themeChosen
+          ? root.dataset.theme
+          : media.matches
+            ? 'light'
+            : 'dark';
+    root.dataset.theme = theme;
+    if (stored) {
+      if (density === 'compact') root.dataset.density = 'compact';
+      else delete root.dataset.density;
+    }
     // The bar's colour (--surface-1 in style.css).
     document
       .querySelector('meta[name="theme-color"]')

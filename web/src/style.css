@@ -7,9 +7,10 @@
    - type: six sizes, 14 the body;
    - spacing: six steps for padding, margins and gaps, and a half step for
      the inside of chips and tags only;
-   - surfaces: four levels, from the page up: the page (and fields, set
-     into a card), cards and the bar, what is raised on them (a row that
-     needs you, a tag, a key, the current view), and a highlight;
+   - surfaces: four levels, from the page up: the page (and what is set
+     into a card: fields, tags, a card's head), cards, dialogs and the bar,
+     what is raised on them (a row that needs you, a key, a hover), and a
+     highlight (the current view, the selection);
    - colour means state: violet for focus and selection, red broken,
      orange a decision, amber slow or waiting on you, teal QA and builds,
      green only a status dot.
@@ -35,7 +36,8 @@
   --surface-2: #1c2141;
   --surface-3: #1a1640;
   --on-accent: #ffffff;
-  --violet: #8b5cf6;
+  /* White on it reads at 5.7:1: the active choice, the primary button. */
+  --violet: #7c3aed;
   --violet-light: #a78bfa;
   --indigo: #4f46e5;
   --teal: #5eead4;
@@ -206,7 +208,8 @@ a:hover {
   align-items: center;
   gap: var(--sp-2);
   padding: var(--sp-3) var(--sp-4);
-  background: var(--surface-1);
+  /* A band, set into the card, as the page is. */
+  background: var(--surface-0);
 }
 .card-head h2 {
   margin: 0;
@@ -468,26 +471,6 @@ a:hover {
   height: 100%;
   background: linear-gradient(90deg, var(--violet), var(--teal));
 }
-.sections {
-  width: calc(100% - 28px);
-  margin: 0 var(--sp-4);
-  border-collapse: collapse;
-  font-size: var(--fs-12);
-  font-variant-numeric: tabular-nums;
-}
-.sections th {
-  font-weight: 400;
-  text-align: right;
-}
-.sections td {
-  padding: var(--sp-half) 0;
-  text-align: right;
-}
-.sections td:first-child {
-  text-align: left;
-  color: var(--ink);
-}
-
 /* Settings dialog */
 .dialog {
   width: min(560px, calc(100vw - 24px));
@@ -510,7 +493,7 @@ a:hover {
   display: flex;
   align-items: center;
   padding: var(--sp-3) var(--sp-4);
-  background: var(--surface-1);
+  background: var(--surface-0);
 }
 .dialog-head h2 {
   flex: 1;
@@ -967,7 +950,7 @@ fieldset.segmented {
   padding: var(--sp-1) 0 var(--sp-2);
   border-left: 3px solid var(--amber);
   border-radius: var(--radius);
-  background: var(--surface-0);
+  background: var(--surface-2);
 }
 .needs-you h3 {
   margin: var(--sp-1) var(--sp-3) var(--sp-half);
@@ -1484,7 +1467,8 @@ fieldset.segmented {
   align-items: center;
   gap: var(--sp-3);
   padding: var(--sp-3) var(--sp-4);
-  background: var(--surface-1);
+  /* A field: set into its dialog. */
+  background: var(--surface-0);
   color: var(--muted);
 }
 .search-field input {
@@ -1529,7 +1513,7 @@ fieldset.segmented {
   color: var(--ink);
 }
 .hit[aria-selected="true"] {
-  background: var(--surface-2);
+  background: var(--surface-3);
 }
 .hit.stale {
   opacity: 0.6;
@@ -1598,17 +1582,17 @@ fieldset.segmented {
   white-space: nowrap;
 }
 .views a[aria-current="page"] {
-  background: var(--surface-2);
+  background: var(--surface-3);
   color: var(--ink);
 }
-/* Today's link: your Act now count (web/src/title.ts). White on indigo: 6:1 in both themes. */
+/* Today's link: your Act now count (web/src/title.ts). White on indigo: 6:1 and more in both themes. */
 .views .nav-count {
   display: inline-block;
   min-width: 18px;
   margin-left: var(--sp-2);
   padding: 0 var(--sp-1);
   border-radius: 9px;
-  background: #4f46e5;
+  background: var(--indigo);
   color: #fff;
   font-size: var(--fs-12);
   font-weight: 600;
@@ -1652,7 +1636,8 @@ fieldset.segmented {
 .lane {
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh - 130px);
+  /* The page less the bar and Ship's head above the lanes (as tall in Compact). */
+  max-height: calc(100vh - 140px);
   border-radius: var(--radius);
   background: var(--surface-1);
 }
@@ -1816,7 +1801,7 @@ fieldset.segmented {
   border-top: 1px solid var(--surface-0);
 }
 .qa-people tr.selected td {
-  background: var(--surface-0);
+  background: var(--surface-3);
 }
 .qa-people td:last-child {
   padding: 0 var(--sp-2);
