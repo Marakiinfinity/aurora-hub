@@ -75,7 +75,10 @@ create a missing one in a default colour.
   `reporter`, `db`, `deploy`, `tooling`, `dependencies`.
 
 A new type or area goes into the script, CONTRIBUTING.md's tables and this
-list, and its label is created by hand (`gh label create`).
+list; then `scripts/setup-labels.sh` creates its label (`--dry-run` lists
+what it would create). It creates only the missing ones, with the colours
+of `scripts/labels.mjs`, and never changes or deletes a label. On a new
+repository, it creates them all.
 
 ## Settings › Code security
 

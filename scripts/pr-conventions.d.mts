@@ -12,3 +12,4 @@ export function checkPr(pr: { title: string; body: string | null; author: string
   /** null: the title gives no labels to trust; leave the PR's as they are. */
   labels: string[] | null;
 };
+export function cliArgs(argv: string[]): { title: string; bodyFile: string; author: string | null } | null;

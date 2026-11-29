@@ -22,7 +22,9 @@
     "web:dev": "vite web",
     "build:web": "vite build web",
     "test:e2e": "playwright test",
-    "archive-tasks": "node scripts/archive-tasks.mjs"
+    "archive-tasks": "node scripts/archive-tasks.mjs",
+    "check-pr": "node scripts/pr-conventions.mjs",
+    "labels": "node scripts/labels.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.8",

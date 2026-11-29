@@ -36,6 +36,11 @@ scripts/npm.sh run build:web
 NODE_IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble scripts/npm.sh run test:e2e
 ```
 
+`scripts/check.sh` runs them all in that order and stops at the first that
+fails (`--no-e2e` to leave out the browser tests). A draft title and
+description can be checked before the pull request exists:
+`scripts/npm.sh run --silent check-pr -- --title "<title>" --body-file <file>`.
+
 `scripts/npm.sh run format` fixes formatting. After a change to
 `src/db/schema.ts`, generate its migration with
 `scripts/npm.sh run db:generate -- --name <what-changed>` and commit it.
