@@ -52,7 +52,7 @@ test('on a phone, a tab bar: a home, two pages, search and the menu', async ({ p
   await page.goto('/auth/login?next=/today');
   await expect(page.getByRole('navigation', { name: 'Pages' })).toBeHidden();
   const tabs = page.getByRole('navigation', { name: 'Tabs' });
-  await expect(tabs.getByRole('link')).toHaveText([/^Today/, 'Board', 'Pull requests']);
+  await expect(tabs.getByRole('link')).toHaveText([/^Today/, 'Board', 'PRs']);
   await expect(tabs.getByRole('link', { name: /^Today/ })).toHaveAttribute('aria-current', 'page');
   // The live dot stays in sight, in the header.
   await expect(page.locator('.bar-live')).toBeVisible();

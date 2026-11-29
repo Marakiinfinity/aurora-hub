@@ -144,7 +144,7 @@ Milestones (their counts), releases, CI, the runners, `TASKS.md` and the
 reporters' tasks (Work in progress: each person's task, branch and last
 commit) are none of these: everyone signed in sees them. The page
 also leaves out the views and cards a rule empties (Pull requests without PRs, QA
-without QA work, the PR cards and the issue cards).
+without QA work, the cards of PRs and of issues).
 
 ## The Access window
 

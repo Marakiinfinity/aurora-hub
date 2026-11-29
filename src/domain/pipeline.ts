@@ -2,7 +2,7 @@
 // is, from waiting on its author to the merge queue. Each lane says how long
 // a PR has been in it, and flags the slow and the stuck ones: days for the
 // people's lanes, hours for the merge queue. A person's work
-// (src/widgets/my-work.ts), the pages and the Ship view read it. Pure, for
+// (src/widgets/my-work.ts), the pages and Pull requests read it. Pure, for
 // the tests.
 
 import type { PrState } from './pr-state.js';

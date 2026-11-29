@@ -29,7 +29,7 @@ export interface PageIssueRow {
   closedAt: string | null;
 }
 
-/** An open PR with where it stands in the pipeline (the Ship view's lanes). */
+/** An open PR with where it stands in the pipeline (the pipeline's lanes). */
 export interface PlacedPr {
   pr: PrView;
   lane: LaneId;

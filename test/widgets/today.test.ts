@@ -245,7 +245,7 @@ describe('Today', () => {
     expect(buildToday('alice', { ...s, queue: uiOnly }).limited).toBe(4);
   });
 
-  it('ranks by the time an item shows: a PR in its Ship lane, a flagged issue since its last update', () => {
+  it('ranks by the time an item shows: a PR in its lane, a flagged issue since its last update', () => {
     const m = buildToday(
       'alice',
       snap({

@@ -11,7 +11,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { useLens } from './lens';
 import { setPageTitle } from './title';
 import type { DecisionsModel, PrView, PullLane, PullRow, PullsModel, SessionUser } from './types';
-import { prReason, Tag, type Tone, WorkRow } from './WorkRow';
+import { prReason, Tag, WorkRow } from './WorkRow';
 import { InlineCode, Outside, useWidget } from './widgets';
 
 type View = 'all' | 'stuck' | 'outside' | 'decision' | 'mine';
@@ -30,8 +30,6 @@ const SORTS: { id: Sort; label: string }[] = [
   { id: 'priority', label: 'Priority' },
   { id: 'updated', label: 'Last updated' },
 ];
-/** A lane's colour where it waits on someone in particular: colour means state. */
-const LANE_TONE: Partial<Record<PullLane, Tone>> = { decision: 'warn', queue: 'teal' };
 
 export function PullsPage() {
   const { data, error } = useWidget<PullsModel<PrView>>('pulls');
@@ -48,19 +46,22 @@ export function PullsPage() {
   if (!data) return <p className="empty page">Loading…</p>;
 
   const login = me?.login.toLowerCase();
+  const notes = new Map((decisions?.items ?? []).map((d) => [d.pr.number, d]));
   const inView: Record<View, (r: PullRow<PrView>) => boolean> = {
     all: () => true,
     stuck: (r) => r.age === 'stuck',
     outside: (r) => r.pr.outside,
-    decision: (r) => r.lane === 'decision',
+    // Its lane, and a ⚠️ or ❌ review still waiting under red CI or changes asked, as the card had them.
+    decision: (r) => r.lane === 'decision' || notes.has(r.pr.number),
     mine: (r) => !!login && r.pr.author?.toLowerCase() === login,
   };
+  // Mine waits until the Hub knows who you are.
+  const views = VIEWS.filter((v) => v.id !== 'mine' || login);
   // The shared filter narrows every view, and their counts with it.
   const filtered = data.rows.filter((r) => lens.matches(r.pr));
   const rows = sorted(filtered.filter(inView[view]), sort);
   const count = (v: View) => filtered.filter(inView[v]).length;
   const label = (lane: PullLane) => data.lanes.find((l) => l.id === lane)?.label ?? lane;
-  const notes = new Map((decisions?.items ?? []).map((d) => [d.pr.number, d]));
   const held = filtered.filter((r) => r.lane === 'held').length;
 
   const drawn = (r: PullRow<PrView>) => (
@@ -82,7 +83,7 @@ export function PullsPage() {
       <div className="pulls-tools">
         <fieldset className="chips">
           <legend className="visually-hidden">Views</legend>
-          {VIEWS.map((v) => (
+          {views.map((v) => (
             <button
               key={v.id}
               type="button"
@@ -91,14 +92,14 @@ export function PullsPage() {
               onClick={() => setView(v.id)}
             >
               {v.label}
-              {v.id !== 'all' && v.id !== 'mine' ? <span className="chip-count">{count(v.id)}</span> : null}
+              {v.id !== 'all' ? <span className="chip-count">{count(v.id)}</span> : null}
             </button>
           ))}
         </fieldset>
         <span className="spacer" />
         <label className="pulls-sort">
           Sort by{' '}
-          <select aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
             {SORTS.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.label}
@@ -108,7 +109,13 @@ export function PullsPage() {
         </label>
       </div>
       {!rows.length ? (
-        <p className="empty">{view === 'all' && !lens.active ? 'No open PR.' : 'No PR in this view.'}</p>
+        <p className="empty">
+          {lens.active
+            ? 'The filter leaves no PR in this view.'
+            : view === 'all'
+              ? 'No open PR.'
+              : 'No PR in this view.'}
+        </p>
       ) : sort === 'lane' ? (
         // By lane: a heading each, with how many are slow and stuck.
         data.lanes
@@ -157,17 +164,15 @@ function PullItem({
   note?: DecisionsModel['items'][number];
 }) {
   const pr = r.pr;
-  // Held: why it is held. Otherwise what it waits on (runs a maintainer must approve first); a
-  // healthy PR says nothing under its lane's heading, its lane in a list sorted otherwise.
+  // Held: why it is held. Runs a maintainer must approve come first, as in a maintainer's work
+  // (nothing else moves until they do); then what it waits on. A healthy PR says nothing under its
+  // lane's heading, and its lane in a list sorted otherwise.
   const reason =
     r.lane === 'held'
       ? { text: r.why }
-      : (prReason(pr) ??
-        (r.why === 'runs to approve'
-          ? { text: 'Runs to approve', tone: 'amber' as const }
-          : grouped
-            ? null
-            : { text: lane, tone: LANE_TONE[r.lane] ?? null }));
+      : r.why === 'runs to approve'
+        ? { text: 'Runs to approve', tone: 'amber' as const }
+        : (prReason(pr) ?? (grouped ? null : { text: lane }));
   const tags: ReactNode[] = [];
   if (r.priority)
     tags.push(
@@ -181,7 +186,8 @@ function PullItem({
         {pr.reviewing.join(', ')} reviewing
       </Tag>,
     );
-  else if (pr.outside) tags.push(<Tag key="o">Contributor</Tag>);
+  // At most two show: the Priority, who reviews it, then Contributor.
+  if (pr.outside) tags.push(<Tag key="o">Contributor</Tag>);
   // The lane, unless its heading or the reason says it; a conflict under another reason.
   const detail = [
     grouped || !reason || reason.text === lane || r.lane === 'held' ? null : lane,
@@ -206,7 +212,7 @@ function PullItem({
       sinceTitle={r.lane === 'held' ? 'Last updated' : 'In this lane since'}
       dim={r.lane === 'held'}
     >
-      {note && (note.note || note.decisions.length) ? (
+      {note && (note.note || note.decisions.length || note.reviewUrl) ? (
         <ul className="decisions">
           {note.note ? (
             <li className="note">

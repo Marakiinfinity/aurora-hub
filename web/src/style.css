@@ -1891,6 +1891,15 @@ fieldset.segmented {
   .bar-live {
     display: inline-flex;
   }
+  /* The bar's buttons may not fit one line. */
+  .bar {
+    flex-wrap: wrap;
+    row-gap: var(--sp-2);
+  }
+  /* Its icon only, sized to it: a wrapped row keeps a flex basis. */
+  .bar .search-button {
+    flex: none;
+  }
   .card-page {
     padding: var(--sp-2);
     gap: var(--sp-2);

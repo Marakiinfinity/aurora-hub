@@ -36,3 +36,10 @@ test("a person's page opens Pull requests on their PRs", async ({ page }) => {
   await expect(rows).toHaveCount(4);
   expect((await rows.allTextContents()).sort()).toEqual(['#43', '#44', '#45', '#46']);
 });
+
+test("Ship's old address, filtered, opens Pull requests with the filter", async ({ page }) => {
+  await page.goto('/auth/login');
+  await page.goto('/ship?f=author%3Asomeone');
+  await expect(page).toHaveURL(/\/pulls\?f=author%3Asomeone$/);
+  await expect(page.locator('.pulls .row .row-number')).toHaveCount(4);
+});

@@ -113,8 +113,10 @@ Bots' PRs and issues appear nowhere.
 
 Each card and page is drawn from a widget: a model computed on the server
 (`src/widgets/model.ts`) and pushed whole over the websocket; the browser
-only draws it. `queue`, `waiting` and `review` no longer have a card (Pull
-requests shows those PRs) and are still served over the API. The rules for each are in [the dashboard](docs/dashboard.md).
+only draws it. `decisions`, `queue`, `waiting`, `review` and `outside` no
+longer have a card (Pull requests shows those PRs, with the decisions'
+notes and the outside contributors' slots) and are still served over the
+API. The rules for each are in [the dashboard](docs/dashboard.md).
 
 | ID           | Shows                                                                      |
 | ------------ | -------------------------------------------------------------------------- |

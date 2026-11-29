@@ -9,10 +9,21 @@ import {
   IconPointFilled,
   IconRocket,
 } from '@tabler/icons-react';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { epicPath, follow, milestonePath } from './route';
+import { seesOf } from './nav';
+import { useOpenPr } from './PrPanel';
+import { epicPath, follow, milestonePath, prPath } from './route';
 import { Ago, Since } from './time';
-import type { ActivityModel, BuildsModel, EpicsModel, MilestonesModel, ReleaseView, RunnersModel } from './types';
+import type {
+  Access,
+  ActivityModel,
+  BuildsModel,
+  EpicsModel,
+  MilestonesModel,
+  ReleaseView,
+  RunnersModel,
+} from './types';
 import { Card, loading, useWidget } from './widgets';
 
 const ciTone = { None: 'muted', Ok: 'success', Fail: 'danger', Run: 'amber' } as const;
@@ -108,6 +119,9 @@ function Runners({ data }: { data: RunnersModel | null }) {
 
 export function Builds() {
   const { data } = useWidget<BuildsModel>('builds');
+  const openPr = useOpenPr();
+  const { data: me } = useQuery<{ access: Access | null }>({ queryKey: ['me'], enabled: false });
+  const seesPrs = seesOf(me?.access).prs;
   return (
     <Card title="Build health" icon={<IconHammer size={18} />} tone="teal">
       {!data ? (
@@ -164,26 +178,31 @@ export function Builds() {
           ) : (
             <p className="empty">None lately.</p>
           )}
-          {/* Ship's On main: what the next nightly will bring (of the latest merges read). */}
-          <h3>{data.nightly ? 'Merged since the nightly' : 'Merged lately'}</h3>
-          {data.landed?.length ? (
-            <ul className="issues landed">
-              {data.landed.slice(0, 10).map((m) => (
-                <li key={m.number}>
-                  <a className="issue-title" href={m.url} target="_blank" rel="noreferrer">
-                    #{m.number} {m.title}
-                  </a>
-                  <span className="muted">{m.author ?? 'ghost'}</span>
-                  <span className="ago">
-                    <Ago at={m.at} />
-                  </span>
-                </li>
-              ))}
-              {data.landed.length > 10 ? <li className="muted">and {data.landed.length - 10} more</li> : null}
-            </ul>
-          ) : (
-            <p className="empty">Nothing merged since.</p>
-          )}
+          {/* Ship's On main: what the next nightly will bring (of the latest merges read). Left out
+              when their access shows no PRs: an empty list would say nothing was merged. */}
+          {seesPrs ? (
+            <>
+              <h3>{data.nightly ? 'Merged since the nightly' : 'Merged lately'}</h3>
+              {data.landed?.length ? (
+                <ul className="issues landed">
+                  {data.landed.slice(0, 10).map((m) => (
+                    <li key={m.number}>
+                      <a className="issue-title" href={prPath(m.number)} onClick={openPr(m.number)}>
+                        #{m.number} {m.title}
+                      </a>
+                      <span className="muted">{m.author ?? 'ghost'}</span>
+                      <span className="ago">
+                        <Ago at={m.at} />
+                      </span>
+                    </li>
+                  ))}
+                  {data.landed.length > 10 ? <li className="muted">and {data.landed.length - 10} more</li> : null}
+                </ul>
+              ) : (
+                <p className="empty">{data.nightly ? 'Nothing merged since.' : 'Nothing merged lately.'}</p>
+              )}
+            </>
+          ) : null}
           <h3>Releases</h3>
           <Release label="Nightly" r={data.nightly} />
           <Release label="Stable" r={data.stable} />

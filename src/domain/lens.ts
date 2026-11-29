@@ -1,6 +1,6 @@
 // The shared filter (the "lens"): one query, in the search box's language
 // (./search-query.ts), that narrows the PRs every view shows: the
-// dashboard's cards and Ship's lanes. `author:circuskid label:render
+// dashboard's cards and Pull requests. `author:circuskid label:render
 // -is:draft fog` keeps that person's render PRs that aren't drafts and say
 // "fog".
 //

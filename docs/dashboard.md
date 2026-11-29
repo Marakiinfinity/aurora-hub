@@ -112,8 +112,9 @@ under a decision's row there, and `outside` the Contributors' view.
 - **`builds`**: `main`'s head and CI (failed checks named), the latest
   merge-queue runs, the PRs merged since the last nightly (what the next
   one will bring, of the latest 60 merges; with no nightly yet, those 60;
-  the first ten shown), the latest nightly and stable release with
-  downloads.
+  the first ten shown, each opening its side panel; not narrowed by the
+  shared filter, and left out for a reader whose access shows no PRs), the
+  latest nightly and stable release with downloads.
   Self-hosted runners are worked out from their CI jobs (`workflow_job`
   webhooks, no Administration read): each runner's last job, busy or not,
   and the jobs queued for a runner's labels, amber past 15 minutes and red
@@ -174,9 +175,9 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
   Arrows move, Enter opens, Ctrl+Enter opens in a new tab. A PR, an epic, a
   milestone and a person open their page; another issue or a task opens on
   GitHub. A card with a page of its own opens that page (`activity` opens
-  Activity, `build health` Builds); one of the PR cards or My queue is
-  brought into view on the dashboard, shown again if hidden and unfolded if
-  folded.
+  Activity, `build health` Builds, `ship` Pull requests); My queue, the one
+  card without, is brought into view on the dashboard, shown again if
+  hidden and unfolded if folded.
 - **Filters**, as on GitHub, stack with the words and with each other:
   `pr:fog author:me label:render -is:draft`. `-` before one excludes, and a
   value with spaces goes in quotes (`milestone:"1.0 Release"`). Typing one
@@ -493,12 +494,16 @@ when stuck. Ages are worked out whenever the Hub recomputes, at least every
 10 minutes while it reads GitHub. Its tags: the best board Priority of the
 issues it closes, and who reviews it now or Contributor. A decision's row
 keeps its review's reason and "For the human to decide" bullets, with a
-link to the review.
+link to the review. A PR whose runs wait for a maintainer's approval says
+so first: nothing else moves until they do. A held PR's age is its last
+update, never slow or stuck.
 
 - **Views**: All, **Stuck**, **Contributors'** (with the outside
   contributors' runs awaiting approval, missing descriptions and review
   slots under the list, as the `outside` card had them), **Needs a
-  decision**, **Mine**.
+  decision** (its lane, and a ⚠️ or ❌ review still waiting under red CI,
+  changes asked or the merge queue, as the `decisions` card had them),
+  **Mine** (once the Hub knows who you are).
 - **Sort**: by lane, by the longest in its lane, by Priority, or by the
   last update; sorted otherwise than by lane, each row names its lane.
 - The [shared filter](#the-shared-filter) narrows it, and its counts.

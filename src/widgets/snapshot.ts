@@ -111,8 +111,8 @@ export async function loadSnapshot(
 
   // Each open PR's last 10 comments (what prs.ps1 reads), in one query: the
   // review a Warn or Fail verdict came from, for its "For the human to
-  // decide" lines, and when it was reviewed or asked to change, for the Ship
-  // view's clock. Outside contributors' PRs too: whether a review started,
+  // decide" lines, and when it was reviewed or asked to change, for the
+  // pipeline's clock (src/domain/pipeline.ts). Outside contributors' PRs too: whether a review started,
   // for their review slots.
   const reviewed = prs
     .filter((p) => p.state.review.state !== 'Pending' || p.state.changesAsked || isOutside(p))

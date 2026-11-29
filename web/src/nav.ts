@@ -17,6 +17,8 @@ export interface NavPage {
   /** Unique; several entries may lead to one path (QA, for a QA and for a planner). */
   id: string;
   label: string;
+  /** On the phone's tab bar, where a long label would wrap. */
+  short?: string;
   path: string;
   zone: Zone;
   /** For search: what is on it. */
@@ -82,6 +84,7 @@ export const NAV: NavPage[] = [
   {
     id: 'pulls',
     label: 'Pull requests',
+    short: 'PRs',
     path: '/pulls',
     zone: 'team',
     // Ship's old name too: search finds it by either.

@@ -193,7 +193,7 @@ export function TabBar(p: ShellProps) {
               onClick={follow(pg.path)}
             >
               <Icon size={22} className="nav-icon" aria-hidden />
-              {pg.label}
+              {pg.short ?? pg.label}
               <Count n={pg.id === p.actOn ? p.act : 0} />
             </a>
           );

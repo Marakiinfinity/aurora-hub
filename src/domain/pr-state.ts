@@ -163,8 +163,8 @@ export function reviewState(pr: PrInput): PrState['review'] {
 
 /**
  * The last comment that asked for changes (`## Maintainer review` or
- * `## Changes requested`), if it is the last word: when the Ship view's
- * Waiting lane starts counting. Not a rule of prs.ps1, only its headings.
+ * `## Changes requested`), if it is the last word: when the pipeline's
+ * Waiting lane starts counting (src/domain/pipeline.ts). Not a rule of prs.ps1, only its headings.
  */
 export function lastAskComment<T extends { body: string | null }>(comments: T[]): T | undefined {
   const lastWord = lastMatching(comments, LAST_WORD_HEADING);
