@@ -117,7 +117,8 @@ describe('read API', () => {
     expect(prs.items).toHaveLength(2);
     const me = (await get('/api/me/queue')).json();
     expect(me).toMatchObject({ id: 'me', login: 'alice' });
-    expect(me.review.map((p: { number: number }) => p.number)).toEqual([42]);
+    // Her PR in review waits on others.
+    expect(me.counts).toMatchObject({ others: 1 });
     expect((await get('/api/widgets/nope')).statusCode).toBe(404);
   });
 });
@@ -193,7 +194,8 @@ describe('websocket', () => {
     expect(review.data.items).toEqual([]);
     const me = await until(() => seen.find((s) => s.id === 'me'));
     if (me.data.id !== 'me') throw new Error();
-    expect(me.data.decisions.map((p) => p.number)).toEqual([42]);
+    // Her PR now waits for a decision: in flight.
+    expect(me.data.counts.flight).toBe(1);
     ws.terminate();
   });
 

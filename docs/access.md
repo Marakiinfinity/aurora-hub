@@ -57,8 +57,7 @@ A dev who approves runs, decides after a review and merges has the
 their login in the Access window. Give it only to people with write access
 to the repository: those moves need it. It shows them no more data: it puts
 the maintainer's moves on the team's PRs into their own work
-([dashboard](dashboard.md#your-work-one-engine)), once Today follows that
-engine; until then, Today's As a maintainer group is still the planners'. Planners (hub.config.yaml
+([dashboard](dashboard.md#your-work-one-engine)). Planners (hub.config.yaml
 `planners`) are the project managers: they see everything, but a
 maintainer's moves are theirs only if they have the role too.
 

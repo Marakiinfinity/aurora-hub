@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test';
 const section = (page: import('@playwright/test').Page, name: string) =>
   page.locator('section.page-section', { has: page.getByRole('heading', { name, exact: true }) });
 
-test("a name leads to the person's page: their PRs with where each stands", async ({ page }) => {
+test("a name leads to the person's page: their work by stage, as their own Today has it", async ({ page }) => {
   await page.goto('/auth/login');
   // From the side panel: the panel closes on the way.
   await page.locator('#card-waiting').getByRole('link', { name: 'fix(chat): a PR with red CI' }).click();
@@ -15,9 +15,9 @@ test("a name leads to the person's page: their PRs with where each stands", asyn
   await expect(page).toHaveURL(/\/person\/someone$/);
   await expect(panel).toBeHidden();
   await expect(page).toHaveTitle('someone · Aurora Hub');
-  const prs = section(page, 'Their PRs');
-  await expect(prs.locator('li', { hasText: '#43' })).toContainText('Waiting on the author');
-  await expect(prs.locator('li', { hasText: '#44' })).toContainText('Needs a decision');
+  // Red CI waits on them; a decision after a review is under way.
+  await expect(section(page, 'Act now').locator('li', { hasText: '#43' })).toContainText('CI FAIL');
+  await expect(section(page, 'In flight')).toContainText('#44');
 });
 
 test("an epic's and a milestone's pages: their issues by board column", async ({ page }) => {
@@ -44,7 +44,7 @@ test('search finds a person, and an epic opens its page', async ({ page }) => {
   await box.fill('tester');
   await search.getByRole('option', { name: /^tester/ }).click();
   await expect(page).toHaveURL(/\/person\/tester$/);
-  await expect(section(page, 'Issues')).toContainText('#901');
+  await expect(section(page, 'Up next')).toContainText('#901');
 
   await page.keyboard.press('Control+k');
   await box.fill('huds');

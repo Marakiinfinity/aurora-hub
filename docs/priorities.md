@@ -1,12 +1,13 @@
-# Priorities: the order of My queue
+# Priorities: the order of your work
 
-My queue's **Next up** is one list: the issues assigned to you that are
-in the board's **Todo** (epics left out: they are landmarks, on their own
-card) and up to ten PRs ready for your review. Only Todo, the ones you
-claimed included: an issue In progress is picked up already (Work in
-progress shows it), one in Waiting Review is with its QA, and one in
-Triage, Backlog or on no board isn't planned yet. Today keeps its own
-statuses. It follows three keys, in this order
+Your [work](dashboard.md#your-work-one-engine), which Today, My queue and
+your person page show, is in five stages; **Up next** is one list: up to ten
+PRs ready for your review and the issues assigned to you that are in the
+board's **Todo**, your urgent ones in **Triage**, and the ones you claimed
+and haven't started (epics left out: they are landmarks, on their own
+card). An issue In progress is under way (In flight), one in Waiting Review
+is with its QA, and one in Triage that isn't urgent, in Backlog or on no
+board isn't planned yet. Every stage follows three keys, in this order
 (`src/domain/priorities.ts`):
 
 1. the board's **Priority** field (Urgent, High, Medium, Low, then none). A
@@ -56,14 +57,11 @@ work on a PR suggested to you to review and the issues you
 everyone: a team focus whose limits leave PR review out leaves the PRs to
 review out of everyone's suggestions, until it is ticked or added.
 
-[Today](dashboard.md#today) follows the same order in each of its groups:
-your PRs waiting on you, your reviews, the issues you test as a QA, a
-planner's maintenance work and your issues (Triage, Todo and In progress,
-and the ones you claimed).
-There the third key is the time an item shows: a PR's time in its Ship
-lane, an urgent or quiet issue's time since its last update, and an issue
-to test's since it reached Waiting Review. The next reviews keep My queue's
-order, after the reviews you are in.
+The third key is the time an item shows: a PR's time in its Ship lane, an
+urgent or quiet issue's time since its last update, an issue to test's
+since it reached Waiting Review, any other issue's since it was opened.
+Your waiting sessions come first in Act now, and the next reviews keep
+their own order (by the time since they were opened) within Up next.
 
 A contributor's own profile (a shared one set as theirs, or their own
 labels) also **offers** them the Todo issues nobody is assigned that carry

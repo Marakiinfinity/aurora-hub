@@ -16,7 +16,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type {} from '../auth/routes.js';
 import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
-import { issues, milestones, pullRequests } from '../db/schema.js';
+import { issues, milestones, pullRequests, users } from '../db/schema.js';
 import { withClaims } from '../domain/contribute.js';
 import { QA_LABEL } from '../domain/qa.js';
 import { iso } from '../state/pr-state-store.js';
@@ -95,6 +95,12 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       .orderBy(desc(pullRequests.mergedAt))
       .limit(MERGED_LIMIT);
     const { snap, v } = await o.widgets.view(viewerOf(req));
+    // Their roles as they last signed in: a maintainer's moves and their hats are theirs.
+    const [user] = await o.db
+      .select({ roles: users.roles })
+      .from(users)
+      .where(sql`lower(${users.login}) = ${login.toLowerCase()}`)
+      .limit(1);
     return buildPerson(
       login,
       snap,
@@ -102,6 +108,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
         .filter((m) => m.at && v.pr({ number: m.number, author: login, labels: m.labels }))
         .map(({ labels: _, ...m }) => ({ ...m, at: iso(m.at as string) })),
       new Date(snap.computedAt),
+      user?.roles ?? [],
     );
   });
 

@@ -1861,3 +1861,13 @@ a.person-link:hover {
     display: none;
   }
 }
+
+/* My queue's counts line: one number per stage of your work. */
+.me-counts {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.me-counts strong {
+  color: var(--ink);
+}

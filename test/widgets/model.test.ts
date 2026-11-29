@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { fromGraphQl, type GqlPullRequest } from '../../src/domain/pr-input.js';
 import { classify } from '../../src/domain/pr-state.js';
-import { buildMe, buildShared, previewQueue, type Snapshot, type SnapshotPr } from '../../src/widgets/model.js';
+import { buildMe, buildShared, ME_TOP, previewQueue, type Snapshot, type SnapshotPr } from '../../src/widgets/model.js';
+import { buildMyWork } from '../../src/widgets/my-work.js';
 import { EMPTY_PHASE2 } from '../../src/widgets/phase2.js';
 import { pr } from '../fixtures/prs/cases.js';
 
@@ -225,46 +226,62 @@ describe('widgets', () => {
     ]);
   });
 
-  const onBoard = (n: number, boardStatus: string) => ({
+  const onBoard = (n: number, boardStatus: string, assignees: string[] = []) => ({
     number: n,
     title: `Issue ${n}`,
     url: `u${n}`,
-    assignees: [],
+    assignees,
     labels: [],
     createdAt: null,
     boardStatus,
   });
 
-  it('me: my PRs grouped like the shared widgets, hidden apart, and my Todo issues', () => {
-    const m = buildMe('ALICE', {
-      ...s,
-      board: [onBoard(500, 'Todo'), onBoard(501, 'Todo'), onBoard(502, 'Todo')],
+  it('me: the counts of my work by stage, and its first items', () => {
+    const snapshot = { ...s, board: [onBoard(500, 'Todo', ['alice']), onBoard(501, 'Todo'), onBoard(502, 'Todo')] };
+    const work = buildMyWork('ALICE', snapshot);
+    // Her PRs, each in the stage of its next move; her Todo issue up next.
+    expect(Object.fromEntries(work.items.map((i) => [i.key, i.stage]))).toMatchObject({
+      'pr-1': 'others',
+      'pr-2': 'flight',
+      'pr-3': 'flight',
+      'pr-4': 'flight',
+      'pr-5': 'act',
+      'pr-6': 'flight',
+      'pr-7': 'act',
+      'pr-8': 'parked',
+      'issue-500': 'next',
     });
+    const m = buildMe('ALICE', snapshot);
     if (m.id !== 'me') throw new Error();
-    expect(m.decisions.map((p) => p.number)).toEqual([6, 7]);
-    expect(m.queue.map((p) => p.number)).toEqual([4, 3, 2]);
-    expect(m.waiting.map((p) => p.number)).toEqual([7, 5]);
-    expect(m.review.map((p) => p.number)).toEqual([1]);
-    expect(m.hidden.map((p) => p.number)).toEqual([8]);
-    expect(m.up.flatMap((u) => (u.kind === 'issue' ? [u.issue.number] : []))).toEqual([500]);
+    expect(m.counts).toEqual(work.counts);
+    expect(m.top.map((i) => i.key)).toEqual(
+      work.items
+        .filter((i) => i.stage === 'act' || i.stage === 'next')
+        .map((i) => i.key)
+        .slice(0, ME_TOP),
+    );
   });
 
-  it("me: only the board's Todo, not the issues picked up, waiting for a test or not yet planned", () => {
+  it("me: only the board's Todo is up next, not the issues picked up, waiting for a test or not yet planned", () => {
     const mine = (n: number) => ({ number: n, title: `Issue ${n}`, url: `u${n}`, assignees: ['alice'], labels: [] });
-    const m = buildMe('alice', {
+    const work = buildMyWork('alice', {
       ...s,
+      prs: [],
       issues: [500, 501, 502, 503, 504, 505].map((n) => ({ ...mine(n), updatedAt: T(5) })),
       // #505 is on no board.
       board: [
-        onBoard(500, 'Todo'),
-        onBoard(501, 'In progress'),
-        onBoard(502, 'Waiting Review'),
-        onBoard(503, 'Triage'),
-        onBoard(504, 'Done'),
+        onBoard(500, 'Todo', ['alice']),
+        onBoard(501, 'In progress', ['alice']),
+        onBoard(502, 'Waiting Review', ['alice']),
+        onBoard(503, 'Triage', ['alice']),
+        onBoard(504, 'Done', ['alice']),
       ],
     });
-    if (m.id !== 'me') throw new Error();
-    expect(m.up.flatMap((u) => (u.kind === 'issue' ? [u.issue.number] : []))).toEqual([500]);
+    expect(work.items.map((i) => [i.key, i.stage])).toEqual([
+      ['issue-500', 'next'],
+      ['issue-501', 'flight'],
+      ['issue-502', 'others'],
+    ]);
   });
 
   it("the planners' preview takes the board's Todo, epics left out", () => {

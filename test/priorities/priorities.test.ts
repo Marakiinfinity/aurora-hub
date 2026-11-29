@@ -31,6 +31,7 @@ import {
   type SnapshotIssue,
   type SnapshotPr,
 } from '../../src/widgets/model.js';
+import { buildMyWork } from '../../src/widgets/my-work.js';
 import { EMPTY_PHASE2 } from '../../src/widgets/phase2.js';
 import { WidgetService } from '../../src/widgets/service.js';
 import { pr } from '../fixtures/prs/cases.js';
@@ -268,10 +269,13 @@ describe('My queue with profiles', () => {
     },
   });
 
-  /** Next up as `pr3` and `#7`, in order. */
-  const up = (m: MeModel) => m.up.map((u) => (u.kind === 'pr' ? `pr${u.pr.number}` : `#${u.issue.number}`));
-  const prsOf = (m: MeModel) => m.up.flatMap((u) => (u.kind === 'pr' ? [u.pr.number] : []));
-  const issuesOf = (m: MeModel) => m.up.flatMap((u) => (u.kind === 'issue' ? [u.issue.number] : []));
+  /** A person's Up next (src/widgets/my-work.ts), which My queue and Today show, as `pr3` and `#7`, in order. */
+  const nextOf = (s: Snapshot) => buildMyWork('alice', s).items.filter((i) => i.stage === 'next');
+  const up = (s: Snapshot) => nextOf(s).map((i) => (i.pr ? `pr${i.pr.number}` : `#${i.issue?.number}`));
+  const prsOf = (s: Snapshot) => nextOf(s).flatMap((i) => (i.pr ? [i.pr.number] : []));
+  const issuesOf = (s: Snapshot) => nextOf(s).flatMap((i) => (i.kind === 'issue' && i.issue ? [i.issue.number] : []));
+  /** What the limits left out of it: parked, counted. */
+  const limitedOf = (s: Snapshot) => buildMyWork('alice', s).items.filter((i) => i.limited).length;
 
   it('orders the PRs to review and my issues in one list, and says why', () => {
     const s = snap(
@@ -285,37 +289,38 @@ describe('My queue with profiles', () => {
     );
     const team = buildMe('alice', s) as MeModel;
     expect(team.focus).toEqual({ team: 'Release', mine: null, mineIsOwn: false });
-    expect(prsOf(team)).toEqual([3, 2, 1, 4]);
-    expect(team.up[0]?.why).toEqual({ priority: 'High', label: null, review: false, since: '2026-11-13T00:00:00Z' });
-    expect(issuesOf(team)).toEqual([6, 5, 7]);
+    expect(prsOf(s)).toEqual([3, 2, 1, 4]);
+    expect(nextOf(s)[0]?.rank).toEqual({ priority: 'High', label: null, review: false });
+    expect(issuesOf(s)).toEqual([6, 5, 7]);
     // The issues and the PRs interleave: Priority, then the labels, then the longest wait.
-    expect(up(team)).toEqual(['pr3', '#6', 'pr2', '#5', '#7', 'pr1', 'pr4']);
+    expect(up(s)).toEqual(['pr3', '#6', 'pr2', '#5', '#7', 'pr1', 'pr4']);
+    // My queue shows the first of them.
+    expect(team.top.map((i) => i.key)).toEqual(['pr-3', 'issue-6', 'pr-2', 'issue-5', 'issue-7']);
     expect(team.limited).toBe(0);
 
     // A PR closing a bot-filed issue takes that issue's Priority too.
-    const fromBot = buildMe('alice', {
+    const fromBot: Snapshot = {
       ...s,
       prs: [snapPr(1), snapPr(8, { closesIssues: [30] })],
       linkedIssues: [{ number: 30, priority: 'Urgent', priorityRank: 0, labels: [] }],
-    }) as MeModel;
+    };
     expect(prsOf(fromBot)).toEqual([8, 1]);
 
-    const own = buildMe('alice', {
+    const ownLabels: Snapshot = {
       ...s,
       queue: {
         profiles: [...(s.queue?.profiles ?? []), { ...profile(3, '@alice', ['render']), owner: 'alice' }],
         teamProfileId: 1,
         picks: { alice: 3 },
       },
-    }) as MeModel;
-    expect(own.focus).toEqual({ team: 'Release', mine: null, mineIsOwn: true });
-    expect(prsOf(own)).toEqual([3, 4, 2, 1]);
+    };
+    expect((buildMe('alice', ownLabels) as MeModel).focus).toEqual({ team: 'Release', mine: null, mineIsOwn: true });
+    expect(prsOf(ownLabels)).toEqual([3, 4, 2, 1]);
 
-    const mine = buildMe('alice', { ...s, queue: { ...(s.queue as Snapshot['queue'] & object), picks: { alice: 2 } } });
-    const me = mine as MeModel;
-    expect(me.focus).toEqual({ team: 'Release', mine: 'Render', mineIsOwn: false });
-    expect(prsOf(me)).toEqual([3, 4, 2, 1]);
-    expect(issuesOf(me)).toEqual([7, 6, 5]);
+    const mine: Snapshot = { ...s, queue: { ...(s.queue as Snapshot['queue'] & object), picks: { alice: 2 } } };
+    expect((buildMe('alice', mine) as MeModel).focus).toEqual({ team: 'Release', mine: 'Render', mineIsOwn: false });
+    expect(prsOf(mine)).toEqual([3, 4, 2, 1]);
+    expect(issuesOf(mine)).toEqual([7, 6, 5]);
   });
 
   it('gives the places for PRs to review by rank, not by age alone', () => {
@@ -323,9 +328,8 @@ describe('My queue with profiles', () => {
     const prs = Array.from({ length: NEXT_COUNT + 1 }, (_, i) =>
       snapPr(i + 1, { labels: i === NEXT_COUNT ? ['bug'] : [] }),
     );
-    const me = buildMe('alice', snap(prs, [])) as MeModel;
-    expect(prsOf(me)).toEqual([NEXT_COUNT + 1, ...Array.from({ length: NEXT_COUNT - 1 }, (_, i) => i + 1)]);
-    expect(me.limited).toBe(0);
+    expect(prsOf(snap(prs, []))).toEqual([NEXT_COUNT + 1, ...Array.from({ length: NEXT_COUNT - 1 }, (_, i) => i + 1)]);
+    expect(limitedOf(snap(prs, []))).toBe(0);
   });
 
   it('puts the PRs to review where the review entry is, and keeps only what the limits allow', () => {
@@ -338,36 +342,26 @@ describe('My queue with profiles', () => {
       queue: { profiles, teamProfileId: 1, picks },
     });
     // Reviews first for the team: every PR ready for a review comes before the bugs.
-    const reviewsFirst = buildMe(
-      'alice',
-      withQueue([profile(1, 'Reviews', [REVIEW, ...softLabels(['bug'])])]),
-    ) as MeModel;
+    const reviewsFirst = withQueue([profile(1, 'Reviews', [REVIEW, ...softLabels(['bug'])])]);
     expect(up(reviewsFirst)).toEqual(['pr1', 'pr2', 'pr4', '#6', '#5', '#7']);
-    expect(reviewsFirst.up[0]?.why).toMatchObject({ label: 'PR review', review: true });
+    expect(nextOf(reviewsFirst)[0]?.rank).toMatchObject({ label: 'PR review', review: true });
 
     // Render only, as a limit of alice's own labels: the rest is counted, not shown.
-    const renderOnly = buildMe(
-      'alice',
-      withQueue([profile(1, 'Release', ['bug']), { ...profile(3, '@alice', [hard('render')]), owner: 'alice' }], {
-        alice: 3,
-      }),
-    ) as MeModel;
+    const renderOnly = withQueue(
+      [profile(1, 'Release', ['bug']), { ...profile(3, '@alice', [hard('render')]), owner: 'alice' }],
+      { alice: 3 },
+    );
     expect(up(renderOnly)).toEqual(['#7', 'pr4']);
-    expect(renderOnly.limited).toBe(4);
+    expect(limitedOf(renderOnly)).toBe(4);
+    expect((buildMe('alice', renderOnly) as MeModel).limited).toBe(4);
 
     // A limit on reviews keeps the PRs to review, the issues go.
-    const reviewsOnly = buildMe(
-      'alice',
-      withQueue([profile(1, 'Reviews only', [{ review: true, hard: true }, ...softLabels(['render'])])]),
-    ) as MeModel;
+    const reviewsOnly = withQueue([
+      profile(1, 'Reviews only', [{ review: true, hard: true }, ...softLabels(['render'])]),
+    ]);
     // Each matches the review entry first, ahead of render: the longest waiting first.
     expect(up(reviewsOnly)).toEqual(['pr1', 'pr2', 'pr4']);
-    expect(reviewsOnly.limited).toBe(3);
-
-    // The old fields, for pages still on the previous build: the same rows, apart.
-    expect(renderOnly.next.map((p) => p.number)).toEqual([4]);
-    expect(renderOnly.issues.map((i) => i.number)).toEqual([7]);
-    expect(renderOnly.issues[0]?.why.label).toBe('render');
+    expect(limitedOf(reviewsOnly)).toBe(3);
 
     // The planners' preview follows the same rules, in one list.
     const preview = previewQueue(
@@ -384,10 +378,9 @@ describe('My queue with profiles', () => {
       ...snap(many, []),
       queue: { profiles: [profile(1, 'Render', [hard('render')])], teamProfileId: 1, picks: {} },
     };
-    const me = buildMe('alice', s) as MeModel;
-    expect(up(me)).toEqual(['pr1']);
+    expect(up(s)).toEqual(['pr1']);
     // Without the limit, NEXT_COUNT of them would show: all but one of those places are lost, not every PR.
-    expect(me.limited).toBe(NEXT_COUNT - 1);
+    expect(limitedOf(s)).toBe(NEXT_COUNT - 1);
     // Today and a person's page suggest within the same limits.
     expect(nextToReview('alice', s).map(({ item }) => item.number)).toEqual([1]);
     // The preview suggests as many PRs as My queue, before the issues.
