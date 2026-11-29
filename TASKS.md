@@ -53,5 +53,5 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
 ## Tooling
 
 - ⬜ The browser test `navigate.spec.ts` › "search brings a card into view" fails about once in ten slow runs, on its `toBeInViewport` check.
-- ✅ The agents' rules ported from the Aurora Viewer (task `agent-rules-and-tasks`, 2026-11-29): the start of a session, the life of a task, issues, releases, talking to your human, and this file with `scripts/archive-tasks.mjs`, a port of the Viewer's `archive-tasks.ps1` (the same output on the Viewer's own TASKS.md).
+- ✅ The agents' rules ported from the Aurora Viewer ([PR #68](https://github.com/Marakiinfinity/aurora-hub/pull/68); task `agent-rules-and-tasks`, 2026-11-29): the start of a session, the life of a task, issues, releases, talking to your human, and this file with `scripts/archive-tasks.mjs`, a port of the Viewer's `archive-tasks.ps1` (the same output on the Viewer's own TASKS.md).
   - ⬜ Later: a parity test against the Viewer's `archive-tasks.ps1`, like the other ports'.
