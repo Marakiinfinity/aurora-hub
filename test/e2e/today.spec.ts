@@ -9,11 +9,14 @@ test('Today lists your work by stage: reviews, tests, a planner’s items and yo
   page,
 }) => {
   await page.goto('/auth/login?next=%2Ftoday');
-  await expect(page).toHaveTitle('Today · Aurora Hub');
-  await expect(page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Today' })).toHaveAttribute(
-    'aria-current',
-    'page',
-  );
+  await expect(page).toHaveTitle(/^(\(\d+\) )?Today · Aurora Hub$/);
+  const today = page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: /^Today/ });
+  await expect(today).toHaveAttribute('aria-current', 'page');
+  // The Act now count: on Today's link and leading the tab title, the same number as the page's.
+  const count = (await page.locator('.page-head .muted').textContent())?.match(/^(\d+) to act on now/)?.[1];
+  expect(count).toBeTruthy();
+  await expect(today.locator('.nav-count')).toHaveText(`, ${count} to act on now`);
+  await expect(page).toHaveTitle(`(${count}) Today · Aurora Hub`);
   await expect(group(page, 'Up next')).toContainText('#45');
   // tester is a planner in the fixtures, not a maintainer: the project's items, no PR to decide.
   const triage = group(page, 'Act now').locator('.today-item', { hasText: 'A crash to sort' });

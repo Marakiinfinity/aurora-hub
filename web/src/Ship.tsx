@@ -11,6 +11,7 @@ import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
 import { prPath } from './route';
 import { Ago, Since } from './time';
+import { setPageTitle } from './title';
 import type { PrView, ShipCard, ShipLane, ShipModel } from './types';
 import { useWidget } from './widgets';
 
@@ -22,9 +23,9 @@ export function ShipPage({ me }: { me: string | null }) {
   const [mine, setMine] = useState(false);
   const lens = useLens();
   useEffect(() => {
-    document.title = 'Ship · Aurora Hub';
+    setPageTitle('Ship');
     return () => {
-      document.title = 'Aurora Hub';
+      setPageTitle(null);
     };
   }, []);
   if (error && !data) return <p className="empty page">The pipeline could not be read ({String(error)}).</p>;

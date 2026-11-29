@@ -5,14 +5,15 @@ import { IconArrowLeft, IconBrandGithubFilled } from '@tabler/icons-react';
 import { useEffect } from 'react';
 import { Detail, prError, usePrDetail } from './PrPanel';
 import { follow } from './route';
+import { setPageTitle } from './title';
 
 export function PrPage({ number }: { number: number }) {
   const { data, error } = usePrDetail(number);
   const title = data?.summary.title;
   useEffect(() => {
-    document.title = title ? `#${number} ${title} · Aurora Hub` : `PR #${number} · Aurora Hub`;
+    setPageTitle(title ? `#${number} ${title}` : `PR #${number}`);
     return () => {
-      document.title = 'Aurora Hub';
+      setPageTitle(null);
     };
   }, [number, title]);
   return (

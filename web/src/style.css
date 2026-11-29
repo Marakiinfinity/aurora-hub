@@ -1403,7 +1403,10 @@ fieldset.segmented {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-width: 220px;
+  /* It gives way first when the bar is short of room (Today's count, a narrow window). */
+  flex: 0 1 220px;
+  min-width: 120px;
+  overflow: hidden;
   padding: 5px 8px 5px 10px;
   border: 0;
   border-radius: var(--radius);
@@ -1549,14 +1552,41 @@ fieldset.segmented {
   gap: 2px;
 }
 .views a {
+  display: inline-flex;
+  align-items: center;
   padding: 4px 10px;
   border-radius: var(--radius);
   color: var(--muted);
   font-size: 13px;
+  white-space: nowrap;
 }
 .views a[aria-current="page"] {
   background: var(--raised);
   color: var(--ink);
+}
+/* Today's link: your Act now count (web/src/title.ts). White on indigo: 6:1 in both themes. */
+.views .nav-count {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #4f46e5;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+/* Read by screen readers only. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* Ship (web/src/Ship.tsx) */
@@ -1870,4 +1900,17 @@ a.person-link:hover {
 }
 .me-counts strong {
   color: var(--ink);
+}
+
+/* Settings › Notifications: the reasons, one per line. */
+.notify-reasons {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0 0;
+  padding: 0;
+  border: 0;
+}
+.notify-reasons legend {
+  margin-bottom: 4px;
+  color: var(--muted);
 }

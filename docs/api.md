@@ -26,6 +26,7 @@ models leave out the rest.
 | `GET /api/qa`                        | The issues given to a QA, and what each QA has done ([below](#people-epics-and-milestones))                 | read  |
 | `GET /api/contribute`                | The issues offered to you to take, and yours; a planner: everyone's ([below](#people-epics-and-milestones)) | read  |
 | `GET /api/me/queue`                  | The `me` model: your work's counts by stage and its first items                                             | read  |
+| `GET /api/me/work`                   | Your work: every item, by stage ([below](#your-work))                                                       | read  |
 | `GET /api/me`                        | Who is signed in, their roles and `access`: what they see, and why (`from`: `planner`, `person` or `roles`) | read  |
 | `GET /api/board?list=&q=&mine=1`     | One board list, searched                                                                                    | read  |
 | `GET /api/tasks?marker=&section=&q=` | TASKS.md lines, by state and section, searched                                                              | read  |
@@ -76,6 +77,23 @@ a filter can take containing `q`, those starting with it first. `key` is
 
 What matches and in which order, and the filters: [the
 dashboard](dashboard.md#search-and-pages).
+
+### Your work
+
+`GET /api/me/work` is the engine behind Today, My queue and the person page
+([dashboard](dashboard.md#your-work-one-engine)), as JSON, for the reader
+(a token reads as its owner): `login`, `planner`, `maintainer`, `roles`
+(their hats: `dev`, `qa`, `contributor`, `planner`), `focus` (the profiles
+ordering it), `mainRed` (main's CI when red), `counts` (by stage: `act`,
+`next`, `flight`, `others`, `parked`) and `items`, each once, ordered within
+its stage. An item has a `key` (`pr-12`, `issue-34`, `test-34`,
+`session-<machine>-<id>`, `task-<machine>-<name>`, `milestone-3`), its
+`kind`, `stage`, `reason` (a code: `ci-failed`, `next-review`, `to-test`…),
+`why` (the reason in words), `relation`, `role`, `since`, `age` (`fresh`,
+`slow`, `stuck`), `rank` (what placed it), `limited` (a profile's limits
+parked it), `flags`, `person` (whom a planner's item is about), and the
+`pr`, `issue`, `session`, `tasks` or `milestone` it is about. It is for the
+Hub's own pages and general scripts; the reason codes may grow.
 
 ### People, epics and milestones
 

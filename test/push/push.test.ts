@@ -5,12 +5,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
-import { pushSubscriptions } from '../../src/db/schema.js';
+import { pushSubscriptions, users } from '../../src/db/schema.js';
 import { buildServer } from '../../src/http/server.js';
 import { dueWaits, Pusher } from '../../src/push/pusher.js';
 import { addDevice, MAX_DEVICES } from '../../src/push/routes.js';
 import { allowedEndpoint, loadVapid, type Vapid, vapidHeader } from '../../src/push/vapid.js';
 import type { Snapshot } from '../../src/widgets/model.js';
+import type { MyWork } from '../../src/widgets/my-work.js';
 import { EMPTY_PHASE2 } from '../../src/widgets/phase2.js';
 import type { SnapshotAgentRow } from '../../src/widgets/work.js';
 import { waitingSessions } from '../../src/widgets/work.js';
@@ -159,6 +160,53 @@ describe('the pusher', () => {
     expect(dueWaits(waitingSessions([row('bob', 'waiting', ago(10))]), NOW)).toHaveLength(1);
   });
 
+  it('pushes once when an item enters Act now for a reason they picked, and again only when it comes back anew', async () => {
+    await subscribe('alice', 101);
+    await subscribe('bob', 102, `${FCM}-bob`);
+    await db
+      .update(users)
+      .set({ pushReasons: ['ci-failed'] })
+      .where(eq(users.githubId, 101));
+    const { f, calls } = fakeFetch();
+    let clock = NOW;
+    let since = '2026-11-26T11:00:00Z';
+    const asked: string[] = [];
+    const workOf = async (v: { login: string }) => {
+      asked.push(v.login);
+      return {
+        items: [
+          { key: 'pr-1', stage: 'act', reason: 'ci-failed', since },
+          { key: 'pr-2', stage: 'act', reason: 'conflict', since },
+        ],
+      } as unknown as MyWork;
+    };
+    const pusher = new Pusher({ db, vapid, publicUrl: PUBLIC, fetch: f, now: () => clock, workOf });
+    await pusher.onSnapshot(snap([]));
+    // Alice's red CI, on her device only; bob chose nothing but sessions, so his work isn't even built.
+    expect(calls.map((c) => c.url)).toEqual([FCM]);
+    expect(asked).toEqual(['alice']);
+    // Still red the next days: seen each time, never announced again.
+    for (const days of [1, 1.5, 3]) {
+      clock = new Date(NOW.getTime() + days * 86_400_000);
+      await pusher.onSnapshot(snap([]));
+    }
+    expect(calls).toHaveLength(1);
+    // Fixed, then red again after a new commit: news again.
+    since = '2026-11-29T13:00:00Z';
+    await pusher.onSnapshot(snap([]));
+    expect(calls).toHaveLength(2);
+  });
+
+  it('leaves out waiting sessions for someone who turned them off', async () => {
+    await subscribe('alice', 101);
+    await db.update(users).set({ pushReasons: [] }).where(eq(users.githubId, 101));
+    const { f, calls } = fakeFetch();
+    await new Pusher({ db, vapid, publicUrl: PUBLIC, fetch: f, now: () => NOW }).onSnapshot(
+      snap([row('alice', 'waiting', ago(10))]),
+    );
+    expect(calls).toHaveLength(0);
+  });
+
   it('forgets a device the browser dropped (410)', async () => {
     await subscribe('alice', 101);
     const { f } = fakeFetch(410);
@@ -305,7 +353,33 @@ describe('the push routes', () => {
 
   it('tell the service worker what is waiting, without a session nothing', async () => {
     expect((await app.inject({ url: '/api/push/waiting' })).statusCode).toBe(401);
-    expect((await app.inject({ url: '/api/push/waiting', headers: { cookie } })).json()).toEqual({ items: [] });
+    expect((await app.inject({ url: '/api/push/waiting', headers: { cookie } })).json()).toEqual({
+      items: [],
+      act: [],
+    });
+  });
+
+  it('keep what each person is told of: a waiting session until they choose, from the page only', async () => {
+    const get = async () => (await app.inject({ url: '/api/push/reasons', headers: { cookie } })).json();
+    expect((await get()).reasons).toEqual(['session']);
+    expect((await get()).choices.map((c: { id: string }) => c.id)).toEqual([
+      'session',
+      'ci-failed',
+      'changes-asked',
+      'conflict',
+      'to-test',
+      'decision',
+    ]);
+    const put = (reasons: unknown, headers: Record<string, string> = page) =>
+      app.inject({ method: 'PUT', url: '/api/push/reasons', headers: { cookie, ...headers }, payload: { reasons } });
+    expect((await put(['decision', 'session'])).statusCode).toBe(204);
+    expect((await get()).reasons).toEqual(['session', 'decision']);
+    expect((await put([])).statusCode).toBe(204);
+    expect((await get()).reasons).toEqual([]);
+    expect((await put(['everything'])).statusCode).toBe(400);
+    expect((await put('session')).statusCode).toBe(400);
+    expect((await put(['session'], {})).statusCode).toBe(403);
+    expect((await get()).reasons).toEqual([]);
   });
 });
 

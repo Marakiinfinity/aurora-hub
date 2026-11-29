@@ -45,6 +45,7 @@ import {
   type WidgetId,
   type WidgetModel,
 } from './model.js';
+import { buildMyWork, type MyWork } from './my-work.js';
 import { findRepoId, loadSnapshot } from './snapshot.js';
 
 export interface WidgetServiceOptions {
@@ -255,6 +256,12 @@ export class WidgetService {
   /** The latest snapshot, whole: for what is not sent to anyone as is (the notifications' tests, the People list). */
   async current(): Promise<Snapshot> {
     return this.ready();
+  }
+
+  /** `viewer`'s work (./my-work.ts), from what they may see: `GET /api/me/work`, the badges, the pushes. */
+  async work(viewer: Viewer): Promise<MyWork & { computedAt: string }> {
+    const { snap } = await this.view(viewer);
+    return { ...buildMyWork(viewer.login, snap, { roles: viewer.roles }), computedAt: snap.computedAt };
   }
 
   async prs(viewer: Viewer): Promise<{ computedAt: string; items: PrView[] }> {

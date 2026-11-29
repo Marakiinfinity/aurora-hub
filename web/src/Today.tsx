@@ -10,6 +10,7 @@ import { openPriorities, RankTags } from './Priorities';
 import { useOpenPr } from './PrPanel';
 import { prPath } from './route';
 import { Ago } from './time';
+import { setPageTitle } from './title';
 import type { TodayGroup, TodayModel, TodaySession, WorkItem } from './types';
 import { focusText, useWidget } from './widgets';
 
@@ -33,9 +34,9 @@ const ROLE_NAME: Record<WorkItem['role'], string> = {
 export function TodayPage() {
   const { data, error } = useWidget<TodayModel>('today');
   useEffect(() => {
-    document.title = 'Today · Aurora Hub';
+    setPageTitle('Today');
     return () => {
-      document.title = 'Aurora Hub';
+      setPageTitle(null);
     };
   }, []);
   if (error && !data) return <p className="empty page">Today could not be read ({String(error)}).</p>;

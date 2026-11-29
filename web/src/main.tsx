@@ -32,9 +32,10 @@ import { Settings } from './Settings';
 import { ShipPage } from './Ship';
 import { StatusButton } from './Status';
 import { TodayPage } from './Today';
-import type { Access, SessionUser, WidgetId } from './types';
+import { setActCount } from './title';
+import type { Access, MeModel, SessionUser, WidgetId } from './types';
 import { useHubUpdated } from './update';
-import { Decisions, Me, Outside, Queue, Review, Waiting } from './widgets';
+import { Decisions, Me, Outside, Queue, Review, useWidget, Waiting } from './widgets';
 import { Work } from './work';
 import './style.css';
 
@@ -110,6 +111,9 @@ function App() {
     queryFn: () => fetch('/api/me').then((r) => (r.ok ? r.json() : Promise.reject(new Error(`/api/me: ${r.status}`)))),
   });
   const access = me?.access;
+  // Your Act now count: on Today's link, the tab title and the app's icon; nothing at zero.
+  const act = useWidget<MeModel>('me').data?.counts?.act ?? 0;
+  useEffect(() => setActCount(act), [act]);
   const cards = cardsFor(access);
   const layout = useLayout(Object.keys(CARDS));
   const route = useRoute();
@@ -161,6 +165,13 @@ function App() {
         <nav className="views" aria-label="Views">
           <a href="/today" aria-current={route.page === 'today' ? 'page' : undefined} onClick={follow('/today')}>
             Today
+            {act ? (
+              <span className="nav-count" title={`${act} to act on now`}>
+                <span className="visually-hidden">, </span>
+                {act}
+                <span className="visually-hidden"> to act on now</span>
+              </span>
+            ) : null}
           </a>
           <a href="/" aria-current={dashboard ? 'page' : undefined} onClick={follow('/')}>
             Dashboard

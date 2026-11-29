@@ -119,6 +119,10 @@ describe('read API', () => {
     expect(me).toMatchObject({ id: 'me', login: 'alice' });
     // Her PR in review waits on others.
     expect(me.counts).toMatchObject({ others: 1 });
+    // Her work, for the Hub's pages and scripts: the same engine, as JSON.
+    const work = (await get('/api/me/work')).json();
+    expect(work).toMatchObject({ login: 'alice', counts: me.counts });
+    expect(work.items.find((i: { key: string }) => i.key === 'pr-42')).toMatchObject({ stage: 'others' });
     expect((await get('/api/widgets/nope')).statusCode).toBe(404);
   });
 });

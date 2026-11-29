@@ -14,7 +14,7 @@ test("a name leads to the person's page: their work by stage, as their own Today
   await panel.getByRole('link', { name: 'someone' }).click();
   await expect(page).toHaveURL(/\/person\/someone$/);
   await expect(panel).toBeHidden();
-  await expect(page).toHaveTitle('someone · Aurora Hub');
+  await expect(page).toHaveTitle(/^(\(\d+\) )?someone · Aurora Hub$/);
   // Red CI waits on them; a decision after a review is under way.
   await expect(section(page, 'Act now').locator('li', { hasText: '#43' })).toContainText('CI FAIL');
   await expect(section(page, 'In flight')).toContainText('#44');
@@ -29,7 +29,7 @@ test("an epic's and a milestone's pages: their issues by board column", async ({
   await expect(page.locator('.page-meter')).toContainText('20 closed of 27');
 
   await page.goto('/milestone/1');
-  await expect(page).toHaveTitle('1.0 Release · Aurora Hub');
+  await expect(page).toHaveTitle(/^(\(\d+\) )?1\.0 Release · Aurora Hub$/);
   await expect(section(page, 'Epics')).toContainText('#903');
   await expect(section(page, 'Open')).toContainText('#901');
   await expect(section(page, 'Open').getByRole('link', { name: 'tester' })).toBeVisible();
@@ -63,7 +63,7 @@ test("the QA page: each QA's open and done issues, and one QA's alone", async ({
   await page.goto('/auth/login');
   await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'QA' }).click();
   await expect(page).toHaveURL(/\/qa$/);
-  await expect(page).toHaveTitle('QA · Aurora Hub');
+  await expect(page).toHaveTitle(/^(\(\d+\) )?QA · Aurora Hub$/);
   await expect(page.locator('.page-summary')).toContainText('5 open issues with a QA, 1 with none named');
   await expect(page.locator('.page-summary')).toContainText('2 done in the last 30 days, 3 in all');
   const ann = page.locator('.qa-people tr', { hasText: 'qa-ann' });

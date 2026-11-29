@@ -24,6 +24,7 @@ import { PrList } from './PrRow';
 import { epicPath, follow, navigate, prPath, setLens, signIn } from './route';
 import { WorkList } from './Today';
 import { Ago, Since } from './time';
+import { setPageTitle } from './title';
 import type {
   ClaimedIssue,
   ContributeModel,
@@ -59,9 +60,9 @@ function usePage<T>(path: string) {
 
 function useTitle(title: string) {
   useEffect(() => {
-    document.title = `${title} · Aurora Hub`;
+    setPageTitle(title);
     return () => {
-      document.title = 'Aurora Hub';
+      setPageTitle(null);
     };
   }, [title]);
 }

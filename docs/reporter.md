@@ -148,14 +148,27 @@ with an open PR shows the PR's state on its line (CI, review, merge queue).
 
 ## Notifications
 
-In Settings › Notifications (per device): when one of your own sessions has
-been waiting for you for 3 minutes, a Web Push reaches that browser or
-installed app, once per wait. It says where the session runs, what it waits
-for and its PR ("main checkout · desk: a question on #3935").
+In Settings › Notifications (turned on per device): when something enters
+your Act now ([your work](dashboard.md#your-work-one-engine)) for a reason
+you pick there, a Web Push reaches each of your devices that has them on,
+once per time it gets there. The reasons, the same for all your devices:
+
+- one of your own Claude sessions has been waiting for you for 3 minutes (on
+  until you choose otherwise; once per wait). It says where the session
+  runs, what it waits for and its PR ("main checkout · desk: a question on
+  #3935");
+- CI failed on your PR, changes were asked on it, or it conflicts with main;
+- an issue is given to you to test;
+- a PR needs your decision, as a [maintainer](access.md#the-maintainer-role).
+
+Red CI again after a fix (a new commit) is announced again; one that stays
+red is not, however long it lasts. Several at once come as one notification
+listing them; clicking it opens Today.
 
 The push carries nothing: the Hub signs it with its own VAPID key (made on
 first start, kept in the database, no library), and the service worker then
-asks `/api/push/waiting` with your session what to show. Only the browsers'
+asks `/api/push/waiting` with your session what to show: your waiting
+sessions and the Act now items of your reasons, from what you may see. Only the browsers'
 own push services are accepted as addresses. On an iPhone or iPad it needs
 the Hub added to the Home Screen. **Send a test** checks a device.
 

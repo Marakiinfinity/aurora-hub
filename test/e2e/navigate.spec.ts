@@ -10,7 +10,7 @@ test('a link to a PR page survives the sign-in', async ({ page }) => {
   await expect(page).toHaveURL(/\/pr\/42$/);
   await expect(page.getByRole('heading', { name: 'PR #42' })).toBeVisible();
   await expect(page.locator('.page-card')).toContainText('feat(ui): a PR to review');
-  await expect(page).toHaveTitle('#42 feat(ui): a PR to review · Aurora Hub');
+  await expect(page).toHaveTitle(/^(\(\d+\) )?#42 feat\(ui\): a PR to review · Aurora Hub$/);
 });
 
 test('Ctrl+K finds a PR by number and opens its page; Back returns', async ({ page }) => {

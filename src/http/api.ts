@@ -78,6 +78,7 @@ export async function registerApi(app: FastifyInstance, o: ApiOptions) {
     return detail;
   });
   app.get('/api/me/queue', guarded, async (req) => o.widgets.get('me', viewer(req)));
+  app.get('/api/me/work', guarded, async (req) => o.widgets.work(viewer(req)));
 
   // Live push.
   await app.register(websocket, { options: { maxPayload: 4096 } });

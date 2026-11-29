@@ -385,6 +385,11 @@ export const users = pgTable('users', {
   roles: jsonb('roles').$type<string[]>().notNull().default([]),
   createdAt: ts('created_at').notNull().defaultNow(),
   lastSignInAt: ts('last_sign_in_at').notNull().defaultNow(),
+  /**
+   * What their devices notify them of: Act now reasons they picked in
+   * Settings (src/push/reasons.ts). Null until they choose: a waiting session.
+   */
+  pushReasons: jsonb('push_reasons').$type<string[]>(),
 });
 
 /**

@@ -122,6 +122,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       db: deps.db,
       vapid: deps.push.vapid,
       test: deps.push.test,
+      workOf: deps.widgets ? (v) => (deps.widgets as WidgetService).work(v) : undefined,
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
       now: deps.auth?.now,
     });

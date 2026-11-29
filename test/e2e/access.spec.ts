@@ -39,7 +39,8 @@ test('a QA sees their QA work and the issues their rule lists, and nothing else'
   await page.goto('/auth/login?next=/qa');
   await expect(page.locator('.live')).toHaveText('Live');
   await expect(page.getByRole('navigation', { name: 'Views' }).getByRole('link')).toHaveText([
-    'Today',
+    // Their test waits: Today's link counts it.
+    'Today, 1 to act on now',
     'Dashboard',
     'QA',
   ]);

@@ -9,7 +9,7 @@ const lane = (page: import('@playwright/test').Page, name: string) =>
 test('the Ship view puts each PR in one lane and flags the stuck', async ({ page }) => {
   await page.goto('/auth/login?next=%2Fship');
   await expect(page).toHaveURL(/\/ship$/);
-  await expect(page).toHaveTitle('Ship · Aurora Hub');
+  await expect(page).toHaveTitle(/^(\(\d+\) )?Ship · Aurora Hub$/);
   await expect(lane(page, 'Waiting on the author')).toContainText('#43');
   await expect(lane(page, 'Needs a decision')).toContainText('#44');
   // Its review was posted just now: the lane's clock starts there, not at its commit days ago.

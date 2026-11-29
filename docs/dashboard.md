@@ -167,7 +167,9 @@ signed-in person) is your [work](#your-work-one-engine) by stage, each item
 once: **Act now** and **Up next** in full, **In flight** and **Waiting on
 others** folded (shown only when they hold something), and what is parked
 (drafts, PRs on hold, what the limits left out) as a count at the bottom.
-The header counts Act now. When you wear several hats (dev, QA, contributor,
+The header counts Act now, and so do Today's link at the top of every
+page, the tab's title ("(3) Today · Aurora Hub") and the installed app's
+icon; none shows at zero. When you wear several hats (dev, QA, contributor,
 planner), each item is tagged with its own.
 
 Each item gives why it is there and since when, with its Priority and the

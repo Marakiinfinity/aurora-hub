@@ -113,15 +113,16 @@ self.addEventListener('fetch', (event) => {
 });
 
 // Notifications: a push carries nothing (no data of ours goes through the
-// push service). The worker asks the Hub, with the person's session, which
-// of their sessions are waiting, and shows that.
+// push service). The worker asks the Hub, with the person's session, what
+// entered their Act now for the reasons they picked (their Claude sessions
+// waiting, red CI, changes asked…), and shows that.
 self.addEventListener('push', (event) => {
   event.waitUntil(
     (async () => {
-      let items = null;
+      let data = null;
       try {
         const r = await fetch('/api/push/waiting', { credentials: 'same-origin', cache: 'no-store' });
-        if (r.ok) items = (await r.json()).items;
+        if (r.ok) data = await r.json();
       } catch {
         // offline or signed out: the plain message below
       }
@@ -132,16 +133,27 @@ self.addEventListener('push', (event) => {
         const on = w.pr ? ` on #${w.pr}` : '';
         return what[w.waitingFor] ? `${place}: ${what[w.waitingFor]}${on}` : `${place}${w.pr ? ` · #${w.pr}` : ''}`;
       };
-      let title = 'Claude is waiting for you';
-      let body = 'Open the Hub to see which session.';
-      if (items && items.length > 1) {
-        title = `${items.length} of your Claude sessions are waiting for you`;
-        body = items.map(where).join('\n');
-      } else if (items && items.length === 1) {
-        body = where(items[0]);
-      } else if (items) {
+      // "#4012 CI FAIL: fix(chat): tabs keep their order"
+      const line = (i) => `${i.number ? `#${i.number} ` : ''}${i.why}${i.title ? `: ${i.title}` : ''}`;
+      const waits = data?.items ?? [];
+      const act = data?.act ?? [];
+      let title = 'Something needs you';
+      let body = 'Open the Hub to see what.';
+      if (!data) {
+        // The plain message.
+      } else if (!waits.length && !act.length) {
         title = 'Aurora Hub';
-        body = 'Nothing is waiting for you right now: notifications work.';
+        body = 'Nothing needs you right now: notifications work.';
+      } else if (!act.length) {
+        title =
+          waits.length > 1
+            ? `${waits.length} of your Claude sessions are waiting for you`
+            : 'Claude is waiting for you';
+        body = waits.map(where).join('\n');
+      } else {
+        const n = waits.length + act.length;
+        title = n > 1 ? `${n} things need you now` : line(act[0]);
+        body = n > 1 ? [...waits.map(where), ...act.map(line)].join('\n') : 'Open Today to act on it.';
       }
       // The previous one closed and a new one shown, rather than a shared tag:
       // Chrome on Linux updates a tagged notification in place, with no popup.
@@ -161,8 +173,13 @@ self.addEventListener('notificationclick', (event) => {
     (async () => {
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       const hub = windows.find((c) => new URL(c.url).origin === self.location.origin);
-      if (hub) return hub.focus();
-      return self.clients.openWindow('/');
+      // Today: where what the notification named is.
+      if (hub) {
+        await hub.focus();
+        // Only a page the worker controls can be sent elsewhere: another stays where it is.
+        return hub.navigate?.('/today').catch(() => undefined);
+      }
+      return self.clients.openWindow('/today');
     })(),
   );
 });

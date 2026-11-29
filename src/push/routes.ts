@@ -5,7 +5,10 @@
 //   POST   /api/push/subscribe  {endpoint} → 204; 409 {code: "limit" | "taken"}
 //   DELETE /api/push/subscribe  {endpoint} → 204
 //   GET    /api/push/status     → {devices}: how many of yours are on
-//   GET    /api/push/waiting    → {items}: your sessions waiting now
+//   GET    /api/push/waiting    → {items, act}: your sessions waiting now, and your
+//                                  Act now items for the reasons you picked
+//   GET    /api/push/reasons    → {reasons, choices}: what your devices tell you of
+//   PUT    /api/push/reasons    {reasons} → 204
 //   POST   /api/push/test       → {devices}: a push to your devices, to try them
 
 import { and, eq, sql } from 'drizzle-orm';
@@ -13,10 +16,12 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type {} from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
 import type { Db } from '../db/client.js';
-import { pushSubscriptions } from '../db/schema.js';
+import { pushSubscriptions, users } from '../db/schema.js';
+import type { MyWork } from '../widgets/my-work.js';
 import { loadAgentRows } from '../widgets/snapshot.js';
 import { waitingSessions } from '../widgets/work.js';
 import { myWaits } from './pusher.js';
+import { announced, PUSH_REASON_NAMES, PUSH_REASONS, type PushReason, reasonsOf } from './reasons.js';
 import { allowedEndpoint, canonicalEndpoint, type Vapid } from './vapid.js';
 
 export interface PushRouteOptions {
@@ -26,6 +31,8 @@ export interface PushRouteOptions {
   vapid: Vapid;
   publicUrl: string;
   now?: () => Date;
+  /** A person's work from what they may see (WidgetService.work): what the notification lists. */
+  workOf?: (viewer: { login: string; roles: string[] }) => Promise<MyWork>;
 }
 
 /** A person's devices at most: phones, laptops, a desktop app or two. */
@@ -122,8 +129,41 @@ export async function registerPush(app: FastifyInstance, o: PushRouteOptions) {
     return { devices: await o.test(user(req).id) };
   });
 
+  const reasonsFor = async (id: number) =>
+    reasonsOf((await o.db.select({ r: users.pushReasons }).from(users).where(eq(users.githubId, id)))[0]?.r);
+
   app.get('/api/push/waiting', { preHandler: [app.requireSession, noStore] }, async (req) => {
     const t = now();
-    return { items: myWaits(waitingSessions(await loadAgentRows(o.db)), user(req).login, t) };
+    const u = user(req);
+    const reasons = await reasonsFor(u.id);
+    const work = o.workOf && reasons.some((r) => r !== 'session') ? await o.workOf(u) : null;
+    return {
+      items: reasons.includes('session') ? myWaits(waitingSessions(await loadAgentRows(o.db)), u.login, t) : [],
+      // What the notification needs, no more: the PR or issue, and why.
+      act: announced(work?.items ?? [], reasons).map((i) => ({
+        key: i.key,
+        reason: i.reason,
+        why: i.why,
+        number: i.pr?.number ?? i.issue?.number ?? null,
+        title: i.pr?.title ?? i.issue?.title ?? null,
+      })),
+    };
+  });
+
+  app.get('/api/push/reasons', { preHandler: [app.requireSession, noStore] }, async (req) => ({
+    reasons: await reasonsFor(user(req).id),
+    choices: PUSH_REASONS.map((id) => ({ id, name: PUSH_REASON_NAMES[id] })),
+  }));
+
+  app.put('/api/push/reasons', { preHandler: [sameOrigin, app.requireSession] }, async (req, reply) => {
+    const r = (req.body as { reasons?: unknown } | undefined)?.reasons;
+    if (!Array.isArray(r) || r.some((x) => !(PUSH_REASONS as readonly unknown[]).includes(x)))
+      return reply.code(400).send({ error: `reasons: a list of ${PUSH_REASONS.join(', ')}` });
+    const reasons = reasonsOf(r as PushReason[]);
+    await o.db
+      .update(users)
+      .set({ pushReasons: reasons })
+      .where(eq(users.githubId, user(req).id));
+    return reply.code(204).send();
   });
 }

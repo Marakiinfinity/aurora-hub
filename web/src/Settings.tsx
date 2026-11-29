@@ -168,7 +168,7 @@ function Tokens() {
       <h3>API tokens</h3>
       <p className="hint">
         A <b>read</b> token is for your own scripts and tools: it reads the Hub's API as you, nothing else. Send it as{' '}
-        <code>Authorization: Bearer hub_…</code> to <code>/api/prs</code>, <code>/api/me/queue</code> or{' '}
+        <code>Authorization: Bearer hub_…</code> to <code>/api/prs</code>, <code>/api/me/work</code> or{' '}
         <code>/api/widgets/&lt;id&gt;</code>. A <b>report</b> token is for the agent-task reporter below: it only sends
         your tasks, and reads nothing. Tokens stop working if you leave the team.
       </p>
@@ -378,7 +378,7 @@ function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-/** Notifications on this device when one of your Claude sessions waits for you. */
+/** Notifications on this device when something enters your Act now, for the reasons you pick. */
 function Notifications() {
   const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   const [state, setState] = useState<PushState>(supported ? 'loading' : 'unsupported');
@@ -505,9 +505,10 @@ function Notifications() {
     <section className="setting">
       <h3>Notifications</h3>
       <p className="hint">
-        On this device, when one of your Claude sessions has been waiting for you for 3 minutes (a permission or an
-        answer). It needs the agent task reporter with its Claude Code hook. On an iPhone or iPad, add the Hub to the
-        Home Screen first (Share › Add to Home Screen), and turn this on from there.
+        On this device, when something enters your Act now for one of the reasons you pick below: by default, one of
+        your Claude sessions waiting for you for 3 minutes (a permission or an answer), which needs the agent task
+        reporter with its Claude Code hook. On an iPhone or iPad, add the Hub to the Home Screen first (Share › Add to
+        Home Screen), and turn this on from there.
       </p>
       {state === 'unsupported' ? (
         <p className="hint">This browser can't receive notifications from the Hub.</p>
@@ -533,6 +534,60 @@ function Notifications() {
         </div>
       )}
       {message ? <p className="hint">{message}</p> : null}
+      <NotifyReasons />
     </section>
+  );
+}
+
+/** What your devices tell you of: the same for each of them (src/push/reasons.ts). */
+function NotifyReasons() {
+  const [data, setData] = useState<{ reasons: string[]; choices: { id: string; name: string }[] } | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  useEffect(() => {
+    let gone = false;
+    api<{ reasons: string[]; choices: { id: string; name: string }[] }>('/api/push/reasons').then(
+      (d) => {
+        if (!gone) setData(d);
+      },
+      (err: Error) => {
+        if (!gone) setMessage(err.message);
+      },
+    );
+    return () => {
+      gone = true;
+    };
+  }, []);
+  if (!data) return message ? <p className="hint">{message}</p> : null;
+  const toggle = async (id: string, on: boolean) => {
+    const reasons = on ? [...data.reasons, id] : data.reasons.filter((r) => r !== id);
+    const before = data;
+    setData({ ...data, reasons });
+    setMessage(null);
+    try {
+      await api<null>('/api/push/reasons', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ reasons }),
+      });
+    } catch (err) {
+      setData(before);
+      setMessage((err as Error).message);
+    }
+  };
+  return (
+    <fieldset className="notify-reasons">
+      <legend>Tell me when</legend>
+      {data.choices.map((c) => (
+        <label key={c.id}>
+          <input
+            type="checkbox"
+            checked={data.reasons.includes(c.id)}
+            onChange={(e) => void toggle(c.id, e.currentTarget.checked)}
+          />{' '}
+          {c.name}
+        </label>
+      ))}
+      {message ? <p className="hint tone-warn">{message}</p> : null}
+    </fieldset>
   );
 }

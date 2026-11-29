@@ -49,6 +49,8 @@ const pusher = new Pusher({
   publicUrl: config.publicUrl,
   log: (msg, extra) => log.warn({ extra }, msg),
   info: (msg, extra) => log.info({ extra }, msg),
+  // Each person's Act now, from what they may see: what their devices are told of.
+  workOf: (v) => widgets.work(v),
 });
 const widgets = new WidgetService({
   db,
