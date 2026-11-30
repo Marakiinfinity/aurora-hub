@@ -54,12 +54,15 @@ opens Pull requests, and the other old addresses (`/today`, `/qa`,
 **Your home** is where `/` and the logo lead, by your roles
 (`web/src/nav.ts`, `homeOf`): a planner's is Today (the Control room once it
 exists); a contributor alone, Contribute; a QA alone, the QA page; anyone
-else, Today. **Start page** in Settings chooses another page for this
+else, Today; a home your access empties (a QA whose rule shows no QA work)
+gives way to Pulse. **Start page** in Settings chooses another page for this
 browser (any page your access leaves something in; a page it no longer
 does falls back to your home). With roles that lead to two homes or more
 (a dev who is also a QA, say), a **switcher** under the logo opens each,
-the one you are on in violet; roles sharing a home share its entry ("Dev &
-Planner"). The rail leaves it out; the menu on a phone has it.
+your home first, the one you are on in violet; roles sharing a home share
+its entry ("Dev & Planner"), and a planner's contributor role adds none
+(Contribute is their Offers page). The rail leaves it out; the menu on a
+phone has it.
 
 Your Act now count shows on your home's entry. Under 1200 px wide the
 sidebar is a rail of icons, each named on hover; on a phone (720 px and

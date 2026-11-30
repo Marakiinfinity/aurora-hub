@@ -39,6 +39,8 @@ export interface ShellProps {
   switcher: { label: string; path: string }[];
   /** The page's address: the switcher marks the home it is. */
   path: string;
+  /** Where the logo leads: the Start page, or the roles' home. */
+  start: string;
 }
 
 function Count({ n }: { n: number }) {
@@ -78,7 +80,7 @@ export function Sidebar(p: ShellProps) {
   const id = useId();
   return (
     <div className="side-inner">
-      <a className="side-brand" href="/" onClick={follow('/')} title="Aurora Hub">
+      <a className="side-brand" href={p.start} onClick={follow(p.start)} title="Aurora Hub">
         <svg
           className="brand-mark"
           width="24"

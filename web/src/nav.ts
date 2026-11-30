@@ -266,31 +266,44 @@ export const HOMES: Record<NavRole, string> = {
 };
 const HAT_NAME: Record<NavRole, string> = { dev: 'Dev', qa: 'QA', contributor: 'Contributor', planner: 'Planner' };
 
+/** Whether the reader's access leaves the page at `path` something: a home must, or it is an error page. */
+const shows = (path: string, access: Access | null | undefined) =>
+  NAV.filter((p) => p.path === path).some((p) => pageShows(p, access));
+
 /**
  * Where `/` leads someone: a planner's home first; a contributor alone,
- * Contribute; a QA alone, the QA page; anyone else, Today. A Start page
- * chosen in Settings comes before it (web/src/main.tsx).
+ * Contribute; a QA alone, the QA page; anyone else, Today. A home their
+ * access empties (a QA whose rule shows no QA work) gives way to Pulse. A
+ * Start page chosen in Settings comes before it (web/src/main.tsx).
  */
-export function homeOf(roles: ReadonlySet<NavRole>): string {
-  if (roles.has('planner')) return HOMES.planner;
-  if (roles.size === 1 && roles.has('contributor')) return HOMES.contributor;
-  if (roles.size === 1 && roles.has('qa')) return HOMES.qa;
-  return HOMES.dev;
+export function homeOf(roles: ReadonlySet<NavRole>, access?: Access | null): string {
+  const home = roles.has('planner')
+    ? HOMES.planner
+    : roles.size === 1 && roles.has('contributor')
+      ? HOMES.contributor
+      : roles.size === 1 && roles.has('qa')
+        ? HOMES.qa
+        : HOMES.dev;
+  return shows(home, access) ? home : '/pulse';
 }
 
 /**
  * The role switcher: a home per role they hold, roles sharing one home in
- * one entry ("Dev & Planner" while a planner's home is Today). Shown only
- * with two homes or more.
+ * one entry ("Dev & Planner" while a planner's home is Today), their home
+ * first. A home their access empties is left out, and so is a planner's
+ * contributor one (Contribute is their Offers page). Shown only with two
+ * homes or more.
  */
-export function switcherOf(roles: ReadonlySet<NavRole>): { label: string; path: string }[] {
+export function switcherOf(roles: ReadonlySet<NavRole>, access?: Access | null): { label: string; path: string }[] {
   const order: NavRole[] = ['dev', 'qa', 'contributor', 'planner'];
-  const out: { label: string; path: string; names: string[] }[] = [];
+  const out: { path: string; names: string[] }[] = [];
   for (const r of order) {
-    if (!roles.has(r)) continue;
+    if (!roles.has(r) || (r === 'contributor' && roles.has('planner')) || !shows(HOMES[r], access)) continue;
     const at = out.find((e) => e.path === HOMES[r]);
     if (at) at.names.push(HAT_NAME[r]);
-    else out.push({ label: '', path: HOMES[r], names: [HAT_NAME[r]] });
+    else out.push({ path: HOMES[r], names: [HAT_NAME[r]] });
   }
+  const home = homeOf(roles, access);
+  out.sort((a, b) => Number(b.path === home) - Number(a.path === home));
   return out.length > 1 ? out.map((e) => ({ label: e.names.join(' & '), path: e.path })) : [];
 }

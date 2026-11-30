@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { EVERYTHING } from '../../src/access/access.js';
 import { APP_PAGES } from '../../src/auth/routes.js';
 import { homeOf, NAV, navFor, navRoles, switcherOf, tabsFor } from '../../web/src/nav.js';
+import { startOf } from '../../web/src/startPage.js';
 import type { Access } from '../../web/src/types.js';
 
 const all: Access = { ...EVERYTHING, login: 'someone', from: 'roles' };
@@ -108,7 +109,7 @@ describe('every page has an address', () => {
 });
 
 describe('each role has a home', () => {
-  const home = (roles: string[], access: Access = all) => homeOf(navRoles(roles, access));
+  const home = (roles: string[], access: Access = all) => homeOf(navRoles(roles, access), access);
 
   it('a contributor alone: Contribute; a QA alone: the QA page; a dev: Today', () => {
     expect(home(['contributor'])).toBe('/contribute');
@@ -129,7 +130,7 @@ describe('each role has a home', () => {
 });
 
 describe('the role switcher', () => {
-  const switcher = (roles: string[], access: Access = all) => switcherOf(navRoles(roles, access));
+  const switcher = (roles: string[], access: Access = all) => switcherOf(navRoles(roles, access), access);
 
   it('a home per role held, shown only with two or more', () => {
     expect(switcher(['dev'])).toEqual([]);
@@ -145,9 +146,35 @@ describe('the role switcher', () => {
 
   it('roles sharing a home share an entry: a dev planner has one home, so no switcher', () => {
     expect(switcher(['dev'], planner)).toEqual([]);
+    // Their home first.
     expect(switcher(['qa'], planner)).toEqual([
-      { label: 'QA', path: '/qa' },
       { label: 'Planner', path: '/today' },
+      { label: 'QA', path: '/qa' },
     ]);
+  });
+
+  it("leaves out a home their access empties, and a planner's contributor home (their Offers page)", () => {
+    const noQa: Access = { ...all, qa: 'none' };
+    expect(switcher(['dev', 'qa'], noQa)).toEqual([]);
+    expect(switcher(['contributor'], planner)).toEqual([]);
+  });
+});
+
+describe('a home their access empties', () => {
+  it('gives way to Pulse: a QA alone whose rule shows no QA work', () => {
+    const noQa: Access = { ...qaRule, qa: 'none' };
+    expect(homeOf(navRoles(['qa'], noQa), noQa)).toBe('/pulse');
+    expect(homeOf(navRoles(['qa'], qaRule), qaRule)).toBe('/qa');
+  });
+});
+
+describe('the Start page', () => {
+  const pages = [{ path: '/today' }, { path: '/pulls' }];
+  it('leads `/` to the page chosen while it is offered, else to the home', () => {
+    expect(startOf('/pulls', pages, '/today')).toBe('/pulls');
+    expect(startOf(null, pages, '/qa')).toBe('/qa');
+    // No longer theirs to see, or `/` itself: the home.
+    expect(startOf('/board', pages, '/today')).toBe('/today');
+    expect(startOf('/', [...pages, { path: '/' }], '/today')).toBe('/today');
   });
 });

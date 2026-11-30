@@ -128,9 +128,11 @@ function App() {
   const lensView = isLensView(path);
   // Your roles' home (web/src/nav.ts): where `/` leads unless a Start page is chosen in Settings,
   // what Pulse's You tile opens, and the switcher's homes.
-  const homePath = homeOf(roles);
+  const homePath = homeOf(roles, access);
   const home = { path: homePath, label: navAt(homePath, offered)?.label ?? 'Today' };
-  const switcher = known ? switcherOf(roles) : [];
+  const switcher = known ? switcherOf(roles, access) : [];
+  // Where `/` leads: the logo goes straight there, no `/` in the history to come back to.
+  const start = startOf(savedStart(), searchPages, homePath);
   const shell = {
     zones,
     tabs,
@@ -145,6 +147,7 @@ function App() {
     onSettings: () => setSettings(true),
     switcher,
     path,
+    start: known ? start : '/',
   };
   return (
     <div className="shell">
@@ -192,7 +195,7 @@ function App() {
         {route.page === 'home' ? (
           // Once the Hub knows who you are: your Start page, or your roles' home.
           known ? (
-            <Redirect to={startOf(savedStart(), searchPages, homePath)} />
+            <Redirect to={start} />
           ) : null
         ) : route.page === 'pulse' ? (
           <PulsePage roles={roles} home={home} />

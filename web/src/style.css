@@ -1637,6 +1637,8 @@ fieldset.segmented {
 /* Your roles' homes, one segment each; the one you are on in violet. */
 .role-switcher {
   display: flex;
+  /* Three homes may not fit one line of the sidebar: they wrap. */
+  flex-wrap: wrap;
   gap: var(--sp-half);
   padding: var(--sp-half);
   border-radius: var(--radius);

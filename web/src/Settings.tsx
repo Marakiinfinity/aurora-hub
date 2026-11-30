@@ -208,15 +208,22 @@ function StartPagePicker({
   pages: { path: string; label: string }[];
   home: { path: string; label: string };
 }) {
-  const [choice, setChoice] = useState(() => savedStart() ?? '');
+  // A page no longer offered (their access changed) shows as the default, which `/` falls back to.
+  const [choice, setChoice] = useState(() => {
+    const saved = savedStart();
+    return saved && pages.some((p) => p.path === saved) ? saved : '';
+  });
   return (
     <section className="setting">
       <h3>
         <label htmlFor="start-page">Start page</label>
       </h3>
-      <p className="hint">Where the Hub opens, and the logo leads, in this browser.</p>
+      <p className="hint" id="start-page-hint">
+        Where the Hub opens, and the logo leads, in this browser.
+      </p>
       <select
         id="start-page"
+        aria-describedby="start-page-hint"
         value={choice}
         onChange={(e) => {
           setChoice(e.target.value);
