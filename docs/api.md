@@ -27,6 +27,7 @@ models leave out the rest.
 | `GET /api/qa`                        | The issues given to a QA, and what each QA has done ([below](#people-epics-and-milestones))                 | read  |
 | `GET /api/contribute`                | The issues offered to you to take, and yours; a planner: everyone's ([below](#people-epics-and-milestones)) | read  |
 | `GET /api/plan`                      | The planners' Control room ([below](#people-epics-and-milestones)); 403 for anyone else                     | read  |
+| `GET /api/plan/as/<login>`           | A planner's View as: who they are, their roles and access; 403 for anyone else, 404 for a stranger          | read  |
 | `GET /api/me/queue`                  | The `me` model: your work's counts by stage and its first items                                             | read  |
 | `GET /api/me/work`                   | Your work: every item, by stage ([below](#your-work))                                                       | read  |
 | `GET /api/me`                        | Who is signed in, their roles and `access`: what they see, and why (`from`: `planner`, `person` or `roles`) | read  |
@@ -158,6 +159,14 @@ person's `login`, `roles`, `act`, `next`, `flight`, `reporter`,
 `reviewingNow`, `reviews`), `flow` (`firstReview` as `{ outside, team,
 outsideCount, teamCount }` in hours, `queueMinutes`, `queued`, `stuck` (PR
 numbers), `inLine`) and `steering` (`focus`, `offers`, `claims`).
+
+`GET /api/plan/as/<login>` ([View as](dashboard.md#control-room)), for a
+planner: `login`, `roles` and `access` of someone who signs in (or signed in
+before), for the web app to draw their home. Their home's reads are under
+the same address, each answering exactly what that person's own read
+answers them: `/api/plan/as/<login>/widgets/<id>` (as `/api/widgets/<id>`),
+`/qa`, `/contribute` and, for a planner, `/plan`. Reads only: a write is
+always the signed-in planner's own.
 
 `GET /api/contribute` ([the contributor view](dashboard.md#contribute)):
 `planner`, `people` (yours alone; a planner: the contributors and whoever

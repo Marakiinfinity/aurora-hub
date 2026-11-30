@@ -479,6 +479,8 @@ export const APP_PAGES = [
   '/milestone/:number(^[1-9]\\d{0,8}$)',
   // A GitHub login (src/http/pages.ts LOGIN checks it in full).
   '/person/:login(^[A-Za-z0-9-]{1,39}$)',
+  // A planner's View as: someone's home, read only.
+  '/plan/as/:login(^[A-Za-z0-9-]{1,39}$)',
 ];
 
 export function escapeHtml(s: string): string {

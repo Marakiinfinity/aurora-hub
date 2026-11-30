@@ -26,6 +26,7 @@ import type {
   PullsModel,
   SessionUser,
 } from './types';
+import { useViewAs } from './viewAs';
 import { AvatarDot } from './WorkRow';
 import { useWidget } from './widgets';
 
@@ -41,7 +42,9 @@ const LANE_TONE: Record<string, string> = {
 
 export function PulsePage({ roles, home }: { roles: ReadonlySet<NavRole>; home: { path: string; label: string } }) {
   const { data: me } = useQuery<SessionUser & { access: Access | null }>({ queryKey: ['me'], enabled: false });
-  const sees = seesOf(me?.access);
+  // Under View as, the person's access decides the tiles, and the You tile is theirs.
+  const viewed = useViewAs();
+  const sees = seesOf(viewed ? viewed.access : me?.access);
   const team = roles.has('dev') || roles.has('planner');
   useEffect(() => {
     setPageTitle('Pulse');
@@ -51,7 +54,7 @@ export function PulsePage({ roles, home }: { roles: ReadonlySet<NavRole>; home: 
   return (
     <main className="page pulse">
       <p className="muted pulse-lead">How the project is doing, at a glance. Every tile opens the page behind it.</p>
-      <YouTile login={me?.login} home={home} />
+      <YouTile login={viewed?.login ?? me?.login} home={home} />
       <div className="tiles">
         <BuildsTile />
         {shows('prs', true) ? <PullsTile /> : null}

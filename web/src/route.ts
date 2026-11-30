@@ -5,6 +5,9 @@
 import { type MouseEvent, useSyncExternalStore } from 'react';
 import { CARD_PAGES, NAV } from './nav';
 
+/** A planner's View as of `login`: their home, read only. */
+export const viewAsPath = (login: string) => `/plan/as/${encodeURIComponent(login)}`;
+
 /** The planners' Offers: Contribute as a planner has it, under the Control room. */
 export const OFFERS_PATH = '/plan/offers';
 
@@ -18,6 +21,8 @@ export type Route =
   | { page: 'priorities' }
   | { page: 'access' }
   | { page: 'offers' }
+  /** A planner's View as: someone's home, read only (web/src/viewAs.tsx). */
+  | { page: 'view-as'; login: string }
   | { page: 'pulls' }
   /** Ship's old address: sent on to Pull requests, its filter with it. */
   | { page: 'ship' }
@@ -40,6 +45,8 @@ export function parseRoute(path: string): Route {
   if (path === '/plan/priorities') return { page: 'priorities' };
   if (path === '/plan/access') return { page: 'access' };
   if (path === OFFERS_PATH) return { page: 'offers' };
+  const viewAs = /^\/plan\/as\/([A-Za-z0-9-]{1,39})$/.exec(path);
+  if (viewAs) return { page: 'view-as', login: viewAs[1] as string };
   if (path === '/ship') return { page: 'ship' };
   if (path === '/pulls') return { page: 'pulls' };
   if (path === '/today') return { page: 'today' };

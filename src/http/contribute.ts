@@ -23,9 +23,9 @@ import type { Db } from '../db/client.js';
 import { pullRequests } from '../db/schema.js';
 import { buildContribute, type ContributeModel } from '../widgets/contribute.js';
 import { isEpic } from '../widgets/epics.js';
-import type { WidgetService } from '../widgets/service.js';
+import type { Viewer, WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
-import { viewerOf } from './viewer.js';
+import { type ViewAs, viewerOf } from './viewer.js';
 
 export interface ContributeOptions {
   db: Db;
@@ -34,6 +34,8 @@ export interface ContributeOptions {
   planners: string[];
   /** The sign-in teams' members and the sign-in logins, with their roles: the contributors a planner sees. */
   teamMembers?: () => Promise<TeamMember[]>;
+  /** The planners' View as (src/http/viewer.ts). */
+  viewAs?: ViewAs;
 }
 
 const number = (v: unknown) => {
@@ -57,12 +59,13 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
   };
   const write = { preHandler: [sameOrigin, app.requireSession, noStore] };
 
-  app.get('/api/contribute', { preHandler: [app.requireUser, noStore] }, async (req): Promise<ContributeModel> => {
-    if (!isPlanner(req)) {
-      const { snap } = await o.widgets.view(viewerOf(req));
-      const model = buildContribute(snap, { login: user(req).login, roles: user(req).roles, planner: false });
+  // Contribute as `viewer` has it: theirs, or a planner's Offers; for someone a planner views as too.
+  const contributeFor = async (viewer: Viewer, req: FastifyRequest): Promise<ContributeModel> => {
+    if (!planners.has(viewer.login.toLowerCase())) {
+      const { snap } = await o.widgets.view(viewer);
+      const model = buildContribute(snap, { login: viewer.login, roles: viewer.roles, planner: false });
       // GitHub didn't call them a contributor yet: a merged PR of theirs the Hub has, then.
-      if (model.yours && !model.yours.merged) model.yours.merged = await hasMerged(user(req).login, snap.repo);
+      if (model.yours && !model.yours.merged) model.yours.merged = await hasMerged(viewer.login, snap.repo);
       return model;
     }
     // The sign-in teams' members and the listed logins, with their roles now: not
@@ -76,9 +79,17 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
     }
     return buildContribute(
       await o.widgets.current(),
-      { login: user(req).login, roles: user(req).roles, planner: true },
+      { login: viewer.login, roles: viewer.roles, planner: true },
       contributors,
     );
+  };
+  app.get('/api/contribute', { preHandler: [app.requireUser, noStore] }, (req) => contributeFor(viewerOf(req), req));
+  // A planner's View as: the person's Contribute, read only (src/http/viewer.ts).
+  app.get('/api/plan/as/:login/contribute', { preHandler: [app.requireUser, noStore] }, async (req, reply) => {
+    const as = await o.viewAs?.(req);
+    if (!as) return reply.code(404).send({ error: 'no View as here' });
+    if ('status' in as) return reply.code(as.status).send({ error: as.error });
+    return contributeFor(as.viewer, req);
   });
 
   /** A merged PR of theirs in the repository, among those the Hub has (its sync keeps the latest, and every merge since). */

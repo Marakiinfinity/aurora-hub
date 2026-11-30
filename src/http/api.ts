@@ -22,11 +22,13 @@ import { PER_USER_WIDGETS, WIDGETS, type WidgetId } from '../widgets/model.js';
 import { ACCESS_CHANNEL, content, SCOPE_CHANNEL, type Viewer, type WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
 import { prDetail } from './pr-detail.js';
-import { viewerOf } from './viewer.js';
+import { type ViewAs, viewerOf } from './viewer.js';
 
 export interface ApiOptions {
   db: Db;
   repo: { owner: string; name: string };
+  /** The planners' View as (src/http/viewer.ts). */
+  viewAs?: ViewAs;
   /** Logins left out like everywhere (hub.config.yaml `bots`): a closed PR is checked here. */
   bots?: string[];
   widgets: WidgetService;
@@ -63,6 +65,15 @@ export async function registerApi(app: FastifyInstance, o: ApiOptions) {
     const { id } = req.params as { id: string };
     if (!isWidget(id)) return reply.code(404).send({ error: `no widget ${id}`, widgets: WIDGETS });
     return o.widgets.get(id, viewer(req));
+  });
+  // A planner's View as: the person's widgets, as their access scopes them, read only (src/http/viewer.ts).
+  app.get('/api/plan/as/:login/widgets/:id', guarded, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    if (!isWidget(id)) return reply.code(404).send({ error: `no widget ${id}`, widgets: WIDGETS });
+    const as = await o.viewAs?.(req);
+    if (!as) return reply.code(404).send({ error: 'no View as here' });
+    if ('status' in as) return reply.code(as.status).send({ error: as.error });
+    return o.widgets.get(id, as.viewer);
   });
   app.get('/api/prs', guarded, async (req) => o.widgets.prs(viewer(req)));
   // One PR in full, for the side panel and the PR page; merged and closed ones too.

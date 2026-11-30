@@ -1,0 +1,68 @@
+// A planner's View as (/plan/as/<login>): that person's home, as their roles
+// lead them to it and their access scopes it, read only, under a bar saying
+// whose it is. Their data comes through /api/plan/as/<login>/... (the hooks
+// read web/src/viewAs.tsx); writes are left out, so nothing is done as them.
+
+import { useQuery } from '@tanstack/react-query';
+import { ControlRoomPage } from './ControlRoom';
+import { HOMES, homeOf, NAV, navRoles } from './nav';
+import { ContributePage, QaPage } from './Pages';
+import { PulsePage } from './Pulse';
+import { follow, signIn } from './route';
+import { TodayPage } from './Today';
+import { ViewAsProvider, type Viewed } from './viewAs';
+
+export function ViewAsPage({ login }: { login: string }) {
+  const path = `/api/plan/as/${encodeURIComponent(login)}`;
+  const { data, error } = useQuery<Viewed>({
+    queryKey: ['page', path],
+    staleTime: 10_000,
+    retry: (n, e) => n < 2 && !/^4\d\d$/.test((e as Error).message),
+    queryFn: async ({ signal }) => {
+      const r = await fetch(path, { signal });
+      if (r.status === 401) signIn();
+      if (!r.ok) throw new Error(`${r.status}`);
+      return (await r.json()) as Viewed;
+    },
+  });
+  if (!data)
+    return (
+      <main className="page">
+        <p className="empty">
+          {error?.message === '403'
+            ? 'View as is for the planners.'
+            : error?.message === '404'
+              ? `${login} doesn't sign in to the Hub.`
+              : error
+                ? 'Could not read whom to view as: reload the page.'
+                : 'Loading…'}
+        </p>
+      </main>
+    );
+  const roles = navRoles(data.roles, data.access);
+  const home = homeOf(roles, data.access);
+  const label = NAV.find((p) => p.path === home)?.label ?? home;
+  return (
+    <ViewAsProvider viewed={data}>
+      <div className="view-as-bar" role="status">
+        <span>
+          Viewing as <b>{data.login}</b>: their {label}, as their access shows it. Read only.
+        </span>
+        <a href={HOMES.planner} onClick={follow(HOMES.planner)}>
+          Back to the Control room
+        </a>
+      </div>
+      {home === '/plan' ? (
+        <ControlRoomPage />
+      ) : home === '/qa' ? (
+        <QaPage />
+      ) : home === '/contribute' ? (
+        <ContributePage />
+      ) : home === '/today' ? (
+        <TodayPage />
+      ) : (
+        <PulsePage roles={roles} home={{ path: home, label }} />
+      )}
+    </ViewAsProvider>
+  );
+}

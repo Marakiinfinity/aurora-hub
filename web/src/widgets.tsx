@@ -6,6 +6,7 @@ import { PrRow } from './PrRow';
 import { signIn } from './route';
 import { Ago } from './time';
 import type { OutsideModel, QueueFocus, WidgetId, WidgetModel } from './types';
+import { useViewAs, viewedPath } from './viewAs';
 
 async function fetchWidget(id: WidgetId): Promise<WidgetModel> {
   const r = await fetch(`/api/widgets/${id}`);
@@ -14,12 +15,27 @@ async function fetchWidget(id: WidgetId): Promise<WidgetModel> {
   return r.json();
 }
 
-/** A widget's model: fetched once, then replaced by every websocket push. */
+/** Someone's widget under View as: a refusal is shown, not a sign-in. */
+async function fetchViewed(path: string): Promise<WidgetModel> {
+  const r = await fetch(path);
+  if (r.status === 401) signIn();
+  if (!r.ok) throw new Error(`${r.status}`);
+  return r.json();
+}
+
+/**
+ * A widget's model: fetched once, then replaced by every websocket push. Under
+ * View as (web/src/viewAs.tsx), the person's, read like a page: refreshed with
+ * the pages, never mixed with the planner's own.
+ */
 export function useWidget<T>(id: WidgetId) {
+  const viewed = useViewAs();
+  const path = viewedPath(viewed, `/api/widgets/${id}`);
   return useQuery({
-    queryKey: ['widget', id],
-    queryFn: () => fetchWidget(id),
-    staleTime: Number.POSITIVE_INFINITY,
+    queryKey: viewed ? ['page', path] : ['widget', id],
+    queryFn: viewed ? () => fetchViewed(path) : () => fetchWidget(id),
+    staleTime: viewed ? 10_000 : Number.POSITIVE_INFINITY,
+    refetchInterval: viewed ? 60_000 : false,
   }) as {
     data: (WidgetModel & T) | undefined;
     error: unknown;

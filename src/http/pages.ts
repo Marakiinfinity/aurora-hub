@@ -27,9 +27,9 @@ import { type BenchFix, buildBench } from '../widgets/bench.js';
 import { isEpic } from '../widgets/epics.js';
 import { buildEpic, buildIssueDetail, buildMilestone, buildPerson, type PageIssueRow } from '../widgets/pages.js';
 import { buildQa } from '../widgets/qa.js';
-import type { WidgetService } from '../widgets/service.js';
+import type { Viewer, WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
-import { viewerOf } from './viewer.js';
+import { type ViewAs, viewerOf } from './viewer.js';
 
 export interface PagesOptions {
   db: Db;
@@ -38,6 +38,8 @@ export interface PagesOptions {
   widgets: WidgetService;
   /** The sign-in teams' members and logins with their roles now: a person's hats (a maintainer's moves). */
   teamMembers?: () => Promise<TeamMember[]>;
+  /** The planners' View as (src/http/viewer.ts). */
+  viewAs?: ViewAs;
 }
 
 /** A GitHub login: letters, digits and single hyphens, at most 39. */
@@ -270,8 +272,8 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       new Date(snap.computedAt),
     );
   });
-  app.get('/api/qa', guarded, async (req, reply) => {
-    const viewer = viewerOf(req);
+  // The QA page and the Test bench, as `viewer` sees them: theirs, or someone's a planner views as.
+  const qaFor = async (viewer: Viewer, reply: FastifyReply) => {
     const { snap, v, full } = await o.widgets.view(viewer);
     if (v.access.qa === 'none') return reply.code(403).send({ error: 'QA work is not in your access' });
     const id = await repo();
@@ -396,5 +398,13 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       new Date(),
     );
     return { ...page, bench: buildBench(viewer.login, snap, fixes, [...rels.values()], new Date(snap.computedAt)) };
+  };
+  app.get('/api/qa', guarded, (req, reply) => qaFor(viewerOf(req), reply));
+  // A planner's View as: the person's Test bench, read only (src/http/viewer.ts).
+  app.get('/api/plan/as/:login/qa', guarded, async (req, reply) => {
+    const as = await o.viewAs?.(req);
+    if (!as) return reply.code(404).send({ error: 'no View as here' });
+    if ('status' in as) return reply.code(as.status).send({ error: as.error });
+    return qaFor(as.viewer, reply);
   });
 }

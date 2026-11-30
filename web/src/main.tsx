@@ -40,6 +40,7 @@ import { TodayPage } from './Today';
 import { setActCount, setPageTitle } from './title';
 import type { Access, MeModel, SessionUser, WidgetId } from './types';
 import { useHubUpdated } from './update';
+import { ViewAsPage } from './ViewAsPage';
 import { useWidget } from './widgets';
 import { Work } from './work';
 import './style.css';
@@ -154,7 +155,7 @@ function App() {
       </aside>
       <div className="content">
         <header className="bar">
-          <h1>{here?.label ?? 'Aurora Hub'}</h1>
+          <h1>{route.page === 'view-as' ? `View as ${route.login}` : (here?.label ?? 'Aurora Hub')}</h1>
           {/* On a phone the sidebar is in the menu: the live dot stays in sight here. */}
           <span className={`bar-live live-${live}`} title={liveText(live)}>
             <span className="visually-hidden">{liveText(live)}</span>
@@ -223,6 +224,8 @@ function App() {
           <PrioritiesPage />
         ) : route.page === 'access' ? (
           <AccessPage />
+        ) : route.page === 'view-as' ? (
+          <ViewAsPage key={route.login} login={route.login} />
         ) : route.page === 'cards' ? (
           <CardPage path={route.path} cards={cards} />
         ) : route.page === 'person' ? (

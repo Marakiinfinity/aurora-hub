@@ -136,4 +136,46 @@ describe('the Control room', () => {
     expect((await get('carla')).statusCode).toBe(403);
     expect((await app.inject({ url: '/api/plan' })).statusCode).toBe(401);
   });
+
+  describe('View as', () => {
+    const as = (who: string, url: string) =>
+      app.inject({ url, cookies: { [SESSION_COOKIE]: cookies[who] as string } }).then((r) => r);
+
+    it("gives a planner exactly what the person's own reads give them", async () => {
+      await storeIssueNode(db, REPO.id, issue(16, { status: 'Triage' }), 'Aurora Team Planning');
+      await widgets.refresh();
+      // Carla, a contributor: her Contribute and her Today.
+      for (const [own, viewed] of [
+        ['/api/contribute', '/api/plan/as/carla/contribute'],
+        ['/api/widgets/today', '/api/plan/as/Carla/widgets/today'],
+      ] as const) {
+        const mine = (await as('carla', own)).json();
+        const theirs = await as('pm', viewed);
+        expect(theirs.statusCode).toBe(200);
+        expect(theirs.json()).toEqual(mine);
+      }
+      // bob, a dev: his Today, scoped by his access, not the planner's.
+      expect((await as('pm', '/api/plan/as/bob/widgets/today')).json()).toEqual(
+        (await as('bob', '/api/widgets/today')).json(),
+      );
+      // Who they are: their roles and access, for the web app to draw their home.
+      expect((await as('pm', '/api/plan/as/carla')).json()).toMatchObject({
+        login: 'Carla',
+        roles: ['contributor'],
+        access: { from: 'roles' },
+      });
+    });
+
+    it('is for the planners, and for people who sign in', async () => {
+      expect((await as('bob', '/api/plan/as/carla')).statusCode).toBe(403);
+      expect((await as('carla', '/api/plan/as/bob/widgets/today')).statusCode).toBe(403);
+      expect((await as('pm', '/api/plan/as/nobody-here')).statusCode).toBe(404);
+      // Someone no list names now, who signed in before: with their last sign-in's roles.
+      await createSession(db, { id: 9, login: 'Erin', name: null, avatarUrl: null }, NOW, ['qa']);
+      expect((await as('pm', '/api/plan/as/erin')).json()).toMatchObject({ login: 'Erin', roles: ['qa'] });
+      // The Control room is a planner's alone.
+      expect((await as('pm', '/api/plan/as/bob/plan')).statusCode).toBe(404);
+      expect((await as('pm', '/api/plan/as/pm/plan')).statusCode).toBe(200);
+    });
+  });
 });

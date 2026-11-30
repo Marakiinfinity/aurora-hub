@@ -9,10 +9,11 @@ import { ACCESS_PATH } from './Access';
 import { PersonLink } from './PersonLink';
 import { PRIORITIES_PATH, put } from './Priorities';
 import { Big, plural, Tile } from './Pulse';
-import { follow, OFFERS_PATH, signIn } from './route';
+import { follow, navigate, OFFERS_PATH, signIn, viewAsPath } from './route';
 import { WorkList } from './Today';
 import { setPageTitle } from './title';
 import type { ControlRoomModel, TriageIssue } from './types';
+import { useViewAs, viewedPath } from './viewAs';
 import { Tag, WorkRow } from './WorkRow';
 
 const PLAN = '/api/plan';
@@ -22,13 +23,16 @@ const waited = (h: number | null) =>
 
 export function ControlRoomPage() {
   const qc = useQueryClient();
+  // Under View as (another planner's room), theirs, read only.
+  const viewed = useViewAs();
+  const plan = viewedPath(viewed, PLAN);
   const { data, error } = useQuery<ControlRoomModel>({
-    queryKey: ['page', PLAN],
+    queryKey: ['page', plan],
     staleTime: 10_000,
     refetchInterval: 60_000,
     retry: (n, e) => n < 2 && !/^4\d\d$/.test((e as Error).message),
     queryFn: async ({ signal }) => {
-      const r = await fetch(PLAN, { signal });
+      const r = await fetch(plan, { signal });
       if (r.status === 401) signIn();
       if (!r.ok) throw new Error(`${r.status}`);
       return (await r.json()) as ControlRoomModel;
@@ -39,7 +43,7 @@ export function ControlRoomPage() {
     mutationFn: ({ n, login }: { n: number; login: string }) =>
       put(`/api/contribute/offers/${n}/${encodeURIComponent(login)}`, {}),
     onMutate: () => setFailed(null),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['page', PLAN] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['page', plan] }),
     onError: (e: Error) => setFailed(e),
   });
   useEffect(() => {
@@ -74,11 +78,32 @@ export function ControlRoomPage() {
   return (
     <main className="page plan">
       <header className="plan-head">
-        <h2>Control room</h2>
-        <p className="muted plan-lead">
-          {data.act.length} {data.act.length === 1 ? 'item needs' : 'items need'} you · {data.triage.length} in Triage
-          {blocked ? ` · ${plural(blocked, 'person', 'people')} blocked` : ''}
-        </p>
+        <div>
+          <h2>Control room</h2>
+          <p className="muted plan-lead">
+            {data.act.length} {data.act.length === 1 ? 'item needs' : 'items need'} you · {data.triage.length} in Triage
+            {blocked ? ` · ${plural(blocked, 'person', 'people')} blocked` : ''}
+          </p>
+        </div>
+        {viewed ? null : (
+          <label className="plan-view-as">
+            View as
+            <select
+              className="field"
+              value=""
+              onChange={(e) => {
+                if (e.target.value) navigate(viewAsPath(e.target.value));
+              }}
+            >
+              <option value="">Pick a person…</option>
+              {data.load.map((l) => (
+                <option key={l.login} value={l.login}>
+                  {l.login}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </header>
       {failed ? <p className="hint tone-danger">{failed.message}</p> : null}
 
@@ -135,7 +160,7 @@ export function ControlRoomPage() {
                   <TriageRow
                     key={i.number}
                     i={i}
-                    contributors={contributors}
+                    contributors={viewed ? [] : contributors}
                     busy={offer.isPending}
                     onOffer={(login) => offer.mutate({ n: i.number, login })}
                   />

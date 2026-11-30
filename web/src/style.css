@@ -3002,3 +3002,36 @@ a.person-link:hover {
   border-radius: var(--radius);
   background: var(--surface-1);
 }
+
+/* A planner's View as (web/src/ViewAsPage.tsx): whose home this is, read only, and the way back. */
+.view-as-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4);
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: 1px solid var(--surface-2);
+  background: var(--surface-1);
+  font-size: var(--fs-13);
+}
+.view-as-bar a {
+  color: var(--violet-light);
+}
+.plan-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.plan-view-as {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--muted);
+  font-size: var(--fs-13);
+}

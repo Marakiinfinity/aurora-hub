@@ -267,6 +267,16 @@ it reads the whole snapshot, which a planner sees anyway.
   is assigned (the Hub's own offers, [Contribute](#contribute)).
 - **Steering**: Priorities (the team focus), Offers (how many issues are
   offered, and claimed) and Access, each a page under `/plan/...`.
+- **View as**, at the top: pick a person, and `/plan/as/<login>` shows their
+  home (the one their roles lead them to: Today, the Test bench,
+  Contribute, a planner's Control room, or Pulse when their access empties
+  it) with their data, as their access scopes it, under a bar saying whose
+  it is. It is read only: no Claim, Release, Offer or Withdraw, since a
+  write would be the planner's own, never theirs (`src/http/viewer.ts`).
+  A planner sees everything already, so it reveals nothing new; it shows
+  what that person sees. Whom: anyone on a sign-in team or the sign-in
+  logins, a planner, or someone who signed in before (with their last
+  sign-in's roles).
 - **Team load**: one row per person who signs in (the sign-in teams'
   members and logins, and the planners), the busiest first: their Act now,
   Up next and In flight counts from their own work, run on the same
