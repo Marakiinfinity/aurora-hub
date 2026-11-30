@@ -92,7 +92,8 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   contributor to take (their picks, then the Todo issues carrying a label of
   their profile), in their queue's order. A claim makes an issue theirs in
   the Hub (in their Today, offered to no one else) until they or a planner
-  let it go; their own issues with the PRs closing them. Their open PRs,
+  let it go; their own issues with the PRs closing them or referring to them
+  (`Refs #n`). Their open PRs,
   grouped by whose move it is, each in a plain sentence with a progress
   track, the description shown only when incomplete, their review slots and
   a first-time guide. The planners offer issues there

@@ -95,6 +95,8 @@ export interface SnapshotPr {
   awaitingApproval: AwaitingRun[];
   /** Issues it closes on merge. */
   closesIssues: number[];
+  /** Issues its description refers to (`Refs #n`, src/domain/issue-refs.ts): linked as those it closes are. */
+  refsIssues?: number[];
   /** Team members reviewing it now (their reporter and Claude hook): src/widgets/work.ts reviewersByPr. */
   reviewing?: string[];
   /** MERGEABLE, CONFLICTING or UNKNOWN. */
@@ -497,7 +499,7 @@ function reviewable(login: string, snap: Snapshot, exclude?: ReadonlySet<number>
 
 /**
  * What ranks a PR in queue order: the Priority and labels it takes from the
- * issues it closes (Today shares it). `review`: it is ready for the person's
+ * issues it closes or refers to (Today shares it). `review`: it is ready for the person's
  * review, so it matches the "PR review" entry.
  */
 export function prRankInputOf(

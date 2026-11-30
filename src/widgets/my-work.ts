@@ -32,6 +32,7 @@
 
 import { type Hat, isMaintainer, workRoles } from '../access/access.js';
 import type { WaitingFor } from '../db/schema.js';
+import { linkedIssues } from '../domain/issue-refs.js';
 import { type Age, ageOf, maintainerWhy, placeOf } from '../domain/pipeline.js';
 import { sessionWhy } from '../domain/plain-words.js';
 import { PR_SLOT_LABEL } from '../domain/pr-slots.js';
@@ -275,7 +276,7 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
   const mine = prs.filter((p) => same(p.author, login));
 
   const prsOf = new Map<number, number[]>();
-  for (const p of prs) for (const n of p.closesIssues) prsOf.set(n, [...(prsOf.get(n) ?? []), p.number]);
+  for (const p of prs) for (const n of linkedIssues(p)) prsOf.set(n, [...(prsOf.get(n) ?? []), p.number]);
   for (const list of prsOf.values()) list.sort((a, b) => a - b);
 
   // A reporter's tasks of theirs: on the row of the PR from their branch.
@@ -639,7 +640,7 @@ function plannerItems(
   const staleMs = snap.staleDays * 86_400_000;
   const ago = (t: string | null | undefined) => (t ? now.getTime() - Date.parse(t) : 0);
   const issueOf = new Map(snap.issues.map((i) => [i.number, i]));
-  const closing = new Set(snap.prs.filter((p) => !p.isBot).flatMap((p) => p.closesIssues));
+  const closing = new Set(snap.prs.filter((p) => !p.isBot).flatMap(linkedIssues));
   const project = { relation: 'planner' as const, role: 'planner' as const };
 
   for (const b of snap.board) {

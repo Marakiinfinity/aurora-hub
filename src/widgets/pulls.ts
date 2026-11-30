@@ -1,7 +1,7 @@
 // The Pull requests page (/pulls): every open PR once, each with its lane in
 // the pipeline (src/domain/pipeline.ts: where its next move is), how long it
 // has been there, slow or stuck, why, and the Priority of the issues it
-// closes. PRs on hold or waiting for a review slot are out of the pipeline:
+// closes or refers to. PRs on hold or waiting for a review slot are out of the pipeline:
 // they come last, held. The page sorts and narrows them; this only places
 // them. Pure, for the tests.
 
@@ -21,7 +21,7 @@ export interface PullRow<P> {
   age: Age;
   /** Why it is in this lane: what it waits on. */
   why: string;
-  /** The best board Priority of the issues it closes, and its rank (lower first). */
+  /** The best board Priority of the issues it closes or refers to, and its rank (lower first). */
   priority: string | null;
   priorityRank: number | null;
 }
@@ -45,7 +45,13 @@ export function buildPulls<P>(
   const order: PullLane[] = [...LANES.map((l) => l.id), 'held'];
   const placed = prs.map((p) => {
     const { priority, priorityRank } = prRankInput(
-      { labels: p.labels, closesIssues: p.closesIssues, createdAt: p.createdAt ?? null, updatedAt: p.updatedAt },
+      {
+        labels: p.labels,
+        closesIssues: p.closesIssues,
+        refsIssues: p.refsIssues,
+        createdAt: p.createdAt ?? null,
+        updatedAt: p.updatedAt,
+      },
       linked,
     );
     const place = p.state.hidden

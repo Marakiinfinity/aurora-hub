@@ -1,6 +1,7 @@
 // One PR in full, for the side panel and the PR page: GET /api/prs/:number.
 // The PR as the cards show it, plus its checks (failed first, each linking to
-// its log), the last review's verdict and findings, and the issues it closes.
+// its log), the last review's verdict and findings, and the issues it closes
+// or refers to.
 // What its description still misses, by the description check's rules.
 // A merged or closed PR has no card view (`pr` is null): its summary, checks
 // and review are still there (for 30 days after it closed: the daily purge,
@@ -11,6 +12,7 @@ import type { Visibility } from '../access/access.js';
 import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import { checkRollups, issues, prComments, pullRequests, type StoredContext } from '../db/schema.js';
+import { linkedIssues } from '../domain/issue-refs.js';
 import { type DescriptionProblem, descriptionProblems } from '../domain/pr-description.js';
 import { lastReviewComment } from '../domain/pr-state.js';
 import { iso } from '../state/pr-state-store.js';
@@ -49,6 +51,8 @@ export interface PrDetail {
   /** The last review comment: its verdict's reason and the points for a human. */
   review: { author: string | null; at: string; url: string; note: string | null; decisions: string[] } | null;
   closes: { number: number; title: string; url: string; state: string }[];
+  /** The issues its description refers to (`Refs #n`) and it doesn't close. */
+  refs: { number: number; title: string; url: string; state: string }[];
   /**
    * What the description misses, the check's sentences with the template's
    * link filled in (`templateUrl`, the only link a page should make of them:
@@ -104,7 +108,7 @@ export function checksOf(contexts: StoredContext[]): PrCheck[] {
  * The panel's data, or null for a PR the Hub doesn't have or doesn't show (a
  * bot's). `view` is the PR as the cards show it, null when they don't.
  * `v`: the reader's access (src/access/): null for a PR it doesn't show, and
- * only the issues it shows among those the PR closes.
+ * only the issues it shows among those the PR closes or refers to.
  */
 export async function prDetail(
   db: Db,
@@ -121,7 +125,7 @@ export async function prDetail(
   if (!pr) return null;
   // An open PR is in the cards unless it is a bot's; a closed one is checked here.
   if (!view && (pr.state === 'open' || isBot({ bots }, pr.authorLogin, pr.authorType))) return null;
-  // By every issue it closes, seen or not: a label on one shows the PR.
+  // By every issue it closes or refers to, seen or not: a label on one shows the PR.
   if (v && !v.pr({ ...pr, author: pr.authorLogin, reviewing: view?.reviewing })) return null;
   const [rollup] = pr.headSha
     ? await db
@@ -138,8 +142,9 @@ export async function prDetail(
       .limit(10)
   ).reverse();
   const review = lastReviewComment(last10);
-  const closes = (
-    pr.closesIssues.length
+  const linked = linkedIssues(pr);
+  const shown = (
+    linked.length
       ? await db
           .select({
             number: issues.number,
@@ -151,11 +156,14 @@ export async function prDetail(
             qa: issues.qa,
           })
           .from(issues)
-          .where(and(eq(issues.repoId, repoId), inArray(issues.number, pr.closesIssues)))
+          .where(and(eq(issues.repoId, repoId), inArray(issues.number, linked)))
       : []
   )
     .filter((i) => !v || v.issue(i))
-    .map(({ number, title, url, state }) => ({ number, title, url, state }));
+    .map(({ number, title, url, state }) => ({ number, title, url, state }))
+    .sort((a, b) => linked.indexOf(a.number) - linked.indexOf(b.number));
+  const closes = shown.filter((i) => pr.closesIssues.includes(i.number));
+  const refs = shown.filter((i) => !pr.closesIssues.includes(i.number));
   return {
     pr: view,
     state: pr.state,
@@ -185,6 +193,7 @@ export async function prDetail(
         }
       : null,
     closes,
+    refs,
     description: descriptionOf(pr),
   };
 }

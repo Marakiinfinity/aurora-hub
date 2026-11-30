@@ -16,6 +16,7 @@ import {
   type StoredContext,
   syncMeta,
 } from '../db/schema.js';
+import { refsIssues } from '../domain/issue-refs.js';
 import { hasQaLabel } from '../domain/qa.js';
 import { rollupState, upsertContext } from '../domain/rollup.js';
 import {
@@ -86,7 +87,7 @@ const pullRequest: Handler = async (tx, p) => {
     title: pr.title,
     url: pr.html_url,
     // '' for an empty description, as GraphQL gives it: null stays "not read yet".
-    ...('body' in pr ? { body: pr.body ?? '' } : {}),
+    ...('body' in pr ? { body: pr.body ?? '', refsIssues: refsIssues(pr.body, pr.html_url) } : {}),
     authorLogin: pr.user?.login ?? null,
     authorType: pr.user?.type ?? null,
     authorAssociation: pr.author_association ?? null,

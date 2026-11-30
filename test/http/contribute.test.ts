@@ -336,6 +336,35 @@ describe('the contributor view', () => {
     expect((await get('pm')).people.find((p) => p.login === 'Dana')?.prs).toEqual([]);
   });
 
+  it('links a claimed or assigned issue to the PRs referring to it (Refs #n), as to those closing it', async () => {
+    await send('pm', 'PUT', '/api/contribute/offers/10/Carla');
+    await send('carla', 'PUT', '/api/contribute/claims/10');
+    for (const n of [
+      // Refs: GitHub links no closing issue.
+      { ...pr(62, { rollup: 'SUCCESS' }), author: { login: 'Carla' }, body: 'Refs #10\n\n## What it is for' },
+      { ...pr(63, { rollup: 'SUCCESS' }), author: { login: 'Carla' }, body: 'Refs #13' },
+      {
+        ...pr(64, { rollup: 'SUCCESS' }),
+        author: { login: 'bob' },
+        closingIssuesReferences: { nodes: [{ number: 13 }] },
+      },
+    ])
+      await db.transaction((tx) => storePrNode(tx, REPO.id, n, NOW.toISOString()));
+    await recomputePrStates(db, REPO.id, []);
+    await widgets.refresh();
+    // Bob's PR as their access shows it: not to Carla, whose rule shows her own PRs.
+    for (const [who, on13] of [
+      ['carla', [63]],
+      ['pm', [63, 64]],
+    ] as const) {
+      const carla = (await get(who)).people.find((p) => p.login === 'Carla');
+      expect(carla?.claimed.map((i) => [i.number, i.prs.map((p) => p.number)])).toEqual([[10, [62]]]);
+      expect(carla?.theirs.map((i) => [i.number, i.prs.map((p) => p.number)])).toEqual([[13, on13]]);
+    }
+    // In progress with a PR: no longer "no PR".
+    expect(await today('Carla')).toContainEqual([13, expect.not.stringContaining('no PR')]);
+  });
+
   it("explains a contributor's own PRs, and folds the guide once one of theirs merged", async () => {
     await db.transaction((tx) =>
       storePrNode(tx, REPO.id, { ...pr(60, { rollup: 'FAILURE' }), author: { login: 'Carla' } }, NOW.toISOString()),

@@ -334,7 +334,15 @@ export async function search(
     query,
     people,
     prs: prRows
-      .filter((r) => v.pr({ number: r.number, author: r.authorLogin, labels: r.labels, closesIssues: r.closesIssues }))
+      .filter((r) =>
+        v.pr({
+          number: r.number,
+          author: r.authorLogin,
+          labels: r.labels,
+          closesIssues: r.closesIssues,
+          refsIssues: r.refsIssues,
+        }),
+      )
       .slice(0, shown('prs'))
       .map((r) => ({
         number: r.number,

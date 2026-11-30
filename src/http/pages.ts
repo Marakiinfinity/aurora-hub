@@ -1,8 +1,8 @@
 // The person, epic and milestone pages' data (src/widgets/pages.ts):
 //
 //   GET /api/people/:login       their work by stage, epics, agents, merges
-//   GET /api/issues/:number      one issue: its column, Priority, people, epic and the PRs closing it
-//   GET /api/epics/:number       an epic's sub-issues by board column, with the PRs closing them
+//   GET /api/issues/:number      one issue: its column, Priority, people, epic and its PRs (closing or Refs)
+//   GET /api/epics/:number       an epic's sub-issues by board column, with their PRs
 //   GET /api/milestones/:number  a milestone's issues the same way, and its epics
 //   GET /api/qa                  the issues given to a QA, and what each QA has done
 //
@@ -99,6 +99,9 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
         title: pullRequests.title,
         url: pullRequests.url,
         labels: pullRequests.labels,
+        // A label of an issue it closes or refers to shows it too (src/access/access.ts).
+        closesIssues: pullRequests.closesIssues,
+        refsIssues: pullRequests.refsIssues,
         at: pullRequests.mergedAt,
       })
       .from(pullRequests)
@@ -127,8 +130,18 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       login,
       snap,
       merged
-        .filter((m) => m.at && v.pr({ number: m.number, author: login, labels: m.labels }))
-        .map(({ labels: _, ...m }) => ({ ...m, at: iso(m.at as string) })),
+        .filter(
+          (m) =>
+            m.at &&
+            v.pr({
+              number: m.number,
+              author: login,
+              labels: m.labels,
+              closesIssues: m.closesIssues,
+              refsIssues: m.refsIssues,
+            }),
+        )
+        .map(({ labels: _, closesIssues: _c, refsIssues: _r, ...m }) => ({ ...m, at: iso(m.at as string) })),
       new Date(snap.computedAt),
       user?.roles ?? [],
     );
@@ -185,6 +198,9 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
         author: pullRequests.authorLogin,
         authorType: pullRequests.authorType,
         labels: pullRequests.labels,
+        // A label of an issue it closes or refers to shows it too (src/access/access.ts).
+        closesIssues: pullRequests.closesIssues,
+        refsIssues: pullRequests.refsIssues,
         at: pullRequests.mergedAt,
       })
       .from(pullRequests)
@@ -192,7 +208,10 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
         and(
           eq(pullRequests.repoId, i.repoId),
           eq(pullRequests.state, 'merged'),
-          sql`${pullRequests.closesIssues} @> ${JSON.stringify([n])}::jsonb`,
+          or(
+            sql`${pullRequests.closesIssues} @> ${JSON.stringify([n])}::jsonb`,
+            sql`${pullRequests.refsIssues} @> ${JSON.stringify([n])}::jsonb`,
+          ),
         ),
       )
       // The latest: what a QA tests next.
@@ -237,7 +256,13 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
           (p) =>
             p.at &&
             !isBot({ bots: o.bots }, p.author, p.authorType) &&
-            v.pr({ number: p.number, author: p.author, labels: p.labels }),
+            v.pr({
+              number: p.number,
+              author: p.author,
+              labels: p.labels,
+              closesIssues: p.closesIssues,
+              refsIssues: p.refsIssues,
+            }),
         )
         .map((p) => ({ number: p.number, title: p.title, url: p.url, at: iso(p.at as string) })),
       m?.title ?? null,
@@ -305,7 +330,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
             )
             // A QA's login spelled as their latest issue has it, the same each time.
             .orderBy(desc(issues.updatedAt), issues.number);
-    // The Test bench's fixes: the PRs closing an issue given to them, whatever their PR level, and
+    // The Test bench's fixes: the PRs closing or referring to an issue given to them, whatever their PR level, and
     // only as the bench shows them (src/access/access.ts fixesGiven). Open ones from the snapshot,
     // merged ones from the last FIX_DAYS.
     const given = givenToTest(viewer.login, snap.board);
@@ -321,6 +346,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
               author: pullRequests.authorLogin,
               authorType: pullRequests.authorType,
               closesIssues: pullRequests.closesIssues,
+              refsIssues: pullRequests.refsIssues,
               mergedAt: pullRequests.mergedAt,
               createdAt: pullRequests.createdAt,
             })
@@ -330,7 +356,10 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
                 eq(pullRequests.repoId, id),
                 eq(pullRequests.state, 'merged'),
                 sql`${pullRequests.mergedAt} >= ${cutoff}`,
-                sql`jsonb_array_length(${pullRequests.closesIssues}) > 0`,
+                or(
+                  sql`jsonb_array_length(${pullRequests.closesIssues}) > 0`,
+                  sql`jsonb_array_length(${pullRequests.refsIssues}) > 0`,
+                ),
               ),
             );
     const fixes: BenchFix[] = [
@@ -343,6 +372,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
           mergedAt: iso(p.mergedAt as string),
           createdAt: p.createdAt ? iso(p.createdAt) : null,
           closesIssues: p.closesIssues ?? [],
+          refsIssues: p.refsIssues ?? [],
         })),
       ...full.prs
         .filter((p) => !p.isBot)
@@ -353,6 +383,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
           mergedAt: null,
           createdAt: p.createdAt ?? null,
           closesIssues: p.closesIssues,
+          refsIssues: p.refsIssues ?? [],
         })),
     ].filter((f) => fixesGiven(f, given));
     // The builds that may carry them: the snapshot keeps the latest 20 releases only, so read

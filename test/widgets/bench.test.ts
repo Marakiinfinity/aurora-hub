@@ -32,13 +32,20 @@ const release = (tag: string, at: string, prerelease: boolean): SnapshotRelease 
   updatedAt: at,
   assets: [{ name: `${tag}-win.zip`, size: 1, downloads: 0, url: `https://dl/${tag}-win.zip` }],
 });
-const fix = (n: number, mergedAt: string | null, closes: number[], createdAt = '2026-11-20T00:00:00Z'): BenchFix => ({
+const fix = (
+  n: number,
+  mergedAt: string | null,
+  closes: number[],
+  createdAt = '2026-11-20T00:00:00Z',
+  refs: number[] = [],
+): BenchFix => ({
   number: n,
   title: `Fix ${n}`,
   url: `https://github.com/o/r/pull/${n}`,
   mergedAt,
   createdAt,
   closesIssues: closes,
+  refsIssues: refs,
 });
 const RELEASES = [
   release('nightly-26', '2026-11-26T02:00:00Z', true),
@@ -130,6 +137,15 @@ describe('the Test bench', () => {
     // An older open PR doesn't hide the merged fix.
     const stale = [fix(20, '2026-11-25T10:00:00Z', [2]), fix(19, null, [2], '2026-11-01T00:00:00Z')];
     expect(bench({}, stale).ready.find((i) => i.number === 2)?.fix?.number).toBe(20);
+  });
+
+  it('takes a PR closing the issue as its fix before one only referring to it (Refs #n), which stands in alone', () => {
+    // A part merged (Refs), the PR closing it still open: the fix is coming.
+    const part = [fix(22, '2026-11-25T10:00:00Z', [], undefined, [2]), fix(19, null, [2], '2026-11-01T00:00:00Z')];
+    expect(bench({}, part).coming.find((i) => i.number === 2)?.fix?.number).toBe(19);
+    // Only a PR referring to it: that one.
+    const only = [fix(22, '2026-11-25T10:00:00Z', [], undefined, [2])];
+    expect(bench({}, only).ready.find((i) => i.number === 2)?.fix?.number).toBe(22);
   });
 
   it('leaves out what they answered, and what is done; the rest given to them is coming', () => {

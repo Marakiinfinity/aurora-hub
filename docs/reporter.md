@@ -52,7 +52,7 @@ task or of the main checkout, rather than refusing it: a reporter older or
 newer than the Hub still reports. A worktree removed by
 `end-task.ps1` is a finished task, gone at the next report. A task's PR is
 the open PR from its branch by the same person, and its issues are those the
-PR closes.
+PR closes or refers to (`Refs #n`).
 
 It only reports a clone of the Hub's repository (`GET /api/work/repo`, from
 `repo` in `hub.config.yaml`): one of the checkout's remotes must be

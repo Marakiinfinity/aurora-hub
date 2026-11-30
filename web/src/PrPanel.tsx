@@ -1,6 +1,6 @@
 // The PR side panel: any PR row opens it (Ctrl, Cmd or middle click still
 // goes to GitHub). Its checks, the last review's findings, what its
-// description misses, who is reviewing it and what it closes, without leaving the Hub. The PR page (PrPage.tsx)
+// description misses, who is reviewing it and the issues it closes or refers to, without leaving the Hub. The PR page (PrPage.tsx)
 // shows the same, at its own address.
 
 import {
@@ -13,7 +13,16 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { createContext, type MouseEvent, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import {
+  createContext,
+  Fragment,
+  type MouseEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useOpenIssue } from './IssuePanel';
 import { PersonLink } from './PersonLink';
 import { PrTags } from './PrRow';
@@ -212,22 +221,35 @@ export function Detail({ d }: { d: PrDetail }) {
             <dd>on</dd>
           </>
         ) : null}
-        {d.closes.length ? (
-          <>
-            <dt>Closes</dt>
-            <dd>
-              {d.closes.map((i) => (
-                <div key={i.number}>
-                  {/* Its own panel; a modified click, GitHub. */}
-                  <a className="pr-number" href={i.url} target="_blank" rel="noreferrer" onClick={openIssue(i.number)}>
-                    #{i.number}
-                  </a>{' '}
-                  {i.title}
-                </div>
-              ))}
-            </dd>
-          </>
-        ) : null}
+        {(
+          [
+            ['Closes', d.closes],
+            ['Refs', d.refs],
+          ] as const
+        ).map(([term, list]) =>
+          list.length ? (
+            <Fragment key={term}>
+              <dt>{term}</dt>
+              <dd>
+                {list.map((i) => (
+                  <div key={i.number}>
+                    {/* Its own panel; a modified click, GitHub. */}
+                    <a
+                      className="pr-number"
+                      href={i.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={openIssue(i.number)}
+                    >
+                      #{i.number}
+                    </a>{' '}
+                    {i.title}
+                  </div>
+                ))}
+              </dd>
+            </Fragment>
+          ) : null,
+        )}
       </dl>
 
       <h3>Checks{d.checks.length ? ` (${d.checks.length}${failed ? `, ${failed} failed` : ''})` : ''}</h3>

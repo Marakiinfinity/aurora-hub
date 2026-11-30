@@ -1,12 +1,13 @@
 // The contributor view (/contribute): for each person, the issues offered
 // to them to take (src/domain/contribute.ts) in their queue's order, the
 // ones they claimed, the issues assigned to them on GitHub, each with the
-// PRs closing them, and their own open PRs. A pure function of the snapshot (scoped by
+// PRs closing or referring to them, and their own open PRs. A pure function of the snapshot (scoped by
 // the reader's access, src/access/) that the route in
 // src/http/contribute.ts reads.
 
 import { offeredIn } from '../access/access.js';
 import type { Offered } from '../domain/contribute.js';
+import { linkedIssues } from '../domain/issue-refs.js';
 import { compareRanked, type Ranked, rank } from '../domain/priorities.js';
 import { isEpic } from './epics.js';
 import { type PrView, prView, queueEntries, type Snapshot } from './model.js';
@@ -30,7 +31,7 @@ export interface TheirIssue {
   url: string;
   status: string | null;
   priority: string | null;
-  /** The open PRs closing it, as the reader's access shows them. */
+  /** The open PRs closing it or referring to it (`Refs #n`), as the reader's access shows them. */
   prs: { number: number; title: string; url: string; draft: boolean; author: string | null }[];
 }
 
@@ -120,7 +121,7 @@ export function contributePerson(login: string, roles: readonly string[], snap: 
       status: b.boardStatus,
       priority: issueOf.get(b.number)?.priority ?? null,
       prs: prs
-        .filter((p) => p.closesIssues.includes(b.number))
+        .filter((p) => linkedIssues(p).includes(b.number))
         .map((p) => ({ number: p.number, title: p.title, url: p.url, draft: p.isDraft, author: p.author })),
     }));
   const theirs = own.filter((i) => !claimedAt.has(i.number)).sort((a, b) => a.number - b.number);

@@ -7,6 +7,7 @@
 // docs/access.md.
 
 import { offeredTo } from '../domain/contribute.js';
+import { linkedIssues } from '../domain/issue-refs.js';
 import { focusOf, NO_CHOICE } from '../domain/priorities.js';
 import { hasQaLabel } from '../domain/qa.js';
 import type { Snapshot } from '../widgets/model.js';
@@ -142,6 +143,7 @@ export interface PrFacts {
   author: string | null;
   labels: string[];
   closesIssues?: number[];
+  refsIssues?: number[];
   reviewing?: string[];
 }
 
@@ -155,7 +157,7 @@ export interface IssueFacts {
 }
 
 /**
- * What else visibility depends on: the labels of the issues a PR closes, the
+ * What else visibility depends on: the labels of the issues a PR closes or refers to, the
  * PRs they posted a review on, the issues offered to them or claimed by them.
  */
 export interface VisibilityContext {
@@ -207,7 +209,7 @@ export class Visibility {
       return true;
     if (!labels.length) return false;
     if (hasLabel(p.labels, labels)) return true;
-    return (p.closesIssues ?? []).some((n) => hasLabel(this.ctx.issueLabels?.(n) ?? [], labels));
+    return linkedIssues(p).some((n) => hasLabel(this.ctx.issueLabels?.(n) ?? [], labels));
   }
 }
 
@@ -309,8 +311,12 @@ export function scopeSnapshot(snap: Snapshot, v: Visibility): Snapshot {
   const issueShows = (n: number) => v.access.issues.level === 'all' || seenIssues.has(n);
   const prs = snap.prs
     .filter((p) => v.pr(p))
-    // The issues it closes, only those they see.
-    .map((p) => ({ ...p, closesIssues: p.closesIssues.filter(issueShows) }));
+    // The issues it closes or refers to, only those they see.
+    .map((p) => ({
+      ...p,
+      closesIssues: p.closesIssues.filter(issueShows),
+      ...(p.refsIssues ? { refsIssues: p.refsIssues.filter(issueShows) } : {}),
+    }));
   const seenPrs = new Set(prs.map((p) => p.number));
   return {
     ...snap,
@@ -348,6 +354,6 @@ export function givenToTest(
  * bench needs (number, title, state, merged at): not through `Visibility.pr`,
  * so its description, CI, reviews and comments stay behind their PR level.
  */
-export function fixesGiven(p: { closesIssues?: number[] }, given: ReadonlySet<number>): boolean {
-  return (p.closesIssues ?? []).some((n) => given.has(n));
+export function fixesGiven(p: { closesIssues?: number[]; refsIssues?: number[] }, given: ReadonlySet<number>): boolean {
+  return linkedIssues(p).some((n) => given.has(n));
 }

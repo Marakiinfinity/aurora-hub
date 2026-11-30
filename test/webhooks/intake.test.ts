@@ -173,6 +173,16 @@ describe('storage of PR events', () => {
     expect(d.status).toBe('done');
   });
 
+  it('reads the issues an edited description refers to', async () => {
+    const opened = JSON.parse(fixture('pull_request.opened'));
+    opened.action = 'edited';
+    opened.pull_request.body = 'Refs #7\n\n## What it is for\n\nFollows #6.';
+    await deliver('pull_request', JSON.stringify(opened), 'p-refs');
+    await drain();
+    const [pr] = await db.select().from(pullRequests);
+    expect(pr).toMatchObject({ number: 42, refsIssues: [7] });
+  });
+
   it('records the merge queue entry and auto-merge on enqueued', async () => {
     await deliver('pull_request', fixture('pull_request.opened'), 'p-2');
     await deliver('pull_request', fixture('pull_request.enqueued'), 'p-3');

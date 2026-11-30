@@ -13,7 +13,9 @@
 // A limit in the team focus holds for everyone: one without "PR review"
 // leaves the PRs to review out of everyone's suggestions.
 // A PR is not on the board: it takes the best Priority among the issues it
-// closes, and their labels with its own. Pure, for the tests.
+// closes or refers to, and their labels with its own. Pure, for the tests.
+
+import { linkedIssues } from './issue-refs.js';
 
 /** One step of a profile's order: a label, or the PRs ready for a review. `hard`: only items matching a hard entry show. */
 export type ProfileEntry = { label: string; hard: boolean } | { review: true; hard: boolean };
@@ -153,17 +155,18 @@ export interface LinkedIssue {
 }
 
 /**
- * A PR's rank input: the best Priority of the issues it closes, their labels
+ * A PR's rank input: the best Priority of the issues it is for, their labels
  * with its own. `review`: it is ready for the person's review.
  */
 export function prRankInput(
-  pr: { labels: string[]; closesIssues: number[]; createdAt: string | null; updatedAt: string },
+  pr: { labels: string[]; closesIssues: number[]; refsIssues?: number[]; createdAt: string | null; updatedAt: string },
   issues: Map<number, LinkedIssue>,
   review = false,
 ): RankInput {
-  const linked = pr.closesIssues.map((n) => issues.get(n)).filter((i): i is LinkedIssue => !!i?.priority);
+  const its = linkedIssues(pr);
+  const linked = its.map((n) => issues.get(n)).filter((i): i is LinkedIssue => !!i?.priority);
   const best = linked.sort((a, b) => nullsLast(a.priorityRank, b.priorityRank))[0];
-  const labels = [...pr.labels, ...pr.closesIssues.flatMap((n) => issues.get(n)?.labels ?? [])];
+  const labels = [...pr.labels, ...its.flatMap((n) => issues.get(n)?.labels ?? [])];
   return {
     priority: best?.priority ?? null,
     priorityRank: best?.priorityRank ?? null,

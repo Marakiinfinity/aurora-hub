@@ -68,6 +68,19 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
       author: { login: 'someone' },
       // For the side panels to lead from one to the other.
       closingIssuesReferences: { nodes: [{ number: 940 }] },
+      // A part of #904 too, which GitHub links to nothing: the Hub does.
+      body: [
+        'Closes #940',
+        'Refs #904',
+        '## What it is for',
+        'Sounds come from where their source is.',
+        '## Legacy Viewer origin',
+        'No.',
+        '## What changes',
+        '- **Audio:** spatial panning.',
+        '## Tests',
+        '- [x] cargo test',
+      ].join('\n\n'),
     },
     {
       ...pr(46, { rollup: 'SUCCESS', updatedAt: at }),
