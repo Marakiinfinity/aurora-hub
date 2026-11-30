@@ -1,8 +1,8 @@
 // The person, epic and milestone pages' data (src/widgets/pages.ts):
 //
 //   GET /api/people/:login       their work by stage, epics, agents, merges
-//   GET /api/issues/:number      one issue: its column, Priority, people, epic and the PRs closing it
-//   GET /api/epics/:number       an epic's sub-issues by board column, with the PRs closing them
+//   GET /api/issues/:number      one issue: its column, Priority, people, epic and its PRs (closing or Refs)
+//   GET /api/epics/:number       an epic's sub-issues by board column, with their PRs
 //   GET /api/milestones/:number  a milestone's issues the same way, and its epics
 //   GET /api/qa                  the issues given to a QA, and what each QA has done
 //
@@ -21,7 +21,6 @@ import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import { issues, milestones, pullRequests, releases, users } from '../db/schema.js';
 import { withClaims } from '../domain/contribute.js';
-import { linkedIssues } from '../domain/issue-refs.js';
 import { QA_LABEL } from '../domain/qa.js';
 import { iso } from '../state/pr-state-store.js';
 import { type BenchFix, buildBench } from '../widgets/bench.js';
@@ -93,6 +92,9 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
         title: pullRequests.title,
         url: pullRequests.url,
         labels: pullRequests.labels,
+        // A label of an issue it closes or refers to shows it too (src/access/access.ts).
+        closesIssues: pullRequests.closesIssues,
+        refsIssues: pullRequests.refsIssues,
         at: pullRequests.mergedAt,
       })
       .from(pullRequests)
@@ -121,8 +123,18 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       login,
       snap,
       merged
-        .filter((m) => m.at && v.pr({ number: m.number, author: login, labels: m.labels }))
-        .map(({ labels: _, ...m }) => ({ ...m, at: iso(m.at as string) })),
+        .filter(
+          (m) =>
+            m.at &&
+            v.pr({
+              number: m.number,
+              author: login,
+              labels: m.labels,
+              closesIssues: m.closesIssues,
+              refsIssues: m.refsIssues,
+            }),
+        )
+        .map(({ labels: _, closesIssues: _c, refsIssues: _r, ...m }) => ({ ...m, at: iso(m.at as string) })),
       new Date(snap.computedAt),
       user?.roles ?? [],
     );
@@ -176,6 +188,9 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
         author: pullRequests.authorLogin,
         authorType: pullRequests.authorType,
         labels: pullRequests.labels,
+        // A label of an issue it closes or refers to shows it too (src/access/access.ts).
+        closesIssues: pullRequests.closesIssues,
+        refsIssues: pullRequests.refsIssues,
         at: pullRequests.mergedAt,
       })
       .from(pullRequests)
@@ -231,7 +246,13 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
           (p) =>
             p.at &&
             !isBot({ bots: o.bots }, p.author, p.authorType) &&
-            v.pr({ number: p.number, author: p.author, labels: p.labels }),
+            v.pr({
+              number: p.number,
+              author: p.author,
+              labels: p.labels,
+              closesIssues: p.closesIssues,
+              refsIssues: p.refsIssues,
+            }),
         )
         .map((p) => ({ number: p.number, title: p.title, url: p.url, at: iso(p.at as string) })),
       m?.title ?? null,
@@ -340,7 +361,8 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
           url: p.url,
           mergedAt: iso(p.mergedAt as string),
           createdAt: p.createdAt ? iso(p.createdAt) : null,
-          issues: linkedIssues(p),
+          closesIssues: p.closesIssues ?? [],
+          refsIssues: p.refsIssues ?? [],
         })),
       ...full.prs
         .filter((p) => !p.isBot)
@@ -350,7 +372,8 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
           url: p.url,
           mergedAt: null,
           createdAt: p.createdAt ?? null,
-          issues: linkedIssues(p),
+          closesIssues: p.closesIssues,
+          refsIssues: p.refsIssues ?? [],
         })),
     ].filter((f) => fixesGiven(f, given));
     // The builds that may carry them: the snapshot keeps the latest 20 releases only, so read

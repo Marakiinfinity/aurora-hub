@@ -179,7 +179,11 @@ function PullItem({
   const tags: ReactNode[] = [];
   if (r.priority)
     tags.push(
-      <Tag key="p" tone={r.priority === 'Urgent' ? 'danger' : 'muted'} title="Board Priority of the issues it closes">
+      <Tag
+        key="p"
+        tone={r.priority === 'Urgent' ? 'danger' : 'muted'}
+        title="Board Priority of the issues it closes or refers to"
+      >
         {r.priority}
       </Tag>,
     );

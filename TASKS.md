@@ -89,6 +89,8 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
 
 - 🟡 A PR's `Refs #n` line links it to the issue (task `claimed-issue-prs`, 2026-11-30): GitHub links only `Closes #n`, so an issue whose PR says `Refs #n` (the Viewer template's line while a part or a validation stays open) showed no PR, its claim on Contribute included. The Hub reads those lines (`src/domain/issue-refs.ts`, column `refs_issues`, migration `0027_pr-refs-issues` backfilling the stored descriptions) and counts them wherever it ties issues to PRs; the PR panel lists them under Refs.
   - To check once deployed: #1859 shows #5175 under Claimed on Contribute, and #5175's panel lists #1859 under Refs.
+  - ⬜ Later: merged and closed PRs keep the migration's simpler reading (the first `#n` of each `Refs` line); only open PRs are read again. Reading them again would cost a backfill of the merged PRs.
+  - ⬜ Later: a `Refs` line inside a code block counts; `- Refs #n`, `**Refs** #n` and `Refs #1 #2` (no separator) don't.
 
 ## Access
 

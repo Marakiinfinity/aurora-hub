@@ -52,7 +52,7 @@ export function IssuePanelProvider({ children }: { children: ReactNode }) {
 
 /**
  * The issue panel, apart from its provider: each panel opens the other (a PR
- * that closes the issue, the issues a PR closes), so each must be drawn
+ * for the issue, the issues of a PR), so each must be drawn
  * inside both providers.
  */
 export function IssuePanelHost() {
@@ -250,7 +250,7 @@ function IssueFacts({ d }: { d: IssueDetail }) {
           ))}
         </ul>
       ) : (
-        <p className="empty">No PR closes it yet.</p>
+        <p className="empty">No PR closes it or refers to it yet.</p>
       )}
     </div>
   );

@@ -108,7 +108,7 @@ export function checksOf(contexts: StoredContext[]): PrCheck[] {
  * The panel's data, or null for a PR the Hub doesn't have or doesn't show (a
  * bot's). `view` is the PR as the cards show it, null when they don't.
  * `v`: the reader's access (src/access/): null for a PR it doesn't show, and
- * only the issues it shows among those the PR closes.
+ * only the issues it shows among those the PR closes or refers to.
  */
 export async function prDetail(
   db: Db,
@@ -125,7 +125,7 @@ export async function prDetail(
   if (!pr) return null;
   // An open PR is in the cards unless it is a bot's; a closed one is checked here.
   if (!view && (pr.state === 'open' || isBot({ bots }, pr.authorLogin, pr.authorType))) return null;
-  // By every issue it closes, seen or not: a label on one shows the PR.
+  // By every issue it closes or refers to, seen or not: a label on one shows the PR.
   if (v && !v.pr({ ...pr, author: pr.authorLogin, reviewing: view?.reviewing })) return null;
   const [rollup] = pr.headSha
     ? await db

@@ -809,7 +809,7 @@ function OfferedRow({
 }
 
 /**
- * Issues theirs, with the PRs closing them: assigned on GitHub, or claimed
+ * Issues theirs, with the PRs closing or referring to them: assigned on GitHub, or claimed
  * (`release`: the button letting the claim go, with its label).
  */
 function TheirRows({

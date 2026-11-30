@@ -12,6 +12,8 @@ describe('the refs_issues migration', () => {
       [2, '<!-- Refs #3 if a part stays pending -->\nCloses #4\nrefs #5\n  Ref: #6\nRefs #5'],
       [3, 'No issue (follow-up to #7)'],
       [4, null],
+      // Too long for an issue number, or no number at all: nothing, and no failure.
+      [5, 'Refs #99999999999\nRefs #12abc'],
     ];
     for (const [n, body] of bodies)
       await client.query(
@@ -28,6 +30,7 @@ describe('the refs_issues migration', () => {
       { number: 2, refs_issues: [5, 6] },
       { number: 3, refs_issues: [] },
       { number: 4, refs_issues: [] },
+      { number: 5, refs_issues: [] },
     ]);
     await client.close();
   });

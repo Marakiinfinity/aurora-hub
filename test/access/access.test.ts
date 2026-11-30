@@ -128,9 +128,11 @@ describe('Visibility', () => {
     ];
     const given = givenToTest('ann', board);
     expect([...given]).toEqual([3]);
-    expect(fixesGiven({ issues: [9, 3] }, given)).toBe(true);
-    expect(fixesGiven({ issues: [4] }, given)).toBe(false);
-    expect(fixesGiven({ issues: [] }, given)).toBe(false);
+    expect(fixesGiven({ closesIssues: [9, 3] }, given)).toBe(true);
+    expect(fixesGiven({ closesIssues: [4] }, given)).toBe(false);
+    // A PR referring to it (Refs #n) is one of its fixes too.
+    expect(fixesGiven({ closesIssues: [4], refsIssues: [3] }, given)).toBe(true);
+    expect(fixesGiven({}, given)).toBe(false);
   });
 
   it('shows all QA work at all, and none at none', () => {

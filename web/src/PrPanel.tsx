@@ -1,6 +1,6 @@
 // The PR side panel: any PR row opens it (Ctrl, Cmd or middle click still
 // goes to GitHub). Its checks, the last review's findings, what its
-// description misses, who is reviewing it and what it closes, without leaving the Hub. The PR page (PrPage.tsx)
+// description misses, who is reviewing it and the issues it closes or refers to, without leaving the Hub. The PR page (PrPage.tsx)
 // shows the same, at its own address.
 
 import {

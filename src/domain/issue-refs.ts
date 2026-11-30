@@ -13,9 +13,12 @@
 import { removeComments } from './pr-description.js';
 
 const LINE = /^[ \t]*refs?[ \t]*:?[ \t]+(.+)$/gim;
-// One reference at the start of the text: #n, owner/name#n or an issue's URL.
-const REF = /^(?:#(\d+)|([\w.-]+\/[\w.-]+)#(\d+)|https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+))(?![\w/])/i;
-const SEPARATOR = /^[ \t]*(?:,|&|\band\b)[ \t]*/i;
+// One reference at the start of the text: #n, owner/name#n or an issue's URL. At most nine
+// digits: issue numbers are Postgres integers, and a longer one is no issue.
+const REF =
+  /^(?:#(\d{1,9})|([\w.-]+\/[\w.-]+)#(\d{1,9})|https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d{1,9}))(?![\w/])/i;
+// `, ` `&` `and`, and the list's last `, and`.
+const SEPARATOR = /^[ \t]*(?:,[ \t]*(?:and\b)?|&|\band\b)[ \t]*/i;
 const REPO_OF_URL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/\d+/i;
 
 /**

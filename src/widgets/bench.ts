@@ -25,8 +25,9 @@ export interface BenchFix {
   /** Null while it is open. */
   mergedAt: string | null;
   createdAt: string | null;
-  /** The issues it closes or refers to (src/domain/issue-refs.ts linkedIssues). */
-  issues: number[];
+  closesIssues: number[];
+  /** Those its description refers to (`Refs #n`): a fix only when no PR closes the issue. */
+  refsIssues: number[];
 }
 
 export interface BenchBuild {
@@ -92,7 +93,9 @@ export function buildBench(
     // To test, as Today has it: in Waiting Review, not commented on by them since it got there.
     const answered = !!b.qaCommentedAt && !!b.statusSince && Date.parse(b.qaCommentedAt) > Date.parse(b.statusSince);
     const toTest = b.boardStatus === TO_TEST && !answered;
-    const closing = fixes.filter((f) => f.issues.includes(b.number));
+    // A PR closing it is the fix; one only referring to it (a part) stands in when none closes it.
+    const closers = fixes.filter((f) => f.closesIssues.includes(b.number));
+    const closing = closers.length ? closers : fixes.filter((f) => f.refsIssues.includes(b.number));
     const merged = newest(
       closing.filter((f) => f.mergedAt),
       (f) => f.mergedAt ?? '',

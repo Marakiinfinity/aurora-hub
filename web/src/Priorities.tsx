@@ -196,10 +196,11 @@ function Body() {
       <p className="hint">
         Each stage of your work on <b>Today</b> and <b>My queue</b> (Up next: the PRs ready for your review and your
         issues to pick up) follows three keys, in this order: the board's <b>Priority</b> (a PR takes the best one of
-        the issues it closes), then the <b>entries</b> of your profile and of the team focus (yours first, each in its
-        order), then <b>how long it has waited</b>. An entry is a label, or <b>PR review</b> for the PRs ready for your
-        review. An entry marked <IconLock size={12} role="img" aria-label="with a lock" /> is a <b>limit</b>: when there
-        are limits, only the items matching one show. The others are only a priority. Each row says what placed it.
+        the issues it closes or refers to), then the <b>entries</b> of your profile and of the team focus (yours first,
+        each in its order), then <b>how long it has waited</b>. An entry is a label, or <b>PR review</b> for the PRs
+        ready for your review. An entry marked <IconLock size={12} role="img" aria-label="with a lock" /> is a{' '}
+        <b>limit</b>: when there are limits, only the items matching one show. The others are only a priority. Each row
+        says what placed it.
       </p>
       {failed ? <p className="hint tone-danger">{failed.message}</p> : null}
 

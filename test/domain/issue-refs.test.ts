@@ -13,13 +13,15 @@ describe('refsIssues', () => {
   });
 
   it('takes one line per issue, a list on one line, any case, Ref and a colon, in order and once', () => {
-    const body = 'Closes #1\nRefs #475\nrefs #741, #742 and #743 & #744\nRef: #475\n  REFS #9';
-    expect(refsIssues(body, URL)).toEqual([475, 741, 742, 743, 744, 9]);
+    const body = 'Closes #1\nRefs #475\nrefs #741, #742 and #743 & #744\nRef: #475\n  REFS #9\nRefs #10, #11, and #12';
+    expect(refsIssues(body, URL)).toEqual([475, 741, 742, 743, 744, 9, 10, 11, 12]);
   });
 
   it('only takes what follows the keyword, not what the rest of the line or the description mentions', () => {
     expect(refsIssues('Refs #5 (follows #4)\nBuilds on #5152\nNo issue (follow-up to #5043)', URL)).toEqual([5]);
     expect(refsIssues('This refs #3 in passing.\nPrefs #8\nRefs #12a', URL)).toEqual([]);
+    // Too long for an issue number (a Postgres integer).
+    expect(refsIssues('Refs #99999999999\nRefs #123456789', URL)).toEqual([123456789]);
   });
 
   it("reads an issue's URL and owner/name#n of this repository, none of another, and no PR's URL", () => {

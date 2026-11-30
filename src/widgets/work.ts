@@ -6,7 +6,7 @@
 // - the reporters some team members run on their PCs (opt-in): each Aurora
 //   worktree there is a task, with its branch, last commit and last change.
 // A task's PR is the open PR from its branch by the same person; its issues
-// are those the PR closes. Epics are landmarks, not work: they have their own
+// are those the PR closes or refers to. Epics are landmarks, not work: they have their own
 // card (./epics.ts), and are never "in progress" or stale here. Pure: the
 // browser only draws the result.
 
@@ -115,7 +115,7 @@ export interface WorkTask {
   /** When its reporter last reported: older than `offlineMs` means the PC is off or the reporter stopped. */
   reportedAt: string;
   pr: PrView | null;
-  /** Issues its PR closes. */
+  /** Issues its PR closes or refers to (`Refs #n`). */
   issues: WorkIssue[];
 }
 
@@ -127,7 +127,7 @@ export interface WorkPerson {
   tasks: WorkTask[];
   /** Their open PRs that none of their tasks shows, newest first. */
   prs: PrView[];
-  /** In progress issues assigned to them that none of their tasks' PRs closes. */
+  /** In progress issues assigned to them that none of their tasks' PRs closes or refers to. */
   issues: WorkIssue[];
   /** Their reporters, one per PC; none when they don't run one. */
   machines: { machine: string; reportedAt: string }[];
@@ -387,7 +387,7 @@ export function buildWork(s: WorkSnapshot): WorkModel {
   for (const i of inProgress) {
     for (const a of i.assignees) {
       const p = person(a);
-      // Shown under the task whose PR closes it, not twice.
+      // Shown under the task whose PR closes or refers to it, not twice.
       if (p.tasks.some((t) => t.issues.some((x) => x.number === i.number))) continue;
       p.issues.push(issueView(i));
     }

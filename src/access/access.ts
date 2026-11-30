@@ -157,7 +157,7 @@ export interface IssueFacts {
 }
 
 /**
- * What else visibility depends on: the labels of the issues a PR closes, the
+ * What else visibility depends on: the labels of the issues a PR closes or refers to, the
  * PRs they posted a review on, the issues offered to them or claimed by them.
  */
 export interface VisibilityContext {
@@ -354,6 +354,6 @@ export function givenToTest(
  * bench needs (number, title, state, merged at): not through `Visibility.pr`,
  * so its description, CI, reviews and comments stay behind their PR level.
  */
-export function fixesGiven(p: { issues: number[] }, given: ReadonlySet<number>): boolean {
-  return p.issues.some((n) => given.has(n));
+export function fixesGiven(p: { closesIssues?: number[]; refsIssues?: number[] }, given: ReadonlySet<number>): boolean {
+  return linkedIssues(p).some((n) => given.has(n));
 }
