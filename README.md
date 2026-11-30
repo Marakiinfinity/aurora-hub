@@ -44,7 +44,9 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   page to share.
 - **Search everything** (Ctrl+K): PRs, issues, milestones, `TASKS.md` and
   the pages, by number or words, narrowed with GitHub-style filters
-  (`author:me label:render -is:draft`) that the box suggests as you type
+  (`author:me label:render -is:draft`) that the box suggests as you type,
+  and its actions (Settings, the theme, sign out…); the keyboard besides:
+  `j`/`k` along the rows, Enter, `o` for GitHub, `g t`/`g s`/`g b`
   ([the dashboard](docs/dashboard.md#search-and-pages)).
 - **The merge queue, live**: each PR's stage, with timers for its time in
   the queue and its merge group's CI.

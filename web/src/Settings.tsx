@@ -13,6 +13,7 @@ import {
 } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { Shortcuts } from './keys';
 import { signIn } from './route';
 import { savedStart, saveStart } from './startPage';
 import { Ago } from './time';
@@ -20,7 +21,7 @@ import type { ApiTokenInfo } from './types';
 
 type Scope = ApiTokenInfo['scope'];
 
-type ThemeChoice = 'system' | 'dark' | 'light';
+export type ThemeChoice = 'system' | 'dark' | 'light';
 const THEME_KEY = 'hub-theme';
 
 function savedTheme(): ThemeChoice {
@@ -33,7 +34,7 @@ function savedTheme(): ThemeChoice {
 }
 
 /** Saves the choice; public/theme.js applies it, here and in the other tabs. */
-function saveTheme(choice: ThemeChoice) {
+export function saveTheme(choice: ThemeChoice) {
   try {
     if (choice === 'system') localStorage.removeItem(THEME_KEY);
     else localStorage.setItem(THEME_KEY, choice);
@@ -48,7 +49,7 @@ function saveTheme(choice: ThemeChoice) {
   dispatchEvent(new Event('hub-theme'));
 }
 
-type DensityChoice = 'comfortable' | 'compact';
+export type DensityChoice = 'comfortable' | 'compact';
 const DENSITY_KEY = 'hub-density';
 
 function savedDensity(): DensityChoice {
@@ -60,7 +61,7 @@ function savedDensity(): DensityChoice {
 }
 
 /** Saves the choice; public/theme.js applies it, here and in the other tabs. */
-function saveDensity(choice: DensityChoice) {
+export function saveDensity(choice: DensityChoice) {
   try {
     if (choice === 'comfortable') localStorage.removeItem(DENSITY_KEY);
     else localStorage.setItem(DENSITY_KEY, choice);
@@ -88,11 +89,14 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 export function Settings({
   open,
   onClose,
+  at,
   pages,
   home,
 }: {
   open: boolean;
   onClose: () => void;
+  /** A section to show at once: the keyboard's, from `?` or the search's actions. */
+  at?: 'keyboard' | null;
   /** The pages `/` may lead to, and the home of their roles. */
   pages: { path: string; label: string }[];
   home: { path: string; label: string };
@@ -103,7 +107,8 @@ export function Settings({
     if (!d) return;
     if (open && !d.open) d.showModal();
     if (!open && d.open) d.close();
-  }, [open]);
+    if (open && at) d.querySelector(`#${at}`)?.scrollIntoView({ block: 'start' });
+  }, [open, at]);
   useEffect(() => {
     const d = ref.current;
     // A click on the backdrop lands on the dialog itself; the keyboard way
@@ -131,6 +136,7 @@ export function Settings({
           <Notifications />
           <Tokens />
           <Reporter />
+          <Shortcuts />
         </div>
       ) : null}
     </dialog>

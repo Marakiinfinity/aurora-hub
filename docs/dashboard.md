@@ -203,6 +203,16 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
   GitHub. A page is found by its name and by what it holds (`activity`
   opens Activity, `build health` Builds, `ship` Pull requests, `dashboard`
   Pulse).
+- **Actions**, in the same box (`web/src/actions.tsx`), matched by their
+  words like the pages: Settings, the keyboard shortcuts, the dark, light or
+  system theme, compact or comfortable density, copy this page's link,
+  reload the Hub, sign out.
+- **The keyboard** (`web/src/keys.tsx`), anywhere but in a field or over a
+  window: `j` and `k` move along a list's rows (the focus on the row's
+  title, marked), Enter opens the row as a click does (its side panel), `o`
+  opens it on GitHub, `g` then `t`, `s` or `b` goes to Today, Pull requests
+  (Ship's successor) or the Board, `?` opens Settings at the list of keys,
+  which reads the same table (`SHORTCUTS`).
 - **Filters**, as on GitHub, stack with the words and with each other:
   `pr:fog author:me label:render -is:draft`. `-` before one excludes, and a
   value with spaces goes in quotes (`milestone:"1.0 Release"`). Typing one
@@ -588,8 +598,9 @@ The page refreshes every minute, and after each change.
 
 ## Since your last visit
 
-Every open PR that is new or has moved since your last visit carries a mark
-saying what happened: new, CI turned red or green again, reviewed (with the
+Every open PR that is new or has moved since your last visit carries a
+violet dot by its number, whose name (read by a screen reader, shown on
+hover) says what happened: new, CI turned red or green again, reviewed (with the
 verdict), changes asked or answered, joined, left, blocked or unblocked in
 the merge queue, auto-merge on or off, needs a rebase or the conflict
 solved, back to draft or ready for review, put on or off hold (on hold or

@@ -150,12 +150,9 @@ export function ChangesProvider({ children }: { children: ReactNode }) {
 export function ChangeMark({ number }: { number: number }) {
   const what = useChanges().byPr.get(number);
   if (!what) return null;
-  return (
-    <span className="tag tone-violet change-mark" title={`Since your last visit: ${what.join(', ')}`}>
-      {what[0]}
-      {what.length > 1 ? ` +${what.length - 1}` : ''}
-    </span>
-  );
+  // A dot: what changed is in its name (a screen reader says it, a mouse shows it); the header's chip lists them all.
+  const label = `Changed since your last visit: ${what.join(', ')}`;
+  return <span className="change-mark" role="img" aria-label={label} title={label} />;
 }
 
 /** The header's chip: how many PRs changed, and the list of them. */

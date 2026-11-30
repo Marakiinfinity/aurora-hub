@@ -3032,3 +3032,34 @@ a.person-link:hover {
   color: var(--muted);
   font-size: var(--fs-13);
 }
+
+/* The keyboard (web/src/keys.tsx): the row the focus is in. */
+.row:focus-within,
+li.pr:focus-within {
+  outline: 2px solid var(--violet-light);
+  outline-offset: -2px;
+}
+.shortcuts {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0 0 var(--sp-2);
+}
+.shortcut {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  gap: var(--sp-2);
+}
+.shortcut dt,
+.shortcut dd {
+  margin: 0;
+}
+/* New since your last visit (web/src/changes.tsx): a dot by the row's number, what changed in its name. */
+.change-mark {
+  display: inline-block;
+  flex: none;
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--violet-light);
+}

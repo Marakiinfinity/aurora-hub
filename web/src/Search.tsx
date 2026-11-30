@@ -1,11 +1,12 @@
 // Search everything, from anywhere: Ctrl+K (⌘K on a Mac) or `/`. PRs,
 // issues, milestones and TASKS.md lines come from GET /api/search; the Hub's
-// pages (web/src/nav.ts) are matched here. Arrows move, Enter opens, Ctrl+Enter opens in a new tab.
+// pages (web/src/nav.ts) and its actions (web/src/actions.tsx) are matched here. Arrows move, Enter opens, Ctrl+Enter opens in a new tab.
 // Qualifiers (`author:me label:render -is:draft`) narrow the results: the box
 // suggests them and their values as they are typed, and shows each one the
 // Hub understood as a chip to take it out again.
 
 import {
+  IconBolt,
   IconChecklist,
   IconCircleDot,
   IconFilter,
@@ -19,6 +20,8 @@ import {
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ALL_KINDS, FILTER_KEYS, type FilterKey, IS_STATES } from '../../src/domain/search-query';
+import type { Action } from './actions';
+import { isMac, typing } from './keys';
 import type { NavPage } from './nav';
 import { PAGE_ICONS } from './navIcons';
 import { epicPath, milestonePath, navigate, personPath, prPath, signIn } from './route';
@@ -43,7 +46,6 @@ interface Hit {
   stale?: boolean;
 }
 
-const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 export const SEARCH_KEY = isMac ? '⌘K' : 'Ctrl K';
 
 // The qualifiers the Hub reads, from its own parser (a pure module, bundled
@@ -86,10 +88,6 @@ function lastToken(q: string): { start: number; not: string; key?: Key; value?: 
 /** A value as the query needs it: quoted when it has a space. */
 const quote = (v: string) => (/\s/.test(v) ? `"${v}"` : v);
 
-/** Whether a key press was typed into a field, where `/` is just a slash. */
-const typing = (t: EventTarget | null) =>
-  t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
-
 const OPEN = 'hub-search';
 /** Opens the search box from elsewhere: the phone's tab bar. */
 export const openSearch = () => dispatchEvent(new Event(OPEN));
@@ -97,9 +95,12 @@ export const openSearch = () => dispatchEvent(new Event(OPEN));
 /** The search box and the key that opens it. */
 export function Search({
   pages,
+  actions = [],
 }: {
   /** The Hub's pages, besides a PR's: all their access leaves something in, offered in the sidebar or not. */
   pages: NavPage[];
+  /** What it can do, besides opening: Settings, the theme, signing out (web/src/actions.tsx). */
+  actions?: Action[];
 }) {
   const [open, setOpen] = useState(false);
   // Focus goes back where it was once the box closes.
@@ -145,12 +146,12 @@ export function Search({
         <span className="search-label">Search</span>
         <kbd>{SEARCH_KEY}</kbd>
       </button>
-      {open ? <SearchDialog pages={pages} onClose={close} /> : null}
+      {open ? <SearchDialog pages={pages} actions={actions} onClose={close} /> : null}
     </>
   );
 }
 
-function SearchDialog({ pages, onClose }: { pages: NavPage[]; onClose: () => void }) {
+function SearchDialog({ pages, actions, onClose }: { pages: NavPage[]; actions: Action[]; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState('');
@@ -259,9 +260,24 @@ function SearchDialog({ pages, onClose }: { pages: NavPage[]; onClose: () => voi
               external: false,
             };
           });
-    // A page named by what was typed comes first; any other after the results.
+    // The actions match words, as the pages do; with qualifiers, none.
+    const actionHits: Hit[] = QUALIFIER.test(q)
+      ? []
+      : actions
+          .filter((a) => words.every((w) => `${a.label} ${a.hint}`.toLowerCase().includes(w)))
+          .map((a) => ({
+            key: `action-${a.id}`,
+            group: 'Actions',
+            icon: <IconBolt size={16} />,
+            title: a.label,
+            meta: a.hint,
+            href: '#',
+            external: false,
+            run: a.run,
+          }));
+    // A page or an action named by what was typed comes first; any other after the results.
     const named = (h: Hit) => !!words.length && h.title.toLowerCase().startsWith(words.join(' '));
-    out.push(...pageHits.filter(named));
+    out.push(...pageHits.filter(named), ...actionHits.filter(named));
     const filterKeys = (): Hit[] => {
       // Every qualifier on an empty box; those starting with the word being typed.
       const keys = (Object.keys(KEYS) as Key[]).filter((k) =>
@@ -279,7 +295,7 @@ function SearchDialog({ pages, onClose }: { pages: NavPage[]; onClose: () => voi
         keep: true,
       }));
     };
-    const otherPages = pageHits.filter((h) => !named(h));
+    const otherPages = [...pageHits.filter((h) => !named(h)), ...actionHits.filter((h) => !named(h))];
     if (!words.length || !data) return [...out, ...otherPages, ...(tok?.key ? [] : filterKeys())];
     for (const p of data.prs)
       out.push({

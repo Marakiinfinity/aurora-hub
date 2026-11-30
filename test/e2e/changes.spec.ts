@@ -30,7 +30,7 @@ const mark43 = (page: Page) => row43(page).locator('.change-mark');
 test('PRs that moved since the last visit are marked, listed and can be marked seen', async ({ page }) => {
   await plantLastVisit(page);
   await page.goto('/auth/login?next=/pulls');
-  await expect(mark43(page)).toHaveText('CI turned red');
+  await expect(mark43(page)).toHaveAttribute('aria-label', 'Changed since your last visit: CI turned red');
 
   await page.getByRole('button', { name: /changed since your last visit/ }).click();
   const list = page.getByRole('dialog', { name: 'Since your last visit' });
@@ -50,7 +50,7 @@ test('PRs that moved since the last visit are marked, listed and can be marked s
 test('hiding the page stores what it showed, and the marks stay while it is open', async ({ page }) => {
   await plantLastVisit(page);
   await page.goto('/auth/login?next=/pulls');
-  await expect(mark43(page)).toHaveText('CI turned red');
+  await expect(mark43(page)).toHaveAttribute('aria-label', 'Changed since your last visit: CI turned red');
   await page.evaluate(() => {
     Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
     document.dispatchEvent(new Event('visibilitychange'));
@@ -64,7 +64,7 @@ test('hiding the page stores what it showed, and the marks stay while it is open
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
     dispatchEvent(new Event('visibilitychange'));
   });
-  await expect(mark43(page)).toHaveText('CI turned red');
+  await expect(mark43(page)).toHaveAttribute('aria-label', 'Changed since your last visit: CI turned red');
 });
 
 test('a first visit marks nothing, and remembers what it saw', async ({ page }) => {
