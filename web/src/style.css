@@ -2723,3 +2723,156 @@ a.person-link:hover {
   margin-bottom: var(--sp-1);
   color: var(--muted);
 }
+
+/* A contributor's Contribute (web/src/YourPrs.tsx): their PRs by whose move it is, then their issues; beside, slots, machines, the guide. */
+.contribute-mine {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+.contribute-hello h2 {
+  margin: 0;
+  font-size: var(--fs-28);
+  font-weight: 600;
+}
+.contribute-hello p {
+  margin: var(--sp-1) 0 0;
+}
+.contribute-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: start;
+  gap: var(--sp-5);
+}
+@media (max-width: 1100px) {
+  .contribute-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.contribute-main,
+.your-side,
+.your-prs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.section-lead {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-13);
+}
+.your-prs-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+.your-prs-head h2 {
+  margin: 0;
+  font-size: var(--fs-16);
+  font-weight: 600;
+}
+.your-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.your-group-label {
+  margin: var(--sp-2) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.your-status {
+  font-weight: 600;
+}
+.your-pr-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4);
+  margin-top: var(--sp-2);
+}
+.your-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+.your-desc {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-half);
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.your-desc-list {
+  margin: var(--sp-2) 0 0;
+  padding-left: var(--sp-5);
+  font-size: var(--fs-13);
+}
+.track {
+  flex: 0 1 280px;
+  min-width: 220px;
+}
+.track-bar,
+.track-labels {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--sp-1);
+}
+.track-step {
+  height: 5px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.track-step.done {
+  background: var(--success);
+}
+.track-step.now-you {
+  background: var(--amber);
+}
+.track-step.now-team {
+  background: var(--violet-light);
+}
+.track-step.now-line {
+  background: var(--muted-dim);
+}
+.track-labels {
+  margin-top: var(--sp-1);
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+.your-big {
+  font-size: var(--fs-20);
+  font-variant-numeric: tabular-nums;
+}
+.side-panel .your-big + p {
+  margin-top: var(--sp-1);
+}
+.your-machines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.your-machines-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.your-machine {
+  flex: 1;
+}
+.your-guide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-2);
+  padding-left: var(--sp-5);
+}

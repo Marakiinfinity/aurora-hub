@@ -69,3 +69,4 @@ export type {
   WorkSession,
   WorkTask,
 } from '../../src/widgets/work.js';
+export type { ExplainedPr, PrGroup, YourMachine, YourWork } from '../../src/widgets/your-prs.js';

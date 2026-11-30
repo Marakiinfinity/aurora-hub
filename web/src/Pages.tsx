@@ -44,6 +44,7 @@ import type {
   SessionUser,
   TheirIssue,
 } from './types';
+import { YourPrs, YourSide } from './YourPrs';
 
 /** A page's data; refreshed every minute and when the Hub pushes a change (live.ts). */
 function usePage<T>(path: string) {
@@ -946,15 +947,18 @@ export function ContributePage() {
       ) : (
         <>
           {failed ? <p className="hint tone-danger">{failed.message}</p> : null}
-          <section className="card page-section">
-            <div className="card-body page-summary">
-              <p className="muted">
-                {data.planner
-                  ? "The issues offered to each contributor: those a planner offered, then the Todo issues nobody is assigned that carry a label of their own Priorities profile. A claim counts as the assignment in the Hub: the issue leaves everyone else's offers and goes in the claimer's Today, until they let it go, you release it, or someone is assigned on GitHub."
-                  : "Issues the planners would like you to take: those offered to you, then the Todo issues carrying a label of your Priorities profile. Claim one and it is yours: it leaves everyone else's offers and goes in your Today."}
-              </p>
-            </div>
-          </section>
+          {data.planner ? (
+            <section className="card page-section">
+              <div className="card-body page-summary">
+                <p className="muted">
+                  The issues offered to each contributor: those a planner offered, then the Todo issues nobody is
+                  assigned that carry a label of their own Priorities profile. A claim counts as the assignment in the
+                  Hub: the issue leaves everyone else's offers and goes in the claimer's Today, until they let it go,
+                  you release it, or someone is assigned on GitHub.
+                </p>
+              </div>
+            </section>
+          ) : null}
           {data.planner ? (
             data.people.length ? (
               data.people.map((p) => (
@@ -1000,27 +1004,43 @@ export function ContributePage() {
             )
           ) : (
             data.people.map((p) => (
-              <div key={p.login}>
-                <Section title="Offered to you" count={p.offered.length} fold="contribute-offered">
-                  {offered(p, false)}
-                </Section>
-                <Section title="Claimed by you" count={p.claimed.length}>
-                  {p.claimed.length ? (
-                    <TheirRows items={p.claimed} release={release('Never mind')} />
-                  ) : (
-                    <p className="empty">Nothing claimed yet.</p>
-                  )}
-                </Section>
-                <Section title="Assigned to you" count={p.theirs.length}>
-                  {p.theirs.length ? (
-                    <TheirRows items={p.theirs} />
-                  ) : (
-                    <p className="empty">No issue assigned to you yet.</p>
-                  )}
-                </Section>
-                <Section title="Your PRs" count={p.prs.length}>
-                  <PrList items={p.prs} empty="No open PR of yours." />
-                </Section>
+              <div key={p.login} className="contribute-mine">
+                <header className="contribute-hello">
+                  <h2>Hi {p.login}</h2>
+                  <p className="muted">
+                    Here is where your work stands: {data.yours?.prs.length ?? p.prs.length} pull request
+                    {(data.yours?.prs.length ?? p.prs.length) === 1 ? '' : 's'} open, {p.offered.length} issue
+                    {p.offered.length === 1 ? '' : 's'} offered to you.
+                  </p>
+                </header>
+                <div className="contribute-grid">
+                  <div className="contribute-main">
+                    {data.yours ? (
+                      <YourPrs yours={data.yours} />
+                    ) : (
+                      <Section title="Your PRs" count={p.prs.length}>
+                        <PrList items={p.prs} empty="No open PR of yours." />
+                      </Section>
+                    )}
+                    <Section title="Offered to you" count={p.offered.length} fold="contribute-offered">
+                      <p className="muted section-lead">Claim one and it is yours: nobody else can take it.</p>
+                      {offered(p, false)}
+                    </Section>
+                    <Section title="Claimed by you" count={p.claimed.length}>
+                      {p.claimed.length ? (
+                        <TheirRows items={p.claimed} release={release('Never mind')} />
+                      ) : (
+                        <p className="empty">Nothing claimed yet.</p>
+                      )}
+                    </Section>
+                    {p.theirs.length ? (
+                      <Section title="Assigned to you" count={p.theirs.length}>
+                        <TheirRows items={p.theirs} />
+                      </Section>
+                    ) : null}
+                  </div>
+                  {data.yours ? <YourSide yours={data.yours} /> : null}
+                </div>
               </div>
             ))
           )}

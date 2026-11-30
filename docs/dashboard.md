@@ -469,16 +469,43 @@ claim lasts until they let it go (**Never mind**), a planner releases it
 (**Release**), or someone is assigned on GitHub; let go, the issue is
 offered again as before.
 
-- **For a contributor**: **Offered to you**, a planner's picks first, then
-  the profile's, each in their queue's order (Priority, then their
-  profile's entries, then the longest waiting), with why it is offered (who
-  offered it, when; or the label it matched), and **Claim**; it folds to
-  its title and its count (kept in this browser), and opens again when
-  something new is offered. **Claimed by
-  you**: their claims, oldest first, each with **Never mind**. **Assigned to
-  you**: the open issues assigned to them on GitHub, epics left out. Both
-  with the PRs closing them that their access shows. **Your PRs**: the open PRs they wrote that their access
-  shows, newest first, each with where it stands, as on the cards.
+- **For a contributor** (`src/widgets/your-prs.ts`, `web/src/YourPrs.tsx`),
+  in their words, with no team-only term:
+  - **Your pull requests**: every open PR of theirs, grouped by whose move
+    it is: **Needs you** (red CI, changes asked, a conflict), **With the
+    team** (in review, runs to approve, reviewed, approved, in the merge
+    queue), **In line** (waiting for a review slot) and **Not in review
+    yet** (drafts, on hold), with the counts at the top. The places come
+    from their [work](#your-work-one-engine), so Contribute and Today agree.
+    Each PR has its status in one sentence ("Checks failed on build-linux:
+    push a fix", "tester is reviewing it now", "tester asked for changes 2 h
+    ago: push a fix, and it goes back to them", after a push "You answered
+    the changes asked: back in tester's queue", "Waiting for a review slot:
+    1 ahead of you"), the reviewer named from the latest `## Review` comment
+    (logins are public on GitHub), and a track of five steps (Opened,
+    Checks, Review, Ready, Merged): the steps done in green, the next one
+    amber when it is theirs, violet when the team's, grey when in line.
+  - **The description is a chip**, not a checklist: only a PR carrying
+    `needs-description` shows "Description: n parts missing", which opens
+    the parts the check's rules still find; a complete one shows nothing.
+  - With a reporter (opt-in): "Your agent is on it" on the PR whose branch
+    a task of theirs is on, their Claude sessions waiting for them at the
+    top, and their machines beside. Without one, a single line points to
+    the desktop app ([My machines](#my-machines)).
+  - **Offered to you**, a planner's picks first, then the profile's, each
+    in their queue's order (Priority, then their profile's entries, then
+    the longest waiting), with why it is offered (who offered it, when; or
+    the label it matched), and **Claim**; it folds to its title and its
+    count (kept in this browser), and opens again when something new is
+    offered. **Claimed by you**: their claims, oldest first, each with
+    **Never mind**. **Assigned to you**, when there is any: the open issues
+    assigned to them on GitHub, epics left out. Both with the PRs closing
+    them that their access shows.
+  - Beside them: **Your review slots** (an outside contributor's: how many
+    of their PRs are reviewed, of the limit, and which wait in line), **My
+    machines**, and a **First time here?** guide (building the viewer,
+    claiming, the PR title and description, the slots) that folds away for
+    good once a PR of theirs has merged.
 - **For a planner**: everyone with the `contributor` role (from their
   sign-in teams or logins), and whoever has a planner's offer or a claim,
   each with what is offered to them, an **Offer** picker (the open issues on

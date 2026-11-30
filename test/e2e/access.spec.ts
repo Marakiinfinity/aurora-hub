@@ -189,7 +189,7 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   await expect(theirSection).toContainText('Nothing offered to Cleo yet.');
   await them.goto('/contribute');
   await expect(them.getByText('Nothing offered to you yet.')).toBeVisible();
-  await expect(them.getByText('No open PR of yours.')).toBeVisible();
+  await expect(them.getByText('No open pull request.')).toBeVisible();
 
   // Their profile, its label a plain priority, offers them the Todo issues carrying it.
   await page.getByRole('button', { name: 'Priorities: how Today is ordered' }).click();

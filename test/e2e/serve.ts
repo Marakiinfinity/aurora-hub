@@ -10,7 +10,7 @@ import { recomputePrStates } from '../../src/state/pr-state-store.js';
 import { WidgetService } from '../../src/widgets/service.js';
 import { QueueWorker } from '../../src/worker/queue.js';
 import { testDb } from '../helpers/db.js';
-import { CONTRIBUTOR, HIDDEN, PLANNERS, QAS, REPO, seedFixtures } from './fixtures.js';
+import { CONTRIBUTOR, HIDDEN, PLANNERS, QAS, REPO, seedFixtures, VISITOR } from './fixtures.js';
 
 export const E2E_SECRET = 'e2e-webhook-secret';
 const port = Number(process.env.PORT ?? 18087);
@@ -68,13 +68,16 @@ const app = await buildServer({
             : // A dev and nothing else (the tester is a planner too), for the homes by role.
               code === 'someone'
               ? { id: 20, login: 'someone', name: null, avatarUrl: null }
-              : { id: 1, login: 'tester', name: 'Tester', avatarUrl: null },
+              : // An outside contributor with PRs of their own (#47, #48), for Contribute.
+                code === VISITOR
+                ? { id: 21, login: VISITOR, name: null, avatarUrl: null }
+                : { id: 1, login: 'tester', name: 'Tester', avatarUrl: null },
     },
     // The contributor is on no team: only the planners' list lets them in.
     isMember: async (login) =>
       login === CONTRIBUTOR.login
         ? { state: 'none' }
-        : { state: 'active', roles: QAS.includes(login) ? ['qa'] : ['dev'] },
+        : { state: 'active', roles: QAS.includes(login) ? ['qa'] : login === VISITOR ? ['contributor'] : ['dev'] },
   },
 });
 app.get('/e2e/authorize', async (req, reply) => {

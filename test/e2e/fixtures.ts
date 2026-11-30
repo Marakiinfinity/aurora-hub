@@ -28,12 +28,15 @@ export const PLANNERS = ['tester'];
 export const QAS = ['qa-ann', 'qa-ben'];
 /** Someone outside the organisation, whom a planner lets sign in by login. */
 export const CONTRIBUTOR = { id: 50, login: 'Cleo' };
+/** An outside contributor on a sign-in team as contributor, with PRs of their own (#47, #48). */
+export const VISITOR = 'visitor';
 /** Everyone who can sign in, with the roles they sign in with. */
 export const FIXTURE_USERS: { login: string; roles: string[] }[] = [
   { login: 'tester', roles: ['dev'] },
   { login: 'someone', roles: ['dev'] },
   ...QAS.map((login) => ({ login, roles: ['qa'] })),
   { login: CONTRIBUTOR.login, roles: ['contributor'] },
+  { login: VISITOR, roles: ['contributor'] },
 ];
 const WARN = '## Review\n**Verdict: ⚠️ needs a decision**: pick one.\n### Findings\n- For the human to decide: A or B';
 
@@ -75,14 +78,14 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
     {
       ...pr(47, { rollup: 'SUCCESS', labels: ['needs-description'], updatedAt: at }),
       title: 'feat(ui): an outside PR with half a description',
-      author: { login: 'visitor' },
+      author: { login: VISITOR },
       authorAssociation: 'CONTRIBUTOR',
       body: 'Adds a button, see #12.\n\n## What it is for\n\nA button.\n\n## Origin [docs](https://example.org/docs)\n\nNo.\n\n## What changes\n\n- **Interface:**\n\n## Tests\n\n- [ ] `scripts/check.ps1` green (fmt, clippy, tests)\n',
     },
     {
       ...pr(48, { rollup: 'SUCCESS', labels: ['waiting-for-slot'], updatedAt: at }),
       title: 'feat(chat): an outside PR waiting for a review slot',
-      author: { login: 'visitor' },
+      author: { login: VISITOR },
       authorAssociation: 'CONTRIBUTOR',
     },
   ];

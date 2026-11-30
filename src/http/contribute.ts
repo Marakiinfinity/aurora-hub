@@ -12,6 +12,7 @@
 // and every page whose access it changes is sent its widgets again
 // (src/widgets/service.ts).
 
+import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { GITHUB_LOGIN, isContributor, offeredIn } from '../access/access.js';
 import type {} from '../auth/routes.js';
@@ -19,6 +20,7 @@ import type { SessionUser } from '../auth/sessions.js';
 import type { TeamMember } from '../auth/team.js';
 import { claimIssue, offerIssue, releaseClaim, withdrawOffer } from '../contribute/store.js';
 import type { Db } from '../db/client.js';
+import { pullRequests } from '../db/schema.js';
 import { buildContribute, type ContributeModel } from '../widgets/contribute.js';
 import { isEpic } from '../widgets/epics.js';
 import type { WidgetService } from '../widgets/service.js';
@@ -57,7 +59,10 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
   app.get('/api/contribute', { preHandler: [app.requireUser, noStore] }, async (req): Promise<ContributeModel> => {
     if (!isPlanner(req)) {
       const { snap } = await o.widgets.view(viewerOf(req));
-      return buildContribute(snap, { login: user(req).login, roles: user(req).roles, planner: false });
+      const model = buildContribute(snap, { login: user(req).login, roles: user(req).roles, planner: false });
+      // A merged PR of theirs, ever: the first-time guide folds.
+      if (model.yours) model.yours.merged = await hasMerged(user(req).login);
+      return model;
     }
     // The sign-in teams' members and the listed logins, with their roles now: not
     // the roles of a last sign-in, which stay after someone is taken off.
@@ -74,6 +79,15 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
       contributors,
     );
   });
+
+  const hasMerged = async (login: string): Promise<boolean> => {
+    const [row] = await o.db
+      .select({ n: pullRequests.number })
+      .from(pullRequests)
+      .where(and(eq(pullRequests.state, 'merged'), sql`lower(${pullRequests.authorLogin}) = ${login.toLowerCase()}`))
+      .limit(1);
+    return !!row;
+  };
 
   /** The open issue `n` can be offered: on the board, nobody assigned or claiming it, not an epic; or why not. */
   const offerable = async (n: number): Promise<string | null> => {

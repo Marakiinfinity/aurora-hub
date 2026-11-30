@@ -336,6 +336,31 @@ describe('the contributor view', () => {
     expect((await get('pm')).people.find((p) => p.login === 'Dana')?.prs).toEqual([]);
   });
 
+  it("explains a contributor's own PRs, and folds the guide once one of theirs merged", async () => {
+    await db.transaction((tx) =>
+      storePrNode(tx, REPO.id, { ...pr(60, { rollup: 'FAILURE' }), author: { login: 'Carla' } }, NOW.toISOString()),
+    );
+    await recomputePrStates(db, REPO.id, []);
+    await widgets.refresh();
+    const yours = (await get('carla')).yours;
+    expect(yours?.prs.map((p) => [p.pr.number, p.group, p.status.lead])).toEqual([
+      [60, 'you', 'Checks failed: push a fix'],
+    ]);
+    expect(yours?.merged).toBe(false);
+    // A planner sees everyone's lists, not their own explained.
+    expect((await get('pm')).yours).toBeNull();
+
+    await db.transaction((tx) =>
+      storePrNode(
+        tx,
+        REPO.id,
+        { ...pr(59), state: 'MERGED' as const, mergedAt: NOW.toISOString(), author: { login: 'carla' } },
+        NOW.toISOString(),
+      ),
+    );
+    expect((await get('carla')).yours?.merged).toBe(true);
+  });
+
   it("offers nothing by the team focus's limits, which hold for everyone", async () => {
     const id = await createProfile(
       db,

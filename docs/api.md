@@ -160,7 +160,19 @@ open issues on the board nobody is assigned or claimed, not epics,
 matched), `why` (`{ from: "planner", by, at }` or `{ from: "profile",
 label }`); one of theirs (`theirs`: assigned on GitHub), `number`,
 `title`, `url`, `status`, `priority` and `prs` (`number`, `title`, `url`,
-`draft`, `author`); one they claimed, the same and `claimedAt`.
+`draft`, `author`); one they claimed, the same and `claimedAt`. `yours`
+(null for a planner) is the reader's own work explained: `prs` (each `pr`
+as `/api/prs` gives it, `group` (`you`, `team`, `line` or `parked`),
+`reason` (the work's reason code), `status` as `{ lead, at, then }` (one
+sentence, `at` the time between its two parts or null), `track` as
+`{ done, now }` (the steps done of Opened, Checks, Review, Ready, Merged,
+and whose the next one is: `you`, `team`, `line` or null), `description`
+(the parts missing while it carries `needs-description`, else null),
+`agent` (the machine their task is on, with a reporter) and `openedAt`),
+`sessions` (their Claude sessions waiting for them), `machines`
+(`machine`, `online`, `reportedAt`, `tasks`, `working`), `slots`
+(`{ inReview, limit, waiting }` for an outside contributor, else null),
+`merged` (a PR of theirs has merged) and `repo` (`{ url, defaultBranch }`).
 
 | Request                                        | Does                                                          | Token |
 | ---------------------------------------------- | ------------------------------------------------------------- | ----- |

@@ -83,8 +83,10 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   contributor to take (their picks, then the Todo issues carrying a label of
   their profile), in their queue's order. A claim makes an issue theirs in
   the Hub (in their Today, offered to no one else) until they or a planner
-  let it go; their own issues with the PRs closing them, and their open
-  PRs. The planners offer issues there
+  let it go; their own issues with the PRs closing them. Their open PRs,
+  grouped by whose move it is, each in a plain sentence with a progress
+  track, the description shown only when incomplete, their review slots and
+  a first-time guide. The planners offer issues there
   ([the dashboard](docs/dashboard.md#contribute)).
 - **Who sees what**: each sign-in team gives a role (Devs, QA…), and the
   planners set what each role, or one person, sees of the PRs, the issues

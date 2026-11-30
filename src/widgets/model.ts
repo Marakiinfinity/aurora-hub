@@ -311,7 +311,7 @@ function decisions(prs: SnapshotPr[]): DecisionsModel {
 }
 
 /** A PR as the review slot plan reads it (Get-PrSlotPlan's items). */
-function slotItem(p: SnapshotPr): SlotItem {
+export function slotItem(p: SnapshotPr): SlotItem {
   const has = (l: string) => p.labels.some((x) => x.toLowerCase() === l);
   return {
     number: p.number,

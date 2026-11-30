@@ -10,6 +10,7 @@ import type { Offered } from '../domain/contribute.js';
 import { compareRanked, type Ranked, rank } from '../domain/priorities.js';
 import { isEpic } from './epics.js';
 import { type PrView, prView, queueEntries, type Snapshot } from './model.js';
+import { buildYourWork, type YourWork } from './your-prs.js';
 
 export interface OfferedIssue {
   number: number;
@@ -63,6 +64,8 @@ export interface ContributeModel {
   people: ContributePerson[];
   /** For a planner to offer; empty for anyone else. */
   offerable: OfferableIssue[];
+  /** The reader's own work explained (./your-prs.ts); null for a planner, who sees everyone's lists. */
+  yours: YourWork | null;
 }
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -152,6 +155,7 @@ export function buildContribute(
       planner: false,
       people: [contributePerson(reader.login, reader.roles, snap)],
       offerable: [],
+      yours: buildYourWork(reader.login, reader.roles, snap),
     };
   const byLogin = new Map<string, { login: string; roles: readonly string[] }>();
   // Someone known only by a planner's offer or a claim: no role known, so only the picks.
@@ -167,5 +171,6 @@ export function buildContribute(
       .filter((b) => !b.assignees.length && !isEpic(b))
       .map((b) => ({ number: b.number, title: b.title, status: b.boardStatus }))
       .sort((a, b) => b.number - a.number),
+    yours: null,
   };
 }
