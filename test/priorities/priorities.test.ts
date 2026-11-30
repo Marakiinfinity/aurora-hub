@@ -411,6 +411,7 @@ describe('the priorities routes', () => {
   let planner: string;
   let dev: string;
   let devToken: string;
+  let plannerToken: string;
   beforeEach(async () => {
     ({ db, close } = await testDb());
     const bus = localBus();
@@ -435,6 +436,7 @@ describe('the priorities routes', () => {
     planner = await createSession(db, PM, NOW, ['dev']);
     dev = await createSession(db, BOB, NOW, ['dev']);
     devToken = (await createApiToken(db, BOB.id, 'read', NOW))?.token as string;
+    plannerToken = (await createApiToken(db, PM.id, 'read', NOW))?.token as string;
   });
   afterEach(async () => {
     await app.close();
@@ -491,8 +493,12 @@ describe('the priorities routes', () => {
       204,
     );
 
-    const mine = await read(dev);
-    expect(mine).toMatchObject({ canEdit: false, teamProfileId: id, myProfileId: id });
+    // The Priorities are the planners' alone: a dev is refused, and reads none of it.
+    const refused = await app.inject({ url: '/api/priorities', cookies: { [SESSION_COOKIE]: dev } });
+    expect([refused.statusCode, refused.json()]).toEqual([403, { error: 'the Priorities are for the planners' }]);
+    const mine = await read(planner);
+    expect(mine).toMatchObject({ canEdit: true, teamProfileId: id });
+    expect(mine.members).toContainEqual(expect.objectContaining({ login: 'bob', profileId: id }));
     expect(mine.profiles).toMatchObject([
       { id, name: '1.0 push', entries: soft(['bug', 'render']), updatedBy: 'Planner' },
     ]);
@@ -546,8 +552,8 @@ describe('the priorities routes', () => {
     expect(set.statusCode).toBe(200);
     const own = set.json().id as number;
     expect(await loadQueueChoice(db)).toMatchObject({ picks: { bob: own } });
-    const seen = await read(dev);
-    expect(seen.myProfileId).toBe(own);
+    const seen = await read(planner);
+    expect(seen.members).toContainEqual(expect.objectContaining({ login: 'bob', profileId: own }));
     expect(seen.profiles.find((p: { id: number }) => p.id === own)).toMatchObject({
       name: '@bob',
       owner: 'bob',
@@ -726,22 +732,35 @@ describe('the priorities routes', () => {
     expect(
       (await send('PUT', '/api/priorities/profiles/99', planner, { name: 'x', entries: soft([]) })).statusCode,
     ).toBe(404);
-    // Reading works with a token too, like the rest of the read API.
-    const r = await app.inject({ url: '/api/priorities', headers: { authorization: `Bearer ${devToken}` } });
+    // Reading works with a planner's token too, like the rest of the read API; a dev's is refused.
+    const r = await app.inject({ url: '/api/priorities', headers: { authorization: `Bearer ${plannerToken}` } });
     expect(r.statusCode).toBe(200);
+    expect(
+      (await app.inject({ url: '/api/priorities', headers: { authorization: `Bearer ${devToken}` } })).statusCode,
+    ).toBe(403);
     const preview = await app.inject({
       method: 'POST',
       url: '/api/priorities/preview',
       payload: { entries: soft(['bug']) },
-      headers: { authorization: `Bearer ${devToken}` },
+      headers: { authorization: `Bearer ${plannerToken}` },
     });
     expect(preview.json()).toEqual({ up: [], limited: 0 });
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/api/priorities/preview',
+          payload: { entries: soft(['bug']) },
+          headers: { authorization: `Bearer ${devToken}` },
+        })
+      ).statusCode,
+    ).toBe(403);
     const previewOf = (payload: unknown) =>
       app.inject({
         method: 'POST',
         url: '/api/priorities/preview',
         payload: payload as object,
-        headers: { authorization: `Bearer ${devToken}` },
+        headers: { authorization: `Bearer ${plannerToken}` },
       });
     const team = await previewOf({ entries: soft(['bug']), teamEntries: [{ label: 'render', hard: true }] });
     expect(team.statusCode).toBe(200);

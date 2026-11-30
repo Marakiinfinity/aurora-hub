@@ -29,7 +29,8 @@ after your prioritised issues, wherever PR review is.
 
 Each row shows what it is (an issue, or a PR to review), its Priority, the
 entry it matched, and how long it has waited. Up next's line on Today names
-the profiles in use and opens the Priorities page, its stage empty or not.
+the profiles in use, its stage empty or not; for a planner it opens the
+Priorities page.
 
 ## Limits and priorities
 
@@ -86,8 +87,9 @@ use, so the areas a planner gives two people don't overlap (PR review is
 not a label: anyone's own labels may have it). The editor marks a label
 someone else already has (and whose), and saving is refused until it is
 removed from one of the two. Shared profiles and the team focus can use
-any label. Developers see their profile and its entries on the page,
-read-only. People lists everyone in the sign-in teams (read from GitHub every
+any label. The page, and its API, are the planners' alone: anyone else is
+refused, and sees only what Today says of their order (the profiles' names
+on Up next's line, each row's reason). People lists everyone in the sign-in teams (read from GitHub every
 10 minutes), the [sign-in logins](access.md#sign-in-logins), anyone who has
 signed in, and anyone else who has own labels, so a profile can be set
 before someone's first visit and any label freed.

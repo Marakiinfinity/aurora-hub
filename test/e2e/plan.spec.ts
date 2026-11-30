@@ -44,17 +44,16 @@ test('the Control room is for the planners', async ({ page, context }) => {
   await expect(page.getByText('The Control room is for the planners.')).toBeVisible();
 });
 
-test('a dev reads Priorities on its page, and Access is not theirs', async ({ page, context }) => {
+test("Priorities and Access are the planners', not a dev's", async ({ page, context }) => {
   await context.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
   await page.goto('/auth/login?next=/today');
-  await page.getByRole('link', { name: 'Priorities', exact: true }).click();
-  await expect(page).toHaveURL(/\/plan\/priorities$/);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Priorities');
-  const pane = page.getByRole('region', { name: 'Priorities' });
-  await expect(pane.getByText('Team focus', { exact: false }).first()).toBeVisible();
-  // Read only: no profile to make.
-  await expect(pane.getByRole('button', { name: 'New profile' })).toHaveCount(0);
+  await expect(page.locator('.today-order')).toContainText('Priority, then');
+  // No way in: not in the sidebar's foot, not by Today's order line.
+  await expect(page.getByRole('link', { name: /^Priorities/ })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Access: who sees what' })).toHaveCount(0);
+  // And refused by address.
+  await page.goto('/plan/priorities');
+  await expect(page.getByRole('region', { name: 'Priorities' })).toContainText('the Priorities are for the planners');
   await page.goto('/plan/access');
   await expect(page.getByRole('region', { name: 'Access' })).toContainText('planner');
 });

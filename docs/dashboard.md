@@ -18,7 +18,7 @@ without QA work).
 The sidebar (`web/src/Sidebar.tsx`) has three zones: **Me** (your home:
 the Control room, Today, QA or Contribute, then My machines), **Team** (Pulse, Pull requests, People, Builds;
 QA and Offers for the planners) and **Project** (Board, Epics and
-milestones, Crashes, Tasks). Its footer holds Priorities, Access (planners),
+milestones, Crashes, Tasks). Its footer holds Priorities and Access (planners),
 Settings, the Hub's status with the live dot, and you with Sign out.
 
 Which pages it offers follows your roles, from one table
@@ -55,8 +55,7 @@ its steering pages under it (`/plan/priorities`, `/plan/access`,
 links to them, Offers being under Team), and the other old addresses (`/today`, `/qa`,
 `/contribute`, a PR's, a person's) open what they did; a planner's
 `/contribute` leads to their Offers. Search and the Start page offer the
-Control room, Offers and Access to the planners alone, Priorities to a dev
-or a planner.
+Control room, Offers, Priorities and Access to the planners alone.
 
 **Your home** is where `/` and the logo lead, by your roles
 (`web/src/nav.ts`, `homeOf`): a planner's is the Control room; a
@@ -314,7 +313,8 @@ stage, each item once (`web/src/Today.tsx`):
 - **Act now** (the rest of it) and **Up next** in full, each under a heading
   that stays in view while its rows scroll, with an info button that shows
   what the stage holds under it. A stage with nothing is one line. Up next's
-  line says how it is ordered and opens the Priorities page, empty or not.
+  line says how it is ordered, empty or not, and for a planner opens the
+  Priorities page.
 - **In flight** and **Waiting on others** folded to one line each (how
   many, and the first two), opening on a click; **Parked** (drafts, PRs on
   hold, what the limits left out) a line under them.

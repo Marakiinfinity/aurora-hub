@@ -237,8 +237,8 @@ a 503 with `Retry-After` ([sign-in](github-app.md#sign-in)). At most 20 per pers
 
 | Request                                          | Returns                                                                         | Token |
 | ------------------------------------------------ | ------------------------------------------------------------------------------- | ----- |
-| `GET /api/priorities`                            | Queue profiles, team focus, your pick, people, history                          | read  |
-| `POST /api/priorities/preview`                   | `{"entries":[…],"teamEntries":[…]}` → `{up, limited}`, the order they give      | read  |
+| `GET /api/priorities`                            | Queue profiles, team focus, your pick, people, history: planners                | read  |
+| `POST /api/priorities/preview`                   | `{"entries":[…],"teamEntries":[…]}` → `{up, limited}`, the order: planners      | read  |
 | `PUT /api/priorities/pick`                       | `{"profileId":n\|null,"login":…}`: someone's profile: planners                  | no    |
 | `PUT /api/priorities/mine`                       | `{"entries":[…],"login":…}`: someone's own labels, made their profile: planners | no    |
 | `DELETE /api/priorities/mine?login=`             | Drops someone's own labels: planners                                            | no    |

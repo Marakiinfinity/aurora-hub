@@ -209,8 +209,9 @@ describe('search and the Start page', () => {
     }
   });
 
-  it('offer Priorities to whoever reads it: a dev, a planner', () => {
-    expect(paths(['dev'])).toContain('/plan/priorities');
+  it('offer Priorities to the planners alone', () => {
+    expect(paths([], planner)).toContain('/plan/priorities');
+    expect(paths(['dev'])).not.toContain('/plan/priorities');
     expect(paths(['contributor'])).not.toContain('/plan/priorities');
     expect(paths(['qa'], qaRule)).not.toContain('/plan/priorities');
   });

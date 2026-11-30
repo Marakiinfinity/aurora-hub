@@ -228,8 +228,8 @@ export const NAV: NavPage[] = [
     hint: 'how Today is ordered: the team focus, the profiles, each person’s',
     needs: null,
     shows: () => false,
-    // A dev reads them, a planner edits them.
-    only: any('dev', 'planner'),
+    // The planners' alone (the owner's decision).
+    only: any('planner'),
   },
   {
     id: 'access',

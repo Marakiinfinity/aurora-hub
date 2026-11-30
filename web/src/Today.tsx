@@ -110,9 +110,12 @@ export function TodayPage() {
               <span className="today-order">
                 <IconListNumbers size={14} aria-hidden />
                 Priority, then {focus ? `${focus}, then ` : ''}time waiting
-                <a className="link-button" href={PRIORITIES_PATH} onClick={follow(PRIORITIES_PATH)}>
-                  Priorities
-                </a>
+                {/* The Priorities are the planners' alone: the order's rule is said to everyone. */}
+                {data.planner ? (
+                  <a className="link-button" href={PRIORITIES_PATH} onClick={follow(PRIORITIES_PATH)}>
+                    Priorities
+                  </a>
+                ) : null}
               </span>
             }
           >
