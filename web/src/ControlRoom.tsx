@@ -8,7 +8,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { openAccess } from './Access';
 import { PersonLink } from './PersonLink';
 import { openPriorities, put } from './Priorities';
-import { Big, Tile } from './Pulse';
+import { Big, plural, Tile } from './Pulse';
 import { follow, signIn } from './route';
 import { WorkList } from './Today';
 import { setPageTitle } from './title';
@@ -16,9 +16,9 @@ import type { ControlRoomModel, TriageIssue } from './types';
 import { Tag, WorkRow } from './WorkRow';
 
 const PLAN = '/api/plan';
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** Hours waited, as a tile says it: hours under two days, then days. */
-const waited = (h: number | null) => (h == null ? '–' : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} d`);
+const waited = (h: number | null) =>
+  h == null ? 'none' : h < 1 ? '< 1 h' : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} d`;
 
 export function ControlRoomPage() {
   const qc = useQueryClient();
@@ -60,15 +60,23 @@ export function ControlRoomPage() {
       </main>
     );
   const { flow } = data;
-  const blocked = data.act.filter((i) => i.reason === 'blocked-session' || i.reason === 'stuck-pr').length;
-  const contributors = data.load.filter((l) => l.roles.includes('contributor')).map((l) => l.login);
+  // People, not items: one person's three stuck PRs block one person.
+  const blocked = new Set(
+    data.act
+      .filter((i) => (i.reason === 'blocked-session' || i.reason === 'stuck-pr') && i.person)
+      .map((i) => i.person),
+  ).size;
+  // Whom an issue can be offered to: the contributors, not the planners (Contribute is their Offers page).
+  const contributors = data.load
+    .filter((l) => l.roles.includes('contributor') && !l.roles.includes('planner'))
+    .map((l) => l.login);
   const reporters = data.load.filter((l) => l.reporter).map((l) => l.login);
   return (
     <main className="page plan">
       <header className="plan-head">
         <h2>Control room</h2>
         <p className="muted plan-lead">
-          {plural(data.act.length, 'item')} need you · {data.triage.length} in Triage
+          {data.act.length} {data.act.length === 1 ? 'item needs' : 'items need'} you · {data.triage.length} in Triage
           {blocked ? ` · ${plural(blocked, 'person', 'people')} blocked` : ''}
         </p>
       </header>
@@ -108,7 +116,7 @@ export function ControlRoomPage() {
       <div className="plan-grid">
         <div className="plan-main">
           <section className="plan-section" aria-labelledby="plan-act">
-            <h2 id="plan-act">Needs you</h2>
+            <h3 id="plan-act">Needs you</h3>
             {data.act.length ? (
               <WorkList items={data.act} />
             ) : (
@@ -118,7 +126,7 @@ export function ControlRoomPage() {
 
           <section className="plan-section" aria-labelledby="plan-triage">
             <header className="plan-section-head">
-              <h2 id="plan-triage">Triage inbox</h2>
+              <h3 id="plan-triage">Triage inbox</h3>
               <span className="muted">{data.triage.length}, oldest first</span>
             </header>
             {data.triage.length ? (
@@ -140,7 +148,7 @@ export function ControlRoomPage() {
           </section>
 
           <section className="plan-section" aria-labelledby="plan-steer">
-            <h2 id="plan-steer">Steering</h2>
+            <h3 id="plan-steer">Steering</h3>
             <div className="plan-steer">
               <button type="button" className="plan-steer-item" onClick={openPriorities}>
                 <b>Priorities</b>
@@ -151,7 +159,7 @@ export function ControlRoomPage() {
               <a className="plan-steer-item" href="/contribute" onClick={follow('/contribute')}>
                 <b>Offers</b>
                 <span className="muted">
-                  {data.steering.offers} offered, {data.steering.claims} claimed
+                  {plural(data.steering.offers, 'issue')} offered, {data.steering.claims} claimed
                 </span>
               </a>
               <button type="button" className="plan-steer-item" onClick={openAccess}>
@@ -164,48 +172,50 @@ export function ControlRoomPage() {
 
         <section className="plan-section plan-load" aria-labelledby="plan-load">
           <header className="plan-section-head">
-            <h2 id="plan-load">Team load</h2>
+            <h3 id="plan-load">Team load</h3>
             <span className="muted">from each person's Today</span>
           </header>
-          <table className="plan-table">
-            <thead>
-              <tr>
-                <th className="plan-cell" scope="col">
-                  Person
-                </th>
-                <th className="plan-cell" scope="col">
-                  Act now
-                </th>
-                <th className="plan-cell" scope="col">
-                  Up next
-                </th>
-                <th className="plan-cell" scope="col">
-                  In flight
-                </th>
-                <th className="plan-cell" scope="col">
-                  Reviewing
-                </th>
-                <th className="plan-cell" scope="col" title="Reviews posted in the last 14 days">
-                  Reviews, 14 d
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.load.map((l) => (
-                <tr key={l.login}>
-                  <th className="plan-cell plan-who" scope="row">
-                    <PersonLink login={l.login} />
-                    <span className="muted plan-roles">{l.roles.join(', ')}</span>
+          <div className="plan-table-wrap">
+            <table className="plan-table">
+              <thead>
+                <tr>
+                  <th className="plan-cell" scope="col">
+                    Person
                   </th>
-                  <td className={`plan-cell ${l.act ? 'tone-amber' : 'muted'}`}>{l.act}</td>
-                  <td className="plan-cell">{l.next}</td>
-                  <td className="plan-cell">{l.flight}</td>
-                  <td className="plan-cell">{l.reviewingNow}</td>
-                  <td className="plan-cell">{l.reviews}</td>
+                  <th className="plan-cell" scope="col">
+                    Act now
+                  </th>
+                  <th className="plan-cell" scope="col">
+                    Up next
+                  </th>
+                  <th className="plan-cell" scope="col">
+                    In flight
+                  </th>
+                  <th className="plan-cell" scope="col">
+                    Reviewing
+                  </th>
+                  <th className="plan-cell" scope="col" title="Reviews posted in the last 14 days">
+                    Reviews, 14 d
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {data.load.map((l) => (
+                  <tr key={l.login}>
+                    <th className="plan-cell plan-who" scope="row">
+                      <PersonLink login={l.login} />
+                      <span className="muted plan-roles">{l.roles.join(', ')}</span>
+                    </th>
+                    <td className={`plan-cell ${l.act ? 'tone-amber' : 'muted'}`}>{l.act}</td>
+                    <td className="plan-cell">{l.next}</td>
+                    <td className="plan-cell">{l.flight}</td>
+                    <td className="plan-cell">{l.reviewingNow}</td>
+                    <td className="plan-cell">{l.reviews}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <p className="muted plan-note">
             Claude sessions and tasks count only for those with the desktop reporter
             {reporters.length ? ` (${reporters.join(', ')})` : ': nobody yet'}; for the others, an empty column is not
@@ -270,11 +280,13 @@ function TriageRow({
               onChange={(e) => setTo(e.target.value)}
             >
               <option value="">Offer to…</option>
-              {contributors.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
+              {contributors
+                .filter((c) => !i.offeredTo.some((o) => o.toLowerCase() === c.toLowerCase()))
+                .map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
             </select>
             <button type="submit" className="button" disabled={busy || !to}>
               Offer

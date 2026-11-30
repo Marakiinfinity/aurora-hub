@@ -241,21 +241,27 @@ The planners' home (`/plan`, `web/src/ControlRoom.tsx`, from `GET
 it reads the whole snapshot, which a planner sees anyway.
 
 - **Flow**, four tiles: the median wait for a first review of the open PRs
-  (contributors' against the team's: no review comment by anyone but the
-  author, not a draft, not hidden), the merge queue (how many PRs, how long
-  a green group takes), the PRs past their lane's stuck limit
+  (contributors' against the team's), counted from when the PR was opened,
+  a contributor's time waiting for a slot included: a PR waits when it is
+  not a draft, not hidden, its CI not red, no changes asked, and nobody but
+  its author has reviewed it (no verdict at all, or only the author's own
+  among the review comments of the last 14 days); the merge queue (how
+  many PRs are in it, as the Merge queue card counts them, and how long a
+  green group takes); the PRs past their lane's stuck limit
   ([the pipeline](#your-work-one-engine)), the longest first, and the
   outside PRs waiting for a review slot. Each opens the page behind it.
 - **Needs you**: the project manager's items from their work (Triage to
   sort, In progress with nobody on it, quiet claims, milestones due, people
   blocked, stuck PRs and issues), never a maintainer's (a decision, a merge,
-  runs to approve): those stay on Today.
+  runs to approve, even on a stuck PR): those stay on Today. The lead
+  counts the people blocked, not their items.
 - **Triage inbox**: every Triage issue, the oldest first, with what it
-  lacks (a Priority, an assignee), a link to GitHub to assign it or set its
-  Priority (the Hub only reads), and **Offer** to a contributor when nobody
+  lacks (a Priority, an assignee), since it got there, a link to GitHub to
+  assign it or set its Priority (the Hub only reads), whom it is offered to
+  already, and **Offer** to another contributor (not a planner) when nobody
   is assigned (the Hub's own offers, [Contribute](#contribute)).
-- **Steering**: Priorities (the team focus), Offers (how many offered and
-  claimed) and Access, which open as before.
+- **Steering**: Priorities (the team focus), Offers (how many issues are
+  offered, and claimed) and Access, which open as before.
 - **Team load**: one row per person who signs in (the sign-in teams'
   members and logins, and the planners), the busiest first: their Act now,
   Up next and In flight counts from their own work, run on the same
@@ -348,7 +354,9 @@ only: Triage issues with no Priority or nobody assigned, In progress issues
 nobody is assigned to, claims with no PR quiet for `staleDays`, milestones
 due within a week with open issues, and other people blocked: a Claude
 session waiting a day, a PR stuck on its author or its reviewers (the pipeline's
-limits), an In progress issue untouched for twice `staleDays`. A project
+limits; not one whose runs wait for approval, a maintainer's move), an In
+progress issue untouched for twice `staleDays`. A Triage issue waits since
+it got to Triage. A project
 item never takes the place of the planner's own part in the same PR or
 issue: a stuck PR that is next for them to review stays a review of theirs.
 

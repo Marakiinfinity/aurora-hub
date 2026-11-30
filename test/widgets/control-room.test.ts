@@ -17,7 +17,7 @@ const HEAD = '2026-11-27T10:00:00Z';
 
 function snapPr(
   node: GqlPullRequest,
-  o: { author?: string; association?: string; createdAt?: string; reviewing?: string[] } = {},
+  o: { author?: string; association?: string; createdAt?: string; reviewing?: string[]; awaiting?: boolean } = {},
 ): SnapshotPr {
   return {
     number: node.number,
@@ -36,7 +36,7 @@ function snapPr(
     updatedAt: node.updatedAt,
     createdAt: o.createdAt ?? '2026-11-27T10:00:00Z',
     state: classify(fromGraphQl(node)),
-    awaitingApproval: [],
+    awaitingApproval: o.awaiting ? [{ id: 1, name: 'CI', url: null, createdAt: '2026-11-20T00:00:00Z' }] : [],
     closesIssues: [],
     reviewing: o.reviewing ?? [],
     mergeable: 'MERGEABLE',
@@ -87,7 +87,7 @@ const snap = (o: Partial<Snapshot> = {}): Snapshot => ({
     // An outside PR in line for a slot.
     snapPr(pr(6, { rollup: 'SUCCESS', labels: ['waiting-for-slot'] }), { association: 'CONTRIBUTOR' }),
   ],
-  reviewsPosted: [{ pr: 9, author: 'ann', at: '2026-11-27T00:00:00Z' }],
+  reviewsPosted: [{ pr: 99, author: 'ann', at: '2026-11-27T00:00:00Z' }],
   computedAt: NOW,
   planners: ['pm'],
   ...o,
@@ -119,10 +119,31 @@ describe('the Control room', () => {
 
   it("compares the wait for a first review on contributors' PRs with the team's", () => {
     const { flow } = buildControlRoom(PM, snap(), []);
-    // 2 d and 4 d: 3 d; the team's PR waits 1 d; the PR with red CI waits on its author, reviewed or not.
-    expect(flow.firstReview).toEqual({ outside: 72, team: 24, outsideCount: 2, teamCount: 2 });
+    // 2 d and 4 d: 3 d; the team's PR waits 1 d; the PR with red CI waits on its author, not on a review.
+    expect(flow.firstReview).toEqual({ outside: 72, team: 24, outsideCount: 2, teamCount: 1 });
     expect(flow.inLine).toBe(1);
     expect(flow.stuck).toEqual([5]);
+  });
+
+  it('counts a PR its author reviewed alone as waiting, and one someone else reviewed as not', () => {
+    const s = snap({
+      reviewsPosted: [
+        { pr: 4, author: 'bob', at: '2026-11-27T12:00:00Z' }, // the author's own verdict
+        { pr: 2, author: 'ann', at: '2026-11-27T12:00:00Z' }, // reviewed by ann
+      ],
+      prs: [
+        snapPr(pr(4, { head: HEAD, rollup: 'SUCCESS', comments: [['2026-11-27T12:00:00Z', OK]] }), {
+          createdAt: '2026-11-27T10:00:00Z',
+        }),
+        snapPr(pr(2, { head: HEAD, rollup: 'SUCCESS' }), { association: 'CONTRIBUTOR' }),
+      ],
+    });
+    expect(buildControlRoom(PM, s, []).flow.firstReview).toMatchObject({ teamCount: 1, outsideCount: 0 });
+  });
+
+  it('never asks the project manager to approve runs: a stuck PR with runs waiting is a maintainer’s', () => {
+    const s = snap({ prs: [snapPr(pr(8), { association: 'CONTRIBUTOR', awaiting: true })] });
+    expect(buildControlRoom({ login: 'pm', roles: [] }, s, []).act.map((i) => i.key)).not.toContain('pr-8');
   });
 
   it("counts a person's load from their own work, and their reviews", () => {

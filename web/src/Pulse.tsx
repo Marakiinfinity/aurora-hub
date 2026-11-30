@@ -98,7 +98,7 @@ export const Big = ({ children, tone }: { children: ReactNode; tone?: string }) 
 );
 /** The board's columns, a colour each (style.css .stack-0 to .stack-6): seven, the board's own count. */
 const STACK_COLOURS = 7;
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** While a model loads, or when it can't be read: a tile never waits forever in silence. */
 function Waiting({ error }: { error: unknown }) {

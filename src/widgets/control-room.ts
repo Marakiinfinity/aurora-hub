@@ -6,11 +6,10 @@
 // merge queue, the PRs past their stuck limit, the outside PRs in line.
 // Pure, for the tests: the route gives the people and caches the loads.
 
-import { workRoles } from '../access/access.js';
 import { placeOf } from '../domain/pipeline.js';
 import { PR_SLOT_LABEL } from '../domain/pr-slots.js';
 import { isEpic } from './epics.js';
-import { typicalQueueMinutes } from './merge-queue.js';
+import { buildMergeQueue, typicalQueueMinutes } from './merge-queue.js';
 import { focusView, isOutside, type Snapshot, type SnapshotPr } from './model.js';
 import { buildMyWork, type Role, type WorkItem } from './my-work.js';
 
@@ -23,6 +22,8 @@ export interface TriageIssue {
   labels: string[];
   /** In Triage since: its column's change, else when it was opened. */
   since: string | null;
+  /** Offered to them by a planner, in the Hub (Contribute): not yet an assignment. */
+  offeredTo: string[];
 }
 
 /** One person's load: their work's counts, and their reviews. */
@@ -110,19 +111,24 @@ export function buildControlRoom(
       assignees: b.assignees,
       labels: b.labels,
       since: b.statusSince ?? b.createdAt ?? null,
+      offeredTo: (snap.offers ?? []).filter((o) => o.number === b.number).map((o) => o.login),
     }))
     .sort((a, b) => (a.since ?? '').localeCompare(b.since ?? '') || a.number - b.number);
 
   // Open PRs in review, as the pipeline places them: no bot's, no draft, none hidden (on hold, waiting for a slot).
   const open = snap.prs.filter((p) => !p.isBot && !p.isDraft && !p.state.hidden);
-  const reviewed = new Set(
-    (snap.reviewsPosted ?? [])
-      .filter((r) => !same(snap.prs.find((p) => p.number === r.pr)?.author, r.author))
-      .map((r) => r.pr),
-  );
-  const waitingFirst = open.filter(
-    (p) => p.state.review.state === 'Pending' && !p.state.changesAsked && !reviewed.has(p.number),
-  );
+  // Reviewed by someone else, as far as the Hub knows: a review comment of the last 14 days by anyone but the author.
+  const reviewers = new Map<number, string[]>();
+  for (const r of snap.reviewsPosted ?? []) reviewers.set(r.pr, [...(reviewers.get(r.pr) ?? []), r.author]);
+  // Waiting for a first review: on nobody's but the reviewer's move (no red CI, no changes asked), reviewed by
+  // nobody but its author: no verdict at all, or the author's own the only review the Hub has.
+  const waitingFirst = open.filter((p) => {
+    if (p.state.waiting || p.state.queue.state) return false;
+    const by = reviewers.get(p.number) ?? [];
+    if (by.some((a) => !same(a, p.author ?? ''))) return false;
+    if (isOutside(p) && p.slotReviewed) return false;
+    return p.state.review.state === 'Pending' || by.some((a) => same(a, p.author ?? ''));
+  });
   const hours = (p: SnapshotPr) => (now.getTime() - Date.parse(p.createdAt ?? p.updatedAt)) / 3_600_000;
   const outside = waitingFirst.filter(isOutside);
   const team = waitingFirst.filter((p) => !isOutside(p));
@@ -147,17 +153,20 @@ export function buildControlRoom(
         teamCount: team.length,
       },
       queueMinutes: typicalQueueMinutes(snap.queueRuns ?? []),
-      queued: snap.prs.filter((p) => !!p.state.queue.state).length,
+      // As the Merge queue card and Pulse count it: in the queue, auto-merge requests apart.
+      queued: buildMergeQueue(
+        open.filter((p) => !p.isBot),
+        snap.queueRuns ?? [],
+        (p) => p.number,
+      ).items.filter((i) => i.place > 0).length,
       stuck,
       inLine: snap.prs.filter((p) => !p.isBot && isOutside(p) && hasLabel(p, PR_SLOT_LABEL)).length,
     },
     steering: {
       focus: focusView(planner.login, snap).team,
-      offers: (snap.offers ?? []).length,
+      // Issues offered, however many people each is offered to.
+      offers: new Set((snap.offers ?? []).map((o) => o.number)).size,
       claims: (snap.claims ?? []).length,
     },
   };
 }
-
-/** The roles a sign-in person's load is computed with: their team roles, and planner for the list's. */
-export const loadRoles = (roles: readonly string[], planner: boolean) => workRoles(roles, planner);

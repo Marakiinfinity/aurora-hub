@@ -656,7 +656,8 @@ function plannerItems(
         ...o,
       });
     if (b.boardStatus === 'Triage' && (!i.priority || !b.assignees.length)) {
-      const since = b.createdAt ?? i.createdAt ?? updated;
+      // In Triage since it got there (the Control room's inbox says the same).
+      const since = b.statusSince ?? b.createdAt ?? i.createdAt ?? updated;
       const missing = [!i.priority && 'no Priority', !b.assignees.length && 'nobody assigned'].filter(Boolean);
       out.push(
         issue({ reason: 'triage', why: `Triage: ${missing.join(', ')}`, since, age: ageOf('review', since, now) }),
@@ -747,7 +748,8 @@ function plannerItems(
   }
   for (const p of snap.prs) {
     // Their own stuck PR is theirs already, in its stage: these are about other people.
-    if (p.isBot || p.isDraft || p.state.hidden || same(p.author, login)) continue;
+    // Runs to approve are a maintainer's move, never the project manager's.
+    if (p.isBot || p.isDraft || p.state.hidden || same(p.author, login) || p.awaitingApproval.length) continue;
     const place = placeOf(p, now);
     if (place.age !== 'stuck' || !BLOCKED_LANES.has(place.lane)) continue;
     out.push(
