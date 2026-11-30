@@ -24,6 +24,7 @@ import { pullRequests } from '../db/schema.js';
 import { buildContribute, type ContributeModel } from '../widgets/contribute.js';
 import { isEpic } from '../widgets/epics.js';
 import type { WidgetService } from '../widgets/service.js';
+import { findRepoId } from '../widgets/snapshot.js';
 import { viewerOf } from './viewer.js';
 
 export interface ContributeOptions {
@@ -60,8 +61,8 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
     if (!isPlanner(req)) {
       const { snap } = await o.widgets.view(viewerOf(req));
       const model = buildContribute(snap, { login: user(req).login, roles: user(req).roles, planner: false });
-      // A merged PR of theirs, ever: the first-time guide folds.
-      if (model.yours) model.yours.merged = await hasMerged(user(req).login);
+      // GitHub didn't call them a contributor yet: a merged PR of theirs the Hub has, then.
+      if (model.yours && !model.yours.merged) model.yours.merged = await hasMerged(user(req).login, snap.repo);
       return model;
     }
     // The sign-in teams' members and the listed logins, with their roles now: not
@@ -80,11 +81,20 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
     );
   });
 
-  const hasMerged = async (login: string): Promise<boolean> => {
+  /** A merged PR of theirs in the repository, among those the Hub has (its sync keeps the latest, and every merge since). */
+  const hasMerged = async (login: string, repo: { owner: string; name: string } | null): Promise<boolean> => {
+    const id = repo ? await findRepoId(o.db, repo.owner, repo.name) : null;
+    if (id == null) return false;
     const [row] = await o.db
       .select({ n: pullRequests.number })
       .from(pullRequests)
-      .where(and(eq(pullRequests.state, 'merged'), sql`lower(${pullRequests.authorLogin}) = ${login.toLowerCase()}`))
+      .where(
+        and(
+          eq(pullRequests.repoId, id),
+          eq(pullRequests.state, 'merged'),
+          sql`lower(${pullRequests.authorLogin}) = ${login.toLowerCase()}`,
+        ),
+      )
       .limit(1);
     return !!row;
   };

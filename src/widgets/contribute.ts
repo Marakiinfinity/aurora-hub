@@ -155,7 +155,7 @@ export function buildContribute(
       planner: false,
       people: [contributePerson(reader.login, reader.roles, snap)],
       offerable: [],
-      yours: buildYourWork(reader.login, reader.roles, snap),
+      yours: buildYourWork(reader.login, snap),
     };
   const byLogin = new Map<string, { login: string; roles: readonly string[] }>();
   // Someone known only by a planner's offer or a claim: no role known, so only the picks.

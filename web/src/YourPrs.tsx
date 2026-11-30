@@ -6,6 +6,7 @@
 
 import { IconChevronDown, IconChevronRight } from '@tabler/icons-react';
 import { useState } from 'react';
+import { sessionWhy, TRACK } from '../../src/domain/plain-words';
 import { follow } from './route';
 import { Since } from './time';
 import type { ExplainedPr, PrGroup, YourWork } from './types';
@@ -17,15 +18,7 @@ const GROUPS: { id: PrGroup; label: string; tone: Tone | null }[] = [
   { id: 'line', label: 'In line', tone: null },
   { id: 'parked', label: 'Not in review yet', tone: null },
 ];
-const TRACK = ['Opened', 'Checks', 'Review', 'Ready', 'Merged'];
 const MACHINES = '/machines';
-
-/** Waiting sessions in words, as Today words them. */
-const SESSION_WHY = {
-  question: 'Claude asks you a question',
-  permission: 'Claude asks for your approval',
-  reply: 'Claude waits for your reply',
-} as const;
 
 export function YourPrs({ yours }: { yours: YourWork }) {
   const count = (g: PrGroup) => yours.prs.filter((p) => p.group === g).length;
@@ -49,7 +42,7 @@ export function YourPrs({ yours }: { yours: YourWork }) {
               <WorkRow
                 key={`${s.machine}-${s.task ?? ''}-${s.startedAt ?? ''}`}
                 kind="session"
-                title={s.waitingFor ? SESSION_WHY[s.waitingFor] : 'A Claude session waits for you'}
+                title={sessionWhy(s.waitingFor).replace(/^a/, 'A')}
                 rail="amber"
                 detail={[s.machine, s.task, s.pr ? `PR #${s.pr.number}` : null].filter(Boolean).join(' · ')}
                 since={s.since}
@@ -108,24 +101,26 @@ function YourPr({ p }: { p: ExplainedPr }) {
       sinceTitle="Opened"
     >
       <div className="your-pr-more">
-        <div className="your-chips">
-          {p.agent ? <Tag tone="teal">Your agent is on it · {p.agent}</Tag> : null}
-          {p.description ? (
-            <button
-              type="button"
-              className="tag tone-amber your-desc"
-              aria-expanded={open}
-              onClick={() => setOpen(!open)}
-            >
-              {open ? <IconChevronDown size={12} aria-hidden /> : <IconChevronRight size={12} aria-hidden />}
-              Description: {p.description.length} {p.description.length === 1 ? 'part' : 'parts'} missing
-            </button>
-          ) : null}
-        </div>
+        {p.agent || p.description ? (
+          <div className="your-chips">
+            {p.agent ? <Tag tone="teal">Your agent is on it · {p.agent}</Tag> : null}
+            {p.description ? (
+              <button
+                type="button"
+                className="tag tone-amber your-desc"
+                aria-expanded={open}
+                onClick={() => setOpen(!open)}
+              >
+                {open ? <IconChevronDown size={12} aria-hidden /> : <IconChevronRight size={12} aria-hidden />}
+                Description: {p.description.length} {p.description.length === 1 ? 'part' : 'parts'} missing
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         <Track p={p} />
       </div>
       {open && p.description ? (
-        <ul className="your-desc-list">
+        <ul className="your-desc-list" id={`desc-${p.pr.number}`}>
           {p.description.map((d) => (
             <li key={d}>{d}</li>
           ))}
@@ -160,7 +155,10 @@ function Track({ p }: { p: ExplainedPr }) {
 export function YourSide({ yours }: { yours: YourWork }) {
   const s = yours.slots;
   return (
-    <aside className="your-side" aria-label="Around your work">
+    <aside className="your-side" aria-labelledby="your-side">
+      <h2 id="your-side" className="visually-hidden">
+        Around your work
+      </h2>
       {s ? (
         <section className="side-panel" aria-labelledby="your-slots">
           <h3 id="your-slots">Your review slots</h3>
@@ -226,10 +224,12 @@ export function YourSide({ yours }: { yours: YourWork }) {
               Open a pull request from the template. Its title is <code>type(area): summary</code>, and the
               description's sections are checked.
             </li>
-            <li>
-              Up to {s?.limit ?? 10} of your pull requests are reviewed at once; the others wait in line, and come back
-              on their own.
-            </li>
+            {s ? (
+              <li>
+                Up to {s.limit} of your pull requests are reviewed at once; the others wait in line, and come back on
+                their own.
+              </li>
+            ) : null}
           </ol>
           <p className="muted">This folds away after your first merged pull request.</p>
         </section>

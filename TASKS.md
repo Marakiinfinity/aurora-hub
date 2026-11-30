@@ -60,9 +60,10 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
   - ⬜ Later: no median time to test yet (the mockup's second figure).
   - ⬜ Later: `GET /api/qa` reads the merged fixes of the last 120 days on each call, with no index on `merged_at`: cheap at a few thousand PRs, an index or the snapshot if it grows.
   - ⬜ Later: Today's To test also counts issues whose fix is open or in no build yet; the bench's Ready to test doesn't. Align them if the owner wants.
-- 🟡 PR 10: Contribute explains itself (2026-11-30; task `contribute-explained`): a contributor's open PRs grouped by whose move it is (`src/widgets/your-prs.ts`, from the work engine's reasons), each with its status in one plain sentence, the reviewer named from their side, and a five-step track (`web/src/YourPrs.tsx`); the description as a chip while `needs-description`; with a reporter, the PR their agent is on, their waiting sessions and machines; their review slots; a first-time guide that folds after their first merge; no team-only term.
+- 🟡 PR 10: Contribute explains itself (2026-11-29; task `contribute-explained`): a contributor's open PRs grouped by whose move it is (`src/widgets/your-prs.ts`, from the work engine's reasons), each with its status in one plain sentence, the reviewer named from their side, and a five-step track (`web/src/YourPrs.tsx`); the description as a chip while `needs-description`; with a reporter, the PR their agent is on, their waiting sessions and machines; their review slots; a first-time guide that folds after their first merge; no team-only term.
   - ⬜ Later: the guide's "build the viewer" link is the repository's README; a link of its own if the viewer gets a build page.
   - ⬜ Later: who will review an outside PR next is unknown until the review queue (PR 14): "Waiting for a review" names nobody yet.
+  - ⬜ Later: `GET /api/contribute` asks the database for a merged PR of theirs while GitHub hasn't called them a contributor, with no index on the author: cheap at today's size.
 - ⬜ PR 11: the planners' Control room, with View as.
 - ⬜ PR 12: the keyboard (j/k, Enter, o, g t / g s / g b), palette actions, one filter bar with saved views.
 - ⬜ PR 13: the tray app shows the Act now count and notifies for the same reasons as Web Push.

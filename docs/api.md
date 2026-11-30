@@ -169,10 +169,12 @@ sentence, `at` the time between its two parts or null), `track` as
 and whose the next one is: `you`, `team`, `line` or null), `description`
 (the parts missing while it carries `needs-description`, else null),
 `agent` (the machine their task is on, with a reporter) and `openedAt`),
-`sessions` (their Claude sessions waiting for them), `machines`
+`sessions` (their Claude sessions waiting for them: `machine`, `task`,
+`waitingFor`, `startedAt`, `pr`, `since`), `machines`
 (`machine`, `online`, `reportedAt`, `tasks`, `working`), `slots`
 (`{ inReview, limit, waiting }` for an outside contributor, else null),
-`merged` (a PR of theirs has merged) and `repo` (`{ url, defaultBranch }`).
+`merged` (they have contributed: GitHub's association on a PR of theirs,
+or a merged PR of theirs the Hub has) and `repo` (`{ url, defaultBranch }`).
 
 | Request                                        | Does                                                          | Token |
 | ---------------------------------------------- | ------------------------------------------------------------- | ----- |

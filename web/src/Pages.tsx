@@ -1023,7 +1023,6 @@ export function ContributePage() {
                       </Section>
                     )}
                     <Section title="Offered to you" count={p.offered.length} fold="contribute-offered">
-                      <p className="muted section-lead">Claim one and it is yours: nobody else can take it.</p>
                       {offered(p, false)}
                     </Section>
                     <Section title="Claimed by you" count={p.claimed.length}>

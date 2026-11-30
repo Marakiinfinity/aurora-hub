@@ -30,7 +30,7 @@ function snapPr(
     title: node.title,
     url: node.url,
     author: 'visitor',
-    authorAssociation: association ?? 'CONTRIBUTOR',
+    authorAssociation: association ?? 'FIRST_TIME_CONTRIBUTOR',
     isBot: false,
     isDraft: node.isDraft,
     additions: 1,
@@ -89,7 +89,8 @@ const snap = (o: Partial<Snapshot> = {}): Snapshot => ({
   planners: [],
   ...o,
 });
-const by = (n: number, s = snap()) => buildYourWork('visitor', ['contributor'], s).prs.find((p) => p.pr.number === n);
+const by = (n: number, s = snap()) => buildYourWork('visitor', s).prs.find((p) => p.pr.number === n);
+const OK = '## Review\n**Verdict: ✅ ready to merge**';
 const sentence = (n: number, s?: Snapshot) => {
   const st = by(n, s)?.status;
   return st ? `${st.lead}${st.at ? ' <at>' : ''}${st.then}` : null;
@@ -97,7 +98,7 @@ const sentence = (n: number, s?: Snapshot) => {
 
 describe("a contributor's own work, explained", () => {
   it('groups their PRs by whose move it is: theirs, the team, a slot, nobody yet', () => {
-    const w = buildYourWork('visitor', ['contributor'], snap());
+    const w = buildYourWork('visitor', snap());
     // The groups in order: needs you, with the team, in line, not in review yet.
     expect([...new Set(w.prs.map((p) => p.group))]).toEqual(['you', 'team', 'line', 'parked']);
     const groups = Object.fromEntries(w.prs.map((p) => [p.pr.number, p.group]));
@@ -126,7 +127,7 @@ describe("a contributor's own work, explained", () => {
   it('counts the PRs ahead of one waiting for a review slot, the oldest first', () => {
     expect(sentence(48)).toBe('Waiting for a review slot: next in line. It comes back on its own');
     expect(sentence(50)).toBe('Waiting for a review slot: 1 ahead of you. It comes back on its own');
-    expect(buildYourWork('visitor', ['contributor'], snap()).slots).toEqual({
+    expect(buildYourWork('visitor', snap()).slots).toEqual({
       inReview: 5,
       limit: 10,
       waiting: [48, 50],
@@ -135,7 +136,7 @@ describe("a contributor's own work, explained", () => {
 
   it('has no slots for a member of the team, whose PRs take none', () => {
     const member = snap({ prs: [snapPr(pr(60, { rollup: 'SUCCESS' }), { association: 'MEMBER' })] });
-    expect(buildYourWork('visitor', ['contributor'], member).slots).toBeNull();
+    expect(buildYourWork('visitor', member).slots).toBeNull();
   });
 
   it('draws the track: the steps done, and whose the next one is', () => {
@@ -192,7 +193,7 @@ describe("a contributor's own work, explained", () => {
         row({ login: 'tester', machine: 'their-pc' }),
       ],
     });
-    const w = buildYourWork('visitor', ['contributor'], s);
+    const w = buildYourWork('visitor', s);
     expect(w.prs.find((p) => p.pr.number === 53)?.agent).toBe('home-pc');
     expect(w.sessions.map((x) => [x.machine, x.task, x.waitingFor])).toEqual([['home-pc', 'slot', 'question']]);
     expect(w.machines).toEqual([
@@ -204,8 +205,53 @@ describe("a contributor's own work, explained", () => {
         working: true,
       },
     ]);
+    // A machine gone quiet: no agent on it, nothing waits, nothing runs.
+    const quiet = buildYourWork('visitor', {
+      ...s,
+      agents: s.agents.map((r) => ({ ...r, reportedAt: '2026-11-28T08:00:00Z' })),
+    });
+    expect([quiet.prs.some((p) => p.agent), quiet.sessions, quiet.machines[0]?.working]).toEqual([false, [], false]);
     // Without a reporter: none of it.
-    const none = buildYourWork('visitor', ['contributor'], snap());
+    const none = buildYourWork('visitor', snap());
     expect([none.sessions, none.machines, none.prs.some((p) => p.agent)]).toEqual([[], [], false]);
+  });
+
+  it('names a reviewer from their side: never the author themself, nor a bot', () => {
+    const s = snap({
+      reviewsPosted: [
+        { pr: 46, author: 'tester', at: ASKED, askedChanges: true },
+        { pr: 46, author: 'visitor', at: '2026-11-21T11:00:00Z' },
+        { pr: 46, author: 'helper[bot]', at: '2026-11-21T12:00:00Z' },
+      ],
+    });
+    expect(sentence(46, s)).toBe('tester asked for changes <at>: push a fix, and it goes back to them');
+  });
+
+  it("explains every place their work gives a PR, whatever else they are: a maintainer's own included", () => {
+    const s = snap({
+      prs: [
+        snapPr(pr(70, { rollup: 'SUCCESS', comments: [['2026-11-27T10:00:00Z', OK]] })),
+        snapPr(pr(71, { rollup: 'SUCCESS', queue: { position: 1, state: 'UNMERGEABLE' } })),
+        snapPr(pr(72, { rollup: 'SUCCESS' }), { mergeable: 'CONFLICTING' }),
+        snapPr(pr(73, { labels: ['on-hold'] })),
+      ],
+      reviewsPosted: [{ pr: 70, author: 'tester', at: '2026-11-27T10:00:00Z' }],
+    });
+    const w = buildYourWork('visitor', s);
+    expect(w.prs.map((p) => [p.pr.number, p.group, p.track])).toEqual([
+      [72, 'you', { done: 2, now: 'you' }],
+      [70, 'team', { done: 4, now: 'team' }],
+      [71, 'team', { done: 4, now: 'team' }],
+      [73, 'parked', { done: 1, now: null }],
+    ]);
+    expect(sentence(70, s)).toBe('Approved by tester <at>: waiting to be merged');
+    expect(sentence(71, s)).toBe('Stuck in the merge queue: a maintainer looks into it');
+    expect(sentence(73, s)).toBe('On hold');
+  });
+
+  it('folds the guide once GitHub calls them a contributor', () => {
+    expect(buildYourWork('visitor', snap()).merged).toBe(false);
+    const before = snap({ prs: [snapPr(pr(60, { rollup: 'SUCCESS' }), { association: 'CONTRIBUTOR' })] });
+    expect(buildYourWork('visitor', before).merged).toBe(true);
   });
 });

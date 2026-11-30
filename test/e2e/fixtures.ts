@@ -79,14 +79,14 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
       ...pr(47, { rollup: 'SUCCESS', labels: ['needs-description'], updatedAt: at }),
       title: 'feat(ui): an outside PR with half a description',
       author: { login: VISITOR },
-      authorAssociation: 'CONTRIBUTOR',
+      authorAssociation: 'FIRST_TIME_CONTRIBUTOR',
       body: 'Adds a button, see #12.\n\n## What it is for\n\nA button.\n\n## Origin [docs](https://example.org/docs)\n\nNo.\n\n## What changes\n\n- **Interface:**\n\n## Tests\n\n- [ ] `scripts/check.ps1` green (fmt, clippy, tests)\n',
     },
     {
       ...pr(48, { rollup: 'SUCCESS', labels: ['waiting-for-slot'], updatedAt: at }),
       title: 'feat(chat): an outside PR waiting for a review slot',
       author: { login: VISITOR },
-      authorAssociation: 'CONTRIBUTOR',
+      authorAssociation: 'FIRST_TIME_CONTRIBUTOR',
     },
   ];
   await db.transaction(async (tx) => {

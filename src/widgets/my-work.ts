@@ -33,6 +33,7 @@
 import { type Hat, isMaintainer, workRoles } from '../access/access.js';
 import type { WaitingFor } from '../db/schema.js';
 import { type Age, ageOf, maintainerWhy, placeOf } from '../domain/pipeline.js';
+import { sessionWhy } from '../domain/plain-words.js';
 import { PR_SLOT_LABEL } from '../domain/pr-slots.js';
 import {
   compareRanked,
@@ -70,14 +71,6 @@ export interface TodaySession {
   startedAt: string | null;
   /** The PR it last ran `gh pr` on, when it is one of the open PRs they may see. */
   pr: { number: number; title: string } | null;
-}
-
-/** What a waiting session's line says it waits for. */
-export function sessionWhy(waitingFor: WaitingFor | null): string {
-  if (waitingFor === 'question') return 'Claude asks you a question';
-  if (waitingFor === 'permission') return 'Claude asks for your approval';
-  if (waitingFor === 'reply') return 'Claude waits for your reply';
-  return 'a Claude session waits for you';
 }
 
 export type Stage = 'act' | 'next' | 'flight' | 'others' | 'parked';
@@ -214,7 +207,8 @@ const same = (a: string | null | undefined, b: string) => a?.toLowerCase() === b
 const hasLabel = (labels: string[], l: string) => labels.some((x) => x.toLowerCase() === l);
 
 // The hats (workRoles) live with the roles, in src/access/access.ts: the web app's sidebar reads them too.
-export { workRoles };
+// Its words live with the web app's (src/domain/plain-words.ts).
+export { sessionWhy, workRoles };
 
 /** An item while it is built: with the key it sorts by. */
 type Draft = WorkItem & { order: Ranked; first?: boolean };
@@ -237,6 +231,32 @@ function merge<T>(a: T[], b: T[], cmp: (x: T, y: T) => number): T[] {
   let j = 0;
   while (i < a.length && j < b.length) out.push(cmp(a[i] as T, b[j] as T) <= 0 ? (a[i++] as T) : (b[j++] as T));
   return [...out, ...a.slice(i), ...b.slice(j)];
+}
+
+/**
+ * Where an author's own PR is, and why: the stage of its next move. A draft
+ * is still being written: nothing presses, a conflict included. Contribute
+ * explains the same places (./your-prs.ts).
+ */
+export function authorPlace(
+  p: SnapshotPr,
+  now: Date,
+): { reason: ReasonCode; stage: 'act' | 'flight' | 'others' | 'parked'; why?: string } {
+  if (p.isDraft) return { reason: 'draft', stage: 'parked', why: 'draft' };
+  if (p.state.hidden)
+    // Waiting for a review slot is the team's move; on hold, nobody's.
+    return hasLabel(p.labels, PR_SLOT_LABEL) && !hasLabel(p.labels, 'on-hold')
+      ? { reason: 'slot', stage: 'others', why: 'waiting for a review slot' }
+      : { reason: 'on-hold', stage: 'parked', why: 'on hold' };
+  if (p.state.waiting === 'CI FAIL') return { reason: 'ci-failed', stage: 'act' };
+  if (p.state.waiting === 'CHANGES ASKED') return { reason: 'changes-asked', stage: 'act' };
+  if (p.mergeable === 'CONFLICTING') return { reason: 'conflict', stage: 'act', why: 'needs rebase' };
+  const { lane } = placeOf(p, now);
+  if (lane === 'decision') return { reason: 'awaits-decision', stage: 'flight' };
+  if (lane === 'ready') return { reason: 'ready', stage: 'flight' };
+  if (lane === 'queue') return { reason: 'merge-queue', stage: 'flight' };
+  if (p.awaitingApproval.length) return { reason: 'runs-pending', stage: 'others', why: 'runs to approve' };
+  return { reason: 'in-review', stage: 'others' };
 }
 
 export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): MyWork {
@@ -371,27 +391,11 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
       }),
     );
 
-  // Their PRs, each in the stage of its next move. A draft is still being
-  // written: nothing presses, a conflict included.
+  // Their PRs, each in the stage of its next move (authorPlace).
+  const stageOf = { act, flight, others, parked };
   for (const p of mine) {
-    const own = (o: Pick<Draft, 'reason'> & Partial<Draft>) => prItem(p, { relation: 'author', ...o });
-    if (p.isDraft) parked.push(own({ reason: 'draft', why: 'draft' }));
-    else if (p.state.hidden)
-      // Waiting for a review slot is the team's move; on hold, nobody's.
-      hasLabel(p.labels, PR_SLOT_LABEL) && !hasLabel(p.labels, 'on-hold')
-        ? others.push(own({ reason: 'slot', why: 'waiting for a review slot' }))
-        : parked.push(own({ reason: 'on-hold', why: 'on hold' }));
-    else if (p.state.waiting === 'CI FAIL') act.push(own({ reason: 'ci-failed' }));
-    else if (p.state.waiting === 'CHANGES ASKED') act.push(own({ reason: 'changes-asked' }));
-    else if (p.mergeable === 'CONFLICTING') act.push(own({ reason: 'conflict', why: 'needs rebase' }));
-    else {
-      const { lane } = placeOf(p, now);
-      if (lane === 'decision') flight.push(own({ reason: 'awaits-decision' }));
-      else if (lane === 'ready') flight.push(own({ reason: 'ready' }));
-      else if (lane === 'queue') flight.push(own({ reason: 'merge-queue' }));
-      else if (p.awaitingApproval.length) others.push(own({ reason: 'runs-pending', why: 'runs to approve' }));
-      else others.push(own({ reason: 'in-review' }));
-    }
+    const { reason, stage, why } = authorPlace(p, now);
+    stageOf[stage].push(prItem(p, { relation: 'author', reason, ...(why ? { why } : {}) }));
   }
 
   // Reviews: the ones they are in now (their reporter says so), then those

@@ -481,16 +481,18 @@ offered again as before.
     push a fix", "tester is reviewing it now", "tester asked for changes 2 h
     ago: push a fix, and it goes back to them", after a push "You answered
     the changes asked: back in tester's queue", "Waiting for a review slot:
-    1 ahead of you"), the reviewer named from the latest `## Review` comment
-    (logins are public on GitHub), and a track of five steps (Opened,
+    1 ahead of you"), the reviewer named from their latest review comment
+    of the last 14 days (`## Review`, `## Maintainer review` or `## Changes
+    requested`; not the author's own, nor a bot's; logins are public on
+    GitHub), and a track of five steps (Opened,
     Checks, Review, Ready, Merged): the steps done in green, the next one
     amber when it is theirs, violet when the team's, grey when in line.
   - **The description is a chip**, not a checklist: only a PR carrying
     `needs-description` shows "Description: n parts missing", which opens
     the parts the check's rules still find; a complete one shows nothing.
   - With a reporter (opt-in): "Your agent is on it" on the PR whose branch
-    a task of theirs is on, their Claude sessions waiting for them at the
-    top, and their machines beside. Without one, a single line points to
+    a task of theirs is on (a machine reporting now), their Claude sessions
+    waiting for them at the top, and their machines beside. Without one, a single line points to
     the desktop app ([My machines](#my-machines)).
   - **Offered to you**, a planner's picks first, then the profile's, each
     in their queue's order (Priority, then their profile's entries, then
@@ -505,7 +507,9 @@ offered again as before.
     of their PRs are reviewed, of the limit, and which wait in line), **My
     machines**, and a **First time here?** guide (building the viewer,
     claiming, the PR title and description, the slots) that folds away for
-    good once a PR of theirs has merged.
+    good once they have contributed: GitHub calls them a contributor on one
+    of their PRs, or the Hub has a merged PR of theirs. The slots count the
+    PRs their access shows: all of their own under the contributor rule.
 - **For a planner**: everyone with the `contributor` role (from their
   sign-in teams or logins), and whoever has a planner's offer or a claim,
   each with what is offered to them, an **Offer** picker (the open issues on

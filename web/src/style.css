@@ -2757,10 +2757,6 @@ a.person-link:hover {
   gap: var(--sp-3);
   min-width: 0;
 }
-.section-lead {
-  margin: 0 0 var(--sp-2);
-  font-size: var(--fs-13);
-}
 .your-prs-head {
   display: flex;
   flex-wrap: wrap;
@@ -2788,12 +2784,15 @@ a.person-link:hover {
 .your-status {
   font-weight: 600;
 }
+/* The status is the row's point: it wraps rather than being cut. */
+.your-group .row-detail {
+  white-space: normal;
+}
 .your-pr-more {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--sp-2) var(--sp-4);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
   margin-top: var(--sp-2);
 }
 .your-chips {
@@ -2815,8 +2814,7 @@ a.person-link:hover {
   font-size: var(--fs-13);
 }
 .track {
-  flex: 0 1 280px;
-  min-width: 220px;
+  width: min(100%, 300px);
 }
 .track-bar,
 .track-labels {
