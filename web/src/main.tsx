@@ -181,8 +181,6 @@ function App() {
             </span>
           ) : null}
         </header>
-        {/* The cards' pages' filter; Pull requests draws its own, with its views and sort. */}
-        {lensView && seesPrs && route.page === 'cards' ? <CardsFilterBar key={path} /> : null}
         {route.page === 'home' ? (
           // Once the Hub knows who you are: your Start page, or your roles' home.
           known ? (
@@ -219,7 +217,7 @@ function App() {
         ) : route.page === 'view-as' ? (
           <ViewAsPage key={route.login} login={route.login} />
         ) : route.page === 'cards' ? (
-          <CardPage path={route.path} cards={cards} />
+          <CardPage path={route.path} cards={cards} filter={lensView && seesPrs} />
         ) : route.page === 'person' ? (
           <PersonPage login={route.login} />
         ) : route.page === 'epic' ? (
@@ -254,7 +252,7 @@ function Redirect({ to }: { to: string }) {
 }
 
 /** A card's own page (web/src/nav.ts): its cards one above the other, those their access leaves something in. */
-function CardPage({ path, cards }: { path: string; cards: string[] }) {
+function CardPage({ path, cards, filter }: { path: string; cards: string[]; filter: boolean }) {
   const page = CARD_PAGES[path];
   const ids = (page?.cards ?? []).filter((id) => cards.includes(id));
   // Its name in the tab, as the other pages have theirs.
@@ -264,6 +262,8 @@ function CardPage({ path, cards }: { path: string; cards: string[] }) {
   }, [page]);
   return (
     <main className="card-page">
+      {/* The PRs' filter, on the pages whose cards list PRs (People, Builds), for whoever sees PRs. */}
+      {filter && ids.length ? <CardsFilterBar key={path} /> : null}
       {ids.length ? (
         ids.map((id) => {
           const Card = CARDS[id]?.Component;
