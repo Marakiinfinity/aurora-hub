@@ -128,9 +128,9 @@ describe('Visibility', () => {
     ];
     const given = givenToTest('ann', board);
     expect([...given]).toEqual([3]);
-    expect(fixesGiven({ closesIssues: [9, 3] }, given)).toBe(true);
-    expect(fixesGiven({ closesIssues: [4] }, given)).toBe(false);
-    expect(fixesGiven({}, given)).toBe(false);
+    expect(fixesGiven({ issues: [9, 3] }, given)).toBe(true);
+    expect(fixesGiven({ issues: [4] }, given)).toBe(false);
+    expect(fixesGiven({ issues: [] }, given)).toBe(false);
   });
 
   it('shows all QA work at all, and none at none', () => {

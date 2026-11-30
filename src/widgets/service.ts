@@ -160,7 +160,7 @@ export class WidgetService {
     }
     // After the models: a page sent its widgets again gets the new ones.
     const scopeKey = JSON.stringify([
-      snap.prs.map((p) => [p.number, p.author, p.labels, p.closesIssues, p.reviewing]),
+      snap.prs.map((p) => [p.number, p.author, p.labels, p.closesIssues, p.refsIssues, p.reviewing]),
       snap.issues,
       snap.board,
       snap.reviewsPosted,

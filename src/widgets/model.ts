@@ -95,6 +95,8 @@ export interface SnapshotPr {
   awaitingApproval: AwaitingRun[];
   /** Issues it closes on merge. */
   closesIssues: number[];
+  /** Issues its description refers to (`Refs #n`, src/domain/issue-refs.ts): linked as those it closes are. */
+  refsIssues?: number[];
   /** Team members reviewing it now (their reporter and Claude hook): src/widgets/work.ts reviewersByPr. */
   reviewing?: string[];
   /** MERGEABLE, CONFLICTING or UNKNOWN. */

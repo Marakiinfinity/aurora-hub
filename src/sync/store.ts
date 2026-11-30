@@ -5,6 +5,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { mergeQueueEntries, prComments, prCommits, pullRequests, repos } from '../db/schema.js';
+import { refsIssues } from '../domain/issue-refs.js';
 import type { GqlPullRequest } from '../domain/pr-input.js';
 import { REVIEW_RELEVANT } from '../webhooks/handlers.js';
 import { storeGraphqlRollup } from './repo-store.js';
@@ -40,7 +41,7 @@ export async function storePrNode(tx: Tx, repoId: number, p: GqlPullRequest, fet
     title: p.title,
     url: p.url,
     // Absent from older recordings: left as stored.
-    ...(p.body !== undefined ? { body: p.body } : {}),
+    ...(p.body !== undefined ? { body: p.body, refsIssues: refsIssues(p.body, p.url) } : {}),
     authorLogin: p.author?.login ?? null,
     authorType: p.author?.__typename ?? null,
     authorAssociation: p.authorAssociation ?? null,

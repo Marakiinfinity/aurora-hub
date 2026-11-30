@@ -11,6 +11,7 @@
 // browser only draws the result.
 
 import type { AgentSession, WaitingFor } from '../db/schema.js';
+import { linkedIssues } from '../domain/issue-refs.js';
 import { isEpic } from './epics.js';
 import { isOutside, type PrView, prView, type SnapshotPr } from './model.js';
 import type { SnapshotBoardIssue } from './phase2.js';
@@ -297,7 +298,7 @@ export function buildWork(s: WorkSnapshot): WorkModel {
   const staleBefore = now - s.staleDays * 86_400_000;
   const open = s.prs.filter((p) => !p.isBot);
   const prClosing = new Map<number, SnapshotPr>();
-  for (const p of open) for (const n of p.closesIssues ?? []) if (!prClosing.has(n)) prClosing.set(n, p);
+  for (const p of open) for (const n of linkedIssues(p)) if (!prClosing.has(n)) prClosing.set(n, p);
   const byNumber = new Map(s.board.map((i) => [i.number, i]));
 
   const issueView = (i: SnapshotBoardIssue): WorkIssue => {
@@ -368,7 +369,7 @@ export function buildWork(s: WorkSnapshot): WorkModel {
       })(),
       reportedAt: row.reportedAt,
       pr: pr ? prView(pr) : null,
-      issues: (pr?.closesIssues ?? []).flatMap((n) => {
+      issues: (pr ? linkedIssues(pr) : []).flatMap((n) => {
         const i = byNumber.get(n);
         return i && !isEpic(i) ? [issueView(i)] : [];
       }),

@@ -6,6 +6,7 @@
 // agents; an epic's or a milestone's issues by board column, with the PR
 // that closes each.
 
+import { linkedIssues } from '../domain/issue-refs.js';
 import { type Age, LANES, type LaneId, placeOf } from '../domain/pipeline.js';
 import { isEpic } from './epics.js';
 import { type PrView, prView, type Snapshot, type SnapshotPr } from './model.js';
@@ -131,7 +132,7 @@ export function buildIssueDetail(
 ): IssueDetail {
   const order = LANES.map((l) => l.id);
   const prs = snap.prs
-    .filter((p) => !p.isBot && p.closesIssues.includes(i.number))
+    .filter((p) => !p.isBot && linkedIssues(p).includes(i.number))
     .map((p) => placed(p, now))
     .sort((a, b) => Number(a.onHold) - Number(b.onHold) || order.indexOf(b.lane) - order.indexOf(a.lane));
   const parent = i.parentNumber != null ? snap.board.find((b) => b.number === i.parentNumber) : undefined;
@@ -192,7 +193,7 @@ function closers(snap: Snapshot, now: Date): Map<number, PlacedPr> {
   const order = LANES.map((l) => l.id);
   const out = new Map<number, PlacedPr>();
   for (const p of snap.prs.filter((x) => !x.isBot))
-    for (const n of p.closesIssues) {
+    for (const n of linkedIssues(p)) {
       const here = placed(p, now);
       const there = out.get(n);
       // An active PR before one on hold, then the furthest along.

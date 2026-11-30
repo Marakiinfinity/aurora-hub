@@ -12,13 +12,13 @@ board isn't planned yet. Every stage follows three keys, in this order
 
 1. the board's **Priority** field (Urgent, High, Medium, Low, then none). A
    PR is not on the board: it takes the best Priority of the issues it
-   closes;
+   closes or refers to (`Refs #n`);
 2. the **entries** of the profiles: your own profile's first, then the team
    focus's, each in its planner's order. An entry is a **label**, or **PR
    review**: the PRs ready for your review (not yours, nobody reviewing
    them, no conflict, no review of yours since their last update). An item
    takes the place of its best entry; a PR counts its own labels and those
-   of the issues it closes, and PR review;
+   of those issues, and PR review;
 3. **how long it has waited** (opened), the longest first.
 
 So PR review placed first puts the PRs to review before your issues of the

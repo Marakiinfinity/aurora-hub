@@ -17,7 +17,7 @@ import type { Snapshot } from './model.js';
 import { TO_TEST } from './my-work.js';
 import type { SnapshotRelease } from './phase2.js';
 
-/** A PR that closes an issue given to them, as the route read it: what a fix needs to be placed. */
+/** A PR that closes or refers to an issue given to them, as the route read it: what a fix needs to be placed. */
 export interface BenchFix {
   number: number;
   title: string;
@@ -25,7 +25,8 @@ export interface BenchFix {
   /** Null while it is open. */
   mergedAt: string | null;
   createdAt: string | null;
-  closesIssues: number[];
+  /** The issues it closes or refers to (src/domain/issue-refs.ts linkedIssues). */
+  issues: number[];
 }
 
 export interface BenchBuild {
@@ -42,7 +43,7 @@ export interface BenchItem {
   status: string | null;
   /** Since when it has waited: its column's change, else its last update. */
   since: string | null;
-  /** The PR that fixes it: the latest merged one, else an open one; null when none closes it. */
+  /** The PR that fixes it: the latest merged one, else an open one; null when none closes it or refers to it. */
   fix: { number: number; title: string; url: string; mergedAt: string | null } | null;
   nightly: BenchBuild | null;
   stable: BenchBuild | null;
@@ -91,7 +92,7 @@ export function buildBench(
     // To test, as Today has it: in Waiting Review, not commented on by them since it got there.
     const answered = !!b.qaCommentedAt && !!b.statusSince && Date.parse(b.qaCommentedAt) > Date.parse(b.statusSince);
     const toTest = b.boardStatus === TO_TEST && !answered;
-    const closing = fixes.filter((f) => f.closesIssues.includes(b.number));
+    const closing = fixes.filter((f) => f.issues.includes(b.number));
     const merged = newest(
       closing.filter((f) => f.mergedAt),
       (f) => f.mergedAt ?? '',

@@ -18,6 +18,7 @@ import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import { issues, pullRequests, taskLines } from '../db/schema.js';
 import { withClaims } from '../domain/contribute.js';
+import { linkedIssues } from '../domain/issue-refs.js';
 import type { TaskMarker } from '../domain/tasks.js';
 import { iso } from '../state/pr-state-store.js';
 import { BOARD_STATUSES } from '../widgets/phase2.js';
@@ -50,7 +51,7 @@ export interface BoardItem {
   /** An epic's sub-issues. */
   sub: { total: number; done: number } | null;
   parent: number | null;
-  /** The open PR that closes it. */
+  /** The open PR that closes it or refers to it. */
   pr: { number: number; url: string } | null;
 }
 
@@ -187,13 +188,18 @@ export async function registerBrowse(app: FastifyInstance, o: BrowseOptions) {
     );
     const shownPrs = new Set(snap.prs.map((p) => p.number));
     const prRows = await o.db
-      .select({ number: pullRequests.number, url: pullRequests.url, closes: pullRequests.closesIssues })
+      .select({
+        number: pullRequests.number,
+        url: pullRequests.url,
+        closesIssues: pullRequests.closesIssues,
+        refsIssues: pullRequests.refsIssues,
+      })
       .from(pullRequests)
       .where(and(eq(pullRequests.repoId, id), eq(pullRequests.state, 'open')));
     const prs = new Map<number, { number: number; url: string }>();
     for (const p of prRows) {
       if (!v.full && !shownPrs.has(p.number)) continue;
-      for (const n of p.closes) if (!prs.has(n)) prs.set(n, { number: p.number, url: p.url });
+      for (const n of linkedIssues(p)) if (!prs.has(n)) prs.set(n, { number: p.number, url: p.url });
     }
     const mine = q.mine === '1' ? ((req.user as { login: string } | null)?.login ?? null) : null;
     return boardList(open, q.list || 'Triage', terms(q.q), mine, prs);

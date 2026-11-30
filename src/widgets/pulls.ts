@@ -45,7 +45,13 @@ export function buildPulls<P>(
   const order: PullLane[] = [...LANES.map((l) => l.id), 'held'];
   const placed = prs.map((p) => {
     const { priority, priorityRank } = prRankInput(
-      { labels: p.labels, closesIssues: p.closesIssues, createdAt: p.createdAt ?? null, updatedAt: p.updatedAt },
+      {
+        labels: p.labels,
+        closesIssues: p.closesIssues,
+        refsIssues: p.refsIssues,
+        createdAt: p.createdAt ?? null,
+        updatedAt: p.updatedAt,
+      },
       linked,
     );
     const place = p.state.hidden

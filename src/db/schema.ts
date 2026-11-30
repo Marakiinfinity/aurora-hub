@@ -86,6 +86,8 @@ export const pullRequests = pgTable(
     autoMerge: boolean('auto_merge').notNull().default(false),
     /** Issues the PR closes on merge (`Closes #n`), linking In progress issues to their PR. */
     closesIssues: jsonb('closes_issues').$type<number[]>().notNull().default([]),
+    /** Issues its description refers to (`Refs #n`), read from the body (src/domain/issue-refs.ts). */
+    refsIssues: jsonb('refs_issues').$type<number[]>().notNull().default([]),
     /** Workflow runs on the head commit waiting for a maintainer's approval (fork PRs). */
     awaitingApproval: jsonb('awaiting_approval').$type<AwaitingRun[]>().notNull().default([]),
     reviewDecision: text('review_decision'),

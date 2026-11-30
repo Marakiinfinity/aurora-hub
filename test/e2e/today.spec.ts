@@ -66,6 +66,8 @@ test('Today lists your work by stage: reviews, tests, a planner’s items and yo
   await group(page, 'Up next').locator('.row', { hasText: '#45' }).locator('.row-title').click();
   const prPanel = page.getByRole('dialog', { name: 'PR #45' });
   await expect(prPanel).toBeVisible();
+  // The issue its description refers to, apart from the one it closes.
+  await expect(prPanel.locator('dt', { hasText: 'Refs' }).locator('+ dd')).toContainText('#904 HUD scaling');
   // The issue it closes opens its own panel, which leads back to the PR.
   await prPanel.getByRole('link', { name: '#940' }).click();
   const closed = page.getByRole('dialog', { name: 'Issue #940' });

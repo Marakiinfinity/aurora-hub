@@ -234,6 +234,27 @@ describe('what each person is sent', () => {
     expect(r.json().closes).toEqual([]);
   });
 
+  it('shows a PR by the label of an issue it refers to (Refs #n), and lists that issue apart from those it closes', async () => {
+    const node = {
+      ...pr(45, { rollup: 'SUCCESS' }),
+      author: { login: 'alice' },
+      body: 'Refs #22\nRefs #21',
+      closingIssuesReferences: { nodes: [{ number: 21 }] },
+    };
+    await db.transaction((tx) => storePrNode(tx, REPO.id, node, NOW.toISOString()));
+    await recomputePrStates(db, REPO.id, []);
+    await putRule('pm', '/api/access/people/ann', {
+      prs: { level: 'none', labels: ['mac'] },
+      issues: { level: 'none' },
+      qa: 'none',
+    });
+    await widgets.refresh();
+    expect(await numbers('ann', '/api/prs', (j: { items: { number: number }[] }) => j.items)).toContain(45);
+    const d = (await get('pm', '/api/prs/45')).json();
+    expect(d.closes.map((i: { number: number }) => i.number)).toEqual([21]);
+    expect(d.refs.map((i: { number: number }) => i.number)).toEqual([22]);
+  });
+
   it('gives a person their own rule instead of their role', async () => {
     await putRule('pm', '/api/access/people/ann', { prs: { level: 'all' }, issues: { level: 'none' }, qa: 'none' });
     await widgets.refresh();

@@ -21,6 +21,7 @@ import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import { issues, milestones, pullRequests, releases, users } from '../db/schema.js';
 import { withClaims } from '../domain/contribute.js';
+import { linkedIssues } from '../domain/issue-refs.js';
 import { QA_LABEL } from '../domain/qa.js';
 import { iso } from '../state/pr-state-store.js';
 import { type BenchFix, buildBench } from '../widgets/bench.js';
@@ -182,7 +183,10 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
         and(
           eq(pullRequests.repoId, i.repoId),
           eq(pullRequests.state, 'merged'),
-          sql`${pullRequests.closesIssues} @> ${JSON.stringify([n])}::jsonb`,
+          or(
+            sql`${pullRequests.closesIssues} @> ${JSON.stringify([n])}::jsonb`,
+            sql`${pullRequests.refsIssues} @> ${JSON.stringify([n])}::jsonb`,
+          ),
         ),
       )
       // The latest: what a QA tests next.
@@ -295,7 +299,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
             )
             // A QA's login spelled as their latest issue has it, the same each time.
             .orderBy(desc(issues.updatedAt), issues.number);
-    // The Test bench's fixes: the PRs closing an issue given to them, whatever their PR level, and
+    // The Test bench's fixes: the PRs closing or referring to an issue given to them, whatever their PR level, and
     // only as the bench shows them (src/access/access.ts fixesGiven). Open ones from the snapshot,
     // merged ones from the last FIX_DAYS.
     const given = givenToTest(viewer.login, snap.board);
@@ -311,6 +315,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
               author: pullRequests.authorLogin,
               authorType: pullRequests.authorType,
               closesIssues: pullRequests.closesIssues,
+              refsIssues: pullRequests.refsIssues,
               mergedAt: pullRequests.mergedAt,
               createdAt: pullRequests.createdAt,
             })
@@ -320,7 +325,10 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
                 eq(pullRequests.repoId, id),
                 eq(pullRequests.state, 'merged'),
                 sql`${pullRequests.mergedAt} >= ${cutoff}`,
-                sql`jsonb_array_length(${pullRequests.closesIssues}) > 0`,
+                or(
+                  sql`jsonb_array_length(${pullRequests.closesIssues}) > 0`,
+                  sql`jsonb_array_length(${pullRequests.refsIssues}) > 0`,
+                ),
               ),
             );
     const fixes: BenchFix[] = [
@@ -332,7 +340,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
           url: p.url,
           mergedAt: iso(p.mergedAt as string),
           createdAt: p.createdAt ? iso(p.createdAt) : null,
-          closesIssues: p.closesIssues ?? [],
+          issues: linkedIssues(p),
         })),
       ...full.prs
         .filter((p) => !p.isBot)
@@ -342,7 +350,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
           url: p.url,
           mergedAt: null,
           createdAt: p.createdAt ?? null,
-          closesIssues: p.closesIssues,
+          issues: linkedIssues(p),
         })),
     ].filter((f) => fixesGiven(f, given));
     // The builds that may carry them: the snapshot keeps the latest 20 releases only, so read

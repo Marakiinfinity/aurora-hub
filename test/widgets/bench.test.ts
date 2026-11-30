@@ -38,7 +38,7 @@ const fix = (n: number, mergedAt: string | null, closes: number[], createdAt = '
   url: `https://github.com/o/r/pull/${n}`,
   mergedAt,
   createdAt,
-  closesIssues: closes,
+  issues: closes,
 });
 const RELEASES = [
   release('nightly-26', '2026-11-26T02:00:00Z', true),

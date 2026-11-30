@@ -109,7 +109,8 @@ claim keeps showing them its issue until it ends (a planner's **Release**
 ends it at once), even once their role or profile would no longer offer it.
 
 PRs and issues can also list **labels**: an item carrying one shows whatever
-the level. A PR counts its own labels and those of the issues it closes. So
+the level. A PR counts its own labels and those of the issues it closes or
+refers to (`Refs #n`, [the dashboard](dashboard.md)). So
 "the QAs see only their QA reviews, and one of them the mac issues too" is
 the `qa` role at PRs none, issues none, QA their own, and that person's own
 rule at the same plus the `mac` label on issues.

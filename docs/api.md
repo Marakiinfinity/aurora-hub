@@ -44,7 +44,10 @@ models leave out the rest.
 `state` is `open`, `merged` or `closed`, and `summary` gives its title,
 address, author, labels and size. `pr`, the PR as the cards show it (CI,
 review, merge queue), is there while it is open and `null` once it is
-merged or closed; `mergedAt` and `closedAt` say when. `description` says
+merged or closed; `mergedAt` and `closedAt` say when. `closes` lists the
+issues it closes and `refs` those its description refers to (`Refs #n`) and
+it doesn't close, each `number`, `title`, `url` and `state`, only those the
+reader may see. `description` says
 what an open PR's description misses, by the description check's rules
 ([the dashboard](dashboard.md#prs-side-panel-prs-to-review-conflicts)):
 `problems`, each with `part` (`Issue line`, `Sections` or a section's name)
@@ -63,8 +66,8 @@ column), `type`, `priority`, `labels`, `assignees` (a claim in the Hub
 counts, and `claimedBy` names it then), `qa` (the board's QA field, when the
 reader sees QA work), `milestone`, `epic`, `sub` (an epic's sub-issues: all
 and closed), `createdAt`, `updatedAt`, `closedAt`, `prs` (the open PRs that
-close it, each with its lane in the pipeline, as on a person's page) and `merged` (the
-merged ones the reader may see, latest first). The Hub keeps no issue's
+close it or refer to it on a `Refs #n` line, each with its lane in the pipeline, as on a person's page) and `merged` (the
+merged ones the reader may see, latest first; both kinds too). The Hub keeps no issue's
 text or comments: GitHub has them, a link away. An issue the reader may not
 see, a bot's, or one the Hub doesn't have is a 404.
 
@@ -132,7 +135,8 @@ the latest snapshot and the rows it doesn't hold:
 
 Each issue gives `number`, `title`, `url`, `state`, `status`, `type`,
 `assignees`, `labels`, `updatedAt`, `closedAt`, `sub` (an epic's sub-issues)
-and `pr`, the open PR closing it (the one furthest along), placed as above.
+and `pr`, the open PR closing it or referring to it (the one furthest along),
+placed as above.
 Bots' issues and PRs are left out.
 
 `GET /api/qa` ([the QA page](dashboard.md#qa)): `days` (30), `people`

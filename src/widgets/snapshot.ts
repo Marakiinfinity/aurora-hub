@@ -105,6 +105,7 @@ export async function loadSnapshot(
     state: state as PrState,
     awaitingApproval: pr.awaitingApproval,
     closesIssues: pr.closesIssues,
+    refsIssues: pr.refsIssues,
     mergeable: pr.mergeable,
     createdAt: pr.createdAt ? iso(pr.createdAt) : null,
   }));

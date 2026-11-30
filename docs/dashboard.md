@@ -13,6 +13,18 @@ each model is built from what their rule lets them see, and the cards and
 views it empties are left off the page (Pull requests without PRs, QA
 without QA work).
 
+**A PR's issues** are those it closes (GitHub's closing references, from
+`Closes #n`) and those its description refers to on a `Refs #n` line, the
+Viewer template's line for an issue that stays open after the PR (a part or a
+validation still to do), which GitHub links to nothing
+(`src/domain/issue-refs.ts`). Only the references right after `Refs` count:
+`Refs #1, #2 and #3`, also as `owner/name#n` or an issue's URL in this
+repository, not the other numbers of the line. Wherever this page says the
+PRs closing an issue, or the issues a PR closes, both kinds are meant: an
+issue's PRs, a task's issues, a PR's Priority and labels, the access rules,
+the Test bench, "In progress, no PR". The PR panel alone keeps them apart:
+**Closes**, then **Refs**.
+
 ## Pages and the sidebar
 
 The sidebar (`web/src/Sidebar.tsx`) has three zones: **Me** (your home:
@@ -577,7 +589,7 @@ offered again as before.
     offered. **Claimed by you**: their claims, oldest first, each with
     **Never mind**. **Assigned to you**, when there is any: the open issues
     assigned to them on GitHub, epics left out. Both with the PRs closing
-    them that their access shows.
+    them or referring to them (`Refs #n`) that their access shows.
   - Beside them: **Your review slots** (an outside contributor's: how many
     of their PRs are reviewed, of the limit, and which wait in line), **My
     machines**, and a **First time here?** guide (building the viewer,
@@ -722,7 +734,8 @@ on Builds.
   the same way (`GET /api/issues/:number`): its column, Priority, type,
   people (a claim, the QA), epic, milestone and the PRs that close it; its
   text and comments are on GitHub. It shows the PR's branch, dates,
-  labels, who is reviewing it and the issues it closes. Its checks are
+  labels, who is reviewing it, the issues it closes (**Closes**) and those its
+  description refers to (**Refs**). Its checks are
   listed failed first, each linking to its run (`detailsUrl` / `targetUrl`,
   read with every PR). The last review shows its verdict, its reason and
   its points for a human. **Page** opens the PR page.
