@@ -1635,6 +1635,16 @@ fieldset.segmented {
   font-weight: 600;
 }
 /* Your roles' homes, one segment each; the one you are on in violet. */
+/* A setting's own list (Settings › Start page): a field, as the app's others. */
+#start-page {
+  min-width: 260px;
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--surface-3);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  color: var(--ink);
+  font: inherit;
+}
 .role-switcher {
   display: flex;
   /* Three homes may not fit one line of the sidebar: they wrap. */
