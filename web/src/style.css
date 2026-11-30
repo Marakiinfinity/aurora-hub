@@ -3093,3 +3093,8 @@ li.my-pr:focus-visible {
   margin: 0;
   font-size: var(--fs-13);
 }
+@media (max-width: 720px) {
+  .filter-row .search {
+    flex-basis: 100%;
+  }
+}
