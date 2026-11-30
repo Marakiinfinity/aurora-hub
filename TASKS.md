@@ -51,7 +51,7 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
   - To check once deployed: Done today across midnight in your timezone; the next action for a dev, a QA and a planner; the side column on a phone.
   - ⬜ Later: the next action of a session or a task says which PC, with no way to answer from the Hub.
   - ⬜ Later: Done today counts a PR reviewed once however many reviews; a reader whose access shows only some PRs loses a review once its PR is merged (the scoped snapshot keeps open PRs' reviews).
-- 🟡 PR 8: a home for each role (2026-11-29; task `role-homes`): `/` and the logo lead to your roles' home (`homeOf` in `web/src/nav.ts`: a contributor alone to Contribute, a QA alone to the QA page, anyone else and a planner to Today); Settings › Start page chooses another for this browser; a switcher under the logo opens each home of a person whose roles lead to two or more; the sidebar's Me zone already follows the roles (PR 6a).
+- 🟡 PR 8: a home for each role ([PR #77](https://github.com/Marakiinfinity/aurora-hub/pull/77), 2026-11-29; task `role-homes`): `/` and the logo lead to your roles' home (`homeOf` in `web/src/nav.ts`: a contributor alone to Contribute, a QA alone to the QA page, anyone else and a planner to Today); Settings › Start page chooses another for this browser; a switcher under the logo opens each home of a person whose roles lead to two or more; the sidebar's Me zone already follows the roles (PR 6a).
   - To check once deployed: each kind of person landing on their home; the switcher for a dev who is also a QA.
   - ⬜ Later: a planner's home becomes the Control room (`/plan`) with PR 11.
 - ⬜ PR 9: the Test bench for QA, each ready item naming its nightly or its release.
