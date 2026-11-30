@@ -119,6 +119,14 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
     onReport: () => deps.widgets?.schedule(),
     now: deps.auth?.now,
+    workOf: deps.widgets
+      ? async (viewer) => {
+          const w = deps.widgets as WidgetService;
+          // The badge's count is the `me` model's, as the sidebar reads it.
+          const me = (await w.get('me', viewer)) as unknown as { counts?: { act?: number } };
+          return { act: me.counts?.act ?? 0, work: await w.work(viewer) };
+        }
+      : undefined,
   });
   if (deps.push)
     await registerPush(app, {

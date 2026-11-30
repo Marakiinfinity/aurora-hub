@@ -287,8 +287,18 @@ already listed changes its role without asking GitHub. Who sees what:
 | ---------------------- | ----------------------------------------------- | ------ |
 | `GET /api/work/repo`   | The repository a reporter may report a clone of | report |
 | `PUT /api/work/report` | A reporter's tasks for one PC                   | report |
+| `GET /api/work/act`    | The Act now count, and ids to notify of         | report |
 
 What a reporter sends: [the agent task reporter](reporter.md).
+
+`GET /api/work/act` is the desktop app's tray ([desktop](desktop.md)): `act`
+(the Act now count, the sidebar badge's) and `notices`, for each item in
+Act now that the person's push reasons announce (Settings ›
+Notifications; their waiting sessions left out, the app sees them itself),
+`{ id, reason }`: `id` an opaque hash that changes when the item comes back,
+`reason` the push reason (`ci-failed`, `changes-asked`, `conflict`,
+`to-test`, `decision`). No title, number or link: a report token reads the
+count and nothing else of the person's work (`src/work/act.ts`).
 
 ## Websocket
 

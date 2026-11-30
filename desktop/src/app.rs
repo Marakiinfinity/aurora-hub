@@ -1,5 +1,7 @@
 // The tray app: reports this PC's tasks every minute, tells the person when
-// one of their Claude sessions waits for them, and opens the Hub.
+// one of their Claude sessions waits for them, shows their Act now count
+// (the Hub's sidebar badge) and tells them when something enters it for a
+// reason they chose in the Hub (the same as Web Push's), and opens the Hub.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -40,6 +42,12 @@ struct Status {
     notified: HashSet<String>,
     /// The repository the Hub follows, asked once per address.
     slug: Option<(String, String)>,
+    /// The Act now count, as the Hub's sidebar badge has it; None until the Hub answers.
+    act: Option<u64>,
+    /// The notices of the last answer: what is in Act now for a reason they chose, by opaque id.
+    act_seen: HashSet<String>,
+    /// The first answer since the app started was looked at: what it held was there before.
+    act_primed: bool,
     /// The menu's text as last drawn: redrawn only when it changes (a menu
     /// rebuilt while open closes on Linux).
     shown: String,
@@ -201,6 +209,37 @@ fn wait_title(w: &sessions::Seen) -> &'static str {
     }
 }
 
+/// A notice's title: why something entered Act now (the Hub's push reasons, src/push/reasons.ts).
+/// No title or number comes with it: the token reads the count and the reasons, nothing else.
+fn notice_title(reason: &str) -> &'static str {
+    match reason {
+        "ci-failed" => "CI failed on your PR",
+        "changes-asked" => "Changes were asked on your PR",
+        "conflict" => "Your PR conflicts with main",
+        "to-test" => "An issue is given to you to test",
+        "decision" => "A PR needs your decision",
+        _ => "Something needs you in Aurora Hub",
+    }
+}
+
+/// What to notify of in a new answer: the notices not seen in the last one. The first answer
+/// since the app started primes: what it holds was there before, and nothing is announced.
+fn new_notices(s: &mut Status, act: &hub::Act) -> Vec<hub::Notice> {
+    let fresh: Vec<hub::Notice> = if s.act_primed {
+        act.notices
+            .iter()
+            .filter(|n| !s.act_seen.contains(&n.id))
+            .cloned()
+            .collect()
+    } else {
+        Vec::new()
+    };
+    s.act_seen = act.notices.iter().map(|n| n.id.clone()).collect();
+    s.act_primed = true;
+    s.act = Some(act.act);
+    fresh
+}
+
 fn place_name(place: &str) -> &str {
     if place.is_empty() {
         "the main checkout"
@@ -230,7 +269,7 @@ fn status_line(s: &Status, config: &Config, has_token: bool) -> String {
     }
 }
 
-/// The menu's lines: the status, then each wait.
+/// The menu's lines: the status, then the Act now count, then each wait.
 fn menu_text(shared: &Shared, now: DateTime<Utc>) -> (String, Vec<String>) {
     let config = config::load(&shared.paths);
     let has_token = shared.token.lock().unwrap().is_some();
@@ -239,11 +278,15 @@ fn menu_text(shared: &Shared, now: DateTime<Utc>) -> (String, Vec<String>) {
     if line.chars().count() > 80 {
         line = line.chars().take(79).collect::<String>() + "…";
     }
-    let waits = s
-        .waiting
-        .iter()
-        .map(|(what, since)| format!("Waiting for you: {what} ({})", ago(*since, now)))
-        .collect();
+    let mut waits: Vec<String> = Vec::new();
+    if let Some(n) = s.act.filter(|n| *n > 0) {
+        waits.push(format!("{n} to act on: open the Hub"));
+    }
+    waits.extend(
+        s.waiting
+            .iter()
+            .map(|(what, since)| format!("Waiting for you: {what} ({})", ago(*since, now))),
+    );
     (line, waits)
 }
 
@@ -311,28 +354,43 @@ fn refresh_tray(app: &AppHandle) {
         let Ok(menu) = build_menu(&handle, &shared) else {
             return;
         };
-        let waiting = shared.status.lock().unwrap().waiting.len();
+        let (waiting, act) = {
+            let s = shared.status.lock().unwrap();
+            (s.waiting.len(), s.act)
+        };
         if let Some(tray) = shared.tray.lock().unwrap().as_ref() {
             let _ = tray.set_menu(Some(menu));
             let icon = if waiting > 0 { TRAY_WAITING } else { TRAY_ICON };
             if let Ok(img) = Image::from_bytes(icon) {
                 let _ = tray.set_icon(Some(img));
             }
-            let tip = match waiting {
-                0 => "Aurora Hub".to_string(),
-                1 => "Aurora Hub: a session is waiting for you".to_string(),
-                n => format!("Aurora Hub: {n} sessions are waiting for you"),
-            };
-            let _ = tray.set_tooltip(Some(tip));
-            // macOS shows the count next to the icon.
-            #[cfg(target_os = "macos")]
-            let _ = tray.set_title(if waiting > 0 {
-                Some(waiting.to_string())
-            } else {
-                None
+            let _ = tray.set_tooltip(Some(tooltip(waiting, act)));
+            // macOS and Linux show the count next to the icon: the Hub's badge, else the waits.
+            #[cfg(not(target_os = "windows"))]
+            let _ = tray.set_title(match act.unwrap_or(waiting as u64) {
+                0 => None,
+                n => Some(n.to_string()),
             });
         }
     });
+}
+
+/// The tray's tooltip: the Act now count, and the sessions waiting.
+fn tooltip(waiting: usize, act: Option<u64>) -> String {
+    let mut parts = Vec::new();
+    if let Some(n) = act.filter(|n| *n > 0) {
+        parts.push(format!("{n} to act on"));
+    }
+    match waiting {
+        0 => {}
+        1 => parts.push("a session is waiting for you".into()),
+        n => parts.push(format!("{n} sessions are waiting for you")),
+    }
+    if parts.is_empty() {
+        "Aurora Hub".into()
+    } else {
+        format!("Aurora Hub: {}", parts.join(", "))
+    }
 }
 
 fn log(paths: &Paths, message: &str) {
@@ -373,6 +431,11 @@ fn report_once(shared: &Shared, config: &Config, tok: &str) -> Result<u64, Strin
     client.send(&report).map_err(|e| e.to_string())
 }
 
+/// The Act now count and what to notify of; None from a Hub without it (older) or unreachable.
+fn act_once(config: &Config, tok: &str) -> Option<hub::Act> {
+    hub::Client::new(&config.hub, tok).ok()?.act().ok()
+}
+
 fn spawn_reporter(app: AppHandle, shared: State, wake: Receiver<()>) {
     std::thread::spawn(move || {
         log(
@@ -386,6 +449,28 @@ fn spawn_reporter(app: AppHandle, shared: State, wake: Receiver<()>) {
             // Only once saved from the app: the script may still report with these settings.
             if let (true, Some(tok)) = (config.is_the_apps(), tok) {
                 let result = report_once(&shared, &config, &tok);
+                // The tray's count and notices, after the report: a Hub that can't say keeps the last.
+                if let Some(act) = act_once(&config, &tok) {
+                    let fresh = new_notices(&mut shared.status.lock().unwrap(), &act);
+                    // Several at once (back from a while away): one line for them all.
+                    if fresh.len() > 2 {
+                        let _ = app
+                            .notification()
+                            .builder()
+                            .title(format!("{} new to act on", fresh.len()))
+                            .body("Open the Hub to see them.")
+                            .show();
+                    } else {
+                        for n in fresh {
+                            let _ = app
+                                .notification()
+                                .builder()
+                                .title(notice_title(&n.reason))
+                                .body("Open the Hub to see it.")
+                                .show();
+                        }
+                    }
+                }
                 let mut s = shared.status.lock().unwrap();
                 match result {
                     Ok(n) => {
@@ -750,5 +835,60 @@ mod tests {
         let old = seen("avatar-gaze", None, None);
         assert_eq!(wait_text(&old), "avatar-gaze");
         assert_eq!(wait_title(&old), "Claude is waiting for you");
+    }
+
+    fn act(n: u64, ids: &[(&str, &str)]) -> hub::Act {
+        hub::Act {
+            act: n,
+            notices: ids
+                .iter()
+                .map(|(id, reason)| hub::Notice {
+                    id: (*id).into(),
+                    reason: (*reason).into(),
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn the_first_answer_primes_then_only_new_notices_are_told() {
+        let mut s = Status::default();
+        // At start: what is there was there before.
+        assert!(new_notices(&mut s, &act(2, &[("a", "ci-failed")])).is_empty());
+        assert_eq!(s.act, Some(2));
+        // The same again: nothing; a new one: that one.
+        assert!(new_notices(&mut s, &act(2, &[("a", "ci-failed")])).is_empty());
+        let fresh = new_notices(&mut s, &act(3, &[("a", "ci-failed"), ("b", "conflict")]));
+        assert_eq!(
+            fresh.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(),
+            ["b"]
+        );
+        // Gone, then back another time (a new id from the Hub): told again.
+        assert!(new_notices(&mut s, &act(1, &[])).is_empty());
+        assert_eq!(
+            new_notices(&mut s, &act(2, &[("a2", "ci-failed")])).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn notices_say_the_reason_and_nothing_else() {
+        assert_eq!(notice_title("ci-failed"), "CI failed on your PR");
+        assert_eq!(notice_title("to-test"), "An issue is given to you to test");
+        assert_eq!(
+            notice_title("whatever"),
+            "Something needs you in Aurora Hub"
+        );
+    }
+
+    #[test]
+    fn the_tooltip_has_the_count_and_the_waits() {
+        assert_eq!(tooltip(0, None), "Aurora Hub");
+        assert_eq!(tooltip(0, Some(0)), "Aurora Hub");
+        assert_eq!(tooltip(0, Some(4)), "Aurora Hub: 4 to act on");
+        assert_eq!(
+            tooltip(2, Some(4)),
+            "Aurora Hub: 4 to act on, 2 sessions are waiting for you"
+        );
     }
 }

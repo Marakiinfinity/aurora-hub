@@ -20,12 +20,28 @@
   hook's files directly, so it works with the browser closed and needs
   nothing from the Hub. Sessions on your other PCs still reach you by
   [Web Push](reporter.md#notifications).
-- **Sits in the tray**: the last report, the sessions waiting for you, Open
-  the Hub, Report now, Settings. The pages themselves stay the web app.
+- **Shows your Act now count** in the tray, the same as the Hub's sidebar
+  badge: in its tooltip and menu (_3 to act on: open the Hub_), and next to
+  the icon on macOS and Linux. It asks the Hub every minute, after the
+  report (`GET /api/work/act`, with the same report token).
+- **Notifies you when something enters your Act now** for a reason you
+  picked in the Hub's Settings › Notifications, the same as Web Push's: CI
+  failed or changes were asked on your PR, a conflict, an issue to test, a
+  decision as a maintainer. The token reads the count and, for those, an id
+  that names nothing and the reason: so the notification says why (_CI failed
+  on your PR_) and not which; open the Hub to see it. The first answer after
+  the app starts tells nothing (what it holds was there before); each item
+  is told once, and again only if it comes back. Your waiting sessions stay
+  the app's own notifications (above).
+- **Sits in the tray**: the last report, your Act now count, the sessions
+  waiting for you, Open the Hub, Report now, Settings. The pages themselves
+  stay the web app.
 - **Starts with your session** (a login item), if you leave that ticked.
 
 It sends nothing that the script doesn't: names, times and counts, no paths,
 no file names, no code. **What it sends** in its settings shows the report.
+What it reads back is your Act now count and the reasons of its notices,
+nothing else of your work: a report token can't read the API.
 
 ## Installing
 
@@ -111,19 +127,19 @@ Hub on your PC (`test/e2e/serve.ts` serves fixture data on :18087):
 AURORA_HUB_REPORTER_DIR=/tmp/hub-app CLAUDE_CONFIG_DIR=/tmp/hub-claude cargo run
 ```
 
-| File              | What                                                                          |
-| ----------------- | ----------------------------------------------------------------------------- |
-| `src/main.rs`     | `claude-hook` runs the hook and exits; otherwise the tray app                 |
-| `src/app.rs`      | The tray, the report every minute, the waiting watcher, the settings commands |
-| `src/report.rs`   | What a report holds (the Hub reads it in `src/work/report.ts`)                |
-| `src/git.rs`      | Worktrees and each task's branch, commit, changes: read-only git              |
-| `src/hook.rs`     | The Claude Code hook, and adding it to or removing it from Claude's settings  |
-| `src/sessions.rs` | The hook's session files                                                      |
-| `src/hub.rs`      | The two requests: the repository to report, and the report                    |
-| `src/config.rs`   | `reporter.json`, shared with the script                                       |
-| `src/token.rs`    | The token in the credential store                                             |
-| `src/legacy.rs`   | Finding and stopping the script's service                                     |
-| `ui/`             | The settings window (plain HTML, no build step)                               |
+| File              | What                                                                                    |
+| ----------------- | --------------------------------------------------------------------------------------- |
+| `src/main.rs`     | `claude-hook` runs the hook and exits; otherwise the tray app                           |
+| `src/app.rs`      | The tray, the report and the count every minute, the waiting watcher, notices, settings |
+| `src/report.rs`   | What a report holds (the Hub reads it in `src/work/report.ts`)                          |
+| `src/git.rs`      | Worktrees and each task's branch, commit, changes: read-only git                        |
+| `src/hook.rs`     | The Claude Code hook, and adding it to or removing it from Claude's settings            |
+| `src/sessions.rs` | The hook's session files                                                                |
+| `src/hub.rs`      | The requests: the repository to report, the report, the Act now count                   |
+| `src/config.rs`   | `reporter.json`, shared with the script                                                 |
+| `src/token.rs`    | The token in the credential store                                                       |
+| `src/legacy.rs`   | Finding and stopping the script's service                                               |
+| `ui/`             | The settings window (plain HTML, no build step)                                         |
 
 A change to the report's fields goes with the Hub's schema
 (`src/work/report.ts`) and the script, so all three stay in step.

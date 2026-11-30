@@ -46,7 +46,7 @@ export function dueWaits(waiting: WaitingSession[], now: Date): WaitingSession[]
 
 const waitKey = (w: WaitingSession) => `${w.login.toLowerCase()}/${w.machine}/${w.id}/${w.since}`;
 /** An item in Act now, once per time it got there: red CI again after a fix is news again. */
-const actKey = (login: string, i: MyWork['items'][number]) =>
+export const actKey = (login: string, i: MyWork['items'][number]) =>
   `act:${login.toLowerCase()}/${i.key}/${i.reason}/${i.since ?? ''}`;
 /** A reason someone chose has been looked at for them: what is there then was there before. */
 const primedKey = (login: string, reason: string | undefined) => `primed:${login.toLowerCase()}/${reason ?? ''}`;
