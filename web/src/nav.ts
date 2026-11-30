@@ -41,8 +41,8 @@ const any =
   (r: ReadonlySet<NavRole>) =>
     roles.some((x) => r.has(x));
 
-/** Every role: Pulse and the Project zone are everyone's, their access deciding what each shows. */
-const everyone = any('dev', 'qa', 'contributor', 'planner');
+/** Pulse and the Project zone are everyone's, whatever their roles: their access decides what each shows. */
+const everyone = () => true;
 
 export const NAV: NavPage[] = [
   {
