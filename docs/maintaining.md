@@ -37,6 +37,26 @@ New branch ruleset, target the default branch, enforcement Active:
   second maintainer can approve, this lets the owner merge their own pull
   request once CI is green; the merge still goes through a pull request.
 
+The required checks are named by their job, from any workflow: every job's
+name stays unique across `.github/workflows/` (the desktop workflow's is
+`desktop-check`, not `check`), or another workflow's job could stand in for
+a required one.
+
+No merge queue: GitHub offers one only to repositories owned by an
+organization. "Require branches to be up to date" gives the same guarantee,
+that what merges is what CI tested. Should the repository move to an
+organization and use one, `ci.yml` and `codeql.yml` need a `merge_group:`
+trigger, and the queue must not wait for `title-and-description`, which only
+runs on a pull request.
+
+## Settings › Rules › Rulesets: release tags
+
+New tag ruleset, target the tags `v*` and `desktop-v*`, enforcement Active:
+**Restrict creations**, **Restrict updates**, **Restrict deletions**.
+Bypass list: **Repository admin**. A `v*` tag publishes the image to
+ghcr.io and a `desktop-v*` tag drafts the installers' release (see
+Releases): only the owner tags a release, and a published tag never moves.
+
 ## Settings › Rules › Rulesets: `pr-screenshots`
 
 New branch ruleset, target `pr-screenshots`, enforcement Active:
@@ -53,6 +73,8 @@ branch.
 
 - Actions permissions: allow GitHub's actions and **select non-GitHub
   actions**: `docker/*`.
+- **Require actions to be pinned to a full-length commit SHA**: on. Every
+  workflow already pins its actions, and Dependabot moves the pins.
 - **Fork pull request workflows from outside collaborators**: "Require
   approval for all outside collaborators".
 - Workflow permissions: **Read repository contents and packages**, and do
