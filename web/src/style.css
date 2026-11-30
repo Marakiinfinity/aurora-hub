@@ -2874,3 +2874,115 @@ a.person-link:hover {
   margin: 0 0 var(--sp-2);
   padding-left: var(--sp-5);
 }
+
+/* The planners' Control room (web/src/ControlRoom.tsx): the flow, then what needs them, Triage and steering; the team's load beside. */
+.plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+.plan-head h2 {
+  margin: 0;
+  font-size: var(--fs-28);
+  font-weight: 600;
+}
+.plan-lead {
+  margin: var(--sp-1) 0 0;
+}
+.plan-flow {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+.plan-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--sp-5);
+}
+@media (max-width: 1200px) {
+  .plan-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.plan-main,
+.plan-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.plan-main {
+  gap: var(--sp-5);
+}
+.plan-section h2 {
+  margin: 0;
+  font-size: var(--fs-16);
+  font-weight: 600;
+}
+.plan-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+.plan-note {
+  margin: 0;
+  font-size: var(--fs-13);
+}
+.plan-triage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+.plan-steer {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--sp-2);
+}
+.plan-steer-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.plan-steer-item:hover {
+  border-color: var(--violet);
+}
+.plan-load {
+  padding: var(--sp-4);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+}
+.plan-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-13);
+  font-variant-numeric: tabular-nums;
+}
+.plan-cell {
+  padding: var(--sp-2);
+  border-bottom: 1px solid var(--surface-2);
+  text-align: right;
+}
+.plan-table thead .plan-cell {
+  color: var(--muted);
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+.plan-table .plan-who,
+.plan-table thead .plan-cell:first-child {
+  text-align: left;
+  font-weight: 400;
+}
+.plan-roles {
+  margin-left: var(--sp-2);
+  font-size: var(--fs-12);
+}

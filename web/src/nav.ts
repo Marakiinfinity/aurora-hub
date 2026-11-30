@@ -41,13 +41,24 @@ const any =
 
 export const NAV: NavPage[] = [
   {
+    id: 'plan',
+    label: 'Control room',
+    short: 'Control',
+    path: '/plan',
+    zone: 'me',
+    hint: 'the project at a glance: what needs you, Triage, each person’s load, steering',
+    needs: null,
+    shows: any('planner'),
+    tab: 0,
+  },
+  {
     id: 'today',
     label: 'Today',
     path: '/today',
     zone: 'me',
     hint: 'what needs you now',
     needs: null,
-    // A QA's home is the QA page; with another role, Today gathers both.
+    // A QA's home is the QA page; with another role, Today gathers both. A planner's own work is there too.
     shows: (r) => r.has('dev') || r.has('planner') || (r.has('qa') && r.size > 1),
     tab: 1,
   },
@@ -255,15 +266,12 @@ export function navAt(path: string, offered: NavPage[]): NavPage | undefined {
   return offered.find((p) => p.path === path) ?? NAV.find((p) => p.path === path);
 }
 
-/**
- * Each role's home. The planners' is the Control room (`/plan`) once it
- * exists (the overhaul's PR 11); until then, Today, as a dev's.
- */
+/** Each role's home; the planners' is the Control room. */
 export const HOMES: Record<NavRole, string> = {
   dev: '/today',
   qa: '/qa',
   contributor: '/contribute',
-  planner: '/today',
+  planner: '/plan',
 };
 const HAT_NAME: Record<NavRole, string> = { dev: 'Dev', qa: 'QA', contributor: 'Contributor', planner: 'Planner' };
 
@@ -289,9 +297,8 @@ export function homeOf(roles: ReadonlySet<NavRole>, access?: Access | null): str
 }
 
 /**
- * The role switcher: a home per role they hold, roles sharing one home in
- * one entry ("Dev & Planner" while a planner's home is Today), their home
- * first. A home their access empties is left out, and so is a planner's
+ * The role switcher: a home per role they hold (roles sharing one would
+ * share an entry), their home first. A home their access empties is left out, and so is a planner's
  * contributor one (Contribute is their Offers page). Shown only with two
  * homes or more.
  */

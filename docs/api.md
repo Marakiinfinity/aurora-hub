@@ -26,6 +26,7 @@ models leave out the rest.
 | `GET /api/milestones/:number`        | A milestone: its issues by board column, its epics                                                          | read  |
 | `GET /api/qa`                        | The issues given to a QA, and what each QA has done ([below](#people-epics-and-milestones))                 | read  |
 | `GET /api/contribute`                | The issues offered to you to take, and yours; a planner: everyone's ([below](#people-epics-and-milestones)) | read  |
+| `GET /api/plan`                      | The planners' Control room ([below](#people-epics-and-milestones)); 403 for anyone else                     | read  |
 | `GET /api/me/queue`                  | The `me` model: your work's counts by stage and its first items                                             | read  |
 | `GET /api/me/work`                   | Your work: every item, by stage ([below](#your-work))                                                       | read  |
 | `GET /api/me`                        | Who is signed in, their roles and `access`: what they see, and why (`from`: `planner`, `person` or `roles`) | read  |
@@ -148,6 +149,15 @@ item `number`, `title`, `url`, `status`, `since`, `epic`, `fix` as
 `latest` (`nightly` and `stable`, each with its `assets` as
 `{ name, url }`, and `inNightly`) and `crashes` (`signature`, `title`,
 `url`, `reports`, `isNew`).
+
+`GET /api/plan` ([the Control room](dashboard.md#control-room)), for a
+planner: `act` (their project manager's work items, as
+[`/api/me/work`](#your-work) gives items), `triage` (each `number`,
+`title`, `url`, `priority`, `assignees`, `labels`, `since`), `load` (each
+person's `login`, `roles`, `act`, `next`, `flight`, `reporter`,
+`reviewingNow`, `reviews`), `flow` (`firstReview` as `{ outside, team,
+outsideCount, teamCount }` in hours, `queueMinutes`, `queued`, `stuck` (PR
+numbers), `inLine`) and `steering` (`focus`, `offers`, `claims`).
 
 `GET /api/contribute` ([the contributor view](dashboard.md#contribute)):
 `planner`, `people` (yours alone; a planner: the contributors and whoever

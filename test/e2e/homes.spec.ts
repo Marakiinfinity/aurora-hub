@@ -1,4 +1,4 @@
-// A home for each role: `/` leads a dev and a planner to Today, a QA alone to
+// A home for each role: `/` leads a dev to Today, a planner to the Control room, a QA alone to
 // the QA page (a contributor alone to Contribute: access.spec.ts), and a
 // Start page chosen in Settings comes before it, in this browser.
 
@@ -19,9 +19,9 @@ test('a QA alone lands on the QA page', async ({ page, context }) => {
   await expect(page).toHaveURL(/\/qa$/);
 });
 
-test('a planner lands on their home, and a Start page comes before it', async ({ page }) => {
+test('a planner lands on the Control room, and a Start page comes before it', async ({ page }) => {
   await page.goto('/auth/login');
-  await expect(page).toHaveURL(/\/today$/);
+  await expect(page).toHaveURL(/\/plan$/);
 
   await page.getByRole('button', { name: 'Settings' }).click();
   const dialog = page.getByRole('dialog', { name: 'Settings' });
@@ -37,5 +37,5 @@ test('a planner lands on their home, and a Start page comes before it', async ({
   await dialog.getByLabel('Start page').selectOption('');
   await page.keyboard.press('Escape');
   await page.goto('/');
-  await expect(page).toHaveURL(/\/today$/);
+  await expect(page).toHaveURL(/\/plan$/);
 });

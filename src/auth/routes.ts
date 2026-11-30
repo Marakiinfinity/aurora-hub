@@ -458,6 +458,7 @@ export const APP_PAGES = [
   '/pulls',
   '/pulse',
   '/machines',
+  '/plan',
   '/today',
   '/qa',
   '/contribute',

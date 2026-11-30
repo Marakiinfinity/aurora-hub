@@ -20,8 +20,9 @@ test('the theme follows the system until one is chosen, and the choice survives 
   await page.getByRole('button', { name: 'Settings' }).click();
   await settings(page).getByText('Light', { exact: true }).click();
   await expect.poll(() => theme(page)).toBe('light');
+  // A surface of the home (the Control room's tiles, the tester being a planner): white in light.
   const bg = await page
-    .locator('.side-panel')
+    .locator('.tile')
     .first()
     .evaluate((e) => getComputedStyle(e).backgroundColor);
   expect(bg).toBe('rgb(255, 255, 255)');

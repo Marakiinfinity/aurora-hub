@@ -1,0 +1,143 @@
+// The planners' Control room (src/widgets/control-room.ts): the project
+// manager's items alone, the Triage inbox, each person's load, the flow.
+
+import { describe, expect, it } from 'vitest';
+import { fromGraphQl, type GqlPullRequest } from '../../src/domain/pr-input.js';
+import { classify } from '../../src/domain/pr-state.js';
+import { buildControlRoom, personLoad } from '../../src/widgets/control-room.js';
+import type { Snapshot, SnapshotIssue, SnapshotPr } from '../../src/widgets/model.js';
+import { EMPTY_PHASE2, type SnapshotBoardIssue } from '../../src/widgets/phase2.js';
+import { pr } from '../fixtures/prs/cases.js';
+
+// The fixtures' commits are at 2026-11-20T10:00Z.
+const NOW = '2026-11-28T10:00:00.000Z';
+const OK = '## Review\n**Verdict: ✅ ready to merge**';
+// A commit yesterday: no PR but #5 has waited long.
+const HEAD = '2026-11-27T10:00:00Z';
+
+function snapPr(
+  node: GqlPullRequest,
+  o: { author?: string; association?: string; createdAt?: string; reviewing?: string[] } = {},
+): SnapshotPr {
+  return {
+    number: node.number,
+    title: node.title,
+    url: node.url,
+    author: o.author ?? 'bob',
+    authorAssociation: o.association ?? 'MEMBER',
+    isBot: false,
+    isDraft: node.isDraft,
+    additions: 1,
+    deletions: 1,
+    labels: (node.labels?.nodes ?? []).map((l) => l.name),
+    headSha: `head-${node.number}`,
+    headRef: `branch-${node.number}`,
+    headRepoFullName: 'Aurora-Viewer/Aurora-Viewer',
+    updatedAt: node.updatedAt,
+    createdAt: o.createdAt ?? '2026-11-27T10:00:00Z',
+    state: classify(fromGraphQl(node)),
+    awaitingApproval: [],
+    closesIssues: [],
+    reviewing: o.reviewing ?? [],
+    mergeable: 'MERGEABLE',
+  };
+}
+const board = (n: number, status: string, o: Partial<SnapshotBoardIssue> = {}): SnapshotBoardIssue => ({
+  number: n,
+  title: `Issue ${n}`,
+  url: `u${n}`,
+  assignees: [],
+  labels: [],
+  createdAt: '2026-11-01T00:00:00Z',
+  updatedAt: '2026-11-10T00:00:00Z',
+  boardStatus: status,
+  ...o,
+});
+const issue = (n: number, o: Partial<SnapshotIssue> = {}): SnapshotIssue => ({
+  number: n,
+  title: `Issue ${n}`,
+  url: `u${n}`,
+  assignees: [],
+  labels: [],
+  updatedAt: '2026-11-10T00:00:00Z',
+  createdAt: '2026-11-01T00:00:00Z',
+  ...o,
+});
+
+const snap = (o: Partial<Snapshot> = {}): Snapshot => ({
+  ...EMPTY_PHASE2,
+  agents: [],
+  staleDays: 7,
+  issues: [issue(30), issue(31), issue(32, { priority: 'High' }), issue(33)],
+  board: [
+    board(30, 'Triage', { statusSince: '2026-11-20T00:00:00Z' }), // to sort, the newer
+    board(31, 'Triage', { statusSince: '2026-11-15T00:00:00Z' }), // to sort, the older
+    board(32, 'Triage', { assignees: ['bob'], statusSince: '2026-11-25T00:00:00Z' }), // sorted, still in Triage
+    board(33, 'In progress'), // nobody on it
+  ],
+  prs: [
+    // The planner's own, ready to merge: a maintainer's move, never in the Control room.
+    snapPr(pr(1, { head: HEAD, rollup: 'SUCCESS', comments: [['2026-11-27T10:00:00Z', OK]] }), { author: 'pm' }),
+    // Waiting for a first review: a contributor's for 2 days and 4 days, the team's for 1 day.
+    snapPr(pr(2, { head: HEAD, rollup: 'SUCCESS' }), { association: 'CONTRIBUTOR', createdAt: '2026-11-26T10:00:00Z' }),
+    snapPr(pr(3, { head: HEAD, rollup: 'SUCCESS' }), { association: 'CONTRIBUTOR', createdAt: '2026-11-24T10:00:00Z' }),
+    snapPr(pr(4, { head: HEAD, rollup: 'SUCCESS' }), { createdAt: '2026-11-27T10:00:00Z', reviewing: ['ann'] }),
+    // Waiting on its author for 8 days: stuck.
+    snapPr(pr(5, { rollup: 'FAILURE' })),
+    // An outside PR in line for a slot.
+    snapPr(pr(6, { rollup: 'SUCCESS', labels: ['waiting-for-slot'] }), { association: 'CONTRIBUTOR' }),
+  ],
+  reviewsPosted: [{ pr: 9, author: 'ann', at: '2026-11-27T00:00:00Z' }],
+  computedAt: NOW,
+  planners: ['pm'],
+  ...o,
+});
+const PM = { login: 'pm', roles: ['dev', 'maintainer'] };
+
+describe('the Control room', () => {
+  it("has the project manager's items, and none of a maintainer's", () => {
+    const m = buildControlRoom(PM, snap(), []);
+    expect(m.act.map((i) => [i.key, i.reason])).toEqual(
+      expect.arrayContaining([
+        ['issue-31', 'triage'],
+        ['issue-30', 'triage'],
+        ['issue-33', 'nobody-on-it'],
+      ]),
+    );
+    expect(m.act.every((i) => i.relation === 'planner')).toBe(true);
+    expect(m.act.map((i) => i.key)).not.toContain('pr-1');
+  });
+
+  it('lists the Triage inbox oldest first, sorted ones included', () => {
+    const m = buildControlRoom(PM, snap(), []);
+    expect(m.triage.map((i) => [i.number, i.priority, i.assignees])).toEqual([
+      [31, null, []],
+      [30, null, []],
+      [32, 'High', ['bob']],
+    ]);
+  });
+
+  it("compares the wait for a first review on contributors' PRs with the team's", () => {
+    const { flow } = buildControlRoom(PM, snap(), []);
+    // 2 d and 4 d: 3 d; the team's PR waits 1 d; the PR with red CI waits on its author, reviewed or not.
+    expect(flow.firstReview).toEqual({ outside: 72, team: 24, outsideCount: 2, teamCount: 2 });
+    expect(flow.inLine).toBe(1);
+    expect(flow.stuck).toEqual([5]);
+  });
+
+  it("counts a person's load from their own work, and their reviews", () => {
+    const ann = personLoad('ann', ['dev'], snap());
+    expect(ann).toMatchObject({ login: 'ann', reporter: false, reviewingNow: 1, reviews: 1 });
+    expect(ann.act + ann.next + ann.flight).toBeGreaterThan(0);
+    const withReporter = snap({ agents: [{ login: 'Ann', machine: 'pc', reportedAt: NOW, task: null }] });
+    expect(personLoad('ann', ['dev'], withReporter).reporter).toBe(true);
+  });
+
+  it('puts the busiest first: the most to act on', () => {
+    const load = [
+      { login: 'b', roles: [], act: 0, next: 3, flight: 0, reporter: false, reviewingNow: 0, reviews: 0 },
+      { login: 'a', roles: [], act: 2, next: 0, flight: 0, reporter: false, reviewingNow: 0, reviews: 0 },
+    ];
+    expect(buildControlRoom(PM, snap(), load).load.map((l) => l.login)).toEqual(['a', 'b']);
+  });
+});

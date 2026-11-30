@@ -66,7 +66,8 @@ test("Pulse's You tile counts your work and opens your home", async ({ page }) =
   await expect(you).toContainText('to act on');
   await expect(you).toContainText('up next');
   await you.click();
-  await expect(page).toHaveURL(/\/today$/);
+  // The tester is a planner: the Control room.
+  await expect(page).toHaveURL(/\/plan$/);
 });
 
 test('the status button shows the Hub health', async ({ page }) => {

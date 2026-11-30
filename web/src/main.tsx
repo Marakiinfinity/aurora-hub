@@ -4,6 +4,7 @@ import { type ReactNode, StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AccessWindow } from './Access';
 import { Board, Tasks } from './browse';
+import { ControlRoomPage } from './ControlRoom';
 import { Crashes } from './Crashes';
 import { ChangesChip, ChangesProvider } from './changes';
 import { IssuePanelHost, IssuePanelProvider } from './IssuePanel';
@@ -123,8 +124,9 @@ function App() {
   );
   const path = usePath();
   const here: NavPage | undefined = navAt(path, offered);
-  // Your Act now count: on your home's entry (the first of Me), the tab title and the app's icon.
-  const actOn = offered.find((p) => p.zone === 'me')?.id;
+  // Your Act now count: on Today's entry, where it is counted (else the first of Me: a QA's bench, a
+  // contributor's Contribute), the tab title and the app's icon.
+  const actOn = (offered.find((p) => p.id === 'today') ?? offered.find((p) => p.zone === 'me'))?.id;
   const lensView = isLensView(path);
   // Your roles' home (web/src/nav.ts): where `/` leads unless a Start page is chosen in Settings,
   // what Pulse's You tile opens, and the switcher's homes.
@@ -201,6 +203,8 @@ function App() {
           <PulsePage roles={roles} home={home} />
         ) : route.page === 'machines' ? (
           <MachinesPage login={me?.login} />
+        ) : route.page === 'plan' ? (
+          <ControlRoomPage />
         ) : route.page === 'today' ? (
           <TodayPage />
         ) : route.page === 'pulls' ? (

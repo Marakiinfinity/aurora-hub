@@ -79,6 +79,12 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   crashes since; and the team's tab, the issues given to each QA, those with
   none named or missing the label flagged, and how many each has done
   ([the dashboard](docs/dashboard.md#qa)).
+- **The Control room** at `/plan`, the planners' home: the flow at a
+  glance (the wait for a first review, contributors' against the team's;
+  the merge queue; stuck PRs; outside PRs in line), the project manager's
+  items, the Triage inbox with GitHub's links and offers, the steering
+  windows, and each person's load from their own Today
+  ([the dashboard](docs/dashboard.md#control-room)).
 - **Contribute** at `/contribute`: the issues the planners offer a
   contributor to take (their picks, then the Todo issues carrying a label of
   their profile), in their queue's order. A claim makes an issue theirs in

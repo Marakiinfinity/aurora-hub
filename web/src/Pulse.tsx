@@ -67,7 +67,7 @@ export function PulsePage({ roles, home }: { roles: ReadonlySet<NavRole>; home: 
 }
 
 /** A tile: one link, its name and where it leads on top. */
-function Tile({
+export function Tile({
   name,
   to,
   label,
@@ -93,7 +93,7 @@ function Tile({
   );
 }
 
-const Big = ({ children, tone }: { children: ReactNode; tone?: string }) => (
+export const Big = ({ children, tone }: { children: ReactNode; tone?: string }) => (
   <span className={`tile-big${tone ? ` tone-${tone}` : ''}`}>{children}</span>
 );
 /** The board's columns, a colour each (style.css .stack-0 to .stack-6): seven, the board's own count. */

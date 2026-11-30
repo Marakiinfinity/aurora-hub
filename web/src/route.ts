@@ -10,6 +10,7 @@ export type Route =
   | { page: 'home' }
   | { page: 'pulse' }
   | { page: 'machines' }
+  | { page: 'plan' }
   | { page: 'pulls' }
   /** Ship's old address: sent on to Pull requests, its filter with it. */
   | { page: 'ship' }
@@ -28,6 +29,7 @@ export function parseRoute(path: string): Route {
   if (path === '/' || path === '') return { page: 'home' };
   if (path === '/pulse') return { page: 'pulse' };
   if (path === '/machines') return { page: 'machines' };
+  if (path === '/plan') return { page: 'plan' };
   if (path === '/ship') return { page: 'ship' };
   if (path === '/pulls') return { page: 'pulls' };
   if (path === '/today') return { page: 'today' };

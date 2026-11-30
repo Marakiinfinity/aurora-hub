@@ -16,7 +16,7 @@ without QA work).
 ## Pages and the sidebar
 
 The sidebar (`web/src/Sidebar.tsx`) has three zones: **Me** (your home:
-Today, QA or Contribute, then My machines), **Team** (Pulse, Pull requests, People, Builds;
+the Control room, Today, QA or Contribute, then My machines), **Team** (Pulse, Pull requests, People, Builds;
 QA and Offers for the planners) and **Project** (Board, Epics and
 milestones, Crashes, Tasks). Its footer holds Priorities, Access (planners),
 Settings, the Hub's status with the live dot, and you with Sign out.
@@ -26,6 +26,7 @@ Which pages it offers follows your roles, from one table
 
 | Page                  | Dev | QA                     | Contributor | Planner      |
 | --------------------- | --- | ---------------------- | ----------- | ------------ |
+| Control room          | no  | no                     | no          | yes, home    |
 | Today                 | yes | only with another role | no          | yes          |
 | QA                    | no  | yes, as home           | no          | under Team   |
 | Contribute            | no  | no                     | yes, home   | Offers, Team |
@@ -48,23 +49,26 @@ queue), `/board`, `/epics` (Epics and Milestones), `/crashes`, `/tasks`
 and `/activity` (search finds it; it isn't in the sidebar). The five PR
 cards gave way to [Pull requests](#pull-requests), My queue to Pulse's You
 tile. `/` opens your home (below), [Pulse](#pulse) is at `/pulse`, `/ship`
-opens Pull requests, and the other old addresses (`/today`, `/qa`,
+opens Pull requests, the [Control room](#control-room) is at `/plan`, and
+the other old addresses (`/today`, `/qa`,
 `/contribute`, a PR's, a person's) open what they did.
 
 **Your home** is where `/` and the logo lead, by your roles
-(`web/src/nav.ts`, `homeOf`): a planner's is Today (the Control room once it
-exists); a contributor alone, Contribute; a QA alone, the QA page; anyone
+(`web/src/nav.ts`, `homeOf`): a planner's is the Control room; a
+contributor alone, Contribute; a QA alone, the QA page; anyone
 else, Today; a home your access empties (a QA whose rule shows no QA work)
 gives way to Pulse. **Start page** in Settings chooses another page for this
 browser (any page your access leaves something in; a page it no longer
 does falls back to your home). With roles that lead to two homes or more
 (a dev who is also a QA, say), a **switcher** under the logo opens each,
-your home first, the one you are on in violet; roles sharing a home share
-its entry ("Dev & Planner"), and a planner's contributor role adds none
+your home first, the one you are on in violet (a dev planner: Planner and
+Dev); roles sharing a home would share its entry, and a planner's
+contributor role adds none
 (Contribute is their Offers page). The rail leaves it out; the menu on a
 phone has it.
 
-Your Act now count shows on your home's entry. Under 1200 px wide the
+Your Act now count shows on Today's entry, where it is counted (on the
+first of Me without Today: a QA's bench, a contributor's Contribute). Under 1200 px wide the
 sidebar is a rail of icons, each named on hover; on a phone (720 px and
 under) it gives way to a tab bar at the bottom: your home, two more pages,
 Search, and Menu, which opens the whole sidebar.
@@ -230,7 +234,37 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
   where you were, and the logo at the top left to your home, or the Start
   page chosen in Settings.
 
-## Today
+## Control room
+
+The planners' home (`/plan`, `web/src/ControlRoom.tsx`, from `GET
+/api/plan`, `src/widgets/control-room.ts`), for the `planners:` list only;
+it reads the whole snapshot, which a planner sees anyway.
+
+- **Flow**, four tiles: the median wait for a first review of the open PRs
+  (contributors' against the team's: no review comment by anyone but the
+  author, not a draft, not hidden), the merge queue (how many PRs, how long
+  a green group takes), the PRs past their lane's stuck limit
+  ([the pipeline](#your-work-one-engine)), the longest first, and the
+  outside PRs waiting for a review slot. Each opens the page behind it.
+- **Needs you**: the project manager's items from their work (Triage to
+  sort, In progress with nobody on it, quiet claims, milestones due, people
+  blocked, stuck PRs and issues), never a maintainer's (a decision, a merge,
+  runs to approve): those stay on Today.
+- **Triage inbox**: every Triage issue, the oldest first, with what it
+  lacks (a Priority, an assignee), a link to GitHub to assign it or set its
+  Priority (the Hub only reads), and **Offer** to a contributor when nobody
+  is assigned (the Hub's own offers, [Contribute](#contribute)).
+- **Steering**: Priorities (the team focus), Offers (how many offered and
+  claimed) and Access, which open as before.
+- **Team load**: one row per person who signs in (the sign-in teams'
+  members and logins, and the planners), the busiest first: their Act now,
+  Up next and In flight counts from their own work, run on the same
+  snapshot and kept until the next, the PRs they review now and their
+  reviews of the last 14 days. Claude sessions and tasks count only for
+  those with the desktop reporter, which the panel names, so an empty
+  column isn't read as idle. The counts are their work on the whole
+  snapshot: someone whose access hides part of it sees a little less on
+  their own Today.
 
 **Today** (`/today`, first in the sidebar; widget `today`, built for each
 signed-in person) is a focus page on your [work](#your-work-one-engine) by

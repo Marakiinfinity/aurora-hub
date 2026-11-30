@@ -26,8 +26,8 @@ test('the sidebar leads to a page per card, and marks where you are', async ({ p
 
   // Every old address still opens its page.
   for (const [path, heading] of [
-    // `/`: their roles' home, Today for a dev and planner (homes.spec.ts has the others).
-    ['/', 'Today'],
+    // `/`: their roles' home, the Control room for a planner (homes.spec.ts has the others).
+    ['/', 'Control room'],
     // Ship is retired: its address opens Pull requests.
     ['/ship', 'Pull requests'],
     ['/today', 'Today'],
@@ -53,7 +53,8 @@ test('on a phone, a tab bar: a home, two pages, search and the menu', async ({ p
   await page.goto('/auth/login?next=/today');
   await expect(page.getByRole('navigation', { name: 'Pages' })).toBeHidden();
   const tabs = page.getByRole('navigation', { name: 'Tabs' });
-  await expect(tabs.getByRole('link')).toHaveText([/^Today/, 'Board', 'PRs']);
+  // A planner's home first: the Control room.
+  await expect(tabs.getByRole('link')).toHaveText(['Control', /^Today/, 'Board']);
   await expect(tabs.getByRole('link', { name: /^Today/ })).toHaveAttribute('aria-current', 'page');
   // The live dot stays in sight, in the header.
   await expect(page.locator('.bar-live')).toBeVisible();

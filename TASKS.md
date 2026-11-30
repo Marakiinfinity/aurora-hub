@@ -53,7 +53,7 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
   - ⬜ Later: Done today counts a PR reviewed once however many reviews; a reader whose access shows only some PRs loses a review once its PR is merged (the scoped snapshot keeps open PRs' reviews).
 - 🟡 PR 8: a home for each role ([PR #77](https://github.com/Marakiinfinity/aurora-hub/pull/77), 2026-11-29; task `role-homes`): `/` and the logo lead to your roles' home (`homeOf` in `web/src/nav.ts`: a contributor alone to Contribute, a QA alone to the QA page, anyone else and a planner to Today); Settings › Start page chooses another for this browser; a switcher under the logo opens each home of a person whose roles lead to two or more; the sidebar's Me zone already follows the roles (PR 6a).
   - To check once deployed: each kind of person landing on their home; the switcher for a dev who is also a QA.
-  - ⬜ Later: a planner's home becomes the Control room (`/plan`) with PR 11.
+  - ✅ A planner's home is the Control room (`/plan`) since PR 11a.
 - 🟡 PR 9: the Test bench for QA ([#78](https://github.com/Marakiinfinity/aurora-hub/pull/78), 2026-11-29; task `test-bench`): the QA page's Mine tab (`web/src/Bench.tsx`, `src/widgets/bench.ts`): ready to test with the fix's PR, its first nightly and stable release by time (`src/domain/builds.ts`), not in a build yet, coming your way, the latest nightly to download, crashes since it, the last 30 days; the Team tab is the page as it was; on the bench only, a QA sees the PRs that close an issue given to them, as number, title, state and merged at (`fixesGiven` in `src/access/access.ts`).
   - To check once deployed: a QA's bench against the real board and releases (the nightly named for each fix); the downloads.
   - ⬜ Later: builds are matched by time, not by commit (a build cut without the fix would still be named).
@@ -64,7 +64,11 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
   - ⬜ Later: the guide's "build the viewer" link is the repository's README; a link of its own if the viewer gets a build page.
   - ⬜ Later: who will review an outside PR next is unknown until the review queue (PR 14): "Waiting for a review" names nobody yet.
   - ⬜ Later: `GET /api/contribute` asks the database for a merged PR of theirs while GitHub hasn't called them a contributor, with no index on the author: cheap at today's size.
-- ⬜ PR 11: the planners' Control room, with View as.
+- 🟡 PR 11a: the planners' Control room (2026-11-29; task `control-room`): `/plan`, their home (`web/src/ControlRoom.tsx`, `GET /api/plan`, `src/widgets/control-room.ts`): the flow (the wait for a first review, contributors' against the team's; the merge queue; stuck PRs; outside PRs in line), the project manager's items and never a maintainer's, the Triage inbox with GitHub's links and Offer, steering links to the windows, and each person's load from their own work (cached per snapshot); the Act now count stays on Today's entry.
+  - To check once deployed: the team load against each person's Today; the first-review medians on the real PRs.
+  - ⬜ Later: a person's load runs their work on the whole snapshot, not the one their access scopes: a little more than their own Today when their rule hides some.
+- ⬜ PR 11b: Priorities, Access and Offers as pages under `/plan/...`; the old icons link there.
+- ⬜ PR 11c: View as (`/plan/as/<login>`): that person's home with their access, read-only.
 - ⬜ PR 12: the keyboard (j/k, Enter, o, g t / g s / g b), palette actions, one filter bar with saved views.
 - ⬜ PR 13: the tray app shows the Act now count and notifies for the same reasons as Web Push.
 - ⬜ PR 14: review claims and the review queue, ports of the Aurora Viewer's `review-claim.ps1` and `review-queue.ps1` with parity tests.

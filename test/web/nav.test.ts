@@ -55,9 +55,9 @@ describe('the pages each role is offered', () => {
     expect(sidebar(['contributor'], all)).toEqual({ Me: ['Contribute', 'My machines'] });
   });
 
-  it('a planner: Today, and QA and Offers under Team', () => {
+  it('a planner: the Control room and Today, and QA and Offers under Team', () => {
     expect(sidebar([], planner)).toEqual({
-      Me: ['Today'],
+      Me: ['Control room', 'Today'],
       Team: ['Pulse', 'Pull requests', 'People', 'QA', 'Offers', 'Builds'],
       Project: ['Board', 'Epics and milestones', 'Crashes', 'Tasks'],
     });
@@ -65,7 +65,7 @@ describe('the pages each role is offered', () => {
 
   it('a planner on the QA team keeps QA under Me, not twice', () => {
     const s = sidebar(['qa'], planner);
-    expect(s.Me).toEqual(['Today', 'Test bench']);
+    expect(s.Me).toEqual(['Control room', 'Today', 'Test bench']);
     expect(s.Team).not.toContain('QA');
   });
 
@@ -117,10 +117,10 @@ describe('each role has a home', () => {
     expect(home(['dev'])).toBe('/today');
   });
 
-  it('a planner: their home (Today until the Control room), whatever else they are', () => {
-    expect(home([], planner)).toBe('/today');
-    expect(home(['qa'], planner)).toBe('/today');
-    expect(home(['contributor'], planner)).toBe('/today');
+  it('a planner: the Control room, whatever else they are', () => {
+    expect(home([], planner)).toBe('/plan');
+    expect(home(['qa'], planner)).toBe('/plan');
+    expect(home(['contributor'], planner)).toBe('/plan');
   });
 
   it('several roles but no planner: Today', () => {
@@ -144,11 +144,20 @@ describe('the role switcher', () => {
     ]);
   });
 
-  it('roles sharing a home share an entry: a dev planner has one home, so no switcher', () => {
-    expect(switcher(['dev'], planner)).toEqual([]);
-    // Their home first.
+  it('a dev planner switches between the Control room and Today, their home first', () => {
+    expect(switcher(['dev'], planner)).toEqual([
+      { label: 'Planner', path: '/plan' },
+      { label: 'Dev', path: '/today' },
+    ]);
     expect(switcher(['qa'], planner)).toEqual([
-      { label: 'Planner', path: '/today' },
+      { label: 'Planner', path: '/plan' },
+      { label: 'QA', path: '/qa' },
+    ]);
+  });
+
+  it('a QA maintainer, a dev too, switches between Today and the bench', () => {
+    expect(switcher(['qa', 'maintainer'])).toEqual([
+      { label: 'Dev', path: '/today' },
       { label: 'QA', path: '/qa' },
     ]);
   });

@@ -25,7 +25,7 @@ test('Ctrl+K finds a PR by number and opens its page; Back returns', async ({ pa
   await expect(page).toHaveURL(/\/pr\/43$/);
   await expect(page.locator('.page-card')).toContainText('CI FAIL');
   await page.goBack();
-  await expect(page).toHaveURL(/\/today$/);
+  await expect(page).toHaveURL(/\/plan$/);
   await expect(page.locator('main .row').first()).toBeVisible();
 
   // Enter right after typing waits for this query's answer, not the last one's.

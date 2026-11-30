@@ -16,6 +16,7 @@ import { registerApi } from './api.js';
 import { registerBrowse } from './browse.js';
 import { registerContribute } from './contribute.js';
 import { registerPages } from './pages.js';
+import { registerPlan } from './plan.js';
 import { registerPriorities } from './priorities.js';
 import { registerSearch } from './search.js';
 import { registerStatus } from './status.js';
@@ -170,6 +171,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       planners: deps.planners ?? [],
       teamMembers: members,
     });
+    await registerPlan(app, { widgets: deps.widgets, planners: deps.planners ?? [], teamMembers: members });
     await registerPriorities(app, {
       db: deps.db,
       widgets: deps.widgets,

@@ -19,8 +19,8 @@ test('a member signs in, sees the widgets, and a review comment arrives live', a
 
   await expect(page.locator('.live')).toHaveText('Live');
   await expect(page.locator('.side-user .avatar-login')).toHaveText('tester');
-  // Home: Today, the tester being a dev and a planner. Then Pulse: your counts, a tile per page.
-  await expect(page).toHaveURL(/\/today$/);
+  // Home: the Control room, the tester being a planner. Then Pulse: your counts, a tile per page.
+  await expect(page).toHaveURL(/\/plan$/);
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Pulse' }).click();
   await expect(page.locator('.tile.you')).toContainText('to act on');
   await expect(page.locator('.tiles .tile')).toHaveCount(8);
