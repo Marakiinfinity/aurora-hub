@@ -887,7 +887,7 @@ fieldset.segmented {
   color: var(--ink);
 }
 
-/* Board and Tasks: a list to pick, a search */
+/* A search field (the filter bar's, web/src/FilterBar.tsx) */
 .search {
   flex: 1;
   min-width: 180px;
@@ -932,19 +932,8 @@ fieldset.segmented {
 .chip b {
   color: var(--ink);
 }
-.chip.none {
-  opacity: 0.6;
-}
 .chip:hover {
   color: var(--ink);
-}
-.chip.active {
-  background: var(--violet);
-  color: var(--on-accent);
-  opacity: 1;
-}
-.chip.active b {
-  color: var(--on-accent);
 }
 .chip:focus-visible {
   outline: 2px solid var(--violet-light);
@@ -2370,7 +2359,7 @@ a.person-link:hover {
   text-decoration-style: solid;
 }
 
-/* The shared filter's bar (web/src/lens.tsx) */
+/* Under a card's PRs: how many the shared filter left out (web/src/lens.tsx) */
 .lens-hidden {
   margin: var(--sp-1) var(--sp-4) var(--sp-2);
   font-size: var(--fs-12);
@@ -3062,7 +3051,7 @@ li.my-pr:focus-visible {
 .filter-row fieldset.segmented {
   margin: 0;
 }
-.filter-row select {
+.filter-row > select {
   max-width: 45%;
   padding: var(--sp-2) var(--sp-2);
   border: 0;

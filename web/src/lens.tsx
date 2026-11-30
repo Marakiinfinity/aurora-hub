@@ -7,22 +7,23 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { type LensPr, lensActive, lensMatches, lensUses, parseLens } from '../../src/domain/lens';
 import { FilterBar } from './FilterBar';
-import { setLens, useLensText } from './route';
+import { setLens, useLensText, VIEW_APPLIED } from './route';
 import type { PrView, SessionUser } from './types';
 
 /** `lane:review`, `-lane:held`: Pull requests' own terms, by the pipeline's lanes (src/domain/pipeline.ts). */
-const LANE_TERM = /(^|\s)(-?)lane:(\S+)/gi;
+const LANE_TERM = /(^|\s)(-?)lane:"?([a-z]*)"?(?=\s|$)/gi;
+/** The lanes `lane:` knows (src/domain/pipeline.ts, and Pull requests' held). */
+export const LANES = ['waiting', 'review', 'decision', 'ready', 'queue', 'held'];
 
 export function useLens() {
   const text = useLensText();
   // `author:me` is whoever is signed in: the header's query has it already.
   const { data: me } = useQuery<SessionUser>({ queryKey: ['me'], enabled: false });
   // The lanes are Pull requests' alone: taken out before the rest is read.
-  const lanes = [...text.matchAll(LANE_TERM)].map((m) => ({
-    not: m[2] === '-',
-    value: (m[3] ?? '').toLowerCase(),
-    raw: `${m[2]}lane:${m[3]}`,
-  }));
+  // A bare `lane:` while typing is no term yet: taken out, not read as a word.
+  const lanes = [...text.matchAll(LANE_TERM)]
+    .map((m) => ({ not: m[2] === '-', value: (m[3] ?? '').toLowerCase(), raw: `${m[2]}lane:${m[3]}` }))
+    .filter((l) => l.value);
   const parsed = parseLens(text.replace(LANE_TERM, ' '), me?.login ?? null);
   // Until it has loaded, `me` names nobody: that filter waits rather than hide every PR.
   const query = me
@@ -49,11 +50,17 @@ export function useLens() {
 export function useLensDraft(): [string, (v: string) => void] {
   const text = useLensText();
   const [draft, setDraft] = useState(text);
-  // The filter changed elsewhere (Back, a link, a saved view): the field follows. Not
-  // while typing: the applied text is trimmed, the field keeps its spaces.
+  // The filter changed elsewhere (Back, a link): the field follows. Not while typing: the
+  // applied text is trimmed, the field keeps its spaces.
   useEffect(() => {
     setDraft((d) => (d.trim() === text ? d : text));
   }, [text]);
+  // A saved view: what was being typed and not applied yet goes, rather than land on top of it.
+  useEffect(() => {
+    const reset = () => setDraft(new URLSearchParams(location.search).get('f') ?? '');
+    addEventListener(VIEW_APPLIED, reset);
+    return () => removeEventListener(VIEW_APPLIED, reset);
+  }, []);
   useEffect(() => {
     if (draft.trim() === text) return;
     const t = setTimeout(() => setLens(draft), 300);
@@ -65,7 +72,15 @@ export function useLensDraft(): [string, (v: string) => void] {
 /** Under a filter bar: what the filter didn't use on this page. */
 export function lensNote(lens: ReturnType<typeof useLens>, readsLanes: boolean): string | null {
   const unused = [...lens.ignored, ...(readsLanes ? [] : lens.lanes.map((l) => l.raw))];
-  return unused.length ? `${unused.join(' ')}: not used here` : null;
+  const unknown = readsLanes ? lens.lanes.filter((l) => !LANES.includes(l.value)).map((l) => l.raw) : [];
+  return (
+    [
+      unused.length ? `${unused.join(' ')}: not used here` : '',
+      unknown.length ? `${unknown.join(' ')}: no such lane (${LANES.join(', ')})` : '',
+    ]
+      .filter(Boolean)
+      .join('. ') || null
+  );
 }
 
 /** The cards' pages' filter bar (People, Builds): the PRs of their cards, the address's `?f=`. */

@@ -40,3 +40,43 @@ test('lane: keeps the PRs of a lane', async ({ page }) => {
   await bar.getByRole('searchbox').fill('-lane:review');
   await expect(page.locator('.pulls-lane h2', { hasText: 'To review' })).toHaveCount(0);
 });
+
+test('a saved Board view brings back its list, a default one too', async ({ page }) => {
+  await page.goto('/auth/login?next=/board');
+  const bar = page.getByRole('region', { name: 'Filter the board' });
+  const chip = (name: RegExp) => bar.getByRole('button', { name });
+  await expect(chip(/^Triage\W*\d+$/)).toHaveAttribute('aria-pressed', 'true');
+  await bar.getByRole('searchbox').fill('crash');
+  await expect(page).toHaveURL(/\/board\?q=crash$/);
+  await bar.getByRole('button', { name: 'Save this view' }).click();
+  await bar.getByLabel("The saved view's name").fill('Triage crashes');
+  await bar.getByLabel("The saved view's name").press('Enter');
+  // The focus on the new chip.
+  await expect(bar.getByRole('button', { name: 'Triage crashes', exact: true })).toBeFocused();
+
+  // Another list, remembered in this browser; the saved view still means Triage.
+  await chip(/^Todo\W*\d+$/).click();
+  await expect(page).toHaveURL(/list=Todo/);
+  await bar.getByRole('button', { name: 'Triage crashes', exact: true }).click();
+  await expect(page).toHaveURL(/\/board\?q=crash$/);
+  await expect(chip(/^Triage\W*\d+$/)).toHaveAttribute('aria-pressed', 'true');
+  await expect(bar.getByRole('searchbox')).toHaveValue('crash');
+});
+
+test('a link to the page you are on keeps its view; Back gives the filter back', async ({ page }) => {
+  await page.goto('/auth/login?next=/pulls?view=stuck');
+  await expect(page).toHaveURL(/\/pulls\?view=stuck$/);
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Pull requests' }).click();
+  await expect(page).toHaveURL(/\/pulls\?view=stuck$/);
+
+  const field = page.getByRole('region', { name: 'Filter the PRs' }).getByRole('searchbox');
+  await field.fill('lane:reviw');
+  await expect(page.getByRole('region', { name: 'Filter the PRs' })).toContainText('lane:reviw: no such lane');
+  await field.fill('author:someone');
+  await expect(page).toHaveURL(/f=author%3Asomeone/);
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Board' }).click();
+  await expect(page).toHaveURL(/\/board/);
+  await page.goBack();
+  await expect(page).toHaveURL(/f=author%3Asomeone/);
+  await expect(field).toHaveValue('author:someone');
+});

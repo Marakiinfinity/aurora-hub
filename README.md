@@ -106,7 +106,7 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
 - **What changed since your last visit**: a dot on each PR that is new or
   moved, named with what happened (CI red, reviewed, queued…), and a list of them with what was merged
   ([the dashboard](docs/dashboard.md#since-your-last-visit)).
-- **One filter bar on every list page**: its search, views and sort kept in
+- **One filter bar on the list pages** (Pull requests, People, Builds, Board, Tasks): its search, views and sort kept in
   the address to share, and views saved by name; `author:me label:render
   -is:draft lane:review` narrows the PRs on Pull requests, People and
   Builds ([the dashboard](docs/dashboard.md#the-filter-bar)).

@@ -182,7 +182,7 @@ function App() {
           ) : null}
         </header>
         {/* The cards' pages' filter; Pull requests draws its own, with its views and sort. */}
-        {lensView && seesPrs && route.page === 'cards' ? <CardsFilterBar /> : null}
+        {lensView && seesPrs && route.page === 'cards' ? <CardsFilterBar key={path} /> : null}
         {route.page === 'home' ? (
           // Once the Hub knows who you are: your Start page, or your roles' home.
           known ? (

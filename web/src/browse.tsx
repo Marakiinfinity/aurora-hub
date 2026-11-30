@@ -8,7 +8,7 @@ import { IconLayoutKanbanFilled, IconListCheck } from '@tabler/icons-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useState } from 'react';
 import { FilterBar } from './FilterBar';
-import { setParams, signIn, useParam } from './route';
+import { setParams, signIn, useParam, useSearchString, VIEW_APPLIED } from './route';
 import type { BoardAnswer, BoardItem, TaskMarker, TasksAnswer } from './types';
 import { Tag, WorkRow } from './WorkRow';
 import { Card, InlineCode, loading, useWidget } from './widgets';
@@ -37,10 +37,16 @@ function useStored<T extends string>(key: string, initial: T): [T, (v: T) => voi
 function useSearch(): [string, string, (v: string) => void] {
   const inUrl = useParam('q');
   const [text, setText] = useState(inUrl);
-  // Changed elsewhere (Back, a saved view): the box follows, not while typing.
+  // The search changed elsewhere (Back, a link): the box follows, not while typing.
   useEffect(() => {
     setText((t) => (t.trim() === inUrl ? t : inUrl));
   }, [inUrl]);
+  // A saved view: what was being typed and not applied yet goes, rather than land on top of it.
+  useEffect(() => {
+    const reset = () => setText(new URLSearchParams(location.search).get('q') ?? '');
+    addEventListener(VIEW_APPLIED, reset);
+    return () => removeEventListener(VIEW_APPLIED, reset);
+  }, []);
   useEffect(() => {
     if (text.trim() === inUrl) return;
     const t = setTimeout(() => setParams({ q: text.trim() || null }), 250);
@@ -49,10 +55,25 @@ function useSearch(): [string, string, (v: string) => void] {
   return [text, inUrl, setText];
 }
 
-/** A choice in the address (`?name=`), the last one made in this browser while it has none. */
+/**
+ * A choice in the address (`?name=`). An address of its own (a link, a saved
+ * view) means the default where it says nothing; a bare page opens on the
+ * last choice made in this browser, written into the address so that what
+ * shows is what a link or a saved view gives back.
+ */
 function useChoice<T extends string>(name: string, key: string, initial: T): [T, (v: T) => void] {
   const [stored, store] = useStored<T>(key, initial);
-  const value = (useParam(name) || stored) as T;
+  const search = useSearchString();
+  // Whether the page opened bare: read once, before any choice writes itself in.
+  const [bare] = useState(() => !location.search);
+  const param = new URLSearchParams(search).get(name);
+  // Until the choices are written in, a bare page shows the stored ones; an address that says
+  // something else and not this one means the default.
+  const value = (param || (bare && !search ? stored : initial)) as T;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, on a bare page.
+  useEffect(() => {
+    if (bare && stored !== initial) setParams({ [name]: stored });
+  }, []);
   return [
     value,
     (v: T) => {
@@ -83,6 +104,11 @@ export function Board() {
       ),
     placeholderData: keepPreviousData,
   });
+  // A list or a whose the address names wrong (an old link, a typo): the default, said plainly.
+  useEffect(() => {
+    if (data && !data.lists.some((l) => l.key === list)) setParams({ list: null });
+    if (mine !== 'all' && mine !== 'mine') setParams({ who: null });
+  }, [data, list, mine]);
 
   return (
     <Card title="Board" icon={<IconLayoutKanbanFilled size={18} />} tone="violet" count={data?.total}>
@@ -92,6 +118,7 @@ export function Board() {
         onText={setText}
         placeholder="Search issues, #number, label, person"
         views={data?.lists.map((l) => ({ id: l.key, label: l.label, count: l.count })) ?? []}
+        viewsLabel="Board list"
         view={list}
         onView={setList}
       >
@@ -194,6 +221,12 @@ export function Tasks() {
       ),
     placeholderData: keepPreviousData,
   });
+  // A state or a section the address names wrong: the default.
+  useEffect(() => {
+    if (!MARKERS.some((m) => m.key === marker)) setParams({ state: null });
+    if (data?.sections.length && section && section !== 'all' && !data.sections.some((x) => x.name === section))
+      setParams({ section: null });
+  }, [data, marker, section]);
   const counts = data?.markers;
   const count = (key: string) =>
     !counts
@@ -211,7 +244,8 @@ export function Tasks() {
         text={text}
         onText={setText}
         placeholder="Search TASKS.md"
-        views={MARKERS.map((m) => ({ id: m.key, label: m.label, title: m.title, count: count(m.key) }))}
+        views={data ? MARKERS.map((m) => ({ id: m.key, label: m.label, title: m.title, count: count(m.key) })) : []}
+        viewsLabel="Task state"
         view={marker}
         onView={setMarker}
       >

@@ -1,12 +1,13 @@
-// One filter bar for every list page: the page's search, its views (each
-// with a count), its sort, and the views you saved. All of it is in the
+// One filter bar for the list pages (Pull requests, People, Builds, Board,
+// Tasks): the page's search, its views (each with a count), its sort, and
+// the views you saved. All of it is in the
 // address (web/src/route.ts setParams), so a filtered list can be shared,
 // kept as a link, and gone back to; a saved view is that address under a
 // name, kept in this browser for this page.
 
 import { IconBookmark, IconFilter, IconX } from '@tabler/icons-react';
-import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
-import { navigate, setParams, usePath, useSearchString } from './route';
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { setParams, usePath, useSearchString, VIEW_APPLIED } from './route';
 
 export interface BarView {
   id: string;
@@ -85,6 +86,7 @@ export function FilterBar({
   onText,
   placeholder,
   views,
+  viewsLabel = 'Views',
   view,
   onView,
   sort,
@@ -98,6 +100,8 @@ export function FilterBar({
   onText: (v: string) => void;
   placeholder: string;
   views?: BarView[];
+  /** The views' group name, read by a screen reader: "Board list", "Task state". */
+  viewsLabel?: string;
   view?: string;
   onView?: (id: string) => void;
   /** The sort's control, when the list has one. */
@@ -111,15 +115,27 @@ export function FilterBar({
   const search = useSearchString();
   const { saved, save, remove } = useSavedViews(path);
   const [naming, setNaming] = useState<string | null>(null);
+  // Where the focus goes once the name is given or given up: the new chip, or Save this view again.
+  const [focusAfter, setFocusAfter] = useState<string | null>(null);
+  const bar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (focusAfter == null) return;
+    const el =
+      bar.current?.querySelector<HTMLElement>(`[data-view-name="${CSS.escape(focusAfter)}"]`) ??
+      bar.current?.querySelector<HTMLElement>('.save-view-open');
+    el?.focus();
+    setFocusAfter(null);
+  }, [focusAfter]);
   const current = normal(search);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const name = naming?.trim();
     if (name) save(name, search);
     setNaming(null);
+    setFocusAfter(name ?? '');
   };
   return (
-    <section className="filter-bar" aria-label={label}>
+    <section className="filter-bar" aria-label={label} ref={bar}>
       <div className="filter-row">
         <div className="search">
           <IconFilter size={15} aria-hidden />
@@ -139,7 +155,7 @@ export function FilterBar({
         <div className="filter-row">
           {views?.length ? (
             <fieldset className="chips">
-              <legend className="visually-hidden">Views</legend>
+              <legend className="visually-hidden">{viewsLabel}</legend>
               {views.map((v) => (
                 <button
                   key={v.id}
@@ -150,7 +166,12 @@ export function FilterBar({
                   onClick={() => onView?.(v.id)}
                 >
                   {v.label}
-                  {v.count != null ? <span className="chip-count">{v.count}</span> : null}
+                  {v.count != null ? (
+                    <span className="chip-count">
+                      <span className="visually-hidden">, </span>
+                      {v.count}
+                    </span>
+                  ) : null}
                 </button>
               ))}
             </fieldset>
@@ -163,9 +184,10 @@ export function FilterBar({
                   <button
                     type="button"
                     className="chip-name"
+                    data-view-name={v.name}
                     aria-pressed={normal(v.search) === current}
                     title={`?${v.search}`}
-                    onClick={() => applySaved(path, v.search)}
+                    onClick={() => applySaved(v.search)}
                   >
                     <IconBookmark size={13} aria-hidden />
                     {v.name}
@@ -186,7 +208,7 @@ export function FilterBar({
           <span className="spacer" />
           {naming == null ? (
             current && !saved.some((v) => normal(v.search) === current) ? (
-              <button type="button" className="button small" onClick={() => setNaming('')}>
+              <button type="button" className="button small save-view-open" onClick={() => setNaming('')}>
                 <IconBookmark size={14} aria-hidden />
                 Save this view
               </button>
@@ -203,7 +225,10 @@ export function FilterBar({
                 value={naming}
                 onChange={(e) => setNaming(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Escape') setNaming(null);
+                  if (e.key === 'Escape') {
+                    setNaming(null);
+                    setFocusAfter('');
+                  }
                 }}
               />
               <button type="submit" className="button small" disabled={!naming.trim()}>
@@ -218,12 +243,12 @@ export function FilterBar({
   );
 }
 
-/** A saved view: the page with its parameters, every other one of them taken out (`f` included). */
-function applySaved(path: string, search: string) {
+/** A saved view: this page's parameters as saved, every other one of them taken out (`f` included). */
+function applySaved(search: string) {
   const want = new URLSearchParams(search);
   const now = new URLSearchParams(location.search);
   const changes: Record<string, string | null> = {};
   for (const k of new Set([...want.keys(), ...now.keys()])) changes[k] = want.get(k);
-  if (location.pathname !== path) navigate(path);
   setParams(changes);
+  dispatchEvent(new Event(VIEW_APPLIED));
 }

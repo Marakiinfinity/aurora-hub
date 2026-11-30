@@ -626,14 +626,18 @@ with what the page showed when you left. A first visit marks nothing.
 
 ## The filter bar
 
-Every list page has one filter bar (`web/src/FilterBar.tsx`): its search,
+The list pages (Pull requests, People, Builds, Board and Tasks) have one
+filter bar (`web/src/FilterBar.tsx`): its search,
 its own controls (Board's Mine, Tasks' section), its sort, its views each
 with a count, and the views you saved. Everything in it is in the page's
 address, so a filtered list can be shared, bookmarked and gone back to:
 Pull requests' `?view=` and `?sort=`, Board's `?list=` and `?who=`, Tasks'
 `?state=` and `?section=`, a search's `?q=`, the PRs' filter's `?f=` (Board
 and Tasks keep the last choice in this browser while the address has
-none). **Save this view** keeps the address under a name, for this page,
+none; an address that names some of them means the defaults for the
+others, and wrong values give way to the defaults). A link to the page you
+are on (the sidebar, `g` keys) leaves its view as it is. **Save this view**
+keeps the address under a name (the same name replaces it), for this page,
 in this browser: a chip gives it back, marked while it is the one shown,
 and its ✕ removes it.
 

@@ -116,6 +116,9 @@ export function setParams(changes: Record<string, string | null>) {
   for (const f of listeners) f();
 }
 
+/** Sent when a saved view replaces the page's parameters: fields drop what was typed and not applied. */
+export const VIEW_APPLIED = 'hub-view-applied';
+
 /** The page's address parameters (`?a=b`), re-read on every change. */
 export function useSearchString(): string {
   return useSyncExternalStore(subscribe, () => location.search);
@@ -144,9 +147,12 @@ let navigations = 0;
 export function navigate(path: string, replace = false) {
   navigations++;
   const to = withLens(path);
-  if (to !== location.pathname + location.search) {
-    // A saved view of this page: the same page, other state; no new entry, no jump to the top.
-    const samePage = new URL(to, location.origin).pathname === location.pathname;
+  const samePage = new URL(to, location.origin).pathname === location.pathname;
+  // A link to the page you are on (the sidebar, a g key) leaves its view and sort as they are;
+  // one with an address of its own (`/pulls?f=…`) sets them, in place.
+  if (samePage && !path.includes('?')) {
+    // nothing to change
+  } else if (to !== location.pathname + location.search) {
     if (replace || samePage) history.replaceState(null, '', to);
     else history.pushState(null, '', to);
     if (!samePage) scrollTo(0, 0);
