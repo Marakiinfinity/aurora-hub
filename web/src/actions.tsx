@@ -54,7 +54,8 @@ export function paletteActions(openSettings: (at?: 'keyboard' | null) => void): 
       id: 'copy-link',
       label: "Copy this page's link",
       hint: 'share the address, its filter with it',
-      run: () => void navigator.clipboard?.writeText(location.href),
+      // Without a clipboard (plain http) or refused: nothing copied, nothing thrown.
+      run: () => void navigator.clipboard?.writeText(location.href).catch(() => undefined),
     },
     { id: 'reload', label: 'Reload the Hub', hint: 'refresh, after an update', run: () => location.reload() },
     { id: 'sign-out', label: 'Sign out', hint: 'log out, here', run: signOut },

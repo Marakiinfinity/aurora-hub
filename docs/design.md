@@ -59,7 +59,10 @@ Every list draws its items with one row (`web/src/WorkRow.tsx`): Today, a
 person's page, Pull requests, My machines and the Board.
 
 - **Line 1**: the state's icon, the title (one line, cut with an ellipsis),
-  then the number, muted.
+  then the number, muted, and a violet dot when the PR moved since your
+  last visit (named with what happened: the header's chip lists them).
+- **The keyboard**: `j`/`k` put the focus on a row's title (its own focus
+  ring), or on the row itself when it has no link.
 - **Line 2**: what to do or what it waits on, in a few words, in the
   state's colour ("Fix red CI", "Rebase", "Review it", "Test it",
   "Decide"; on someone else's page, what they wait on), then one detail.

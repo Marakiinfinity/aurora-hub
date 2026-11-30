@@ -60,8 +60,38 @@ test('the search does things too: a theme, the keys', async ({ page }) => {
   await expect(page.getByRole('option').first()).toContainText('Light theme');
   await box.press('Enter');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  // Typed in a field, a letter is a letter: j moves nothing.
+  // Part of an action's name, then Enter: a search, not the action (`sign` doesn't sign out).
   await page.keyboard.press('Control+k');
-  await box.fill('j');
-  await expect(box).toHaveValue('j');
+  await box.fill('sign');
+  await expect(page.getByRole('option', { name: /Sign out/ })).toBeVisible();
+  await box.press('Enter');
+  expect((await page.request.get('/api/me')).status()).toBe(200);
+});
+
+test('in a field a letter is a letter, and the letters can be turned off', async ({ page }) => {
+  await page.goto('/auth/login?next=/board');
+  const field = page.getByPlaceholder(/Search issues/);
+  await field.click();
+  await page.keyboard.type('jg');
+  await page.keyboard.press('t');
+  await expect(field).toHaveValue('jgt');
+  await expect(page).toHaveURL(/\/board/);
+  await expect(page.locator('main .row a.row-title:focus')).toHaveCount(0);
+
+  // Off in Settings: j moves nothing, g t goes nowhere; Ctrl+K still searches.
+  await page.locator('main h2').first().click();
+  await page.keyboard.press('?');
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  await settings.getByLabel(/Single-letter keys/).uncheck();
+  await page.keyboard.press('Escape');
+  // On Pull requests, where j moves (the first test): now it doesn't.
+  await page.goto('/pulls');
+  await expect(page.locator('main .row').first()).toBeVisible();
+  await page.keyboard.press('j');
+  await expect(page.locator('main a.row-title:focus')).toHaveCount(0);
+  await page.keyboard.press('g');
+  await page.keyboard.press('t');
+  await expect(page).toHaveURL(/\/pulls/);
+  await page.keyboard.press('Control+k');
+  await expect(page.getByRole('dialog', { name: 'Search' })).toBeVisible();
 });

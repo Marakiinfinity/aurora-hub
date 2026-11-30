@@ -103,8 +103,8 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   teams in the page too, on top of the config's, and let people outside the
   teams (contributors) sign in by their GitHub login. The server leaves out
   the rest everywhere ([Access](docs/access.md)).
-- **What changed since your last visit**: a mark on each PR that is new or
-  moved (CI red, reviewed, queued…) and a list of them with what was merged
+- **What changed since your last visit**: a dot on each PR that is new or
+  moved, named with what happened (CI red, reviewed, queued…), and a list of them with what was merged
   ([the dashboard](docs/dashboard.md#since-your-last-visit)).
 - **One filter for every view**: `author:me label:render -is:draft` narrows
   the PRs on Pull requests, People and Builds, kept in the address to share

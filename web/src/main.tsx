@@ -153,7 +153,7 @@ function App() {
     // Priorities: a dev reads them, a planner edits them (docs/priorities.md).
     priorities: !!me && (roles.has('dev') || roles.has('planner')),
     planner: access?.from === 'planner',
-    onSettings: () => setSettings(true),
+    onSettings: () => openSettings(),
     switcher,
     path,
     start: known ? start : '/',
@@ -254,7 +254,10 @@ function App() {
       <Settings
         open={settings}
         at={settingsAt}
-        onClose={() => setSettings(false)}
+        onClose={() => {
+          setSettings(false);
+          setSettingsAt(null);
+        }}
         pages={searchPages.map((p) => ({ path: p.path, label: p.label }))}
         home={home}
       />

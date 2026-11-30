@@ -213,6 +213,8 @@ a:hover {
   padding: 0;
 }
 .pr {
+  scroll-margin-top: 72px;
+  scroll-margin-bottom: 88px;
   padding: var(--sp-2) var(--sp-4) var(--sp-2) var(--sp-3);
   border-left: 3px solid var(--muted-dim);
 }
@@ -226,6 +228,8 @@ a:hover {
 /* The one row of every list (web/src/WorkRow.tsx, docs/design.md "The row"):
    the rail is the state's colour, none when all is well. */
 .row {
+  scroll-margin-top: 72px;
+  scroll-margin-bottom: 88px;
   display: flex;
   align-items: center;
   gap: var(--sp-3);
@@ -2638,6 +2642,8 @@ a.person-link:hover {
   list-style: none;
 }
 .my-pr {
+  scroll-margin-top: 72px;
+  scroll-margin-bottom: 88px;
   display: grid;
   gap: var(--sp-1);
 }
@@ -3033,9 +3039,11 @@ a.person-link:hover {
   font-size: var(--fs-13);
 }
 
-/* The keyboard (web/src/keys.tsx): the row the focus is in. */
-.row:focus-within,
-li.pr:focus-within {
+/* The keyboard (web/src/keys.tsx): a row with no link of its own, focused (a title link has its own
+   outline). The rows' scroll-margin keeps them clear of the sticky header and the phone's tab bar. */
+.row:focus-visible,
+li.pr:focus-visible,
+li.my-pr:focus-visible {
   outline: 2px solid var(--violet-light);
   outline-offset: -2px;
 }
@@ -3062,4 +3070,14 @@ li.pr:focus-within {
   height: 8px;
   border-radius: 50%;
   background: var(--violet-light);
+}
+
+.keys-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-2);
+}
+.shortcut.off {
+  opacity: 0.5;
 }

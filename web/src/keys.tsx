@@ -1,14 +1,17 @@
 // The keyboard, from anywhere but a field or an open window: j and k move
-// along a list's rows, Enter opens the row (its side panel, as a click
-// does), o opens it on GitHub, g then t, s or b goes to Today, Pull requests
-// (Ship's successor) or the Board, ? opens Settings at the list of keys.
-// Search (Ctrl+K or /) is web/src/Search.tsx's. One table, SHORTCUTS, is
-// both what the keys do and what Settings lists.
+// along a list's rows, Enter opens the row as a click on its title does (a
+// work row's side panel), o opens it on GitHub, g then t, s or b goes to
+// Today, Pull requests (Ship's successor) or the Board, ? opens Settings at
+// the list of keys. Search (Ctrl+K or /) is web/src/Search.tsx's. One table,
+// SHORTCUTS, is both what the keys do and what Settings lists. The letters
+// alone can be turned off in Settings (WCAG 2.1.4): speech input and other
+// tools type letters outside fields too.
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { navigate } from './route';
 
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+export const SEARCH_KEY = isMac ? '⌘K' : 'Ctrl K';
 
 /** g, then one of these, within GO_MS: where it leads. */
 export const GO: Record<string, { path: string; label: string }> = {
@@ -18,39 +21,79 @@ export const GO: Record<string, { path: string; label: string }> = {
 };
 const GO_MS = 1500;
 
-/** Every key the Hub answers, as Settings lists it. */
-export const SHORTCUTS: { keys: string[]; what: string }[] = [
-  { keys: [isMac ? '⌘K' : 'Ctrl K', '/'], what: 'Search, and the actions' },
-  { keys: ['j', 'k'], what: 'The next or the previous row of a list' },
-  { keys: ['Enter'], what: 'Open the row: its side panel' },
-  { keys: ['o'], what: 'Open the row on GitHub' },
-  ...Object.entries(GO).map(([k, g]) => ({ keys: [`g ${k}`], what: `Go to ${g.label}` })),
-  { keys: ['?'], what: 'These keys, in Settings' },
+/** Every key the Hub answers, as Settings lists it; `letter`: off with the single-letter keys. */
+export const SHORTCUTS: { keys: string[]; what: string; letter?: true }[] = [
+  { keys: [SEARCH_KEY, '/'], what: 'Search, and the actions' },
+  { keys: ['j', 'k'], what: 'The next or the previous row of a list', letter: true },
+  { keys: ['Enter'], what: "Open the row, as a click on its title: a work row's side panel" },
+  { keys: ['o'], what: 'Open the row on GitHub', letter: true },
+  ...Object.entries(GO).map(([k, g]) => ({ keys: [`g ${k}`], what: `Go to ${g.label}`, letter: true as const })),
+  { keys: ['?'], what: 'These keys, in Settings', letter: true },
   { keys: ['Esc'], what: 'Close a panel or a window' },
 ];
 
+const LETTERS_KEY = 'hub-letter-keys';
+/** Whether the single-letter keys are on (the default), in this browser. */
+export function lettersOn(): boolean {
+  try {
+    return localStorage.getItem(LETTERS_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+function setLetters(on: boolean) {
+  try {
+    if (on) localStorage.removeItem(LETTERS_KEY);
+    else localStorage.setItem(LETTERS_KEY, 'off');
+  } catch {
+    // Storage blocked: the keys stay as they are.
+  }
+}
+
+/** Inputs that take letters: a checkbox or a button doesn't, and j/k still move from it. */
+const TEXT_INPUTS = new Set(['', 'text', 'search', 'email', 'url', 'tel', 'password', 'number', 'date', 'time']);
+
 /** Whether a key press was typed into a field, where letters are just letters. */
 export const typing = (t: EventTarget | null) =>
-  t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
+  t instanceof HTMLElement &&
+  (t.isContentEditable ||
+    t.tagName === 'TEXTAREA' ||
+    t.tagName === 'SELECT' ||
+    (t instanceof HTMLInputElement && TEXT_INPUTS.has(t.getAttribute('type')?.toLowerCase() ?? '')));
 
-/** A list's rows on the page: the work rows and the PR lists', visible ones only. */
-const ROWS = 'main .row, main li.pr';
+/** A list's rows on the page: the work rows, the PR lists' and Today's own PRs, visible ones only. */
+const ROWS = 'main .row, main li.pr, main li.my-pr';
 const rows = () =>
-  [...document.querySelectorAll<HTMLElement>(ROWS)].filter((r) => r.offsetParent !== null || r.getClientRects().length);
+  [...document.querySelectorAll<HTMLElement>(ROWS)].filter(
+    (r) => r.getClientRects().length && getComputedStyle(r).visibility !== 'hidden',
+  );
 
-/** A row's own link: its title, which opens the side panel; null for a row with none. */
-const titleOf = (row: HTMLElement) => row.querySelector<HTMLAnchorElement>('a.row-title, a.pr-title');
+/** A row's own link: its title; null for a row with none. */
+const titleOf = (row: HTMLElement) => row.querySelector<HTMLAnchorElement>('a.row-title, a.pr-title, a.my-pr-title');
 
 /** The row the focus is in, if any. */
 const current = () => (document.activeElement?.closest(ROWS) as HTMLElement | null) ?? null;
 
-/** Puts the focus on `row`: its title link, or the row itself. */
+/** Puts the focus on `row`: its title link, or the row itself (made focusable until it loses the focus). */
 function focusRow(row: HTMLElement) {
   const link = titleOf(row);
-  const target = link ?? row;
-  if (!link && !row.hasAttribute('tabindex')) row.tabIndex = -1;
-  target.focus({ preventScroll: true });
+  if (link) link.focus({ preventScroll: true });
+  else {
+    if (!row.hasAttribute('tabindex')) {
+      row.tabIndex = -1;
+      row.addEventListener('blur', () => row.removeAttribute('tabindex'), { once: true });
+    }
+    row.focus({ preventScroll: true });
+  }
+  // The rows' scroll-margin keeps it clear of the sticky header and the phone's tab bar (style.css).
   row.scrollIntoView({ block: 'nearest' });
+}
+
+/** With the focus in no row: the first row in view going down, the last going up. */
+function fromView(list: HTMLElement[], down: boolean): number {
+  const inView = list.map((r) => r.getBoundingClientRect()).map((b) => b.bottom > 0 && b.top < innerHeight);
+  const i = down ? inView.indexOf(true) : inView.lastIndexOf(true);
+  return i >= 0 ? i : down ? 0 : list.length - 1;
 }
 
 /** The keys, while the app is open. `onHelp`: Settings, at the list of keys. */
@@ -58,25 +101,26 @@ export function useKeyboard(onHelp: () => void) {
   useEffect(() => {
     let goAt = 0;
     const key = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
-      if (typing(e.target) || document.querySelector('dialog[open]')) return;
-      const k = e.key;
-      // g, then a letter: a page.
-      if (goAt && Date.now() - goAt < GO_MS) {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || e.isComposing) return;
+      if (typing(e.target) || document.querySelector('dialog[open]') || !lettersOn()) return;
+      // Shift on its way to a capital or `?`: the sequence waits for the key itself.
+      if (e.key === 'Shift') return;
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      // g, then a letter: a page. Any other key ends the wait and does what it does.
+      if (goAt && Date.now() - goAt < GO_MS && GO[k]) {
         goAt = 0;
-        const go = GO[k.toLowerCase()];
-        if (go) {
-          e.preventDefault();
-          navigate(go.path);
-        }
+        e.preventDefault();
+        navigate((GO[k] as { path: string }).path);
         return;
       }
       goAt = 0;
-      if (k === 'g') {
+      if (e.repeat && k !== 'j' && k !== 'k') return;
+      if (k === 'g' && e.key !== 'G') {
+        e.preventDefault();
         goAt = Date.now();
         return;
       }
-      if (k === '?') {
+      if (e.key === '?') {
         e.preventDefault();
         onHelp();
         return;
@@ -87,7 +131,8 @@ export function useKeyboard(onHelp: () => void) {
         e.preventDefault();
         const at = current();
         const i = at ? list.indexOf(at) : -1;
-        const next = k === 'j' ? (i < 0 ? 0 : Math.min(i + 1, list.length - 1)) : i < 0 ? 0 : Math.max(i - 1, 0);
+        const next =
+          i < 0 ? fromView(list, k === 'j') : k === 'j' ? Math.min(i + 1, list.length - 1) : Math.max(i - 1, 0);
         focusRow(list[next] as HTMLElement);
         return;
       }
@@ -102,7 +147,8 @@ export function useKeyboard(onHelp: () => void) {
             : at.querySelector<HTMLAnchorElement>('a[href^="https://github.com/"]')?.href;
         if (!href) return;
         e.preventDefault();
-        window.open(href, '_blank', 'noopener');
+        // As the rows' links: no opener, and the Hub's address not sent along.
+        window.open(href, '_blank', 'noopener,noreferrer');
       }
     };
     addEventListener('keydown', key);
@@ -110,14 +156,26 @@ export function useKeyboard(onHelp: () => void) {
   }, [onHelp]);
 }
 
-/** The keys as Settings lists them. */
+/** The keys as Settings lists them, with the switch for the single letters. */
 export function Shortcuts() {
+  const [on, setOn] = useState(lettersOn);
   return (
     <section className="setting" aria-labelledby="keys-label" id="keyboard">
       <h3 id="keys-label">Keyboard</h3>
+      <label className="keys-switch">
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={(e) => {
+            setLetters(e.target.checked);
+            setOn(e.target.checked);
+          }}
+        />
+        Single-letter keys (j, k, o, g, ?), in this browser
+      </label>
       <dl className="shortcuts">
         {SHORTCUTS.map((s) => (
-          <div key={s.what} className="shortcut">
+          <div key={s.what} className={`shortcut${s.letter && !on ? ' off' : ''}`}>
             <dt>
               {s.keys.map((k, i) => (
                 <span key={k}>
