@@ -119,6 +119,9 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
     onReport: () => deps.widgets?.schedule(),
     now: deps.auth?.now,
+    workOf: deps.widgets ? (viewer) => (deps.widgets as WidgetService).work(viewer) : undefined,
+    // The ids the tray reads are keyed with it: a secret only the server holds.
+    idSecret: deps.auth?.sessionSecret ? `tray-ids:${deps.auth.sessionSecret}` : undefined,
   });
   if (deps.push)
     await registerPush(app, {

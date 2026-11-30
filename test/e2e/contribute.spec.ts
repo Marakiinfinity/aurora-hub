@@ -31,3 +31,30 @@ test('a contributor sees where each PR of theirs stands, in plain words', async 
   // No team-only term.
   await expect(page.locator('main')).not.toContainText(/lane|Priorities profile|Today/);
 });
+
+test("a contributor's sidebar offers Pulse, Builds and the project, as their rule shows", async ({ page, context }) => {
+  await context.addCookies([{ name: 'e2e-as', value: 'visitor', url: 'http://localhost:18087' }]);
+  await page.goto('/auth/login');
+  await expect(page).toHaveURL(/\/contribute$/);
+  const nav = page.getByRole('navigation', { name: 'Pages' });
+  await expect(nav.getByRole('link')).toHaveText([
+    /^Contribute/,
+    'My machines',
+    'Pulse',
+    'Builds',
+    'Board',
+    'Epics and milestones',
+    'Crashes',
+    'Tasks',
+  ]);
+  // Pulse: no PR tile, as Pull requests isn't theirs; the rest as their rule leaves something in.
+  await nav.getByRole('link', { name: 'Pulse', exact: true }).click();
+  await expect(page.locator('.tiles .tile .tile-head span:first-child')).toHaveText([
+    'main and builds',
+    'Board',
+    'Milestones',
+    'Crashes this week',
+    'Latest',
+  ]);
+  await expect(page.locator('.tile.you')).toContainText('Open Contribute');
+});

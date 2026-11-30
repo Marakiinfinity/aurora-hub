@@ -289,7 +289,7 @@ function Tokens() {
         A <b>read</b> token is for your own scripts and tools: it reads the Hub's API as you, nothing else. Send it as{' '}
         <code>Authorization: Bearer hub_…</code> to <code>/api/prs</code>, <code>/api/me/work</code> or{' '}
         <code>/api/widgets/&lt;id&gt;</code>. A <b>report</b> token is for the agent-task reporter below: it only sends
-        your tasks, and reads nothing. Tokens stop working if you leave the team.
+        your tasks, and reads your Act now count for the tray, nothing else. Tokens stop working if you leave the team.
       </p>
 
       {made ? <NewToken made={made} /> : null}

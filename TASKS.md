@@ -77,7 +77,9 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
   - ⬜ Later: on a phone, what changed on a PR is in the header chip's list only (the dot's name shows on hover).
 - 🟡 PR 12b: one filter bar on the list pages ([#85](https://github.com/Marakiinfinity/aurora-hub/pull/85), 2026-11-29; task `filter-bar`): `web/src/FilterBar.tsx` on Pull requests, People, Builds, Board and Tasks: the search, the page's controls, its views with counts and its sort, all in the address (`setParams`/`useParam` in `web/src/route.ts`), and views saved by name in this browser; the PRs' filter reads `lane:` on Pull requests; the header's filter button gives way to the bar.
   - ⬜ Later: saved views stay in one browser; across devices they would need the server.
-- ⬜ PR 13: the tray app shows the Act now count and notifies for the same reasons as Web Push.
+- 🟡 PR 13: the tray app shows the Act now count and notifies for the same reasons as Web Push ([#87](https://github.com/Marakiinfinity/aurora-hub/pull/87), 2026-11-29; task `tray-count`): `GET /api/work/act` on the report token (`src/work/act.ts`): the sidebar badge's count and, for the person's push reasons, opaque ids with their reason, no title or number (the owner's choice); the app shows the count in the tooltip, the menu and next to the icon (macOS, Linux), and notifies new ones by reason as Web Push does (the first answer from a Hub and a reason just picked silent, ids remembered two days in `notices.json`).
+  - ⬜ Later: a notice opens nothing when clicked (its text says to open the Hub).
+  - To check once deployed: the count against the badge, a notification on Windows, macOS and Linux; a desktop release (`desktop-v*`) to ship it.
 - ⬜ PR 14: review claims and the review queue, ports of the Aurora Viewer's `review-claim.ps1` and `review-queue.ps1` with parity tests.
 - ⬜ PR 15, later, once PR 14 has run a while: the review queue over the API for the agents, in the JSON of `review-queue.ps1 -Json`.
 
@@ -96,6 +98,8 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
 
 - ⬜ Later: with several Hub processes, only the one that saved a sign-in team re-reads the members at once; the others list the old teams under People and Priorities for up to 10 minutes ([PR #53](https://github.com/Marakiinfinity/aurora-hub/pull/53)).
 - ⬜ Later: rolling the image back past PR #53 signs out the people who are only on a team added in the browser.
+- 🟡 Pulse, Builds and the Project zone for QAs and contributors ([PR #86](https://github.com/Marakiinfinity/aurora-hub/pull/86), 2026-11-29; task `contributor-qa-project-pulse`): the sidebar offers Pulse, Builds, the Board, Epics and milestones, Crashes and Tasks to every role (`everyone` in `web/src/nav.ts`); Pulse's board tile follows the Board; what each shows stays the Access rule's.
+  - To check once deployed: a contributor's and a QA alone's sidebar and phone tab bar; their Board and Pulse against their Access rule (a contributor's own issues, a QA's crash label).
 
 ## Desktop app
 

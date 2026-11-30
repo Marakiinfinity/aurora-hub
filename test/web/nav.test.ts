@@ -39,11 +39,11 @@ describe('the pages each role is offered', () => {
     });
   });
 
-  it('a QA alone: their QA page as home, no Today, no PRs nor board', () => {
+  it('a QA alone: their QA page as home, no Today nor PRs, Pulse and the project', () => {
     expect(sidebar(['qa'], qaRule)).toEqual({
       Me: ['Test bench'],
       Team: ['Pulse', 'Builds'],
-      Project: ['Epics and milestones', 'Crashes'],
+      Project: ['Board', 'Epics and milestones', 'Crashes', 'Tasks'],
     });
   });
 
@@ -51,8 +51,12 @@ describe('the pages each role is offered', () => {
     expect(sidebar(['dev', 'qa'], all).Me).toEqual(['Today', 'Test bench', 'My machines']);
   });
 
-  it('a contributor alone: Contribute, and no team page', () => {
-    expect(sidebar(['contributor'], all)).toEqual({ Me: ['Contribute', 'My machines'] });
+  it('a contributor alone: Contribute, Pulse, Builds and the project', () => {
+    expect(sidebar(['contributor'], all)).toEqual({
+      Me: ['Contribute', 'My machines'],
+      Team: ['Pulse', 'Builds'],
+      Project: ['Board', 'Epics and milestones', 'Crashes', 'Tasks'],
+    });
   });
 
   it('a planner: the Control room and Today, and QA and Offers under Team', () => {
@@ -93,8 +97,8 @@ describe('the pages each role is offered', () => {
   it('the phone tab bar: their home first, then two pages', () => {
     const tabs = (roles: string[], access: Access) => tabsFor(navRoles(roles, access), access).map((p) => p.label);
     expect(tabs(['dev'], all)).toEqual(['Today', 'Board', 'Pull requests']);
-    expect(tabs(['qa'], qaRule)).toEqual(['Test bench', 'Pulse']);
-    expect(tabs(['contributor'], all)).toEqual(['Contribute']);
+    expect(tabs(['qa'], qaRule)).toEqual(['Test bench', 'Board', 'Pulse']);
+    expect(tabs(['contributor'], all)).toEqual(['Contribute', 'Board', 'Pulse']);
   });
 });
 

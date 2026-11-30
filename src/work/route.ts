@@ -3,10 +3,18 @@
 //                           reporter may report (it checks its remotes)
 //   PUT /api/work/report  → the worktrees of one PC (src/work/report.ts);
 //                           the Work in progress widget recomputes.
+//   GET /api/work/act     → {act, notices}: the Act now count and, for the
+//                           reasons they chose, opaque ids to notify of
+//                           (./act.ts): the desktop app's tray.
 
+import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { SessionUser } from '../auth/sessions.js';
 import type { Db } from '../db/client.js';
+import { users } from '../db/schema.js';
+import { reasonsOf } from '../push/reasons.js';
+import type { MyWork } from '../widgets/my-work.js';
+import { actAnswer } from './act.js';
 import { reportSchema, storeReport } from './report.js';
 
 export interface WorkRouteOptions {
@@ -16,6 +24,10 @@ export interface WorkRouteOptions {
   /** Recomputes the widgets after a report. */
   onReport?: () => void;
   now?: () => Date;
+  /** The person's work, as their access scopes it: for the tray (GET /api/work/act). */
+  workOf?: (viewer: { login: string; roles: string[] }) => Promise<MyWork>;
+  /** The server's secret the tray's ids are keyed with: an id names nothing to whoever lacks it. */
+  idSecret?: string;
 }
 
 export async function registerWork(app: FastifyInstance, o: WorkRouteOptions) {
@@ -40,4 +52,14 @@ export async function registerWork(app: FastifyInstance, o: WorkRouteOptions) {
       return { ok: true, tasks: stored };
     },
   );
+  app.get('/api/work/act', { preHandler: app.requireReporter, logLevel: 'warn' }, async (req, reply) => {
+    if (!o.workOf || !o.idSecret) return reply.code(404).send({ error: 'no work here' });
+    reply.header('cache-control', 'no-store');
+    const user = req.user as SessionUser;
+    const [work, [row]] = await Promise.all([
+      o.workOf({ login: user.login, roles: user.roles }),
+      o.db.select({ r: users.pushReasons }).from(users).where(eq(users.githubId, user.id)),
+    ]);
+    return actAnswer(user.login, work, reasonsOf(row?.r), o.idSecret);
+  });
 }

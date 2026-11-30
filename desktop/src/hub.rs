@@ -1,5 +1,6 @@
-// The two requests a report token may make: which repository to report, and
-// the report itself. Nothing else is asked of the Hub.
+// The requests a report token may make: which repository to report, the
+// report itself, and the tray's Act now count with what to notify of (ids
+// and reasons only: no title, number or link). Nothing else is asked of the Hub.
 
 use std::time::Duration;
 
@@ -73,6 +74,24 @@ struct Stored {
     tasks: u64,
 }
 
+/// The tray's read: the Act now count, the sidebar badge's, and what the
+/// person's push reasons announce, each an opaque id with its reason.
+#[derive(Deserialize, Debug, Default, Clone, PartialEq)]
+pub struct Act {
+    pub act: u64,
+    /// The push reasons they chose: one newly chosen is primed, not announced.
+    #[serde(default)]
+    pub reasons: Vec<String>,
+    #[serde(default)]
+    pub notices: Vec<Notice>,
+}
+
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+pub struct Notice {
+    pub id: String,
+    pub reason: String,
+}
+
 #[derive(Deserialize, Default)]
 struct Refusal {
     #[serde(default)]
@@ -134,6 +153,22 @@ impl Client {
             .read_json()
             .map_err(|e| Error::Network(e.to_string()))?;
         Ok(s.tasks)
+    }
+}
+
+impl Client {
+    /// The Act now count and the notices (GET /api/work/act).
+    pub fn act(&self) -> Result<Act, Error> {
+        let mut res = self
+            .agent
+            .get(format!("{}/api/work/act", self.base))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .call()
+            .map_err(|e| Error::Network(e.to_string()))?;
+        check(&mut res)?;
+        res.body_mut()
+            .read_json()
+            .map_err(|e| Error::Network(e.to_string()))
     }
 }
 
@@ -243,6 +278,26 @@ mod tests {
             serde_json::from_str(seen[1].split("\n\n").nth(1).unwrap()).unwrap();
         assert_eq!(body["machine"], "desk");
         assert_eq!(body["tasks"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn reads_the_act_now_count_and_its_notices() {
+        let (address, server) = stand_in(vec![(
+            200,
+            r#"{"act":3,"notices":[{"id":"0123456789abcdef","reason":"ci-failed"}]}"#,
+        )]);
+        let client = Client::new(&address, "test-token").unwrap();
+        let a = client.act().unwrap();
+        assert_eq!(a.act, 3);
+        assert!(a.reasons.is_empty());
+        assert_eq!(
+            a.notices,
+            vec![Notice {
+                id: "0123456789abcdef".into(),
+                reason: "ci-failed".into()
+            }]
+        );
+        assert!(server.join().unwrap()[0].starts_with("GET /api/work/act "));
     }
 
     #[test]

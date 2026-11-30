@@ -1,5 +1,7 @@
 // The tray app: reports this PC's tasks every minute, tells the person when
-// one of their Claude sessions waits for them, and opens the Hub.
+// one of their Claude sessions waits for them, shows their Act now count
+// (the Hub's sidebar badge) and tells them when something enters it for a
+// reason they chose in the Hub (the same as Web Push's), and opens the Hub.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -40,6 +42,12 @@ struct Status {
     notified: HashSet<String>,
     /// The repository the Hub follows, asked once per address.
     slug: Option<(String, String)>,
+    /// The Act now count, as the Hub's sidebar badge has it; None until the Hub answers, or once it can't.
+    act: Option<u64>,
+    /// What the tray was told of, kept on disk: the Hub it came from, ids last seen, reasons chosen.
+    told: Told,
+    /// Requests for the count that failed in a row: the count goes after a few.
+    act_failures: u32,
     /// The menu's text as last drawn: redrawn only when it changes (a menu
     /// rebuilt while open closes on Linux).
     shown: String,
@@ -59,9 +67,13 @@ type State = Arc<Shared>;
 pub fn run(paths: Paths) {
     let (wake_tx, wake_rx) = mpsc::channel();
     let token = token::load(&paths);
+    let paths_for_told = Paths::new(paths.dir.clone());
     let shared: State = Arc::new(Shared {
         paths,
-        status: Mutex::new(Status::default()),
+        status: Mutex::new(Status {
+            told: load_told(&paths_for_told),
+            ..Status::default()
+        }),
         token: Mutex::new(token),
         wake: Mutex::new(wake_tx),
         tray: Mutex::new(None),
@@ -201,6 +213,88 @@ fn wait_title(w: &sessions::Seen) -> &'static str {
     }
 }
 
+/// A notice's title: why something entered Act now (the Hub's push reasons, src/push/reasons.ts).
+/// No title or number comes with it: the token reads the count and the reasons, nothing else.
+fn notice_title(reason: &str) -> &'static str {
+    match reason {
+        "ci-failed" => "CI failed on your PR",
+        "changes-asked" => "Changes were asked on your PR",
+        "conflict" => "Your PR conflicts with main",
+        "to-test" => "An issue is given to you to test",
+        "decision" => "A PR needs your decision",
+        _ => "Something needs you in Aurora Hub",
+    }
+}
+
+/// An id told stays known this long after it was last seen, as Web Push keeps its marks:
+/// an item that leaves Act now a while (a limit, a sync gap) isn't news when it comes back.
+const TOLD_KEEP_HOURS: i64 = 48;
+
+/// What the tray was told of, for one Hub: kept in `notices.json`, so a restart tells nothing again.
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+struct Told {
+    /// The Hub these are from: another Hub (or none yet) starts over, primed.
+    hub: String,
+    /// Each id, and when it was last in an answer (seconds since 1970).
+    seen: std::collections::HashMap<String, i64>,
+    /// The reasons chosen at the last answer.
+    reasons: Vec<String>,
+}
+
+fn load_told(paths: &Paths) -> Told {
+    std::fs::read_to_string(paths.notices_file())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn save_told(paths: &Paths, told: &Told) {
+    if let Ok(json) = serde_json::to_string(told) {
+        let _ = std::fs::write(paths.notices_file(), json);
+    }
+}
+
+/// What to notify of in a new answer from `hub`: what wasn't seen in the last two days. The first
+/// answer from a Hub primes (what it holds was there before), and so does a reason just chosen in
+/// the Hub, as Web Push does: nothing is announced for them at once.
+fn new_notices(s: &mut Status, hub: &str, act: &hub::Act, now: DateTime<Utc>) -> Vec<hub::Notice> {
+    let primed = s.told.hub == hub;
+    if !primed {
+        s.told = Told {
+            hub: hub.to_string(),
+            ..Told::default()
+        };
+    }
+    let fresh: Vec<hub::Notice> = act
+        .notices
+        .iter()
+        .filter(|n| {
+            primed && s.told.reasons.contains(&n.reason) && !s.told.seen.contains_key(&n.id)
+        })
+        .cloned()
+        .collect();
+    for n in &act.notices {
+        s.told.seen.insert(n.id.clone(), now.timestamp());
+    }
+    s.told
+        .seen
+        .retain(|_, at| now.timestamp() - *at < TOLD_KEEP_HOURS * 3600);
+    s.told.reasons = act.reasons.clone();
+    s.act = Some(act.act);
+    s.act_failures = 0;
+    fresh
+}
+
+/// The count can't be had: a refused token or a Hub without it says so at once, the rest after a
+/// few tries; until then the last count stays. The first failure of a run is logged.
+fn act_failed(s: &mut Status, e: &hub::Error) -> bool {
+    s.act_failures += 1;
+    if matches!(e, hub::Error::Status(401 | 403 | 404, _)) || s.act_failures >= 3 {
+        s.act = None;
+    }
+    s.act_failures == 1
+}
+
 fn place_name(place: &str) -> &str {
     if place.is_empty() {
         "the main checkout"
@@ -230,7 +324,7 @@ fn status_line(s: &Status, config: &Config, has_token: bool) -> String {
     }
 }
 
-/// The menu's lines: the status, then each wait.
+/// The menu's lines: the status, then the Act now count, then each wait.
 fn menu_text(shared: &Shared, now: DateTime<Utc>) -> (String, Vec<String>) {
     let config = config::load(&shared.paths);
     let has_token = shared.token.lock().unwrap().is_some();
@@ -239,11 +333,15 @@ fn menu_text(shared: &Shared, now: DateTime<Utc>) -> (String, Vec<String>) {
     if line.chars().count() > 80 {
         line = line.chars().take(79).collect::<String>() + "…";
     }
-    let waits = s
-        .waiting
-        .iter()
-        .map(|(what, since)| format!("Waiting for you: {what} ({})", ago(*since, now)))
-        .collect();
+    let mut waits: Vec<String> = Vec::new();
+    if let Some(n) = s.act.filter(|n| *n > 0) {
+        waits.push(format!("{n} to act on: open the Hub"));
+    }
+    waits.extend(
+        s.waiting
+            .iter()
+            .map(|(what, since)| format!("Waiting for you: {what} ({})", ago(*since, now))),
+    );
     (line, waits)
 }
 
@@ -311,28 +409,36 @@ fn refresh_tray(app: &AppHandle) {
         let Ok(menu) = build_menu(&handle, &shared) else {
             return;
         };
-        let waiting = shared.status.lock().unwrap().waiting.len();
+        let (waiting, act) = {
+            let s = shared.status.lock().unwrap();
+            (s.waiting.len(), s.act)
+        };
         if let Some(tray) = shared.tray.lock().unwrap().as_ref() {
             let _ = tray.set_menu(Some(menu));
             let icon = if waiting > 0 { TRAY_WAITING } else { TRAY_ICON };
             if let Ok(img) = Image::from_bytes(icon) {
                 let _ = tray.set_icon(Some(img));
             }
-            let tip = match waiting {
-                0 => "Aurora Hub".to_string(),
-                1 => "Aurora Hub: a session is waiting for you".to_string(),
-                n => format!("Aurora Hub: {n} sessions are waiting for you"),
-            };
-            let _ = tray.set_tooltip(Some(tip));
-            // macOS shows the count next to the icon.
-            #[cfg(target_os = "macos")]
-            let _ = tray.set_title(if waiting > 0 {
-                Some(waiting.to_string())
-            } else {
-                None
+            let _ = tray.set_tooltip(Some(tooltip(waiting, act)));
+            // Next to the icon (macOS; Linux where the panel shows a label): the Hub's badge, or the
+            // waits seen here when they aren't in it yet.
+            let _ = tray.set_title(match act.unwrap_or(0).max(waiting as u64) {
+                0 => None,
+                n => Some(n.to_string()),
             });
         }
     });
+}
+
+/// The tray's tooltip: the Act now count, which counts the sessions waiting too (the menu lists
+/// them); the waits alone while the Hub hasn't given the count.
+fn tooltip(waiting: usize, act: Option<u64>) -> String {
+    match (act, waiting) {
+        (Some(n), _) if n > 0 => format!("Aurora Hub: {n} to act on"),
+        (_, 0) => "Aurora Hub".into(),
+        (_, 1) => "Aurora Hub: a session is waiting for you".into(),
+        (_, n) => format!("Aurora Hub: {n} sessions are waiting for you"),
+    }
 }
 
 fn log(paths: &Paths, message: &str) {
@@ -373,6 +479,11 @@ fn report_once(shared: &Shared, config: &Config, tok: &str) -> Result<u64, Strin
     client.send(&report).map_err(|e| e.to_string())
 }
 
+/// The Act now count and what to notify of.
+fn act_once(config: &Config, tok: &str) -> Result<hub::Act, hub::Error> {
+    hub::Client::new(&config.hub, tok)?.act()
+}
+
 fn spawn_reporter(app: AppHandle, shared: State, wake: Receiver<()>) {
     std::thread::spawn(move || {
         log(
@@ -386,6 +497,40 @@ fn spawn_reporter(app: AppHandle, shared: State, wake: Receiver<()>) {
             // Only once saved from the app: the script may still report with these settings.
             if let (true, Some(tok)) = (config.is_the_apps(), tok) {
                 let result = report_once(&shared, &config, &tok);
+                // The tray's count and notices, after the report.
+                let answer = act_once(&config, &tok);
+                if let Err(e) = &answer {
+                    let first = act_failed(&mut shared.status.lock().unwrap(), e);
+                    if first {
+                        log(&shared.paths, &format!("Act now count failed: {e}"));
+                    }
+                }
+                if let Ok(act) = answer {
+                    let (fresh, told) = {
+                        let mut s = shared.status.lock().unwrap();
+                        let fresh = new_notices(&mut s, &config.hub, &act, Utc::now());
+                        (fresh, s.told.clone())
+                    };
+                    save_told(&shared.paths, &told);
+                    // Several at once (back from a while away): one line for them all.
+                    if fresh.len() > 2 {
+                        let _ = app
+                            .notification()
+                            .builder()
+                            .title(format!("{} new to act on", fresh.len()))
+                            .body("Open the Hub to see them.")
+                            .show();
+                    } else {
+                        for n in fresh {
+                            let _ = app
+                                .notification()
+                                .builder()
+                                .title(notice_title(&n.reason))
+                                .body("Open the Hub to see it.")
+                                .show();
+                        }
+                    }
+                }
                 let mut s = shared.status.lock().unwrap();
                 match result {
                     Ok(n) => {
@@ -615,7 +760,15 @@ async fn save_setup(
         .map_err(|e| unchanged(format!("Could not keep the token: {e}.")))?;
     config::save(paths, &config).map_err(|e| format!("Could not save the settings: {e}."))?;
     *state.token.lock().unwrap() = Some(tok);
-    state.status.lock().unwrap().slug = Some((config.hub.clone(), slug));
+    {
+        // Another Hub or token: its Act now starts over, its first answer primed.
+        let mut s = state.status.lock().unwrap();
+        s.slug = Some((config.hub.clone(), slug));
+        s.act = None;
+        s.told = Told::default();
+        s.act_failures = 0;
+    }
+    let _ = std::fs::remove_file(paths.notices_file());
 
     let mut notes = vec![format!(
         "Reported {tasks} task{} from {machine}.",
@@ -714,6 +867,7 @@ async fn forget(app: AppHandle, state: tauri::State<'_, State>) -> Result<(), St
         config.app = false;
         let _ = config::save(&state.paths, &config);
     }
+    let _ = std::fs::remove_file(state.paths.notices_file());
     app.exit(0);
     Ok(())
 }
@@ -750,5 +904,118 @@ mod tests {
         let old = seen("avatar-gaze", None, None);
         assert_eq!(wait_text(&old), "avatar-gaze");
         assert_eq!(wait_title(&old), "Claude is waiting for you");
+    }
+
+    fn act(n: u64, ids: &[(&str, &str)]) -> hub::Act {
+        hub::Act {
+            act: n,
+            reasons: vec!["ci-failed".into(), "conflict".into()],
+            notices: ids
+                .iter()
+                .map(|(id, reason)| hub::Notice {
+                    id: (*id).into(),
+                    reason: (*reason).into(),
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn the_first_answer_primes_then_only_new_notices_are_told() {
+        let mut s = Status::default();
+        let t = Utc::now();
+        // The first answer from a Hub: what is there was there before.
+        assert!(new_notices(&mut s, "h", &act(2, &[("a", "ci-failed")]), t).is_empty());
+        assert_eq!(s.act, Some(2));
+        // The same again: nothing; a new one: that one.
+        assert!(new_notices(&mut s, "h", &act(2, &[("a", "ci-failed")]), t).is_empty());
+        let fresh = new_notices(
+            &mut s,
+            "h",
+            &act(3, &[("a", "ci-failed"), ("b", "conflict")]),
+            t,
+        );
+        assert_eq!(
+            fresh.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(),
+            ["b"]
+        );
+        // Gone a while and back (a limit, a sync gap): not news, as with Web Push.
+        assert!(new_notices(&mut s, "h", &act(1, &[]), t).is_empty());
+        assert!(new_notices(&mut s, "h", &act(2, &[("a", "ci-failed")]), t).is_empty());
+        // Back after two days: news again.
+        let later = t + chrono::Duration::hours(49);
+        assert!(new_notices(&mut s, "h", &act(1, &[]), later).is_empty());
+        assert_eq!(
+            new_notices(&mut s, "h", &act(2, &[("a", "ci-failed")]), later).len(),
+            1
+        );
+        // Another Hub: starts over, primed.
+        assert!(new_notices(&mut s, "other", &act(1, &[("z", "ci-failed")]), later).is_empty());
+    }
+
+    #[test]
+    fn a_reason_just_chosen_is_primed_not_announced() {
+        let mut s = Status::default();
+        let t = Utc::now();
+        let only_ci = hub::Act {
+            reasons: vec!["ci-failed".into()],
+            ..act(1, &[])
+        };
+        assert!(new_notices(&mut s, "h", &only_ci, t).is_empty());
+        // Conflict ticked in the Hub, three PRs conflict already: nothing told at once.
+        let three = [("c1", "conflict"), ("c2", "conflict"), ("c3", "conflict")];
+        assert!(new_notices(&mut s, "h", &act(3, &three), t).is_empty());
+        // A new conflict after that: told.
+        let four = [
+            ("c1", "conflict"),
+            ("c2", "conflict"),
+            ("c3", "conflict"),
+            ("c4", "conflict"),
+        ];
+        assert_eq!(new_notices(&mut s, "h", &act(4, &four), t).len(), 1);
+    }
+
+    #[test]
+    fn a_count_that_cant_be_had_goes() {
+        let mut s = Status {
+            act: Some(4),
+            ..Status::default()
+        };
+        // A network hiccup: the count stays a while, and the first failure is the one logged.
+        assert!(act_failed(&mut s, &hub::Error::Network("down".into())));
+        assert_eq!(s.act, Some(4));
+        assert!(!act_failed(&mut s, &hub::Error::Network("down".into())));
+        assert!(!act_failed(&mut s, &hub::Error::Network("down".into())));
+        assert_eq!(s.act, None);
+        // A refused token, a Hub without the count: at once.
+        let mut s = Status {
+            act: Some(4),
+            ..Status::default()
+        };
+        act_failed(&mut s, &hub::Error::Status(404, String::new()));
+        assert_eq!(s.act, None);
+    }
+
+    #[test]
+    fn notices_say_the_reason_and_nothing_else() {
+        assert_eq!(notice_title("ci-failed"), "CI failed on your PR");
+        assert_eq!(notice_title("to-test"), "An issue is given to you to test");
+        assert_eq!(
+            notice_title("whatever"),
+            "Something needs you in Aurora Hub"
+        );
+    }
+
+    #[test]
+    fn the_tooltip_has_the_count_which_counts_the_waits_too() {
+        assert_eq!(tooltip(0, None), "Aurora Hub");
+        assert_eq!(tooltip(0, Some(0)), "Aurora Hub");
+        assert_eq!(tooltip(0, Some(4)), "Aurora Hub: 4 to act on");
+        assert_eq!(tooltip(2, Some(4)), "Aurora Hub: 4 to act on");
+        // Before the Hub answers: the waits seen here.
+        assert_eq!(
+            tooltip(2, None),
+            "Aurora Hub: 2 sessions are waiting for you"
+        );
     }
 }

@@ -39,12 +39,14 @@ test('a QA sees their QA work and the issues their rule lists, and nothing else'
   await page.goto('/auth/login?next=/qa');
   await expect(page.locator('.live')).toHaveText('Live');
   await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link')).toHaveText([
-    // A QA alone: their Test bench is home, and counts their tests that wait; no Today, no PRs nor board.
+    // A QA alone: their Test bench is home, and counts their tests that wait; no Today nor PRs; the project.
     'Test bench, 2 to act on now',
     'Pulse',
     'Builds',
+    'Board',
     'Epics and milestones',
     'Crashes',
+    'Tasks',
   ]);
   await expect(page.getByRole('link', { name: 'Access: who sees what' })).toHaveCount(0);
   // Her Test bench: her issues only, not the one with no QA named, nor qa-ben's.
@@ -66,10 +68,10 @@ test('a QA sees their QA work and the issues their rule lists, and nothing else'
   await expect(page.getByRole('radio', { name: 'Team' })).toBeChecked();
   await expect(page.locator('.qa-people')).toContainText('qa-ann');
 
-  // Pulse: what her rule leaves something in, and no team tile (PRs, the merge queue, the board).
+  // Pulse: what her rule leaves something in (her crash label: the board), and no PR tile.
   await page.getByRole('link', { name: 'Pulse', exact: true }).click();
   const tiles = page.locator('.tiles .tile .tile-head span:first-child');
-  await expect(tiles).toHaveText(['main and builds', 'Milestones', 'Crashes this week', 'Latest']);
+  await expect(tiles).toHaveText(['main and builds', 'Board', 'Milestones', 'Crashes this week', 'Latest']);
   // Her You tile opens her home, the QA page.
   await expect(page.locator('.tile.you')).toContainText('Open Test bench');
 });

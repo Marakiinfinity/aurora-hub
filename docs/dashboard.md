@@ -43,11 +43,11 @@ Which pages it offers follows your roles, from one table
 | QA                    | no  | yes, as home           | no          | under Team   |
 | Contribute            | no  | no                     | yes, home   | Offers, Team |
 | My machines           | yes | no                     | yes         | no           |
-| Pulse, Builds         | yes | yes                    | no          | yes          |
+| Pulse, Builds         | yes | yes                    | yes         | yes          |
 | Pull requests, People | yes | no                     | no          | yes          |
-| Board, Tasks          | yes | no                     | no          | yes          |
-| Epics and milestones  | yes | yes                    | no          | yes          |
-| Crashes               | yes | yes                    | no          | yes          |
+| Board, Tasks          | yes | yes                    | yes         | yes          |
+| Epics and milestones  | yes | yes                    | yes         | yes          |
+| Crashes               | yes | yes                    | yes         | yes          |
 
 Planner is the `planners:` list of `hub.config.yaml`; with several roles
 you get the pages of each. Someone with none of these roles gets a dev's.
@@ -802,7 +802,8 @@ from a model a page already reads (Pulse adds no rule of its own). Fixed:
 nothing to arrange, fold or hide.
 
 - **You**: your Act now, Up next and In flight counts (the `me` widget),
-  opening your home: Today, or the QA page for a QA alone.
+  opening your home (`homeOf` in `web/src/nav.ts`): the Control room,
+  Today, the Test bench or Contribute.
 - **main and builds**: `main`'s CI, the nightly and when, what merged since,
   the self-hosted runners busy and queued. To Builds.
 - **Pull requests**: how many in the pipeline, how many stuck and held, a
@@ -824,10 +825,10 @@ nothing to arrange, fold or hide.
 
 A tile whose model can't be read says so. A tile's link reads as what the
 tile says, numbers included. A tile the reader's access empties is left
-out, as a card was: a QA alone
-gets builds, milestones, crashes and the latest. The tiles of the team's
-work (pull requests, the merge queue, the board, contributors) are a dev's
-and a planner's.
+out, as a card was: a QA alone or a contributor alone, under their usual
+rule, gets builds, the board, milestones, crashes and the latest. The tiles
+of the pull requests (pull requests, the merge queue, contributors) follow
+who is offered the Pull requests page: a dev and a planner.
 
 ## My machines
 

@@ -41,6 +41,9 @@ const any =
   (r: ReadonlySet<NavRole>) =>
     roles.some((x) => r.has(x));
 
+/** Pulse, Builds and the Project zone are everyone's, whatever their roles: their access decides what each shows. */
+const everyone = () => true;
+
 export const NAV: NavPage[] = [
   {
     id: 'plan',
@@ -106,7 +109,7 @@ export const NAV: NavPage[] = [
     // The dashboard's old name too: search finds it by either.
     hint: 'how the project is doing, at a glance: the dashboard, as tiles',
     needs: null,
-    shows: any('dev', 'qa', 'planner'),
+    shows: everyone,
     tab: 4,
   },
   {
@@ -160,7 +163,7 @@ export const NAV: NavPage[] = [
     zone: 'team',
     hint: "Build health: main's CI, the nightly and the release; the merge queue",
     needs: null,
-    shows: any('dev', 'qa', 'planner'),
+    shows: everyone,
     cards: ['builds', 'mergequeue'],
     lens: true,
   },
@@ -171,7 +174,7 @@ export const NAV: NavPage[] = [
     zone: 'project',
     hint: 'the project board, column by column',
     needs: 'issues',
-    shows: any('dev', 'planner'),
+    shows: everyone,
     tab: 2,
     cards: ['board'],
   },
@@ -182,7 +185,7 @@ export const NAV: NavPage[] = [
     zone: 'project',
     hint: 'the epics and the milestones, how far each is',
     needs: null,
-    shows: any('dev', 'qa', 'planner'),
+    shows: everyone,
     cards: ['epics', 'milestones'],
   },
   {
@@ -192,7 +195,7 @@ export const NAV: NavPage[] = [
     zone: 'project',
     hint: 'crash reports, by crash, with their duplicates',
     needs: 'issues',
-    shows: any('dev', 'qa', 'planner'),
+    shows: everyone,
     cards: ['crashes'],
   },
   {
@@ -202,7 +205,7 @@ export const NAV: NavPage[] = [
     zone: 'project',
     hint: "TASKS.md's lines: what is left to do",
     needs: null,
-    shows: any('dev', 'planner'),
+    shows: everyone,
     cards: ['tasks'],
   },
   {

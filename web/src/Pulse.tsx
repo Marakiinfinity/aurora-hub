@@ -2,13 +2,13 @@
 // shared screen. Tiles only, no lists: each tile is one link to the page
 // behind it, and every number comes from a model a page already reads. Fixed:
 // nothing to arrange. A tile the reader's access empties is left out, as a
-// card was; the team's tiles (PRs, the merge queue, the board, contributors)
-// are a dev's and a planner's (web/src/nav.ts). It replaces the dashboard.
+// card was; the PR tiles (PRs, the merge queue, contributors) follow whom the
+// sidebar offers Pull requests (web/src/nav.ts). It replaces the dashboard.
 
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect } from 'react';
 import { dueText } from './format';
-import { type NavRole, type Needs, seesOf } from './nav';
+import { NAV, type NavRole, type Needs, seesOf } from './nav';
 import { follow } from './route';
 import { Ago } from './time';
 import { setPageTitle } from './title';
@@ -45,12 +45,12 @@ export function PulsePage({ roles, home }: { roles: ReadonlySet<NavRole>; home: 
   // Under View as, the person's access decides the tiles, and the You tile is theirs.
   const viewed = useViewAs();
   const sees = seesOf(viewed ? viewed.access : me?.access);
-  const team = roles.has('dev') || roles.has('planner');
+  const seesPulls = !!NAV.find((p) => p.id === 'pulls')?.shows(roles);
   useEffect(() => {
     setPageTitle('Pulse');
     return () => setPageTitle(null);
   }, []);
-  const shows = (needs: Needs, teamOnly = false) => (!needs || sees[needs]) && (!teamOnly || team);
+  const shows = (needs: Needs, pullsOnly = false) => (!needs || sees[needs]) && (!pullsOnly || seesPulls);
   return (
     <main className="page pulse">
       <p className="muted pulse-lead">How the project is doing, at a glance. Every tile opens the page behind it.</p>
@@ -59,7 +59,7 @@ export function PulsePage({ roles, home }: { roles: ReadonlySet<NavRole>; home: 
         <BuildsTile />
         {shows('prs', true) ? <PullsTile /> : null}
         {shows('prs', true) ? <QueueTile /> : null}
-        {shows('issues', true) ? <BoardTile /> : null}
+        {shows('issues') ? <BoardTile /> : null}
         <MilestonesTile />
         {shows('prs', true) ? <ContributorsTile /> : null}
         {shows('issues') ? <CrashesTile /> : null}

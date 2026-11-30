@@ -229,8 +229,9 @@ curl -H "Authorization: Bearer hub_…" https://hub.example.org/api/prs
 ```
 
 A token is one of two kinds. A **read** token reads as its owner and nothing
-else. A **report** token only sends its owner's agent tasks and reads
-nothing. Either way it can't open the page, the websocket or manage tokens,
+else. A **report** token sends its owner's agent tasks and reads, of their work,
+only their Act now count and the reasons of what to notify them of
+(`GET /api/work/act`, below). Either way it can't open the page, the websocket or manage tokens,
 so a leaked one mints no others. Only its SHA-256 is stored. It ends when
 revoked, or with the owner's sessions when they leave the team (checked
 hourly while it is used). While GitHub can't confirm that for long, it gets
@@ -291,8 +292,18 @@ already listed changes its role without asking GitHub. Who sees what:
 | ---------------------- | ----------------------------------------------- | ------ |
 | `GET /api/work/repo`   | The repository a reporter may report a clone of | report |
 | `PUT /api/work/report` | A reporter's tasks for one PC                   | report |
+| `GET /api/work/act`    | The Act now count, and ids to notify of         | report |
 
 What a reporter sends: [the agent task reporter](reporter.md).
+
+`GET /api/work/act` is the desktop app's tray ([desktop](desktop.md)): `act`
+(the Act now count, the sidebar badge's) and `notices`, for each item in
+Act now that the person's push reasons announce (Settings ›
+Notifications; their waiting sessions left out, the app sees them itself),
+`{ id, reason }`: `id` an opaque hash that changes when the item comes back,
+`reason` the push reason (`ci-failed`, `changes-asked`, `conflict`,
+`to-test`, `decision`). No title, number or link: a report token reads the
+count and nothing else of the person's work (`src/work/act.ts`).
 
 ## Websocket
 
