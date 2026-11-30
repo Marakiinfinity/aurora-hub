@@ -75,7 +75,12 @@ type Editing =
 
 function Body() {
   const qc = useQueryClient();
-  const { data, error } = useQuery({ queryKey: ['access'], queryFn: () => api<AccessAnswer>('/api/access') });
+  const { data, error } = useQuery({
+    queryKey: ['access'],
+    queryFn: () => api<AccessAnswer>('/api/access'),
+    // Refused (not a planner): no point asking again.
+    retry: (n, e) => n < 2 && !/planner|^4\d\d$/.test((e as Error).message),
+  });
   const [editing, setEditing] = useState<Editing>(null);
   const [failed, setFailed] = useState<Error | null>(null);
   const done = () => {

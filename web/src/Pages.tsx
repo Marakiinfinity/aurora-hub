@@ -17,6 +17,7 @@ import {
 } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import { ACCESS_PATH } from './Access';
 import { Bench } from './Bench';
 import { PersonLink } from './PersonLink';
 import { api, put } from './Priorities';
@@ -908,7 +909,9 @@ export function ContributePage() {
   const qc = useQueryClient();
   const { data, error } = usePage<ContributeModel>(CONTRIBUTE);
   const [failed, setFailed] = useState<Error | null>(null);
-  useTitle('Contribute');
+  // A planner's is their Offers (OFFERS_PATH).
+  const title = data?.planner ? 'Offers' : 'Contribute';
+  useTitle(title);
   const change = useMutation({
     mutationFn: ({ path, method }: { path: string; method: 'PUT' | 'DELETE' }) =>
       method === 'PUT' ? put(path, {}) : api<null>(path, { method: 'DELETE' }),
@@ -941,7 +944,7 @@ export function ContributePage() {
       <p className="empty">Nothing offered {planner ? `to ${p.login}` : 'to you'} yet.</p>
     );
   return (
-    <Shell title="Contribute">
+    <Shell title={title}>
       {!data ? (
         <Status error={error} what="the issues offered" />
       ) : (
@@ -999,7 +1002,11 @@ export function ContributePage() {
               ))
             ) : (
               <p className="empty">
-                No contributor yet: let someone sign in by their login, as contributor, in the Access window.
+                No contributor yet: let someone sign in by their login, as contributor, on the{' '}
+                <a href={ACCESS_PATH} onClick={follow(ACCESS_PATH)}>
+                  Access page
+                </a>
+                .
               </p>
             )
           ) : (

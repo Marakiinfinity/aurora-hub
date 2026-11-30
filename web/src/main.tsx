@@ -15,12 +15,11 @@ import { MergeQueue } from './MergeQueue';
 import {
   CARD_PAGES,
   homeOf,
-  NAV,
   type NavPage,
   navAt,
   navFor,
   navRoles,
-  pageShows,
+  searchFor,
   seesOf,
   switcherOf,
   tabsFor,
@@ -118,10 +117,7 @@ function App() {
   const zones = known ? navFor(roles, access) : [];
   const offered = zones.flatMap((z) => z.pages);
   const tabs = known ? tabsFor(roles, access) : [];
-  // Search finds every page their access leaves something in, offered or not; one entry per address.
-  const searchPages = [...offered, ...NAV.filter((p) => pageShows(p, access))].filter(
-    (p, i, all) => all.findIndex((q) => q.path === p.path) === i,
-  );
+  const searchPages = known ? searchFor(roles, access) : [];
   const path = usePath();
   const here: NavPage | undefined = navAt(path, offered);
   // Your Act now count: on Today's entry, where it is counted (else the first of Me: a QA's bench, a
@@ -215,8 +211,8 @@ function App() {
         ) : route.page === 'qa' ? (
           <QaPage />
         ) : route.page === 'contribute' ? (
-          // A planner's Contribute is their Offers, under the Control room.
-          access?.from === 'planner' ? (
+          // A planner's Contribute is their Offers, under the Control room: once the Hub knows who they are.
+          !known ? null : access?.from === 'planner' ? (
             <Redirect to={OFFERS_PATH} />
           ) : (
             <ContributePage />

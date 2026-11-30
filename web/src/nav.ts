@@ -32,6 +32,8 @@ export interface NavPage {
   cards?: string[];
   /** It lists PRs the shared filter narrows (lens.tsx): the filter shows there. */
   lens?: true;
+  /** Whom search and the Start page offer it, when not everyone its access leaves something to. */
+  only?: (r: ReadonlySet<NavRole>) => boolean;
 }
 
 const any =
@@ -49,6 +51,7 @@ export const NAV: NavPage[] = [
     hint: 'the project at a glance: what needs you, Triage, each person’s load, steering',
     needs: null,
     shows: any('planner'),
+    only: any('planner'),
     tab: 0,
   },
   {
@@ -81,6 +84,8 @@ export const NAV: NavPage[] = [
     hint: 'the issues offered to take, and yours',
     needs: null,
     shows: (r) => r.has('contributor') && !r.has('planner'),
+    // A planner's Contribute is their Offers.
+    only: (r) => !r.has('planner'),
     tab: 1,
   },
   {
@@ -146,6 +151,7 @@ export const NAV: NavPage[] = [
     hint: 'the issues offered to contributors, and who took them',
     needs: null,
     shows: any('planner'),
+    only: any('planner'),
   },
   {
     id: 'builds',
@@ -210,6 +216,28 @@ export const NAV: NavPage[] = [
     shows: () => false,
     cards: ['activity'],
   },
+  // The Control room's steering pages: at the sidebar's foot, not in its zones.
+  {
+    id: 'priorities',
+    label: 'Priorities',
+    path: '/plan/priorities',
+    zone: 'team',
+    hint: 'how Today is ordered: the team focus, the profiles, each person’s',
+    needs: null,
+    shows: () => false,
+    // A dev reads them, a planner edits them.
+    only: any('dev', 'planner'),
+  },
+  {
+    id: 'access',
+    label: 'Access',
+    path: '/plan/access',
+    zone: 'team',
+    hint: 'who signs in, and what each role sees',
+    needs: null,
+    shows: () => false,
+    only: any('planner'),
+  },
 ];
 
 /** The pages of cards, by path: what the router shows at each. */
@@ -260,6 +288,19 @@ export function tabsFor(roles: ReadonlySet<NavRole>, access: Access | null | und
     .filter((p) => p.tab != null)
     .sort((a, b) => (a.tab ?? 0) - (b.tab ?? 0))
     .slice(0, 3);
+}
+
+/**
+ * What search and the Start page offer: the sidebar's pages, then every page
+ * their access leaves something in, unless it is some roles' alone (the
+ * planners' Control room, Offers and Access; Priorities for a dev or a
+ * planner); one entry per address.
+ */
+export function searchFor(roles: ReadonlySet<NavRole>, access: Access | null | undefined): NavPage[] {
+  const offered = navFor(roles, access).flatMap((z) => z.pages);
+  return [...offered, ...NAV.filter((p) => pageShows(p, access))].filter(
+    (p, i, all) => all.findIndex((q) => q.path === p.path) === i && (!p.only || p.only(roles)),
+  );
 }
 
 /** The entry of the current path, for the page's title and the sidebar's mark. */

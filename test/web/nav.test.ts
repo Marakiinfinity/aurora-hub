@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { EVERYTHING } from '../../src/access/access.js';
 import { APP_PAGES } from '../../src/auth/routes.js';
-import { homeOf, NAV, navFor, navRoles, switcherOf, tabsFor } from '../../web/src/nav.js';
+import { homeOf, NAV, navFor, navRoles, searchFor, switcherOf, tabsFor } from '../../web/src/nav.js';
 import { startOf } from '../../web/src/startPage.js';
 import type { Access } from '../../web/src/types.js';
 
@@ -185,5 +185,29 @@ describe('the Start page', () => {
     // No longer theirs to see, or `/` itself: the home.
     expect(startOf('/board', pages, '/today')).toBe('/today');
     expect(startOf('/', [...pages, { path: '/' }], '/today')).toBe('/today');
+  });
+});
+
+describe('search and the Start page', () => {
+  const paths = (roles: string[], access: Access = all) =>
+    searchFor(navRoles(roles, access), access).map((p) => p.path);
+
+  it("offer the planners' Control room, Offers and Access to the planners alone", () => {
+    const pm = paths([], planner);
+    expect(pm).toEqual(expect.arrayContaining(['/plan', '/plan/offers', '/plan/access', '/plan/priorities']));
+    // Their Contribute is their Offers: once.
+    expect(pm).not.toContain('/contribute');
+    for (const roles of [['dev'], ['contributor'], ['qa']]) {
+      const p = paths(roles);
+      expect(p).not.toContain('/plan');
+      expect(p).not.toContain('/plan/offers');
+      expect(p).not.toContain('/plan/access');
+    }
+  });
+
+  it('offer Priorities to whoever reads it: a dev, a planner', () => {
+    expect(paths(['dev'])).toContain('/plan/priorities');
+    expect(paths(['contributor'])).not.toContain('/plan/priorities');
+    expect(paths(['qa'], qaRule)).not.toContain('/plan/priorities');
   });
 });

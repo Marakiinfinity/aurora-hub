@@ -52,9 +52,11 @@ tile. `/` opens your home (below), [Pulse](#pulse) is at `/pulse`, `/ship`
 opens Pull requests, the [Control room](#control-room) is at `/plan` with
 its steering pages under it (`/plan/priorities`, `/plan/access`,
 `/plan/offers`; Priorities and Access were windows, and the sidebar's foot
-links to them), and the other old addresses (`/today`, `/qa`,
+links to them, Offers being under Team), and the other old addresses (`/today`, `/qa`,
 `/contribute`, a PR's, a person's) open what they did; a planner's
-`/contribute` leads to their Offers.
+`/contribute` leads to their Offers. Search and the Start page offer the
+Control room, Offers and Access to the planners alone, Priorities to a dev
+or a planner.
 
 **Your home** is where `/` and the logo lead, by your roles
 (`web/src/nav.ts`, `homeOf`): a planner's is the Control room; a

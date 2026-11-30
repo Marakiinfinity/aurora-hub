@@ -1,6 +1,6 @@
 // The shell's navigation (web/src/nav.ts): a sidebar with the Me, Team and
-// Project zones and a footer for the Hub's own windows; an icon rail on a
-// narrower screen; on a phone, a tab bar at the bottom whose Menu opens the
+// Project zones and a footer (Priorities, Access, Settings, the status);
+// an icon rail on a narrower screen; on a phone, a tab bar at the bottom whose Menu opens the
 // same sidebar as a drawer.
 
 import {
@@ -17,7 +17,7 @@ import { ACCESS_PATH } from './Access';
 import type { NavPage, navFor } from './nav';
 import { PAGE_ICONS } from './navIcons';
 import { PRIORITIES_PATH } from './Priorities';
-import { follow, useNavigations, usePath } from './route';
+import { follow, useNavigations } from './route';
 import { openSearch } from './Search';
 import { StatusButton } from './Status';
 import { Avatar } from './WorkRow';
@@ -78,7 +78,7 @@ export const liveText = (live: ShellProps['live']) =>
 export function Sidebar(p: ShellProps) {
   // Its own ids: the phone's menu draws a second sidebar while the first is hidden.
   const id = useId();
-  const path = usePath();
+  const path = p.path;
   return (
     <div className="side-inner">
       <a className="side-brand" href={p.start} onClick={follow(p.start)} title="Aurora Hub">

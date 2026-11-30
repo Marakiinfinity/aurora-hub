@@ -1,5 +1,5 @@
 // The planners' Control room (web/src/ControlRoom.tsx): their home, the
-// project's items, Triage, the steering windows, each person's load.
+// project's items, Triage, the steering pages, each person's load.
 
 import { expect, test } from '@playwright/test';
 
@@ -42,4 +42,19 @@ test('the Control room is for the planners', async ({ page, context }) => {
   await context.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
   await page.goto('/auth/login?next=/plan');
   await expect(page.getByText('The Control room is for the planners.')).toBeVisible();
+});
+
+test('a dev reads Priorities on its page, and Access is not theirs', async ({ page, context }) => {
+  await context.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
+  await page.goto('/auth/login?next=/today');
+  await page.getByRole('link', { name: 'Priorities', exact: true }).click();
+  await expect(page).toHaveURL(/\/plan\/priorities$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Priorities');
+  const pane = page.getByRole('region', { name: 'Priorities' });
+  await expect(pane.getByText('Team focus', { exact: false }).first()).toBeVisible();
+  // Read only: no profile to make.
+  await expect(pane.getByRole('button', { name: 'New profile' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Access: who sees what' })).toHaveCount(0);
+  await page.goto('/plan/access');
+  await expect(page.getByRole('region', { name: 'Access' })).toContainText('planner');
 });

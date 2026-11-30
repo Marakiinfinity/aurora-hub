@@ -142,7 +142,7 @@ if (gh) {
   if (dropped.length)
     log.info(
       { teams: dropped },
-      'sign-in teams now in hub.config.yaml: the ones added in the Access window are forgotten',
+      'sign-in teams now in hub.config.yaml: the ones added on the Access page are forgotten',
     );
 }
 // The config's teams and those the planners added, read on every check.

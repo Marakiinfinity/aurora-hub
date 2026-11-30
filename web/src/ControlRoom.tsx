@@ -1,7 +1,7 @@
 // The planners' Control room (/plan, GET /api/plan, src/widgets/control-room.ts):
 // the flow at a glance, the project manager's items (never a maintainer's),
 // the Triage inbox with GitHub's links for what the Hub doesn't write, the
-// steering windows, and each person's load from their own Today.
+// steering pages, and each person's load from their own Today.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useState } from 'react';

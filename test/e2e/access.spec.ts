@@ -1,4 +1,4 @@
-// Access: a planner gives the QA role its rule in the Access window, and a
+// Access: a planner gives the QA role its rule on the Access page, and a
 // QA signing in sees only what it shows.
 
 import { expect, test } from '@playwright/test';
