@@ -51,7 +51,7 @@ cards gave way to [Pull requests](#pull-requests), My queue to Pulse's You
 tile. `/` opens your home (below), [Pulse](#pulse) is at `/pulse`, `/ship`
 opens Pull requests, the [Control room](#control-room) is at `/plan` with
 its steering pages under it (`/plan/priorities`, `/plan/access`,
-`/plan/offers`; Priorities and Access were windows, and the sidebar's foot
+`/plan/offers`, and View as at `/plan/as/<login>`; Priorities and Access were windows, and the sidebar's foot
 links to them, Offers being under Team), and the other old addresses (`/today`, `/qa`,
 `/contribute`, a PR's, a person's) open what they did; a planner's
 `/contribute` leads to their Offers. Search and the Start page offer the
@@ -267,16 +267,17 @@ it reads the whole snapshot, which a planner sees anyway.
   is assigned (the Hub's own offers, [Contribute](#contribute)).
 - **Steering**: Priorities (the team focus), Offers (how many issues are
   offered, and claimed) and Access, each a page under `/plan/...`.
-- **View as**, at the top: pick a person, and `/plan/as/<login>` shows their
+- **View as**, at the top: pick a person and **View**, and `/plan/as/<login>` shows their
   home (the one their roles lead them to: Today, the Test bench,
   Contribute, a planner's Control room, or Pulse when their access empties
   it) with their data, as their access scopes it, under a bar saying whose
   it is. It is read only: no Claim, Release, Offer or Withdraw, since a
   write would be the planner's own, never theirs (`src/http/viewer.ts`).
   A planner sees everything already, so it reveals nothing new; it shows
-  what that person sees. Whom: anyone on a sign-in team or the sign-in
-  logins, a planner, or someone who signed in before (with their last
-  sign-in's roles).
+  what that person sees, refreshed every minute, without the planner's own
+  change marks. Whom: anyone on a sign-in team or the sign-in logins, with
+  their roles now, and the planners; someone taken off can no longer be
+  viewed.
 - **Team load**: one row per person who signs in (the sign-in teams'
   members and logins, and the planners), the busiest first: their Act now,
   Up next and In flight counts from their own work, run on the same

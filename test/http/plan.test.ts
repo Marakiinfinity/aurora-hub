@@ -148,6 +148,9 @@ describe('the Control room', () => {
       for (const [own, viewed] of [
         ['/api/contribute', '/api/plan/as/carla/contribute'],
         ['/api/widgets/today', '/api/plan/as/Carla/widgets/today'],
+        // A shared widget, scoped by her access (her own PRs and issues), not the planner's.
+        ['/api/widgets/pulls', '/api/plan/as/carla/widgets/pulls'],
+        ['/api/widgets/board', '/api/plan/as/carla/widgets/board'],
       ] as const) {
         const mine = (await as('carla', own)).json();
         const theirs = await as('pm', viewed);
@@ -170,9 +173,10 @@ describe('the Control room', () => {
       expect((await as('bob', '/api/plan/as/carla')).statusCode).toBe(403);
       expect((await as('carla', '/api/plan/as/bob/widgets/today')).statusCode).toBe(403);
       expect((await as('pm', '/api/plan/as/nobody-here')).statusCode).toBe(404);
-      // Someone no list names now, who signed in before: with their last sign-in's roles.
+      // Someone who signed in once but no list names now: not someone who signs in.
       await createSession(db, { id: 9, login: 'Erin', name: null, avatarUrl: null }, NOW, ['qa']);
-      expect((await as('pm', '/api/plan/as/erin')).json()).toMatchObject({ login: 'Erin', roles: ['qa'] });
+      expect((await as('pm', '/api/plan/as/erin')).statusCode).toBe(404);
+      expect((await app.inject({ url: '/api/plan/as/carla' })).statusCode).toBe(401);
       // The Control room is a planner's alone.
       expect((await as('pm', '/api/plan/as/bob/plan')).statusCode).toBe(404);
       expect((await as('pm', '/api/plan/as/pm/plan')).statusCode).toBe(200);

@@ -24,6 +24,7 @@ import { useOpenPr } from './PrPanel';
 import { follow, personPath, prPath } from './route';
 import { Ago } from './time';
 import type { PrView, WorkItem } from './types';
+import { useViewAs } from './viewAs';
 
 /** A state's colour: the rail, the reason. Colour means state, and nothing else. */
 export type Tone = 'danger' | 'warn' | 'amber' | 'teal' | 'violet';
@@ -66,6 +67,8 @@ const PR_ICONS = { open: IconGitPullRequest, draft: IconGitPullRequestDraft, que
 export function WorkRow(p: RowProps) {
   const openPr = useOpenPr();
   const openIssue = useOpenIssue();
+  // Under View as, the planner's own visits would mark someone else's rows: none.
+  const viewed = useViewAs();
   const Icon = p.kind === 'pr' ? PR_ICONS[p.prState ?? 'open'] : ICONS[p.kind];
   const n = p.number ?? null;
   // A PR or an issue opens its side panel; the rest goes to GitHub, when there is an address.
@@ -102,7 +105,7 @@ export function WorkRow(p: RowProps) {
           <Icon size={16} className={`row-icon${p.rail ? ` tone-${p.rail}` : ''}`} aria-hidden />
           {title}
           {n != null ? <span className="row-number">#{n}</span> : null}
-          {n != null && p.kind === 'pr' ? <ChangeMark number={n} /> : null}
+          {n != null && p.kind === 'pr' && !viewed ? <ChangeMark number={n} /> : null}
         </div>
         {p.reason || p.detail ? (
           <div className="row-line row-sub">

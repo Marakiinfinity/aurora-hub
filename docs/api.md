@@ -161,8 +161,9 @@ outsideCount, teamCount }` in hours, `queueMinutes`, `queued`, `stuck` (PR
 numbers), `inLine`) and `steering` (`focus`, `offers`, `claims`).
 
 `GET /api/plan/as/<login>` ([View as](dashboard.md#control-room)), for a
-planner: `login`, `roles` and `access` of someone who signs in (or signed in
-before), for the web app to draw their home. Their home's reads are under
+planner: `login`, `roles` and `access` of someone who signs in now (a sign-in
+team's member, a sign-in login, a planner), for the web app to draw their
+home; 404 for anyone else, 503 while GitHub can't list the teams. Their home's reads are under
 the same address, each answering exactly what that person's own read
 answers them: `/api/plan/as/<login>/widgets/<id>` (as `/api/widgets/<id>`),
 `/qa`, `/contribute` and, for a planner, `/plan`. Reads only: a write is

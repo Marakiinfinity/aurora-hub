@@ -36,6 +36,8 @@ export function useWidget<T>(id: WidgetId) {
     queryFn: viewed ? () => fetchViewed(path) : () => fetchWidget(id),
     staleTime: viewed ? 10_000 : Number.POSITIVE_INFINITY,
     refetchInterval: viewed ? 60_000 : false,
+    // A refusal or a stranger under View as: shown at once, not asked again.
+    ...(viewed ? { retry: (n: number, e: Error) => n < 2 && !/^4\d\d$/.test(e.message) } : {}),
   }) as {
     data: (WidgetModel & T) | undefined;
     error: unknown;

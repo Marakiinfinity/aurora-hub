@@ -5,7 +5,6 @@ import { type GitHubAccount, hasHubPeople, membersWithHubPeople, withHubPeople }
 import type { OrgTeam, SignInTeam, TeamMember } from '../auth/team.js';
 import { type CalendarRouteOptions, registerCalendar } from '../calendar/route.js';
 import type { Db } from '../db/client.js';
-import { users } from '../db/schema.js';
 import { registerPush } from '../push/routes.js';
 import type { Vapid } from '../push/vapid.js';
 import type { Bus } from '../redis.js';
@@ -97,18 +96,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
 
   // The People lists (Priorities, Access): the teams' members and the people listed by login.
   const members = membersWithHubPeople(deps.db, deps.teamMembers);
-  const viewAs = viewAsOf({
-    planners: deps.planners ?? [],
-    teamMembers: members,
-    signedIn: async (login) => {
-      const [u] = await deps.db
-        .select({ login: users.login, roles: users.roles })
-        .from(users)
-        .where(sql`lower(${users.login}) = ${login.toLowerCase()}`)
-        .limit(1);
-      return u ?? null;
-    },
-  });
+  const viewAs = viewAsOf({ planners: deps.planners ?? [], teamMembers: members });
 
   // Encapsulated: its raw-body parser applies to the webhook route only.
   const web = deps.webRoot ? await registerWeb(app, deps.webRoot) : null;

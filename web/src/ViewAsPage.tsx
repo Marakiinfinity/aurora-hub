@@ -4,12 +4,14 @@
 // read web/src/viewAs.tsx); writes are left out, so nothing is done as them.
 
 import { useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { ControlRoomPage } from './ControlRoom';
 import { HOMES, homeOf, NAV, navRoles } from './nav';
 import { ContributePage, QaPage } from './Pages';
 import { PulsePage } from './Pulse';
 import { follow, signIn } from './route';
 import { TodayPage } from './Today';
+import { setPageTitle } from './title';
 import { ViewAsProvider, type Viewed } from './viewAs';
 
 export function ViewAsPage({ login }: { login: string }) {
@@ -25,6 +27,14 @@ export function ViewAsPage({ login }: { login: string }) {
       return (await r.json()) as Viewed;
     },
   });
+  // The tab says whose home it is; the home's own title comes first, so this is set after it.
+  const who = data?.login ?? login;
+  const drawn = !!data;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: set again once the home is drawn, after its own.
+  useEffect(() => {
+    setPageTitle(`View as ${who}`);
+    return () => setPageTitle(null);
+  }, [who, drawn]);
   if (!data)
     return (
       <main className="page">
@@ -33,9 +43,11 @@ export function ViewAsPage({ login }: { login: string }) {
             ? 'View as is for the planners.'
             : error?.message === '404'
               ? `${login} doesn't sign in to the Hub.`
-              : error
-                ? 'Could not read whom to view as: reload the page.'
-                : 'Loading…'}
+              : error?.message === '503'
+                ? "Who signs in can't be read from GitHub now: try again in a minute."
+                : error
+                  ? 'Could not read whom to view as: reload the page.'
+                  : 'Loading…'}
         </p>
       </main>
     );

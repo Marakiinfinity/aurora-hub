@@ -3,14 +3,28 @@
 
 import { type Browser, expect, type Page, test } from '@playwright/test';
 
-/** What a home shows: its rows' titles, in order, and its headings. */
+/**
+ * What a home shows: all its text, once nothing is loading, the times masked
+ * (the two pages are read a moment apart), and set aside: the change marks
+ * (the planner's own visits) and the controls that write (`data-writes`),
+ * both of which View as leaves out.
+ */
 async function home(page: Page) {
   const main = page.locator('main').last();
   await expect(main.locator('.row-title, h2, h3').first()).toBeVisible();
-  return {
-    headings: await main.locator('h2, h3').allInnerTexts(),
-    rows: await main.locator('.row-title').allInnerTexts(),
-  };
+  await expect(main).not.toContainText('Loading…');
+  const text = await main.evaluate((m: HTMLElement) => {
+    const marks = [...m.querySelectorAll<HTMLElement>('.change-mark, [data-writes]')];
+    for (const e of marks) e.style.display = 'none';
+    // biome-ignore lint/performance/useDomNodeTextContent: the text as shown, hidden elements left out.
+    const t = m.innerText;
+    for (const e of marks) e.style.display = '';
+    return t;
+  });
+  return text
+    .replace(/\b\d+\s?(s|min|h|d|w|mo|y)\b|\bnow\b/g, '·')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 async function own(browser: Browser, login: string) {
@@ -28,7 +42,8 @@ for (const login of ['someone', 'qa-ben', 'visitor', 'tester']) {
     const them = await own(browser, login);
     await page.goto(`/auth/login?next=/plan/as/${login}`);
     await expect(page.getByRole('status').filter({ hasText: `Viewing as ${login}` })).toContainText('Read only');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`View as ${login}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('View as');
+    await expect(page).toHaveTitle(new RegExp(`View as ${login} · Aurora Hub$`));
     // The same home: other specs change the shared data, so compare until both have the same snapshot.
     await expect(async () => {
       await them.page.reload();
@@ -49,6 +64,7 @@ for (const login of ['someone', 'qa-ben', 'visitor', 'tester']) {
 test('View as is the planners’, from the Control room', async ({ page, browser }) => {
   await page.goto('/auth/login');
   await page.getByLabel('View as').selectOption('someone');
+  await page.getByRole('button', { name: 'View', exact: true }).click();
   await expect(page).toHaveURL(/\/plan\/as\/someone$/);
   await page.getByRole('link', { name: 'Back to the Control room' }).click();
   await expect(page).toHaveURL(/\/plan$/);

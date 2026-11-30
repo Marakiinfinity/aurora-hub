@@ -784,6 +784,7 @@ function OfferedRow({
               type="button"
               className="button"
               aria-label={`Withdraw #${i.number}`}
+              data-writes=""
               disabled={busy}
               onClick={onWithdraw}
             >
@@ -795,6 +796,7 @@ function OfferedRow({
             type="button"
             className="button primary"
             aria-label={`Claim #${i.number}`}
+            data-writes=""
             disabled={busy}
             onClick={onClaim}
           >
@@ -854,6 +856,7 @@ function TheirRows({
                   type="button"
                   className="button"
                   aria-label={`${release.label} #${i.number}`}
+                  data-writes=""
                   disabled={release.busy}
                   onClick={() => release.onRelease(i.number)}
                 >
@@ -890,7 +893,7 @@ function OfferForm({
     setN('');
   };
   return (
-    <form className="token-form" onSubmit={submit}>
+    <form className="token-form" onSubmit={submit} data-writes="">
       <select
         className="field"
         aria-label={`An issue to offer ${login}`}

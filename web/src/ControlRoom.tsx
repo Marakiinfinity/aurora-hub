@@ -85,25 +85,7 @@ export function ControlRoomPage() {
             {blocked ? ` · ${plural(blocked, 'person', 'people')} blocked` : ''}
           </p>
         </div>
-        {viewed ? null : (
-          <label className="plan-view-as">
-            View as
-            <select
-              className="field"
-              value=""
-              onChange={(e) => {
-                if (e.target.value) navigate(viewAsPath(e.target.value));
-              }}
-            >
-              <option value="">Pick a person…</option>
-              {data.load.map((l) => (
-                <option key={l.login} value={l.login}>
-                  {l.login}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        {viewed ? null : <ViewAsPicker people={data.load} />}
       </header>
       {failed ? <p className="hint tone-danger">{failed.message}</p> : null}
 
@@ -297,7 +279,7 @@ function TriageRow({
           Assign or set Priority on GitHub
         </a>
         {contributors.length && !i.assignees.length ? (
-          <>
+          <span className="plan-offer" data-writes="">
             <select
               className="field"
               aria-label={`A contributor to offer #${i.number}`}
@@ -316,9 +298,39 @@ function TriageRow({
             <button type="submit" className="button" disabled={busy || !to}>
               Offer
             </button>
-          </>
+          </span>
         ) : null}
       </form>
     </WorkRow>
+  );
+}
+
+/** View as: a person, then View (a keyboard browses the list without leaving). */
+function ViewAsPicker({ people }: { people: ControlRoomModel['load'] }) {
+  const [who, setWho] = useState('');
+  const sorted = [...people].sort((a, b) => a.login.localeCompare(b.login, 'en', { sensitivity: 'base' }));
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (who) navigate(viewAsPath(who));
+  };
+  return (
+    // data-writes: a control View as leaves out, as the comparison in test/e2e/view-as.spec.ts sets aside.
+    <form className="plan-view-as" onSubmit={submit} data-writes="">
+      <label>
+        View as{' '}
+        <select className="field" value={who} onChange={(e) => setWho(e.target.value)}>
+          <option value="">Pick a person…</option>
+          {sorted.map((l) => (
+            <option key={l.login} value={l.login}>
+              {l.login}
+              {l.roles.length ? ` (${l.roles.join(', ')})` : ''}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="submit" className="button" disabled={!who}>
+        View
+      </button>
+    </form>
   );
 }

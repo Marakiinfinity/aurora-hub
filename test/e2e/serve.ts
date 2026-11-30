@@ -35,6 +35,8 @@ const app = await buildServer({
   teamMembers: async () => [
     ...['tester', 'someone'].map((login) => ({ login, roles: ['dev'] })),
     ...QAS.map((login) => ({ login, roles: ['qa'] })),
+    // An outside contributor on a sign-in team as contributor (isMember below).
+    { login: VISITOR, roles: ['contributor'] },
   ],
   signInTeams: [
     { team: 'Devs', role: 'dev' },

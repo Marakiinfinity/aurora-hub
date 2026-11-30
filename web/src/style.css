@@ -3005,9 +3005,6 @@ a.person-link:hover {
 
 /* A planner's View as (web/src/ViewAsPage.tsx): whose home this is, read only, and the way back. */
 .view-as-bar {
-  position: sticky;
-  top: 0;
-  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
