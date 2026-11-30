@@ -2,8 +2,8 @@
 // shared screen. Tiles only, no lists: each tile is one link to the page
 // behind it, and every number comes from a model a page already reads. Fixed:
 // nothing to arrange. A tile the reader's access empties is left out, as a
-// card was; the team's tiles (PRs, the merge queue, the board, contributors)
-// are a dev's and a planner's (web/src/nav.ts). It replaces the dashboard.
+// card was; the PR tiles (PRs, the merge queue, contributors) are a dev's and
+// a planner's, as the Pull requests page is (web/src/nav.ts). It replaces the dashboard.
 
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect } from 'react';
@@ -59,7 +59,7 @@ export function PulsePage({ roles, home }: { roles: ReadonlySet<NavRole>; home: 
         <BuildsTile />
         {shows('prs', true) ? <PullsTile /> : null}
         {shows('prs', true) ? <QueueTile /> : null}
-        {shows('issues', true) ? <BoardTile /> : null}
+        {shows('issues') ? <BoardTile /> : null}
         <MilestonesTile />
         {shows('prs', true) ? <ContributorsTile /> : null}
         {shows('issues') ? <CrashesTile /> : null}

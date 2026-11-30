@@ -89,6 +89,8 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
 
 - ⬜ Later: with several Hub processes, only the one that saved a sign-in team re-reads the members at once; the others list the old teams under People and Priorities for up to 10 minutes ([PR #53](https://github.com/Marakiinfinity/aurora-hub/pull/53)).
 - ⬜ Later: rolling the image back past PR #53 signs out the people who are only on a team added in the browser.
+- 🟡 Pulse and the Project zone for QAs and contributors (PR_LINK, 2026-11-29; task `contributor-qa-project-pulse`): the sidebar offers Pulse, the Board, Epics and milestones, Crashes and Tasks to every role (`everyone` in `web/src/nav.ts`); Pulse's board tile follows the Board; what each shows stays the Access rule's.
+  - To check once deployed: a contributor's and a QA alone's sidebar and phone tab bar; their Board and Pulse against their Access rule (a contributor's own issues, a QA's crash label).
 
 ## Desktop app
 

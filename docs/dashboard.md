@@ -31,11 +31,12 @@ Which pages it offers follows your roles, from one table
 | QA                    | no  | yes, as home           | no          | under Team   |
 | Contribute            | no  | no                     | yes, home   | Offers, Team |
 | My machines           | yes | no                     | yes         | no           |
-| Pulse, Builds         | yes | yes                    | no          | yes          |
+| Pulse                 | yes | yes                    | yes         | yes          |
+| Builds                | yes | yes                    | no          | yes          |
 | Pull requests, People | yes | no                     | no          | yes          |
-| Board, Tasks          | yes | no                     | no          | yes          |
-| Epics and milestones  | yes | yes                    | no          | yes          |
-| Crashes               | yes | yes                    | no          | yes          |
+| Board, Tasks          | yes | yes                    | yes         | yes          |
+| Epics and milestones  | yes | yes                    | yes         | yes          |
+| Crashes               | yes | yes                    | yes         | yes          |
 
 Planner is the `planners:` list of `hub.config.yaml`; with several roles
 you get the pages of each. Someone with none of these roles gets a dev's.
@@ -812,9 +813,9 @@ nothing to arrange, fold or hide.
 A tile whose model can't be read says so. A tile's link reads as what the
 tile says, numbers included. A tile the reader's access empties is left
 out, as a card was: a QA alone
-gets builds, milestones, crashes and the latest. The tiles of the team's
-work (pull requests, the merge queue, the board, contributors) are a dev's
-and a planner's.
+gets builds, the board, milestones, crashes and the latest. The tiles of
+the pull requests (pull requests, the merge queue, contributors) are a
+dev's and a planner's, as the Pull requests page is.
 
 ## My machines
 
