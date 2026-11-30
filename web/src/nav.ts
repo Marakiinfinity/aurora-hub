@@ -41,7 +41,7 @@ const any =
   (r: ReadonlySet<NavRole>) =>
     roles.some((x) => r.has(x));
 
-/** Pulse and the Project zone are everyone's, whatever their roles: their access decides what each shows. */
+/** Pulse, Builds and the Project zone are everyone's, whatever their roles: their access decides what each shows. */
 const everyone = () => true;
 
 export const NAV: NavPage[] = [
@@ -163,7 +163,7 @@ export const NAV: NavPage[] = [
     zone: 'team',
     hint: "Build health: main's CI, the nightly and the release; the merge queue",
     needs: null,
-    shows: any('dev', 'qa', 'planner'),
+    shows: everyone,
     cards: ['builds', 'mergequeue'],
     lens: true,
   },

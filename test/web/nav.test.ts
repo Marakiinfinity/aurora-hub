@@ -51,10 +51,10 @@ describe('the pages each role is offered', () => {
     expect(sidebar(['dev', 'qa'], all).Me).toEqual(['Today', 'Test bench', 'My machines']);
   });
 
-  it('a contributor alone: Contribute, Pulse and the project', () => {
+  it('a contributor alone: Contribute, Pulse, Builds and the project', () => {
     expect(sidebar(['contributor'], all)).toEqual({
       Me: ['Contribute', 'My machines'],
-      Team: ['Pulse'],
+      Team: ['Pulse', 'Builds'],
       Project: ['Board', 'Epics and milestones', 'Crashes', 'Tasks'],
     });
   });

@@ -31,8 +31,7 @@ Which pages it offers follows your roles, from one table
 | QA                    | no  | yes, as home           | no          | under Team   |
 | Contribute            | no  | no                     | yes, home   | Offers, Team |
 | My machines           | yes | no                     | yes         | no           |
-| Pulse                 | yes | yes                    | yes         | yes          |
-| Builds                | yes | yes                    | no          | yes          |
+| Pulse, Builds         | yes | yes                    | yes         | yes          |
 | Pull requests, People | yes | no                     | no          | yes          |
 | Board, Tasks          | yes | yes                    | yes         | yes          |
 | Epics and milestones  | yes | yes                    | yes         | yes          |
@@ -816,9 +815,7 @@ tile says, numbers included. A tile the reader's access empties is left
 out, as a card was: a QA alone or a contributor alone, under their usual
 rule, gets builds, the board, milestones, crashes and the latest. The tiles
 of the pull requests (pull requests, the merge queue, contributors) follow
-who is offered the Pull requests page: a dev and a planner. The builds tile
-is everyone's, as `main`'s CI is (docs/access.md), though a contributor's
-sidebar doesn't offer Builds.
+who is offered the Pull requests page: a dev and a planner.
 
 ## My machines
 

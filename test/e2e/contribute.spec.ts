@@ -32,7 +32,7 @@ test('a contributor sees where each PR of theirs stands, in plain words', async 
   await expect(page.locator('main')).not.toContainText(/lane|Priorities profile|Today/);
 });
 
-test("a contributor's sidebar offers Pulse and the project, with what their rule shows", async ({ page, context }) => {
+test("a contributor's sidebar offers Pulse, Builds and the project, as their rule shows", async ({ page, context }) => {
   await context.addCookies([{ name: 'e2e-as', value: 'visitor', url: 'http://localhost:18087' }]);
   await page.goto('/auth/login');
   await expect(page).toHaveURL(/\/contribute$/);
@@ -41,6 +41,7 @@ test("a contributor's sidebar offers Pulse and the project, with what their rule
     /^Contribute/,
     'My machines',
     'Pulse',
+    'Builds',
     'Board',
     'Epics and milestones',
     'Crashes',
