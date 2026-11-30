@@ -79,6 +79,9 @@ struct Stored {
 #[derive(Deserialize, Debug, Default, Clone, PartialEq)]
 pub struct Act {
     pub act: u64,
+    /// The push reasons they chose: one newly chosen is primed, not announced.
+    #[serde(default)]
+    pub reasons: Vec<String>,
     #[serde(default)]
     pub notices: Vec<Notice>,
 }
@@ -286,6 +289,7 @@ mod tests {
         let client = Client::new(&address, "test-token").unwrap();
         let a = client.act().unwrap();
         assert_eq!(a.act, 3);
+        assert!(a.reasons.is_empty());
         assert_eq!(
             a.notices,
             vec![Notice {

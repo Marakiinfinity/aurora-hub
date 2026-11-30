@@ -119,6 +119,10 @@ impl Paths {
     pub fn token_file(&self) -> PathBuf {
         self.dir.join("token")
     }
+    /// What the tray was told of already (opaque ids and reasons): a restart tells nothing again.
+    pub fn notices_file(&self) -> PathBuf {
+        self.dir.join("notices.json")
+    }
 }
 
 pub fn load(paths: &Paths) -> Config {

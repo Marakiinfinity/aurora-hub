@@ -21,18 +21,27 @@
   nothing from the Hub. Sessions on your other PCs still reach you by
   [Web Push](reporter.md#notifications).
 - **Shows your Act now count** in the tray, the same as the Hub's sidebar
-  badge: in its tooltip and menu (_3 to act on: open the Hub_), and next to
-  the icon on macOS and Linux. It asks the Hub every minute, after the
-  report (`GET /api/work/act`, with the same report token).
+  badge (your waiting sessions included): in its tooltip and menu (_3 to
+  act on: open the Hub_), and next to the icon on macOS, and on Linux where
+  the panel shows a tray icon's label (not Windows, nor KDE Plasma or GNOME
+  without the AppIndicator extension). It asks the Hub every minute, after
+  the report (`GET /api/work/act`, with the same report token). If the Hub
+  can't say (the token refused, a Hub too old, or no answer three times in
+  a row), the count goes rather than stay old.
 - **Notifies you when something enters your Act now** for a reason you
   picked in the Hub's Settings › Notifications, the same as Web Push's: CI
   failed or changes were asked on your PR, a conflict, an issue to test, a
-  decision as a maintainer. The token reads the count and, for those, an id
-  that names nothing and the reason: so the notification says why (_CI failed
-  on your PR_) and not which; open the Hub to see it. The first answer after
-  the app starts tells nothing (what it holds was there before); each item
-  is told once, and again only if it comes back. Your waiting sessions stay
-  the app's own notifications (above).
+  decision as a maintainer (with none picked, nothing; the choice needs Web
+  Push set up on the Hub). The token reads the count and, for those, an id
+  that names nothing (keyed with a secret of the Hub's) and the reason: so
+  the notification says why (_CI failed on your PR_) and not which; open the
+  Hub to see it. As Web Push: the first answer from a Hub tells nothing
+  (what it holds was there before), nor does a reason just picked; each
+  item is told once, and again only once it has been gone two days or comes
+  back another time. What was told is kept in `notices.json`, so a restart
+  tells nothing again, and anything that came while the app was off is told
+  when it starts. Your waiting sessions stay the app's own notifications
+  (above).
 - **Sits in the tray**: the last report, your Act now count, the sessions
   waiting for you, Open the Hub, Report now, Settings. The pages themselves
   stay the web app.
@@ -41,7 +50,7 @@
 It sends nothing that the script doesn't: names, times and counts, no paths,
 no file names, no code. **What it sends** in its settings shows the report.
 What it reads back is your Act now count and the reasons of its notices,
-nothing else of your work: a report token can't read the API.
+nothing else of your work: a report token reads no other part of the API.
 
 ## Installing
 
@@ -60,7 +69,8 @@ Then, in the window that opens:
 2. **Your Aurora Viewer folder**: the main checkout (any folder of it, or of
    one of its worktrees, works).
 3. **Report token**: in the Hub, Settings › Agent task reporter › **Create a
-   report token**, and paste it. It can only send your tasks.
+   report token**, and paste it. It sends your tasks and reads your Act now
+   count, nothing else.
 4. **Check and save**. The app sends one report and keeps the settings only
    if the Hub took it, as `-Setup` does.
 

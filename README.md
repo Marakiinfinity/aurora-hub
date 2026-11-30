@@ -123,9 +123,10 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   reasons you pick: a Claude session waiting for you, red CI, changes asked,
   a conflict, an issue to test, a decision as a maintainer
   ([the reporter](docs/reporter.md#notifications)).
-- **A tray app for Windows, macOS and Linux** that reports those tasks and
+- **A tray app for Windows, macOS and Linux** that reports those tasks,
   tells you on your PC when a Claude session waits for you, browser closed
-  or not ([the desktop app](docs/desktop.md)).
+  or not, shows your Act now count, and tells you when something enters it
+  for a reason you picked ([the desktop app](docs/desktop.md)).
 - **Notifications and feeds**: Discord messages, an iCalendar feed and Web
   Push.
 - **An API for scripts**, with personal tokens ([API](docs/api.md)).

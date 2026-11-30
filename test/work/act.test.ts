@@ -21,9 +21,12 @@ import { testDb } from '../helpers/db.js';
 
 const item = (key: string, reason: string, o: Partial<MyWork['items'][number]> = {}) =>
   ({ key, reason, stage: 'act', since: '2026-11-26T09:00:00Z', ...o }) as MyWork['items'][number];
+const SECRET = 'a-secret';
+const counts = { act: 3, next: 0, flight: 0, others: 0, parked: 0 };
 
 describe("the tray's answer", () => {
   const work = {
+    counts,
     items: [
       item('pr-43', 'ci-failed'),
       item('pr-46', 'conflict'),
@@ -33,23 +36,30 @@ describe("the tray's answer", () => {
   };
 
   it('gives the count, and an id with its reason for each item the chosen reasons announce', () => {
-    const a = actAnswer('alice', 3, work, ['ci-failed', 'session']);
+    const a = actAnswer('alice', work, ['ci-failed', 'session'], SECRET);
     expect(a.act).toBe(3);
     expect(a.notices.map((n) => n.reason)).toEqual(['ci-failed']);
+    // The reasons chosen, for the app to prime a new one; sessions are its own.
+    expect(a.reasons).toEqual(['ci-failed']);
     // A waiting session is the app's own to announce; Up next is no notice.
-    expect(actAnswer('alice', 3, work, ['session']).notices).toEqual([]);
+    expect(actAnswer('alice', work, ['session'], SECRET).notices).toEqual([]);
   });
 
   it('names nothing: no key, title or number in what leaves the Hub; the same item, the same id', () => {
-    const a = actAnswer('alice', 3, work, ['ci-failed', 'conflict']);
+    const a = actAnswer('alice', work, ['ci-failed', 'conflict'], SECRET);
     expect(JSON.stringify(a)).not.toMatch(/pr-|#4|alice/);
     expect(a.notices[0]?.id).toMatch(/^[0-9a-f]{16}$/);
-    expect(actAnswer('alice', 3, work, ['ci-failed', 'conflict']).notices).toEqual(a.notices);
+    expect(actAnswer('alice', work, ['ci-failed', 'conflict'], SECRET).notices).toEqual(a.notices);
     // Back in Act now another time: another id, news again.
-    const again = actAnswer('alice', 3, { items: [item('pr-43', 'ci-failed', { since: '2026-11-27T00:00:00Z' })] }, [
-      'ci-failed',
-    ]);
+    const again = actAnswer(
+      'alice',
+      { counts, items: [item('pr-43', 'ci-failed', { since: '2026-11-27T00:00:00Z' })] },
+      ['ci-failed'],
+      SECRET,
+    );
     expect(again.notices[0]?.id).not.toBe(a.notices[0]?.id);
+    // Keyed: without the server's secret, the same item gives another id (it can't be worked out).
+    expect(actAnswer('alice', work, ['ci-failed', 'conflict'], 'another').notices[0]?.id).not.toBe(a.notices[0]?.id);
   });
 });
 
@@ -115,6 +125,7 @@ describe('GET /api/work/act', () => {
       .where(eq(users.githubId, ALICE.id));
     const after = (await get({ authorization: `Bearer ${report}` })).json();
     expect(after.notices).toEqual([{ id: expect.stringMatching(/^[0-9a-f]{16}$/), reason: 'ci-failed' }]);
+    expect(after.reasons).toEqual(['ci-failed']);
 
     // A read token, a session: not this way in.
     expect((await get({ authorization: `Bearer ${read}` })).statusCode).toBe(403);

@@ -24,8 +24,10 @@ export interface WorkRouteOptions {
   /** Recomputes the widgets after a report. */
   onReport?: () => void;
   now?: () => Date;
-  /** The person's work and badge count, as their access scopes it: for the tray (GET /api/work/act). */
-  workOf?: (viewer: { login: string; roles: string[] }) => Promise<{ act: number; work: MyWork }>;
+  /** The person's work, as their access scopes it: for the tray (GET /api/work/act). */
+  workOf?: (viewer: { login: string; roles: string[] }) => Promise<MyWork>;
+  /** The server's secret the tray's ids are keyed with: an id names nothing to whoever lacks it. */
+  idSecret?: string;
 }
 
 export async function registerWork(app: FastifyInstance, o: WorkRouteOptions) {
@@ -51,12 +53,13 @@ export async function registerWork(app: FastifyInstance, o: WorkRouteOptions) {
     },
   );
   app.get('/api/work/act', { preHandler: app.requireReporter, logLevel: 'warn' }, async (req, reply) => {
-    if (!o.workOf) return reply.code(404).send({ error: 'no work here' });
+    if (!o.workOf || !o.idSecret) return reply.code(404).send({ error: 'no work here' });
+    reply.header('cache-control', 'no-store');
     const user = req.user as SessionUser;
-    const [{ act, work }, [row]] = await Promise.all([
+    const [work, [row]] = await Promise.all([
       o.workOf({ login: user.login, roles: user.roles }),
       o.db.select({ r: users.pushReasons }).from(users).where(eq(users.githubId, user.id)),
     ]);
-    return actAnswer(user.login, act, work, reasonsOf(row?.r));
+    return actAnswer(user.login, work, reasonsOf(row?.r), o.idSecret);
   });
 }
