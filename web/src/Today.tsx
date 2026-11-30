@@ -14,7 +14,7 @@ import {
 } from '@tabler/icons-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useOpenIssue } from './IssuePanel';
-import { openPriorities } from './Priorities';
+import { PRIORITIES_PATH } from './Priorities';
 import { useOpenPr } from './PrPanel';
 import { follow, prPath } from './route';
 import { Ago } from './time';
@@ -110,9 +110,9 @@ export function TodayPage() {
               <span className="today-order">
                 <IconListNumbers size={14} aria-hidden />
                 Priority, then {focus ? `${focus}, then ` : ''}time waiting
-                <button type="button" className="link-button" onClick={openPriorities}>
+                <a href={PRIORITIES_PATH} onClick={follow(PRIORITIES_PATH)}>
                   Priorities
-                </button>
+                </a>
               </span>
             }
           >

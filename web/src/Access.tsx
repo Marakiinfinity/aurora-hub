@@ -4,26 +4,23 @@
 // their login (with a role too), each role's rule, each person's own
 // rule instead of their roles', and the history.
 // A rule gives PRs, issues and QA work a level each (all, their own, none);
-// PRs and issues can also list labels shown whatever the level. Opened from
-// the foot of the sidebar.
+// PRs and issues can also list labels shown whatever the level. A page
+// (`/plan/access`), from the foot of the sidebar and the Control room.
 
 import { IconLockFilled, IconPencilFilled, IconPlus, IconTrashFilled, IconX } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { GITHUB_LOGIN, LEVEL_WORDS, LOGIN_ROLE, MAX_ROLE, ROLE_NAME, widest } from '../../src/access/access';
 import { api, put } from './Priorities';
 import { Since } from './time';
+import { setPageTitle } from './title';
 import type { AccessAnswer, AccessLogin, AccessTeam, Level, OrgTeam, Rule, Scope } from './types';
 
-const OPEN = 'hub-access';
+/** The Access page's address (a window before the Control room's steering pages). */
+export const ACCESS_PATH = '/plan/access';
 
 const teamPath = (team: string) => `/api/access/teams/${encodeURIComponent(team)}`;
 const loginPath = (login: string) => `/api/access/logins/${encodeURIComponent(login)}`;
-
-/** Opens the Access window from anywhere on the page. */
-export function openAccess() {
-  dispatchEvent(new Event(OPEN));
-}
 
 /** The level's words, as the history has them, starting with a capital in the menus. */
 const LEVEL_NAMES = Object.fromEntries(
@@ -51,42 +48,18 @@ function RuleTags({ rule }: { rule: Rule }) {
   );
 }
 
-export function AccessWindow() {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDialogElement>(null);
+/** The Access page, for the planners (the server refuses anyone else). */
+export function AccessPage() {
   useEffect(() => {
-    const show = () => setOpen(true);
-    addEventListener(OPEN, show);
-    return () => removeEventListener(OPEN, show);
-  }, []);
-  useEffect(() => {
-    const d = ref.current;
-    if (!d) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
-  }, [open]);
-  useEffect(() => {
-    const d = ref.current;
-    const outside = (e: MouseEvent) => {
-      if (e.target === d) setOpen(false);
-    };
-    d?.addEventListener('click', outside);
-    return () => d?.removeEventListener('click', outside);
+    setPageTitle('Access');
+    return () => setPageTitle(null);
   }, []);
   return (
-    <dialog ref={ref} className="dialog wide" aria-labelledby="access-title" onClose={() => setOpen(false)}>
-      {open ? (
-        <div className="dialog-body">
-          <header className="dialog-head">
-            <h2 id="access-title">Access</h2>
-            <button type="button" className="icon-button" title="Close" onClick={() => setOpen(false)}>
-              <IconX size={18} />
-            </button>
-          </header>
-          <Body />
-        </div>
-      ) : null}
-    </dialog>
+    <main className="page steering">
+      <section className="steering-body" aria-label="Access">
+        <Body />
+      </section>
+    </main>
   );
 }
 

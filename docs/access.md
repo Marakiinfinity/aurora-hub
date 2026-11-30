@@ -30,7 +30,7 @@ has both roles; two teams can give the same role. The older form,
 `signIn: {org, team}`, still works: its one team gives `dev`.
 
 The planners can add more teams of `signIn.org` in the
-[Access window](#the-access-window), each with its role, without touching
+[Access page](#the-access-page), each with its role, without touching
 the config or restarting. Those are kept in the database. The config's teams
 are shown there locked: only whoever runs the server changes them, so a
 planner can't lock the config's teams out. A team the config names later
@@ -56,7 +56,7 @@ within a minute.
 
 A dev who approves runs, decides after a review and merges has the
 `maintainer` role as well as `dev`: from a sign-in team that gives it, or
-their login in the Access window. Give it only to people with write access
+their login on the Access page. Give it only to people with write access
 to the repository: those moves need it. It shows them no more data: it puts
 the maintainer's moves on the team's PRs into their own work
 ([dashboard](dashboard.md#your-work-one-engine)). Planners (hub.config.yaml
@@ -71,12 +71,12 @@ other role (`dev`, `maintainer`, a team's own) is a dev.
 
 Someone outside the teams (a contributor outside the organisation, say)
 can be let in by their GitHub login, with a role: the planners add them in
-the [Access window](#the-access-window). The Hub can't invite anyone to a
+the [Access page](#the-access-page). The Hub can't invite anyone to a
 team (it writes nothing to GitHub); this is how they sign in without one.
 
 - The login is looked up on GitHub when it is added, and the person is kept
   by their GitHub user id. A rename doesn't lock them out (the Access
-  window shows their new login at their next sign-in), and whoever takes
+  page shows their new login at their next sign-in), and whoever takes
   up a login they gave up is not let in.
 - The role starts as `contributor`, whose rule the Hub seeds: PRs their
   own, issues their own (and those offered to them), QA none (unless the role already had a rule, or a
@@ -152,10 +152,11 @@ commit) are none of these: everyone signed in sees them. The page
 also leaves out the views and cards a rule empties (Pull requests without PRs, QA
 without QA work, the cards of PRs and of issues).
 
-## The Access window
+## The Access page
 
-The planners set the rules in the **Access** window, at the foot of the
-sidebar, shown to planners only:
+The planners set the rules on the **Access** page (`/plan/access`), from
+the foot of the sidebar or the Control room's steering, shown to planners
+only:
 
 - **Sign-in teams**: the config's teams (locked) and those the planners
   added (who, when), each with its role. **Add a team** picks one of the
@@ -192,6 +193,6 @@ The first start with roles changes what the devs see:
   within the hour.
 - `dev` starts with QA none: the QA page and Today's To test go to the
   planners until the QA team is added. Set `planners:` before upgrading:
-  without a planner, nobody can open the Access window to change it.
+  without a planner, nobody can open the Access page to change it.
 
-The endpoints behind the window are in the [API](api.md#access).
+The endpoints behind the page are in the [API](api.md#access).

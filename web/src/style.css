@@ -2994,3 +2994,11 @@ a.person-link:hover {
   margin-left: var(--sp-2);
   font-size: var(--fs-12);
 }
+
+/* The Control room's steering pages (Priorities, Access): what were windows, a card on a page of their own. */
+.steering-body {
+  max-width: 760px;
+  padding: var(--sp-2) 0 var(--sp-4);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+}

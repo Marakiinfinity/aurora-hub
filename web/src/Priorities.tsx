@@ -3,8 +3,9 @@
 // profiles and the history; the planners (hub.config.yaml `planners`) set
 // them: shared profiles, the team focus, and each person's profile or own
 // labels, under People. A profile's entries are labels or "PR review", each
-// a limit (only matching items show) or only a priority. Opened from the top
-// bar, or My queue's or Today's focus line.
+// a limit (only matching items show) or only a priority. A page
+// (`/plan/priorities`), from the sidebar's foot, Today's focus line and the
+// Control room's steering.
 
 import {
   IconArrowDown,
@@ -17,18 +18,15 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { entryName, isReviewEntry, labelsOf, overlapsOf } from '../../src/domain/priorities';
 import { signIn } from './route';
 import { Ago, Since } from './time';
+import { setPageTitle } from './title';
 import type { PrioritiesAnswer, ProfileEntry, QueueProfileView, RankWhy, UpItem } from './types';
 
-const OPEN = 'hub-priorities';
-
-/** Opens the Priorities window from anywhere on the page. */
-export function openPriorities() {
-  dispatchEvent(new Event(OPEN));
-}
+/** The Priorities page's address (a window before the Control room's steering pages). */
+export const PRIORITIES_PATH = '/plan/priorities';
 
 const PRIORITY_TONE: Record<string, string> = { Urgent: 'danger', High: 'amber', Medium: 'teal', Low: 'muted' };
 
@@ -108,42 +106,18 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const put = (path: string, body: unknown) => api<null>(path, { method: 'PUT', body: JSON.stringify(body) });
 
-export function Priorities() {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDialogElement>(null);
+/** The Priorities page: everyone reads it; the planners edit. */
+export function PrioritiesPage() {
   useEffect(() => {
-    const show = () => setOpen(true);
-    addEventListener(OPEN, show);
-    return () => removeEventListener(OPEN, show);
-  }, []);
-  useEffect(() => {
-    const d = ref.current;
-    if (!d) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
-  }, [open]);
-  useEffect(() => {
-    const d = ref.current;
-    const outside = (e: MouseEvent) => {
-      if (e.target === d) setOpen(false);
-    };
-    d?.addEventListener('click', outside);
-    return () => d?.removeEventListener('click', outside);
+    setPageTitle('Priorities');
+    return () => setPageTitle(null);
   }, []);
   return (
-    <dialog ref={ref} className="dialog wide" aria-labelledby="priorities-title" onClose={() => setOpen(false)}>
-      {open ? (
-        <div className="dialog-body">
-          <header className="dialog-head">
-            <h2 id="priorities-title">Priorities</h2>
-            <button type="button" className="icon-button" title="Close" onClick={() => setOpen(false)}>
-              <IconX size={18} />
-            </button>
-          </header>
-          <Body />
-        </div>
-      ) : null}
-    </dialog>
+    <main className="page steering">
+      <section className="steering-body" aria-label="Priorities">
+        <Body />
+      </section>
+    </main>
   );
 }
 

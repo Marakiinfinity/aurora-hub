@@ -29,12 +29,13 @@ test("a planner's home is the Control room: the project's items, Triage, steerin
   await expect(load.getByRole('rowheader', { name: /tester/ })).toBeVisible();
   await expect(load.getByRole('rowheader', { name: /qa-ann/ })).toBeVisible();
 
-  // Steering: the Priorities window opens from here.
+  // Steering: the Priorities page opens from here.
   await page
     .locator('section', { has: page.getByRole('heading', { name: 'Steering' }) })
-    .getByRole('button', { name: /^Priorities/ })
+    .getByRole('link', { name: /^Priorities/ })
     .click();
-  await expect(page.getByRole('dialog', { name: /Priorities/ })).toBeVisible();
+  await expect(page).toHaveURL(/\/plan\/priorities$/);
+  await expect(page.getByRole('region', { name: 'Priorities' })).toBeVisible();
 });
 
 test('the Control room is for the planners', async ({ page, context }) => {

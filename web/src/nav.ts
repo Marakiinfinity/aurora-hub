@@ -140,7 +140,8 @@ export const NAV: NavPage[] = [
   {
     id: 'offers',
     label: 'Offers',
-    path: '/contribute',
+    // The planners' Contribute, under the Control room (web/src/route.ts OFFERS_PATH).
+    path: '/plan/offers',
     zone: 'team',
     hint: 'the issues offered to contributors, and who took them',
     needs: null,

@@ -49,9 +49,12 @@ queue), `/board`, `/epics` (Epics and Milestones), `/crashes`, `/tasks`
 and `/activity` (search finds it; it isn't in the sidebar). The five PR
 cards gave way to [Pull requests](#pull-requests), My queue to Pulse's You
 tile. `/` opens your home (below), [Pulse](#pulse) is at `/pulse`, `/ship`
-opens Pull requests, the [Control room](#control-room) is at `/plan`, and
-the other old addresses (`/today`, `/qa`,
-`/contribute`, a PR's, a person's) open what they did.
+opens Pull requests, the [Control room](#control-room) is at `/plan` with
+its steering pages under it (`/plan/priorities`, `/plan/access`,
+`/plan/offers`; Priorities and Access were windows, and the sidebar's foot
+links to them), and the other old addresses (`/today`, `/qa`,
+`/contribute`, a PR's, a person's) open what they did; a planner's
+`/contribute` leads to their Offers.
 
 **Your home** is where `/` and the logo lead, by your roles
 (`web/src/nav.ts`, `homeOf`): a planner's is the Control room; a
@@ -261,7 +264,7 @@ it reads the whole snapshot, which a planner sees anyway.
   already, and **Offer** to another contributor (not a planner) when nobody
   is assigned (the Hub's own offers, [Contribute](#contribute)).
 - **Steering**: Priorities (the team focus), Offers (how many issues are
-  offered, and claimed) and Access, which open as before.
+  offered, and claimed) and Access, each a page under `/plan/...`.
 - **Team load**: one row per person who signs in (the sign-in teams'
   members and logins, and the planners), the busiest first: their Act now,
   Up next and In flight counts from their own work, run on the same
@@ -282,7 +285,7 @@ stage, each item once (`web/src/Today.tsx`):
 - **Act now** (the rest of it) and **Up next** in full, each under a heading
   that stays in view while its rows scroll, with an info button that shows
   what the stage holds under it. A stage with nothing is one line. Up next's
-  line says how it is ordered and opens the Priorities window, empty or not.
+  line says how it is ordered and opens the Priorities page, empty or not.
 - **In flight** and **Waiting on others** folded to one line each (how
   many, and the first two), opening on a click; **Parked** (drafts, PRs on
   hold, what the limits left out) a line under them.
@@ -477,7 +480,8 @@ change.
 
 The contributor view (`/contribute`, from the sidebar and from search)
 holds the issues the planners would like someone to take
-(`src/domain/contribute.ts`). It is in the sidebar for the planners (as Offers) and for
+(`src/domain/contribute.ts`). It is in the sidebar for the planners (as
+Offers, at `/plan/offers`, where their `/contribute` leads) and for
 whoever has the `contributor` role (the role a
 [sign-in login](access.md#sign-in-logins) starts with); someone who has no
 other role opens the Hub on it.
@@ -559,7 +563,7 @@ offered again as before.
   **Withdraw** for any planner's pick, their claims (**Claimed**, each with
   **Release**), the issues assigned to them on GitHub and their open PRs.
   Offers, withdrawals, claims and releases are in the
-  [Access window](access.md#the-access-window)'s history, which only the
+  [Access page](access.md#the-access-page)'s history, which only the
   planners read: an offer widens what someone sees, a claim narrows what
   the others are offered.
 

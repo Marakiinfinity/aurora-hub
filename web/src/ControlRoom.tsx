@@ -5,11 +5,11 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useState } from 'react';
-import { openAccess } from './Access';
+import { ACCESS_PATH } from './Access';
 import { PersonLink } from './PersonLink';
-import { openPriorities, put } from './Priorities';
+import { PRIORITIES_PATH, put } from './Priorities';
 import { Big, plural, Tile } from './Pulse';
-import { follow, signIn } from './route';
+import { follow, OFFERS_PATH, signIn } from './route';
 import { WorkList } from './Today';
 import { setPageTitle } from './title';
 import type { ControlRoomModel, TriageIssue } from './types';
@@ -150,22 +150,22 @@ export function ControlRoomPage() {
           <section className="plan-section" aria-labelledby="plan-steer">
             <h3 id="plan-steer">Steering</h3>
             <div className="plan-steer">
-              <button type="button" className="plan-steer-item" onClick={openPriorities}>
+              <a className="plan-steer-item" href={PRIORITIES_PATH} onClick={follow(PRIORITIES_PATH)}>
                 <b>Priorities</b>
                 <span className="muted">
                   {data.steering.focus ? `Team focus: ${data.steering.focus}` : 'No team focus set'}
                 </span>
-              </button>
-              <a className="plan-steer-item" href="/contribute" onClick={follow('/contribute')}>
+              </a>
+              <a className="plan-steer-item" href={OFFERS_PATH} onClick={follow(OFFERS_PATH)}>
                 <b>Offers</b>
                 <span className="muted">
                   {plural(data.steering.offers, 'issue')} offered, {data.steering.claims} claimed
                 </span>
               </a>
-              <button type="button" className="plan-steer-item" onClick={openAccess}>
+              <a className="plan-steer-item" href={ACCESS_PATH} onClick={follow(ACCESS_PATH)}>
                 <b>Access</b>
                 <span className="muted">who signs in, and what each role sees</span>
-              </button>
+              </a>
             </div>
           </section>
         </div>

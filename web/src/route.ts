@@ -5,12 +5,19 @@
 import { type MouseEvent, useSyncExternalStore } from 'react';
 import { CARD_PAGES, NAV } from './nav';
 
+/** The planners' Offers: Contribute as a planner has it, under the Control room. */
+export const OFFERS_PATH = '/plan/offers';
+
 export type Route =
-  /** `/`: Pulse, or Contribute for a contributor alone, until a home per role. */
+  /** `/`: your home, or the Start page you chose. */
   | { page: 'home' }
   | { page: 'pulse' }
   | { page: 'machines' }
   | { page: 'plan' }
+  /** The Control room's steering pages: Priorities, Access, Offers (the planners' Contribute). */
+  | { page: 'priorities' }
+  | { page: 'access' }
+  | { page: 'offers' }
   | { page: 'pulls' }
   /** Ship's old address: sent on to Pull requests, its filter with it. */
   | { page: 'ship' }
@@ -30,6 +37,9 @@ export function parseRoute(path: string): Route {
   if (path === '/pulse') return { page: 'pulse' };
   if (path === '/machines') return { page: 'machines' };
   if (path === '/plan') return { page: 'plan' };
+  if (path === '/plan/priorities') return { page: 'priorities' };
+  if (path === '/plan/access') return { page: 'access' };
+  if (path === OFFERS_PATH) return { page: 'offers' };
   if (path === '/ship') return { page: 'ship' };
   if (path === '/pulls') return { page: 'pulls' };
   if (path === '/today') return { page: 'today' };

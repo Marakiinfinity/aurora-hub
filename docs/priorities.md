@@ -29,12 +29,12 @@ after your prioritised issues, wherever PR review is.
 
 Each row shows what it is (an issue, or a PR to review), its Priority, the
 entry it matched, and how long it has waited. Up next's line on Today names
-the profiles in use and opens the Priorities window, its stage empty or not.
+the profiles in use and opens the Priorities page, its stage empty or not.
 
 ## Limits and priorities
 
 Each entry is either only a **priority** (the default) or a **limit** (the
-lock in the window). A priority orders the queue and leaves everything
+lock on the page). A priority orders the queue and leaves everything
 else in it. A limit also filters: when your profile or the team focus has
 limits, only the items matching one of them show; the others are parked
 and counted (for PRs, those that would have had one of the ten places). The limits of the two profiles add up: an item matching any of
@@ -72,11 +72,12 @@ nothing.
 A **profile** is a name, what it is for, and entries in order. The
 **planners** (`planners:` in `hub.config.yaml`, the project manager and
 whoever else steers the work) make and change the **shared profiles** in the
-**Priorities** window (at the foot of the sidebar), set the
+**Priorities** page (`/plan/priorities`, from the foot of the sidebar or
+the Control room), set the
 **team focus** that orders everyone's queue, and set each person's profile.
 
-Each person's profile is set by a planner, under **People** in the same
-window: a shared profile, or **their own labels**, an ordered list for that
+Each person's profile is set by a planner, under **People** on the same
+page: a shared profile, or **their own labels**, an ordered list for that
 person alone (the areas they work on, say), edited with a preview of the
 order it gives. Their own labels come before the team focus, in their queue
 only, and can't be the team focus. Own labels are each person's alone: two
@@ -85,7 +86,7 @@ use, so the areas a planner gives two people don't overlap (PR review is
 not a label: anyone's own labels may have it). The editor marks a label
 someone else already has (and whose), and saving is refused until it is
 removed from one of the two. Shared profiles and the team focus can use
-any label. Developers see their profile and its entries in the window,
+any label. Developers see their profile and its entries on the page,
 read-only. People lists everyone in the sign-in teams (read from GitHub every
 10 minutes), the [sign-in logins](access.md#sign-in-logins), anyone who has
 signed in, and anyone else who has own labels, so a profile can be set
@@ -96,7 +97,7 @@ it, in one list as Up next orders it: the first ten PRs ready for a review
 (anyone's) and the board's Todo issues, 19 rows at most, with
 how many its limits leave out.
 
-Every change is kept in the window's history (who, what, when). Nothing is
+Every change is kept in the page's history (who, what, when). Nothing is
 written to GitHub: the Priority and labels are read as they are.
 
-The endpoints behind the window are in the [API](api.md#priorities).
+The endpoints behind the page are in the [API](api.md#priorities).

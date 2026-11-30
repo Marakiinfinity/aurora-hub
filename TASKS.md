@@ -67,7 +67,7 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
 - 🟡 PR 11a: the planners' Control room ([#80](https://github.com/Marakiinfinity/aurora-hub/pull/80), 2026-11-29; task `control-room`): `/plan`, their home (`web/src/ControlRoom.tsx`, `GET /api/plan`, `src/widgets/control-room.ts`): the flow (the wait for a first review, contributors' against the team's; the merge queue; stuck PRs; outside PRs in line), the project manager's items and never a maintainer's, the Triage inbox with GitHub's links and Offer, steering links to the windows, and each person's load from their own work (cached per snapshot); the Act now count stays on Today's entry.
   - To check once deployed: the team load against each person's Today; the first-review medians on the real PRs.
   - ⬜ Later: a person's load runs their work on the whole snapshot, not the one their access scopes: a little more than their own Today when their rule hides some.
-- ⬜ PR 11b: Priorities, Access and Offers as pages under `/plan/...`; the old icons link there.
+- 🟡 PR 11b: the steering as pages (2026-11-29; task `steering-pages`): Priorities (`/plan/priorities`), Access (`/plan/access`) and Offers (`/plan/offers`, the planners' Contribute; their `/contribute` leads there) are pages under the Control room instead of windows; the sidebar's foot, Today's focus line and the Control room's steering link to them.
 - ⬜ PR 11c: View as (`/plan/as/<login>`): that person's home with their access, read-only.
 - ⬜ PR 12: the keyboard (j/k, Enter, o, g t / g s / g b), palette actions, one filter bar with saved views.
 - ⬜ PR 13: the tray app shows the Act now count and notifies for the same reasons as Web Push.

@@ -132,7 +132,7 @@ who signed in: the user token is dropped right after, never stored. Team
 membership (`signIn.org` / `signIn.teams` in `hub.config.yaml`: each team of
 `Aurora-Viewer` whose members may sign in, with the role it gives, `Devs` as
 `dev` by default, and the teams the planners add in the
-[Access window](access.md#roles)) is asked with the installation token, so the App needs
+[Access page](access.md#roles)) is asked with the installation token, so the App needs
 organisation **Members: Read** (without an App, with the token: below). An
 invitation not yet accepted does not count. Each team is asked, and the
 roles of all those someone is on decide what they see ([Access](access.md)).

@@ -8,28 +8,28 @@ test.describe.configure({ mode: 'serial' });
 test('a planner sets what the QAs see', async ({ page }) => {
   await page.goto('/auth/login');
   await expect(page.locator('.live')).toHaveText('Live');
-  await page.getByRole('button', { name: 'Access: who sees what' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Access' });
-  const dev = dialog.locator('.rules li', { has: page.locator('b', { hasText: /^dev$/ }) });
+  await page.getByRole('link', { name: 'Access: who sees what' }).click();
+  const pane = page.getByRole('region', { name: 'Access' });
+  const dev = pane.locator('.rules li', { has: page.locator('b', { hasText: /^dev$/ }) });
   await expect(dev).toContainText('PRs all');
   await expect(dev).toContainText('QA none');
-  const qa = dialog.locator('.rules li', { has: page.locator('b', { hasText: /^qa$/ }) });
+  const qa = pane.locator('.rules li', { has: page.locator('b', { hasText: /^qa$/ }) });
   await expect(qa).toContainText('No rule: only their own');
-  await expect(dialog.locator('.rules li', { hasText: 'qa-ann' })).toContainText('qa · not signed in yet');
+  await expect(pane.locator('.rules li', { hasText: 'qa-ann' })).toContainText('qa · not signed in yet');
 
-  await dialog.getByRole('button', { name: "Edit the qa role's rule" }).click();
-  await dialog.getByLabel('PRs level').selectOption({ label: 'None' });
-  await dialog.getByLabel('Issues level').selectOption({ label: 'None' });
-  await dialog.getByLabel('Add a label to Issues').fill('crash-triaged');
-  await dialog
+  await pane.getByRole('button', { name: "Edit the qa role's rule" }).click();
+  await pane.getByLabel('PRs level').selectOption({ label: 'None' });
+  await pane.getByLabel('Issues level').selectOption({ label: 'None' });
+  await pane.getByLabel('Add a label to Issues').fill('crash-triaged');
+  await pane
     .locator('.rule-kind', { hasText: 'only those labelled' })
     .nth(1)
     .getByRole('button', { name: 'Add' })
     .click();
-  await expect(dialog.locator('.rule-editor')).toContainText('crash-triaged');
-  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(pane.locator('.rule-editor')).toContainText('crash-triaged');
+  await pane.getByRole('button', { name: 'Save' }).click();
   await expect(qa).toContainText('Issues none + crash-triaged');
-  await expect(dialog.locator('.history')).toContainText(
+  await expect(pane.locator('.history')).toContainText(
     "tester set the qa role's rule: PRs none, issues none + crash-triaged, QA their own",
   );
 });
@@ -46,7 +46,7 @@ test('a QA sees their QA work and the issues their rule lists, and nothing else'
     'Epics and milestones',
     'Crashes',
   ]);
-  await expect(page.getByRole('button', { name: 'Access: who sees what' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Access: who sees what' })).toHaveCount(0);
   // Her Test bench: her issues only, not the one with no QA named, nor qa-ben's.
   await expect(page.locator('main')).not.toContainText('Inventory search');
   await expect(page.locator('main')).not.toContainText('Minimap zoom');
@@ -77,43 +77,43 @@ test('a QA sees their QA work and the issues their rule lists, and nothing else'
 test('a planner adds a sign-in team, changes its role and removes it', async ({ page }) => {
   await page.goto('/auth/login');
   await expect(page.locator('.live')).toHaveText('Live');
-  await page.getByRole('button', { name: 'Access: who sees what' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Access' });
-  const teams = dialog.locator('.rules').first();
+  await page.getByRole('link', { name: 'Access: who sees what' }).click();
+  const pane = page.getByRole('region', { name: 'Access' });
+  const teams = pane.locator('.rules').first();
   await expect(teams.locator('li')).toHaveCount(2);
   await expect(teams.locator('li').first()).toContainText('Devs · hub.config.yaml');
-  await expect(dialog.getByLabel('Devs is set in hub.config.yaml')).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Remove the Devs team' })).toHaveCount(0);
+  await expect(pane.getByLabel('Devs is set in hub.config.yaml')).toBeVisible();
+  await expect(pane.getByRole('button', { name: 'Remove the Devs team' })).toHaveCount(0);
 
-  await dialog.getByRole('button', { name: 'Add a team' }).click();
+  await pane.getByRole('button', { name: 'Add a team' }).click();
   // The config's teams are not offered again.
-  await expect(dialog.getByLabel('Team', { exact: true }).locator('option')).toHaveText([
+  await expect(pane.getByLabel('Team', { exact: true }).locator('option')).toHaveText([
     'Pick a team',
     'Docs',
     'QA Mac',
   ]);
-  await dialog.getByLabel('Team', { exact: true }).selectOption({ label: 'QA Mac' });
-  await dialog.getByLabel('Role', { exact: true }).fill('qa');
-  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await pane.getByLabel('Team', { exact: true }).selectOption({ label: 'QA Mac' });
+  await pane.getByLabel('Role', { exact: true }).fill('qa');
+  await pane.getByRole('button', { name: 'Add', exact: true }).click();
   const mac = teams.locator('li', { hasText: 'QA Mac' });
   await expect(mac).toContainText('added by tester');
   await expect(mac.locator('.tag')).toHaveText('qa');
-  const qa = dialog.locator('.rules li', { has: page.locator('b', { hasText: /^qa$/ }) });
+  const qa = pane.locator('.rules li', { has: page.locator('b', { hasText: /^qa$/ }) });
   await expect(qa).toContainText('team QA, QA Mac');
 
-  await dialog.getByRole('button', { name: "Change the QA Mac team's role" }).click();
-  await dialog.getByLabel('Role', { exact: true }).fill('mac-testers');
-  await dialog.getByRole('button', { name: 'Save' }).click();
+  await pane.getByRole('button', { name: "Change the QA Mac team's role" }).click();
+  await pane.getByLabel('Role', { exact: true }).fill('mac-testers');
+  await pane.getByRole('button', { name: 'Save' }).click();
   await expect(mac.locator('.tag')).toHaveText('mac-testers');
-  await expect(dialog.locator('.rules li', { has: page.locator('b', { hasText: /^mac-testers$/ }) })).toContainText(
+  await expect(pane.locator('.rules li', { has: page.locator('b', { hasText: /^mac-testers$/ }) })).toContainText(
     'No rule: only their own',
   );
 
   page.once('dialog', (d) => d.accept());
-  await dialog.getByRole('button', { name: 'Remove the QA Mac team' }).click();
+  await pane.getByRole('button', { name: 'Remove the QA Mac team' }).click();
   await expect(teams.locator('li')).toHaveCount(2);
-  await expect(dialog.locator('.history')).toContainText('tester removed the sign-in team QA Mac (mac-testers)');
-  await expect(dialog.locator('.history')).toContainText('tester added the sign-in team QA Mac, as qa');
+  await expect(pane.locator('.history')).toContainText('tester removed the sign-in team QA Mac (mac-testers)');
+  await expect(pane.locator('.history')).toContainText('tester added the sign-in team QA Mac, as qa');
 });
 
 test('a planner lets someone outside the teams sign in by their login, offers them an issue, then takes them off', async ({
@@ -122,21 +122,21 @@ test('a planner lets someone outside the teams sign in by their login, offers th
 }) => {
   await page.goto('/auth/login');
   await expect(page.locator('.live')).toHaveText('Live');
-  await page.getByRole('button', { name: 'Access: who sees what' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Access' });
-  await expect(dialog.getByText('Nobody yet.')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Add a login' }).click();
-  await expect(dialog.getByLabel('Role', { exact: true })).toHaveValue('contributor');
-  await dialog.getByLabel('GitHub login').fill('nobody-here');
-  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(dialog.getByText('GitHub has no user nobody-here')).toBeVisible();
-  await dialog.getByLabel('GitHub login').fill('@cleo');
-  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('link', { name: 'Access: who sees what' }).click();
+  const pane = page.getByRole('region', { name: 'Access' });
+  await expect(pane.getByText('Nobody yet.')).toBeVisible();
+  await pane.getByRole('button', { name: 'Add a login' }).click();
+  await expect(pane.getByLabel('Role', { exact: true })).toHaveValue('contributor');
+  await pane.getByLabel('GitHub login').fill('nobody-here');
+  await pane.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(pane.getByText('GitHub has no user nobody-here')).toBeVisible();
+  await pane.getByLabel('GitHub login').fill('@cleo');
+  await pane.getByRole('button', { name: 'Add', exact: true }).click();
   // As GitHub spells it.
-  const cleo = dialog.locator('.rules li', { has: page.locator('b', { hasText: /^Cleo$/ }) });
+  const cleo = pane.locator('.rules li', { has: page.locator('b', { hasText: /^Cleo$/ }) });
   await expect(cleo).toContainText('added by tester');
   await expect(cleo.locator('.tag')).toHaveText('contributor');
-  const role = dialog.locator('.rules li', { has: page.locator('b', { hasText: /^contributor$/ }) });
+  const role = pane.locator('.rules li', { has: page.locator('b', { hasText: /^contributor$/ }) });
   await expect(role).toContainText('· Cleo');
   await expect(role).toContainText('PRs their own');
   await expect(role).toContainText('QA none');
@@ -165,8 +165,9 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   await expect(them.getByText('Nothing offered to you yet.')).toBeVisible();
 
   // A planner offers them an issue, they claim it: theirs, in their Today, until the planner releases it.
-  await dialog.getByRole('button', { name: 'Close' }).click();
+  // A planner's Contribute is their Offers, under the Control room.
   await page.goto('/contribute');
+  await expect(page).toHaveURL(/\/plan\/offers$/);
   const theirSection = page.locator('section', { has: page.locator('h2', { hasText: /^Cleo$/ }) });
   await theirSection.getByLabel('An issue to offer Cleo').selectOption({ label: '#902 Weather menu (Todo)' });
   await theirSection.getByRole('button', { name: 'Offer', exact: true }).click();
@@ -192,8 +193,8 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   await expect(them.getByText('No open pull request.')).toBeVisible();
 
   // Their profile, its label a plain priority, offers them the Todo issues carrying it.
-  await page.getByRole('button', { name: 'Priorities: how Today is ordered' }).click();
-  const priorities = page.getByRole('dialog', { name: 'Priorities' });
+  await page.getByRole('link', { name: 'Priorities: how Today is ordered' }).click();
+  const priorities = page.getByRole('region', { name: 'Priorities' });
   await priorities.getByRole('button', { name: "Set Cleo's own labels" }).click();
   await priorities.getByLabel('Add a label').fill('good first issue');
   await priorities.getByRole('button', { name: 'Add', exact: true }).click();
@@ -201,20 +202,19 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   await expect(priorities.locator('.people li', { hasText: 'Cleo' }).locator('.own-labels')).toContainText(
     'good first issue',
   );
-  await page.keyboard.press('Escape');
   await expect(async () => {
     await them.reload();
     await expect(them.locator('li', { hasText: 'Tooltip typo in the map' })).toContainText('matches good first issue', {
       timeout: 1000,
     });
   }).toPass({ timeout: 10_000 });
-  await page.getByRole('button', { name: 'Access: who sees what' }).click();
+  await page.getByRole('link', { name: 'Access: who sees what' }).click();
 
   page.once('dialog', (d) => d.accept());
-  await dialog.getByRole('button', { name: 'Take Cleo off the list' }).click();
-  await expect(dialog.getByText('Nobody yet.')).toBeVisible();
-  await expect(dialog.locator('.history')).toContainText('tester no longer lets Cleo sign in (contributor)');
-  await expect(dialog.locator('.history')).toContainText('tester let Cleo sign in, as contributor');
+  await pane.getByRole('button', { name: 'Take Cleo off the list' }).click();
+  await expect(pane.getByText('Nobody yet.')).toBeVisible();
+  await expect(pane.locator('.history')).toContainText('tester no longer lets Cleo sign in (contributor)');
+  await expect(pane.locator('.history')).toContainText('tester let Cleo sign in, as contributor');
   // Signed out at once.
   expect((await them.request.get('/api/me')).status()).toBe(401);
   await theirs.close();
