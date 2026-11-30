@@ -83,7 +83,7 @@ export function ControlRoomPage() {
       {failed ? <p className="hint tone-danger">{failed.message}</p> : null}
 
       <section className="tiles plan-flow" aria-label="Flow">
-        <Tile name="Wait for a first review" to="/pulls" label="Pull requests">
+        <Tile name="Wait for a first review" to="/pulls" label="PRs">
           <Big>{waited(flow.firstReview.outside)}</Big>
           <span className="muted">
             contributors' PRs, median of {flow.firstReview.outsideCount}; the team's {waited(flow.firstReview.team)} (
@@ -96,7 +96,7 @@ export function ControlRoomPage() {
             {flow.queueMinutes ? `a green group takes ${flow.queueMinutes} min` : 'too few groups for a typical time'}
           </span>
         </Tile>
-        <Tile name="PRs past their limit" to="/pulls" label="Pull requests">
+        <Tile name="PRs past their limit" to="/pulls" label="PRs">
           <Big tone={flow.stuck.length ? 'warn' : undefined}>{flow.stuck.length}</Big>
           <span className="muted">
             {flow.stuck.length
@@ -107,7 +107,7 @@ export function ControlRoomPage() {
               : 'none stuck'}
           </span>
         </Tile>
-        <Tile name="Outside PRs in line" to="/pulls" label="Pull requests">
+        <Tile name="Outside PRs in line" to="/pulls" label="PRs">
           <Big>{flow.inLine}</Big>
           <span className="muted">waiting for a review slot</span>
         </Tile>
