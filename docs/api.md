@@ -121,7 +121,10 @@ the latest snapshot and the rows it doesn't hold:
   `role`, `why`, `since` and `age`, and `counts` by stage; the
   [engine](dashboard.md#your-work-one-engine)), `epics`, `work` (their agent
   tasks and sessions, or null), `merged` (their latest 10) and `lastActive`
-  (their own last commit, review or report). Any login GitHub allows;
+  (their own last commit, review or report). A reader who is neither a
+  planner nor that person gets `myWork` without
+  [the priorities](priorities.md): no profile in `focus` but the team's, no
+  entry in each `rank` but the board's Priority, nothing `limited`. Any login GitHub allows;
   someone with nothing open gets empty lists. A login GitHub wouldn't allow
   is a 400.
 - `GET /api/epics/:number`: `epic`, `open` (its open sub-issues by board

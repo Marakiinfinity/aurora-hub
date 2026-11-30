@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { fromGraphQl, type GqlPullRequest } from '../../src/domain/pr-input.js';
 import { classify } from '../../src/domain/pr-state.js';
 import type { Snapshot, SnapshotPr } from '../../src/widgets/model.js';
-import { buildEpic, buildMilestone, buildPerson, byStatus, type PageIssueRow } from '../../src/widgets/pages.js';
+import {
+  buildEpic,
+  buildMilestone,
+  buildPerson,
+  byStatus,
+  type PageIssueRow,
+  withoutPriorities,
+} from '../../src/widgets/pages.js';
 import { EMPTY_PHASE2, type SnapshotBoardIssue } from '../../src/widgets/phase2.js';
 import { pr } from '../fixtures/prs/cases.js';
 
@@ -122,6 +129,12 @@ describe('the person page', () => {
       NOW,
     );
     expect(limited.myWork.items.filter((i) => i.limited).map((i) => i.key)).toEqual(['issue-12', 'pr-7']);
+    // Read by someone neither a planner nor them: the priorities left out, the team focus and the board's Priority kept.
+    const seen = withoutPriorities(limited.myWork);
+    expect(seen.items.some((i) => i.limited || i.rank?.label || i.rank?.review)).toBe(false);
+    expect(seen.items.map((i) => [i.key, i.stage])).toEqual(limited.myWork.items.map((i) => [i.key, i.stage]));
+    expect(seen.items.map((i) => i.rank?.priority)).toEqual(limited.myWork.items.map((i) => i.rank?.priority));
+    expect(seen.focus).toEqual({ team: limited.myWork.focus.team, mine: null, mineIsOwn: false });
   });
 
   it('takes their roles: a maintainer’s moves are theirs', () => {

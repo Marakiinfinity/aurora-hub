@@ -25,7 +25,14 @@ import { QA_LABEL } from '../domain/qa.js';
 import { iso } from '../state/pr-state-store.js';
 import { type BenchFix, buildBench } from '../widgets/bench.js';
 import { isEpic } from '../widgets/epics.js';
-import { buildEpic, buildIssueDetail, buildMilestone, buildPerson, type PageIssueRow } from '../widgets/pages.js';
+import {
+  buildEpic,
+  buildIssueDetail,
+  buildMilestone,
+  buildPerson,
+  type PageIssueRow,
+  withoutPriorities,
+} from '../widgets/pages.js';
 import { buildQa } from '../widgets/qa.js';
 import type { Viewer, WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
@@ -116,7 +123,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
           .from(users)
           .where(sql`lower(${users.login}) = ${login.toLowerCase()}`)
           .limit(1);
-    return buildPerson(
+    const person = buildPerson(
       login,
       snap,
       merged
@@ -125,6 +132,9 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       new Date(snap.computedAt),
       user?.roles ?? [],
     );
+    // Their profile and what it placed: theirs and the planners' to see, nobody else's.
+    const own = viewerOf(req).login.toLowerCase() === login.toLowerCase();
+    return own || v.access.from === 'planner' ? person : { ...person, myWork: withoutPriorities(person.myWork) };
   });
 
   app.get('/api/epics/:number', guarded, async (req, reply) => {

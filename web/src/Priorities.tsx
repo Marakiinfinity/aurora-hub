@@ -1,8 +1,8 @@
 // Priorities: how Today is ordered, and the profiles that steer it. For the
 // planners alone (hub.config.yaml `planners`; the server refuses anyone
-// else): the order's rule, the team focus, the shared profiles, each
-// person's, and the history, which they set: shared profiles, the team focus, and each person's profile or own
-// labels, under People. A profile's entries are labels or "PR review", each
+// else): the order's rule, the history, and what they set: the shared
+// profiles, the team focus, and each person's profile or own labels, under
+// People. A profile's entries are labels or "PR review", each
 // a limit (only matching items show) or only a priority. A page
 // (`/plan/priorities`), from the sidebar's foot, Today's focus line and the
 // Control room's steering.
@@ -23,7 +23,7 @@ import { entryName, isReviewEntry, labelsOf, overlapsOf } from '../../src/domain
 import { signIn } from './route';
 import { Ago, Since } from './time';
 import { setPageTitle } from './title';
-import type { PrioritiesAnswer, ProfileEntry, QueueProfileView, RankWhy, UpItem } from './types';
+import type { PrioritiesAnswer, ProfileEntry, QueueProfileView, RankWhy, SessionUser, UpItem } from './types';
 
 /** The Priorities page's address (a window before the Control room's steering pages). */
 export const PRIORITIES_PATH = '/plan/priorities';
@@ -106,16 +106,27 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const put = (path: string, body: unknown) => api<null>(path, { method: 'PUT', body: JSON.stringify(body) });
 
-/** The Priorities page: everyone reads it; the planners edit. */
+/** The Priorities page: the planners'. Anyone else is told so, without asking the Hub (which refuses them). */
 export function PrioritiesPage() {
+  const { data: me } = useQuery<SessionUser & { access: { from: string } | null }>({
+    queryKey: ['me'],
+    enabled: false,
+  });
   useEffect(() => {
     setPageTitle('Priorities');
     return () => setPageTitle(null);
   }, []);
+  const planner = me?.access?.from === 'planner';
   return (
     <main className="page steering">
       <section className="steering-body" aria-label="Priorities">
-        <Body />
+        {!me ? (
+          <p className="empty">Loading…</p>
+        ) : planner ? (
+          <Body />
+        ) : (
+          <p className="empty">The Priorities are for the planners.</p>
+        )}
       </section>
     </main>
   );
@@ -127,7 +138,7 @@ function Body() {
     queryKey: ['priorities'],
     queryFn: () => api<PrioritiesAnswer>('/api/priorities'),
     // Refused (not a planner): no point asking again.
-    retry: (n, e) => n < 2 && !/planners|^4\d\d$/.test((e as Error).message),
+    retry: (n, e) => n < 3 && !/^the Priorities are for the planners$|^4\d\d$/.test((e as Error).message),
   });
   const [editing, setEditing] = useState<QueueProfileView | 'new' | null>(null);
   /** Whose own labels are being edited (planners), or null. */

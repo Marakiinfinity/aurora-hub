@@ -53,7 +53,7 @@ test("Priorities and Access are the planners', not a dev's", async ({ page, cont
   await expect(page.getByRole('link', { name: 'Access: who sees what' })).toHaveCount(0);
   // And refused by address.
   await page.goto('/plan/priorities');
-  await expect(page.getByRole('region', { name: 'Priorities' })).toContainText('the Priorities are for the planners');
+  await expect(page.getByRole('region', { name: 'Priorities' })).toContainText('The Priorities are for the planners.');
   await page.goto('/plan/access');
   await expect(page.getByRole('region', { name: 'Access' })).toContainText('planner');
 });
