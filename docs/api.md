@@ -140,7 +140,14 @@ Bots' issues and PRs are left out.
 `totals` (`open`, `unnamed`, `doneRecent`, `doneAll`). Its issues give
 `number`, `title`, `url`, `status`, `qa`, `unlabelled` (a QA named, the
 label missing), `assignees`, `updatedAt` and `closedAt`. Bots' issues count:
-the label says they are QA work.
+the label says they are QA work. `bench` is the reader's [Test
+bench](dashboard.md#qa): `login`, `ready`, `notInBuild` and `coming` (each
+item `number`, `title`, `url`, `status`, `since`, `epic`, `fix` as
+`{ number, title, url, mergedAt }` with `mergedAt` null while open,
+`nightly` and `stable` as `{ tag, name, url, publishedAt }` or null),
+`latest` (`nightly` and `stable`, each with its `assets` as
+`{ name, url }`, and `inNightly`) and `crashes` (`signature`, `title`,
+`url`, `reports`, `isNew`).
 
 `GET /api/contribute` ([the contributor view](dashboard.md#contribute)):
 `planner`, `people` (yours alone; a planner: the contributors and whoever

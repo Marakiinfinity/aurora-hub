@@ -359,7 +359,8 @@ milestones or the reporters, and every minute.
 
 ## QA
 
-The QA page (`/qa`; **Test bench** in a QA's sidebar, QA in a planner's)
+The QA page (`/qa`; **Test bench** in a QA's sidebar and title, QA in a
+planner's)
 follows the issues given to a QA, in two tabs: **Mine**, the reader's own
 Test bench, first for a QA, and **Team**, every QA's, first for anyone
 else. It is for those whose rule shows QA work, the QAs and the
@@ -373,7 +374,8 @@ board's automation has moved it to Done.
 
 **Mine, the Test bench** (`src/widgets/bench.ts`, in `GET /api/qa`'s
 `bench`): the issues given to the reader, each with the PR that fixes it
-(the latest merged one closing it, else an open one) and the builds that
+(the latest merged one closing it, unless one was opened after it merged:
+the issue came back, and that open one is waited for) and the builds that
 carry the fix (`src/domain/builds.ts`): the first nightly (a prerelease)
 and the first stable release published after the fix merged, or "next
 release" until there is one. By time, not by commit: a build cut from a
@@ -384,16 +386,25 @@ branch without the fix would still be named.
 - **Ready to test**: their To test (in Waiting Review, given to them, not
   commented on by them since it got there, as Today has it) whose fix is in
   a published build, or which no PR closes; the longest waiting first, each
-  with its fix, its nightly and release, and the way to the issue.
-- **Not in a build yet**: the fix merged after the latest nightly; it moves
-  to Ready to test by itself once the next nightly is published.
-- **Coming your way**: given to them, the fix still open, or none yet.
-- Beside them: the crashes reported since the latest nightly (the last
-  week's without one), new signatures said so, and how many of their issues
-  were done in the last 30 days.
+  with its fix, its nightly and release, and the way to the issue. Today's
+  To test counts more: it also has those whose fix is open or in no build
+  yet, which the bench puts below.
+- **Not in a build yet**: the fix merged after the latest nightly and the
+  latest stable release, not answered by them; it moves to Ready to test by
+  itself once the next nightly is published.
+- **Coming your way**: given to them, the fix still open; or, in a build or
+  with no PR, not in Waiting Review yet (Done left out).
+- Beside them: the crash signatures reported since the latest nightly (the
+  last week's without one), the most reported first, new ones said so, and
+  how many of their issues were done in the last 30 days. The crashes follow
+  their issues level like any crash ([Access](access.md)): with none, the
+  panel is empty.
 
 A QA sees the PRs that close an issue given to them, whatever their PRs
-level ([Access](access.md)); the merged ones of the last 120 days are read.
+level, on the bench only and only as it shows them ([Access](access.md)).
+Merged fixes are read back 120 days: an issue given to test whose fix is
+older shows no PR. The builds are read back to the oldest of them, with
+every stable release, past the snapshot's latest 20.
 
 **Team**, every QA's issues:
 

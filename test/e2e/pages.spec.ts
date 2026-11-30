@@ -63,9 +63,9 @@ test("the QA page: each QA's open and done issues, and one QA's alone", async ({
   await page.goto('/auth/login');
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'QA' }).click();
   await expect(page).toHaveURL(/\/qa$/);
-  await expect(page).toHaveTitle(/^(\(\d+\) )?Test bench · Aurora Hub$/);
+  await expect(page).toHaveTitle(/^(\(\d+\) )?QA · Aurora Hub$/);
   // Not a QA: the team's lists first.
-  await expect(page.getByRole('tab', { name: 'Team' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('radio', { name: 'Team' })).toBeChecked();
   await expect(page.locator('.page-summary')).toContainText('6 open issues with a QA, 1 with none named');
   await expect(page.locator('.page-summary')).toContainText('2 done in the last 30 days, 3 in all');
   const ann = page.locator('.qa-people tr', { hasText: 'qa-ann' });

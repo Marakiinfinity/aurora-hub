@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   accessKey,
   EVERYTHING,
+  fixesGiven,
+  givenToTest,
   isMaintainer,
   OWN,
   type Rule,
@@ -117,10 +119,18 @@ describe('Visibility', () => {
     expect(qa(rule(none, mine, 'none')).issue({ number: 1, assignees: ['ann'], labels: [] })).toBe(true);
   });
 
-  it('shows the PRs that close an issue whose QA work they see, whatever their PR level', () => {
-    const v = new Visibility({ login: 'ann', from: 'roles', ...QA_MAC }, { qaWork: (n) => n === 3 });
-    expect(v.pr({ number: 12, author: 'bob', labels: [], closesIssues: [3] })).toBe(true);
-    expect(v.pr({ number: 13, author: 'bob', labels: [], closesIssues: [4] })).toBe(false);
+  it('gives a QA the fixes of the issues given to them, and only those, whatever their QA level', () => {
+    const board = [
+      { number: 3, qa: 'Ann', labels: ['qa-assigned'] },
+      { number: 4, qa: 'ben', labels: ['qa-assigned'] },
+      // Named but not labelled: not given yet.
+      { number: 5, qa: 'ann', labels: [] },
+    ];
+    const given = givenToTest('ann', board);
+    expect([...given]).toEqual([3]);
+    expect(fixesGiven({ closesIssues: [9, 3] }, given)).toBe(true);
+    expect(fixesGiven({ closesIssues: [4] }, given)).toBe(false);
+    expect(fixesGiven({}, given)).toBe(false);
   });
 
   it('shows all QA work at all, and none at none', () => {
@@ -198,18 +208,14 @@ describe('scopeSnapshot', () => {
     expect(s.queueRuns).toHaveLength(1);
   });
 
-  it("keeps the fix of the QA's issue to test, and not another's", () => {
+  it("leaves the fix of a QA's issue to test out of their snapshot: their PR level still decides", () => {
     const withFixes = {
       ...snap,
-      prs: [
-        ...snap.prs,
-        { number: 12, author: 'bob', labels: [], closesIssues: [3] },
-        { number: 13, author: 'bob', labels: [], closesIssues: [4] },
-      ],
+      prs: [...snap.prs, { number: 12, author: 'bob', labels: [], closesIssues: [3] }],
     } as unknown as Snapshot;
     const access = { login: 'ann', from: 'roles' as const, ...QA_MAC };
     const s = scopeSnapshot(withFixes, visibilityFor(access, withFixes));
-    expect(s.prs.map((p) => [p.number, p.closesIssues])).toEqual([[12, [3]]]);
+    expect(s.prs.map((p) => p.number)).not.toContain(12);
   });
 
   it('is the snapshot itself for everything', () => {

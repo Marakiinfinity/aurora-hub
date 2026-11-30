@@ -7,7 +7,7 @@
 
 import { IconDownload } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
-import { Ago, Since } from './time';
+import { Since } from './time';
 import type { BenchItem, BenchModel } from './types';
 import { WorkRow } from './WorkRow';
 
@@ -24,14 +24,10 @@ export function Bench({ bench, done, days }: { bench: BenchModel; done: number; 
           <span className="muted">Latest nightly</span>
           {latest.nightly ? (
             <>
-              <a className="bench-tag" href={latest.nightly.url ?? undefined} target="_blank" rel="noreferrer">
-                {latest.nightly.name ?? latest.nightly.tag}
-              </a>
+              <BuildTag b={latest.nightly} />
               <span className="muted">
                 Published <Since at={latest.nightly.publishedAt} />
-                {latest.inNightly
-                  ? ` · carries ${latest.inNightly} of your fix${latest.inNightly === 1 ? '' : 'es'}`
-                  : ''}
+                {latest.inNightly ? ` · carries ${latest.inNightly} of your fixes` : ''}
               </span>
               <span className="bench-downloads">
                 {latest.nightly.assets
@@ -52,9 +48,7 @@ export function Bench({ bench, done, days }: { bench: BenchModel; done: number; 
           <span className="muted">Latest stable</span>
           {latest.stable ? (
             <>
-              <a className="bench-tag" href={latest.stable.url ?? undefined} target="_blank" rel="noreferrer">
-                {latest.stable.name ?? latest.stable.tag}
-              </a>
+              <BuildTag b={latest.stable} />
               <span className="muted">
                 Published <Since at={latest.stable.publishedAt} />
               </span>
@@ -69,7 +63,7 @@ export function Bench({ bench, done, days }: { bench: BenchModel; done: number; 
           <BenchSection
             id="ready"
             title="Ready to test"
-            hint="In Waiting Review, given to you, the fix in a published build"
+            hint="In Waiting Review, given to you, the fix in a published build or no PR to wait for"
             empty="Nothing to test now."
           >
             {ready.map((i) => (
@@ -79,7 +73,7 @@ export function Bench({ bench, done, days }: { bench: BenchModel; done: number; 
           <BenchSection
             id="nobuild"
             title="Not in a build yet"
-            hint="The fix merged after the latest nightly: the next one brings it"
+            hint="The fix merged after the latest builds: the next nightly brings it"
             empty="Every fix of yours is in a build."
           >
             {notInBuild.map((i) => (
@@ -99,7 +93,7 @@ export function Bench({ bench, done, days }: { bench: BenchModel; done: number; 
           <BenchSection
             id="coming"
             title="Coming your way"
-            hint="Given to you, the fix still in review, or none yet"
+            hint="Given to you, the fix still in review, or not in Waiting Review yet"
             empty="Nothing else given to you."
           >
             {coming.map((i) => (
@@ -109,7 +103,7 @@ export function Bench({ bench, done, days }: { bench: BenchModel; done: number; 
                 title={i.title}
                 number={i.number}
                 url={i.url}
-                reason={{ text: i.fix ? 'Fix in review' : 'No PR yet' }}
+                reason={{ text: !i.fix ? 'No PR yet' : i.fix.mergedAt ? 'Fix merged' : 'Fix in review' }}
                 detail={[i.fix ? `PR #${i.fix.number}` : null, i.status, i.epic ? `part of ${i.epic}` : null]
                   .filter(Boolean)
                   .join(' · ')}
@@ -188,6 +182,18 @@ function BenchSection({
   );
 }
 
+/** A release's name, linked to its page when it has one. */
+function BuildTag({ b }: { b: { tag: string; name: string | null; url: string | null } }) {
+  const name = b.name ?? b.tag;
+  return b.url ? (
+    <a className="bench-tag" href={b.url} target="_blank" rel="noreferrer">
+      {name}
+    </a>
+  ) : (
+    <span className="bench-tag">{name}</span>
+  );
+}
+
 /** "PR #20 merged 3 d ago", and what follows. */
 function fixed(i: BenchItem, then = ''): ReactNode {
   if (!i.fix) return null;
@@ -219,7 +225,7 @@ function ReadyRow({ i }: { i: BenchItem }) {
         i.fix ? (
           <>
             {fixed(i)}
-            {i.nightly ? ` · in nightly ${i.nightly.name ?? i.nightly.tag}` : ''}
+            {i.nightly ? ` · in ${i.nightly.name ?? i.nightly.tag}` : ''}
             {` · ${i.stable ? `in ${i.stable.name ?? i.stable.tag}` : 'next release'}`}
           </>
         ) : (
@@ -235,7 +241,7 @@ function ReadyRow({ i }: { i: BenchItem }) {
         </a>
         {i.nightly?.url ? (
           <a href={i.nightly.url} target="_blank" rel="noreferrer">
-            Nightly <Ago at={i.nightly.publishedAt} />
+            Nightly, published <Since at={i.nightly.publishedAt} />
           </a>
         ) : null}
       </p>

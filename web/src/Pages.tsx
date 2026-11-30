@@ -580,33 +580,30 @@ export function QaPage() {
   const { data, error } = usePage<QaPageModel & { bench?: BenchModel }>('/api/qa');
   const { data: me } = useQuery<SessionUser>({ queryKey: ['me'], enabled: false });
   const [tab, setTab] = useState<'mine' | 'team' | null>(null);
-  const shown = tab ?? (me?.roles.includes('qa') ? 'mine' : 'team');
+  const isQa = !!me?.roles.includes('qa');
+  const shown = tab ?? (isQa ? 'mine' : 'team');
   // One QA's issues only: their row's filter button.
   const [who, setWho] = useState<string | null>(null);
-  useTitle('Test bench');
+  // A planner's page is the team's QA, as their sidebar names it.
+  const title = isQa ? 'Test bench' : 'QA';
+  useTitle(title);
   const open = data?.open.filter((g) => !who || same(g.qa, who)) ?? [];
   const done = data?.done.filter((i) => !who || same(i.qa, who)) ?? [];
   const t = data?.totals;
   const chosen = who ? data?.people.find((p) => same(p.login, who)) : undefined;
   return (
     <Shell
-      title="Test bench"
+      title={title}
       actions={
         <>
-          <div className="segmented tabs" role="tablist" aria-label="Whose tests">
+          <fieldset className="segmented" aria-label="Whose tests">
             {(['mine', 'team'] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                role="tab"
-                aria-selected={shown === t}
-                className={shown === t ? 'active' : ''}
-                onClick={() => setTab(t)}
-              >
+              <label key={t} className={shown === t ? 'active' : ''}>
+                <input type="radio" name="qa-tab" value={t} checked={shown === t} onChange={() => setTab(t)} />
                 {t === 'mine' ? 'Mine' : 'Team'}
-              </button>
+              </label>
             ))}
-          </div>
+          </fieldset>
           {shown === 'team' && who ? (
             <button
               type="button"

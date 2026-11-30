@@ -156,14 +156,12 @@ export interface IssueFacts {
 
 /**
  * What else visibility depends on: the labels of the issues a PR closes, the
- * PRs they posted a review on, the issues offered to them or claimed by them,
- * the issues whose QA work they see.
+ * PRs they posted a review on, the issues offered to them or claimed by them.
  */
 export interface VisibilityContext {
   issueLabels?: (n: number) => string[] | undefined;
   reviewed?: (n: number) => boolean;
   offered?: (n: number) => boolean;
-  qaWork?: (n: number) => boolean;
 }
 
 const hasLabel = (labels: string[], wanted: string[]) => labels.some((l) => wanted.some((w) => same(w, l)));
@@ -207,8 +205,6 @@ export class Visibility {
       (same(p.author, login) || (p.reviewing ?? []).some((r) => same(r, login)) || !!this.ctx.reviewed?.(p.number))
     )
       return true;
-    // The fix of an issue they test comes with it, whatever their PR level (the Test bench).
-    if ((p.closesIssues ?? []).some((n) => this.ctx.qaWork?.(n))) return true;
     if (!labels.length) return false;
     if (hasLabel(p.labels, labels)) return true;
     return (p.closesIssues ?? []).some((n) => hasLabel(this.ctx.issueLabels?.(n) ?? [], labels));
@@ -289,14 +285,10 @@ export function visibilityFor(
   const reviewed = new Set((snap.reviewsPosted ?? []).filter((r) => same(r.author, access.login)).map((r) => r.pr));
   const offered = offeredIn(access.login, access.roles, snap);
   const claimed = claimedIn(access.login, snap);
-  // The issues whose QA work they see, by the board's QA field and label.
-  const plain = new Visibility(access);
-  const qaWork = new Set(snap.board.filter((b) => plain.qa(b)).map((b) => b.number));
   return new Visibility(access, {
     issueLabels: (n) => labels.get(n),
     reviewed: (n) => reviewed.has(n),
     offered: (n) => offered.has(n) || claimed.has(n),
-    qaWork: (n) => qaWork.has(n),
   });
 }
 
@@ -336,4 +328,26 @@ export function scopeSnapshot(snap: Snapshot, v: Visibility): Snapshot {
       opened: snap.activity.opened.filter((o) => issueShows(o.number)),
     },
   };
+}
+
+/**
+ * The issues given to `login` to test: the board's QA field naming them and
+ * the QA label (src/domain/qa.ts), whatever their QA level (a lead who sees
+ * all QA work is given only their own).
+ */
+export function givenToTest(
+  login: string,
+  board: readonly { number: number; qa?: string | null; labels: string[] }[],
+): Set<number> {
+  return new Set(board.filter((b) => same(b.qa, login) && hasQaLabel(b.labels)).map((b) => b.number));
+}
+
+/**
+ * Whether a PR is the fix of an issue given to them to test. It is shown to
+ * them on their Test bench, whatever their PR level, but only as what the
+ * bench needs (number, title, state, merged at): not through `Visibility.pr`,
+ * so its description, CI, reviews and comments stay behind their PR level.
+ */
+export function fixesGiven(p: { closesIssues?: number[] }, given: ReadonlySet<number>): boolean {
+  return (p.closesIssues ?? []).some((n) => given.has(n));
 }

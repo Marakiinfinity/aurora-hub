@@ -223,8 +223,12 @@ export class WidgetService {
     return resolveAccess(viewer.login, viewer.roles, this.rules, this.o.config.planners ?? []);
   }
 
-  /** The latest snapshot as `viewer`'s access scopes it, and the rule to check other reads with. */
-  async view(viewer: Viewer): Promise<{ snap: Snapshot; v: Visibility; key: string }> {
+  /**
+   * The latest snapshot as `viewer`'s access scopes it, and the rule to check
+   * other reads with; `full` unscoped, for a route that picks from it what a
+   * rule of its own lets through (the Test bench's fixes).
+   */
+  async view(viewer: Viewer): Promise<{ snap: Snapshot; v: Visibility; key: string; full: Snapshot }> {
     const snap = await this.ready();
     const access = await this.accessFor(viewer);
     const key = accessKey(access, hasOffers(access.login, access.roles, snap));
@@ -234,7 +238,7 @@ export class WidgetService {
       s = { snap: scopeSnapshot(snap, v), v, models: new Map() };
       this.scoped.set(key, s);
     }
-    return { snap: s.snap, v: s.v, key };
+    return { snap: s.snap, v: s.v, key, full: snap };
   }
 
   async get(id: WidgetId, viewer: Viewer): Promise<WidgetModel> {

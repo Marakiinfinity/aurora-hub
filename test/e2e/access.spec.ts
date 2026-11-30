@@ -55,14 +55,15 @@ test('a QA sees their QA work and the issues their rule lists, and nothing else'
   // Ready: its fix, merged before the nightly, which carries it; her PR level shows no PR, the fix comes along.
   const ready = stage('Ready to test').locator('.row', { hasText: 'Chat tabs keep their order' });
   await expect(ready).toContainText('PR #60');
-  await expect(ready).toContainText('in nightly nightly-2026.11.28');
+  await expect(ready).toContainText('in nightly-2026.11.28');
   await expect(stage('Not in a build yet')).toContainText('Cloud shadows render');
   await expect(stage('Coming your way')).toContainText('Teleport to a landmark');
   await expect(
     page.getByRole('region', { name: 'Latest builds' }).getByRole('link', { name: /windows\.zip/ }),
   ).toBeVisible();
   // The team's lists, a tab away.
-  await page.getByRole('tab', { name: 'Team' }).click();
+  await page.getByRole('group', { name: 'Whose tests' }).getByText('Team', { exact: true }).click();
+  await expect(page.getByRole('radio', { name: 'Team' })).toBeChecked();
   await expect(page.locator('.qa-people')).toContainText('qa-ann');
 
   // Pulse: what her rule leaves something in, and no team tile (PRs, the merge queue, the board).

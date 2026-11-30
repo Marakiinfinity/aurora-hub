@@ -631,8 +631,7 @@ a:hover {
   border-radius: var(--radius);
   background: var(--surface-0);
 }
-.segmented label,
-.segmented button {
+.segmented label {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -650,12 +649,10 @@ a:hover {
   opacity: 0;
   pointer-events: none;
 }
-.segmented label:hover,
-.segmented button:hover {
+.segmented label:hover {
   color: var(--ink);
 }
-.segmented label.active,
-.segmented button.active {
+.segmented label.active {
   background: var(--violet);
   color: var(--on-accent);
 }

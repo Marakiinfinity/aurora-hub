@@ -293,6 +293,15 @@ describe('the page routes', () => {
         NOW,
       ),
     );
+    // An older open PR closing it too: the merged fix is the one shown.
+    await db.transaction((tx) =>
+      storePrNode(
+        tx,
+        REPO.id,
+        { ...pr(53), author: { login: 'bob' }, closingIssuesReferences: { nodes: [{ number: 35 }] } },
+        NOW,
+      ),
+    );
     // QA work of her own, and no PR or issue otherwise.
     await setAccessRule(
       db,
@@ -305,6 +314,9 @@ describe('the page routes', () => {
     // No nightly since the merge (no release stored): not in a build yet, with the PR that fixes it.
     expect(bench.notInBuild).toMatchObject([{ number: 35, fix: { number: 52, title: expect.any(String) } }]);
     expect(bench.ready).toEqual([]);
+    // Shown on the bench only: her PR level still keeps the PRs out of everything else.
+    const { snap } = await widgets.view({ login: 'alice', roles: ['dev', 'maintainer'] });
+    expect(snap.prs.map((p) => p.number)).not.toContain(53);
   });
 
   it('need a sign-in', async () => {
