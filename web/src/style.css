@@ -888,16 +888,6 @@ fieldset.segmented {
 }
 
 /* Board and Tasks: a list to pick, a search */
-.browse-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-4) var(--sp-1);
-}
-.browse-bar fieldset.segmented {
-  margin: 0;
-}
 .search {
   flex: 1;
   min-width: 180px;
@@ -922,15 +912,6 @@ fieldset.segmented {
 .search:focus-within {
   outline: 2px solid var(--violet-light);
   outline-offset: 1px;
-}
-.browse-bar select {
-  max-width: 45%;
-  padding: var(--sp-2) var(--sp-2);
-  border: 0;
-  border-radius: var(--radius);
-  background: var(--surface-0);
-  color: var(--ink);
-  font: inherit;
 }
 .chips {
   display: flex;
@@ -1932,18 +1913,6 @@ fieldset.segmented {
 .pulls-summary {
   margin: 0 0 var(--sp-3);
 }
-.pulls-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-  margin-bottom: var(--sp-3);
-}
-.pulls-tools .chips {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
 /* The view you are on: violet means the current choice. */
 .chip[aria-pressed="true"] {
   background: var(--violet);
@@ -2402,25 +2371,6 @@ a.person-link:hover {
 }
 
 /* The shared filter's bar (web/src/lens.tsx) */
-.lens-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  padding: var(--sp-2) var(--sp-4);
-  background: var(--surface-1);
-  color: var(--muted);
-  font-size: var(--fs-13);
-}
-.lens-bar input {
-  flex: 1;
-  min-width: 0;
-  padding: var(--sp-1) var(--sp-2);
-  border: 0;
-  border-radius: var(--radius);
-  background: var(--surface-0);
-  color: var(--ink);
-  font: inherit;
-}
 .lens-hidden {
   margin: var(--sp-1) var(--sp-4) var(--sp-2);
   font-size: var(--fs-12);
@@ -3080,4 +3030,77 @@ li.my-pr:focus-visible {
 }
 .shortcut.off {
   opacity: 0.5;
+}
+
+/* One filter bar for every list page (web/src/FilterBar.tsx): the search, the page's own controls and
+   the sort; under them the views and the saved ones, and Save this view. */
+.filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+}
+.card .filter-bar {
+  margin: 0;
+  border-radius: 0;
+  background: none;
+}
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.filter-row .chips {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.filter-row fieldset.segmented {
+  margin: 0;
+}
+.filter-row select {
+  max-width: 45%;
+  padding: var(--sp-2) var(--sp-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface-0);
+  color: var(--ink);
+  font: inherit;
+}
+.chip.saved {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+}
+.chip-name,
+.chip-remove {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-half) var(--sp-2);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.chip-remove {
+  padding: var(--sp-half) var(--sp-1);
+}
+.chip.saved[data-on] {
+  background: var(--violet);
+  color: var(--on-accent);
+}
+.save-view {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.filter-note {
+  margin: 0;
+  font-size: var(--fs-13);
 }

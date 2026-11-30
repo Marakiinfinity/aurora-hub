@@ -5,25 +5,23 @@ import { expect, test } from '@playwright/test';
 
 test('the filter narrows Pull requests, and travels in the address', async ({ page }) => {
   await page.goto('/auth/login?next=%2Fpulls');
-  await page.getByRole('button', { name: /Filter the PRs/ }).click();
-  const field = page.getByRole('textbox', { name: 'Filter the PRs' });
+  const bar = page.getByRole('region', { name: 'Filter the PRs' });
+  const field = bar.getByRole('searchbox');
   await field.fill('author:someone fix');
-  await field.press('Enter');
-  await expect(page).toHaveURL(/\/pulls\?f=author%3Asomeone%20fix$/);
+  await expect(page).toHaveURL(/\/pulls\?f=author%3Asomeone(\+|%20)fix$/);
   await expect(page.locator('.pulls .row .row-number')).toHaveText(['#43', '#46']);
 
   // To another page it narrows, the filter with it.
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'People' }).click();
-  await expect(page).toHaveURL(/\/people\?f=author%3Asomeone%20fix$/);
+  await expect(page).toHaveURL(/\/people\?f=author%3Asomeone(\+|%20)fix$/);
+  await expect(field).toHaveValue('author:someone fix');
 
   // A filter a PR row hasn't is not used, and the bar says so.
   await field.fill('status:todo');
-  await field.press('Enter');
-  await expect(page.locator('.lens-bar')).toContainText('not used by the filter');
+  await expect(bar).toContainText('status:todo: not used here');
 
-  await page.locator('.lens-bar').getByRole('button', { name: 'Clear the filter' }).click();
+  await field.fill('');
   await expect(page).toHaveURL(/\/people$/);
-  await expect(page.locator('.lens-bar')).toHaveCount(0);
 });
 
 test("a person's page opens Pull requests on their PRs", async ({ page }) => {

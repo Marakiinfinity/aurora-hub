@@ -624,22 +624,37 @@ seen. The marks compare with the visit before for as long as the page is
 open, live updates included; back after half an hour away, they compare
 with what the page showed when you left. A first visit marks nothing.
 
-## The shared filter
+## The filter bar
 
-The filter button at the top (on Pull requests, People and Builds) opens a
-bar that narrows the PRs their cards and rows show, in the search box's
-language: `author:circuskid label:render -is:draft fog`. It reads what a PR
+Every list page has one filter bar (`web/src/FilterBar.tsx`): its search,
+its own controls (Board's Mine, Tasks' section), its sort, its views each
+with a count, and the views you saved. Everything in it is in the page's
+address, so a filtered list can be shared, bookmarked and gone back to:
+Pull requests' `?view=` and `?sort=`, Board's `?list=` and `?who=`, Tasks'
+`?state=` and `?section=`, a search's `?q=`, the PRs' filter's `?f=` (Board
+and Tasks keep the last choice in this browser while the address has
+none). **Save this view** keeps the address under a name, for this page,
+in this browser: a chip gives it back, marked while it is the one shown,
+and its ✕ removes it.
+
+### The shared filter
+
+On Pull requests, People and Builds the bar's field narrows the PRs their
+cards and rows show, in the search box's language: `author:circuskid label:render -is:draft fog`. It reads what a PR
 row has: `author:` (`me` is you), `label:`, `is:draft` and `is:open`, `-` to
 exclude, and words against the title or a PR's `#number` (exactly that PR).
 Filters a PR row hasn't (`status:`, `milestone:`, `is:merged`…) are not used,
 and the bar says so; `author:me` waits until the Hub knows who you are.
+Pull requests also reads `lane:` (`waiting`, `review`, `decision`,
+`ready`, `queue`, `held`; `-lane:` to leave one out); the other pages say
+it isn't used there.
 
 It applies as typing pauses, stays while you move between these pages,
 and lives in the address (`?f=`), so a filtered view can be shared. Under a
 card, a line says how many of its PRs it left out; the cards' counts stay
 the whole team's. On Pull requests the counts of the views and lanes follow
-it. A person's page opens Pull requests filtered to their PRs.
-Escape, ✕ or the filter button clears it.
+it. A person's page opens Pull requests filtered to their PRs. Emptying
+the field clears it.
 
 ## Pull requests
 
@@ -688,7 +703,9 @@ update, never slow or stuck.
   **Mine** (once the Hub knows who you are).
 - **Sort**: by lane, by the longest in its lane, by Priority, or by the
   last update; sorted otherwise than by lane, each row names its lane.
-- The [shared filter](#the-shared-filter) narrows it, and its counts.
+- The [shared filter](#the-shared-filter) narrows it, and its counts, with
+  `lane:` besides; the view, the sort and the filter are in the address,
+  and a view can be saved ([the filter bar](#the-filter-bar)).
 
 A row opens the side panel; Ctrl, Cmd or a middle click its page. What
 landed on `main` since the last nightly, which Ship's last column gave, is
@@ -725,7 +742,8 @@ on Builds.
 
 ## Board and Tasks
 
-Both cards pick a list and search it on the Hub:
+Both cards pick a list and search it on the Hub, in their
+[filter bar](#the-filter-bar):
 
 - **Board** (`GET /api/board?list=&q=&mine=1`): any Status of the project
   board, **Epics** (issues of type Epic, with their sub-issues done) or

@@ -17,7 +17,7 @@ test('the board switches lists, searches, narrows to mine, and shows epics', asy
   await page.goto('/board');
   const board = card(page, 'Board');
   await expect(board.locator('.board-items .row')).toHaveText([/A crash to sort/]);
-  await board.getByRole('tab', { name: /^Todo/ }).click();
+  await board.getByRole('button', { name: /^Todo/ }).click();
   // Urgent first.
   await expect(board.locator('.board-items .row').first()).toContainText('Fog in busy regions');
   await expect(board.locator('.board-items .row').first()).toContainText('Urgent');
@@ -30,12 +30,15 @@ test('the board switches lists, searches, narrows to mine, and shows epics', asy
   await expect(board.locator('.board-items .row')).toHaveText([/Fog in busy regions/]);
 
   await board.getByText('Everyone', { exact: true }).click();
-  await board.getByRole('tab', { name: /^Epics/ }).click();
+  await board.getByRole('button', { name: /^Epics/ }).click();
   await expect(board.locator('.board-items .row')).toHaveText([/1.0 HUDs.*20\/27/]);
 
-  // The choice is kept.
+  // The choice is in the address, and kept.
+  await expect(page).toHaveURL(/\/board\?list=epics$/);
   await page.reload();
-  await expect(card(page, 'Board').getByRole('tab', { name: /^Epics/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(card(page, 'Board').getByRole('button', { name: /^Epics/ })).toHaveAttribute('aria-pressed', 'true');
+  await page.goto('/board');
+  await expect(card(page, 'Board').getByRole('button', { name: /^Epics/ })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('tasks filter by state and section, and search', async ({ page }) => {
@@ -43,10 +46,10 @@ test('tasks filter by state and section, and search', async ({ page }) => {
   const tasks = card(page, 'Tasks');
   // Priority, open, by default.
   await expect(tasks.locator('.task-line')).toHaveText([/Volumetric fog/, /Wind debris/]);
-  await tasks.getByRole('tab', { name: /^🔧/ }).click();
+  await tasks.getByRole('button', { name: /^🔧/ }).click();
   await expect(tasks.locator('.task-line')).toHaveText([/Wind debris/]);
-  await tasks.getByRole('tab', { name: /^All/ }).click();
-  await tasks.getByLabel('Section').selectOption('');
+  await tasks.getByRole('button', { name: /^All/ }).click();
+  await tasks.getByLabel('Section').selectOption('all');
   await tasks.getByRole('searchbox').fill('fog');
   await expect(tasks.locator('.task-line')).toHaveText([/Volumetric fog/, /Fog colour/]);
   await expect(tasks.locator('.task-line').last()).toContainText('Rendering');

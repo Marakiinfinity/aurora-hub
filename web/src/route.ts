@@ -80,7 +80,12 @@ const LENS_VIEWS = NAV.filter((p) => p.lens).map((p) => p.path);
 /** Whether the shared filter narrows this page's PRs, and so shows its bar. */
 export const isLensView = (path: string) => LENS_VIEWS.includes(path);
 let lens = new URLSearchParams(location.search).get('f') ?? '';
-const withLens = (path: string) => (lens && LENS_VIEWS.includes(path) ? `${path}?f=${encodeURIComponent(lens)}` : path);
+/** `path` (its own query kept) with the filter, on the views it narrows. */
+function withLens(path: string): string {
+  const u = new URL(path, location.origin);
+  if (lens && LENS_VIEWS.includes(u.pathname) && !u.searchParams.has('f')) u.searchParams.set('f', lens);
+  return u.pathname + u.search;
+}
 
 /** The filter's text. */
 export function useLensText(): string {
@@ -89,8 +94,36 @@ export function useLensText(): string {
 
 export function setLens(text: string) {
   lens = text.trim();
-  if (LENS_VIEWS.includes(location.pathname)) history.replaceState(null, '', withLens(location.pathname));
+  if (LENS_VIEWS.includes(location.pathname)) setParams({ f: lens || null });
+  else for (const f of listeners) f();
+}
+
+/**
+ * A page's own state in its address (a view, a sort, a list, a search), so
+ * it can be shared, saved and gone back to: `null` or '' takes a parameter
+ * out. In place: Back goes to the page before, not to each change.
+ */
+export function setParams(changes: Record<string, string | null>) {
+  // The filter is the shared one: what it is in force too.
+  if ('f' in changes) lens = (changes.f ?? '').trim();
+  const p = new URLSearchParams(location.search);
+  for (const [k, v] of Object.entries(changes)) {
+    if (v == null || v === '') p.delete(k);
+    else p.set(k, v);
+  }
+  const search = p.toString();
+  history.replaceState(null, '', `${location.pathname}${search ? `?${search}` : ''}`);
   for (const f of listeners) f();
+}
+
+/** The page's address parameters (`?a=b`), re-read on every change. */
+export function useSearchString(): string {
+  return useSyncExternalStore(subscribe, () => location.search);
+}
+
+/** One of the page's address parameters, `fallback` while it has none. */
+export function useParam(name: string, fallback = ''): string {
+  return new URLSearchParams(useSearchString()).get(name) ?? fallback;
 }
 // Once for the page: one listener per subscriber, removed as each left,
 // would take Back and Forward away from the others (a PR row leaving the
@@ -110,12 +143,18 @@ let navigations = 0;
 /** Goes to `path`; `replace`: in place of the current entry, so Back skips it (a redirect). */
 export function navigate(path: string, replace = false) {
   navigations++;
-  if (path !== location.pathname) {
-    if (replace) history.replaceState(null, '', withLens(path));
-    else history.pushState(null, '', withLens(path));
-    scrollTo(0, 0);
+  const to = withLens(path);
+  if (to !== location.pathname + location.search) {
+    // A saved view of this page: the same page, other state; no new entry, no jump to the top.
+    const samePage = new URL(to, location.origin).pathname === location.pathname;
+    if (replace || samePage) history.replaceState(null, '', to);
+    else history.pushState(null, '', to);
+    if (!samePage) scrollTo(0, 0);
   }
-  for (const f of listeners) f();
+  // A filter in the address it leads to is the one in force.
+  const f = new URL(to, location.origin).searchParams.get('f');
+  if (LENS_VIEWS.includes(new URL(to, location.origin).pathname)) lens = f ?? lens;
+  for (const g of listeners) g();
 }
 
 /** A number that changes on each navigation, Back and Forward too. */

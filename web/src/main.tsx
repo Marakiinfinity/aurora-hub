@@ -1,4 +1,4 @@
-import { IconFilter, IconRefresh } from '@tabler/icons-react';
+import { IconRefresh } from '@tabler/icons-react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { type ReactNode, StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -8,7 +8,7 @@ import { ControlRoomPage } from './ControlRoom';
 import { Crashes } from './Crashes';
 import { ChangesChip, ChangesProvider } from './changes';
 import { IssuePanelHost, IssuePanelProvider } from './IssuePanel';
-import { LensBar } from './lens';
+import { CardsFilterBar } from './lens';
 import { useLive } from './live';
 import { MachinesPage } from './Machines';
 import { MergeQueue } from './MergeQueue';
@@ -31,7 +31,7 @@ import { PrPanelProvider } from './PrPanel';
 import { PullsPage } from './Pulls';
 import { PulsePage } from './Pulse';
 import { Activity, Builds, Epics, Milestones } from './phase2';
-import { isLensView, navigate, OFFERS_PATH, setLens, useLensText, usePath, useRoute } from './route';
+import { isLensView, navigate, OFFERS_PATH, usePath, useRoute } from './route';
 import { Search } from './Search';
 import { Settings } from './Settings';
 import { liveText, Sidebar, TabBar } from './Sidebar';
@@ -106,8 +106,6 @@ function App() {
   }, []);
   const keyboardHelp = useCallback(() => openSettings('keyboard'), [openSettings]);
   useKeyboard(keyboardHelp);
-  const [lensOpen, setLensOpen] = useState(false);
-  const lensText = useLensText();
   const { data: me, isError: meFailed } = useQuery<MeAnswer>({
     queryKey: ['me'],
     // An error body (401, or 503 while GitHub can't confirm membership) is not a user.
@@ -182,25 +180,9 @@ function App() {
               </button>
             </span>
           ) : null}
-          {lensView && seesPrs ? (
-            <button
-              type="button"
-              className={`icon-button${lensOpen || lensText ? ' active' : ''}`}
-              title={lensText ? 'Clear the filter' : 'Filter the PRs: a person, a label, words'}
-              aria-pressed={lensOpen || !!lensText}
-              onClick={() => {
-                // On: the bar shows while a filter is set, so the button clears it.
-                if (lensText) setLens('');
-                setLensOpen(!(lensOpen || lensText));
-              }}
-            >
-              <IconFilter size={18} />
-            </button>
-          ) : null}
         </header>
-        {lensView ? (
-          <LensBar open={lensOpen} onClose={() => setLensOpen(false)} counts={route.page === 'pulls'} />
-        ) : null}
+        {/* The cards' pages' filter; Pull requests draws its own, with its views and sort. */}
+        {lensView && seesPrs && route.page === 'cards' ? <CardsFilterBar /> : null}
         {route.page === 'home' ? (
           // Once the Hub knows who you are: your Start page, or your roles' home.
           known ? (

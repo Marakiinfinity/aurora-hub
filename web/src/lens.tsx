@@ -1,20 +1,29 @@
-// The shared filter on the page: one query (src/domain/lens.ts) narrowing the
-// PRs of the dashboard's cards and of the Pull requests, People and Builds pages
-// (web/src/nav.ts, `lens`), edited in the bar under the header and kept in the
-// address (`?f=`).
+// The shared filter: one query (src/domain/lens.ts) narrowing the PRs of the
+// Pull requests, People and Builds pages (web/src/nav.ts, `lens`), edited in
+// their filter bar (web/src/FilterBar.tsx), kept in the address (`?f=`) and
+// while moving between them. `lane:` terms are Pull requests' own.
 
-import { IconFilter, IconX } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { type LensPr, lensActive, lensMatches, lensUses, parseLens } from '../../src/domain/lens';
+import { FilterBar } from './FilterBar';
 import { setLens, useLensText } from './route';
 import type { PrView, SessionUser } from './types';
+
+/** `lane:review`, `-lane:held`: Pull requests' own terms, by the pipeline's lanes (src/domain/pipeline.ts). */
+const LANE_TERM = /(^|\s)(-?)lane:(\S+)/gi;
 
 export function useLens() {
   const text = useLensText();
   // `author:me` is whoever is signed in: the header's query has it already.
   const { data: me } = useQuery<SessionUser>({ queryKey: ['me'], enabled: false });
-  const parsed = parseLens(text, me?.login ?? null);
+  // The lanes are Pull requests' alone: taken out before the rest is read.
+  const lanes = [...text.matchAll(LANE_TERM)].map((m) => ({
+    not: m[2] === '-',
+    value: (m[3] ?? '').toLowerCase(),
+    raw: `${m[2]}lane:${m[3]}`,
+  }));
+  const parsed = parseLens(text.replace(LANE_TERM, ' '), me?.login ?? null);
   // Until it has loaded, `me` names nobody: that filter waits rather than hide every PR.
   const query = me
     ? parsed
@@ -22,70 +31,57 @@ export function useLens() {
   const active = lensActive(query);
   return {
     text,
-    active,
+    active: active || lanes.length > 0,
     /** Filters the lens doesn't read: a PR row hasn't what they ask about. */
     ignored: query.filters.filter((f) => f.key !== 'kind' && !lensUses(f)).map((f) => f.raw),
+    /** `lane:` terms, which Pull requests reads (a row's lane); the other pages don't. */
+    lanes,
     matches: (pr: LensPr) => !active || lensMatches(pr, query),
+    /** A lane against the `lane:` terms: each `lane:` one of them, no `-lane:`. */
+    laneMatches: (lane: string) => {
+      const yes = lanes.filter((l) => !l.not);
+      return (!yes.length || yes.some((l) => l.value === lane)) && !lanes.some((l) => l.not && l.value === lane);
+    },
   };
 }
 
-/** The bar: shown while a filter is on, or once opened from the header. */
-export function LensBar({ open, onClose, counts }: { open: boolean; onClose: () => void; counts: boolean }) {
-  const lens = useLens();
-  const [draft, setDraft] = useState(lens.text);
-  // The filter changed elsewhere (Back, a link): the field follows. Not
+/** The filter's field: as typed, applied once typing pauses, following a change made elsewhere. */
+export function useLensDraft(): [string, (v: string) => void] {
+  const text = useLensText();
+  const [draft, setDraft] = useState(text);
+  // The filter changed elsewhere (Back, a link, a saved view): the field follows. Not
   // while typing: the applied text is trimmed, the field keeps its spaces.
   useEffect(() => {
-    setDraft((d) => (d.trim() === lens.text ? d : lens.text));
-  }, [lens.text]);
-  // Applied once typing pauses.
+    setDraft((d) => (d.trim() === text ? d : text));
+  }, [text]);
   useEffect(() => {
-    if (draft.trim() === lens.text) return;
+    if (draft.trim() === text) return;
     const t = setTimeout(() => setLens(draft), 300);
     return () => clearTimeout(t);
-  }, [draft, lens.text]);
-  if (!open && !lens.text) return null;
+  }, [draft, text]);
+  return [draft, setDraft];
+}
+
+/** Under a filter bar: what the filter didn't use on this page. */
+export function lensNote(lens: ReturnType<typeof useLens>, readsLanes: boolean): string | null {
+  const unused = [...lens.ignored, ...(readsLanes ? [] : lens.lanes.map((l) => l.raw))];
+  return unused.length ? `${unused.join(' ')}: not used here` : null;
+}
+
+/** The cards' pages' filter bar (People, Builds): the PRs of their cards, the address's `?f=`. */
+export function CardsFilterBar() {
+  const lens = useLens();
+  const [draft, setDraft] = useLensDraft();
   return (
-    <div className="lens-bar">
-      <IconFilter size={16} />
-      <input
-        // biome-ignore lint/a11y/noAutofocus: opened to be typed into.
-        autoFocus={!lens.text}
-        aria-label="Filter the PRs"
-        placeholder="Filter the PRs: author:me label:render -is:draft, or words"
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') setLens(draft);
-          if (e.key === 'Escape') {
-            setDraft('');
-            setLens('');
-            onClose();
-          }
-        }}
-      />
-      {lens.ignored.length ? (
-        <span className="muted" title="The filter narrows PR rows: author, label, draft and words">
-          {lens.ignored.join(' ')}: not used by the filter
-        </span>
-      ) : lens.active ? (
-        <span className="muted">
-          {counts ? 'PRs that match only' : "PRs that match only; the cards' counts are the whole team's"}
-        </span>
-      ) : null}
-      <button
-        type="button"
-        className="icon-button"
-        title="Clear the filter"
-        onClick={() => {
-          setDraft('');
-          setLens('');
-          onClose();
-        }}
-      >
-        <IconX size={15} />
-      </button>
-    </div>
+    <FilterBar
+      label="Filter the PRs"
+      text={draft}
+      onText={setDraft}
+      placeholder="Filter the PRs: author:me label:render -is:draft, or words"
+      note={
+        lensNote(lens, false) ?? (lens.active ? "PRs that match only; the cards' counts are the whole team's" : null)
+      }
+    />
   );
 }
 

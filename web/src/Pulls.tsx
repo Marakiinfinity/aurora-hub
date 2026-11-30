@@ -1,14 +1,17 @@
 // The Pull requests page (/pulls): every open PR once, one row each, placed
 // in the pipeline on the server (src/widgets/pulls.ts). Views narrow it (the
 // stuck ones, contributors', those needing a decision, yours), the shared
-// filter too (lens.tsx), and it sorts by lane, time in lane, Priority or the
-// last update. It replaces Ship and the dashboard's five PR cards: a decision's
+// filter too (lens.tsx, with `lane:` terms of its own), and it sorts by lane,
+// time in lane, Priority or the last update: all of it in the address and its
+// filter bar (FilterBar.tsx), so a view can be shared or saved. It replaces Ship and the dashboard's five PR cards: a decision's
 // notes stay under its row, and the Contributors' view keeps the outside
 // contributors' runs to approve, descriptions and review slots.
 
 import { useQuery } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useState } from 'react';
-import { useLens } from './lens';
+import { type ReactNode, useEffect } from 'react';
+import { FilterBar } from './FilterBar';
+import { lensNote, useLens, useLensDraft } from './lens';
+import { setParams, useParam } from './route';
 import { setPageTitle } from './title';
 import type { DecisionsModel, PrView, PullLane, PullRow, PullsModel, SessionUser } from './types';
 import { prReason, Tag, WorkRow } from './WorkRow';
@@ -36,8 +39,14 @@ export function PullsPage() {
   const decisions = useWidget<DecisionsModel>('decisions').data;
   const { data: me } = useQuery<SessionUser>({ queryKey: ['me'], enabled: false });
   const lens = useLens();
-  const [view, setView] = useState<View>('all');
-  const [sort, setSort] = useState<Sort>('lane');
+  const [draft, setDraft] = useLensDraft();
+  // The view and the sort are in the address, with the filter: a link or a saved view gives them back.
+  const viewParam = useParam('view', 'all');
+  const sortParam = useParam('sort', 'lane');
+  const view: View = VIEWS.some((v) => v.id === viewParam) ? (viewParam as View) : 'all';
+  const sort: Sort = SORTS.some((s) => s.id === sortParam) ? (sortParam as Sort) : 'lane';
+  const setView = (v: View) => setParams({ view: v === 'all' ? null : v });
+  const setSort = (s: Sort) => setParams({ sort: s === 'lane' ? null : s });
   useEffect(() => {
     setPageTitle('Pull requests');
     return () => setPageTitle(null);
@@ -57,8 +66,8 @@ export function PullsPage() {
   };
   // Mine waits until the Hub knows who you are.
   const views = VIEWS.filter((v) => v.id !== 'mine' || login);
-  // The shared filter narrows every view, and their counts with it.
-  const filtered = data.rows.filter((r) => lens.matches(r.pr));
+  // The shared filter narrows every view, and their counts with it; `lane:` terms the lanes.
+  const filtered = data.rows.filter((r) => lens.matches(r.pr) && lens.laneMatches(r.lane));
   const rows = sorted(filtered.filter(inView[view]), sort);
   const count = (v: View) => filtered.filter(inView[v]).length;
   const label = (lane: PullLane) => data.lanes.find((l) => l.id === lane)?.label ?? lane;
@@ -80,34 +89,28 @@ export function PullsPage() {
         {count('decision') ? ` · ${count('decision')} need${count('decision') === 1 ? 's' : ''} a decision` : ''}
         {held ? ` · ${held} held (on hold or waiting for a slot)` : ''}
       </p>
-      <div className="pulls-tools">
-        <fieldset className="chips">
-          <legend className="visually-hidden">Views</legend>
-          {views.map((v) => (
-            <button
-              key={v.id}
-              type="button"
-              className="chip"
-              aria-pressed={view === v.id}
-              onClick={() => setView(v.id)}
-            >
-              {v.label}
-              {v.id !== 'all' ? <span className="chip-count">{count(v.id)}</span> : null}
-            </button>
-          ))}
-        </fieldset>
-        <span className="spacer" />
-        <label className="pulls-sort">
-          Sort by{' '}
-          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-            {SORTS.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <FilterBar
+        label="Filter the PRs"
+        text={draft}
+        onText={setDraft}
+        placeholder="Filter: author:me label:render lane:review -is:draft, or words"
+        views={views.map((v) => ({ id: v.id, label: v.label, count: v.id === 'all' ? undefined : count(v.id) }))}
+        view={view}
+        onView={(id) => setView(id as View)}
+        sort={
+          <label className="pulls-sort">
+            Sort by{' '}
+            <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+              {SORTS.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        }
+        note={lensNote(lens, true)}
+      />
       {!rows.length ? (
         <p className="empty">
           {lens.active

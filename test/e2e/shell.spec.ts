@@ -16,13 +16,14 @@ test('the sidebar leads to a page per card, and marks where you are', async ({ p
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Board');
   await expect(page).toHaveTitle(/Board · Aurora Hub/);
   await expect(page.locator('main section.card h2')).toHaveText(['Board']);
-  // The board's rows aren't PR rows: no PR filter to offer.
-  await expect(page.getByRole('button', { name: /Filter the PRs/ })).toHaveCount(0);
+  // The board's rows aren't PR rows: its own filter, not the PRs'.
+  await expect(page.getByRole('region', { name: 'Filter the PRs' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Filter the board' })).toBeVisible();
 
   // Builds: main's CI and the merge queue together.
   await nav.getByRole('link', { name: 'Builds', exact: true }).click();
   await expect(page.locator('main section.card h2')).toHaveText(['Build health', 'Merge queue']);
-  await expect(page.getByRole('button', { name: /Filter the PRs/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Filter the PRs' })).toBeVisible();
 
   // Every old address still opens its page.
   for (const [path, heading] of [
