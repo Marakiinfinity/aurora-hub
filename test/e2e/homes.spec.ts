@@ -1,0 +1,41 @@
+// A home for each role: `/` leads a dev and a planner to Today, a QA alone to
+// the QA page (a contributor alone to Contribute: access.spec.ts), and a
+// Start page chosen in Settings comes before it, in this browser.
+
+import { expect, test } from '@playwright/test';
+
+test('a dev alone lands on Today', async ({ page, context }) => {
+  await context.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
+  await page.goto('/auth/login');
+  await expect(page).toHaveURL(/\/today$/);
+  // One home: no switcher.
+  await expect(page.getByRole('navigation', { name: "Your roles' homes" })).toHaveCount(0);
+});
+
+test('a QA alone lands on the QA page', async ({ page, context }) => {
+  // qa-ben: access.spec counts on qa-ann not having signed in before it.
+  await context.addCookies([{ name: 'e2e-as', value: 'qa-ben', url: 'http://localhost:18087' }]);
+  await page.goto('/auth/login');
+  await expect(page).toHaveURL(/\/qa$/);
+});
+
+test('a planner lands on their home, and a Start page comes before it', async ({ page }) => {
+  await page.goto('/auth/login');
+  await expect(page).toHaveURL(/\/today$/);
+
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  await expect(dialog.getByLabel('Start page')).toHaveValue('');
+  await dialog.getByLabel('Start page').selectOption({ label: 'Pull requests' });
+  await page.keyboard.press('Escape');
+  // The logo, as `/`, now leads there.
+  await page.getByRole('link', { name: 'Aurora Hub' }).first().click();
+  await expect(page).toHaveURL(/\/pulls$/);
+
+  // Back to the home of their roles.
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await dialog.getByLabel('Start page').selectOption('');
+  await page.keyboard.press('Escape');
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/today$/);
+});

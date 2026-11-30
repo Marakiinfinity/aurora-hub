@@ -47,9 +47,19 @@ The cards have pages of their own, the cards one above the other:
 queue), `/board`, `/epics` (Epics and Milestones), `/crashes`, `/tasks`
 and `/activity` (search finds it; it isn't in the sidebar). The five PR
 cards gave way to [Pull requests](#pull-requests), My queue to Pulse's You
-tile. `/` opens [Pulse](#pulse) (`/pulse`), or Contribute for a contributor
-alone; `/ship` opens Pull requests; the other old addresses (`/today`,
-`/qa`, `/contribute`, a PR's, a person's) open what they did.
+tile. `/` opens your home (below), [Pulse](#pulse) is at `/pulse`, `/ship`
+opens Pull requests, and the other old addresses (`/today`, `/qa`,
+`/contribute`, a PR's, a person's) open what they did.
+
+**Your home** is where `/` and the logo lead, by your roles
+(`web/src/nav.ts`, `homeOf`): a planner's is Today (the Control room once it
+exists); a contributor alone, Contribute; a QA alone, the QA page; anyone
+else, Today. **Start page** in Settings chooses another page for this
+browser (any page your access leaves something in; a page it no longer
+does falls back to your home). With roles that lead to two homes or more
+(a dev who is also a QA, say), a **switcher** under the logo opens each,
+the one you are on in violet; roles sharing a home share its entry ("Dev &
+Planner"). The rail leaves it out; the menu on a phone has it.
 
 Your Act now count shows on your home's entry. Under 1200 px wide the
 sidebar is a rail of icons, each named on hover; on a phone (720 px and
@@ -214,8 +224,8 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
   were merged or closed, so a link never ends on an error; bots' PRs never.
   The side panel's **Page** button opens it. Signed out, the address goes
   through sign-in and comes back to the PR. The browser's Back returns to
-  where you were, and the logo at the top left to your start page (Pulse, or
-  Contribute for a contributor alone).
+  where you were, and the logo at the top left to your home, or the Start
+  page chosen in Settings.
 
 ## Today
 
@@ -668,8 +678,9 @@ for when there is no network, in the theme chosen in Settings. The pages
 and the API are never cached.
 
 Settings has the theme: System (the default, following the OS), Dark or
-Light, and the density: Comfortable (the default) or Compact, for more on a
-screen. Both are kept in the browser (`localStorage`); `theme.js` applies
-them before the first paint, in every open tab. The light palette is the
+Light, the density: Comfortable (the default) or Compact, for more on a
+screen, and the Start page (your roles' home by default). All three are
+kept in the browser (`localStorage`); `theme.js` applies the first two
+before the first paint, in every open tab. The light palette is the
 dark one's roles moved in lightness, every text colour at 4.5:1 or more
 ([Design tokens](design.md)).

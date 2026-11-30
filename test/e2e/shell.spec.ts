@@ -26,8 +26,8 @@ test('the sidebar leads to a page per card, and marks where you are', async ({ p
 
   // Every old address still opens its page.
   for (const [path, heading] of [
-    // The dashboard is Pulse: its address opens it.
-    ['/', 'Pulse'],
+    // `/`: their roles' home, Today for a dev and planner (homes.spec.ts has the others).
+    ['/', 'Today'],
     // Ship is retired: its address opens Pull requests.
     ['/ship', 'Pull requests'],
     ['/today', 'Today'],

@@ -65,7 +65,10 @@ const app = await buildServer({
           ? { id: 2 + QAS.indexOf(code), login: code, name: null, avatarUrl: null }
           : code === CONTRIBUTOR.login
             ? { ...CONTRIBUTOR, name: null, avatarUrl: null }
-            : { id: 1, login: 'tester', name: 'Tester', avatarUrl: null },
+            : // A dev and nothing else (the tester is a planner too), for the homes by role.
+              code === 'someone'
+              ? { id: 20, login: 'someone', name: null, avatarUrl: null }
+              : { id: 1, login: 'tester', name: 'Tester', avatarUrl: null },
     },
     // The contributor is on no team: only the planners' list lets them in.
     isMember: async (login) =>

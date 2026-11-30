@@ -14,6 +14,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { signIn } from './route';
+import { savedStart, saveStart } from './startPage';
 import { Ago } from './time';
 import type { ApiTokenInfo } from './types';
 
@@ -84,7 +85,18 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return (r.status === 204 ? null : await r.json()) as T;
 }
 
-export function Settings({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function Settings({
+  open,
+  onClose,
+  pages,
+  home,
+}: {
+  open: boolean;
+  onClose: () => void;
+  /** The pages `/` may lead to, and the home of their roles. */
+  pages: { path: string; label: string }[];
+  home: { path: string; label: string };
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
@@ -115,6 +127,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
           </header>
           <ThemePicker />
           <DensityPicker />
+          <StartPagePicker pages={pages} home={home} />
           <Notifications />
           <Tokens />
           <Reporter />
@@ -183,6 +196,40 @@ function DensityPicker() {
           </label>
         ))}
       </div>
+    </section>
+  );
+}
+
+/** Where `/` and the logo lead in this browser: the home of your roles, or a page of your choice. */
+function StartPagePicker({
+  pages,
+  home,
+}: {
+  pages: { path: string; label: string }[];
+  home: { path: string; label: string };
+}) {
+  const [choice, setChoice] = useState(() => savedStart() ?? '');
+  return (
+    <section className="setting">
+      <h3>
+        <label htmlFor="start-page">Start page</label>
+      </h3>
+      <p className="hint">Where the Hub opens, and the logo leads, in this browser.</p>
+      <select
+        id="start-page"
+        value={choice}
+        onChange={(e) => {
+          setChoice(e.target.value);
+          saveStart(e.target.value || null);
+        }}
+      >
+        <option value="">Your roles' home ({home.label})</option>
+        {pages.map((p) => (
+          <option key={p.path} value={p.path}>
+            {p.label}
+          </option>
+        ))}
+      </select>
     </section>
   );
 }

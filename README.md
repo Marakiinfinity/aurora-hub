@@ -25,8 +25,10 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
 
 - **A sidebar for your role**: Me, Team and Project, offering the pages a
   dev, a QA, a contributor or a planner uses; the cards have pages of
-  their own (`/board`, `/builds`…). An icon rail on a narrower screen, a
-  tab bar on a phone
+  their own (`/board`, `/builds`…). The Hub opens on your role's home
+  (Today, the QA page, Contribute), or a Start page of your choice; a
+  switcher opens each home of several roles. An icon rail on a narrower
+  screen, a tab bar on a phone
   ([the dashboard](docs/dashboard.md#pages-and-the-sidebar)).
 - **Pulse**: how the project is doing at a glance, in tiles, each opening
   the page behind it: your counts, `main` and the builds, the pull requests

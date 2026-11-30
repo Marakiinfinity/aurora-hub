@@ -253,3 +253,44 @@ export function tabsFor(roles: ReadonlySet<NavRole>, access: Access | null | und
 export function navAt(path: string, offered: NavPage[]): NavPage | undefined {
   return offered.find((p) => p.path === path) ?? NAV.find((p) => p.path === path);
 }
+
+/**
+ * Each role's home. The planners' is the Control room (`/plan`) once it
+ * exists (the overhaul's PR 11); until then, Today, as a dev's.
+ */
+export const HOMES: Record<NavRole, string> = {
+  dev: '/today',
+  qa: '/qa',
+  contributor: '/contribute',
+  planner: '/today',
+};
+const HAT_NAME: Record<NavRole, string> = { dev: 'Dev', qa: 'QA', contributor: 'Contributor', planner: 'Planner' };
+
+/**
+ * Where `/` leads someone: a planner's home first; a contributor alone,
+ * Contribute; a QA alone, the QA page; anyone else, Today. A Start page
+ * chosen in Settings comes before it (web/src/main.tsx).
+ */
+export function homeOf(roles: ReadonlySet<NavRole>): string {
+  if (roles.has('planner')) return HOMES.planner;
+  if (roles.size === 1 && roles.has('contributor')) return HOMES.contributor;
+  if (roles.size === 1 && roles.has('qa')) return HOMES.qa;
+  return HOMES.dev;
+}
+
+/**
+ * The role switcher: a home per role they hold, roles sharing one home in
+ * one entry ("Dev & Planner" while a planner's home is Today). Shown only
+ * with two homes or more.
+ */
+export function switcherOf(roles: ReadonlySet<NavRole>): { label: string; path: string }[] {
+  const order: NavRole[] = ['dev', 'qa', 'contributor', 'planner'];
+  const out: { label: string; path: string; names: string[] }[] = [];
+  for (const r of order) {
+    if (!roles.has(r)) continue;
+    const at = out.find((e) => e.path === HOMES[r]);
+    if (at) at.names.push(HAT_NAME[r]);
+    else out.push({ label: '', path: HOMES[r], names: [HAT_NAME[r]] });
+  }
+  return out.length > 1 ? out.map((e) => ({ label: e.names.join(' & '), path: e.path })) : [];
+}

@@ -1634,6 +1634,31 @@ fieldset.segmented {
   font-size: var(--fs-16);
   font-weight: 600;
 }
+/* Your roles' homes, one segment each; the one you are on in violet. */
+.role-switcher {
+  display: flex;
+  gap: var(--sp-half);
+  padding: var(--sp-half);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.role-home {
+  flex: 1;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: var(--fs-13);
+  text-align: center;
+  white-space: nowrap;
+}
+.role-home:hover {
+  color: var(--ink);
+}
+.role-home[aria-current="page"] {
+  background: var(--violet);
+  color: var(--on-accent);
+  font-weight: 600;
+}
 .brand-mark {
   flex: none;
   color: var(--violet-light);
@@ -1768,6 +1793,10 @@ fieldset.segmented {
   /* A scrollbar would take a third of the rail: it scrolls without one. */
   .side {
     scrollbar-width: none;
+  }
+  /* No room for words on the rail: the homes are its first entries, and the menu's. */
+  .side .role-switcher {
+    display: none;
   }
   .side .side-inner {
     padding: var(--sp-4) var(--sp-2);

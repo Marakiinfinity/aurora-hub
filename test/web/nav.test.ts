@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { EVERYTHING } from '../../src/access/access.js';
 import { APP_PAGES } from '../../src/auth/routes.js';
-import { NAV, navFor, navRoles, tabsFor } from '../../web/src/nav.js';
+import { homeOf, NAV, navFor, navRoles, switcherOf, tabsFor } from '../../web/src/nav.js';
 import type { Access } from '../../web/src/types.js';
 
 const all: Access = { ...EVERYTHING, login: 'someone', from: 'roles' };
@@ -104,5 +104,50 @@ describe('every page has an address', () => {
 
   it('the server serves each page at its path', () => {
     for (const p of NAV) expect(APP_PAGES, p.path).toContain(p.path);
+  });
+});
+
+describe('each role has a home', () => {
+  const home = (roles: string[], access: Access = all) => homeOf(navRoles(roles, access));
+
+  it('a contributor alone: Contribute; a QA alone: the QA page; a dev: Today', () => {
+    expect(home(['contributor'])).toBe('/contribute');
+    expect(home(['qa'], qaRule)).toBe('/qa');
+    expect(home(['dev'])).toBe('/today');
+  });
+
+  it('a planner: their home (Today until the Control room), whatever else they are', () => {
+    expect(home([], planner)).toBe('/today');
+    expect(home(['qa'], planner)).toBe('/today');
+    expect(home(['contributor'], planner)).toBe('/today');
+  });
+
+  it('several roles but no planner: Today', () => {
+    expect(home(['qa', 'contributor'])).toBe('/today');
+    expect(home(['dev', 'qa'])).toBe('/today');
+  });
+});
+
+describe('the role switcher', () => {
+  const switcher = (roles: string[], access: Access = all) => switcherOf(navRoles(roles, access));
+
+  it('a home per role held, shown only with two or more', () => {
+    expect(switcher(['dev'])).toEqual([]);
+    expect(switcher(['dev', 'qa'])).toEqual([
+      { label: 'Dev', path: '/today' },
+      { label: 'QA', path: '/qa' },
+    ]);
+    expect(switcher(['qa', 'contributor'])).toEqual([
+      { label: 'QA', path: '/qa' },
+      { label: 'Contributor', path: '/contribute' },
+    ]);
+  });
+
+  it('roles sharing a home share an entry: a dev planner has one home, so no switcher', () => {
+    expect(switcher(['dev'], planner)).toEqual([]);
+    expect(switcher(['qa'], planner)).toEqual([
+      { label: 'QA', path: '/qa' },
+      { label: 'Planner', path: '/today' },
+    ]);
   });
 });

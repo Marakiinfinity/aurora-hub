@@ -34,7 +34,7 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
   - ⬜ Later: the Reviews page doesn't exist yet: it takes the row in PR 14.
 - 🟡 PR 6a: a sidebar with Me, Team and Project, and a page per card ([PR #73](https://github.com/Marakiinfinity/aurora-hub/pull/73), 2026-11-29; task `sidebar-and-pages`): `web/src/nav.ts` holds which pages each role is offered (`test/web/nav.test.ts`), read by the sidebar, the phone's tab bar and search; an icon rail under 1200 px; `/people`, `/builds`, `/board`, `/epics`, `/crashes`, `/tasks` and `/activity`; the old addresses unchanged.
   - To check once deployed: each role's sidebar on the real teams (a QA alone, a contributor, a planner); the rail and the tab bar on the devices people use.
-  - ⬜ Later: the role switcher and a role-aware Me zone come with PR 8; My PRs and Reviews with PRs 7 and 14.
+  - ⬜ Later: My PRs and Reviews pages come with PR 14 (Today has a My PRs strip since PR 7).
   - ⬜ Later: the rail names its pages on hover only; a keyboard user tabbing through it sees no name.
   - ✅ Beside the sidebar the dashboard fitted a column fewer: Pulse replaced it in PR 6c.
   - ⬜ Later: the page's title in the bar repeats the heading under it on Today and the QA page.
@@ -46,12 +46,14 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
 - 🟡 PR 6c: Pulse in place of the dashboard, and a My machines page ([PR #75](https://github.com/Marakiinfinity/aurora-hub/pull/75), 2026-11-29; task `pulse-and-machines`): `/pulse` (`web/src/Pulse.tsx`), fixed tiles each opening its page, from the models the pages read (You, main and builds, pull requests by lane, merge queue, board, milestones, contributors, crashes this week, latest), the team's tiles a dev's and a planner's; the layout editor, the masonry and My queue's card removed; `/` opens Pulse (Contribute for a contributor alone); `/machines` (`web/src/Machines.tsx`): each PC's reporter and version, last report, tasks and sessions, waiting first, or how to set one up.
   - To check once deployed: Pulse's numbers against the pages behind them; My machines with the desktop app and with the script, one PC offline.
   - ⬜ Later: Pulse's builds tile has no strip of the last 7 nightlies (no model holds them), and a lane's bar doesn't open Pull requests on that lane (no lane filter before PR 12).
-  - ⬜ Later: `/` becomes each role's home with PR 8; Pulse stays at `/pulse`.
+  - ✅ `/` became each role's home in PR 8; Pulse stays at `/pulse`.
 - 🟡 PR 7: Today as a focus page ([PR #76](https://github.com/Marakiinfinity/aurora-hub/pull/76), 2026-11-29; task `today-focus`): a next action card on top; Act now and Up next under headings kept in view, hints behind info icons, an empty stage one line; In flight, Waiting on others and Parked folded to a line each; beside them Done today (reviews posted and PRs merged since your midnight: `done` in the `today` model), My PRs through the pipeline's steps, My machines (one line without a reporter) and main.
   - To check once deployed: Done today across midnight in your timezone; the next action for a dev, a QA and a planner; the side column on a phone.
   - ⬜ Later: the next action of a session or a task says which PC, with no way to answer from the Hub.
   - ⬜ Later: Done today counts a PR reviewed once however many reviews; a reader whose access shows only some PRs loses a review once its PR is merged (the scoped snapshot keeps open PRs' reviews).
-- ⬜ PR 8: a home for each role: `/` by role, a Start page setting, a role-aware Me zone.
+- 🟡 PR 8: a home for each role (2026-11-29; task `role-homes`): `/` and the logo lead to your roles' home (`homeOf` in `web/src/nav.ts`: a contributor alone to Contribute, a QA alone to the QA page, anyone else and a planner to Today); Settings › Start page chooses another for this browser; a switcher under the logo opens each home of a person whose roles lead to two or more; the sidebar's Me zone already follows the roles (PR 6a).
+  - To check once deployed: each kind of person landing on their home; the switcher for a dev who is also a QA.
+  - ⬜ Later: a planner's home becomes the Control room (`/plan`) with PR 11.
 - ⬜ PR 9: the Test bench for QA, each ready item naming its nightly or its release.
 - ⬜ PR 10: Contribute explains itself: a contributor's pull requests grouped by whose move it is, with no team-only term.
 - ⬜ PR 11: the planners' Control room, with View as.

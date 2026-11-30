@@ -61,6 +61,7 @@ test('the review slots say who waits, and what the slot workflow owes', async ({
 });
 
 test("Pulse's You tile counts your work and opens your home", async ({ page }) => {
+  await page.goto('/pulse');
   const you = page.locator('.tile.you');
   await expect(you).toContainText('to act on');
   await expect(you).toContainText('up next');

@@ -2,7 +2,6 @@ import { IconFilter, IconRefresh } from '@tabler/icons-react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { type ReactNode, StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { LOGIN_ROLE } from '../../src/access/access';
 import { AccessWindow } from './Access';
 import { Board, Tasks } from './browse';
 import { Crashes } from './Crashes';
@@ -12,7 +11,19 @@ import { LensBar } from './lens';
 import { useLive } from './live';
 import { MachinesPage } from './Machines';
 import { MergeQueue } from './MergeQueue';
-import { CARD_PAGES, NAV, type NavPage, navAt, navFor, navRoles, pageShows, seesOf, tabsFor } from './nav';
+import {
+  CARD_PAGES,
+  homeOf,
+  NAV,
+  type NavPage,
+  navAt,
+  navFor,
+  navRoles,
+  pageShows,
+  seesOf,
+  switcherOf,
+  tabsFor,
+} from './nav';
 import { ContributePage, EpicPage, MilestonePage, PersonPage, QaPage } from './Pages';
 import { Priorities } from './Priorities';
 import { MissingPage, PrPage } from './PrPage';
@@ -24,6 +35,7 @@ import { isLensView, navigate, setLens, useLensText, usePath, useRoute } from '.
 import { Search } from './Search';
 import { Settings } from './Settings';
 import { liveText, Sidebar, TabBar } from './Sidebar';
+import { savedStart, startOf } from './startPage';
 import { TodayPage } from './Today';
 import { setActCount, setPageTitle } from './title';
 import type { Access, MeModel, SessionUser, WidgetId } from './types';
@@ -114,13 +126,11 @@ function App() {
   // Your Act now count: on your home's entry (the first of Me), the tab title and the app's icon.
   const actOn = offered.find((p) => p.zone === 'me')?.id;
   const lensView = isLensView(path);
-  // Someone who is only a contributor starts on their view; anyone else on Pulse, until a home
-  // per role (PR 8 of the overhaul).
-  const onlyContributes =
-    !!me && access?.from !== 'planner' && me.roles.length > 0 && me.roles.every((r) => r === LOGIN_ROLE);
-  // Your home, for Pulse's You tile: the first page of Me.
-  const homePage = offered.find((p) => p.zone === 'me');
-  const home = { path: homePage?.path ?? '/today', label: homePage?.label ?? 'Today' };
+  // Your roles' home (web/src/nav.ts): where `/` leads unless a Start page is chosen in Settings,
+  // what Pulse's You tile opens, and the switcher's homes.
+  const homePath = homeOf(roles);
+  const home = { path: homePath, label: navAt(homePath, offered)?.label ?? 'Today' };
+  const switcher = known ? switcherOf(roles) : [];
   const shell = {
     zones,
     tabs,
@@ -133,6 +143,8 @@ function App() {
     priorities: !!me && (roles.has('dev') || roles.has('planner')),
     planner: access?.from === 'planner',
     onSettings: () => setSettings(true),
+    switcher,
+    path,
   };
   return (
     <div className="shell">
@@ -178,9 +190,9 @@ function App() {
           <LensBar open={lensOpen} onClose={() => setLensOpen(false)} counts={route.page === 'pulls'} />
         ) : null}
         {route.page === 'home' ? (
-          // Once the Hub knows who you are: a contributor alone to Contribute, anyone else to Pulse.
+          // Once the Hub knows who you are: your Start page, or your roles' home.
           known ? (
-            <Redirect to={onlyContributes ? '/contribute' : '/pulse'} />
+            <Redirect to={startOf(savedStart(), searchPages, homePath)} />
           ) : null
         ) : route.page === 'pulse' ? (
           <PulsePage roles={roles} home={home} />
@@ -212,7 +224,12 @@ function App() {
         )}
       </div>
       <TabBar {...shell} />
-      <Settings open={settings} onClose={() => setSettings(false)} />
+      <Settings
+        open={settings}
+        onClose={() => setSettings(false)}
+        pages={searchPages.map((p) => ({ path: p.path, label: p.label }))}
+        home={home}
+      />
       <Priorities />
       {access?.from === 'planner' ? <AccessWindow /> : null}
     </div>

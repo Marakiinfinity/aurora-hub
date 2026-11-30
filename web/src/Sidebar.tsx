@@ -35,6 +35,10 @@ export interface ShellProps {
   priorities: boolean;
   planner: boolean;
   onSettings: () => void;
+  /** A home per role they hold, with two homes or more (web/src/nav.ts switcherOf). */
+  switcher: { label: string; path: string }[];
+  /** The page's address: the switcher marks the home it is. */
+  path: string;
 }
 
 function Count({ n }: { n: number }) {
@@ -90,6 +94,21 @@ export function Sidebar(p: ShellProps) {
         </svg>
         <span className="nav-label">Aurora Hub</span>
       </a>
+      {p.switcher.length ? (
+        <nav className="role-switcher" aria-label="Your roles' homes">
+          {p.switcher.map((h) => (
+            <a
+              key={h.path}
+              className="role-home"
+              href={h.path}
+              aria-current={p.path === h.path ? 'page' : undefined}
+              onClick={follow(h.path)}
+            >
+              {h.label}
+            </a>
+          ))}
+        </nav>
+      ) : null}
       <nav className="side-nav" aria-label="Pages">
         {p.zones.map((z) => (
           <div key={z.id} className="nav-zone">

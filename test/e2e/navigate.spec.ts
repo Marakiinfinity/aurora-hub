@@ -15,7 +15,7 @@ test('a link to a PR page survives the sign-in', async ({ page }) => {
 
 test('Ctrl+K finds a PR by number and opens its page; Back returns', async ({ page }) => {
   await page.goto('/auth/login');
-  await expect(page.locator('.tile').first()).toBeVisible();
+  await expect(page.locator('main .row').first()).toBeVisible();
   await page.keyboard.press('Control+k');
   const box = page.getByRole('dialog', { name: 'Search' }).getByRole('combobox');
   await expect(box).toBeFocused();
@@ -25,8 +25,8 @@ test('Ctrl+K finds a PR by number and opens its page; Back returns', async ({ pa
   await expect(page).toHaveURL(/\/pr\/43$/);
   await expect(page.locator('.page-card')).toContainText('CI FAIL');
   await page.goBack();
-  await expect(page).toHaveURL(/\/pulse$/);
-  await expect(page.locator('.tile').first()).toBeVisible();
+  await expect(page).toHaveURL(/\/today$/);
+  await expect(page.locator('main .row').first()).toBeVisible();
 
   // Enter right after typing waits for this query's answer, not the last one's.
   await page.keyboard.press('Control+k');

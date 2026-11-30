@@ -19,8 +19,9 @@ test('a member signs in, sees the widgets, and a review comment arrives live', a
 
   await expect(page.locator('.live')).toHaveText('Live');
   await expect(page.locator('.side-user .avatar-login')).toHaveText('tester');
-  // Pulse: your counts, then a tile per page, each a link to it.
-  await expect(page).toHaveURL(/\/pulse$/);
+  // Home: Today, the tester being a dev and a planner. Then Pulse: your counts, a tile per page.
+  await expect(page).toHaveURL(/\/today$/);
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Pulse' }).click();
   await expect(page.locator('.tile.you')).toContainText('to act on');
   await expect(page.locator('.tiles .tile')).toHaveCount(8);
   await expect(tile(page, 'main and builds')).toContainText('CI green');
@@ -60,7 +61,7 @@ test('a member signs in, sees the widgets, and a review comment arrives live', a
 
 test('on a phone the tiles are one column', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto('/auth/login');
+  await page.goto('/auth/login?next=/pulse');
   await expect(page.locator('.tiles .tile')).toHaveCount(8);
   const xs = await page.locator('.tiles .tile').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().x));
   expect(new Set(xs.map(Math.round)).size).toBe(1);
