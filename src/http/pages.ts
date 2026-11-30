@@ -22,6 +22,7 @@ import { issues, milestones, pullRequests, users } from '../db/schema.js';
 import { withClaims } from '../domain/contribute.js';
 import { QA_LABEL } from '../domain/qa.js';
 import { iso } from '../state/pr-state-store.js';
+import { buildBench } from '../widgets/bench.js';
 import { isEpic } from '../widgets/epics.js';
 import { buildEpic, buildIssueDetail, buildMilestone, buildPerson, type PageIssueRow } from '../widgets/pages.js';
 import { buildQa } from '../widgets/qa.js';
@@ -42,6 +43,8 @@ export interface PagesOptions {
 export const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
 /** Someone's merges shown at most. */
 const MERGED_LIMIT = 10;
+/** How far back the Test bench reads merged fixes: an issue given to test after that has its fix in every build. */
+const FIX_DAYS = 120;
 /** An epic's or a milestone's issues read at most: far more than any has. */
 const ISSUES_LIMIT = 2000;
 
@@ -267,7 +270,8 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
     );
   });
   app.get('/api/qa', guarded, async (req, reply) => {
-    const { v } = await o.widgets.view(viewerOf(req));
+    const viewer = viewerOf(req);
+    const { snap, v } = await o.widgets.view(viewer);
     if (v.access.qa === 'none') return reply.code(403).send({ error: 'QA work is not in your access' });
     const id = await repo();
     const rows =
@@ -288,7 +292,45 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
             )
             // A QA's login spelled as their latest issue has it, the same each time.
             .orderBy(desc(issues.updatedAt), issues.number);
-    return buildQa(
+    // The fixes merged lately that close an issue, for the reader's Test bench: placed in builds by time.
+    const fixes =
+      id == null
+        ? []
+        : await o.db
+            .select({
+              number: pullRequests.number,
+              title: pullRequests.title,
+              url: pullRequests.url,
+              author: pullRequests.authorLogin,
+              authorType: pullRequests.authorType,
+              labels: pullRequests.labels,
+              closesIssues: pullRequests.closesIssues,
+              mergedAt: pullRequests.mergedAt,
+            })
+            .from(pullRequests)
+            .where(
+              and(
+                eq(pullRequests.repoId, id),
+                eq(pullRequests.state, 'merged'),
+                sql`${pullRequests.mergedAt} >= ${new Date(Date.now() - FIX_DAYS * 86_400_000).toISOString()}`,
+                sql`jsonb_array_length(${pullRequests.closesIssues}) > 0`,
+              ),
+            );
+    const merged = fixes
+      .filter(
+        (p) =>
+          p.mergedAt &&
+          !isBot({ bots: o.bots }, p.author, p.authorType) &&
+          v.pr({ number: p.number, author: p.author, labels: p.labels, closesIssues: p.closesIssues ?? [] }),
+      )
+      .map((p) => ({
+        number: p.number,
+        title: p.title,
+        url: p.url,
+        mergedAt: iso(p.mergedAt as string),
+        closesIssues: p.closesIssues ?? [],
+      }));
+    const page = buildQa(
       // Only theirs, for a QA who sees their own.
       rows
         .filter((i) => v.qa(i))
@@ -307,5 +349,6 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
         })),
       new Date(),
     );
+    return { ...page, bench: buildBench(viewer.login, snap, merged, new Date(snap.computedAt)) };
   });
 }

@@ -41,14 +41,14 @@ describe('the pages each role is offered', () => {
 
   it('a QA alone: their QA page as home, no Today, no PRs nor board', () => {
     expect(sidebar(['qa'], qaRule)).toEqual({
-      Me: ['QA'],
+      Me: ['Test bench'],
       Team: ['Pulse', 'Builds'],
       Project: ['Epics and milestones', 'Crashes'],
     });
   });
 
   it('a QA who is also a dev: Today and the QA page both', () => {
-    expect(sidebar(['dev', 'qa'], all).Me).toEqual(['Today', 'QA', 'My machines']);
+    expect(sidebar(['dev', 'qa'], all).Me).toEqual(['Today', 'Test bench', 'My machines']);
   });
 
   it('a contributor alone: Contribute, and no team page', () => {
@@ -65,13 +65,13 @@ describe('the pages each role is offered', () => {
 
   it('a planner on the QA team keeps QA under Me, not twice', () => {
     const s = sidebar(['qa'], planner);
-    expect(s.Me).toEqual(['Today', 'QA']);
+    expect(s.Me).toEqual(['Today', 'Test bench']);
     expect(s.Team).not.toContain('QA');
   });
 
   it("any other role is a dev's, as the work engine has it: a QA maintainer gets a dev's pages too", () => {
     const s = sidebar(['qa', 'maintainer'], all);
-    expect(s.Me).toEqual(['Today', 'QA', 'My machines']);
+    expect(s.Me).toEqual(['Today', 'Test bench', 'My machines']);
     expect(s.Project).toEqual(['Board', 'Epics and milestones', 'Crashes', 'Tasks']);
     // A contributor on a team of their own: a dev with Contribute besides.
     expect(sidebar(['contributor', 'frontend'], all).Me).toEqual(['Today', 'Contribute', 'My machines']);
@@ -93,7 +93,7 @@ describe('the pages each role is offered', () => {
   it('the phone tab bar: their home first, then two pages', () => {
     const tabs = (roles: string[], access: Access) => tabsFor(navRoles(roles, access), access).map((p) => p.label);
     expect(tabs(['dev'], all)).toEqual(['Today', 'Board', 'Pull requests']);
-    expect(tabs(['qa'], qaRule)).toEqual(['QA', 'Pulse']);
+    expect(tabs(['qa'], qaRule)).toEqual(['Test bench', 'Pulse']);
     expect(tabs(['contributor'], all)).toEqual(['Contribute']);
   });
 });

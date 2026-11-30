@@ -1,0 +1,244 @@
+// A QA's Test bench (the QA page's Mine tab): the latest builds to download,
+// then the issues given to them by where the fix is, ready to test in a
+// build, not in a build yet, coming their way; beside them the crashes since
+// the nightly and their last 30 days. From GET /api/qa's `bench`
+// (src/widgets/bench.ts); a fix's builds are placed by time
+// (src/domain/builds.ts).
+
+import { IconDownload } from '@tabler/icons-react';
+import type { ReactNode } from 'react';
+import { Ago, Since } from './time';
+import type { BenchItem, BenchModel } from './types';
+import { WorkRow } from './WorkRow';
+
+export function Bench({ bench, done, days }: { bench: BenchModel; done: number; days: number }) {
+  const { ready, notInBuild, coming, latest } = bench;
+  return (
+    <div className="bench">
+      <p className="muted bench-lead">
+        {ready.length} ready to test · {notInBuild.length} not in a build yet · {coming.length} coming your way. Issues
+        the planner gave you on the board, each with the PR that fixes it.
+      </p>
+      <section className="bench-builds" aria-label="Latest builds">
+        <div className="bench-build">
+          <span className="muted">Latest nightly</span>
+          {latest.nightly ? (
+            <>
+              <a className="bench-tag" href={latest.nightly.url ?? undefined} target="_blank" rel="noreferrer">
+                {latest.nightly.name ?? latest.nightly.tag}
+              </a>
+              <span className="muted">
+                Published <Since at={latest.nightly.publishedAt} />
+                {latest.inNightly
+                  ? ` · carries ${latest.inNightly} of your fix${latest.inNightly === 1 ? '' : 'es'}`
+                  : ''}
+              </span>
+              <span className="bench-downloads">
+                {latest.nightly.assets
+                  .filter((a) => a.url)
+                  .map((a) => (
+                    <a key={a.name} className="button" href={a.url ?? undefined} target="_blank" rel="noreferrer">
+                      <IconDownload size={15} aria-hidden />
+                      {a.name}
+                    </a>
+                  ))}
+              </span>
+            </>
+          ) : (
+            <span>None published yet</span>
+          )}
+        </div>
+        <div className="bench-build">
+          <span className="muted">Latest stable</span>
+          {latest.stable ? (
+            <>
+              <a className="bench-tag" href={latest.stable.url ?? undefined} target="_blank" rel="noreferrer">
+                {latest.stable.name ?? latest.stable.tag}
+              </a>
+              <span className="muted">
+                Published <Since at={latest.stable.publishedAt} />
+              </span>
+            </>
+          ) : (
+            <span>None published yet</span>
+          )}
+        </div>
+      </section>
+      <div className="bench-grid">
+        <div className="bench-main">
+          <BenchSection
+            id="ready"
+            title="Ready to test"
+            hint="In Waiting Review, given to you, the fix in a published build"
+            empty="Nothing to test now."
+          >
+            {ready.map((i) => (
+              <ReadyRow key={i.number} i={i} />
+            ))}
+          </BenchSection>
+          <BenchSection
+            id="nobuild"
+            title="Not in a build yet"
+            hint="The fix merged after the latest nightly: the next one brings it"
+            empty="Every fix of yours is in a build."
+          >
+            {notInBuild.map((i) => (
+              <WorkRow
+                key={i.number}
+                kind="test"
+                title={i.title}
+                number={i.number}
+                url={i.url}
+                reason={{ text: 'Not in a build yet' }}
+                detail={fixed(i, ' · expected in the next nightly')}
+                since={i.fix?.mergedAt ?? null}
+                sinceTitle="Fix merged"
+              />
+            ))}
+          </BenchSection>
+          <BenchSection
+            id="coming"
+            title="Coming your way"
+            hint="Given to you, the fix still in review, or none yet"
+            empty="Nothing else given to you."
+          >
+            {coming.map((i) => (
+              <WorkRow
+                key={i.number}
+                kind="test"
+                title={i.title}
+                number={i.number}
+                url={i.url}
+                reason={{ text: i.fix ? 'Fix in review' : 'No PR yet' }}
+                detail={[i.fix ? `PR #${i.fix.number}` : null, i.status, i.epic ? `part of ${i.epic}` : null]
+                  .filter(Boolean)
+                  .join(' · ')}
+                since={i.since}
+                sinceTitle="Since"
+              />
+            ))}
+          </BenchSection>
+        </div>
+        <aside className="bench-side" aria-labelledby="bench-side">
+          <h2 id="bench-side" className="visually-hidden">
+            Around your tests
+          </h2>
+          <section className="side-panel" aria-labelledby="bench-crashes">
+            <h3 id="bench-crashes">{latest.nightly ? 'Crashes since the nightly' : 'Crashes this week'}</h3>
+            {bench.crashes.length ? (
+              <ul className="bench-crashes">
+                {bench.crashes.map((c) => (
+                  <li key={c.signature}>
+                    <a href={c.url} target="_blank" rel="noreferrer">
+                      {c.title}
+                    </a>
+                    <span className="muted">
+                      {c.isNew ? 'New signature' : 'Seen before'} · {c.reports} report{c.reports === 1 ? '' : 's'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">None.</p>
+            )}
+          </section>
+          <section className="side-panel" aria-labelledby="bench-done">
+            <h3 id="bench-done">Your last {days} days</h3>
+            <p>
+              <b className="done-n">{done}</b> tested and done
+            </p>
+          </section>
+          <p className="muted bench-note">
+            A fix is placed in the first nightly, and the first stable release, published after its PR merged.
+          </p>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function BenchSection({
+  id,
+  title,
+  hint,
+  empty,
+  children,
+}: {
+  id: string;
+  title: string;
+  hint: string;
+  empty: string;
+  children: ReactNode[];
+}) {
+  if (!children.length)
+    return (
+      <p className="stage-empty">
+        <b>{title}</b> <span className="muted">{empty}</span>
+      </p>
+    );
+  return (
+    <section className="stage" aria-labelledby={`bench-${id}`}>
+      <header className="stage-head">
+        <h2 id={`bench-${id}`}>{title}</h2>
+        <span className="muted">{children.length}</span>
+        <span className="muted bench-hint">{hint}</span>
+      </header>
+      <ul className="rows">{children}</ul>
+    </section>
+  );
+}
+
+/** "PR #20 merged 3 d ago", and what follows. */
+function fixed(i: BenchItem, then = ''): ReactNode {
+  if (!i.fix) return null;
+  return (
+    <>
+      PR #{i.fix.number}
+      {i.fix.mergedAt ? (
+        <>
+          {' merged '}
+          <Since at={i.fix.mergedAt} />
+        </>
+      ) : null}
+      {then}
+    </>
+  );
+}
+
+/** Ready to test: what fixes it, the builds that carry the fix, and where to report. */
+function ReadyRow({ i }: { i: BenchItem }) {
+  return (
+    <WorkRow
+      kind="test"
+      title={i.title}
+      number={i.number}
+      url={i.url}
+      rail="teal"
+      reason={{ text: 'Test it', tone: 'teal' }}
+      detail={
+        i.fix ? (
+          <>
+            {fixed(i)}
+            {i.nightly ? ` · in nightly ${i.nightly.name ?? i.nightly.tag}` : ''}
+            {` · ${i.stable ? `in ${i.stable.name ?? i.stable.tag}` : 'next release'}`}
+          </>
+        ) : (
+          'No PR linked: test on the latest nightly'
+        )
+      }
+      since={i.since}
+      sinceTitle="In Waiting Review since"
+    >
+      <p className="bench-links">
+        <a href={i.url} target="_blank" rel="noreferrer">
+          Steps and report on GitHub
+        </a>
+        {i.nightly?.url ? (
+          <a href={i.nightly.url} target="_blank" rel="noreferrer">
+            Nightly <Ago at={i.nightly.publishedAt} />
+          </a>
+        ) : null}
+      </p>
+    </WorkRow>
+  );
+}

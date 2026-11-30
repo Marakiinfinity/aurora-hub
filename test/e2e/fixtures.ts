@@ -13,6 +13,7 @@ import {
   storeIssueNode,
   storeIssueRest,
   storeMilestoneNode,
+  storeReleaseNode,
   storeTaskLines,
 } from '../../src/sync/repo-store.js';
 import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
@@ -225,8 +226,56 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
     }),
     // Closed as not planned, then moved to Done by the board: nobody's done work.
     qaIssue(927, 'Old idea', 'Done', 'qa-ben', { ...closed(3), stateReason: 'NOT_PLANNED' }),
+    // Its fix merged after the latest nightly: not in a build yet, on qa-ann's Test bench.
+    qaIssue(931, 'Cloud shadows render', 'Waiting Review', 'qa-ann'),
   ])
     await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
+  // The fixes of qa-ann's issues, around the latest nightly: #920's in it, #931's after it.
+  for (const [n, closes, hours] of [
+    [60, 920, 48],
+    [61, 931, 2],
+  ] as const)
+    await db.transaction((tx) =>
+      storePrNode(
+        tx,
+        REPO.id,
+        {
+          ...pr(n),
+          title: n === 60 ? 'fix(chat): tabs keep their order' : 'fix(render): cloud shadows',
+          state: 'MERGED' as const,
+          // Not someone's: the search spec counts their open PRs.
+          author: { login: 'dana' },
+          mergedAt: ago(hours),
+          closingIssuesReferences: { nodes: [{ number: closes }] },
+        },
+        now.toISOString(),
+      ),
+    );
+  // The builds: a nightly yesterday, with its download, and a stable release a month ago.
+  for (const [id, tag, hours, prerelease] of [
+    [7001, 'nightly-2026.11.28', 24, true],
+    [7002, 'v0.9.0', 24 * 30, false],
+  ] as const)
+    await storeReleaseNode(db, REPO.id, {
+      databaseId: id,
+      tagName: tag,
+      name: tag,
+      isPrerelease: prerelease,
+      isDraft: false,
+      url: `https://github.com/${REPO.owner}/${REPO.name}/releases/tag/${tag}`,
+      publishedAt: ago(hours),
+      updatedAt: ago(hours),
+      releaseAssets: {
+        nodes: [
+          {
+            name: `AuroraViewer-${tag}-windows.zip`,
+            size: 1,
+            downloadCount: 0,
+            downloadUrl: `https://github.com/${REPO.owner}/${REPO.name}/releases/download/${tag}/windows.zip`,
+          },
+        ],
+      },
+    });
   await storeTaskLines(
     db,
     REPO.id,

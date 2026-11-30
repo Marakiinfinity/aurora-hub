@@ -156,12 +156,14 @@ export interface IssueFacts {
 
 /**
  * What else visibility depends on: the labels of the issues a PR closes, the
- * PRs they posted a review on, the issues offered to them or claimed by them.
+ * PRs they posted a review on, the issues offered to them or claimed by them,
+ * the issues whose QA work they see.
  */
 export interface VisibilityContext {
   issueLabels?: (n: number) => string[] | undefined;
   reviewed?: (n: number) => boolean;
   offered?: (n: number) => boolean;
+  qaWork?: (n: number) => boolean;
 }
 
 const hasLabel = (labels: string[], wanted: string[]) => labels.some((l) => wanted.some((w) => same(w, l)));
@@ -205,6 +207,8 @@ export class Visibility {
       (same(p.author, login) || (p.reviewing ?? []).some((r) => same(r, login)) || !!this.ctx.reviewed?.(p.number))
     )
       return true;
+    // The fix of an issue they test comes with it, whatever their PR level (the Test bench).
+    if ((p.closesIssues ?? []).some((n) => this.ctx.qaWork?.(n))) return true;
     if (!labels.length) return false;
     if (hasLabel(p.labels, labels)) return true;
     return (p.closesIssues ?? []).some((n) => hasLabel(this.ctx.issueLabels?.(n) ?? [], labels));
@@ -285,10 +289,14 @@ export function visibilityFor(
   const reviewed = new Set((snap.reviewsPosted ?? []).filter((r) => same(r.author, access.login)).map((r) => r.pr));
   const offered = offeredIn(access.login, access.roles, snap);
   const claimed = claimedIn(access.login, snap);
+  // The issues whose QA work they see, by the board's QA field and label.
+  const plain = new Visibility(access);
+  const qaWork = new Set(snap.board.filter((b) => plain.qa(b)).map((b) => b.number));
   return new Visibility(access, {
     issueLabels: (n) => labels.get(n),
     reviewed: (n) => reviewed.has(n),
     offered: (n) => offered.has(n) || claimed.has(n),
+    qaWork: (n) => qaWork.has(n),
   });
 }
 

@@ -117,6 +117,12 @@ describe('Visibility', () => {
     expect(qa(rule(none, mine, 'none')).issue({ number: 1, assignees: ['ann'], labels: [] })).toBe(true);
   });
 
+  it('shows the PRs that close an issue whose QA work they see, whatever their PR level', () => {
+    const v = new Visibility({ login: 'ann', from: 'roles', ...QA_MAC }, { qaWork: (n) => n === 3 });
+    expect(v.pr({ number: 12, author: 'bob', labels: [], closesIssues: [3] })).toBe(true);
+    expect(v.pr({ number: 13, author: 'bob', labels: [], closesIssues: [4] })).toBe(false);
+  });
+
   it('shows all QA work at all, and none at none', () => {
     expect(qa(rule(none, none, 'all')).qa({ number: 1, assignees: [], labels: [], qa: 'ben' })).toBe(true);
     expect(qa(rule(none, none, 'all')).qa({ number: 2, assignees: [], labels: ['QA-Assigned'] })).toBe(true);
@@ -190,6 +196,20 @@ describe('scopeSnapshot', () => {
     ]);
     expect(s.crashes).toHaveLength(2);
     expect(s.queueRuns).toHaveLength(1);
+  });
+
+  it("keeps the fix of the QA's issue to test, and not another's", () => {
+    const withFixes = {
+      ...snap,
+      prs: [
+        ...snap.prs,
+        { number: 12, author: 'bob', labels: [], closesIssues: [3] },
+        { number: 13, author: 'bob', labels: [], closesIssues: [4] },
+      ],
+    } as unknown as Snapshot;
+    const access = { login: 'ann', from: 'roles' as const, ...QA_MAC };
+    const s = scopeSnapshot(withFixes, visibilityFor(access, withFixes));
+    expect(s.prs.map((p) => [p.number, p.closesIssues])).toEqual([[12, [3]]]);
   });
 
   it('is the snapshot itself for everything', () => {

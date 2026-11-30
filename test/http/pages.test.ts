@@ -272,6 +272,41 @@ describe('the page routes', () => {
     expect(m.totals).toMatchObject({ open: 2, unnamed: 1, doneAll: 1 });
   });
 
+  it("give a QA's Test bench: their issue with its fix, which their PR level wouldn't show", async () => {
+    await storeIssueNode(
+      db,
+      REPO.id,
+      issue(35, { status: 'Waiting Review', labels: ['qa-assigned'], qa: 'alice' }),
+      'Aurora Team Planning',
+    );
+    await db.transaction((tx) =>
+      storePrNode(
+        tx,
+        REPO.id,
+        {
+          ...pr(52),
+          state: 'MERGED' as const,
+          author: { login: 'bob' },
+          mergedAt: '2026-11-26T10:00:00Z',
+          closingIssuesReferences: { nodes: [{ number: 35 }] },
+        },
+        NOW,
+      ),
+    );
+    // QA work of her own, and no PR or issue otherwise.
+    await setAccessRule(
+      db,
+      { role: 'dev' },
+      { prs: { level: 'none', labels: [] }, issues: { level: 'none', labels: [] }, qa: 'mine' },
+      'pm',
+    );
+    await widgets.refresh();
+    const bench = (await get('/api/qa')).json().bench;
+    // No nightly since the merge (no release stored): not in a build yet, with the PR that fixes it.
+    expect(bench.notInBuild).toMatchObject([{ number: 35, fix: { number: 52, title: expect.any(String) } }]);
+    expect(bench.ready).toEqual([]);
+  });
+
   it('need a sign-in', async () => {
     for (const url of ['/api/people/alice', '/api/issues/21', '/api/epics/20', '/api/milestones/3', '/api/qa'])
       expect((await app.inject({ url })).statusCode).toBe(401);

@@ -39,26 +39,38 @@ test('a QA sees their QA work and the issues their rule lists, and nothing else'
   await page.goto('/auth/login?next=/qa');
   await expect(page.locator('.live')).toHaveText('Live');
   await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link')).toHaveText([
-    // A QA alone: their QA page is home, and counts their test that waits; no Today, no PRs nor board.
-    'QA, 1 to act on now',
+    // A QA alone: their Test bench is home, and counts their tests that wait; no Today, no PRs nor board.
+    'Test bench, 2 to act on now',
     'Pulse',
     'Builds',
     'Epics and milestones',
     'Crashes',
   ]);
   await expect(page.getByRole('button', { name: 'Access: who sees what' })).toHaveCount(0);
-  // Her issues only: not the one with no QA named, nor qa-ben's.
-  await expect(page.locator('main')).toContainText('Chat tabs keep their order');
-  await expect(page.locator('main')).toContainText('Teleport to a landmark');
+  // Her Test bench: her issues only, not the one with no QA named, nor qa-ben's.
   await expect(page.locator('main')).not.toContainText('Inventory search');
   await expect(page.locator('main')).not.toContainText('Minimap zoom');
+  const stage = (name: string) =>
+    page.locator('section.stage', { has: page.getByRole('heading', { name, exact: true }) });
+  // Ready: its fix, merged before the nightly, which carries it; her PR level shows no PR, the fix comes along.
+  const ready = stage('Ready to test').locator('.row', { hasText: 'Chat tabs keep their order' });
+  await expect(ready).toContainText('PR #60');
+  await expect(ready).toContainText('in nightly nightly-2026.11.28');
+  await expect(stage('Not in a build yet')).toContainText('Cloud shadows render');
+  await expect(stage('Coming your way')).toContainText('Teleport to a landmark');
+  await expect(
+    page.getByRole('region', { name: 'Latest builds' }).getByRole('link', { name: /windows\.zip/ }),
+  ).toBeVisible();
+  // The team's lists, a tab away.
+  await page.getByRole('tab', { name: 'Team' }).click();
+  await expect(page.locator('.qa-people')).toContainText('qa-ann');
 
   // Pulse: what her rule leaves something in, and no team tile (PRs, the merge queue, the board).
   await page.getByRole('link', { name: 'Pulse', exact: true }).click();
   const tiles = page.locator('.tiles .tile .tile-head span:first-child');
   await expect(tiles).toHaveText(['main and builds', 'Milestones', 'Crashes this week', 'Latest']);
   // Her You tile opens her home, the QA page.
-  await expect(page.locator('.tile.you')).toContainText('Open QA');
+  await expect(page.locator('.tile.you')).toContainText('Open Test bench');
 });
 
 test('a planner adds a sign-in team, changes its role and removes it', async ({ page }) => {

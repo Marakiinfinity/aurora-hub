@@ -73,9 +73,11 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   each stands, their reviews, issues and agents; an epic's or a milestone's
   issues by board column, with the PRs closing them
   ([the dashboard](docs/dashboard.md#people-epics-and-milestones)).
-- **QA** at `/qa`: the issues given to a QA (`qa-assigned`) by the QA the
-  board names, those with none named or missing the label flagged, and how
-  many each QA has done in the last 30 days and in all
+- **The Test bench** at `/qa`: a QA's issues ready to test, each with the
+  PR that fixes it and the nightly and release that carry it (by time), those
+  not in a build yet and those coming, the latest nightly to download and the
+  crashes since; and the team's tab, the issues given to each QA, those with
+  none named or missing the label flagged, and how many each has done
   ([the dashboard](docs/dashboard.md#qa)).
 - **Contribute** at `/contribute`: the issues the planners offer a
   contributor to take (their picks, then the Todo issues carrying a label of

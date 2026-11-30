@@ -631,7 +631,8 @@ a:hover {
   border-radius: var(--radius);
   background: var(--surface-0);
 }
-.segmented label {
+.segmented label,
+.segmented button {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -649,10 +650,12 @@ a:hover {
   opacity: 0;
   pointer-events: none;
 }
-.segmented label:hover {
+.segmented label:hover,
+.segmented button:hover {
   color: var(--ink);
 }
-.segmented label.active {
+.segmented label.active,
+.segmented button.active {
   background: var(--violet);
   color: var(--on-accent);
 }
@@ -2226,6 +2229,87 @@ fieldset.segmented {
 .machine-add summary {
   color: var(--violet-light);
   cursor: pointer;
+}
+
+/* A QA's Test bench (web/src/Bench.tsx): the builds, then the issues by where the fix is. */
+.bench {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+.bench-lead {
+  margin: 0;
+}
+.bench-builds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--sp-3);
+}
+.bench-build {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  font-size: var(--fs-13);
+}
+.bench-tag {
+  font-size: var(--fs-16);
+  font-weight: 600;
+}
+.bench-downloads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-1);
+}
+.bench-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  align-items: start;
+  gap: var(--sp-5);
+}
+@media (max-width: 1100px) {
+  .bench-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.bench-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+.bench-hint {
+  font-size: var(--fs-12);
+}
+.bench-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.bench-crashes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bench-crashes .muted {
+  display: block;
+  font-size: var(--fs-12);
+}
+.bench-links {
+  display: flex;
+  gap: var(--sp-3);
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-12);
+}
+.bench-note {
+  margin: 0;
+  font-size: var(--fs-12);
 }
 
 /* Person, epic and milestone pages (web/src/Pages.tsx) */

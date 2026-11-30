@@ -17,6 +17,7 @@ import {
 } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import { Bench } from './Bench';
 import { PersonLink } from './PersonLink';
 import { api, put } from './Priorities';
 import { useOpenPr } from './PrPanel';
@@ -26,6 +27,7 @@ import { WorkList } from './Today';
 import { Ago, Since } from './time';
 import { setPageTitle } from './title';
 import type {
+  BenchModel,
   ClaimedIssue,
   ContributeModel,
   ContributePerson,
@@ -39,6 +41,7 @@ import type {
   PlacedPr,
   QaIssue,
   QaPageModel,
+  SessionUser,
   TheirIssue,
 } from './types';
 
@@ -568,35 +571,65 @@ function QaRow({ i, showQa }: { i: QaIssue; showQa?: boolean }) {
 
 const same = (a: string | null, b: string | null) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 
+/**
+ * The QA page, the Test bench: Mine, a QA's own bench (web/src/Bench.tsx);
+ * Team, every QA's open and done issues. A QA starts on Mine, anyone else
+ * on Team.
+ */
 export function QaPage() {
-  const { data, error } = usePage<QaPageModel>('/api/qa');
+  const { data, error } = usePage<QaPageModel & { bench?: BenchModel }>('/api/qa');
+  const { data: me } = useQuery<SessionUser>({ queryKey: ['me'], enabled: false });
+  const [tab, setTab] = useState<'mine' | 'team' | null>(null);
+  const shown = tab ?? (me?.roles.includes('qa') ? 'mine' : 'team');
   // One QA's issues only: their row's filter button.
   const [who, setWho] = useState<string | null>(null);
-  useTitle('QA');
+  useTitle('Test bench');
   const open = data?.open.filter((g) => !who || same(g.qa, who)) ?? [];
   const done = data?.done.filter((i) => !who || same(i.qa, who)) ?? [];
   const t = data?.totals;
   const chosen = who ? data?.people.find((p) => same(p.login, who)) : undefined;
   return (
     <Shell
-      title="QA"
+      title="Test bench"
       actions={
-        who ? (
-          <button
-            type="button"
-            className="button"
-            aria-label={`${who} only: show every QA's issues`}
-            title="Show every QA's issues"
-            onClick={() => setWho(null)}
-          >
-            <IconX size={16} />
-            {who} only
-          </button>
-        ) : null
+        <>
+          <div className="segmented tabs" role="tablist" aria-label="Whose tests">
+            {(['mine', 'team'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                aria-selected={shown === t}
+                className={shown === t ? 'active' : ''}
+                onClick={() => setTab(t)}
+              >
+                {t === 'mine' ? 'Mine' : 'Team'}
+              </button>
+            ))}
+          </div>
+          {shown === 'team' && who ? (
+            <button
+              type="button"
+              className="button"
+              aria-label={`${who} only: show every QA's issues`}
+              title="Show every QA's issues"
+              onClick={() => setWho(null)}
+            >
+              <IconX size={16} />
+              {who} only
+            </button>
+          ) : null}
+        </>
       }
     >
       {!data || !t ? (
         <Status error={error} what="the QA issues" />
+      ) : shown === 'mine' && data.bench ? (
+        <Bench
+          bench={data.bench}
+          days={data.days}
+          done={data.people.find((p) => same(p.login, data.bench?.login ?? ''))?.doneRecent ?? 0}
+        />
       ) : (
         <>
           <section className="card page-section">

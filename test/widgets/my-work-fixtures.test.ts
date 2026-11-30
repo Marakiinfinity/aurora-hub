@@ -61,7 +61,7 @@ describe('a person’s work on the fixtures', () => {
   it('gives a QA their tests and a contributor their PRs’ outlook', () => {
     const ann = buildMyWork('qa-ann', snap, { roles: roles('qa-ann') });
     expect(ann.roles).toEqual(['qa']);
-    expect(stages(ann).act).toEqual(['test-920']);
+    expect(stages(ann).act).toEqual(['test-920', 'test-931']);
     const cleo = buildMyWork('Cleo', snap, { roles: roles('Cleo') });
     expect(cleo.roles).toEqual(['contributor']);
     expect(cleo.counts.act).toBe(0);

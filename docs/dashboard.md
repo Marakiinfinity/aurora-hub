@@ -359,8 +359,10 @@ milestones or the reporters, and every minute.
 
 ## QA
 
-The QA page (`/qa`, from the sidebar and from search) follows the issues
-given to a QA. It is for those whose rule shows QA work, the QAs and the
+The QA page (`/qa`; **Test bench** in a QA's sidebar, QA in a planner's)
+follows the issues given to a QA, in two tabs: **Mine**, the reader's own
+Test bench, first for a QA, and **Team**, every QA's, first for anyone
+else. It is for those whose rule shows QA work, the QAs and the
 planners: all of it, or a QA's own issues only ([Access](access.md)). An issue is given to one when it carries the `qa-assigned`
 label; the board's **QA** field (a single select, an option per QA, named as
 their GitHub login) says who. The QA writes in the issue that all is well,
@@ -368,6 +370,32 @@ and the project manager closes it: a QA's issue is **done** once it carries
 the label, is closed and is Done on the board. One closed as not planned or
 as a duplicate (GitHub's close reason) is nobody's done work, even once the
 board's automation has moved it to Done.
+
+**Mine, the Test bench** (`src/widgets/bench.ts`, in `GET /api/qa`'s
+`bench`): the issues given to the reader, each with the PR that fixes it
+(the latest merged one closing it, else an open one) and the builds that
+carry the fix (`src/domain/builds.ts`): the first nightly (a prerelease)
+and the first stable release published after the fix merged, or "next
+release" until there is one. By time, not by commit: a build cut from a
+branch without the fix would still be named.
+
+- **The latest builds**: the latest nightly, with its downloads and how many
+  of the reader's ready fixes it carries, and the latest stable release.
+- **Ready to test**: their To test (in Waiting Review, given to them, not
+  commented on by them since it got there, as Today has it) whose fix is in
+  a published build, or which no PR closes; the longest waiting first, each
+  with its fix, its nightly and release, and the way to the issue.
+- **Not in a build yet**: the fix merged after the latest nightly; it moves
+  to Ready to test by itself once the next nightly is published.
+- **Coming your way**: given to them, the fix still open, or none yet.
+- Beside them: the crashes reported since the latest nightly (the last
+  week's without one), new signatures said so, and how many of their issues
+  were done in the last 30 days.
+
+A QA sees the PRs that close an issue given to them, whatever their PRs
+level ([Access](access.md)); the merged ones of the last 120 days are read.
+
+**Team**, every QA's issues:
 
 - **The summary**: how many open issues are given to a QA, how many of those
   have none named on the board, and how many were done in the last 30 days

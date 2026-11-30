@@ -15,6 +15,7 @@ export type { PrCheck, PrDetail } from '../../src/http/pr-detail.js';
 export type { PrioritiesAnswer, QueueProfileView } from '../../src/http/priorities.js';
 export type { SearchAnswer } from '../../src/http/search.js';
 export type { HubStatus } from '../../src/http/status.js';
+export type { BenchItem, BenchModel } from '../../src/widgets/bench.js';
 export type {
   ClaimedIssue,
   ContributeModel,

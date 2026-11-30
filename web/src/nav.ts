@@ -53,10 +53,11 @@ export const NAV: NavPage[] = [
   },
   {
     id: 'qa',
-    label: 'QA',
+    // A QA's own: their bench. A planner's entry for the same page is QA, under Team.
+    label: 'Test bench',
     path: '/qa',
     zone: 'me',
-    hint: "the issues given to a QA, each QA's done ones",
+    hint: "the issues given to you to test, the builds that carry their fixes; each QA's issues",
     needs: 'qa',
     shows: any('qa'),
     tab: 1,

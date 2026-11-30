@@ -103,7 +103,8 @@ A rule gives each kind a level:
 "Reviewing now" is what their reporter or Claude Code hook says
 ([Work in progress](dashboard.md)); "lately" is the last 14 days of review
 comments. An issue to test that their QA level shows is shown as an issue
-too, and so is an issue offered to them to take, or one they claimed
+too, and the PRs that close it (its fix, for their Test bench) as PRs,
+whatever their PRs level; and so is an issue offered to them to take, or one they claimed
 ([Contribute](dashboard.md#contribute)), whatever their issues level. A
 claim keeps showing them its issue until it ends (a planner's **Release**
 ends it at once), even once their role or profile would no longer offer it.
@@ -138,7 +139,8 @@ What each kind holds:
   milestone's page, Today's issues, opened issues in Activity, the issues a
   PR closes. Crash reports and opened issues follow the open issues the
   rule shows: with only some issues, closed ones and bots' are left out.
-- **QA**: the QA page, Today's To test, an issue's QA on the board.
+- **QA**: the QA page and its Test bench, Today's To test, an issue's QA on
+  the board, and the PRs that close an issue given to them.
 
 Milestones (their counts), releases, CI, the runners, `TASKS.md` and the
 reporters' tasks (Work in progress: each person's task, branch and last

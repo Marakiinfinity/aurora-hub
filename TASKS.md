@@ -54,7 +54,10 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
 - 🟡 PR 8: a home for each role ([PR #77](https://github.com/Marakiinfinity/aurora-hub/pull/77), 2026-11-29; task `role-homes`): `/` and the logo lead to your roles' home (`homeOf` in `web/src/nav.ts`: a contributor alone to Contribute, a QA alone to the QA page, anyone else and a planner to Today); Settings › Start page chooses another for this browser; a switcher under the logo opens each home of a person whose roles lead to two or more; the sidebar's Me zone already follows the roles (PR 6a).
   - To check once deployed: each kind of person landing on their home; the switcher for a dev who is also a QA.
   - ⬜ Later: a planner's home becomes the Control room (`/plan`) with PR 11.
-- ⬜ PR 9: the Test bench for QA, each ready item naming its nightly or its release.
+- 🟡 PR 9: the Test bench for QA (2026-11-29; task `test-bench`): the QA page's Mine tab (`web/src/Bench.tsx`, `src/widgets/bench.ts`): ready to test with the fix's PR, its first nightly and stable release by time (`src/domain/builds.ts`), not in a build yet, coming your way, the latest nightly to download, crashes since it, the last 30 days; the Team tab is the page as it was; a QA now sees the PRs that close an issue given to them (`src/access/access.ts`).
+  - To check once deployed: a QA's bench against the real board and releases (the nightly named for each fix); the downloads.
+  - ⬜ Later: builds are matched by time, not by commit (a build cut without the fix would still be named).
+  - ⬜ Later: no median time to test yet (the mockup's second figure).
 - ⬜ PR 10: Contribute explains itself: a contributor's pull requests grouped by whose move it is, with no team-only term.
 - ⬜ PR 11: the planners' Control room, with View as.
 - ⬜ PR 12: the keyboard (j/k, Enter, o, g t / g s / g b), palette actions, one filter bar with saved views.

@@ -194,7 +194,7 @@ export interface WorkFor {
 }
 
 /** The board column where an issue waits for its QA's test. */
-const TO_TEST = 'Waiting Review';
+export const TO_TEST = 'Waiting Review';
 /** Hours before an urgent issue not started is slow, and stuck. */
 const URGENT_LIMITS = { slow: 2 * 24, stuck: 5 * 24 };
 /** A waiting session is stuck after an hour: an agent idles until its human answers. */
