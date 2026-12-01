@@ -6,11 +6,10 @@
 // A PR is in the first stable release published after it merged, the rule
 // the Test bench's builds follow (src/domain/builds.ts). Nightlies are left
 // out (the owner's choice: stable releases only), and so are the releases
-// that only carry files, such as the FFmpeg and media plugin packs: a
-// stable release is one whose tag is a plain version, v0.9.14.
+// that only carry files, such as the FFmpeg and media plugin packs
+// (isStableRelease, which Builds and the Test bench follow too).
 
-/** A plain version tag: `v0.9.14`, `1.2`; not `ffmpeg-1`, not `v0.9.15-beta.1`. */
-const VERSION_TAG = /^v?\d+(\.\d+)+$/;
+import { isStableRelease } from '../domain/builds.js';
 
 export interface ReleaseRow {
   tag: string;
@@ -54,10 +53,6 @@ export interface ReleasesModel {
 export const ROWS_LIMIT = 300;
 /** The releases the page shows first; it asks for more as it is read back. */
 export const RELEASES_SHOWN = 5;
-
-export function isStableRelease(r: Pick<ReleaseRow, 'tag' | 'prerelease'>): boolean {
-  return !r.prerelease && VERSION_TAG.test(r.tag);
-}
 
 /** The stable releases published, the newest first. */
 export function stableReleases<R extends ReleaseRow>(rels: readonly R[]): (R & { publishedAt: string })[] {

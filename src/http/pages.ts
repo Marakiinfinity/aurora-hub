@@ -5,7 +5,7 @@
 //   GET /api/epics/:number       an epic's sub-issues by board column, with their PRs
 //   GET /api/milestones/:number  a milestone's issues the same way, and its epics
 //   GET /api/qa                  the issues given to a QA, and what each QA has done
-//   GET /api/releases?count=     the newest stable releases and the PRs merged in each
+//   GET /api/releases?count=     the newest stable releases and the PRs merged in each (&brief=1: counts only)
 //
 // The latest snapshot holds the open PRs and issues; these read what it
 // doesn't: an epic's or a milestone's closed issues, someone's merges, and
@@ -154,9 +154,11 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
     return own || v.access.from === 'planner' ? person : { ...person, myWork: withoutPriorities(person.myWork) };
   });
 
-  // The Releases page: what each stable release brought (src/widgets/releases.ts).
-  app.get('/api/releases', guarded, async (req) => {
-    const asked = Number((req.query as { count?: string }).count);
+  // The Releases page: what each stable release brought (src/widgets/releases.ts). `brief`: the
+  // counts without the rows, for Pulse's tile.
+  const releasesFor = async (viewer: Viewer, query: unknown) => {
+    const q = query as { count?: string; brief?: string };
+    const asked = Number(q.count);
     const count = Number.isSafeInteger(asked) && asked > 0 ? Math.min(asked, RELEASES_MAX) : RELEASES_SHOWN;
     const id = await repo();
     if (id == null) return buildReleases([], [], count);
@@ -170,7 +172,14 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
           publishedAt: releases.publishedAt,
         })
         .from(releases)
-        .where(and(eq(releases.repoId, id), eq(releases.draft, false), isNotNull(releases.publishedAt)))
+        .where(
+          and(
+            eq(releases.repoId, id),
+            eq(releases.draft, false),
+            eq(releases.prerelease, false),
+            isNotNull(releases.publishedAt),
+          ),
+        )
     ).map((r) => ({ ...r, publishedAt: r.publishedAt ? iso(r.publishedAt) : null }));
     const back = readBackTo(rels, count);
     const rows = await o.db
@@ -196,7 +205,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
           back ? gte(pullRequests.mergedAt, back) : undefined,
         ),
       );
-    const { v } = await o.widgets.view(viewerOf(req));
+    const { v } = await o.widgets.view(viewer);
     const merged = rows
       .filter((p) => !isBot({ bots: o.bots }, p.author, p.authorType) && v.pr(p))
       .map(
@@ -209,7 +218,22 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
           mergedAt: iso(p.mergedAt as string),
         }),
       );
-    return buildReleases(rels, merged, count);
+    const model = buildReleases(rels, merged, count);
+    return q.brief === '1'
+      ? {
+          ...model,
+          unreleased: { ...model.unreleased, prs: [] },
+          releases: model.releases.map((r) => ({ ...r, prs: [] })),
+        }
+      : model;
+  };
+  app.get('/api/releases', guarded, (req) => releasesFor(viewerOf(req), req.query));
+  // A planner's View as: the releases as the person's access shows them (src/http/viewer.ts).
+  app.get('/api/plan/as/:login/releases', guarded, async (req, reply) => {
+    const as = await o.viewAs?.(req);
+    if (!as) return reply.code(404).send({ error: 'no View as here' });
+    if ('status' in as) return reply.code(as.status).send({ error: as.error });
+    return releasesFor(as.viewer, req.query);
   });
 
   app.get('/api/epics/:number', guarded, async (req, reply) => {

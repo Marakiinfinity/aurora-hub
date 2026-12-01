@@ -11,7 +11,7 @@ import { dueText } from './format';
 import { NAV, type NavRole, type Needs, seesOf } from './nav';
 import { useReleases } from './Releases';
 import { follow } from './route';
-import { Ago } from './time';
+import { Ago, Since } from './time';
 import { setPageTitle } from './title';
 import type {
   Access,
@@ -193,7 +193,7 @@ function BuildsTile() {
 
 /** Releases: the latest stable release, the PRs it brought and those merged since. To Releases. */
 function ReleasesTile() {
-  const { data, error } = useReleases(1);
+  const { data, error } = useReleases(1, true);
   const latest = data?.releases[0];
   return (
     <Tile name="Releases" to="/releases" label="Releases">
@@ -204,13 +204,13 @@ function ReleasesTile() {
           <Big>{latest ? latest.tag : 'No stable release yet'}</Big>
           {latest ? (
             <span>
-              {plural(latest.total, 'PR')} in it · <Ago at={latest.publishedAt} /> ago
+              {plural(latest.total, 'PR')} in it · <Since at={latest.publishedAt} />
             </span>
           ) : null}
           <span className="muted">
             {data.unreleased.total
-              ? `${plural(data.unreleased.total, 'PR')} merged since, not released yet`
-              : 'Nothing merged since'}
+              ? `${plural(data.unreleased.total, 'PR')} merged${latest ? ' since, not released yet' : ', none released yet'}`
+              : `Nothing merged ${latest ? 'since' : 'yet'}`}
           </span>
         </>
       )}

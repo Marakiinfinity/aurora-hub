@@ -381,6 +381,13 @@ describe('the page routes', () => {
       prs: [{ number: 61, author: 'bob', mergedBy: 'alice', mergedAt: '2026-11-22T10:00:00.000Z' }],
     });
     expect(m.older).toBe(0);
+    // Pulse's tile: the counts, not the rows.
+    const brief = (await get('/api/releases?brief=1')).json();
+    expect(brief.unreleased).toEqual({ prs: [], total: 2 });
+    expect(brief.releases.map((r: { prs: unknown[]; total: number }) => [r.prs.length, r.total])).toEqual([
+      [0, 1],
+      [0, 1],
+    ]);
     // One at a time: the older one counted, not read.
     const one = (await get('/api/releases?count=1')).json();
     expect(one.releases.map((r: { tag: string }) => r.tag)).toEqual(['v0.9.1']);

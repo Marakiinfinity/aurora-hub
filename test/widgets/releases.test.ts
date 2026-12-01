@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  buildReleases,
-  isStableRelease,
-  type ReleasePr,
-  type ReleaseRow,
-  ROWS_LIMIT,
-  readBackTo,
-} from '../../src/widgets/releases.js';
+import { buildReleases, type ReleasePr, type ReleaseRow, ROWS_LIMIT, readBackTo } from '../../src/widgets/releases.js';
 
 const rel = (tag: string, publishedAt: string | null, prerelease = false): ReleaseRow => ({
   tag,
@@ -42,18 +35,6 @@ const MERGED = [
   merged(5, '2026-11-28T00:00:00.000Z'),
   merged(6, '2026-11-30T00:00:00.000Z'),
 ];
-
-describe('a stable release', () => {
-  it('is a plain version GitHub does not mark as a prerelease', () => {
-    expect(isStableRelease({ tag: 'v0.9.14', prerelease: false })).toBe(true);
-    expect(isStableRelease({ tag: '1.2', prerelease: false })).toBe(true);
-    // A nightly, a beta tag not marked as one, and the packs that only carry files.
-    expect(isStableRelease({ tag: 'v0.9.14', prerelease: true })).toBe(false);
-    expect(isStableRelease({ tag: 'v0.9.15-beta.20261130.1', prerelease: false })).toBe(false);
-    for (const tag of ['ffmpeg-1', 'media-plugins-3', 'assets-1'])
-      expect(isStableRelease({ tag, prerelease: false })).toBe(false);
-  });
-});
 
 describe('the releases', () => {
   it('give each stable release the PRs merged since the one before, the newest first', () => {

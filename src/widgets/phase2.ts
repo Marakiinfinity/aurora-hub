@@ -2,6 +2,7 @@
 // Pure, like ./model.ts: a snapshot in, a view model out.
 
 import type { ReleaseAsset } from '../db/schema.js';
+import { isStableRelease } from '../domain/builds.js';
 import { type CheckContext, ciState, type PrInput, type PrState } from '../domain/pr-state.js';
 import type { TasksSummary } from '../domain/tasks.js';
 
@@ -329,7 +330,7 @@ export function buildBuilds(s: Phase2Snapshot, now = new Date()): BuildsModel {
     main,
     queueRuns: s.queueRuns.slice(0, 8).map((r) => ({ ...r, pr: queueRunPr(r.headBranch) })),
     nightly,
-    stable: releaseView(published.find((r) => !r.prerelease)),
+    stable: releaseView(published.find(isStableRelease)),
     landed: s.activity.merged.filter((m) => !after || m.at > after).sort((a, b) => b.at.localeCompare(a.at)),
     runners: buildRunners(s.runnerJobs ?? [], now),
   };

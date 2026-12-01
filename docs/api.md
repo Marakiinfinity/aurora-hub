@@ -101,14 +101,16 @@ dashboard](dashboard.md#search-and-pages).
 ### Releases
 
 `GET /api/releases?count=5` gives the `count` newest stable releases (5
-when not given, 200 at most), each `tag`, `name`, `url`, `publishedAt`,
+when not given, 200 at most), with the merged PRs the reader's access
+shows, bots' left out; each `tag`, `name`, `url`, `publishedAt`,
 its `prs` and their `total`; `unreleased`, the `prs` merged since the
 latest and their `total`; and `older`, how many stable releases are left
 out. Each PR has `number`, `title`, `url`, `author`, `mergedBy` (`null`
 when not known) and `mergedAt`, the newest merge first, 300 at most a
 release. A stable release is one not marked as a prerelease whose tag is a
 plain version (`v0.9.14`); a PR is in the first one published after it
-merged ([the dashboard](dashboard.md#releases)).
+merged ([the dashboard](dashboard.md#releases)). With `brief=1`, the same
+counts with every `prs` empty, for Pulse's tile.
 
 ### Your work
 
@@ -186,7 +188,7 @@ team's member, a sign-in login, a planner), for the web app to draw their
 home; 404 for anyone else, 503 while GitHub can't list the teams. Their home's reads are under
 the same address, each answering exactly what that person's own read
 answers them: `/api/plan/as/<login>/widgets/<id>` (as `/api/widgets/<id>`),
-`/qa`, `/contribute` and, for a planner, `/plan`. Reads only: a write is
+`/qa`, `/contribute`, `/releases` and, for a planner, `/plan`. Reads only: a write is
 always the signed-in planner's own.
 
 `GET /api/contribute` ([the contributor view](dashboard.md#contribute)):

@@ -151,6 +151,8 @@ describe('the Control room', () => {
         // A shared widget, scoped by her access (her own PRs and issues), not the planner's.
         ['/api/widgets/pulls', '/api/plan/as/carla/widgets/pulls'],
         ['/api/widgets/board', '/api/plan/as/carla/widgets/board'],
+        // The releases, with her own merges only.
+        ['/api/releases?count=3', '/api/plan/as/carla/releases?count=3'],
       ] as const) {
         const mine = (await as('carla', own)).json();
         const theirs = await as('pm', viewed);

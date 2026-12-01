@@ -2313,6 +2313,10 @@ fieldset.segmented {
 .release .card-head .release-when {
   font-size: var(--fs-12);
 }
+.release-note {
+  margin: 0 var(--sp-4) var(--sp-1);
+  font-size: var(--fs-12);
+}
 .release-prs .more-rows {
   padding: var(--sp-1) var(--sp-4);
   font-size: var(--fs-12);

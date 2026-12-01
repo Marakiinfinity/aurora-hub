@@ -2,7 +2,7 @@
 //
 //   GET /api/plan             the project manager's items, the Triage inbox, each person's load, the flow
 //   GET /api/plan/as/:login   View as: who they are, their roles and access; their home's reads are
-//                             /api/plan/as/:login/widgets/:id, /qa, /contribute and /plan
+//                             /api/plan/as/:login/widgets/:id, /qa, /contribute, /releases and /plan
 //
 // For the planners only (hub.config.yaml `planners`), on the full snapshot:
 // a planner sees everything already. Each person's load is their own work

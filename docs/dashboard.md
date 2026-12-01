@@ -848,9 +848,11 @@ it and who merged it, each name to their page; "merged by unknown" for a
 PR the Hub read before it kept who merged.
 
 - **Stable releases only** (the owner's choice): a release GitHub doesn't
-  mark as a prerelease and whose tag is a plain version (`v0.9.14`). The
-  nightlies are left out, and so are the releases that only carry files
-  (`ffmpeg-1`, `media-plugins-3`), which would split a release in two.
+  mark as a prerelease and whose tag is a plain version (`v0.9.14`,
+  `isStableRelease` in `src/domain/builds.ts`). The nightlies are left out,
+  and so are the releases that only carry files (`ffmpeg-1`,
+  `media-plugins-3`), which would split a release in two; Builds and the
+  Test bench take none of them for a stable release either.
 - **By time**, as the Test bench's builds are: a PR is in the first stable
   release published after it merged. The oldest release holds everything
   merged before it.
@@ -858,8 +860,14 @@ PR the Hub read before it kept who merged.
   lists 300 PRs at most, and its count says how many there are.
 - Bots' PRs are left out, and a reader sees only the PRs their access
   shows (a contributor, their own): the page is left out of the sidebar
-  when it shows them none. It is read again when the builds widget
-  changes: a merge or a release.
+  when it shows them none. It is read again when the builds widget's
+  merges or latest stable release change, not on its CI's every move.
+- **The Hub's history**: it holds the merges and releases it has read, the
+  first backfill's and every one since. A release older than that lists
+  only what the Hub read, and the oldest it knows holds every merge before
+  it; who merged a PR read before #90 is unknown.
+- Under View as, the page and the tile show the person's releases
+  (`/api/plan/as/<login>/releases`).
 
 ## My machines
 
