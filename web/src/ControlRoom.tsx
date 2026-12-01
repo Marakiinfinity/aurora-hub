@@ -98,7 +98,6 @@ export function ControlRoomPage() {
         </p>
       </main>
     );
-  const { flow } = data;
   // People, not items: one person's three stuck PRs block one person.
   const blocked = new Set(
     data.act
@@ -140,36 +139,7 @@ export function ControlRoomPage() {
       </header>
       {failed ? <p className="hint tone-danger">{failed.message}</p> : null}
 
-      <section className="tiles plan-flow" aria-label="Flow">
-        <Tile name="Wait for a first review" to="/pulls" label="PRs">
-          <Big>{waited(flow.firstReview.outside)}</Big>
-          <span className="muted">
-            contributors' PRs, median of {flow.firstReview.outsideCount}; the team's {waited(flow.firstReview.team)} (
-            {flow.firstReview.teamCount})
-          </span>
-        </Tile>
-        <Tile name="Merge queue" to="/builds" label="Builds">
-          <Big>{flow.queued ? plural(flow.queued, 'PR') : 'Empty'}</Big>
-          <span className="muted">
-            {flow.queueMinutes ? `a green group takes ${flow.queueMinutes} min` : 'too few groups for a typical time'}
-          </span>
-        </Tile>
-        <Tile name="PRs past their limit" to="/pulls" label="PRs">
-          <Big tone={flow.stuck.length ? 'warn' : undefined}>{flow.stuck.length}</Big>
-          <span className="muted">
-            {flow.stuck.length
-              ? `${flow.stuck
-                  .slice(0, 4)
-                  .map((n) => `#${n}`)
-                  .join(', ')}${flow.stuck.length > 4 ? '…' : ''}, the longest first`
-              : 'none stuck'}
-          </span>
-        </Tile>
-        <Tile name="Outside PRs in line" to="/pulls" label="PRs">
-          <Big>{flow.inLine}</Big>
-          <span className="muted">waiting for a review slot</span>
-        </Tile>
-      </section>
+      <Cards cards={data.cards} />
 
       <div className="plan-grid">
         <div className="plan-main">
@@ -258,6 +228,182 @@ export function ControlRoomPage() {
         <TeamLoadPanel team={data.team} />
       </div>
     </main>
+  );
+}
+
+/** A change against an earlier span: ▲ or ▼ with how much, toned by whether up is good. */
+function Delta({
+  now,
+  before,
+  upIsGood,
+  format,
+}: {
+  now: number;
+  before: number | null;
+  upIsGood: boolean;
+  format: (n: number) => string;
+}) {
+  if (before == null || now === before) return null;
+  const up = now > before;
+  return (
+    <span className={up === upIsGood ? 'tone-success' : 'tone-warn'}>
+      <span aria-hidden>{up ? '▲' : '▼'}</span>
+      <span className="visually-hidden">{up ? 'up' : 'down'}</span> {format(Math.abs(now - before))}
+    </span>
+  );
+}
+
+const day = (at: string) => new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+/** A whole split into parts (style.css .stack-bar), its legend naming each part with its value. */
+function Parts({ label, parts }: { label: string; parts: { name: string; value: number; text: string }[] }) {
+  const total = parts.reduce((t, p) => t + p.value, 0);
+  return (
+    <>
+      {total ? (
+        <span
+          className="stack-bar"
+          role="img"
+          aria-label={`${label}: ${parts.map((p) => `${p.name} ${p.text}`).join(', ')}`}
+        >
+          {parts.map((p, i) =>
+            p.value ? <span key={p.name} className={`stack-${i}`} style={{ flex: p.value }} /> : null,
+          )}
+        </span>
+      ) : null}
+      <span className="tile-legend" aria-hidden={total ? true : undefined}>
+        {parts.map((p, i) => (
+          <span key={p.name}>
+            <span className={`swatch stack-${i}`} aria-hidden />
+            {p.name} {p.text}
+          </span>
+        ))}
+      </span>
+    </>
+  );
+}
+
+/**
+ * The six cards: where the time goes, the waits for a review and for QA, the
+ * bugs and crashes, and what the next release would ship
+ * (src/widgets/control-room.ts ControlRoomCards).
+ */
+function Cards({ cards: c }: { cards: ControlRoomModel['cards'] }) {
+  const { time, reviewWait: rw, qaQueue: qa, bugs, crashes, ship } = c;
+  const stages = [
+    { name: 'First review wait', h: time.stages.firstReview },
+    { name: 'Review', h: time.stages.review },
+    { name: 'QA', h: time.stages.qa },
+  ];
+  const longest = Math.max(...stages.map((x) => x.h ?? 0));
+  const net = bugs.opened - bugs.closed;
+  const behind = qa.arrived - qa.tested;
+  return (
+    <section className="tiles plan-cards" aria-label="Flow">
+      <Tile name="Where the time goes" to="/pulls" label="PRs">
+        <span className="tile-line">
+          <Big>{waited(time.hours)}</Big>
+          {time.hours != null ? (
+            <Delta now={time.hours} before={time.previous} upIsGood={false} format={waited} />
+          ) : null}
+        </span>
+        <span className="muted">
+          {time.count
+            ? `opened to done, median of ${plural(time.count, 'PR')} merged in ${time.days} d${time.previous != null ? ` (was ${waited(time.previous)})` : ''}`
+            : `no PR done in ${time.days} d`}
+        </span>
+        <Parts
+          label="Median time in each stage"
+          parts={stages.map((x) => ({
+            name: x.name,
+            value: x.h ?? 0,
+            text: `${waited(x.h)}${x.h && x.h === longest ? ', the longest' : ''}`,
+          }))}
+        />
+      </Tile>
+      <Tile name="Review wait" to="/pulls" label="PRs">
+        <span className="tile-line">
+          <Big tone={rw.waiting ? undefined : 'success'}>{plural(rw.waiting, 'PR')}</Big>
+        </span>
+        <span className="muted">
+          {rw.waiting
+            ? `waiting for a first review, the oldest ${waited(rw.oldestHours)}`
+            : 'none waiting for a first review'}
+        </span>
+        <span className="muted">
+          median wait: team {waited(rw.team)} · contributors {waited(rw.contributors)}
+        </span>
+        {rw.inLine ? (
+          <span className="muted">
+            {plural(rw.inLine, "contributor's PR", "contributors' PRs")} in line for a review slot
+          </span>
+        ) : null}
+      </Tile>
+      <Tile name="QA queue" to="/qa" label="QA">
+        <span className="tile-line">
+          <Big>{qa.toTest}</Big>
+        </span>
+        <span className="muted">
+          {qa.toTest ? `to test in Waiting Review, the oldest ${waited(qa.oldestHours)}` : 'nothing waiting for a QA'}
+        </span>
+        <span className="muted">
+          last 7 days: {qa.tested} tested, {qa.arrived} arrived
+        </span>
+        <span className={behind > 0 ? 'tone-warn' : 'muted'}>
+          {behind > 0 ? `QA is falling behind by ${behind} this week` : 'QA is keeping up'}
+        </span>
+      </Tile>
+      <Tile name="Bugs in vs out" to="/board" label="Board">
+        <span className="tile-line">
+          <Big tone={net > 0 ? 'warn' : net < 0 ? 'success' : undefined}>{net > 0 ? `+${net}` : net}</Big>
+        </span>
+        <span className="muted">open bugs, last {bugs.days} d</span>
+        <span className="muted">
+          {bugs.opened} opened · {bugs.closed} closed
+        </span>
+        <span className="muted">closed as not planned or duplicate left out</span>
+      </Tile>
+      <Tile name="Crash health" to="/crashes" label="Crashes">
+        <span className="tile-line">
+          <Big>{crashes.reports}</Big>
+          <Delta now={crashes.reports} before={crashes.previous} upIsGood={false} format={String} />
+        </span>
+        <span className="muted">
+          {crashes.build
+            ? `reports since the ${day(crashes.build.publishedAt)} nightly (${crashes.previous} ${crashes.previousBuild ? `from ${day(crashes.previousBuild.publishedAt)}'s` : 'the week before'})`
+            : `reports in 7 days (${crashes.previous} the week before)`}
+        </span>
+        <span className={crashes.newSignatures ? 'tone-warn' : 'muted'}>
+          {plural(crashes.newSignatures, 'new signature')}
+        </span>
+        {crashes.top ? (
+          <span className="muted tile-clip" title={crashes.top.signature}>
+            most reported: {crashes.top.signature}, {crashes.top.reports}
+          </span>
+        ) : null}
+      </Tile>
+      <Tile name="Waiting to ship" to="/releases" label="Releases">
+        <span className="tile-line">
+          <Big>{ship.merged}</Big>
+        </span>
+        <span className="muted">
+          {ship.since ? `PRs merged since ${ship.since.name ?? ship.since.tag}` : 'PRs merged, no stable release yet'}
+        </span>
+        <Parts
+          label="By what QA says"
+          parts={[
+            { name: 'tested by QA', value: ship.tested, text: String(ship.tested) },
+            { name: 'still being tested', value: ship.testing, text: String(ship.testing) },
+            { name: 'no QA', value: ship.noQa, text: String(ship.noQa) },
+          ]}
+        />
+        <span className="muted">
+          {ship.tested
+            ? `a release now would ship ${plural(ship.tested, 'tested fix', 'tested fixes')}`
+            : 'nothing tested yet'}
+        </span>
+      </Tile>
+    </section>
   );
 }
 

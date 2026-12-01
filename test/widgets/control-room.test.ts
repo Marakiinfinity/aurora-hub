@@ -1,11 +1,19 @@
 // The planners' Control room (src/widgets/control-room.ts): the project
-// manager's items alone, the Triage inbox, the team's load, the flow.
+// manager's items alone, the Triage inbox, the team's load, the six cards.
 
 import { describe, expect, it } from 'vitest';
 import { fromGraphQl, type GqlPullRequest } from '../../src/domain/pr-input.js';
 import { classify } from '../../src/domain/pr-state.js';
-import { buildControlRoom, buildTeamLoad } from '../../src/widgets/control-room.js';
-import type { Snapshot, SnapshotIssue, SnapshotPr } from '../../src/widgets/model.js';
+import {
+  bugsCard,
+  buildControlRoom,
+  buildTeamLoad,
+  crashesCard,
+  qaQueueCard,
+  shipCard,
+  timeCard,
+} from '../../src/widgets/control-room.js';
+import type { MergedPr, QaIssue, Snapshot, SnapshotIssue, SnapshotPr } from '../../src/widgets/model.js';
 import { EMPTY_PHASE2, type SnapshotBoardIssue } from '../../src/widgets/phase2.js';
 import { pr } from '../fixtures/prs/cases.js';
 
@@ -118,11 +126,9 @@ describe('the Control room', () => {
   });
 
   it("compares the wait for a first review on contributors' PRs with the team's", () => {
-    const { flow } = buildControlRoom(PM, snap(), []);
+    const { reviewWait } = buildControlRoom(PM, snap(), []).cards;
     // 2 d and 4 d: 3 d; the team's PR waits 1 d; the PR with red CI waits on its author, not on a review.
-    expect(flow.firstReview).toEqual({ outside: 72, team: 24, outsideCount: 2, teamCount: 1 });
-    expect(flow.inLine).toBe(1);
-    expect(flow.stuck).toEqual([5]);
+    expect(reviewWait).toEqual({ waiting: 3, oldestHours: 96, team: 24, contributors: 72, inLine: 1 });
   });
 
   it('counts a PR its author reviewed alone as waiting, and one someone else reviewed as not', () => {
@@ -138,7 +144,7 @@ describe('the Control room', () => {
         snapPr(pr(2, { head: HEAD, rollup: 'SUCCESS' }), { association: 'CONTRIBUTOR' }),
       ],
     });
-    expect(buildControlRoom(PM, s, []).flow.firstReview).toMatchObject({ teamCount: 1, outsideCount: 0 });
+    expect(buildControlRoom(PM, s, []).cards.reviewWait).toMatchObject({ waiting: 1, contributors: null });
   });
 
   it('never asks the project manager to approve runs: a stuck PR with runs waiting is a maintainer’s', () => {
@@ -202,5 +208,181 @@ describe('the Control room', () => {
       { login: 'ann', roles: ['dev'] },
       { login: 'pm', roles: ['planner'] },
     ]);
+  });
+});
+
+const merged = (n: number, o: Partial<MergedPr> = {}): MergedPr => ({
+  number: n,
+  title: `PR ${n}`,
+  url: `p${n}`,
+  author: 'bob',
+  authorAssociation: 'MEMBER',
+  isBot: false,
+  labels: [],
+  issues: [],
+  createdAt: '2026-11-20T00:00:00Z',
+  mergedAt: '2026-11-25T00:00:00Z',
+  firstReviewAt: null,
+  mergedBy: 'pm',
+  ...o,
+});
+const qaIssue = (n: number, o: Partial<QaIssue> = {}): QaIssue => ({
+  number: n,
+  qa: 'tess',
+  boardStatus: 'Waiting Review',
+  state: 'open',
+  statusSince: null,
+  qaCommentedAt: null,
+  closedAt: null,
+  ...o,
+});
+const now = new Date(NOW);
+
+describe('the six cards', () => {
+  it('splits the time from opened to done into first review, review and QA, against the 30 days before', () => {
+    const s = snap({
+      qaIssues: [
+        qaIssue(70, { qaCommentedAt: '2026-11-27T00:00:00Z' }), // tested 2 d after the merge
+        qaIssue(71), // still to test
+      ],
+      mergedRecent: [
+        // 1 d to a first review, 4 d of review, 2 d of QA: done in 7 d.
+        merged(1, { firstReviewAt: '2026-11-21T00:00:00Z', issues: [70] }),
+        // No QA issue: done at the merge, 5 d; reviewed in 2 d, merged 3 d later.
+        merged(2, { firstReviewAt: '2026-11-22T00:00:00Z' }),
+        // Still to test: in the review stages, not done yet.
+        merged(3, { firstReviewAt: '2026-11-23T00:00:00Z', issues: [71] }),
+        // Merged 40 days ago: the span before, 10 d.
+        merged(4, { createdAt: '2026-10-09T10:00:00Z', mergedAt: '2026-10-19T10:00:00Z' }),
+      ],
+    });
+    expect(timeCard(s, now)).toEqual({
+      days: 30,
+      count: 2,
+      hours: 6 * 24,
+      previous: 10 * 24,
+      stages: { firstReview: 2 * 24, review: 3 * 24, qa: 2 * 24 },
+    });
+  });
+
+  it('counts the QA queue as To test has it, and the week in and out', () => {
+    const s = snap({
+      board: [
+        board(80, 'Waiting Review', { labels: ['qa-assigned'], qa: 'tess', statusSince: '2026-11-23T10:00:00Z' }),
+        board(81, 'Waiting Review', { labels: ['qa-assigned'], qa: 'tess', statusSince: '2026-11-26T10:00:00Z' }),
+        // Answered since it got there: their part done.
+        board(82, 'Waiting Review', {
+          labels: ['qa-assigned'],
+          qa: 'tess',
+          statusSince: '2026-11-20T00:00:00Z',
+          qaCommentedAt: '2026-11-27T00:00:00Z',
+        }),
+        board(83, 'Waiting Review', { labels: ['qa-assigned'] }), // no QA named: Needs you has it
+      ],
+      qaIssues: [
+        qaIssue(80),
+        qaIssue(81),
+        qaIssue(82, { qaCommentedAt: '2026-11-27T00:00:00Z' }),
+        qaIssue(84, { state: 'closed', qaCommentedAt: '2026-11-15T00:00:00Z' }), // tested before the week
+      ],
+      mergedRecent: [
+        merged(1, { issues: [80, 81], mergedAt: '2026-11-23T00:00:00Z' }),
+        merged(2, { issues: [84], mergedAt: '2026-11-10T00:00:00Z' }),
+      ],
+    });
+    expect(qaQueueCard(s, now)).toEqual({ toTest: 2, oldestHours: 5 * 24, tested: 1, arrived: 2 });
+  });
+
+  it('counts the bugs opened and those closed as done in 14 days', () => {
+    const s = snap({
+      recentBugs: [
+        { number: 1, createdAt: '2026-11-20T00:00:00Z', closedAt: null, stateReason: null },
+        { number: 2, createdAt: '2026-11-25T00:00:00Z', closedAt: '2026-11-27T00:00:00Z', stateReason: 'completed' },
+        { number: 3, createdAt: '2026-10-01T00:00:00Z', closedAt: '2026-11-21T00:00:00Z', stateReason: 'completed' },
+        { number: 4, createdAt: '2026-10-01T00:00:00Z', closedAt: '2026-11-21T00:00:00Z', stateReason: 'not_planned' },
+        { number: 5, createdAt: '2026-10-01T00:00:00Z', closedAt: '2026-11-22T00:00:00Z', stateReason: 'duplicate' },
+        { number: 6, createdAt: '2026-11-02T00:00:00Z', closedAt: '2026-11-03T00:00:00Z', stateReason: 'completed' },
+      ],
+    });
+    expect(bugsCard(s, now)).toEqual({ days: 14, opened: 2, closed: 2 });
+  });
+
+  it('compares the crash reports since the latest nightly with those since the one before', () => {
+    const rel = (tag: string, publishedAt: string, prerelease = true) => ({
+      id: tag.length,
+      tag,
+      name: tag,
+      prerelease,
+      url: null,
+      publishedAt,
+      updatedAt: publishedAt,
+      assets: [],
+    });
+    const crash = (n: number, signature: string | null, createdAt: string) => ({
+      number: n,
+      title: `Crash ${n}`,
+      url: `c${n}`,
+      state: 'open' as const,
+      triaged: !!signature,
+      signature,
+      version: null,
+      kind: null,
+      os: null,
+      createdAt,
+    });
+    const s = snap({
+      releases: [
+        rel('nightly-25', '2026-11-25T00:00:00Z'),
+        rel('nightly-27', '2026-11-27T00:00:00Z'),
+        rel('v1.2.0', '2026-11-27T12:00:00Z', false),
+      ],
+      crashes: [
+        crash(1, 'A::old', '2026-11-20T00:00:00Z'),
+        crash(2, 'A::old', '2026-11-26T00:00:00Z'), // before the latest nightly
+        crash(3, null, '2026-11-25T12:00:00Z'), // not triaged yet: a report still
+        crash(4, 'a::OLD', '2026-11-27T05:00:00Z'),
+        crash(5, 'B::new', '2026-11-27T06:00:00Z'),
+        crash(6, 'B::new', '2026-11-28T06:00:00Z'),
+        crash(7, 'A::old', '2026-11-28T07:00:00Z'),
+        crash(8, 'B::new', '2026-11-28T08:00:00Z'),
+      ],
+    });
+    expect(crashesCard(s, now)).toEqual({
+      build: { tag: 'nightly-27', publishedAt: '2026-11-27T00:00:00Z' },
+      previousBuild: { tag: 'nightly-25', publishedAt: '2026-11-25T00:00:00Z' },
+      reports: 5,
+      previous: 2,
+      newSignatures: 1,
+      top: { signature: 'B::new', reports: 3 },
+    });
+  });
+
+  it("splits what the next stable release would ship by what QA says, by the Releases page's rule", () => {
+    const stable = [
+      { tag: 'v1.2.0', name: 'Aurora 1.2.0', url: 'r2', prerelease: false, publishedAt: '2026-11-20T00:00:00Z' },
+      { tag: 'v1.1.0', name: null, url: 'r1', prerelease: false, publishedAt: '2026-11-01T00:00:00Z' },
+    ];
+    const s = snap({
+      stableReleases: stable,
+      qaIssues: [
+        qaIssue(70, { qaCommentedAt: '2026-11-26T00:00:00Z' }), // tested after #1 merged
+        qaIssue(71, { qaCommentedAt: '2026-11-21T00:00:00Z' }), // a note before #2 merged: still to test
+        qaIssue(72, { boardStatus: 'Done' }),
+      ],
+      mergedRecent: [
+        merged(1, { issues: [70] }),
+        merged(2, { issues: [71], mergedAt: '2026-11-24T00:00:00Z' }),
+        merged(3, { issues: [72] }),
+        merged(4), // no QA issue
+        merged(5, { mergedAt: '2026-11-10T00:00:00Z', issues: [71] }), // in v1.2.0 already
+      ],
+    });
+    expect(shipCard(s)).toEqual({
+      since: { tag: 'v1.2.0', name: 'Aurora 1.2.0', url: 'r2', publishedAt: '2026-11-20T00:00:00Z' },
+      merged: 4,
+      tested: 2,
+      testing: 1,
+      noQa: 1,
+    });
   });
 });

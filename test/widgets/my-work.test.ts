@@ -418,6 +418,7 @@ describe('a person’s work', () => {
     const merged = (n: number, author: string, at: string, labels: string[], association = 'CONTRIBUTOR') => ({
       number: n,
       title: `PR ${n}`,
+      url: `https://github.com/x/y/pull/${n}`,
       author,
       authorAssociation: association,
       isBot: false,
@@ -426,6 +427,7 @@ describe('a person’s work', () => {
       createdAt: '2026-11-10T00:00:00Z',
       mergedAt: at,
       firstReviewAt: null,
+      mergedBy: null,
     });
     const s = snap({
       planners: ['alice'],

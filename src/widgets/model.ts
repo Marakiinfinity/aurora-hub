@@ -131,6 +131,7 @@ export interface SnapshotIssue {
 export interface MergedPr {
   number: number;
   title: string;
+  url: string;
   author: string | null;
   authorAssociation: string | null;
   isBot: boolean;
@@ -141,6 +142,27 @@ export interface MergedPr {
   mergedAt: string;
   /** Its first review comment by someone else (`## Review`…), null when the Hub has none. */
   firstReviewAt: string | null;
+  mergedBy: string | null;
+}
+
+/** An issue given to a QA (`qa-assigned`), as the Control room's history reads it. */
+export interface QaIssue {
+  number: number;
+  qa: string | null;
+  boardStatus: string | null;
+  state: 'open' | 'closed';
+  statusSince: string | null;
+  qaCommentedAt: string | null;
+  closedAt: string | null;
+}
+
+/** A bug (issue type Bug, or the `bug` label) opened or closed lately: the Control room's Bugs in vs out. */
+export interface RecentBug {
+  number: number;
+  createdAt: string | null;
+  closedAt: string | null;
+  /** GitHub's: completed, not_planned, duplicate…; null while open or unknown. */
+  stateReason: string | null;
 }
 
 export interface Snapshot extends Phase2Snapshot {
@@ -168,6 +190,12 @@ export interface Snapshot extends Phase2Snapshot {
   claims?: IssueClaim[];
   /** The PRs merged in the last MERGED_DAYS, the newest first (src/widgets/snapshot.ts). */
   mergedRecent?: MergedPr[];
+  /** The stable releases (src/widgets/releases.ts stableReleases), the newest first: Waiting to ship. */
+  stableReleases?: { tag: string; name: string | null; url: string | null; prerelease: boolean; publishedAt: string }[];
+  /** The QA issues open, and those closed since mergedRecent starts. */
+  qaIssues?: QaIssue[];
+  /** Bugs opened or closed in the last 30 days. */
+  recentBugs?: RecentBug[];
 }
 
 /** A PR as every widget shows it. */

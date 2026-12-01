@@ -2897,12 +2897,18 @@ a.person-link:hover {
 .plan-lead {
   margin: var(--sp-1) 0 0;
 }
-.plan-flow {
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+/* The six cards: three a row, two on a narrower screen, one on a phone. */
+.plan-cards {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-@media (max-width: 720px) {
-  .plan-flow {
+@media (max-width: 1100px) {
+  .plan-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .plan-cards {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 /* Needs you and the rest, with Team load in a narrow column beside it. */

@@ -1,6 +1,6 @@
 // Reads what the widgets need from the database in a handful of queries.
 
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { type FileConfig, isBot } from '../config/config.js';
 import { loadClaims, loadOffers } from '../contribute/store.js';
 import type { Db } from '../db/client.js';
@@ -20,14 +20,17 @@ import {
 } from '../db/schema.js';
 import { liveClaims, withClaims } from '../domain/contribute.js';
 import { net } from '../domain/dotnet-regex.js';
+import { linkedIssues } from '../domain/issue-refs.js';
 import { type CheckContext, lastAskComment, lastReviewComment, type PrState } from '../domain/pr-state.js';
+import { hasQaLabel } from '../domain/qa.js';
 import type { TasksSummary } from '../domain/tasks.js';
 import { loadQueueChoice } from '../priorities/store.js';
 import { iso } from '../state/pr-state-store.js';
 import { loadAgentTasks } from '../work/report.js';
 import type { SnapshotCrash } from './crashes.js';
-import { isOutside, type Snapshot, type SnapshotPr } from './model.js';
+import { isOutside, type MergedPr, type QaIssue, type RecentBug, type Snapshot, type SnapshotPr } from './model.js';
 import { EMPTY_PHASE2, type Phase2Snapshot } from './phase2.js';
+import { stableReleases } from './releases.js';
 import { type ReviewPosted, reviewersByPr, type SnapshotAgentRow } from './work.js';
 
 /** The configured repository's id, once the backfill or a webhook has stored it. */
@@ -221,11 +224,141 @@ export async function loadSnapshot(
     ...(await loadPhase2(db, repoId, config)),
     crashes: await loadCrashes(db, repoId),
     reviewsPosted: await loadReviewsPosted(db, repoId, now),
+    ...(await loadHistory(db, repoId, config, now, open)),
   };
   // Who is reviewing each PR now, for the PR cards.
   const reviewers = reviewersByPr(snapshot);
   for (const p of snapshot.prs) p.reviewing = reviewers.get(p.number) ?? [];
   return snapshot;
+}
+
+/** How far back the Control room's history reads, at least: Where the time goes compares two 30-day spans. */
+const HISTORY_DAYS = 60;
+/** Bugs in vs out's span, and a little more. */
+const BUG_DAYS = 30;
+
+/**
+ * The Control room's history (src/widgets/control-room.ts): the stable
+ * releases; the PRs merged since the latest of them, or in the last 60 days
+ * if that is longer ago, each with its first review by someone else; the QA
+ * issues open and closed since; the bugs opened or closed in 30 days.
+ */
+async function loadHistory(
+  db: Db,
+  repoId: number,
+  config: Pick<FileConfig, 'bots'>,
+  now: Date,
+  open: (typeof issues.$inferSelect)[],
+): Promise<Pick<Snapshot, 'stableReleases' | 'mergedRecent' | 'qaIssues' | 'recentBugs'>> {
+  const stable = stableReleases(
+    (
+      await db
+        .select({
+          tag: releases.tag,
+          name: releases.name,
+          url: releases.url,
+          prerelease: releases.prerelease,
+          publishedAt: releases.publishedAt,
+        })
+        .from(releases)
+        .where(
+          and(
+            eq(releases.repoId, repoId),
+            eq(releases.draft, false),
+            eq(releases.prerelease, false),
+            isNotNull(releases.publishedAt),
+          ),
+        )
+    ).map((r) => ({ ...r, publishedAt: r.publishedAt ? iso(r.publishedAt) : null })),
+  );
+  const back = new Date(now.getTime() - HISTORY_DAYS * 86_400_000).toISOString();
+  const since = stable[0] && stable[0].publishedAt < back ? stable[0].publishedAt : back;
+  const merged = (
+    await db
+      .select()
+      .from(pullRequests)
+      .where(
+        and(
+          eq(pullRequests.repoId, repoId),
+          eq(pullRequests.state, 'merged'),
+          isNotNull(pullRequests.mergedAt),
+          gte(pullRequests.mergedAt, since),
+        ),
+      )
+  ).filter((p) => !isBot(config, p.authorLogin, p.authorType));
+  // The first review comment by someone other than the author, under the team's headings (AGENTS.md section 11).
+  const first = merged.length
+    ? await db
+        .select({ pr: prComments.prNumber, at: sql<string>`min(${prComments.createdAt})` })
+        .from(prComments)
+        .innerJoin(
+          pullRequests,
+          and(eq(pullRequests.repoId, prComments.repoId), eq(pullRequests.number, prComments.prNumber)),
+        )
+        .where(
+          and(
+            eq(prComments.repoId, repoId),
+            inArray(
+              prComments.prNumber,
+              merged.map((p) => p.number),
+            ),
+            sql`${prComments.authorLogin} is distinct from ${pullRequests.authorLogin}`,
+            sql`${prComments.body} ~ '^\\s*## (Review|Maintainer review|Changes requested)'`,
+          ),
+        )
+        .groupBy(prComments.prNumber)
+    : [];
+  const firstAt = new Map(first.map((f) => [f.pr, iso(f.at)]));
+  const closed = await db
+    .select()
+    .from(issues)
+    .where(and(eq(issues.repoId, repoId), eq(issues.state, 'closed'), gte(issues.closedAt, since)));
+  const qaIssue = (i: typeof issues.$inferSelect): QaIssue => ({
+    number: i.number,
+    qa: i.qa,
+    boardStatus: i.boardStatus,
+    state: i.state === 'closed' ? 'closed' : 'open',
+    statusSince: i.statusSince ? iso(i.statusSince) : null,
+    qaCommentedAt: i.qaCommentedAt ? iso(i.qaCommentedAt) : null,
+    closedAt: i.closedAt ? iso(i.closedAt) : null,
+  });
+  const bugSince = new Date(now.getTime() - BUG_DAYS * 86_400_000).toISOString();
+  const isBug = (i: typeof issues.$inferSelect) =>
+    i.issueType?.toLowerCase() === 'bug' || i.labels.some((l) => l.toLowerCase() === 'bug');
+  const bugs = await db
+    .select()
+    .from(issues)
+    .where(and(eq(issues.repoId, repoId), or(gte(issues.createdAt, bugSince), gte(issues.closedAt, bugSince))));
+  return {
+    stableReleases: stable,
+    mergedRecent: merged.map(
+      (p): MergedPr => ({
+        number: p.number,
+        title: p.title,
+        url: p.url,
+        author: p.authorLogin,
+        authorAssociation: p.authorAssociation,
+        isBot: false,
+        labels: p.labels,
+        issues: linkedIssues(p),
+        createdAt: p.createdAt ? iso(p.createdAt) : null,
+        mergedAt: iso(p.mergedAt as string),
+        firstReviewAt: firstAt.get(p.number) ?? null,
+        mergedBy: p.mergedBy,
+      }),
+    ),
+    qaIssues: [...open, ...closed].filter((i) => hasQaLabel(i.labels)).map(qaIssue),
+    recentBugs: bugs
+      .filter((i) => isBug(i) && !isBot(config, i.authorLogin, i.authorType))
+      .map(
+        (i): RecentBug => ({
+          number: i.number,
+          createdAt: i.createdAt ? iso(i.createdAt) : null,
+          closedAt: i.closedAt ? iso(i.closedAt) : null,
+          stateReason: i.stateReason,
+        }),
+      ),
+  };
 }
 
 /** The latest review comment (`## Review`, `## Maintainer review`, `## Changes requested`) per PR and author, in the last two weeks, and whether it asks for changes. */

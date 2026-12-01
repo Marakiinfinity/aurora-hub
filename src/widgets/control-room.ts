@@ -8,14 +8,14 @@
 // gives the people who sign in.
 
 import { workRoles } from '../access/access.js';
+import { latestBuilds } from '../domain/builds.js';
 import { linkedIssues } from '../domain/issue-refs.js';
-import { placeOf } from '../domain/pipeline.js';
 import { PR_SLOT_LABEL } from '../domain/pr-slots.js';
 import { hasQaLabel } from '../domain/qa.js';
 import { isEpic } from './epics.js';
-import { buildMergeQueue, typicalQueueMinutes } from './merge-queue.js';
-import { focusView, isOutside, type Snapshot, type SnapshotPr } from './model.js';
+import { focusView, isOutside, type MergedPr, type QaIssue, type Snapshot, type SnapshotPr } from './model.js';
 import { buildMyWork, type Role, TO_TEST, type WorkItem } from './my-work.js';
+import { buildReleases } from './releases.js';
 
 export interface TriageIssue {
   number: number;
@@ -70,18 +70,70 @@ export interface ControlRoomModel {
   triage: TriageIssue[];
   people: PlanPerson[];
   team: TeamLoad;
-  flow: {
-    /** Median hours open PRs have waited for a first review, contributors' and the team's; null with none. */
-    firstReview: { outside: number | null; team: number | null; outsideCount: number; teamCount: number };
-    /** Minutes a green merge group usually takes; null under 3 groups. */
-    queueMinutes: number | null;
-    queued: number;
-    /** Open PRs past their lane's stuck limit (src/domain/pipeline.ts), the longest first. */
-    stuck: number[];
+  /** The six cards at the top: where things stand and which way they go. */
+  cards: ControlRoomCards;
+  steering: { focus: string | null; offers: number; claims: number };
+}
+
+/** Where the time goes: the PRs merged in the last `days`, from opened to done (tested, or merged with no QA). */
+export interface TimeCard {
+  days: number;
+  /** The PRs done in the span: merged with no QA issue, or merged and tested. */
+  count: number;
+  /** Median hours from opened to done; null with none. */
+  hours: number | null;
+  /** The same over the `days` before; null with none. */
+  previous: number | null;
+  /** Median hours of each stage, over the PRs that went through it. */
+  stages: { firstReview: number | null; review: number | null; qa: number | null };
+}
+
+export interface ControlRoomCards {
+  time: TimeCard;
+  /** Open PRs on a reviewer's move with no review by anyone else yet (src/widgets/control-room.ts). */
+  reviewWait: {
+    waiting: number;
+    oldestHours: number | null;
+    /** Median hours waited, the team's PRs and the contributors'. */
+    team: number | null;
+    contributors: number | null;
     /** Outside contributors' PRs waiting for a review slot. */
     inLine: number;
   };
-  steering: { focus: string | null; offers: number; claims: number };
+  /** Issues in Waiting Review a QA hasn't had their say on since; the last 7 days' in and out. */
+  qaQueue: {
+    toTest: number;
+    oldestHours: number | null;
+    /** QA issues whose QA commented in the last 7 days. */
+    tested: number;
+    /** QA issues a PR merged for in the last 7 days. */
+    arrived: number;
+  };
+  /** Bugs opened and closed in the last `days` (closed as not planned or duplicate left out). */
+  bugs: { days: number; opened: number; closed: number };
+  /** Crash reports since the latest nightly, against the span between the one before it and it. */
+  crashes: {
+    /** The latest nightly; null with none (then the last 7 days against the 7 before). */
+    build: { tag: string; publishedAt: string } | null;
+    previousBuild: { tag: string; publishedAt: string } | null;
+    reports: number;
+    previous: number;
+    /** Signatures first reported in the span. */
+    newSignatures: number;
+    /** The most reported signature in the span. */
+    top: { signature: string; reports: number } | null;
+  };
+  /** The PRs merged since the latest stable release (src/widgets/releases.ts), by what QA says. */
+  ship: {
+    since: { tag: string; name: string | null; url: string | null; publishedAt: string } | null;
+    merged: number;
+    /** Every QA issue it is linked to tested since it merged (or closed, or Done). */
+    tested: number;
+    /** A QA issue still to test. */
+    testing: number;
+    /** No QA issue linked. */
+    noQa: number;
+  };
 }
 
 const same = (a: string | null | undefined, b: string) => !!a && a.toLowerCase() === b.toLowerCase();
@@ -205,11 +257,6 @@ export function buildControlRoom(
   const hours = (p: SnapshotPr) => (now.getTime() - Date.parse(p.createdAt ?? p.updatedAt)) / 3_600_000;
   const outside = waitingFirst.filter(isOutside);
   const team = waitingFirst.filter((p) => !isOutside(p));
-  const stuck = open
-    .map((p) => ({ p, place: placeOf(p, now) }))
-    .filter((x) => x.place.age === 'stuck')
-    .sort((a, b) => (a.place.since ?? '').localeCompare(b.place.since ?? ''))
-    .map((x) => x.p.number);
 
   return {
     computedAt: snap.computedAt,
@@ -223,22 +270,19 @@ export function buildControlRoom(
       ),
     })),
     team: buildTeamLoad(people, snap),
-    flow: {
-      firstReview: {
-        outside: median(outside.map(hours)),
+    cards: {
+      time: timeCard(snap, now),
+      reviewWait: {
+        waiting: waitingFirst.length,
+        oldestHours: waitingFirst.length ? Math.max(...waitingFirst.map(hours)) : null,
         team: median(team.map(hours)),
-        outsideCount: outside.length,
-        teamCount: team.length,
+        contributors: median(outside.map(hours)),
+        inLine: snap.prs.filter((p) => !p.isBot && isOutside(p) && hasLabel(p, PR_SLOT_LABEL)).length,
       },
-      queueMinutes: typicalQueueMinutes(snap.queueRuns ?? []),
-      // As the Merge queue card and Pulse count it: in the queue, auto-merge requests apart.
-      queued: buildMergeQueue(
-        open.filter((p) => !p.isBot),
-        snap.queueRuns ?? [],
-        (p) => p.number,
-      ).items.filter((i) => i.place > 0).length,
-      stuck,
-      inLine: snap.prs.filter((p) => !p.isBot && isOutside(p) && hasLabel(p, PR_SLOT_LABEL)).length,
+      qaQueue: qaQueueCard(snap, now),
+      bugs: bugsCard(snap, now),
+      crashes: crashesCard(snap, now),
+      ship: shipCard(snap),
     },
     steering: {
       focus: focusView(planner.login, snap).team,
@@ -246,5 +290,179 @@ export function buildControlRoom(
       offers: new Set((snap.offers ?? []).map((o) => o.number)).size,
       claims: (snap.claims ?? []).length,
     },
+  };
+}
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const between = (from: string | null | undefined, to: string | null | undefined) =>
+  from && to && to >= from ? (Date.parse(to) - Date.parse(from)) / HOUR : null;
+
+/** The QA issues a merged PR is linked to. */
+function qaOf(p: MergedPr, qa: Map<number, QaIssue>): QaIssue[] {
+  return p.issues.map((n) => qa.get(n)).filter((i): i is QaIssue => !!i);
+}
+
+/** When the QA had their say on `i` after `mergedAt`: their comment, else its closing; null while still to test. */
+function testedAfter(i: QaIssue, mergedAt: string): string | null {
+  if (i.qaCommentedAt && i.qaCommentedAt > mergedAt) return i.qaCommentedAt;
+  if (i.closedAt && i.closedAt > mergedAt) return i.closedAt;
+  return null;
+}
+
+/**
+ * Where the time goes, over the PRs merged in the last 30 days: from opened
+ * to the first review by someone else, from it to the merge, from the merge
+ * to the QA's say on every QA issue it is linked to. Done: merged with no QA
+ * issue, or tested; one still to test isn't counted yet.
+ */
+export function timeCard(snap: Snapshot, now: Date, days = 30): TimeCard {
+  const qa = new Map((snap.qaIssues ?? []).map((i) => [i.number, i]));
+  const span = (from: number, to: number) => {
+    const start = new Date(now.getTime() - from * DAY).toISOString();
+    const end = new Date(now.getTime() - to * DAY).toISOString();
+    const totals: number[] = [];
+    const firstReview: number[] = [];
+    const review: number[] = [];
+    const qaWait: number[] = [];
+    for (const p of snap.mergedRecent ?? []) {
+      if (p.isBot || p.mergedAt < start || p.mergedAt >= end) continue;
+      const first = p.firstReviewAt && p.firstReviewAt <= p.mergedAt ? p.firstReviewAt : null;
+      const wait = between(p.createdAt, first);
+      if (wait != null) firstReview.push(wait);
+      const rev = between(first, p.mergedAt);
+      if (rev != null) review.push(rev);
+      const linked = qaOf(p, qa);
+      const tested = linked.map((i) => testedAfter(i, p.mergedAt));
+      if (tested.some((t) => !t)) continue;
+      const done = tested.length ? (tested as string[]).sort().at(-1) : p.mergedAt;
+      if (tested.length) {
+        const q = between(p.mergedAt, done);
+        if (q != null) qaWait.push(q);
+      }
+      const total = between(p.createdAt, done);
+      if (total != null) totals.push(total);
+    }
+    return { totals, firstReview, review, qaWait };
+  };
+  const cur = span(days, 0);
+  return {
+    days,
+    count: cur.totals.length,
+    hours: median(cur.totals),
+    previous: median(span(2 * days, days).totals),
+    stages: { firstReview: median(cur.firstReview), review: median(cur.review), qa: median(cur.qaWait) },
+  };
+}
+
+/** The QA queue: to test now, as Today's To test has it, and the last 7 days' in and out. */
+export function qaQueueCard(snap: Snapshot, now: Date): ControlRoomCards['qaQueue'] {
+  const week = new Date(now.getTime() - 7 * DAY).toISOString();
+  const waiting = snap.board.filter(
+    (b) =>
+      b.boardStatus === TO_TEST &&
+      !!b.qa &&
+      hasQaLabel(b.labels) &&
+      !isEpic(b) &&
+      !(b.qaCommentedAt && b.statusSince && b.qaCommentedAt > b.statusSince),
+  );
+  const qaNumbers = new Set((snap.qaIssues ?? []).map((i) => i.number));
+  const arrived = new Set(
+    (snap.mergedRecent ?? [])
+      .filter((p) => p.mergedAt >= week)
+      .flatMap((p) => p.issues.filter((n) => qaNumbers.has(n))),
+  );
+  return {
+    toTest: waiting.length,
+    oldestHours: waiting.length
+      ? Math.max(...waiting.map((b) => between(b.statusSince ?? b.updatedAt, now.toISOString()) ?? 0))
+      : null,
+    tested: (snap.qaIssues ?? []).filter((i) => !!i.qaCommentedAt && i.qaCommentedAt >= week).length,
+    arrived: arrived.size,
+  };
+}
+
+/** Bugs in vs out over `days`: those opened, and those closed as done (not planned and duplicates left out). */
+export function bugsCard(snap: Snapshot, now: Date, days = 14): ControlRoomCards['bugs'] {
+  const since = new Date(now.getTime() - days * DAY).toISOString();
+  const bugs = snap.recentBugs ?? [];
+  return {
+    days,
+    opened: bugs.filter((b) => !!b.createdAt && b.createdAt >= since).length,
+    closed: bugs.filter(
+      (b) => !!b.closedAt && b.closedAt >= since && b.stateReason !== 'not_planned' && b.stateReason !== 'duplicate',
+    ).length,
+  };
+}
+
+/** Crash health: reports since the latest nightly against the span before it, by the nightlies' dates. */
+export function crashesCard(snap: Snapshot, now: Date): ControlRoomCards['crashes'] {
+  const nightlies = (snap.releases ?? [])
+    .filter((r) => r.prerelease && r.publishedAt)
+    .sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? ''));
+  const latest = latestBuilds(snap.releases ?? []).nightly;
+  const before = nightlies.find((r) => latest?.publishedAt && (r.publishedAt ?? '') < latest.publishedAt);
+  const since = latest?.publishedAt ?? new Date(now.getTime() - 7 * DAY).toISOString();
+  const from = before?.publishedAt ?? new Date(Date.parse(since) - 7 * DAY).toISOString();
+  const crashes = (snap.crashes ?? []).filter((c) => c.createdAt);
+  const inSpan = crashes.filter((c) => (c.createdAt as string) >= since);
+  const firstSeen = new Map<string, string>();
+  const counts = new Map<string, { signature: string; reports: number }>();
+  for (const c of crashes) {
+    if (!c.signature) continue;
+    const key = c.signature.toLowerCase();
+    const at = c.createdAt as string;
+    if (!firstSeen.has(key) || at < (firstSeen.get(key) as string)) firstSeen.set(key, at);
+    if (at >= since) counts.set(key, { signature: c.signature, reports: (counts.get(key)?.reports ?? 0) + 1 });
+  }
+  const top = [...counts.values()].sort((a, b) => b.reports - a.reports || a.signature.localeCompare(b.signature))[0];
+  const build = (r: { tag: string; publishedAt: string | null } | null | undefined) =>
+    r?.publishedAt ? { tag: r.tag, publishedAt: r.publishedAt } : null;
+  return {
+    build: build(latest),
+    previousBuild: build(before),
+    reports: inSpan.length,
+    previous: crashes.filter((c) => (c.createdAt as string) >= from && (c.createdAt as string) < since).length,
+    newSignatures: [...counts.keys()].filter((k) => (firstSeen.get(k) as string) >= since).length,
+    top: top ?? null,
+  };
+}
+
+/** Waiting to ship: what the next stable release would bring (the Releases page's rule), by what QA says. */
+export function shipCard(snap: Snapshot): ControlRoomCards['ship'] {
+  const stable = snap.stableReleases ?? [];
+  const merged = (snap.mergedRecent ?? []).filter((p) => !p.isBot);
+  const { unreleased } = buildReleases(
+    stable,
+    merged.map((p) => ({
+      number: p.number,
+      title: p.title,
+      url: p.url,
+      author: p.author,
+      mergedBy: p.mergedBy,
+      mergedAt: p.mergedAt,
+    })),
+    0,
+  );
+  const latest = stable[0]?.publishedAt;
+  const qa = new Map((snap.qaIssues ?? []).map((i) => [i.number, i]));
+  let tested = 0;
+  let testing = 0;
+  let noQa = 0;
+  for (const p of merged) {
+    if (latest && p.mergedAt < latest) continue;
+    const linked = qaOf(p, qa);
+    if (!linked.length) noQa++;
+    else if (linked.every((i) => testedAfter(i, p.mergedAt) || i.boardStatus === 'Done' || i.state === 'closed'))
+      tested++;
+    else testing++;
+  }
+  const since = stable[0];
+  return {
+    since: since ? { tag: since.tag, name: since.name, url: since.url, publishedAt: since.publishedAt } : null,
+    merged: unreleased.total,
+    tested,
+    testing,
+    noQa,
   };
 }
