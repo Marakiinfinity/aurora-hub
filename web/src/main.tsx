@@ -31,6 +31,7 @@ import { PrPanelProvider } from './PrPanel';
 import { PullsPage } from './Pulls';
 import { PulsePage } from './Pulse';
 import { Activity, Builds, Epics, Milestones } from './phase2';
+import { ReleasesPage } from './Releases';
 import { isLensView, navigate, OFFERS_PATH, usePath, useRoute } from './route';
 import { Search } from './Search';
 import { Settings } from './Settings';
@@ -190,6 +191,8 @@ function App() {
           <PulsePage roles={roles} home={home} />
         ) : route.page === 'machines' ? (
           <MachinesPage login={me?.login} />
+        ) : route.page === 'releases' ? (
+          <ReleasesPage />
         ) : route.page === 'plan' ? (
           <ControlRoomPage />
         ) : route.page === 'today' ? (

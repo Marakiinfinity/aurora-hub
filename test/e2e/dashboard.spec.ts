@@ -23,7 +23,7 @@ test('a member signs in, sees the widgets, and a review comment arrives live', a
   await expect(page).toHaveURL(/\/plan$/);
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Pulse' }).click();
   await expect(page.locator('.tile.you')).toContainText('to act on');
-  await expect(page.locator('.tiles .tile')).toHaveCount(8);
+  await expect(page.locator('.tiles .tile')).toHaveCount(9);
   await expect(tile(page, 'main and builds')).toContainText('CI green');
   await expect(tile(page, 'Pull requests')).toContainText('stuck');
 
@@ -62,7 +62,7 @@ test('a member signs in, sees the widgets, and a review comment arrives live', a
 test('on a phone the tiles are one column', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/auth/login?next=/pulse');
-  await expect(page.locator('.tiles .tile')).toHaveCount(8);
+  await expect(page.locator('.tiles .tile')).toHaveCount(9);
   const xs = await page.locator('.tiles .tile').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().x));
   expect(new Set(xs.map(Math.round)).size).toBe(1);
 });

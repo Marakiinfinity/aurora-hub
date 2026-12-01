@@ -9,7 +9,7 @@ import type { Db } from '../../src/db/client.js';
 import { buildServer } from '../../src/http/server.js';
 import { localBus } from '../../src/redis.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
-import { storeIssueNode, storeMilestoneNode } from '../../src/sync/repo-store.js';
+import { storeIssueNode, storeMilestoneNode, storeReleaseNode } from '../../src/sync/repo-store.js';
 import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
 import { WidgetService } from '../../src/widgets/service.js';
 import { pr } from '../fixtures/prs/cases.js';
@@ -319,8 +319,97 @@ describe('the page routes', () => {
     expect(snap.prs.map((p) => p.number)).not.toContain(53);
   });
 
+  it('give the releases: the PRs merged in each stable release, who made and who merged each', async () => {
+    for (const [id, tag, at, prerelease] of [
+      [1, 'v0.9.0', '2026-11-20T00:00:00Z', false],
+      // A nightly and a pack of files split nothing.
+      [2, 'v0.9.1-beta.1', '2026-11-24T00:00:00Z', true],
+      [3, 'ffmpeg-1', '2026-11-24T06:00:00Z', false],
+      [4, 'v0.9.1', '2026-11-24T12:00:00Z', false],
+    ] as const)
+      await storeReleaseNode(db, REPO.id, {
+        databaseId: id,
+        tagName: tag,
+        name: `Aurora Viewer ${tag}`,
+        isPrerelease: prerelease,
+        isDraft: false,
+        url: `https://github.com/x/releases/tag/${tag}`,
+        publishedAt: at,
+        updatedAt: at,
+      });
+    const merges = [
+      // Before the first release, and in v0.9.1.
+      { ...pr(60), author: { login: 'bob' }, mergedAt: '2026-11-19T10:00:00Z', mergedBy: { login: 'pm' } },
+      { ...pr(61), author: { login: 'bob' }, mergedAt: '2026-11-22T10:00:00Z', mergedBy: { login: 'alice' } },
+      // Since v0.9.1, with #43 (merged by nobody known: read before the Hub kept it): hers, and a bot's,
+      // which never shows.
+      { ...pr(62), author: { login: 'alice' }, mergedAt: '2026-11-25T12:00:00Z', mergedBy: { login: 'pm' } },
+      {
+        ...pr(63),
+        author: { login: 'renovate[bot]', __typename: 'Bot' },
+        mergedAt: '2026-11-25T11:00:00Z',
+        mergedBy: { login: 'pm' },
+      },
+    ];
+    for (const n of merges)
+      await db.transaction((tx) => storePrNode(tx, REPO.id, { ...n, state: 'MERGED' as const }, NOW));
+    await widgets.refresh();
+    const m = (await get('/api/releases')).json();
+    expect(m.unreleased).toEqual({
+      prs: [
+        {
+          number: 62,
+          title: 'PR 62',
+          url: 'https://github.com/Aurora-Viewer/Aurora-Viewer/pull/62',
+          author: 'alice',
+          mergedBy: 'pm',
+          mergedAt: '2026-11-25T12:00:00.000Z',
+        },
+        expect.objectContaining({ number: 43, author: 'Alice', mergedBy: null }),
+      ],
+      total: 2,
+    });
+    expect(
+      m.releases.map((r: { tag: string; prs: { number: number }[] }) => [r.tag, r.prs.map((p) => p.number)]),
+    ).toEqual([
+      ['v0.9.1', [61]],
+      ['v0.9.0', [60]],
+    ]);
+    expect(m.releases[0]).toMatchObject({
+      name: 'Aurora Viewer v0.9.1',
+      publishedAt: '2026-11-24T12:00:00.000Z',
+      prs: [{ number: 61, author: 'bob', mergedBy: 'alice', mergedAt: '2026-11-22T10:00:00.000Z' }],
+    });
+    expect(m.older).toBe(0);
+    // One at a time: the older one counted, not read.
+    const one = (await get('/api/releases?count=1')).json();
+    expect(one.releases.map((r: { tag: string }) => r.tag)).toEqual(['v0.9.1']);
+    expect(one.older).toBe(1);
+    // Only her own PRs: bob's are as if they weren't there.
+    await setAccessRule(
+      db,
+      { role: 'dev' },
+      { prs: { level: 'mine', labels: [] }, issues: { level: 'mine', labels: [] }, qa: 'none' },
+      'pm',
+    );
+    await widgets.refresh();
+    const mine = (await get('/api/releases')).json();
+    expect(mine.unreleased.total).toBe(2);
+    expect(mine.releases.map((r: { tag: string; total: number }) => [r.tag, r.total])).toEqual([
+      ['v0.9.1', 0],
+      ['v0.9.0', 0],
+    ]);
+  });
+
   it('need a sign-in', async () => {
-    for (const url of ['/api/people/alice', '/api/issues/21', '/api/epics/20', '/api/milestones/3', '/api/qa'])
+    for (const url of [
+      '/api/people/alice',
+      '/api/issues/21',
+      '/api/epics/20',
+      '/api/milestones/3',
+      '/api/qa',
+      '/api/releases',
+    ])
       expect((await app.inject({ url })).statusCode).toBe(401);
   });
 });

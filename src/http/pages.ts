@@ -5,6 +5,7 @@
 //   GET /api/epics/:number       an epic's sub-issues by board column, with their PRs
 //   GET /api/milestones/:number  a milestone's issues the same way, and its epics
 //   GET /api/qa                  the issues given to a QA, and what each QA has done
+//   GET /api/releases?count=     the newest stable releases and the PRs merged in each
 //
 // The latest snapshot holds the open PRs and issues; these read what it
 // doesn't: an epic's or a milestone's closed issues, someone's merges, and
@@ -12,7 +13,7 @@
 // (src/access/): the snapshot as it scopes it, and the rows read here
 // checked one by one.
 
-import { and, desc, eq, isNotNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, isNotNull, or, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { fixesGiven, givenToTest } from '../access/access.js';
 import type {} from '../auth/routes.js';
@@ -34,6 +35,7 @@ import {
   withoutPriorities,
 } from '../widgets/pages.js';
 import { buildQa } from '../widgets/qa.js';
+import { buildReleases, RELEASES_SHOWN, type ReleasePr, readBackTo } from '../widgets/releases.js';
 import type { Viewer, WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
 import { type ViewAs, viewerOf } from './viewer.js';
@@ -57,6 +59,8 @@ const MERGED_LIMIT = 10;
 const FIX_DAYS = 120;
 /** An epic's or a milestone's issues read at most: far more than any has. */
 const ISSUES_LIMIT = 2000;
+/** The releases one read of the Releases page asks for at most. */
+const RELEASES_MAX = 200;
 
 const number = (v: unknown) => {
   const n = Number(v);
@@ -148,6 +152,64 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
     // Their profile and what it placed: theirs and the planners' to see, nobody else's.
     const own = viewerOf(req).login.toLowerCase() === login.toLowerCase();
     return own || v.access.from === 'planner' ? person : { ...person, myWork: withoutPriorities(person.myWork) };
+  });
+
+  // The Releases page: what each stable release brought (src/widgets/releases.ts).
+  app.get('/api/releases', guarded, async (req) => {
+    const asked = Number((req.query as { count?: string }).count);
+    const count = Number.isSafeInteger(asked) && asked > 0 ? Math.min(asked, RELEASES_MAX) : RELEASES_SHOWN;
+    const id = await repo();
+    if (id == null) return buildReleases([], [], count);
+    const rels = (
+      await o.db
+        .select({
+          tag: releases.tag,
+          name: releases.name,
+          url: releases.url,
+          prerelease: releases.prerelease,
+          publishedAt: releases.publishedAt,
+        })
+        .from(releases)
+        .where(and(eq(releases.repoId, id), eq(releases.draft, false), isNotNull(releases.publishedAt)))
+    ).map((r) => ({ ...r, publishedAt: r.publishedAt ? iso(r.publishedAt) : null }));
+    const back = readBackTo(rels, count);
+    const rows = await o.db
+      .select({
+        number: pullRequests.number,
+        title: pullRequests.title,
+        url: pullRequests.url,
+        author: pullRequests.authorLogin,
+        authorType: pullRequests.authorType,
+        mergedBy: pullRequests.mergedBy,
+        mergedAt: pullRequests.mergedAt,
+        labels: pullRequests.labels,
+        // A label of an issue it closes or refers to shows it too (src/access/access.ts).
+        closesIssues: pullRequests.closesIssues,
+        refsIssues: pullRequests.refsIssues,
+      })
+      .from(pullRequests)
+      .where(
+        and(
+          eq(pullRequests.repoId, id),
+          eq(pullRequests.state, 'merged'),
+          isNotNull(pullRequests.mergedAt),
+          back ? gte(pullRequests.mergedAt, back) : undefined,
+        ),
+      );
+    const { v } = await o.widgets.view(viewerOf(req));
+    const merged = rows
+      .filter((p) => !isBot({ bots: o.bots }, p.author, p.authorType) && v.pr(p))
+      .map(
+        (p): ReleasePr => ({
+          number: p.number,
+          title: p.title,
+          url: p.url,
+          author: p.author,
+          mergedBy: p.mergedBy,
+          mergedAt: iso(p.mergedAt as string),
+        }),
+      );
+    return buildReleases(rels, merged, count);
   });
 
   app.get('/api/epics/:number', guarded, async (req, reply) => {

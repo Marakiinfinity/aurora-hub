@@ -246,8 +246,10 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
     qaIssue(931, 'Cloud shadows render', 'Waiting Review', 'qa-ann'),
   ])
     await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
-  // The fixes of qa-ann's issues, around the latest nightly: #920's in it, #931's after it.
+  // The fixes of qa-ann's issues, around the latest nightly: #920's in it, #931's after it. Both
+  // merged since the latest stable release; #59, fixing nothing on the board, in it (the Releases page).
   for (const [n, closes, hours] of [
+    [59, 0, 24 * 45],
     [60, 920, 48],
     [61, 931, 2],
   ] as const)
@@ -257,20 +259,29 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
         REPO.id,
         {
           ...pr(n),
-          title: n === 60 ? 'fix(chat): tabs keep their order' : 'fix(render): cloud shadows',
+          title:
+            n === 59
+              ? 'fix(login): screen layout'
+              : n === 60
+                ? 'fix(chat): tabs keep their order'
+                : 'fix(render): cloud shadows',
           state: 'MERGED' as const,
           // Not someone's: the search spec counts their open PRs.
           author: { login: 'dana' },
           mergedAt: ago(hours),
-          closingIssuesReferences: { nodes: [{ number: closes }] },
+          mergedBy: { login: n === 61 ? 'tester' : 'erin' },
+          closingIssuesReferences: { nodes: closes ? [{ number: closes }] : [] },
         },
         now.toISOString(),
       ),
     );
-  // The builds: a nightly yesterday, with its download, and a stable release a month ago.
+  // The builds: a nightly yesterday, with its download, and a stable release a month ago. Older: a
+  // pack of files, which is no viewer release, and the stable release before.
   for (const [id, tag, hours, prerelease] of [
     [7001, 'nightly-2026.11.28', 24, true],
     [7002, 'v0.9.0', 24 * 30, false],
+    [7003, 'ffmpeg-1', 24 * 40, false],
+    [7004, 'v0.8.0', 24 * 50, false],
   ] as const)
     await storeReleaseNode(db, REPO.id, {
       databaseId: id,

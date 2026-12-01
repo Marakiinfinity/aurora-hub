@@ -32,7 +32,10 @@ test('a contributor sees where each PR of theirs stands, in plain words', async 
   await expect(page.locator('main')).not.toContainText(/lane|Priorities profile|Today/);
 });
 
-test("a contributor's sidebar offers Pulse, Builds and the project, as their rule shows", async ({ page, context }) => {
+test("a contributor's sidebar offers Pulse, Builds, Releases and the project, as their rule shows", async ({
+  page,
+  context,
+}) => {
   await context.addCookies([{ name: 'e2e-as', value: 'visitor', url: 'http://localhost:18087' }]);
   await page.goto('/auth/login');
   await expect(page).toHaveURL(/\/contribute$/);
@@ -42,6 +45,8 @@ test("a contributor's sidebar offers Pulse, Builds and the project, as their rul
     'My machines',
     'Pulse',
     'Builds',
+    // Their own PRs, in the release each went out in.
+    'Releases',
     'Board',
     'Epics and milestones',
     'Crashes',
@@ -51,6 +56,7 @@ test("a contributor's sidebar offers Pulse, Builds and the project, as their rul
   await nav.getByRole('link', { name: 'Pulse', exact: true }).click();
   await expect(page.locator('.tiles .tile .tile-head span:first-child')).toHaveText([
     'main and builds',
+    'Releases',
     'Board',
     'Milestones',
     'Crashes this week',

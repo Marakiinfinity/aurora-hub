@@ -2306,6 +2306,21 @@ fieldset.segmented {
 .page-meter .meter {
   flex: 1;
 }
+/* Releases (web/src/Releases.tsx) */
+.releases > p.muted {
+  margin: 0 0 var(--sp-3);
+}
+.release .card-head .release-when {
+  font-size: var(--fs-12);
+}
+.release-prs .more-rows {
+  padding: var(--sp-1) var(--sp-4);
+  font-size: var(--fs-12);
+}
+.releases .button.more {
+  display: block;
+  margin: 0 auto;
+}
 /* The QA page's table of QAs (web/src/Pages.tsx QaPage) */
 .qa-people {
   width: 100%;

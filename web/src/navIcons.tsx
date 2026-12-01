@@ -14,6 +14,7 @@ import {
   IconListCheck,
   IconMapPinFilled,
   IconSunHigh,
+  IconTag,
   IconUserCheck,
   type TablerIcon,
 } from '@tabler/icons-react';
@@ -29,6 +30,7 @@ export const PAGE_ICONS: Record<string, TablerIcon> = {
   pulls: IconGitPullRequest,
   people: IconBriefcaseFilled,
   builds: IconHammer,
+  releases: IconTag,
   board: IconLayoutKanbanFilled,
   epics: IconMapPinFilled,
   crashes: IconBugFilled,

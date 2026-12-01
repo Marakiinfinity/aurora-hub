@@ -31,8 +31,8 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   screen, a tab bar on a phone
   ([the dashboard](docs/dashboard.md#pages-and-the-sidebar)).
 - **Pulse**: how the project is doing at a glance, in tiles, each opening
-  the page behind it: your counts, `main` and the builds, the pull requests
-  by lane, the merge queue, the board, the next milestone, contributors,
+  the page behind it: your counts, `main` and the builds, the latest
+  release, the pull requests by lane, the merge queue, the board, the next milestone, contributors,
   crashes this week and the latest
   ([the dashboard](docs/dashboard.md#pulse)).
 - **My machines**: your PCs that run a reporter, opt-in: each one's tasks
@@ -57,6 +57,9 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   ([Priorities](docs/priorities.md)). Pulse's You tile sums it up.
 - **Builds**: `main`'s CI, merge-queue runs, nightly and stable releases, and
   the self-hosted runners with their queues.
+- **Releases**: what each stable release brought, the newest first, and
+  what has merged since the latest: each PR, when it merged, who made it
+  and who merged it ([the dashboard](docs/dashboard.md#releases)).
 - **The board, milestones, epics and `TASKS.md`**, the board and
   `TASKS.md` searchable. Epics are landmarks, not work: each shows how many
   of its sub-issues are closed and open.

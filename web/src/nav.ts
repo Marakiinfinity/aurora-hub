@@ -168,6 +168,15 @@ export const NAV: NavPage[] = [
     lens: true,
   },
   {
+    id: 'releases',
+    label: 'Releases',
+    path: '/releases',
+    zone: 'team',
+    hint: 'what each stable release brought: the PRs merged in it, when, who made and who merged each',
+    needs: 'prs',
+    shows: everyone,
+  },
+  {
     id: 'board',
     label: 'Board',
     path: '/board',

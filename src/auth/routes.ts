@@ -458,6 +458,7 @@ export const APP_PAGES = [
   '/pulls',
   '/pulse',
   '/machines',
+  '/releases',
   '/plan',
   // The Control room's steering pages.
   '/plan/priorities',

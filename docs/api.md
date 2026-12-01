@@ -25,6 +25,7 @@ models leave out the rest.
 | `GET /api/epics/:number`             | An epic: its sub-issues by board column, with the PRs closing them                                          | read  |
 | `GET /api/milestones/:number`        | A milestone: its issues by board column, its epics                                                          | read  |
 | `GET /api/qa`                        | The issues given to a QA, and what each QA has done ([below](#people-epics-and-milestones))                 | read  |
+| `GET /api/releases?count=`           | The newest stable releases and the PRs merged in each ([below](#releases))                                  | read  |
 | `GET /api/contribute`                | The issues offered to you to take, and yours; a planner: everyone's ([below](#people-epics-and-milestones)) | read  |
 | `GET /api/plan`                      | The planners' Control room ([below](#people-epics-and-milestones)); 403 for anyone else                     | read  |
 | `GET /api/plan/as/<login>`           | A planner's View as: who they are, their roles and access; 403 for anyone else, 404 for a stranger          | read  |
@@ -96,6 +97,18 @@ a filter can take containing `q`, those starting with it first. `key` is
 
 What matches and in which order, and the filters: [the
 dashboard](dashboard.md#search-and-pages).
+
+### Releases
+
+`GET /api/releases?count=5` gives the `count` newest stable releases (5
+when not given, 200 at most), each `tag`, `name`, `url`, `publishedAt`,
+its `prs` and their `total`; `unreleased`, the `prs` merged since the
+latest and their `total`; and `older`, how many stable releases are left
+out. Each PR has `number`, `title`, `url`, `author`, `mergedBy` (`null`
+when not known) and `mergedAt`, the newest merge first, 300 at most a
+release. A stable release is one not marked as a prerelease whose tag is a
+plain version (`v0.9.14`); a PR is in the first one published after it
+merged ([the dashboard](dashboard.md#releases)).
 
 ### Your work
 

@@ -16,6 +16,7 @@ export type Route =
   | { page: 'home' }
   | { page: 'pulse' }
   | { page: 'machines' }
+  | { page: 'releases' }
   | { page: 'plan' }
   /** The Control room's steering pages: Priorities, Access, Offers (the planners' Contribute). */
   | { page: 'priorities' }
@@ -41,6 +42,7 @@ export function parseRoute(path: string): Route {
   if (path === '/' || path === '') return { page: 'home' };
   if (path === '/pulse') return { page: 'pulse' };
   if (path === '/machines') return { page: 'machines' };
+  if (path === '/releases') return { page: 'releases' };
   if (path === '/plan') return { page: 'plan' };
   if (path === '/plan/priorities') return { page: 'priorities' };
   if (path === '/plan/access') return { page: 'access' };
