@@ -23,6 +23,7 @@ export interface GqlPullRequest {
   createdAt?: string;
   closedAt?: string | null;
   mergedAt?: string | null;
+  mergedBy?: { login: string } | null;
   additions?: number;
   deletions?: number;
   headRefName?: string;

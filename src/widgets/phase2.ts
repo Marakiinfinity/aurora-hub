@@ -89,7 +89,15 @@ export interface SnapshotBoardIssue {
 }
 
 export interface SnapshotActivity {
-  merged: { number: number; title: string; url: string; author: string | null; at: string }[];
+  /** `mergedBy`: who merged it, null when unknown; absent from a snapshot built before it. */
+  merged: {
+    number: number;
+    title: string;
+    url: string;
+    author: string | null;
+    mergedBy?: string | null;
+    at: string;
+  }[];
   opened: { number: number; title: string; url: string; author: string | null; at: string }[];
 }
 

@@ -107,6 +107,8 @@ const pullRequest: Handler = async (tx, p) => {
     updatedAt: pr.updated_at ?? now(),
     closedAt: pr.closed_at ?? null,
     mergedAt: pr.merged_at ?? null,
+    // Absent from some payloads: left as stored, and the refresh reads it.
+    ...('merged_by' in pr ? { mergedBy: pr.merged_by?.login ?? null } : {}),
     refreshRequestedAt: now(),
   };
   const { repoId: _r, number: _n, ...set } = row;

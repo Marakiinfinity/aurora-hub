@@ -73,6 +73,8 @@ export async function storePrNode(tx: Tx, repoId: number, p: GqlPullRequest, fet
     updatedAt: p.updatedAt,
     closedAt: p.closedAt ?? null,
     mergedAt: p.mergedAt ?? null,
+    // Absent from older recordings: left as stored.
+    ...(p.mergedBy !== undefined ? { mergedBy: p.mergedBy?.login ?? null } : {}),
     refreshedAt: fetchedAt,
   };
   const { repoId: _r, number: _n, ...set } = row;

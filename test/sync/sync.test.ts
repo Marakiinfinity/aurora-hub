@@ -232,7 +232,11 @@ describe('backfill', () => {
           ? page([pr(3, { rollup: 'PENDING' })], null, false)
           : page([pr(1, { rollup: 'SUCCESS' }), pr(2, { draft: true })], 'c1', true),
       MergedPrs: () => ({
-        repository: { pullRequests: { nodes: [{ ...pr(9), state: 'MERGED', mergedAt: '2026-11-19T10:00:00Z' }] } },
+        repository: {
+          pullRequests: {
+            nodes: [{ ...pr(9), state: 'MERGED', mergedAt: '2026-11-19T10:00:00Z', mergedBy: { login: 'maint-a' } }],
+          },
+        },
       }),
       OpenIssues: () => ({
         repository: {
@@ -267,11 +271,11 @@ describe('backfill', () => {
     ]);
 
     const prs = await db.select().from(pullRequests).orderBy(pullRequests.number);
-    expect(prs.map((p) => [p.number, p.state])).toEqual([
-      [1, 'open'],
-      [2, 'open'],
-      [3, 'open'],
-      [9, 'merged'],
+    expect(prs.map((p) => [p.number, p.state, p.mergedBy])).toEqual([
+      [1, 'open', null],
+      [2, 'open', null],
+      [3, 'open', null],
+      [9, 'merged', 'maint-a'],
     ]);
     const states = await db.select().from(prState).orderBy(prState.prNumber);
     expect(states.map((s) => s.prNumber)).toEqual([1, 2, 3]); // merged PRs have no state
