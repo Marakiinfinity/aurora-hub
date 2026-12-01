@@ -18,6 +18,7 @@ import {
 } from '../db/schema.js';
 import { refsIssues } from '../domain/issue-refs.js';
 import { hasQaLabel } from '../domain/qa.js';
+import { FOR_REPORTER } from '../domain/reporter.js';
 import { rollupState, upsertContext } from '../domain/rollup.js';
 import {
   deleteCrash,
@@ -128,10 +129,14 @@ const pullRequest: Handler = async (tx, p) => {
 
 const issueComment: Handler = async (tx, p) => {
   if (!p.issue?.pull_request) {
-    // A QA's note on their issue takes it off their Today: the refresh reads
+    // A QA's note on their issue takes it off their Today, and a reporter's
+    // answer on one waiting for them is the Control room's: the refresh reads
     // its comments again. Other plain issues' comments aren't kept.
     const labels = (p.issue?.labels ?? []).map((l: { name: string }) => l.name);
-    if (p.issue?.node_id && hasQaLabel(labels)) await requestIssueRefresh(tx, p.issue.node_id);
+    const node = p.issue?.node_id;
+    if (node && hasQaLabel(labels)) await requestIssueRefresh(tx, node);
+    else if (node && p.comment?.user?.login && p.comment.user.login === p.issue?.user?.login)
+      await requestIssueRefresh(tx, node, FOR_REPORTER);
     return [];
   }
   const repoId = await upsertRepo(tx, p);

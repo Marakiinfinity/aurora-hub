@@ -224,7 +224,16 @@ export const issues = pgTable(
     statusSince: ts('status_since'),
     /** Its QA's latest comment, read as statusSince is: a QA in Waiting Review has had their say after it. */
     qaCommentedAt: ts('qa_commented_at'),
-    /** A board change (projects_v2_item), a comment on a QA's issue or its change asked for it to be read again. */
+    /**
+     * Its reporter's (author's) latest comment, read as statusSince is: an
+     * issue waiting for the reporter's answer (src/domain/reporter.ts) has it
+     * once they comment after it got there.
+     */
+    reporterCommentedAt: ts('reporter_commented_at'),
+    /**
+     * A board change (projects_v2_item), a comment on a QA's issue or by the
+     * reporter of one waiting for them, or its change asked for it to be read again.
+     */
     refreshRequestedAt: ts('refresh_requested_at'),
     /** The organisation's issue type: Bug, Feature, Task, Epic. */
     issueType: text('issue_type'),

@@ -202,6 +202,7 @@ export async function loadSnapshot(
         qa: i.qa,
         statusSince: i.statusSince ? iso(i.statusSince) : null,
         qaCommentedAt: i.qaCommentedAt ? iso(i.qaCommentedAt) : null,
+        reporterCommentedAt: i.reporterCommentedAt ? iso(i.reporterCommentedAt) : null,
       })),
       claims,
     ),

@@ -49,6 +49,7 @@ import {
   withinLimits,
 } from '../domain/priorities.js';
 import { hasQaLabel } from '../domain/qa.js';
+import { FOR_REPORTER } from '../domain/reporter.js';
 import { isEpic } from './epics.js';
 import {
   focusView,
@@ -212,8 +213,7 @@ const NO_ANSWER_MS = 14 * DAY_MS;
 const OFFER_QUIET_MS = 7 * DAY_MS;
 /** A contributor whose PR merged within this, with nothing on now, is free for the next issue. */
 const FREE_AFTER_MERGE_MS = 14 * DAY_MS;
-/** The board column where an issue waits for its reporter. */
-const FOR_REPORTER = 'Waiting for user response';
+
 /** The lanes where a stuck PR means its people are blocked: the others are a maintainer's move. */
 const BLOCKED_LANES = new Set(['waiting', 'review']);
 /** GitHub's associations for a first PR (FIRST_TIME_CONTRIBUTOR, FIRST_TIMER). */

@@ -22,6 +22,7 @@ import {
 import { osFamily, readCrashReport, TRIAGED_LABEL, triageSignature } from '../domain/crash-report.js';
 import type { GqlContext } from '../domain/pr-input.js';
 import { hasQaLabel } from '../domain/qa.js';
+import { FOR_REPORTER } from '../domain/reporter.js';
 import type { TaskLine } from '../domain/tasks.js';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -142,8 +143,8 @@ const latest = (times: (string | undefined)[]) =>
 /**
  * From QaFields: when its Status last changed on project `projectName` (when
  * it was added to it, if the timeline shows no change: added with its
- * Status), and when its QA last commented among the latest comments.
- * Without them (any other read): nothing, the stored values kept.
+ * Status), and when its QA and its reporter last commented among the latest
+ * comments. Without them (any other read): nothing, the stored values kept.
  */
 function qaFieldsOf(
   i: GqlIssue,
@@ -151,7 +152,14 @@ function qaFieldsOf(
   item: { createdAt: string } | undefined,
   qa: string | null | undefined,
 ) {
-  const out: { statusSince?: string | null; qaCommentedAt?: string | null } = {};
+  const out: { statusSince?: string | null; qaCommentedAt?: string | null; reporterCommentedAt?: string | null } = {};
+  const reporter = i.author?.login?.toLowerCase();
+  if (i.comments !== undefined)
+    out.reporterCommentedAt = reporter
+      ? latest(
+          (i.comments?.nodes ?? []).filter((c) => c?.author?.login.toLowerCase() === reporter).map((c) => c?.createdAt),
+        )
+      : null;
   if (i.statusChanges !== undefined)
     out.statusSince =
       latest(
@@ -231,10 +239,14 @@ export async function storeIssueNode(db: Conn, repoId: number, i: GqlIssue, proj
     // is kept: more than 20 comments after it don't bring the issue back.
     if ('qaCommentedAt' in row)
       set.qaCommentedAt = sql`case when ${qaChanged} then excluded.qa_commented_at else greatest(${issues.qaCommentedAt}, excluded.qa_commented_at) end`;
-  } else if (hasQaLabel(row.labels)) {
-    // Read without them (the open issues list), its Status or its QA
-    // changed: read again with them (the refresh), as a board webhook
-    // would ask. Another QA meanwhile: the last one's note isn't theirs.
+    // The reporter's too: never older than what was read before.
+    if ('reporterCommentedAt' in row)
+      set.reporterCommentedAt = sql`greatest(${issues.reporterCommentedAt}, excluded.reporter_commented_at)`;
+  } else if (hasQaLabel(row.labels) || row.boardStatus === FOR_REPORTER) {
+    // A QA's issue, or one waiting for its reporter, read without them (the
+    // open issues list), its Status or its QA changed: read again with them
+    // (the refresh), as a board webhook would ask. Another QA meanwhile: the
+    // last one's note isn't theirs.
     const changed =
       'qa' in row
         ? sql`(${issues.boardStatus} is distinct from excluded.board_status or ${qaChanged})`
@@ -286,14 +298,18 @@ export async function closeIssuesNotIn(db: Conn, repoId: number, openNumbers: nu
   return gone.map((g) => g.n);
 }
 
-/** A board item changed, or a QA's issue was commented on: the issue is read again by node id (see the refresh). */
-export async function requestIssueRefresh(db: Conn, nodeId: string) {
+/**
+ * A board item changed, or a QA's issue was commented on: the issue is read
+ * again by node id (see the refresh). With `onlyIn`, only an issue the Hub
+ * holds in that board column (a reporter's answer on one waiting for them).
+ */
+export async function requestIssueRefresh(db: Conn, nodeId: string, onlyIn?: string) {
   const hit = await db
     .update(issues)
     .set({ refreshRequestedAt: now() })
-    .where(eq(issues.nodeId, nodeId))
+    .where(onlyIn ? and(eq(issues.nodeId, nodeId), eq(issues.boardStatus, onlyIn)) : eq(issues.nodeId, nodeId))
     .returning({ n: issues.number });
-  if (hit.length) return;
+  if (hit.length || onlyIn) return;
   // An issue the Hub has not seen yet (just added to the board): remember the node.
   await db.execute(sql`
     insert into sync_meta (key, value) values ('issue-nodes', ${JSON.stringify([nodeId])}::jsonb)
