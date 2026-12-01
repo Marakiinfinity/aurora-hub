@@ -12,8 +12,10 @@
 // - refreshes asked by webhooks: issues a board change named (by node id),
 //   the default branch's rollup after checks on it, TASKS.md after a push.
 
-import { and, eq, inArray, isNotNull, lt } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, lt, sql } from 'drizzle-orm';
 import { issues, repos } from '../db/schema.js';
+import { QA_LABEL } from '../domain/qa.js';
+import { FOR_REPORTER } from '../domain/reporter.js';
 import { parseTaskLines, parseTasks } from '../domain/tasks.js';
 import { paginate } from '../github/client.js';
 import { CRASH_ISSUES, ISSUES_BY_NODE, MAIN_HEAD, OPEN_ISSUES, QA_ISSUES, REPO_STATE } from '../github/queries.js';
@@ -237,11 +239,21 @@ export async function syncOpenIssues(ctx: SyncContext, repoId: number) {
     );
     // Board changes asked before the list was read are in it; later ones
     // wait, and so do closed issues' (a QA's issue set Done after closing):
-    // the list holds only open ones.
+    // the list holds only open ones. A QA's issue and one waiting for its
+    // reporter wait too: a comment on them asked for it, and the list reads
+    // no comments.
     await tx
       .update(issues)
       .set({ refreshRequestedAt: null })
-      .where(and(eq(issues.repoId, repoId), eq(issues.state, 'open'), lt(issues.refreshRequestedAt, listedAt)));
+      .where(
+        and(
+          eq(issues.repoId, repoId),
+          eq(issues.state, 'open'),
+          lt(issues.refreshRequestedAt, listedAt),
+          sql`${issues.boardStatus} is distinct from ${FOR_REPORTER}`,
+          sql`not exists (select 1 from jsonb_array_elements_text(${issues.labels}) l where lower(l) = ${QA_LABEL})`,
+        ),
+      );
   });
   await ctx.onPrsChanged?.(repoId, []);
   await setMeta(ctx.db, 'issues', { count: nodes.length, at: new Date().toISOString() });

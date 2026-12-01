@@ -121,12 +121,13 @@ counts with every `prs` empty, for Pulse's tile.
 ordering it), `mainRed` (main's CI when red), `counts` (by stage: `act`,
 `next`, `flight`, `others`, `parked`) and `items`, each once, ordered within
 its stage. An item has a `key` (`pr-12`, `issue-34`, `test-34`,
-`session-<machine>-<id>`, `task-<machine>-<name>`, `milestone-3`), its
+`session-<machine>-<id>`, `task-<machine>-<name>`, `claim-34`,
+`offer-34-<login>`, `next-<login>`), its
 `kind`, `stage`, `reason` (a code: `ci-failed`, `next-review`, `to-test`…),
 `why` (the reason in words), `relation`, `role`, `since`, `age` (`fresh`,
 `slow`, `stuck`), `rank` (what placed it), `limited` (a profile's limits
 parked it), `flags`, `person` (whom a planner's item is about), and the
-`pr`, `issue`, `session`, `tasks` or `milestone` it is about. It is for the
+`pr`, `issue`, `session` or `tasks` it is about. It is for the
 Hub's own pages and general scripts; the reason codes may grow.
 
 ### People, epics and milestones

@@ -109,7 +109,7 @@ export interface ControlRoomCards {
     /** QA issues a PR merged for in the last 7 days. */
     arrived: number;
   };
-  /** Bugs opened and closed in the last `days` (closed as not planned or duplicate left out). */
+  /** Bugs opened and closed in the last `days` (those closed as not planned or duplicate left out of both). */
   bugs: { days: number; opened: number; closed: number };
   /** Crash reports since the latest nightly, against the span between the one before it and it. */
   crashes: {
@@ -127,7 +127,7 @@ export interface ControlRoomCards {
   ship: {
     since: { tag: string; name: string | null; url: string | null; publishedAt: string } | null;
     merged: number;
-    /** Every QA issue it is linked to tested since it merged (or closed, or Done). */
+    /** Every QA issue it waits on (qaOf) tested since it merged: the QA's comment, closed or Done. */
     tested: number;
     /** A QA issue still to test. */
     testing: number;
@@ -312,15 +312,27 @@ const DAY = 24 * HOUR;
 const between = (from: string | null | undefined, to: string | null | undefined) =>
   from && to && to >= from ? (Date.parse(to) - Date.parse(from)) / HOUR : null;
 
-/** The QA issues a merged PR is linked to. */
+/**
+ * The QA issues a merged PR waits on: those it is linked to, but one closed
+ * or set Done before the merge (or closed at a time the Hub doesn't know),
+ * which has nothing left to test for it.
+ */
 function qaOf(p: MergedPr, qa: Map<number, QaIssue>): QaIssue[] {
-  return p.issues.map((n) => qa.get(n)).filter((i): i is QaIssue => !!i);
+  return p.issues
+    .map((n) => qa.get(n))
+    .filter(
+      (i): i is QaIssue =>
+        !!i &&
+        !(i.state === 'closed' && (!i.closedAt || i.closedAt <= p.mergedAt)) &&
+        !(i.boardStatus === 'Done' && i.statusSince && i.statusSince <= p.mergedAt),
+    );
 }
 
-/** When the QA had their say on `i` after `mergedAt`: their comment, else its closing; null while still to test. */
+/** When the QA had their say on `i` after `mergedAt`: their comment, its closing or its move to Done; null while still to test. */
 function testedAfter(i: QaIssue, mergedAt: string): string | null {
   if (i.qaCommentedAt && i.qaCommentedAt > mergedAt) return i.qaCommentedAt;
   if (i.closedAt && i.closedAt > mergedAt) return i.closedAt;
+  if (i.boardStatus === 'Done' && i.statusSince && i.statusSince > mergedAt) return i.statusSince;
   return null;
 }
 
@@ -396,16 +408,17 @@ export function qaQueueCard(snap: Snapshot, now: Date): ControlRoomCards['qaQueu
   };
 }
 
-/** Bugs in vs out over `days`: those opened, and those closed as done (not planned and duplicates left out). */
+/**
+ * Bugs in vs out over `days`: those opened, and those closed as done. A bug
+ * closed as not planned or a duplicate was never one to fix: in neither.
+ */
 export function bugsCard(snap: Snapshot, now: Date, days = 14): ControlRoomCards['bugs'] {
   const since = new Date(now.getTime() - days * DAY).toISOString();
-  const bugs = snap.recentBugs ?? [];
+  const bugs = (snap.recentBugs ?? []).filter((b) => b.stateReason !== 'not_planned' && b.stateReason !== 'duplicate');
   return {
     days,
     opened: bugs.filter((b) => !!b.createdAt && b.createdAt >= since).length,
-    closed: bugs.filter(
-      (b) => !!b.closedAt && b.closedAt >= since && b.stateReason !== 'not_planned' && b.stateReason !== 'duplicate',
-    ).length,
+    closed: bugs.filter((b) => !!b.closedAt && b.closedAt >= since).length,
   };
 }
 
@@ -467,6 +480,7 @@ export function shipCard(snap: Snapshot): ControlRoomCards['ship'] {
     if (latest && p.mergedAt < latest) continue;
     const linked = qaOf(p, qa);
     if (!linked.length) noQa++;
+    // Done or closed after the merge: nothing left to test, even with no time the Hub knows.
     else if (linked.every((i) => testedAfter(i, p.mergedAt) || i.boardStatus === 'Done' || i.state === 'closed'))
       tested++;
     else testing++;

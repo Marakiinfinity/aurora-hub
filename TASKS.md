@@ -93,6 +93,7 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
   - ⬜ Later: Review wait and the QA queue have no trend: the Hub keeps no history of open PRs or of the queue.
   - ⬜ Later: Where the time goes has no coding stage (the Hub knows no time work on an issue started), and its first review stage covers 30 days only (a closed PR's comments are kept 30 days).
   - ⬜ Later: a bug closed by the list sync rather than a webhook has no close date, and Bugs in vs out misses it.
+  - ⬜ Later: "the reporter answered" reads the issue's author: an issue a team member opened for a user counts that member's own comment as the answer. And "QA quiet" counts from the issue's last change too, as the Hub keeps no time a QA was named: any comment on it restarts the 3 days.
 
 ## Priorities
 

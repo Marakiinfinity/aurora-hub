@@ -274,6 +274,22 @@ describe('the six cards', () => {
     });
   });
 
+  it('takes a QA issue set Done after the merge as tested, and one closed before it as nothing to test', () => {
+    const s = snap({
+      qaIssues: [
+        qaIssue(72, { boardStatus: 'Done', statusSince: '2026-11-26T00:00:00Z' }), // Done 1 d after the merge
+        qaIssue(73, { state: 'closed', closedAt: '2026-11-10T00:00:00Z' }), // closed before the merge
+      ],
+      mergedRecent: [merged(5, { issues: [72] }), merged(6, { issues: [73] })],
+    });
+    expect(timeCard(s, now)).toMatchObject({
+      count: 2,
+      hours: (6 * 24 + 5 * 24) / 2,
+      stages: { firstReview: null, review: null, qa: 24 },
+    });
+    expect(shipCard(s)).toMatchObject({ since: null, merged: 2, tested: 1, testing: 0, noQa: 1 });
+  });
+
   it('counts the QA queue as To test has it, and the week in and out', () => {
     const s = snap({
       board: [
@@ -311,6 +327,8 @@ describe('the six cards', () => {
         { number: 4, createdAt: '2026-10-01T00:00:00Z', closedAt: '2026-11-21T00:00:00Z', stateReason: 'not_planned' },
         { number: 5, createdAt: '2026-10-01T00:00:00Z', closedAt: '2026-11-22T00:00:00Z', stateReason: 'duplicate' },
         { number: 6, createdAt: '2026-11-02T00:00:00Z', closedAt: '2026-11-03T00:00:00Z', stateReason: 'completed' },
+        // Opened and closed as a duplicate in the span: never one to fix, in neither.
+        { number: 7, createdAt: '2026-11-26T00:00:00Z', closedAt: '2026-11-27T00:00:00Z', stateReason: 'duplicate' },
       ],
     });
     expect(bugsCard(s, now)).toEqual({ days: 14, opened: 2, closed: 2 });

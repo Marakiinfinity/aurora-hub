@@ -169,6 +169,12 @@ describe('scopeSnapshot', () => {
       { pr: 11, author: 'ben', at: '2026-11-26T00:00:00Z' },
     ],
     queueRuns: [{ id: 1, headBranch: 'gh-readonly-queue/main/pr-11-abc' }],
+    mergedRecent: [
+      { number: 8, author: 'ann', labels: [], issues: [1, 2] },
+      { number: 9, author: 'bob', labels: [], issues: [2] },
+    ],
+    qaIssues: [{ number: 3 }],
+    recentBugs: [{ number: 1 }],
     activity: {
       merged: [
         { number: 8, author: 'ann', title: '', url: '', at: '' },
@@ -195,6 +201,9 @@ describe('scopeSnapshot', () => {
     expect(s.queueRuns).toEqual([]);
     expect(s.activity.merged.map((m) => m.number)).toEqual([8]);
     expect(s.activity.opened.map((o) => o.number)).toEqual([1]);
+    // A contributor's next issue reads the merges: hers, with the issues she sees; the Control room's history not.
+    expect(s.mergedRecent?.map((p) => [p.number, p.issues])).toEqual([[8, [1]]]);
+    expect([s.qaIssues, s.recentBugs]).toEqual([[], []]);
   });
 
   it('keeps the issues but not their QA work for the devs', () => {

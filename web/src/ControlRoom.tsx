@@ -389,7 +389,9 @@ function Cards({ cards: c }: { cards: ControlRoomModel['cards'] }) {
           <Big>{ship.merged}</Big>
         </span>
         <span className="muted">
-          {ship.since ? `PRs merged since ${ship.since.name ?? ship.since.tag}` : 'PRs merged, no stable release yet'}
+          {ship.since
+            ? `PRs merged since ${ship.since.name ?? ship.since.tag}`
+            : 'PRs merged in the last 60 days, no stable release yet'}
         </span>
         <Parts
           label="By what QA says"
@@ -526,7 +528,7 @@ function TeamLoadPanel({ team }: { team: ControlRoomModel['team'] }) {
         columns={[
           [
             'Issues',
-            'Open issues assigned to them, Done left out, that no open PR closes or refers to yet',
+            'Open issues assigned to them, Done and Waiting Review left out, that no open PR closes or refers to yet',
             (r) => r.issues,
           ],
           ['PRs', 'Their open PRs, drafts included', (r) => r.prs],
@@ -564,7 +566,8 @@ function TeamLoadPanel({ team }: { team: ControlRoomModel['team'] }) {
       />
       <p className="muted plan-note">
         Each piece of work counts once: an issue under Issues until an open PR closes or refers to it, then under that
-        PR's author, then under its QA once merged and in Waiting Review.
+        PR's author, then under its QA once in Waiting Review. A follow-up PR still open on it counts for its author
+        too.
       </p>
     </section>
   );

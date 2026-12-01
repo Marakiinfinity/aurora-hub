@@ -117,9 +117,37 @@ describe('a board change on a closed issue', () => {
     };
     await syncOpenIssues(ctx, REPO);
     const rows = await db.select().from(issues).where(eq(issues.repoId, REPO)).orderBy(issues.number);
+    // Both still to read: a QA's issue keeps its request (a comment may have asked, see below).
     expect(rows.map((r) => [r.number, r.refreshRequestedAt === null])).toEqual([
-      [1, true],
+      [1, false],
       [2, false],
+    ]);
+  });
+});
+
+describe('a comment asked for an issue to be read again', () => {
+  it('waits for the refresh on a QA issue and one waiting for its reporter: the open issues list reads no comments', async () => {
+    const { ctx } = github([]);
+    const plain = { labels: { nodes: [] } };
+    const listed = [
+      node(1, { id: 'I_1' }), // a QA's
+      node(2, { id: 'I_2', ...plain, projectItems: { nodes: [item('Board', 'Waiting for user response', null)] } }),
+      node(3, { id: 'I_3', ...plain }), // neither: a board change, which the list holds
+    ];
+    ctx.gh.graphql = async <T>(q: string) => {
+      if (operationName(q) !== 'OpenIssues') throw new Error(`unexpected ${operationName(q)}`);
+      return { repository: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: listed } } } as T;
+    };
+    await syncOpenIssues(ctx, REPO);
+    await db.update(issues).set({ refreshRequestedAt: null });
+    for (const id of ['I_1', 'I_2', 'I_3']) await requestIssueRefresh(db, id);
+    await new Promise((r) => setTimeout(r, 5));
+    await syncOpenIssues(ctx, REPO);
+    const rows = await db.select().from(issues).where(eq(issues.repoId, REPO)).orderBy(issues.number);
+    expect(rows.map((r) => [r.number, r.refreshRequestedAt === null])).toEqual([
+      [1, false],
+      [2, false],
+      [3, true],
     ]);
   });
 });

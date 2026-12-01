@@ -391,13 +391,13 @@ describe('a person’s work', () => {
       'issue-61': 'triage',
       'issue-63': 'nobody-on-it',
       'issue-64': 'stuck-issue',
-      'issue-65': 'claim-quiet',
+      'claim-65': 'claim-quiet',
       'session-pc-z': 'blocked-session',
       'pr-70': 'stuck-pr',
     });
     expect(project.every((i) => i.stage === 'act' && i.role === 'planner')).toBe(true);
     expect(item(m, 'issue-60')?.why).toBe('Triage: no Priority, nobody assigned');
-    expect(item(m, 'issue-65')).toMatchObject({ person: 'dave' });
+    expect(item(m, 'claim-65')).toMatchObject({ person: 'dave' });
     expect(item(m, 'pr-70')).toMatchObject({ person: 'carol', why: 'stuck: CI FAIL' });
     expect(m.items.some((i) => i.key === 'pr-72' && i.relation === 'planner')).toBe(false);
 
@@ -495,14 +495,14 @@ describe('a person’s work', () => {
       'issue-85': 'reporter-answered',
       'issue-86': 'no-answer',
       'issue-88': 'todo-untouched',
-      'issue-91': 'offer-quiet',
+      'offer-91-nell': 'offer-quiet',
       'next-mira': 'offer-next',
     });
     expect(item(m, 'issue-80')).toMatchObject({ person: 'tess', why: 'QA quiet for 3 days' });
     expect(item(m, 'issue-83')).toMatchObject({ person: 'carol', why: 'Waiting Review, no QA named' });
     expect(item(m, 'issue-85')?.since).toBe('2026-11-26T00:00:00Z');
     expect(item(m, 'issue-88')).toMatchObject({ person: 'carol', why: 'Todo, assigned and untouched for 14 days' });
-    expect(item(m, 'issue-91')).toMatchObject({ person: 'nell', why: 'offered to nell, not taken for 7 days' });
+    expect(item(m, 'offer-91-nell')).toMatchObject({ person: 'nell', why: 'offered to nell, not taken for 7 days' });
     expect(item(m, 'next-mira')).toMatchObject({
       person: 'mira',
       why: 'mira is free since #100 merged · same label: inventory',
@@ -525,6 +525,47 @@ describe('a person’s work', () => {
     expect(item(firstIssue, 'next-mira')?.why).toBe('mira is free since #100 merged · good first issue');
     const nothing = buildMyWork('alice', { ...s, board: [], issues: [] }, {});
     expect(nothing.items.some((i) => i.reason === 'offer-next')).toBe(false);
+
+    // Someone's open PR on an issue: no offer to chase, and not the one to suggest.
+    const worked = buildMyWork(
+      'alice',
+      { ...s, prs: [...s.prs, snapPr(pr(98), { author: 'zed', closes: [91, 92] })] },
+      {},
+    );
+    expect(item(worked, 'offer-91-nell')).toBeUndefined();
+    expect(item(worked, 'next-mira')).toMatchObject({ issue: { number: 93 } });
+
+    // A QA named late (the label touched the issue yesterday) isn't quiet yet; three days on, they are.
+    const late = (updatedAt: string) =>
+      buildMyWork(
+        'alice',
+        {
+          ...s,
+          board: s.board.map((b) => (b.number === 80 ? { ...b, statusSince: '2026-11-10T00:00:00Z', updatedAt } : b)),
+        },
+        {},
+      );
+    expect(item(late('2026-11-27T12:00:00Z'), 'issue-80')).toBeUndefined();
+    expect(item(late('2026-11-24T00:00:00Z'), 'issue-80')).toMatchObject({
+      reason: 'qa-quiet',
+      since: '2026-11-24T00:00:00Z',
+    });
+
+    // An issue with a board item and an offer or a claim shows both, each with its own move.
+    const both = buildMyWork(
+      'alice',
+      {
+        ...s,
+        board: [
+          ...s.board,
+          board(99, 'Waiting for user response', { assignees: [], statusSince: '2026-11-01T00:00:00Z' }),
+        ],
+        issues: [...s.issues, issue(99, null, { assignees: [] })],
+        offers: [...(s.offers ?? []), { number: 99, login: 'nell', by: 'alice', at: '2026-11-01T00:00:00Z' }],
+      },
+      {},
+    );
+    expect([item(both, 'issue-99')?.reason, item(both, 'offer-99-nell')?.reason]).toEqual(['no-answer', 'offer-quiet']);
   });
 
   it('parks a maintainer’s move and a test the limits leave out, each once', () => {

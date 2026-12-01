@@ -72,13 +72,14 @@ describe("the Control room's history", () => {
       c(2, 'ann', 'Looks nice', 7), // no review heading
       c(3, 'ann', '## Review\n**Verdict: ✅**', 6),
       c(4, 'cy', '## Review\nagain', 5.5),
+      c(5, 'dee', '## relecture\nfirst, any case', 6.5), // the Hub's French heading counts too
     ]);
     const s = await loadSnapshot(db, REPO.id, { bots: ['dependabot[bot]'] }, NOW);
     expect(s.stableReleases?.map((r) => r.tag)).toEqual(['v1.2.0']);
     expect(s.mergedRecent?.map((p) => p.number).sort()).toEqual([1, 2]);
     expect(s.mergedRecent?.find((p) => p.number === 1)).toMatchObject({
       issues: [70, 71],
-      firstReviewAt: daysAgo(6),
+      firstReviewAt: daysAgo(6.5),
     });
   });
 

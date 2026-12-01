@@ -188,7 +188,7 @@ export interface Snapshot extends Phase2Snapshot {
   offers?: IssueOffer[];
   /** The claims counting as the assignment, already in `issues` and `board` as their assignees. */
   claims?: IssueClaim[];
-  /** The PRs merged in the last MERGED_DAYS, the newest first (src/widgets/snapshot.ts). */
+  /** The PRs merged in the last 60 days, or since the latest stable release if that is longer ago (snapshot.ts loadHistory). */
   mergedRecent?: MergedPr[];
   /** The stable releases (src/widgets/releases.ts stableReleases), the newest first: Waiting to ship. */
   stableReleases?: { tag: string; name: string | null; url: string | null; prerelease: boolean; publishedAt: string }[];

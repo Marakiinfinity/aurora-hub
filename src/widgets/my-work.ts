@@ -147,7 +147,10 @@ export interface TaskRef {
 }
 
 export interface WorkItem {
-  /** Stable across recomputes: pr-12, issue-34, test-34, session-<machine>-<id>, task-<machine>-<name>, next-<login>. */
+  /**
+   * Stable across recomputes: pr-12, issue-34, test-34, session-<machine>-<id>,
+   * task-<machine>-<name>, claim-34, offer-34-<login>, next-<login>.
+   */
   key: string;
   kind: 'pr' | 'issue' | 'test' | 'session' | 'task';
   /** What the person is to it. */
@@ -706,16 +709,19 @@ function plannerItems(
       // Waiting for its test since it got there: no QA to test it, or a QA who hasn't said a word since.
       const since = b.statusSince ?? updated;
       const spoke = !!b.qaCommentedAt && Date.parse(b.qaCommentedAt) > Date.parse(since);
+      // Quiet since its last change too: the Hub keeps no time a QA was named, and naming
+      // one (its qa-assigned label) touches the issue, so a QA named late isn't quiet at once.
+      const quiet = Date.parse(updated) > Date.parse(since) ? updated : since;
       if (!b.qa || !hasQaLabel(b.labels))
         out.push(issue({ reason: 'no-qa', why: 'Waiting Review, no QA named', since, person: b.assignees[0] ?? null }));
       // The planner's own test is theirs already (to-test).
-      else if (!same(b.qa, login) && !spoke && ago(since) >= QA_QUIET_MS)
+      else if (!same(b.qa, login) && !spoke && ago(quiet) >= QA_QUIET_MS)
         out.push(
           issue({
             reason: 'qa-quiet',
             why: `QA quiet for ${QA_QUIET_MS / DAY_MS} days`,
-            since,
-            age: ageOf('review', since, now),
+            since: quiet,
+            age: ageOf('review', quiet, now),
             person: b.qa,
           }),
         );
@@ -772,7 +778,8 @@ function plannerItems(
     if (ago(last) < staleMs) continue;
     out.push(
       base({
-        key: `issue-${c.number}`,
+        // Not issue-<n>: the issue can have a board item of its own (no QA, no answer…), and one key shows once.
+        key: `claim-${c.number}`,
         kind: 'issue',
         ...project,
         reason: 'claim-quiet',
@@ -786,34 +793,33 @@ function plannerItems(
     );
   }
 
-  // Offers nobody took: the issue still free OFFER_QUIET_MS after its latest offer (a claim or an assignee ends them).
-  const offersOf = new Map<number, { login: string; at: string }[]>();
-  for (const o of snap.offers ?? []) offersOf.set(o.number, [...(offersOf.get(o.number) ?? []), o]);
+  // Offers nobody took, each on its own (its Withdraw is that person's): the issue still free
+  // OFFER_QUIET_MS after the offer. A claim, an assignee or an open PR on it ends them.
   const boardOf = new Map(snap.board.map((b) => [b.number, b]));
-  for (const [n, list] of offersOf) {
+  for (const o of snap.offers ?? []) {
+    const n = o.number;
     const b = boardOf.get(n);
     const i = issueOf.get(n);
-    if (!i || isEpic(i) || (b && isEpic(b)) || claimed.has(n) || (b?.assignees ?? i.assignees).length) continue;
-    const last = list.map((o) => o.at).sort((x, y) => Date.parse(y) - Date.parse(x))[0] as string;
-    if (ago(last) < OFFER_QUIET_MS) continue;
-    const to = list.map((o) => o.login);
+    if (!i || isEpic(i) || (b && isEpic(b)) || claimed.has(n) || closing.has(n) || (b?.assignees ?? i.assignees).length)
+      continue;
+    if (ago(o.at) < OFFER_QUIET_MS) continue;
     out.push(
       base({
-        key: `issue-${n}`,
+        key: `offer-${n}-${o.login.toLowerCase()}`,
         kind: 'issue',
         ...project,
         reason: 'offer-quiet',
-        why: `offered to ${to.join(', ')}, not taken for ${OFFER_QUIET_MS / DAY_MS} days`,
-        since: last,
-        age: ageOf('review', last, now, { slow: OFFER_QUIET_MS / 3_600_000, stuck: (2 * OFFER_QUIET_MS) / 3_600_000 }),
-        order: rank(issueInput(n, i.labels, last), none),
-        person: to[0] ?? null,
+        why: `offered to ${o.login}, not taken for ${OFFER_QUIET_MS / DAY_MS} days`,
+        since: o.at,
+        age: ageOf('review', o.at, now, { slow: OFFER_QUIET_MS / 3_600_000, stuck: (2 * OFFER_QUIET_MS) / 3_600_000 }),
+        order: rank(issueInput(n, i.labels, o.at), none),
+        person: o.login,
         issue: issueView(n, i.title, i.url, b?.boardStatus ?? null),
       }),
     );
   }
 
-  out.push(...freeContributors(snap, now, issueOf, base, issueInput, issueView));
+  out.push(...freeContributors(snap, now, issueOf, closing, base, issueInput, issueView));
 
   // Other people blocked: their sessions waiting for a day (only those who run a reporter), their stuck PRs.
   for (const w of waiting) {
@@ -862,7 +868,7 @@ const FIRST_ISSUE = 'good first issue';
  * Contributors free after a merge: someone outside the team whose PR merged
  * within FREE_AFTER_MERGE_MS and who has nothing on now (no open PR, no
  * open issue assigned or claimed, nothing offered to them). Each with the
- * next issue to offer them: a Todo issue nobody is on or is offered, that
+ * next issue to offer them: a Todo issue nobody is on, offered or has an open PR on, that
  * shares the most labels with the PRs they had merged lately (a `good first
  * issue` when none does), then by Priority, then the oldest. None to offer:
  * no item, since a planner can't act on it here.
@@ -871,6 +877,7 @@ function freeContributors(
   snap: Snapshot,
   now: Date,
   issueOf: Map<number, SnapshotIssue>,
+  closing: Set<number>,
   base: (o: Partial<Draft> & Pick<Draft, 'key' | 'kind' | 'relation' | 'reason' | 'why' | 'order'>) => Draft,
   issueInput: (n: number, labels: string[], since: string) => RankInput,
   issueView: (n: number, title: string, url: string, status: string | null) => WorkItem['issue'],
@@ -886,7 +893,13 @@ function freeContributors(
   const offered = new Set((snap.offers ?? []).map((o) => o.number));
   const open = snap.board.filter(
     (b) =>
-      b.boardStatus === 'Todo' && !b.assignees.length && !isEpic(b) && !offered.has(b.number) && issueOf.has(b.number),
+      b.boardStatus === 'Todo' &&
+      !b.assignees.length &&
+      !isEpic(b) &&
+      !offered.has(b.number) &&
+      // Someone's open PR is on it already.
+      !closing.has(b.number) &&
+      issueOf.has(b.number),
   );
   const out: Draft[] = [];
   const seen = new Set<string>();

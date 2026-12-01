@@ -273,9 +273,23 @@ async function loadHistory(
   );
   const back = new Date(now.getTime() - HISTORY_DAYS * 86_400_000).toISOString();
   const since = stable[0] && stable[0].publishedAt < back ? stable[0].publishedAt : back;
+  // Only what the history reads, not the bodies: since the latest stable release can be months.
   const merged = (
     await db
-      .select()
+      .select({
+        number: pullRequests.number,
+        title: pullRequests.title,
+        url: pullRequests.url,
+        authorLogin: pullRequests.authorLogin,
+        authorType: pullRequests.authorType,
+        authorAssociation: pullRequests.authorAssociation,
+        labels: pullRequests.labels,
+        closesIssues: pullRequests.closesIssues,
+        refsIssues: pullRequests.refsIssues,
+        createdAt: pullRequests.createdAt,
+        mergedAt: pullRequests.mergedAt,
+        mergedBy: pullRequests.mergedBy,
+      })
       .from(pullRequests)
       .where(
         and(
@@ -303,7 +317,7 @@ async function loadHistory(
               merged.map((p) => p.number),
             ),
             sql`${prComments.authorLogin} is distinct from ${pullRequests.authorLogin}`,
-            sql`${prComments.body} ~ '^\\s*## (Review|Maintainer review|Changes requested)'`,
+            sql`${prComments.body} ~* '^\\s*## (Review|Relecture|Maintainer review|Changes requested)'`,
           ),
         )
         .groupBy(prComments.prNumber)
