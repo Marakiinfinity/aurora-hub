@@ -92,7 +92,7 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
     return contributeFor(as.viewer, req);
   });
 
-  /** A merged PR of theirs in the repository, among those the Hub has (its sync keeps the latest, and every merge since). */
+  /** A merged PR of theirs in the repository, among those the Hub has (the history read keeps every one, and webhooks every merge since). */
   const hasMerged = async (login: string, repo: { owner: string; name: string } | null): Promise<boolean> => {
     const id = repo ? await findRepoId(o.db, repo.owner, repo.name) : null;
     if (id == null) return false;

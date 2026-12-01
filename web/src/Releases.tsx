@@ -3,8 +3,9 @@
 // it is, when it merged, who made it and who merged it. The Hub groups them
 // (src/widgets/releases.ts, /api/releases); the page draws them, and reads
 // further back when asked. Each release's list is folded to its line until
-// opened (the owner's choice); what is not released yet is open. The builds widget's merges and latest stable
-// release changing means a merge or a release came: the list is asked again.
+// opened (the owner's choice); what is not released yet is open. The builds
+// widget's merges and latest stable release changing means a merge or a
+// release came: the list is asked again.
 
 import { IconBrandGithubFilled, IconChevronDown, IconChevronRight, IconTag } from '@tabler/icons-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -19,7 +20,7 @@ import type { BuildsModel, ReleaseGroup, ReleasePr, ReleasesModel } from './type
 import { useViewAs, viewedPath } from './viewAs';
 import { useWidget } from './widgets';
 
-/** The releases the page shows first (folded, a line each), how many more each "Show older" reads, and the most the Hub gives. */
+/** The releases shown first (folded, a line each), how many more "Show older" reads, and the most the Hub gives. */
 const FIRST = 10;
 const MORE = 10;
 const MAX = 200;
@@ -131,21 +132,18 @@ function Release({ r, oldest }: { r: ReleaseGroup; oldest: boolean }) {
   return (
     <section className={`card page-section release${open ? '' : ' folded'}`} id={`release-${r.tag}`}>
       <header className="card-head">
-        <button
-          type="button"
-          className="fold"
-          aria-expanded={open}
-          aria-controls={open ? body : undefined}
-          // One name; aria-expanded says which way it is.
-          aria-label={`The PRs of ${r.tag}`}
-          title={open ? 'Fold to its line' : 'Show its PRs'}
-          onClick={() => setOpen((o) => !o)}
-        >
-          {open ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
-        </button>
-        <IconTag size={16} className="tone-teal" />
+        {/* One button in the heading, its name the release's: aria-expanded says which way it is. */}
         <h2>
-          <button type="button" className="release-title" onClick={() => setOpen((o) => !o)} tabIndex={-1}>
+          <button
+            type="button"
+            className="release-toggle"
+            aria-expanded={open}
+            aria-controls={open ? body : undefined}
+            title={open ? 'Fold to its line' : 'Show its PRs'}
+            onClick={() => setOpen((o) => !o)}
+          >
+            {open ? <IconChevronDown size={14} aria-hidden /> : <IconChevronRight size={14} aria-hidden />}
+            <IconTag size={16} className="tone-teal" aria-hidden />
             {title}
           </button>
         </h2>

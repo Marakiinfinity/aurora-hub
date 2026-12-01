@@ -1,14 +1,15 @@
 # Every merged PR, a page at a time, for the Releases page: what each release
-# brought, who made each PR and who merged it. The backfill reads it once;
-# webhooks keep it up to date after. Only what a merged PR shows: no CI, no
-# commits, no queue entry, which the open PRs' query reads.
+# brought, who made each PR and who merged it (src/sync/history.ts). Read once,
+# after the backfill; webhooks keep it up to date after. Only what a merged PR
+# shows: no CI, no commits, no queue entry, which the open PRs' query reads.
+# 25 a page: GitHub answered 100 with a 502, and 50 took 3.5 s of its 10.
 query MergedHistory($owner: String!, $name: String!, $endCursor: String) {
   rateLimit {
     cost
     remaining
   }
   repository(owner: $owner, name: $name) {
-    pullRequests(states: MERGED, first: 50, after: $endCursor, orderBy: { field: CREATED_AT, direction: DESC }) {
+    pullRequests(states: MERGED, first: 25, after: $endCursor, orderBy: { field: CREATED_AT, direction: DESC }) {
       pageInfo {
         hasNextPage
         endCursor

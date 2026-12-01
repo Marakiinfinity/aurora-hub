@@ -1,11 +1,12 @@
 // npm run backfill [-- --replay <dir>]
 // Fills the database from GitHub with the App's token, or GITHUB_TOKEN when
-// there is no App. With --replay, from responses recorded by
+// there is no App, then reads the history (every merged PR and release). With --replay, from responses recorded by
 // scripts/record-github.sh instead (no GitHub access needed).
 
 import { githubAccess, loadConfig } from '../config/config.js';
 import { openDb } from '../db/client.js';
 import { createAppClient, createTokenClient, type GitHubApi, replayClient } from '../github/client.js';
+import { readHistory } from '../sync/history.js';
 import { backfill } from '../sync/sync.js';
 
 const config = loadConfig();
@@ -26,14 +27,17 @@ if (i > 0) {
   throw new Error('no GitHub access: set the App (GITHUB_APP_ID and its key) or GITHUB_TOKEN, or use --replay');
 }
 const { db, close } = await openDb(config.databaseUrl);
-const summary = await backfill({
+const ctx = {
   db,
   gh,
   owner: config.repo.owner,
   name: config.repo.name,
   hiddenLabels: config.hiddenLabels,
   projectName: config.project.name,
-  log: (m, e) => console.log(m, e ?? ''),
-});
+  log: (m: string, e?: unknown) => console.log(m, e ?? ''),
+};
+const summary = await backfill(ctx);
 console.log(JSON.stringify(summary));
+// Then every merged PR and release, for the Releases page (src/sync/history.ts): a few minutes.
+console.log(JSON.stringify({ history: await readHistory(ctx) }));
 await close();

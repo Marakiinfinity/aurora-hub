@@ -17,6 +17,7 @@ import { Pusher } from './push/pusher.js';
 import { loadVapid } from './push/vapid.js';
 import { openRedis } from './redis.js';
 import { recomputePrStates } from './state/pr-state-store.js';
+import { readHistory } from './sync/history.js';
 import { pruneSyncData } from './sync/store.js';
 import { backfill, getMeta, reconcile, redeliverFailed, type SyncContext, SyncJobs } from './sync/sync.js';
 import { WidgetService } from './widgets/service.js';
@@ -127,6 +128,8 @@ if (gh) {
       else await reconcile(ctx);
       // Once the backfill is recorded, the notifier may take its first states.
       widgets.schedule();
+      // The Releases page's history, until read once: in the background, as it takes minutes.
+      if (!(await getMeta(db, 'history'))) void readHistory(ctx);
       // Only the App can ask GitHub to resend failed deliveries; with a
       // token, the reconcile catches up instead.
       if (appClient && process.env.REDELIVER_ON_START !== 'false') await redeliverFailed(db, appClient, 24, ctx.log);

@@ -857,20 +857,22 @@ PR the Hub read before it kept who merged.
   release published after it merged. The oldest release holds everything
   merged before it.
 - **Folded**: each release is one line (its tag, when, how many PRs) until
-  its chevron or title opens its list (the owner's choice); Not released
-  yet is open. Ten releases first; **Show older** reads ten more at a time.
+  its heading, one button, opens its list (the owner's choice); Not
+  released yet is open. Ten releases first; **Show older** reads ten more at a time.
   A release lists 300 PRs at most, and its count says how many there are.
 - Bots' PRs are left out, and a reader sees only the PRs their access
   shows (a contributor, their own): the page is left out of the sidebar
   when it shows them none. It is read again when the builds widget's
   merges or latest stable release change, not on its CI's every move.
-- **The history**: the backfill reads every merged PR and every release
-  (`src/sync/history.ts`, about 50 queries of a point each for 2,500 merged
-  PRs, five minutes), and webhooks keep them up to date after. Of a PR the
-  Hub already holds it fills only who merged it, when unknown. Until a
-  backfill has read it, an older release lists only what the Hub happened
-  to read, and the oldest it knows holds every merge before it; the page
-  says so on that one.
+- **The history**: after the backfill, apart, the Hub reads every release
+  and every merged PR (`src/sync/history.ts`: about 100 queries of a point
+  each for 2,500 merged PRs, three minutes), and webhooks keep them up to
+  date after. At start-up it runs in the background until it has been read
+  whole once (`history` in `sync_meta`), and `npm run backfill` runs it
+  too. Of a PR the Hub already holds it fills only who merged it when
+  unknown, and marks one it holds as closed merged. Until then an older
+  release lists only what the Hub happened to read; the oldest release the
+  Hub knows says, when opened, that it holds every merge before it.
 - Under View as, the page and the tile show the person's releases
   (`/api/plan/as/<login>/releases`).
 

@@ -1,5 +1,5 @@
-# Every release, a page at a time: the repository state's query reads the
-# newest 20 only. The same fields, so a release read here keeps its downloads.
+# Every release, a page at a time, once after the backfill (src/sync/history.ts):
+# the repository state's query reads the newest 20 only. The same fields, so a release read here keeps its downloads.
 query ReleaseHistory($owner: String!, $name: String!, $endCursor: String) {
   rateLimit {
     cost

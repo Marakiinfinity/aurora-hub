@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Records the Hub's backfill queries with your `gh` login, for
 # `npm run backfill -- --replay <dir>` and the acceptance check without the
-# App. Spends a few points of your own GraphQL quota, once.
+# App. Spends your own GraphQL quota, once: a few points, and about 100 more
+# (three minutes) for the history of merged PRs and releases.
 # Recordings hold real logins and comments: keep them out of git (.scratch/).
 # Usage: scripts/record-github.sh <out-dir> [owner] [name]
 set -euo pipefail

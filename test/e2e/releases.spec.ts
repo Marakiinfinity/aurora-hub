@@ -34,10 +34,11 @@ test("Pulse's Releases tile opens the releases, each with its PRs", async ({ pag
   const v090 = section(page, 'v0.9.0');
   await expect(v090.locator('.count')).toHaveText('1 PR');
   await expect(v090.locator('li.pr')).toHaveCount(0);
-  await v090.getByRole('button', { name: 'The PRs of v0.9.0' }).click();
-  await expect(v090.getByRole('button', { name: 'The PRs of v0.9.0' })).toHaveAttribute('aria-expanded', 'true');
+  await expect(v090.getByRole('button', { name: 'v0.9.0' })).toHaveAttribute('aria-expanded', 'false');
+  await v090.getByRole('button', { name: 'v0.9.0' }).click();
+  await expect(v090.getByRole('button', { name: 'v0.9.0' })).toHaveAttribute('aria-expanded', 'true');
   await expect(v090.locator('li.pr')).toHaveText([/#59.*fix\(login\): screen layout/]);
-  await section(page, 'v0.8.0').getByRole('button', { name: 'v0.8.0', exact: true }).click();
+  await section(page, 'v0.8.0').getByRole('button', { name: 'v0.8.0' }).click();
   await expect(section(page, 'v0.8.0')).toContainText('No PR merged in it.');
   await expect(page.locator('main')).not.toContainText('ffmpeg-1');
 

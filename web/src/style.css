@@ -2313,18 +2313,25 @@ fieldset.segmented {
 .release .card-head .release-when {
   font-size: var(--fs-12);
 }
-/* The title opens its list too: a bigger target than the chevron, the chevron for the keyboard. */
-.release-title {
-  padding: 0;
+/* A release's heading is its fold button: chevron, tag and title, one target. */
+.release-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-left: calc(-1 * var(--sp-1));
+  padding: var(--sp-half) var(--sp-1);
   border: 0;
+  border-radius: var(--radius);
   background: none;
   color: inherit;
   font: inherit;
   cursor: pointer;
 }
-/* Every release starts folded: not dimmed as a section folded away is. */
-.release.folded .card-head {
-  opacity: 1;
+.release-toggle > svg:first-child {
+  color: var(--muted);
+}
+.release-toggle:hover > svg:first-child {
+  color: var(--ink);
 }
 .release-note {
   margin: 0 var(--sp-4) var(--sp-1);

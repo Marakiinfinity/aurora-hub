@@ -51,7 +51,7 @@ export interface ReleasesModel {
 
 /** The PRs a group lists at most; its total counts them all. */
 export const ROWS_LIMIT = 300;
-/** The releases the page shows first; it asks for more as it is read back. */
+/** The releases `/api/releases` gives when it isn't told how many (the page asks for its own count). */
 export const RELEASES_SHOWN = 5;
 
 /** The stable releases published, the newest first. */

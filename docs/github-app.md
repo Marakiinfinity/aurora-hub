@@ -97,8 +97,9 @@ After `docker compose up -d` on the server:
 - the App's page › Advanced › **Recent deliveries**: the `ping` sent on
   creation, and new events, answered `202` (or `200` for a repeat);
 - `docker compose logs hub | grep backfill`: `backfill done` with the open
-  PR and issue counts and the history's merged PRs and releases, on the
-  first start (the history takes about five minutes);
+  PR and issue counts, on the first start; then, about three minutes later,
+  `history read` with the merged PRs and releases (`history not read`: it
+  is tried again at the next start, or run `npm run backfill`);
 - a delivery answered `401` means the webhook secret on the server differs
   from the App's.
 
@@ -172,9 +173,9 @@ uses the App when it is configured, the token otherwise.
 - **Whose:** best a machine account (GitHub allows one per person) that is a
   member of Aurora-Viewer, and of the sign-in teams if they are secret. It has its
   own 5,000 points an hour. On your own account, the Hub shares your quota
-  with the agents: about 12 points for the first fill and about 50 for the
-  history of merged PRs and releases (the Releases page), then a few tens an
-  hour for the reconcile and the refreshes.
+  with the agents: about 12 points for the first fill and about 100 for the
+  history of merged PRs and releases (the Releases page, once), then a few
+  tens an hour for the reconcile and the refreshes.
 - **Classic token** (Settings › Developer settings › Personal access tokens ›
   Tokens (classic)): scopes `read:org` and `read:project` only. The repo is
   public, so no `repo` scope is needed. **The Hub refuses to start with any
