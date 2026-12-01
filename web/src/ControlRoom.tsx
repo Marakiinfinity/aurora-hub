@@ -443,22 +443,22 @@ function LoadGroup({
   return (
     <div className="plan-load-group">
       <h4 className="plan-load-head" id={id}>
-        {title} <span className="muted">{summary}</span>
+        {title} <span className="muted plan-load-summary">{summary}</span>
       </h4>
       {rows.length ? (
-        <table className="plan-table" aria-labelledby={id}>
+        <table className="plan-table plan-load-table" aria-labelledby={id}>
           <thead>
             <tr>
-              <th className="plan-cell" scope="col">
+              <th className="plan-cell plan-load-cell plan-load-who" scope="col">
                 Person
               </th>
               {columns.map(([name, tip]) => (
-                <th key={name} className="plan-cell" scope="col" title={tip}>
+                <th key={name} className="plan-cell plan-load-cell" scope="col" title={tip}>
                   {name}
                 </th>
               ))}
               {total ? (
-                <th className="plan-cell" scope="col">
+                <th className="plan-cell plan-load-cell" scope="col">
                   Total
                 </th>
               ) : null}
@@ -470,16 +470,18 @@ function LoadGroup({
               const tag = also?.(r);
               return (
                 <tr key={r.login}>
-                  <th className="plan-cell plan-who" scope="row">
+                  <th className="plan-cell plan-load-cell plan-load-who plan-who" scope="row">
                     <PersonLink login={r.login} />
                     {tag ? <span className="plan-also">{tag}</span> : null}
                   </th>
                   {values.map((v, k) => (
-                    <td key={columns[k]?.[0]} className={`plan-cell${v ? '' : ' muted'}`}>
+                    <td key={columns[k]?.[0]} className={`plan-cell plan-load-cell${v ? '' : ' muted'}`}>
                       {v}
                     </td>
                   ))}
-                  {total ? <td className="plan-cell plan-total">{values.reduce((t, v) => t + v, 0)}</td> : null}
+                  {total ? (
+                    <td className="plan-cell plan-load-cell plan-total">{values.reduce((t, v) => t + v, 0)}</td>
+                  ) : null}
                 </tr>
               );
             })}
