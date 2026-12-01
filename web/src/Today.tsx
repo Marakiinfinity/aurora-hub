@@ -468,15 +468,20 @@ export function WorkList({
   items,
   roles = false,
   theirs = false,
+  actions,
 }: {
   items: WorkItem[];
   roles?: boolean;
   theirs?: boolean;
+  /** What can be done about an item from the row itself (the Control room's offers and claims). */
+  actions?: (item: WorkItem) => ReactNode;
 }) {
   return (
     <ul className="rows">
       {items.map((i) => (
-        <ItemRow key={i.key} item={i} roles={roles} theirs={theirs} />
+        <ItemRow key={i.key} item={i} roles={roles} theirs={theirs}>
+          {actions?.(i)}
+        </ItemRow>
       ))}
     </ul>
   );
@@ -553,7 +558,17 @@ function itemDetail(i: WorkItem, reasonText: string, openPr: ReturnType<typeof u
   return null;
 }
 
-function ItemRow({ item: i, roles, theirs }: { item: WorkItem; roles: boolean; theirs: boolean }) {
+function ItemRow({
+  item: i,
+  roles,
+  theirs,
+  children,
+}: {
+  item: WorkItem;
+  roles: boolean;
+  theirs: boolean;
+  children?: ReactNode;
+}) {
   const reason = reasonOf(i, theirs);
   const openPr = useOpenPr();
   // At most two tags: the Priority, or the entry that placed it; then the hat when there are several.
@@ -592,6 +607,8 @@ function ItemRow({ item: i, roles, theirs }: { item: WorkItem; roles: boolean; t
       since={i.since}
       age={i.age}
       sinceTitle="Waiting since"
-    />
+    >
+      {children}
+    </WorkRow>
   );
 }

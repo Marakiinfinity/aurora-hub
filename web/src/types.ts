@@ -24,7 +24,7 @@ export type {
   OfferedIssue,
   TheirIssue,
 } from '../../src/widgets/contribute.js';
-export type { ControlRoomModel, PersonLoad, TriageIssue } from '../../src/widgets/control-room.js';
+export type { ControlRoomModel, LoadRow, PlanPerson, TeamLoad, TriageIssue } from '../../src/widgets/control-room.js';
 export type { CrashesModel, CrashGroupView, CrashIssueView } from '../../src/widgets/crashes.js';
 export type { EpicsModel, EpicView } from '../../src/widgets/epics.js';
 export type { MergeQueueModel } from '../../src/widgets/merge-queue.js';

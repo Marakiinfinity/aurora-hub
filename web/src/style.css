@@ -2905,13 +2905,14 @@ a.person-link:hover {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+/* Needs you and the rest, with Team load in a narrow column beside it. */
 .plan-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 380px;
   align-items: start;
   gap: var(--sp-5);
 }
-@media (max-width: 1200px) {
+@media (max-width: 1100px) {
   .plan-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2969,10 +2970,68 @@ a.person-link:hover {
 .plan-steer-item:hover {
   border-color: var(--violet);
 }
+.plan-chips {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
 .plan-load {
-  padding: var(--sp-4);
+  padding: var(--sp-3);
   border-radius: var(--radius);
   background: var(--surface-1);
+}
+/* A group of Team load (Devs, QA, Contributors): compact rows, so a team of thirty fits beside Needs you. */
+.plan-load-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.plan-load-group + .plan-load-group {
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--surface-2);
+}
+.plan-load-head {
+  margin: 0;
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+.plan-load-head .muted {
+  margin-left: var(--sp-2);
+  font-size: var(--fs-13);
+  font-weight: 400;
+}
+.plan-load .plan-table {
+  table-layout: fixed;
+}
+.plan-load .plan-cell {
+  width: 56px;
+  padding: var(--sp-half) var(--sp-2);
+  line-height: 20px;
+}
+.plan-load .plan-cell:first-child {
+  width: auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.plan-total {
+  font-weight: 600;
+}
+.plan-also {
+  margin-left: var(--sp-2);
+  padding: 0 var(--sp-1);
+  border-radius: var(--radius);
+  background: var(--surface-0);
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+.plan-more {
+  align-self: flex-start;
+  color: var(--violet-light);
+  font-size: var(--fs-13);
+}
+.plan-more:hover {
+  text-decoration: underline;
 }
 .plan-table-wrap {
   overflow-x: auto;
@@ -2997,10 +3056,6 @@ a.person-link:hover {
 .plan-table thead .plan-cell:first-child {
   text-align: left;
   font-weight: 400;
-}
-.plan-roles {
-  margin-left: var(--sp-2);
-  font-size: var(--fs-12);
 }
 
 /* The Control room's steering pages (Priorities, Access): what were windows, a card on a page of their own. */

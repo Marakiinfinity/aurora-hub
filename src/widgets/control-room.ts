@@ -1,17 +1,21 @@
 // The planners' Control room (/plan, GET /api/plan): the project manager's
 // items from their work (src/widgets/my-work.ts), never a maintainer's (no
-// PR decision, merge or run approval); the Triage inbox, oldest first; each
-// person's load, from their own work on the same snapshot; and the flow:
-// the wait for a first review (contributors' PRs against the team's), the
-// merge queue, the PRs past their stuck limit, the outside PRs in line.
-// Pure, for the tests: the route gives the people and caches the loads.
+// PR decision, merge or run approval); the Triage inbox, oldest first; the
+// team's load, what each dev, QA and contributor has on now, each piece of
+// work counted once; and the flow: the wait for a first review
+// (contributors' PRs against the team's), the merge queue, the PRs past
+// their stuck limit, the outside PRs in line. Pure, for the tests: the route
+// gives the people who sign in.
 
+import { workRoles } from '../access/access.js';
+import { linkedIssues } from '../domain/issue-refs.js';
 import { placeOf } from '../domain/pipeline.js';
 import { PR_SLOT_LABEL } from '../domain/pr-slots.js';
+import { hasQaLabel } from '../domain/qa.js';
 import { isEpic } from './epics.js';
 import { buildMergeQueue, typicalQueueMinutes } from './merge-queue.js';
 import { focusView, isOutside, type Snapshot, type SnapshotPr } from './model.js';
-import { buildMyWork, type Role, type WorkItem } from './my-work.js';
+import { buildMyWork, type Role, TO_TEST, type WorkItem } from './my-work.js';
 
 export interface TriageIssue {
   number: number;
@@ -26,19 +30,37 @@ export interface TriageIssue {
   offeredTo: string[];
 }
 
-/** One person's load: their work's counts, and their reviews. */
-export interface PersonLoad {
+/** Someone who signs in, as the Control room knows them: for View as and the offers' picker. */
+export interface PlanPerson {
   login: string;
   roles: Role[];
-  act: number;
-  next: number;
-  flight: number;
-  /** They opted in to a reporter: their sessions and tasks count. */
-  reporter: boolean;
-  /** PRs they are reviewing now (their reporter or Claude hook says so). */
-  reviewingNow: number;
-  /** Reviews they posted in the last 14 days (the Hub keeps 14). */
-  reviews: number;
+}
+
+/**
+ * What one person has on now, each piece of work in one place: an issue
+ * assigned to them (a claim counts) with no open PR yet; once an open PR
+ * closes it or refers to it, that PR, its author's; once merged and in
+ * Waiting Review, its QA's test. Done and epics never count.
+ */
+export interface LoadRow {
+  login: string;
+  /** Open issues assigned or claimed, Done and Waiting Review left out, that no open PR closes or refers to. */
+  issues: number;
+  /** Their open PRs, drafts and those on hold or in line included. */
+  prs: number;
+  /** Issues given to them to test (qa-assigned, the board's QA field) in Waiting Review. */
+  toTest: number;
+  /** Also listed in another group: a dev who is a QA too, and the other way round. */
+  also: 'dev' | 'qa' | null;
+}
+
+export interface TeamLoad {
+  devs: LoadRow[];
+  qa: LoadRow[];
+  /** The contributors with something on, the most first. */
+  contributors: LoadRow[];
+  /** Every contributor, idle ones included: those who sign in as one, and outside authors of open PRs. */
+  contributorCount: number;
 }
 
 export interface ControlRoomModel {
@@ -46,7 +68,8 @@ export interface ControlRoomModel {
   /** The project manager's items, as their work places them: never a maintainer's. */
   act: WorkItem[];
   triage: TriageIssue[];
-  load: PersonLoad[];
+  people: PlanPerson[];
+  team: TeamLoad;
   flow: {
     /** Median hours open PRs have waited for a first review, contributors' and the team's; null with none. */
     firstReview: { outside: number | null; team: number | null; outsideCount: number; teamCount: number };
@@ -71,29 +94,79 @@ function median(values: number[]): number | null {
   return v.length % 2 ? (v[mid] as number) : ((v[mid - 1] as number) + (v[mid] as number)) / 2;
 }
 
-/** One person's load on `snap`: what their own Today counts. */
-export function personLoad(login: string, roles: readonly string[], snap: Snapshot): PersonLoad {
-  const work = buildMyWork(login, snap, { roles });
-  return {
+/**
+ * The team's load on `snap` (LoadRow): the devs and the QAs who sign in,
+ * each listed, idle ones too; the contributors (who sign in as one, and
+ * outside authors of open PRs) only when they have something on. The most
+ * first, then by login.
+ */
+export function buildTeamLoad(
+  people: readonly { login: string; roles: readonly string[] }[],
+  snap: Snapshot,
+): TeamLoad {
+  const key = (l: string) => l.toLowerCase();
+  const prs = new Map<string, number>();
+  const linked = new Set<number>();
+  for (const p of snap.prs) {
+    if (p.isBot) continue;
+    for (const n of linkedIssues(p)) linked.add(n);
+    if (p.author) prs.set(key(p.author), (prs.get(key(p.author)) ?? 0) + 1);
+  }
+  const issues = new Map<string, number>();
+  const toTest = new Map<string, number>();
+  for (const b of snap.board) {
+    if (isEpic(b) || b.boardStatus === 'Done') continue;
+    if (b.boardStatus === TO_TEST) {
+      if (b.qa && hasQaLabel(b.labels)) toTest.set(key(b.qa), (toTest.get(key(b.qa)) ?? 0) + 1);
+      continue;
+    }
+    if (linked.has(b.number)) continue;
+    for (const a of new Set(b.assignees.map(key))) issues.set(a, (issues.get(a) ?? 0) + 1);
+  }
+  const row = (login: string, also: LoadRow['also'] = null): LoadRow => ({
     login,
-    roles: work.roles,
-    act: work.counts.act,
-    next: work.counts.next,
-    flight: work.counts.flight,
-    reporter: snap.agents.some((a) => same(a.login, login)),
-    reviewingNow: snap.prs.filter((p) => (p.reviewing ?? []).some((r) => same(r, login))).length,
-    reviews: (snap.reviewsPosted ?? []).filter((r) => same(r.author, login)).length,
+    issues: issues.get(key(login)) ?? 0,
+    prs: prs.get(key(login)) ?? 0,
+    toTest: toTest.get(key(login)) ?? 0,
+    also,
+  });
+  const planners = new Set((snap.planners ?? []).map(key));
+  const devs: LoadRow[] = [];
+  const qa: LoadRow[] = [];
+  const contributors: LoadRow[] = [];
+  const known = new Set<string>();
+  for (const p of people) {
+    if (known.has(key(p.login))) continue;
+    known.add(key(p.login));
+    const hats = workRoles(p.roles, planners.has(key(p.login)));
+    const dev = hats.includes('dev');
+    const isQa = hats.includes('qa');
+    if (dev) devs.push(row(p.login, isQa ? 'qa' : null));
+    if (isQa) qa.push(row(p.login, dev ? 'dev' : null));
+    if (!dev && !isQa && hats.includes('contributor')) contributors.push(row(p.login));
+  }
+  // Outside authors who don't sign in are contributors too.
+  for (const p of snap.prs)
+    if (p.author && !p.isBot && isOutside(p) && !known.has(key(p.author))) {
+      known.add(key(p.author));
+      contributors.push(row(p.author));
+    }
+  const devWork = (r: LoadRow) => r.issues + r.prs;
+  const order = (work: (r: LoadRow) => number) => (a: LoadRow, b: LoadRow) =>
+    work(b) - work(a) || a.login.localeCompare(b.login, 'en', { sensitivity: 'base' });
+  return {
+    devs: devs.sort(order(devWork)),
+    qa: qa.sort(order((r) => r.toTest)),
+    contributors: contributors.filter((r) => devWork(r) > 0).sort(order(devWork)),
+    contributorCount: contributors.length,
   };
 }
 
-/**
- * The Control room for `planner` on the full snapshot. `load`: each sign-in
- * person's, computed by the route (personLoad, cached per snapshot).
- */
+/** The Control room for `planner` on the full snapshot. `people`: whoever signs in, with their roles, and the planners. */
 export function buildControlRoom(
   planner: { login: string; roles: readonly string[] },
   snap: Snapshot,
-  load: PersonLoad[],
+  people: readonly { login: string; roles: readonly string[] }[],
 ): ControlRoomModel {
   const now = new Date(snap.computedAt);
   // Their project manager's items alone: a planner who is also a maintainer has their PR moves on Today.
@@ -142,9 +215,14 @@ export function buildControlRoom(
     computedAt: snap.computedAt,
     act,
     triage,
-    load: [...load].sort(
-      (a, b) => b.act - a.act || b.next + b.flight - (a.next + a.flight) || a.login.localeCompare(b.login),
-    ),
+    people: people.map((p) => ({
+      login: p.login,
+      roles: workRoles(
+        p.roles,
+        (snap.planners ?? []).some((x) => same(x, p.login)),
+      ),
+    })),
+    team: buildTeamLoad(people, snap),
     flow: {
       firstReview: {
         outside: median(outside.map(hours)),

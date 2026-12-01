@@ -1,10 +1,10 @@
 // The planners' Control room (src/widgets/control-room.ts): the project
-// manager's items alone, the Triage inbox, each person's load, the flow.
+// manager's items alone, the Triage inbox, the team's load, the flow.
 
 import { describe, expect, it } from 'vitest';
 import { fromGraphQl, type GqlPullRequest } from '../../src/domain/pr-input.js';
 import { classify } from '../../src/domain/pr-state.js';
-import { buildControlRoom, personLoad } from '../../src/widgets/control-room.js';
+import { buildControlRoom, buildTeamLoad } from '../../src/widgets/control-room.js';
 import type { Snapshot, SnapshotIssue, SnapshotPr } from '../../src/widgets/model.js';
 import { EMPTY_PHASE2, type SnapshotBoardIssue } from '../../src/widgets/phase2.js';
 import { pr } from '../fixtures/prs/cases.js';
@@ -146,19 +146,61 @@ describe('the Control room', () => {
     expect(buildControlRoom({ login: 'pm', roles: [] }, s, []).act.map((i) => i.key)).not.toContain('pr-8');
   });
 
-  it("counts a person's load from their own work, and their reviews", () => {
-    const ann = personLoad('ann', ['dev'], snap());
-    expect(ann).toMatchObject({ login: 'ann', reporter: false, reviewingNow: 1, reviews: 1 });
-    expect(ann.act + ann.next + ann.flight).toBeGreaterThan(0);
-    const withReporter = snap({ agents: [{ login: 'Ann', machine: 'pc', reportedAt: NOW, task: null }] });
-    expect(personLoad('ann', ['dev'], withReporter).reporter).toBe(true);
+  it('counts what each dev, QA and contributor has on, each piece of work once', () => {
+    const s = snap({
+      board: [
+        board(40, 'Todo', { assignees: ['ann'] }), // ann's, no PR yet
+        board(41, 'In progress', { assignees: ['ann'] }), // ann's, but cy's open PR closes it: cy's
+        board(42, 'Waiting Review', { assignees: ['ann'], labels: ['qa-assigned'], qa: 'Tess' }), // tess's test
+        board(43, 'Waiting Review', { assignees: ['ann'], labels: ['qa-assigned'], qa: 'vale' }), // vale's test
+        board(44, 'Done', { assignees: ['ann'] }), // done: nobody's
+        board(45, 'Todo', { assignees: ['ann'], issueType: 'Epic' }), // an epic: nobody's
+        board(46, 'In progress', { assignees: ['lumen'] }), // a contributor's claim, no PR
+        board(47, 'Waiting Review', { assignees: ['ann'] }), // no QA named: nobody's test
+      ],
+      prs: [
+        { ...snapPr(pr(60, { rollup: 'SUCCESS' }), { author: 'cy' }), closesIssues: [41] },
+        snapPr(pr(61, { draft: true }), { author: 'vale' }), // a draft counts
+        snapPr(pr(62, { rollup: 'SUCCESS' }), { author: 'outsider', association: 'CONTRIBUTOR' }), // no sign-in
+      ],
+    });
+    const people = [
+      { login: 'ann', roles: ['dev'] },
+      { login: 'cy', roles: ['dev', 'maintainer'] },
+      { login: 'vale', roles: ['dev', 'qa'] },
+      { login: 'tess', roles: ['qa'] },
+      { login: 'quinn', roles: ['qa'] }, // idle: still listed
+      { login: 'lumen', roles: ['contributor'] },
+      { login: 'idle', roles: ['contributor'] }, // idle: counted, not listed
+      { login: 'pm', roles: [] }, // a planner alone: in no group
+    ];
+    const t = buildTeamLoad(people, s);
+    const rows = (list: typeof t.devs) => list.map((r) => [r.login, r.issues, r.prs, r.toTest, r.also]);
+    expect(rows(t.devs)).toEqual([
+      ['ann', 1, 0, 0, null],
+      ['cy', 0, 1, 0, null],
+      ['vale', 0, 1, 1, 'qa'],
+    ]);
+    expect(rows(t.qa)).toEqual([
+      ['tess', 0, 0, 1, null],
+      ['vale', 0, 1, 1, 'dev'],
+      ['quinn', 0, 0, 0, null],
+    ]);
+    expect(rows(t.contributors)).toEqual([
+      ['lumen', 1, 0, 0, null],
+      ['outsider', 0, 1, 0, null],
+    ]);
+    expect(t.contributorCount).toBe(3);
   });
 
-  it('puts the busiest first: the most to act on', () => {
-    const load = [
-      { login: 'b', roles: [], act: 0, next: 3, flight: 0, reporter: false, reviewingNow: 0, reviews: 0 },
-      { login: 'a', roles: [], act: 2, next: 0, flight: 0, reporter: false, reviewingNow: 0, reviews: 0 },
-    ];
-    expect(buildControlRoom(PM, snap(), load).load.map((l) => l.login)).toEqual(['a', 'b']);
+  it('names whoever signs in, with their hats', () => {
+    const m = buildControlRoom(PM, snap(), [
+      { login: 'ann', roles: ['dev'] },
+      { login: 'pm', roles: [] },
+    ]);
+    expect(m.people).toEqual([
+      { login: 'ann', roles: ['dev'] },
+      { login: 'pm', roles: ['planner'] },
+    ]);
   });
 });

@@ -1,5 +1,5 @@
 // The planners' Control room's route (src/http/plan.ts): planners only,
-// everyone's load from the full snapshot.
+// the team's load from the full snapshot.
 
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -117,7 +117,7 @@ afterEach(async () => {
 const get = (who: string) => app.inject({ url: '/api/plan', cookies: { [SESSION_COOKIE]: cookies[who] as string } });
 
 describe('the Control room', () => {
-  it("gives a planner the project manager's items, Triage and everyone's load", async () => {
+  it("gives a planner the project manager's items, Triage and the team's load", async () => {
     await storeIssueNode(db, REPO.id, issue(16, { status: 'Triage' }), 'Aurora Team Planning');
     await widgets.refresh();
     const r = await get('pm');
@@ -126,9 +126,11 @@ describe('the Control room', () => {
     expect(m.triage.map((i) => i.number)).toEqual([16]);
     expect(m.act.map((i) => i.key)).toContain('issue-16');
     expect(m.act.every((i) => i.relation === 'planner')).toBe(true);
-    // Every sign-in person once, Carla's work counted (her issue In progress).
-    expect(m.load.map((l) => l.login).sort()).toEqual(['Carla', 'Dana', 'bob', 'pm']);
-    expect(m.load.find((l) => l.login === 'Carla')?.flight).toBe(1);
+    // Every sign-in person once; Carla's issue In progress counted, Dana idle and left out of the list.
+    expect(m.people.map((l) => l.login).sort()).toEqual(['Carla', 'Dana', 'bob', 'pm']);
+    expect(m.team.devs.map((r) => r.login).sort()).toEqual(['bob', 'pm']);
+    expect(m.team.contributors).toEqual([{ login: 'Carla', issues: 1, prs: 0, toTest: 0, also: null }]);
+    expect(m.team.contributorCount).toBe(2);
   });
 
   it('is for the planners only', async () => {

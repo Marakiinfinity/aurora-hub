@@ -1,22 +1,44 @@
 // The planners' Control room (/plan, GET /api/plan, src/widgets/control-room.ts):
-// the flow at a glance, the project manager's items (never a maintainer's),
-// the Triage inbox with GitHub's links for what the Hub doesn't write, the
-// steering pages, and each person's load from their own Today.
+// the flow at a glance, the project manager's items (never a maintainer's)
+// with a filter for what each waits on and the moves the Hub can make (offer,
+// withdraw, release), the Triage inbox with GitHub's links for what the Hub
+// doesn't write, the steering pages, and the team's load beside.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { ACCESS_PATH } from './Access';
 import { PersonLink } from './PersonLink';
-import { PRIORITIES_PATH, put } from './Priorities';
+import { api, PRIORITIES_PATH, put } from './Priorities';
 import { Big, plural, Tile } from './Pulse';
 import { follow, navigate, OFFERS_PATH, signIn, viewAsPath } from './route';
 import { WorkList } from './Today';
 import { setPageTitle } from './title';
-import type { ControlRoomModel, TriageIssue } from './types';
+import type { ControlRoomModel, LoadRow, TriageIssue, WorkItem } from './types';
 import { useViewAs, viewedPath } from './viewAs';
 import { Tag, WorkRow } from './WorkRow';
 
 const PLAN = '/api/plan';
+/** Contributors listed in Team load before "+N more": the rest are on Offers. */
+const CONTRIBUTORS_SHOWN = 8;
+
+/** Needs you's filters, by what an item waits on; Triage and the rest show under All. */
+const GROUPS: { id: string; label: string; reasons?: WorkItem['reason'][] }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'qa', label: 'QA', reasons: ['qa-quiet', 'no-qa'] },
+  { id: 'users', label: 'Users', reasons: ['reporter-answered', 'no-answer'] },
+  { id: 'contributors', label: 'Contributors', reasons: ['claim-quiet', 'offer-quiet', 'offer-next'] },
+  { id: 'stalled', label: 'Stalled', reasons: ['todo-untouched', 'stuck-issue', 'nobody-on-it'] },
+  { id: 'blocked', label: 'Blocked', reasons: ['blocked-session', 'stuck-pr'] },
+];
+/** The move made on GitHub, for the items the Hub can't move itself. */
+const ON_GITHUB: Partial<Record<WorkItem['reason'], string>> = {
+  'no-qa': 'Name a QA on GitHub',
+  'qa-quiet': 'Open on GitHub',
+  'reporter-answered': 'Move it on GitHub',
+  'no-answer': 'Nudge or close on GitHub',
+  'todo-untouched': 'Open on GitHub',
+  'claim-quiet': 'Open on GitHub',
+};
 /** Hours waited, as a tile says it: hours under two days, then days. */
 const waited = (h: number | null) =>
   h == null ? 'none' : h < 1 ? '< 1 h' : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} d`;
@@ -39,13 +61,26 @@ export function ControlRoomPage() {
     },
   });
   const [failed, setFailed] = useState<Error | null>(null);
-  const offer = useMutation({
-    mutationFn: ({ n, login }: { n: number; login: string }) =>
-      put(`/api/contribute/offers/${n}/${encodeURIComponent(login)}`, {}),
+  const [group, setGroup] = useState('all');
+  const done = {
     onMutate: () => setFailed(null),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['page', plan] }),
     onError: (e: Error) => setFailed(e),
+  };
+  const offerPath = (n: number, login: string) => `/api/contribute/offers/${n}/${encodeURIComponent(login)}`;
+  const offer = useMutation({
+    mutationFn: ({ n, login }: { n: number; login: string }) => put(offerPath(n, login), {}),
+    ...done,
   });
+  const withdraw = useMutation({
+    mutationFn: ({ n, login }: { n: number; login: string }) => api<null>(offerPath(n, login), { method: 'DELETE' }),
+    ...done,
+  });
+  const release = useMutation({
+    mutationFn: (n: number) => api<null>(`/api/contribute/claims/${n}`, { method: 'DELETE' }),
+    ...done,
+  });
+  const busy = offer.isPending || withdraw.isPending || release.isPending;
   useEffect(() => {
     setPageTitle('Control room');
     return () => setPageTitle(null);
@@ -71,10 +106,26 @@ export function ControlRoomPage() {
       .map((i) => i.person),
   ).size;
   // Whom an issue can be offered to: the contributors, not the planners (Contribute is their Offers page).
-  const contributors = data.load
+  const contributors = data.people
     .filter((l) => l.roles.includes('contributor') && !l.roles.includes('planner'))
     .map((l) => l.login);
-  const reporters = data.load.filter((l) => l.reporter).map((l) => l.login);
+  const counted = GROUPS.map((g) => ({
+    ...g,
+    count: g.reasons ? data.act.filter((i) => g.reasons?.includes(i.reason)).length : data.act.length,
+  }));
+  const shown = counted.find((g) => g.id === group)?.reasons;
+  const items = shown ? data.act.filter((i) => shown.includes(i.reason)) : data.act;
+  const actions = (i: WorkItem): ReactNode => (
+    <PlanActions
+      item={i}
+      readOnly={!!viewed}
+      contributors={contributors}
+      busy={busy}
+      onOffer={(n, login) => offer.mutate({ n, login })}
+      onWithdraw={(n, login) => withdraw.mutate({ n, login })}
+      onRelease={(n) => release.mutate(n)}
+    />
+  );
   return (
     <main className="page plan">
       <header className="plan-head">
@@ -85,7 +136,7 @@ export function ControlRoomPage() {
             {blocked ? ` · ${plural(blocked, 'person', 'people')} blocked` : ''}
           </p>
         </div>
-        {viewed ? null : <ViewAsPicker people={data.load} />}
+        {viewed ? null : <ViewAsPicker people={data.people} />}
       </header>
       {failed ? <p className="hint tone-danger">{failed.message}</p> : null}
 
@@ -123,11 +174,38 @@ export function ControlRoomPage() {
       <div className="plan-grid">
         <div className="plan-main">
           <section className="plan-section" aria-labelledby="plan-act">
-            <h3 id="plan-act">Needs you</h3>
+            <header className="plan-section-head">
+              <h3 id="plan-act">Needs you</h3>
+              <span className="muted">
+                {items.length === data.act.length ? data.act.length : `${items.length} of ${data.act.length}`}
+              </span>
+            </header>
             {data.act.length ? (
-              <WorkList items={data.act} />
+              <fieldset className="chips plan-chips">
+                <legend className="visually-hidden">What it waits on</legend>
+                {counted.map((g) => (
+                  <button
+                    key={g.id}
+                    type="button"
+                    className="chip"
+                    aria-pressed={group === g.id}
+                    onClick={() => setGroup(g.id)}
+                  >
+                    {g.label}
+                    <span className="chip-count">
+                      <span className="visually-hidden">, </span>
+                      {g.count}
+                    </span>
+                  </button>
+                ))}
+              </fieldset>
+            ) : null}
+            {items.length ? (
+              <WorkList items={items} actions={actions} />
             ) : (
-              <p className="stage-empty muted">Nothing for the project manager now.</p>
+              <p className="stage-empty muted">
+                {data.act.length ? 'Nothing of this kind now.' : 'Nothing for the project manager now.'}
+              </p>
             )}
           </section>
 
@@ -177,60 +255,241 @@ export function ControlRoomPage() {
           </section>
         </div>
 
-        <section className="plan-section plan-load" aria-labelledby="plan-load">
-          <header className="plan-section-head">
-            <h3 id="plan-load">Team load</h3>
-            <span className="muted">from each person's Today</span>
-          </header>
-          <div className="plan-table-wrap">
-            <table className="plan-table">
-              <thead>
-                <tr>
-                  <th className="plan-cell" scope="col">
-                    Person
-                  </th>
-                  <th className="plan-cell" scope="col">
-                    Act now
-                  </th>
-                  <th className="plan-cell" scope="col">
-                    Up next
-                  </th>
-                  <th className="plan-cell" scope="col">
-                    In flight
-                  </th>
-                  <th className="plan-cell" scope="col">
-                    Reviewing
-                  </th>
-                  <th className="plan-cell" scope="col" title="Reviews posted in the last 14 days">
-                    Reviews, 14 d
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.load.map((l) => (
-                  <tr key={l.login}>
-                    <th className="plan-cell plan-who" scope="row">
-                      <PersonLink login={l.login} />
-                      <span className="muted plan-roles">{l.roles.join(', ')}</span>
-                    </th>
-                    <td className={`plan-cell ${l.act ? 'tone-amber' : 'muted'}`}>{l.act}</td>
-                    <td className="plan-cell">{l.next}</td>
-                    <td className="plan-cell">{l.flight}</td>
-                    <td className="plan-cell">{l.reviewingNow}</td>
-                    <td className="plan-cell">{l.reviews}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="muted plan-note">
-            Claude sessions and tasks count only for those with the desktop reporter
-            {reporters.length ? ` (${reporters.join(', ')})` : ': nobody yet'}; for the others, an empty column is not
-            idle.
-          </p>
-        </section>
+        <TeamLoadPanel team={data.team} />
       </div>
     </main>
+  );
+}
+
+/**
+ * What can be done about one of Needs you's items from its row: the Hub's own
+ * moves (offer, withdraw, release; none under View as) and the way to GitHub
+ * for the rest, as the Hub only reads GitHub.
+ */
+function PlanActions({
+  item: i,
+  readOnly,
+  contributors,
+  busy,
+  onOffer,
+  onWithdraw,
+  onRelease,
+}: {
+  item: WorkItem;
+  readOnly: boolean;
+  contributors: string[];
+  busy: boolean;
+  onOffer: (n: number, login: string) => void;
+  onWithdraw: (n: number, login: string) => void;
+  onRelease: (n: number) => void;
+}) {
+  const [to, setTo] = useState('');
+  const n = i.issue?.number;
+  const github = ON_GITHUB[i.reason];
+  if (!i.issue || !n || (!github && i.reason !== 'offer-quiet' && i.reason !== 'offer-next')) return null;
+  const who = i.person;
+  return (
+    <div className="plan-triage-actions">
+      {i.reason === 'offer-next' && who ? (
+        <>
+          {readOnly ? null : (
+            <button
+              type="button"
+              className="button primary"
+              data-writes=""
+              disabled={busy}
+              onClick={() => onOffer(n, who)}
+            >
+              Offer #{n} to {who}
+            </button>
+          )}
+          <a className="button" href={OFFERS_PATH} onClick={follow(OFFERS_PATH)}>
+            Pick another on Offers
+          </a>
+        </>
+      ) : null}
+      {i.reason === 'offer-quiet' && who && !readOnly ? (
+        <form
+          className="plan-offer"
+          data-writes=""
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (to) onOffer(n, to);
+            setTo('');
+          }}
+        >
+          <button type="button" className="button" disabled={busy} onClick={() => onWithdraw(n, who)}>
+            Withdraw from {who}
+          </button>
+          <select
+            className="field"
+            aria-label={`Someone else to offer #${n} to`}
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+          >
+            <option value="">Offer to…</option>
+            {contributors
+              .filter((c) => c.toLowerCase() !== who.toLowerCase())
+              .map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+          </select>
+          <button type="submit" className="button" disabled={busy || !to}>
+            Offer
+          </button>
+        </form>
+      ) : null}
+      {i.reason === 'claim-quiet' && !readOnly ? (
+        <button type="button" className="button" data-writes="" disabled={busy} onClick={() => onRelease(n)}>
+          Release the claim
+        </button>
+      ) : null}
+      {github ? (
+        <a className="button" href={i.issue.url} target="_blank" rel="noreferrer">
+          {github}
+        </a>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Team load: what each dev, QA and contributor has on now, each piece of work
+ * once (src/widgets/control-room.ts, buildTeamLoad). Every dev and QA, idle
+ * ones too: a QA with nothing to test is free to take more; the contributors
+ * with something on, the most first, the rest on Offers.
+ */
+function TeamLoadPanel({ team }: { team: ControlRoomModel['team'] }) {
+  const more = team.contributors.length - CONTRIBUTORS_SHOWN;
+  const open = team.contributors.reduce((t, r) => t + r.issues + r.prs, 0);
+  return (
+    <section className="plan-section plan-load" aria-labelledby="plan-load">
+      <header className="plan-section-head">
+        <h3 id="plan-load">Team load</h3>
+        <span className="muted">what each person has on now, the most first</span>
+      </header>
+      <LoadGroup
+        id="plan-load-devs"
+        title="Devs"
+        summary={`${plural(team.devs.length, 'person', 'people')} · ${team.devs.reduce((t, r) => t + r.issues + r.prs, 0)} open`}
+        rows={team.devs}
+        columns={[
+          [
+            'Issues',
+            'Open issues assigned to them, Done left out, that no open PR closes or refers to yet',
+            (r) => r.issues,
+          ],
+          ['PRs', 'Their open PRs, drafts included', (r) => r.prs],
+        ]}
+        also={(r) => (r.also === 'qa' ? 'QA too' : null)}
+      />
+      <LoadGroup
+        id="plan-load-qa"
+        title="QA"
+        summary={`${plural(team.qa.length, 'person', 'people')} · ${team.qa.reduce((t, r) => t + r.toTest, 0)} to test`}
+        rows={team.qa}
+        columns={[
+          [
+            'To test',
+            "Issues given to them to test (qa-assigned, their name in the board's QA field) in Waiting Review",
+            (r) => r.toTest,
+          ],
+        ]}
+        also={(r) => (r.also === 'dev' ? 'dev too' : null)}
+      />
+      <LoadGroup
+        id="plan-load-contributors"
+        title="Contributors"
+        summary={`${team.contributors.length} with work on, of ${team.contributorCount} · ${open} open`}
+        rows={team.contributors.slice(0, CONTRIBUTORS_SHOWN)}
+        columns={[
+          ['Issues', 'Issues they claimed in the Hub or are assigned on GitHub, with no PR yet', (r) => r.issues],
+          ['PRs', 'Their open PRs, drafts included', (r) => r.prs],
+        ]}
+        footer={
+          <a className="plan-more" href={OFFERS_PATH} onClick={follow(OFFERS_PATH)}>
+            {more > 0 ? `+${more} more with work on · ` : ''}all {team.contributorCount} on Offers
+          </a>
+        }
+      />
+      <p className="muted plan-note">
+        Each piece of work counts once: an issue under Issues until an open PR closes or refers to it, then under that
+        PR's author, then under its QA once merged and in Waiting Review.
+      </p>
+    </section>
+  );
+}
+
+function LoadGroup({
+  id,
+  title,
+  summary,
+  rows,
+  columns,
+  also,
+  footer,
+}: {
+  id: string;
+  title: string;
+  summary: string;
+  rows: LoadRow[];
+  columns: [string, string, (r: LoadRow) => number][];
+  also?: (r: LoadRow) => string | null;
+  footer?: ReactNode;
+}) {
+  const total = columns.length > 1;
+  return (
+    <div className="plan-load-group">
+      <h4 className="plan-load-head" id={id}>
+        {title} <span className="muted">{summary}</span>
+      </h4>
+      {rows.length ? (
+        <table className="plan-table" aria-labelledby={id}>
+          <thead>
+            <tr>
+              <th className="plan-cell" scope="col">
+                Person
+              </th>
+              {columns.map(([name, tip]) => (
+                <th key={name} className="plan-cell" scope="col" title={tip}>
+                  {name}
+                </th>
+              ))}
+              {total ? (
+                <th className="plan-cell" scope="col">
+                  Total
+                </th>
+              ) : null}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const values = columns.map(([, , of]) => of(r));
+              const tag = also?.(r);
+              return (
+                <tr key={r.login}>
+                  <th className="plan-cell plan-who" scope="row">
+                    <PersonLink login={r.login} />
+                    {tag ? <span className="plan-also">{tag}</span> : null}
+                  </th>
+                  {values.map((v, k) => (
+                    <td key={columns[k]?.[0]} className={`plan-cell${v ? '' : ' muted'}`}>
+                      {v}
+                    </td>
+                  ))}
+                  {total ? <td className="plan-cell plan-total">{values.reduce((t, v) => t + v, 0)}</td> : null}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ) : (
+        <p className="muted plan-note">Nobody with work on.</p>
+      )}
+      {footer}
+    </div>
   );
 }
 
@@ -306,7 +565,7 @@ function TriageRow({
 }
 
 /** View as: a person, then View (a keyboard browses the list without leaving). */
-function ViewAsPicker({ people }: { people: ControlRoomModel['load'] }) {
+function ViewAsPicker({ people }: { people: ControlRoomModel['people'] }) {
   const [who, setWho] = useState('');
   const sorted = [...people].sort((a, b) => a.login.localeCompare(b.login, 'en', { sensitivity: 'base' }));
   const submit = (e: FormEvent) => {
