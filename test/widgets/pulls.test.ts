@@ -224,4 +224,15 @@ describe('the snapshot behind the pipeline clock', () => {
     expect([at(43)?.state.waiting, at(43)?.askedAt]).toEqual(['CHANGES ASKED', '2026-11-22T09:00:00.000Z']);
     expect([at(44)?.reviewedAt, at(44)?.askedAt]).toEqual([null, null]);
   });
+
+  it('carries who merged each PR into the merges, kept when a later read lacks it', async () => {
+    const merged = { state: 'MERGED' as const, mergedAt: '2026-11-21T09:00:00Z' };
+    await db.transaction((tx) =>
+      storePrNode(tx, REPO.id, { ...pr(45), ...merged, mergedBy: { login: 'maint-a' } }, PUSHED),
+    );
+    // An older recording, without the field: what was stored stays.
+    await db.transaction((tx) => storePrNode(tx, REPO.id, { ...pr(45), ...merged }, PUSHED));
+    const s = await loadSnapshot(db, REPO.id, { bots: [] }, later(100));
+    expect(s.activity.merged).toMatchObject([{ number: 45, mergedBy: 'maint-a' }]);
+  });
 });

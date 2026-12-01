@@ -37,10 +37,11 @@ export interface TodayModel extends Pick<MyWork, 'login' | 'planner' | 'maintain
   /**
    * What they did in the last 36 hours: someone else's PRs they posted a
    * review on (the latest per PR, so a PR counts once), and the PRs merged
-   * that they wrote or merged themselves (each once). The page counts those of its own day. A reader whose access
-   * shows only some PRs keeps a review only while its PR is open and theirs
-   * to see (src/access/access.ts scopeSnapshot). Absent from a model built
-   * before it.
+   * that they wrote or merged themselves (each once). The page counts those
+   * of its own day. A reader whose access shows only some PRs keeps a
+   * review only while its PR is open and theirs to see, and a merge only of
+   * a PR theirs to see (src/access/access.ts scopeSnapshot). Bots' PRs are
+   * not among the merges. Absent from a model built before it.
    */
   done?: { reviewed: { pr: number; at: string }[]; merged: { number: number; at: string }[] };
 }

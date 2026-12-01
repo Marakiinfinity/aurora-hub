@@ -98,6 +98,7 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
 - 🟡 Done today counts the PRs you merged, not only those you wrote (task `done-today-merged-by`, 2026-11-30): a contributor's PR a maintainer merged counted for no one but its author. The Hub keeps who merged each PR (`mergedBy` in the PR query and the `pull_request` webhook, column `merged_by`, migration `0028_pr-merged-by`); the count is your PRs merged plus anyone's you merged, each once.
   - To check once deployed: run the backfill once (`docker compose run --rm hub --enable-source-maps dist/backfill-cli.js`) so the last 30 merged PRs get who merged them; then merge a contributor's PR: Done today's merged count goes up by one.
   - ⬜ Later: a reader whose access shows only their own PRs doesn't count a PR of someone else's they merged: the snapshot's merges are scoped by author.
+  - ⬜ Later: a bot's PR you merged (Dependabot) doesn't count: the snapshot's merges leave bots out, for Pulse.
 
 ## Access
 

@@ -183,6 +183,9 @@ describe('storage of PR events', () => {
       merged_by: { login: 'maint-a' },
     };
     await deliver('pull_request', JSON.stringify(closed), 'p-merged');
+    // A later payload without the field: what was stored stays.
+    const { merged_by: _m, ...rest } = closed.pull_request;
+    await deliver('pull_request', JSON.stringify({ ...closed, action: 'labeled', pull_request: rest }), 'p-merged-2');
     await drain();
     const [pr] = await db.select().from(pullRequests);
     expect(pr).toMatchObject({ number: 42, state: 'merged', mergedBy: 'maint-a' });

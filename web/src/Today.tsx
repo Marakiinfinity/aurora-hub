@@ -282,7 +282,7 @@ function NextAction({ item: i, roles }: { item: WorkItem; roles: boolean }) {
   );
 }
 
-/** What you did today: the PRs you reviewed, and the PRs you wrote or merged that merged, from midnight where you are. */
+/** What you did today: the PRs you reviewed, and the merges of PRs you wrote or merged, from midnight where you are. */
 function DoneToday({ done }: { done: TodayModel['done'] }) {
   if (!done) return null;
   const midnight = new Date();
