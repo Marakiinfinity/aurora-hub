@@ -14,15 +14,19 @@ import { MachinesPage } from './Machines';
 import { MergeQueue } from './MergeQueue';
 import {
   CARD_PAGES,
+  hatsOf,
   homeOf,
   type NavPage,
   navAt,
   navFor,
   navRoles,
+  type RoleView,
+  roleViewOf,
   searchFor,
   seesOf,
-  switcherOf,
   tabsFor,
+  viewPath,
+  viewRoles,
 } from './nav';
 import { ContributePage, EpicPage, MilestonePage, PersonPage, QaPage } from './Pages';
 import { PrioritiesPage } from './Priorities';
@@ -31,6 +35,7 @@ import { PrPanelProvider } from './PrPanel';
 import { PullsPage } from './Pulls';
 import { PulsePage } from './Pulse';
 import { Activity, Builds, Epics, Milestones } from './phase2';
+import { actBy, RoleViewContext, saveRoleView, useSavedRoleView } from './roleView';
 import { isLensView, navigate, OFFERS_PATH, usePath, useRoute } from './route';
 import { Search } from './Search';
 import { Settings } from './Settings';
@@ -38,7 +43,7 @@ import { liveText, Sidebar, TabBar } from './Sidebar';
 import { savedStart, startOf } from './startPage';
 import { TodayPage } from './Today';
 import { setActCount, setPageTitle } from './title';
-import type { Access, MeModel, SessionUser, WidgetId } from './types';
+import type { Access, MeModel, SessionUser, TodayModel, WidgetId } from './types';
 import { useHubUpdated } from './update';
 import { ViewAsPage } from './ViewAsPage';
 import { useWidget } from './widgets';
@@ -112,7 +117,7 @@ function App() {
     queryFn: () => fetch('/api/me').then((r) => (r.ok ? r.json() : Promise.reject(new Error(`/api/me: ${r.status}`)))),
   });
   const access = me?.access;
-  // Your Act now count: on your home's entry in the sidebar, the tab title and the app's icon; nothing at zero.
+  // Your Act now count: the tab title and the app's icon, whichever role is picked; nothing at zero.
   const act = useWidget<MeModel>('me').data?.counts?.act ?? 0;
   useEffect(() => setActCount(act), [act]);
   const cards = cardsFor(access);
@@ -121,38 +126,52 @@ function App() {
   // Which pages the sidebar offers them (web/src/nav.ts): none until /api/me answers, not a guess;
   // if it can't answer, a dev's, so the pages stay in reach (the server still shows only what they may see).
   const known = !!me || meFailed;
-  const roles = navRoles(me?.roles ?? [], access);
+  const allRoles = navRoles(me?.roles ?? [], access);
+  // The role selector (web/src/roleView.ts): with several roles, the one picked narrows the views to its own.
+  const hats = known ? hatsOf(allRoles, access) : [];
+  const view = roleViewOf(useSavedRoleView(), hats);
+  const roles = viewRoles(allRoles, view);
   const zones = known ? navFor(roles, access) : [];
   const offered = zones.flatMap((z) => z.pages);
   const tabs = known ? tabsFor(roles, access) : [];
-  const searchPages = known ? searchFor(roles, access) : [];
+  // Search reaches every page of every role, the role picked's first: a link left behind is never lost.
+  const searchPages = known
+    ? [...offered, ...searchFor(allRoles, access)].filter((p, i, all) => all.findIndex((q) => q.path === p.path) === i)
+    : [];
   const path = usePath();
   // View as belongs to the Control room: its entry is marked there.
   const here: NavPage | undefined = navAt(route.page === 'view-as' ? '/plan' : path, offered);
-  // Your Act now count: on Today's entry, where it is counted (else the first of Me: a QA's bench, a
-  // contributor's Contribute), the tab title and the app's icon.
+  // Act now's count of each role, on its button; on the sidebar, the count of the role picked, as Today shows it.
+  const actByRole = actBy(useWidget<TodayModel>('today').data, hats);
+  const shown = view === 'all' ? act : (actByRole[view] ?? 0);
+  // On Today's entry, where it is counted (else the first of Me: a QA's bench, a contributor's Contribute).
   const actOn = (offered.find((p) => p.id === 'today') ?? offered.find((p) => p.zone === 'me'))?.id;
   const lensView = isLensView(path);
-  // Your roles' home (web/src/nav.ts): where `/` leads unless a Start page is chosen in Settings,
-  // what Pulse's You tile opens, and the switcher's homes.
+  // The home of the roles shown (web/src/nav.ts): where `/` leads unless a Start page is chosen in Settings,
+  // and what Pulse's You tile opens.
   const homePath = homeOf(roles, access);
   const home = { path: homePath, label: navAt(homePath, offered)?.label ?? 'Today' };
-  const switcher = known ? switcherOf(roles, access) : [];
-  // Where `/` leads: the logo goes straight there, no `/` in the history to come back to.
-  const start = startOf(savedStart(), searchPages, homePath);
+  // Where `/` leads: the logo goes straight there, no `/` in the history to come back to. With a role
+  // picked, a Start page outside its sidebar gives way to its home.
+  const start = startOf(savedStart(), view === 'all' ? searchPages : offered, homePath);
+  const pick = (v: RoleView) => {
+    saveRoleView(v);
+    const to = viewPath(path, viewRoles(allRoles, v), access);
+    if (to !== path) navigate(to);
+  };
   const shell = {
     zones,
     tabs,
     current: here?.id,
-    act,
+    act: shown,
     actOn,
     live,
     login: me?.login,
     // The Priorities are the planners' alone (the owner's decision, docs/priorities.md).
     priorities: roles.has('planner'),
-    planner: access?.from === 'planner',
+    planner: access?.from === 'planner' && roles.has('planner'),
     onSettings: () => openSettings(),
-    switcher,
+    roleView: { hats, view, act: actByRole, all: act, pick },
     path,
     start: known ? start : '/',
   };
@@ -161,75 +180,77 @@ function App() {
       <aside className="side">
         <Sidebar {...shell} />
       </aside>
-      <div className="content">
-        <header className="bar">
-          <h1>{route.page === 'view-as' ? 'View as' : (here?.label ?? 'Aurora Hub')}</h1>
-          {/* On a phone the sidebar is in the menu: the live dot stays in sight here. */}
-          <span className={`bar-live live-${live}`} title={liveText(live)}>
-            <span className="visually-hidden">{liveText(live)}</span>
-          </span>
-          <span className="spacer" />
-          <ChangesChip />
-          <Search pages={searchPages} actions={paletteActions(openSettings)} />
-          {updated ? (
-            <span className="update" role="status">
-              The Hub was updated.
-              <button type="button" className="button primary" onClick={() => location.reload()}>
-                <IconRefresh size={16} />
-                Reload
-              </button>
+      <RoleViewContext.Provider value={{ view, hats }}>
+        <div className="content">
+          <header className="bar">
+            <h1>{route.page === 'view-as' ? 'View as' : (here?.label ?? 'Aurora Hub')}</h1>
+            {/* On a phone the sidebar is in the menu: the live dot stays in sight here. */}
+            <span className={`bar-live live-${live}`} title={liveText(live)}>
+              <span className="visually-hidden">{liveText(live)}</span>
             </span>
-          ) : null}
-        </header>
-        {route.page === 'home' ? (
-          // Once the Hub knows who you are: your Start page, or your roles' home.
-          known ? (
-            <Redirect to={start} />
-          ) : null
-        ) : route.page === 'pulse' ? (
-          <PulsePage roles={roles} home={home} />
-        ) : route.page === 'machines' ? (
-          <MachinesPage login={me?.login} />
-        ) : route.page === 'plan' ? (
-          <ControlRoomPage />
-        ) : route.page === 'today' ? (
-          <TodayPage />
-        ) : route.page === 'pulls' ? (
-          <PullsPage />
-        ) : route.page === 'ship' ? (
-          // Ship is retired: Pull requests has its lanes (navigate keeps the filter).
-          <Redirect to="/pulls" />
-        ) : route.page === 'qa' ? (
-          <QaPage />
-        ) : route.page === 'contribute' ? (
-          // A planner's Contribute is their Offers, under the Control room: once the Hub knows who they are.
-          !known ? null : access?.from === 'planner' ? (
-            <Redirect to={OFFERS_PATH} />
-          ) : (
+            <span className="spacer" />
+            <ChangesChip />
+            <Search pages={searchPages} actions={paletteActions(openSettings, shell.roleView)} />
+            {updated ? (
+              <span className="update" role="status">
+                The Hub was updated.
+                <button type="button" className="button primary" onClick={() => location.reload()}>
+                  <IconRefresh size={16} />
+                  Reload
+                </button>
+              </span>
+            ) : null}
+          </header>
+          {route.page === 'home' ? (
+            // Once the Hub knows who you are: your Start page, or your roles' home.
+            known ? (
+              <Redirect to={start} />
+            ) : null
+          ) : route.page === 'pulse' ? (
+            <PulsePage roles={roles} home={home} />
+          ) : route.page === 'machines' ? (
+            <MachinesPage login={me?.login} />
+          ) : route.page === 'plan' ? (
+            <ControlRoomPage />
+          ) : route.page === 'today' ? (
+            <TodayPage />
+          ) : route.page === 'pulls' ? (
+            <PullsPage />
+          ) : route.page === 'ship' ? (
+            // Ship is retired: Pull requests has its lanes (navigate keeps the filter).
+            <Redirect to="/pulls" />
+          ) : route.page === 'qa' ? (
+            <QaPage />
+          ) : route.page === 'contribute' ? (
+            // A planner's Contribute is their Offers, under the Control room: once the Hub knows who they are.
+            !known ? null : access?.from === 'planner' ? (
+              <Redirect to={OFFERS_PATH} />
+            ) : (
+              <ContributePage />
+            )
+          ) : route.page === 'offers' ? (
             <ContributePage />
-          )
-        ) : route.page === 'offers' ? (
-          <ContributePage />
-        ) : route.page === 'priorities' ? (
-          <PrioritiesPage />
-        ) : route.page === 'access' ? (
-          <AccessPage />
-        ) : route.page === 'view-as' ? (
-          <ViewAsPage key={route.login} login={route.login} />
-        ) : route.page === 'cards' ? (
-          <CardPage path={route.path} cards={cards} filter={lensView && seesPrs} />
-        ) : route.page === 'person' ? (
-          <PersonPage login={route.login} />
-        ) : route.page === 'epic' ? (
-          <EpicPage number={route.number} />
-        ) : route.page === 'milestone' ? (
-          <MilestonePage number={route.number} />
-        ) : route.page === 'pr' ? (
-          <PrPage number={route.number} />
-        ) : (
-          <MissingPage path={route.path} />
-        )}
-      </div>
+          ) : route.page === 'priorities' ? (
+            <PrioritiesPage />
+          ) : route.page === 'access' ? (
+            <AccessPage />
+          ) : route.page === 'view-as' ? (
+            <ViewAsPage key={route.login} login={route.login} />
+          ) : route.page === 'cards' ? (
+            <CardPage path={route.path} cards={cards} filter={lensView && seesPrs} />
+          ) : route.page === 'person' ? (
+            <PersonPage login={route.login} />
+          ) : route.page === 'epic' ? (
+            <EpicPage number={route.number} />
+          ) : route.page === 'milestone' ? (
+            <MilestonePage number={route.number} />
+          ) : route.page === 'pr' ? (
+            <PrPage number={route.number} />
+          ) : (
+            <MissingPage path={route.path} />
+          )}
+        </div>
+      </RoleViewContext.Provider>
       <TabBar {...shell} />
       <Settings
         open={settings}

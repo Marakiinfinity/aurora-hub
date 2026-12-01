@@ -1608,7 +1608,7 @@ fieldset.segmented {
   font-size: var(--fs-16);
   font-weight: 600;
 }
-/* Your roles' homes, one segment each; the one you are on in violet. */
+/* The role selector: a segment per role and All; the one picked in violet, its Act now count beside its name. */
 /* A setting's own list (Settings › Start page): a field, as the app's others. */
 #start-page {
   min-width: 260px;
@@ -1621,7 +1621,10 @@ fieldset.segmented {
 }
 .role-switcher {
   display: flex;
-  /* Three homes may not fit one line of the sidebar: they wrap. */
+  min-width: 0;
+  margin: var(--sp-1) 0 0;
+  border: 0;
+  /* Four roles and All with long names may not fit one line of the sidebar: they wrap. */
   flex-wrap: wrap;
   gap: var(--sp-half);
   padding: var(--sp-half);
@@ -1629,7 +1632,12 @@ fieldset.segmented {
   background: var(--surface-2);
 }
 .role-home {
-  flex: 1;
+  position: relative;
+  flex: 1 1 auto;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
   padding: var(--sp-1) var(--sp-2);
   border-radius: var(--radius);
   color: var(--muted);
@@ -1640,10 +1648,26 @@ fieldset.segmented {
 .role-home:hover {
   color: var(--ink);
 }
-.role-home[aria-current="page"] {
+.role-home[aria-pressed="true"] {
   background: var(--violet);
   color: var(--on-accent);
   font-weight: 600;
+}
+.role-count {
+  /* On the button's corner: the button stays as wide as its name, four roles on one line. */
+  position: absolute;
+  top: -6px;
+  right: -4px;
+  min-width: 16px;
+  padding: 0 var(--sp-half);
+  border-radius: 8px;
+  background: var(--indigo);
+  color: #fff;
+  font-size: var(--fs-12);
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 .brand-mark {
   flex: none;

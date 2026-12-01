@@ -318,7 +318,12 @@ export const HOMES: Record<NavRole, string> = {
   contributor: '/contribute',
   planner: '/plan',
 };
-const HAT_NAME: Record<NavRole, string> = { dev: 'Dev', qa: 'QA', contributor: 'Contributor', planner: 'Planner' };
+export const HAT_NAME: Record<NavRole, string> = {
+  dev: 'Dev',
+  qa: 'QA',
+  contributor: 'Contributor',
+  planner: 'Planner',
+};
 
 /** Whether the reader's access leaves the page at `path` something: a home must, or it is an error page. */
 const shows = (path: string, access: Access | null | undefined) =>
@@ -341,22 +346,44 @@ export function homeOf(roles: ReadonlySet<NavRole>, access?: Access | null): str
   return shows(home, access) ? home : '/pulse';
 }
 
+/** Which of their roles the views show: one, or every one (the default). */
+export type RoleView = NavRole | 'all';
+
 /**
- * The role switcher: a home per role they hold (roles sharing one would
- * share an entry), their home first. A home their access empties is left out, and so is a planner's
- * contributor one (Contribute is their Offers page). Shown only with two
- * homes or more.
+ * The role selector's roles: those whose home their access leaves something
+ * in, their home's first, then dev, QA, contributor and planner; a planner's
+ * contributor role is left out (Contribute is their Offers page). None with
+ * fewer than two: one role has nothing to choose.
  */
-export function switcherOf(roles: ReadonlySet<NavRole>, access?: Access | null): { label: string; path: string }[] {
+export function hatsOf(roles: ReadonlySet<NavRole>, access?: Access | null): NavRole[] {
   const order: NavRole[] = ['dev', 'qa', 'contributor', 'planner'];
-  const out: { path: string; names: string[] }[] = [];
-  for (const r of order) {
-    if (!roles.has(r) || (r === 'contributor' && roles.has('planner')) || !shows(HOMES[r], access)) continue;
-    const at = out.find((e) => e.path === HOMES[r]);
-    if (at) at.names.push(HAT_NAME[r]);
-    else out.push({ path: HOMES[r], names: [HAT_NAME[r]] });
-  }
   const home = homeOf(roles, access);
-  out.sort((a, b) => Number(b.path === home) - Number(a.path === home));
-  return out.length > 1 ? out.map((e) => ({ label: e.names.join(' & '), path: e.path })) : [];
+  const out = order.filter(
+    (r) => roles.has(r) && !(r === 'contributor' && roles.has('planner')) && shows(HOMES[r], access),
+  );
+  out.sort((a, b) => Number(HOMES[b] === home) - Number(HOMES[a] === home));
+  return out.length > 1 ? out : [];
+}
+
+/** The role picked, while it is still one the selector offers; else all of them. */
+export function roleViewOf(picked: string | null | undefined, hats: readonly NavRole[]): RoleView {
+  return hats.find((h) => h === picked) ?? 'all';
+}
+
+/**
+ * The roles the sidebar, the tab bar, the homes and Pulse follow: the one
+ * picked alone, as for someone holding only that role, or all of theirs.
+ * What the server sends doesn't change: their access still decides it.
+ */
+export function viewRoles(roles: ReadonlySet<NavRole>, view: RoleView): ReadonlySet<NavRole> {
+  return view === 'all' ? roles : new Set([view]);
+}
+
+/**
+ * Where picking a role leads from `path`: nowhere while the page is one of
+ * that role's sidebar (Board, Pull requests…), else that role's home.
+ */
+export function viewPath(path: string, roles: ReadonlySet<NavRole>, access: Access | null | undefined): string {
+  const offered = navFor(roles, access).flatMap((z) => z.pages);
+  return offered.some((p) => p.path === path) ? path : homeOf(roles, access);
 }

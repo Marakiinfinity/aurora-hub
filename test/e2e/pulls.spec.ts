@@ -39,7 +39,8 @@ test('every open PR once, by lane, the stuck flagged and the held last', async (
 
 test('views narrow it, and the sort reorders it', async ({ page }) => {
   await page.goto('/auth/login?next=%2Fpulls');
-  const view = (name: string) => page.getByRole('button', { name: new RegExp(`^${name}`) });
+  // The page's own views: the sidebar's role selector has an All too.
+  const view = (name: string) => page.getByRole('main').getByRole('button', { name: new RegExp(`^${name}`) });
 
   await view('Needs a decision').click();
   await expect(view('Needs a decision')).toHaveAttribute('aria-pressed', 'true');
