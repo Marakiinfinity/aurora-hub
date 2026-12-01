@@ -8,8 +8,8 @@ test('a dev alone lands on Today', async ({ page, context }) => {
   await context.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
   await page.goto('/auth/login');
   await expect(page).toHaveURL(/\/today$/);
-  // One home: no switcher.
-  await expect(page.getByRole('navigation', { name: "Your roles' homes" })).toHaveCount(0);
+  // One role: no role selector.
+  await expect(page.getByRole('group', { name: 'Show the views of' })).toHaveCount(0);
 });
 
 test('a QA alone lands on the QA page', async ({ page, context }) => {

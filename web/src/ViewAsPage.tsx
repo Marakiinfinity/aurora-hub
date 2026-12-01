@@ -9,10 +9,14 @@ import { ControlRoomPage } from './ControlRoom';
 import { HOMES, homeOf, NAV, navRoles } from './nav';
 import { ContributePage, QaPage } from './Pages';
 import { PulsePage } from './Pulse';
+import { RoleViewContext } from './roleView';
 import { follow, signIn } from './route';
 import { TodayPage } from './Today';
 import { setPageTitle } from './title';
 import { ViewAsProvider, type Viewed } from './viewAs';
+
+/** Their whole home, whichever of your roles you picked under the logo. */
+const WHOLE = { view: 'all', hats: [] } as const;
 
 export function ViewAsPage({ login }: { login: string }) {
   const path = `/api/plan/as/${encodeURIComponent(login)}`;
@@ -56,25 +60,27 @@ export function ViewAsPage({ login }: { login: string }) {
   const label = NAV.find((p) => p.path === home)?.label ?? home;
   return (
     <ViewAsProvider viewed={data}>
-      <div className="view-as-bar" role="status">
-        <span>
-          Viewing as <b>{data.login}</b>: their {label}, as their access shows it. Read only.
-        </span>
-        <a href={HOMES.planner} onClick={follow(HOMES.planner)}>
-          Back to the Control room
-        </a>
-      </div>
-      {home === '/plan' ? (
-        <ControlRoomPage />
-      ) : home === '/qa' ? (
-        <QaPage />
-      ) : home === '/contribute' ? (
-        <ContributePage />
-      ) : home === '/today' ? (
-        <TodayPage />
-      ) : (
-        <PulsePage roles={roles} home={{ path: home, label }} />
-      )}
+      <RoleViewContext.Provider value={WHOLE}>
+        <div className="view-as-bar" role="status">
+          <span>
+            Viewing as <b>{data.login}</b>: their {label}, as their access shows it. Read only.
+          </span>
+          <a href={HOMES.planner} onClick={follow(HOMES.planner)}>
+            Back to the Control room
+          </a>
+        </div>
+        {home === '/plan' ? (
+          <ControlRoomPage />
+        ) : home === '/qa' ? (
+          <QaPage />
+        ) : home === '/contribute' ? (
+          <ContributePage />
+        ) : home === '/today' ? (
+          <TodayPage />
+        ) : (
+          <PulsePage roles={roles} home={{ path: home, label }} />
+        )}
+      </RoleViewContext.Provider>
     </ViewAsProvider>
   );
 }

@@ -2,6 +2,7 @@
 // keyboard, besides opening a page or a result. Matched by their words like
 // the pages are.
 
+import { HAT_NAME, type NavRole, type RoleView } from './nav';
 import { saveDensity, saveTheme } from './Settings';
 
 export interface Action {
@@ -21,7 +22,32 @@ function signOut() {
   f.submit();
 }
 
-export function paletteActions(openSettings: (at?: 'keyboard' | null) => void): Action[] {
+/**
+ * The role selector's choices, for the icon rail and the keyboard, where its
+ * buttons are out of sight: none with one role.
+ */
+function roleActions(r: { hats: NavRole[]; pick: (v: RoleView) => void } | undefined): Action[] {
+  if (!r?.hats.length) return [];
+  return [
+    ...r.hats.map((h) => ({
+      id: `role-${h}`,
+      label: `Show the ${HAT_NAME[h]} view`,
+      hint: `role: only your ${HAT_NAME[h]} pages and work`,
+      run: () => r.pick(h),
+    })),
+    {
+      id: 'role-all',
+      label: 'Show every role',
+      hint: 'role: all your pages and work together',
+      run: () => r.pick('all'),
+    },
+  ];
+}
+
+export function paletteActions(
+  openSettings: (at?: 'keyboard' | null) => void,
+  roles?: { hats: NavRole[]; pick: (v: RoleView) => void },
+): Action[] {
   return [
     {
       id: 'settings',
@@ -50,6 +76,7 @@ export function paletteActions(openSettings: (at?: 'keyboard' | null) => void): 
       hint: 'density: more room',
       run: () => saveDensity('comfortable'),
     },
+    ...roleActions(roles),
     {
       id: 'copy-link',
       label: "Copy this page's link",

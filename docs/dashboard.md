@@ -76,13 +76,39 @@ contributor alone, Contribute; a QA alone, the QA page; anyone
 else, Today; a home your access empties (a QA whose rule shows no QA work)
 gives way to Pulse. **Start page** in Settings chooses another page for this
 browser (any page your access leaves something in; a page it no longer
-does falls back to your home). With roles that lead to two homes or more
-(a dev who is also a QA, say), a **switcher** under the logo opens each,
-your home first, the one you are on in violet (a dev planner: Planner and
-Dev); roles sharing a home would share its entry, and a planner's
-contributor role adds none
-(Contribute is their Offers page). The rail leaves it out; the menu on a
-phone has it.
+does falls back to your home).
+
+**The role selector.** With roles that lead to two homes or more (a dev
+planner, a dev who is also a QA), buttons under the logo pick the role the
+views show: one per role, your home's first (a dev planner: Planner, Dev,
+All), then **All**, the default, which shows every role's pages and work
+together. Picking a role (`web/src/roleView.ts`, kept in this browser):
+
+- narrows the sidebar, the phone's tab bar and the footer to that role's
+  pages, as for someone holding only that role (the table above): Dev
+  leaves out the Control room, QA, Offers, Priorities and Access; Planner
+  leaves out My machines; QA keeps the Test bench and drops Today;
+- makes `/` and the logo lead to that role's home (a Start page outside its
+  sidebar gives way to it). The page you are on stays when that role has it
+  (the Board, Pull requests) or it is nobody's role in particular (a PR's, a
+  person's, an epic's, Activity); a page of another role's (the Control room
+  and View as, QA, Offers, Priorities, Access) gives way to the role's home;
+- narrows Today to that role's items, its stages and Parked counted again
+  (Done today, My PRs and My machines only in a dev's or a contributor's
+  view), and Pulse's You tile to those counts. An item of a role the
+  selector doesn't offer you (an issue given you to test, off the QA team)
+  shows in the Dev view, else your first, tagged with its role.
+
+Each button counts that role's Act now, All the whole of it: a role not
+shown still tells you when it needs you. The tab's title, the app's icon,
+the pushes and the tray keep the whole count, whichever role is picked.
+Search still reaches every page of every role (the role picked's first),
+and has the choices too (**Show the Dev view**, **Show every role**): the
+rail leaves the buttons out; the menu on a phone has them. Only what the
+web app draws changes: the server sends what your access shows, whichever
+role is picked, and View as shows the person's whole home. A planner's
+contributor role adds no button (Contribute is their Offers page), nor
+does a role whose home your access empties.
 
 Your Act now count shows on Today's entry, where it is counted (on the
 first of Me without Today: a QA's bench, a contributor's Contribute). Under 1200 px wide the

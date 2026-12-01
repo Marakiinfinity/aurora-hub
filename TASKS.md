@@ -84,6 +84,10 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
   - To check once deployed: a dev refused at `/plan/priorities` and on the API; their own Today still saying how it is ordered.
 - ⬜ PR 14: review claims and the review queue, ports of the Aurora Viewer's `review-claim.ps1` and `review-queue.ps1` with parity tests.
 - ⬜ PR 15, later, once PR 14 has run a while: the review queue over the API for the agents, in the JSON of `review-queue.ps1 -Json`.
+- 🟡 A role selector in place of PR 8's switcher (No issue, [PR #91](https://github.com/Marakiinfinity/aurora-hub/pull/91), 2026-11-30; task `role-selector`): someone with several roles picks Planner, Dev, QA… or All (the default) under the logo, kept in the browser (`web/src/roleView.ts`); the sidebar, the tab bar, the footer, the homes, Today (its items, stages and Parked, `parkedBy` in the `today` model) and Pulse's You tile follow the role picked; each button counts its role's Act now; search has the choices for the rail; the server's answers, the tab title's count, the pushes and the tray don't change.
+  - To check once deployed: a dev planner's Planner and Dev views against the real board (no dev item in Planner, no planner item in Dev); the counts on the buttons against Today in each view; the choice kept after a reload.
+  - ⬜ Later: the rail (under 1200 px) has no buttons; the role is picked from search there.
+  - ⬜ Later: a person's page and the Control room's load still show all of someone's roles together.
 
 ## Priorities
 

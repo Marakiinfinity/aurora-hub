@@ -10,6 +10,7 @@ import { type ReactNode, useEffect } from 'react';
 import { dueText } from './format';
 import { NAV, type NavRole, type Needs, seesOf } from './nav';
 import { useReleases } from './Releases';
+import { countsIn, todayIn, useRoleView } from './roleView';
 import { follow } from './route';
 import { Ago, Since } from './time';
 import { setPageTitle } from './title';
@@ -26,6 +27,7 @@ import type {
   PrView,
   PullsModel,
   SessionUser,
+  TodayModel,
 } from './types';
 import { useViewAs } from './viewAs';
 import { AvatarDot } from './WorkRow';
@@ -110,10 +112,15 @@ function Waiting({ error }: { error: unknown }) {
   return <span className="muted">{error ? 'Could not be read: reload the page' : 'Loading…'}</span>;
 }
 
-/** You: My queue's counts (decision 3: the `me` widget is this tile), to your home. */
+/**
+ * You: My queue's counts (decision 3: the `me` widget is this tile), to your
+ * home; with one of your roles picked, that role's, as Today counts them.
+ */
 function YouTile({ login, home }: { login?: string; home: { path: string; label: string } }) {
   const { data, error } = useWidget<MeModel>('me');
-  const c = data?.counts;
+  const { view, hats } = useRoleView();
+  const { data: today } = useWidget<TodayModel>('today');
+  const c = view === 'all' ? data?.counts : today && countsIn(todayIn(today, view, hats));
   return (
     <a className="tile you" href={home.path} onClick={follow(home.path)}>
       {login ? <AvatarDot login={login} /> : null}

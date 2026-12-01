@@ -6,7 +6,7 @@
 // today: the page knows where its day starts, the server doesn't.
 
 import type { Snapshot } from './model.js';
-import { buildMyWork, type MyWork, type Stage, type WorkFor, type WorkItem } from './my-work.js';
+import { buildMyWork, type MyWork, type Role, type Stage, type WorkFor, type WorkItem } from './my-work.js';
 
 export { sessionWhy, type TodaySession } from './my-work.js';
 
@@ -34,6 +34,12 @@ export interface TodayModel extends Pick<MyWork, 'login' | 'planner' | 'maintain
   limited: number;
   /** Several hats: each item says which it belongs to. */
   tagRoles: boolean;
+  /**
+   * Parked and limited, by the hat their items belong to: the page's role
+   * selector counts those of the role picked, as the items it shows. Absent
+   * from a model built before it.
+   */
+  parkedBy?: Partial<Record<Role, { parked: number; limited: number }>>;
   /**
    * What they did in the last 36 hours: someone else's PRs they posted a
    * review on (the latest per PR, so a PR counts once), and the PRs merged
@@ -65,6 +71,13 @@ export function todayOf(work: MyWork): TodayModel {
     items: work.items.filter((i) => i.stage === id),
   })).filter((g) => !g.folded || g.items.length);
   const parked = work.items.filter((i) => i.stage === 'parked');
+  const parkedBy: NonNullable<TodayModel['parkedBy']> = {};
+  for (const i of parked) {
+    const by = parkedBy[i.role] ?? { parked: 0, limited: 0 };
+    parkedBy[i.role] = by;
+    by.parked++;
+    if (i.limited) by.limited++;
+  }
   return {
     login: work.login,
     planner: work.planner,
@@ -77,6 +90,7 @@ export function todayOf(work: MyWork): TodayModel {
     parked: parked.length,
     limited: parked.filter((i) => i.limited).length,
     tagRoles: work.roles.length > 1,
+    parkedBy,
   };
 }
 

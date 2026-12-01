@@ -4,7 +4,18 @@
 import { describe, expect, it } from 'vitest';
 import { EVERYTHING } from '../../src/access/access.js';
 import { APP_PAGES } from '../../src/auth/routes.js';
-import { homeOf, NAV, navFor, navRoles, searchFor, switcherOf, tabsFor } from '../../web/src/nav.js';
+import {
+  hatsOf,
+  homeOf,
+  NAV,
+  navFor,
+  navRoles,
+  roleViewOf,
+  searchFor,
+  tabsFor,
+  viewPath,
+  viewRoles,
+} from '../../web/src/nav.js';
 import { startOf } from '../../web/src/startPage.js';
 import type { Access } from '../../web/src/types.js';
 
@@ -133,43 +144,85 @@ describe('each role has a home', () => {
   });
 });
 
-describe('the role switcher', () => {
-  const switcher = (roles: string[], access: Access = all) => switcherOf(navRoles(roles, access), access);
+describe('the role selector', () => {
+  const hats = (roles: string[], access: Access = all) => hatsOf(navRoles(roles, access), access);
 
-  it('a home per role held, shown only with two or more', () => {
-    expect(switcher(['dev'])).toEqual([]);
-    expect(switcher(['dev', 'qa'])).toEqual([
-      { label: 'Dev', path: '/today' },
-      { label: 'QA', path: '/qa' },
-    ]);
-    expect(switcher(['qa', 'contributor'])).toEqual([
-      { label: 'QA', path: '/qa' },
-      { label: 'Contributor', path: '/contribute' },
-    ]);
+  it('a role per role held, offered only with two or more', () => {
+    expect(hats(['dev'])).toEqual([]);
+    expect(hats(['dev', 'qa'])).toEqual(['dev', 'qa']);
+    expect(hats(['qa', 'contributor'])).toEqual(['qa', 'contributor']);
   });
 
-  it('a dev planner switches between the Control room and Today, their home first', () => {
-    expect(switcher(['dev'], planner)).toEqual([
-      { label: 'Planner', path: '/plan' },
-      { label: 'Dev', path: '/today' },
-    ]);
-    expect(switcher(['qa'], planner)).toEqual([
-      { label: 'Planner', path: '/plan' },
-      { label: 'QA', path: '/qa' },
-    ]);
+  it('a planner who is a dev or a QA too: Planner first, their home', () => {
+    expect(hats(['dev'], planner)).toEqual(['planner', 'dev']);
+    expect(hats(['qa'], planner)).toEqual(['planner', 'qa']);
+    expect(hats(['dev', 'qa'], planner)).toEqual(['planner', 'dev', 'qa']);
   });
 
-  it('a QA maintainer, a dev too, switches between Today and the bench', () => {
-    expect(switcher(['qa', 'maintainer'])).toEqual([
-      { label: 'Dev', path: '/today' },
-      { label: 'QA', path: '/qa' },
-    ]);
+  it('a QA maintainer, a dev too, picks between Dev and QA', () => {
+    expect(hats(['qa', 'maintainer'])).toEqual(['dev', 'qa']);
   });
 
-  it("leaves out a home their access empties, and a planner's contributor home (their Offers page)", () => {
+  it("leaves out a role whose home their access empties, and a planner's contributor role (their Offers page)", () => {
     const noQa: Access = { ...all, qa: 'none' };
-    expect(switcher(['dev', 'qa'], noQa)).toEqual([]);
-    expect(switcher(['contributor'], planner)).toEqual([]);
+    expect(hats(['dev', 'qa'], noQa)).toEqual([]);
+    expect(hats(['contributor'], planner)).toEqual([]);
+  });
+
+  it('keeps the role picked while it is still offered, else shows them all', () => {
+    expect(roleViewOf('dev', ['planner', 'dev'])).toBe('dev');
+    expect(roleViewOf(null, ['planner', 'dev'])).toBe('all');
+    // Taken off the QA team since: everything again, not an empty sidebar.
+    expect(roleViewOf('qa', ['planner', 'dev'])).toBe('all');
+    expect(roleViewOf('planner', [])).toBe('all');
+  });
+
+  /** The sidebar with one role picked. */
+  const picked = (roles: string[], access: Access, view: Parameters<typeof viewRoles>[1]) =>
+    Object.fromEntries(
+      navFor(viewRoles(navRoles(roles, access), view), access).map((z) => [z.label, z.pages.map((p) => p.label)]),
+    );
+
+  it("a dev planner's Planner view: the planner's pages, no My machines", () => {
+    expect(picked(['dev'], planner, 'planner')).toEqual({
+      Me: ['Control room', 'Today'],
+      Team: ['Pulse', 'Pull requests', 'People', 'QA', 'Offers', 'Builds', 'Releases'],
+      Project: ['Board', 'Epics and milestones', 'Crashes', 'Tasks'],
+    });
+  });
+
+  it("a dev planner's Dev view: a dev's pages, no Control room, QA nor Offers", () => {
+    expect(picked(['dev'], planner, 'dev')).toEqual({
+      Me: ['Today', 'My machines'],
+      Team: ['Pulse', 'Pull requests', 'People', 'Builds', 'Releases'],
+      Project: ['Board', 'Epics and milestones', 'Crashes', 'Tasks'],
+    });
+  });
+
+  it("a planner QA's QA view: the bench, no Today", () => {
+    expect(picked(['qa'], planner, 'qa').Me).toEqual(['Test bench']);
+  });
+
+  it('All: every role’s pages together, as before', () => {
+    expect(picked(['dev', 'qa'], planner, 'all')).toEqual(sidebar(['dev', 'qa'], planner));
+  });
+
+  it("picking a role keeps a page that role has or that is nobody's role in particular, else leads to its home", () => {
+    const roles = navRoles(['dev'], planner);
+    const dev = viewRoles(roles, 'dev');
+    expect(viewPath('/board', dev, planner)).toBe('/board');
+    expect(viewPath('/today', dev, planner)).toBe('/today');
+    expect(viewPath('/plan', dev, planner)).toBe('/today');
+    expect(viewPath('/plan/offers', dev, planner)).toBe('/today');
+    expect(viewPath('/machines', viewRoles(roles, 'planner'), planner)).toBe('/plan');
+    // The planners' pages out of the sidebar, and View as, which belongs to the Control room.
+    expect(viewPath('/plan/access', dev, planner)).toBe('/today');
+    expect(viewPath('/plan/priorities', dev, planner)).toBe('/today');
+    expect(viewPath('/plan/as/someone', dev, planner)).toBe('/today');
+    expect(viewPath('/plan/access', viewRoles(roles, 'planner'), planner)).toBe('/plan/access');
+    // Nobody's role in particular: a PR's, a person's, an epic's page, Activity. They stay.
+    for (const path of ['/pr/12', '/person/someone', '/epic/3', '/milestone/2', '/activity'])
+      expect(viewPath(path, viewRoles(roles, 'planner'), planner)).toBe(path);
   });
 });
 

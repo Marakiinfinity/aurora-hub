@@ -16,6 +16,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { useOpenIssue } from './IssuePanel';
 import { PRIORITIES_PATH } from './Priorities';
 import { useOpenPr } from './PrPanel';
+import { todayIn, useRoleView } from './roleView';
 import { follow, prPath } from './route';
 import { Ago } from './time';
 import { setPageTitle } from './title';
@@ -50,7 +51,10 @@ const ROLE_NAME: Record<WorkItem['role'], string> = {
 };
 
 export function TodayPage() {
-  const { data, error } = useWidget<TodayModel>('today');
+  const { data: whole, error } = useWidget<TodayModel>('today');
+  // One role picked under the logo: its items alone (web/src/roleView.ts).
+  const { view, hats } = useRoleView();
+  const data = whole && todayIn(whole, view, hats);
   useEffect(() => {
     setPageTitle('Today');
     return () => {
@@ -72,8 +76,10 @@ export function TodayPage() {
   const later = data.groups.filter((g) => g.folded);
   const count = (id: TodayGroup['id']) => group(id)?.items.length ?? 0;
   const focus = focusText(data.focus);
-  // Machines are a dev's and a contributor's (reporters are opt-in, theirs).
-  const reports = data.roles.includes('dev') || data.roles.includes('contributor');
+  // What they did, their PRs and their machines are a dev's and a contributor's (reporters are opt-in,
+  // theirs): left out when a planner's or a QA's view is picked.
+  const wears = (r: WorkItem['role']) => (view === 'all' ? data.roles.includes(r) : view === r);
+  const reports = wears('dev') || wears('contributor');
   return (
     <main className="page today">
       <p className="today-lead">
@@ -111,7 +117,7 @@ export function TodayPage() {
                 <IconListNumbers size={14} aria-hidden />
                 Priority, then {focus ? `${focus}, then ` : ''}time waiting
                 {/* The Priorities are the planners' alone: the order's rule is said to everyone. */}
-                {data.planner ? (
+                {data.planner && (view === 'all' || view === 'planner') ? (
                   <a className="link-button" href={PRIORITIES_PATH} onClick={follow(PRIORITIES_PATH)}>
                     Priorities
                   </a>
@@ -153,8 +159,8 @@ export function TodayPage() {
           <h2 id="today-side" className="visually-hidden">
             Around your work
           </h2>
-          <DoneToday done={data.done} />
-          <MyPrs login={data.login} />
+          {view === 'all' || reports ? <DoneToday done={data.done} /> : null}
+          {view === 'all' || reports ? <MyPrs login={data.login} /> : null}
           {reports ? <MyMachines login={data.login} /> : null}
           <MainPanel />
         </aside>

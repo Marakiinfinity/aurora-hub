@@ -14,7 +14,7 @@ import {
 } from '@tabler/icons-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ACCESS_PATH } from './Access';
-import type { NavPage, navFor } from './nav';
+import { HAT_NAME, type NavPage, type NavRole, type navFor, type RoleView } from './nav';
 import { PAGE_ICONS } from './navIcons';
 import { PRIORITIES_PATH } from './Priorities';
 import { follow, useNavigations } from './route';
@@ -35,9 +35,16 @@ export interface ShellProps {
   priorities: boolean;
   planner: boolean;
   onSettings: () => void;
-  /** A home per role they hold, with two homes or more (web/src/nav.ts switcherOf). */
-  switcher: { label: string; path: string }[];
-  /** The page's address: the switcher marks the home it is. */
+  /** The role selector (web/src/roleView.ts): their roles, none with one alone. */
+  roleView: {
+    hats: NavRole[];
+    view: RoleView;
+    /** Act now's count of each role, and of all of them. */
+    act: Partial<Record<NavRole, number>>;
+    all: number;
+    pick: (v: RoleView) => void;
+  };
+  /** The page's address. */
   path: string;
   /** Where the logo leads: the Start page, or the roles' home. */
   start: string;
@@ -71,6 +78,36 @@ function Entry({ p, on, count }: { p: NavPage; on: boolean; count: number }) {
   );
 }
 
+/**
+ * Your roles, one button each and All last: the one pressed narrows the
+ * sidebar, the homes, Today and Pulse to that role's own. Each says its Act
+ * now count, so a role not shown still tells you when it needs you.
+ */
+function RoleSelector({ hats, view, act, all, pick }: ShellProps['roleView']) {
+  if (!hats.length) return null;
+  const options: { v: RoleView; label: string; n: number }[] = [
+    ...hats.map((h) => ({ v: h, label: HAT_NAME[h], n: act[h] ?? 0 })),
+    { v: 'all' as const, label: 'All', n: all },
+  ];
+  return (
+    <fieldset className="role-switcher">
+      <legend className="visually-hidden">Show the views of</legend>
+      {options.map((o) => (
+        <button key={o.v} type="button" className="role-home" aria-pressed={view === o.v} onClick={() => pick(o.v)}>
+          {o.label}
+          {o.n ? (
+            <span className="role-count">
+              <span className="visually-hidden">, </span>
+              {o.n}
+              <span className="visually-hidden"> to act on now</span>
+            </span>
+          ) : null}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
 /** Your link to the Hub's state: Live, Connecting or Reconnecting. */
 export const liveText = (live: ShellProps['live']) =>
   live === 'live' ? 'Live' : live === 'connecting' ? 'Connecting' : 'Reconnecting';
@@ -97,21 +134,7 @@ export function Sidebar(p: ShellProps) {
         </svg>
         <span className="nav-label">Aurora Hub</span>
       </a>
-      {p.switcher.length ? (
-        <nav className="role-switcher" aria-label="Your roles' homes">
-          {p.switcher.map((h) => (
-            <a
-              key={h.path}
-              className="role-home"
-              href={h.path}
-              aria-current={p.path === h.path ? 'page' : undefined}
-              onClick={follow(h.path)}
-            >
-              {h.label}
-            </a>
-          ))}
-        </nav>
-      ) : null}
+      <RoleSelector {...p.roleView} />
       <nav className="side-nav" aria-label="Pages">
         {p.zones.map((z) => (
           <div key={z.id} className="nav-zone">

@@ -134,6 +134,8 @@ describe('Today', () => {
     });
     // #3, a draft, and #10, on hold: parked, counted.
     expect(m).toMatchObject({ maintainer: true, planner: false, count: 7, parked: 2, limited: 0, mainRed: null });
+    // Counted by role too, for the role selector: both a dev's.
+    expect(m.parkedBy).toEqual({ dev: { parked: 2, limited: 0 } });
     expect(m.groups.map((g) => [g.id, g.folded])).toEqual([
       ['act', false],
       ['next', false],
@@ -242,7 +244,9 @@ describe('Today', () => {
       next: [['issue-59', 'ui']],
       flight: [['issue-53', null]],
     });
-    expect(buildToday('alice', { ...s, queue: uiOnly }).limited).toBe(4);
+    const limitedUi = buildToday('alice', { ...s, queue: uiOnly });
+    expect(limitedUi.limited).toBe(4);
+    expect(limitedUi.parkedBy?.dev?.limited).toBe(4);
   });
 
   it('ranks by the time an item shows: a PR in its lane, a flagged issue since its last update', () => {
