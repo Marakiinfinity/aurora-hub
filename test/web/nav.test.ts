@@ -207,7 +207,7 @@ describe('the role selector', () => {
     expect(picked(['dev', 'qa'], planner, 'all')).toEqual(sidebar(['dev', 'qa'], planner));
   });
 
-  it('picking a role keeps a page that role has, else leads to its home', () => {
+  it("picking a role keeps a page that role has or that is nobody's role in particular, else leads to its home", () => {
     const roles = navRoles(['dev'], planner);
     const dev = viewRoles(roles, 'dev');
     expect(viewPath('/board', dev, planner)).toBe('/board');
@@ -215,8 +215,14 @@ describe('the role selector', () => {
     expect(viewPath('/plan', dev, planner)).toBe('/today');
     expect(viewPath('/plan/offers', dev, planner)).toBe('/today');
     expect(viewPath('/machines', viewRoles(roles, 'planner'), planner)).toBe('/plan');
-    // A page in no sidebar (a PR's own page): to the role's home.
-    expect(viewPath('/pr/12', viewRoles(roles, 'planner'), planner)).toBe('/plan');
+    // The planners' pages out of the sidebar, and View as, which belongs to the Control room.
+    expect(viewPath('/plan/access', dev, planner)).toBe('/today');
+    expect(viewPath('/plan/priorities', dev, planner)).toBe('/today');
+    expect(viewPath('/plan/as/someone', dev, planner)).toBe('/today');
+    expect(viewPath('/plan/access', viewRoles(roles, 'planner'), planner)).toBe('/plan/access');
+    // Nobody's role in particular: a PR's, a person's, an epic's page, Activity. They stay.
+    for (const path of ['/pr/12', '/person/someone', '/epic/3', '/milestone/2', '/activity'])
+      expect(viewPath(path, viewRoles(roles, 'planner'), planner)).toBe(path);
   });
 });
 

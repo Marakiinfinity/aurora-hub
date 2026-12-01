@@ -379,11 +379,25 @@ export function viewRoles(roles: ReadonlySet<NavRole>, view: RoleView): Readonly
   return view === 'all' ? roles : new Set([view]);
 }
 
+/** Every role: a page none of them is offered in the sidebar is reached by a link or search only. */
+const EVERY_ROLE: ReadonlySet<NavRole> = new Set(['dev', 'qa', 'contributor', 'planner']);
+
 /**
- * Where picking a role leads from `path`: nowhere while the page is one of
- * that role's sidebar (Board, Pull requests…), else that role's home.
+ * Where picking a role leads from `path`: a page of another role's (the
+ * Control room and View as, QA, Offers, Access…) gives way to the role's
+ * home; one the role has (the Board, Pull requests), or one that is
+ * nobody's role in particular (a PR's, a person's, an epic's, Activity),
+ * stays.
  */
 export function viewPath(path: string, roles: ReadonlySet<NavRole>, access: Access | null | undefined): string {
+  // View as belongs to the Control room.
+  const at = path.startsWith('/plan/as/') ? '/plan' : path;
+  const entries = NAV.filter((p) => p.path === at);
+  if (!entries.length) return path;
   const offered = navFor(roles, access).flatMap((z) => z.pages);
-  return offered.some((p) => p.path === path) ? path : homeOf(roles, access);
+  const keeps = (p: NavPage) =>
+    offered.includes(p) ||
+    // Out of every sidebar (Activity, Priorities, Access): its `only` says whose it is.
+    (!p.shows(EVERY_ROLE) && (!p.only || p.only(roles)) && pageShows(p, access));
+  return entries.some(keeps) ? path : homeOf(roles, access);
 }

@@ -88,8 +88,10 @@ together. Picking a role (`web/src/roleView.ts`, kept in this browser):
   leaves out the Control room, QA, Offers, Priorities and Access; Planner
   leaves out My machines; QA keeps the Test bench and drops Today;
 - makes `/` and the logo lead to that role's home (a Start page outside its
-  sidebar gives way to it), and stays on the page you are on when that role
-  has it (the Board, Pull requests), else opens its home;
+  sidebar gives way to it). The page you are on stays when that role has it
+  (the Board, Pull requests) or it is nobody's role in particular (a PR's, a
+  person's, an epic's, Activity); a page of another role's (the Control room
+  and View as, QA, Offers, Priorities, Access) gives way to the role's home;
 - narrows Today to that role's items, its stages and Parked counted again
   (Done today, My PRs and My machines only in a dev's or a contributor's
   view), and Pulse's You tile to those counts. An item of a role the
