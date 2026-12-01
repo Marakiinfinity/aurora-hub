@@ -1,6 +1,7 @@
 // npm run backfill [-- --replay <dir>]
 // Fills the database from GitHub with the App's token, or GITHUB_TOKEN when
-// there is no App, then reads the history (every merged PR and release). With --replay, from responses recorded by
+// there is no App, then reads the history (every merged PR and release).
+// With --replay, from responses recorded by
 // scripts/record-github.sh instead (no GitHub access needed).
 
 import { githubAccess, loadConfig } from '../config/config.js';
