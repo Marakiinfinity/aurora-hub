@@ -99,6 +99,8 @@ export const pullRequests = pgTable(
     updatedAt: ts('updated_at').notNull(),
     closedAt: ts('closed_at'),
     mergedAt: ts('merged_at'),
+    /** Who merged it; null while open or closed, or for one merged before the Hub read it. */
+    mergedBy: text('merged_by'),
     /** Set when a webhook changed something only a GraphQL refresh can complete. */
     refreshRequestedAt: ts('refresh_requested_at'),
     refreshedAt: ts('refreshed_at'),

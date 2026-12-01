@@ -331,8 +331,9 @@ stage, each item once (`web/src/Today.tsx`):
   many, and the first two), opening on a click; **Parked** (drafts, PRs on
   hold, what the limits left out) a line under them.
 - Beside them (under them on a narrower screen): **Done today** (the PRs of
-  others you posted a review on, each once, and your PRs merged, since
-  midnight where you are; the model sends the last 36 hours' and the page
+  others you posted a review on, each once, and the PRs merged that you
+  wrote or merged yourself, a contributor's PR you merged included, each
+  once, since midnight where you are; the model sends the last 36 hours' and the page
   counts its own day; a reader whose access shows only some PRs keeps a
   review only while its PR is open), **My PRs** (each open PR of yours through the pipeline's steps: draft, review,
   decide, ready, queue; red when back with you: red CI, changes asked, a

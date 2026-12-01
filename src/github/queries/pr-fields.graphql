@@ -14,6 +14,10 @@ fragment PrFields on PullRequest {
   updatedAt
   closedAt
   mergedAt
+  # Who merged it: Today's Done today counts the PRs a person merged.
+  mergedBy {
+    login
+  }
   additions
   deletions
   reviewDecision

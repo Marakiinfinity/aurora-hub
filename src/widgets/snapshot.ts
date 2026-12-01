@@ -408,6 +408,7 @@ async function loadPhase2(
         title: p.title,
         url: p.url,
         author: p.authorLogin,
+        mergedBy: p.mergedBy,
         at: iso(p.mergedAt as string),
       })),
       opened: human(opened.filter((i) => i.createdAt)).map((i) => ({

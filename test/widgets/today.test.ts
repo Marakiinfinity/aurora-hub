@@ -623,4 +623,36 @@ describe('what they did lately, for Done today', () => {
     expect(m.done?.reviewed).toEqual([{ pr: 40, at: '2026-11-28T08:00:00.000Z' }]);
     expect(m.done?.merged.map((x) => x.number)).toEqual([50]);
   });
+
+  it("counts a contributor's PR they merged, and theirs whoever merged it, each once", () => {
+    const merged = (number: number, author: string, mergedBy: string | null) => ({
+      number,
+      title: `PR ${number}`,
+      url: 'u',
+      author,
+      mergedBy,
+      at: '2026-11-28T09:00:00.000Z',
+    });
+    const m = buildToday(
+      'Alice',
+      snap({
+        activity: {
+          merged: [
+            // A contributor's, merged by her.
+            merged(60, 'carol', 'ALICE'),
+            // Hers, merged by someone else.
+            merged(61, 'alice', 'bob'),
+            // Hers, merged by her: once.
+            merged(62, 'alice', 'alice'),
+            // Nobody she knows: not hers to count.
+            merged(63, 'carol', 'bob'),
+            // A contributor's, who merged it unknown.
+            merged(64, 'carol', null),
+          ],
+          opened: [],
+        },
+      }),
+    );
+    expect(m.done?.merged.map((x) => x.number)).toEqual([60, 61, 62]);
+  });
 });

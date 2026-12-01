@@ -173,6 +173,21 @@ describe('storage of PR events', () => {
     expect(d.status).toBe('done');
   });
 
+  it('keeps who merged a PR', async () => {
+    const closed = JSON.parse(fixture('pull_request.opened'));
+    closed.action = 'closed';
+    closed.pull_request = {
+      ...closed.pull_request,
+      state: 'closed',
+      merged_at: '2026-11-28T09:00:00Z',
+      merged_by: { login: 'maint-a' },
+    };
+    await deliver('pull_request', JSON.stringify(closed), 'p-merged');
+    await drain();
+    const [pr] = await db.select().from(pullRequests);
+    expect(pr).toMatchObject({ number: 42, state: 'merged', mergedBy: 'maint-a' });
+  });
+
   it('reads the issues an edited description refers to', async () => {
     const opened = JSON.parse(fixture('pull_request.opened'));
     opened.action = 'edited';
