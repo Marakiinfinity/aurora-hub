@@ -1,0 +1,34 @@
+# Every release, a page at a time: the repository state's query reads the
+# newest 20 only. The same fields, so a release read here keeps its downloads.
+query ReleaseHistory($owner: String!, $name: String!, $endCursor: String) {
+  rateLimit {
+    cost
+    remaining
+  }
+  repository(owner: $owner, name: $name) {
+    releases(first: 50, after: $endCursor, orderBy: { field: CREATED_AT, direction: DESC }) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      nodes {
+        databaseId
+        tagName
+        name
+        isPrerelease
+        isDraft
+        url
+        publishedAt
+        updatedAt
+        releaseAssets(first: 30) {
+          nodes {
+            name
+            size
+            downloadCount
+            downloadUrl
+          }
+        }
+      }
+    }
+  }
+}

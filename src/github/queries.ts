@@ -10,6 +10,8 @@ const read = (name: string) => readFileSync(join(queriesFolder, `${name}.graphql
 export const PR_FIELDS = read('pr-fields');
 export const OPEN_PRS = `${read('open-prs')}\n${PR_FIELDS}`;
 export const MERGED_PRS = `${read('merged-prs')}\n${PR_FIELDS}`;
+export const MERGED_HISTORY = read('merged-history');
+export const RELEASE_HISTORY = read('release-history');
 export const ISSUE_FIELDS = read('issue-fields');
 export const OPEN_ISSUES = `${read('open-issues')}\n${ISSUE_FIELDS}`;
 const HEAD_FIELDS = read('head-fields');

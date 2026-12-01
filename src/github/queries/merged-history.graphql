@@ -1,0 +1,52 @@
+# Every merged PR, a page at a time, for the Releases page: what each release
+# brought, who made each PR and who merged it. The backfill reads it once;
+# webhooks keep it up to date after. Only what a merged PR shows: no CI, no
+# commits, no queue entry, which the open PRs' query reads.
+query MergedHistory($owner: String!, $name: String!, $endCursor: String) {
+  rateLimit {
+    cost
+    remaining
+  }
+  repository(owner: $owner, name: $name) {
+    pullRequests(states: MERGED, first: 50, after: $endCursor, orderBy: { field: CREATED_AT, direction: DESC }) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      nodes {
+        databaseId
+        number
+        title
+        url
+        # `Refs #n` lines link it to issues, which an Access rule's labels may follow.
+        body
+        createdAt
+        updatedAt
+        closedAt
+        mergedAt
+        mergedBy {
+          login
+        }
+        additions
+        deletions
+        baseRefName
+        headRefName
+        author {
+          __typename
+          login
+        }
+        authorAssociation
+        closingIssuesReferences(first: 10) {
+          nodes {
+            number
+          }
+        }
+        labels(first: 20) {
+          nodes {
+            name
+          }
+        }
+      }
+    }
+  }
+}

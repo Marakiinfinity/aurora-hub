@@ -15,6 +15,10 @@ gh api graphql -F owner="$owner" -F name="$name" \
   -f query="$(cat $q/merged-prs.graphql $q/pr-fields.graphql)" | jq '[.data]' > "$out/MergedPrs.json"
 gh api graphql --paginate --slurp -F owner="$owner" -F name="$name" \
   -f query="$(cat $q/open-issues.graphql $q/issue-fields.graphql)" | jq 'map(.data)' > "$out/OpenIssues.json"
+gh api graphql --paginate --slurp -F owner="$owner" -F name="$name" \
+  -f query="$(cat $q/merged-history.graphql)" | jq 'map(.data)' > "$out/MergedHistory.json"
+gh api graphql --paginate --slurp -F owner="$owner" -F name="$name" \
+  -f query="$(cat $q/release-history.graphql)" | jq 'map(.data)' > "$out/ReleaseHistory.json"
 gh api graphql -F owner="$owner" -F name="$name" \
   -f query="$(cat $q/repo-state.graphql $q/head-fields.graphql)" | jq '[.data]' > "$out/RepoState.json"
 gh api graphql --paginate --slurp -F owner="$owner" -F name="$name" \

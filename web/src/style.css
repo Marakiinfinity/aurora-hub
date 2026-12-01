@@ -2313,6 +2313,19 @@ fieldset.segmented {
 .release .card-head .release-when {
   font-size: var(--fs-12);
 }
+/* The title opens its list too: a bigger target than the chevron, the chevron for the keyboard. */
+.release-title {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+/* Every release starts folded: not dimmed as a section folded away is. */
+.release.folded .card-head {
+  opacity: 1;
+}
 .release-note {
   margin: 0 var(--sp-4) var(--sp-1);
   font-size: var(--fs-12);

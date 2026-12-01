@@ -185,7 +185,8 @@ docker compose up -d
 ```
 
 `docker compose run --rm hub --enable-source-maps dist/backfill-cli.js` fills it
-again in place.
+again in place, the history of merged PRs and releases with it (about five
+minutes).
 
 The database keeps each webhook delivery GitHub sends, with its payload: a
 handled one for 7 days (to tell a redelivery from a new event), a failed one

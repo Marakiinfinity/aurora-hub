@@ -1,6 +1,7 @@
 // Keeping the database in step with GitHub, on the App's own quota:
 // - backfill: on first start (and `npm run backfill`), open PRs and issues
-//   and the last 30 merged PRs;
+//   the last 30 merged PRs, and the history (./history.ts: every merged PR
+//   and release, for the Releases page);
 // - refresh: PRs a webhook marked are fetched by number, batched and
 //   debounced, so many check_run deliveries cost one query;
 // - reconcile: every 10 minutes, every open PR again, which corrects any
@@ -16,6 +17,7 @@ import type { GqlPullRequest } from '../domain/pr-input.js';
 import { type AppClient, type GitHubApi, GitHubRateLimitError, paginate } from '../github/client.js';
 import { MERGED_PRS, OPEN_PRS, prsByNumber } from '../github/queries.js';
 import { recomputePrStates } from '../state/pr-state-store.js';
+import { syncHistory } from './history.js';
 import {
   refreshIssues,
   refreshMain,
@@ -152,6 +154,15 @@ export async function backfill(ctx: SyncContext) {
   const openIssues = await syncOpenIssues(ctx, repo.id);
   await syncRepoState(ctx, repo.id);
   await readApart(ctx, repo.id);
+  // Every merged PR and release, for the Releases page: the backfill's alone, as it costs ~50
+  // queries; a failure is logged, and the next backfill reads it again. Not past the quota.
+  let history: { mergedPrs: number; releases: number } | null = null;
+  try {
+    history = await syncHistory(ctx, repo.id);
+  } catch (err) {
+    if (err instanceof GitHubRateLimitError) throw err;
+    ctx.log?.('history not read', err);
+  }
 
   const gone = await markVanished(ctx, repo.id, numbers, listedAt);
   await recomputePrStates(ctx.db, repo.id, ctx.hiddenLabels);
@@ -160,6 +171,7 @@ export async function backfill(ctx: SyncContext) {
     openPrs: numbers.length,
     mergedPrs: merged.repository.pullRequests.nodes.length,
     openIssues,
+    history,
     ms: Date.now() - started,
   };
   await setMeta(ctx.db, 'backfill', { ...summary, at: new Date().toISOString() });
