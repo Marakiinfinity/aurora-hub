@@ -299,21 +299,63 @@ The planners' home (`/plan`, `web/src/ControlRoom.tsx`, from `GET
 /api/plan`, `src/widgets/control-room.ts`), for the `planners:` list only;
 it reads the whole snapshot, which a planner sees anyway.
 
-- **Flow**, four tiles: the median wait for a first review of the open PRs
-  (contributors' against the team's), counted from when the PR was opened,
-  a contributor's time waiting for a slot included: a PR waits when it is
-  not a draft, not hidden, its CI not red, no changes asked, and nobody but
-  its author has reviewed it (no verdict at all, or only the author's own
-  among the review comments of the last 14 days); the merge queue (how
-  many PRs are in it, as the Merge queue card counts them, and how long a
-  green group takes); the PRs past their lane's stuck limit
-  ([the pipeline](#your-work-one-engine)), the longest first, and the
-  outside PRs waiting for a review slot. Each opens the page behind it.
-- **Needs you**: the project manager's items from their work (Triage to
-  sort, In progress with nobody on it, quiet claims, milestones due, people
-  blocked, stuck PRs and issues), never a maintainer's (a decision, a merge,
-  runs to approve, even on a stuck PR): those stay on Today. The lead
-  counts the people blocked, not their items.
+- **Six cards**, three a row, each opening the page behind it:
+  - **Where the time goes** (Pull requests): the PRs merged in the last 30
+    days, from opened to done (merged with no QA issue, or merged and every
+    QA issue it closes or refers to had its QA's say after the merge: their
+    comment, or the issue closed), median, against the 30 days before; and
+    the median of each stage over the PRs that went through it: from opened
+    to the first review comment by someone other than the author
+    (`## Review`, `## Maintainer review`, `## Changes requested`), from it
+    to the merge, from the merge to the QA's say. A PR still to test is in
+    the review stages, not done yet. There is no coding stage: the Hub
+    knows no time work on an issue started. The Hub keeps a closed PR's
+    comments 30 days, so the first review stage is the last 30 days' only;
+    the comparison uses opened to done.
+  - **Review wait** (Pull requests): the open PRs waiting for a first
+    review, the oldest, and the median wait of the team's and the
+    contributors': a PR waits when it is not a draft, not hidden, its CI
+    not red, no changes asked, and nobody but its author has reviewed it
+    (no verdict at all, or only the author's own among the review comments
+    of the last 14 days), counted from when it was opened; and the outside
+    PRs in line for a review slot. No trend: the Hub keeps no history of
+    open PRs.
+  - **QA queue** (QA): the issues to test now, as To test has them (in
+    Waiting Review, `qa-assigned`, a QA named, no comment by them since it
+    got there), and the oldest; the last 7 days' tested (QA issues their QA
+    commented on) and arrived (QA issues a PR merged for), and whether QA
+    keeps up.
+  - **Bugs in vs out** (Board): the bugs (issue type Bug, or the `bug`
+    label) opened in the last 14 days against those closed as done, the
+    difference on top; closed as not planned or duplicate left out.
+  - **Crash health** (Crashes): the crash reports since the latest nightly
+    was published against those between the nightly before and it (with no
+    nightly, the last 7 days against the 7 before); the signatures first
+    reported since, and the most reported one.
+  - **Waiting to ship** (Releases): the PRs merged since the latest stable
+    release, by [the Releases page's rule](#releases), split by what QA
+    says: tested (every QA issue it is linked to had its QA's say after the
+    merge, or is Done or closed), still being tested, and no QA issue.
+- **Needs you**: the project manager's items from their work, never a
+  maintainer's (a decision, a merge, runs to approve, even on a stuck PR):
+  those stay on Today. The lead counts the people blocked, not their items.
+  Filters above it by what each waits on, a count on each: **All**; **QA**
+  (a QA quiet 3 days on an issue in Waiting Review, or no QA named or the
+  label missing); **Users** (the reporter answered an issue waiting for
+  them, or hasn't for 14 days); **Contributors** (a quiet claim, with
+  **Release the claim**; an offer not taken for 7 days, with **Withdraw**
+  and an offer to someone else; a contributor free since their PR merged
+  in the last 14 days, with **Offer #n** for an issue that suits them: Todo,
+  nobody on it or offered it, sharing the most labels with that PR, a
+  `good first issue` counting one more, then by Priority and age, and
+  Offers to pick another); **Stalled** (Todo assigned and untouched for
+  twice `staleDays`, stuck issues, In progress with nobody on it);
+  **Blocked** (people blocked, stuck PRs). Triage shows under All. What
+  the Hub doesn't write has a link to GitHub on its row; under View as,
+  only the links. "The reporter answered" reads the reporter's latest
+  comment on an issue in Waiting for user response: such an issue is read
+  with its Status changes and comments, as a QA's is, and read again when
+  its reporter comments.
 - **Triage inbox**: every Triage issue, the oldest first, with what it
   lacks (a Priority, an assignee), since it got there, a link to GitHub to
   assign it or set its Priority (the Hub only reads), whom it is offered to
@@ -332,15 +374,16 @@ it reads the whole snapshot, which a planner sees anyway.
   change marks. Whom: anyone on a sign-in team or the sign-in logins, with
   their roles now, and the planners; someone taken off can no longer be
   viewed.
-- **Team load**: one row per person who signs in (the sign-in teams'
-  members and logins, and the planners), the busiest first: their Act now,
-  Up next and In flight counts from their own work, run on the same
-  snapshot and kept until the next, the PRs they review now and their
-  reviews of the last 14 days. Claude sessions and tasks count only for
-  those with the desktop reporter, which the panel names, so an empty
-  column isn't read as idle. The counts are their work on the whole
-  snapshot: someone whose access hides part of it sees a little less on
-  their own Today.
+- **Team load**, in a narrow column beside: what each person has on now,
+  in three tables, the most first, each piece of work counted once: an
+  issue under its assignee (a claim counts) until an open PR closes it or
+  refers to it, then under that PR's author, then under its QA once merged
+  and in Waiting Review; Done and epics never count. **Devs** (Issues, PRs,
+  Total) and **QA** (To test) list everyone who signs in with that role,
+  idle ones too; someone with both is in both, tagged "QA too" or "dev
+  too". **Contributors** (Issues, PRs, Total): who signs in as one, and
+  outside authors of open PRs, only those with work on, eight shown, then
+  how many more and all of them on Offers.
 
 **Today** (`/today`, first in the sidebar; widget `today`, built for each
 signed-in person) is a focus page on your [work](#your-work-one-engine) by

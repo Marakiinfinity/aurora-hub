@@ -88,6 +88,11 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
   - To check once deployed: a dev planner's Planner and Dev views against the real board (no dev item in Planner, no planner item in Dev); the counts on the buttons against Today in each view; the choice kept after a reload.
   - ⬜ Later: the rail (under 1200 px) has no buttons; the role is picked from search there.
   - ⬜ Later: a person's page and the Control room's load still show all of someone's roles together.
+- 🟡 The Control room updated: the forgotten work, the team's load by group and six cards (task `control-room-update`): Needs you gains a QA quiet 3 days, no QA named, the reporter answered or not for 14 days, Todo assigned and untouched, an offer not taken for 7 days, and a contributor free since their merge with an issue to offer them, with filters (All, QA, Users, Contributors, Stalled, Blocked) and the Hub's moves on the rows (Offer, Withdraw, Release); no milestone item any more. Team load in a narrow column: Devs (Issues, PRs), QA (To test) and Contributors (eight with work on, the rest on Offers), each piece of work once. Six cards instead of the four tiles: where the time goes, review wait, QA queue, bugs in vs out, crash health, waiting to ship (the Releases page's rule). The reporter's latest comment on an issue waiting for them is read (migration `0029_reporter-commented-at`, which asks those issues to be read again once).
+  - To check once deployed: after the first sync, an issue in Waiting for user response its reporter commented on shows under Users as "Move it on"; Team load lists every dev and QA; Waiting to ship counts what `/releases` shows on top, and its split adds up to it.
+  - ⬜ Later: Review wait and the QA queue have no trend: the Hub keeps no history of open PRs or of the queue.
+  - ⬜ Later: Where the time goes has no coding stage (the Hub knows no time work on an issue started), and its first review stage covers 30 days only (a closed PR's comments are kept 30 days).
+  - ⬜ Later: a bug closed by the list sync rather than a webhook has no close date, and Bugs in vs out misses it.
 
 ## Priorities
 

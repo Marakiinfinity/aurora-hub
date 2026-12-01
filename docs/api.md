@@ -176,11 +176,19 @@ item `number`, `title`, `url`, `status`, `since`, `epic`, `fix` as
 `GET /api/plan` ([the Control room](dashboard.md#control-room)), for a
 planner: `act` (their project manager's work items, as
 [`/api/me/work`](#your-work) gives items), `triage` (each `number`,
-`title`, `url`, `priority`, `assignees`, `labels`, `since`), `load` (each
-person's `login`, `roles`, `act`, `next`, `flight`, `reporter`,
-`reviewingNow`, `reviews`), `flow` (`firstReview` as `{ outside, team,
-outsideCount, teamCount }` in hours, `queueMinutes`, `queued`, `stuck` (PR
-numbers), `inLine`) and `steering` (`focus`, `offers`, `claims`).
+`title`, `url`, `priority`, `assignees`, `labels`, `since`, `offeredTo`),
+`people` (each `login` and `roles`: who signs in, for View as and the
+offers), `team` (`devs`, `qa` and `contributors`, each row `login`,
+`issues`, `prs`, `toTest` and `also` (`dev`, `qa` or null), and
+`contributorCount`), `cards` (`time` as `{ days, count, hours, previous,
+stages: { firstReview, review, qa } }` in hours; `reviewWait` as `{ waiting,
+oldestHours, team, contributors, inLine }`; `qaQueue` as `{ toTest,
+oldestHours, tested, arrived }`; `bugs` as `{ days, opened, closed }`;
+`crashes` as `{ build, previousBuild, reports, previous, newSignatures, top
+}`, each build `{ tag, publishedAt }` or null, `top` `{ signature, reports
+}` or null; `ship` as `{ since, merged, tested, testing, noQa }`, `since`
+the latest stable release `{ tag, name, url, publishedAt }` or null) and
+`steering` (`focus`, `offers`, `claims`).
 
 `GET /api/plan/as/<login>` ([View as](dashboard.md#control-room)), for a
 planner: `login`, `roles` and `access` of someone who signs in now (a sign-in
