@@ -34,8 +34,8 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   ([the dashboard](docs/dashboard.md#pages-and-the-sidebar)).
 - **Pulse**: how the project is doing at a glance, in tiles, each opening
   the page behind it: your counts, `main` and the builds, the latest
-  release, the pull requests by lane, the merge queue, the board, the next milestone, contributors,
-  crashes this week and the latest
+  release, the pull requests by lane, the merge queue, the board, the next
+  milestone, contributors, crashes this week and the latest
   ([the dashboard](docs/dashboard.md#pulse)).
 - **My machines**: your PCs that run a reporter, opt-in: each one's tasks
   and Claude sessions, waiting ones first, its reporter's version and last
@@ -239,32 +239,32 @@ scripts/end-task.sh merge-queue-timer       # once its pull request is merged
 
 ### Layout
 
-| Path              | What                                                                                                                                                                            |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/access/`     | Who sees what: the roles' and people's rules, and the snapshot as a rule scopes it                                                                                              |
-| `src/auth/`       | GitHub sign-in, the teams gate and their roles, sessions, personal API tokens                                                                                                   |
-| `src/calendar/`   | The iCalendar feed (`/calendar/<token>.ics`)                                                                                                                                    |
-| `src/contribute/` | The planners' offers of issues to take, and the contributors' claims of them (the rule itself: `src/domain/contribute.ts`)                                                      |
-| `src/config/`     | `hub.config.yaml` and environment loading                                                                                                                                       |
-| `src/db/`         | Drizzle schema and client; migrations in `drizzle/`                                                                                                                             |
-| `src/domain/`     | Pure rules: PR classification, description check, crash reports, review slots (ports of the viewer's scripts), queue order, the PR pipeline's lanes                             |
-| `src/github/`     | GitHub client (App token, or replay) and the GraphQL queries                                                                                                                    |
-| `src/http/`       | Server, read API and websocket, the built web app                                                                                                                               |
-| `src/jobs/`       | `npm run backfill`: fills the database from GitHub, or from recorded responses                                                                                                  |
-| `src/notify/`     | Chat notification rules (pure), Discord/Slack payloads, sending                                                                                                                 |
-| `src/priorities/` | Queue profiles, the team focus and each person's pick, and their history (the order itself: `src/domain/priorities.ts`)                                                         |
-| `src/push/`       | Web Push: the VAPID key, subscriptions, the reasons each person picks, the Act now pushes                                                                                       |
-| `src/state/`      | Rebuilds each PR's rule input from the tables, stores `pr_state`                                                                                                                |
-| `src/sync/`       | Backfill (with the history: every merged PR and release), refreshes, 10-minute reconcile, redelivery; `repo-*`: issues and the board, milestones, releases, main's CI, TASKS.md |
-| `src/webhooks/`   | Signature check, intake route, payload handlers                                                                                                                                 |
-| `src/widgets/`    | Widget view models (pure), their snapshot of the database, push; `my-work.ts`: a person's work, the one engine of the personal views                                            |
-| `src/work/`       | The reporters' endpoints and what a report holds                                                                                                                                |
-| `src/worker/`     | The webhook queue worker                                                                                                                                                        |
-| `src/paths.ts`    | The folders read at run time (migrations, GraphQL documents, the web app), from one root                                                                                        |
-| `desktop/`        | The tray app (Rust, Tauri): the reporter, its Claude Code hook and notifications ([Desktop](docs/desktop.md))                                                                   |
-| `web/`            | The web app: React, Vite and TanStack Query; draws the models. `web/public/`: manifest, icons, service worker, theme script                                                     |
-| `test/e2e/`       | Playwright smoke test of the UI, and its fixture server                                                                                                                         |
-| `test/parity/`    | Runs the real `prs.ps1`, `pr-description.ps1`, `crash-triage.ps1` and `pr-slots.ps1` on their ports' fixtures                                                                   |
+| Path              | What                                                                                                                                                |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/access/`     | Who sees what: the roles' and people's rules, and the snapshot as a rule scopes it                                                                  |
+| `src/auth/`       | GitHub sign-in, the teams gate and their roles, sessions, personal API tokens                                                                       |
+| `src/calendar/`   | The iCalendar feed (`/calendar/<token>.ics`)                                                                                                        |
+| `src/contribute/` | The planners' offers of issues to take, and the contributors' claims of them (the rule itself: `src/domain/contribute.ts`)                          |
+| `src/config/`     | `hub.config.yaml` and environment loading                                                                                                           |
+| `src/db/`         | Drizzle schema and client; migrations in `drizzle/`                                                                                                 |
+| `src/domain/`     | Pure rules: PR classification, description check, crash reports, review slots (ports of the viewer's scripts), queue order, the PR pipeline's lanes |
+| `src/github/`     | GitHub client (App token, or replay) and the GraphQL queries                                                                                        |
+| `src/http/`       | Server, read API and websocket, the built web app                                                                                                   |
+| `src/jobs/`       | `npm run backfill`: fills the database from GitHub, or from recorded responses                                                                      |
+| `src/notify/`     | Chat notification rules (pure), Discord/Slack payloads, sending                                                                                     |
+| `src/priorities/` | Queue profiles, the team focus and each person's pick, and their history (the order itself: `src/domain/priorities.ts`)                             |
+| `src/push/`       | Web Push: the VAPID key, subscriptions, the reasons each person picks, the Act now pushes                                                           |
+| `src/state/`      | Rebuilds each PR's rule input from the tables, stores `pr_state`                                                                                    |
+| `src/sync/`       | Backfill and the history, refreshes, 10-minute reconcile, redelivery; `repo-*`: issues and the board, milestones, releases, main's CI, TASKS.md     |
+| `src/webhooks/`   | Signature check, intake route, payload handlers                                                                                                     |
+| `src/widgets/`    | Widget view models (pure), their snapshot of the database, push; `my-work.ts`: a person's work, the one engine of the personal views                |
+| `src/work/`       | The reporters' endpoints and what a report holds                                                                                                    |
+| `src/worker/`     | The webhook queue worker                                                                                                                            |
+| `src/paths.ts`    | The folders read at run time (migrations, GraphQL documents, the web app), from one root                                                            |
+| `desktop/`        | The tray app (Rust, Tauri): the reporter, its Claude Code hook and notifications ([Desktop](docs/desktop.md))                                       |
+| `web/`            | The web app: React, Vite and TanStack Query; draws the models. `web/public/`: manifest, icons, service worker, theme script                         |
+| `test/e2e/`       | Playwright smoke test of the UI, and its fixture server                                                                                             |
+| `test/parity/`    | Runs the real `prs.ps1`, `pr-description.ps1`, `crash-triage.ps1` and `pr-slots.ps1` on their ports' fixtures                                       |
 
 ## Contributing
 
