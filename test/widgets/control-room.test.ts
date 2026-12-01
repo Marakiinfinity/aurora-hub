@@ -163,6 +163,14 @@ describe('the Control room', () => {
         board(45, 'Todo', { assignees: ['ann'], issueType: 'Epic' }), // an epic: nobody's
         board(46, 'In progress', { assignees: ['lumen'] }), // a contributor's claim, no PR
         board(47, 'Waiting Review', { assignees: ['ann'] }), // no QA named: nobody's test
+        board(48, 'Waiting Review', { labels: ['qa-assigned'], qa: 'cy' }), // a dev named to test: in QA too
+        // Answered by tess since it got there: no longer hers to test.
+        board(49, 'Waiting Review', {
+          labels: ['qa-assigned'],
+          qa: 'tess',
+          statusSince: '2026-11-20T00:00:00Z',
+          qaCommentedAt: '2026-11-21T00:00:00Z',
+        }),
       ],
       prs: [
         { ...snapPr(pr(60, { rollup: 'SUCCESS' }), { author: 'cy' }), closesIssues: [41] },
@@ -184,10 +192,11 @@ describe('the Control room', () => {
     const rows = (list: typeof t.devs) => list.map((r) => [r.login, r.issues, r.prs, r.toTest, r.also]);
     expect(rows(t.devs)).toEqual([
       ['ann', 1, 0, 0, null],
-      ['cy', 0, 1, 0, null],
+      ['cy', 0, 1, 1, 'qa'],
       ['vale', 0, 1, 1, 'qa'],
     ]);
     expect(rows(t.qa)).toEqual([
+      ['cy', 0, 1, 1, 'dev'],
       ['tess', 0, 0, 1, null],
       ['vale', 0, 1, 1, 'dev'],
       ['quinn', 0, 0, 0, null],

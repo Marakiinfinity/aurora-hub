@@ -312,14 +312,16 @@ function Cards({ cards: c }: { cards: ControlRoomModel['cards'] }) {
             ? `opened to done, median of ${plural(time.count, 'PR')} merged in ${time.days} d${time.previous != null ? ` (was ${waited(time.previous)})` : ''}`
             : `no PR done in ${time.days} d`}
         </span>
-        <Parts
-          label="Median time in each stage"
-          parts={stages.map((x) => ({
-            name: x.name,
-            value: x.h ?? 0,
-            text: `${waited(x.h)}${x.h && x.h === longest ? ', the longest' : ''}`,
-          }))}
-        />
+        {stages.some((x) => x.h != null) ? (
+          <Parts
+            label="Median time in each stage"
+            parts={stages.map((x) => ({
+              name: x.name,
+              value: x.h ?? 0,
+              text: `${waited(x.h)}${x.h && x.h === longest ? ', the longest' : ''}`,
+            }))}
+          />
+        ) : null}
       </Tile>
       <Tile name="Review wait" to="/pulls" label="PRs">
         <span className="tile-line">

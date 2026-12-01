@@ -48,7 +48,7 @@ export interface LoadRow {
   issues: number;
   /** Their open PRs, drafts and those on hold or in line included. */
   prs: number;
-  /** Issues given to them to test (qa-assigned, the board's QA field) in Waiting Review. */
+  /** Issues given to them to test (qa-assigned, the board's QA field) in Waiting Review, not answered by them since. */
   toTest: number;
   /** Also listed in another group: a dev who is a QA too, and the other way round. */
   also: 'dev' | 'qa' | null;
@@ -166,10 +166,16 @@ export function buildTeamLoad(
   }
   const issues = new Map<string, number>();
   const toTest = new Map<string, number>();
+  const qaNames = new Map<string, string>();
   for (const b of snap.board) {
     if (isEpic(b) || b.boardStatus === 'Done') continue;
     if (b.boardStatus === TO_TEST) {
-      if (b.qa && hasQaLabel(b.labels)) toTest.set(key(b.qa), (toTest.get(key(b.qa)) ?? 0) + 1);
+      // As To test has it: not once the QA has had their say since it got there.
+      const answered = !!b.qaCommentedAt && !!b.statusSince && b.qaCommentedAt > b.statusSince;
+      if (b.qa && hasQaLabel(b.labels) && !answered) {
+        toTest.set(key(b.qa), (toTest.get(key(b.qa)) ?? 0) + 1);
+        qaNames.set(key(b.qa), b.qa);
+      }
       continue;
     }
     if (linked.has(b.number)) continue;
@@ -196,6 +202,14 @@ export function buildTeamLoad(
     if (dev) devs.push(row(p.login, isQa ? 'qa' : null));
     if (isQa) qa.push(row(p.login, dev ? 'dev' : null));
     if (!dev && !isQa && hats.includes('contributor')) contributors.push(row(p.login));
+  }
+  // Someone named to test who doesn't sign in as a QA is in QA too, so its count matches the QA queue's.
+  const inQa = new Set(qa.map((r) => key(r.login)));
+  for (const [k, login] of qaNames) {
+    if (inQa.has(k)) continue;
+    const dev = devs.find((r) => key(r.login) === k);
+    if (dev) dev.also = 'qa';
+    qa.push(row(dev?.login ?? login, dev ? 'dev' : null));
   }
   // Outside authors who don't sign in are contributors too.
   for (const p of snap.prs)
