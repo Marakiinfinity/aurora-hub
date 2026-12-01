@@ -368,41 +368,6 @@ describe('a person’s work', () => {
         board(65, 'Todo', { assignees: ['dave'] }), // dave's claim, quiet
       ],
       claims: [{ number: 65, login: 'dave', at: '2026-11-20T00:00:00Z' }],
-      milestones: [
-        {
-          number: 1,
-          title: 'v1',
-          state: 'open',
-          url: null,
-          dueOn: '2026-12-01T00:00:00Z',
-          openIssues: 3,
-          closedIssues: 1,
-          closedAt: null,
-          updatedAt: NOW,
-        },
-        {
-          number: 2,
-          title: 'v2',
-          state: 'open',
-          url: null,
-          dueOn: '2026-12-30T00:00:00Z',
-          openIssues: 3,
-          closedIssues: 0,
-          closedAt: null,
-          updatedAt: NOW,
-        },
-        {
-          number: 3,
-          title: 'v0',
-          state: 'open',
-          url: null,
-          dueOn: '2026-11-25T00:00:00Z',
-          openIssues: 0,
-          closedIssues: 5,
-          closedAt: null,
-          updatedAt: NOW,
-        },
-      ],
       prs: [
         snapPr(pr(70, { rollup: 'FAILURE' }), { author: 'carol' }), // stuck on its author for 8 days
         snapPr(pr(71, { rollup: 'SUCCESS', head: fresh })), // fresh in review
@@ -427,7 +392,6 @@ describe('a person’s work', () => {
       'issue-63': 'nobody-on-it',
       'issue-64': 'stuck-issue',
       'issue-65': 'claim-quiet',
-      'milestone-1': 'milestone-due',
       'session-pc-z': 'blocked-session',
       'pr-70': 'stuck-pr',
     });
@@ -448,6 +412,117 @@ describe('a person’s work', () => {
     };
     const limitedOut = buildMyWork('alice', { ...s, prs: [reviewer], queue: hard }, {});
     expect(item(limitedOut, 'pr-73')).toMatchObject({ stage: 'act', reason: 'stuck-pr', relation: 'planner' });
+  });
+
+  it('gives a planner the forgotten work: QA, reporters, Todo, offers, and a contributor free after a merge', () => {
+    const merged = (n: number, author: string, at: string, labels: string[], association = 'CONTRIBUTOR') => ({
+      number: n,
+      title: `PR ${n}`,
+      author,
+      authorAssociation: association,
+      isBot: false,
+      labels,
+      issues: [],
+      createdAt: '2026-11-10T00:00:00Z',
+      mergedAt: at,
+      firstReviewAt: null,
+    });
+    const s = snap({
+      planners: ['alice'],
+      staleDays: 7,
+      prs: [snapPr(pr(90, { rollup: 'SUCCESS', head: '2026-11-27T09:00:00Z' }), { author: 'busy' })],
+      issues: [80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 91, 92, 93, 94].map((n) =>
+        issue(n, n === 92 ? 'High' : null, { assignees: [] }),
+      ),
+      board: [
+        // Waiting Review: a QA quiet for 4 days; one who commented since; one there 2 days; none named; her own test.
+        board(80, 'Waiting Review', {
+          assignees: ['carol'],
+          labels: ['qa-assigned'],
+          qa: 'tess',
+          statusSince: '2026-11-24T00:00:00Z',
+        }),
+        board(81, 'Waiting Review', {
+          labels: ['qa-assigned'],
+          qa: 'tess',
+          statusSince: '2026-11-20T00:00:00Z',
+          qaCommentedAt: '2026-11-21T00:00:00Z',
+        }),
+        board(82, 'Waiting Review', {
+          assignees: ['carol'],
+          labels: ['qa-assigned'],
+          qa: 'tess',
+          statusSince: '2026-11-26T00:00:00Z',
+        }),
+        board(83, 'Waiting Review', { assignees: ['carol'], statusSince: '2026-11-27T00:00:00Z' }),
+        board(84, 'Waiting Review', { labels: ['qa-assigned'], qa: 'alice', statusSince: '2026-11-01T00:00:00Z' }),
+        // Waiting for the reporter: answered since; silent for 15 days; silent for 3.
+        board(85, 'Waiting for user response', {
+          assignees: ['carol'],
+          statusSince: '2026-11-20T00:00:00Z',
+          reporterCommentedAt: '2026-11-26T00:00:00Z',
+        }),
+        board(86, 'Waiting for user response', { assignees: ['carol'], statusSince: '2026-11-13T00:00:00Z' }),
+        board(87, 'Waiting for user response', { assignees: ['carol'], statusSince: '2026-11-25T00:00:00Z' }),
+        // Todo: carol's, untouched 18 days; dave's, touched lately.
+        board(88, 'Todo', { assignees: ['carol'], updatedAt: '2026-11-10T00:00:00Z' }),
+        board(89, 'Todo', { assignees: ['dave'], updatedAt: '2026-11-25T00:00:00Z' }),
+        // Free Todo issues: offered 9 days ago; offered 2 days ago; to suggest (inventory, and the more urgent one).
+        board(91, 'Todo', { assignees: [], updatedAt: '2026-11-25T00:00:00Z' }),
+        board(92, 'Todo', { assignees: [], labels: ['inventory'], updatedAt: '2026-11-25T00:00:00Z' }),
+        board(93, 'Todo', { assignees: [], labels: ['inventory'], updatedAt: '2026-11-25T00:00:00Z' }),
+        board(94, 'Todo', { assignees: [], labels: ['audio'], updatedAt: '2026-11-25T00:00:00Z' }),
+      ],
+      offers: [
+        { number: 91, login: 'nell', by: 'alice', at: '2026-11-19T00:00:00Z' },
+        { number: 94, login: 'olga', by: 'alice', at: '2026-11-26T00:00:00Z' },
+      ],
+      mergedRecent: [
+        merged(100, 'mira', '2026-11-23T00:00:00Z', ['inventory', 'waiting-for-slot']), // free: suggested #92
+        merged(101, 'busy', '2026-11-23T00:00:00Z', ['inventory']), // has an open PR
+        merged(102, 'olga', '2026-11-23T00:00:00Z', ['audio']), // has an offer to take
+        merged(103, 'old', '2026-11-01T00:00:00Z', ['inventory']), // merged too long ago
+        merged(104, 'bob', '2026-11-23T00:00:00Z', ['inventory'], 'MEMBER'), // the team
+      ],
+    });
+    const m = buildMyWork('alice', s, {});
+    const project = m.items.filter((i) => i.relation === 'planner');
+    expect(Object.fromEntries(project.map((i) => [i.key, i.reason]))).toEqual({
+      'issue-80': 'qa-quiet',
+      'issue-83': 'no-qa',
+      'issue-85': 'reporter-answered',
+      'issue-86': 'no-answer',
+      'issue-88': 'todo-untouched',
+      'issue-91': 'offer-quiet',
+      'next-mira': 'offer-next',
+    });
+    expect(item(m, 'issue-80')).toMatchObject({ person: 'tess', why: 'QA quiet for 3 days' });
+    expect(item(m, 'issue-83')).toMatchObject({ person: 'carol', why: 'Waiting Review, no QA named' });
+    expect(item(m, 'issue-85')?.since).toBe('2026-11-26T00:00:00Z');
+    expect(item(m, 'issue-88')).toMatchObject({ person: 'carol', why: 'Todo, assigned and untouched for 14 days' });
+    expect(item(m, 'issue-91')).toMatchObject({ person: 'nell', why: 'offered to nell, not taken for 7 days' });
+    expect(item(m, 'next-mira')).toMatchObject({
+      person: 'mira',
+      why: 'mira is free since #100 merged · same label: inventory',
+      issue: { number: 92 },
+    });
+    // Her own test is hers, not the project's.
+    expect(item(m, 'test-84')).toMatchObject({ stage: 'act', reason: 'to-test', relation: 'qa' });
+
+    // Nothing that matches: a good first issue still is one; with none, no suggestion.
+    const firstIssue = buildMyWork(
+      'alice',
+      {
+        ...s,
+        board: [board(95, 'Todo', { assignees: [], labels: ['good first issue'] })],
+        issues: [issue(95, null, { assignees: [] })],
+      },
+      {},
+    );
+    expect(item(firstIssue, 'next-mira')).toMatchObject({ issue: { number: 95 } });
+    expect(item(firstIssue, 'next-mira')?.why).toBe('mira is free since #100 merged · good first issue');
+    const nothing = buildMyWork('alice', { ...s, board: [], issues: [] }, {});
+    expect(nothing.items.some((i) => i.reason === 'offer-next')).toBe(false);
   });
 
   it('parks a maintainer’s move and a test the limits leave out, each once', () => {

@@ -8,7 +8,6 @@
 
 import {
   IconCircleDot,
-  IconFlag,
   IconGitBranch,
   IconGitMerge,
   IconGitPullRequest,
@@ -31,7 +30,7 @@ export type Tone = 'danger' | 'warn' | 'amber' | 'teal' | 'violet';
 export type Age = 'fresh' | 'slow' | 'stuck';
 
 export interface RowProps {
-  kind: 'pr' | 'issue' | 'session' | 'task' | 'milestone' | 'test';
+  kind: 'pr' | 'issue' | 'session' | 'task' | 'test';
   /** A PR's icon: open, draft or queued. */
   prState?: 'open' | 'draft' | 'queue';
   title: string;
@@ -59,7 +58,6 @@ const ICONS = {
   issue: IconCircleDot,
   session: IconMessageCircleQuestion,
   task: IconGitBranch,
-  milestone: IconFlag,
   test: IconTestPipe,
 };
 const PR_ICONS = { open: IconGitPullRequest, draft: IconGitPullRequestDraft, queue: IconGitMerge };
@@ -227,7 +225,13 @@ const REASONS: Record<WorkItem['reason'], { text: string; tone?: Tone; theirs?: 
   triage: { text: 'Triage it', tone: 'warn', theirs: 'For them to triage' },
   'nobody-on-it': { text: 'Find someone for it', tone: 'amber', theirs: 'Nobody on it' },
   'claim-quiet': { text: 'Check on the claim', tone: 'amber', theirs: 'A claim gone quiet' },
-  'milestone-due': { text: 'Check the milestone', tone: 'amber', theirs: 'A milestone due' },
+  'qa-quiet': { text: 'Check with the QA', tone: 'amber', theirs: 'QA gone quiet' },
+  'no-qa': { text: 'Name a QA', tone: 'amber', theirs: 'No QA named' },
+  'reporter-answered': { text: 'Move it on', tone: 'amber', theirs: 'The reporter answered' },
+  'no-answer': { text: 'Nudge the reporter, or close it', tone: 'amber', theirs: 'No answer' },
+  'todo-untouched': { text: 'Check on it', tone: 'amber', theirs: 'Untouched' },
+  'offer-quiet': { text: 'Offer it to someone else', tone: 'amber', theirs: 'Offer not taken' },
+  'offer-next': { text: 'Offer them the next issue', tone: 'teal', theirs: 'Free for the next issue' },
   'blocked-session': { text: 'Unblock them', tone: 'danger', theirs: 'Someone blocked' },
   'stuck-pr': { text: 'Unstick it', tone: 'danger', theirs: 'Stuck' },
   'stuck-issue': { text: 'Check on it', tone: 'danger', theirs: 'Untouched' },

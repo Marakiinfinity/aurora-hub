@@ -127,6 +127,22 @@ export interface SnapshotIssue {
   issueType?: string | null;
 }
 
+/** A PR merged lately, for the Control room's history (src/widgets/control-room.ts) and a contributor's next issue. */
+export interface MergedPr {
+  number: number;
+  title: string;
+  author: string | null;
+  authorAssociation: string | null;
+  isBot: boolean;
+  labels: string[];
+  /** The issues it closed or referred to (`Closes #n`, `Refs #n`). */
+  issues: number[];
+  createdAt: string | null;
+  mergedAt: string;
+  /** Its first review comment by someone else (`## Review`…), null when the Hub has none. */
+  firstReviewAt: string | null;
+}
+
 export interface Snapshot extends Phase2Snapshot {
   prs: SnapshotPr[];
   issues: SnapshotIssue[];
@@ -150,6 +166,8 @@ export interface Snapshot extends Phase2Snapshot {
   offers?: IssueOffer[];
   /** The claims counting as the assignment, already in `issues` and `board` as their assignees. */
   claims?: IssueClaim[];
+  /** The PRs merged in the last MERGED_DAYS, the newest first (src/widgets/snapshot.ts). */
+  mergedRecent?: MergedPr[];
 }
 
 /** A PR as every widget shows it. */

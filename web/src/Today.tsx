@@ -242,9 +242,8 @@ function NextAction({ item: i, roles }: { item: WorkItem; roles: boolean }) {
   const openPr = useOpenPr();
   const openIssue = useOpenIssue();
   const n = itemNumber(i);
-  const url = itemUrl(i);
-  // A PR or an issue opens its side panel; anything else with an address (a milestone) opens it.
-  // A session or a task is on a PC, which its detail names: nothing to open from here.
+  // A PR or an issue opens its side panel. A session or a task is on a PC, which its detail names:
+  // nothing to open from here.
   const go =
     i.pr && n ? (
       <a className="button primary" href={prPath(n)} onClick={openPr(n)}>
@@ -253,10 +252,6 @@ function NextAction({ item: i, roles }: { item: WorkItem; roles: boolean }) {
     ) : i.issue && n ? (
       <a className="button primary" href={i.issue.url} onClick={openIssue(n)}>
         Open #{n}
-      </a>
-    ) : url && !i.session && !i.tasks.length ? (
-      <a className="button primary" href={url} target="_blank" rel="noreferrer">
-        Open
       </a>
     ) : null;
   const detail = itemDetail(i, reason.text, openPr);
@@ -518,18 +513,10 @@ function prDetail(pr: PrView, reason: WorkItem['reason']): string | null {
 /** What an item is about, for its row and the next action card. */
 function itemTitle(i: WorkItem): string {
   if (i.session && !i.session.pr) return i.session.task ?? 'main checkout';
-  return (
-    i.pr?.title ??
-    i.issue?.title ??
-    i.session?.pr?.title ??
-    i.milestone?.title ??
-    i.tasks[0]?.branch ??
-    i.tasks[0]?.name ??
-    ''
-  );
+  return i.pr?.title ?? i.issue?.title ?? i.session?.pr?.title ?? i.tasks[0]?.branch ?? i.tasks[0]?.name ?? '';
 }
 const itemNumber = (i: WorkItem) => i.pr?.number ?? i.issue?.number ?? null;
-const itemUrl = (i: WorkItem) => i.pr?.url ?? i.issue?.url ?? i.milestone?.url ?? null;
+const itemUrl = (i: WorkItem) => i.pr?.url ?? i.issue?.url ?? null;
 
 /** One detail: what the reason leaves out; null when it leaves nothing out. */
 function itemDetail(i: WorkItem, reasonText: string, openPr: ReturnType<typeof useOpenPr>): ReactNode {
@@ -554,7 +541,6 @@ function itemDetail(i: WorkItem, reasonText: string, openPr: ReturnType<typeof u
       </>
     );
   if (i.kind === 'task') return `${i.tasks[0]?.machine ?? ''}${i.why === 'Open a PR?' ? '' : ` · ${i.why}`}` || null;
-  if (i.milestone) return i.why || null;
   if (i.issue)
     return (
       [

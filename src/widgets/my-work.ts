@@ -8,7 +8,9 @@
 //    dev, the maintainer's moves on the team's PRs (a decision after a
 //    review, runs to approve, a PR to merge, a blocked or stuck queue); for
 //    a planner, the project manager's items (Triage to sort, In progress
-//    with nobody on it, quiet claims, milestones due, people blocked).
+//    with nobody on it, QA gone quiet or none named, reporters to answer or
+//    to nudge, Todo left untouched, offers and claims gone quiet, a
+//    contributor free after a merge, people blocked).
 // 2. next (Up next): the next PRs to review, their Todo issues, their urgent
 //    Triage issues, their claims not started.
 // 3. flight (In flight): their In progress issues (quiet ones first), their
@@ -58,9 +60,10 @@ import {
   type QueueFocus,
   queueEntries,
   type Snapshot,
+  type SnapshotIssue,
   type SnapshotPr,
 } from './model.js';
-import { type BuildsModel, buildBuilds, isOverdue } from './phase2.js';
+import { type BuildsModel, buildBuilds } from './phase2.js';
 import { OFFLINE_MS, reviewedPr, waitingSessions } from './work.js';
 
 /** A Claude session waiting for its human, as a person's work shows it. */
@@ -100,7 +103,13 @@ export type ReasonCode =
   | 'triage'
   | 'nobody-on-it'
   | 'claim-quiet'
-  | 'milestone-due'
+  | 'qa-quiet'
+  | 'no-qa'
+  | 'reporter-answered'
+  | 'no-answer'
+  | 'todo-untouched'
+  | 'offer-quiet'
+  | 'offer-next'
   | 'blocked-session'
   | 'stuck-pr'
   | 'stuck-issue'
@@ -137,9 +146,9 @@ export interface TaskRef {
 }
 
 export interface WorkItem {
-  /** Stable across recomputes: pr-12, issue-34, test-34, session-<machine>-<id>, task-<machine>-<name>, milestone-3. */
+  /** Stable across recomputes: pr-12, issue-34, test-34, session-<machine>-<id>, task-<machine>-<name>, next-<login>. */
   key: string;
-  kind: 'pr' | 'issue' | 'test' | 'session' | 'task' | 'milestone';
+  kind: 'pr' | 'issue' | 'test' | 'session' | 'task';
   /** What the person is to it. */
   relation: 'author' | 'reviewer' | 'assignee' | 'claimer' | 'qa' | 'maintainer' | 'planner';
   /** Which hat it belongs to, for the role tags and the role homes. */
@@ -150,7 +159,7 @@ export interface WorkItem {
   why: string;
   since: string | null;
   age: Age;
-  /** What placed it, as My queue shows it (no time: `since` gives it); null for a session, a task or a milestone. */
+  /** What placed it, as My queue shows it (no time: `since` gives it); null for a session or a task. */
   rank: Pick<RankWhy, 'priority' | 'label' | 'review'> | null;
   /** A profile's limits left it out of act or next: parked, counted. */
   limited: boolean;
@@ -163,7 +172,6 @@ export interface WorkItem {
   session: TodaySession | null;
   /** A reporter's tasks on this PR's branch; for a `no-pr` item, its task. */
   tasks: TaskRef[];
-  milestone: { number: number; title: string; url: string | null; dueOn: string | null; openIssues: number } | null;
 }
 
 export interface MyWork {
@@ -195,8 +203,17 @@ const URGENT_LIMITS = { slow: 2 * 24, stuck: 5 * 24 };
 const SESSION_LIMITS = { slow: 0.25, stuck: 1 };
 /** Someone else's session waiting this long blocks them: a planner's item. */
 const BLOCKED_SESSION_MS = 24 * 3_600_000;
-/** A milestone due within this, with open issues, is a planner's item. */
-const MILESTONE_DUE_MS = 7 * 86_400_000;
+const DAY_MS = 86_400_000;
+/** An issue in Waiting Review its QA hasn't commented on for this long: the QA has gone quiet. */
+const QA_QUIET_MS = 3 * DAY_MS;
+/** An issue waiting for its reporter this long without an answer: nudge them, or close it. */
+const NO_ANSWER_MS = 14 * DAY_MS;
+/** A planner's offer nobody has taken for this long. */
+const OFFER_QUIET_MS = 7 * DAY_MS;
+/** A contributor whose PR merged within this, with nothing on now, is free for the next issue. */
+const FREE_AFTER_MERGE_MS = 14 * DAY_MS;
+/** The board column where an issue waits for its reporter. */
+const FOR_REPORTER = 'Waiting for user response';
 /** The lanes where a stuck PR means its people are blocked: the others are a maintainer's move. */
 const BLOCKED_LANES = new Set(['waiting', 'review']);
 /** GitHub's associations for a first PR (FIRST_TIME_CONTRIBUTOR, FIRST_TIMER). */
@@ -314,7 +331,6 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
     issue: null,
     session: null,
     tasks: [],
-    milestone: null,
     ...o,
   });
 
@@ -618,11 +634,15 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
 
 /**
  * The project manager's items: Triage issues with no Priority or nobody
- * assigned, In progress issues nobody is on, claims gone quiet, milestones
- * due within a week with open issues, and people blocked for days (a
+ * assigned, In progress issues nobody is on; in Waiting Review, an issue
+ * with no QA named or whose QA has been quiet for QA_QUIET_MS; waiting for
+ * the reporter, one they have answered or that has waited NO_ANSWER_MS;
+ * Todo issues assigned and untouched past twice staleDays; offers nobody
+ * took in OFFER_QUIET_MS and claims gone quiet; a contributor free after a
+ * merge, with the next issue to offer them; and people blocked for days (a
  * session waiting a day, a PR stuck on its author or its reviewers, an In
- * progress issue untouched past twice staleDays). Never a maintainer's move:
- * a PR stuck in the decision, ready or queue lane is a maintainer's.
+ * progress issue untouched past twice staleDays). Never a maintainer's
+ * move: a PR stuck in the decision, ready or queue lane is a maintainer's.
  */
 function plannerItems(
   snap: Snapshot,
@@ -641,6 +661,7 @@ function plannerItems(
   const ago = (t: string | null | undefined) => (t ? now.getTime() - Date.parse(t) : 0);
   const issueOf = new Map(snap.issues.map((i) => [i.number, i]));
   const closing = new Set(snap.prs.filter((p) => !p.isBot).flatMap(linkedIssues));
+  const claimed = new Set((snap.claims ?? []).map((c) => c.number));
   const project = { relation: 'planner' as const, role: 'planner' as const };
 
   for (const b of snap.board) {
@@ -670,7 +691,7 @@ function plannerItems(
       !b.assignees.some((a) => same(a, login)) &&
       !closing.has(b.number) &&
       ago(updated) >= 2 * staleMs &&
-      !(snap.claims ?? []).some((c) => c.number === b.number)
+      !claimed.has(b.number)
     )
       out.push(
         issue({
@@ -678,6 +699,63 @@ function plannerItems(
           why: `In progress, untouched for ${2 * snap.staleDays} days`,
           since: updated,
           age: 'stuck',
+          person: b.assignees[0] ?? null,
+        }),
+      );
+    else if (b.boardStatus === TO_TEST) {
+      // Waiting for its test since it got there: no QA to test it, or a QA who hasn't said a word since.
+      const since = b.statusSince ?? updated;
+      const spoke = !!b.qaCommentedAt && Date.parse(b.qaCommentedAt) > Date.parse(since);
+      if (!b.qa || !hasQaLabel(b.labels))
+        out.push(issue({ reason: 'no-qa', why: 'Waiting Review, no QA named', since, person: b.assignees[0] ?? null }));
+      // The planner's own test is theirs already (to-test).
+      else if (!same(b.qa, login) && !spoke && ago(since) >= QA_QUIET_MS)
+        out.push(
+          issue({
+            reason: 'qa-quiet',
+            why: `QA quiet for ${QA_QUIET_MS / DAY_MS} days`,
+            since,
+            age: ageOf('review', since, now),
+            person: b.qa,
+          }),
+        );
+    } else if (b.boardStatus === FOR_REPORTER) {
+      const since = b.statusSince ?? updated;
+      const answered = b.reporterCommentedAt && Date.parse(b.reporterCommentedAt) > Date.parse(since);
+      if (answered)
+        out.push(
+          issue({
+            reason: 'reporter-answered',
+            why: `the reporter answered, still in ${FOR_REPORTER}`,
+            since: b.reporterCommentedAt ?? since,
+            person: b.assignees[0] ?? null,
+          }),
+        );
+      else if (ago(since) >= NO_ANSWER_MS)
+        out.push(
+          issue({
+            reason: 'no-answer',
+            why: `no answer from the reporter for ${NO_ANSWER_MS / DAY_MS} days`,
+            since,
+            age: ageOf('review', since, now, { slow: NO_ANSWER_MS / 3_600_000, stuck: (2 * NO_ANSWER_MS) / 3_600_000 }),
+            person: b.assignees[0] ?? null,
+          }),
+        );
+    } else if (
+      b.boardStatus === 'Todo' &&
+      b.assignees.length &&
+      !b.assignees.some((a) => same(a, login)) &&
+      !closing.has(b.number) &&
+      ago(updated) >= 2 * staleMs &&
+      // A claim has its own item: claim-quiet.
+      !claimed.has(b.number)
+    )
+      out.push(
+        issue({
+          reason: 'todo-untouched',
+          why: `Todo, assigned and untouched for ${2 * snap.staleDays} days`,
+          since: updated,
+          age: ageOf('review', updated, now, { slow: snap.staleDays * 48, stuck: snap.staleDays * 96 }),
           person: b.assignees[0] ?? null,
         }),
       );
@@ -708,25 +786,34 @@ function plannerItems(
     );
   }
 
-  for (const m of snap.milestones) {
-    if (m.state !== 'open' || !m.dueOn || !m.openIssues || Date.parse(m.dueOn) - now.getTime() > MILESTONE_DUE_MS)
-      continue;
-    const overdue = isOverdue(m, now);
+  // Offers nobody took: the issue still free OFFER_QUIET_MS after its latest offer (a claim or an assignee ends them).
+  const offersOf = new Map<number, { login: string; at: string }[]>();
+  for (const o of snap.offers ?? []) offersOf.set(o.number, [...(offersOf.get(o.number) ?? []), o]);
+  const boardOf = new Map(snap.board.map((b) => [b.number, b]));
+  for (const [n, list] of offersOf) {
+    const b = boardOf.get(n);
+    const i = issueOf.get(n);
+    if (!i || isEpic(i) || (b && isEpic(b)) || claimed.has(n) || (b?.assignees ?? i.assignees).length) continue;
+    const last = list.map((o) => o.at).sort((x, y) => Date.parse(y) - Date.parse(x))[0] as string;
+    if (ago(last) < OFFER_QUIET_MS) continue;
+    const to = list.map((o) => o.login);
     out.push(
       base({
-        key: `milestone-${m.number}`,
-        kind: 'milestone',
+        key: `issue-${n}`,
+        kind: 'issue',
         ...project,
-        reason: 'milestone-due',
-        why: `${overdue ? 'overdue' : 'due soon'}, ${m.openIssues} open issue${m.openIssues === 1 ? '' : 's'}`,
-        since: m.dueOn,
-        age: overdue ? 'stuck' : 'fresh',
-        order: rank({ priority: null, priorityRank: null, labels: [], since: m.dueOn }, none),
-        rank: null,
-        milestone: { number: m.number, title: m.title, url: m.url, dueOn: m.dueOn, openIssues: m.openIssues },
+        reason: 'offer-quiet',
+        why: `offered to ${to.join(', ')}, not taken for ${OFFER_QUIET_MS / DAY_MS} days`,
+        since: last,
+        age: ageOf('review', last, now, { slow: OFFER_QUIET_MS / 3_600_000, stuck: (2 * OFFER_QUIET_MS) / 3_600_000 }),
+        order: rank(issueInput(n, i.labels, last), none),
+        person: to[0] ?? null,
+        issue: issueView(n, i.title, i.url, b?.boardStatus ?? null),
       }),
     );
   }
+
+  out.push(...freeContributors(snap, now, issueOf, base, issueInput, issueView));
 
   // Other people blocked: their sessions waiting for a day (only those who run a reporter), their stuck PRs.
   for (const w of waiting) {
@@ -760,6 +847,93 @@ function plannerItems(
         why: `stuck: ${place.why}`,
         person: p.author,
         order: rank({ ...prRankInputOf(snap)(p), since: place.since ?? NO_TIME }, none),
+      }),
+    );
+  }
+  return out;
+}
+
+/** Labels about a PR's handling, not its subject: no match for the next issue. */
+const HANDLING = new Set([PR_SLOT_LABEL, 'on-hold', 'needs-description', 'dependencies']);
+/** The label that offers an issue to any newcomer: the next issue when nothing else matches. */
+const FIRST_ISSUE = 'good first issue';
+
+/**
+ * Contributors free after a merge: someone outside the team whose PR merged
+ * within FREE_AFTER_MERGE_MS and who has nothing on now (no open PR, no
+ * open issue assigned or claimed, nothing offered to them). Each with the
+ * next issue to offer them: a Todo issue nobody is on or is offered, that
+ * shares the most labels with the PRs they had merged lately (a `good first
+ * issue` when none does), then by Priority, then the oldest. None to offer:
+ * no item, since a planner can't act on it here.
+ */
+function freeContributors(
+  snap: Snapshot,
+  now: Date,
+  issueOf: Map<number, SnapshotIssue>,
+  base: (o: Partial<Draft> & Pick<Draft, 'key' | 'kind' | 'relation' | 'reason' | 'why' | 'order'>) => Draft,
+  issueInput: (n: number, labels: string[], since: string) => RankInput,
+  issueView: (n: number, title: string, url: string, status: string | null) => WorkItem['issue'],
+): Draft[] {
+  const merged = (snap.mergedRecent ?? []).filter(
+    (p) => !p.isBot && p.author && isOutside(p) && now.getTime() - Date.parse(p.mergedAt) < FREE_AFTER_MERGE_MS,
+  );
+  if (!merged.length) return [];
+  const busy = new Set<string>();
+  for (const p of snap.prs) if (p.author) busy.add(p.author.toLowerCase());
+  for (const b of snap.board) if (b.boardStatus !== 'Done') for (const a of b.assignees) busy.add(a.toLowerCase());
+  for (const o of snap.offers ?? []) busy.add(o.login.toLowerCase());
+  const offered = new Set((snap.offers ?? []).map((o) => o.number));
+  const open = snap.board.filter(
+    (b) =>
+      b.boardStatus === 'Todo' && !b.assignees.length && !isEpic(b) && !offered.has(b.number) && issueOf.has(b.number),
+  );
+  const out: Draft[] = [];
+  const seen = new Set<string>();
+  // The newest merge first: each contributor once, from their latest.
+  for (const p of [...merged].sort((a, b) => Date.parse(b.mergedAt) - Date.parse(a.mergedAt))) {
+    const who = p.author as string;
+    const l = who.toLowerCase();
+    if (seen.has(l) || busy.has(l)) continue;
+    seen.add(l);
+    const theirs = new Set(
+      merged
+        .filter((m) => m.author?.toLowerCase() === l)
+        .flatMap((m) => m.labels.map((x) => x.toLowerCase()))
+        .filter((x) => !HANDLING.has(x)),
+    );
+    const scored = open.map((b) => {
+      const shared = b.labels.filter((x) => theirs.has(x.toLowerCase()));
+      const first = b.labels.some((x) => x.toLowerCase() === FIRST_ISSUE);
+      return { b, shared, first, score: shared.length * 2 + (first ? 1 : 0) };
+    });
+    const best = scored
+      .filter((x) => x.score > 0)
+      .sort((x, y) => {
+        const rx = issueOf.get(x.b.number)?.priorityRank ?? 99;
+        const ry = issueOf.get(y.b.number)?.priorityRank ?? 99;
+        return (
+          y.score - x.score ||
+          rx - ry ||
+          (x.b.createdAt ?? '').localeCompare(y.b.createdAt ?? '') ||
+          x.b.number - y.b.number
+        );
+      })[0];
+    if (!best) continue;
+    const { b } = best;
+    const why = best.shared.length ? `same label: ${best.shared.join(', ')}` : FIRST_ISSUE;
+    out.push(
+      base({
+        key: `next-${l}`,
+        kind: 'issue',
+        relation: 'planner',
+        role: 'planner',
+        reason: 'offer-next',
+        why: `${who} is free since #${p.number} merged · ${why}`,
+        since: p.mergedAt,
+        order: rank(issueInput(b.number, b.labels, p.mergedAt), []),
+        person: who,
+        issue: issueView(b.number, b.title, b.url, b.boardStatus),
       }),
     );
   }
