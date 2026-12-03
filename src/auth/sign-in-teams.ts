@@ -1,7 +1,7 @@
 // Who may sign in: the teams the planners list in the Access window, kept in
 // the database. hub.config.yaml `signIn.teams` only seeds that list: each of
-// its teams is added once, at the first start that sees it, then edited or
-// removed there like any other. Read on every membership check, so each hub
+// its teams is added at start unless the planners removed it, then edited
+// there like any other. Read on every membership check, so each hub
 // process follows a change at once.
 
 import { asc, eq, gt } from 'drizzle-orm';
@@ -52,6 +52,8 @@ export async function setHubTeam(
       .onConflictDoNothing()
       .returning();
     if (!added.length) return 'same';
+    const removed = await removedTeams(tx);
+    if (removed.delete(team)) await saveRemoved(tx, removed);
     await tx.insert(accessLog).values({ by, text: `added the sign-in team ${t.name}, as ${t.role}` });
     return 'added';
   });
@@ -62,6 +64,9 @@ export async function removeHubTeam(db: Db, team: string, by: string): Promise<b
   return db.transaction(async (tx) => {
     const [gone] = await tx.delete(signInTeams).where(eq(signInTeams.team, team.toLowerCase())).returning();
     if (!gone) return false;
+    const removed = await removedTeams(tx);
+    removed.add(gone.team);
+    await saveRemoved(tx, removed);
     await tx.insert(accessLog).values({ by, text: `removed the sign-in team ${gone.name} (${gone.role})` });
     return true;
   });
@@ -69,24 +74,41 @@ export async function removeHubTeam(db: Db, team: string, by: string): Promise<b
 
 /** Who added the teams hub.config.yaml names, in the list and the history. */
 export const CONFIG_ADDER = 'hub.config.yaml';
-/** The config's teams already added once (lower-case slugs): never added again. */
-const SEEDED = 'config-teams-seeded';
+/**
+ * The teams the planners removed (lower-case slugs): the config doesn't add
+ * them again. Removals, not additions, are kept: a team the database lost
+ * (a rollback to an image that dropped the config's teams from it) comes
+ * back at the next start.
+ */
+const REMOVED = 'sign-in-teams-removed';
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+async function removedTeams(tx: Tx): Promise<Set<string>> {
+  const [meta] = await tx.select().from(syncMeta).where(eq(syncMeta.key, REMOVED));
+  return new Set((meta?.value as string[] | undefined) ?? []);
+}
+
+async function saveRemoved(tx: Tx, removed: Set<string>) {
+  const value = [...removed].sort();
+  await tx
+    .insert(syncMeta)
+    .values({ key: REMOVED, value })
+    .onConflictDoUpdate({ target: syncMeta.key, set: { value, updatedAt: new Date().toISOString() } });
+}
 
 /**
- * Adds the teams of hub.config.yaml that it hasn't added before, once each:
- * a team a planner removes, or gives another role, stays as they left it
- * across restarts. One the planners already list keeps its role. At start;
- * the teams added, for the log.
+ * Adds the teams of hub.config.yaml the list lacks, unless a planner removed
+ * them: a team a planner removes, or gives another role, stays as they left
+ * it across restarts. At start; the teams added, for the log.
  */
 export async function seedConfigTeams(db: Db, config: SignInTeam[]): Promise<string[]> {
   return db.transaction(async (tx) => {
-    const [meta] = await tx.select().from(syncMeta).where(eq(syncMeta.key, SEEDED));
-    const seeded = new Set((meta?.value as string[] | undefined) ?? []);
+    const removed = await removedTeams(tx);
     const added: string[] = [];
     for (const c of config) {
       const team = c.team.toLowerCase();
-      if (seeded.has(team)) continue;
-      seeded.add(team);
+      if (removed.has(team)) continue;
       const rows = await tx
         .insert(signInTeams)
         .values({ team, name: c.team, role: c.role, addedBy: CONFIG_ADDER })
@@ -98,10 +120,6 @@ export async function seedConfigTeams(db: Db, config: SignInTeam[]): Promise<str
         .values({ by: 'hub', text: `added the sign-in team ${c.team}, as ${c.role}, from hub.config.yaml` });
       added.push(team);
     }
-    await tx
-      .insert(syncMeta)
-      .values({ key: SEEDED, value: [...seeded] })
-      .onConflictDoUpdate({ target: syncMeta.key, set: { value: [...seeded], updatedAt: new Date().toISOString() } });
     return added;
   });
 }

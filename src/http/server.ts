@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
-import { rosterOf, withOwners } from '../auth/roster.js';
+import { type Owners, ownersOf, rosterOf, withOwners } from '../auth/roster.js';
 import { type AuthOptions, registerAuth } from '../auth/routes.js';
 import { type GitHubAccount, hasHubPeople, withHubPeople } from '../auth/sign-in-people.js';
 import type { OrgTeam, TeamMember } from '../auth/team.js';
@@ -42,8 +42,8 @@ export interface ServerDeps {
   repo?: { owner: string; name: string };
   /** Logins left out of the board, like everywhere (hub.config.yaml `bots`). */
   bots?: string[];
-  /** hub.config.yaml `owners`: planners always, whatever the teams (src/auth/roster.ts). */
-  owners?: string[];
+  /** hub.config.yaml `owners`: planners always, whatever the teams (src/auth/roster.ts); logins, or pinned already. */
+  owners?: string[] | Owners;
   /** The sign-in teams' members with their roles and teams, for the roster. */
   teamMembers?: () => Promise<TeamMember[]>;
   /** The organisation's teams, for the planners to add a sign-in team; none can be added without. */
@@ -94,7 +94,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
   if (deps.calendar) await registerCalendar(app, { db: deps.db, ...deps.calendar });
 
   // The roster, every People list's: the teams' members, the people listed by login and the owners.
-  const owners = deps.owners ?? [];
+  const owners = Array.isArray(deps.owners) ? ownersOf(deps.db, deps.owners) : (deps.owners ?? ownersOf(deps.db, []));
   const members = rosterOf(deps.db, owners, deps.teamMembers);
   const viewAs = viewAsOf({ teamMembers: members });
 

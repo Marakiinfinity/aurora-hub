@@ -140,8 +140,9 @@ export async function orgTeams(gh: Pick<GitHubApi, 'get'>, org: string): Promise
 /**
  * The teams' members, read again at most every `ttlMs`. Only the first read
  * waits for GitHub: later ones answer with the last list and refresh it in
- * the background. A failed read keeps the last list (or none, and the People
- * lists then show who has signed in) and is tried again a minute later.
+ * the background. A failed read keeps the last list (or none, and the roster
+ * then lists only the sign-in logins and the owners) and is tried again a
+ * minute later.
  * `clear()`, once the teams change, makes the next read wait for a new list
  * (the last one still standing in if GitHub fails).
  */

@@ -38,10 +38,16 @@ owners: [pat]
 The owners are planners whatever the teams and logins say: let in even on
 no sign-in team, with the planner role on top of their other roles. Nobody
 can take them off in the Hub, so whoever runs the server always has a way
-back in, even if the Access page has locked everyone else out. An owner's
-planner role holds from their next request; their other roles follow their
-teams, as for everyone. `planners:`, the older name of the list, is read
-as owners too.
+back in, even if the Access page has locked everyone else out. The planner
+role is added on each request, never stored: taking someone out of
+`owners` holds from the next start. Their other roles follow their teams,
+as for everyone. `planners:`, the older name of the list, is read as owners
+too.
+
+Each owner is pinned to the GitHub account that first signs in with their
+login, as the sign-in logins are kept by account: someone who later takes
+up a login an owner gave up is not an owner. An owner who renames their
+GitHub account is listed again under the new login.
 
 ### Sign-in teams
 
@@ -59,10 +65,11 @@ signIn:
       role: qa
 ```
 
-Each of its teams is added once, at the first start that sees it ("added by
+Each of its teams is added at start when the list lacks it ("added by
 hub.config.yaml"), then changed or removed in the page like any other: a
-team a planner removes doesn't come back at the next start, and a change of
-its role in the config afterwards does nothing. The older form,
+team a planner removes doesn't come back at the next start (until a planner
+adds it again), and a change of its role in the config afterwards does
+nothing. The older form,
 `signIn: {org, team}`, still works: its one team gives `dev`.
 
 - Only the organisation's visible teams can be added, not secret ones: the
@@ -218,10 +225,17 @@ Nothing is written to GitHub.
 The first start with the roster:
 
 - `planners:` in `hub.config.yaml` is read as `owners:`: the same people
-  stay planners, with their way back in. Rename it when convenient.
-- `signIn.teams` is added to the Access page's teams, once: the history
-  says so. From then on, change the teams in the page; the config's list
-  only adds a team it names that was never added before.
+  stay planners, with their way back in. Rename it when convenient. Owners
+  are let in even off every team: take anyone who left out of the list
+  before upgrading.
+- A role already named `planner` (a team's or a login's) makes its people
+  planners from then on, and a rule it had is no longer used.
+- `signIn.teams` is added to the Access page's teams: the history says so.
+  From then on, change the teams in the page; the config's list only adds
+  back a team the page lacks that no planner removed.
+- Rolling back to an image before the roster needs `planners:` in the
+  config (an older image doesn't read `owners:`) and at least one team in
+  `signIn.teams`.
 - Everyone's membership recheck is made due, so the roles follow at each
   person's next request.
 

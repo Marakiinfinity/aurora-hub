@@ -33,7 +33,7 @@ export interface PusherOptions {
   /** A push the service accepted (it then reaches the device). */
   info?: (msg: string, extra?: unknown) => void;
   /** A person's work from what they may see (WidgetService.work); without it, only waiting sessions are announced. */
-  workOf?: (viewer: { login: string; roles: string[] }) => Promise<MyWork>;
+  workOf?: (viewer: { id: number; login: string; roles: string[] }) => Promise<MyWork>;
 }
 
 /** The waits due a notification now: past the mark, from a reporter still reporting. */
@@ -67,6 +67,7 @@ export class Pusher {
       .select({
         id: pushSubscriptions.id,
         endpoint: pushSubscriptions.endpoint,
+        userId: users.githubId,
         login: users.login,
         roles: users.roles,
         reasons: users.pushReasons,
@@ -75,10 +76,11 @@ export class Pusher {
       .innerJoin(users, eq(users.githubId, pushSubscriptions.userId));
     const people = new Map<
       string,
-      { login: string; roles: string[]; reasons: string[] | null; devices: typeof subs }
+      { id: number; login: string; roles: string[]; reasons: string[] | null; devices: typeof subs }
     >();
     for (const s of subs) {
       const p = people.get(s.login.toLowerCase()) ?? {
+        id: s.userId,
         login: s.login,
         roles: s.roles,
         reasons: s.reasons,
@@ -131,9 +133,9 @@ export class Pusher {
   }
 
   /** Their Act now; nothing when it can't be built (the next snapshot tries again). */
-  private async workOf(p: { login: string; roles: string[] }): Promise<MyWork['items']> {
+  private async workOf(p: { id: number; login: string; roles: string[] }): Promise<MyWork['items']> {
     try {
-      return (await this.o.workOf?.({ login: p.login, roles: p.roles }))?.items ?? [];
+      return (await this.o.workOf?.({ id: p.id, login: p.login, roles: p.roles }))?.items ?? [];
     } catch (err) {
       this.o.log?.('push: work not built', { login: p.login, err: String(err) });
       return [];

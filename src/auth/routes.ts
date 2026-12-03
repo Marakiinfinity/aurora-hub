@@ -18,7 +18,7 @@ import { pushSubscriptions } from '../db/schema.js';
 import { deleteUserTokens, findApiToken, markTokenChecked, type TokenScope, touchApiToken } from './api-tokens.js';
 import { type GitHubOAuth, pkceChallenge, randomToken } from './github-oauth.js';
 import { page } from './pages.js';
-import { ownerRoles } from './roster.js';
+import { NO_OWNERS, type Owners, ownerRoles } from './roster.js';
 import {
   createSession,
   deleteSession,
@@ -102,7 +102,7 @@ export interface AuthOptions {
    * hub.config.yaml `owners`: planners whatever their session says, so a
    * session from before they were made owners needs no recheck to be one.
    */
-  owners?: string[];
+  owners?: Owners;
   /** Whether the planners listed anyone by login: the pages then say so, without naming them. */
   peopleListed?: () => Promise<boolean>;
   recheckMs?: number;
@@ -150,13 +150,17 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
   const redirectUri = `${o.publicUrl}/auth/callback`;
   const names = async () => (typeof o.teams === 'function' ? await o.teams() : o.teams).map((t) => `${o.org}/${t}`);
   // "team Org/Devs", "teams Org/Devs or Org/QA".
+  // With no sign-in team (only owners and listed logins get in), the pages say so plainly.
+  const NO_TEAM = "the Hub's sign-in teams";
   const teamName = async () => {
     const n = await names();
-    return `${n.length > 1 ? 'teams' : 'team'} ${n.join(' or ')}`;
+    return n.length ? `${n.length > 1 ? 'teams' : 'team'} ${n.join(' or ')}` : NO_TEAM;
   };
   const teamHtml = async () => {
     const n = await names();
-    return `${n.length > 1 ? 'teams' : 'team'} ${n.map((x) => `<b>${escapeHtml(x)}</b>`).join(' or ')}`;
+    return n.length
+      ? `${n.length > 1 ? 'teams' : 'team'} ${n.map((x) => `<b>${escapeHtml(x)}</b>`).join(' or ')}`
+      : NO_TEAM;
   };
   /** Who else may sign in, after the teams: the planners' list, when it has anyone. */
   const listedToo = async () => ((await o.peopleListed?.()) ? ', or listed by the planners' : '');
@@ -164,7 +168,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
   const norListed = async () => ((await o.peopleListed?.()) ? ', nor listed by the planners' : '');
 
   await app.register(cookie, o.sessionSecret ? { secret: o.sessionSecret } : {});
-  const owners = o.owners ?? [];
+  const owners = o.owners ?? NO_OWNERS;
   app.decorateRequest('user', null);
   app.decorateRequest('authVia', null);
   app.decorateRequest('confirmedAt', null);
@@ -248,7 +252,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     if (m.state === 'left') return { refused: session.user };
     if (m.state === 'unconfirmed') return { unconfirmed: session.user };
     return {
-      user: { ...session.user, roles: ownerRoles(owners, session.user.login, m.roles) },
+      user: { ...session.user, roles: await ownerRoles(owners, session.user, m.roles) },
       confirmedAt: m.confirmedAt,
     };
   }
@@ -279,7 +283,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
       if (m.state === 'left') return { refused: found.user };
       if (m.state === 'unconfirmed') return { unconfirmed: found.user };
       await touchApiToken(o.db, found, t);
-      const user = { ...found.user, roles: ownerRoles(owners, found.user.login, m.roles) };
+      const user = { ...found.user, roles: await ownerRoles(owners, found.user, m.roles) };
       req.user = user;
       req.authVia = 'token';
       req.confirmedAt = m.confirmedAt;

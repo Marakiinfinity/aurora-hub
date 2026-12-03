@@ -597,3 +597,21 @@ describe('the sign-in logins', () => {
     expect(await listed()).toEqual([]);
   });
 });
+
+describe('the planners', () => {
+  it('are the owners and whoever has the planner role, which takes no rule', async () => {
+    expect((await get('pm', '/api/access')).statusCode).toBe(200);
+    expect((await get('bob', '/api/access')).statusCode).toBe(403);
+    // A team or a login giving the planner role: as the membership check stores it.
+    cookies.lead = await createSession(db, { id: 4, login: 'lead', name: null, avatarUrl: null }, NOW, ['planner']);
+    expect((await get('lead', '/api/access')).statusCode).toBe(200);
+    expect((await get('lead', '/api/plan')).statusCode).toBe(200);
+    expect((await putRule('pm', '/api/access/roles/planner', QA_MAC)).statusCode).toBe(400);
+  });
+
+  it('leaves out whoever took up an owner’s login on another account', async () => {
+    expect((await get('pm', '/api/me')).json()).toMatchObject({ access: { from: 'planner' } });
+    cookies.taker = await createSession(db, { id: 66, login: 'pm', name: null, avatarUrl: null }, NOW, ['dev']);
+    expect((await get('taker', '/api/access')).statusCode).toBe(403);
+  });
+});

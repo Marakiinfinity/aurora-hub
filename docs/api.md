@@ -302,8 +302,8 @@ How the order is worked out: [Priorities](priorities.md).
 
 A rule is `{"prs":{"level","labels"},"issues":{"level","labels"},"qa":level}`,
 each level `all`, `mine` or `none`. A role no sign-in team gives answers 404
-(its kept rule can still be removed), and so does `planner` (400: a planner
-sees everything). A team the organisation doesn't have (or a secret one)
+(its kept rule can still be removed); `planner` answers 400, as a planner
+sees everything. A team the organisation doesn't have (or a secret one)
 answers 404 to `PUT /api/access/teams`. `GET
 /api/access/org-teams` and that `PUT` answer 502 when GitHub can't list the
 teams, and 503 when the Hub has no GitHub access. `PUT

@@ -12,6 +12,7 @@ import {
 } from '../../src/auth/sign-in-teams.js';
 import { cachedTeamMembers, orgTeams, teamMembers, teamMembership } from '../../src/auth/team.js';
 import type { Db } from '../../src/db/client.js';
+import { signInTeams } from '../../src/db/schema.js';
 import { testDb } from '../helpers/db.js';
 
 const CONFIG = [
@@ -59,7 +60,7 @@ describe('the sign-in teams', () => {
 });
 
 describe("the config's teams", () => {
-  it('are added once each, then left as the planners leave them', async () => {
+  it('are added when the list lacks them, unless a planner removed them', async () => {
     // A team the planners already list keeps its role.
     await setHubTeam(db, { team: 'qa', name: 'QA', role: 'tester' }, 'pm');
     expect(await seedConfigTeams(db, CONFIG)).toEqual(['devs']);
@@ -75,12 +76,23 @@ describe("the config's teams", () => {
       by: 'hub',
       text: 'added the sign-in team Devs, as dev, from hub.config.yaml',
     });
+    expect(await seedConfigTeams(db, CONFIG)).toEqual([]);
 
     // Removed by a planner: not back at the next start, even with a new team beside it.
     await removeHubTeam(db, 'devs', 'pm');
     expect(await seedConfigTeams(db, [...CONFIG, { team: 'Docs', role: 'docs' }])).toEqual(['docs']);
     expect((await signInTeamsOf(db)()).map((t) => t.team)).toEqual(['docs', 'qa']);
-    expect(await seedConfigTeams(db, CONFIG)).toEqual([]);
+    // Until a planner adds it again: then it is theirs, and the config adds it again if it is lost.
+    await setHubTeam(db, { team: 'devs', name: 'Devs', role: 'dev' }, 'pm');
+    await db.delete(signInTeams);
+    expect(await seedConfigTeams(db, CONFIG)).toEqual(['devs', 'qa']);
+  });
+
+  it('come back once a rollback dropped them from the list', async () => {
+    await seedConfigTeams(db, CONFIG);
+    // An image before the roster forgot the teams its config named.
+    await db.delete(signInTeams);
+    expect(await seedConfigTeams(db, CONFIG)).toEqual(['devs', 'qa']);
   });
 });
 

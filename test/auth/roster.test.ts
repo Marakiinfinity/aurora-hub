@@ -2,7 +2,7 @@
 // they get in; and the owners, planners whatever the teams say.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ownerRoles, rosterOf, withOwners } from '../../src/auth/roster.js';
+import { ownerRoles, ownersOf, rosterOf, withOwners } from '../../src/auth/roster.js';
 import { createSession } from '../../src/auth/sessions.js';
 import { setHubPerson } from '../../src/auth/sign-in-people.js';
 import type { Membership } from '../../src/auth/team.js';
@@ -25,7 +25,7 @@ describe('the roster', () => {
     await setHubPerson(db, { id: 9, login: 'dan', role: 'contributor' }, 'pm');
     await setHubPerson(db, { id: 7, login: 'Carla', role: 'contributor' }, 'pm');
     await createSession(db, { id: 1, login: 'Pat', name: null, avatarUrl: null }, AT, ['dev']);
-    const roster = rosterOf(db, ['pat', 'zoe'], async () => [
+    const roster = rosterOf(db, ownersOf(db, ['pat', 'zoe']), async () => [
       { login: 'dan', roles: ['dev'], teams: ['devs'] },
       { login: 'Pat', roles: ['dev', 'qa'], teams: ['devs', 'qa'] },
     ]);
@@ -53,30 +53,42 @@ describe('the roster', () => {
 
   it('spells a login as GitHub does once they have signed in', async () => {
     await createSession(db, { id: 1, login: 'Pat', name: null, avatarUrl: null }, AT, []);
-    expect((await rosterOf(db, ['PAT'])()).map((e) => e.login)).toEqual(['Pat']);
+    expect((await rosterOf(db, ownersOf(db, ['PAT']))()).map((e) => e.login)).toEqual(['Pat']);
   });
 });
 
 describe('the owners', () => {
   const none: Membership = { state: 'none' };
+  const PAT = { id: 1, login: 'Pat' };
 
-  it('are let in with the planner role, on top of what the teams give', async () => {
-    const check = withOwners(['Pat'], async (login) => (login === 'pat' ? { state: 'active', roles: ['dev'] } : none));
-    expect(await check('pat')).toEqual({ state: 'active', roles: ['dev', 'planner'] });
-    expect(await check('PAT')).toEqual({ state: 'active', roles: ['planner'] });
-    expect(await check('bob')).toEqual(none);
+  it('are let in on no team, their planner role added on each read', async () => {
+    const owners = ownersOf(db, ['pat']);
+    const check = withOwners(owners, async (login) => (login === 'bob' ? { state: 'active', roles: ['dev'] } : none));
+    // The role isn't stored with the membership: taking them out of the config holds at the next start.
+    expect(await check('Pat', 1)).toEqual({ state: 'active', roles: [] });
+    expect(await check('bob', 2)).toEqual({ state: 'active', roles: ['dev'] });
+    expect(await check('eve', 3)).toEqual(none);
+    expect(await ownerRoles(owners, PAT, ['dev'])).toEqual(['dev', 'planner']);
+    expect(await ownerRoles(owners, PAT, ['planner'])).toEqual(['planner']);
+    expect(await ownerRoles(owners, { id: 2, login: 'bob' }, ['dev'])).toEqual(['dev']);
+    expect(await ownerRoles(ownersOf(db, []), PAT, ['dev'])).toEqual(['dev']);
+  });
+
+  it('are pinned to the first account that signs in with the login', async () => {
+    expect(await ownersOf(db, ['pat']).has('Pat', 1)).toBe(true);
+    // Someone who took up the login later; another process asking agrees.
+    const again = ownersOf(db, ['pat']);
+    expect(await again.has('pat', 99)).toBe(false);
+    expect(await withOwners(again, async () => none)('pat', 99)).toEqual(none);
+    expect(await again.has('pat', 1)).toBe(true);
+    // Without an account to check, nobody is an owner.
+    expect(await again.has('pat', undefined)).toBe(false);
   });
 
   it("fail as the teams' check does while GitHub can't answer", async () => {
-    const check = withOwners(['pat'], async () => {
+    const check = withOwners(ownersOf(db, ['pat']), async () => {
       throw new Error('GitHub is down');
     });
-    await expect(check('pat')).rejects.toThrow('GitHub is down');
-  });
-
-  it('get the planner role once, whatever their session says', () => {
-    expect(ownerRoles(['Pat'], 'pat', ['dev'])).toEqual(['dev', 'planner']);
-    expect(ownerRoles(['Pat'], 'pat', ['planner'])).toEqual(['planner']);
-    expect(ownerRoles(['Pat'], 'bob', ['dev'])).toEqual(['dev']);
+    await expect(check('pat', 1)).rejects.toThrow('GitHub is down');
   });
 });
