@@ -122,7 +122,6 @@ const snap = (o: Partial<Snapshot> = {}): Snapshot => ({
     snapPr(pr(17, { rollup: 'SUCCESS' }), { bot: true }), // a bot's: never
   ],
   computedAt: NOW,
-  planners: [],
   ...o,
 });
 
@@ -133,6 +132,8 @@ const stages = (m: MyWork) =>
   >;
 const item = (m: MyWork, key: string) => m.items.find((i) => i.key === key);
 const DEV = { roles: ['dev'] };
+/** A planner alone, on no team: the project manager. */
+const PLANNER = { roles: ['planner'] };
 const MAINTAINER = { roles: ['dev', 'maintainer'] };
 
 describe('a person’s work', () => {
@@ -202,7 +203,7 @@ describe('a person’s work', () => {
     expect(item(asMaintainer, 'pr-7')?.reason).toBe('to-merge');
     expect(asMaintainer.maintainer).toBe(true);
 
-    const asPlanner = buildMyWork('alice', snap({ planners: ['ALICE'] }), DEV);
+    const asPlanner = buildMyWork('alice', snap(), { roles: ['dev', 'planner'] });
     expect(asPlanner.planner).toBe(true);
     expect(asPlanner.items.some((i) => i.relation === 'maintainer')).toBe(false);
     for (const i of asPlanner.items.filter((x) => x.relation === 'planner'))
@@ -349,7 +350,6 @@ describe('a person’s work', () => {
   it('gives a planner the project manager’s items', () => {
     const fresh = '2026-11-27T09:00:00Z';
     const s = snap({
-      planners: ['alice'],
       staleDays: 3,
       issues: [
         issue(60, null, { assignees: [] }),
@@ -383,7 +383,7 @@ describe('a person’s work', () => {
         },
       ],
     });
-    const m = buildMyWork('alice', s, {});
+    const m = buildMyWork('alice', s, PLANNER);
     expect(m.roles).toEqual(['planner']);
     const project = m.items.filter((i) => i.relation === 'planner');
     expect(Object.fromEntries(project.map((i) => [i.key, i.reason]))).toEqual({
@@ -403,14 +403,14 @@ describe('a person’s work', () => {
 
     // Her own part in a PR comes first; but one a limit left out of her reviews stays the project's signal.
     const reviewer = snapPr(pr(73, { rollup: 'SUCCESS' }), { author: 'carol' }); // stuck in review 8 days
-    const own = buildMyWork('alice', { ...s, prs: [reviewer] }, {});
+    const own = buildMyWork('alice', { ...s, prs: [reviewer] }, PLANNER);
     expect(item(own, 'pr-73')).toMatchObject({ stage: 'next', reason: 'next-review' });
     const hard: QueueChoice = {
       profiles: [{ id: 1, name: 'Audio', description: '', entries: [{ label: 'audio', hard: true }] }],
       teamProfileId: 1,
       picks: {},
     };
-    const limitedOut = buildMyWork('alice', { ...s, prs: [reviewer], queue: hard }, {});
+    const limitedOut = buildMyWork('alice', { ...s, prs: [reviewer], queue: hard }, PLANNER);
     expect(item(limitedOut, 'pr-73')).toMatchObject({ stage: 'act', reason: 'stuck-pr', relation: 'planner' });
   });
 
@@ -430,7 +430,6 @@ describe('a person’s work', () => {
       mergedBy: null,
     });
     const s = snap({
-      planners: ['alice'],
       staleDays: 7,
       prs: [snapPr(pr(90, { rollup: 'SUCCESS', head: '2026-11-27T09:00:00Z' }), { author: 'busy' })],
       issues: [80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 91, 92, 93, 94].map((n) =>
@@ -487,7 +486,7 @@ describe('a person’s work', () => {
         merged(104, 'bob', '2026-11-23T00:00:00Z', ['inventory'], 'MEMBER'), // the team
       ],
     });
-    const m = buildMyWork('alice', s, {});
+    const m = buildMyWork('alice', s, PLANNER);
     const project = m.items.filter((i) => i.relation === 'planner');
     expect(Object.fromEntries(project.map((i) => [i.key, i.reason]))).toEqual({
       'issue-80': 'qa-quiet',
@@ -519,18 +518,18 @@ describe('a person’s work', () => {
         board: [board(95, 'Todo', { assignees: [], labels: ['good first issue'] })],
         issues: [issue(95, null, { assignees: [] })],
       },
-      {},
+      PLANNER,
     );
     expect(item(firstIssue, 'next-mira')).toMatchObject({ issue: { number: 95 } });
     expect(item(firstIssue, 'next-mira')?.why).toBe('mira is free since #100 merged · good first issue');
-    const nothing = buildMyWork('alice', { ...s, board: [], issues: [] }, {});
+    const nothing = buildMyWork('alice', { ...s, board: [], issues: [] }, PLANNER);
     expect(nothing.items.some((i) => i.reason === 'offer-next')).toBe(false);
 
     // Someone's open PR on an issue: no offer to chase, and not the one to suggest.
     const worked = buildMyWork(
       'alice',
       { ...s, prs: [...s.prs, snapPr(pr(98), { author: 'zed', closes: [91, 92] })] },
-      {},
+      PLANNER,
     );
     expect(item(worked, 'offer-91-nell')).toBeUndefined();
     expect(item(worked, 'next-mira')).toMatchObject({ issue: { number: 93 } });
@@ -539,7 +538,7 @@ describe('a person’s work', () => {
     const two = buildMyWork(
       'alice',
       { ...s, mergedRecent: [...(s.mergedRecent ?? []), merged(105, 'nina', '2026-11-22T00:00:00Z', ['inventory'])] },
-      {},
+      PLANNER,
     );
     expect([item(two, 'next-mira')?.issue?.number, item(two, 'next-nina')?.issue?.number]).toEqual([92, 93]);
     // With only one issue to suggest, the second has none.
@@ -550,7 +549,7 @@ describe('a person’s work', () => {
         board: s.board.filter((b) => b.number !== 93),
         mergedRecent: [...(s.mergedRecent ?? []), merged(105, 'nina', '2026-11-22T00:00:00Z', ['inventory'])],
       },
-      {},
+      PLANNER,
     );
     expect(item(one, 'next-nina')).toBeUndefined();
 
@@ -567,7 +566,7 @@ describe('a person’s work', () => {
               : b,
         ),
       },
-      {},
+      PLANNER,
     );
     expect([item(m, 'issue-83')?.age, item(m, 'issue-85')?.age]).toEqual(['fresh', 'fresh']);
     expect([item(aged, 'issue-83')?.age, item(aged, 'issue-85')?.age]).toEqual(['stuck', 'slow']);
@@ -580,7 +579,7 @@ describe('a person’s work', () => {
           ...s,
           board: s.board.map((b) => (b.number === 80 ? { ...b, statusSince: '2026-11-10T00:00:00Z', updatedAt } : b)),
         },
-        {},
+        PLANNER,
       );
     expect(item(late('2026-11-27T12:00:00Z'), 'issue-80')).toBeUndefined();
     expect(item(late('2026-11-24T00:00:00Z'), 'issue-80')).toMatchObject({
@@ -600,7 +599,7 @@ describe('a person’s work', () => {
         issues: [...s.issues, issue(99, null, { assignees: [] })],
         offers: [...(s.offers ?? []), { number: 99, login: 'nell', by: 'alice', at: '2026-11-01T00:00:00Z' }],
       },
-      {},
+      PLANNER,
     );
     expect([item(both, 'issue-99')?.reason, item(both, 'offer-99-nell')?.reason]).toEqual(['no-answer', 'offer-quiet']);
   });
@@ -647,13 +646,14 @@ describe('a person’s work', () => {
   });
 
   it('maps sign-in roles onto the Hub’s', () => {
-    expect(workRoles(['dev'], false)).toEqual(['dev']);
-    expect(workRoles(['dev', 'maintainer', 'qa'], true)).toEqual(['dev', 'qa', 'planner']);
-    expect(workRoles(['contributor'], false)).toEqual(['contributor']);
-    expect(workRoles(['qa'], false)).toEqual(['qa']);
-    expect(workRoles(['team'], false)).toEqual(['dev']);
-    expect(workRoles([], false)).toEqual(['dev']);
-    expect(workRoles(undefined, true)).toEqual(['planner']);
+    expect(workRoles(['dev'])).toEqual(['dev']);
+    expect(workRoles(['dev', 'maintainer', 'qa', 'planner'])).toEqual(['dev', 'qa', 'planner']);
+    expect(workRoles(['contributor'])).toEqual(['contributor']);
+    expect(workRoles(['qa'])).toEqual(['qa']);
+    expect(workRoles(['team'])).toEqual(['dev']);
+    expect(workRoles([])).toEqual(['dev']);
+    expect(workRoles(['planner'])).toEqual(['planner']);
+    expect(workRoles(undefined)).toEqual(['dev']);
   });
 
   it('shows main’s CI when it is red', () => {

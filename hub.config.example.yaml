@@ -2,8 +2,9 @@
 repo:
   owner: Aurora-Viewer
   name: Aurora-Viewer
-# Who may sign in: the members of these teams of `org`, each team giving its
-# members a role. The planners decide what each role sees (docs/access.md).
+# Who may sign in: the teams of `org` the planners list on the Access page,
+# each giving its members a role. `teams` here are added there once, at the
+# first start that sees each (docs/access.md, "Sign-in teams").
 signIn:
   org: Aurora-Viewer
   teams:
@@ -15,10 +16,11 @@ signIn:
 bots: []
 # PRs carrying one of these, and not in the merge queue, are hidden.
 hiddenLabels: [on-hold, waiting-for-slot]
-# GitHub logins that may edit My queue's priority profiles, set the team
-# focus and set each person's profile (docs/priorities.md), and set who sees
-# what (docs/access.md). They see everything.
-planners: []
+# GitHub logins that are always planners, whatever the sign-in teams: they
+# see everything and steer the Hub (docs/access.md, "Owners"), and nobody can
+# take them off in the Hub. Give others the planner role on the Access page.
+# (`planners:`, the older name, is read as owners too.)
+owners: []
 project:
   name: Aurora Team Planning
 staleDays: 7

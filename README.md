@@ -104,12 +104,13 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   track, the description shown only when incomplete, their review slots and
   a first-time guide. The planners offer issues there
   ([the dashboard](docs/dashboard.md#contribute)).
-- **Who sees what**: each sign-in team gives a role (Devs, QA…), and the
-  planners set what each role, or one person, sees of the PRs, the issues
-  and the QA work: all, their own or none, plus labels. They can add sign-in
-  teams in the page too, on top of the config's, and let people outside the
-  teams (contributors) sign in by their GitHub login. The server leaves out
-  the rest everywhere ([Access](docs/access.md)).
+- **Who sees what**: one roster of everyone who may sign in, from the
+  sign-in teams (each giving a role: Devs, QA, planners…), the people let in
+  by their GitHub login (contributors), and the config's owners. The
+  planners edit the teams and logins in the page, and set what each role,
+  or one person, sees of the PRs, the issues and the QA work: all, their own
+  or none, plus labels. The server leaves out the rest everywhere
+  ([Access](docs/access.md)).
 - **What changed since your last visit**: a dot on each PR that is new or
   moved, named with what happened (CI red, reviewed, queued…), and a list of them with what was merged
   ([the dashboard](docs/dashboard.md#since-your-last-visit)).

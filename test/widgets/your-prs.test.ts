@@ -86,7 +86,6 @@ const snap = (o: Partial<Snapshot> = {}): Snapshot => ({
     { pr: 46, author: 'tester', at: ASKED, askedChanges: true },
   ],
   computedAt: NOW,
-  planners: [],
   ...o,
 });
 const by = (n: number, s = snap()) => buildYourWork('visitor', s).prs.find((p) => p.pr.number === n);

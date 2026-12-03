@@ -182,8 +182,6 @@ export interface Snapshot extends Phase2Snapshot {
   linkedIssues?: LinkedIssue[];
   /** Crash report issues, open and closed (./crashes.ts). */
   crashes?: SnapshotCrash[];
-  /** hub.config.yaml `planners`: the project manager's items are theirs (./my-work.ts). */
-  planners?: string[];
   /** The planners' offers (src/domain/contribute.ts). */
   offers?: IssueOffer[];
   /** The claims counting as the assignment, already in `issues` and `board` as their assignees. */

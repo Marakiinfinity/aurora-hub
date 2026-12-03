@@ -9,7 +9,6 @@ import {
   githubAccount,
   hasHubPeople,
   loadHubPeople,
-  membersWithHubPeople,
   removeHubPerson,
   renameHubPerson,
   setHubPerson,
@@ -101,24 +100,6 @@ describe('the membership check', () => {
     await setHubPerson(db, { ...CARLA, role: 'contributor' }, 'pm');
     teams.Carla = 'throw';
     await expect(check()('Carla', 7)).rejects.toThrow('GitHub is down');
-  });
-
-  it('lists them among the members, with their role', async () => {
-    await setHubPerson(db, { ...CARLA, role: 'contributor' }, 'pm');
-    await setHubPerson(db, { id: 9, login: 'dan', role: 'contributor' }, 'pm');
-    const members = membersWithHubPeople(db, async () => [
-      { login: 'dan', roles: ['dev'] },
-      { login: 'eve', roles: ['qa'] },
-    ]);
-    expect(await members()).toEqual([
-      { login: 'dan', roles: ['dev', 'contributor'] },
-      { login: 'eve', roles: ['qa'] },
-      { login: 'Carla', roles: ['contributor'] },
-    ]);
-    expect(await membersWithHubPeople(db)()).toEqual([
-      { login: 'Carla', roles: ['contributor'] },
-      { login: 'dan', roles: ['contributor'] },
-    ]);
   });
 });
 

@@ -3,6 +3,7 @@
 // webhook worker. Never used outside tests: it lets anyone in.
 // npx tsx test/e2e/serve.ts   (PORT, default 18087)
 
+import { seedConfigTeams } from '../../src/auth/sign-in-teams.js';
 import { buildServer } from '../../src/http/server.js';
 import { loadVapid } from '../../src/push/vapid.js';
 import { localBus } from '../../src/redis.js';
@@ -17,9 +18,14 @@ const port = Number(process.env.PORT ?? 18087);
 const PUBLIC = `http://localhost:${port}`;
 const { db } = await testDb();
 await seedFixtures(db);
+// The sign-in teams, as hub.config.yaml would add them at the first start.
+await seedConfigTeams(db, [
+  { team: 'Devs', role: 'dev' },
+  { team: 'QA', role: 'qa' },
+]);
 
 const bus = localBus();
-const widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [], planners: PLANNERS } });
+const widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] } });
 const worker = new QueueWorker(db, async (p) => {
   if (p.repoId && p.prs.length) await recomputePrStates(db, p.repoId, HIDDEN, p.prs);
   widgets.schedule();
@@ -29,18 +35,14 @@ const app = await buildServer({
   bus,
   widgets,
   webhookSecret: E2E_SECRET,
-  // The stand-in user may edit My queue's priorities.
-  planners: PLANNERS,
+  // The stand-in user is a planner, as the config's owner.
+  owners: PLANNERS,
   // A teammate for People (homes.spec.ts signs them in, a dev alone); the QAs of the QA issues.
   teamMembers: async () => [
-    ...['tester', 'someone'].map((login) => ({ login, roles: ['dev'] })),
-    ...QAS.map((login) => ({ login, roles: ['qa'] })),
+    ...['tester', 'someone'].map((login) => ({ login, roles: ['dev'], teams: ['devs'] })),
+    ...QAS.map((login) => ({ login, roles: ['qa'], teams: ['qa'] })),
     // An outside contributor on a sign-in team as contributor (isMember below).
-    { login: VISITOR, roles: ['contributor'] },
-  ],
-  signInTeams: [
-    { team: 'Devs', role: 'dev' },
-    { team: 'QA', role: 'qa' },
+    { login: VISITOR, roles: ['contributor'], teams: ['devs'] },
   ],
   // The organisation's teams, for the planners to add a sign-in team.
   orgTeams: async () => [

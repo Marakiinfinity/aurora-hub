@@ -421,7 +421,7 @@ describe('the priorities routes', () => {
       bus,
       widgets,
       webhookSecret: 'x',
-      planners: ['planner'],
+      owners: ['planner'],
       teamMembers: async () => ['owner-a', 'bob', 'dev-c'].map((login) => ({ login, roles: ['dev'] })),
       auth: {
         publicUrl: ORIGIN,
@@ -802,7 +802,7 @@ describe('the People list', () => {
     };
     const all = await teamMembers(gh, 'Aurora-Viewer', [{ team: 'Devs', role: 'dev' }]);
     expect(all).toHaveLength(101);
-    expect(all.at(-1)).toEqual({ login: 'owner-a', roles: ['dev'] });
+    expect(all.at(-1)).toEqual({ login: 'owner-a', roles: ['dev'], teams: ['Devs'] });
     expect(asked).toEqual([1, 2]);
 
     let t = 0;

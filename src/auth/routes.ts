@@ -1,6 +1,6 @@
-// Sign-in routes and the session gate. Only members of the sign-in teams
-// (hub.config.yaml `signIn.teams`: Devs, QA…, and those the planners added in
-// the Access window) get a session, with the roles
+// Sign-in routes and the session gate. Only the people on the roster
+// (src/auth/roster.ts: the sign-in teams' members, the sign-in logins and
+// the owners) get a session, with the roles
 // those teams give; membership is checked at sign-in and again every hour
 // while the session (or one of their personal API tokens) is used, so
 // someone removed from every team loses access within the hour, and someone
@@ -18,6 +18,7 @@ import { pushSubscriptions } from '../db/schema.js';
 import { deleteUserTokens, findApiToken, markTokenChecked, type TokenScope, touchApiToken } from './api-tokens.js';
 import { type GitHubOAuth, pkceChallenge, randomToken } from './github-oauth.js';
 import { page } from './pages.js';
+import { ownerRoles } from './roster.js';
 import {
   createSession,
   deleteSession,
@@ -97,6 +98,11 @@ export interface AuthOptions {
   sessionSecret: string | null;
   oauth: GitHubOAuth | null;
   isMember: MembershipCheck | null;
+  /**
+   * hub.config.yaml `owners`: planners whatever their session says, so a
+   * session from before they were made owners needs no recheck to be one.
+   */
+  owners?: string[];
   /** Whether the planners listed anyone by login: the pages then say so, without naming them. */
   peopleListed?: () => Promise<boolean>;
   recheckMs?: number;
@@ -158,6 +164,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
   const norListed = async () => ((await o.peopleListed?.()) ? ', nor listed by the planners' : '');
 
   await app.register(cookie, o.sessionSecret ? { secret: o.sessionSecret } : {});
+  const owners = o.owners ?? [];
   app.decorateRequest('user', null);
   app.decorateRequest('authVia', null);
   app.decorateRequest('confirmedAt', null);
@@ -240,7 +247,10 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     const m = await recheckMembership(req, `s:${session.tokenHash}`, session.user, session.checkedAt, mark, t);
     if (m.state === 'left') return { refused: session.user };
     if (m.state === 'unconfirmed') return { unconfirmed: session.user };
-    return { user: { ...session.user, roles: m.roles }, confirmedAt: m.confirmedAt };
+    return {
+      user: { ...session.user, roles: ownerRoles(owners, session.user.login, m.roles) },
+      confirmedAt: m.confirmedAt,
+    };
   }
 
   /** The signed-in user, by session cookie or API token, as `allow` lets in. */
@@ -269,7 +279,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
       if (m.state === 'left') return { refused: found.user };
       if (m.state === 'unconfirmed') return { unconfirmed: found.user };
       await touchApiToken(o.db, found, t);
-      const user = { ...found.user, roles: m.roles };
+      const user = { ...found.user, roles: ownerRoles(owners, found.user.login, m.roles) };
       req.user = user;
       req.authVia = 'token';
       req.confirmedAt = m.confirmedAt;

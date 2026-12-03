@@ -392,8 +392,8 @@ export const users = pgTable('users', {
   name: text('name'),
   avatarUrl: text('avatar_url'),
   /**
-   * The roles of the sign-in teams they are on (hub.config.yaml
-   * `signIn.teams` and those the planners added), as GitHub answered at sign-in or the hourly recheck.
+   * Their roles on the roster (src/auth/roster.ts: the sign-in teams they
+   * are on, their login's, planner for an owner), as GitHub answered at sign-in or the hourly recheck.
    */
   roles: jsonb('roles').$type<string[]>().notNull().default([]),
   createdAt: ts('created_at').notNull().defaultNow(),
@@ -582,7 +582,7 @@ export const pushSent = pgTable('push_sent', {
  * My queue's priority profiles (src/domain/priorities.ts): a name, what it is
  * for, and entries most important first (labels or "PR review", each hard
  * or soft). Shared ones (no owner) are made and changed by the planners
- * (hub.config.yaml `planners`); a person's own one (`owner`, their
+ * (the planner role); a person's own one (`owner`, their
  * lower-case login, named `@login`) by them, at most one each.
  */
 export const queueProfiles = pgTable(
@@ -654,8 +654,9 @@ export const accessLog = pgTable(
 );
 
 /**
- * Sign-in teams the planners added in the Access window, on top of
- * hub.config.yaml `signIn.teams` (which they can't change): `team` is the
+ * The sign-in teams, as the planners list them in the Access window;
+ * hub.config.yaml `signIn.teams` are added once each at start
+ * (`added_by` hub.config.yaml), then changed like any other. `team` is the
  * GitHub team's slug, `name` its name when it was added.
  */
 export const signInTeams = pgTable('sign_in_teams', {

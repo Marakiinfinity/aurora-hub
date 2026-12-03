@@ -1,13 +1,12 @@
-// Access: who sees what (src/access/). For the planners only (hub.config.yaml
-// `planners`), who see everything: the sign-in teams (the config's, and
-// those they add, each giving a role), the people they let sign in by
-// their login (with a role too), each role's rule, each person's own
-// rule instead of their roles', and the history.
+// Access: who sees what (src/access/). For the planners only (the planner
+// role), who see everything: the sign-in teams (each giving a role), the
+// people they let sign in by their login (with a role too), each role's
+// rule, each person's own rule instead of their roles', and the history.
 // A rule gives PRs, issues and QA work a level each (all, their own, none);
 // PRs and issues can also list labels shown whatever the level. A page
 // (`/plan/access`), from the foot of the sidebar and the Control room.
 
-import { IconLockFilled, IconPencilFilled, IconPlus, IconTrashFilled, IconX } from '@tabler/icons-react';
+import { IconPencilFilled, IconPlus, IconTrashFilled, IconX } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useState } from 'react';
 import { GITHUB_LOGIN, LEVEL_WORDS, LOGIN_ROLE, MAX_ROLE, ROLE_NAME, widest } from '../../src/access/access';
@@ -139,9 +138,9 @@ function Body() {
 
       <h3>Sign-in teams</h3>
       <p className="hint">
-        The members of these GitHub teams may sign in, with the team's role. The teams of hub.config.yaml{' '}
-        <code>signIn.teams</code> are changed there only. A change reaches those signed in at their next membership
-        check: within a minute, while GitHub answers.
+        The members of these GitHub teams may sign in, with the team's role (<code>planner</code> makes them planners).
+        A change reaches those signed in at their next membership check: within a minute, while GitHub answers. The
+        owners in hub.config.yaml are planners whatever the teams.
       </p>
       <ul className="rules">
         {data.teams.map((t) => (
@@ -150,50 +149,38 @@ function Body() {
               <span className="rule-who">
                 <b>{t.name}</b>
                 <span className="muted">
-                  {t.from === 'config' ? (
-                    ' · hub.config.yaml'
-                  ) : (
-                    <>
-                      {' '}
-                      · added by {t.addedBy}, <Since at={t.addedAt ?? ''} />
-                    </>
-                  )}
+                  {' '}
+                  · added by {t.addedBy}, <Since at={t.addedAt} />
                 </span>
               </span>
               <span className="tag tone-violet">{t.role}</span>
-              {t.from === 'config' ? (
-                <span className="icon-button" title="Set in hub.config.yaml">
-                  <IconLockFilled size={16} aria-label={`${t.name} is set in hub.config.yaml`} />
-                </span>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    title="Change the team's role"
-                    aria-label={`Change the ${t.name} team's role`}
-                    onClick={() => setEditing({ team: t.team })}
-                  >
-                    <IconPencilFilled size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    title="Remove the team"
-                    aria-label={`Remove the ${t.name} team`}
-                    onClick={() => {
-                      if (
-                        confirm(
-                          `Remove the sign-in team ${t.name}? Its members on no other sign-in team are signed out, planners too: only hub.config.yaml lets them back in.`,
-                        )
+              <>
+                <button
+                  type="button"
+                  className="icon-button"
+                  title="Change the team's role"
+                  aria-label={`Change the ${t.name} team's role`}
+                  onClick={() => setEditing({ team: t.team })}
+                >
+                  <IconPencilFilled size={16} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  title="Remove the team"
+                  aria-label={`Remove the ${t.name} team`}
+                  onClick={() => {
+                    if (
+                      confirm(
+                        `Remove the sign-in team ${t.name}? Its members on no other sign-in team or login are signed out, planners too: only the owners in hub.config.yaml stay in.`,
                       )
-                        saveTeam.mutate({ team: t.team, role: null });
-                    }}
-                  >
-                    <IconTrashFilled size={16} />
-                  </button>
-                </>
-              )}
+                    )
+                      saveTeam.mutate({ team: t.team, role: null });
+                  }}
+                >
+                  <IconTrashFilled size={16} />
+                </button>
+              </>
             </div>
             {isEditing({ team: t.team }) ? (
               <TeamEditor
@@ -356,7 +343,8 @@ function Body() {
 
       <h3>People</h3>
       <p className="hint">
-        The sign-in teams and logins, whether or not they have signed in yet, and anyone else with a rule of their own.
+        Everyone who may sign in (the sign-in teams, the logins and the owners), whether or not they have signed in yet,
+        and anyone else with a rule of their own.
       </p>
       <ul className="rules">
         {data.people.map((p) => (
@@ -366,6 +354,7 @@ function Body() {
                 {p.login}
                 <span className="muted">
                   {p.roles.length ? ` · ${p.roles.join(', ')}` : ' · no role'}
+                  {p.sources.some((x) => x.kind === 'owner') ? ' · owner' : ''}
                   {p.signedIn ? '' : ' · not signed in yet'}
                 </span>
               </span>

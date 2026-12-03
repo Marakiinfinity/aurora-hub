@@ -11,7 +11,7 @@ import { buildPerson } from '../../src/widgets/pages.js';
 import { loadSnapshot } from '../../src/widgets/snapshot.js';
 import type { TodayModel } from '../../src/widgets/today.js';
 import type { SnapshotAgentRow } from '../../src/widgets/work.js';
-import { FIXTURE_USERS, PLANNERS, REPO, seedFixtures } from '../e2e/fixtures.js';
+import { FIXTURE_USERS, REPO, seedFixtures } from '../e2e/fixtures.js';
 import { testDb } from '../helpers/db.js';
 
 const NOW = new Date('2026-11-28T10:00:00.000Z');
@@ -45,13 +45,13 @@ beforeAll(async () => {
   const t = await testDb();
   close = t.close;
   await seedFixtures(t.db, NOW);
-  full = { ...(await loadSnapshot(t.db, REPO.id, { bots: [] }, NOW)), agents: AGENTS, planners: PLANNERS };
+  full = { ...(await loadSnapshot(t.db, REPO.id, { bots: [] }, NOW)), agents: AGENTS };
 });
 afterAll(async () => close());
 
 /** The snapshot as `login`'s own access scopes it: what every view of theirs is built from. */
 const viewOf = (login: string, roles: string[]) =>
-  scopeSnapshot(full, visibilityFor(resolveAccess(login, roles, { roles: {}, people: {} }, PLANNERS), full));
+  scopeSnapshot(full, visibilityFor(resolveAccess(login, roles, { roles: {}, people: {} }), full));
 
 describe('the personal views follow one engine', () => {
   for (const { login, roles } of READERS)

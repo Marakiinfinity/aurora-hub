@@ -1,15 +1,16 @@
-// Who may sign in: the teams of hub.config.yaml `signIn.teams`, which only
-// whoever runs the server changes, and the teams the planners added in the
-// Access window, kept in the database. Read on every membership check, so
-// each hub process follows a change at once.
+// Who may sign in: the teams the planners list in the Access window, kept in
+// the database. hub.config.yaml `signIn.teams` only seeds that list: each of
+// its teams is added once, at the first start that sees it, then edited or
+// removed there like any other. Read on every membership check, so each hub
+// process follows a change at once.
 
 import { asc, eq, gt } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { accessLog, apiTokens, sessions, signInTeams } from '../db/schema.js';
+import { accessLog, apiTokens, sessions, signInTeams, syncMeta } from '../db/schema.js';
 import { iso } from '../state/pr-state-store.js';
 import type { SignInTeam } from './team.js';
 
-/** A sign-in team the planners added. */
+/** A sign-in team: one the planners added, or the config's, added at start by `hub.config.yaml`. */
 export interface HubTeam {
   /** The GitHub team's slug. */
   team: string;
@@ -19,25 +20,14 @@ export interface HubTeam {
   addedAt: string;
 }
 
-const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-
 export async function loadHubTeams(db: Db): Promise<HubTeam[]> {
   const rows = await db.select().from(signInTeams).orderBy(asc(signInTeams.team));
   return rows.map((r) => ({ ...r, addedAt: iso(r.addedAt) }));
 }
 
-/**
- * The config's teams, then the planners' that the config doesn't name: a
- * team the config takes over gives the config's role.
- */
-export function mergeTeams(config: SignInTeam[], hub: Pick<HubTeam, 'team' | 'role'>[]): SignInTeam[] {
-  const extra = hub.filter((h) => !config.some((c) => same(c.team, h.team)));
-  return [...config, ...extra.map((h) => ({ team: h.team, role: h.role }))];
-}
-
 /** Every sign-in team: what the membership checks ask GitHub about. */
-export function signInTeamsOf(db: Db, config: SignInTeam[]): () => Promise<SignInTeam[]> {
-  return async () => mergeTeams(config, await loadHubTeams(db));
+export function signInTeamsOf(db: Db): () => Promise<SignInTeam[]> {
+  return async () => (await loadHubTeams(db)).map((h) => ({ team: h.team, role: h.role }));
 }
 
 /** Adds a team, or gives it another role; what changed, for the history. */
@@ -77,25 +67,43 @@ export async function removeHubTeam(db: Db, team: string, by: string): Promise<b
   });
 }
 
+/** Who added the teams hub.config.yaml names, in the list and the history. */
+export const CONFIG_ADDER = 'hub.config.yaml';
+/** The config's teams already added once (lower-case slugs): never added again. */
+const SEEDED = 'config-teams-seeded';
+
 /**
- * Forgets the planners' teams that hub.config.yaml now names: the config's
- * role is the one given, and a team taken out of the config later must not
- * come back with the planners' old role. At start, in the history.
+ * Adds the teams of hub.config.yaml that it hasn't added before, once each:
+ * a team a planner removes, or gives another role, stays as they left it
+ * across restarts. One the planners already list keeps its role. At start;
+ * the teams added, for the log.
  */
-export async function dropConfigTeams(db: Db, config: SignInTeam[]): Promise<string[]> {
-  const dropped: string[] = [];
-  for (const h of await loadHubTeams(db)) {
-    if (!config.some((c) => same(c.team, h.team))) continue;
-    await db.transaction(async (tx) => {
-      await tx.delete(signInTeams).where(eq(signInTeams.team, h.team));
-      await tx.insert(accessLog).values({
-        by: 'hub',
-        text: `forgot the sign-in team ${h.name} (${h.role}) added here: hub.config.yaml now names it`,
-      });
-    });
-    dropped.push(h.team);
-  }
-  return dropped;
+export async function seedConfigTeams(db: Db, config: SignInTeam[]): Promise<string[]> {
+  return db.transaction(async (tx) => {
+    const [meta] = await tx.select().from(syncMeta).where(eq(syncMeta.key, SEEDED));
+    const seeded = new Set((meta?.value as string[] | undefined) ?? []);
+    const added: string[] = [];
+    for (const c of config) {
+      const team = c.team.toLowerCase();
+      if (seeded.has(team)) continue;
+      seeded.add(team);
+      const rows = await tx
+        .insert(signInTeams)
+        .values({ team, name: c.team, role: c.role, addedBy: CONFIG_ADDER })
+        .onConflictDoNothing()
+        .returning();
+      if (!rows.length) continue;
+      await tx
+        .insert(accessLog)
+        .values({ by: 'hub', text: `added the sign-in team ${c.team}, as ${c.role}, from hub.config.yaml` });
+      added.push(team);
+    }
+    await tx
+      .insert(syncMeta)
+      .values({ key: SEEDED, value: [...seeded] })
+      .onConflictDoUpdate({ target: syncMeta.key, set: { value: [...seeded], updatedAt: new Date().toISOString() } });
+    return added;
+  });
 }
 
 /**

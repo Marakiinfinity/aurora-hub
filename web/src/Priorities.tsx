@@ -1,5 +1,5 @@
 // Priorities: how Today is ordered, and the profiles that steer it. For the
-// planners alone (hub.config.yaml `planners`; the server refuses anyone
+// planners alone (the planner role; the server refuses anyone
 // else): the order's rule, the history, and what they set: the shared
 // profiles, the team focus, and each person's profile or own labels, under
 // People. A profile's entries are labels or "PR review", each

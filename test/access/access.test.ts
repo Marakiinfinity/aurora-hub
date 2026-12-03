@@ -30,15 +30,15 @@ describe('resolveAccess', () => {
   };
 
   it('gives a planner everything, whatever the rules', () => {
-    expect(resolveAccess('PM', ['qa'], rules, ['pm'])).toMatchObject({ from: 'planner', ...EVERYTHING });
+    expect(resolveAccess('PM', ['qa', 'planner'], rules)).toMatchObject({ from: 'planner', ...EVERYTHING });
   });
 
   it('gives someone their own rule instead of their roles', () => {
-    expect(resolveAccess('Carol', ['dev'], rules, [])).toMatchObject({ from: 'person', prs: all, issues: none });
+    expect(resolveAccess('Carol', ['dev'], rules)).toMatchObject({ from: 'person', prs: all, issues: none });
   });
 
   it('gives the widest of their roles', () => {
-    expect(resolveAccess('dan', ['dev', 'qa'], rules, [])).toMatchObject({
+    expect(resolveAccess('dan', ['dev', 'qa'], rules)).toMatchObject({
       from: 'roles',
       prs: all,
       issues: all,
@@ -47,14 +47,14 @@ describe('resolveAccess', () => {
   });
 
   it('gives a role without a rule, and no role at all, only their own', () => {
-    expect(resolveAccess('erin', ['docs'], rules, [])).toMatchObject(OWN);
-    expect(resolveAccess('erin', [], rules, [])).toMatchObject(OWN);
+    expect(resolveAccess('erin', ['docs'], rules)).toMatchObject(OWN);
+    expect(resolveAccess('erin', [], rules)).toMatchObject(OWN);
   });
 
   it("reads a role or a login named like an object's own property as any other name", () => {
     const empty = { roles: {}, people: {} };
-    expect(resolveAccess('erin', ['constructor', 'toString'], empty, [])).toMatchObject({ from: 'roles', ...OWN });
-    expect(resolveAccess('constructor', [], empty, [])).toMatchObject({ from: 'roles', ...OWN });
+    expect(resolveAccess('erin', ['constructor', 'toString'], empty)).toMatchObject({ from: 'roles', ...OWN });
+    expect(resolveAccess('constructor', [], empty)).toMatchObject({ from: 'roles', ...OWN });
   });
 
   it('keeps the labels of the narrower roles together', () => {
@@ -66,14 +66,10 @@ describe('resolveAccess', () => {
   });
 
   it('shares one key for everything, one per rule, and a key of their own where it shows their own', () => {
-    expect(accessKey(resolveAccess('pm', [], rules, ['pm']))).toBe('full');
-    expect(accessKey(resolveAccess('ann', ['qa'], rules, []))).not.toBe(
-      accessKey(resolveAccess('ben', ['qa'], rules, [])),
-    );
+    expect(accessKey(resolveAccess('pm', ['planner'], rules))).toBe('full');
+    expect(accessKey(resolveAccess('ann', ['qa'], rules))).not.toBe(accessKey(resolveAccess('ben', ['qa'], rules)));
     // The devs' rule has no "their own": every dev shares the same models.
-    expect(accessKey(resolveAccess('bob', ['dev'], rules, []))).toBe(
-      accessKey(resolveAccess('dan', ['dev'], rules, [])),
-    );
+    expect(accessKey(resolveAccess('bob', ['dev'], rules))).toBe(accessKey(resolveAccess('dan', ['dev'], rules)));
   });
 });
 
@@ -83,7 +79,7 @@ describe('isMaintainer', () => {
     expect(isMaintainer({ roles: ['dev'] })).toBe(false);
     expect(isMaintainer({ roles: undefined })).toBe(false);
     // A planner is the project manager, not a maintainer by that alone.
-    expect(isMaintainer(resolveAccess('pm', [], { roles: {}, people: {} }, ['pm']))).toBe(false);
+    expect(isMaintainer(resolveAccess('pm', ['planner'], { roles: {}, people: {} }))).toBe(false);
   });
 });
 
@@ -299,10 +295,21 @@ describe('the sign-in config', () => {
     });
   });
 
-  it('refuses a role that is not lower-case words, no team, and both forms', async () => {
+  it('takes no team: the Access page lists them', async () => {
+    const { FileConfig } = await import('../../src/config/config.js');
+    expect(FileConfig.parse({ ...base, signIn: { org: 'o' } }).signIn).toEqual({ org: 'o', teams: [] });
+  });
+
+  it('reads the older planners as owners, each once', async () => {
+    const { FileConfig } = await import('../../src/config/config.js');
+    const c = FileConfig.parse({ ...base, signIn: { org: 'o' }, owners: ['Pat'], planners: ['pat', 'lee'] });
+    expect(c.owners).toEqual(['Pat', 'lee']);
+    expect(c).not.toHaveProperty('planners');
+  });
+
+  it('refuses a role that is not lower-case words, and both forms', async () => {
     const { FileConfig } = await import('../../src/config/config.js');
     expect(() => FileConfig.parse({ ...base, signIn: { org: 'o', teams: [{ team: 'QA', role: 'Q A' }] } })).toThrow();
-    expect(() => FileConfig.parse({ ...base, signIn: { org: 'o', teams: [] } })).toThrow();
     // Both forms at once: neither is ignored silently.
     expect(() =>
       FileConfig.parse({ ...base, signIn: { org: 'o', team: 'Devs', teams: [{ team: 'QA', role: 'qa' }] } }),

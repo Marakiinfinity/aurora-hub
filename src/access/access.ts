@@ -23,6 +23,16 @@ export const MAX_ROLE = 40;
  */
 export const LOGIN_ROLE = 'contributor';
 
+/**
+ * The planners' role: they see everything and steer the Hub (Access,
+ * Priorities, the Control room). Given like any role, by a sign-in team or
+ * a sign-in login; hub.config.yaml `owners` always have it (src/auth/roster.ts).
+ */
+export const PLANNER_ROLE = 'planner';
+
+/** Whether these roles make someone a planner: every check goes through this. */
+export const isPlanner = (roles: readonly string[] | undefined) => !!roles?.includes(PLANNER_ROLE);
+
 /** A GitHub login, as the Access window takes one. */
 export const GITHUB_LOGIN = /^[a-z\d](?:[a-z\d-]{0,38})$/i;
 
@@ -60,7 +70,7 @@ export interface Access extends Rule {
   login: string;
   /** The roles of their sign-in teams and logins: a contributor's profile offers issues (offeredIn). */
   roles?: string[];
-  /** `planner`: hub.config.yaml `planners`, who see everything; `person`: their own rule; `roles`: their roles'. */
+  /** `planner`: the planner role, who see everything; `person`: their own rule; `roles`: their roles'. */
   from: 'planner' | 'person' | 'roles';
 }
 
@@ -104,8 +114,8 @@ export function isEverything(r: Rule): boolean {
 }
 
 /** A planner sees everything; otherwise their own rule, or the widest of their roles' (OWN for a role without one). */
-export function resolveAccess(login: string, roles: string[], rules: AccessRules, planners: string[]): Access {
-  if (planners.some((p) => same(p, login))) return { login, roles, from: 'planner', ...EVERYTHING };
+export function resolveAccess(login: string, roles: string[], rules: AccessRules): Access {
+  if (isPlanner(roles)) return { login, roles, from: 'planner', ...EVERYTHING };
   const own = ruleIn(rules.people, login.toLowerCase());
   if (own) return { login, roles, from: 'person', ...own };
   return { login, roles, from: 'roles', ...widest(roles.map((r) => ruleIn(rules.roles, r) ?? OWN)) };
@@ -232,17 +242,17 @@ export const MAINTAINER_ROLE = 'maintainer';
 export type Hat = 'dev' | 'qa' | 'planner' | 'contributor';
 
 /**
- * The hats `roles` give: `qa` a QA, `contributor` a contributor, any other
- * role (dev, maintainer, a team's own) a dev; a planner from `planners`.
- * The server's work engine and the web app's sidebar both read it.
+ * The hats `roles` give: `qa` a QA, `contributor` a contributor, `planner` a
+ * planner, any other role (dev, maintainer, a team's own) a dev. The
+ * server's work engine and the web app's sidebar both read it.
  */
-export function workRoles(roles: readonly string[] | undefined, planner: boolean): Hat[] {
+export function workRoles(roles: readonly string[] | undefined): Hat[] {
   const r = roles ?? [];
   const out: Hat[] = [];
-  if (r.some((x) => x !== LOGIN_ROLE && x !== QA_ROLE)) out.push('dev');
+  if (r.some((x) => x !== LOGIN_ROLE && x !== QA_ROLE && x !== PLANNER_ROLE)) out.push('dev');
   if (r.includes(QA_ROLE)) out.push('qa');
   if (r.includes(LOGIN_ROLE)) out.push('contributor');
-  if (planner) out.push('planner');
+  if (r.includes(PLANNER_ROLE)) out.push('planner');
   return out.length ? out : ['dev'];
 }
 

@@ -1,6 +1,6 @@
 // The sign-in gate: which of the sign-in teams is this login an active
-// member of? Each team gives a role (hub.config.yaml `signIn.teams`, and the
-// teams the planners added: ./sign-in-teams.ts), and
+// member of? Each team gives a role (the teams the planners list:
+// ./sign-in-teams.ts), and
 // the roles decide what someone sees (src/access/). Asked with the App's
 // installation token (Organisation Members: read), so the answer does not
 // depend on what the user's own token may see.
@@ -27,6 +27,8 @@ export type MembershipCheck = (login: string, id?: number) => Promise<Membership
 export interface TeamMember {
   login: string;
   roles: string[];
+  /** The sign-in teams (slugs) they are on. */
+  teams?: string[];
 }
 
 type TeamState = 'active' | 'pending' | 'none';
@@ -101,8 +103,9 @@ export async function teamMembers(gh: Pick<GitHubApi, 'get'>, org: string, teams
   for (const t of await listOf(teams)) {
     for (const login of await oneTeamMembers(gh, org, t.team)) {
       const key = login.toLowerCase();
-      const m = byLogin.get(key) ?? { login, roles: [] };
+      const m = byLogin.get(key) ?? { login, roles: [], teams: [] };
       if (!m.roles.includes(t.role)) m.roles.push(t.role);
+      m.teams?.push(t.team);
       byLogin.set(key, m);
     }
   }

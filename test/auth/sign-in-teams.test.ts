@@ -1,13 +1,12 @@
-// The sign-in teams: the config's, and those the planners add, which every
-// membership check reads again.
+// The sign-in teams: those the planners list, the config's added once at
+// start, which every membership check reads again.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { recentAccessLog } from '../../src/access/store.js';
 import {
-  dropConfigTeams,
   loadHubTeams,
-  mergeTeams,
   removeHubTeam,
+  seedConfigTeams,
   setHubTeam,
   signInTeamsOf,
 } from '../../src/auth/sign-in-teams.js';
@@ -30,15 +29,6 @@ afterEach(async () => {
 });
 
 describe('the sign-in teams', () => {
-  it("puts the config's first, and lets it win over a planner's team of the same name", () => {
-    expect(
-      mergeTeams(CONFIG, [
-        { team: 'qa', role: 'tester' },
-        { team: 'qa-mac', role: 'qa' },
-      ]),
-    ).toEqual([...CONFIG, { team: 'qa-mac', role: 'qa' }]);
-  });
-
   it('keeps the teams the planners add, by slug', async () => {
     expect(await setHubTeam(db, { team: 'QA-Mac', name: 'QA Mac', role: 'qa' }, 'pm')).toBe('added');
     expect(await setHubTeam(db, { team: 'qa-mac', name: 'QA Mac', role: 'qa' }, 'pm')).toBe('same');
@@ -46,10 +36,10 @@ describe('the sign-in teams', () => {
     expect((await loadHubTeams(db)).map((t) => [t.team, t.name, t.role, t.addedBy])).toEqual([
       ['qa-mac', 'QA Mac', 'mac', 'pm'],
     ]);
-    expect(await signInTeamsOf(db, CONFIG)()).toEqual([...CONFIG, { team: 'qa-mac', role: 'mac' }]);
+    expect(await signInTeamsOf(db)()).toEqual([{ team: 'qa-mac', role: 'mac' }]);
     expect(await removeHubTeam(db, 'QA-MAC', 'pm')).toBe(true);
     expect(await removeHubTeam(db, 'qa-mac', 'pm')).toBe(false);
-    expect(await signInTeamsOf(db, CONFIG)()).toEqual(CONFIG);
+    expect(await signInTeamsOf(db)()).toEqual([]);
   });
 
   it('lets in the members of a team as soon as it is added, and no longer once it is removed', async () => {
@@ -59,7 +49,7 @@ describe('the sign-in teams', () => {
         return { state: 'active' } as T;
       },
     };
-    const isMember = teamMembership(onQaMac, 'Aurora-Viewer', signInTeamsOf(db, CONFIG));
+    const isMember = teamMembership(onQaMac, 'Aurora-Viewer', signInTeamsOf(db));
     expect(await isMember('ann')).toEqual({ state: 'none' });
     await setHubTeam(db, { team: 'qa-mac', name: 'QA Mac', role: 'qa' }, 'pm');
     expect(await isMember('ann')).toEqual({ state: 'active', roles: ['qa'] });
@@ -68,18 +58,29 @@ describe('the sign-in teams', () => {
   });
 });
 
-describe('a team the config takes over', () => {
-  it('is forgotten at start, so taking it out of the config again takes its members out', async () => {
-    await setHubTeam(db, { team: 'contractors', name: 'Contractors', role: 'qa' }, 'pm');
-    await setHubTeam(db, { team: 'qa-mac', name: 'QA Mac', role: 'qa' }, 'pm');
-    expect(await dropConfigTeams(db, [...CONFIG, { team: 'Contractors', role: 'dev' }])).toEqual(['contractors']);
-    expect((await loadHubTeams(db)).map((t) => t.team)).toEqual(['qa-mac']);
-    expect(await signInTeamsOf(db, CONFIG)()).toEqual([...CONFIG, { team: 'qa-mac', role: 'qa' }]);
+describe("the config's teams", () => {
+  it('are added once each, then left as the planners leave them', async () => {
+    // A team the planners already list keeps its role.
+    await setHubTeam(db, { team: 'qa', name: 'QA', role: 'tester' }, 'pm');
+    expect(await seedConfigTeams(db, CONFIG)).toEqual(['devs']);
+    expect(await signInTeamsOf(db)()).toEqual([
+      { team: 'devs', role: 'dev' },
+      { team: 'qa', role: 'tester' },
+    ]);
+    expect((await loadHubTeams(db)).find((t) => t.team === 'devs')).toMatchObject({
+      name: 'Devs',
+      addedBy: 'hub.config.yaml',
+    });
     expect((await recentAccessLog(db))[0]).toMatchObject({
       by: 'hub',
-      text: 'forgot the sign-in team Contractors (qa) added here: hub.config.yaml now names it',
+      text: 'added the sign-in team Devs, as dev, from hub.config.yaml',
     });
-    expect(await dropConfigTeams(db, CONFIG)).toEqual([]);
+
+    // Removed by a planner: not back at the next start, even with a new team beside it.
+    await removeHubTeam(db, 'devs', 'pm');
+    expect(await seedConfigTeams(db, [...CONFIG, { team: 'Docs', role: 'docs' }])).toEqual(['docs']);
+    expect((await signInTeamsOf(db)()).map((t) => t.team)).toEqual(['docs', 'qa']);
+    expect(await seedConfigTeams(db, CONFIG)).toEqual([]);
   });
 });
 
@@ -107,7 +108,7 @@ describe("the organisation's teams", () => {
         { team: 'gone', role: 'dev' },
         { team: 'qa', role: 'qa' },
       ]),
-    ).toEqual([{ login: 'ann', roles: ['qa'] }]);
+    ).toEqual([{ login: 'ann', roles: ['qa'], teams: ['qa'] }]);
   });
 });
 

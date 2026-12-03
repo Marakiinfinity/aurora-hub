@@ -51,7 +51,7 @@ import { findRepoId, loadSnapshot } from './snapshot.js';
 export interface WidgetServiceOptions {
   db: Db;
   bus: Bus;
-  config: Pick<FileConfig, 'repo' | 'bots'> & Partial<Pick<FileConfig, 'staleDays' | 'openPrDays' | 'planners'>>;
+  config: Pick<FileConfig, 'repo' | 'bots'> & Partial<Pick<FileConfig, 'staleDays' | 'openPrDays'>>;
   debounceMs?: number;
   log?: (msg: string, err?: unknown) => void;
   onSnapshot?: (snap: Snapshot) => Promise<void> | void;
@@ -121,7 +121,6 @@ export class WidgetService {
     // Offers of issues taken or closed since: before the snapshot reads them.
     if (this.repoId != null) await dropSpentOffers(this.o.db, this.repoId);
     const snap = await loadSnapshot(this.o.db, this.repoId, this.o.config);
-    snap.planners = this.o.config.planners ?? [];
     if (await this.loadRules()) this.accessPending = true;
     this.snapshot = snap;
     this.scoped.clear();
@@ -143,7 +142,6 @@ export class WidgetService {
       snap.reviewsPosted,
       snap.linkedIssues,
       snap.repo,
-      snap.planners,
       snap.queue,
       snap.claims,
       snap.offers,
@@ -218,10 +216,10 @@ export class WidgetService {
     this.scoped.clear();
   }
 
-  /** What `viewer` sees: hub.config.yaml `planners`, their own rule or their roles'. */
+  /** What `viewer` sees: everything for a planner, their own rule or their roles'. */
   async accessFor(viewer: Viewer): Promise<Access> {
     await this.ready();
-    return resolveAccess(viewer.login, viewer.roles, this.rules, this.o.config.planners ?? []);
+    return resolveAccess(viewer.login, viewer.roles, this.rules);
   }
 
   /**

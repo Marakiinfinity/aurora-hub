@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApiToken } from '../../src/auth/api-tokens.js';
 import { RECHECK_MS, SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
+import { seedConfigTeams } from '../../src/auth/sign-in-teams.js';
 import type { Db } from '../../src/db/client.js';
 import { apiTokens, sessions } from '../../src/db/schema.js';
 import { buildServer } from '../../src/http/server.js';
@@ -97,18 +98,18 @@ beforeEach(async () => {
   ])
     await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
 
+  await seedConfigTeams(db, [
+    { team: 'Devs', role: 'dev' },
+    { team: 'QA', role: 'qa' },
+  ]);
   const bus = localBus();
-  widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [], planners: ['pm'] } });
+  widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] } });
   app = await buildServer({
     db,
     bus,
     widgets,
     webhookSecret: 'x',
-    planners: ['pm'],
-    signInTeams: [
-      { team: 'Devs', role: 'dev' },
-      { team: 'QA', role: 'qa' },
-    ],
+    owners: ['pm'],
     teamMembers: async () => [
       { login: 'pm', roles: ['dev'] },
       { login: 'bob', roles: ['dev'] },
@@ -326,10 +327,12 @@ describe('the Access window', () => {
       ['ann', ['qa'], true, false],
       ['ben', ['qa'], false, false],
       ['bob', ['dev'], true, false],
-      ['pm', ['dev'], true, true],
+      ['pm', ['dev', 'planner'], true, true],
     ]);
     expect(a.labels).toEqual(['mac', 'qa-assigned']);
     expect(a.log.map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
+      'hub added the sign-in team QA, as qa, from hub.config.yaml',
+      'hub added the sign-in team Devs, as dev, from hub.config.yaml',
       "hub set the contributor role's rule: PRs their own, issues their own, QA none",
       "hub set the dev role's rule: PRs all, issues all, QA none",
     ]);
@@ -379,24 +382,24 @@ describe('the sign-in teams', () => {
       cookies: { [SESSION_COOKIE]: cookies[who] as string },
     });
   const teams = async () =>
-    (
-      (await get('pm', '/api/access')).json().teams as { team: string; role: string; from: string; addedBy: string }[]
-    ).map((t) => `${t.team} ${t.role} ${t.from}${t.addedBy ? ` ${t.addedBy}` : ''}`);
+    ((await get('pm', '/api/access')).json().teams as { team: string; role: string; addedBy: string }[]).map(
+      (t) => `${t.team} ${t.role} ${t.addedBy}`,
+    );
   const checkedAt = async () =>
     (await db.select({ at: sessions.checkedAt }).from(sessions)).map((s) => Date.parse(s.at));
 
-  it("lists the config's teams, which can't be changed here", async () => {
+  it("lists the config's teams, which a planner changes like any other", async () => {
     const a = (await get('pm', '/api/access')).json();
     expect(a.canAddTeams).toBe(true);
-    expect(await teams()).toEqual(['Devs dev config', 'QA qa config']);
-    expect((await putTeam('pm', 'QA', 'dev')).statusCode).toBe(409);
-    expect((await putTeam('pm', 'devs', 'qa')).statusCode).toBe(409);
-    expect((await removeTeam('pm', 'Devs')).statusCode).toBe(409);
+    expect(await teams()).toEqual(['devs dev hub.config.yaml', 'qa qa hub.config.yaml']);
+    expect((await putTeam('pm', 'QA', 'tester')).statusCode).toBe(204);
+    expect((await removeTeam('pm', 'Devs')).statusCode).toBe(204);
+    expect(await teams()).toEqual(['qa tester hub.config.yaml']);
   });
 
   it("adds an organisation's team, changes its role and removes it, each in the history", async () => {
     expect((await putTeam('pm', 'qa-mac', 'qa')).statusCode).toBe(204);
-    expect(await teams()).toEqual(['Devs dev config', 'QA qa config', 'qa-mac qa hub pm']);
+    expect(await teams()).toEqual(['devs dev hub.config.yaml', 'qa qa hub.config.yaml', 'qa-mac qa pm']);
     let a = (await get('pm', '/api/access')).json();
     expect(a.roles.find((r: { role: string }) => r.role === 'qa').teams).toEqual(['QA', 'QA Mac']);
 
@@ -415,7 +418,7 @@ describe('the sign-in teams', () => {
 
     expect((await removeTeam('pm', 'qa-mac')).statusCode).toBe(204);
     expect((await removeTeam('pm', 'qa-mac')).statusCode).toBe(404);
-    expect(await teams()).toEqual(['Devs dev config', 'QA qa config']);
+    expect(await teams()).toEqual(['devs dev hub.config.yaml', 'qa qa hub.config.yaml']);
     expect(teamsChanged).toBe(3);
     a = (await get('pm', '/api/access')).json();
     expect(a.log.slice(0, 4).map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
@@ -462,7 +465,7 @@ describe('the sign-in teams', () => {
     orgTeamsDown = true;
     expect((await get('pm', '/api/access/org-teams')).statusCode).toBe(502);
     expect((await putTeam('pm', 'qa-mac', 'qa')).statusCode).toBe(502);
-    expect(await teams()).toEqual(['Devs dev config', 'QA qa config']);
+    expect(await teams()).toEqual(['devs dev hub.config.yaml', 'qa qa hub.config.yaml']);
   });
 
   it('names the teams by their name in the roles, and takes any role name', async () => {
@@ -491,7 +494,7 @@ describe('the sign-in teams', () => {
       'QA',
       'QA Mac',
     ]);
-    expect(await teams()).toEqual(['Devs dev config', 'QA qa config']);
+    expect(await teams()).toEqual(['devs dev hub.config.yaml', 'qa qa hub.config.yaml']);
     expect(teamsChanged).toBe(0);
   });
 });

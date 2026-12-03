@@ -80,7 +80,7 @@ beforeEach(async () => {
   );
   await recomputePrStates(db, REPO.id, []);
   const bus = localBus();
-  widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [], planners: [] } });
+  widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] } });
   app = await buildServer({
     db,
     bus,

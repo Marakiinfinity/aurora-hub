@@ -71,8 +71,8 @@ nothing.
 ## Profiles
 
 A **profile** is a name, what it is for, and entries in order. The
-**planners** (`planners:` in `hub.config.yaml`, the project manager and
-whoever else steers the work) make and change the **shared profiles** in the
+**planners** (the `planner` role, [Access](access.md#the-roster): the
+project manager and whoever else steers the work) make and change the **shared profiles** in the
 **Priorities** page (`/plan/priorities`, from the foot of the sidebar or
 the Control room), set the
 **team focus** that orders everyone's queue, and set each person's profile.
@@ -89,10 +89,11 @@ someone else already has (and whose), and saving is refused until it is
 removed from one of the two. Shared profiles and the team focus can use
 any label. The page, and its API, are the planners' alone: anyone else is
 refused, and sees only what Today says of their order (the profiles' names
-on Up next's line, each row's reason). People lists everyone in the sign-in teams (read from GitHub every
-10 minutes), the [sign-in logins](access.md#sign-in-logins), anyone who has
-signed in, and anyone else who has own labels, so a profile can be set
-before someone's first visit and any label freed.
+on Up next's line, each row's reason). People lists the
+[roster](access.md#the-roster) (the sign-in teams' members, read from GitHub
+every 10 minutes, the sign-in logins and the owners), whether or not they
+have signed in yet, and anyone else who has own labels, so a profile can be
+set before someone's first visit and any label freed.
 
 The editor's preview shows the order an edit gives, the team focus after
 it, in one list as Up next orders it: the first ten PRs ready for a review

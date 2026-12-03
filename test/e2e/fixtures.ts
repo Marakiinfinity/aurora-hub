@@ -32,7 +32,7 @@ export const CONTRIBUTOR = { id: 50, login: 'Cleo' };
 export const VISITOR = 'visitor';
 /** Everyone who can sign in, with the roles they sign in with. */
 export const FIXTURE_USERS: { login: string; roles: string[] }[] = [
-  { login: 'tester', roles: ['dev'] },
+  { login: 'tester', roles: ['dev', 'planner'] },
   { login: 'someone', roles: ['dev'] },
   ...QAS.map((login) => ({ login, roles: ['qa'] })),
   { login: CONTRIBUTOR.login, roles: ['contributor'] },

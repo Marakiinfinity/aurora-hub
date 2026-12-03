@@ -89,7 +89,6 @@ const snap = (o: Partial<Snapshot> = {}): Snapshot => ({
     snapPr(pr(10, { labels: ['on-hold'] }), { author: 'alice', conflicting: true }), // on hold: nobody's today
   ],
   computedAt: NOW,
-  planners: [],
   ...o,
 });
 
@@ -461,7 +460,7 @@ describe('Today', () => {
   });
 
   it('gives the maintainer’s moves to the maintainer role, not to planners', () => {
-    const planner = buildToday('alice', snap({ planners: ['ALICE'] }), { roles: ['dev'] });
+    const planner = buildToday('alice', snap(), { roles: ['dev', 'planner'] });
     expect(planner.planner).toBe(true);
     expect(items(planner).some((i) => i.relation === 'maintainer')).toBe(false);
     expect(items(buildToday('alice', snap(), MAINTAINER)).some((i) => i.relation === 'maintainer')).toBe(true);

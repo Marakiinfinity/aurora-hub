@@ -11,7 +11,7 @@ import type { Db } from '../db/client.js';
 import { accessLog, apiTokens, sessions, signInPeople } from '../db/schema.js';
 import type { GitHubApi } from '../github/client.js';
 import { iso } from '../state/pr-state-store.js';
-import type { Membership, MembershipCheck, TeamMember } from './team.js';
+import type { Membership, MembershipCheck } from './team.js';
 
 /** Someone the planners let sign in by their login. */
 export interface HubPerson {
@@ -111,21 +111,6 @@ export async function renameHubPerson(db: Db, id: number, login: string) {
     .update(signInPeople)
     .set({ login })
     .where(and(eq(signInPeople.githubId, id), ne(signInPeople.login, login)));
-}
-
-/** The teams' members, and the listed people with their role: the People lists. */
-export function membersWithHubPeople(db: Db, teams?: () => Promise<TeamMember[]>): () => Promise<TeamMember[]> {
-  return async () => {
-    const byLogin = new Map<string, TeamMember>();
-    for (const m of (await teams?.()) ?? [])
-      byLogin.set(m.login.toLowerCase(), { login: m.login, roles: [...m.roles] });
-    for (const p of await loadHubPeople(db)) {
-      const m = byLogin.get(p.login.toLowerCase()) ?? { login: p.login, roles: [] };
-      if (!m.roles.includes(p.role)) m.roles.push(p.role);
-      byLogin.set(p.login.toLowerCase(), m);
-    }
-    return [...byLogin.values()];
-  };
 }
 
 /**

@@ -97,10 +97,9 @@ const snap = (o: Partial<Snapshot> = {}): Snapshot => ({
   ],
   reviewsPosted: [{ pr: 99, author: 'ann', at: '2026-11-27T00:00:00Z' }],
   computedAt: NOW,
-  planners: ['pm'],
   ...o,
 });
-const PM = { login: 'pm', roles: ['dev', 'maintainer'] };
+const PM = { login: 'pm', roles: ['dev', 'maintainer', 'planner'] };
 
 describe('the Control room', () => {
   it("has the project manager's items, and none of a maintainer's", () => {
@@ -149,7 +148,7 @@ describe('the Control room', () => {
 
   it('never asks the project manager to approve runs: a stuck PR with runs waiting is a maintainer’s', () => {
     const s = snap({ prs: [snapPr(pr(8), { association: 'CONTRIBUTOR', awaiting: true })] });
-    expect(buildControlRoom({ login: 'pm', roles: [] }, s, []).act.map((i) => i.key)).not.toContain('pr-8');
+    expect(buildControlRoom({ login: 'pm', roles: ['planner'] }, s, []).act.map((i) => i.key)).not.toContain('pr-8');
   });
 
   it('counts what each dev, QA and contributor has on, each piece of work once', () => {
@@ -186,7 +185,7 @@ describe('the Control room', () => {
       { login: 'quinn', roles: ['qa'] }, // idle: still listed
       { login: 'lumen', roles: ['contributor'] },
       { login: 'idle', roles: ['contributor'] }, // idle: counted, not listed
-      { login: 'pm', roles: [] }, // a planner alone: in no group
+      { login: 'pm', roles: ['planner'] }, // a planner alone: in no group
     ];
     const t = buildTeamLoad(people, s);
     const rows = (list: typeof t.devs) => list.map((r) => [r.login, r.issues, r.prs, r.toTest, r.also]);
@@ -211,7 +210,7 @@ describe('the Control room', () => {
   it('names whoever signs in, with their hats', () => {
     const m = buildControlRoom(PM, snap(), [
       { login: 'ann', roles: ['dev'] },
-      { login: 'pm', roles: [] },
+      { login: 'pm', roles: ['planner'] },
     ]);
     expect(m.people).toEqual([
       { login: 'ann', roles: ['dev'] },

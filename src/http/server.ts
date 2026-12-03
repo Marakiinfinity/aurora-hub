@@ -1,8 +1,9 @@
 import { sql } from 'drizzle-orm';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
+import { rosterOf, withOwners } from '../auth/roster.js';
 import { type AuthOptions, registerAuth } from '../auth/routes.js';
-import { type GitHubAccount, hasHubPeople, membersWithHubPeople, withHubPeople } from '../auth/sign-in-people.js';
-import type { OrgTeam, SignInTeam, TeamMember } from '../auth/team.js';
+import { type GitHubAccount, hasHubPeople, withHubPeople } from '../auth/sign-in-people.js';
+import type { OrgTeam, TeamMember } from '../auth/team.js';
 import { type CalendarRouteOptions, registerCalendar } from '../calendar/route.js';
 import type { Db } from '../db/client.js';
 import { registerPush } from '../push/routes.js';
@@ -41,12 +42,10 @@ export interface ServerDeps {
   repo?: { owner: string; name: string };
   /** Logins left out of the board, like everywhere (hub.config.yaml `bots`). */
   bots?: string[];
-  /** Who may edit My queue's priority profiles (hub.config.yaml `planners`). */
-  planners?: string[];
-  /** The sign-in teams' members with their roles, for the People lists (Priorities, Access). */
+  /** hub.config.yaml `owners`: planners always, whatever the teams (src/auth/roster.ts). */
+  owners?: string[];
+  /** The sign-in teams' members with their roles and teams, for the roster. */
   teamMembers?: () => Promise<TeamMember[]>;
-  /** hub.config.yaml `signIn.teams`, which the Access window shows locked; the planners add teams on top. */
-  signInTeams?: SignInTeam[];
   /** The organisation's teams, for the planners to add a sign-in team; none can be added without. */
   orgTeams?: () => Promise<OrgTeam[]>;
   /** The planners changed the sign-in teams: their members are read again. */
@@ -94,9 +93,10 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
 
   if (deps.calendar) await registerCalendar(app, { db: deps.db, ...deps.calendar });
 
-  // The People lists (Priorities, Access): the teams' members and the people listed by login.
-  const members = membersWithHubPeople(deps.db, deps.teamMembers);
-  const viewAs = viewAsOf({ planners: deps.planners ?? [], teamMembers: members });
+  // The roster, every People list's: the teams' members, the people listed by login and the owners.
+  const owners = deps.owners ?? [];
+  const members = rosterOf(deps.db, owners, deps.teamMembers);
+  const viewAs = viewAsOf({ teamMembers: members });
 
   // Encapsulated: its raw-body parser applies to the webhook route only.
   const web = deps.webRoot ? await registerWeb(app, deps.webRoot) : null;
@@ -108,8 +108,9 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     sessionSecret: null,
     oauth: null,
     ...deps.auth,
-    // The people the planners list by login are let in by any check (./access.ts).
-    isMember: deps.auth?.isMember ? withHubPeople(deps.db, deps.auth.isMember) : null,
+    // The people the planners list by login, and the owners, are let in by any check (src/auth/roster.ts).
+    isMember: deps.auth?.isMember ? withOwners(owners, withHubPeople(deps.db, deps.auth.isMember)) : null,
+    owners,
     peopleListed: () => hasHubPeople(deps.db),
     serveApp: web ?? undefined,
     accessOf: deps.widgets ? (u) => (deps.widgets as WidgetService).accessFor(u) : undefined,
@@ -176,23 +177,19 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       viewAs,
       widgets: deps.widgets,
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
-      planners: deps.planners ?? [],
       teamMembers: members,
     });
-    await registerPlan(app, { widgets: deps.widgets, planners: deps.planners ?? [], teamMembers: members, viewAs });
+    await registerPlan(app, { widgets: deps.widgets, teamMembers: members, viewAs });
     await registerPriorities(app, {
       db: deps.db,
       widgets: deps.widgets,
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
-      planners: deps.planners ?? [],
       teamMembers: members,
     });
     await registerAccess(app, {
       db: deps.db,
       widgets: deps.widgets,
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
-      planners: deps.planners ?? [],
-      teams: deps.signInTeams ?? [],
       teamMembers: members,
       orgTeams: deps.orgTeams,
       githubAccount: deps.githubAccount,

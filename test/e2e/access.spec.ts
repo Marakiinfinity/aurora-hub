@@ -83,12 +83,12 @@ test('a planner adds a sign-in team, changes its role and removes it', async ({ 
   const pane = page.getByRole('region', { name: 'Access' });
   const teams = pane.locator('.rules').first();
   await expect(teams.locator('li')).toHaveCount(2);
-  await expect(teams.locator('li').first()).toContainText('Devs · hub.config.yaml');
-  await expect(pane.getByLabel('Devs is set in hub.config.yaml')).toBeVisible();
-  await expect(pane.getByRole('button', { name: 'Remove the Devs team' })).toHaveCount(0);
+  // The config's teams, added at start, are changed here like any other.
+  await expect(teams.locator('li').first()).toContainText('Devs · added by hub.config.yaml');
+  await expect(pane.getByRole('button', { name: 'Remove the Devs team' })).toBeVisible();
 
   await pane.getByRole('button', { name: 'Add a team' }).click();
-  // The config's teams are not offered again.
+  // The teams already listed are not offered again.
   await expect(pane.getByLabel('Team', { exact: true }).locator('option')).toHaveText([
     'Pick a team',
     'Docs',

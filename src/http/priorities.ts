@@ -1,5 +1,5 @@
 // My queue's priorities: the profiles, the team focus and each person's
-// profile. The planners' alone (hub.config.yaml `planners`; the owner's
+// profile. The planners' alone (the planner role; the owner's
 // decision): they read them, preview an order and set everything: the
 // shared profiles, the team focus, and each person's profile and own
 // labels. Anyone else is refused. Nothing here reaches GitHub.
@@ -16,12 +16,11 @@
 //   DELETE /api/priorities/mine?login=                                              (planners)
 // Without `login`, the planner's own.
 
-import { asc } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { isPlanner as plannerRole } from '../access/access.js';
+import type { RosterEntry } from '../auth/roster.js';
 import type { SessionUser } from '../auth/sessions.js';
-import type { TeamMember } from '../auth/team.js';
 import type { Db } from '../db/client.js';
-import { users } from '../db/schema.js';
 import { focusOf, type ProfileEntry, type QueueProfile, rankingEntries } from '../domain/priorities.js';
 import {
   cleanEntries,
@@ -45,9 +44,8 @@ export interface PrioritiesOptions {
   db: Db;
   widgets: WidgetService;
   publicUrl: string;
-  planners: string[];
-  /** The sign-in teams' members (GitHub), so a planner can set someone's profile before their first visit. */
-  teamMembers?: () => Promise<TeamMember[]>;
+  /** The roster (src/auth/roster.ts), so a planner can set someone's profile before their first visit. */
+  teamMembers?: () => Promise<RosterEntry[]>;
 }
 
 export type QueueProfileView = QueueProfile & { updatedBy: string; updatedAt: string };
@@ -61,7 +59,7 @@ export interface PrioritiesAnswer {
   profiles: QueueProfileView[];
   teamProfileId: number | null;
   myProfileId: number | null;
-  /** The sign-in team, everyone who has signed in and whoever has own labels, with their profile. */
+  /** The roster and whoever has own labels, with their profile. */
   members: { login: string; profileId: number | null; signedIn: boolean }[];
   /** Labels on open issues and PRs, for the editor's suggestions. */
   labels: string[];
@@ -72,7 +70,6 @@ const LOGIN = /^[a-z\d](?:[a-z\d-]{0,38})$/i;
 
 export async function registerPriorities(app: FastifyInstance, o: PrioritiesOptions) {
   const origin = new URL(o.publicUrl).origin;
-  const planners = new Set(o.planners.map((p) => p.toLowerCase()));
   const noStore = async (_req: FastifyRequest, reply: FastifyReply) => {
     reply.header('cache-control', 'no-store');
   };
@@ -82,7 +79,7 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     if (req.headers.origin !== origin) return reply.code(403).send({ error: 'cross-origin request refused' });
   };
   const user = (req: FastifyRequest) => req.user as SessionUser;
-  const isPlanner = (req: FastifyRequest) => planners.has(user(req).login.toLowerCase());
+  const isPlanner = (req: FastifyRequest) => plannerRole(user(req).roles);
   const plannerOnly = async (req: FastifyRequest, reply: FastifyReply) => {
     if (!isPlanner(req)) return reply.code(403).send({ error: 'only a planner can change this' });
   };
@@ -101,21 +98,14 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     const choice = await loadQueueChoice(o.db);
     // The labels of what they see only.
     const { snap } = await o.widgets.view(viewerOf(req));
-    const signedIn = await o.db.select({ login: users.login }).from(users).orderBy(asc(users.login));
-    const seen = new Set(signedIn.map((u) => u.login.toLowerCase()));
-    const teamLogins = ((await o.teamMembers?.()) ?? []).map((m) => m.login);
-    // Whoever has own labels too (a teammate who left before signing in): their labels hold, so a
-    // planner must be able to see and free them.
-    const holders = choice.profiles.flatMap((p) => (p.owner ? [p.owner] : []));
-    const others = [...teamLogins, ...holders].filter((l) => {
-      const k = l.toLowerCase();
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    });
+    const roster = (await o.teamMembers?.()) ?? [];
+    const seen = new Set(roster.map((m) => m.login.toLowerCase()));
+    // Whoever has own labels too (a teammate who left): their labels hold, so a planner must be
+    // able to see and free them.
+    const holders = choice.profiles.flatMap((p) => (p.owner && !seen.has(p.owner) ? [p.owner] : []));
     const members = [
-      ...signedIn.map((u) => ({ login: u.login, signedIn: true })),
-      ...others.map((login) => ({ login, signedIn: false })),
+      ...roster.map((m) => ({ login: m.login, signedIn: m.lastSignInAt !== null })),
+      ...[...new Set(holders)].map((login) => ({ login, signedIn: false })),
     ].sort((a, b) => a.login.localeCompare(b.login, 'en', { sensitivity: 'base' }));
     const known = new Set<string>();
     for (const x of [...snap.issues, ...snap.prs]) for (const l of x.labels) known.add(l);
@@ -123,7 +113,7 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     return {
       login: me,
       canEdit: isPlanner(req),
-      planners: o.planners,
+      planners: roster.filter((m) => plannerRole(m.roles)).map((m) => m.login),
       profiles: await listProfiles(o.db),
       teamProfileId: team?.id ?? null,
       myProfileId: mine?.id ?? null,

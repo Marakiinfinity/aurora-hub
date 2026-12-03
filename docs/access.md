@@ -1,19 +1,53 @@
 # Access: who sees what
 
 Who may sign in, and what each person sees once they have, follow two
-things: the **role** their GitHub team (or the planners' list of
-[sign-in logins](#sign-in-logins)) gives them, and the **rule** the
-planners set for that role (or for them alone). The Hub applies the rule on
+things: the **roles** the [roster](#the-roster) gives them, and the **rule**
+the planners set for each role (or for them alone). The Hub applies the rule on
 the server, to everything it sends: the cards and their live updates, Today,
 the pages, search, the board, a PR's or an issue's side panel (an issue
 they may not see is a 404 there; its QA is named only to who sees QA work,
 and the PRs that close it only as their rule shows PRs). What a rule leaves
 out never reaches the page (`src/access/`).
 
-## Roles
+## The roster
 
-`signIn.teams` in `hub.config.yaml` lists the teams of `signIn.org` whose
-members may sign in, each with the role it gives:
+Everyone who may sign in is on one roster (`src/auth/roster.ts`), each
+person once, with their roles and how they get in. There are three ways in:
+
+- a **sign-in team**: the members of a team of `signIn.org`, with the role
+  the planners give the team;
+- a **sign-in login**: someone the planners let in by their GitHub login,
+  with a role ([below](#sign-in-logins));
+- an **owner**: a login listed under `owners` in `hub.config.yaml`.
+
+Someone in several ways has the roles of all of them. Every page that names
+the team's people (Access, Priorities, the Control room's team load, View
+as) lists the roster.
+
+A role is lower-case words joined by dashes; two teams can give the same
+role. **`planner`** is the planners' role: given by a team or a login like
+any other, it lets them see everything and steer the Hub (the Control room,
+Access, Priorities).
+
+### Owners
+
+```yaml
+owners: [pat]
+```
+
+The owners are planners whatever the teams and logins say: let in even on
+no sign-in team, with the planner role on top of their other roles. Nobody
+can take them off in the Hub, so whoever runs the server always has a way
+back in, even if the Access page has locked everyone else out. An owner's
+planner role holds from their next request; their other roles follow their
+teams, as for everyone. `planners:`, the older name of the list, is read
+as owners too.
+
+### Sign-in teams
+
+The planners list the sign-in teams in the [Access page](#the-access-page),
+each with the role it gives its members. `signIn.teams` in
+`hub.config.yaml` seeds that list:
 
 ```yaml
 signIn:
@@ -25,32 +59,23 @@ signIn:
       role: qa
 ```
 
-A role is lower-case words joined by dashes. Someone on two of the teams
-has both roles; two teams can give the same role. The older form,
+Each of its teams is added once, at the first start that sees it ("added by
+hub.config.yaml"), then changed or removed in the page like any other: a
+team a planner removes doesn't come back at the next start, and a change of
+its role in the config afterwards does nothing. The older form,
 `signIn: {org, team}`, still works: its one team gives `dev`.
-
-The planners can add more teams of `signIn.org` in the
-[Access page](#the-access-page), each with its role, without touching
-the config or restarting. Those are kept in the database. The config's teams
-are shown there locked: only whoever runs the server changes them, so a
-planner can't lock the config's teams out. A team the config names later
-gives the config's role: at its next start, the Hub forgets the planners'
-entry for it (a line in the history says so), so taking it out of the config
-again does take its members out.
 
 - Only the organisation's visible teams can be added, not secret ones: the
   sign-in page, which anyone can open, names every sign-in team.
-- Removing a team signs out its members who are on no other sign-in team,
-  planners included: a planner whose only team is one added here can't sign
-  back in to undo it, only a change of hub.config.yaml can.
+- Removing a team signs out its members who have no other way in, planners
+  included; the owners stay in.
 
 Membership and roles are read from GitHub at sign-in and again every hour
 ([GitHub App](github-app.md#sign-in)). Someone moved to another team gets its
 role at that recheck; an open page is sent its cards again with the new
-role. Someone off every team (and not a sign-in login) is signed out. A
-planner adding, changing or removing a team makes everyone's recheck due at
-once: it reaches those signed in at their next request, and an open page
-within a minute.
+role. Someone with no way in left is signed out. A planner adding, changing
+or removing a team makes everyone's recheck due at once: it reaches those
+signed in at their next request, and an open page within a minute.
 
 ### The maintainer role
 
@@ -59,12 +84,12 @@ A dev who approves runs, decides after a review and merges has the
 their login on the Access page. Give it only to people with write access
 to the repository: those moves need it. It shows them no more data: it puts
 the maintainer's moves on the team's PRs into their own work
-([dashboard](dashboard.md#your-work-one-engine)). Planners (hub.config.yaml
-`planners`) are the project managers: they see everything, but a
-maintainer's moves are theirs only if they have the role too.
+([dashboard](dashboard.md#your-work-one-engine)). Planners (the `planner`
+role) are the project managers: they see everything, but a maintainer's
+moves are theirs only if they have the role too.
 
 The Hub reads the roles as four hats, for the homes and tags of the pages:
-`qa` is a QA, `contributor` a contributor, a planner is a planner, and any
+`qa` is a QA, `contributor` a contributor, `planner` a planner, and any
 other role (`dev`, `maintainer`, a team's own) is a dev.
 
 ### Sign-in logins
@@ -120,8 +145,8 @@ rule at the same plus the `mac` label on issues.
 - **A person's own rule** replaces their roles' rules entirely.
 - **A role without a rule** sees only their own (PRs, issues and QA at
   "their own"), until a planner sets one.
-- **Planners** (`planners:` in `hub.config.yaml`) see everything, whatever
-  the rules.
+- **Planners** (the `planner` role, and the owners) see everything,
+  whatever the rules; their role has no rule to set.
 
 The Hub starts with one rule: `dev` sees every PR and issue, and no QA work
 (the QA page and Today's To test are the QAs' and the planners'). An issue
@@ -159,11 +184,11 @@ The planners set the rules on the **Access** page (`/plan/access`), from
 the foot of the sidebar or the Control room's steering, shown to planners
 only:
 
-- **Sign-in teams**: the config's teams (locked) and those the planners
-  added (who, when), each with its role. **Add a team** picks one of the
-  organisation's teams (read from GitHub) and gives it a role, an existing
-  one or a new one; the pencil changes an added team's role and the bin
-  removes it. A new role starts without a rule: its members see only their
+- **Sign-in teams**: every sign-in team (who added it, hub.config.yaml for
+  the config's, and when), each with its role. **Add a team** picks one of
+  the organisation's teams (read from GitHub) and gives it a role, an
+  existing one or a new one (`planner` makes its members planners); the
+  pencil changes a team's role and the bin removes it. A new role starts without a rule: its members see only their
   own until a planner sets one.
 - **Sign-in logins**: the people let in by their login (who added them,
   when), each with its role. **Add a login** takes a GitHub login and a
@@ -171,12 +196,14 @@ only:
   bin takes them off.
 - **Roles**: each role the sign-in teams and logins give (and `contributor`,
   the one new logins start with), with its rule or "no rule: only their
-  own", to edit or remove. A role nobody is given any more (its team left
-  the config, or was removed here) keeps its rule until it is removed.
-- **People**: the sign-in teams' members (read from GitHub every 10
-  minutes), the sign-in logins, anyone who has signed in, and anyone with a rule of their own,
-  with their roles. Each follows their roles, or has a rule of their own, set
-  from the pencil.
+  own", to edit or remove; not `planner`, who sees everything. A role nobody
+  is given any more (its team was removed) keeps its rule until it is
+  removed.
+- **People**: the [roster](#the-roster) (the teams' members read from
+  GitHub every 10 minutes, the sign-in logins and the owners), whether or
+  not they have signed in yet, and anyone else with a rule of their own,
+  with their roles. Each follows their roles, or has a rule of their own,
+  set from the pencil.
 - **History**: every change (who, what, when).
 
 A rule's change applies at once: every open page is sent its cards again,
@@ -184,7 +211,21 @@ and its views follow. A team's change reaches those signed in at their next
 membership check (an open page: within a minute), while GitHub answers.
 Nothing is written to GitHub.
 
-## Upgrading to roles
+## Upgrading
+
+### To the roster
+
+The first start with the roster:
+
+- `planners:` in `hub.config.yaml` is read as `owners:`: the same people
+  stay planners, with their way back in. Rename it when convenient.
+- `signIn.teams` is added to the Access page's teams, once: the history
+  says so. From then on, change the teams in the page; the config's list
+  only adds a team it names that was never added before.
+- Everyone's membership recheck is made due, so the roles follow at each
+  person's next request.
+
+### To roles
 
 The first start with roles changes what the devs see:
 
@@ -193,7 +234,7 @@ The first start with roles changes what the devs see:
   the Devs team's role otherwise (`developer`, say) gives them that role
   within the hour.
 - `dev` starts with QA none: the QA page and Today's To test go to the
-  planners until the QA team is added. Set `planners:` before upgrading:
+  planners until the QA team is added. Set `owners:` before upgrading:
   without a planner, nobody can open the Access page to change it.
 
 The endpoints behind the page are in the [API](api.md#access).

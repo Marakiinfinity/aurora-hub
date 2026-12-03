@@ -188,7 +188,6 @@ export function buildTeamLoad(
     toTest: toTest.get(key(login)) ?? 0,
     also,
   });
-  const planners = new Set((snap.planners ?? []).map(key));
   const devs: LoadRow[] = [];
   const qa: LoadRow[] = [];
   const contributors: LoadRow[] = [];
@@ -196,7 +195,7 @@ export function buildTeamLoad(
   for (const p of people) {
     if (known.has(key(p.login))) continue;
     known.add(key(p.login));
-    const hats = workRoles(p.roles, planners.has(key(p.login)));
+    const hats = workRoles(p.roles);
     const dev = hats.includes('dev');
     const isQa = hats.includes('qa');
     if (dev) devs.push(row(p.login, isQa ? 'qa' : null));
@@ -278,10 +277,7 @@ export function buildControlRoom(
     triage,
     people: people.map((p) => ({
       login: p.login,
-      roles: workRoles(
-        p.roles,
-        (snap.planners ?? []).some((x) => same(x, p.login)),
-      ),
+      roles: workRoles(p.roles),
     })),
     team: buildTeamLoad(people, snap),
     cards: {

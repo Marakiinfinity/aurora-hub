@@ -21,15 +21,17 @@ export type NotificationRule = z.infer<typeof NotificationRule>;
 const Role = z.string().regex(ROLE_NAME, 'a role is lower-case words joined by dashes');
 
 /**
- * Who may sign in: the members of these teams of `org`, each team giving its
- * members a role. The older `team:` form (one team) is its members as `dev`.
+ * Who may sign in: the members of the teams of `org` the planners list on
+ * the Access page. `teams` here are added to that list at the first start
+ * that sees each of them (src/auth/sign-in-teams.ts), then edited there like
+ * any other. The older `team:` form (one team) is its members as `dev`.
  */
 const SignIn = z.union([
   // Strict: `team` and `teams` together is a mistake, not one of them ignored.
   z
     .object({
       org: z.string(),
-      teams: z.array(z.object({ team: z.string(), role: Role })).min(1, 'signIn.teams lists at least one team'),
+      teams: z.array(z.object({ team: z.string(), role: Role })).default([]),
     })
     .strict(),
   z
@@ -41,14 +43,20 @@ const SignIn = z.union([
     })),
 ]);
 
-export const FileConfig = z.object({
+const FileConfigShape = z.object({
   repo: z.object({ owner: z.string(), name: z.string() }),
   signIn: SignIn,
   /** Logins to ignore besides any author of type Bot or ending in [bot]. */
   bots: z.array(z.string()).default([]),
   hiddenLabels: z.array(z.string()).default(['on-hold', 'waiting-for-slot']),
-  /** Logins that may edit My queue's priority profiles and the team focus (the project manager…). */
-  planners: z.array(z.string()).default([]),
+  /**
+   * Planners nobody can take off in the Hub: always let in, with the
+   * planner role, whatever the teams (src/auth/roster.ts). The way in when
+   * the Access page has locked everyone out.
+   */
+  owners: z.array(z.string()).default([]),
+  /** The older name of `owners`, read as owners too. */
+  planners: z.array(z.string()).optional(),
   project: z.object({ name: z.string() }).default({ name: 'Aurora Team Planning' }),
   staleDays: z.number().int().positive().default(7),
   /** Days after its last commit before a task with commits and no PR asks "Open a PR?" (a person's work). */
@@ -57,6 +65,13 @@ export const FileConfig = z.object({
   notifications: z
     .object({ rules: z.array(NotificationRule).default(NotificationRule.options) })
     .default({ rules: NotificationRule.options }),
+});
+
+/** `planners`, the older name, joins `owners`: they were the planners, and keep their way in. */
+export const FileConfig = FileConfigShape.transform(({ planners, ...c }) => {
+  const owners = [...c.owners];
+  for (const p of planners ?? []) if (!owners.some((o) => o.toLowerCase() === p.toLowerCase())) owners.push(p);
+  return { ...c, owners };
 });
 export type FileConfig = z.infer<typeof FileConfig>;
 

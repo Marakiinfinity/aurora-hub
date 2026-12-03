@@ -180,7 +180,7 @@ export interface WorkItem {
 
 export interface MyWork {
   login: string;
-  /** hub.config.yaml `planners`: the project manager's items are theirs. */
+  /** The planner role: the project manager's items are theirs. */
   planner: boolean;
   /** The maintainer role (isMaintainer): the maintainer's moves are theirs. */
   maintainer: boolean;
@@ -283,9 +283,9 @@ export function authorPlace(
 export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): MyWork {
   const now = new Date(snap.computedAt);
   const l = login.toLowerCase();
-  const planner = (snap.planners ?? []).some((p) => same(p, login));
   const maintainer = isMaintainer({ roles: who.roles ? [...who.roles] : [] });
-  const roles = workRoles(who.roles, planner);
+  const roles = workRoles(who.roles);
+  const planner = roles.includes('planner');
   // Everything that is neither a test, a maintainer's nor a planner's: their own hat.
   const hat: Role = roles.includes('dev') || !roles.includes('contributor') ? 'dev' : 'contributor';
   const entries = queueEntries(l, snap);

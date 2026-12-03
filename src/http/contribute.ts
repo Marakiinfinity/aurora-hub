@@ -14,7 +14,7 @@
 
 import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { GITHUB_LOGIN, isContributor, offeredIn } from '../access/access.js';
+import { GITHUB_LOGIN, isContributor, isPlanner, offeredIn } from '../access/access.js';
 import type {} from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
 import type { TeamMember } from '../auth/team.js';
@@ -31,7 +31,6 @@ export interface ContributeOptions {
   db: Db;
   widgets: WidgetService;
   publicUrl: string;
-  planners: string[];
   /** The sign-in teams' members and the sign-in logins, with their roles: the contributors a planner sees. */
   teamMembers?: () => Promise<TeamMember[]>;
   /** The planners' View as (src/http/viewer.ts). */
@@ -45,9 +44,7 @@ const number = (v: unknown) => {
 
 export async function registerContribute(app: FastifyInstance, o: ContributeOptions) {
   const origin = new URL(o.publicUrl).origin;
-  const planners = new Set(o.planners.map((p) => p.toLowerCase()));
   const user = (req: FastifyRequest) => req.user as SessionUser;
-  const isPlanner = (req: FastifyRequest) => planners.has(user(req).login.toLowerCase());
   const noStore = async (_req: FastifyRequest, reply: FastifyReply) => {
     reply.header('cache-control', 'no-store');
   };
@@ -55,13 +52,13 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
     if (req.headers.origin !== origin) return reply.code(403).send({ error: 'cross-origin request refused' });
   };
   const plannerOnly = async (req: FastifyRequest, reply: FastifyReply) => {
-    if (!isPlanner(req)) return reply.code(403).send({ error: 'only a planner can offer issues' });
+    if (!isPlanner(user(req).roles)) return reply.code(403).send({ error: 'only a planner can offer issues' });
   };
   const write = { preHandler: [sameOrigin, app.requireSession, noStore] };
 
   // Contribute as `viewer` has it: theirs, or a planner's Offers; for someone a planner views as too.
   const contributeFor = async (viewer: Viewer, req: FastifyRequest): Promise<ContributeModel> => {
-    if (!planners.has(viewer.login.toLowerCase())) {
+    if (!isPlanner(viewer.roles)) {
       const { snap } = await o.widgets.view(viewer);
       const model = buildContribute(snap, { login: viewer.login, roles: viewer.roles, planner: false });
       // GitHub didn't call them a contributor yet: a merged PR of theirs the Hub has, then.
@@ -178,8 +175,10 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
   app.delete('/api/contribute/claims/:number', write, async (req, reply) => {
     const { n } = params(req);
     if (!n) return reply.code(400).send({ error: 'not an issue number' });
-    if (!(await releaseClaim(o.db, n, user(req).login, isPlanner(req))))
-      return reply.code(404).send({ error: isPlanner(req) ? `nobody claimed #${n}` : `you have not claimed #${n}` });
+    if (!(await releaseClaim(o.db, n, user(req).login, isPlanner(user(req).roles))))
+      return reply
+        .code(404)
+        .send({ error: isPlanner(user(req).roles) ? `nobody claimed #${n}` : `you have not claimed #${n}` });
     await o.widgets.refresh();
     return reply.code(204).send();
   });

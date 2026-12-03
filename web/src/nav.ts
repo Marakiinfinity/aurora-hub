@@ -7,7 +7,7 @@
 import { type Hat, workRoles } from '../../src/access/access.js';
 import type { Access } from './types.js';
 
-/** The roles the pages are offered by; `planner` is hub.config.yaml's `planners`, not a team role. */
+/** The roles the pages are offered by: the hats (src/access/access.ts workRoles). */
 export type NavRole = Hat;
 export type Zone = 'me' | 'team' | 'project';
 /** What a page needs the reader's access to leave something in. */
@@ -266,11 +266,11 @@ export const ZONES: { id: Zone; label: string }[] = [
 /**
  * The roles the pages are offered by: the hats the work engine gives
  * (src/access/access.ts workRoles), so the sidebar offers the pages of the
- * work Today holds. Any role but qa and contributor is a dev's; planner is
- * the `planners:` list.
+ * work Today holds. Any role but qa, contributor and planner is a dev's; a
+ * planner by their role, or by `access` (what the server resolved).
  */
 export function navRoles(roles: readonly string[], access: Pick<Access, 'from'> | null | undefined): Set<NavRole> {
-  return new Set(workRoles(roles, access?.from === 'planner'));
+  return new Set(workRoles(access?.from === 'planner' ? [...(roles ?? []), 'planner'] : roles));
 }
 
 /** What the reader's access leaves something in. */

@@ -3,9 +3,10 @@
 
 import pino from 'pino';
 import { githubOAuth } from './auth/github-oauth.js';
+import { RECHECK_MS } from './auth/routes.js';
 import { purgeExpiredSessions } from './auth/sessions.js';
 import { githubAccount } from './auth/sign-in-people.js';
-import { dropConfigTeams, signInTeamsOf } from './auth/sign-in-teams.js';
+import { recheckSoon, seedConfigTeams, signInTeamsOf } from './auth/sign-in-teams.js';
 import { cachedTeamMembers, orgTeams, teamMembers, teamMembership } from './auth/team.js';
 import { githubAccess, loadConfig } from './config/config.js';
 import { openDb } from './db/client.js';
@@ -141,15 +142,15 @@ if (gh) {
 }
 
 {
-  const dropped = await dropConfigTeams(db, config.signIn.teams);
-  if (dropped.length)
-    log.info(
-      { teams: dropped },
-      'sign-in teams now in hub.config.yaml: the ones added on the Access page are forgotten',
-    );
+  const added = await seedConfigTeams(db, config.signIn.teams);
+  if (added.length) {
+    log.info({ teams: added }, 'sign-in teams of hub.config.yaml added to the Access page');
+    // Their members' roles follow at their next request, not within the hour.
+    await recheckSoon(db, new Date(), RECHECK_MS);
+  }
 }
-// The config's teams and those the planners added, read on every check.
-const signInTeams = signInTeamsOf(db, config.signIn.teams);
+// The sign-in teams, as the planners list them on the Access page: read on every check.
+const signInTeams = signInTeamsOf(db);
 const members = gh
   ? cachedTeamMembers(
       () => teamMembers(gh as GitHubApi, config.signIn.org, signInTeams),
@@ -162,8 +163,7 @@ const app = await buildServer({
   db,
   bus,
   repo: { owner: config.repo.owner, name: config.repo.name },
-  planners: config.planners,
-  signInTeams: config.signIn.teams,
+  owners: config.owners,
   teamMembers: members,
   orgTeams: gh ? () => orgTeams(gh as GitHubApi, config.signIn.org) : undefined,
   onSignInTeamsChanged: () => members?.clear(),

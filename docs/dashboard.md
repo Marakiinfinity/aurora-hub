@@ -50,7 +50,7 @@ Which pages it offers follows your roles, from one table
 | Epics and milestones  | yes | yes                    | yes         | yes          |
 | Crashes               | yes | yes                    | yes         | yes          |
 
-Planner is the `planners:` list of `hub.config.yaml`; with several roles
+Planner is the `planner` role ([Access](access.md#the-roster)); with several roles
 you get the pages of each. Someone with none of these roles gets a dev's.
 Roles only decide what is offered: a page left out still opens from a link
 or search, with what your access shows. A page your access empties (Pull
@@ -296,7 +296,7 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
 ## Control room
 
 The planners' home (`/plan`, `web/src/ControlRoom.tsx`, from `GET
-/api/plan`, `src/widgets/control-room.ts`), for the `planners:` list only;
+/api/plan`, `src/widgets/control-room.ts`), for the planners only;
 it reads the whole snapshot, which a planner sees anyway.
 
 - **Six cards**, three a row, each opening the page behind it:

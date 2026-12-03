@@ -131,10 +131,9 @@ A Hub already running on a token (below) keeps its data and its sessions:
 
 The App's user authorization (OAuth web flow, with PKCE) only tells the Hub
 who signed in: the user token is dropped right after, never stored. Team
-membership (`signIn.org` / `signIn.teams` in `hub.config.yaml`: each team of
-`Aurora-Viewer` whose members may sign in, with the role it gives, `Devs` as
-`dev` by default, and the teams the planners add in the
-[Access page](access.md#roles)) is asked with the installation token, so the App needs
+membership (the teams of `signIn.org` the planners list in the
+[Access page](access.md#sign-in-teams), each with the role it gives;
+`signIn.teams` in `hub.config.yaml` adds the first ones) is asked with the installation token, so the App needs
 organisation **Members: Read** (without an App, with the token: below). An
 invitation not yet accepted does not count. Each team is asked, and the
 roles of all those someone is on decide what they see ([Access](access.md)).

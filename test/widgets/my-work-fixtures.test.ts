@@ -6,7 +6,7 @@ import type { Snapshot } from '../../src/widgets/model.js';
 import { buildMyWork, type MyWork, STAGES } from '../../src/widgets/my-work.js';
 import { loadSnapshot } from '../../src/widgets/snapshot.js';
 import type { SnapshotAgentRow } from '../../src/widgets/work.js';
-import { FIXTURE_USERS, PLANNERS, REPO, seedFixtures } from '../e2e/fixtures.js';
+import { FIXTURE_USERS, REPO, seedFixtures } from '../e2e/fixtures.js';
 import { testDb } from '../helpers/db.js';
 
 const NOW = new Date('2026-11-28T10:00:00.000Z');
@@ -21,7 +21,6 @@ beforeAll(async () => {
   close = t.close;
   await seedFixtures(t.db, NOW);
   snap = await loadSnapshot(t.db, REPO.id, { bots: [] }, NOW);
-  snap.planners = PLANNERS;
 });
 afterAll(async () => close());
 

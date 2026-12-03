@@ -84,13 +84,13 @@ beforeEach(async () => {
   ])
     await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
   const bus = localBus();
-  widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [], planners: ['pm'] } });
+  widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] } });
   app = await buildServer({
     db,
     bus,
     widgets,
     webhookSecret: 'x',
-    planners: ['pm'],
+    owners: ['pm'],
     teamMembers: async () => [
       { login: 'pm', roles: ['dev'] },
       { login: 'bob', roles: ['dev'] },
