@@ -88,6 +88,12 @@ describe("the config's teams", () => {
     expect(await seedConfigTeams(db, CONFIG)).toEqual(['devs', 'qa']);
   });
 
+  it('keep removals made at the same time', async () => {
+    await seedConfigTeams(db, CONFIG);
+    await Promise.all([removeHubTeam(db, 'devs', 'pm'), removeHubTeam(db, 'qa', 'lee')]);
+    expect(await seedConfigTeams(db, CONFIG)).toEqual([]);
+  });
+
   it('come back once a rollback dropped them from the list', async () => {
     await seedConfigTeams(db, CONFIG);
     // An image before the roster forgot the teams its config named.

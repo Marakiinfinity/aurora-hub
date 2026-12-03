@@ -63,6 +63,7 @@ describe('the owners', () => {
 
   it('are let in on no team, their planner role added on each read', async () => {
     const owners = ownersOf(db, ['pat']);
+    await owners.pin('Pat', 1);
     const check = withOwners(owners, async (login) => (login === 'bob' ? { state: 'active', roles: ['dev'] } : none));
     // The role isn't stored with the membership: taking them out of the config holds at the next start.
     expect(await check('Pat', 1)).toEqual({ state: 'active', roles: [] });
@@ -71,22 +72,33 @@ describe('the owners', () => {
     expect(await ownerRoles(owners, PAT, ['dev'])).toEqual(['dev', 'planner']);
     expect(await ownerRoles(owners, PAT, ['planner'])).toEqual(['planner']);
     expect(await ownerRoles(owners, { id: 2, login: 'bob' }, ['dev'])).toEqual(['dev']);
+    // Out of the config: no longer a planner, whatever their session holds.
     expect(await ownerRoles(ownersOf(db, []), PAT, ['dev'])).toEqual(['dev']);
   });
 
-  it('are pinned to the first account that signs in with the login', async () => {
-    expect(await ownersOf(db, ['pat']).has('Pat', 1)).toBe(true);
-    // Someone who took up the login later; another process asking agrees.
+  it('are pinned at sign-in to the first account with the login, never by a session', async () => {
+    const owners = ownersOf(db, ['pat']);
+    // A session from before a rename still says `pat`: reading it pins nothing.
+    expect(await owners.has('pat', 66)).toBe(false);
+    expect(await ownerRoles(owners, { id: 66, login: 'pat' }, [])).toEqual([]);
+    // The owner signs in through GitHub: their account takes the pin, in every process.
+    await owners.pin('Pat', 1);
     const again = ownersOf(db, ['pat']);
+    expect(await again.has('pat', 1)).toBe(true);
+    // Someone who takes up the login later is not an owner, even signing in.
+    await again.pin('pat', 99);
     expect(await again.has('pat', 99)).toBe(false);
     expect(await withOwners(again, async () => none)('pat', 99)).toEqual(none);
-    expect(await again.has('pat', 1)).toBe(true);
-    // Without an account to check, nobody is an owner.
+    // A login no owner has is never pinned; without an account to check, nobody is an owner.
+    await again.pin('bob', 2);
+    expect(await again.has('bob', 2)).toBe(false);
     expect(await again.has('pat', undefined)).toBe(false);
   });
 
   it("fail as the teams' check does while GitHub can't answer", async () => {
-    const check = withOwners(ownersOf(db, ['pat']), async () => {
+    const owners = ownersOf(db, ['pat']);
+    await owners.pin('pat', 1);
+    const check = withOwners(owners, async () => {
       throw new Error('GitHub is down');
     });
     await expect(check('pat', 1)).rejects.toThrow('GitHub is down');

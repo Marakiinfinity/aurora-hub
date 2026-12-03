@@ -38,6 +38,8 @@ export async function setHubTeam(
 ): Promise<'added' | 'changed' | 'same'> {
   const team = t.team.toLowerCase();
   return db.transaction(async (tx) => {
+    // Listed again, whatever happens next: the config may bring it back if it is lost.
+    await unmarkRemoved(tx, team);
     const [was] = await tx.select().from(signInTeams).where(eq(signInTeams.team, team));
     if (was?.role === t.role) return 'same';
     if (was) {
@@ -52,8 +54,6 @@ export async function setHubTeam(
       .onConflictDoNothing()
       .returning();
     if (!added.length) return 'same';
-    const removed = await removedTeams(tx);
-    if (removed.delete(team)) await saveRemoved(tx, removed);
     await tx.insert(accessLog).values({ by, text: `added the sign-in team ${t.name}, as ${t.role}` });
     return 'added';
   });
@@ -64,9 +64,7 @@ export async function removeHubTeam(db: Db, team: string, by: string): Promise<b
   return db.transaction(async (tx) => {
     const [gone] = await tx.delete(signInTeams).where(eq(signInTeams.team, team.toLowerCase())).returning();
     if (!gone) return false;
-    const removed = await removedTeams(tx);
-    removed.add(gone.team);
-    await saveRemoved(tx, removed);
+    await markRemoved(tx, gone.team);
     await tx.insert(accessLog).values({ by, text: `removed the sign-in team ${gone.name} (${gone.role})` });
     return true;
   });
@@ -75,27 +73,29 @@ export async function removeHubTeam(db: Db, team: string, by: string): Promise<b
 /** Who added the teams hub.config.yaml names, in the list and the history. */
 export const CONFIG_ADDER = 'hub.config.yaml';
 /**
- * The teams the planners removed (lower-case slugs): the config doesn't add
- * them again. Removals, not additions, are kept: a team the database lost
- * (a rollback to an image that dropped the config's teams from it) comes
- * back at the next start.
+ * The teams the planners removed, one `sync_meta` row each (so removals at
+ * the same time don't overwrite each other): the config doesn't add them
+ * again. Removals, not additions, are kept: a team the database lost (a
+ * rollback to an image that dropped the config's teams from it) comes back
+ * at the next start.
  */
-const REMOVED = 'sign-in-teams-removed';
+const REMOVED = 'sign-in-team-removed:';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
-async function removedTeams(tx: Tx): Promise<Set<string>> {
-  const [meta] = await tx.select().from(syncMeta).where(eq(syncMeta.key, REMOVED));
-  return new Set((meta?.value as string[] | undefined) ?? []);
-}
-
-async function saveRemoved(tx: Tx, removed: Set<string>) {
-  const value = [...removed].sort();
-  await tx
+const markRemoved = (tx: Tx, team: string) =>
+  tx
     .insert(syncMeta)
-    .values({ key: REMOVED, value })
-    .onConflictDoUpdate({ target: syncMeta.key, set: { value, updatedAt: new Date().toISOString() } });
-}
+    .values({ key: REMOVED + team, value: true })
+    .onConflictDoNothing();
+const unmarkRemoved = (tx: Tx, team: string) => tx.delete(syncMeta).where(eq(syncMeta.key, REMOVED + team));
+const isRemoved = async (tx: Tx, team: string) =>
+  (
+    await tx
+      .select({ key: syncMeta.key })
+      .from(syncMeta)
+      .where(eq(syncMeta.key, REMOVED + team))
+  ).length > 0;
 
 /**
  * Adds the teams of hub.config.yaml the list lacks, unless a planner removed
@@ -104,11 +104,10 @@ async function saveRemoved(tx: Tx, removed: Set<string>) {
  */
 export async function seedConfigTeams(db: Db, config: SignInTeam[]): Promise<string[]> {
   return db.transaction(async (tx) => {
-    const removed = await removedTeams(tx);
     const added: string[] = [];
     for (const c of config) {
       const team = c.team.toLowerCase();
-      if (removed.has(team)) continue;
+      if (await isRemoved(tx, team)) continue;
       const rows = await tx
         .insert(signInTeams)
         .values({ team, name: c.team, role: c.role, addedBy: CONFIG_ADDER })

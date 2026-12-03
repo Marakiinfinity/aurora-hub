@@ -393,7 +393,8 @@ export const users = pgTable('users', {
   avatarUrl: text('avatar_url'),
   /**
    * Their roles on the roster (src/auth/roster.ts: the sign-in teams they
-   * are on, their login's, planner for an owner), as GitHub answered at sign-in or the hourly recheck.
+   * are on, their login's; an owner's planner role is added on read, never
+   * kept here), as GitHub answered at sign-in or the hourly recheck.
    */
   roles: jsonb('roles').$type<string[]>().notNull().default([]),
   createdAt: ts('created_at').notNull().defaultNow(),

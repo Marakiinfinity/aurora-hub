@@ -392,6 +392,8 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
 
     let membership: Awaited<ReturnType<MembershipCheck>>;
     try {
+      // The login is GitHub's answer now: the one place an owner's login is pinned to their account.
+      await owners.pin(user.login, user.id);
       membership = await (o.isMember as MembershipCheck)(user.login, user.id);
     } catch (err) {
       // Fail closed: no answer is not a yes.

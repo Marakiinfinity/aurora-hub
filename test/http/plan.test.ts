@@ -3,6 +3,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ownersOf } from '../../src/auth/roster.js';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
@@ -104,6 +105,8 @@ beforeEach(async () => {
     },
   });
   cookies.pm = await createSession(db, PM, NOW, ['dev']);
+  // As their first sign-in through GitHub does: the owner's login pinned to their account.
+  await ownersOf(db, ['pm']).pin(PM.login, PM.id);
   cookies.carla = await createSession(db, CARLA, NOW, ['contributor']);
   cookies.bob = await createSession(db, BOB, NOW, ['dev']);
   cookies.dana = await createSession(db, DANA, NOW, ['contributor']);

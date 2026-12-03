@@ -45,9 +45,12 @@ as for everyone. `planners:`, the older name of the list, is read as owners
 too.
 
 Each owner is pinned to the GitHub account that first signs in with their
-login, as the sign-in logins are kept by account: someone who later takes
-up a login an owner gave up is not an owner. An owner who renames their
-GitHub account is listed again under the new login.
+login through GitHub, as the sign-in logins are kept by account: someone
+who later takes up a login an owner gave up is not an owner. An owner who
+renames their GitHub account stops being one until `owners` names the new
+login. To move a pin (a login an owner gave up, now someone else's who
+signed in first), delete its row in `sync_meta` (`owner-id:<login>`, lower
+case): it holds at once.
 
 ### Sign-in teams
 

@@ -75,11 +75,12 @@ export class Pusher {
       .from(pushSubscriptions)
       .innerJoin(users, eq(users.githubId, pushSubscriptions.userId));
     const people = new Map<
-      string,
+      number,
       { id: number; login: string; roles: string[]; reasons: string[] | null; devices: typeof subs }
     >();
     for (const s of subs) {
-      const p = people.get(s.login.toLowerCase()) ?? {
+      // By account, not login: a login given up and taken by someone else is two people.
+      const p = people.get(s.userId) ?? {
         id: s.userId,
         login: s.login,
         roles: s.roles,
@@ -87,15 +88,17 @@ export class Pusher {
         devices: [],
       };
       p.devices.push(s);
-      people.set(s.login.toLowerCase(), p);
+      people.set(s.userId, p);
     }
 
     // What each person would be told of now: waits past the mark, and Act now
     // items by the reason that covers them. A reason's first look is silent
     // (its `primed` mark): what was there before it was chosen isn't news.
     const due = dueWaits(waitingSessions(snap.agents), now);
-    const plans = new Map<string, { waits: string[]; items: { key: string; primed: string }[]; primed: string[] }>();
-    for (const [l, p] of people) {
+    const plans = new Map<number, { waits: string[]; items: { key: string; primed: string }[]; primed: string[] }>();
+    for (const [id, p] of people) {
+      // The marks stay keyed by login, as they always were.
+      const l = p.login.toLowerCase();
       const reasons = reasonsOf(p.reasons);
       const waits = reasons.includes('session') ? due.filter((w) => w.login.toLowerCase() === l).map(waitKey) : [];
       const chosen = reasons.filter((r) => r !== 'session');
@@ -104,7 +107,7 @@ export class Pusher {
         key: actKey(l, i),
         primed: primedKey(l, choiceOf(i.reason)),
       }));
-      plans.set(l, { waits, items, primed: chosen.map((r) => primedKey(l, r)) });
+      plans.set(id, { waits, items, primed: chosen.map((r) => primedKey(l, r)) });
     }
     const all = [
       ...new Set([...plans.values()].flatMap((x) => [...x.waits, ...x.items.map((i) => i.key), ...x.primed])),
@@ -121,10 +124,10 @@ export class Pusher {
         .values(all.map((key) => ({ key, sentAt: now.toISOString() })))
         .onConflictDoUpdate({ target: pushSent.key, set: { sentAt: sql`excluded.sent_at` } });
       // One push per person and device: the service worker shows all of it.
-      for (const [l, plan] of plans) {
+      for (const [id, plan] of plans) {
         const news =
           plan.waits.some((k) => !sent.has(k)) || plan.items.some((i) => sent.has(i.primed) && !sent.has(i.key));
-        if (news) for (const d of people.get(l)?.devices ?? []) await this.push(d, now);
+        if (news) for (const d of people.get(id)?.devices ?? []) await this.push(d, now);
       }
     }
     // Marks of what is gone, after the ones still there were refreshed: a Hub

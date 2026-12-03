@@ -4,6 +4,7 @@
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApiToken } from '../../src/auth/api-tokens.js';
+import { ownersOf } from '../../src/auth/roster.js';
 import { RECHECK_MS, SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import { seedConfigTeams } from '../../src/auth/sign-in-teams.js';
@@ -148,6 +149,8 @@ beforeEach(async () => {
   githubUsers = { carla: { id: 7, login: 'Carla' }, dan: { id: 9, login: 'dan' } };
   lookups = [];
   cookies.pm = await createSession(db, PM, NOW, ['dev']);
+  // As their first sign-in through GitHub does: the owner's login pinned to their account.
+  await ownersOf(db, ['pm']).pin(PM.login, PM.id);
   cookies.bob = await createSession(db, BOB, NOW, ['dev']);
   cookies.ann = await createSession(db, ANN, NOW, ['qa']);
 });
@@ -610,6 +613,7 @@ describe('the planners', () => {
   });
 
   it('leaves out whoever took up an owner’s login on another account', async () => {
+    // pm signed in through GitHub first (beforeEach): the login is pinned to their account.
     expect((await get('pm', '/api/me')).json()).toMatchObject({ access: { from: 'planner' } });
     cookies.taker = await createSession(db, { id: 66, login: 'pm', name: null, avatarUrl: null }, NOW, ['dev']);
     expect((await get('taker', '/api/access')).statusCode).toBe(403);

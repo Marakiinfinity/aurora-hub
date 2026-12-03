@@ -133,6 +133,7 @@ requests, in this order.
   - ⬜ Later: rolling back to an image before this PR needs `planners:` in hub.config.yaml again if it was renamed to `owners:`.
   - ⬜ Later: the Access page's role pickers don't suggest `planner`, and its Roles list doesn't say which teams or logins give it (PR 4's page).
   - ⬜ Later: when the roster can't be read, the Control room's team load is empty rather than listing the planners.
+  - ⬜ Later: the roster marks an owner's login as a planner before anyone signs in with it, and even when the account holding it now isn't the pinned one (display only: the server checks the pin).
 - ⬜ PR 2: fixed roles (Planner, Maintainer, Dev, QA, Contributor) and the access table, with a person's exceptions as tags.
 - ⬜ PR 3: Focus + Areas in place of the profiles, with a migration from today's profiles.
 - ⬜ PR 4: the Team page (`/plan/team`): a Focus card, the roster as a table, a side panel per person.

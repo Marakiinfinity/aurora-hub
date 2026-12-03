@@ -74,15 +74,19 @@ export function rosterOf(db: Db, owners: Owners, teams?: () => Promise<TeamMembe
 
 /**
  * hub.config.yaml `owners`, each pinned to the GitHub account that first
- * signs in with that login: a login given up and taken by someone else then
- * makes nobody an owner, as sign-in logins are kept by id
- * (./sign-in-people.ts). The pins live in `sync_meta`, one row each, so two
- * processes agree on the first.
+ * signs in with that login through GitHub (`pin`, at the OAuth callback,
+ * where the login is GitHub's answer now, never a session's older one): a
+ * login given up and taken by someone else then makes nobody an owner, as
+ * sign-in logins are kept by id (./sign-in-people.ts). The pins live in
+ * `sync_meta`, one row each, so every process agrees on the first; to move
+ * one, delete its row (`owner-id:<login>`).
  */
 export interface Owners {
   /** As the config lists them: for the roster. */
   logins: string[];
-  /** Whether `login`, signed in as GitHub account `id`, is an owner. */
+  /** Pins `login` to account `id` if it is an owner's and not pinned yet: at sign-in only. */
+  pin(login: string, id: number): Promise<void>;
+  /** Whether `login`, as account `id`, is an owner: pinned to that account. */
   has(login: string, id: number | undefined): Promise<boolean>;
 }
 
@@ -90,27 +94,29 @@ const PIN = 'owner-id:';
 
 export function ownersOf(db: Db, logins: string[]): Owners {
   const listed = new Set(logins.map(key));
-  // Pins never change: once read, kept for the process's life.
-  const pins = new Map<string, number>();
   return {
     logins,
+    async pin(login, id) {
+      if (!listed.has(key(login))) return;
+      await db
+        .insert(syncMeta)
+        .values({ key: PIN + key(login), value: id })
+        .onConflictDoNothing();
+    },
+    // Read each time, not cached: a pin deleted to move it holds at once, in every process.
     async has(login, id) {
       if (id === undefined || !listed.has(key(login))) return false;
-      let pin = pins.get(key(login));
-      if (pin === undefined) {
-        const k = PIN + key(login);
-        await db.insert(syncMeta).values({ key: k, value: id }).onConflictDoNothing();
-        const [row] = await db.select().from(syncMeta).where(eq(syncMeta.key, k));
-        pin = Number(row?.value);
-        pins.set(key(login), pin);
-      }
-      return pin === id;
+      const [row] = await db
+        .select()
+        .from(syncMeta)
+        .where(eq(syncMeta.key, PIN + key(login)));
+      return row !== undefined && Number(row.value) === id;
     },
   };
 }
 
 /** No owners: for tests and a Hub that lists none. */
-export const NO_OWNERS: Owners = { logins: [], has: async () => false };
+export const NO_OWNERS: Owners = { logins: [], pin: async () => {}, has: async () => false };
 
 /**
  * The owners let in by any check, with the roles the teams and logins give
