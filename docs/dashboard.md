@@ -303,8 +303,10 @@ it reads the whole snapshot, which a planner sees anyway.
   - **Where the time goes** (Pull requests): the PRs merged in the last 30
     days, from opened to done (merged with no QA issue, or merged and every
     QA issue it waits on had its QA's say after the merge: their comment,
-    the issue closed or set Done; one closed or Done before the merge waits
-    on nothing), median, against the 30 days before; and
+    the issue closed or set Done; one closed before the merge, or set Done
+    before it or within 10 minutes of it, waits on nothing; a close within
+    10 minutes of the merge is the merge's own, its `Closes #n`, and no
+    test), median, against the 30 days before; and
     the median of each stage over the PRs that went through it: from opened
     to the first review comment by someone other than the author
     (`## Review`, `## Relecture`, `## Maintainer review`,
@@ -324,9 +326,10 @@ it reads the whole snapshot, which a planner sees anyway.
     open PRs.
   - **QA queue** (QA): the issues to test now, as To test has them (in
     Waiting Review, `qa-assigned`, a QA named, no comment by them since it
-    got there), and the oldest; the last 7 days' tested (QA issues their QA
-    commented on) and arrived (QA issues a PR merged for), and whether QA
-    keeps up.
+    got there), and the oldest; the last 7 days' tested (QA issues whose QA
+    had their say since the latest merge for them, as Where the time goes
+    has it: a comment, the issue closed or set Done) and arrived (QA issues
+    a PR merged for), and whether QA keeps up.
   - **Bugs in vs out** (Board): the bugs (issue type Bug, or the `bug`
     label) opened in the last 14 days against those closed as done, the
     difference on top; one closed as not planned or a duplicate counts in
@@ -355,8 +358,9 @@ it reads the whole snapshot, which a planner sees anyway.
   contributor free since their PR merged in the last 14 days, with
   **Offer #n** for an issue that suits them: Todo, nobody on it, offered it
   or with an open PR on it, sharing the most labels with that PR, a
-  `good first issue` counting one more, then by Priority and age, and
-  Offers to pick another); **Stalled** (Todo assigned and untouched for
+  `good first issue` counting one more, then by Priority and age, and not
+  one suggested to a contributor whose merge is newer, and Offers to pick
+  another); **Stalled** (Todo assigned and untouched for
   twice `staleDays`, stuck issues, In progress with nobody on it);
   **Blocked** (people blocked, stuck PRs). Triage shows under All. What
   the Hub doesn't write has a link to GitHub on its row; under View as,

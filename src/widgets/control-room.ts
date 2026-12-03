@@ -2,10 +2,10 @@
 // items from their work (src/widgets/my-work.ts), never a maintainer's (no
 // PR decision, merge or run approval); the Triage inbox, oldest first; the
 // team's load, what each dev, QA and contributor has on now, each piece of
-// work counted once; and the flow: the wait for a first review
-// (contributors' PRs against the team's), the merge queue, the PRs past
-// their stuck limit, the outside PRs in line. Pure, for the tests: the route
-// gives the people who sign in.
+// work counted once; and six cards on the flow: where the time goes, the
+// wait for a first review, the QA queue, bugs in vs out, crash health and
+// what the next release would ship. Pure, for the tests: the route gives the
+// people who sign in.
 
 import { workRoles } from '../access/access.js';
 import { latestBuilds } from '../domain/builds.js';
@@ -313,9 +313,18 @@ const between = (from: string | null | undefined, to: string | null | undefined)
   from && to && to >= from ? (Date.parse(to) - Date.parse(from)) / HOUR : null;
 
 /**
+ * A PR's `Closes #n` closes the issue as it merges, and a board's "item
+ * closed" workflow sets it Done right after: within this of the merge, a
+ * close or a move to Done is the merge's, not the QA's say.
+ */
+const BY_THE_MERGE_MS = 10 * 60_000;
+const byTheMerge = (at: string, mergedAt: string) => Date.parse(at) - Date.parse(mergedAt) <= BY_THE_MERGE_MS;
+
+/**
  * The QA issues a merged PR waits on: those it is linked to, but one closed
- * or set Done before the merge (or closed at a time the Hub doesn't know),
- * which has nothing left to test for it.
+ * before the merge (or closed at a time the Hub doesn't know), or set Done
+ * before it or with it, which has nothing left to test for it. One the merge
+ * closed but left in Waiting Review still waits for its QA.
  */
 function qaOf(p: MergedPr, qa: Map<number, QaIssue>): QaIssue[] {
   return p.issues
@@ -323,16 +332,20 @@ function qaOf(p: MergedPr, qa: Map<number, QaIssue>): QaIssue[] {
     .filter(
       (i): i is QaIssue =>
         !!i &&
-        !(i.state === 'closed' && (!i.closedAt || i.closedAt <= p.mergedAt)) &&
-        !(i.boardStatus === 'Done' && i.statusSince && i.statusSince <= p.mergedAt),
+        !(i.state === 'closed' && (!i.closedAt || i.closedAt < p.mergedAt)) &&
+        !(i.boardStatus === 'Done' && i.statusSince && byTheMerge(i.statusSince, p.mergedAt)),
     );
 }
 
-/** When the QA had their say on `i` after `mergedAt`: their comment, its closing or its move to Done; null while still to test. */
-function testedAfter(i: QaIssue, mergedAt: string): string | null {
-  if (i.qaCommentedAt && i.qaCommentedAt > mergedAt) return i.qaCommentedAt;
-  if (i.closedAt && i.closedAt > mergedAt) return i.closedAt;
-  if (i.boardStatus === 'Done' && i.statusSince && i.statusSince > mergedAt) return i.statusSince;
+/**
+ * When the QA had their say on `i` after `mergedAt` (null: any time): their
+ * comment, its closing or its move to Done, but not the merge's own close;
+ * null while still to test.
+ */
+function testedAfter(i: QaIssue, mergedAt: string | null): string | null {
+  if (i.qaCommentedAt && (!mergedAt || i.qaCommentedAt > mergedAt)) return i.qaCommentedAt;
+  if (i.closedAt && (!mergedAt || !byTheMerge(i.closedAt, mergedAt))) return i.closedAt;
+  if (i.boardStatus === 'Done' && i.statusSince && (!mergedAt || i.statusSince > mergedAt)) return i.statusSince;
   return null;
 }
 
@@ -398,12 +411,21 @@ export function qaQueueCard(snap: Snapshot, now: Date): ControlRoomCards['qaQueu
       .filter((p) => p.mergedAt >= week)
       .flatMap((p) => p.issues.filter((n) => qaNumbers.has(n))),
   );
+  // Tested as the other cards have it (testedAfter): the QA's say since the latest merge for
+  // the issue, a comment or its closing or move to Done; not a comment on one tested long ago.
+  const lastMerge = new Map<number, string>();
+  for (const p of snap.mergedRecent ?? [])
+    for (const n of p.issues) if (p.mergedAt > (lastMerge.get(n) ?? '')) lastMerge.set(n, p.mergedAt);
+  const tested = (snap.qaIssues ?? []).filter((i) => {
+    const at = testedAfter(i, lastMerge.get(i.number) ?? null);
+    return !!at && at >= week;
+  });
   return {
     toTest: waiting.length,
     oldestHours: waiting.length
       ? Math.max(...waiting.map((b) => between(b.statusSince ?? b.updatedAt, now.toISOString()) ?? 0))
       : null,
-    tested: (snap.qaIssues ?? []).filter((i) => !!i.qaCommentedAt && i.qaCommentedAt >= week).length,
+    tested: tested.length,
     arrived: arrived.size,
   };
 }
@@ -480,9 +502,8 @@ export function shipCard(snap: Snapshot): ControlRoomCards['ship'] {
     if (latest && p.mergedAt < latest) continue;
     const linked = qaOf(p, qa);
     if (!linked.length) noQa++;
-    // Done or closed after the merge: nothing left to test, even with no time the Hub knows.
-    else if (linked.every((i) => testedAfter(i, p.mergedAt) || i.boardStatus === 'Done' || i.state === 'closed'))
-      tested++;
+    // Done with no time the Hub knows: nothing left to test either. A close the merge made is no test.
+    else if (linked.every((i) => testedAfter(i, p.mergedAt) || (i.boardStatus === 'Done' && !i.statusSince))) tested++;
     else testing++;
   }
   const since = stable[0];

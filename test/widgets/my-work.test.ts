@@ -535,6 +535,43 @@ describe('a person’s work', () => {
     expect(item(worked, 'offer-91-nell')).toBeUndefined();
     expect(item(worked, 'next-mira')).toMatchObject({ issue: { number: 93 } });
 
+    // Two free contributors: the newer merge's gets the best issue, the other the next, never the same one.
+    const two = buildMyWork(
+      'alice',
+      { ...s, mergedRecent: [...(s.mergedRecent ?? []), merged(105, 'nina', '2026-11-22T00:00:00Z', ['inventory'])] },
+      {},
+    );
+    expect([item(two, 'next-mira')?.issue?.number, item(two, 'next-nina')?.issue?.number]).toEqual([92, 93]);
+    // With only one issue to suggest, the second has none.
+    const one = buildMyWork(
+      'alice',
+      {
+        ...s,
+        board: s.board.filter((b) => b.number !== 93),
+        mergedRecent: [...(s.mergedRecent ?? []), merged(105, 'nina', '2026-11-22T00:00:00Z', ['inventory'])],
+      },
+      {},
+    );
+    expect(item(one, 'next-nina')).toBeUndefined();
+
+    // No QA named and an answer not acted on age as the others do: slow after 3 days, stuck after 7.
+    const aged = buildMyWork(
+      'alice',
+      {
+        ...s,
+        board: s.board.map((b) =>
+          b.number === 83
+            ? { ...b, statusSince: '2026-11-20T00:00:00Z' }
+            : b.number === 85
+              ? { ...b, reporterCommentedAt: '2026-11-24T00:00:00Z' }
+              : b,
+        ),
+      },
+      {},
+    );
+    expect([item(m, 'issue-83')?.age, item(m, 'issue-85')?.age]).toEqual(['fresh', 'fresh']);
+    expect([item(aged, 'issue-83')?.age, item(aged, 'issue-85')?.age]).toEqual(['stuck', 'slow']);
+
     // A QA named late (the label touched the issue yesterday) isn't quiet yet; three days on, they are.
     const late = (updatedAt: string) =>
       buildMyWork(

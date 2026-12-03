@@ -713,7 +713,15 @@ function plannerItems(
       // one (its qa-assigned label) touches the issue, so a QA named late isn't quiet at once.
       const quiet = Date.parse(updated) > Date.parse(since) ? updated : since;
       if (!b.qa || !hasQaLabel(b.labels))
-        out.push(issue({ reason: 'no-qa', why: 'Waiting Review, no QA named', since, person: b.assignees[0] ?? null }));
+        out.push(
+          issue({
+            reason: 'no-qa',
+            why: 'Waiting Review, no QA named',
+            since,
+            age: ageOf('review', since, now),
+            person: b.assignees[0] ?? null,
+          }),
+        );
       // The planner's own test is theirs already (to-test).
       else if (!same(b.qa, login) && !spoke && ago(quiet) >= QA_QUIET_MS)
         out.push(
@@ -734,6 +742,7 @@ function plannerItems(
             reason: 'reporter-answered',
             why: `the reporter answered, still in ${FOR_REPORTER}`,
             since: b.reporterCommentedAt ?? since,
+            age: ageOf('review', b.reporterCommentedAt ?? since, now),
             person: b.assignees[0] ?? null,
           }),
         );
@@ -870,8 +879,9 @@ const FIRST_ISSUE = 'good first issue';
  * open issue assigned or claimed, nothing offered to them). Each with the
  * next issue to offer them: a Todo issue nobody is on, offered or has an open PR on, that
  * shares the most labels with the PRs they had merged lately (a `good first
- * issue` when none does), then by Priority, then the oldest. None to offer:
- * no item, since a planner can't act on it here.
+ * issue` when none does), then by Priority, then the oldest, and not one
+ * already suggested to a contributor whose merge is newer. None to offer: no
+ * item, since a planner can't act on it here.
  */
 function freeContributors(
   snap: Snapshot,
@@ -903,6 +913,8 @@ function freeContributors(
   );
   const out: Draft[] = [];
   const seen = new Set<string>();
+  // An issue suggested to one contributor isn't to the next: two offers of it would race to the claim.
+  const suggested = new Set<number>();
   // The newest merge first: each contributor once, from their latest.
   for (const p of [...merged].sort((a, b) => Date.parse(b.mergedAt) - Date.parse(a.mergedAt))) {
     const who = p.author as string;
@@ -915,11 +927,13 @@ function freeContributors(
         .flatMap((m) => m.labels.map((x) => x.toLowerCase()))
         .filter((x) => !HANDLING.has(x)),
     );
-    const scored = open.map((b) => {
-      const shared = b.labels.filter((x) => theirs.has(x.toLowerCase()));
-      const first = b.labels.some((x) => x.toLowerCase() === FIRST_ISSUE);
-      return { b, shared, first, score: shared.length * 2 + (first ? 1 : 0) };
-    });
+    const scored = open
+      .filter((b) => !suggested.has(b.number))
+      .map((b) => {
+        const shared = b.labels.filter((x) => theirs.has(x.toLowerCase()));
+        const first = b.labels.some((x) => x.toLowerCase() === FIRST_ISSUE);
+        return { b, shared, first, score: shared.length * 2 + (first ? 1 : 0) };
+      });
     const best = scored
       .filter((x) => x.score > 0)
       .sort((x, y) => {
@@ -934,6 +948,7 @@ function freeContributors(
       })[0];
     if (!best) continue;
     const { b } = best;
+    suggested.add(b.number);
     const why = best.shared.length ? `same label: ${best.shared.join(', ')}` : FIRST_ISSUE;
     out.push(
       base({

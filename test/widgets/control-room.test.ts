@@ -290,6 +290,59 @@ describe('the six cards', () => {
     expect(shipCard(s)).toMatchObject({ since: null, merged: 2, tested: 1, testing: 0, noQa: 1 });
   });
 
+  it("takes the merge's own close (Closes #n) as no test, and a close with a Done set by the merge as nothing to test", () => {
+    const s = snap({
+      qaIssues: [
+        // Closed by the merge a second later, still in Waiting Review: its QA hasn't had their say.
+        qaIssue(74, { state: 'closed', closedAt: '2026-11-25T00:00:01Z' }),
+        // Closed in the same second as the merge: the same.
+        qaIssue(75, { state: 'closed', closedAt: '2026-11-25T00:00:00Z' }),
+        // Closed by the merge and set Done by the board's workflow: nothing left to test.
+        qaIssue(76, {
+          state: 'closed',
+          closedAt: '2026-11-25T00:00:01Z',
+          boardStatus: 'Done',
+          statusSince: '2026-11-25T00:00:30Z',
+        }),
+        // Closed by the merge, tested a day later.
+        qaIssue(77, { state: 'closed', closedAt: '2026-11-25T00:00:01Z', qaCommentedAt: '2026-11-26T00:00:00Z' }),
+      ],
+      mergedRecent: [
+        merged(7, { issues: [74] }),
+        merged(8, { issues: [75] }),
+        merged(9, { issues: [76] }),
+        merged(10, { issues: [77] }),
+      ],
+    });
+    // #9 done at the merge (5 d), #10 a day after it (6 d); #7 and #8 still to test.
+    expect(timeCard(s, now)).toMatchObject({ count: 2, hours: (5 * 24 + 6 * 24) / 2, stages: { qa: 24 } });
+    expect(shipCard(s)).toMatchObject({ merged: 4, tested: 1, testing: 2, noQa: 1 });
+  });
+
+  it("counts the QA queue's tested as the other cards do: a say since the latest merge, a comment, a close or Done", () => {
+    const s = snap({
+      qaIssues: [
+        qaIssue(85, { boardStatus: 'Done', statusSince: '2026-11-27T00:00:00Z' }), // set Done, no comment
+        qaIssue(86, { qaCommentedAt: '2026-11-24T00:00:00Z' }), // a note before the merge that sent it back
+        qaIssue(87, { state: 'closed', closedAt: '2026-11-26T00:00:01Z' }), // closed by its merge: no test
+        qaIssue(88, { qaCommentedAt: '2026-11-27T00:00:00Z' }), // no merge the Hub knows: their comment counts
+        // Closed and set Done by its QA without a comment, no merge the Hub knows.
+        qaIssue(89, {
+          state: 'closed',
+          closedAt: '2026-11-27T00:00:00Z',
+          boardStatus: 'Done',
+          statusSince: '2026-11-27T00:00:00Z',
+        }),
+      ],
+      mergedRecent: [
+        merged(1, { issues: [85], mergedAt: '2026-11-24T00:00:00Z' }),
+        merged(2, { issues: [86], mergedAt: '2026-11-25T00:00:00Z' }),
+        merged(3, { issues: [87], mergedAt: '2026-11-26T00:00:00Z' }),
+      ],
+    });
+    expect(qaQueueCard(s, now)).toMatchObject({ tested: 3, arrived: 3 });
+  });
+
   it('counts the QA queue as To test has it, and the week in and out', () => {
     const s = snap({
       board: [

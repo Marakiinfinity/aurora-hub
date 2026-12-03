@@ -22,7 +22,7 @@ import { liveClaims, withClaims } from '../domain/contribute.js';
 import { net } from '../domain/dotnet-regex.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import { type CheckContext, lastAskComment, lastReviewComment, type PrState } from '../domain/pr-state.js';
-import { hasQaLabel } from '../domain/qa.js';
+import { hasQaLabel, QA_LABEL } from '../domain/qa.js';
 import type { TasksSummary } from '../domain/tasks.js';
 import { loadQueueChoice } from '../priorities/store.js';
 import { iso } from '../state/pr-state-store.js';
@@ -323,11 +323,29 @@ async function loadHistory(
         .groupBy(prComments.prNumber)
     : [];
   const firstAt = new Map(first.map((f) => [f.pr, iso(f.at)]));
+  // Only the columns the history reads, not the bodies: since the latest stable release can be months.
+  const qaColumns = {
+    number: issues.number,
+    labels: issues.labels,
+    qa: issues.qa,
+    boardStatus: issues.boardStatus,
+    state: issues.state,
+    statusSince: issues.statusSince,
+    qaCommentedAt: issues.qaCommentedAt,
+    closedAt: issues.closedAt,
+  };
   const closed = await db
-    .select()
+    .select(qaColumns)
     .from(issues)
-    .where(and(eq(issues.repoId, repoId), eq(issues.state, 'closed'), gte(issues.closedAt, since)));
-  const qaIssue = (i: typeof issues.$inferSelect): QaIssue => ({
+    .where(
+      and(
+        eq(issues.repoId, repoId),
+        eq(issues.state, 'closed'),
+        gte(issues.closedAt, since),
+        sql`exists (select 1 from jsonb_array_elements_text(${issues.labels}) l where lower(l) = ${QA_LABEL})`,
+      ),
+    );
+  const qaIssue = (i: Pick<typeof issues.$inferSelect, keyof typeof qaColumns>): QaIssue => ({
     number: i.number,
     qa: i.qa,
     boardStatus: i.boardStatus,
@@ -337,12 +355,27 @@ async function loadHistory(
     closedAt: i.closedAt ? iso(i.closedAt) : null,
   });
   const bugSince = new Date(now.getTime() - BUG_DAYS * 86_400_000).toISOString();
-  const isBug = (i: typeof issues.$inferSelect) =>
-    i.issueType?.toLowerCase() === 'bug' || i.labels.some((l) => l.toLowerCase() === 'bug');
   const bugs = await db
-    .select()
+    .select({
+      number: issues.number,
+      createdAt: issues.createdAt,
+      closedAt: issues.closedAt,
+      stateReason: issues.stateReason,
+      authorLogin: issues.authorLogin,
+      authorType: issues.authorType,
+    })
     .from(issues)
-    .where(and(eq(issues.repoId, repoId), or(gte(issues.createdAt, bugSince), gte(issues.closedAt, bugSince))));
+    .where(
+      and(
+        eq(issues.repoId, repoId),
+        or(gte(issues.createdAt, bugSince), gte(issues.closedAt, bugSince)),
+        // Issue type Bug, or the bug label, whatever the case.
+        or(
+          sql`lower(${issues.issueType}) = 'bug'`,
+          sql`exists (select 1 from jsonb_array_elements_text(${issues.labels}) l where lower(l) = 'bug')`,
+        ),
+      ),
+    );
   return {
     stableReleases: stable,
     mergedRecent: merged.map(
@@ -363,7 +396,7 @@ async function loadHistory(
     ),
     qaIssues: [...open, ...closed].filter((i) => hasQaLabel(i.labels)).map(qaIssue),
     recentBugs: bugs
-      .filter((i) => isBug(i) && !isBot(config, i.authorLogin, i.authorType))
+      .filter((i) => !isBot(config, i.authorLogin, i.authorType))
       .map(
         (i): RecentBug => ({
           number: i.number,

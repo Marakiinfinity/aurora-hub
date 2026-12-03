@@ -86,11 +86,11 @@ describe("the Control room's history", () => {
   it('keeps the QA issues open and closed since, and the bugs of the last 30 days', async () => {
     await db.insert(issues).values([
       issue(70, { labels: ['QA-assigned'], qa: 'tess', boardStatus: 'Waiting Review' }),
-      issue(71, { labels: ['qa-assigned'], state: 'closed', closedAt: daysAgo(10) }),
+      issue(71, { labels: ['QA-Assigned'], state: 'closed', closedAt: daysAgo(10) }), // labels in any case
       issue(72, { labels: ['qa-assigned'], state: 'closed', closedAt: daysAgo(70) }), // closed before the history
       issue(73, { issueType: 'Bug', createdAt: daysAgo(3) }),
       issue(74, {
-        labels: ['bug'],
+        labels: ['Bug'],
         state: 'closed',
         createdAt: daysAgo(60),
         closedAt: daysAgo(4),
@@ -98,6 +98,7 @@ describe("the Control room's history", () => {
       }),
       issue(75, { issueType: 'Bug', createdAt: daysAgo(40) }), // nothing lately
       issue(76, { createdAt: daysAgo(2) }), // not a bug
+      issue(77, { labels: ['docs'], state: 'closed', createdAt: daysAgo(5), closedAt: daysAgo(1) }), // neither
     ]);
     const s = await loadSnapshot(db, REPO.id, { bots: [] }, NOW);
     expect(s.qaIssues?.map((i) => [i.number, i.state, i.qa]).sort()).toEqual([
