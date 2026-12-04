@@ -298,7 +298,8 @@ function OwnerPlanner() {
           disabled={busy}
           onClick={() => void turn(!on)}
         >
-          {on ? 'Turn off' : 'Turn on'}
+          {/* Named apart from Notifications' Turn off, in the same dialog. */}
+          {on ? 'Turn planner access off' : 'Turn planner access on'}
         </button>
       </div>
       {plannerAnyway ? (
