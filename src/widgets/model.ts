@@ -668,7 +668,7 @@ export function focusView(login: string, snap: Snapshot): QueueFocus {
 export const PREVIEW_COUNT = NEXT_COUNT + 9;
 
 /**
- * The order `entries` gives, for the Priorities window: the PRs ready for a
+ * The order `entries` gives, for the Team page: the PRs ready for a
  * review (anyone's, as many as My queue suggests) and the board's Todo
  * issues, in one list as My queue shows them, with how many the limits leave
  * out.

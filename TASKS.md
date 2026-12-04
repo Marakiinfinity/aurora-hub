@@ -141,8 +141,10 @@ requests, in this order.
   - To check once deployed: the Priorities page shows the Focus from the team focus and each person's areas, the history says so; the Control room asks for the Focus's end; Today's order line names the Focus.
   - ⬜ Later: drop `queue_profiles` and `queue_choices` (kept, unread, so a rollback finds them) after the next release, with the `queue_profiles.labels` line above.
   - ⬜ Later: an ended Focus stops ordering at the next recompute (within 10 minutes, with GitHub sync running), not at its exact time; a PR's own milestone isn't read, only its issues'.
-  - ⬜ Later: the Control room asks about the Focus in a line at its top, not as a Needs you item; renewing opens the Priorities page (PR 4's Focus card may edit it in place).
-- ⬜ PR 4: the Team page (`/plan/team`): a Focus card, the roster as a table, a side panel per person.
+  - ⬜ Later: the Control room asks about the Focus in a line at its top, not as a Needs you item; renewing opens the Team page, whose Focus card edits it.
+- 🟡 PR 4: the Team page ([#94](https://github.com/Marakiinfinity/aurora-hub/issues/94); task `team-page`): one page at `/plan/team` in place of Access and Priorities (their addresses lead to it): the Focus and reviews first at the top; tabs, each at its own address, for People (the roster as a table: roles, areas, access, ways in, last seen; a row opens a side panel with that person's exceptions, role by login and areas), Who sees what, Ways in and one History; one Team link at the sidebar's foot, Today's order line and the Control room's steering lead to it.
+  - To check once deployed: the sidebar's foot shows Team, not Priorities and Access; an old bookmark to `/plan/access` or `/plan/priorities` opens the Team page; the roster lists everyone once, with their last sign-in.
+  - ⬜ Later: the roster has no filter or sort; with a large team, a search box or sorting by a column.
 
 ## Desktop app
 

@@ -122,7 +122,7 @@ export const NO_OWNERS: Owners = { logins: [], pin: async () => {}, has: async (
  * The owners let in by any check, with the roles the teams and logins give
  * them (the planner role is added when they are read: `ownerRoles`, so
  * taking someone out of `owners` holds from the next start). The way back in
- * if the Access page has locked everyone out. The other checks are still
+ * if the Team page has locked everyone out. The other checks are still
  * asked, and a failure there still fails the check, so an owner's other
  * roles don't drop while GitHub can't answer.
  */

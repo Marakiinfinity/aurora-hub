@@ -25,7 +25,7 @@ const Role = z.string().regex(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/, 'a role is lower-
 
 /**
  * Who may sign in: the members of the teams of `org` the planners list on
- * the Access page. `teams` here are added to that list at the first start
+ * the Team page. `teams` here are added to that list at the first start
  * that sees each of them (src/auth/sign-in-teams.ts), then edited there like
  * any other. The older `team:` form (one team) is its members as `dev`.
  */
@@ -55,7 +55,7 @@ const FileConfigShape = z.object({
   /**
    * Planners nobody can take off in the Hub: always let in, with the
    * planner role, whatever the teams (src/auth/roster.ts). The way in when
-   * the Access page has locked everyone out.
+   * the Team page has locked everyone out.
    */
   owners: z.array(z.string()).default([]),
   /** The older name of `owners`, read as owners too. */

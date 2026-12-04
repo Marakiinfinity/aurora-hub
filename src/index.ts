@@ -148,12 +148,12 @@ if (gh) {
 {
   const added = await seedConfigTeams(db, config.signIn.teams);
   if (added.length) {
-    log.info({ teams: added }, 'sign-in teams of hub.config.yaml added to the Access page');
+    log.info({ teams: added }, 'sign-in teams of hub.config.yaml added to the Team page');
     // Their members' roles follow at their next request, not within the hour.
     await recheckSoon(db, new Date(), RECHECK_MS);
   }
 }
-// The sign-in teams, as the planners list them on the Access page: read on every check.
+// The sign-in teams, as the planners list them on the Team page: read on every check.
 const signInTeams = signInTeamsOf(db);
 if (!config.owners.length && !(await signInTeams()).length)
   log.warn('no sign-in team and no owners: only the people listed by login can sign in');

@@ -5,21 +5,19 @@
 
 import {
   IconLayoutGrid,
-  IconListNumbers,
   IconLogout,
   IconMenu2,
   IconSearch,
   IconSettingsFilled,
-  IconShieldLock,
+  IconUsersGroup,
 } from '@tabler/icons-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import { ACCESS_PATH } from './Access';
 import { HAT_NAME, type NavPage, type NavRole, type navFor, type RoleView } from './nav';
 import { PAGE_ICONS } from './navIcons';
-import { PRIORITIES_PATH } from './Priorities';
 import { follow, useNavigations } from './route';
 import { openSearch } from './Search';
 import { StatusButton } from './Status';
+import { TEAM_PATH } from './Team';
 import { Avatar } from './WorkRow';
 
 export interface ShellProps {
@@ -32,7 +30,7 @@ export interface ShellProps {
   actOn?: string;
   live: 'live' | 'connecting' | 'offline';
   login?: string;
-  priorities: boolean;
+  /** A planner, with the planner role in view: the Team page at the foot. */
   planner: boolean;
   onSettings: () => void;
   /** The role selector (web/src/roleView.ts): their roles, none with one alone. */
@@ -152,30 +150,17 @@ export function Sidebar(p: ShellProps) {
         ))}
       </nav>
       <div className="side-foot">
-        {p.priorities ? (
-          <a
-            className="nav-item"
-            href={PRIORITIES_PATH}
-            onClick={follow(PRIORITIES_PATH)}
-            title="Priorities: how Today is ordered"
-            aria-label="Priorities: how Today is ordered"
-            aria-current={path === PRIORITIES_PATH ? 'page' : undefined}
-          >
-            <IconListNumbers size={18} className="nav-icon" aria-hidden />
-            <span className="nav-label">Priorities</span>
-          </a>
-        ) : null}
         {p.planner ? (
           <a
             className="nav-item"
-            href={ACCESS_PATH}
-            onClick={follow(ACCESS_PATH)}
-            title="Access: who sees what"
-            aria-label="Access: who sees what"
-            aria-current={path === ACCESS_PATH ? 'page' : undefined}
+            href={TEAM_PATH}
+            onClick={follow(TEAM_PATH)}
+            title="Team: who signs in, the Focus, who sees what"
+            aria-label="Team: who signs in, the Focus, who sees what"
+            aria-current={path.startsWith(TEAM_PATH) ? 'page' : undefined}
           >
-            <IconShieldLock size={18} className="nav-icon" aria-hidden />
-            <span className="nav-label">Access</span>
+            <IconUsersGroup size={18} className="nav-icon" aria-hidden />
+            <span className="nav-label">Team</span>
           </a>
         ) : null}
         <button type="button" className="nav-item" title="Settings" onClick={p.onSettings}>

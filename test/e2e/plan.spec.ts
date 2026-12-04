@@ -47,13 +47,19 @@ test("a planner's home is the Control room: the project's items, Triage, steerin
   await expect(qa.getByRole('rowheader', { name: /qa-ann/ })).toBeVisible();
   await expect(page.getByRole('table', { name: /^Devs/ })).toBeVisible();
 
-  // Steering: the Priorities page opens from here.
+  // Steering: the Team page opens from here.
   await page
     .locator('section', { has: page.getByRole('heading', { name: 'Steering' }) })
-    .getByRole('link', { name: /^Priorities/ })
+    .getByRole('link', { name: /^Team/ })
     .click();
-  await expect(page).toHaveURL(/\/plan\/priorities$/);
-  await expect(page.getByRole('region', { name: 'Priorities' })).toBeVisible();
+  await expect(page).toHaveURL(/\/plan\/team$/);
+  await expect(page.getByRole('region', { name: 'Team' })).toBeVisible();
+  // The old addresses lead to it, at their tab.
+  await page.goto('/plan/access');
+  await expect(page).toHaveURL(/\/plan\/team\/access$/);
+  await expect(page.getByRole('link', { name: 'Who sees what', exact: true })).toHaveAttribute('aria-current', 'page');
+  await page.goto('/plan/priorities');
+  await expect(page).toHaveURL(/\/plan\/team$/);
 });
 
 test('the Control room is for the planners', async ({ page, context }) => {
@@ -62,16 +68,16 @@ test('the Control room is for the planners', async ({ page, context }) => {
   await expect(page.getByText('The Control room is for the planners.')).toBeVisible();
 });
 
-test("Priorities and Access are the planners', not a dev's", async ({ page, context }) => {
+test("the Team page is the planners', not a dev's", async ({ page, context }) => {
   await context.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
   await page.goto('/auth/login?next=/today');
   await expect(page.locator('.today-order')).toContainText('Priority, then');
   // No way in: not in the sidebar's foot, not by Today's order line.
-  await expect(page.getByRole('link', { name: /^Priorities/ })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Access: who sees what' })).toHaveCount(0);
-  // And refused by address.
-  await page.goto('/plan/priorities');
-  await expect(page.getByRole('region', { name: 'Priorities' })).toContainText('The Priorities are for the planners.');
-  await page.goto('/plan/access');
-  await expect(page.getByRole('region', { name: 'Access' })).toContainText('planner');
+  await expect(page.getByRole('link', { name: /^Team/ })).toHaveCount(0);
+  await expect(page.locator('.today-order').getByRole('link')).toHaveCount(0);
+  // And refused by address, the old ones too.
+  for (const path of ['/plan/team', '/plan/team/access', '/plan/priorities', '/plan/access']) {
+    await page.goto(path);
+    await expect(page.getByRole('region', { name: 'Team' })).toContainText('The Team page is for the planners.');
+  }
 });

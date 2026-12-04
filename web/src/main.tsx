@@ -2,7 +2,6 @@ import { IconRefresh } from '@tabler/icons-react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { type ReactNode, StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AccessPage } from './Access';
 import { Board, Tasks } from './browse';
 import { ControlRoomPage } from './ControlRoom';
 import { Crashes } from './Crashes';
@@ -29,7 +28,6 @@ import {
   viewRoles,
 } from './nav';
 import { ContributePage, EpicPage, MilestonePage, PersonPage, QaPage } from './Pages';
-import { PrioritiesPage } from './Priorities';
 import { MissingPage, PrPage } from './PrPage';
 import { PrPanelProvider } from './PrPanel';
 import { PullsPage } from './Pulls';
@@ -37,11 +35,12 @@ import { PulsePage } from './Pulse';
 import { Activity, Builds, Epics, Milestones } from './phase2';
 import { ReleasesPage } from './Releases';
 import { actBy, RoleViewContext, saveRoleView, useSavedRoleView } from './roleView';
-import { isLensView, navigate, OFFERS_PATH, usePath, useRoute } from './route';
+import { isLensView, navigate, OFFERS_PATH, teamPath, usePath, useRoute } from './route';
 import { Search } from './Search';
 import { Settings } from './Settings';
 import { liveText, Sidebar, TabBar } from './Sidebar';
 import { savedStart, startOf } from './startPage';
+import { TeamPage } from './Team';
 import { TodayPage } from './Today';
 import { setActCount, setPageTitle } from './title';
 import type { Access, MeModel, SessionUser, TodayModel, WidgetId } from './types';
@@ -168,8 +167,6 @@ function App() {
     actOn,
     live,
     login: me?.login,
-    // The Priorities are the planners' alone (the owner's decision, docs/priorities.md).
-    priorities: roles.has('planner'),
     planner: access?.from === 'planner' && roles.has('planner'),
     onSettings: () => openSettings(),
     roleView: { hats, view, act: actByRole, all: act, pick },
@@ -233,10 +230,13 @@ function App() {
             )
           ) : route.page === 'offers' ? (
             <ContributePage />
+          ) : route.page === 'team' ? (
+            <TeamPage tab={route.tab} />
           ) : route.page === 'priorities' ? (
-            <PrioritiesPage />
+            // The Team page has them now: its People, with the Focus at the top.
+            <Redirect to={teamPath()} />
           ) : route.page === 'access' ? (
-            <AccessPage />
+            <Redirect to={teamPath('access')} />
           ) : route.page === 'view-as' ? (
             <ViewAsPage key={route.login} login={route.login} />
           ) : route.page === 'cards' ? (

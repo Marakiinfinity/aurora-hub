@@ -63,12 +63,14 @@ and `/activity` (search finds it; it isn't in the sidebar). The five PR
 cards gave way to [Pull requests](#pull-requests), My queue to Pulse's You
 tile. `/` opens your home (below), [Pulse](#pulse) is at `/pulse`, `/ship`
 opens Pull requests, the [Control room](#control-room) is at `/plan` with
-its steering pages under it (`/plan/priorities`, `/plan/access`,
-`/plan/offers`, and View as at `/plan/as/<login>`; Priorities and Access were windows, and the sidebar's foot
-links to them, Offers being under Team), and the other old addresses (`/today`, `/qa`,
-`/contribute`, a PR's, a person's) open what they did; a planner's
-`/contribute` leads to their Offers. Search and the Start page offer the
-Control room, Offers, Priorities and Access to the planners alone.
+its steering pages under it (the [Team page](access.md#the-team-page) at
+`/plan/team` and its tabs, `/plan/offers`, and View as at `/plan/as/<login>`;
+the sidebar's foot links to the Team page, Offers being under Team), and
+the other old addresses (`/today`, `/qa`, `/contribute`, a PR's, a
+person's, `/plan/access` and `/plan/priorities`, now the Team page's) open
+what they did; a planner's `/contribute` leads to their Offers. Search and
+the Start page offer the Control room, Offers and the Team page to the
+planners alone.
 
 **Your home** is where `/` and the logo lead, by your roles
 (`web/src/nav.ts`, `homeOf`): a planner's is the Control room; a
@@ -373,8 +375,9 @@ it reads the whole snapshot, which a planner sees anyway.
   assign it or set its Priority (the Hub only reads), whom it is offered to
   already, and **Offer** to another contributor (not a planner) when nobody
   is assigned (the Hub's own offers, [Contribute](#contribute)).
-- **Steering**: Priorities (the Focus), Offers (how many issues are
-  offered, and claimed) and Access, each a page under `/plan/...`.
+- **Steering**: the Team page (the Focus; who signs in, each person's areas),
+  Offers (how many issues are offered, and claimed) and Who sees what (the
+  Team page's access tab), each a page under `/plan/...`.
 - **View as**, at the top: pick a person and **View**, and `/plan/as/<login>` shows their
   home (the one their roles lead them to: Today, the Test bench,
   Contribute, a planner's Control room, or Pulse when their access empties
@@ -410,7 +413,7 @@ stage, each item once (`web/src/Today.tsx`):
   that stays in view while its rows scroll, with an info button that shows
   what the stage holds under it. A stage with nothing is one line. Up next's
   line says how it is ordered, empty or not, and for a planner opens the
-  Priorities page.
+  Team page.
 - **In flight** and **Waiting on others** folded to one line each (how
   many, and the first two), opening on a click; **Parked** (drafts, PRs on
   hold, what the limits left out) a line under them.
@@ -692,7 +695,7 @@ offered again as before.
   **Withdraw** for any planner's pick, their claims (**Claimed**, each with
   **Release**), the issues assigned to them on GitHub and their open PRs.
   Offers, withdrawals, claims and releases are in the
-  [Access page](access.md#the-access-page)'s history, which only the
+  [Team page](access.md#the-team-page)'s access history, which only the
   planners read: an offer widens what someone sees, a claim narrows what
   the others are offered.
 

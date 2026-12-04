@@ -1,16 +1,35 @@
-// Access: a planner gives the QA role its rule in the access table, and a
-// QA signing in sees only what it shows; a person's exceptions; the sign-in
-// teams and logins, each with one of the fixed roles.
+// Access, on the Team page: a planner gives the QA role its rule in the
+// access table, and a QA signing in sees only what it shows; a person's
+// exceptions in their side panel; the ways in (sign-in teams and logins),
+// each with one of the fixed roles.
 
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
+
+/** The Team page, from the sidebar's foot, at a tab. */
+async function team(page: Page, tab?: 'Who sees what' | 'Ways in' | 'History' | 'People') {
+  await page.getByRole('link', { name: 'Team: who signs in, the Focus, who sees what' }).click();
+  const pane = page.getByRole('region', { name: 'Team' });
+  if (tab) await pane.getByRole('link', { name: tab, exact: true }).click();
+  return pane;
+}
+
+/** The Team page's history, its tab opened. */
+async function history(page: Page) {
+  const pane = page.getByRole('region', { name: 'Team' });
+  await pane.getByRole('link', { name: 'History', exact: true }).click();
+  return pane.locator('.history');
+}
 
 test.describe.configure({ mode: 'serial' });
 
 test('a planner sets what the QAs see', async ({ page }) => {
   await page.goto('/auth/login');
   await expect(page.locator('.live')).toHaveText('Live');
-  await page.getByRole('link', { name: 'Access: who sees what' }).click();
-  const pane = page.getByRole('region', { name: 'Access' });
+  const pane = await team(page, 'People');
+  await expect(pane.locator('.team-table tr', { hasText: 'qa-ann' })).toContainText('QA');
+  await expect(pane.locator('.team-table tr', { hasText: 'qa-ann' })).toContainText('not yet');
+  await pane.getByRole('link', { name: 'Who sees what', exact: true }).click();
+  await expect(page).toHaveURL(/\/plan\/team\/access$/);
   // The fixed roles, in order, the planner's locked.
   const rows = pane.locator('.access-table tbody tr');
   await expect(rows.locator('b')).toHaveText(['Planner', 'Maintainer', 'Dev', 'QA', 'Contributor']);
@@ -19,12 +38,11 @@ test('a planner sets what the QAs see', async ({ page }) => {
   await expect(pane.getByLabel('Dev: QA')).toHaveValue('none');
   // No rule yet: their own.
   await expect(pane.getByLabel('QA: PRs')).toHaveValue('mine');
-  await expect(pane.locator('.rules li', { hasText: 'qa-ann' })).toContainText('QA · not signed in yet');
 
   // Each level is saved as it changes; a second change right after keeps the first.
   await pane.getByLabel('QA: PRs').selectOption({ label: 'None' });
   await pane.getByLabel('QA: issues').selectOption({ label: 'None' });
-  await expect(pane.locator('.history')).toContainText("tester set the qa role's rule: PRs none, issues none,");
+  await expect(pane.getByLabel('QA: issues')).toHaveValue('none');
   await expect(pane.getByLabel('QA: PRs')).toHaveValue('none');
   await pane.getByRole('button', { name: "Edit the QA role's labels" }).click();
   await pane.getByLabel('Add a label to Issues').fill('crash-triaged');
@@ -37,31 +55,39 @@ test('a planner sets what the QAs see', async ({ page }) => {
   await pane.getByRole('button', { name: 'Save' }).click();
   const qa = rows.filter({ has: page.locator('b', { hasText: /^QA$/ }) });
   await expect(qa).toContainText('Issues + crash-triaged');
-  await expect(pane.locator('.history')).toContainText(
-    "tester set the qa role's rule: PRs none, issues none + crash-triaged, QA their own",
-  );
+  const log = await history(page);
+  await expect(log).toContainText("tester set the qa role's rule: PRs none, issues their own");
+  await expect(log).toContainText("tester set the qa role's rule: PRs none, issues none + crash-triaged, QA their own");
 });
 
-test("a planner gives someone an exception to their roles' rule, then removes it", async ({ page }) => {
+test("a planner gives someone an exception to their roles' rule in their side panel, then removes it", async ({
+  page,
+}) => {
   await page.goto('/auth/login');
   await expect(page.locator('.live')).toHaveText('Live');
-  await page.getByRole('link', { name: 'Access: who sees what' }).click();
-  const pane = page.getByRole('region', { name: 'Access' });
-  const someone = pane.locator('.rules li').filter({ has: page.locator('.rule-who', { hasText: /^someone / }) });
-  await expect(someone).toContainText('Follows their roles');
-  await pane.getByRole('button', { name: 'Give someone an exception' }).click();
+  const pane = await team(page);
+  const row = pane.locator('.team-table tr', { has: page.getByRole('button', { name: 'Open someone' }) });
+  await expect(row).toContainText("their roles'");
+  await pane.getByRole('button', { name: 'Open someone' }).click();
+  const panel = page.getByRole('dialog', { name: 'someone' });
+  await expect(panel).toContainText('Follows their roles');
+  await panel.getByRole('button', { name: 'Give someone an exception' }).click();
   // Their roles' level first: the dev's.
-  await expect(pane.getByLabel('PRs level').locator('option').first()).toHaveText('As their roles (all)');
-  await pane.getByLabel('PRs level').selectOption({ label: 'None' });
-  await pane.getByLabel('QA level').selectOption({ label: 'All' });
-  await pane.getByRole('button', { name: 'Save' }).click();
-  await expect(someone.locator('.tag')).toHaveText(['PRs none', 'QA all']);
-  await expect(pane.locator('.history')).toContainText("tester set someone's exceptions: PRs none, QA all");
+  await expect(panel.getByLabel('PRs level').locator('option').first()).toHaveText('As their roles (all)');
+  await panel.getByLabel('PRs level').selectOption({ label: 'None' });
+  await panel.getByLabel('QA level').selectOption({ label: 'All' });
+  await panel.getByRole('button', { name: 'Save' }).click();
+  await expect(panel.locator('.rule-row .tag')).toHaveText(['PRs none', 'QA all']);
+  // The roster's row shows them too.
+  await expect(row.locator('.tag', { hasText: 'PRs none' })).toBeVisible();
 
   page.once('dialog', (d) => d.accept());
-  await pane.getByRole('button', { name: "Remove someone's exceptions" }).click();
-  await expect(someone).toContainText('Follows their roles');
-  await expect(pane.locator('.history')).toContainText("tester removed someone's exceptions: they follow their roles");
+  await panel.getByRole('button', { name: "Remove someone's exceptions" }).click();
+  await expect(panel).toContainText('Follows their roles');
+  await panel.getByRole('button', { name: 'Close' }).click();
+  const log = await history(page);
+  await expect(log).toContainText("tester set someone's exceptions: PRs none, QA all");
+  await expect(log).toContainText("tester removed someone's exceptions: they follow their roles");
 });
 
 test('a QA sees their QA work and the issues their rule lists, and nothing else', async ({ page, context }) => {
@@ -78,7 +104,7 @@ test('a QA sees their QA work and the issues their rule lists, and nothing else'
     'Crashes',
     'Tasks',
   ]);
-  await expect(page.getByRole('link', { name: 'Access: who sees what' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Team: who signs in, the Focus, who sees what' })).toHaveCount(0);
   // Her Test bench: her issues only, not the one with no QA named, nor qa-ben's.
   await expect(page.locator('main')).not.toContainText('Inventory search');
   await expect(page.locator('main')).not.toContainText('Minimap zoom');
@@ -109,8 +135,7 @@ test('a QA sees their QA work and the issues their rule lists, and nothing else'
 test('a planner adds a sign-in team, changes its role and removes it', async ({ page }) => {
   await page.goto('/auth/login');
   await expect(page.locator('.live')).toHaveText('Live');
-  await page.getByRole('link', { name: 'Access: who sees what' }).click();
-  const pane = page.getByRole('region', { name: 'Access' });
+  const pane = await team(page, 'Ways in');
   const teams = pane.locator('.rules').first();
   await expect(teams.locator('li')).toHaveCount(2);
   // The config's teams, added at start, are changed here like any other.
@@ -139,19 +164,21 @@ test('a planner adds a sign-in team, changes its role and removes it', async ({ 
   await expect(mac).toContainText('added by tester');
   await expect(mac.locator('.tag')).toHaveText('QA');
   const roles = pane.locator('.access-table tbody tr');
+  await pane.getByRole('link', { name: 'Who sees what', exact: true }).click();
   await expect(roles.filter({ has: page.locator('b', { hasText: /^QA$/ }) })).toContainText('team QA, team QA Mac');
+  await pane.getByRole('link', { name: 'Ways in', exact: true }).click();
 
   await pane.getByRole('button', { name: "Change the QA Mac team's role" }).click();
   await pane.getByLabel('Role', { exact: true }).selectOption({ label: 'Contributor' });
   await pane.getByRole('button', { name: 'Save' }).click();
   await expect(mac.locator('.tag')).toHaveText('Contributor');
-  await expect(roles.filter({ has: page.locator('b', { hasText: /^Contributor$/ }) })).toContainText('team QA Mac');
 
   page.once('dialog', (d) => d.accept());
   await pane.getByRole('button', { name: 'Remove the QA Mac team' }).click();
   await expect(teams.locator('li')).toHaveCount(2);
-  await expect(pane.locator('.history')).toContainText('tester removed the sign-in team QA Mac (contributor)');
-  await expect(pane.locator('.history')).toContainText('tester added the sign-in team QA Mac, as qa');
+  const log = await history(page);
+  await expect(log).toContainText('tester removed the sign-in team QA Mac (contributor)');
+  await expect(log).toContainText('tester added the sign-in team QA Mac, as qa');
 });
 
 test('a planner lets someone outside the teams sign in by their login, offers them an issue, then takes them off', async ({
@@ -160,8 +187,7 @@ test('a planner lets someone outside the teams sign in by their login, offers th
 }) => {
   await page.goto('/auth/login');
   await expect(page.locator('.live')).toHaveText('Live');
-  await page.getByRole('link', { name: 'Access: who sees what' }).click();
-  const pane = page.getByRole('region', { name: 'Access' });
+  const pane = await team(page, 'Ways in');
   await expect(pane.getByText('Nobody yet.')).toBeVisible();
   await pane.getByRole('button', { name: 'Add a login' }).click();
   await expect(pane.getByLabel('Role', { exact: true })).toHaveValue('contributor');
@@ -174,6 +200,7 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   const cleo = pane.locator('.rules li', { has: page.locator('b', { hasText: /^Cleo$/ }) });
   await expect(cleo).toContainText('added by tester');
   await expect(cleo.locator('.tag')).toHaveText('Contributor');
+  await pane.getByRole('link', { name: 'Who sees what', exact: true }).click();
   const role = pane.locator('.access-table tbody tr', { has: page.locator('b', { hasText: /^Contributor$/ }) });
   await expect(role).toContainText('· Cleo');
   await expect(pane.getByLabel('Contributor: PRs')).toHaveValue('mine');
@@ -230,29 +257,32 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   await expect(them.getByText('Nothing offered to you yet.')).toBeVisible();
   await expect(them.getByText('No open pull request.')).toBeVisible();
 
-  // Their areas offer them the Todo issues carrying one.
-  await page.getByRole('link', { name: 'Priorities: how Today is ordered' }).click();
-  const priorities = page.getByRole('region', { name: 'Priorities' });
-  await priorities.getByRole('button', { name: 'Give Cleo areas' }).click();
-  await priorities.getByLabel('Add a label').fill('good first issue');
-  await priorities.getByRole('button', { name: 'Add', exact: true }).click();
-  await priorities.getByRole('button', { name: 'Save' }).click();
-  await expect(priorities.locator('.people li', { hasText: 'Cleo' }).locator('.own-labels')).toContainText(
-    'good first issue',
-  );
+  // Their areas, set in their side panel, offer them the Todo issues carrying one.
+  const roster = await team(page, 'People');
+  await roster.getByRole('button', { name: 'Open Cleo' }).click();
+  const panel = page.getByRole('dialog', { name: 'Cleo' });
+  await panel.getByRole('button', { name: 'Give Cleo areas' }).click();
+  await panel.getByLabel('Add a label').fill('good first issue');
+  await panel.getByRole('button', { name: 'Add', exact: true }).click();
+  await panel.getByRole('button', { name: 'Save' }).click();
+  await expect(panel.getByRole('list', { name: "Cleo's areas" })).toContainText('good first issue');
+  await panel.getByRole('button', { name: 'Close' }).click();
+  await expect(roster.locator('.team-table tr', { hasText: 'Cleo' })).toContainText('good first issue');
   await expect(async () => {
     await them.reload();
     await expect(them.locator('li', { hasText: 'Tooltip typo in the map' })).toContainText('matches good first issue', {
       timeout: 1000,
     });
   }).toPass({ timeout: 10_000 });
-  await page.getByRole('link', { name: 'Access: who sees what' }).click();
+  await pane.getByRole('link', { name: 'Ways in', exact: true }).click();
 
   page.once('dialog', (d) => d.accept());
   await pane.getByRole('button', { name: 'Take Cleo off the list' }).click();
   await expect(pane.getByText('Nobody yet.')).toBeVisible();
-  await expect(pane.locator('.history')).toContainText('tester no longer lets Cleo sign in (contributor)');
-  await expect(pane.locator('.history')).toContainText('tester let Cleo sign in, as contributor');
+  const log = await history(page);
+  await expect(log).toContainText('tester no longer lets Cleo sign in (contributor)');
+  await expect(log).toContainText('tester let Cleo sign in, as contributor');
+  await expect(log).toContainText("tester set cleo's areas: good first issue");
   // Signed out at once.
   expect((await them.request.get('/api/me')).status()).toBe(401);
   await theirs.close();

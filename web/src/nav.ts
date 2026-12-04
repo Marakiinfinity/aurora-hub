@@ -228,26 +228,16 @@ export const NAV: NavPage[] = [
     shows: () => false,
     cards: ['activity'],
   },
-  // The Control room's steering pages: at the sidebar's foot, not in its zones.
+  // The Control room's steering page: at the sidebar's foot, not in its zones.
   {
-    id: 'priorities',
-    label: 'Priorities',
-    path: '/plan/priorities',
+    id: 'team-page',
+    label: 'Team',
+    path: '/plan/team',
     zone: 'team',
-    hint: 'how Today is ordered: the Focus, each person’s areas',
+    hint: 'who signs in, the Focus and each person’s areas, who sees what',
     needs: null,
     shows: () => false,
     // The planners' alone (the owner's decision).
-    only: any('planner'),
-  },
-  {
-    id: 'access',
-    label: 'Access',
-    path: '/plan/access',
-    zone: 'team',
-    hint: 'who signs in, and what each role sees',
-    needs: null,
-    shows: () => false,
     only: any('planner'),
   },
 ];
@@ -399,14 +389,14 @@ const EVERY_ROLE: ReadonlySet<NavRole> = new Set(['dev', 'qa', 'contributor', 'p
  * stays.
  */
 export function viewPath(path: string, roles: ReadonlySet<NavRole>, access: Access | null | undefined): string {
-  // View as belongs to the Control room.
-  const at = path.startsWith('/plan/as/') ? '/plan' : path;
+  // View as belongs to the Control room; the Team page's tabs to the Team page.
+  const at = path.startsWith('/plan/as/') ? '/plan' : path.startsWith('/plan/team/') ? '/plan/team' : path;
   const entries = NAV.filter((p) => p.path === at);
   if (!entries.length) return path;
   const offered = navFor(roles, access).flatMap((z) => z.pages);
   const keeps = (p: NavPage) =>
     offered.includes(p) ||
-    // Out of every sidebar (Activity, Priorities, Access): its `only` says whose it is.
+    // Out of every sidebar (Activity, the Team page): its `only` says whose it is.
     (!p.shows(EVERY_ROLE) && (!p.only || p.only(roles)) && pageShows(p, access));
   return entries.some(keeps) ? path : homeOf(roles, access);
 }

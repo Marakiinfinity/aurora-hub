@@ -582,7 +582,7 @@ export const pushSent = pgTable('push_sent', {
 /**
  * The planners' steering (src/domain/priorities.ts): one row (`id` 1), the
  * team's Focus (null: none) and whether the PRs to review come before new
- * work. Set on the Priorities page.
+ * work. Set on the Team page.
  */
 export const teamPriorities = pgTable('team_priorities', {
   id: integer('id').primaryKey(),
@@ -639,7 +639,7 @@ export const queueChoices = pgTable('queue_choices', {
   setAt: ts('set_at').notNull().defaultNow(),
 });
 
-/** Who changed the Focus, reviews first or someone's Areas (the profiles before them), and when: the Priorities page's history. */
+/** Who changed the Focus, reviews first or someone's Areas (the profiles before them), and when: the Team page's history. */
 export const queueLog = pgTable(
   'queue_log',
   {
@@ -664,7 +664,7 @@ export const accessRules = pgTable('access_rules', {
   setAt: ts('set_at').notNull().defaultNow(),
 });
 
-/** Who changed a rule, and when: the Access window's history. */
+/** Who changed a rule, and when: the Team page's history. */
 export const accessLog = pgTable(
   'access_log',
   {
@@ -677,7 +677,7 @@ export const accessLog = pgTable(
 );
 
 /**
- * The sign-in teams, as the planners list them in the Access window;
+ * The sign-in teams, as the planners list them in the Team page;
  * hub.config.yaml `signIn.teams` are added once each at start
  * (`added_by` hub.config.yaml), then changed like any other. `team` is the
  * GitHub team's slug, `name` its name when it was added.

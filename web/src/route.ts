@@ -11,6 +11,12 @@ export const viewAsPath = (login: string) => `/plan/as/${encodeURIComponent(logi
 /** The planners' Offers: Contribute as a planner has it, under the Control room. */
 export const OFFERS_PATH = '/plan/offers';
 
+/** The Team page's tabs: the roster, who sees what, the ways in, the history. */
+export const TEAM_TABS = ['people', 'access', 'sources', 'history'] as const;
+export type TeamTab = (typeof TEAM_TABS)[number];
+/** The Team page, at a tab. */
+export const teamPath = (tab: TeamTab = 'people') => (tab === 'people' ? '/plan/team' : `/plan/team/${tab}`);
+
 export type Route =
   /** `/`: your home, or the Start page you chose. */
   | { page: 'home' }
@@ -18,7 +24,9 @@ export type Route =
   | { page: 'machines' }
   | { page: 'releases' }
   | { page: 'plan' }
-  /** The Control room's steering pages: Priorities, Access, Offers (the planners' Contribute). */
+  /** The Control room's steering pages: the Team page at a tab, Offers (the planners' Contribute). */
+  | { page: 'team'; tab: TeamTab }
+  /** The Team page's two pages before it, sent on to it. */
   | { page: 'priorities' }
   | { page: 'access' }
   | { page: 'offers' }
@@ -44,6 +52,9 @@ export function parseRoute(path: string): Route {
   if (path === '/machines') return { page: 'machines' };
   if (path === '/releases') return { page: 'releases' };
   if (path === '/plan') return { page: 'plan' };
+  if (path === '/plan/team') return { page: 'team', tab: 'people' };
+  const tab = /^\/plan\/team\/(access|sources|history)$/.exec(path);
+  if (tab) return { page: 'team', tab: tab[1] as TeamTab };
   if (path === '/plan/priorities') return { page: 'priorities' };
   if (path === '/plan/access') return { page: 'access' };
   if (path === OFFERS_PATH) return { page: 'offers' };

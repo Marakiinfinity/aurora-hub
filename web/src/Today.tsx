@@ -14,10 +14,9 @@ import {
 } from '@tabler/icons-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useOpenIssue } from './IssuePanel';
-import { PRIORITIES_PATH } from './Priorities';
 import { useOpenPr } from './PrPanel';
 import { todayIn, useRoleView } from './roleView';
-import { follow, prPath } from './route';
+import { follow, prPath, teamPath } from './route';
 import { Ago } from './time';
 import { setPageTitle } from './title';
 import type {
@@ -118,8 +117,8 @@ export function TodayPage() {
                 Priority, then {focus ? `${focus}, then ` : ''}time waiting
                 {/* The Priorities are the planners' alone: the order's rule is said to everyone. */}
                 {data.planner && (view === 'all' || view === 'planner') ? (
-                  <a className="link-button" href={PRIORITIES_PATH} onClick={follow(PRIORITIES_PATH)}>
-                    Priorities
+                  <a className="link-button" href={teamPath()} onClick={follow(teamPath())}>
+                    Team
                   </a>
                 ) : null}
               </span>

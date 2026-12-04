@@ -6,11 +6,10 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
-import { ACCESS_PATH } from './Access';
 import { PersonLink } from './PersonLink';
-import { api, PRIORITIES_PATH, put } from './Priorities';
+import { api, put } from './Priorities';
 import { Big, plural, Tile } from './Pulse';
-import { follow, navigate, OFFERS_PATH, signIn, viewAsPath } from './route';
+import { follow, navigate, OFFERS_PATH, signIn, teamPath, viewAsPath } from './route';
 import { WorkList } from './Today';
 import { setPageTitle } from './title';
 import type { ControlRoomModel, FocusDue, LoadRow, TriageIssue, WorkItem } from './types';
@@ -139,7 +138,7 @@ export function ControlRoomPage() {
       </header>
       {failed ? <p className="hint tone-danger">{failed.message}</p> : null}
       {data.steering.focusDue ? (
-        <a className="plan-focus-due" href={PRIORITIES_PATH} onClick={follow(PRIORITIES_PATH)}>
+        <a className="plan-focus-due" href={teamPath()} onClick={follow(teamPath())}>
           {focusDueText(data.steering.focusDue)}
         </a>
       ) : null}
@@ -210,14 +209,15 @@ export function ControlRoomPage() {
           <section className="plan-section" aria-labelledby="plan-steer">
             <h3 id="plan-steer">Steering</h3>
             <div className="plan-steer">
-              <a className="plan-steer-item" href={PRIORITIES_PATH} onClick={follow(PRIORITIES_PATH)}>
-                <b>Priorities</b>
+              <a className="plan-steer-item" href={teamPath()} onClick={follow(teamPath())}>
+                <b>Team</b>
                 <span className="muted">
                   {data.steering.focus
                     ? `Focus: ${data.steering.focus}`
                     : data.steering.focusDue
                       ? 'The Focus ended'
                       : 'No Focus set'}
+                  ; who signs in, and each person's areas
                 </span>
               </a>
               <a className="plan-steer-item" href={OFFERS_PATH} onClick={follow(OFFERS_PATH)}>
@@ -226,9 +226,9 @@ export function ControlRoomPage() {
                   {plural(data.steering.offers, 'issue')} offered, {data.steering.claims} claimed
                 </span>
               </a>
-              <a className="plan-steer-item" href={ACCESS_PATH} onClick={follow(ACCESS_PATH)}>
-                <b>Access</b>
-                <span className="muted">who signs in, and what each role sees</span>
+              <a className="plan-steer-item" href={teamPath('access')} onClick={follow(teamPath('access'))}>
+                <b>Who sees what</b>
+                <span className="muted">what each role sees, on the Team page</span>
               </a>
             </div>
           </section>

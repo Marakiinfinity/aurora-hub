@@ -216,10 +216,10 @@ describe('the role selector', () => {
     expect(viewPath('/plan/offers', dev, planner)).toBe('/today');
     expect(viewPath('/machines', viewRoles(roles, 'planner'), planner)).toBe('/plan');
     // The planners' pages out of the sidebar, and View as, which belongs to the Control room.
-    expect(viewPath('/plan/access', dev, planner)).toBe('/today');
-    expect(viewPath('/plan/priorities', dev, planner)).toBe('/today');
+    expect(viewPath('/plan/team', dev, planner)).toBe('/today');
+    expect(viewPath('/plan/team/access', dev, planner)).toBe('/today');
     expect(viewPath('/plan/as/someone', dev, planner)).toBe('/today');
-    expect(viewPath('/plan/access', viewRoles(roles, 'planner'), planner)).toBe('/plan/access');
+    expect(viewPath('/plan/team/access', viewRoles(roles, 'planner'), planner)).toBe('/plan/team/access');
     // Nobody's role in particular: a PR's, a person's, an epic's page, Activity. They stay.
     for (const path of ['/pr/12', '/person/someone', '/epic/3', '/milestone/2', '/activity'])
       expect(viewPath(path, viewRoles(roles, 'planner'), planner)).toBe(path);
@@ -249,23 +249,25 @@ describe('search and the Start page', () => {
   const paths = (roles: string[], access: Access = all) =>
     searchFor(navRoles(roles, access), access).map((p) => p.path);
 
-  it("offer the planners' Control room, Offers and Access to the planners alone", () => {
+  it("offer the planners' Control room, Offers and the Team page to the planners alone", () => {
     const pm = paths([], planner);
-    expect(pm).toEqual(expect.arrayContaining(['/plan', '/plan/offers', '/plan/access', '/plan/priorities']));
+    expect(pm).toEqual(expect.arrayContaining(['/plan', '/plan/offers', '/plan/team']));
     // Their Contribute is their Offers: once.
     expect(pm).not.toContain('/contribute');
     for (const roles of [['dev'], ['contributor'], ['qa']]) {
       const p = paths(roles);
       expect(p).not.toContain('/plan');
       expect(p).not.toContain('/plan/offers');
-      expect(p).not.toContain('/plan/access');
+      expect(p).not.toContain('/plan/team');
     }
+    expect(paths(['qa'], qaRule)).not.toContain('/plan/team');
   });
+});
 
-  it('offer Priorities to the planners alone', () => {
-    expect(paths([], planner)).toContain('/plan/priorities');
-    expect(paths(['dev'])).not.toContain('/plan/priorities');
-    expect(paths(['contributor'])).not.toContain('/plan/priorities');
-    expect(paths(['qa'], qaRule)).not.toContain('/plan/priorities');
+describe('the Team page', () => {
+  it('is served at each tab, and at the old Access and Priorities addresses the web app sends on to it', () => {
+    for (const path of ['/plan/team', '/plan/team/access', '/plan/team/sources', '/plan/team/history'])
+      expect(APP_PAGES).toContain(path);
+    expect(APP_PAGES).toEqual(expect.arrayContaining(['/plan/access', '/plan/priorities']));
   });
 });

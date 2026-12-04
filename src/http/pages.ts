@@ -119,7 +119,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       .orderBy(desc(pullRequests.mergedAt))
       .limit(MERGED_LIMIT);
     const { snap, v } = await o.widgets.view(viewerOf(req));
-    // Their roles, as the Access window has them: GitHub's answer now, else as they last signed in.
+    // Their roles, as the Team page has them: GitHub's answer now, else as they last signed in.
     const member = ((await o.teamMembers?.().catch(() => [])) ?? []).find(
       (m) => m.login.toLowerCase() === login.toLowerCase(),
     );

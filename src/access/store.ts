@@ -1,5 +1,5 @@
 // The access rules (./access.ts) in the database: each role's rule and each
-// person's exceptions, with a line in the Access window's history for every
+// person's exceptions, with a line in the Team page's history for every
 // change.
 
 import { asc, desc, eq } from 'drizzle-orm';

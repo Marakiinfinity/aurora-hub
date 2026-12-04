@@ -91,7 +91,7 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   the next release would ship), the project manager's items with filters
   by what each waits on and the Hub's own moves (offer, withdraw, release),
   the Triage inbox with GitHub's links and offers, the steering pages
-  (Priorities, Access, Offers), the team's load by Devs, QA and
+  (the Team page, Offers), the team's load by Devs, QA and
   Contributors, and View as: someone's home as they see it, read only
   ([the dashboard](docs/dashboard.md#control-room)).
 - **Contribute** at `/contribute`: the issues the planners offer a
@@ -104,13 +104,15 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   track, the description shown only when incomplete, their review slots and
   a first-time guide. The planners offer issues there
   ([the dashboard](docs/dashboard.md#contribute)).
-- **Who sees what**: one roster of everyone who may sign in, from the
-  sign-in teams (each giving a role: Devs, QA, planners…), the people let in
-  by their GitHub login (contributors), and the config's owners. The
-  planners edit the teams and logins in the page, and set what each role,
-  or one person, sees of the PRs, the issues and the QA work: all, their own
-  or none, plus labels. The server leaves out the rest everywhere
-  ([Access](docs/access.md)).
+- **The Team page** at `/plan/team`, the planners': one roster of everyone
+  who may sign in, from the sign-in teams (each giving one of five roles:
+  Planner, Maintainer, Dev, QA, Contributor), the people let in by their
+  GitHub login (contributors), and the config's owners, as a table; a row
+  opens a side panel for that person's areas and exceptions. The team's
+  Focus at the top; tabs for who sees what (each role's level for PRs,
+  issues and QA work: all, their own or none, plus labels; the server
+  leaves out the rest everywhere), the ways in, and the history
+  ([Access](docs/access.md), [Priorities](docs/priorities.md)).
 - **What changed since your last visit**: a dot on each PR that is new or
   moved, named with what happened (CI red, reviewed, queued…), and a list of them with what was merged
   ([the dashboard](docs/dashboard.md#since-your-last-visit)).

@@ -41,7 +41,7 @@ export const PLANNER_ROLE = 'planner';
 /** Whether these roles make someone a planner: every check goes through this. */
 export const isPlanner = (roles: readonly string[] | undefined) => !!roles?.includes(PLANNER_ROLE);
 
-/** A GitHub login, as the Access window takes one. */
+/** A GitHub login, as the Team page takes one. */
 export const GITHUB_LOGIN = /^[a-z\d](?:[a-z\d-]{0,38})$/i;
 
 /**
@@ -281,7 +281,7 @@ export const QA_ROLE = 'qa';
  * The role of a maintainer dev, on top of their dev role: decisions after a
  * review, PRs ready to merge, runs to approve and a blocked or stuck merge
  * queue are theirs (a person's work, src/widgets/my-work.ts). Planners give
- * it, through a sign-in team or the Access window, only to people with write
+ * it, through a sign-in team or the Team page, only to people with write
  * access: approving and merging needs it.
  */
 export const MAINTAINER_ROLE = 'maintainer';

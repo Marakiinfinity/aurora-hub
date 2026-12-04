@@ -32,7 +32,7 @@ issues. Off, a PR to review is placed by its labels like an issue.
 Each row shows what it is (an issue, or a PR to review), its Priority, the
 Focus item or area it matched (or "PR review"), and how long it has waited.
 Up next's line on Today names the Focus and says whether your areas order
-it, its stage empty or not; for a planner it opens the Priorities page.
+it, its stage empty or not; for a planner it opens the Team page.
 
 ## The Focus
 
@@ -81,26 +81,25 @@ a contributor whose areas have `good first issue` is offered those. Only
 for the `contributor` role: anyone else's areas only order their queue. The
 Focus offers nothing: it holds for everyone.
 
-## The Priorities page
+## On the Team page
 
 The **planners** (the `planner` role, [Access](access.md#the-roster)) set
-everything on the **Priorities** page (`/plan/priorities`, from the foot of
-the sidebar, Today's order line or the Control room):
+all of it on the [Team page](access.md#the-team-page) (`/plan/team`, from
+the foot of the sidebar, Today's order line or the Control room):
 
-- **Focus**: its items as they hold (the milestone it follows now), until
-  when, Focus first or only, or why it ended. **Set a Focus**, **Change**
-  or **Renew** opens the editor: up to three labels, milestones or epics in
-  order (or follow the oldest open milestone), its end (a date, or when a
-  milestone ships), Focus first or only, with a preview of the order it
-  gives. The bin clears it.
-- **Reviews**: reviews before new work, saved as it is ticked.
-- **People**: the [roster](access.md#the-roster) (the sign-in teams'
-  members, read from GitHub every 10 minutes, the sign-in logins and the
-  owners), whether or not they have signed in yet, and anyone else with
-  areas, so a planner can set them before someone's first visit and clear a
-  leaver's. Each with their areas (a shared label marked); the pencil edits
-  them, with a preview (the Focus, then these areas), the bin removes them.
-- **History**: every change (who, what, when).
+- **Focus**, at its top: its items as they hold (the milestone it follows
+  now), until when, Focus first or only, or why it ended. **Set a Focus**,
+  **Change** or **Renew** opens the editor: up to three labels, milestones
+  or epics in order (or follow the oldest open milestone), its end (a date,
+  or when a milestone ships), Focus first or only, with a preview of the
+  order it gives. The bin clears it. Under it, **reviews before new work**,
+  saved as it is ticked.
+- **Areas**: on the People tab, each person's row shows them (a label
+  someone else has too in amber); their side panel edits them, with a
+  preview (the Focus, then these areas). Everyone on the roster is listed,
+  and anyone else with areas, so a planner can set them before someone's
+  first visit and clear a leaver's.
+- **History**: every change, on its tab.
 
 The editors' previews show the order a change gives, in one list as Up next
 orders it: the first ten PRs ready for a review (anyone's) and the board's

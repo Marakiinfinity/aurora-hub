@@ -1,4 +1,4 @@
-// The Access window (web/src/Access.tsx), for the planners only (the
+// The access half of the Team page (web/src/Team.tsx, web/src/Access.tsx), for the planners only (the
 // planner role): who may sign in and who sees what (src/access/).
 //
 //   GET /api/access                   the roles and their rules, the people, the labels, the history
@@ -102,6 +102,8 @@ export interface AccessPerson {
   login: string;
   roles: string[];
   signedIn: boolean;
+  /** Their last sign-in, or null. */
+  lastSignInAt: string | null;
   /** How they get in; none for someone off the roster who still has a rule. */
   sources: RosterSource[];
   /** A planner sees everything, whatever the rules. */
@@ -181,16 +183,20 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
     }));
 
     // The roster, then whoever still has exceptions (so a planner can remove them).
-    const people = new Map<string, { login: string; roles: string[]; signedIn: boolean; sources: RosterSource[] }>();
+    const people = new Map<
+      string,
+      { login: string; roles: string[]; signedIn: boolean; lastSignInAt: string | null; sources: RosterSource[] }
+    >();
     for (const m of (await o.teamMembers?.()) ?? [])
       people.set(m.login.toLowerCase(), {
         login: m.login,
         roles: m.roles,
         signedIn: m.lastSignInAt !== null,
+        lastSignInAt: m.lastSignInAt,
         sources: m.sources,
       });
     for (const login of Object.keys(rules.people))
-      if (!people.has(login)) people.set(login, { login, roles: [], signedIn: false, sources: [] });
+      if (!people.has(login)) people.set(login, { login, roles: [], signedIn: false, lastSignInAt: null, sources: [] });
 
     const snap = await o.widgets.current();
     const labels = new Set<string>();

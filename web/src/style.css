@@ -3278,3 +3278,51 @@ li.my-pr:focus-visible {
   align-items: center;
   gap: var(--sp-2);
 }
+
+/* The Team page (web/src/Team.tsx): the Focus, the tabs, the roster. */
+.team .plan-head {
+  margin-bottom: var(--sp-3);
+}
+.team-focus {
+  margin-bottom: var(--sp-4);
+}
+.team-tabs {
+  margin-bottom: var(--sp-3);
+}
+.tab-link {
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: var(--radius);
+  color: var(--muted);
+  text-decoration: none;
+}
+.tab-link:hover {
+  color: var(--ink);
+}
+.tab-link.active {
+  background: var(--violet);
+  color: var(--on-accent);
+}
+.plan-table.team-table .plan-cell {
+  text-align: left;
+  vertical-align: middle;
+}
+.team-person {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.team-person:hover span {
+  text-decoration: underline;
+}
+.pr-panel .dialog-head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-right: auto;
+}

@@ -1,10 +1,10 @@
-// Priorities: how Today is ordered, and what steers it. For the planners
-// alone (the planner role; the server refuses anyone else): the order's
-// rule, the team's Focus (up to three labels, milestones or epics, time-
-// boxed, or following the oldest open milestone; Focus first or Focus
-// only), reviews before new work, each person's Areas under People, and
-// the history. A page (`/plan/priorities`), from the sidebar's foot,
-// Today's focus line and the Control room's steering.
+// What orders the work, the Team page's parts (web/src/Team.tsx), for the
+// planners alone (the server refuses anyone else): the team's Focus (up to
+// three labels, milestones or epics, time-boxed, or following the oldest
+// open milestone; Focus first or Focus only) and reviews before new work,
+// at the top of the page; in a person's side panel, their areas. With the
+// helpers other pages share: api and put, and the tags saying what placed an
+// item.
 
 import {
   IconArrowDown,
@@ -16,15 +16,11 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useState } from 'react';
 import { overlapsOf } from '../../src/domain/priorities';
 import { signIn } from './route';
-import { Ago, Since } from './time';
-import { setPageTitle } from './title';
-import type { PrioritiesAnswer, RankWhy, SessionUser, UpItem } from './types';
-
-/** The Priorities page's address (a window before the Control room's steering pages). */
-export const PRIORITIES_PATH = '/plan/priorities';
+import { Ago } from './time';
+import type { PrioritiesAnswer, RankWhy, UpItem } from './types';
 
 const PRIORITY_TONE: Record<string, string> = { Urgent: 'danger', High: 'amber', Medium: 'teal', Low: 'muted' };
 
@@ -76,32 +72,6 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const put = (path: string, body: unknown) => api<null>(path, { method: 'PUT', body: JSON.stringify(body) });
 
-/** The Priorities page: the planners'. Anyone else is told so, without asking the Hub (which refuses them). */
-export function PrioritiesPage() {
-  const { data: me } = useQuery<SessionUser & { access: { from: string } | null }>({
-    queryKey: ['me'],
-    enabled: false,
-  });
-  useEffect(() => {
-    setPageTitle('Priorities');
-    return () => setPageTitle(null);
-  }, []);
-  const planner = me?.access?.from === 'planner';
-  return (
-    <main className="page steering">
-      <section className="steering-body" aria-label="Priorities">
-        {!me ? (
-          <p className="empty">Loading…</p>
-        ) : planner ? (
-          <Body />
-        ) : (
-          <p className="empty">The Priorities are for the planners.</p>
-        )}
-      </section>
-    </main>
-  );
-}
-
 type Item = { label: string } | { milestone: number } | { epic: number };
 type Kind = 'label' | 'milestone' | 'epic';
 const kindOf = (i: Item): Kind => ('label' in i ? 'label' : 'milestone' in i ? 'milestone' : 'epic');
@@ -130,7 +100,8 @@ function focusState(data: PrioritiesAnswer): string {
   return until.length ? `${until.join(' or ')}. ${mode}.` : `No end yet: give it a date or a milestone. ${mode}.`;
 }
 
-function Body() {
+/** The steering data, and its saves: each awaits the page holding the change. */
+export function usePriorities() {
   const qc = useQueryClient();
   const { data, error } = useQuery({
     queryKey: ['priorities'],
@@ -138,48 +109,27 @@ function Body() {
     // Refused (not a planner): no point asking again.
     retry: (n, e) => n < 3 && !/^the Priorities are for the planners$|^4\d\d$/.test((e as Error).message),
   });
-  const [editingFocus, setEditingFocus] = useState(false);
-  /** Whose Areas are being edited, or null. */
-  const [editingFor, setEditingFor] = useState<string | null>(null);
-  // Awaited: a change right after reads the saved state.
-  const done = () => qc.invalidateQueries({ queryKey: ['priorities'] });
   // Only the last change's error shows: a new change clears the others'.
   const [failed, setFailed] = useState<Error | null>(null);
-  const onError = (e: Error) => setFailed(e);
-  const reviews = useMutation({
-    mutationFn: (first: boolean) => put('/api/priorities/reviews', { first }),
-    onMutate: () => setFailed(null),
-    onSuccess: done,
-    onError,
-  });
-  const clearFocus = useMutation({
-    mutationFn: () => put('/api/priorities/focus', { focus: null }),
-    onMutate: () => setFailed(null),
-    onSuccess: done,
-    onError,
-  });
+  const done = () => qc.invalidateQueries({ queryKey: ['priorities'] });
+  const on = { onMutate: () => setFailed(null), onSuccess: done, onError: (e: Error) => setFailed(e) };
+  const reviews = useMutation({ mutationFn: (first: boolean) => put('/api/priorities/reviews', { first }), ...on });
+  const clearFocus = useMutation({ mutationFn: () => put('/api/priorities/focus', { focus: null }), ...on });
   const removeAreas = useMutation({
     mutationFn: (login: string) => put(`/api/priorities/areas/${encodeURIComponent(login)}`, { labels: [] }),
-    onMutate: () => setFailed(null),
-    onSuccess: done,
-    onError,
+    ...on,
   });
-  if (error) return <p className="empty">{(error as Error).message}</p>;
-  if (!data) return <p className="empty">Loading…</p>;
-  const areasOf = Object.fromEntries(data.people.map((p) => [p.login.toLowerCase(), p.areas]));
+  return { data, error, failed, done, reviews, clearFocus, removeAreas };
+}
 
+export type PrioritiesState = ReturnType<typeof usePriorities>;
+
+/** The team's Focus as it holds, its editor, and reviews before new work. */
+export function FocusCard({ p, data }: { p: PrioritiesState; data: PrioritiesAnswer }) {
+  const [editingFocus, setEditingFocus] = useState(false);
+  const { reviews, clearFocus, done } = p;
   return (
     <div className="setting priorities">
-      <p className="hint">
-        Each stage of your work on <b>Today</b> and <b>My queue</b> (Up next: the PRs ready for your review and your
-        issues to pick up) follows these keys, in order: the board's <b>Priority</b> (a PR takes the best one of the
-        issues it closes or refers to), then the team's <b>Focus</b>, then your <b>areas</b>, then{' '}
-        <b>how long it has waited</b>. With <b>reviews before new work</b>, the PRs ready for your review come before
-        the rest of the same Priority. Each row says what placed it.
-      </p>
-      {failed ? <p className="hint tone-danger">{failed.message}</p> : null}
-
-      <h3>Focus</h3>
       <div className="focus-now">
         {data.focusItems.length ? (
           <ol className="label-order" aria-label="The Focus">
@@ -243,89 +193,76 @@ function Body() {
         Reviews before new work: the PRs ready for someone's review come before their issues of the same Priority
         {data.focus?.only ? ', and Focus only leaves them in' : ''}
       </label>
+    </div>
+  );
+}
 
-      <h3>People</h3>
-      <p className="hint">
-        Each person's <b>areas</b>: the labels they own, the most important first. Their items with one come after the
-        Focus, before the rest; a contributor is also offered the Todo issues nobody is assigned that carry one. Two
-        people can share a label: it is marked. Everyone who may sign in is listed, whether or not they have signed in
-        yet.
-      </p>
-      <ul className="people">
-        {data.people.map((m) => (
-          <li key={m.login}>
-            <div className="person">
-              <span>
-                {m.login}
-                {m.signedIn ? null : <span className="muted"> · not signed in yet</span>}
-              </span>
-              <button
-                type="button"
-                className="icon-button"
-                title={m.areas.length ? 'Edit their areas' : 'Give them areas'}
-                aria-label={m.areas.length ? `Edit ${m.login}'s areas` : `Give ${m.login} areas`}
-                onClick={() => setEditingFor(m.login)}
-              >
-                <IconPencilFilled size={16} />
-              </button>
-              {m.areas.length ? (
-                <button
-                  type="button"
-                  className="icon-button"
-                  title="Remove their areas"
-                  aria-label={`Remove ${m.login}'s areas`}
-                  onClick={() => {
-                    if (confirm(`Remove ${m.login}'s areas?`)) removeAreas.mutate(m.login);
-                  }}
-                >
-                  <IconTrashFilled size={16} />
-                </button>
-              ) : null}
-            </div>
-            {editingFor === m.login ? (
-              <AreasEditor
-                login={m.login}
-                start={m.areas}
-                known={data.labels}
-                areas={areasOf}
-                reviewsFirst={data.reviewsFirst}
-                onDone={() => {
-                  setEditingFor(null);
-                  void done();
-                }}
-              />
-            ) : m.areas.length ? (
-              <div className="own-labels">
-                <span className="muted">Areas:</span>
-                <ol className="label-order">
-                  {m.areas.map((l) => {
-                    const other = m.overlaps.find((o) => o.label.toLowerCase() === l.toLowerCase());
-                    return (
-                      <li key={l} className="tag tone-violet" title={other ? `${other.owner}'s too` : undefined}>
-                        {l}
-                        {other ? ` (${other.owner}'s too)` : ''}
-                      </li>
-                    );
-                  })}
-                </ol>
-              </div>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-
-      <h3>History</h3>
-      {data.log.length ? (
-        <ul className="history">
-          {data.log.map((l) => (
-            <li key={`${l.at}-${l.by}-${l.text}`}>
-              <b>{l.by}</b> {l.text}, <Since at={l.at} />
-            </li>
-          ))}
-        </ul>
+/** Someone's areas, in their side panel: the labels they own, those someone else has too marked. */
+export function PersonAreas({ p, data, login }: { p: PrioritiesState; data: PrioritiesAnswer; login: string }) {
+  const [editing, setEditing] = useState(false);
+  const m = data.people.find((x) => x.login.toLowerCase() === login.toLowerCase());
+  const areasOf = Object.fromEntries(data.people.map((x) => [x.login.toLowerCase(), x.areas]));
+  const areas = m?.areas ?? [];
+  return (
+    <div className="priorities">
+      <h3>Areas</h3>
+      {editing ? (
+        <AreasEditor
+          login={login}
+          start={areas}
+          known={data.labels}
+          areas={areasOf}
+          reviewsFirst={data.reviewsFirst}
+          onDone={() => {
+            setEditing(false);
+            void p.done();
+          }}
+        />
       ) : (
-        <p className="muted">No changes yet.</p>
+        <div className="own-labels">
+          {areas.length ? (
+            <ol className="label-order" aria-label={`${login}'s areas`}>
+              {areas.map((l) => {
+                const other = m?.overlaps.find((o) => o.label.toLowerCase() === l.toLowerCase());
+                return (
+                  <li key={l} className="tag tone-violet" title={other ? `${other.owner}'s too` : undefined}>
+                    {l}
+                    {other ? ` (${other.owner}'s too)` : ''}
+                  </li>
+                );
+              })}
+            </ol>
+          ) : (
+            <span className="muted">None: the Focus, then the board, order their work.</span>
+          )}
+          <button
+            type="button"
+            className="icon-button"
+            title={areas.length ? 'Edit their areas' : 'Give them areas'}
+            aria-label={areas.length ? `Edit ${login}'s areas` : `Give ${login} areas`}
+            onClick={() => setEditing(true)}
+          >
+            <IconPencilFilled size={16} />
+          </button>
+          {areas.length ? (
+            <button
+              type="button"
+              className="icon-button"
+              title="Remove their areas"
+              aria-label={`Remove ${login}'s areas`}
+              onClick={() => {
+                if (confirm(`Remove ${login}'s areas?`)) p.removeAreas.mutate(login);
+              }}
+            >
+              <IconTrashFilled size={16} />
+            </button>
+          ) : null}
+        </div>
       )}
+      <p className="hint">
+        The labels they own, the most important first: their items with one come after the Focus. A contributor is also
+        offered the Todo issues nobody is assigned that carry one.
+      </p>
     </div>
   );
 }

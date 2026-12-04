@@ -476,7 +476,12 @@ export const APP_PAGES = [
   '/machines',
   '/releases',
   '/plan',
-  // The Control room's steering pages.
+  // The Control room's steering pages: the Team page and its tabs, Offers.
+  '/plan/team',
+  '/plan/team/access',
+  '/plan/team/sources',
+  '/plan/team/history',
+  // The Team page's two pages before it: the web app sends them on to it.
   '/plan/priorities',
   '/plan/access',
   '/plan/offers',

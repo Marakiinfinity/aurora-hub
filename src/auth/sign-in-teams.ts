@@ -1,4 +1,4 @@
-// Who may sign in: the teams the planners list in the Access window, kept in
+// Who may sign in: the teams the planners list in the Team page, kept in
 // the database. hub.config.yaml `signIn.teams` only seeds that list: each of
 // its teams is added at start unless the planners removed it, then edited
 // there like any other. Read on every membership check, so each hub

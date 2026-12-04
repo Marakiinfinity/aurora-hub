@@ -1,5 +1,5 @@
 // Who may sign in besides the sign-in teams: the people the planners list in
-// the Access window by their GitHub login (contributors outside the
+// the Team page by their GitHub login (contributors outside the
 // organisation, say), each with a role. Kept by GitHub user id, which a
 // rename doesn't change: whoever takes up a freed login later is not let in.
 // Read on every membership check, so each hub process follows a change at
@@ -105,7 +105,7 @@ export function withHubPeople(db: Db, teams: MembershipCheck): MembershipCheck {
   };
 }
 
-/** Their login as GitHub gave it at sign-in, for the Access window and the history. */
+/** Their login as GitHub gave it at sign-in, for the Team page and the history. */
 export async function renameHubPerson(db: Db, id: number, login: string) {
   await db
     .update(signInPeople)
