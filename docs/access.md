@@ -42,14 +42,25 @@ A role is given by a team or a login like any other, `planner` too.
 owners: [pat]
 ```
 
-The owners are planners whatever the teams and logins say: let in even on
-no sign-in team, with the planner role on top of their other roles. Nobody
-can take them off in the Hub, so whoever runs the server always has a way
-back in, even if the Team page has locked everyone else out. The planner
-role is added on each request, never stored: taking someone out of
-`owners` holds from the next start. Their other roles follow their teams,
-as for everyone. `planners:`, the older name of the list, is read as owners
-too.
+The owners are let in even on no sign-in team, and are planners whatever
+the teams and logins say, with the planner role on top of their other
+roles, unless they turn it off. Nobody can take them off in the Hub, so
+whoever runs the server always has a way back in, even if the Team page has
+locked everyone else out. The planner role is added on each request, never
+stored: taking someone out of `owners` holds from the next start. Their
+other roles follow their teams, as for everyone. `planners:`, the older
+name of the list, is read as owners too.
+
+**Planner access**, in Settings, is each owner's own switch, on until they
+turn it off: an owner who works as a dev day to day sees what their other
+roles show, and turns it on again when they need to steer. It holds at once
+(the page reloads), for that owner only; nobody else sees the switch or can
+change it, and an API token can't. Off, they stay an owner, let in and
+offered the switch again; a planner role a sign-in team or their login
+gives stays whatever it says. The Team page's ways in show it ("owner,
+planner off"). The choice is kept in `sync_meta`
+(`owner-planner-off:<login>`, with the account that made it): a pin moved
+to another account starts with it on.
 
 Each owner is pinned to the GitHub account that first signs in with their
 login through GitHub, as the sign-in logins are kept by account: someone
@@ -164,7 +175,7 @@ exception: the `mac` label on issues.
   What they don't set follows their roles.
 - **A role without a rule** sees only their own (PRs, issues and QA at
   "their own"), until a planner sets one.
-- **Planners** (the `planner` role, and the owners) see everything,
+- **Planners** (the `planner` role, and the owners who leave it on) see everything,
   whatever the rules; their role has no rule to set.
 
 The Hub starts with one rule: `dev` sees every PR and issue, and no QA work

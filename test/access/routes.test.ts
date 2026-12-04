@@ -632,4 +632,30 @@ describe('the planners', () => {
     cookies.taker = await createSession(db, { id: 66, login: 'pm', name: null, avatarUrl: null }, NOW, ['dev']);
     expect((await get('taker', '/api/access')).statusCode).toBe(403);
   });
+
+  it('take an owner whose planner switch is off as their other roles, until they turn it on again', async () => {
+    const turn = (who: string, on: unknown, origin = ORIGIN) =>
+      app.inject({
+        method: 'PUT',
+        url: '/api/me/owner/planner',
+        headers: { origin },
+        cookies: { [SESSION_COOKIE]: cookies[who] as string },
+        payload: { on },
+      });
+    expect((await get('pm', '/api/me')).json()).toMatchObject({ roles: ['dev', 'planner'], owner: { planner: true } });
+    expect((await get('bob', '/api/me')).json()).toMatchObject({ roles: ['dev'], owner: null });
+
+    expect((await turn('pm', false)).json()).toEqual({ planner: false });
+    expect((await get('pm', '/api/me')).json()).toMatchObject({ roles: ['dev'], owner: { planner: false } });
+    expect((await get('pm', '/api/access')).statusCode).toBe(403);
+    // Still let in, and still offered the switch: their way back.
+    expect((await turn('pm', true)).statusCode).toBe(200);
+    expect((await get('pm', '/api/access')).statusCode).toBe(200);
+
+    // Theirs alone, from the page.
+    expect((await turn('bob', false)).statusCode).toBe(403);
+    expect((await turn('pm', false, 'https://evil.test')).statusCode).toBe(403);
+    expect((await turn('pm', 'no')).statusCode).toBe(400);
+    expect((await get('pm', '/api/access')).statusCode).toBe(200);
+  });
 });

@@ -428,7 +428,25 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
 
   app.get('/api/me', { preHandler: app.requireUser }, async (req) => {
     const user = req.user as SessionUser;
-    return { ...user, access: (await o.accessOf?.(user)) ?? null };
+    // An owner is shown their planner switch, on or off; anyone else gets null.
+    const owner = (await owners.has(user.login, user.id))
+      ? { planner: await owners.planner(user.login, user.id) }
+      : null;
+    return { ...user, owner, access: (await o.accessOf?.(user)) ?? null };
+  });
+  // An owner turns the planner role their owning gives on or off, for
+  // themselves only: on the page, never with a token. It holds at their next
+  // request, and on an open page's socket at its 30-second check.
+  const origin = new URL(o.publicUrl).origin;
+  app.put('/api/me/owner/planner', { preHandler: app.requireSession }, async (req, reply) => {
+    if (req.headers.origin !== origin) return reply.code(403).send({ error: 'cross-origin request refused' });
+    const on = (req.body as { on?: unknown } | null)?.on;
+    if (typeof on !== 'boolean') return reply.code(400).send({ error: 'on must be true or false' });
+    const user = req.user as SessionUser;
+    if (!(await owners.setPlanner(user.login, user.id, on)))
+      return reply.code(403).send({ error: 'only the owners in hub.config.yaml have this switch' });
+    req.log.info({ login: user.login, planner: on }, `owner turned their planner role ${on ? 'on' : 'off'}`);
+    return { planner: on };
   });
   await registerTokenRoutes(app, { db: o.db, publicUrl: o.publicUrl, now });
 

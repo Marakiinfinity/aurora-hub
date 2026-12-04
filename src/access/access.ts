@@ -34,7 +34,8 @@ export const LOGIN_ROLE = 'contributor';
 /**
  * The planners' role: they see everything and steer the Hub (Access,
  * Priorities, the Control room). Given like any role, by a sign-in team or
- * a sign-in login; hub.config.yaml `owners` always have it (src/auth/roster.ts).
+ * a sign-in login; hub.config.yaml `owners` have it unless they turn it off
+ * (src/auth/roster.ts).
  */
 export const PLANNER_ROLE = 'planner';
 

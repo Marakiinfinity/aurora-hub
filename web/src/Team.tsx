@@ -154,14 +154,16 @@ function Body({ tab }: { tab: TeamTab }) {
   );
 }
 
-/** How someone gets in, in words: their teams' names, "by login", "owner". */
+/** How someone gets in, in words: their teams' names, "by login", "owner" (and whether they turned planner off). */
 function waysIn(m: Member, teams: AccessAnswer['teams']): string[] {
   return (m.access?.sources ?? []).map((s) =>
     s.kind === 'team'
       ? (teams.find((t) => t.team === s.team.toLowerCase())?.name ?? s.team)
       : s.kind === 'login'
         ? 'by login'
-        : 'owner',
+        : s.planner
+          ? 'owner'
+          : 'owner, planner off',
   );
 }
 

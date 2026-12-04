@@ -31,7 +31,7 @@ models leave out the rest.
 | `GET /api/plan/as/<login>`           | A planner's View as: who they are, their roles and access; 403 for anyone else, 404 for a stranger          | read  |
 | `GET /api/me/queue`                  | The `me` model: your work's counts by stage and its first items                                             | read  |
 | `GET /api/me/work`                   | Your work: every item, by stage ([below](#your-work))                                                       | read  |
-| `GET /api/me`                        | Who is signed in, their roles and `access`: what they see, and why (`from`: `planner`, `person` or `roles`) | read  |
+| `GET /api/me`                        | Who is signed in: roles, `access` (what they see, why: `from`) and `owner` (`{planner}`, or null)           | read  |
 | `GET /api/board?list=&q=&mine=1`     | One board list, searched                                                                                    | read  |
 | `GET /api/tasks?marker=&section=&q=` | TASKS.md lines, by state and section, searched                                                              | read  |
 | `GET /api/status`                    | The Hub's status panel                                                                                      | read  |
@@ -298,6 +298,7 @@ How the order is worked out: [Priorities](priorities.md).
 | `DELETE /api/access/teams/:team`   | Removes a sign-in team: planners                                                                          | no    |
 | `PUT /api/access/logins/:login`    | `{"role":"contributor"}`: lets someone sign in by their login, or changes their role: planners            | no    |
 | `DELETE /api/access/logins/:login` | Takes someone off the sign-in logins: planners                                                            | no    |
+| `PUT /api/me/owner/planner`        | `{"on":false}`: an owner turns their own planner role off or on ([Access](access.md#owners)): owners      | no    |
 
 A rule is `{"prs":{"level","labels"},"issues":{"level","labels"},"qa":level}`,
 each level `all`, `mine` or `none`. Exceptions are the same with every

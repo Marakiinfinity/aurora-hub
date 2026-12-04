@@ -999,6 +999,8 @@ Settings has the theme: System (the default, following the OS), Dark or
 Light, the density: Comfortable (the default) or Compact, for more on a
 screen, and the Start page (your roles' home by default). All three are
 kept in the browser (`localStorage`); `theme.js` applies the first two
-before the first paint, in every open tab. The light palette is the
+before the first paint, in every open tab. An owner in `hub.config.yaml` also
+has **Planner access** there, on until they turn it off
+([Access](access.md#owners)). The light palette is the
 dark one's roles moved in lightness, every text colour at 4.5:1 or more
 ([Design tokens](design.md)).

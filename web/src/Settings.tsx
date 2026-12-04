@@ -17,7 +17,7 @@ import { Shortcuts } from './keys';
 import { signIn } from './route';
 import { savedStart, saveStart } from './startPage';
 import { Ago } from './time';
-import type { ApiTokenInfo } from './types';
+import type { ApiTokenInfo, SessionUser } from './types';
 
 type Scope = ApiTokenInfo['scope'];
 
@@ -133,6 +133,7 @@ export function Settings({
           <ThemePicker />
           <DensityPicker />
           <StartPagePicker pages={pages} home={home} />
+          <OwnerPlanner />
           <Notifications />
           <Tokens />
           <Reporter />
@@ -243,6 +244,67 @@ function StartPagePicker({
           </option>
         ))}
       </select>
+    </section>
+  );
+}
+
+/**
+ * An owner's planner access (hub.config.yaml `owners`): on until they turn
+ * it off, for themselves only. Shown to every owner, on or off, so the way
+ * back is always here.
+ */
+function OwnerPlanner() {
+  const { data: me } = useQuery<SessionUser & { owner: { planner: boolean } | null }>({
+    queryKey: ['me'],
+    enabled: false,
+  });
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  if (!me?.owner) return null;
+  const on = me.owner.planner;
+  // A team or a login giving the planner role: the switch doesn't take it away.
+  const plannerAnyway = !on && me.roles.includes('planner');
+  const turn = async (planner: boolean) => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await api<{ planner: boolean }>('/api/me/owner/planner', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ on: planner }),
+      });
+      // Every page, card and menu follows the new roles at once; a planners'
+      // page just given up leads to their home instead.
+      if (!planner && location.pathname.startsWith('/plan')) location.assign('/');
+      else location.reload();
+    } catch (err) {
+      setMessage((err as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="setting">
+      <h3>Planner access</h3>
+      <p className="hint">
+        As an owner in hub.config.yaml you are a planner unless you turn it off: the Control room, the Team page and
+        everyone's work. Off, the Hub shows you what your other roles show, and you stay an owner, able to turn it on
+        again here.
+      </p>
+      <div className="token-form">
+        <span className={on ? 'tone-success' : undefined}>{on ? 'On.' : 'Off.'}</span>
+        <button
+          type="button"
+          className={on ? 'button' : 'button primary'}
+          disabled={busy}
+          onClick={() => void turn(!on)}
+        >
+          {on ? 'Turn off' : 'Turn on'}
+        </button>
+      </div>
+      {plannerAnyway ? (
+        <p className="hint">You are still a planner through a sign-in team or your login on the Team page.</p>
+      ) : null}
+      {message ? <p className="hint tone-warn">{message}</p> : null}
     </section>
   );
 }

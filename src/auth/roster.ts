@@ -1,11 +1,12 @@
 // The roster: everyone who may sign in to the Hub, once each, with their
 // roles and how they get in. Three ways, all feeding the one list: a sign-in
 // team (./sign-in-teams.ts), a sign-in login (./sign-in-people.ts), and
-// hub.config.yaml `owners`, the planners nobody can take off in the Hub. Every
+// hub.config.yaml `owners`, whom nobody can take off in the Hub, planners
+// unless they turn it off themselves. Every
 // page that names the team's people reads it (Access, Priorities, the Control
 // room, View as), so they all list the same people.
 
-import { eq } from 'drizzle-orm';
+import { eq, like, sql } from 'drizzle-orm';
 import { PLANNER_ROLE } from '../access/access.js';
 import type { Db } from '../db/client.js';
 import { syncMeta, users } from '../db/schema.js';
@@ -13,8 +14,14 @@ import { iso } from '../state/pr-state-store.js';
 import { loadHubPeople } from './sign-in-people.js';
 import type { Membership, MembershipCheck, TeamMember } from './team.js';
 
-/** How someone gets in: a sign-in team (its slug), a planner listing their login, or the config's owners. */
-export type RosterSource = { kind: 'team'; team: string } | { kind: 'login'; addedBy: string } | { kind: 'owner' };
+/**
+ * How someone gets in: a sign-in team (its slug), a planner listing their
+ * login, or the config's owners (with whether they left their planner role on).
+ */
+export type RosterSource =
+  | { kind: 'team'; team: string }
+  | { kind: 'login'; addedBy: string }
+  | { kind: 'owner'; planner: boolean };
 
 export interface RosterEntry {
   login: string;
@@ -54,10 +61,12 @@ export function rosterOf(db: Db, owners: Owners, teams?: () => Promise<TeamMembe
       add(e.roles, p.role);
       e.sources.push({ kind: 'login', addedBy: p.addedBy });
     }
+    const off = await owners.plannerOff();
     for (const o of owners.logins) {
       const e = entry(o);
-      add(e.roles, PLANNER_ROLE);
-      e.sources.push({ kind: 'owner' });
+      const planner = !off.has(key(o));
+      if (planner) add(e.roles, PLANNER_ROLE);
+      e.sources.push({ kind: 'owner', planner });
     }
     if (byLogin.size) {
       for (const u of await db.select({ login: users.login, at: users.lastSignInAt }).from(users)) {
@@ -88,12 +97,32 @@ export interface Owners {
   pin(login: string, id: number): Promise<void>;
   /** Whether `login`, as account `id`, is an owner: pinned to that account. */
   has(login: string, id: number | undefined): Promise<boolean>;
+  /** Whether that owner has the planner role their owning gives: on until they turn it off. */
+  planner(login: string, id: number): Promise<boolean>;
+  /** Turns it on or off, for that owner only: false when they aren't one. */
+  setPlanner(login: string, id: number, on: boolean): Promise<boolean>;
+  /** The owners (lower case) who turned it off: for the roster. */
+  plannerOff(): Promise<Set<string>>;
 }
 
 const PIN = 'owner-id:';
+/**
+ * An owner who turned their planner role off: one row each, holding the
+ * account that did, so a pin moved to another account starts with it on.
+ */
+const OFF = 'owner-planner-off:';
 
 export function ownersOf(db: Db, logins: string[]): Owners {
   const listed = new Set(logins.map(key));
+  // Read each time, not cached: a pin deleted to move it holds at once, in every process.
+  const has = async (login: string, id: number | undefined) => {
+    if (id === undefined || !listed.has(key(login))) return false;
+    const [row] = await db
+      .select()
+      .from(syncMeta)
+      .where(eq(syncMeta.key, PIN + key(login)));
+    return row !== undefined && Number(row.value) === id;
+  };
   return {
     logins,
     async pin(login, id) {
@@ -103,20 +132,44 @@ export function ownersOf(db: Db, logins: string[]): Owners {
         .values({ key: PIN + key(login), value: id })
         .onConflictDoNothing();
     },
-    // Read each time, not cached: a pin deleted to move it holds at once, in every process.
-    async has(login, id) {
-      if (id === undefined || !listed.has(key(login))) return false;
+    has,
+    async planner(login, id) {
+      if (!(await has(login, id))) return false;
       const [row] = await db
         .select()
         .from(syncMeta)
-        .where(eq(syncMeta.key, PIN + key(login)));
-      return row !== undefined && Number(row.value) === id;
+        .where(eq(syncMeta.key, OFF + key(login)));
+      return row === undefined || Number(row.value) !== id;
+    },
+    async setPlanner(login, id, on) {
+      if (!(await has(login, id))) return false;
+      if (on) await db.delete(syncMeta).where(eq(syncMeta.key, OFF + key(login)));
+      else
+        await db
+          .insert(syncMeta)
+          .values({ key: OFF + key(login), value: id })
+          .onConflictDoUpdate({ target: syncMeta.key, set: { value: id, updatedAt: sql`now()` } });
+      return true;
+    },
+    async plannerOff() {
+      const rows = await db
+        .select({ key: syncMeta.key })
+        .from(syncMeta)
+        .where(like(syncMeta.key, `${OFF}%`));
+      return new Set(rows.map((r) => r.key.slice(OFF.length)).filter((l) => listed.has(l)));
     },
   };
 }
 
 /** No owners: for tests and a Hub that lists none. */
-export const NO_OWNERS: Owners = { logins: [], pin: async () => {}, has: async () => false };
+export const NO_OWNERS: Owners = {
+  logins: [],
+  pin: async () => {},
+  has: async () => false,
+  planner: async () => false,
+  setPlanner: async () => false,
+  plannerOff: async () => new Set(),
+};
 
 /**
  * The owners let in by any check, with the roles the teams and logins give
@@ -134,8 +187,12 @@ export function withOwners(owners: Owners, check: MembershipCheck): MembershipCh
   };
 }
 
-/** `roles`, with the planner role added for an owner: on every read, never stored. */
+/**
+ * `roles`, with the planner role added for an owner who hasn't turned it
+ * off: on every read, never stored, so the switch holds at the next request.
+ * A planner role from a team or a login stays whatever the switch says.
+ */
 export async function ownerRoles(owners: Owners, user: { id: number; login: string }, roles: string[]) {
-  if (roles.includes(PLANNER_ROLE) || !(await owners.has(user.login, user.id))) return roles;
+  if (roles.includes(PLANNER_ROLE) || !(await owners.planner(user.login, user.id))) return roles;
   return [...roles, PLANNER_ROLE];
 }

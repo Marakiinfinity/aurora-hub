@@ -97,8 +97,8 @@ function cardsFor(access: Access | null | undefined): string[] {
     .map(([id]) => id);
 }
 
-/** /api/me: the user, and what they see. */
-type MeAnswer = SessionUser & { access: Access | null };
+/** /api/me: the user, what they see, and an owner's planner switch (null for anyone else). */
+type MeAnswer = SessionUser & { access: Access | null; owner: { planner: boolean } | null };
 
 function App() {
   const live = useLive(WIDGETS);
