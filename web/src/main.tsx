@@ -140,7 +140,11 @@ function App() {
     : [];
   const path = usePath();
   // View as belongs to the Control room: its entry is marked there.
-  const here: NavPage | undefined = navAt(route.page === 'view-as' ? '/plan' : path, offered);
+  // View as is the Control room's; the Team page's tabs are the Team page's.
+  const here: NavPage | undefined = navAt(
+    route.page === 'view-as' ? '/plan' : route.page === 'team' ? '/plan/team' : path,
+    offered,
+  );
   // Act now's count of each role, on its button; on the sidebar, the count of the role picked, as Today shows it.
   const actByRole = actBy(useWidget<TodayModel>('today').data, hats);
   const shown = view === 'all' ? act : (actByRole[view] ?? 0);

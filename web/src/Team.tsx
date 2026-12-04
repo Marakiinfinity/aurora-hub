@@ -87,7 +87,8 @@ function Body({ tab }: { tab: TeamTab }) {
   const p = usePriorities();
   const [open, setOpen] = useState<string | null>(null);
   const members = useMemo(() => (a.data && p.data ? membersOf(a.data, p.data) : []), [a.data, p.data]);
-  const error = a.error ?? p.error;
+  // A failed refresh keeps the page as it was: only a first read that fails says so.
+  const error = (!a.data && a.error) || (!p.data && p.error);
   if (error) return <p className="empty">{(error as Error).message}</p>;
   if (!a.data || !p.data) return <p className="empty">Loading…</p>;
   const failed = a.failed ?? p.failed;
@@ -138,7 +139,8 @@ function Body({ tab }: { tab: TeamTab }) {
       )}
 
       <PersonPanel
-        member={members.find((m) => m.login === open) ?? null}
+        member={members.find((m) => m.login.toLowerCase() === open?.toLowerCase()) ?? null}
+        failed={failed}
         onClose={() => setOpen(null)}
         body={(m) => (
           <>
@@ -230,6 +232,9 @@ function Roster({
                         title={m.shared.includes(l.toLowerCase()) ? 'Someone else has it too' : undefined}
                       >
                         {l}
+                        {m.shared.includes(l.toLowerCase()) ? (
+                          <span className="visually-hidden">, someone else's too</span>
+                        ) : null}
                       </span>
                     ))}
                   </span>
@@ -265,11 +270,14 @@ function Roster({
 /** Someone's side panel: their roles and ways in, their access, their areas. */
 function PersonPanel({
   member,
+  failed,
   onClose,
   body,
   teams,
 }: {
   member: Member | null;
+  /** The last change's error: shown here too, as the page behind is out of reach. */
+  failed: Error | null;
   onClose: () => void;
   body: (m: Member) => React.ReactNode;
   teams: AccessAnswer['teams'];
@@ -291,7 +299,7 @@ function PersonPanel({
     return () => d?.removeEventListener('click', outside);
   }, [onClose]);
   return (
-    <dialog ref={ref} className="pr-panel" aria-label={member ? member.login : 'Person'} onClose={onClose}>
+    <dialog ref={ref} className="pr-panel team-panel" aria-label={member ? member.login : 'Person'} onClose={onClose}>
       {member ? (
         <div className="dialog-body">
           <header className="dialog-head">
@@ -311,6 +319,7 @@ function PersonPanel({
             </button>
           </header>
           <div className="panel-content">
+            {failed ? <p className="hint tone-danger">{failed.message}</p> : null}
             <h3>Roles</h3>
             {member.access?.roles.length ? <RoleTags roles={member.access.roles} /> : <p className="muted">None.</p>}
             <p className="hint">
@@ -333,17 +342,29 @@ function PersonPanel({
   );
 }
 
+/** The fewest lines either history sends (src/access/store.ts, src/priorities/store.ts): one that sent as many may have more. */
+const LOG_LINES = 20;
+
 /** Every change to the team, newest first: who signs in and sees what, and what orders the work. */
 function History({ access, priorities }: { access: AccessAnswer; priorities: PrioritiesAnswer }) {
+  // Each history comes cut to its latest lines: past the oldest line of one that may hold more, the other's
+  // lines would show alone, as if nothing else had changed then.
+  const cut = [access.log, priorities.log]
+    .filter((log) => log.length >= LOG_LINES)
+    .map((log) => log.at(-1)?.at ?? '')
+    .sort()
+    .at(-1);
   const lines = [
     ...access.log.map((l) => ({ ...l, about: 'Access' })),
     ...priorities.log.map((l) => ({ ...l, about: 'Priorities' })),
-  ].sort((x, y) => y.at.localeCompare(x.at));
+  ]
+    .filter((l) => !cut || l.at >= cut)
+    .sort((x, y) => y.at.localeCompare(x.at));
   return lines.length ? (
     <ul className="history team-history">
       {lines.map((l, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: two identical changes at the same moment are two lines.
-        <li key={`${i}-${l.at}`}>
+        <li key={`${i}-${l.at}`} className="team-line">
           <span className="tag tone-muted">{l.about}</span> <b>{l.by}</b> {l.text}, <Since at={l.at} />
         </li>
       ))}

@@ -65,8 +65,16 @@ test('a planner sets the Focus, reviews first and the Areas, and Today follows t
   await expect(panel.getByRole('list', { name: "someone's areas" })).toHaveText(["UI (tester's too)"]);
   await panel.getByRole('button', { name: 'Close' }).click();
   // The roster marks the shared label on both rows.
-  await expect(pane.locator('.team-table tr', { hasText: 'someone' }).locator('.tag.tone-amber')).toHaveText('UI');
-  await expect(pane.locator('.team-table tr', { hasText: 'tester' }).locator('.tag.tone-amber')).toHaveText('ui');
+  await expect(
+    pane
+      .locator('.team-table tr', { has: page.getByRole('button', { name: 'Open someone' }) })
+      .locator('.tag.tone-amber'),
+  ).toHaveText(/^UI, someone else's too$/);
+  await expect(
+    pane
+      .locator('.team-table tr', { has: page.getByRole('button', { name: 'Open tester' }) })
+      .locator('.tag.tone-amber'),
+  ).toHaveText(/^ui, someone else's too$/);
 
   // Every change in the history tab.
   await pane.getByRole('link', { name: 'History', exact: true }).click();

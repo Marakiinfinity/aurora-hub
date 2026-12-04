@@ -1315,10 +1315,6 @@ fieldset.segmented {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.priorities .history li {
-  padding: var(--sp-half) 0;
-  font-size: var(--fs-13);
-}
 .preview .hint {
   margin: var(--sp-3) 0 var(--sp-1);
 }
@@ -1329,18 +1325,8 @@ fieldset.segmented {
   gap: var(--sp-2);
   margin-top: var(--sp-2);
 }
-/* Scoped: Work in progress also has .person cards, laid out as blocks. */
-.priorities .person {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-half) 0;
-}
-.priorities .person span {
-  flex: 1;
-}
 
-/* The Access page (web/src/Access.tsx): scoped like the Priorities one. */
+/* The Team page's access parts (web/src/Access.tsx). */
 .access ul {
   margin: 0;
   padding: 0;
@@ -1401,10 +1387,6 @@ fieldset.segmented {
   color: inherit;
   cursor: pointer;
   vertical-align: -1px;
-}
-.access .history li {
-  padding: var(--sp-half) 0;
-  font-size: var(--fs-13);
 }
 
 /* Pages with their own address (web/src/route.ts) */
@@ -3245,7 +3227,7 @@ li.my-pr:focus-visible {
   background: var(--surface-1);
 }
 
-/* The Priorities page's Focus: its items, how it holds, and its buttons on one line. */
+/* The Team page's Focus: its items, how it holds, and its buttons on one line. */
 .focus-now {
   display: flex;
   flex-wrap: wrap;
@@ -3320,9 +3302,18 @@ li.my-pr:focus-visible {
 .team-person:hover span {
   text-decoration: underline;
 }
-.pr-panel .dialog-head h2 {
+.team-panel .dialog-head h2 {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
   margin-right: auto;
+}
+.team-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.team-line {
+  padding: var(--sp-half) 0;
+  font-size: var(--fs-13);
 }
