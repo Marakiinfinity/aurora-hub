@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fromGraphQl, type GqlPullRequest } from '../../src/domain/pr-input.js';
 import { classify } from '../../src/domain/pr-state.js';
-import type { QueueChoice } from '../../src/domain/priorities.js';
+import type { TeamPriorities } from '../../src/domain/priorities.js';
 import { buildPerUser, type Snapshot, type SnapshotIssue, type SnapshotPr } from '../../src/widgets/model.js';
 import { buildMyWork } from '../../src/widgets/my-work.js';
 import { EMPTY_PHASE2, type SnapshotBoardIssue } from '../../src/widgets/phase2.js';
@@ -98,6 +98,26 @@ const keys = (m: ReturnType<typeof buildToday>) =>
 const items = (m: ReturnType<typeof buildToday>) => m.groups.flatMap((g) => g.items);
 const MAINTAINER = { roles: ['dev', 'maintainer'] };
 
+/** The planners' steering: a Focus on `labels` (none: no Focus), Focus only, reviews first, Areas. */
+const focusOn = (
+  labels: string[],
+  o: { only?: boolean; reviewsFirst?: boolean; areas?: Record<string, string[]> } = {},
+): TeamPriorities => ({
+  focus: labels.length
+    ? {
+        items: labels.map((label) => ({ label })),
+        follow: false,
+        only: !!o.only,
+        endsAt: '2099-01-01T00:00:00.000Z',
+        untilMilestone: null,
+        setBy: 'pm',
+        setAt: '2026-11-01T00:00:00.000Z',
+      }
+    : null,
+  reviewsFirst: !!o.reviewsFirst,
+  areas: o.areas ?? {},
+});
+
 describe('Today', () => {
   it('lists what waits on you, your reviews, a maintainer’s moves and your issues, by stage', () => {
     const m = buildToday('alice', snap(), MAINTAINER);
@@ -142,15 +162,8 @@ describe('Today', () => {
     ]);
   });
 
-  it("follows the planner's order: Priority, then her profile's and the team focus's labels, then the longest waiting", () => {
-    const queue: QueueChoice = {
-      profiles: [
-        { id: 1, name: 'Release', description: '', entries: [{ label: 'ui', hard: false }] },
-        { id: 2, name: '@alice', description: '', entries: [{ label: 'audio', hard: false }], owner: 'alice' },
-      ],
-      teamProfileId: 1,
-      picks: {},
-    };
+  it("follows the planner's order: Priority, then the Focus, then her areas, then the longest waiting", () => {
+    const queue = focusOn(['ui']);
     const at = (d: string) => `2026-11-${d}T00:00:00Z`;
     const s = snap({
       prs: [
@@ -183,19 +196,19 @@ describe('Today', () => {
         board(59, 'Todo'),
       ],
     });
-    const order = (q: QueueChoice) => {
-      const m = buildToday('alice', { ...s, queue: q });
+    const order = (q: TeamPriorities) => {
+      const m = buildToday('alice', { ...s, priorities: q });
       return Object.fromEntries(m.groups.map((g) => [g.id, g.items.map((i) => [i.key, i.rank?.label ?? null])]));
     };
-    // No profile: Priority, then the longest waiting.
-    expect(order({ profiles: [], teamProfileId: null, picks: {} }).next?.map(([k]) => k)).toEqual([
+    // Nothing set: Priority, then the longest waiting.
+    expect(order(focusOn([])).next?.map(([k]) => k)).toEqual([
       'issue-55',
       'issue-54',
       'issue-50',
       'issue-59',
       'issue-52',
     ]);
-    // The team focus.
+    // The Focus.
     expect(order(queue)).toEqual({
       act: [
         ['pr-42', null],
@@ -211,16 +224,17 @@ describe('Today', () => {
       ],
       flight: [['issue-53', null]],
     });
-    // Her own labels come before the team focus's.
-    expect(order({ ...queue, picks: { alice: 2 } }).next).toEqual([
+    // Her areas come after the Focus.
+    const withAreas = focusOn(['ui'], { areas: { alice: ['audio'] } });
+    expect(order(withAreas).next).toEqual([
       ['issue-55', null],
       ['issue-54', 'audio'],
-      ['issue-52', 'audio'],
       ['issue-59', 'ui'],
+      ['issue-52', 'audio'],
       ['issue-50', null],
     ]);
-    const m = buildToday('alice', { ...s, queue: { ...queue, picks: { alice: 2 } } });
-    expect(m.focus).toEqual({ team: 'Release', mine: null, mineIsOwn: true });
+    const m = buildToday('alice', { ...s, priorities: withAreas });
+    expect(m.focus).toEqual({ team: 'ui', areas: true });
     expect(m.groups.find((g) => g.id === 'act')?.items[0]?.rank).toEqual({
       priority: 'High',
       label: null,
@@ -228,12 +242,9 @@ describe('Today', () => {
     });
     expect(m.limited).toBe(0);
 
-    // A limit of the team focus: only her ui issue is left to pick up, the others are parked;
+    // Focus only: only her ui issue is left to pick up, the others are parked;
     // her own PRs, already hers to move, and her work In progress all stay.
-    const uiOnly: QueueChoice = {
-      ...queue,
-      profiles: [{ id: 1, name: 'Release', description: '', entries: [{ label: 'ui', hard: true }] }],
-    };
+    const uiOnly = focusOn(['ui'], { only: true });
     expect(order(uiOnly)).toEqual({
       act: [
         ['pr-42', null],
@@ -243,7 +254,7 @@ describe('Today', () => {
       next: [['issue-59', 'ui']],
       flight: [['issue-53', null]],
     });
-    const limitedUi = buildToday('alice', { ...s, queue: uiOnly });
+    const limitedUi = buildToday('alice', { ...s, priorities: uiOnly });
     expect(limitedUi.limited).toBe(4);
     expect(limitedUi.parkedBy?.dev?.limited).toBe(4);
   });
@@ -281,18 +292,13 @@ describe('Today', () => {
     ]);
   });
 
-  it('places the next reviews by the PR review entry, and counts what the limits take, once', () => {
-    const focus = (entries: QueueChoice['profiles'][number]['entries']): QueueChoice => ({
-      profiles: [{ id: 1, name: 'Focus', description: '', entries }],
-      teamProfileId: 1,
-      picks: {},
-    });
+  it('places the next reviews first with reviews first, and counts what Focus only takes, once', () => {
     const tags = (m: ReturnType<typeof buildToday>, key: string) => {
       const i = items(m).find((x) => x.key === key);
       return [i?.rank?.label ?? null, i?.rank?.review ?? null];
     };
-    // A soft review entry: the next reviews say it placed them; the review she is in doesn't match it.
-    const soft = buildToday('alice', snap({ queue: focus([{ review: true, hard: false }]) }));
+    // Reviews first: the next reviews say it placed them; the review she is in doesn't match it.
+    const soft = buildToday('alice', snap({ priorities: focusOn([], { reviewsFirst: true }) }));
     expect(tags(soft, 'pr-4')).toEqual([null, false]);
     expect(tags(soft, 'pr-5')).toEqual(['PR review', true]);
     expect(keys(soft).next).toEqual(['issue-30', 'pr-5', 'pr-8']);
@@ -300,19 +306,23 @@ describe('Today', () => {
 
     // A ui limit: #5 and #8 lose their places in the next reviews; #6 to #9, a maintainer's
     // moves without ui, go too; and her Todo issue. Each counted once.
-    const ui = focus([{ label: 'ui', hard: true }]);
-    const maintainer = buildToday('alice', snap({ queue: ui }), MAINTAINER);
+    const ui = focusOn(['ui'], { only: true });
+    const maintainer = buildToday('alice', snap({ priorities: ui }), MAINTAINER);
     expect(keys(maintainer).act).toEqual(['pr-1', 'pr-2', 'pr-4']);
     expect(keys(maintainer).next).toEqual([]);
     expect(maintainer.limited).toBe(5 + 1);
     // Not a maintainer: only #5, #8 and the issue would have shown.
-    expect(buildToday('alice', snap({ queue: ui })).limited).toBe(2 + 1);
+    expect(buildToday('alice', snap({ priorities: ui })).limited).toBe(2 + 1);
 
-    // A limit on reviews keeps the next reviews, and leaves a maintainer's moves alone; the issue is parked.
-    const reviewsOnly = buildToday('alice', snap({ queue: focus([{ review: true, hard: true }]) }), MAINTAINER);
-    expect(keys(reviewsOnly).next).toEqual(['pr-5']);
-    expect(keys(reviewsOnly).act).toEqual(['pr-1', 'pr-2', 'pr-4', 'pr-6', 'pr-7', 'pr-8', 'pr-9']);
-    expect(reviewsOnly.limited).toBe(1);
+    // Focus only with reviews first keeps the next reviews; a maintainer's moves keep to the ui label.
+    const withReviews = buildToday(
+      'alice',
+      snap({ priorities: focusOn(['ui'], { only: true, reviewsFirst: true }) }),
+      MAINTAINER,
+    );
+    expect(keys(withReviews).next).toEqual(['pr-5']);
+    expect(keys(withReviews).act).toEqual(['pr-1', 'pr-2', 'pr-4', 'pr-8']);
+    expect(withReviews.limited).toBe(3 + 1);
   });
 
   it('lists the issues you claimed from any column until In progress, whatever the limits: you chose them', () => {
@@ -330,11 +340,7 @@ describe('Today', () => {
         board(39, 'Todo'),
       ],
       claims: [claim(34), claim(36), claim(37), claim(38)],
-      queue: {
-        profiles: [{ id: 1, name: 'Focus', description: '', entries: [{ label: 'ui', hard: true }] }],
-        teamProfileId: 1,
-        picks: {},
-      },
+      priorities: focusOn(['ui'], { only: true }),
     });
     const m = buildToday('alice', claimed);
     // #35, assigned on GitHub in Backlog, is no work yet; #37 is with the QA; #39 is past the limit.
@@ -391,31 +397,21 @@ describe('Today', () => {
     expect(items(m).find((i) => i.key === 'pr-1')?.role).toBe('dev');
 
     // The limits hold for it as for her issues: parked when they take it.
-    const ui: QueueChoice = {
-      profiles: [{ id: 1, name: 'Focus', description: '', entries: [{ label: 'ui', hard: true }] }],
-      teamProfileId: 1,
-      picks: {},
-    };
-    const limited = buildToday('alice', snap({ queue: ui, board: [qa(41)], issues: [issue(41, null)] }));
+    const limited = buildToday(
+      'alice',
+      snap({ priorities: focusOn(['ui'], { only: true }), board: [qa(41)], issues: [issue(41, null)] }),
+    );
     expect(keys(limited).act).toEqual(['pr-1', 'pr-2', 'pr-4']);
     // With #5 and #8, next to review without ui.
     expect(limited.limited).toBe(1 + 2);
   });
 
-  it("keeps a maintainer's moves to the label limits: the PR's labels or its issues'", () => {
-    const own = (entries: QueueChoice['profiles'][number]['entries']): QueueChoice => ({
-      profiles: [{ id: 1, name: '@alice', description: '', entries, owner: 'alice' }],
-      teamProfileId: null,
-      picks: { alice: 1 },
-    });
+  it("keeps a maintainer's moves to Focus only's labels: the PR's labels or its issues'", () => {
     const base = snap();
     const m = buildToday(
       'alice',
       snap({
-        queue: own([
-          { review: true, hard: true },
-          { label: 'renderer', hard: true },
-        ]),
+        priorities: focusOn(['renderer'], { only: true, reviewsFirst: true }),
         // #6 has the label; #7 closes an issue that has it.
         prs: base.prs.map((p) => (p.number === 6 ? { ...p, labels: ['Renderer'] } : p)),
         issues: base.issues.map((i) => (i.number === 32 ? { ...i, labels: ['renderer'] } : i)),
@@ -429,26 +425,12 @@ describe('Today', () => {
   });
 
   it("keeps a maintainer's own PR, and runs to approve on a PR suggested for review, whatever the label limits", () => {
-    const ui: QueueChoice = {
-      profiles: [
-        {
-          id: 1,
-          name: 'Focus',
-          description: '',
-          entries: [
-            { review: true, hard: true },
-            { label: 'ui', hard: true },
-          ],
-        },
-      ],
-      teamProfileId: 1,
-      picks: {},
-    };
+    const ui = focusOn(['ui'], { only: true, reviewsFirst: true });
     const base = snap();
     // #6 waits for her decision on her own PR; #8's runs wait, and it is next for her to review.
     const m = buildToday(
       'alice',
-      snap({ queue: ui, prs: base.prs.map((p) => (p.number === 6 ? { ...p, author: 'alice' } : p)) }),
+      snap({ priorities: ui, prs: base.prs.map((p) => (p.number === 6 ? { ...p, author: 'alice' } : p)) }),
       MAINTAINER,
     );
     const maintain = items(m).filter((i) => i.relation === 'maintainer');

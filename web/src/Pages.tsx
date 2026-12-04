@@ -731,7 +731,7 @@ export function QaPage() {
 
 const CONTRIBUTE = '/api/contribute';
 
-/** Why an issue is offered: a planner's pick, or their profile's limit. */
+/** Why an issue is offered: a planner's pick, or a label of their areas. */
 function OfferedWhy({ i }: { i: OfferedIssue }) {
   return i.why.from === 'planner' ? (
     <span className="muted" title={`Offered ${new Date(i.why.at).toLocaleString()}`}>
@@ -968,9 +968,9 @@ export function ContributePage() {
               <div className="card-body page-summary">
                 <p className="muted">
                   The issues offered to each contributor: those a planner offered, then the Todo issues nobody is
-                  assigned that carry a label of their own Priorities profile. A claim counts as the assignment in the
-                  Hub: the issue leaves everyone else's offers and goes in the claimer's Today, until they let it go,
-                  you release it, or someone is assigned on GitHub.
+                  assigned that carry a label of their areas (on the Priorities page). A claim counts as the assignment
+                  in the Hub: the issue leaves everyone else's offers and goes in the claimer's Today, until they let it
+                  go, you release it, or someone is assigned on GitHub.
                 </p>
               </div>
             </section>

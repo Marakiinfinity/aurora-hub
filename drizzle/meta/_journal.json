@@ -218,6 +218,13 @@
       "when": 1796356556243,
       "tag": "0030_fixed-roles",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796375857042,
+      "tag": "0031_focus-and-areas",
+      "breakpoints": true
     }
   ]
 }

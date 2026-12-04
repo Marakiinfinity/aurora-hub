@@ -13,16 +13,19 @@ import { DESCRIPTION_LABEL, descriptionProblems } from '../domain/pr-description
 import { byCreated, PR_SLOT_LABEL, PR_SLOT_LIMIT, type SlotItem, type SlotPlan, slotPlan } from '../domain/pr-slots.js';
 import { orderPrs, type PrState } from '../domain/pr-state.js';
 import {
-  focusOf,
+  areasOf,
+  entryName,
+  type FocusItem,
+  focusItems,
   type LinkedIssue,
-  NO_CHOICE,
+  NO_PRIORITIES,
   type ProfileEntry,
   prRankInput,
-  type QueueChoice,
   type RankInput,
   type RankWhy,
   rankingEntries,
   sortRanked,
+  type TeamPriorities,
 } from '../domain/priorities.js';
 import { buildCrashes, type CrashesModel, type SnapshotCrash } from './crashes.js';
 import { buildEpics, type EpicsModel, isEpic } from './epics.js';
@@ -125,6 +128,9 @@ export interface SnapshotIssue {
   priorityRank?: number | null;
   /** The organisation's issue type: an Epic is no work item (./epics.ts). */
   issueType?: string | null;
+  /** Its milestone's number, and the epic it belongs to: what a Focus can name. */
+  milestone?: number | null;
+  epic?: number | null;
 }
 
 /** A PR merged lately, for the Control room's history (src/widgets/control-room.ts) and a contributor's next issue. */
@@ -176,8 +182,8 @@ export interface Snapshot extends Phase2Snapshot {
   openPrDays?: number;
   /** Review comments posted lately, for "review posted" and "being reviewed by". */
   reviewsPosted?: ReviewPosted[];
-  /** The queue profiles, the team focus and each person's pick (src/domain/priorities.ts). */
-  queue?: QueueChoice;
+  /** The Focus, reviews before new work, each person's Areas (src/domain/priorities.ts). */
+  priorities?: TeamPriorities;
   /** Every open issue, bots' included: what a PR takes its Priority and labels from. */
   linkedIssues?: LinkedIssue[];
   /** Crash report issues, open and closed (./crashes.ts). */
@@ -260,11 +266,10 @@ export interface SlotView {
   pending: SlotPlan;
 }
 
-/** The profiles ordering a person's queue, by name; `mineIsOwn` for their own labels. */
+/** What orders a person's queue: the Focus in force (its items, by name), and whether their Areas do. */
 export interface QueueFocus {
   team: string | null;
-  mine: string | null;
-  mineIsOwn: boolean;
+  areas: boolean;
 }
 
 /**
@@ -273,12 +278,12 @@ export interface QueueFocus {
  */
 export interface MeModel {
   login: string;
-  /** The profiles ordering the stages: the team focus and your own. */
+  /** What orders the stages: the Focus, and whether your areas do. */
   focus: QueueFocus;
   counts: Record<Stage, number>;
   /** The first ME_TOP of Act now, then of Up next, in Today's order. */
   top: WorkItem[];
-  /** Of the parked, what the profiles' limits left out. */
+  /** Of the parked, what Focus only left out. */
   limited: number;
 }
 
@@ -505,17 +510,44 @@ const queueable = (snap: Snapshot) => {
   return snap.issues.filter((i) => !isEpic(i) && todo.has(i.number));
 };
 
-/** The entries ordering `login`'s queue: their own profile's, then the team focus's. */
-export function queueEntries(login: string, snap: Snapshot): ProfileEntry[] {
-  const { team, mine } = focusOf(snap.queue ?? NO_CHOICE, login);
-  return rankingEntries(team, mine);
+/** A Focus item's name: a milestone's or an epic's title, from the snapshot. */
+export function focusNames(snap: Pick<Snapshot, 'milestones' | 'board'>) {
+  return (item: FocusItem): string | undefined =>
+    'milestone' in item
+      ? snap.milestones.find((m) => m.number === item.milestone)?.title
+      : 'epic' in item
+        ? snap.board.find((b) => b.number === item.epic)?.title
+        : undefined;
+}
+
+/** The Focus in force in `snap`: none once it ended; the oldest open milestone when it follows one. */
+export function focusInForce(snap: Pick<Snapshot, 'priorities' | 'milestones' | 'computedAt'>) {
+  const p = snap.priorities ?? NO_PRIORITIES;
+  return { items: focusItems(p.focus, snap.milestones, snap.computedAt), only: !!p.focus?.only };
+}
+
+/**
+ * The entries ordering `login`'s queue: the PRs to review first with reviews
+ * first, the Focus in force, then their Areas. `areas`: others than theirs
+ * (the planners' preview).
+ */
+export function queueEntries(login: string, snap: Snapshot, areas?: readonly string[]): ProfileEntry[] {
+  const p = snap.priorities ?? NO_PRIORITIES;
+  return rankingEntries(focusInForce(snap), p.reviewsFirst, areas ?? areasOf(p, login), focusNames(snap));
 }
 
 const linkedIssues = (snap: Snapshot) =>
   new Map<number, LinkedIssue>(
     (snap.linkedIssues ?? snap.issues).map((i) => [
       i.number,
-      { number: i.number, priority: i.priority ?? null, priorityRank: i.priorityRank ?? null, labels: i.labels },
+      {
+        number: i.number,
+        priority: i.priority ?? null,
+        priorityRank: i.priorityRank ?? null,
+        labels: i.labels,
+        milestone: i.milestone ?? null,
+        epic: i.epic ?? null,
+      },
     ]),
   );
 
@@ -558,6 +590,8 @@ const issueInput = (i: SnapshotIssue): RankInput => ({
   priority: i.priority ?? null,
   priorityRank: i.priorityRank ?? null,
   labels: i.labels,
+  milestones: typeof i.milestone === 'number' ? [i.milestone] : [],
+  epics: typeof i.epic === 'number' ? [i.epic] : [],
   since: i.createdAt ?? i.updatedAt,
 });
 
@@ -614,11 +648,12 @@ function upNext(
   };
 }
 
-/** The profiles ordering `login`'s queue, as My queue and Today name them. */
+/** What orders `login`'s queue, as My queue, Today and the Control room name it. */
 export function focusView(login: string, snap: Snapshot): QueueFocus {
-  const { team, mine } = focusOf(snap.queue ?? NO_CHOICE, login);
-  // Own labels have no name to show (`@login` is internal).
-  return { team: team?.name ?? null, mine: mine?.owner ? null : (mine?.name ?? null), mineIsOwn: !!mine?.owner };
+  const { items } = focusInForce(snap);
+  const names = focusNames(snap);
+  const team = items.map((i) => entryName({ ...i, hard: false, name: names(i) })).join(', ');
+  return { team: team || null, areas: areasOf(snap.priorities ?? NO_PRIORITIES, login).length > 0 };
 }
 
 /**

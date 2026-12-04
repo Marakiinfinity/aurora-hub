@@ -17,7 +17,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import type { Exceptions, Rule } from '../access/access.js';
-import type { ProfileEntry } from '../domain/priorities.js';
+import type { Focus, ProfileEntry } from '../domain/priorities.js';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'string' });
 
@@ -580,11 +580,31 @@ export const pushSent = pgTable('push_sent', {
 });
 
 /**
- * My queue's priority profiles (src/domain/priorities.ts): a name, what it is
- * for, and entries most important first (labels or "PR review", each hard
- * or soft). Shared ones (no owner) are made and changed by the planners
- * (the planner role); a person's own one (`owner`, their
- * lower-case login, named `@login`) by them, at most one each.
+ * The planners' steering (src/domain/priorities.ts): one row (`id` 1), the
+ * team's Focus (null: none) and whether the PRs to review come before new
+ * work. Set on the Priorities page.
+ */
+export const teamPriorities = pgTable('team_priorities', {
+  id: integer('id').primaryKey(),
+  focus: jsonb('focus').$type<Focus>(),
+  reviewsFirst: boolean('reviews_first').notNull().default(false),
+  setBy: text('set_by').notNull(),
+  setAt: ts('set_at').notNull().defaultNow(),
+});
+
+/** Each person's Areas: the labels they own, in order (`login` lower case). Two people may share one. */
+export const personAreas = pgTable('person_areas', {
+  login: text('login').primaryKey(),
+  labels: jsonb('labels').$type<string[]>().notNull(),
+  setBy: text('set_by').notNull(),
+  setAt: ts('set_at').notNull().defaultNow(),
+});
+
+/**
+ * The priority profiles from before the Focus and Areas (drizzle/0031 read
+ * them into `team_priorities` and `person_areas`): no longer read or
+ * written, kept for one release so rolling back finds them. Dropped in a
+ * later migration, with `queue_choices`.
  */
 export const queueProfiles = pgTable(
   'queue_profiles',
@@ -606,8 +626,8 @@ export const queueProfiles = pgTable(
 );
 
 /**
- * Which profile orders whose queue. `scope` is `*team` for the team focus,
- * or a lower-case login for a person's own pick (theirs, or a planner's).
+ * Which profile ordered whose queue, before the Focus and Areas (`*team` the
+ * team focus, or a lower-case login): kept for one release, as `queue_profiles`.
  */
 export const queueChoices = pgTable('queue_choices', {
   scope: text('scope').primaryKey(),
@@ -618,7 +638,7 @@ export const queueChoices = pgTable('queue_choices', {
   setAt: ts('set_at').notNull().defaultNow(),
 });
 
-/** Who changed the profiles or the choices, and when: the Priorities window's history. */
+/** Who changed the Focus, reviews first or someone's Areas (the profiles before them), and when: the Priorities page's history. */
 export const queueLog = pgTable(
   'queue_log',
   {

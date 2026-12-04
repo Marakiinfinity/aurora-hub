@@ -356,15 +356,14 @@ export function buildMilestone(
 /**
  * Someone's work as a reader who is neither a planner nor them sees it: the
  * priority system is the planners' alone (the owner's decision), so their
- * profile (its name, whether it is their own labels), the entry that placed
- * each item and that a limit parked it are left out. The board's Priority
- * stays (GitHub's own field), and so does the team focus everyone's Today
- * names.
+ * areas, the entry that placed each item and that Focus only parked it are
+ * left out. The board's Priority stays (GitHub's own field), and so does the
+ * Focus everyone's Today names.
  */
 export function withoutPriorities(work: MyWork): MyWork {
   return {
     ...work,
-    focus: { team: work.focus.team, mine: null, mineIsOwn: false },
+    focus: { team: work.focus.team, areas: false },
     items: work.items.map((i) => ({
       ...i,
       rank: i.rank ? { priority: i.rank.priority, label: null, review: false } : null,

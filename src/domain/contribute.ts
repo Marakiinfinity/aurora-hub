@@ -1,8 +1,8 @@
 // What is offered to someone to take (the contributor view, /contribute):
 // the issues a planner offered them, then, for a contributor, the board's
-// unassigned Todo issues carrying a label of their own Priorities profile
-// (a "good first issue" entry, say: a priority or a limit alike, as a
-// planner making a contributor's profile means it to offer what it names).
+// unassigned Todo issues carrying a label of their Areas (`good first
+// issue`, say: a planner giving a contributor an Area means it to offer
+// what it names).
 // An issue stops being offered once anyone is assigned: to them, it is
 // theirs; to someone else, it is taken. A claim counts as the assignment
 // (withClaims): the first to claim an offered issue takes it from everyone
@@ -13,7 +13,6 @@
 // Pure, for the tests.
 
 import { isEpic } from '../widgets/epics.js';
-import { isReviewEntry, type QueueProfile } from './priorities.js';
 
 /** A planner's offer: `login` lower case. */
 export interface IssueOffer {
@@ -60,27 +59,27 @@ export interface OfferIssue {
   issueType?: string | null;
 }
 
-/** Why an issue is offered: a planner's pick, or a label of their profile. */
-export type Offered = { from: 'planner'; by: string; at: string } | { from: 'profile'; label: string };
+/** Why an issue is offered: a planner's pick, or a label of their Areas. */
+export type Offered = { from: 'planner'; by: string; at: string } | { from: 'area'; label: string };
 
-/** The board column whose unassigned issues the profile's limits offer. */
+/** The board column whose unassigned issues someone's Areas offer. */
 export const OFFER_STATUS = 'Todo';
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /**
  * The issues offered to `login`, by number: a planner's pick first (its
- * reason wins), then their own profile's labels. `profile`: their own
- * profile (a shared one or their own labels), not the team focus, whose
- * entries hold for everyone and would offer the same issues to all; only
- * for a contributor (the `contributor` role): anyone else's profile orders
- * their queue, and offering from it would widen what their rule shows.
+ * reason wins), then the Todo issues nobody is assigned carrying a label of
+ * their Areas, in the Areas' order. `areas`: a contributor's only (the
+ * `contributor` role): anyone else's Areas order their queue, and offering
+ * from them would widen what their rule shows. Not the Focus, which holds
+ * for everyone and would offer the same issues to all.
  */
 export function offeredTo(
   login: string,
   board: OfferIssue[],
   offers: IssueOffer[],
-  profile: QueueProfile | null,
+  areas: readonly string[],
 ): Map<number, Offered> {
   const out = new Map<number, Offered>();
   const free = (i: OfferIssue) => !i.assignees.length && !isEpic(i);
@@ -89,13 +88,11 @@ export function offeredTo(
     const i = open.get(o.number);
     if (i && free(i) && same(o.login, login)) out.set(o.number, { from: 'planner', by: o.by, at: o.at });
   }
-  // In the profile's order: an issue is offered by its first label there.
-  const labels = (profile?.entries ?? []).flatMap((e) => (isReviewEntry(e) ? [] : [e.label]));
-  if (!labels.length) return out;
+  if (!areas.length) return out;
   for (const i of board) {
     if (out.has(i.number) || !free(i) || i.boardStatus !== OFFER_STATUS) continue;
-    const label = labels.find((l) => i.labels.some((x) => same(x, l)));
-    if (label) out.set(i.number, { from: 'profile', label });
+    const label = areas.find((l) => i.labels.some((x) => same(x, l)));
+    if (label) out.set(i.number, { from: 'area', label });
   }
   return out;
 }

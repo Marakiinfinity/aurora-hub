@@ -54,9 +54,9 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   the queue and its merge group's CI.
 - **Today**: your work in five stages (Act now, Up next, In
   flight, Waiting on others, Parked), one engine for every personal view,
-  ordered by board Priority, the labels the planners choose (PR review among
-  them), and time waiting; a planner's limits keep only what matches them
-  ([Priorities](docs/priorities.md)). Pulse's You tile sums it up.
+  ordered by board Priority, the team's Focus (up to three labels,
+  milestones or epics, time-boxed), your areas, and time waiting; Focus only
+  keeps only what matches it ([Priorities](docs/priorities.md)). Pulse's You tile sums it up.
 - **Builds**: `main`'s CI, merge-queue runs, nightly and stable releases, and
   the self-hosted runners with their queues.
 - **Releases**: what each stable release brought, the newest first, and
@@ -70,7 +70,7 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   came, how many this week, versions and systems; and the reports the triage
   hasn't reached ([the dashboard](docs/dashboard.md)).
 - **Today** at `/today`: only what needs you now, in the order the planners
-  set (Priority, then the profiles' entries, within their limits): your sessions and PRs waiting on
+  set (Priority, then the Focus and your areas, within Focus only): your sessions and PRs waiting on
   you, your reviews, the issues waiting for your test as a QA, a
   maintainer's decisions and merges, the issues you are working on, urgent
   or stalled ones flagged; the next action on top, and beside them what you
@@ -96,7 +96,7 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
   ([the dashboard](docs/dashboard.md#control-room)).
 - **Contribute** at `/contribute`: the issues the planners offer a
   contributor to take (their picks, then the Todo issues carrying a label of
-  their profile), in their queue's order. A claim makes an issue theirs in
+  their areas), in their queue's order. A claim makes an issue theirs in
   the Hub (in their Today, offered to no one else) until they or a planner
   let it go; their own issues with the PRs closing them or referring to them
   (`Refs #n`). Their open PRs,
@@ -254,7 +254,7 @@ scripts/end-task.sh merge-queue-timer       # once its pull request is merged
 | `src/http/`       | Server, read API and websocket, the built web app                                                                                                   |
 | `src/jobs/`       | `npm run backfill`: fills the database from GitHub, or from recorded responses                                                                      |
 | `src/notify/`     | Chat notification rules (pure), Discord/Slack payloads, sending                                                                                     |
-| `src/priorities/` | Queue profiles, the team focus and each person's pick, and their history (the order itself: `src/domain/priorities.ts`)                             |
+| `src/priorities/` | The Focus, reviews first and each person's areas, and their history (the order itself: `src/domain/priorities.ts`)                                  |
 | `src/push/`       | Web Push: the VAPID key, subscriptions, the reasons each person picks, the Act now pushes                                                           |
 | `src/state/`      | Rebuilds each PR's rule input from the tables, stores `pr_state`                                                                                    |
 | `src/sync/`       | Backfill and the history, refreshes, 10-minute reconcile, redelivery; `repo-*`: issues and the board, milestones, releases, main's CI, TASKS.md     |

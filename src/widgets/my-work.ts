@@ -19,11 +19,11 @@
 // 4. others (Waiting on others): their PRs waiting for a review, a slot or
 //    runs to be approved; their issues with the QA; their reviews that asked
 //    for changes the author hasn't answered yet.
-// 5. parked: their drafts and PRs on hold, and whatever a profile's limits
+// 5. parked: their drafts and PRs on hold, and whatever Focus only
 //    left out of act or next, so the counts add up.
 //
 // Within a stage, My queue's order (src/domain/priorities.ts): the board
-// Priority, then the profiles' entries, then the longest waiting; sessions
+// Priority, then the Focus and their areas, then the longest waiting; sessions
 // come first in act, and the next reviews keep their own order in next. A
 // PR waits since it entered its lane (src/domain/pipeline.ts); an issue
 // since it was opened, or since its last update when it is urgent and not
@@ -165,7 +165,7 @@ export interface WorkItem {
   age: Age;
   /** What placed it, as My queue shows it (no time: `since` gives it); null for a session or a task. */
   rank: Pick<RankWhy, 'priority' | 'label' | 'review'> | null;
-  /** A profile's limits left it out of act or next: parked, counted. */
+  /** Focus only left it out of act or next: parked, counted. */
   limited: boolean;
   flags: { urgent?: true; quiet?: true; conflict?: true; contributor?: true; firstPr?: true };
   /** Someone else the item is about: a planner's items name whom it blocks. */
@@ -185,7 +185,7 @@ export interface MyWork {
   /** The maintainer role (isMaintainer): the maintainer's moves are theirs. */
   maintainer: boolean;
   roles: Role[];
-  /** The profiles ordering the stages, as My queue names them. */
+  /** What orders the stages, as My queue names it: the Focus, their areas. */
   focus: QueueFocus;
   /** main's CI when it is red: everyone's business. */
   mainRed: NonNullable<BuildsModel['main']>['ci'] | null;
@@ -658,7 +658,7 @@ function plannerItems(
   waiting: ReturnType<typeof waitingSessions>,
 ): Draft[] {
   const out: Draft[] = [];
-  // The planner's own order is the project's: no profile places these.
+  // The planner's own order is the project's: no Focus or area places these.
   const none: ProfileEntry[] = [];
   const staleMs = snap.staleDays * 86_400_000;
   const ago = (t: string | null | undefined) => (t ? now.getTime() - Date.parse(t) : 0);

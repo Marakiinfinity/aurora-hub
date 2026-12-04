@@ -1,64 +1,134 @@
-// The order of My queue's "Next up", as the project manager steers it. Three
-// keys, in this order:
+// The order of your work, as the planners steer it. Three keys, in this
+// order:
 //   1. the board's Priority field (Urgent, High, Medium, Low; then none);
-//   2. the entries of the profiles: the person's own profile first, then the
-//      team focus, each in the order its planner put them. An entry is a
-//      label, or "PR review" (a PR ready for the person's review); an item
-//      takes the place of its best entry (none: after every listed entry);
+//   2. the entries: the team's Focus (up to three labels, milestones or
+//      epics, in order) then the person's Areas (labels they own, in order);
+//      with "reviews before new work", the PRs ready for their review come
+//      first of all. An item takes the place of its best entry (none: after
+//      every entry);
 //   3. how long it has waited, the longest first.
-// An entry is hard or soft. Soft entries only order; hard ones also limit:
-// when the profiles have any, only the items matching one of them show. My
-// queue counts the others, so its list doesn't shrink without a word; Today
-// and a person's page suggest the PRs to review within the same limits.
-// A limit in the team focus holds for everyone: one without "PR review"
-// leaves the PRs to review out of everyone's suggestions.
+// With "Focus only", the Focus's entries also limit: only the items matching
+// one of them show (and, with reviews first, the PRs to review). My queue
+// counts the others, so its list doesn't shrink without a word.
+// A Focus is time-boxed: once its end date passes, or the milestone it runs
+// until closes, it orders nothing more until a planner renews it (the
+// Control room asks). It can follow the oldest open milestone instead.
 // A PR is not on the board: it takes the best Priority among the issues it
-// closes or refers to, and their labels with its own. Pure, for the tests.
+// closes or refers to, and their labels, milestones and epics with its own.
+// Pure, for the tests.
 
 import { linkedIssues } from './issue-refs.js';
 
-/** One step of a profile's order: a label, or the PRs ready for a review. `hard`: only items matching a hard entry show. */
-export type ProfileEntry = { label: string; hard: boolean } | { review: true; hard: boolean };
+/** One of the Focus's items: a label, a milestone or an epic (their numbers). */
+export type FocusItem = { label: string } | { milestone: number } | { epic: number };
+
+/**
+ * One step of the order: a Focus item or an Area's label, or the PRs ready
+ * for a review. `hard`: only items matching a hard entry show. `name`: how
+ * a milestone or an epic reads (its title), for the reason shown.
+ */
+export type ProfileEntry = (FocusItem | { review: true }) & { hard: boolean; name?: string };
 
 export const isReviewEntry = (e: ProfileEntry): e is { review: true; hard: boolean } => 'review' in e;
+const isLabel = (e: ProfileEntry): e is { label: string; hard: boolean } => 'label' in e;
 
-/** What the page and the history call the review entry. */
+/** What the page and the reasons call the review entry. */
 export const REVIEW_NAME = 'PR review';
 
-/** The entry as read: its label, or "PR review". */
-export const entryName = (e: ProfileEntry) => (isReviewEntry(e) ? REVIEW_NAME : e.label);
+/** The entry as read: its label, its milestone's or epic's name, or "PR review". */
+export const entryName = (e: ProfileEntry) =>
+  isReviewEntry(e)
+    ? REVIEW_NAME
+    : isLabel(e)
+      ? e.label
+      : (e.name ?? ('milestone' in e ? `milestone ${e.milestone}` : `epic #${e.epic}`));
 
-/** Two entries are the same when this is: the review entry, or the label without regard to case. */
-const entryKey = (e: ProfileEntry) => (isReviewEntry(e) ? ' review' : `#${e.label.toLowerCase()}`);
+/** Two entries are the same when this is: the review entry, a label without regard to case, a milestone or an epic. */
+const entryKey = (e: ProfileEntry) =>
+  isReviewEntry(e)
+    ? ' review'
+    : isLabel(e)
+      ? `#${e.label.toLowerCase()}`
+      : 'milestone' in e
+        ? `m${e.milestone}`
+        : `e${e.epic}`;
 
 /** The labels of `entries`, in order. */
-export const labelsOf = (entries: ProfileEntry[]) => entries.flatMap((e) => (isReviewEntry(e) ? [] : [e.label]));
+export const labelsOf = (entries: ProfileEntry[]) => entries.flatMap((e) => (isLabel(e) ? [e.label] : []));
 
-export interface QueueProfile {
-  id: number;
-  name: string;
-  description: string;
-  /** Most important first; labels compared without regard to case. */
-  entries: ProfileEntry[];
-  /** A person's own labels (their lower-case login); null or absent for a shared profile. */
-  owner?: string | null;
+/** The most items a Focus has. */
+export const MAX_FOCUS = 3;
+
+/** What the team pushes for: set by a planner, time-boxed. */
+export interface Focus {
+  /** In order, at most MAX_FOCUS; with `follow`, none: the oldest open milestone stands in. */
+  items: FocusItem[];
+  /** Follow the oldest open milestone, in place of the items. */
+  follow: boolean;
+  /** Focus only: the items limit what shows. Otherwise Focus first: they only order. */
+  only: boolean;
+  /** When it ends (an ISO time), or null. */
+  endsAt: string | null;
+  /** The milestone it runs until: it ends once that closes. */
+  untilMilestone: number | null;
+  setBy: string;
+  setAt: string;
 }
 
-export interface QueueChoice {
-  profiles: QueueProfile[];
-  /** The team focus a planner set; null for none. */
-  teamProfileId: number | null;
-  /** Each person's own profile, by lower-case login. */
-  picks: Record<string, number>;
+/** The planners' steering: the Focus, reviews before new work, each person's Areas. */
+export interface TeamPriorities {
+  focus: Focus | null;
+  /** The PRs ready for someone's review come before their new work. */
+  reviewsFirst: boolean;
+  /** Each person's Areas, by lower-case login: labels they own, in order. */
+  areas: Record<string, string[]>;
 }
 
-export const NO_CHOICE: QueueChoice = { profiles: [], teamProfileId: null, picks: {} };
+export const NO_PRIORITIES: TeamPriorities = { focus: null, reviewsFirst: false, areas: {} };
+
+/** A milestone as the Focus reads it. */
+export interface FocusMilestone {
+  number: number;
+  title: string;
+  state: 'open' | 'closed';
+}
+
+/** The oldest open milestone (the first created: the lowest number), or null. */
+export function currentMilestone(milestones: readonly FocusMilestone[]): FocusMilestone | null {
+  return milestones.filter((m) => m.state === 'open').sort((a, b) => a.number - b.number)[0] ?? null;
+}
+
+/** Why a Focus orders nothing: its date passed, or its milestone shipped; null while it holds. */
+export function focusEnded(
+  focus: Focus,
+  milestones: readonly FocusMilestone[],
+  now: string,
+): { why: 'date'; at: string } | { why: 'milestone'; milestone: number } | null {
+  if (focus.endsAt && focus.endsAt <= now) return { why: 'date', at: focus.endsAt };
+  if (focus.untilMilestone !== null) {
+    const m = milestones.find((x) => x.number === focus.untilMilestone);
+    // A milestone gone from the list was closed or deleted: shipped, for the Focus.
+    if (!m || m.state === 'closed') return { why: 'milestone', milestone: focus.untilMilestone };
+  }
+  return null;
+}
+
+/**
+ * The Focus's items in force at `now`: none once it ended; the oldest open
+ * milestone when it follows one.
+ */
+export function focusItems(focus: Focus | null, milestones: readonly FocusMilestone[], now: string): FocusItem[] {
+  if (!focus || focusEnded(focus, milestones, now)) return [];
+  if (!focus.follow) return focus.items;
+  const m = currentMilestone(milestones);
+  return m ? [{ milestone: m.number }] : [];
+}
 
 /** What placed an item: shown next to it, so the order explains itself. */
 export interface RankWhy {
   /** The board Priority it took, or null. */
   priority: string | null;
-  /** The profile entry it matched, as the profile spells it ("PR review" for that entry), or null. */
+  /** The Focus item or area it matched, as it reads ("PR review" for reviews first), or null. */
   label: string | null;
   /** The entry it matched is the review entry. */
   review: boolean;
@@ -72,21 +142,34 @@ export interface Ranked {
   why: RankWhy;
 }
 
-/** The person's own profile and the team focus, named for the card's header. */
-export function focusOf(choice: QueueChoice, login: string) {
-  const byId = (id: number | null | undefined) => choice.profiles.find((p) => p.id === id) ?? null;
-  return { team: byId(choice.teamProfileId), mine: byId(choice.picks[login.toLowerCase()]) };
-}
+/** Someone's Areas: their labels, in order. */
+export const areasOf = (p: TeamPriorities, login: string): string[] =>
+  Object.hasOwn(p.areas, login.toLowerCase()) ? (p.areas[login.toLowerCase()] as string[]) : [];
 
 /**
- * The entries that order the queue: the person's own profile first, then the
- * team's, each once, where it first comes. An entry hard in either is hard:
- * the team focus's limits hold for everyone, a person's for them.
+ * The entries that order someone's work: the PRs to review first with
+ * reviews first, then the Focus in force, then their Areas; each once,
+ * where it first comes. With Focus only, the review entry and the Focus's
+ * are limits. `names`: a milestone's or an epic's title, for the reasons.
  */
-export function rankingEntries(team: QueueProfile | null, mine: QueueProfile | null): ProfileEntry[] {
+export function rankingEntries(
+  focus: { items: FocusItem[]; only: boolean },
+  reviewsFirst: boolean,
+  areas: readonly string[],
+  names: (item: FocusItem) => string | undefined = () => undefined,
+): ProfileEntry[] {
+  const hard = focus.only && focus.items.length > 0;
+  const all: ProfileEntry[] = [
+    ...(reviewsFirst ? [{ review: true as const, hard }] : []),
+    ...focus.items.map((item) => {
+      const name = names(item);
+      return { ...item, hard, ...(name ? { name } : {}) };
+    }),
+    ...areas.map((label) => ({ label, hard: false })),
+  ];
   const out: ProfileEntry[] = [];
   const at = new Map<string, number>();
-  for (const e of [...(mine?.entries ?? []), ...(team?.entries ?? [])]) {
+  for (const e of all) {
     const k = entryKey(e);
     const i = at.get(k);
     if (i === undefined) {
@@ -101,13 +184,23 @@ export interface RankInput {
   priority: string | null;
   priorityRank: number | null;
   labels: string[];
+  /** Its milestone, and a PR the milestones of its issues. */
+  milestones?: number[];
+  /** Its epic, and a PR the epics of its issues. */
+  epics?: number[];
   /** A PR ready for the person's review: it matches the review entry. */
   review?: boolean;
   since: string;
 }
 
 const matches = (e: ProfileEntry, item: RankInput, has: Set<string>) =>
-  isReviewEntry(e) ? !!item.review : has.has(e.label.toLowerCase());
+  isReviewEntry(e)
+    ? !!item.review
+    : isLabel(e)
+      ? has.has(e.label.toLowerCase())
+      : 'milestone' in e
+        ? !!item.milestones?.includes(e.milestone)
+        : !!item.epics?.includes(e.epic);
 
 /** Whether the hard entries let `item` show: all show when there are none. */
 export function withinLimits(item: RankInput, entries: ProfileEntry[]): boolean {
@@ -152,6 +245,8 @@ export interface LinkedIssue {
   priority: string | null;
   priorityRank: number | null;
   labels: string[];
+  milestone?: number | null;
+  epic?: number | null;
 }
 
 /**
@@ -167,10 +262,18 @@ export function prRankInput(
   const linked = its.map((n) => issues.get(n)).filter((i): i is LinkedIssue => !!i?.priority);
   const best = linked.sort((a, b) => nullsLast(a.priorityRank, b.priorityRank))[0];
   const labels = [...pr.labels, ...its.flatMap((n) => issues.get(n)?.labels ?? [])];
+  const of = (k: 'milestone' | 'epic') =>
+    its.flatMap((n) => {
+      const v = issues.get(n)?.[k];
+      return typeof v === 'number' ? [v] : [];
+    });
   return {
     priority: best?.priority ?? null,
     priorityRank: best?.priorityRank ?? null,
     labels,
+    milestones: of('milestone'),
+    // An epic the PR is for directly counts too.
+    epics: [...of('epic'), ...its],
     review,
     since: pr.createdAt ?? pr.updatedAt,
   };
@@ -205,32 +308,26 @@ export function sortRanked<T>(
   };
 }
 
-/** A label of someone's own labels that another person's own labels already have. */
+/** A label of someone's Areas that another person's Areas already have: a warning, not refused. */
 export interface LabelOverlap {
-  /** As the other person's labels spell it. */
+  /** As the other person's Areas spell it. */
   label: string;
   /** Their lower-case login. */
   owner: string;
 }
 
 /**
- * The labels of `labels` that someone else's own labels have, compared
- * without regard to case: two people's own labels never share a label (the
- * review entry is not a label: anyone may have it). With `others` in name
- * order, the first holder is named (the server and the page agree on it,
- * even for overlaps from before the rule).
+ * The labels of `labels` that someone else's Areas have, compared without
+ * regard to case. With `areas`' logins in name order, the first holder is
+ * named (the server and the page agree on it).
  */
-export function overlapsOf(
-  labels: string[],
-  owner: string,
-  others: { owner?: string | null; entries: ProfileEntry[] }[],
-): LabelOverlap[] {
+export function overlapsOf(labels: string[], owner: string, areas: Record<string, string[]>): LabelOverlap[] {
   const held = new Map<string, LabelOverlap>();
-  for (const p of others) {
-    if (!p.owner || p.owner === owner) continue;
-    for (const label of labelsOf(p.entries)) {
+  for (const [other, theirs] of Object.entries(areas).sort(([a], [b]) => a.localeCompare(b))) {
+    if (other === owner.toLowerCase()) continue;
+    for (const label of theirs) {
       const k = label.toLowerCase();
-      if (!held.has(k)) held.set(k, { label, owner: p.owner });
+      if (!held.has(k)) held.set(k, { label, owner: other });
     }
   }
   return labels.flatMap((l) => held.get(l.toLowerCase()) ?? []);

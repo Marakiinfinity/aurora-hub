@@ -185,6 +185,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       widgets: deps.widgets,
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
       teamMembers: members,
+      now: deps.auth?.now,
     });
     await registerAccess(app, {
       db: deps.db,

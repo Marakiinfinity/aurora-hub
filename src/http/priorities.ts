@@ -1,42 +1,42 @@
-// My queue's priorities: the profiles, the team focus and each person's
-// profile. The planners' alone (the planner role; the owner's
-// decision): they read them, preview an order and set everything: the
-// shared profiles, the team focus, and each person's profile and own
-// labels. Anyone else is refused. Nothing here reaches GitHub.
+// The planners' steering: the team's Focus, reviews before new work, and
+// each person's Areas. The planners' alone (the planner role; the owner's
+// decision): they read them, preview an order and set them. Anyone else is
+// refused. Nothing here reaches GitHub.
 //
-//   GET    /api/priorities                 → profiles, choices, members, history, known labels  (planners)
-//   POST   /api/priorities/preview {entries, teamEntries?} → the order a profile gives, the team focus after it  (planners)
-//   POST   /api/priorities/profiles {name, description, entries}  (planners)
-//   PUT    /api/priorities/profiles/:id {…}                         (planners)
-//   DELETE /api/priorities/profiles/:id                             (planners)
-//   PUT    /api/priorities/team {profileId|null}                   (planners)
-//   PUT    /api/priorities/pick {profileId|null, login?}  someone's profile          (planners)
-//   PUT    /api/priorities/mine {entries, login?}  someone's own labels, made their profile (planners);
-//          409 with `overlaps` when another person's own labels have one of them
-//   DELETE /api/priorities/mine?login=                                              (planners)
-// Without `login`, the planner's own.
+//   GET  /api/priorities                     → the Focus, reviews first, the people and their Areas, history  (planners)
+//   POST /api/priorities/preview {focus?, reviewsFirst?, areas?}  → the order they give (no focus: the one in force) (planners)
+//   PUT  /api/priorities/focus {focus|null}   sets or clears the Focus                                          (planners)
+//   PUT  /api/priorities/reviews {first}      the PRs to review before new work, or among it                    (planners)
+//   PUT  /api/priorities/areas/:login {labels}  someone's Areas (none removes them); the labels others have too  (planners)
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { isPlanner as plannerRole } from '../access/access.js';
 import type { RosterEntry } from '../auth/roster.js';
 import type { SessionUser } from '../auth/sessions.js';
 import type { Db } from '../db/client.js';
-import { focusOf, type ProfileEntry, type QueueProfile, rankingEntries } from '../domain/priorities.js';
 import {
-  cleanEntries,
-  cleanProfile,
-  createProfile,
-  deleteOwnLabels,
-  deleteProfile,
-  listProfiles,
-  loadQueueChoice,
+  currentMilestone,
+  entryName,
+  type Focus,
+  type FocusItem,
+  focusEnded,
+  type LabelOverlap,
+  MAX_FOCUS,
+  overlapsOf,
+  rankingEntries,
+} from '../domain/priorities.js';
+import {
+  cleanAreas,
+  cleanFocus,
+  type FocusInput,
+  loadTeamPriorities,
   recentLog,
-  saveOwnLabels,
-  setChoice,
-  TEAM,
-  updateProfile,
+  setAreas,
+  setFocus,
+  setReviewsFirst,
 } from '../priorities/store.js';
-import { previewQueue } from '../widgets/model.js';
+import { isEpic } from '../widgets/epics.js';
+import { focusInForce, focusNames, previewQueue, type Snapshot } from '../widgets/model.js';
 import type { WidgetService } from '../widgets/service.js';
 import { viewerOf } from './viewer.js';
 
@@ -44,32 +44,62 @@ export interface PrioritiesOptions {
   db: Db;
   widgets: WidgetService;
   publicUrl: string;
-  /** The roster (src/auth/roster.ts), so a planner can set someone's profile before their first visit. */
+  /** The roster (src/auth/roster.ts), so a planner can set someone's Areas before their first visit. */
   teamMembers?: () => Promise<RosterEntry[]>;
+  now?: () => Date;
 }
 
-export type QueueProfileView = QueueProfile & { updatedBy: string; updatedAt: string };
+/** A Focus item with how it reads. */
+export type NamedItem = FocusItem & { name: string };
 
 export interface PrioritiesAnswer {
-  /** Who is asking (lower case): their own labels are the profile whose owner this is. */
   login: string;
   /** The signed-in person is a planner. */
   canEdit: boolean;
   planners: string[];
-  profiles: QueueProfileView[];
-  teamProfileId: number | null;
-  myProfileId: number | null;
-  /** The roster and whoever has own labels, with their profile. */
-  members: { login: string; profileId: number | null; signedIn: boolean }[];
-  /** Labels on open issues and PRs, for the editor's suggestions. */
+  /** The Focus as set; null for none. */
+  focus: Focus | null;
+  /** Its items as they read (with `follow`, the milestone it follows now). */
+  focusItems: NamedItem[];
+  /** Why it orders nothing any more; null while it holds (or there is none). */
+  ended: { why: 'date'; at: string } | { why: 'milestone'; milestone: number; name: string } | null;
+  reviewsFirst: boolean;
+  /** The roster and whoever else has Areas, with theirs and the labels someone else's have too. */
+  people: { login: string; signedIn: boolean; areas: string[]; overlaps: LabelOverlap[] }[];
+  /** The open milestones, oldest first, for the Focus's pickers. */
+  milestones: { number: number; title: string }[];
+  /** The open epics, for the Focus's pickers. */
+  epics: { number: number; title: string }[];
+  /** Labels on open issues and PRs, for the suggestions. */
   labels: string[];
   log: { at: string; by: string; text: string }[];
+  maxFocus: number;
 }
 
 const LOGIN = /^[a-z\d](?:[a-z\d-]{0,38})$/i;
 
+/** A Focus item as it reads: its label, or its milestone's or epic's title. */
+const named = (snap: Snapshot) => {
+  const names = focusNames(snap);
+  return (item: FocusItem): NamedItem => ({ ...item, name: entryName({ ...item, hard: false, name: names(item) }) });
+};
+
+/** The history's words for a Focus: "crash, v0.10 until 12 Dec (Focus only)". */
+function focusWords(f: FocusInput, snap: Snapshot): string {
+  const name = named(snap);
+  const what = f.follow ? 'the oldest open milestone' : f.items.map((i) => name(i).name).join(', ');
+  const until = [
+    f.endsAt ? `until ${f.endsAt.slice(0, 10)}` : '',
+    f.untilMilestone !== null ? `until ${name({ milestone: f.untilMilestone }).name} ships` : '',
+  ]
+    .filter(Boolean)
+    .join(' or ');
+  return `${what}${until ? ` ${until}` : ''} (${f.only ? 'Focus only' : 'Focus first'})`;
+}
+
 export async function registerPriorities(app: FastifyInstance, o: PrioritiesOptions) {
   const origin = new URL(o.publicUrl).origin;
+  const now = o.now ?? (() => new Date());
   const noStore = async (_req: FastifyRequest, reply: FastifyReply) => {
     reply.header('cache-control', 'no-store');
   };
@@ -84,143 +114,110 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     if (!isPlanner(req)) return reply.code(403).send({ error: 'only a planner can change this' });
   };
   const plannerWrite = { preHandler: [sameOrigin, app.requireSession, plannerOnly, noStore] };
-  // The owner's decision: the priority system (profiles, who has which, the history) is the planners' alone.
+  // The owner's decision: the priorities (the Focus, everyone's Areas, the history) are the planners' alone.
   const plannerSees = async (req: FastifyRequest, reply: FastifyReply) => {
     if (!isPlanner(req)) return reply.code(403).send({ error: 'the Priorities are for the planners' });
   };
   const plannerRead = { preHandler: [app.requireUser, noStore, plannerSees] };
   const changed = () => o.widgets.schedule();
-  const profileId = (v: unknown): number | null | undefined =>
-    v === null ? null : Number.isSafeInteger(v) && (v as number) > 0 ? (v as number) : undefined;
 
   app.get('/api/priorities', plannerRead, async (req): Promise<PrioritiesAnswer> => {
     const me = user(req).login.toLowerCase();
-    const choice = await loadQueueChoice(o.db);
-    // The labels of what they see only.
+    const p = await loadTeamPriorities(o.db);
+    // The labels, milestones and epics of what they see.
     const { snap } = await o.widgets.view(viewerOf(req));
+    const name = named(snap);
     const roster = (await o.teamMembers?.()) ?? [];
     const seen = new Set(roster.map((m) => m.login.toLowerCase()));
-    // Whoever has own labels too (a teammate who left): their labels hold, so a planner must be
-    // able to see and free them.
-    const holders = choice.profiles.flatMap((p) => (p.owner && !seen.has(p.owner) ? [p.owner] : []));
-    const members = [
+    // Whoever has Areas too (a teammate who left): a planner can see and clear them.
+    const people = [
       ...roster.map((m) => ({ login: m.login, signedIn: m.lastSignInAt !== null })),
-      ...[...new Set(holders)].map((login) => ({ login, signedIn: false })),
-    ].sort((a, b) => a.login.localeCompare(b.login, 'en', { sensitivity: 'base' }));
+      ...Object.keys(p.areas)
+        .filter((l) => !seen.has(l))
+        .map((login) => ({ login, signedIn: false })),
+    ]
+      .sort((a, b) => a.login.localeCompare(b.login, 'en', { sensitivity: 'base' }))
+      .map((m) => {
+        const areas = p.areas[m.login.toLowerCase()] ?? [];
+        return { ...m, areas, overlaps: overlapsOf(areas, m.login, p.areas) };
+      });
     const known = new Set<string>();
     for (const x of [...snap.issues, ...snap.prs]) for (const l of x.labels) known.add(l);
-    const { team, mine } = focusOf(choice, me);
+    const ended = p.focus ? focusEnded(p.focus, snap.milestones, now().toISOString()) : null;
+    const following = p.focus?.follow ? currentMilestone(snap.milestones) : null;
     return {
       login: me,
       canEdit: isPlanner(req),
       planners: roster.filter((m) => plannerRole(m.roles)).map((m) => m.login),
-      profiles: await listProfiles(o.db),
-      teamProfileId: team?.id ?? null,
-      myProfileId: mine?.id ?? null,
-      members: members.map((m) => ({ ...m, profileId: choice.picks[m.login.toLowerCase()] ?? null })),
+      focus: p.focus,
+      focusItems: (following ? [{ milestone: following.number }] : (p.focus?.items ?? [])).map(name),
+      ended:
+        ended?.why === 'milestone'
+          ? { ...ended, name: name({ milestone: ended.milestone }).name }
+          : (ended as PrioritiesAnswer['ended']),
+      reviewsFirst: p.reviewsFirst,
+      people,
+      milestones: snap.milestones
+        .filter((m) => m.state === 'open')
+        .sort((a, b) => a.number - b.number)
+        .map(({ number, title }) => ({ number, title })),
+      epics: snap.board.filter(isEpic).map(({ number, title }) => ({ number, title })),
       labels: [...known].sort((a, b) => a.localeCompare(b)),
       log: await recentLog(o.db),
+      maxFocus: MAX_FOCUS,
     };
   });
 
   app.post('/api/priorities/preview', plannerRead, async (req, reply) => {
-    const body = (req.body ?? {}) as { entries?: unknown; teamEntries?: unknown };
-    const entries = cleanEntries(body.entries);
-    const team = cleanEntries(body.teamEntries ?? []);
-    if (typeof entries === 'string') return reply.code(400).send({ error: `entries: ${entries}` });
-    if (typeof team === 'string') return reply.code(400).send({ error: `teamEntries: ${team}` });
-    // Combined as a person's profile and the team focus are.
-    const as = (e: ProfileEntry[]) => ({ id: 0, name: '', description: '', entries: e });
+    const body = (req.body ?? {}) as { focus?: unknown; reviewsFirst?: unknown; areas?: unknown };
+    const areas = cleanAreas(body.areas ?? []);
+    if (typeof areas === 'string') return reply.code(400).send({ error: `areas: ${areas}` });
+    // The Focus as it would order, its end aside: a preview of a Focus being set. Left out: the one in force.
     const { snap } = await o.widgets.view(viewerOf(req));
-    return previewQueue(snap, rankingEntries(as(team), as(entries)));
-  });
-
-  app.post('/api/priorities/profiles', plannerWrite, async (req, reply) => {
-    const p = cleanProfile(req.body);
-    if (typeof p === 'string') return reply.code(400).send({ error: p });
-    const id = await createProfile(o.db, p, user(req).login);
-    if (id === 'taken') return reply.code(409).send({ error: `a profile is already called "${p.name}"` });
-    if (id === 'full') return reply.code(409).send({ error: 'too many profiles: delete one you no longer use' });
-    changed();
-    return reply.code(201).send({ id });
-  });
-
-  app.put('/api/priorities/profiles/:id', plannerWrite, async (req, reply) => {
-    const id = profileId(Number((req.params as { id: string }).id));
-    const p = cleanProfile(req.body);
-    if (typeof p === 'string') return reply.code(400).send({ error: p });
-    const r = id ? await updateProfile(o.db, id, p, user(req).login) : 'missing';
-    if (r === 'missing') return reply.code(404).send({ error: 'no such profile' });
-    if (r === 'taken') return reply.code(409).send({ error: `a profile is already called "${p.name}"` });
-    changed();
-    return reply.code(204).send();
-  });
-
-  app.delete('/api/priorities/profiles/:id', plannerWrite, async (req, reply) => {
-    const id = profileId(Number((req.params as { id: string }).id));
-    if (!id || !(await deleteProfile(o.db, id, user(req).login)))
-      return reply.code(404).send({ error: 'no such profile' });
-    changed();
-    return reply.code(204).send();
-  });
-
-  const chose = (r: 'ok' | 'missing' | 'not-allowed', reply: FastifyReply) => {
-    if (r === 'missing') return reply.code(404).send({ error: 'no such profile' });
-    if (r === 'not-allowed') return reply.code(400).send({ error: "that is someone's own labels" });
-    changed();
-    return reply.code(204).send();
-  };
-
-  app.put('/api/priorities/team', plannerWrite, async (req, reply) => {
-    const id = profileId((req.body as { profileId?: unknown } | undefined)?.profileId);
-    if (id === undefined) return reply.code(400).send({ error: 'profileId is a profile id or null' });
-    return chose(await setChoice(o.db, TEAM, id, user(req).login), reply);
-  });
-
-  /** Whose profile or own labels a planner's request is about: `login`'s, or the planner's own. */
-  const whoseFor = (req: FastifyRequest, reply: FastifyReply, login: unknown): string | null => {
-    if (login === undefined || login === null) return user(req).login.toLowerCase();
-    if (typeof login !== 'string' || !LOGIN.test(login)) {
-      reply.code(400).send({ error: 'not a GitHub login' });
-      return null;
+    let focus: { items: FocusItem[]; only: boolean } = focusInForce(snap);
+    if (body.focus === null) focus = { items: [], only: false };
+    else if (body.focus !== undefined) {
+      const f = cleanFocus({ ...(body.focus as object), endsAt: null, untilMilestone: 1 }, now());
+      if (typeof f === 'string') return reply.code(400).send({ error: `focus: ${f}` });
+      const m = f.follow ? currentMilestone(snap.milestones) : null;
+      focus = { items: f.follow ? (m ? [{ milestone: m.number }] : []) : f.items, only: f.only };
     }
-    return login.toLowerCase();
-  };
-
-  app.put('/api/priorities/pick', plannerWrite, async (req, reply) => {
-    const body = (req.body ?? {}) as { profileId?: unknown; login?: unknown };
-    const id = profileId(body.profileId);
-    if (id === undefined) return reply.code(400).send({ error: 'profileId is a profile id or null' });
-    const whose = whoseFor(req, reply, body.login);
-    if (!whose) return reply;
-    return chose(await setChoice(o.db, whose, id, user(req).login), reply);
+    return previewQueue(snap, rankingEntries(focus, body.reviewsFirst === true, areas, focusNames(snap)));
   });
 
-  // Someone's own labels, set by a planner; they become that person's profile.
-  app.put('/api/priorities/mine', plannerWrite, async (req, reply) => {
-    const body = (req.body ?? {}) as { entries?: unknown; login?: unknown };
-    const whose = whoseFor(req, reply, body.login);
-    if (!whose) return reply;
-    const entries = cleanEntries(body.entries);
-    if (typeof entries === 'string') return reply.code(400).send({ error: entries });
-    const saved = await saveOwnLabels(o.db, whose, entries, user(req).login);
-    if (saved === 'taken')
-      return reply.code(409).send({ error: `a shared profile is called "@${whose}": a planner renames it first` });
-    if (typeof saved === 'object')
-      return reply.code(409).send({
-        error: `already in someone else's own labels: ${saved.overlaps.map((x) => `${x.label} (${x.owner})`).join(', ')}. Two people's own labels don't share a label.`,
-        overlaps: saved.overlaps,
-      });
-    changed();
-    return reply.code(200).send({ id: saved });
-  });
-
-  app.delete('/api/priorities/mine', plannerWrite, async (req, reply) => {
-    const whose = whoseFor(req, reply, (req.query as { login?: unknown }).login);
-    if (!whose) return reply;
-    if (!(await deleteOwnLabels(o.db, whose, user(req).login)))
-      return reply.code(404).send({ error: 'no own labels to remove' });
+  app.put('/api/priorities/focus', plannerWrite, async (req, reply) => {
+    const raw = (req.body as { focus?: unknown } | undefined)?.focus;
+    if (raw === undefined) return reply.code(400).send({ error: 'focus: a Focus, or null to clear it' });
+    if (raw === null) {
+      await setFocus(o.db, null, user(req).login, '');
+    } else {
+      const f = cleanFocus(raw, now());
+      if (typeof f === 'string') return reply.code(400).send({ error: `focus: ${f}` });
+      const { snap } = await o.widgets.view(viewerOf(req));
+      await setFocus(o.db, f, user(req).login, focusWords(f, snap));
+    }
     changed();
     return reply.code(204).send();
+  });
+
+  app.put('/api/priorities/reviews', plannerWrite, async (req, reply) => {
+    const first = (req.body as { first?: unknown } | undefined)?.first;
+    if (typeof first !== 'boolean') return reply.code(400).send({ error: 'first: true or false' });
+    await setReviewsFirst(o.db, first, user(req).login);
+    changed();
+    return reply.code(204).send();
+  });
+
+  app.put('/api/priorities/areas/:login', plannerWrite, async (req, reply) => {
+    const { login } = req.params as { login: string };
+    if (!LOGIN.test(login)) return reply.code(400).send({ error: 'not a GitHub login' });
+    const labels = cleanAreas((req.body as { labels?: unknown } | undefined)?.labels);
+    if (typeof labels === 'string') return reply.code(400).send({ error: `labels: ${labels}` });
+    if (!(await setAreas(o.db, login, labels, user(req).login)))
+      return reply.code(404).send({ error: `${login} has no areas` });
+    changed();
+    // Two people sharing a label is allowed: the page warns.
+    const { areas } = await loadTeamPriorities(o.db);
+    return reply.code(200).send({ overlaps: overlapsOf(labels, login, areas) });
   });
 }

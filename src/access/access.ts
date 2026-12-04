@@ -9,7 +9,7 @@
 
 import { offeredTo } from '../domain/contribute.js';
 import { linkedIssues } from '../domain/issue-refs.js';
-import { focusOf, NO_CHOICE } from '../domain/priorities.js';
+import { areasOf, NO_PRIORITIES } from '../domain/priorities.js';
 import { hasQaLabel } from '../domain/qa.js';
 import type { Snapshot } from '../widgets/model.js';
 
@@ -92,7 +92,7 @@ export interface AccessRules {
 /** What one person sees, and why. */
 export interface Access extends Rule {
   login: string;
-  /** The roles of their sign-in teams and logins: a contributor's profile offers issues (offeredIn). */
+  /** The roles of their sign-in teams and logins: a contributor's Areas offer issues (offeredIn). */
   roles?: string[];
   /** `planner`: the planner role, who see everything; `exceptions`: their roles' rule and their exceptions; `roles`: their roles'. */
   from: 'planner' | 'exceptions' | 'roles';
@@ -271,7 +271,7 @@ export class Visibility {
   }
 }
 
-/** Whether these roles make someone a contributor, whose own profile offers them issues. */
+/** Whether these roles make someone a contributor, whose areas offer them issues. */
 export const isContributor = (roles: readonly string[] | undefined) => !!roles?.includes(LOGIN_ROLE);
 
 /** The role of a QA: the Test bench is their home. */
@@ -309,15 +309,15 @@ export const isMaintainer = (access: Pick<Access, 'roles'>) => !!access.roles?.i
 
 /**
  * The issues offered to `login` in a snapshot: a planner's picks, and for a
- * contributor (`roles`) their own profile's labels.
+ * contributor (`roles`) their Areas' labels.
  */
 export function offeredIn(
   login: string,
   roles: readonly string[] | undefined,
-  snap: Pick<Snapshot, 'board' | 'offers' | 'queue'>,
+  snap: Pick<Snapshot, 'board' | 'offers' | 'priorities'>,
 ) {
-  const profile = isContributor(roles) ? focusOf(snap.queue ?? NO_CHOICE, login).mine : null;
-  return offeredTo(login, snap.board, snap.offers ?? [], profile);
+  const areas = isContributor(roles) ? areasOf(snap.priorities ?? NO_PRIORITIES, login) : [];
+  return offeredTo(login, snap.board, snap.offers ?? [], areas);
 }
 
 /** The issues `login` claimed: theirs whatever their rule, as what is offered is. */
@@ -329,7 +329,7 @@ export function claimedIn(login: string, snap: Pick<Snapshot, 'claims'>): Set<nu
 export function hasOffers(
   login: string,
   roles: readonly string[] | undefined,
-  snap: Pick<Snapshot, 'board' | 'offers' | 'queue' | 'claims'>,
+  snap: Pick<Snapshot, 'board' | 'offers' | 'priorities' | 'claims'>,
 ): boolean {
   return claimedIn(login, snap).size > 0 || offeredIn(login, roles, snap).size > 0;
 }
@@ -337,7 +337,7 @@ export function hasOffers(
 /** The rule's view of a snapshot: the labels of its open issues, the reviews they posted, what is offered to them. */
 export function visibilityFor(
   access: Access,
-  snap: Pick<Snapshot, 'issues' | 'board' | 'reviewsPosted' | 'offers' | 'queue' | 'claims'>,
+  snap: Pick<Snapshot, 'issues' | 'board' | 'reviewsPosted' | 'offers' | 'priorities' | 'claims'>,
 ): Visibility {
   const labels = new Map<number, string[]>();
   for (const i of snap.issues) labels.set(i.number, i.labels);

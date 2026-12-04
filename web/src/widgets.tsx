@@ -218,9 +218,7 @@ export function Outside() {
   );
 }
 
-/** The profiles ordering My queue (and Today), in words; empty when none does. */
+/** What orders My queue (and Today), in words; empty when nothing does. */
 export function focusText(f: QueueFocus): string {
-  if (f.mine && !f.mineIsOwn && f.mine === f.team) return `${f.mine} (yours and the team's)`;
-  const parts = [f.mineIsOwn ? 'your own labels' : f.mine && `${f.mine} (yours)`, f.team && `${f.team} (team)`];
-  return parts.filter(Boolean).join(', ');
+  return [f.team && `the Focus (${f.team})`, f.areas && 'your areas'].filter(Boolean).join(', ');
 }

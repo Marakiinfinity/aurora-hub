@@ -13,7 +13,7 @@ import { Big, plural, Tile } from './Pulse';
 import { follow, navigate, OFFERS_PATH, signIn, viewAsPath } from './route';
 import { WorkList } from './Today';
 import { setPageTitle } from './title';
-import type { ControlRoomModel, LoadRow, TriageIssue, WorkItem } from './types';
+import type { ControlRoomModel, FocusDue, LoadRow, TriageIssue, WorkItem } from './types';
 import { useViewAs, viewedPath } from './viewAs';
 import { Tag, WorkRow } from './WorkRow';
 
@@ -138,6 +138,11 @@ export function ControlRoomPage() {
         {viewed ? null : <ViewAsPicker people={data.people} />}
       </header>
       {failed ? <p className="hint tone-danger">{failed.message}</p> : null}
+      {data.steering.focusDue ? (
+        <a className="plan-focus-due" href={PRIORITIES_PATH} onClick={follow(PRIORITIES_PATH)}>
+          {focusDueText(data.steering.focusDue)}
+        </a>
+      ) : null}
 
       <Cards cards={data.cards} />
 
@@ -208,7 +213,11 @@ export function ControlRoomPage() {
               <a className="plan-steer-item" href={PRIORITIES_PATH} onClick={follow(PRIORITIES_PATH)}>
                 <b>Priorities</b>
                 <span className="muted">
-                  {data.steering.focus ? `Team focus: ${data.steering.focus}` : 'No team focus set'}
+                  {data.steering.focus
+                    ? `Focus: ${data.steering.focus}`
+                    : data.steering.focusDue
+                      ? 'The Focus ended'
+                      : 'No Focus set'}
                 </span>
               </a>
               <a className="plan-steer-item" href={OFFERS_PATH} onClick={follow(OFFERS_PATH)}>
@@ -745,4 +754,12 @@ function ViewAsPicker({ people }: { people: ControlRoomModel['people'] }) {
       </button>
     </form>
   );
+}
+
+/** What the Control room asks of a planner about the Focus. */
+function focusDueText(d: FocusDue): string {
+  if (d.why === 'date')
+    return `The Focus (${d.items}) ended on ${new Date(d.at).toLocaleDateString()}: it orders nothing now. Renew it or set a new one.`;
+  if (d.why === 'milestone') return `The Focus (${d.items}) ended: ${d.milestone} shipped. Renew it or set a new one.`;
+  return `The Focus (${d.items}) has no end yet: give it a date or a milestone.`;
 }

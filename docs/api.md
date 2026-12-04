@@ -117,15 +117,15 @@ counts with every `prs` empty, for Pulse's tile.
 `GET /api/me/work` is the engine behind Today, Pulse's You tile and the person page
 ([dashboard](dashboard.md#your-work-one-engine)), as JSON, for the reader
 (a token reads as its owner): `login`, `planner`, `maintainer`, `roles`
-(their hats: `dev`, `qa`, `contributor`, `planner`), `focus` (the profiles
-ordering it), `mainRed` (main's CI when red), `counts` (by stage: `act`,
+(their hats: `dev`, `qa`, `contributor`, `planner`), `focus` (the Focus
+in force and whether their areas order it), `mainRed` (main's CI when red), `counts` (by stage: `act`,
 `next`, `flight`, `others`, `parked`) and `items`, each once, ordered within
 its stage. An item has a `key` (`pr-12`, `issue-34`, `test-34`,
 `session-<machine>-<id>`, `task-<machine>-<name>`, `claim-34`,
 `offer-34-<login>`, `next-<login>`), its
 `kind`, `stage`, `reason` (a code: `ci-failed`, `next-review`, `to-test`…),
 `why` (the reason in words), `relation`, `role`, `since`, `age` (`fresh`,
-`slow`, `stuck`), `rank` (what placed it), `limited` (a profile's limits
+`slow`, `stuck`), `rank` (what placed it), `limited` (Focus only
 parked it), `flags`, `person` (whom a planner's item is about), and the
 `pr`, `issue`, `session` or `tasks` it is about. It is for the
 Hub's own pages and general scripts; the reason codes may grow.
@@ -142,7 +142,7 @@ the latest snapshot and the rows it doesn't hold:
   tasks and sessions, or null), `merged` (their latest 10) and `lastActive`
   (their own last commit, review or report). A reader who is neither a
   planner nor that person gets `myWork` without
-  [the priorities](priorities.md): no profile in `focus` but the team's, no
+  [the priorities](priorities.md): no areas in `focus`, only the Focus, no
   entry in each `rank` but the board's Priority, nothing `limited`. Any login GitHub allows;
   someone with nothing open gets empty lists. A login GitHub wouldn't allow
   is a 400.
@@ -207,8 +207,8 @@ has an offer or a claim, each `{ login, offered, claimed, theirs, prs }`,
 as [`/api/prs`](#reading) gives them) and `offerable` (for a planner: the
 open issues on the board nobody is assigned or claimed, not epics,
 `{ number, title, status }`). An offered issue gives `number`, `title`,
-`url`, `status`, `labels`, `priority`, `entry` (the profile entry it
-matched), `why` (`{ from: "planner", by, at }` or `{ from: "profile",
+`url`, `status`, `labels`, `priority`, `entry` (the Focus item or area it
+matched), `why` (`{ from: "planner", by, at }` or `{ from: "area",
 label }`); one of theirs (`theirs`: assigned on GitHub), `number`,
 `title`, `url`, `status`, `priority` and `prs` (`number`, `title`, `url`,
 `draft`, `author`); one they claimed, the same and `claimedAt`. `yours`
@@ -266,24 +266,22 @@ a 503 with `Retry-After` ([sign-in](github-app.md#sign-in)). At most 20 per pers
 
 ## Priorities
 
-| Request                                          | Returns                                                                         | Token |
-| ------------------------------------------------ | ------------------------------------------------------------------------------- | ----- |
-| `GET /api/priorities`                            | Queue profiles, team focus, your pick, people, history: planners                | read  |
-| `POST /api/priorities/preview`                   | `{"entries":[…],"teamEntries":[…]}` → `{up, limited}`, the order: planners      | read  |
-| `PUT /api/priorities/pick`                       | `{"profileId":n\|null,"login":…}`: someone's profile: planners                  | no    |
-| `PUT /api/priorities/mine`                       | `{"entries":[…],"login":…}`: someone's own labels, made their profile: planners | no    |
-| `DELETE /api/priorities/mine?login=`             | Drops someone's own labels: planners                                            | no    |
-| `POST/PUT/DELETE /api/priorities/profiles[/:id]` | Shared profiles: planners only                                                  | no    |
-| `PUT /api/priorities/team`                       | The team focus: planners only                                                   | no    |
+| Request                            | Returns                                                                                                           | Token |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----- |
+| `GET /api/priorities`              | The Focus (as set, its items by name, why it ended), reviews first, the people and their areas, history: planners | read  |
+| `POST /api/priorities/preview`     | `{"focus"?,"reviewsFirst"?,"areas"?}` → `{up, limited}`, the order they give: planners                            | read  |
+| `PUT /api/priorities/focus`        | `{"focus":{…}\|null}`: sets or clears the Focus: planners                                                         | no    |
+| `PUT /api/priorities/reviews`      | `{"first":true\|false}`: the PRs to review before new work: planners                                              | no    |
+| `PUT /api/priorities/areas/:login` | `{"labels":[…]}`: someone's areas (none removes them) → `{overlaps}`: planners                                    | no    |
 
-A profile's `entries` are in order, each `{"label":"bug","hard":false}` or
-`{"review":true,"hard":false}` (the PRs ready for a review); `hard: true`
-makes the entry a limit. A shared profile is sent as
-`{"name","description","entries"}`. Without `login`, a planner's request is
-about their own profile.
-`PUT /api/priorities/mine` answers 409 with `overlaps` (`[{label, owner}]`)
-when another person's own labels already have one of the labels: two
-people's own labels never share a label.
+A Focus is `{"items":[…],"follow":false,"only":false,"endsAt":"…","untilMilestone":n}`:
+up to three items in order, each `{"label":"bug"}`, `{"milestone":4}` or
+`{"epic":12}` (their numbers); `only` for Focus only; it ends on `endsAt`
+(a time to come) or when milestone `untilMilestone` closes, one of them
+needed unless `follow` (the oldest open milestone, no items). Areas are
+labels in order; `overlaps` (`[{label, owner}]`) names the labels someone
+else's areas have too: a warning, not refused. The preview without `focus`
+uses the Focus in force, with `null` none.
 
 How the order is worked out: [Priorities](priorities.md).
 

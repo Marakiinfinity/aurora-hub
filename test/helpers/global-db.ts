@@ -23,6 +23,7 @@ const BEFORE = [
   '0022_sign-in-people',
   '0027_pr-refs-issues',
   '0030_fixed-roles',
+  '0031_focus-and-areas',
 ];
 
 declare module 'vitest' {

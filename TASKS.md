@@ -137,7 +137,10 @@ requests, in this order.
   - To check once deployed: the history lists each team or login that became a contributor (none if every role was one of the five); the access table shows the five roles with the levels the rules had; a person who had their own rule shows it as exception tags and sees what they saw (plus their roles' labels, if a role has some).
   - ⬜ Later: an exception's labels apply to PRs or to issues, set apart; the issue asked for one "also sees label X" for both.
   - ⬜ Later: rolling back to an image before this PR reads exceptions that set only some levels as a rule missing the others (docs/access.md, Upgrading).
-- ⬜ PR 3: Focus + Areas in place of the profiles, with a migration from today's profiles.
+- 🟡 PR 3: Focus + Areas in place of the profiles ([#94](https://github.com/Marakiinfinity/aurora-hub/issues/94); task `team-focus`): the team's Focus (up to three labels, milestones or epics, ending on a date or when a milestone ships, or following the oldest open milestone; Focus first or Focus only) orders everyone's work after the board Priority, then each person's areas (labels, shared with a warning), then time waiting; "reviews before new work" is one team switch; an ended Focus orders nothing and the Control room asks a planner to renew it; a contributor's areas offer them issues; migration 0031 turns the team focus into the Focus with no end and each profile in use into its person's areas (the owner's choices); the Priorities page is rebuilt for them.
+  - To check once deployed: the Priorities page shows the Focus from the team focus and each person's areas, the history says so; the Control room asks for the Focus's end; Today's order line names the Focus.
+  - ⬜ Later: drop `queue_profiles` and `queue_choices` (kept, unread, so a rollback finds them) after the next release, with the `queue_profiles.labels` line above.
+  - ⬜ Later: the Control room asks about the Focus in a line at its top, not as a Needs you item; renewing opens the Priorities page (PR 4's Focus card may edit it in place).
 - ⬜ PR 4: the Team page (`/plan/team`): a Focus card, the roster as a table, a side panel per person.
 
 ## Desktop app

@@ -24,7 +24,7 @@ import { linkedIssues } from '../domain/issue-refs.js';
 import { type CheckContext, lastAskComment, lastReviewComment, type PrState } from '../domain/pr-state.js';
 import { hasQaLabel, QA_LABEL } from '../domain/qa.js';
 import type { TasksSummary } from '../domain/tasks.js';
-import { loadQueueChoice } from '../priorities/store.js';
+import { loadTeamPriorities } from '../priorities/store.js';
 import { iso } from '../state/pr-state-store.js';
 import { loadAgentTasks } from '../work/report.js';
 import type { SnapshotCrash } from './crashes.js';
@@ -78,7 +78,7 @@ export async function loadSnapshot(
       agents: await loadAgentRows(db),
       staleDays: config.staleDays ?? 7,
       openPrDays: config.openPrDays ?? 3,
-      queue: await loadQueueChoice(db),
+      priorities: await loadTeamPriorities(db),
       offers: await loadOffers(db),
     };
   }
@@ -185,6 +185,8 @@ export async function loadSnapshot(
         priority: i.priority,
         priorityRank: i.priorityRank,
         issueType: i.issueType,
+        milestone: i.milestoneNumber,
+        epic: i.parentNumber,
       })),
       claims,
     ),
@@ -212,7 +214,7 @@ export async function loadSnapshot(
     agents: await loadAgentRows(db),
     staleDays: config.staleDays ?? 7,
     openPrDays: config.openPrDays ?? 3,
-    queue: await loadQueueChoice(db),
+    priorities: await loadTeamPriorities(db),
     offers: await loadOffers(db),
     claims,
     linkedIssues: open.map((i) => ({
@@ -220,6 +222,8 @@ export async function loadSnapshot(
       priority: i.priority,
       priorityRank: i.priorityRank,
       labels: i.labels,
+      milestone: i.milestoneNumber,
+      epic: i.parentNumber,
     })),
     ...(await loadPhase2(db, repoId, config)),
     crashes: await loadCrashes(db, repoId),

@@ -96,7 +96,7 @@ async function oneTeamMembers(gh: Pick<GitHubApi, 'get'>, org: string, team: str
 
 /**
  * The sign-in teams' members, each once with the roles of their teams: the
- * people the planners give a profile or an access rule to.
+ * people the planners give areas or an access rule to.
  */
 export async function teamMembers(gh: Pick<GitHubApi, 'get'>, org: string, teams: SignInTeams): Promise<TeamMember[]> {
   const byLogin = new Map<string, TeamMember>();

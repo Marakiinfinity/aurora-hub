@@ -119,22 +119,30 @@ describe('the person page', () => {
       'ALICE',
       {
         ...s,
-        queue: {
-          profiles: [{ id: 1, name: 'Crashes', description: '', entries: [{ label: 'crash', hard: true }] }],
-          teamProfileId: 1,
-          picks: {},
+        priorities: {
+          focus: {
+            items: [{ label: 'crash' }],
+            follow: false,
+            only: true,
+            endsAt: '2099-01-01T00:00:00.000Z',
+            untilMilestone: null,
+            setBy: 'pm',
+            setAt: '2026-11-01T00:00:00.000Z',
+          },
+          reviewsFirst: false,
+          areas: {},
         },
       },
       merged,
       NOW,
     );
     expect(limited.myWork.items.filter((i) => i.limited).map((i) => i.key)).toEqual(['issue-12', 'pr-7']);
-    // Read by someone neither a planner nor them: the priorities left out, the team focus and the board's Priority kept.
+    // Read by someone neither a planner nor them: the priorities left out, the Focus and the board's Priority kept.
     const seen = withoutPriorities(limited.myWork);
     expect(seen.items.some((i) => i.limited || i.rank?.label || i.rank?.review)).toBe(false);
     expect(seen.items.map((i) => [i.key, i.stage])).toEqual(limited.myWork.items.map((i) => [i.key, i.stage]));
     expect(seen.items.map((i) => i.rank?.priority)).toEqual(limited.myWork.items.map((i) => i.rank?.priority));
-    expect(seen.focus).toEqual({ team: limited.myWork.focus.team, mine: null, mineIsOwn: false });
+    expect(seen.focus).toEqual({ team: limited.myWork.focus.team, areas: false });
   });
 
   it('takes their roles: a maintainer’s moves are theirs', () => {

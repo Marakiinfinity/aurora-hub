@@ -169,7 +169,7 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
       assignees: { nodes: [{ login: 'someone' }] },
       issueFieldValues: { nodes: [{ name: 'High', field: PRIORITIES }] },
     }),
-    // For a contributor's profile to offer: Todo, nobody on it, labelled.
+    // For a contributor's areas to offer: Todo, nobody on it, labelled.
     boardIssue(930, 'Tooltip typo in the map', 'Todo', { labels: { nodes: [{ name: 'good first issue' }] } }),
   ])
     await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fromGraphQl, type GqlPullRequest } from '../../src/domain/pr-input.js';
 import { classify } from '../../src/domain/pr-state.js';
-import type { QueueChoice } from '../../src/domain/priorities.js';
+import type { TeamPriorities } from '../../src/domain/priorities.js';
 import type { Snapshot, SnapshotIssue, SnapshotPr } from '../../src/widgets/model.js';
 import { buildMyWork, type MyWork, STAGES, type Stage, workRoles } from '../../src/widgets/my-work.js';
 import { EMPTY_PHASE2, type SnapshotBoardIssue } from '../../src/widgets/phase2.js';
@@ -135,6 +135,21 @@ const DEV = { roles: ['dev'] };
 /** A planner alone, on no team: the project manager. */
 const PLANNER = { roles: ['planner'] };
 const MAINTAINER = { roles: ['dev', 'maintainer'] };
+
+/** A Focus on `label`, Focus only: the old team focus with one limit. */
+const focusOnly = (label: string): TeamPriorities => ({
+  focus: {
+    items: [{ label }],
+    follow: false,
+    only: true,
+    endsAt: '2099-01-01T00:00:00.000Z',
+    untilMilestone: null,
+    setBy: 'pm',
+    setAt: '2026-11-01T00:00:00.000Z',
+  },
+  reviewsFirst: false,
+  areas: {},
+});
 
 describe('a person’s work', () => {
   it('places each of a dev’s items in the stage of its next move', () => {
@@ -309,13 +324,9 @@ describe('a person’s work', () => {
   });
 
   it('parks what the limits leave out, so the counts add up, and never a claim', () => {
-    const queue: QueueChoice = {
-      profiles: [{ id: 1, name: 'Audio', description: '', entries: [{ label: 'audio', hard: true }] }],
-      teamProfileId: 1,
-      picks: {},
-    };
+    const queue = focusOnly('audio');
     const s = snap({
-      queue,
+      priorities: queue,
       issues: [issue(40, null, { labels: ['audio'] }), issue(41, null), issue(42, null)],
       board: [board(40, 'Todo'), board(41, 'Todo'), board(42, 'On hold')],
       claims: [{ number: 42, login: 'alice', at: '2026-11-20T00:00:00Z' }],
@@ -405,12 +416,8 @@ describe('a person’s work', () => {
     const reviewer = snapPr(pr(73, { rollup: 'SUCCESS' }), { author: 'carol' }); // stuck in review 8 days
     const own = buildMyWork('alice', { ...s, prs: [reviewer] }, PLANNER);
     expect(item(own, 'pr-73')).toMatchObject({ stage: 'next', reason: 'next-review' });
-    const hard: QueueChoice = {
-      profiles: [{ id: 1, name: 'Audio', description: '', entries: [{ label: 'audio', hard: true }] }],
-      teamProfileId: 1,
-      picks: {},
-    };
-    const limitedOut = buildMyWork('alice', { ...s, prs: [reviewer], queue: hard }, PLANNER);
+    const hard = focusOnly('audio');
+    const limitedOut = buildMyWork('alice', { ...s, prs: [reviewer], priorities: hard }, PLANNER);
     expect(item(limitedOut, 'pr-73')).toMatchObject({ stage: 'act', reason: 'stuck-pr', relation: 'planner' });
   });
 
@@ -605,13 +612,9 @@ describe('a person’s work', () => {
   });
 
   it('parks a maintainer’s move and a test the limits leave out, each once', () => {
-    const queue: QueueChoice = {
-      profiles: [{ id: 1, name: 'Audio', description: '', entries: [{ label: 'audio', hard: true }] }],
-      teamProfileId: 1,
-      picks: {},
-    };
+    const queue = focusOnly('audio');
     const s = snap({
-      queue,
+      priorities: queue,
       prs: [
         snapPr(pr(8, { rollup: 'SUCCESS' }), { awaiting: true }), // runs, and a review: left out of both
         snapPr(pr(9, { rollup: 'SUCCESS', queue: { position: 1, state: 'QUEUED' }, labels: ['audio'] })), // queued 8 days

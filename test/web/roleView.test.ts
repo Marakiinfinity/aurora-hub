@@ -18,7 +18,7 @@ const model = {
   planner: true,
   maintainer: false,
   roles: ['dev', 'qa', 'planner'],
-  focus: { team: null, mine: null, mineIsOwn: false },
+  focus: { team: null, areas: false },
   mainRed: null,
   groups: [
     {

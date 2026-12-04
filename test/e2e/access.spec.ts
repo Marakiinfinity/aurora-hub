@@ -230,10 +230,10 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   await expect(them.getByText('Nothing offered to you yet.')).toBeVisible();
   await expect(them.getByText('No open pull request.')).toBeVisible();
 
-  // Their profile, its label a plain priority, offers them the Todo issues carrying it.
+  // Their areas offer them the Todo issues carrying one.
   await page.getByRole('link', { name: 'Priorities: how Today is ordered' }).click();
   const priorities = page.getByRole('region', { name: 'Priorities' });
-  await priorities.getByRole('button', { name: "Set Cleo's own labels" }).click();
+  await priorities.getByRole('button', { name: 'Give Cleo areas' }).click();
   await priorities.getByLabel('Add a label').fill('good first issue');
   await priorities.getByRole('button', { name: 'Add', exact: true }).click();
   await priorities.getByRole('button', { name: 'Save' }).click();

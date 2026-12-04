@@ -148,7 +148,7 @@ export function TodayPage() {
                   <span className="muted">
                     {data.parked}
                     {data.parked > data.limited ? ' · drafts and PRs on hold' : ''}
-                    {data.limited ? ` · ${data.limited} left out by the limits of your profile or the team focus` : ''}
+                    {data.limited ? ` · ${data.limited} left out by Focus only` : ''}
                   </span>
                 </p>
               ) : null}

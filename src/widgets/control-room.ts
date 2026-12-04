@@ -11,9 +11,18 @@ import { workRoles } from '../access/access.js';
 import { latestBuilds } from '../domain/builds.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import { PR_SLOT_LABEL } from '../domain/pr-slots.js';
+import { entryName, focusEnded } from '../domain/priorities.js';
 import { hasQaLabel } from '../domain/qa.js';
 import { isEpic } from './epics.js';
-import { focusView, isOutside, type MergedPr, type QaIssue, type Snapshot, type SnapshotPr } from './model.js';
+import {
+  focusNames,
+  focusView,
+  isOutside,
+  type MergedPr,
+  type QaIssue,
+  type Snapshot,
+  type SnapshotPr,
+} from './model.js';
 import { buildMyWork, type Role, TO_TEST, type WorkItem } from './my-work.js';
 import { buildReleases } from './releases.js';
 
@@ -72,7 +81,43 @@ export interface ControlRoomModel {
   team: TeamLoad;
   /** The six cards at the top: where things stand and which way they go. */
   cards: ControlRoomCards;
-  steering: { focus: string | null; offers: number; claims: number };
+  steering: {
+    focus: string | null;
+    /** The Focus a planner is asked about: it ended (its date, or its milestone shipped), or it has no end. */
+    focusDue: FocusDue | null;
+    offers: number;
+    claims: number;
+  };
+}
+
+/** Why the Control room asks a planner about the Focus. */
+export type FocusDue =
+  | { why: 'date'; at: string; items: string }
+  | { why: 'milestone'; milestone: string; items: string }
+  | { why: 'no-end'; items: string };
+
+/**
+ * The Focus a planner should renew: one that ended orders nothing until
+ * they do; one with no end (moved from the team focus) holds, but isn't
+ * time-boxed yet. Following the oldest open milestone needs nothing.
+ */
+export function focusDue(snap: Pick<Snapshot, 'priorities' | 'milestones' | 'board' | 'computedAt'>): FocusDue | null {
+  const f = snap.priorities?.focus;
+  if (!f) return null;
+  const names = focusNames(snap);
+  const items = f.follow
+    ? 'the oldest open milestone'
+    : f.items.map((i) => entryName({ ...i, hard: false, name: names(i) })).join(', ');
+  const ended = focusEnded(f, snap.milestones, snap.computedAt);
+  if (ended?.why === 'date') return { why: 'date', at: ended.at, items };
+  if (ended?.why === 'milestone')
+    return {
+      why: 'milestone',
+      milestone: names({ milestone: ended.milestone }) ?? `milestone ${ended.milestone}`,
+      items,
+    };
+  if (!f.follow && !f.endsAt && f.untilMilestone === null) return { why: 'no-end', items };
+  return null;
 }
 
 /** Where the time goes: the PRs merged in the last `days`, from opened to done (tested, or merged with no QA). */
@@ -296,6 +341,7 @@ export function buildControlRoom(
     },
     steering: {
       focus: focusView(planner.login, snap).team,
+      focusDue: focusDue(snap),
       // Issues offered, however many people each is offered to.
       offers: new Set((snap.offers ?? []).map((o) => o.number)).size,
       claims: (snap.claims ?? []).length,

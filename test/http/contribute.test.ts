@@ -11,7 +11,7 @@ import { createSession } from '../../src/auth/sessions.js';
 import { claimIssue } from '../../src/contribute/store.js';
 import type { Db } from '../../src/db/client.js';
 import { buildServer } from '../../src/http/server.js';
-import { createProfile, recentLog, saveOwnLabels, setChoice, TEAM } from '../../src/priorities/store.js';
+import { recentLog, setAreas, setFocus } from '../../src/priorities/store.js';
 import { localBus } from '../../src/redis.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
 import { storeIssueNode } from '../../src/sync/repo-store.js';
@@ -262,7 +262,7 @@ describe('the contributor view', () => {
   });
 
   it('keeps a claim through a rule showing them nothing, and lists a claimer known by nothing else', async () => {
-    await saveOwnLabels(db, 'Carla', [{ label: 'secret', hard: false }], 'pm');
+    await setAreas(db, 'Carla', ['secret'], 'pm');
     await widgets.refresh();
     expect((await send('carla', 'PUT', '/api/contribute/claims/15')).statusCode).toBe(204);
     await app.inject({
@@ -274,32 +274,26 @@ describe('the contributor view', () => {
         exceptions: { prs: { level: 'none', labels: [] }, issues: { level: 'none', labels: [] }, qa: 'none' },
       },
     });
-    // Their profile no longer offers it (it is theirs), and their rule shows nothing: the claim still does.
+    // Their Areas no longer offer it (it is theirs), and their rule shows nothing: the claim still does.
     expect(await carlaSees()).toEqual([15]);
     expect(claimed(await get('carla'), 'carla')).toEqual([15]);
   });
 
-  it("offers the Todo issues carrying a label of a contributor's profile, after the picks", async () => {
-    // A shared profile set as theirs, its label a plain priority: as a planner makes one.
-    const id = await createProfile(
-      db,
-      { name: 'Starters', description: '', entries: [{ label: 'good first issue', hard: false }] },
-      'pm',
-    );
-    expect(await setChoice(db, 'carla', id as number, 'pm')).toBe('ok');
+  it("offers the Todo issues carrying a label of a contributor's Areas, after the picks", async () => {
+    await setAreas(db, 'carla', ['good first issue'], 'pm');
     await send('pm', 'PUT', '/api/contribute/offers/15/carla');
     await widgets.refresh();
     const m = await get('carla');
     expect(m.people[0]?.offered.map((i) => [i.number, i.why.from])).toEqual([
       [15, 'planner'],
-      [11, 'profile'],
+      [11, 'area'],
     ]);
     expect(await carlaSees()).toEqual([11, 13, 15]);
     // The planner sees the same for them.
     expect(offered(await get('pm'), 'carla')).toEqual([15, 11]);
   });
 
-  it("offers nothing by the profile of someone who isn't a contributor: it only orders their queue", async () => {
+  it("offers nothing by the Areas of someone who isn't a contributor: they only order their queue", async () => {
     // Bob sees only his own issues, as a contributor does.
     await app.inject({
       method: 'PUT',
@@ -310,15 +304,15 @@ describe('the contributor view', () => {
         exceptions: { prs: { level: 'mine', labels: [] }, issues: { level: 'mine', labels: [] }, qa: 'none' },
       },
     });
-    await saveOwnLabels(db, 'bob', [{ label: 'secret', hard: false }], 'pm');
+    await setAreas(db, 'bob', ['secret'], 'pm');
     await widgets.refresh();
     expect(offered(await get('bob'), 'bob')).toEqual([]);
     expect((await widgets.view({ login: 'bob', roles: ['dev'] })).snap.board.map((b) => b.number)).toEqual([12]);
     expect((await send('bob', 'PUT', '/api/contribute/claims/15')).statusCode).toBe(404);
   });
 
-  it("keeps a contributor's profile offers under exceptions showing them nothing", async () => {
-    await saveOwnLabels(db, 'Carla', [{ label: 'secret', hard: false }], 'pm');
+  it("keeps the offers of a contributor's Areas under exceptions showing them nothing", async () => {
+    await setAreas(db, 'Carla', ['secret'], 'pm');
     await app.inject({
       method: 'PUT',
       url: '/api/access/people/carla',
@@ -399,13 +393,15 @@ describe('the contributor view', () => {
     expect((await get('carla')).yours?.merged).toBe(true);
   });
 
-  it("offers nothing by the team focus's limits, which hold for everyone", async () => {
-    const id = await createProfile(
-      db,
-      { name: 'Secrets', description: '', entries: [{ label: 'secret', hard: true }] },
-      'pm',
-    );
-    expect(await setChoice(db, TEAM, id as number, 'pm')).toBe('ok');
+  it('offers nothing by the Focus, which holds for everyone', async () => {
+    const f = {
+      items: [{ label: 'secret' }],
+      follow: false,
+      only: true,
+      endsAt: '2099-01-01T00:00:00.000Z',
+      untilMilestone: null,
+    };
+    await setFocus(db, f, 'pm', 'secret');
     await widgets.refresh();
     expect(offered(await get('carla'), 'carla')).toEqual([]);
     expect(await carlaSees()).toEqual([13]);

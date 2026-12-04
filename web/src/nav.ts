@@ -234,7 +234,7 @@ export const NAV: NavPage[] = [
     label: 'Priorities',
     path: '/plan/priorities',
     zone: 'team',
-    hint: 'how Today is ordered: the team focus, the profiles, each person’s',
+    hint: 'how Today is ordered: the Focus, each person’s areas',
     needs: null,
     shows: () => false,
     // The planners' alone (the owner's decision).

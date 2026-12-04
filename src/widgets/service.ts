@@ -12,7 +12,7 @@
 // of the rules is published on `widget:access`, for every page to be sent
 // its widgets again; a change of what the rules read (an issue's or a PR's
 // labels, assignees, the board's QA field, the reviews, the offers, the claims and the
-// profiles that offer issues) on `widget:scope`,
+// areas that offer issues) on `widget:scope`,
 // for the pages of those who see only some to be sent theirs again: the
 // shared models may not change with it.
 
@@ -142,7 +142,7 @@ export class WidgetService {
       snap.reviewsPosted,
       snap.linkedIssues,
       snap.repo,
-      snap.queue,
+      snap.priorities,
       snap.claims,
       snap.offers,
       snap.mergedRecent,
@@ -165,10 +165,10 @@ export class WidgetService {
       snap.reviewsPosted,
       snap.linkedIssues,
       snap.crashes,
-      // What is offered to whom: a profile's change offers other issues too.
+      // What is offered to whom: a change of Areas offers other issues too.
       snap.offers,
       snap.claims,
-      snap.queue,
+      snap.priorities,
     ]);
     if (this.accessPending) {
       await this.o.bus.publish(ACCESS_CHANNEL, snap.computedAt);

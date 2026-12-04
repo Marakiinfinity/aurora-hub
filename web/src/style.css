@@ -3230,3 +3230,17 @@ li.my-pr:focus-visible {
 .access-table .field {
   min-width: 110px;
 }
+
+/* The Control room asks a planner to renew an ended Focus, or give one an end. */
+.plan-focus-due {
+  display: block;
+  margin: 0 0 var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--amber);
+  border-radius: var(--radius);
+  color: var(--amber);
+  text-decoration: none;
+}
+.plan-focus-due:hover {
+  background: var(--surface-1);
+}

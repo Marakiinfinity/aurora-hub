@@ -149,7 +149,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       new Date(snap.computedAt),
       user?.roles ?? [],
     );
-    // Their profile and what it placed: theirs and the planners' to see, nobody else's.
+    // Their areas and what they placed: theirs and the planners' to see, nobody else's.
     const own = viewerOf(req).login.toLowerCase() === login.toLowerCase();
     return own || v.access.from === 'planner' ? person : { ...person, myWork: withoutPriorities(person.myWork) };
   });

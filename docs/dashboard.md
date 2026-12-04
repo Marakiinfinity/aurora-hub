@@ -169,8 +169,8 @@ under a decision's row there, and `outside` the Contributors' view.
   The footnote counts the labelled PRs when no contributor line is drawn.
 - **`me`** (My queue): a summary of the signed-in user's
   [work](#your-work-one-engine), the same items as Today: how many are in
-  each stage, the first five of Act now then Up next, how many the
-  profiles' limits leave out ([Priorities](priorities.md)). No card draws
+  each stage, the first five of Act now then Up next, how many Focus only
+  leaves out ([Priorities](priorities.md)). No card draws
   it since Pulse: its counts are Pulse's You tile, and the Act now count of
   the sidebar, the tab and the app.
 - **`builds`**: `main`'s head and CI (failed checks named), the latest
@@ -373,7 +373,7 @@ it reads the whole snapshot, which a planner sees anyway.
   assign it or set its Priority (the Hub only reads), whom it is offered to
   already, and **Offer** to another contributor (not a planner) when nobody
   is assigned (the Hub's own offers, [Contribute](#contribute)).
-- **Steering**: Priorities (the team focus), Offers (how many issues are
+- **Steering**: Priorities (the Focus), Offers (how many issues are
   offered, and claimed) and Access, each a page under `/plan/...`.
 - **View as**, at the top: pick a person and **View**, and `/plan/as/<login>` shows their
   home (the one their roles lead them to: Today, the Test bench,
@@ -434,8 +434,8 @@ app's icon count Act now; none shows at zero. When you wear several hats
 (dev, QA, contributor, planner), each item is tagged with its own.
 
 Each item is one row ([the row](design.md#the-row)): what to do, in a few
-words in the state's colour, one detail, its Priority or else the profile
-entry that placed it, whose it is and since when. A PR's time is how long it
+words in the state's colour, one detail, its Priority or else the Focus
+item or area that placed it, whose it is and since when. A PR's time is how long it
 has been in its place, the pipeline's clock. An issue's detail is its board column
 and the open PRs that close it; a PR's, what it waits on when the reason
 doesn't say it, and a conflict whatever the reason. A waiting Claude session
@@ -474,11 +474,11 @@ it:
 | Up next           | The next PRs to review (the ten the queue suggests); your Todo issues, your urgent Triage issues, your claims not started                                                                                                                                                                                                                                                  |
 | In flight         | Your In progress issues (quiet ones first); your PRs waiting for a decision, ready or in the merge queue; a reporter's task with commits and no PR, which after `openPrDays` (hub.config.yaml, 3 days after its last commit) asks "Open a PR?"                                                                                                                             |
 | Waiting on others | Your PRs waiting for a review, a review slot or runs to be approved; your issues with the QA (Waiting Review); PRs whose author has yet to answer the changes you asked for                                                                                                                                                                                                |
-| Parked            | Your drafts and PRs on hold, and what the profiles' limits left out of Act now and Up next, counted                                                                                                                                                                                                                                                                        |
+| Parked            | Your drafts and PRs on hold, and what Focus only left out of Act now and Up next, counted                                                                                                                                                                                                                                                                                  |
 
 A maintainer's moves are the team's runs to approve, decisions after a
-review, PRs ready to merge and a blocked or stuck merge queue, within the
-profiles' label limits (never leaving out your own PR or one suggested to
+review, PRs ready to merge and a blocked or stuck merge queue, within
+Focus only's labels (never leaving out your own PR or one suggested to
 you). They go to people with the `maintainer` role, not to the planners: the
 planner is the project manager, whose Act now holds the project's items
 only: Triage issues with no Priority or nobody assigned, In progress issues
@@ -498,7 +498,7 @@ Within a stage, the queue's order ([priorities](priorities.md)); sessions
 come first in Act now, the next reviews keep the queue's order, and quiet
 issues come first in In flight. A PR waits since it entered its place
 (the pipeline's clock); an issue since it was opened, or since its last update when
-it is urgent and not started, or quiet. A review a profile's limits leave
+it is urgent and not started, or quiet. A review Focus only leaves
 out of the next ten, an issue or a test they leave out, is parked, so the
 counts always add up. Each item says which of your hats it belongs to (dev,
 QA, contributor, planner) for the pages to tag it when you wear several.
@@ -623,11 +623,9 @@ An issue is **offered** to someone when:
    in any column, epics left out;
 2. or, for a contributor (the `contributor` role), it is on the board in
    **Todo**, nobody is assigned, not an epic, and it carries a label of
-   their own Priorities profile (a shared profile set as theirs, or their
-   own labels, [Priorities](priorities.md)), a priority or a limit alike: a
-   `good first issue` entry offers every such issue. The team focus offers
-   nothing: it holds for everyone. Anyone else's profile only orders their
-   queue.
+   their areas ([Priorities](priorities.md)): `good first issue` in their
+   areas offers every such issue. The Focus offers nothing: it holds for
+   everyone. Anyone else's areas only order their queue.
 
 An issue stops being offered once anyone is assigned on GitHub: to them, it
 moves to theirs; to someone else, it is taken. Their rule lets what is
@@ -638,7 +636,7 @@ Hub only (it writes nothing to GitHub): the first to claim an issue has it,
 it leaves everyone else's offers and the planners' **Offer** picker, and it
 is theirs everywhere the Hub follows assignees: their
 [work](#your-work-one-engine) (Up next from whatever column a planner
-offered it, In flight once In progress, whatever their profile's limits),
+offered it, In flight once In progress, whatever Focus only leaves out),
 Today and Pulse's You tile, their person
 page, the Board, epics and milestones (GitHub's own pages and the Hub's
 search by `assignee:` show GitHub's assignees only). Their rule lets it through, as what is offered to them. A
@@ -671,8 +669,8 @@ offered again as before.
     a task of theirs is on (a machine reporting now), their Claude sessions
     waiting for them at the top, and their machines beside. Without one, a single line points to
     the desktop app ([My machines](#my-machines)).
-  - **Offered to you**, a planner's picks first, then the profile's, each
-    in their queue's order (Priority, then their profile's entries, then
+  - **Offered to you**, a planner's picks first, then their areas', each
+    in their queue's order (Priority, then the Focus and their areas, then
     the longest waiting), with why it is offered (who offered it, when; or
     the label it matched), and **Claim**; it folds to its title and its
     count (kept in this browser), and opens again when something new is
@@ -700,7 +698,7 @@ offered again as before.
 
 Once an issue is closed or anyone is assigned on GitHub, its offers and
 claim are forgotten: reopened or unassigned, it is offered again only if a
-planner offers it again (or their profile's labels match it).
+planner offers it again (or their areas match it).
 
 The page refreshes every minute, and after each change.
 
@@ -841,8 +839,8 @@ on Builds.
 - **PRs to review** (Up next in your [work](#your-work-one-engine), _next for you to review_): up to ten
   PRs ready for a review that aren't yours. Left out: drafts, PRs on hold,
   PRs someone is reviewing now, PRs that conflict, and PRs you reviewed
-  since their last update. In queue order among your issues, where the
-  profiles' PR review entry puts them ([Priorities](priorities.md)).
+  since their last update. In queue order among your issues: first with
+  reviews before new work, else by their labels ([Priorities](priorities.md)).
 - **needs rebase**: GitHub's `mergeable` is read with every PR (and from
   `pull_request` webhooks once GitHub has worked it out). A PR whose branch
   conflicts with its base carries the tag.
