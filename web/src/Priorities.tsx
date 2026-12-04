@@ -330,9 +330,12 @@ function Body() {
   );
 }
 
+/** A date as a date input has it, in the planner's own time zone. */
+const localDay = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 /** A date input's value for an ISO time, a week from now when none. */
-const dateValue = (at: string | null) =>
-  (at ? new Date(at) : new Date(Date.now() + 7 * 86_400_000)).toISOString().slice(0, 10);
+const dateValue = (at: string | null) => localDay(at ? new Date(at) : new Date(Date.now() + 7 * 86_400_000));
 
 /** The Focus being set: its items or the oldest open milestone, its end, Focus first or only; with a preview. */
 function FocusEditor({ data, onDone }: { data: PrioritiesAnswer; onDone: () => void }) {
@@ -343,7 +346,9 @@ function FocusEditor({ data, onDone }: { data: PrioritiesAnswer; onDone: () => v
   // An ended date starts a week from now: renewing is the usual edit.
   const [ends, setEnds] = useState<'date' | 'milestone'>(f?.untilMilestone != null && !f.endsAt ? 'milestone' : 'date');
   const [date, setDate] = useState(dateValue(f?.endsAt && !data.ended ? f.endsAt : null));
-  const [until, setUntil] = useState<number | null>(f?.untilMilestone ?? data.milestones[0]?.number ?? null);
+  // A milestone that shipped can't end a Focus again: the first open one instead.
+  const open = (n: number | null | undefined) => (n != null && data.milestones.some((m) => m.number === n) ? n : null);
+  const [until, setUntil] = useState<number | null>(open(f?.untilMilestone) ?? data.milestones[0]?.number ?? null);
   const [kind, setKind] = useState<Kind>('label');
   const [adding, setAdding] = useState('');
   const focus = {
@@ -378,12 +383,8 @@ function FocusEditor({ data, onDone }: { data: PrioritiesAnswer; onDone: () => v
     setItems(next);
   };
   const full = items.length >= data.maxFocus;
-  const valid =
-    (follow || items.length > 0) &&
-    (follow ||
-      (ends === 'date'
-        ? date > new Date().toISOString().slice(0, 10) || date === new Date().toISOString().slice(0, 10)
-        : until !== null));
+  const today = localDay(new Date());
+  const valid = follow || (items.length > 0 && (ends === 'date' ? date >= today : until !== null));
   return (
     <div className="editor">
       <fieldset className="plan-chips focus-mode">
@@ -507,7 +508,7 @@ function FocusEditor({ data, onDone }: { data: PrioritiesAnswer; onDone: () => v
                 className="field"
                 aria-label="End date"
                 value={date}
-                min={new Date().toISOString().slice(0, 10)}
+                min={today}
                 disabled={ends !== 'date'}
                 onChange={(e) => setDate(e.target.value)}
               />

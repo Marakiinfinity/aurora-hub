@@ -17,7 +17,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import type { Exceptions, Rule } from '../access/access.js';
-import type { Focus, ProfileEntry } from '../domain/priorities.js';
+import type { Focus } from '../domain/priorities.js';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'string' });
 
@@ -612,7 +612,8 @@ export const queueProfiles = pgTable(
     id: serial('id').primaryKey(),
     name: text('name').notNull().unique(),
     description: text('description').notNull().default(''),
-    entries: jsonb('entries').$type<ProfileEntry[]>().notNull().default([]),
+    // The entries of before the Focus: labels or PR review, each hard or soft.
+    entries: jsonb('entries').$type<unknown[]>().notNull().default([]),
     // The labels of `entries`, written with them for one release: the image
     // before entries reads this column, so rolling back keeps working (its
     // labels only order). Dropped in a later migration.

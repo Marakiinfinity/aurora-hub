@@ -37,10 +37,11 @@ it, its stage empty or not; for a planner it opens the Priorities page.
 ## The Focus
 
 The **Focus** is what the team pushes for now: up to three labels,
-milestones or epics, in order. It is **time-boxed**: it ends on a date, or
-when a milestone ships (closes, or is deleted). Once it ends it orders
-nothing more, and the Control room asks a planner to renew it or set a new
-one. Instead of picking items, the Focus can **follow the oldest open
+milestones or epics, in order. It is **time-boxed**: it ends on a date (the
+end of the day the planner picks, where they are), or when an open
+milestone ships (closes, or is deleted). Once it ends it orders nothing
+more, and the Control room asks a planner to renew it or set a new one.
+The pages follow at their next update: within 10 minutes of the end. Instead of picking items, the Focus can **follow the oldest open
 milestone** (the first created): it moves on by itself when that milestone
 closes, and needs no end.
 

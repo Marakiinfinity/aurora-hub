@@ -277,8 +277,9 @@ a 503 with `Retry-After` ([sign-in](github-app.md#sign-in)). At most 20 per pers
 A Focus is `{"items":[…],"follow":false,"only":false,"endsAt":"…","untilMilestone":n}`:
 up to three items in order, each `{"label":"bug"}`, `{"milestone":4}` or
 `{"epic":12}` (their numbers); `only` for Focus only; it ends on `endsAt`
-(a time to come) or when milestone `untilMilestone` closes, one of them
-needed unless `follow` (the oldest open milestone, no items). Areas are
+(a time to come) or when milestone `untilMilestone` (an open one) closes,
+one of them needed unless `follow` (the oldest open milestone, no items).
+An epic is an open epic on the board. Areas are
 labels in order; `overlaps` (`[{label, owner}]`) names the labels someone
 else's areas have too: a warning, not refused. The preview without `focus`
 uses the Focus in force, with `null` none.

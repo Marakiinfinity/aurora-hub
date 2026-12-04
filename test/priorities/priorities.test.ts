@@ -410,6 +410,20 @@ describe('My queue with the Focus and Areas', () => {
     expect(issuesOf(ended)).toEqual([7, 5, 6]);
   });
 
+  it('places and keeps an issue by its milestone or epic, as Today and the preview do', () => {
+    const s = snap([], [issue(5), issue(6, { milestone: 4 }), issue(7, { epic: 9 })]);
+    const only = (items: { milestone: number }[] | { epic: number }[]): Snapshot => ({
+      ...s,
+      priorities: { focus: focus({ items, only: true }), reviewsFirst: false, areas: {} },
+    });
+    expect(issuesOf(only([{ milestone: 4 }]))).toEqual([6]);
+    expect(nextOf(only([{ milestone: 4 }]))[0]?.rank).toMatchObject({ label: 'milestone 4' });
+    expect(limitedOf(only([{ milestone: 4 }]))).toBe(2);
+    expect(issuesOf(only([{ epic: 9 }]))).toEqual([7]);
+    const preview = previewQueue(only([{ milestone: 4 }]), queueEntries('alice', only([{ milestone: 4 }])));
+    expect(preview.up.map((u) => (u.kind === 'issue' ? u.issue.number : 0))).toEqual([6]);
+  });
+
   it('gives the places for PRs to review by rank, not by age alone', () => {
     // One PR more than the places: the newest has the team focus's label, so it takes a place.
     const prs = Array.from({ length: NEXT_COUNT + 1 }, (_, i) =>
@@ -596,7 +610,8 @@ describe('the priorities routes', () => {
 
     // Empty Areas remove them; none to remove is a 404.
     expect((await send('PUT', '/api/priorities/areas/dev-c', planner, { labels: [] })).statusCode).toBe(200);
-    expect((await send('PUT', '/api/priorities/areas/dev-c', planner, { labels: [] })).statusCode).toBe(404);
+    // None for someone with none: nothing to do, no line in the history.
+    expect((await send('PUT', '/api/priorities/areas/dev-c', planner, { labels: [] })).statusCode).toBe(200);
     expect((await send('PUT', '/api/priorities/focus', planner, { focus: null })).statusCode).toBe(204);
     expect((await read(planner)).log.map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
       'Planner cleared the Focus',
@@ -604,7 +619,7 @@ describe('the priorities routes', () => {
       "Planner set dev-c's areas: UI",
       "Planner set bob's areas: ui, render",
       'Planner put the reviews before new work',
-      'Planner set the Focus: crash, render until 2026-12-10 (Focus only)',
+      'Planner set the Focus: crash, render until 2026-12-10 23:59 UTC (Focus only)',
     ]);
   });
 
@@ -669,6 +684,17 @@ describe('the priorities routes', () => {
     expect(
       (await send('PUT', '/api/priorities/focus', planner, { focus: { items: [{ label: 'bug' }] } })).json().error,
     ).toMatch(/^focus: a Focus ends/);
+    // A milestone that isn't open would end it at once; an epic is an open epic.
+    expect(
+      (
+        await send('PUT', '/api/priorities/focus', planner, { focus: { items: [{ label: 'bug' }], untilMilestone: 4 } })
+      ).json().error,
+    ).toMatch(/untilMilestone is an open milestone/);
+    expect(
+      (
+        await send('PUT', '/api/priorities/focus', planner, { focus: { items: [{ epic: 9 }], endsAt: '2026-12-10' } })
+      ).json().error,
+    ).toMatch(/open epic/);
     expect((await send('PUT', '/api/priorities/areas/no%20spaces', planner, { labels: [] })).statusCode).toBe(400);
     expect((await send('PUT', '/api/priorities/areas/bob', planner, { labels: 'ui' })).statusCode).toBe(400);
     // Reading works with a planner's token too, like the rest of the read API; a dev's is refused.
@@ -736,6 +762,9 @@ describe('the Focus and Areas migration', () => {
       'the team focus "Release" became the Focus (its first three labels: web left out), with no end yet: give it one',
       'bob\'s profile "Render" became their areas: render, shaders',
       "carol's own labels became their areas: web",
+      'the team focus "Release" had PR review first: the reviews now come before new work, for everyone',
+      "bob's limits now only order: shaders",
+      'erin\'s profile "Reviews" has no label: no areas (PR review is the team\'s switch now)',
     ]);
     await client.close();
   });

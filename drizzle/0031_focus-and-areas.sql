@@ -60,3 +60,20 @@ INSERT INTO "queue_log" ("by", "text")
   JOIN "queue_profiles" p ON p."id" = c."profile_id"
   JOIN "person_areas" pa ON pa."login" = c."scope"
   WHERE c."scope" <> '*team';
+--> statement-breakpoint
+INSERT INTO "queue_log" ("by", "text")
+  SELECT 'hub', 'the team focus "' || p."name" || '" had PR review first: the reviews now come before new work, for everyone'
+  FROM "queue_choices" c JOIN "queue_profiles" p ON p."id" = c."profile_id"
+  WHERE c."scope" = '*team' AND coalesce(p."entries" -> 0 ? 'review', false);--> statement-breakpoint
+-- What has no place now, said: a person's limits (areas only order), and a profile in use with no label.
+INSERT INTO "queue_log" ("by", "text")
+  SELECT 'hub', c."scope" || '''s limits now only order: '
+    || string_agg(x.e ->> 'label', ', ' ORDER BY x.i)
+  FROM "queue_choices" c JOIN "queue_profiles" p ON p."id" = c."profile_id",
+  jsonb_array_elements(p."entries") WITH ORDINALITY AS x(e, i)
+  WHERE c."scope" <> '*team' AND x.e ? 'label' AND (x.e ->> 'hard')::boolean
+  GROUP BY c."scope";--> statement-breakpoint
+INSERT INTO "queue_log" ("by", "text")
+  SELECT 'hub', c."scope" || '''s profile "' || p."name" || '" has no label: no areas (PR review is the team''s switch now)'
+  FROM "queue_choices" c JOIN "queue_profiles" p ON p."id" = c."profile_id"
+  WHERE c."scope" <> '*team' AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(p."entries") e WHERE e ? 'label');

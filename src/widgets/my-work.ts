@@ -54,6 +54,7 @@ import { isEpic } from './epics.js';
 import {
   focusView,
   isOutside,
+  issuePlace,
   nextReviews,
   type PrView,
   prRankInputOf,
@@ -363,7 +364,7 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
   const issueOf = new Map(snap.issues.map((i) => [i.number, i]));
   const issueInput = (n: number, labels: string[], since: string): RankInput => {
     const i = issueOf.get(n);
-    return { priority: i?.priority ?? null, priorityRank: i?.priorityRank ?? null, labels, since };
+    return { priority: i?.priority ?? null, priorityRank: i?.priorityRank ?? null, labels, ...issuePlace(i), since };
   };
   const issueView = (n: number, title: string, url: string, status: string | null) => ({
     number: n,

@@ -39,7 +39,7 @@ test('a planner sets the Focus, reviews first and the Areas, and Today follows t
   await expect(pane.getByRole('list', { name: 'The Focus' }).locator('li')).toHaveText(['render', '1.0 Release']);
   await expect(pane.locator('.focus-now')).toContainText('Focus first');
   await expect(pane.locator('.history')).toContainText(
-    /tester set the Focus: render, 1\.0 Release until \d{4}-\d\d-\d\d \(Focus first\)/,
+    /tester set the Focus: render, 1\.0 Release until \d{4}-\d\d-\d\d \d\d:\d\d UTC \(Focus first\)/,
   );
 
   // Saved as it changes: ticked once the page holds it.

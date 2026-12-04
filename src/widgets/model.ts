@@ -586,12 +586,17 @@ export function prRankInputOf(
   return (p) => prRankInput({ ...p, createdAt: p.createdAt ?? null }, linked, review);
 }
 
+/** An issue's milestone and epic, as a Focus item can match them. */
+export const issuePlace = (i: Pick<SnapshotIssue, 'milestone' | 'epic'> | undefined) => ({
+  milestones: typeof i?.milestone === 'number' ? [i.milestone] : [],
+  epics: typeof i?.epic === 'number' ? [i.epic] : [],
+});
+
 const issueInput = (i: SnapshotIssue): RankInput => ({
   priority: i.priority ?? null,
   priorityRank: i.priorityRank ?? null,
   labels: i.labels,
-  milestones: typeof i.milestone === 'number' ? [i.milestone] : [],
-  epics: typeof i.epic === 'number' ? [i.epic] : [],
+  ...issuePlace(i),
   since: i.createdAt ?? i.updatedAt,
 });
 

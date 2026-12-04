@@ -3244,3 +3244,37 @@ li.my-pr:focus-visible {
 .plan-focus-due:hover {
   background: var(--surface-1);
 }
+
+/* The Priorities page's Focus: its items, how it holds, and its buttons on one line. */
+.focus-now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.focus-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-left: auto;
+}
+.priorities .editor fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+  margin: var(--sp-2) 0;
+}
+.priorities .editor fieldset label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.priorities .editor legend {
+  margin-bottom: var(--sp-1);
+  font-weight: 600;
+}
+.reviews-first {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}

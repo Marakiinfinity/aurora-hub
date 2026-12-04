@@ -53,9 +53,6 @@ const entryKey = (e: ProfileEntry) =>
         ? `m${e.milestone}`
         : `e${e.epic}`;
 
-/** The labels of `entries`, in order. */
-export const labelsOf = (entries: ProfileEntry[]) => entries.flatMap((e) => (isLabel(e) ? [e.label] : []));
-
 /** The most items a Focus has. */
 export const MAX_FOCUS = 3;
 

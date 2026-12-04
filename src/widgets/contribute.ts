@@ -10,7 +10,7 @@ import type { Offered } from '../domain/contribute.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import { compareRanked, type Ranked, rank } from '../domain/priorities.js';
 import { isEpic } from './epics.js';
-import { type PrView, prView, queueEntries, type Snapshot } from './model.js';
+import { issuePlace, type PrView, prView, queueEntries, type Snapshot } from './model.js';
 import { buildYourWork, type YourWork } from './your-prs.js';
 
 export interface OfferedIssue {
@@ -90,6 +90,7 @@ export function contributePerson(login: string, roles: readonly string[], snap: 
         priority: i?.priority ?? null,
         priorityRank: i?.priorityRank ?? null,
         labels: b.labels,
+        ...issuePlace(i),
         since: b.createdAt ?? b.updatedAt ?? '',
       },
       entries,

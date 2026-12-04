@@ -89,7 +89,7 @@ function focusWords(f: FocusInput, snap: Snapshot): string {
   const name = named(snap);
   const what = f.follow ? 'the oldest open milestone' : f.items.map((i) => name(i).name).join(', ');
   const until = [
-    f.endsAt ? `until ${f.endsAt.slice(0, 10)}` : '',
+    f.endsAt ? `until ${f.endsAt.slice(0, 16).replace('T', ' ')} UTC` : '',
     f.untilMilestone !== null ? `until ${name({ milestone: f.untilMilestone }).name} ships` : '',
   ]
     .filter(Boolean)
@@ -194,6 +194,15 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
       const f = cleanFocus(raw, now());
       if (typeof f === 'string') return reply.code(400).send({ error: `focus: ${f}` });
       const { snap } = await o.widgets.view(viewerOf(req));
+      // A milestone that shipped already would end it at once.
+      if (
+        f.untilMilestone !== null &&
+        !snap.milestones.some((m) => m.number === f.untilMilestone && m.state === 'open')
+      )
+        return reply.code(400).send({ error: 'focus: untilMilestone is an open milestone' });
+      const epics = new Set(snap.board.filter(isEpic).map((b) => b.number));
+      if (f.items.some((i) => 'epic' in i && !epics.has(i.epic)))
+        return reply.code(400).send({ error: 'focus: an epic is an open epic on the board' });
       await setFocus(o.db, f, user(req).login, focusWords(f, snap));
     }
     changed();
@@ -213,7 +222,8 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     if (!LOGIN.test(login)) return reply.code(400).send({ error: 'not a GitHub login' });
     const labels = cleanAreas((req.body as { labels?: unknown } | undefined)?.labels);
     if (typeof labels === 'string') return reply.code(400).send({ error: `labels: ${labels}` });
-    if (!(await setAreas(o.db, login, labels, user(req).login)))
+    // None for someone with none: nothing to do.
+    if (!(await setAreas(o.db, login, labels, user(req).login)) && labels.length)
       return reply.code(404).send({ error: `${login} has no areas` });
     changed();
     // Two people sharing a label is allowed: the page warns.

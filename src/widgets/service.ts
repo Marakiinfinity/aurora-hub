@@ -168,7 +168,7 @@ export class WidgetService {
       // What is offered to whom: a change of Areas offers other issues too.
       snap.offers,
       snap.claims,
-      snap.priorities,
+      snap.priorities?.areas,
     ]);
     if (this.accessPending) {
       await this.o.bus.publish(ACCESS_CHANNEL, snap.computedAt);
