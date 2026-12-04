@@ -346,10 +346,10 @@ describe('the Access window', () => {
       ['bob', ['dev'], true, false],
       ['pm', ['dev', 'planner'], true, true],
     ]);
-    // What each sees: their roles', with no exception yet.
+    // Their roles' rule, what an exception's level replaces.
     expect(a.people.find((p: { login: string }) => p.login === 'bob')).toMatchObject({
       exceptions: null,
-      sees: { prs: { level: 'all' }, issues: { level: 'all' }, qa: 'none' },
+      rolesRule: { prs: { level: 'all' }, issues: { level: 'all' }, qa: 'none' },
     });
     expect(a.labels).toEqual(['mac', 'qa-assigned']);
     expect(a.log.map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
@@ -366,12 +366,12 @@ describe('the Access window', () => {
     let a = (await get('pm', '/api/access')).json();
     expect(a.people.find((p: { login: string }) => p.login === 'ben')).toMatchObject({
       exceptions: { prs: { labels: ['ci'] }, issues: { labels: [] }, qa: 'all' },
-      sees: { prs: { level: 'none', labels: ['mac', 'ci'] }, issues: { level: 'none', labels: ['mac'] }, qa: 'all' },
+      rolesRule: QA_MAC,
     });
     expect((await putExceptions('pm', 'ben', null)).statusCode).toBe(204);
     expect((await putExceptions('pm', 'ben', null)).statusCode).toBe(404);
-    // Exceptions that change nothing are none.
-    expect((await putExceptions('pm', 'ann', { prs: { level: null } })).statusCode).toBe(404);
+    // Exceptions that change nothing, for someone with none: done, no line in the history.
+    expect((await putExceptions('pm', 'ann', { prs: { level: null } })).statusCode).toBe(204);
     a = (await get('pm', '/api/access')).json();
     expect(a.roles.find((r: { role: string }) => r.role === 'qa').rule).toEqual(QA_MAC);
     expect(a.log.slice(0, 3).map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([

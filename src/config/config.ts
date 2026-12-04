@@ -21,9 +21,7 @@ export type NotificationRule = z.infer<typeof NotificationRule>;
  * One of the fixed roles (src/access/access.ts `ROLES`); any other name, from
  * before they were fixed, is added as `contributor` (src/auth/sign-in-teams.ts).
  */
-const Role = z
-  .string()
-  .regex(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/, 'a role is one of planner, maintainer, dev, qa, contributor');
+const Role = z.string().regex(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/, 'a role is lower-case words joined by dashes');
 
 /**
  * Who may sign in: the members of the teams of `org` the planners list on

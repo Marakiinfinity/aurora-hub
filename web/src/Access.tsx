@@ -10,7 +10,7 @@
 import { IconPencilFilled, IconPlus, IconTrashFilled, IconX } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useState } from 'react';
-import { GITHUB_LOGIN, LEVEL_WORDS, LOGIN_ROLE, type Role, widest } from '../../src/access/access';
+import { GITHUB_LOGIN, LEVEL_WORDS, LOGIN_ROLE, type Role } from '../../src/access/access';
 import { api, put } from './Priorities';
 import { Since } from './time';
 import { setPageTitle } from './title';
@@ -106,11 +106,15 @@ function Body() {
   });
   const [editing, setEditing] = useState<Editing>(null);
   const [failed, setFailed] = useState<Error | null>(null);
+  // Awaited: the menus stay disabled until the page holds the saved rule, so a
+  // second change in a row builds on the first, not on the rule before it.
   const done = () => {
     setEditing(null);
-    void qc.invalidateQueries({ queryKey: ['access'] });
-    // The page's own views follow the new rules.
-    void qc.invalidateQueries({ queryKey: ['me'] });
+    return Promise.all([
+      qc.invalidateQueries({ queryKey: ['access'] }),
+      // The page's own views follow the new rules.
+      qc.invalidateQueries({ queryKey: ['me'] }),
+    ]);
   };
   const save = useMutation({
     mutationFn: ({ path, rule }: { path: string; rule: Rule | null }) => put(path, { rule }),
@@ -415,8 +419,6 @@ function Body() {
             {isEditing({ login: p.login }) ? (
               <ExceptionsEditor
                 person={p}
-                roles={data.roles}
-                own={data.ownRule}
                 known={data.labels}
                 saving={saveExceptions.isPending}
                 onCancel={() => setEditing(null)}
@@ -680,24 +682,19 @@ function RoleRow({
  */
 function ExceptionsEditor({
   person,
-  roles,
-  own,
   known,
   saving,
   onCancel,
   onSave,
 }: {
   person: AccessPerson;
-  roles: AccessRole[];
-  own: Rule;
   known: string[];
   saving: boolean;
   onCancel: () => void;
   onSave: (ex: Exceptions) => void;
 }) {
   const [ex, setEx] = useState<Exceptions>(person.exceptions ?? { prs: { labels: [] }, issues: { labels: [] } });
-  // What their roles alone give: the widest, as the server works it out.
-  const base = rolesRuleOf(person.roles, roles, own);
+  const base = person.rolesRule;
   const setScope = (key: 'prs' | 'issues', s: ScopeException) => setEx({ ...ex, [key]: s });
   return (
     <div className="rule-editor">
@@ -715,7 +712,8 @@ function ExceptionsEditor({
                 setScope(k.key, l ? { level: l, labels: l === 'all' ? [] : s.labels } : { labels: s.labels })
               }
             />
-            {level === 'all' ? (
+            {/* Labels kept while their roles show every one stay here, to remove. */}
+            {level === 'all' && !s.labels.length ? (
               <span className="muted">every one</span>
             ) : (
               <Labels
@@ -748,12 +746,6 @@ function ExceptionsEditor({
       </div>
     </div>
   );
-}
-
-/** The widest rule of these roles, as src/access/access.ts `rolesRule` works it out. */
-function rolesRuleOf(names: string[], roles: AccessRole[], own: Rule): Rule {
-  const rules = names.map((n) => roles.find((r) => r.role === n)?.rule ?? own);
-  return widest(rules);
 }
 
 /**

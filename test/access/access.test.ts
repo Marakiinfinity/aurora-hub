@@ -58,6 +58,9 @@ describe('resolveAccess', () => {
       qa: 'mine',
     });
     expect(resolveAccess('Dan', ['qa'], ex)).toMatchObject({ prs: none, issues: all, qa: 'all' });
+    // A full rule from before exceptions: their roles' labels now add up with theirs.
+    const before = { roles: rules.roles, people: { quinn: rule(none, none, 'mine') } };
+    expect(resolveAccess('quinn', ['qa'], before)).toMatchObject({ issues: { level: 'none', labels: ['mac'] } });
     // Exceptions that change nothing: their roles'.
     const empty = { roles: rules.roles, people: { erin: { prs: { labels: [] }, issues: { labels: [] } } } };
     expect(resolveAccess('erin', ['dev'], empty)).toMatchObject({ from: 'roles', prs: all, issues: all, qa: 'none' });

@@ -125,7 +125,7 @@ export async function loadAccessRules(db: Db): Promise<AccessRules> {
 /**
  * Sets (or, with null, removes) a role's rule or a person's exceptions;
  * false when there was none to remove. Exceptions that change nothing
- * remove theirs.
+ * remove theirs (true, with none to remove).
  */
 export async function setAccessRule(db: Db, owner: { role: string }, rule: Rule | null, by: string): Promise<boolean>;
 export async function setAccessRule(
@@ -149,7 +149,8 @@ export async function setAccessRule(
   return db.transaction(async (tx) => {
     if (!rule) {
       const gone = await tx.delete(accessRules).where(eq(accessRules.scope, scope)).returning();
-      if (!gone.length) return false;
+      // Exceptions that change nothing, for someone with none: done, nothing to say.
+      if (!gone.length) return given !== null;
       const after = role ? 'its members see only their own' : 'they follow their roles';
       await tx.insert(accessLog).values({ by, text: `removed ${whose}: ${after}` });
       return true;

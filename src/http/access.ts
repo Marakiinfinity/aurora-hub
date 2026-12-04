@@ -31,7 +31,7 @@ import {
   ROLES,
   type Role,
   type Rule,
-  resolveAccess,
+  rolesRule,
   ruleIn,
 } from '../access/access.js';
 import { cleanExceptions, cleanRule, loadAccessRules, recentAccessLog, setAccessRule } from '../access/store.js';
@@ -108,8 +108,8 @@ export interface AccessPerson {
   planner: boolean;
   /** Their exceptions to their roles' rule; null: none. */
   exceptions: Exceptions | null;
-  /** What they see: their roles' rule with their exceptions. */
-  sees: Rule;
+  /** Their roles' rule alone, what an exception's level replaces. */
+  rolesRule: Rule;
 }
 
 export interface AccessAnswer {
@@ -133,7 +133,6 @@ export interface AccessAnswer {
 }
 
 const LOGIN = GITHUB_LOGIN;
-const rulePart = ({ prs, issues, qa }: Rule): Rule => ({ prs, issues, qa });
 const byName = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' });
 
 export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
@@ -210,7 +209,7 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
           ...p,
           planner: isPlanner(p.roles),
           exceptions: ruleIn(rules.people, p.login.toLowerCase()),
-          sees: rulePart(resolveAccess(p.login, p.roles, rules)),
+          rolesRule: rolesRule(p.roles, rules),
         }))
         .sort((a, b) => byName(a.login, b.login)),
       ownRule: OWN,

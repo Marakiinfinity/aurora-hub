@@ -216,7 +216,7 @@ export class WidgetService {
     this.scoped.clear();
   }
 
-  /** What `viewer` sees: everything for a planner, their own rule or their roles'. */
+  /** What `viewer` sees: everything for a planner, their roles' rule with their exceptions. */
   async accessFor(viewer: Viewer): Promise<Access> {
     await this.ready();
     return resolveAccess(viewer.login, viewer.roles, this.rules);

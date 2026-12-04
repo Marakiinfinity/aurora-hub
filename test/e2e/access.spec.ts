@@ -21,11 +21,11 @@ test('a planner sets what the QAs see', async ({ page }) => {
   await expect(pane.getByLabel('QA: PRs')).toHaveValue('mine');
   await expect(pane.locator('.rules li', { hasText: 'qa-ann' })).toContainText('QA · not signed in yet');
 
-  // Each level is saved as it changes.
+  // Each level is saved as it changes; a second change right after keeps the first.
   await pane.getByLabel('QA: PRs').selectOption({ label: 'None' });
-  await expect(pane.locator('.history')).toContainText("tester set the qa role's rule: PRs none, issues their own");
   await pane.getByLabel('QA: issues').selectOption({ label: 'None' });
   await expect(pane.locator('.history')).toContainText("tester set the qa role's rule: PRs none, issues none,");
+  await expect(pane.getByLabel('QA: PRs')).toHaveValue('none');
   await pane.getByRole('button', { name: "Edit the QA role's labels" }).click();
   await pane.getByLabel('Add a label to Issues').fill('crash-triaged');
   await pane
