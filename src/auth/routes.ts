@@ -419,11 +419,22 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     return reply.redirect(safeNext(saved.n));
   });
 
-  app.post('/auth/logout', async (req, reply) => {
-    const token = req.cookies[SESSION_COOKIE];
-    if (token) await deleteSession(o.db, hashToken(token));
-    reply.clearCookie(SESSION_COOKIE, cookieBase);
-    return reply.redirect('/signin', 303);
+  // The page's Sign out button posts a form, which Fastify refuses (415)
+  // without a parser for its type. The parser is scoped to this route and
+  // drops the body: added app-wide, every other route would take cross-site
+  // form posts that the 415 now turns away.
+  await app.register(async (scoped) => {
+    scoped.addContentTypeParser(
+      'application/x-www-form-urlencoded',
+      { parseAs: 'string', bodyLimit: 1024 },
+      (_req, _body, done) => done(null, undefined),
+    );
+    scoped.post('/auth/logout', async (req, reply) => {
+      const token = req.cookies[SESSION_COOKIE];
+      if (token) await deleteSession(o.db, hashToken(token));
+      reply.clearCookie(SESSION_COOKIE, cookieBase);
+      return reply.redirect('/signin', 303);
+    });
   });
 
   app.get('/api/me', { preHandler: app.requireUser }, async (req) => {

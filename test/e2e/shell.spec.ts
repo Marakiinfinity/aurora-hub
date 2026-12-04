@@ -77,3 +77,15 @@ test('on a phone, a tab bar: a home, two pages, search and the menu', async ({ p
   await expect(menu).toBeHidden();
   await expect(page.locator('main section.card h2')).toHaveText(['Crashes']);
 });
+
+test('Sign out ends the session and leads to the sign-in page', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto('/auth/login?next=/today');
+  await expect(page.locator('.live')).toHaveText('Live');
+  // The sidebar's button posts a form, as a browser does: the Hub took it as a 415 once.
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/signin$/);
+  await expect(page.getByRole('link', { name: 'Sign in with GitHub' })).toBeVisible();
+  await page.goto('/today');
+  await expect(page).toHaveURL(/\/signin\?next=%2Ftoday$/);
+});

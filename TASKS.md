@@ -124,6 +124,8 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
   - To check once deployed: an owner turns it off in Settings, the page reloads without the Control room and the Team page, and turns it on again; another person's Settings has no such section.
   - ⬜ Later: the Team page's "owner, planner off" goes by login, like the roster's other owner marks (display only: the server checks the pinned account).
   - ⬜ Later: a page left open in another tab keeps its planner cards until its socket's next session check (up to 30 seconds) and its next read of `/api/me`.
+- 🟡 Sign out works from the page (2026-12-04; task `sign-out-form`): the sidebar's Sign out button (and the search's action) posts a form, which the Hub answered with a 415 since its first version, so the session never ended; `/auth/logout` now takes the form's content type, in a scope of its own (every other route still refuses form posts); a unit test and a browser test sign out as a browser does.
+  - To check once deployed: Sign out in the sidebar leads to the sign-in page, and the Hub asks to sign in again.
 
 ## Team page
 

@@ -368,6 +368,33 @@ describe('sign-in', () => {
     expect((await me(token)).statusCode).toBe(401);
   });
 
+  it('signs out from the page, whose Sign out button posts a form', async () => {
+    const token = cookieValue(setCookies(await signIn('code-alice'))[SESSION_COOKIE]);
+    // As a browser posts a form with no field: a form content type, an empty body.
+    const res = await app.inject({
+      method: 'POST',
+      url: '/auth/logout',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      cookies: { [SESSION_COOKIE]: token },
+      payload: '',
+    });
+    expect(res.statusCode).toBe(303);
+    expect(res.headers.location).toBe('/signin');
+    expect((await me(token)).statusCode).toBe(401);
+  });
+
+  it('takes form posts on sign-out alone: the other routes still refuse them', async () => {
+    const token = cookieValue(setCookies(await signIn('code-alice'))[SESSION_COOKIE]);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/tokens',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: PUBLIC },
+      cookies: { [SESSION_COOKIE]: token },
+      payload: 'name=x',
+    });
+    expect(res.statusCode).toBe(415);
+  });
+
   it('sends a visitor without a session from / to the sign-in page', async () => {
     const res = await app.inject({ method: 'GET', url: '/' });
     expect(res.statusCode).toBe(302);
