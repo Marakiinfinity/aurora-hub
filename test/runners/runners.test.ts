@@ -131,9 +131,11 @@ describe('runner job storage', () => {
   });
 
   it('the reconcile reads stale open jobs again and drops those GitHub no longer has', async () => {
-    await storeRunnerJob(db, REPO, rest({ id: 20 }));
-    await storeRunnerJob(db, REPO, rest({ id: 21 }));
-    await storeRunnerJob(db, REPO, rest({ id: 22 }));
+    // Created just now on the real clock: the reconcile first prunes jobs over a week old.
+    const created_at = new Date().toISOString();
+    await storeRunnerJob(db, REPO, rest({ id: 20, created_at }));
+    await storeRunnerJob(db, REPO, rest({ id: 21, created_at }));
+    await storeRunnerJob(db, REPO, rest({ id: 22, created_at }));
     // 20 and 21 were last touched 30 minutes ago; 22 just now.
     await db.update(runnerJobs).set({ updatedAt: new Date(Date.now() - 30 * 60_000).toISOString() });
     await db.update(runnerJobs).set({ updatedAt: new Date().toISOString() }).where(eq(runnerJobs.id, 22));
