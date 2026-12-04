@@ -370,14 +370,22 @@ describe('sign-in', () => {
 
   it('signs out from the page, whose Sign out button posts a form', async () => {
     const token = cookieValue(setCookies(await signIn('code-alice'))[SESSION_COOKIE]);
-    // As a browser posts a form with no field: a form content type, an empty body.
-    const res = await app.inject({
-      method: 'POST',
-      url: '/auth/logout',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      cookies: { [SESSION_COOKIE]: token },
-      payload: '',
-    });
+    // As a browser posts a form with no field: a form content type, an empty body, its origin.
+    const post = (origin: string) =>
+      app.inject({
+        method: 'POST',
+        url: '/auth/logout',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', origin },
+        cookies: { [SESSION_COOKIE]: token },
+        payload: '',
+      });
+    // Another site's form clears nothing: it can't sign people out.
+    const other = await post('https://evil.test');
+    expect(other.statusCode).toBe(403);
+    expect(setCookies(other)[SESSION_COOKIE]).toBeUndefined();
+    expect((await me(token)).statusCode).toBe(200);
+
+    const res = await post(PUBLIC);
     expect(res.statusCode).toBe(303);
     expect(res.headers.location).toBe('/signin');
     expect((await me(token)).statusCode).toBe(401);

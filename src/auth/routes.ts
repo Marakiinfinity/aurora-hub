@@ -419,6 +419,8 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     return reply.redirect(safeNext(saved.n));
   });
 
+  // The Hub's own pages: the one origin that may sign out or change a setting.
+  const origin = new URL(o.publicUrl).origin;
   // The page's Sign out button posts a form, which Fastify refuses (415)
   // without a parser for its type. The parser is scoped to this route and
   // drops the body: added app-wide, every other route would take cross-site
@@ -430,6 +432,12 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
       (_req, _body, done) => done(null, undefined),
     );
     scoped.post('/auth/logout', async (req, reply) => {
+      // Another site's form carries no session cookie (SameSite=Lax), but the
+      // browser would still apply the cookie cleared below: anyone could sign
+      // people out. A browser names the origin of every form post; a client
+      // with no Origin (a script) can only end its own session.
+      if (req.headers.origin !== undefined && req.headers.origin !== origin)
+        return reply.code(403).send({ error: 'cross-origin request refused' });
       const token = req.cookies[SESSION_COOKIE];
       if (token) await deleteSession(o.db, hashToken(token));
       reply.clearCookie(SESSION_COOKIE, cookieBase);
@@ -448,7 +456,6 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
   // An owner turns the planner role their owning gives on or off, for
   // themselves only: on the page, never with a token. It holds at their next
   // request, and on an open page's socket at its 30-second check.
-  const origin = new URL(o.publicUrl).origin;
   app.put('/api/me/owner/planner', { preHandler: app.requireSession }, async (req, reply) => {
     if (req.headers.origin !== origin) return reply.code(403).send({ error: 'cross-origin request refused' });
     const on = (req.body as { on?: unknown } | null)?.on;
