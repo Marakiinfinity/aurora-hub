@@ -122,6 +122,8 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
   - To check once deployed: a contributor's and a QA alone's sidebar and phone tab bar; their Board and Pulse against their Access rule (a contributor's own issues, a QA's crash label).
 - 🟡 Owners turn their planner access on or off ([PR #102](https://github.com/Marakiinfinity/aurora-hub/pull/102), 2026-12-04; task `owner-planner-switch`): Settings › Planner access is each owner's own switch, on until they turn it off (the owner's choice: their switch, not the config's); off, they see what their other roles show and stay an owner, let in and offered the switch again; a planner role from a team or login stays; `PUT /api/me/owner/planner` (session only, owners only), kept in `sync_meta` with the account, so a moved pin starts on; the Team page's ways in say "owner, planner off".
   - To check once deployed: an owner turns it off in Settings, the page reloads without the Control room and the Team page, and turns it on again; another person's Settings has no such section.
+  - ⬜ Later: the Team page's "owner, planner off" goes by login, like the roster's other owner marks (display only: the server checks the pinned account).
+  - ⬜ Later: a page left open in another tab keeps its planner cards until its socket's next session check (up to 30 seconds) and its next read of `/api/me`.
 
 ## Team page
 
