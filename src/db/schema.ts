@@ -16,7 +16,7 @@ import {
   timestamp,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
-import type { Rule } from '../access/access.js';
+import type { Exceptions, Rule } from '../access/access.js';
 import type { ProfileEntry } from '../domain/priorities.js';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'string' });
@@ -632,12 +632,13 @@ export const queueLog = pgTable(
 
 /**
  * Who sees what (src/access/): the rule of a role (`scope` `role:<name>`,
- * the sign-in teams' roles) or of one person (`scope` their lower-case
- * login), set by the planners in the Access window.
+ * one of the fixed roles but the planner's) or the exceptions of one person
+ * (`scope` their lower-case login; a full rule from before exceptions reads
+ * as exceptions setting every level), set by the planners.
  */
 export const accessRules = pgTable('access_rules', {
   scope: text('scope').primaryKey(),
-  rule: jsonb('rule').$type<Rule>().notNull(),
+  rule: jsonb('rule').$type<Rule | Exceptions>().notNull(),
   setBy: text('set_by').notNull(),
   setAt: ts('set_at').notNull().defaultNow(),
 });

@@ -5,7 +5,6 @@
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import { z } from 'zod';
-import { ROLE_NAME } from '../access/access.js';
 
 const NotificationRule = z.enum([
   'verdict-warn-fail',
@@ -18,7 +17,13 @@ const NotificationRule = z.enum([
 
 export type NotificationRule = z.infer<typeof NotificationRule>;
 
-const Role = z.string().regex(ROLE_NAME, 'a role is lower-case words joined by dashes');
+/**
+ * One of the fixed roles (src/access/access.ts `ROLES`); any other name, from
+ * before they were fixed, is added as `contributor` (src/auth/sign-in-teams.ts).
+ */
+const Role = z
+  .string()
+  .regex(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/, 'a role is one of planner, maintainer, dev, qa, contributor');
 
 /**
  * Who may sign in: the members of the teams of `org` the planners list on

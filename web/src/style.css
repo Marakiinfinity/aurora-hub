@@ -3222,3 +3222,11 @@ li.my-pr:focus-visible {
     flex-basis: 100%;
   }
 }
+
+/* The access table: the levels' menus in their cells, the role's name on the left. */
+.plan-table.access-table .plan-cell {
+  text-align: left;
+}
+.access-table .field {
+  min-width: 110px;
+}

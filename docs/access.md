@@ -2,7 +2,7 @@
 
 Who may sign in, and what each person sees once they have, follow two
 things: the **roles** the [roster](#the-roster) gives them, and the **rule**
-the planners set for each role (or for them alone). The Hub applies the rule on
+the planners set for each role (with a few **exceptions** for one person). The Hub applies the rule on
 the server, to everything it sends: the cards and their live updates, Today,
 the pages, search, the board, a PR's or an issue's side panel (an issue
 they may not see is a 404 there; its QA is named only to who sees QA work,
@@ -24,10 +24,17 @@ Someone in several ways has the roles of all of them. Every page that names
 the team's people (Access, Priorities, the Control room's team load, View
 as) lists the roster.
 
-A role is lower-case words joined by dashes; two teams can give the same
-role. **`planner`** is the planners' role: given by a team or a login like
-any other, it lets them see everything and steer the Hub (the Control room,
-Access, Priorities).
+The roles are fixed, five of them; two teams can give the same one:
+
+| Role          | Who                     | What it gives                                                                          |
+| ------------- | ----------------------- | -------------------------------------------------------------------------------------- |
+| `planner`     | the project managers    | sees everything, steers the Hub (the Control room, Access, Priorities); no rule to set |
+| `maintainer`  | devs with write access  | a dev who also decides after reviews and merges ([below](#the-maintainer-role))        |
+| `dev`         | the developers          | writes and reviews the PRs                                                             |
+| `qa`          | the testers             | the Test bench is their home                                                           |
+| `contributor` | outside the team, often | takes the issues offered to them ([Contribute](dashboard.md#contribute))               |
+
+A role is given by a team or a login like any other, `planner` too.
 
 ### Owners
 
@@ -99,8 +106,8 @@ role) are the project managers: they see everything, but a maintainer's
 moves are theirs only if they have the role too.
 
 The Hub reads the roles as four hats, for the homes and tags of the pages:
-`qa` is a QA, `contributor` a contributor, `planner` a planner, and any
-other role (`dev`, `maintainer`, a team's own) is a dev.
+`qa` is a QA, `contributor` a contributor, `planner` a planner, `dev` and
+`maintainer` a dev (and someone with no role, too).
 
 ### Sign-in logins
 
@@ -117,7 +124,7 @@ team (it writes nothing to GitHub); this is how they sign in without one.
   own, issues their own (and those offered to them), QA none (unless the role already had a rule, or a
   team the planners added gives it: its members keep what they saw). Its
   rule can be edited before anyone has the role. A planner can give the
-  role another rule, or a person another role, like any other.
+  role another rule, the person another role or exceptions, like any other.
 - Someone listed and on a team has the roles of both.
 - The sign-in page says the planners list people, without naming them.
 - Taking someone off signs them out at once and revokes their API tokens,
@@ -147,12 +154,14 @@ PRs and issues can also list **labels**: an item carrying one shows whatever
 the level. A PR counts its own labels and those of the issues it closes or
 refers to (`Refs #n`, [the dashboard](dashboard.md)). So
 "the QAs see only their QA reviews, and one of them the mac issues too" is
-the `qa` role at PRs none, issues none, QA their own, and that person's own
-rule at the same plus the `mac` label on issues.
+the `qa` role at PRs none, issues none, QA their own, and that person's
+exception: the `mac` label on issues.
 
 - **Several roles**: the widest of their rules, kind by kind (their labels
   added up).
-- **A person's own rule** replaces their roles' rules entirely.
+- **A person's exceptions** change their roles' rule for them alone: another
+  level for PRs, issues or QA (wider or narrower), labels they also see.
+  What they don't set follows their roles.
 - **A role without a rule** sees only their own (PRs, issues and QA at
   "their own"), until a planner sets one.
 - **Planners** (the `planner` role, and the owners) see everything,
@@ -196,24 +205,24 @@ only:
 
 - **Sign-in teams**: every sign-in team (who added it, hub.config.yaml for
   the config's, and when), each with its role. **Add a team** picks one of
-  the organisation's teams (read from GitHub) and gives it a role, an
-  existing one or a new one (`planner` makes its members planners); the
-  pencil changes a team's role and the bin removes it. A new role starts without a rule: its members see only their
-  own until a planner sets one.
+  the organisation's teams (read from GitHub) and gives it one of the roles
+  (Planner makes its members planners); the pencil changes a team's role
+  and the bin removes it.
 - **Sign-in logins**: the people let in by their login (who added them,
   when), each with its role. **Add a login** takes a GitHub login and a
   role (`contributor` to start with); the pencil changes the role and the
   bin takes them off.
-- **Roles**: each role the sign-in teams and logins give (and `contributor`,
-  the one new logins start with), with its rule or "no rule: only their
-  own", to edit or remove; not `planner`, who sees everything. A role nobody
-  is given any more (its team was removed) keeps its rule until it is
-  removed.
+- **Who sees what**: the access table, a row per role (the teams and logins
+  giving it beside its name), a column each for PRs, issues and QA. Each
+  cell is a menu (All, Their own, None), saved as it changes; the pencil
+  sets the labels a role sees whatever its levels. A role without a rule
+  shows Their own everywhere; the Planner row is locked to everything.
 - **People**: the [roster](#the-roster) (the teams' members read from
   GitHub every 10 minutes, the sign-in logins and the owners), whether or
-  not they have signed in yet, and anyone else with a rule of their own,
-  with their roles. Each follows their roles, or has a rule of their own,
-  set from the pencil.
+  not they have signed in yet, and anyone else with exceptions, with their
+  roles. Each follows their roles, with their exceptions as tags: the pencil
+  sets them (each level "As their roles" or another, and labels they also
+  see), the bin removes them.
 - **History**: every change (who, what, when).
 
 A rule's change applies at once: every open page is sent its cards again,
@@ -222,6 +231,27 @@ membership check (an open page: within a minute), while GitHub answers.
 Nothing is written to GitHub.
 
 ## Upgrading
+
+### To the fixed roles
+
+The first start with the fixed roles:
+
+- A sign-in team or login with any other role (`mac-testers`, say) becomes
+  `contributor`: they see their own work and what is offered to them until
+  a planner gives the team or the person another role, or widens the
+  contributor rule. The history names each one and its old role.
+- The rules of those other roles are removed (said in the history), the
+  rule kept for the planner role too. Everyone signed in is given the same
+  roles at once, not at their next recheck.
+- A person's own rule from before becomes their exceptions, every level
+  set: what they saw stays, but their roles' labels now add up with theirs.
+- A team in `signIn.teams` with another role is added as `contributor`, the
+  history says so; fix the config, or the team's role on the Access page.
+- Rolling back to an image before the fixed roles keeps the new roles. It
+  reads exceptions that set every level as a person's own rule, as before,
+  but exceptions setting only some levels as a rule missing the others: that
+  person then sees less than they should. Remove those, or set every level,
+  before rolling back.
 
 ### To the roster
 

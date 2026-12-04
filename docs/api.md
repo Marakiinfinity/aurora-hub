@@ -289,21 +289,23 @@ How the order is worked out: [Priorities](priorities.md).
 
 ## Access
 
-| Request                            | Returns                                                                                        | Token |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------- | ----- |
-| `GET /api/access`                  | The sign-in teams, the roles and their rules, the people, the labels, history: planners        | no    |
-| `PUT /api/access/roles/:role`      | `{"rule":{…}\|null}`: a role's rule; null removes it: planners                                 | no    |
-| `PUT /api/access/people/:login`    | `{"rule":{…}\|null}`: someone's own rule; null removes it: planners                            | no    |
-| `GET /api/access/org-teams`        | The organisation's teams (`slug`, `name`), to add one: planners                                | no    |
-| `PUT /api/access/teams/:team`      | `{"role":"qa"}`: adds a sign-in team (its slug), or changes its role: planners                 | no    |
-| `DELETE /api/access/teams/:team`   | Removes a sign-in team: planners                                                               | no    |
-| `PUT /api/access/logins/:login`    | `{"role":"contributor"}`: lets someone sign in by their login, or changes their role: planners | no    |
-| `DELETE /api/access/logins/:login` | Takes someone off the sign-in logins: planners                                                 | no    |
+| Request                            | Returns                                                                                                   | Token |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------- | ----- |
+| `GET /api/access`                  | The sign-in teams, the roles and their rules, the people, the labels, history: planners                   | no    |
+| `PUT /api/access/roles/:role`      | `{"rule":{…}\|null}`: a role's rule (`maintainer`, `dev`, `qa`, `contributor`); null removes it: planners | no    |
+| `PUT /api/access/people/:login`    | `{"exceptions":{…}\|null}`: someone's exceptions to their roles' rule; null removes them: planners        | no    |
+| `GET /api/access/org-teams`        | The organisation's teams (`slug`, `name`), to add one: planners                                           | no    |
+| `PUT /api/access/teams/:team`      | `{"role":"qa"}`: adds a sign-in team (its slug), or changes its role (one of the fixed roles): planners   | no    |
+| `DELETE /api/access/teams/:team`   | Removes a sign-in team: planners                                                                          | no    |
+| `PUT /api/access/logins/:login`    | `{"role":"contributor"}`: lets someone sign in by their login, or changes their role: planners            | no    |
+| `DELETE /api/access/logins/:login` | Takes someone off the sign-in logins: planners                                                            | no    |
 
 A rule is `{"prs":{"level","labels"},"issues":{"level","labels"},"qa":level}`,
-each level `all`, `mine` or `none`. A role no sign-in team gives answers 404
-(its kept rule can still be removed); `planner` answers 400, as a planner
-sees everything. A team the organisation doesn't have (or a secret one)
+each level `all`, `mine` or `none`. Exceptions are the same with every
+part optional: a level left out (or null) keeps their roles', labels add to
+theirs; exceptions that change nothing remove theirs. A role is one of
+`planner`, `maintainer`, `dev`, `qa`, `contributor`; another answers 400, and
+so does a rule for `planner`, as a planner sees everything. A team the organisation doesn't have (or a secret one)
 answers 404 to `PUT /api/access/teams`. `GET
 /api/access/org-teams` and that `PUT` answer 502 when GitHub can't list the
 teams, and 503 when the Hub has no GitHub access. `PUT

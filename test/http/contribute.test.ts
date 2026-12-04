@@ -270,7 +270,9 @@ describe('the contributor view', () => {
       url: '/api/access/people/carla',
       headers: { origin: ORIGIN },
       cookies: { [SESSION_COOKIE]: cookies.pm as string },
-      payload: { rule: { prs: { level: 'none', labels: [] }, issues: { level: 'none', labels: [] }, qa: 'none' } },
+      payload: {
+        exceptions: { prs: { level: 'none', labels: [] }, issues: { level: 'none', labels: [] }, qa: 'none' },
+      },
     });
     // Their profile no longer offers it (it is theirs), and their rule shows nothing: the claim still does.
     expect(await carlaSees()).toEqual([15]);
@@ -304,7 +306,9 @@ describe('the contributor view', () => {
       url: '/api/access/people/bob',
       headers: { origin: ORIGIN },
       cookies: { [SESSION_COOKIE]: cookies.pm as string },
-      payload: { rule: { prs: { level: 'mine', labels: [] }, issues: { level: 'mine', labels: [] }, qa: 'none' } },
+      payload: {
+        exceptions: { prs: { level: 'mine', labels: [] }, issues: { level: 'mine', labels: [] }, qa: 'none' },
+      },
     });
     await saveOwnLabels(db, 'bob', [{ label: 'secret', hard: false }], 'pm');
     await widgets.refresh();
@@ -313,14 +317,16 @@ describe('the contributor view', () => {
     expect((await send('bob', 'PUT', '/api/contribute/claims/15')).statusCode).toBe(404);
   });
 
-  it("keeps a contributor's profile offers under a rule of their own", async () => {
+  it("keeps a contributor's profile offers under exceptions showing them nothing", async () => {
     await saveOwnLabels(db, 'Carla', [{ label: 'secret', hard: false }], 'pm');
     await app.inject({
       method: 'PUT',
       url: '/api/access/people/carla',
       headers: { origin: ORIGIN },
       cookies: { [SESSION_COOKIE]: cookies.pm as string },
-      payload: { rule: { prs: { level: 'none', labels: [] }, issues: { level: 'none', labels: [] }, qa: 'none' } },
+      payload: {
+        exceptions: { prs: { level: 'none', labels: [] }, issues: { level: 'none', labels: [] }, qa: 'none' },
+      },
     });
     await widgets.refresh();
     expect(offered(await get('carla'), 'carla')).toEqual([15]);
@@ -436,14 +442,14 @@ describe('the contributor view', () => {
       url: '/api/access/people/bob',
       headers: { origin: ORIGIN },
       cookies: { [SESSION_COOKIE]: cookies.pm as string },
-      payload: { rule: contributor },
+      payload: { exceptions: contributor },
     });
     await app.inject({
       method: 'PUT',
       url: '/api/access/people/carla',
       headers: { origin: ORIGIN },
       cookies: { [SESSION_COOKIE]: cookies.pm as string },
-      payload: { rule: contributor },
+      payload: { exceptions: contributor },
     });
     expect((await widgets.view({ login: 'bob', roles: ['dev'] })).snap.board.map((b) => b.number)).toEqual([]);
     expect(await carlaSees()).toEqual([10]);

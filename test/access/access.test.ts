@@ -13,7 +13,7 @@ import {
   visibilityFor,
   widest,
 } from '../../src/access/access.js';
-import { cleanRule, describeRule } from '../../src/access/store.js';
+import { cleanExceptions, cleanRule, describeExceptions, describeRule } from '../../src/access/store.js';
 import type { Snapshot } from '../../src/widgets/model.js';
 
 const rule = (prs: Rule['prs'], issues: Rule['issues'], qa: Rule['qa']): Rule => ({ prs, issues, qa });
@@ -33,8 +33,34 @@ describe('resolveAccess', () => {
     expect(resolveAccess('PM', ['qa', 'planner'], rules)).toMatchObject({ from: 'planner', ...EVERYTHING });
   });
 
-  it('gives someone their own rule instead of their roles', () => {
-    expect(resolveAccess('Carol', ['dev'], rules)).toMatchObject({ from: 'person', prs: all, issues: none });
+  it('gives someone a full rule of their own, from before exceptions, as exceptions setting every level', () => {
+    expect(resolveAccess('Carol', ['dev'], rules)).toMatchObject({ from: 'exceptions', prs: all, issues: none });
+  });
+
+  it("applies a person's exceptions to their roles' rule: their levels instead, their labels added", () => {
+    const ex = {
+      roles: rules.roles,
+      people: {
+        // QA: another level for issues only; PR labels on top of none.
+        quinn: { prs: { labels: ['ci'] }, issues: { level: 'mine' as const, labels: [] } },
+        // Labels on a level that becomes all add nothing.
+        dan: {
+          prs: { level: 'none' as const, labels: [] },
+          issues: { level: 'all' as const, labels: [] },
+          qa: 'all' as const,
+        },
+      },
+    };
+    expect(resolveAccess('quinn', ['qa'], ex)).toMatchObject({
+      from: 'exceptions',
+      prs: { level: 'none', labels: ['ci'] },
+      issues: { level: 'mine', labels: ['mac'] },
+      qa: 'mine',
+    });
+    expect(resolveAccess('Dan', ['qa'], ex)).toMatchObject({ prs: none, issues: all, qa: 'all' });
+    // Exceptions that change nothing: their roles'.
+    const empty = { roles: rules.roles, people: { erin: { prs: { labels: [] }, issues: { labels: [] } } } };
+    expect(resolveAccess('erin', ['dev'], empty)).toMatchObject({ from: 'roles', prs: all, issues: all, qa: 'none' });
   });
 
   it('gives the widest of their roles', () => {
@@ -231,6 +257,32 @@ describe('scopeSnapshot', () => {
   });
 });
 
+describe('cleanExceptions', () => {
+  it("keeps the levels set, their roles' where none, and tidies the labels", () => {
+    expect(
+      cleanExceptions({
+        prs: { level: null, labels: [' mac ', 'MAC'] },
+        issues: { level: 'all', labels: ['x'] },
+        qa: null,
+      }),
+    ).toEqual({ prs: { labels: ['mac'] }, issues: { level: 'all', labels: [] } });
+    expect(cleanExceptions({ qa: 'none' })).toEqual({ prs: { labels: [] }, issues: { labels: [] }, qa: 'none' });
+  });
+
+  it('refuses what it cannot read', () => {
+    expect(cleanExceptions(null)).toMatch(/exceptions are/);
+    expect(cleanExceptions({ prs: { level: 'some' } })).toMatch(/^PRs: the level/);
+    expect(cleanExceptions({ issues: { labels: 'mac' } })).toMatch(/^issues: the labels are a list/);
+    expect(cleanExceptions({ qa: 'yes' })).toMatch(/^QA: the level/);
+  });
+
+  it('says only what they change, in the history', () => {
+    expect(describeExceptions({ prs: { labels: ['ci'] }, issues: { level: 'mine', labels: [] }, qa: 'all' })).toBe(
+      'PRs + ci, issues their own, QA all',
+    );
+  });
+});
+
 describe('cleanRule', () => {
   it('tidies a rule, and drops labels where everything shows', () => {
     expect(
@@ -279,6 +331,51 @@ describe('the access migration', () => {
   });
 });
 
+describe('the fixed roles migration', () => {
+  it("makes any other role a contributor's, drops its rule, and says so in the history", async () => {
+    const { testDbBefore } = await import('../helpers/db.js');
+    const { client, migrateRest } = await testDbBefore('0030_fixed-roles');
+    await client.query(`INSERT INTO sign_in_teams (team, name, role, added_by) VALUES
+      ('devs', 'Devs', 'dev', 'pm'), ('qa-mac', 'QA Mac', 'mac-testers', 'pm'), ('leads', 'Leads', 'planner', 'pm')`);
+    await client.query(`INSERT INTO sign_in_people (github_id, login, role, added_by) VALUES
+      (7, 'Carla', 'docs', 'pm'), (9, 'dan', 'maintainer', 'pm')`);
+    await client.query(`DELETE FROM access_rules`);
+    await client.query(`INSERT INTO access_rules (scope, rule, set_by) VALUES
+      ('role:dev', '{"prs":{"level":"all","labels":[]},"issues":{"level":"all","labels":[]},"qa":"none"}', 'pm'),
+      ('role:mac-testers', '{"prs":{"level":"none","labels":["mac"]},"issues":{"level":"none","labels":[]},"qa":"mine"}', 'pm'),
+      ('carla', '{"prs":{"level":"all","labels":[]},"issues":{"level":"none","labels":[]},"qa":"none"}', 'pm')`);
+    await client.query(`INSERT INTO users (github_id, login, roles) VALUES
+      (1, 'ann', '["dev","mac-testers"]'), (2, 'bob', '["docs","frontend"]'), (3, 'pat', '["qa"]')`);
+    await migrateRest();
+    const rows = async (sql: string) => (await client.query(sql)).rows;
+    expect(await rows('SELECT team, role FROM sign_in_teams ORDER BY team')).toEqual([
+      { team: 'devs', role: 'dev' },
+      { team: 'leads', role: 'planner' },
+      { team: 'qa-mac', role: 'contributor' },
+    ]);
+    expect(await rows('SELECT login, role FROM sign_in_people ORDER BY login')).toEqual([
+      { login: 'Carla', role: 'contributor' },
+      { login: 'dan', role: 'maintainer' },
+    ]);
+    // A person's rule stays: it reads as exceptions now.
+    expect(
+      (await rows('SELECT scope FROM access_rules ORDER BY scope')).map((r) => (r as { scope: string }).scope),
+    ).toEqual(['carla', 'role:dev']);
+    expect(await rows('SELECT login, roles FROM users ORDER BY login')).toEqual([
+      { login: 'ann', roles: ['contributor', 'dev'] },
+      { login: 'bob', roles: ['contributor'] },
+      { login: 'pat', roles: ['qa'] },
+    ]);
+    const log = (await rows('SELECT text FROM access_log ORDER BY id')).map((r) => (r as { text: string }).text);
+    expect(log.filter((t) => t.endsWith('fixed now'))).toEqual([
+      'gave the team QA Mac the role contributor (was mac-testers): the roles are fixed now',
+      'gave Carla the role contributor (was docs): the roles are fixed now',
+      "removed the mac-testers role's rule: the roles are fixed now",
+    ]);
+    await client.close();
+  });
+});
+
 describe('the sign-in config', () => {
   const base = { repo: { owner: 'o', name: 'r' } };
 
@@ -305,6 +402,12 @@ describe('the sign-in config', () => {
     const c = FileConfig.parse({ ...base, signIn: { org: 'o' }, owners: ['Pat'], planners: ['pat', 'lee'] });
     expect(c.owners).toEqual(['Pat', 'lee']);
     expect(c).not.toHaveProperty('planners');
+  });
+
+  it('reads a role from before they were fixed: added as a contributor (src/auth/sign-in-teams.ts)', async () => {
+    const { FileConfig } = await import('../../src/config/config.js');
+    const teams = [{ team: 'QA Mac', role: 'mac-testers' }];
+    expect(FileConfig.parse({ ...base, signIn: { org: 'o', teams } }).signIn.teams).toEqual(teams);
   });
 
   it('refuses a role that is not lower-case words, and both forms', async () => {

@@ -1,8 +1,9 @@
-// Who sees what: each role (the sign-in team's, src/auth/team.ts) has a
-// rule the planners set in the Access window, and a person can have their
-// own rule instead. A rule gives PRs, issues and QA work a level each (all,
-// only their own, none); PRs and issues can also list labels shown beyond
-// that level. The server applies it to everything it sends (the widgets,
+// Who sees what: each of the Hub's fixed roles (ROLES) has a rule the
+// planners set in the access table, and a person can have a few exceptions
+// on top of their roles' rule. A rule gives PRs, issues and QA work a level
+// each (all, only their own, none); PRs and issues can also list labels
+// shown beyond that level. An exception sets another level for one of them,
+// or adds labels. The server applies it to everything it sends (the widgets,
 // the pages, search), so what a rule leaves out never reaches the page.
 // docs/access.md.
 
@@ -12,9 +13,16 @@ import { focusOf, NO_CHOICE } from '../domain/priorities.js';
 import { hasQaLabel } from '../domain/qa.js';
 import type { Snapshot } from '../widgets/model.js';
 
-/** A role: lower-case words joined by dashes (dev, qa…), the name the Access window shows. */
-export const ROLE_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
-export const MAX_ROLE = 40;
+/**
+ * The Hub's roles, fixed: a sign-in team or a sign-in login gives one of
+ * them. Planners see everything and steer; maintainers are devs who also
+ * merge; QA test; contributors (outside the team, often) take the issues
+ * offered to them. Any other name, from before they were fixed, became
+ * `contributor` (drizzle/0030).
+ */
+export const ROLES = ['planner', 'maintainer', 'dev', 'qa', 'contributor'] as const;
+export type Role = (typeof ROLES)[number];
+export const isRole = (r: unknown): r is Role => (ROLES as readonly unknown[]).includes(r);
 
 /**
  * The role someone let in by their login starts with, whose rule the Hub
@@ -40,8 +48,8 @@ export const GITHUB_LOGIN = /^[a-z\d](?:[a-z\d-]{0,38})$/i;
  * A rule kept under `key`, never one `Object.prototype` has: a role or a
  * login named `constructor` is a name like any other.
  */
-export function ruleIn(rules: Record<string, Rule>, key: string): Rule | null {
-  return Object.hasOwn(rules, key) ? (rules[key] as Rule) : null;
+export function ruleIn<T = Rule>(rules: Record<string, T>, key: string): T | null {
+  return Object.hasOwn(rules, key) ? (rules[key] as T) : null;
 }
 
 export const LEVELS = ['all', 'mine', 'none'] as const;
@@ -59,10 +67,26 @@ export interface Rule {
   qa: Level;
 }
 
-/** Every rule the planners set: by role, and by person (lower-case login). */
+/** A person's exception for PRs or issues: another level than their roles' (none: theirs), labels on top. */
+export interface ScopeException {
+  level?: Level;
+  labels: string[];
+}
+
+/**
+ * A person's exceptions to their roles' rule: another level for PRs, issues
+ * or QA, labels they also see. A full rule is one too: every level set.
+ */
+export interface Exceptions {
+  prs: ScopeException;
+  issues: ScopeException;
+  qa?: Level;
+}
+
+/** Every rule the planners set: by role, and each person's exceptions (lower-case login). */
 export interface AccessRules {
   roles: Record<string, Rule>;
-  people: Record<string, Rule>;
+  people: Record<string, Exceptions>;
 }
 
 /** What one person sees, and why. */
@@ -70,8 +94,8 @@ export interface Access extends Rule {
   login: string;
   /** The roles of their sign-in teams and logins: a contributor's profile offers issues (offeredIn). */
   roles?: string[];
-  /** `planner`: the planner role, who see everything; `person`: their own rule; `roles`: their roles'. */
-  from: 'planner' | 'person' | 'roles';
+  /** `planner`: the planner role, who see everything; `exceptions`: their roles' rule and their exceptions; `roles`: their roles'. */
+  from: 'planner' | 'exceptions' | 'roles';
 }
 
 export const EVERYTHING: Rule = {
@@ -113,12 +137,36 @@ export function isEverything(r: Rule): boolean {
   return r.prs.level === 'all' && r.issues.level === 'all' && r.qa === 'all';
 }
 
-/** A planner sees everything; otherwise their own rule, or the widest of their roles' (OWN for a role without one). */
+/** A person's exceptions applied to their roles' rule: their levels instead, their labels added. */
+export function withExceptions(base: Rule, ex: Exceptions): Rule {
+  const scope = (b: Scope, e: ScopeException | undefined): Scope => {
+    const level = e?.level ?? b.level;
+    if (level === 'all') return { level, labels: [] };
+    const labels = [...b.labels];
+    for (const l of e?.labels ?? []) if (!labels.some((x) => same(x, l))) labels.push(l);
+    return { level, labels };
+  };
+  return { prs: scope(base.prs, ex.prs), issues: scope(base.issues, ex.issues), qa: ex.qa ?? base.qa };
+}
+
+/** Whether exceptions change nothing: no level, no label. */
+export function noExceptions(ex: Exceptions): boolean {
+  return (
+    !ex.prs?.level && !ex.issues?.level && !ex.qa && !(ex.prs?.labels ?? []).length && !(ex.issues?.labels ?? []).length
+  );
+}
+
+/** The rule of these roles: the widest of theirs (OWN for a role without one). */
+export const rolesRule = (roles: readonly string[], rules: AccessRules) =>
+  widest(roles.map((r) => ruleIn(rules.roles, r) ?? OWN));
+
+/** A planner sees everything; otherwise the widest of their roles' rules, with their exceptions. */
 export function resolveAccess(login: string, roles: string[], rules: AccessRules): Access {
   if (isPlanner(roles)) return { login, roles, from: 'planner', ...EVERYTHING };
+  const base = rolesRule(roles, rules);
   const own = ruleIn(rules.people, login.toLowerCase());
-  if (own) return { login, roles, from: 'person', ...own };
-  return { login, roles, from: 'roles', ...widest(roles.map((r) => ruleIn(rules.roles, r) ?? OWN)) };
+  if (own && !noExceptions(own)) return { login, roles, from: 'exceptions', ...withExceptions(base, own) };
+  return { login, roles, from: 'roles', ...base };
 }
 
 /**
@@ -243,13 +291,13 @@ export type Hat = 'dev' | 'qa' | 'planner' | 'contributor';
 
 /**
  * The hats `roles` give: `qa` a QA, `contributor` a contributor, `planner` a
- * planner, any other role (dev, maintainer, a team's own) a dev. The
+ * planner, `dev` and `maintainer` a dev; with no role, a dev. The
  * server's work engine and the web app's sidebar both read it.
  */
 export function workRoles(roles: readonly string[] | undefined): Hat[] {
   const r = roles ?? [];
   const out: Hat[] = [];
-  if (r.some((x) => x !== LOGIN_ROLE && x !== QA_ROLE && x !== PLANNER_ROLE)) out.push('dev');
+  if (r.includes('dev') || r.includes(MAINTAINER_ROLE)) out.push('dev');
   if (r.includes(QA_ROLE)) out.push('qa');
   if (r.includes(LOGIN_ROLE)) out.push('contributor');
   if (r.includes(PLANNER_ROLE)) out.push('planner');

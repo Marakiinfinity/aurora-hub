@@ -82,6 +82,11 @@ describe("the config's teams", () => {
     await removeHubTeam(db, 'devs', 'pm');
     expect(await seedConfigTeams(db, [...CONFIG, { team: 'Docs', role: 'docs' }])).toEqual(['docs']);
     expect((await signInTeamsOf(db)()).map((t) => t.team)).toEqual(['docs', 'qa']);
+    // A role from before they were fixed: the narrowest, said in the history.
+    expect((await signInTeamsOf(db)()).find((t) => t.team === 'docs')?.role).toBe('contributor');
+    expect((await recentAccessLog(db))[0]?.text).toBe(
+      "added the sign-in team Docs, as contributor, from hub.config.yaml (it says docs, not one of the Hub's roles)",
+    );
     // Until a planner adds it again: then it is theirs, and the config adds it again if it is lost.
     await setHubTeam(db, { team: 'devs', name: 'Devs', role: 'dev' }, 'pm');
     await db.delete(signInTeams);

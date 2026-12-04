@@ -84,12 +84,12 @@ describe('the pages each role is offered', () => {
     expect(s.Team).not.toContain('QA');
   });
 
-  it("any other role is a dev's, as the work engine has it: a QA maintainer gets a dev's pages too", () => {
+  it("a maintainer is a dev, as the work engine has it: a QA maintainer gets a dev's pages too", () => {
     const s = sidebar(['qa', 'maintainer'], all);
     expect(s.Me).toEqual(['Today', 'Test bench', 'My machines']);
     expect(s.Project).toEqual(['Board', 'Epics and milestones', 'Crashes', 'Tasks']);
-    // A contributor on a team of their own: a dev with Contribute besides.
-    expect(sidebar(['contributor', 'frontend'], all).Me).toEqual(['Today', 'Contribute', 'My machines']);
+    // A contributor who is a dev too: Contribute besides.
+    expect(sidebar(['contributor', 'dev'], all).Me).toEqual(['Today', 'Contribute', 'My machines']);
   });
 
   it("anyone with no known role is offered a dev's pages, as before roles", () => {

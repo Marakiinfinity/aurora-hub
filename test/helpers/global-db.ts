@@ -17,7 +17,13 @@ import { migrationsFolder } from '../../src/paths.js';
  * The migrations whose tests need a database migrated up to just before them
  * (`testDbBefore`). Add one here to test what it does to existing rows.
  */
-const BEFORE = ['0017_profile-entries', '0020_access-rules', '0022_sign-in-people', '0027_pr-refs-issues'];
+const BEFORE = [
+  '0017_profile-entries',
+  '0020_access-rules',
+  '0022_sign-in-people',
+  '0027_pr-refs-issues',
+  '0030_fixed-roles',
+];
 
 declare module 'vitest' {
   export interface ProvidedContext {

@@ -5,6 +5,7 @@
 // process follows a change at once.
 
 import { asc, eq, gt } from 'drizzle-orm';
+import { isRole, LOGIN_ROLE } from '../access/access.js';
 import type { Db } from '../db/client.js';
 import { accessLog, apiTokens, sessions, signInTeams, syncMeta } from '../db/schema.js';
 import { iso } from '../state/pr-state-store.js';
@@ -108,15 +109,18 @@ export async function seedConfigTeams(db: Db, config: SignInTeam[]): Promise<str
     for (const c of config) {
       const team = c.team.toLowerCase();
       if (await isRemoved(tx, team)) continue;
+      // The roles are fixed: another name, from before, gives the narrowest.
+      const role = isRole(c.role) ? c.role : LOGIN_ROLE;
       const rows = await tx
         .insert(signInTeams)
-        .values({ team, name: c.team, role: c.role, addedBy: CONFIG_ADDER })
+        .values({ team, name: c.team, role, addedBy: CONFIG_ADDER })
         .onConflictDoNothing()
         .returning();
       if (!rows.length) continue;
+      const was = role === c.role ? '' : ` (it says ${c.role}, not one of the Hub's roles)`;
       await tx
         .insert(accessLog)
-        .values({ by: 'hub', text: `added the sign-in team ${c.team}, as ${c.role}, from hub.config.yaml` });
+        .values({ by: 'hub', text: `added the sign-in team ${c.team}, as ${role}, from hub.config.yaml${was}` });
       added.push(team);
     }
     return added;

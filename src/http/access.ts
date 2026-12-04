@@ -2,10 +2,10 @@
 // planner role): who may sign in and who sees what (src/access/).
 //
 //   GET /api/access                   the roles and their rules, the people, the labels, the history
-//   PUT /api/access/roles/:role       {rule|null}   a role's rule; null: its members see only their own
-//   PUT /api/access/people/:login     {rule|null}   a person's own rule; null: they follow their roles
+//   PUT /api/access/roles/:role       {rule|null}   a role's rule (one of the fixed roles but planner); null: its members see only their own
+//   PUT /api/access/people/:login     {exceptions|null}   a person's exceptions to their roles' rule; null: none
 //   GET /api/access/org-teams                       the organisation's teams, to add one
-//   PUT /api/access/teams/:team       {role}        adds a sign-in team, or gives it another role
+//   PUT /api/access/teams/:team       {role}        adds a sign-in team, or gives it another role (one of the fixed roles)
 //   DELETE /api/access/teams/:team                  removes a sign-in team
 //   PUT /api/access/logins/:login     {role}        lets someone sign in by their login, or gives them another role
 //   DELETE /api/access/logins/:login                takes them off the list
@@ -21,17 +21,20 @@
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
+  EVERYTHING,
+  type Exceptions,
   GITHUB_LOGIN,
   isPlanner,
-  LOGIN_ROLE,
-  MAX_ROLE,
+  isRole,
   OWN,
   PLANNER_ROLE,
-  ROLE_NAME,
+  ROLES,
+  type Role,
   type Rule,
+  resolveAccess,
   ruleIn,
 } from '../access/access.js';
-import { cleanRule, loadAccessRules, recentAccessLog, setAccessRule } from '../access/store.js';
+import { cleanExceptions, cleanRule, loadAccessRules, recentAccessLog, setAccessRule } from '../access/store.js';
 import type { RosterEntry, RosterSource } from '../auth/roster.js';
 import { RECHECK_MS } from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
@@ -82,14 +85,17 @@ export interface AccessLogin {
   addedAt: string;
 }
 
+/** One of the fixed roles, a row of the access table. */
 export interface AccessRole {
-  role: string;
-  /** The sign-in teams giving it, by name; none once no team gives it (its rule can still be removed). */
+  role: Role;
+  /** The sign-in teams giving it, by name. */
   teams: string[];
   /** The people listed by login with it. */
   logins: string[];
-  /** Null: its members see only their own (`ownRule`). */
+  /** Null: its members see only their own (`ownRule`). The planner's: everything, not to be changed. */
   rule: Rule | null;
+  /** The planner role: sees everything, no rule to set. */
+  locked: boolean;
 }
 
 export interface AccessPerson {
@@ -100,13 +106,17 @@ export interface AccessPerson {
   sources: RosterSource[];
   /** A planner sees everything, whatever the rules. */
   planner: boolean;
-  /** Their own rule; null: they follow their roles. */
-  rule: Rule | null;
+  /** Their exceptions to their roles' rule; null: none. */
+  exceptions: Exceptions | null;
+  /** What they see: their roles' rule with their exceptions. */
+  sees: Rule;
 }
 
 export interface AccessAnswer {
   /** Who may sign in: the sign-in teams. */
   teams: AccessTeam[];
+  /** The roles a team or login can give, in order. */
+  roleNames: Role[];
   /** Whether a team can be added: the Hub can read the organisation's teams. */
   canAddTeams: boolean;
   /** Who may sign in by their login, outside the teams. */
@@ -123,6 +133,7 @@ export interface AccessAnswer {
 }
 
 const LOGIN = GITHUB_LOGIN;
+const rulePart = ({ prs, issues, qa }: Rule): Rule => ({ prs, issues, qa });
 const byName = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' });
 
 export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
@@ -145,13 +156,9 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
 
   /** Each role, with the names of the teams giving it and the logins listed with it. */
   const configured = async () => {
-    const hub = await loadHubTeams(o.db);
-    const nameOf = (team: string) => hub.find((h) => h.team === team)?.name ?? team;
-    // The role new logins start with, even before anyone has it.
-    const given = new Map([[LOGIN_ROLE, { teams: [] as string[], logins: [] as string[] }]]);
-    const of = (role: string) => given.get(role) ?? given.set(role, { teams: [], logins: [] }).get(role);
-    for (const t of hub) of(t.role)?.teams.push(nameOf(t.team));
-    for (const p of await loadHubPeople(o.db)) of(p.role)?.logins.push(p.login);
+    const given = new Map(ROLES.map((r) => [r as string, { teams: [] as string[], logins: [] as string[] }]));
+    for (const t of await loadHubTeams(o.db)) given.get(t.role)?.teams.push(t.name);
+    for (const p of await loadHubPeople(o.db)) given.get(p.role)?.logins.push(p.login);
     return given;
   };
 
@@ -165,16 +172,16 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
       addedAt,
     }));
     const given = await configured();
-    // A planner sees everything: their role has no rule to set.
-    const roleNames = [...new Set([...given.keys(), ...Object.keys(rules.roles)])].filter((r) => r !== PLANNER_ROLE);
-    const roles = roleNames.map((role) => ({
+    // In the fixed order; a planner sees everything: their role has no rule to set.
+    const roles: AccessRole[] = ROLES.map((role) => ({
       role,
       teams: given.get(role)?.teams ?? [],
       logins: given.get(role)?.logins ?? [],
-      rule: ruleIn(rules.roles, role),
+      rule: role === PLANNER_ROLE ? EVERYTHING : ruleIn(rules.roles, role),
+      locked: role === PLANNER_ROLE,
     }));
 
-    // The roster, then whoever still has a rule of their own (so a planner can remove it).
+    // The roster, then whoever still has exceptions (so a planner can remove them).
     const people = new Map<string, { login: string; roles: string[]; signedIn: boolean; sources: RosterSource[] }>();
     for (const m of (await o.teamMembers?.()) ?? [])
       people.set(m.login.toLowerCase(), {
@@ -191,17 +198,19 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
     for (const x of [...snap.issues, ...snap.prs]) for (const l of x.labels) labels.add(l);
     return {
       teams: signIn,
+      roleNames: [...ROLES],
       canAddTeams: !!o.orgTeams,
       logins: (await loadHubPeople(o.db))
         .map(({ login, role, addedBy, addedAt }) => ({ login, role, addedBy, addedAt }))
         .sort((a, b) => byName(a.login, b.login)),
       canAddLogins: !!o.githubAccount,
-      roles: roles.sort((a, b) => byName(a.role, b.role)),
+      roles,
       people: [...people.values()]
         .map((p) => ({
           ...p,
           planner: isPlanner(p.roles),
-          rule: ruleIn(rules.people, p.login.toLowerCase()),
+          exceptions: ruleIn(rules.people, p.login.toLowerCase()),
+          sees: rulePart(resolveAccess(p.login, p.roles, rules)),
         }))
         .sort((a, b) => byName(a.login, b.login)),
       ownRule: OWN,
@@ -221,14 +230,11 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
 
   app.put('/api/access/roles/:role', plannerWrite, async (req, reply) => {
     const { role } = req.params as { role: string };
-    if (!ROLE_NAME.test(role)) return reply.code(400).send({ error: 'not a role' });
+    if (!isRole(role)) return reply.code(400).send({ error: `not a role: ${ROLES.join(', ')}` });
     if (role === PLANNER_ROLE)
       return reply.code(400).send({ error: 'a planner sees everything: the role has no rule' });
     const rule = ruleOf(req);
     if (typeof rule === 'string') return reply.code(400).send({ error: rule });
-    // A role nobody is given can only lose the rule it kept.
-    if (rule && !(await configured()).has(role))
-      return reply.code(404).send({ error: `no sign-in team or listed login gives the role ${role}` });
     const done = await setAccessRule(o.db, { role }, rule, user(req).login);
     if (!done) return reply.code(404).send({ error: `the ${role} role has no rule` });
     // Applied before answering: a read right after already follows it.
@@ -239,10 +245,13 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
   app.put('/api/access/people/:login', plannerWrite, async (req, reply) => {
     const { login } = req.params as { login: string };
     if (!LOGIN.test(login)) return reply.code(400).send({ error: 'not a GitHub login' });
-    const rule = ruleOf(req);
-    if (typeof rule === 'string') return reply.code(400).send({ error: rule });
-    const done = await setAccessRule(o.db, { login }, rule, user(req).login);
-    if (!done) return reply.code(404).send({ error: `${login} has no rule of their own` });
+    const body = (req.body ?? {}) as { exceptions?: unknown };
+    if (body.exceptions === undefined)
+      return reply.code(400).send({ error: 'exceptions: their exceptions, or null to remove them' });
+    const ex = body.exceptions === null ? null : cleanExceptions(body.exceptions);
+    if (typeof ex === 'string') return reply.code(400).send({ error: `exceptions: ${ex}` });
+    const done = await setAccessRule(o.db, { login }, ex, user(req).login);
+    if (!done) return reply.code(404).send({ error: `${login} has no exceptions` });
     // Applied before answering: a read right after already follows it.
     await o.widgets.applyRules();
     return reply.code(204).send();
@@ -272,11 +281,11 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
   };
 
   /** The body's role, or null when it is not one. */
-  const roleOf = (req: FastifyRequest): string | null => {
+  const roleOf = (req: FastifyRequest): Role | null => {
     const { role } = (req.body ?? {}) as { role?: unknown };
-    return typeof role === 'string' && ROLE_NAME.test(role) && role.length <= MAX_ROLE ? role : null;
+    return isRole(role) ? role : null;
   };
-  const BAD_ROLE = `role: lower-case words joined by dashes, at most ${MAX_ROLE} characters`;
+  const BAD_ROLE = `role: one of ${ROLES.join(', ')}`;
 
   app.put('/api/access/teams/:team', plannerWrite, async (req, reply) => {
     const { team } = req.params as { team: string };

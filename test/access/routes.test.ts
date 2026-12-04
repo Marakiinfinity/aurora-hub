@@ -171,6 +171,14 @@ const putRule = (who: string, path: string, rule: unknown, origin = ORIGIN) =>
     cookies: { [SESSION_COOKIE]: cookies[who] as string },
     payload: { rule },
   });
+const putExceptions = (who: string, login: string, exceptions: unknown) =>
+  app.inject({
+    method: 'PUT',
+    url: `/api/access/people/${login}`,
+    headers: { origin: ORIGIN },
+    cookies: { [SESSION_COOKIE]: cookies[who] as string },
+    payload: { exceptions },
+  });
 const QA_MAC = {
   prs: { level: 'none', labels: ['mac'] },
   issues: { level: 'none', labels: ['mac'] },
@@ -224,7 +232,7 @@ describe('what each person is sent', () => {
 
   it("shows a PR by the label of an issue it closes, without that issue if it isn't theirs", async () => {
     await storeIssueNode(db, REPO.id, issue(21, { assignees: ['bob'], labels: ['mac'] }), 'Aurora Team Planning');
-    await putRule('pm', '/api/access/people/ann', {
+    await putExceptions('pm', 'ann', {
       prs: { level: 'none', labels: ['mac'] },
       issues: { level: 'none' },
       qa: 'none',
@@ -247,7 +255,7 @@ describe('what each person is sent', () => {
     };
     await db.transaction((tx) => storePrNode(tx, REPO.id, node, NOW.toISOString()));
     await recomputePrStates(db, REPO.id, []);
-    await putRule('pm', '/api/access/people/ann', {
+    await putExceptions('pm', 'ann', {
       prs: { level: 'none', labels: ['mac'] },
       issues: { level: 'none' },
       qa: 'none',
@@ -259,8 +267,10 @@ describe('what each person is sent', () => {
     expect(d.refs.map((i: { number: number }) => i.number)).toEqual([22]);
   });
 
-  it('gives a person their own rule instead of their role', async () => {
-    await putRule('pm', '/api/access/people/ann', { prs: { level: 'all' }, issues: { level: 'none' }, qa: 'none' });
+  it('gives a person their exceptions on top of their role', async () => {
+    expect(
+      (await putExceptions('pm', 'ann', { prs: { level: 'all' }, issues: { level: 'none' }, qa: 'none' })).statusCode,
+    ).toBe(204);
     await widgets.refresh();
     expect((await numbers('ann', '/api/prs', (j: { items: { number: number }[] }) => j.items)).sort()).toEqual([
       42, 44,
@@ -313,11 +323,15 @@ describe('the Access window', () => {
 
   it('lists the roles, the people and the history', async () => {
     const a = (await get('pm', '/api/access')).json();
+    // Every fixed role, in order, whoever has it; the planner's locked.
+    expect(a.roleNames).toEqual(['planner', 'maintainer', 'dev', 'qa', 'contributor']);
     expect(a.roles).toEqual([
+      { role: 'planner', teams: [], logins: [], rule: expect.objectContaining({ qa: 'all' }), locked: true },
+      { role: 'maintainer', teams: [], logins: [], rule: null, locked: false },
+      { role: 'dev', teams: ['Devs'], logins: [], rule: expect.objectContaining({ qa: 'none' }), locked: false },
+      { role: 'qa', teams: ['QA'], logins: [], rule: null, locked: false },
       // Seeded for the people listed by login, before any is.
-      { role: 'contributor', teams: [], logins: [], rule: expect.objectContaining({ qa: 'none' }) },
-      { role: 'dev', teams: ['Devs'], logins: [], rule: expect.objectContaining({ qa: 'none' }) },
-      { role: 'qa', teams: ['QA'], logins: [], rule: null },
+      { role: 'contributor', teams: [], logins: [], rule: expect.objectContaining({ qa: 'none' }), locked: false },
     ]);
     expect(
       a.people.map((p: { login: string; roles: string[]; signedIn: boolean; planner: boolean }) => [
@@ -332,6 +346,11 @@ describe('the Access window', () => {
       ['bob', ['dev'], true, false],
       ['pm', ['dev', 'planner'], true, true],
     ]);
+    // What each sees: their roles', with no exception yet.
+    expect(a.people.find((p: { login: string }) => p.login === 'bob')).toMatchObject({
+      exceptions: null,
+      sees: { prs: { level: 'all' }, issues: { level: 'all' }, qa: 'none' },
+    });
     expect(a.labels).toEqual(['mac', 'qa-assigned']);
     expect(a.log.map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
       'hub added the sign-in team QA, as qa, from hub.config.yaml',
@@ -341,30 +360,40 @@ describe('the Access window', () => {
     ]);
   });
 
-  it('sets and removes rules, each in the history', async () => {
+  it('sets and removes rules and exceptions, each in the history', async () => {
     expect((await putRule('pm', '/api/access/roles/qa', QA_MAC)).statusCode).toBe(204);
-    expect(
-      (await putRule('pm', '/api/access/people/Ben', { prs: { level: 'all' }, issues: { level: 'all' }, qa: 'all' }))
-        .statusCode,
-    ).toBe(204);
-    expect((await putRule('pm', '/api/access/people/ben', null)).statusCode).toBe(204);
-    expect((await putRule('pm', '/api/access/people/ben', null)).statusCode).toBe(404);
-    const a = (await get('pm', '/api/access')).json();
+    expect((await putExceptions('pm', 'Ben', { prs: { labels: ['ci'] }, qa: 'all' })).statusCode).toBe(204);
+    let a = (await get('pm', '/api/access')).json();
+    expect(a.people.find((p: { login: string }) => p.login === 'ben')).toMatchObject({
+      exceptions: { prs: { labels: ['ci'] }, issues: { labels: [] }, qa: 'all' },
+      sees: { prs: { level: 'none', labels: ['mac', 'ci'] }, issues: { level: 'none', labels: ['mac'] }, qa: 'all' },
+    });
+    expect((await putExceptions('pm', 'ben', null)).statusCode).toBe(204);
+    expect((await putExceptions('pm', 'ben', null)).statusCode).toBe(404);
+    // Exceptions that change nothing are none.
+    expect((await putExceptions('pm', 'ann', { prs: { level: null } })).statusCode).toBe(404);
+    a = (await get('pm', '/api/access')).json();
     expect(a.roles.find((r: { role: string }) => r.role === 'qa').rule).toEqual(QA_MAC);
     expect(a.log.slice(0, 3).map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
-      "pm removed ben's rule: they follow their roles",
-      "pm set Ben's rule: PRs all, issues all, QA all",
+      "pm removed ben's exceptions: they follow their roles",
+      "pm set Ben's exceptions: PRs + ci, QA all",
       "pm set the qa role's rule: PRs none + mac, issues none + mac, QA their own",
     ]);
   });
 
-  it('refuses a rule it cannot read, and a role no team gives', async () => {
+  it("refuses a rule or exceptions it cannot read, and a role that is not one of the Hub's", async () => {
     expect((await putRule('pm', '/api/access/roles/qa', { prs: { level: 'some' } })).json().error).toMatch(
       /^rule: PRs/,
     );
     expect((await putRule('pm', '/api/access/roles/qa', undefined)).statusCode).toBe(400);
-    expect((await putRule('pm', '/api/access/roles/docs', QA_MAC)).statusCode).toBe(404);
-    expect((await putRule('pm', '/api/access/roles/Not%20a%20role', QA_MAC)).statusCode).toBe(400);
+    expect((await putRule('pm', '/api/access/roles/docs', QA_MAC)).json().error).toMatch(/^not a role: planner,/);
+    expect((await putRule('pm', '/api/access/roles/constructor', QA_MAC)).statusCode).toBe(400);
+    // A role nobody has yet takes a rule: the table is the fixed roles'.
+    expect((await putRule('pm', '/api/access/roles/maintainer', QA_MAC)).statusCode).toBe(204);
+    expect((await putExceptions('pm', 'ann', { qa: 'some' })).json().error).toMatch(/^exceptions: QA/);
+    expect((await putExceptions('pm', 'ann', undefined)).statusCode).toBe(400);
+    // The old body is not read as exceptions.
+    expect((await putRule('pm', '/api/access/people/ann', QA_MAC)).statusCode).toBe(400);
   });
 });
 
@@ -395,9 +424,9 @@ describe('the sign-in teams', () => {
     const a = (await get('pm', '/api/access')).json();
     expect(a.canAddTeams).toBe(true);
     expect(await teams()).toEqual(['devs dev hub.config.yaml', 'qa qa hub.config.yaml']);
-    expect((await putTeam('pm', 'QA', 'tester')).statusCode).toBe(204);
+    expect((await putTeam('pm', 'QA', 'maintainer')).statusCode).toBe(204);
     expect((await removeTeam('pm', 'Devs')).statusCode).toBe(204);
-    expect(await teams()).toEqual(['qa tester hub.config.yaml']);
+    expect(await teams()).toEqual(['qa maintainer hub.config.yaml']);
   });
 
   it("adds an organisation's team, changes its role and removes it, each in the history", async () => {
@@ -406,37 +435,28 @@ describe('the sign-in teams', () => {
     let a = (await get('pm', '/api/access')).json();
     expect(a.roles.find((r: { role: string }) => r.role === 'qa').teams).toEqual(['QA', 'QA Mac']);
 
-    expect((await putTeam('pm', 'qa-mac', 'mac-testers')).statusCode).toBe(204);
+    expect((await putTeam('pm', 'qa-mac', 'contributor')).statusCode).toBe(204);
     a = (await get('pm', '/api/access')).json();
     expect(a.roles.map((r: { role: string; teams: string[] }) => `${r.role}: ${r.teams.join(', ')}`)).toEqual([
-      'contributor: ',
+      'planner: ',
+      'maintainer: ',
       'dev: Devs',
-      'mac-testers: QA Mac',
       'qa: QA',
+      'contributor: QA Mac',
     ]);
-    // The role a planner's team gives takes a rule like any other.
-    expect((await putRule('pm', '/api/access/roles/mac-testers', QA_MAC)).statusCode).toBe(204);
     // The same role again changes nothing.
-    expect((await putTeam('pm', 'qa-mac', 'mac-testers')).statusCode).toBe(204);
+    expect((await putTeam('pm', 'qa-mac', 'contributor')).statusCode).toBe(204);
 
     expect((await removeTeam('pm', 'qa-mac')).statusCode).toBe(204);
     expect((await removeTeam('pm', 'qa-mac')).statusCode).toBe(404);
     expect(await teams()).toEqual(['devs dev hub.config.yaml', 'qa qa hub.config.yaml']);
     expect(teamsChanged).toBe(3);
     a = (await get('pm', '/api/access')).json();
-    expect(a.log.slice(0, 4).map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
-      'pm removed the sign-in team QA Mac (mac-testers)',
-      "pm set the mac-testers role's rule: PRs none + mac, issues none + mac, QA their own",
-      'pm gave the team QA Mac the role mac-testers (was qa)',
+    expect(a.log.slice(0, 3).map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
+      'pm removed the sign-in team QA Mac (contributor)',
+      'pm gave the team QA Mac the role contributor (was qa)',
       'pm added the sign-in team QA Mac, as qa',
     ]);
-    // Its role keeps the rule, with no team giving it, until it is removed.
-    expect(a.roles.find((r: { role: string }) => r.role === 'mac-testers')).toEqual({
-      role: 'mac-testers',
-      teams: [],
-      logins: [],
-      rule: QA_MAC,
-    });
   });
 
   it('makes everyone due for their membership check, so the change reaches them now', async () => {
@@ -471,24 +491,21 @@ describe('the sign-in teams', () => {
     expect(await teams()).toEqual(['devs dev hub.config.yaml', 'qa qa hub.config.yaml']);
   });
 
-  it('names the teams by their name in the roles, and takes any role name', async () => {
-    expect((await putTeam('pm', 'qa-mac', 'constructor')).statusCode).toBe(204);
+  it("names the teams by their name in the roles, and takes only the Hub's roles", async () => {
+    expect((await putTeam('pm', 'qa-mac', 'planner')).statusCode).toBe(204);
     const a = (await get('pm', '/api/access')).json();
-    expect(a.roles.find((r: { role: string }) => r.role === 'constructor')).toEqual({
-      role: 'constructor',
-      teams: ['QA Mac'],
-      logins: [],
-      rule: null,
-    });
-    expect((await putTeam('pm', 'qa-mac', `a${'-b'.repeat(20)}`)).statusCode).toBe(400);
+    expect(a.roles.find((r: { role: string }) => r.role === 'planner')).toMatchObject({ teams: ['QA Mac'] });
+    expect((await putTeam('pm', 'qa-mac', 'constructor')).json().error).toMatch(/^role: one of planner,/);
+    expect((await putTeam('pm', 'qa-mac', 'mac-testers')).statusCode).toBe(400);
   });
 
   it('refuses a team the organisation lacks, a bad role, and anyone but a planner', async () => {
     expect((await putTeam('pm', 'nobody', 'qa')).statusCode).toBe(404);
     expect((await putTeam('pm', 'docs', 'Docs Team')).statusCode).toBe(400);
+    expect((await putTeam('pm', 'docs', 'docs')).statusCode).toBe(400);
     expect((await putTeam('pm', 'docs', undefined)).statusCode).toBe(400);
-    expect((await putTeam('bob', 'docs', 'docs')).statusCode).toBe(403);
-    expect((await putTeam('pm', 'docs', 'docs', 'https://evil.test')).statusCode).toBe(403);
+    expect((await putTeam('bob', 'docs', 'dev')).statusCode).toBe(403);
+    expect((await putTeam('pm', 'docs', 'dev', 'https://evil.test')).statusCode).toBe(403);
     expect((await removeTeam('ann', 'docs')).statusCode).toBe(403);
     expect((await get('bob', '/api/access/org-teams')).statusCode).toBe(403);
     expect((await get('pm', '/api/access/org-teams')).json().teams.map((t: { name: string }) => t.name)).toEqual([
@@ -542,20 +559,17 @@ describe('the sign-in logins', () => {
     });
 
     // Listed already: their role changes without asking GitHub again.
-    expect((await putLogin('pm', 'CARLA', 'docs')).statusCode).toBe(204);
+    expect((await putLogin('pm', 'CARLA', 'qa')).statusCode).toBe(204);
     expect(lookups).toEqual(['carla']);
-    // A role a login gives takes a rule like any other.
-    expect((await putRule('pm', '/api/access/roles/docs', QA_MAC)).statusCode).toBe(204);
-    expect(await listed()).toEqual(['Carla docs pm']);
+    expect(await listed()).toEqual(['Carla qa pm']);
 
     expect((await removeLogin('pm', 'carla')).statusCode).toBe(204);
     expect((await removeLogin('pm', 'carla')).statusCode).toBe(404);
     expect(await listed()).toEqual([]);
     a = (await get('pm', '/api/access')).json();
-    expect(a.log.slice(0, 4).map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
-      'pm no longer lets Carla sign in (docs)',
-      "pm set the docs role's rule: PRs none + mac, issues none + mac, QA their own",
-      'pm gave Carla the role docs (was contributor)',
+    expect(a.log.slice(0, 3).map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
+      'pm no longer lets Carla sign in (qa)',
+      'pm gave Carla the role qa (was contributor)',
       'pm let Carla sign in, as contributor',
     ]);
     expect(a.roles.find((r: { role: string }) => r.role === 'contributor')).toMatchObject({ rule: OWN_PRS });
@@ -577,7 +591,7 @@ describe('the sign-in logins', () => {
     await db.update(sessions).set({ checkedAt: NOW.toISOString() });
     expect((await putLogin('pm', 'carla', 'contributor')).statusCode).toBe(204);
     expect(await mine()).toEqual(['1 checked', '2 checked', '3 checked', '7 checked']);
-    expect((await putLogin('pm', 'carla', 'docs')).statusCode).toBe(204);
+    expect((await putLogin('pm', 'carla', 'qa')).statusCode).toBe(204);
     expect(await mine()).toEqual(['1 checked', '2 checked', '3 checked', '7 due']);
     // Taken off: signed out, their API token revoked, nobody else's.
     expect((await removeLogin('pm', 'carla')).statusCode).toBe(204);
