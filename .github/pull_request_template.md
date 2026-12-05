@@ -12,7 +12,7 @@ Closes #<issue> (or "No issue")
 
 ## GitHub access
 
-<!-- "None" or the new App permission / webhook event / GraphQL field, and why. The Hub stays read-only. -->
+<!-- "None" or the new App permission / webhook event / GraphQL field / kind of write, and why. The Hub writes only through its write path (docs/writes.md). -->
 
 ## Screenshots
 

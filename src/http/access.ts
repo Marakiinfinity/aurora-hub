@@ -48,6 +48,7 @@ import {
 import { loadHubTeams, recheckSoon, removeHubTeam, setHubTeam } from '../auth/sign-in-teams.js';
 import type { OrgTeam } from '../auth/team.js';
 import type { Db } from '../db/client.js';
+import { loadWriteLog, type WriteLine } from '../github/write-queue.js';
 import type { WidgetService } from '../widgets/service.js';
 
 export interface AccessOptions {
@@ -132,6 +133,11 @@ export interface AccessAnswer {
   /** Labels on open issues and PRs, for the editor's suggestions. */
   labels: string[];
   log: { at: string; by: string; text: string }[];
+  /**
+   * The Hub's writes to GitHub, newest first (docs/writes.md): who asked,
+   * what, whether it went through, and the issue's address.
+   */
+  writes: (WriteLine & { url: string | null })[];
 }
 
 const LOGIN = GITHUB_LOGIN;
@@ -221,6 +227,10 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
       ownRule: OWN,
       labels: [...labels].sort((a, b) => a.localeCompare(b)),
       log: await recentAccessLog(o.db),
+      writes: (await loadWriteLog(o.db)).map((w) => ({
+        ...w,
+        url: snap.repo ? `https://github.com/${snap.repo.owner}/${snap.repo.name}/issues/${w.number}` : null,
+      })),
     };
   });
 

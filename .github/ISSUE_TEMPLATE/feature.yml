@@ -13,4 +13,4 @@ body:
     id: github
     attributes:
       label: Data it needs
-      description: Which GitHub data it reads, if you know. The Hub stays read-only toward GitHub.
+      description: Which GitHub data it reads, if you know. The Hub writes to GitHub only the kinds docs/writes.md lists.

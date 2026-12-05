@@ -40,6 +40,8 @@ export interface ServerDeps {
   onEnqueued?: () => void;
   /** A pino logger; none in tests. */
   logger?: FastifyBaseLogger;
+  /** The write path (docs/writes.md): its switches, and the worker to wake when a write is queued. */
+  writes?: { claims: boolean; queued?: () => void };
   /** The Hub's repository, for the reporters and the board; Aurora-Viewer/Aurora-Viewer when not given (tests). */
   repo?: { owner: string; name: string };
   /** Logins left out of the board, like everywhere (hub.config.yaml `bots`). */
@@ -178,6 +180,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     });
     await registerContribute(app, {
       db: deps.db,
+      writes: deps.writes,
       viewAs,
       widgets: deps.widgets,
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',

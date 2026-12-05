@@ -6,7 +6,7 @@
 // src/http/contribute.ts reads.
 
 import { offeredIn } from '../access/access.js';
-import type { Offered } from '../domain/contribute.js';
+import type { ClaimGithub, Offered } from '../domain/contribute.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import { compareRanked, type Ranked, rank } from '../domain/priorities.js';
 import { isEpic } from './epics.js';
@@ -35,9 +35,11 @@ export interface TheirIssue {
   prs: { number: number; title: string; url: string; draft: boolean; author: string | null }[];
 }
 
-/** An issue they claimed: theirs in the Hub, nobody assigned on GitHub. */
+/** An issue they claimed: theirs in the Hub, and on GitHub once the write path assigned them (docs/writes.md). */
 export interface ClaimedIssue extends TheirIssue {
   claimedAt: string;
+  /** Its GitHub assignment: queued, assigned, not possible yet (`hub-only`), failed, or null (the Hub's alone). */
+  github: ClaimGithub;
 }
 
 export interface ContributePerson {
@@ -79,7 +81,7 @@ export function contributePerson(login: string, roles: readonly string[], snap: 
   const issueOf = new Map(snap.issues.map((i) => [i.number, i]));
   const entries = queueEntries(login, snap);
   // Their claims are among their assignees in the snapshot: told apart here.
-  const claimedAt = new Map((snap.claims ?? []).filter((c) => same(c.login, login)).map((c) => [c.number, c.at]));
+  const claimOf = new Map((snap.claims ?? []).filter((c) => same(c.login, login)).map((c) => [c.number, c]));
   const offered: (OfferedIssue & { order: Ranked })[] = [];
   for (const [number, why] of offeredIn(login, roles, snap)) {
     const b = snap.board.find((x) => x.number === number);
@@ -125,11 +127,11 @@ export function contributePerson(login: string, roles: readonly string[], snap: 
         .filter((p) => linkedIssues(p).includes(b.number))
         .map((p) => ({ number: p.number, title: p.title, url: p.url, draft: p.isDraft, author: p.author })),
     }));
-  const theirs = own.filter((i) => !claimedAt.has(i.number)).sort((a, b) => a.number - b.number);
+  const theirs = own.filter((i) => !claimOf.has(i.number)).sort((a, b) => a.number - b.number);
   const claimed = own
     .flatMap((i) => {
-      const at = claimedAt.get(i.number);
-      return at ? [{ ...i, claimedAt: at }] : [];
+      const c = claimOf.get(i.number);
+      return c ? [{ ...i, claimedAt: c.at, github: c.github ?? null }] : [];
     })
     .sort((a, b) => a.claimedAt.localeCompare(b.claimedAt) || a.number - b.number);
 

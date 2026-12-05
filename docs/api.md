@@ -240,7 +240,11 @@ or a merged PR of theirs the Hub has) and `repo` (`{ url, defaultBranch }`).
 An issue assigned, claimed, an epic or not open answers 409 to the offer; a
 claim of an issue not offered to you, 404, and of one someone claimed
 first, 409. Writes come from the Hub's own page
-only.
+only. With `writes.claims` on, a claim queues the claimer's assignment on
+GitHub and letting it go their unassignment ([writes](writes.md)); a
+claimed issue gives `github`, where that stands: `queued`, `assigned`,
+`hub-only` (GitHub can't assign them yet), `failed`, or null (the Hub's
+alone).
 
 ## Agents
 
@@ -393,17 +397,17 @@ How the order is worked out: [Priorities](priorities.md).
 
 ## Access
 
-| Request                            | Returns                                                                                                   | Token |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------- | ----- |
-| `GET /api/access`                  | The sign-in teams, the roles and their rules, the people, the labels, history: planners                   | no    |
-| `PUT /api/access/roles/:role`      | `{"rule":{…}\|null}`: a role's rule (`maintainer`, `dev`, `qa`, `contributor`); null removes it: planners | no    |
-| `PUT /api/access/people/:login`    | `{"exceptions":{…}\|null}`: someone's exceptions to their roles' rule; null removes them: planners        | no    |
-| `GET /api/access/org-teams`        | The organisation's teams (`slug`, `name`), to add one: planners                                           | no    |
-| `PUT /api/access/teams/:team`      | `{"role":"qa"}`: adds a sign-in team (its slug), or changes its role (one of the fixed roles): planners   | no    |
-| `DELETE /api/access/teams/:team`   | Removes a sign-in team: planners                                                                          | no    |
-| `PUT /api/access/logins/:login`    | `{"role":"contributor"}`: lets someone sign in by their login, or changes their role: planners            | no    |
-| `DELETE /api/access/logins/:login` | Takes someone off the sign-in logins: planners                                                            | no    |
-| `PUT /api/me/owner/planner`        | `{"on":false}`: an owner turns their own planner role off or on ([Access](access.md#owners)): owners      | no    |
+| Request                            | Returns                                                                                                       | Token |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------- | ----- |
+| `GET /api/access`                  | The sign-in teams, the roles and their rules, the people, the labels, history, the writes to GitHub: planners | no    |
+| `PUT /api/access/roles/:role`      | `{"rule":{…}\|null}`: a role's rule (`maintainer`, `dev`, `qa`, `contributor`); null removes it: planners     | no    |
+| `PUT /api/access/people/:login`    | `{"exceptions":{…}\|null}`: someone's exceptions to their roles' rule; null removes them: planners            | no    |
+| `GET /api/access/org-teams`        | The organisation's teams (`slug`, `name`), to add one: planners                                               | no    |
+| `PUT /api/access/teams/:team`      | `{"role":"qa"}`: adds a sign-in team (its slug), or changes its role (one of the fixed roles): planners       | no    |
+| `DELETE /api/access/teams/:team`   | Removes a sign-in team: planners                                                                              | no    |
+| `PUT /api/access/logins/:login`    | `{"role":"contributor"}`: lets someone sign in by their login, or changes their role: planners                | no    |
+| `DELETE /api/access/logins/:login` | Takes someone off the sign-in logins: planners                                                                | no    |
+| `PUT /api/me/owner/planner`        | `{"on":false}`: an owner turns their own planner role off or on ([Access](access.md#owners)): owners          | no    |
 
 A rule is `{"prs":{"level","labels"},"issues":{"level","labels"},"qa":level}`,
 each level `all`, `mine` or `none`. Exceptions are the same with every

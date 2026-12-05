@@ -21,10 +21,13 @@ side. These rules keep anyone from breaking someone else's work.
    fixtures, docs, commits or screenshots. Real recorded data stays in
    `.scratch/` (ignored by git). Use `hub.example.org` for a deployment's
    address.
-3. **The Hub is read-only toward GitHub.** Never add code that writes to
-   GitHub (comments, labels, merges, workflow dispatches), and never add an
-   App permission or webhook event without your human's agreement. (The
-   rule is about the Hub's code. The agreed exceptions are this
+3. **The Hub writes to GitHub only through its write path.** Every write
+   goes through `src/github/writes.ts`, as one of the kinds
+   [docs/writes.md](docs/writes.md) lists, each agreed with your human
+   (assigning and unassigning someone on an issue, for now). Never add a
+   kind, code that writes around the write path (labels, merges, workflow
+   dispatches, a pull request's content), an App permission or a webhook
+   event without your human's agreement. (The rule is about the Hub's code. The agreed exceptions are this
    repository's own PR conventions workflow labelling its pull requests,
    and the maintainers' scripts a person runs on their machine with their
    own `gh`: `pr-screenshots.sh` pushes its branch, `setup-labels.sh`

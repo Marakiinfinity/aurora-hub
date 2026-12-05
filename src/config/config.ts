@@ -68,6 +68,11 @@ const FileConfigShape = z.object({
   notifications: z
     .object({ rules: z.array(NotificationRule).default(NotificationRule.options) })
     .default({ rules: NotificationRule.options }),
+  /**
+   * The writes to GitHub (docs/writes.md), each kind off until the App's
+   * permission for it is accepted. `claims`: a claim assigns its claimer.
+   */
+  writes: z.object({ claims: z.boolean().default(false) }).default({ claims: false }),
 });
 
 /** `planners`, the older name, joins `owners`: they were the planners, and keep their way in. */

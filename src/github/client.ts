@@ -1,14 +1,16 @@
-// Access to GitHub, read-only. In production: the App's installation token
-// (its own rate limit, not the agents' shared quota), or a personal access
-// token when there is no App (docs/github-app.md, "Without the App"). In
-// tests and for the offline acceptance check: replayed responses recorded by
-// scripts/record-github.sh.
+// Access to GitHub, for reading: in production the App's installation
+// token (its own rate limit, not the agents' shared quota), or a personal
+// access token when there is no App (docs/github-app.md, "Without the
+// App"); in tests and for the offline acceptance check, replayed responses
+// recorded by scripts/record-github.sh. The few writes the Hub makes are in
+// ./writes.ts alone (docs/writes.md), with the App only.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { App } from '@octokit/app';
 import { Octokit } from '@octokit/core';
 import { operationName } from './queries.js';
+import { createWriter, type GitHubWriter } from './writes.js';
 
 export type GqlPath = (string | number)[];
 
@@ -25,7 +27,7 @@ export interface GraphqlOptions {
 
 export interface GitHubApi {
   graphql<T>(query: string, variables: Record<string, unknown>, opts?: GraphqlOptions): Promise<T>;
-  /** GET only: the Hub never writes to GitHub. */
+  /** GET only: writes go through ./writes.ts. */
   get<T>(route: string, params?: Record<string, unknown>): Promise<T>;
   /** A file's raw text (the contents API's raw media type: files up to 100 MB). */
   getFile(owner: string, repo: string, path: string): Promise<string>;
@@ -271,6 +273,8 @@ export interface AppClient extends GitHubApi {
   appGet<T>(route: string, params?: Record<string, unknown>): Promise<T>;
   /** App-level POST to request a redelivery: not a write to the repository. */
   redeliver(deliveryId: number): Promise<void>;
+  /** The write path's calls, with the installation token behind the same rate-limit gate. */
+  writer: GitHubWriter;
 }
 
 export async function createAppClient(o: AppClientOptions): Promise<AppClient> {
@@ -294,6 +298,7 @@ export async function createAppClient(o: AppClientOptions): Promise<AppClient> {
     redeliver: async (id: number) => {
       await appRequest('POST /app/hook/deliveries/{delivery_id}/attempts', { delivery_id: id });
     },
+    writer: createWriter(request, o.owner, o.repo),
   };
 }
 

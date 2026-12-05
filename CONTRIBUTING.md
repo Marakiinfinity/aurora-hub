@@ -6,9 +6,13 @@ internet and easy to review.
 
 ## Ground rules
 
-- **Read-only toward GitHub.** The Hub reads through its GitHub App (or a
-  read-only token) and webhooks. It never comments, labels, merges or writes
-  anything to GitHub. A change that needs a write permission is a design
+- **A narrow write path to GitHub.** The Hub reads through its GitHub App
+  (or a read-only token) and webhooks. It writes only through
+  `src/github/writes.ts`, the kinds [docs/writes.md](docs/writes.md) lists
+  (assigning and unassigning someone on an issue, for now), each queued,
+  recorded and switched on in `hub.config.yaml`, and only with the App. It
+  never labels, merges, runs a workflow or changes a pull request. A new
+  kind of write, or a change that needs a write permission, is a design
   discussion first: open an issue. (This is about the Hub itself: this
   repository's own CI labels its pull requests, below.)
 - **No secret in the repository.** Secrets are files in `./secrets/` or

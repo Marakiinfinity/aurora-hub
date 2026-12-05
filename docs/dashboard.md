@@ -636,8 +636,9 @@ An issue stops being offered once anyone is assigned on GitHub: to them, it
 moves to theirs; to someone else, it is taken. Their rule lets what is
 offered to them through, whatever its issues level ([Access](access.md)).
 
-**Claim** takes an offered issue. A claim counts as the assignment, in the
-Hub only (it writes nothing to GitHub): the first to claim an issue has it,
+**Claim** takes an offered issue. A claim counts as the assignment in the
+Hub and, with `writes.claims` on, the Hub assigns them on GitHub too
+([writes](writes.md)): the first to claim an issue has it,
 it leaves everyone else's offers and the planners' **Offer** picker, and it
 is theirs everywhere the Hub follows assignees: their
 [work](#your-work-one-engine) (Up next from whatever column a planner
@@ -646,8 +647,14 @@ Today and Pulse's You tile, their person
 page, the Board, epics and milestones (GitHub's own pages and the Hub's
 search by `assignee:` show GitHub's assignees only). Their rule lets it through, as what is offered to them. A
 claim lasts until they let it go (**Never mind**), a planner releases it
-(**Release**), or someone is assigned on GitHub; let go, the issue is
-offered again as before.
+(**Release**), or someone else is assigned on GitHub; let go, the issue is
+offered again as before, and unassigned on GitHub if the Hub had assigned
+them. A claimed issue says where its GitHub assignment stands: assigning
+on GitHub (queued), assigned on GitHub, or not assigned on GitHub, when
+GitHub can't assign them yet (only people with write access, organisation
+members, or someone who commented on the issue can be) or refused, the
+claim then the Hub's alone. The Team page's history lists each write, at
+whose asking.
 
 - **For a contributor** (`src/widgets/your-prs.ts`, `web/src/YourPrs.tsx`),
   in their words, with no team-only term:
