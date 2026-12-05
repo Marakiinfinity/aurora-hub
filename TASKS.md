@@ -159,6 +159,7 @@ in eleven pull requests; 1 to 3 don't depend on the writes.
 
 - 🟡 PR 1: tokens expire, and say how they were last used ([#101](https://github.com/Marakiinfinity/aurora-hub/issues/101); task `agent-tokens`): a new token lasts 30, 90 or 365 days or never, picked in Settings (90 by default, never for a report token, the owner's choice), and an expired one gets a 401 that says so; it stays listed a month, then goes when its owner makes another; tokens made before stay as they were (never); the list shows when each expires (a warning in its last week) and the request it last made (`last_route`, at most once a minute, the owner's choice over a history of daily counts); `GET /api/me` with a token gives `token` (`{ scope, expiresAt }`); an agent's token is a read token (the owner's choice: no narrower kind). Migration `0032_token-expiry`.
   - To check once deployed: the tokens made before still work and show no expiry; a new read token shows "expires in 90 d", and its last request shows once it is used.
+  - ⬜ Later: rolling the image back past this PR lets expired tokens work again until they are revoked (the older image doesn't read `expires_at`).
 - ⬜ PR 2: `/api/v1` for agents: Today with the role filter on the server, ETags, Markdown, an OpenAPI file, a stream of changes.
 - ⬜ PR 3: an MCP endpoint, reads only.
 - ⬜ PR 4 to 11: the write path, writing as the person, comment and close, QA steps, test runs and reports, agents' drafts, review claims ([#101](https://github.com/Marakiinfinity/aurora-hub/issues/101)).
