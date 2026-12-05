@@ -169,6 +169,12 @@ describe("an agent's Today as Markdown", () => {
     ).toHaveLength(1);
   });
 
+  it("keeps a reason's own words inert too: a label name can be anything", () => {
+    const [first] = base.items as [AgentToday['items'][number]];
+    const md = agentTodayMarkdown({ ...base, items: [{ ...first, why: 'in [area](https://x.example)' }] });
+    expect(md).toContain('(in \\[area\\](https://x.example) · Dev');
+  });
+
   it('names the role asked for, and says when nothing is left', () => {
     const md = agentTodayMarkdown({ ...base, role: 'qa', items: [] });
     expect(md.startsWith('# Today for alice (QA)\n')).toBe(true);

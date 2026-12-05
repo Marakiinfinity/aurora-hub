@@ -191,7 +191,7 @@ export function agentTodayMarkdown(t: AgentToday): string {
     for (const i of items) {
       const ref = i.number !== null && i.url ? `[#${i.number}](${i.url}) ` : '';
       const about = [
-        i.why,
+        inert(i.why),
         several ? ROLE_NAME[i.role] : null,
         i.person ? `about ${inert(i.person)}` : null,
         i.since ? `since ${i.since.slice(0, 10)}${i.age !== 'fresh' ? `, ${i.age}` : ''}` : null,
