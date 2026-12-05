@@ -195,8 +195,9 @@ docker compose up -d --build
 
 ## API
 
-Scripts and tools read the Hub with a personal token (Settings, the gear at
-the top right) instead of spending GitHub quota:
+Scripts, tools and agents read the Hub with a personal token (Settings, the
+gear at the top right; it expires when you choose) instead of spending GitHub
+quota, an agent its owner's Today with `GET /api/me/work`:
 
 ```bash
 curl -H "Authorization: Bearer hub_…" https://hub.example.org/api/prs

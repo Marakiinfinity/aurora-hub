@@ -1,4 +1,4 @@
-// Settings: the theme, and the personal API tokens for scripts and tools.
+// Settings: the theme, and the personal API tokens for scripts, tools and agents.
 
 import {
   IconCopyFilled,
@@ -20,6 +20,16 @@ import { Ago } from './time';
 import type { ApiTokenInfo, SessionUser } from './types';
 
 type Scope = ApiTokenInfo['scope'];
+/** A token's lifetime in days, or never; the server's DEFAULT_LIFETIME by kind. */
+type Lifetime = 30 | 90 | 365 | null;
+const LIFETIMES: { value: Lifetime; label: string }[] = [
+  { value: 30, label: 'in 30 days' },
+  { value: 90, label: 'in 90 days' },
+  { value: 365, label: 'in a year' },
+  { value: null, label: 'never' },
+];
+const defaultLifetime = (scope: Scope): Lifetime => (scope === 'report' ? null : 90);
+const DAY_MS = 24 * 60 * 60_000;
 
 export type ThemeChoice = 'system' | 'dark' | 'light';
 const THEME_KEY = 'hub-theme';
@@ -318,13 +328,14 @@ function Tokens() {
   });
   const [name, setName] = useState('');
   const [scope, setScope] = useState<Scope>('read');
+  const [lifetime, setLifetime] = useState<Lifetime>(defaultLifetime('read'));
   const [made, setMade] = useState<(ApiTokenInfo & { token: string }) | null>(null);
   const create = useMutation({
-    mutationFn: ({ n, scope }: { n: string; scope: Scope }) =>
+    mutationFn: ({ n, scope, lifetime }: { n: string; scope: Scope; lifetime: Lifetime }) =>
       api<ApiTokenInfo & { token: string }>('/api/tokens', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name: n, scope }),
+        body: JSON.stringify({ name: n, scope, lifetime }),
       }),
     onSuccess: (t) => {
       setMade(t);
@@ -342,17 +353,18 @@ function Tokens() {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (name.trim()) create.mutate({ n: name.trim(), scope });
+    if (name.trim()) create.mutate({ n: name.trim(), scope, lifetime });
   };
 
   return (
     <section className="setting">
       <h3>API tokens</h3>
       <p className="hint">
-        A <b>read</b> token is for your own scripts and tools: it reads the Hub's API as you, nothing else. Send it as{' '}
-        <code>Authorization: Bearer hub_…</code> to <code>/api/prs</code>, <code>/api/me/work</code> or{' '}
-        <code>/api/widgets/&lt;id&gt;</code>. A <b>report</b> token is for the agent-task reporter below: it only sends
-        your tasks, and reads your Act now count for the tray, nothing else. Tokens stop working if you leave the team.
+        A <b>read</b> token is for your own scripts, tools and agents: it reads the Hub's API as you, nothing else. Send
+        it as <code>Authorization: Bearer hub_…</code> to <code>/api/me/work</code> (your Today, for an agent),{' '}
+        <code>/api/prs</code> or <code>/api/widgets/&lt;id&gt;</code>. A <b>report</b> token is for the agent-task
+        reporter below: it only sends your tasks, and reads your Act now count for the tray, nothing else. A token stops
+        working when it expires, or if you leave the team.
       </p>
 
       {made ? <NewToken made={made} /> : null}
@@ -360,7 +372,16 @@ function Tokens() {
       <fieldset className="segmented small" aria-label="Token kind">
         {(['read', 'report'] as const).map((v) => (
           <label key={v} className={scope === v ? 'active' : ''}>
-            <input type="radio" name="scope" value={v} checked={scope === v} onChange={() => setScope(v)} />
+            <input
+              type="radio"
+              name="scope"
+              value={v}
+              checked={scope === v}
+              onChange={() => {
+                setScope(v);
+                setLifetime(defaultLifetime(v));
+              }}
+            />
             {v === 'read' ? 'Read the API' : 'Report my agent tasks'}
           </label>
         ))}
@@ -373,6 +394,20 @@ function Tokens() {
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
+        <label className="token-expires">
+          Expires
+          <select
+            aria-label="Expires"
+            value={lifetime ?? 'never'}
+            onChange={(e) => setLifetime(e.target.value === 'never' ? null : (Number(e.target.value) as Lifetime))}
+          >
+            {LIFETIMES.map((l) => (
+              <option key={l.label} value={l.value ?? 'never'}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <button type="submit" className="button primary" disabled={!name.trim() || create.isPending}>
           <IconPlus size={16} />
           Create
@@ -387,18 +422,24 @@ function Tokens() {
           {tokens.map((t) => (
             <li key={t.id}>
               <IconKeyFilled size={16} className="muted" />
-              <span className="token-name">{t.name}</span>
-              <span className={`tag tone-${t.scope === 'report' ? 'teal' : 'violet'}`}>{t.scope}</span>
-              <code className="muted">{t.prefix}…</code>
-              <span className="muted token-used">
-                {t.lastUsedAt ? (
-                  <>
-                    used <Ago at={t.lastUsedAt} />
-                  </>
-                ) : (
-                  'never used'
-                )}
-              </span>
+              <div className="token-main">
+                <div className="token-head">
+                  <span className="token-name">{t.name}</span>
+                  <span className={`tag tone-${t.scope === 'report' ? 'teal' : 'violet'}`}>{t.scope}</span>
+                  <code className="muted">{t.prefix}…</code>
+                </div>
+                <div className="token-meta muted">
+                  {t.lastUsedAt ? (
+                    <span>
+                      used <Ago at={t.lastUsedAt} />
+                      {t.lastRoute ? <code title="Its last request"> {t.lastRoute}</code> : null}
+                    </span>
+                  ) : (
+                    <span>never used</span>
+                  )}
+                  <Expiry at={t.expiresAt} />
+                </div>
+              </div>
               <button
                 type="button"
                 className="icon-button danger"
@@ -521,6 +562,25 @@ export function Reporter() {
   );
 }
 
+/** When a token expires: nothing for never, a warning in its last week, plain once expired. */
+function Expiry({ at }: { at: string | null }) {
+  if (!at) return null;
+  const left = Date.parse(at) - Date.now();
+  const date = new Date(at).toLocaleDateString();
+  if (left <= 0)
+    return (
+      <span className="tag tone-danger" title={`Expired on ${date}: make a new one`}>
+        expired
+      </span>
+    );
+  const days = Math.ceil(left / DAY_MS);
+  return (
+    <span className={days <= 7 ? 'tag tone-warn' : undefined} title={`Expires on ${date}`}>
+      expires in {days} d
+    </span>
+  );
+}
+
 /** A token just made: shown this once, with a copy button. */
 function NewToken({ made }: { made: ApiTokenInfo & { token: string } }) {
   const [copied, setCopied] = useState(false);
@@ -535,7 +595,9 @@ function NewToken({ made }: { made: ApiTokenInfo & { token: string } }) {
   return (
     <div className="new-token" role="status">
       <p>
-        <b>{made.name}</b>, a {made.scope} token: copy it now, it won't be shown again.
+        <b>{made.name}</b>, a {made.scope} token
+        {made.expiresAt ? ` until ${new Date(made.expiresAt).toLocaleDateString()}` : ''}: copy it now, it won't be
+        shown again.
       </p>
       <div className="token-line">
         <code className="token" data-testid="new-token">

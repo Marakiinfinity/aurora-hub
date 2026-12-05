@@ -31,7 +31,7 @@ models leave out the rest.
 | `GET /api/plan/as/<login>`           | A planner's View as: who they are, their roles and access; 403 for anyone else, 404 for a stranger          | read  |
 | `GET /api/me/queue`                  | The `me` model: your work's counts by stage and its first items                                             | read  |
 | `GET /api/me/work`                   | Your work: every item, by stage ([below](#your-work))                                                       | read  |
-| `GET /api/me`                        | Who is signed in: roles, `access` (what they see, why: `from`) and `owner` (`{planner}`, or null)           | read  |
+| `GET /api/me`                        | Who is signed in: roles, `access` (what they see, why: `from`), `owner` (`{planner}`, or null) and `token`  | read  |
 | `GET /api/board?list=&q=&mine=1`     | One board list, searched                                                                                    | read  |
 | `GET /api/tasks?marker=&section=&q=` | TASKS.md lines, by state and section, searched                                                              | read  |
 | `GET /api/status`                    | The Hub's status panel                                                                                      | read  |
@@ -241,15 +241,16 @@ only.
 
 ## Tokens
 
-| Request                  | Returns                                                  | Token |
-| ------------------------ | -------------------------------------------------------- | ----- |
-| `GET /api/tokens`        | Your tokens (name, first characters, created, last used) | no    |
-| `POST /api/tokens`       | `{"name":"…"}` → a new token, shown this once            | no    |
-| `DELETE /api/tokens/:id` | Revokes one of your tokens                               | no    |
+| Request                  | Returns                                                                        | Token |
+| ------------------------ | ------------------------------------------------------------------------------ | ----- |
+| `GET /api/tokens`        | Your tokens (name, kind, first characters, created, last used and how, expiry) | no    |
+| `POST /api/tokens`       | `{"name":"…","scope"?,"lifetime"?}` → a new token, shown this once             | no    |
+| `DELETE /api/tokens/:id` | Revokes one of your tokens                                                     | no    |
 
-Tokens are made in **Settings** (the gear at the top right): for scripts and
-tools such as the aurora-tools panel or a task-manager sync, so they read the
-Hub instead of spending GitHub quota.
+Tokens are made in **Settings** (the gear at the top right): for scripts,
+tools and agents, such as the aurora-tools panel, a task-manager sync or
+someone's coding agent asking for their Today (`GET /api/me/work`), so they
+read the Hub instead of spending GitHub quota.
 
 ```bash
 curl -H "Authorization: Bearer hub_…" https://hub.example.org/api/prs
@@ -259,7 +260,19 @@ A token is one of two kinds. A **read** token reads as its owner and nothing
 else. A **report** token sends its owner's agent tasks and reads, of their work,
 only their Act now count and the reasons of what to notify them of
 (`GET /api/work/act`, below). Either way it can't open the page, the websocket or manage tokens,
-so a leaked one mints no others. Only its SHA-256 is stored. It ends when
+so a leaked one mints no others. Only its SHA-256 is stored.
+
+A token lasts `lifetime` days, 30, 90 or 365, or `null` for never: 90 days
+when not given, never for a report token (the tray app would stop without a
+word). Expired, it gets a 401 with `WWW-Authenticate: Bearer
+error="invalid_token"`, `error` saying so and `expired` its time; it stays in
+the list a month, so its owner sees why a tool stopped, and goes when they
+next make a token. Tokens made before expiry existed never expire. The list
+gives each token's `expiresAt` (null: never), `lastUsedAt` and `lastRoute`,
+the request it made then (`GET /api/me/work`, the route without its query),
+both written at most once a minute. `GET /api/me` with a token gives `token`
+as `{ scope, expiresAt }`, so a tool can tell when to ask for a new one;
+with a session, `token` is null. It ends when
 revoked, or with the owner's sessions when they leave the team (checked
 hourly while it is used). While GitHub can't confirm that for long, it gets
 a 503 with `Retry-After` ([sign-in](github-app.md#sign-in)). At most 20 per person.

@@ -1,9 +1,10 @@
 // Managing one's personal API tokens, from the signed-in page only: a token
 // can't list, create or revoke tokens, so a leaked one can't mint more.
 //
-//   GET    /api/tokens        → [{id, name, prefix, createdAt, lastUsedAt}]
-//   POST   /api/tokens {name, scope?} → the same plus `token`, shown this once
-//          (scope `read`, the default, or `report` for the agent-task reporter)
+//   GET    /api/tokens        → [{id, name, scope, prefix, createdAt, lastUsedAt, lastRoute, expiresAt}]
+//   POST   /api/tokens {name, scope?, lifetime?} → the same plus `token`, shown this once
+//          (scope `read`, the default, or `report` for the agent-task reporter;
+//          lifetime 30, 90 or 365 days, or null for never; its default by scope)
 //   DELETE /api/tokens/:id    → 204
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -11,11 +12,14 @@ import type { Db } from '../db/client.js';
 import {
   cleanName,
   createApiToken,
+  DEFAULT_LIFETIME,
   listApiTokens,
   MAX_NAME_LENGTH,
   MAX_TOKENS_PER_USER,
   revokeApiToken,
+  TOKEN_LIFETIMES,
   TOKEN_SCOPES,
+  type TokenLifetime,
   type TokenScope,
 } from './api-tokens.js';
 import type { SessionUser } from './sessions.js';
@@ -43,12 +47,15 @@ export async function registerTokenRoutes(app: FastifyInstance, o: TokenRouteOpt
   );
 
   app.post('/api/tokens', { preHandler: [sameOrigin, app.requireSession, noStore] }, async (req, reply) => {
-    const body = req.body as { name?: unknown; scope?: unknown } | undefined;
+    const body = req.body as { name?: unknown; scope?: unknown; lifetime?: unknown } | undefined;
     const name = cleanName(body?.name);
     if (!name) return reply.code(400).send({ error: `a name of 1 to ${MAX_NAME_LENGTH} characters is needed` });
     const scope = body?.scope ?? 'read';
     if (!(TOKEN_SCOPES as readonly unknown[]).includes(scope))
       return reply.code(400).send({ error: `scope is one of ${TOKEN_SCOPES.join(', ')}` });
+    const lifetime = body?.lifetime === undefined ? DEFAULT_LIFETIME[scope as TokenScope] : body.lifetime;
+    if (lifetime !== null && !(TOKEN_LIFETIMES as readonly unknown[]).includes(lifetime))
+      return reply.code(400).send({ error: `lifetime is ${TOKEN_LIFETIMES.join(', ')} (days) or null for never` });
     const created = await createApiToken(
       o.db,
       user(req).id,
@@ -56,10 +63,11 @@ export async function registerTokenRoutes(app: FastifyInstance, o: TokenRouteOpt
       o.now(),
       scope as TokenScope,
       req.confirmedAt ?? undefined,
+      lifetime as TokenLifetime,
     );
     if (!created)
       return reply.code(409).send({ error: `at most ${MAX_TOKENS_PER_USER} tokens: revoke one you no longer use` });
-    req.log.info({ login: user(req).login, tokenId: created.id, scope }, 'API token created');
+    req.log.info({ login: user(req).login, tokenId: created.id, scope, lifetime }, 'API token created');
     return reply.code(201).send(created);
   });
 

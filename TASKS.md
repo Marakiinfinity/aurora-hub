@@ -120,12 +120,10 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
 - ⬜ Later: rolling the image back past PR #53 signs out the people who are only on a team added in the browser.
 - 🟡 Pulse, Builds and the Project zone for QAs and contributors ([PR #86](https://github.com/Marakiinfinity/aurora-hub/pull/86), 2026-11-29; task `contributor-qa-project-pulse`): the sidebar offers Pulse, Builds, the Board, Epics and milestones, Crashes and Tasks to every role (`everyone` in `web/src/nav.ts`); Pulse's board tile follows the Board; what each shows stays the Access rule's.
   - To check once deployed: a contributor's and a QA alone's sidebar and phone tab bar; their Board and Pulse against their Access rule (a contributor's own issues, a QA's crash label).
-- 🟡 Owners turn their planner access on or off ([PR #102](https://github.com/Marakiinfinity/aurora-hub/pull/102), 2026-12-04; task `owner-planner-switch`): Settings › Planner access is each owner's own switch, on until they turn it off (the owner's choice: their switch, not the config's); off, they see what their other roles show and stay an owner, let in and offered the switch again; a planner role from a team or login stays; `PUT /api/me/owner/planner` (session only, owners only), kept in `sync_meta` with the account, so a moved pin starts on; the Team page's ways in say "owner, planner off".
-  - To check once deployed: an owner turns it off in Settings, the page reloads without the Control room and the Team page, and turns it on again; another person's Settings has no such section.
+- ✅ Owners turn their planner access on or off ([PR #102](https://github.com/Marakiinfinity/aurora-hub/pull/102), 2026-12-04; task `owner-planner-switch`): Settings › Planner access is each owner's own switch, on until they turn it off (the owner's choice: their switch, not the config's); off, they see what their other roles show and stay an owner, let in and offered the switch again; a planner role from a team or login stays; `PUT /api/me/owner/planner` (session only, owners only), kept in `sync_meta` with the account, so a moved pin starts on; the Team page's ways in say "owner, planner off".
   - ⬜ Later: the Team page's "owner, planner off" goes by login, like the roster's other owner marks (display only: the server checks the pinned account).
   - ⬜ Later: a page left open in another tab keeps its planner cards until its socket's next session check (up to 30 seconds) and its next read of `/api/me`.
-- 🟡 Sign out works from the page ([PR #103](https://github.com/Marakiinfinity/aurora-hub/pull/103), 2026-12-04; task `sign-out-form`): the sidebar's Sign out button (and the search's action) posts a form, which the Hub answered with a 415 since its first version, so the session never ended; `/auth/logout` now takes the form's content type, in a scope of its own (every other route still refuses form posts), and refuses a post from another origin, so no other site can sign people out; a unit test and a browser test sign out as a browser does.
-  - To check once deployed: Sign out in the sidebar leads to the sign-in page, and the Hub asks to sign in again.
+- ✅ Sign out works from the page ([PR #103](https://github.com/Marakiinfinity/aurora-hub/pull/103), 2026-12-04; task `sign-out-form`): the sidebar's Sign out button (and the search's action) posts a form, which the Hub answered with a 415 since its first version, so the session never ended; `/auth/logout` now takes the form's content type, in a scope of its own (every other route still refuses form posts), and refuses a post from another origin, so no other site can sign people out; a unit test and a browser test sign out as a browser does.
 
 ## Team page
 
@@ -151,6 +149,19 @@ requests, in this order.
 - 🟡 PR 4: the Team page ([#94](https://github.com/Marakiinfinity/aurora-hub/issues/94), [PR #100](https://github.com/Marakiinfinity/aurora-hub/pull/100); task `team-page`): one page at `/plan/team` in place of Access and Priorities (their addresses lead to it): the Focus and reviews first at the top; tabs, each at its own address, for People (the roster as a table: roles, areas, access, ways in, last seen; a row opens a side panel with that person's exceptions, role by login and areas), Who sees what, Ways in and one History; one Team link at the sidebar's foot, Today's order line and the Control room's steering lead to it.
   - To check once deployed: the sidebar's foot shows Team, not Priorities and Access; an old bookmark to `/plan/access` or `/plan/priorities` opens the Team page; the roster lists everyone once, with their last sign-in.
   - ⬜ Later: the roster has no filter or sort; with a large team, a search box or sorting by a column.
+
+## Agents and GitHub writes
+
+Agents read the Hub without a session, a narrow write path to GitHub
+(assign, unassign, comment, close, reopen, the board's Status), claims as
+GitHub assignments and the QA suite ([#101](https://github.com/Marakiinfinity/aurora-hub/issues/101)),
+in eleven pull requests; 1 to 3 don't depend on the writes.
+
+- 🟡 PR 1: tokens expire, and say how they were last used ([#101](https://github.com/Marakiinfinity/aurora-hub/issues/101); task `agent-tokens`): a new token lasts 30, 90 or 365 days or never, picked in Settings (90 by default, never for a report token, the owner's choice), and an expired one gets a 401 that says so; it stays listed a month, then goes when its owner makes another; tokens made before stay as they were (never); the list shows when each expires (a warning in its last week) and the request it last made (`last_route`, at most once a minute, the owner's choice over a history of daily counts); `GET /api/me` with a token gives `token` (`{ scope, expiresAt }`); an agent's token is a read token (the owner's choice: no narrower kind). Migration `0032_token-expiry`.
+  - To check once deployed: the tokens made before still work and show no expiry; a new read token shows "expires in 90 d", and its last request shows once it is used.
+- ⬜ PR 2: `/api/v1` for agents: Today with the role filter on the server, ETags, Markdown, an OpenAPI file, a stream of changes.
+- ⬜ PR 3: an MCP endpoint, reads only.
+- ⬜ PR 4 to 11: the write path, writing as the person, comment and close, QA steps, test runs and reports, agents' drafts, review claims ([#101](https://github.com/Marakiinfinity/aurora-hub/issues/101)).
 
 ## Desktop app
 

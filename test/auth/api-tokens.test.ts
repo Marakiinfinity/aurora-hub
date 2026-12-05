@@ -54,9 +54,11 @@ afterEach(async () => {
 const fromPage = (cookie: string) => ({ cookie, origin: PUBLIC });
 const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
 
-async function create(cookie: string, name: unknown = 'aurora-tools panel') {
-  return app.inject({ method: 'POST', url: '/api/tokens', headers: fromPage(cookie), payload: { name } });
+async function create(cookie: string, name: unknown = 'aurora-tools panel', more: Record<string, unknown> = {}) {
+  return app.inject({ method: 'POST', url: '/api/tokens', headers: fromPage(cookie), payload: { name, ...more } });
 }
+const DAY = 24 * 60 * 60_000;
+const daysFrom = (d: Date, n: number) => new Date(d.getTime() + n * DAY).toISOString();
 
 describe('personal API tokens', () => {
   it('are created from the page, shown once, and stored only as a hash', async () => {
@@ -81,6 +83,8 @@ describe('personal API tokens', () => {
         prefix: made.prefix,
         createdAt: made.createdAt,
         lastUsedAt: null,
+        lastRoute: null,
+        expiresAt: daysFrom(clock, 90),
       },
     ]);
   });
@@ -92,12 +96,69 @@ describe('personal API tokens', () => {
     expect(me.json().login).toBe('alice');
     const [row] = await db.select().from(apiTokens);
     expect(Date.parse(row?.lastUsedAt ?? '')).toBe(clock.getTime());
+    expect(row?.lastRoute).toBe('GET /api/me');
 
     // Within a minute: no write.
     const first = clock;
     clock = new Date(first.getTime() + 30_000);
     await app.inject({ url: '/api/me', headers: bearer(token) });
     expect(Date.parse((await db.select().from(apiTokens))[0]?.lastUsedAt ?? '')).toBe(first.getTime());
+  });
+
+  it('last 90 days by default, a report token never, or what their owner picks', async () => {
+    expect((await create(aliceCookie, 'agent')).json().expiresAt).toBe(daysFrom(clock, 90));
+    expect((await create(aliceCookie, 'tray', { scope: 'report' })).json().expiresAt).toBeNull();
+    expect((await create(aliceCookie, 'short', { lifetime: 30 })).json().expiresAt).toBe(daysFrom(clock, 30));
+    expect((await create(aliceCookie, 'long', { lifetime: 365 })).json().expiresAt).toBe(daysFrom(clock, 365));
+    expect((await create(aliceCookie, 'forever', { lifetime: null })).json().expiresAt).toBeNull();
+    expect((await create(aliceCookie, 'tray 2', { scope: 'report', lifetime: 30 })).json().expiresAt).toBe(
+      daysFrom(clock, 30),
+    );
+    for (const bad of [0, 7, 91, '90', 'never', -30]) {
+      const res = await create(aliceCookie, 'bad', { lifetime: bad });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error).toMatch(/lifetime/);
+    }
+  });
+
+  it('stop working once expired, and say so', async () => {
+    const { token } = (await create(aliceCookie, 'agent', { lifetime: 30 })).json();
+    clock = new Date(clock.getTime() + 30 * DAY - 1000);
+    expect((await app.inject({ url: '/api/me', headers: bearer(token) })).statusCode).toBe(200);
+    clock = new Date(clock.getTime() + 1000);
+    const res = await app.inject({ url: '/api/me', headers: bearer(token) });
+    expect(res.statusCode).toBe(401);
+    expect(res.headers['www-authenticate']).toBe('Bearer error="invalid_token"');
+    expect(res.json()).toEqual({
+      error: 'this token expired on 2026-12-23: make a new one in Settings',
+      expired: daysFrom(new Date('2026-11-23T10:00:00Z'), 30),
+    });
+    // Still listed, so its owner sees why their tool stopped.
+    const today = `${SESSION_COOKIE}=${await createSession(db, ALICE, clock, ['dev'])}`;
+    const list = (await app.inject({ url: '/api/tokens', headers: { cookie: today } })).json();
+    expect(list.map((t: { name: string }) => t.name)).toEqual(['agent']);
+  });
+
+  it('are dropped a month after they expired, when their owner makes another', async () => {
+    await create(aliceCookie, 'old', { lifetime: 30 });
+    await create(aliceCookie, 'recent', { lifetime: 90 });
+    await create(aliceCookie, 'never', { lifetime: null });
+    await create(bobCookie, "bob's old", { lifetime: 30 });
+    clock = new Date(clock.getTime() + 61 * DAY);
+    // A session of today: the first one has ended by now.
+    const today = `${SESSION_COOKIE}=${await createSession(db, ALICE, clock, ['dev'])}`;
+    expect((await create(today, 'new')).statusCode).toBe(201);
+    const names = (await db.select().from(apiTokens)).map((t) => t.name).sort();
+    expect(names).toEqual(["bob's old", 'never', 'new', 'recent']);
+  });
+
+  it('tell /api/me what they are; a session is no token', async () => {
+    const { token, expiresAt } = (await create(aliceCookie)).json();
+    expect((await app.inject({ url: '/api/me', headers: bearer(token) })).json().token).toEqual({
+      scope: 'read',
+      expiresAt,
+    });
+    expect((await app.inject({ url: '/api/me', headers: { cookie: aliceCookie } })).json().token).toBeNull();
   });
 
   it('refuse an unknown, malformed or revoked token, with no fallback to a cookie', async () => {

@@ -42,10 +42,13 @@ test('a token is created in Settings, shown once, reads the API, and is revoked'
   const mine = dialog.locator('.tokens li', { hasText: 'e2e script' });
   await expect(mine).toHaveCount(0);
   await dialog.getByLabel('Token name').fill('e2e script');
+  // A read token lasts 90 days unless its owner picks otherwise.
+  await expect(dialog.getByLabel('Expires')).toHaveValue('90');
   await dialog.getByRole('button', { name: 'Create', exact: true }).click();
   const token = (await dialog.getByTestId('new-token').textContent()) ?? '';
   expect(token).toMatch(/^hub_[A-Za-z0-9_-]{43}$/);
   await expect(mine).toContainText('never used');
+  await expect(mine).toContainText('expires in 90 d');
 
   // A script with the token and no cookie.
   const prs = await request.get('/api/prs', { headers: { authorization: `Bearer ${token}` } });
@@ -60,6 +63,8 @@ test('a token is created in Settings, shown once, reads the API, and is revoked'
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(dialog.getByTestId('new-token')).toHaveCount(0);
   await expect(mine).toContainText('used now');
+  // The request it made then: the first one, as it is written at most once a minute.
+  await expect(mine).toContainText('GET /api/prs');
 
   page.once('dialog', (d) => d.accept());
   await dialog.getByRole('button', { name: 'Revoke e2e script' }).click();

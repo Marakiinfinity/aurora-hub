@@ -15,7 +15,14 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Access } from '../access/access.js';
 import type { Db } from '../db/client.js';
 import { pushSubscriptions } from '../db/schema.js';
-import { deleteUserTokens, findApiToken, markTokenChecked, type TokenScope, touchApiToken } from './api-tokens.js';
+import {
+  deleteUserTokens,
+  findApiToken,
+  hasExpired,
+  markTokenChecked,
+  type TokenScope,
+  touchApiToken,
+} from './api-tokens.js';
 import { type GitHubOAuth, pkceChallenge, randomToken } from './github-oauth.js';
 import { page } from './pages.js';
 import { NO_OWNERS, type Owners, ownerRoles } from './roster.js';
@@ -85,6 +92,8 @@ declare module 'fastify' {
     authVia: 'session' | 'token' | null;
     /** When GitHub last confirmed `user`'s membership for this session or token. */
     confirmedAt: string | null;
+    /** The API token `user` came with: its kind and when it expires (null: never). */
+    apiToken: { scope: TokenScope; expiresAt: string | null } | null;
   }
 }
 
@@ -133,6 +142,7 @@ type Resolved =
   | { refused: SessionUser }
   | { unconfirmed: SessionUser }
   | { tokenRefused: string }
+  | { expired: string }
   | null;
 /**
  * The hourly recheck: still on the team (as GitHub confirmed at
@@ -172,6 +182,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
   app.decorateRequest('user', null);
   app.decorateRequest('authVia', null);
   app.decorateRequest('confirmedAt', null);
+  app.decorateRequest('apiToken', null);
 
   /**
    * Sessions and tokens (by `key`) whose last recheck GitHub didn't answer:
@@ -271,6 +282,8 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
       if (!allow.token) return { tokenRefused: 'API tokens only read the API; sign in on the page for this' };
       const found = await findApiToken(o.db, bearer[1] as string);
       if (!found) return null;
+      // Before its kind: an expired token is told so whatever it was asked for.
+      if (hasExpired(found, t)) return { expired: found.expiresAt as string };
       if (found.scope !== allow.token)
         return {
           tokenRefused:
@@ -282,11 +295,12 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
       const m = await recheckMembership(req, `t:${found.id}`, found.user, found.checkedAt, mark, t);
       if (m.state === 'left') return { refused: found.user };
       if (m.state === 'unconfirmed') return { unconfirmed: found.user };
-      await touchApiToken(o.db, found, t);
+      await touchApiToken(o.db, found, t, `${req.method} ${req.routeOptions.url ?? req.url.split('?')[0]}`);
       const user = { ...found.user, roles: await ownerRoles(owners, found.user, m.roles) };
       req.user = user;
       req.authVia = 'token';
       req.confirmedAt = m.confirmedAt;
+      req.apiToken = { scope: found.scope, expiresAt: found.expiresAt };
       return { user, confirmedAt: m.confirmedAt };
     }
     const token = req.cookies[SESSION_COOKIE];
@@ -308,6 +322,14 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
       return reply.code(401).send({ error: 'sign-in required', signIn: '/signin' });
     }
     if ('tokenRefused' in r) return reply.code(403).send({ error: r.tokenRefused });
+    if ('expired' in r)
+      return reply
+        .code(401)
+        .header('www-authenticate', 'Bearer error="invalid_token"')
+        .send({
+          error: `this token expired on ${r.expired.slice(0, 10)}: make a new one in Settings`,
+          expired: r.expired,
+        });
     if ('refused' in r)
       return reply.code(403).send({
         error: `not a member of ${await teamName()}${await norListed()}`,
@@ -451,7 +473,8 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     const owner = (await owners.has(user.login, user.id))
       ? { planner: await owners.planner(user.login, user.id) }
       : null;
-    return { ...user, owner, access: (await o.accessOf?.(user)) ?? null };
+    // A token is told what it is: its kind and when it expires.
+    return { ...user, owner, access: (await o.accessOf?.(user)) ?? null, token: req.apiToken };
   });
   // An owner turns the planner role their owning gives on or off, for
   // themselves only: on the page, never with a token. It holds at their next
@@ -473,7 +496,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
   const appPage = async (req: FastifyRequest, reply: FastifyReply) => {
     const r = await resolve(req, reply);
     // Back to the same page once signed in: a link to a PR survives the sign-in.
-    if (!r || 'tokenRefused' in r)
+    if (!r || 'tokenRefused' in r || 'expired' in r)
       return reply.redirect(req.url === '/' ? '/signin' : `/signin?next=${encodeURIComponent(req.url)}`);
     if ('refused' in r)
       return page(

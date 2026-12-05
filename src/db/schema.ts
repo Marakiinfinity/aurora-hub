@@ -428,10 +428,11 @@ export const sessions = pgTable(
 );
 
 /**
- * Personal API tokens, for scripts and tools reading the API (the
- * aurora-tools panel, a task-manager sync). Like sessions, only the SHA-256
- * is stored; the token is shown once, when created. A token acts as its
- * owner, read-only, and stops working when they leave the team.
+ * Personal API tokens, for scripts, tools and agents reading the API (the
+ * aurora-tools panel, a task-manager sync, someone's coding agent). Like
+ * sessions, only the SHA-256 is stored; the token is shown once, when
+ * created. A token acts as its owner, read-only, and stops working when they
+ * leave the team or when it expires.
  */
 export const apiTokens = pgTable(
   'api_tokens',
@@ -453,6 +454,10 @@ export const apiTokens = pgTable(
       .default('read'),
     createdAt: ts('created_at').notNull().defaultNow(),
     lastUsedAt: ts('last_used_at'),
+    /** The request it made at `last_used_at` (`GET /api/me/work`): the route, never its query. */
+    lastRoute: text('last_route'),
+    /** Null: it doesn't expire (every token made before expiry existed). */
+    expiresAt: ts('expires_at'),
     /** Last time the owner's team membership was confirmed. */
     checkedAt: ts('checked_at').notNull(),
   },

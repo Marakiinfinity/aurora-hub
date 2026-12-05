@@ -740,8 +740,16 @@ a:hover {
   gap: var(--sp-3);
   padding: var(--sp-2) 0;
 }
-.token-name {
+.token-main {
   flex: 1;
+  min-width: 0;
+}
+.token-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.token-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -749,6 +757,21 @@ a:hover {
 }
 .token-used {
   font-size: var(--fs-12);
+}
+.token-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+  font-size: var(--fs-12);
+}
+.token-expires {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--muted);
+  font-size: var(--fs-12);
+  white-space: nowrap;
 }
 .tokens svg.muted {
   flex: none;

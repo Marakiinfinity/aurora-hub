@@ -1,7 +1,7 @@
 // Personal API tokens: `hub_` and 43 random characters, sent as
 // `Authorization: Bearer hub_…`. Only the SHA-256 is stored.
 
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, lt, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { apiTokens, users } from '../db/schema.js';
 import { randomToken } from './github-oauth.js';
@@ -18,6 +18,21 @@ export const TOKEN_SCOPES = ['read', 'report'] as const;
 /** `read`: the read API. `report`: only sends its owner's agent tasks, reads nothing. */
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
 
+/** The lifetimes a token may be given, in days; null (never) is allowed too. */
+export const TOKEN_LIFETIMES = [30, 90, 365] as const;
+export type TokenLifetime = (typeof TOKEN_LIFETIMES)[number] | null;
+/**
+ * A new token's lifetime when its owner picks none. A report token runs
+ * unattended in the tray app, which would stop without a word: it doesn't expire.
+ */
+export const DEFAULT_LIFETIME: Record<TokenScope, TokenLifetime> = { read: 90, report: null };
+/**
+ * An expired token stays listed this long, so its owner sees why a tool
+ * stopped; it goes when they make their next token.
+ */
+const EXPIRED_KEPT_MS = 30 * 24 * 60 * 60_000;
+const DAY_MS = 24 * 60 * 60_000;
+
 export interface ApiTokenInfo {
   id: number;
   name: string;
@@ -25,6 +40,10 @@ export interface ApiTokenInfo {
   prefix: string;
   createdAt: string;
   lastUsedAt: string | null;
+  /** The last request it made, `GET /api/me/work`: the route, never its query. */
+  lastRoute: string | null;
+  /** Null: it doesn't expire. */
+  expiresAt: string | null;
 }
 
 export interface FoundToken {
@@ -33,6 +52,8 @@ export interface FoundToken {
   user: SessionUser;
   checkedAt: string;
   lastUsedAt: string | null;
+  lastRoute: string | null;
+  expiresAt: string | null;
 }
 
 export function looksLikeToken(s: string): boolean {
@@ -58,6 +79,8 @@ const info = (r: typeof apiTokens.$inferSelect): ApiTokenInfo => ({
   prefix: r.prefix,
   createdAt: iso(r.createdAt),
   lastUsedAt: r.lastUsedAt ? iso(r.lastUsedAt) : null,
+  lastRoute: r.lastRoute,
+  expiresAt: r.expiresAt ? iso(r.expiresAt) : null,
 });
 
 export async function listApiTokens(db: Db, userId: number): Promise<ApiTokenInfo[]> {
@@ -69,7 +92,8 @@ export async function listApiTokens(db: Db, userId: number): Promise<ApiTokenInf
  * A new token for `userId`, or null at the limit. The token is in the result
  * only. `confirmedAt`: when GitHub last confirmed the creator's membership
  * (default now), so a token made from a session in its grace period doesn't
- * start a grace period of its own.
+ * start a grace period of its own. `lifetime`: days until it expires, null
+ * for never (the default here; the page's route applies DEFAULT_LIFETIME).
  */
 export async function createApiToken(
   db: Db,
@@ -78,16 +102,35 @@ export async function createApiToken(
   now: Date,
   scope: TokenScope = 'read',
   confirmedAt: string = now.toISOString(),
+  lifetime: TokenLifetime = null,
 ): Promise<(ApiTokenInfo & { token: string }) | null> {
+  const expiresAt = lifetime === null ? null : new Date(now.getTime() + lifetime * DAY_MS).toISOString();
   return db.transaction(async (tx) => {
     // One at a time per person: two requests at once would both count under the limit.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`api-tokens:${userId}`}, 0))`);
+    // Long expired: no longer worth a place under the limit.
+    await tx
+      .delete(apiTokens)
+      .where(
+        and(
+          eq(apiTokens.userId, userId),
+          lt(apiTokens.expiresAt, new Date(now.getTime() - EXPIRED_KEPT_MS).toISOString()),
+        ),
+      );
     const count = (await tx.select({ id: apiTokens.id }).from(apiTokens).where(eq(apiTokens.userId, userId))).length;
     if (count >= MAX_TOKENS_PER_USER) return null;
     const token = TOKEN_PREFIX + randomToken();
     const [row] = await tx
       .insert(apiTokens)
-      .values({ userId, name, scope, tokenHash: hashToken(token), prefix: token.slice(0, 12), checkedAt: confirmedAt })
+      .values({
+        userId,
+        name,
+        scope,
+        tokenHash: hashToken(token),
+        prefix: token.slice(0, 12),
+        checkedAt: confirmedAt,
+        expiresAt,
+      })
       .returning();
     return { ...info(row as typeof apiTokens.$inferSelect), token };
   });
@@ -116,16 +159,24 @@ export async function findApiToken(db: Db, token: string): Promise<FoundToken | 
     user: userOf(row.u),
     checkedAt: row.t.checkedAt,
     lastUsedAt: row.t.lastUsedAt,
+    lastRoute: row.t.lastRoute,
+    expiresAt: row.t.expiresAt ? iso(row.t.expiresAt) : null,
   };
+}
+
+/** Whether `t` has expired at `now`. */
+export function hasExpired(t: { expiresAt: string | null }, now: Date): boolean {
+  return t.expiresAt !== null && Date.parse(t.expiresAt) <= now.getTime();
 }
 
 export async function markTokenChecked(db: Db, id: number, at: Date) {
   await db.update(apiTokens).set({ checkedAt: at.toISOString() }).where(eq(apiTokens.id, id));
 }
 
-export async function touchApiToken(db: Db, t: FoundToken, now: Date) {
+/** `route`: the request being made, as `GET /api/me/work`. Kept with the time, at most once a minute. */
+export async function touchApiToken(db: Db, t: FoundToken, now: Date, route: string | null = null) {
   if (t.lastUsedAt && now.getTime() - Date.parse(t.lastUsedAt) < TOUCH_MS) return;
-  await db.update(apiTokens).set({ lastUsedAt: now.toISOString() }).where(eq(apiTokens.id, t.id));
+  await db.update(apiTokens).set({ lastUsedAt: now.toISOString(), lastRoute: route }).where(eq(apiTokens.id, t.id));
 }
 
 /** Someone left the team: their tokens stop working with their sessions. */
