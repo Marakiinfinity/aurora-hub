@@ -386,7 +386,7 @@ function Tokens() {
           </label>
         ))}
       </fieldset>
-      <form className="token-form" onSubmit={submit}>
+      <form className="token-form tokens-new" onSubmit={submit}>
         <input
           aria-label="Token name"
           placeholder={scope === 'report' ? 'Name, e.g. desk PC reporter' : 'Name, e.g. aurora-tools panel'}
@@ -397,7 +397,7 @@ function Tokens() {
         <label className="token-expires">
           Expires
           <select
-            aria-label="Expires"
+            className="field"
             value={lifetime ?? 'never'}
             onChange={(e) => setLifetime(e.target.value === 'never' ? null : (Number(e.target.value) as Lifetime))}
           >
@@ -426,7 +426,7 @@ function Tokens() {
                 <div className="token-head">
                   <span className="token-name">{t.name}</span>
                   <span className={`tag tone-${t.scope === 'report' ? 'teal' : 'violet'}`}>{t.scope}</span>
-                  <code className="muted">{t.prefix}…</code>
+                  <code className="muted token-prefix">{t.prefix}…</code>
                 </div>
                 <div className="token-meta muted">
                   {t.lastUsedAt ? (

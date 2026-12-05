@@ -749,11 +749,23 @@ a:hover {
   align-items: center;
   gap: var(--sp-2);
 }
-.token-name {
+.token-name,
+.token-prefix {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* On a narrow screen the prefix gives way before the name. */
+.token-prefix {
+  flex-shrink: 4;
+}
+/* The name keeps a usable width: the expiry and the button wrap under it on a phone. */
+.tokens-new {
+  flex-wrap: wrap;
+}
+.tokens-new input {
+  flex: 1 1 12rem;
 }
 .token-used {
   font-size: var(--fs-12);
