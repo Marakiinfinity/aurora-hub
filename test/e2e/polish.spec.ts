@@ -65,6 +65,9 @@ test('a token is created in Settings, shown once, reads the API, and is revoked'
   await expect(mine).toContainText('used now');
   // The request it made then: the first one, as it is written at most once a minute.
   await expect(mine).toContainText('GET /api/prs');
+  // Settings says how to give an agent the Hub, at this Hub's address.
+  await expect(dialog.getByRole('heading', { name: 'Your agents' })).toBeVisible();
+  await expect(dialog.locator('pre.agent-command')).toContainText(`${new URL(page.url()).origin}/mcp`);
 
   page.once('dialog', (d) => d.accept());
   await dialog.getByRole('button', { name: 'Revoke e2e script' }).click();

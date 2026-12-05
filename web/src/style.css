@@ -855,7 +855,8 @@ fieldset.segmented {
   padding: var(--sp-half) var(--sp-3);
   font-size: var(--fs-13);
 }
-.commands {
+.commands,
+.agent-command {
   margin: 0 0 var(--sp-2);
   padding: var(--sp-2) var(--sp-3);
   overflow-x: auto;

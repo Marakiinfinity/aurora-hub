@@ -17,6 +17,7 @@ import { registerAgentApi } from './agent.js';
 import { registerApi } from './api.js';
 import { registerBrowse } from './browse.js';
 import { registerContribute } from './contribute.js';
+import { registerMcp } from './mcp.js';
 import { registerPages } from './pages.js';
 import { registerPlan } from './plan.js';
 import { registerPriorities } from './priorities.js';
@@ -166,6 +167,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       sessionCheckMs: deps.sessionCheckMs,
     });
     await registerAgentApi(app, { widgets: deps.widgets });
+    await registerMcp(app, { publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080' });
     await registerPages(app, {
       db: deps.db,
       viewAs,

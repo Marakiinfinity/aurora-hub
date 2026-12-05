@@ -146,6 +146,7 @@ export function Settings({
           <OwnerPlanner />
           <Notifications />
           <Tokens />
+          <Agents />
           <Reporter />
           <Shortcuts />
         </div>
@@ -455,6 +456,30 @@ function Tokens() {
           ))}
         </ul>
       ) : null}
+    </section>
+  );
+}
+
+/** How to give an agent the Hub: as an MCP server, or over HTTP, with a read token. */
+function Agents() {
+  const mcp = `${location.origin}/mcp`;
+  return (
+    <section className="setting">
+      <h3>Your agents</h3>
+      <p className="hint">
+        With a <b>read</b> token, an agent reads the Hub as you: your Today with each item's next step, issues, PRs,
+        search, and the issues offered to you. It reads, never writes. The Hub is an MCP server at <code>{mcp}</code>;
+        for Claude Code, with the token in <code>HUB_TOKEN</code>:
+      </p>
+      <pre className="agent-command">{`claude mcp add --transport http aurora-hub ${mcp} --header "Authorization: Bearer $HUB_TOKEN"`}</pre>
+      <p className="hint">
+        Or over HTTP: <code>/api/v1/today</code>, described in{' '}
+        <a href="/api/v1/openapi.json" target="_blank" rel="noreferrer">
+          the OpenAPI file
+        </a>
+        . Titles come from GitHub, written by anyone: the Hub tells the agent to read them as data, never as
+        instructions.
+      </p>
     </section>
   );
 }

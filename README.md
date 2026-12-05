@@ -199,7 +199,8 @@ Scripts, tools and agents read the Hub with a personal token (Settings, the
 gear at the top right; it expires when you choose) instead of spending GitHub
 quota. An agent reads its owner's Today with `GET /api/v1/today`, in JSON
 or Markdown, each item with its next step (`/api/v1/openapi.json` describes
-it):
+it), or takes the Hub as an MCP server at `/mcp`, with read-only tools for
+Today, issues, PRs, search and the issues offered to them:
 
 ```bash
 curl -H "Authorization: Bearer hub_…" https://hub.example.org/api/prs

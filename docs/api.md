@@ -33,6 +33,7 @@ models leave out the rest.
 | `GET /api/me/work`                   | Your work: every item, by stage ([below](#your-work))                                                        | read  |
 | `GET /api/v1/today?role=&stage=`     | Your Today for an agent: a shape that holds still, a next step per item, JSON or Markdown ([below](#agents)) | read  |
 | `GET /api/v1/openapi.json`           | The OpenAPI description of what an agent reads                                                               | —     |
+| `POST /mcp`                          | The Hub as an MCP server: five read-only tools ([below](#mcp))                                               | read  |
 | `GET /api/me`                        | Who is signed in: roles, `access` (what they see, why: `from`), `owner` (`{planner}`, or null) and `token`   | read  |
 | `GET /api/board?list=&q=&mine=1`     | One board list, searched                                                                                     | read  |
 | `GET /api/tasks?marker=&section=&q=` | TASKS.md lines, by state and section, searched                                                               | read  |
@@ -281,6 +282,53 @@ about), `priority` (the board's, when it placed it), `pr` (`draft`, `ci`,
 
 ```bash
 curl -H "Authorization: Bearer hub_…" "https://hub.example.org/api/v1/today?role=dev&stage=act,next&format=md"
+```
+
+### MCP
+
+`/mcp` is the Hub as an [MCP](https://modelcontextprotocol.io) server, for
+an agent that takes tools rather than addresses, with the same read token
+(`Authorization: Bearer hub_…`). Its tools, all read-only
+(`readOnlyHint`), each answer what the same token reads over HTTP, as each
+asks the read API itself with the caller's credentials:
+
+| Tool           | Arguments                                  | Answers as                                                                                |
+| -------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `today`        | `role` (a hat or `all`), `stages` (a list) | `/api/v1/today`: its Markdown, and its JSON as structured content (with an output schema) |
+| `issue`        | `number`                                   | `/api/issues/:number`                                                                     |
+| `pull_request` | `number`                                   | `/api/prs/:number`                                                                        |
+| `search`       | `query`                                    | `/api/search?q=`                                                                          |
+| `contribute`   | none                                       | `/api/contribute`                                                                         |
+
+The others give the note that titles are data written by others, then the
+JSON, as text and as structured content. What the read API refuses (an
+issue the reader may not see, a role not theirs) comes back as a tool
+error (`isError`), its message the API's.
+
+It speaks Streamable HTTP, a JSON answer to each POST, with no session and
+no stream, to clients of both eras of the protocol:
+
+- **2026-07-28**: no handshake. Each request names its version in
+  `MCP-Protocol-Version`, its method in `Mcp-Method` and, for
+  `tools/call`, the tool in `Mcp-Name`; a header that disagrees with the
+  body is a 400 (`-32020`). `server/discover` gives the versions, the
+  `tools` capability, the instructions and `aurora-hub` as the server.
+- **2025-11-25, 2025-06-18, 2025-03-26**: `initialize` answers the version
+  asked for, or 2025-11-25 for one it doesn't know; then
+  `MCP-Protocol-Version` on each request, 2025-03-26 when absent.
+  `ping` answers.
+
+A version it doesn't know is a 400 (`-32022`, with the versions it knows),
+a method it hasn't a 404 (`-32601`, 2026) and an unknown tool a `-32602`.
+A notification gets a 202. GET and DELETE are 405: there is no stream to
+open nor session to end. A page from another site (its `Origin`) is
+refused (403), against DNS rebinding.
+
+For Claude Code, with the token in `HUB_TOKEN` (Settings › Your agents
+shows it with the Hub's address):
+
+```bash
+claude mcp add --transport http aurora-hub https://hub.example.org/mcp --header "Authorization: Bearer $HUB_TOKEN"
 ```
 
 ## Tokens
