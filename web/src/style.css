@@ -868,6 +868,11 @@ fieldset.segmented {
     monospace;
   user-select: all;
 }
+/* One command to copy whole: it wraps rather than hide its end. */
+.agent-command {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .update {
   display: inline-flex;
   align-items: center;

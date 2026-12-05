@@ -468,8 +468,8 @@ function Agents() {
       <h3>Your agents</h3>
       <p className="hint">
         With a <b>read</b> token, an agent reads the Hub as you: your Today with each item's next step, issues, PRs,
-        search, and the issues offered to you. It reads, never writes. The Hub is an MCP server at <code>{mcp}</code>;
-        for Claude Code, with the token in <code>HUB_TOKEN</code>:
+        search, and the issues offered to you. It reads, never writes. The Hub is an MCP server at <code>{mcp}</code>.
+        For Claude Code, with the token in <code>HUB_TOKEN</code>:
       </p>
       <pre className="agent-command">{`claude mcp add --transport http aurora-hub ${mcp} --header "Authorization: Bearer $HUB_TOKEN"`}</pre>
       <p className="hint">
