@@ -24,23 +24,37 @@ a pull request's content.
 ## How a write is made
 
 - **One module writes.** `src/github/writes.ts` holds the only calls that
-  change GitHub; `test/tooling/github-writes.test.ts` fails if any other
-  file of `src/` calls GitHub with a method other than GET (the webhook
-  redelivery aside, the App's own).
+  change GitHub, the routes its kinds need and no other, and only the
+  queue calls it; `test/tooling/github-writes.test.ts` fails otherwise,
+  and if any other file of `src/` calls GitHub with a method other than
+  GET or holds a GraphQL mutation (GraphQL reads, the App's webhook
+  redelivery and the sign-in's token exchange aside).
 - **Every write is a row first** (`github_writes`): its kind, the issue,
-  whom it is about, who asked and from where, then its state: `queued`,
-  `done` (with what GitHub answered), `skipped` (GitHub can't, and the
-  reason) or `failed` (after five tries, the last error). A worker sends
-  the queued ones in order, one at a time, and tries again later when
-  GitHub doesn't answer or asks to wait.
+  whom it is about and who asked, then its state: `queued`, `sending`,
+  `done`, `skipped` (GitHub can't, with why), `failed` (GitHub refused it,
+  or five tries went unanswered, with the last error) or `cancelled`
+  (never sent: the claim was let go or had ended first).
+- **In order, issue by issue.** A worker sends the due ones one at a time;
+  an issue's writes go in the order they were queued (an unassign never
+  overtakes its assign), and one waiting to be tried again holds back only
+  its own issue's. It tries again after 1, 5, 15 and 60 minutes when GitHub
+  doesn't answer, waits as long as GitHub says on a rate limit, and gives
+  up at once on a 403, 404, 410 or 422. A write left mid-way by a restart
+  is sent again (GitHub takes an assign or unassign twice the same).
+- **Checked before it is sent.** An assign goes only for a claim still
+  waiting for it, on an issue still open with no one else assigned; an
+  unassign only for someone the Hub may have assigned (its assign made, or
+  tried before an error). The others are cancelled.
 - **What GitHub answers is kept at once**: the issue as GitHub returns it
   is stored, so the Hub shows the change before the webhook comes back.
 - **The Team page's history** lists each write once it is settled: who
-  asked, what, and a link to the issue; a skipped or failed one says why.
+  asked, what, and a link to the issue; a skipped or failed one says why. A
+  cancelled one is left out: nothing happened on GitHub.
 - **Only with the App.** With a personal token (no App) nothing is written,
   whatever the switches say.
 - **Off by default.** A switch turns a kind on once the organisation has
-  accepted the App's permission for it (docs/github-app.md).
+  accepted the App's permission for it (docs/github-app.md). Switched off,
+  what was queued is cancelled at the next start, never sent later.
 
 ## Claims
 
@@ -49,18 +63,20 @@ A contributor claims an issue offered to them on Contribute (the
 
 - The claim is made in the Hub at once, as before, then the Hub assigns
   them on GitHub. While it is queued, Contribute says so; once done, the
-  claim and the GitHub assignment are one: the claim stays the Hub's while
-  they are the issue's only assignee.
+  claim and the GitHub assignment are one: the claim holds while they are
+  the issue's only assignee.
 - GitHub assigns only someone who may be: anyone with write access, an
   organisation member with read access, or anyone who has commented on the
-  issue. When they can't be yet (an outside contributor who hasn't
-  commented), the write is skipped and the claim stays the Hub's alone;
-  Contribute says why. A later pull request lets them comment from the
-  Hub, as themselves, which makes them assignable.
-- Letting it go (the claimer's Never mind, or a planner's Release)
-  unassigns them on GitHub, if the Hub assigned them.
-- Someone else assigned on GitHub ends the claim, as before: GitHub wins.
-  So does a claimer taken off the issue on GitHub once the Hub had assigned
-  them.
+  issue (asked per issue first). When they can't be yet (an outside
+  contributor who hasn't commented), the write is skipped and the claim
+  stays the Hub's alone; Contribute says why. A later pull request lets
+  them comment from the Hub, as themselves, which makes them assignable.
+- Letting it go (the claimer's Never mind, or a planner's Release) cancels
+  an assignment not sent yet, or unassigns them on GitHub after it; the
+  planners' offers of the issue stay for when it is free again.
+- Someone else assigned on GitHub ends the claim, as before: GitHub wins,
+  and an assignment not sent yet never is. So does a claimer taken off the
+  issue on GitHub once the Hub had assigned them.
 
-With `writes.claims` off, a claim is the Hub's alone, as it always was.
+With `writes.claims` off, a claim is the Hub's alone, as it always was:
+their own assignment on GitHub ends it too.

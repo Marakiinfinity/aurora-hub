@@ -181,7 +181,7 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
   app.delete('/api/contribute/claims/:number', write, async (req, reply) => {
     const { n } = params(req);
     if (!n) return reply.code(400).send({ error: 'not an issue number' });
-    if (!(await releaseClaim(o.db, n, user(req).login, isPlanner(user(req).roles))))
+    if (!(await releaseClaim(o.db, n, user(req).login, isPlanner(user(req).roles), !!o.writes?.claims)))
       return reply
         .code(404)
         .send({ error: isPlanner(user(req).roles) ? `nobody claimed #${n}` : `you have not claimed #${n}` });

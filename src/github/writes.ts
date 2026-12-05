@@ -14,12 +14,12 @@ export type RestIssue = Record<string, any>;
 
 export interface GitHubWriter {
   /**
-   * Whether `login` may be assigned in the repository: write access, an
-   * organisation member with read access, or (GitHub checks it per issue)
-   * someone who commented on it. GitHub drops an assignee it won't take
+   * Whether `login` may be assigned to issue `number`: write access, an
+   * organisation member with read access, or someone who commented on it
+   * (GitHub's per-issue check). GitHub drops an assignee it won't take
    * without an error, so the writes ask first.
    */
-  canAssign(login: string): Promise<boolean>;
+  canAssign(number: number, login: string): Promise<boolean>;
   /** Adds `login` to the issue's assignees; the issue as GitHub has it now. */
   assign(number: number, login: string): Promise<RestIssue>;
   /** Takes `login` off the issue's assignees; the issue as GitHub has it now. */
@@ -31,9 +31,14 @@ export type WriteRequester = (route: string, options: Record<string, unknown>) =
 
 export function createWriter(request: WriteRequester, owner: string, repo: string): GitHubWriter {
   return {
-    async canAssign(login) {
+    async canAssign(number, login) {
       try {
-        await request('GET /repos/{owner}/{repo}/assignees/{assignee}', { owner, repo, assignee: login });
+        await request('GET /repos/{owner}/{repo}/issues/{issue_number}/assignees/{assignee}', {
+          owner,
+          repo,
+          issue_number: number,
+          assignee: login,
+        });
         return true;
       } catch (err) {
         if ((err as { status?: number }).status === 404) return false;

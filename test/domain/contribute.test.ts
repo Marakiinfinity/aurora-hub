@@ -79,6 +79,10 @@ describe('claims', () => {
     // Only them, whatever the case.
     expect(claimHolds(['carla'], c('assigned'))).toBe(true);
     expect(claimHolds(['Carla'], c('queued'))).toBe(true);
+    // A claim the Hub isn't writing is spent by their own assignment, as it always was.
+    expect(claimHolds(['Carla'], c(null))).toBe(false);
+    expect(claimHolds(['Carla'], c('hub-only'))).toBe(false);
+    expect(claimHolds(['Carla'], c('failed'))).toBe(false);
     // Someone else, or them and someone else: GitHub wins.
     expect(claimHolds(['dan'], c('assigned'))).toBe(false);
     expect(claimHolds(['Carla', 'dan'], c('assigned'))).toBe(false);

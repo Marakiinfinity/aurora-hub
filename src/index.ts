@@ -12,7 +12,7 @@ import { cachedTeamMembers, orgTeams, teamMembers, teamMembership } from './auth
 import { githubAccess, loadConfig } from './config/config.js';
 import { openDb } from './db/client.js';
 import { type AppClient, createAppClient, createTokenClient, type GitHubApi } from './github/client.js';
-import { WriteWorker } from './github/write-queue.js';
+import { abandonQueued, WriteWorker } from './github/write-queue.js';
 import { buildServer } from './http/server.js';
 import { Notifier } from './notify/notifier.js';
 import { webRoot } from './paths.js';
@@ -180,6 +180,8 @@ const writer =
     : null;
 if (config.writes.claims && !appClient)
   log.warn("writes.claims is on, but the Hub has no GitHub App: claims stay the Hub's alone");
+// Switched off: what was queued is never sent (weeks later, it could undo what was done on GitHub since).
+if (!writer) await abandonQueued(db);
 const app = await buildServer({
   db,
   bus,

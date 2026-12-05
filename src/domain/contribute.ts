@@ -40,13 +40,17 @@ const sameLogin = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /**
  * Whether a claim still holds against the issue's GitHub assignees: none
- * (the claim is the assignment), or only its claimer (the Hub assigned
- * them). Once the Hub had assigned them, no assignee means GitHub took them
- * off: the claim is spent, as with anyone else assigned.
+ * (the claim is the assignment), or only its claimer while the Hub is
+ * assigning them or has (`queued`, `assigned`). Once the Hub had assigned
+ * them, no assignee means GitHub took them off: the claim is spent. Any
+ * other assignee spends it, as it always did: a claim the Hub isn't
+ * writing (the switch off, GitHub unable to assign them) is spent by their
+ * own assignment on GitHub too, which then is simply theirs.
  */
 export function claimHolds(assignees: string[], claim: IssueClaim): boolean {
   if (!assignees.length) return claim.github !== 'assigned';
-  return assignees.length === 1 && sameLogin(assignees[0] as string, claim.login);
+  const writing = claim.github === 'queued' || claim.github === 'assigned';
+  return writing && assignees.length === 1 && sameLogin(assignees[0] as string, claim.login);
 }
 
 /**

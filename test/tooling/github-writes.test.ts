@@ -1,7 +1,8 @@
 // The write path's guard (AGENTS.md rule 3, docs/writes.md): nothing in src/
-// calls GitHub with a method other than GET, or sends a GraphQL mutation,
-// but src/github/writes.ts; and it offers only the kinds docs/writes.md
-// lists. A new kind is a design discussion first: it changes this test too.
+// changes GitHub but src/github/writes.ts, which calls only the routes its
+// kinds need; only the queue calls the writer, so every write is queued and
+// recorded; and the kinds are the ones docs/writes.md lists. A new kind is a
+// design discussion first: it changes this test too.
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -9,7 +10,6 @@ import { describe, expect, it } from 'vitest';
 import { WRITE_KINDS } from '../../src/github/writes.js';
 
 const ROOT = join(import.meta.dirname, '..', '..');
-const SRC = join(ROOT, 'src');
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -17,29 +17,70 @@ function files(dir: string): string[] {
     return statSync(path).isDirectory() ? files(path) : /\.(ts|graphql)$/.test(name) ? [path] : [];
   });
 }
+const SOURCES = files(join(ROOT, 'src')).map((path) => ({
+  file: relative(ROOT, path),
+  text: readFileSync(path, 'utf8'),
+}));
+const code = (line: string) => !/^\s*(\/\/|\*|\/\*)/.test(line);
 
-/** A route of GitHub's REST API with a method that changes something, in a string. */
-const WRITE_ROUTE = /['"`](POST|PUT|PATCH|DELETE) \/(repos|orgs|projects|user|users|teams|app|installation)\b/;
-/** The one non-GET the Hub may send outside the write path: asking the App to resend a webhook delivery. */
-const ALLOWED = new Set(['src/github/client.ts: POST /app/hook/deliveries/{delivery_id}/attempts']);
+/** A route of GitHub's REST API, in a string. */
+const ROUTE = /['"`](GET|POST|PUT|PATCH|DELETE) (\/[^'"`]*)/g;
+/** The routes writes.ts may call: its kinds' and the check before an assign. */
+const WRITE_ROUTES = [
+  'GET /repos/{owner}/{repo}/issues/{issue_number}/assignees/{assignee}',
+  'POST /repos/{owner}/{repo}/issues/{issue_number}/assignees',
+  'DELETE /repos/{owner}/{repo}/issues/{issue_number}/assignees',
+];
+/**
+ * The non-GETs the Hub may send outside the write path: GraphQL reads (a
+ * mutation is caught apart), the App's webhook redelivery, and the
+ * sign-in's token exchange.
+ */
+const ALLOWED = new Set([
+  'src/github/client.ts: POST /graphql',
+  'src/github/client.ts: POST /app/hook/deliveries/{delivery_id}/attempts',
+  'src/auth/github-oauth.ts: method POST',
+]);
 
 describe('the write path', () => {
   it('is the only place in src/ that changes GitHub', () => {
     const found: string[] = [];
-    for (const path of files(SRC)) {
-      const file = relative(ROOT, path);
+    for (const { file, text } of SOURCES) {
       if (file === 'src/github/writes.ts') continue;
-      for (const line of readFileSync(path, 'utf8').split('\n')) {
-        const route = WRITE_ROUTE.exec(line);
-        if (route) {
-          const call = `${file}: ${line.slice(route.index + 1).split(/['"`]/)[0]}`;
-          if (!ALLOWED.has(call)) found.push(call);
-        }
-        if (/\bmutation\b\s*[A-Za-z({]/.test(line) && !line.trim().startsWith('//') && !line.trim().startsWith('*'))
+      const github = /octokit|github\.com|\/graphql/i.test(text);
+      for (const line of text.split('\n').filter(code)) {
+        for (const [, method, route] of line.matchAll(ROUTE))
+          if (method !== 'GET' && !ALLOWED.has(`${file}: ${method} ${route}`))
+            found.push(`${file}: ${method} ${route}`);
+        if (/octokit\.rest\b/.test(line)) found.push(`${file}: octokit.rest: ${line.trim()}`);
+        const m = /method:\s*['"`](POST|PUT|PATCH|DELETE)/.exec(line);
+        if (m && github && !ALLOWED.has(`${file}: method ${m[1]}`))
+          found.push(`${file}: method ${m[1]}: ${line.trim()}`);
+        if (
+          /(^|[\s`'"{(])mutation\b\s*[A-Za-z({]?/.test(line) &&
+          (file.endsWith('.graphql') || /[`'"]\s*mutation\b/.test(line))
+        )
           found.push(`${file}: a GraphQL mutation: ${line.trim()}`);
       }
     }
     expect(found).toEqual([]);
+  });
+
+  it('calls only the routes its kinds need', () => {
+    const text = SOURCES.find((s) => s.file === 'src/github/writes.ts')?.text ?? '';
+    const routes = [...text.matchAll(ROUTE)].map(([, method, route]) => `${method} ${route}`);
+    expect(routes.sort()).toEqual([...WRITE_ROUTES].sort());
+    expect(text).not.toMatch(/octokit|fetch\(|graphql/i);
+  });
+
+  it('is reached through the queue alone: only it calls the writer, and only start-up hands it over', () => {
+    const calls = SOURCES.filter(({ text }) => /(?<!Object)\.(assign|unassign|canAssign)\(/.test(text)).map(
+      (s) => s.file,
+    );
+    expect(calls).toEqual(['src/github/write-queue.ts']);
+    // Its own field aside (`this.writer`): who takes the App client's writer.
+    const holders = SOURCES.filter(({ text }) => /(?<!this)\.writer\b/.test(text)).map((s) => s.file);
+    expect(holders.sort()).toEqual(['src/index.ts']);
   });
 
   it('writes the kinds docs/writes.md lists, and no other', () => {

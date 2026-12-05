@@ -14,7 +14,13 @@ import { claimIssue, dropSpentOffers, loadClaims, offerIssue, releaseClaim } fro
 import type { Db } from '../../src/db/client.js';
 import { githubWrites, issueOffers, issues } from '../../src/db/schema.js';
 import { GitHubRateLimitError } from '../../src/github/client.js';
-import { loadWriteLog, NOT_ASSIGNABLE, processWrite, requeueSending } from '../../src/github/write-queue.js';
+import {
+  abandonQueued,
+  loadWriteLog,
+  NOT_ASSIGNABLE,
+  processWrite,
+  requeueSending,
+} from '../../src/github/write-queue.js';
 import type { GitHubWriter, RestIssue } from '../../src/github/writes.js';
 import { buildServer } from '../../src/http/server.js';
 import { localBus } from '../../src/redis.js';
@@ -53,19 +59,24 @@ class FakeGitHub implements GitHubWriter {
   fail: Error | null = null;
   /** GitHub drops an assignee it won't take, without an error. */
   drops = false;
+  /** Runs while an assign is being made: what happens in the Hub meanwhile. */
+  during: (() => Promise<void>) | null = null;
   private tick = 0;
   private answer(n: number) {
     this.tick++;
     return rest(n, this.assignees.get(n) ?? [], later(this.tick * 1000).toISOString());
   }
-  async canAssign(login: string) {
-    this.calls.push(`can ${login}`);
+  async canAssign(n: number, login: string) {
+    this.calls.push(`can #${n} ${login}`);
     if (this.fail) throw this.fail;
     return this.assignable.has(login.toLowerCase());
   }
   async assign(n: number, login: string) {
     this.calls.push(`assign #${n} ${login}`);
     if (this.fail) throw this.fail;
+    const during = this.during;
+    this.during = null;
+    await during?.();
     if (!this.drops) this.assignees.set(n, [...(this.assignees.get(n) ?? []), login]);
     return this.answer(n);
   }
@@ -107,7 +118,7 @@ describe('a claim, with the switch on', () => {
     expect(await writes()).toEqual([['assign', 10, 'Carla', 'queued']]);
 
     expect(await work()).toMatchObject({ kind: 'assign', number: 10, state: 'done' });
-    expect(gh.calls).toEqual(['can Carla', 'assign #10 Carla']);
+    expect(gh.calls).toEqual(['can #10 Carla', 'assign #10 Carla']);
     expect(await assigneesOf(10)).toEqual(['Carla']);
     expect((await claimOf(10))?.github).toBe('assigned');
     expect(await writes()).toEqual([['assign', 10, 'Carla', 'done']]);
@@ -143,7 +154,7 @@ describe('a claim, with the switch on', () => {
   it("stays the Hub's when GitHub can't assign them yet, or drops them without a word", async () => {
     await claimIssue(db, 10, 'Eve', true);
     expect(await work()).toMatchObject({ state: 'skipped' });
-    expect(gh.calls).toEqual(['can Eve']);
+    expect(gh.calls).toEqual(['can #10 Eve']);
     expect((await claimOf(10))?.github).toBe('hub-only');
     expect(await assigneesOf(10)).toEqual([]);
 
@@ -159,11 +170,95 @@ describe('a claim, with the switch on', () => {
   });
 });
 
-describe('a claim let go', () => {
-  it('before its assignment was made: never made', async () => {
+describe('a claim and GitHub at once', () => {
+  it("let go while its assignment is being made: undone after, and the planners' offers kept", async () => {
+    await offerIssue(db, 10, 'Dana', 'pm');
     await claimIssue(db, 10, 'Carla', true);
-    expect(await releaseClaim(db, 10, 'Carla', false)).toBe('Carla');
-    expect(await writes()).toEqual([['assign', 10, 'Carla', 'skipped']]);
+    // Carla lets it go while GitHub is assigning her.
+    gh.during = async () => {
+      await releaseClaim(db, 10, 'Carla', false, true);
+      await dropSpentOffers(db, REPO.id);
+    };
+    expect(await work()).toMatchObject({ kind: 'assign', state: 'done' });
+    expect(await assigneesOf(10)).toEqual(['Carla']);
+    // Assigned, no claim, its unassign queued: the offers stay for when it is free.
+    await dropSpentOffers(db, REPO.id);
+    expect(await db.select().from(issueOffers)).toHaveLength(1);
+    expect(await work()).toMatchObject({ kind: 'unassign', state: 'done' });
+    expect(await assigneesOf(10)).toEqual([]);
+    await dropSpentOffers(db, REPO.id);
+    expect(await db.select().from(issueOffers)).toHaveLength(1);
+  });
+
+  it('let go and claimed again while the first is being made: the new claim waits for its own', async () => {
+    await claimIssue(db, 10, 'Carla', true);
+    gh.during = async () => {
+      await releaseClaim(db, 10, 'Carla', false, true);
+      await claimIssue(db, 10, 'Carla', true);
+    };
+    await work();
+    // The first assign didn't mark the new claim.
+    expect((await claimOf(10))?.github).toBe('queued');
+    expect(await work()).toMatchObject({ kind: 'unassign', state: 'done' });
+    await dropSpentOffers(db, REPO.id);
+    expect((await claimOf(10))?.github).toBe('queued');
+    expect(await work()).toMatchObject({ kind: 'assign', state: 'done' });
+    expect((await claimOf(10))?.github).toBe('assigned');
+    expect(await assigneesOf(10)).toEqual(['Carla']);
+  });
+
+  it('ended on GitHub before its assignment was sent: never sent', async () => {
+    gh.fail = Object.assign(new Error('Bad gateway'), { status: 502 });
+    await claimIssue(db, 10, 'Carla', true);
+    await work();
+    gh.fail = null;
+    // A maintainer assigns Bob meanwhile: GitHub wins.
+    await storeIssueRest(db, REPO.id, rest(10, ['bob'], later(30_000).toISOString()));
+    await dropSpentOffers(db, REPO.id);
+    expect(await claimOf(10)).toBeUndefined();
+    expect(await writes()).toEqual([['assign', 10, 'Carla', 'cancelled']]);
+    expect(await work(later(120_000))).toBeNull();
+    expect(gh.calls).toEqual(['can #10 Carla']);
+  });
+
+  it('a queued assign whose claim is gone, or whose issue closed, is cancelled by the worker', async () => {
+    await claimIssue(db, 10, 'Carla', true);
+    await storeIssueRest(db, REPO.id, { ...rest(10, [], later(1000).toISOString()), state: 'closed' });
+    expect(await work()).toMatchObject({ state: 'cancelled' });
+    expect(gh.calls).toEqual([]);
+  });
+});
+
+describe('with the switch off', () => {
+  it('a claim spent by their own assignment on GitHub, as it always was', async () => {
+    await claimIssue(db, 10, 'Carla', false);
+    await storeIssueRest(db, REPO.id, rest(10, ['Carla'], later(1000).toISOString()));
+    await dropSpentOffers(db, REPO.id);
+    expect(await claimOf(10)).toBeUndefined();
+  });
+
+  it('nothing queued is ever sent, and letting go queues nothing', async () => {
+    await claimIssue(db, 10, 'Carla', true);
+    await work();
+    await claimIssue(db, 11, 'Dana', true);
+    // The switch turned off, the Hub started again.
+    await abandonQueued(db);
+    await releaseClaim(db, 10, 'Carla', false, false);
+    expect(await writes()).toEqual([
+      ['assign', 10, 'Carla', 'done'],
+      ['assign', 11, 'Dana', 'cancelled'],
+    ]);
+    expect((await claimOf(11))?.github).toBeNull();
+    expect(await work(later(60_000))).toBeNull();
+  });
+});
+
+describe('a claim let go', () => {
+  it('before its assignment was made: never made, and out of the history', async () => {
+    await claimIssue(db, 10, 'Carla', true);
+    expect(await releaseClaim(db, 10, 'Carla', false, true)).toBe('Carla');
+    expect(await writes()).toEqual([['assign', 10, 'Carla', 'cancelled']]);
+    expect(await loadWriteLog(db)).toEqual([]);
     expect(await work()).toBeNull();
     expect(gh.calls).toEqual([]);
   });
@@ -171,7 +266,7 @@ describe('a claim let go', () => {
   it('once made: unassigned, by its claimer or by a planner', async () => {
     await claimIssue(db, 10, 'Carla', true);
     await work();
-    await releaseClaim(db, 10, 'pm', true);
+    await releaseClaim(db, 10, 'pm', true, true);
     expect(await writes()).toEqual([
       ['assign', 10, 'Carla', 'done'],
       ['unassign', 10, 'Carla', 'queued'],
@@ -184,10 +279,10 @@ describe('a claim let go', () => {
 
   it("never unassigns a claim the Hub didn't make on GitHub", async () => {
     await claimIssue(db, 10, 'Carla', false);
-    await releaseClaim(db, 10, 'Carla', false);
+    await releaseClaim(db, 10, 'Carla', false, true);
     await claimIssue(db, 11, 'Eve', true);
     await work();
-    await releaseClaim(db, 11, 'Eve', false);
+    await releaseClaim(db, 11, 'Eve', false, true);
     expect(await writes()).toEqual([['assign', 11, 'Eve', 'skipped']]);
   });
 });
@@ -202,16 +297,23 @@ describe('what GitHub refuses', () => {
     expect(w?.error).toBe('403: Resource not accessible by integration');
   });
 
-  it('for now: tried again later, five times at most, and nothing behind it overtakes it', async () => {
+  it("for now: tried again later, five times at most; its issue's next writes wait, other issues' don't", async () => {
     gh.fail = Object.assign(new Error('Bad gateway'), { status: 502 });
     await claimIssue(db, 10, 'Carla', true);
-    await claimIssue(db, 11, 'Dana', true);
     expect(await work()).toMatchObject({ number: 10, state: 'queued' });
-    // Not due yet: #11 waits behind it.
-    expect(await work(later(30_000))).toBeNull();
     gh.fail = null;
-    expect(await work(later(61_000))).toMatchObject({ number: 10, state: 'done' });
-    expect(await work(later(62_000))).toMatchObject({ number: 11, state: 'done' });
+    // Another issue's write goes through meanwhile.
+    await claimIssue(db, 11, 'Dana', true);
+    expect(await work(later(1000))).toMatchObject({ number: 11, state: 'done' });
+    // #10's release waits behind its assign.
+    await releaseClaim(db, 10, 'Carla', false, true);
+    expect(await writes()).toEqual([
+      ['assign', 10, 'Carla', 'cancelled'],
+      ['assign', 11, 'Dana', 'done'],
+      ['unassign', 10, 'Carla', 'queued'],
+    ]);
+    // It was tried once: GitHub may have taken it before the error, so the unassign goes out.
+    expect(await work(later(2000))).toMatchObject({ kind: 'unassign', number: 10, state: 'done' });
 
     gh.fail = Object.assign(new Error('Bad gateway'), { status: 502 });
     await claimIssue(db, 12, 'Carla', true);
@@ -221,6 +323,22 @@ describe('what GitHub refuses', () => {
       at = new Date(at.getTime() + 2 * 3_600_000);
     }
     expect(await work(at)).toMatchObject({ state: 'failed' });
+  });
+
+  it("a 401 is tried again: the installation's token, not a refusal", async () => {
+    gh.fail = Object.assign(new Error('Bad credentials'), { status: 401 });
+    await claimIssue(db, 10, 'Carla', true);
+    expect(await work()).toMatchObject({ state: 'queued' });
+  });
+
+  it("a write left `sending` holds its issue's next writes until it is made", async () => {
+    await claimIssue(db, 10, 'Carla', true);
+    await db.update(githubWrites).set({ state: 'sending' });
+    await releaseClaim(db, 10, 'Carla', false, true);
+    await claimIssue(db, 11, 'Dana', true);
+    // #10's unassign waits; #11 goes.
+    expect(await work()).toMatchObject({ number: 11, state: 'done' });
+    expect(await work()).toBeNull();
   });
 
   it('a rate limit: waits until GitHub said, without counting a try', async () => {
@@ -246,7 +364,7 @@ describe('the history', () => {
   it('says what was written, at whose asking, newest first, and why one was not', async () => {
     await claimIssue(db, 10, 'Carla', true);
     await work(later(1000));
-    await releaseClaim(db, 10, 'pm', true);
+    await releaseClaim(db, 10, 'pm', true, true);
     await work(later(2000));
     await claimIssue(db, 11, 'Eve', true);
     await work(later(3000));

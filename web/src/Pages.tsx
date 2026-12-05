@@ -1084,7 +1084,7 @@ function ClaimOnGithub({ state }: { state: NonNullable<ClaimedIssue['github']> }
     failed: [
       'tone-warn',
       'not assigned on GitHub',
-      "GitHub refused the assignment; a planner sees why in the Team page's history. It stays your claim in the Hub.",
+      "The assignment couldn't be made on GitHub; a planner sees why in the Team page's history. It stays your claim in the Hub.",
     ],
   }[state];
   return (

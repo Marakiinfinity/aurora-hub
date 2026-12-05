@@ -761,8 +761,11 @@ export const githubWrites = pgTable(
     login: text('login').notNull(),
     /** Who asked: the claimer, a planner, or `aurora-hub` for the Hub's own. */
     askedBy: text('asked_by').notNull(),
-    /** `sending` while the worker makes it; back to `queued` after a crash. */
-    state: text('state', { enum: ['queued', 'sending', 'done', 'skipped', 'failed'] })
+    /**
+     * `sending` while the worker makes it (back to `queued` after a crash);
+     * `cancelled` when it was never sent (a claim let go or ended first).
+     */
+    state: text('state', { enum: ['queued', 'sending', 'done', 'skipped', 'failed', 'cancelled'] })
       .notNull()
       .default('queued'),
     attempts: integer('attempts').notNull().default(0),

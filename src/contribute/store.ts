@@ -10,6 +10,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { accessLog, githubWrites, issueClaims, issueOffers, issues } from '../db/schema.js';
 import { claimHolds, type IssueClaim, type IssueOffer } from '../domain/contribute.js';
+import { CANCELLED } from '../github/write-queue.js';
 import { iso } from '../state/pr-state-store.js';
 
 export async function loadOffers(db: Db): Promise<IssueOffer[]> {
@@ -82,7 +83,13 @@ export async function claimIssue(
  * planner (`anyone`) for whoever holds it. The claimer's login, or null when
  * there was nothing for them to let go.
  */
-export async function releaseClaim(db: Db, number: number, by: string, anyone: boolean): Promise<string | null> {
+export async function releaseClaim(
+  db: Db,
+  number: number,
+  by: string,
+  anyone: boolean,
+  write = false,
+): Promise<string | null> {
   return db.transaction(async (tx) => {
     const mine = sql`lower(${issueClaims.login}) = ${by.toLowerCase()}`;
     const [gone] = await tx
@@ -94,13 +101,23 @@ export async function releaseClaim(db: Db, number: number, by: string, anyone: b
     await tx
       .insert(accessLog)
       .values({ by, text: own ? `let #${number} go` : `released ${gone.login}'s claim of #${number}` });
-    // Its assignment not made yet: never made. Made, or being made: undone after it.
-    const cancelled = await tx
+    // Its assignment not sent yet: never sent.
+    const [cancelled] = await tx
       .update(githubWrites)
-      .set({ state: 'skipped', error: 'let go before it was made', doneAt: new Date().toISOString() })
-      .where(and(eq(githubWrites.kind, 'assign'), eq(githubWrites.number, number), eq(githubWrites.state, 'queued')))
-      .returning({ id: githubWrites.id });
-    if (!cancelled.length && (gone.github === 'queued' || gone.github === 'assigned'))
+      .set({ state: 'cancelled', error: CANCELLED.letGo, doneAt: new Date().toISOString() })
+      .where(
+        and(
+          eq(githubWrites.kind, 'assign'),
+          eq(githubWrites.number, number),
+          sql`lower(${githubWrites.login}) = ${gone.login.toLowerCase()}`,
+          eq(githubWrites.state, 'queued'),
+        ),
+      )
+      .returning({ attempts: githubWrites.attempts });
+    // Made, being made, or tried (GitHub may have taken it before an error): undone after it. The
+    // worker sends it only if the Hub may have assigned them (src/github/write-queue.ts).
+    const tried = !cancelled || cancelled.attempts > 0;
+    if (write && tried && (gone.github === 'queued' || gone.github === 'assigned' || gone.github === 'failed'))
       await tx.insert(githubWrites).values({ kind: 'unassign', number, login: gone.login, askedBy: by });
     return gone.login;
   });
@@ -111,11 +128,17 @@ export async function releaseClaim(db: Db, number: number, by: string, anyone: b
  * since: done with, they would come back (with an old claim) once reopened
  * or unassigned. A claim holding against its issue's assignees (its
  * claimer assigned by the Hub, src/domain/contribute.ts claimHolds) is
- * kept, and the offers of its issue with it, for when it is let go. Only
- * what the issues table says, never an issue it lacks.
+ * kept, and the offers of its issue with it, for when it is let go; so are
+ * the offers of an issue whose only assignee the Hub is about to unassign
+ * (a claim let go). A spent claim's assignment not sent yet is never sent.
+ * Only what the issues table says, never an issue it lacks.
  */
 export async function dropSpentOffers(db: Db, repoId: number): Promise<void> {
   const claims = await loadClaims(db);
+  const leaving = await db
+    .select({ number: githubWrites.number, login: githubWrites.login })
+    .from(githubWrites)
+    .where(and(eq(githubWrites.kind, 'unassign'), inArray(githubWrites.state, ['queued', 'sending'])));
   const offered = (await db.selectDistinct({ number: issueOffers.number }).from(issueOffers)).map((o) => o.number);
   const numbers = [...new Set([...claims.map((c) => c.number), ...offered])];
   if (!numbers.length) return;
@@ -124,14 +147,33 @@ export async function dropSpentOffers(db: Db, repoId: number): Promise<void> {
     .from(issues)
     .where(and(eq(issues.repoId, repoId), inArray(issues.number, numbers)));
   const claimOf = new Map(claims.map((c) => [c.number, c]));
-  const spentClaims: number[] = [];
+  const spentClaims: IssueClaim[] = [];
   const spentOffers: number[] = [];
   for (const r of rows) {
     const claim = claimOf.get(r.number);
     const holds = !!claim && r.state !== 'closed' && claimHolds(r.assignees, claim);
-    if (claim && !holds) spentClaims.push(r.number);
-    if (r.state === 'closed' || (r.assignees.length > 0 && !holds)) spentOffers.push(r.number);
+    if (claim && !holds) spentClaims.push(claim);
+    const unassigning =
+      r.assignees.length === 1 &&
+      leaving.some((l) => l.number === r.number && l.login.toLowerCase() === (r.assignees[0] as string).toLowerCase());
+    if (r.state === 'closed' || (r.assignees.length > 0 && !holds && !unassigning)) spentOffers.push(r.number);
   }
   if (spentOffers.length) await db.delete(issueOffers).where(inArray(issueOffers.number, spentOffers));
-  if (spentClaims.length) await db.delete(issueClaims).where(inArray(issueClaims.number, spentClaims));
+  for (const c of spentClaims)
+    await db.transaction(async (tx) => {
+      // By its claimer: a claim made since the read is another's, not spent.
+      const who = sql`lower(${issueClaims.login}) = ${c.login.toLowerCase()}`;
+      await tx.delete(issueClaims).where(and(eq(issueClaims.number, c.number), who));
+      await tx
+        .update(githubWrites)
+        .set({ state: 'cancelled', error: CANCELLED.ended, doneAt: new Date().toISOString() })
+        .where(
+          and(
+            eq(githubWrites.kind, 'assign'),
+            eq(githubWrites.number, c.number),
+            sql`lower(${githubWrites.login}) = ${c.login.toLowerCase()}`,
+            eq(githubWrites.state, 'queued'),
+          ),
+        );
+    });
 }
