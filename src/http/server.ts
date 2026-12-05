@@ -13,6 +13,7 @@ import { webhookRoute } from '../webhooks/route.js';
 import type { WidgetService } from '../widgets/service.js';
 import { registerWork } from '../work/route.js';
 import { registerAccess } from './access.js';
+import { registerAgentApi } from './agent.js';
 import { registerApi } from './api.js';
 import { registerBrowse } from './browse.js';
 import { registerContribute } from './contribute.js';
@@ -164,6 +165,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
       sessionCheckMs: deps.sessionCheckMs,
     });
+    await registerAgentApi(app, { widgets: deps.widgets });
     await registerPages(app, {
       db: deps.db,
       viewAs,

@@ -86,55 +86,57 @@ export const STAGES: readonly Stage[] = ['act', 'next', 'flight', 'others', 'par
 export type Role = Hat;
 
 /** Why an item is where it is: a closed list, which the pages put in words. */
-export type ReasonCode =
+export const REASON_CODES = [
   // act: yours
-  | 'session'
-  | 'ci-failed'
-  | 'changes-asked'
-  | 'conflict'
-  | 'reviewing'
-  | 're-review'
-  | 'to-test'
+  'session',
+  'ci-failed',
+  'changes-asked',
+  'conflict',
+  'reviewing',
+  're-review',
+  'to-test',
   // act: a maintainer's
-  | 'runs-to-approve'
-  | 'decision'
-  | 'to-merge'
-  | 'queue-blocked'
-  | 'queue-stuck'
+  'runs-to-approve',
+  'decision',
+  'to-merge',
+  'queue-blocked',
+  'queue-stuck',
   // act: a planner's
-  | 'triage'
-  | 'nobody-on-it'
-  | 'claim-quiet'
-  | 'qa-quiet'
-  | 'no-qa'
-  | 'reporter-answered'
-  | 'no-answer'
-  | 'todo-untouched'
-  | 'offer-quiet'
-  | 'offer-next'
-  | 'blocked-session'
-  | 'stuck-pr'
-  | 'stuck-issue'
+  'triage',
+  'nobody-on-it',
+  'claim-quiet',
+  'qa-quiet',
+  'no-qa',
+  'reporter-answered',
+  'no-answer',
+  'todo-untouched',
+  'offer-quiet',
+  'offer-next',
+  'blocked-session',
+  'stuck-pr',
+  'stuck-issue',
   // next
-  | 'next-review'
-  | 'todo'
-  | 'urgent'
-  | 'claimed'
+  'next-review',
+  'todo',
+  'urgent',
+  'claimed',
   // flight
-  | 'in-progress'
-  | 'awaits-decision'
-  | 'ready'
-  | 'merge-queue'
-  | 'no-pr'
+  'in-progress',
+  'awaits-decision',
+  'ready',
+  'merge-queue',
+  'no-pr',
   // others
-  | 'in-review'
-  | 'runs-pending'
-  | 'slot'
-  | 'with-qa'
-  | 'with-author'
+  'in-review',
+  'runs-pending',
+  'slot',
+  'with-qa',
+  'with-author',
   // parked
-  | 'draft'
-  | 'on-hold';
+  'draft',
+  'on-hold',
+] as const;
+export type ReasonCode = (typeof REASON_CODES)[number];
 
 /** A reporter's task (a worktree on someone's PC), as a person's work shows it. */
 export interface TaskRef {

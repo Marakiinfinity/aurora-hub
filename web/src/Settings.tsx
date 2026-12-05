@@ -361,7 +361,7 @@ function Tokens() {
       <h3>API tokens</h3>
       <p className="hint">
         A <b>read</b> token is for your own scripts, tools and agents: it reads the Hub's API as you, nothing else. Send
-        it as <code>Authorization: Bearer hub_…</code> to <code>/api/me/work</code> (your Today, for an agent),{' '}
+        it as <code>Authorization: Bearer hub_…</code> to <code>/api/v1/today</code> (your Today, for an agent),{' '}
         <code>/api/prs</code> or <code>/api/widgets/&lt;id&gt;</code>. A <b>report</b> token is for the agent-task
         reporter below: it only sends your tasks, and reads your Act now count for the tray, nothing else. A token stops
         working when it expires, or if you leave the team.

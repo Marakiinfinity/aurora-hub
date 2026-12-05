@@ -465,9 +465,11 @@ One the Hub hasn't read that way yet shows until it has.
 
 ## Your work, one engine
 
-Today, Pulse's You tile and a person's page show one engine's answer, `buildMyWork`
+Today, Pulse's You tile, a person's page and the agents' Today
+([`/api/v1/today`](api.md#agents)) show one engine's answer, `buildMyWork`
 (`src/widgets/my-work.ts`): none of them selects anything of its own, and a
-test fails if one starts to (`test/widgets/my-work-contract.test.ts`). It
+test fails if one starts to (`test/widgets/my-work-contract.test.ts`,
+`test/widgets/agent-today.test.ts`). It
 places each item of a person once, in the first of five stages that takes
 it:
 

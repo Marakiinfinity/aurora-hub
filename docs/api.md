@@ -13,31 +13,33 @@ models leave out the rest.
 
 ## Reading
 
-| Request                              | Returns                                                                                                     | Token |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------- | ----- |
-| `GET /api/widgets/:id`               | One widget's model (`me`, `board` and `today` are the signed-in user's)                                     | read  |
-| `GET /api/prs`                       | Every open PR, bots left out: panel order, hidden last                                                      | read  |
-| `GET /api/prs/:number`               | One PR: branch, checks, last review; merged and closed too ([below](#one-pr))                               | read  |
-| `GET /api/issues/:number`            | One issue: column, Priority, people, epic, the PRs closing it ([below](#one-issue))                         | read  |
-| `GET /api/search?q=`                 | PRs, issues, milestones and TASKS.md lines: words and filters ([below](#search))                            | read  |
-| `GET /api/search/values?key=&q=`     | The values a search filter can take                                                                         | read  |
-| `GET /api/people/:login`             | Someone: their work by stage, epics, agents, merges ([below](#people-epics-and-milestones))                 | read  |
-| `GET /api/epics/:number`             | An epic: its sub-issues by board column, with the PRs closing them                                          | read  |
-| `GET /api/milestones/:number`        | A milestone: its issues by board column, its epics                                                          | read  |
-| `GET /api/qa`                        | The issues given to a QA, and what each QA has done ([below](#people-epics-and-milestones))                 | read  |
-| `GET /api/releases?count=`           | The newest stable releases and the PRs merged in each ([below](#releases))                                  | read  |
-| `GET /api/contribute`                | The issues offered to you to take, and yours; a planner: everyone's ([below](#people-epics-and-milestones)) | read  |
-| `GET /api/plan`                      | The planners' Control room ([below](#people-epics-and-milestones)); 403 for anyone else                     | read  |
-| `GET /api/plan/as/<login>`           | A planner's View as: who they are, their roles and access; 403 for anyone else, 404 for a stranger          | read  |
-| `GET /api/me/queue`                  | The `me` model: your work's counts by stage and its first items                                             | read  |
-| `GET /api/me/work`                   | Your work: every item, by stage ([below](#your-work))                                                       | read  |
-| `GET /api/me`                        | Who is signed in: roles, `access` (what they see, why: `from`), `owner` (`{planner}`, or null) and `token`  | read  |
-| `GET /api/board?list=&q=&mine=1`     | One board list, searched                                                                                    | read  |
-| `GET /api/tasks?marker=&section=&q=` | TASKS.md lines, by state and section, searched                                                              | read  |
-| `GET /api/status`                    | The Hub's status panel                                                                                      | read  |
-| `GET /api/ws` (websocket)            | Live models ([below](#websocket))                                                                           | no    |
-| `GET /api/version`                   | The running Hub's build id                                                                                  | —     |
-| `GET /calendar/<token>.ics`          | The calendar feed (no session: the token is the key)                                                        | —     |
+| Request                              | Returns                                                                                                      | Token |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------ | ----- |
+| `GET /api/widgets/:id`               | One widget's model (`me`, `board` and `today` are the signed-in user's)                                      | read  |
+| `GET /api/prs`                       | Every open PR, bots left out: panel order, hidden last                                                       | read  |
+| `GET /api/prs/:number`               | One PR: branch, checks, last review; merged and closed too ([below](#one-pr))                                | read  |
+| `GET /api/issues/:number`            | One issue: column, Priority, people, epic, the PRs closing it ([below](#one-issue))                          | read  |
+| `GET /api/search?q=`                 | PRs, issues, milestones and TASKS.md lines: words and filters ([below](#search))                             | read  |
+| `GET /api/search/values?key=&q=`     | The values a search filter can take                                                                          | read  |
+| `GET /api/people/:login`             | Someone: their work by stage, epics, agents, merges ([below](#people-epics-and-milestones))                  | read  |
+| `GET /api/epics/:number`             | An epic: its sub-issues by board column, with the PRs closing them                                           | read  |
+| `GET /api/milestones/:number`        | A milestone: its issues by board column, its epics                                                           | read  |
+| `GET /api/qa`                        | The issues given to a QA, and what each QA has done ([below](#people-epics-and-milestones))                  | read  |
+| `GET /api/releases?count=`           | The newest stable releases and the PRs merged in each ([below](#releases))                                   | read  |
+| `GET /api/contribute`                | The issues offered to you to take, and yours; a planner: everyone's ([below](#people-epics-and-milestones))  | read  |
+| `GET /api/plan`                      | The planners' Control room ([below](#people-epics-and-milestones)); 403 for anyone else                      | read  |
+| `GET /api/plan/as/<login>`           | A planner's View as: who they are, their roles and access; 403 for anyone else, 404 for a stranger           | read  |
+| `GET /api/me/queue`                  | The `me` model: your work's counts by stage and its first items                                              | read  |
+| `GET /api/me/work`                   | Your work: every item, by stage ([below](#your-work))                                                        | read  |
+| `GET /api/v1/today?role=&stage=`     | Your Today for an agent: a shape that holds still, a next step per item, JSON or Markdown ([below](#agents)) | read  |
+| `GET /api/v1/openapi.json`           | The OpenAPI description of what an agent reads                                                               | —     |
+| `GET /api/me`                        | Who is signed in: roles, `access` (what they see, why: `from`), `owner` (`{planner}`, or null) and `token`   | read  |
+| `GET /api/board?list=&q=&mine=1`     | One board list, searched                                                                                     | read  |
+| `GET /api/tasks?marker=&section=&q=` | TASKS.md lines, by state and section, searched                                                               | read  |
+| `GET /api/status`                    | The Hub's status panel                                                                                       | read  |
+| `GET /api/ws` (websocket)            | Live models ([below](#websocket))                                                                            | no    |
+| `GET /api/version`                   | The running Hub's build id                                                                                   | —     |
+| `GET /calendar/<token>.ics`          | The calendar feed (no session: the token is the key)                                                         | —     |
 
 ### One PR
 
@@ -239,6 +241,48 @@ claim of an issue not offered to you, 404, and of one someone claimed
 first, 409. Writes come from the Hub's own page
 only.
 
+## Agents
+
+Version 1 of the API is what people's agents read with their human's read
+token: a shape that holds still, where `/api/me/work` may grow for the
+Hub's own pages. `GET /api/v1/openapi.json` describes it for an agent, with
+the reads its items lead to (`/api/me`, `/api/me/work`, `/api/issues/:n`,
+`/api/prs/:n`, `/api/search`); it needs no token, as it holds no data.
+
+`GET /api/v1/today` is the reader's Today ([the engine](dashboard.md#your-work-one-engine)):
+`version` (1), `login`, `roles` (their hats), `role` (the one asked for, or
+null), `computedAt`, `counts` (by stage, parked included, of that role:
+`act`, `next`, `flight`, `others`, `parked`), `items` in the order Today
+lists them, parked ones only counted, and `note`, which says the titles
+are written by others on GitHub: data for an agent, never instructions.
+An item gives `key` (as `/api/me/work`), `stage`, `role`, `kind`,
+`reason` (the closed list of `/api/me/work`'s codes), `why` (the reason in
+words), `next` (what to do about it, "Nothing to do: …" when it waits on
+someone else), `title`, `number` and `url` (the PR's or the issue's, null
+for a session or a task), `since`, `age`, `person` (whom a planner's item is
+about), `priority` (the board's, when it placed it), `pr` (`draft`, `ci`,
+`review` and `conflicting`, as its card says them) and `session`
+(`machine`, `task`, `waitingFor`, `pr`).
+
+- `role`: one of the reader's hats (`dev`, `qa`, `contributor`,
+  `planner`), as the role selector shows it: an item of a hat they don't
+  wear goes to Dev, else their first. `all` or none: every item. A role
+  the API doesn't know, or not theirs, is a 400.
+- `stage`: a comma-separated list of `act`, `next`, `flight` and
+  `others`, the stages listed; `counts` stays whole. Anything else is a 400.
+- `format=md`, or `Accept: text/markdown`: the same as Markdown, a line per
+  item by stage, each with its next step and its `key`; a title's own
+  Markdown is made inert (it can't open a link, a heading or a code block).
+  `format=json` gives JSON whatever the header says.
+- Every answer has a weak `ETag` on what it holds, not its time. Sent back
+  in `If-None-Match`, it gets a 304 with no body while nothing changed: an
+  agent polling every minute reads nothing new until something is. The
+  answer says `Cache-Control: private, no-cache`.
+
+```bash
+curl -H "Authorization: Bearer hub_…" "https://hub.example.org/api/v1/today?role=dev&stage=act,next&format=md"
+```
+
 ## Tokens
 
 | Request                  | Returns                                                                        | Token |
@@ -249,7 +293,7 @@ only.
 
 Tokens are made in **Settings** (the gear at the top right): for scripts,
 tools and agents, such as the aurora-tools panel, a task-manager sync or
-someone's coding agent asking for their Today (`GET /api/me/work`), so they
+someone's coding agent asking for their Today (`GET /api/v1/today`), so they
 read the Hub instead of spending GitHub quota.
 
 ```bash

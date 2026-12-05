@@ -305,6 +305,20 @@ export function workRoles(roles: readonly string[] | undefined): Hat[] {
   return out.length ? out : ['dev'];
 }
 
+/** Every hat, in the role selector's order. */
+export const HATS: readonly Hat[] = ['dev', 'qa', 'contributor', 'planner'];
+
+/**
+ * Which role view an item of `role` shows in, for someone wearing `hats`:
+ * its own, or, for a hat they don't wear (an issue to test given to a dev
+ * planner who isn't on the QA team), the Dev view, else their first. The
+ * web app's role selector and the agents' Today (`/api/v1/today?role=`)
+ * both narrow by it.
+ */
+export function viewOfRole(role: Hat, hats: readonly Hat[]): Hat | undefined {
+  return hats.includes(role) ? role : hats.includes('dev') ? 'dev' : hats[0];
+}
+
 /** Whether a maintainer's moves on the team's PRs are someone's work: every check goes through this. */
 export const isMaintainer = (access: Pick<Access, 'roles'>) => !!access.roles?.includes(MAINTAINER_ROLE);
 

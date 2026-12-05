@@ -7,6 +7,7 @@
 // counts, on its button.
 
 import { createContext, useContext, useSyncExternalStore } from 'react';
+import { viewOfRole } from '../../src/access/access.js';
 import type { NavRole, RoleView } from './nav.js';
 import type { TodayModel } from './types.js';
 
@@ -52,14 +53,8 @@ export const useSavedRoleView = () => useSyncExternalStore(subscribe, savedRoleV
 export const RoleViewContext = createContext<{ view: RoleView; hats: readonly NavRole[] }>({ view: 'all', hats: [] });
 export const useRoleView = () => useContext(RoleViewContext);
 
-/**
- * Which view an item of `role` shows in: its own, or, for a role the
- * selector doesn't offer them (an issue to test given to a dev planner who
- * isn't on the QA team), the Dev view, else their first.
- */
-export function viewOfRole(role: NavRole, hats: readonly NavRole[]): NavRole | undefined {
-  return hats.includes(role) ? role : hats.includes('dev') ? 'dev' : hats[0];
-}
+/** Which view an item of a role shows in: one rule with the agents' Today (src/access/access.ts). */
+export { viewOfRole };
 
 /** Act now's count of each view, as Today shows it with that role picked. */
 export function actBy(
