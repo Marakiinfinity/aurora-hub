@@ -150,13 +150,14 @@ export async function loadWriteLog(db: Db, limit = 20): Promise<WriteLine[]> {
     .limit(limit);
   return rows.map((r) => {
     const [verb, prep] = WORDS[r.kind];
-    const what = `${r.login} ${prep} #${r.number} on GitHub`;
+    // Said by whom asked: "pm got Carla unassigned from #10", "Carla got themselves assigned to #10".
+    const what = `${same(r.login, r.askedBy) ? 'themselves' : r.login} ${verb} ${prep} #${r.number} on GitHub`;
     const text =
       r.state === 'done'
-        ? `${verb} ${what}`
+        ? `got ${what}`
         : r.state === 'skipped'
-          ? `didn't get ${r.login} ${verb} ${prep} #${r.number} on GitHub: ${r.error}`
-          : `couldn't get ${r.login} ${verb} ${prep} #${r.number} on GitHub (${r.error})`;
+          ? `couldn't get ${what}: ${r.error}`
+          : `couldn't get ${what} (${r.error})`;
     return {
       at: iso(r.doneAt ?? r.createdAt),
       by: r.askedBy,

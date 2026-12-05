@@ -246,14 +246,14 @@ describe('the history', () => {
   it('says what was written, at whose asking, newest first, and why one was not', async () => {
     await claimIssue(db, 10, 'Carla', true);
     await work(later(1000));
-    await releaseClaim(db, 10, 'Carla', false);
+    await releaseClaim(db, 10, 'pm', true);
     await work(later(2000));
     await claimIssue(db, 11, 'Eve', true);
     await work(later(3000));
     expect((await loadWriteLog(db)).map(({ by, text, state }) => [by, text, state])).toEqual([
-      ['Eve', `didn't get Eve assigned to #11 on GitHub: ${NOT_ASSIGNABLE}`, 'skipped'],
-      ['Carla', 'unassigned Carla from #10 on GitHub', 'done'],
-      ['Carla', 'assigned Carla to #10 on GitHub', 'done'],
+      ['Eve', `couldn't get themselves assigned to #11 on GitHub: ${NOT_ASSIGNABLE}`, 'skipped'],
+      ['pm', 'got Carla unassigned from #10 on GitHub', 'done'],
+      ['Carla', 'got themselves assigned to #10 on GitHub', 'done'],
     ]);
   });
 });
@@ -333,8 +333,8 @@ describe('the routes', () => {
       await app.inject({ url: '/api/access', cookies: { [SESSION_COOKIE]: cookies.pm as string } })
     ).json();
     expect(access.writes.map((w: { text: string; url: string }) => [w.text, w.url])).toEqual([
-      ['unassigned Carla from #10 on GitHub', 'https://github.com/Aurora-Viewer/Aurora-Viewer/issues/10'],
-      ['assigned Carla to #10 on GitHub', 'https://github.com/Aurora-Viewer/Aurora-Viewer/issues/10'],
+      ['got themselves unassigned from #10 on GitHub', 'https://github.com/Aurora-Viewer/Aurora-Viewer/issues/10'],
+      ['got themselves assigned to #10 on GitHub', 'https://github.com/Aurora-Viewer/Aurora-Viewer/issues/10'],
     ]);
   });
 
