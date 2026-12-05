@@ -22,9 +22,10 @@ In scope: this repository's code and its default configuration, for example:
 - the webhook endpoint and its signature check (`src/webhooks/`);
 - the read API, the websocket and the calendar feed (`src/http/`,
   `src/calendar/`);
-- anything that could make the Hub write to GitHub, leak a secret, show
-  data to someone outside the sign-in teams, or show someone what their
-  access leaves out (`src/access/`).
+- anything that could make the Hub write to GitHub what its write path
+  (docs/writes.md) doesn't allow, or for someone who may not ask it,
+  leak a secret, show data to someone outside the sign-in teams, or show
+  someone what their access leaves out (`src/access/`, `src/github/writes.ts`).
 
 Out of scope: a particular deployment's setup (its proxy, its VM, its
 secrets), GitHub itself, and denial of service by sheer traffic.

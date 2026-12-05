@@ -29,6 +29,11 @@ staleDays: 7
 openPrDays: 3
 calendar:
   includeNightlies: false
+# Writes to GitHub (docs/writes.md), each off until the App's permission
+# for it is accepted (docs/github-app.md). claims: a contributor's claim
+# assigns them on GitHub, letting it go unassigns them (Issues: write).
+writes:
+  claims: false
 notifications:
   rules:
     - verdict-warn-fail

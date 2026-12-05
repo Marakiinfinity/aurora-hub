@@ -3,7 +3,9 @@
 The Hub reads GitHub through its own GitHub App: webhooks push changes, and
 its installation token (rate limit of its own, not the agents' shared 5,000
 an hour) runs the backfill, the per-PR refresh and the 10-minute reconcile.
-The App never writes to the repository.
+The App writes only what [the write path](writes.md) allows: assigning
+and unassigning someone on an issue, each switched on in
+`hub.config.yaml`.
 
 ## 1. Register the App
 
@@ -32,20 +34,20 @@ Two ways, the same App either way:
 | Webhook secret                                         | a long random value (`openssl rand -hex 32`), kept for `secrets/github_webhook_secret` |
 | Where can this GitHub App be installed?                | on the organisation: Only on this account; on your own account: Any account            |
 
-### Permissions (all read-only)
+### Permissions
 
 Repository:
 
-| Permission      | Access        | Why                                                                                                                            |
-| --------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Metadata        | Read          | required by GitHub                                                                                                             |
-| Contents        | Read          | `TASKS.md`, `push` events                                                                                                      |
-| Pull requests   | Read          | PRs, reviews, merge queue                                                                                                      |
-| Issues          | Read          | issues, PR comments, who commented on a QA's issue and when, milestones, crash reports (their body, read on arrival)           |
-| Checks          | Read          | check runs and suites                                                                                                          |
-| Actions         | Read          | workflow runs and jobs, fork runs awaiting approval                                                                            |
-| Commit statuses | Read          | status contexts                                                                                                                |
-| Administration  | **No access** | only needed for live runner status; not granted: the Build health card works runners out from their jobs (Workflow job events) |
+| Permission      | Access         | Why                                                                                                                                                                     |
+| --------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Metadata        | Read           | required by GitHub                                                                                                                                                      |
+| Contents        | Read           | `TASKS.md`, `push` events                                                                                                                                               |
+| Pull requests   | Read           | PRs, reviews, merge queue                                                                                                                                               |
+| Issues          | Read and write | issues, PR comments, who commented on a QA's issue and when, milestones, crash reports (their body, read on arrival); write: a claim's assignment ([writes](writes.md)) |
+| Checks          | Read           | check runs and suites                                                                                                                                                   |
+| Actions         | Read           | workflow runs and jobs, fork runs awaiting approval                                                                                                                     |
+| Commit statuses | Read           | status contexts                                                                                                                                                         |
+| Administration  | **No access**  | only needed for live runner status; not granted: the Build health card works runners out from their jobs (Workflow job events)                                          |
 
 Organisation:
 
@@ -86,7 +88,13 @@ repositories** › `Aurora-Viewer`:
 - a member clicks **Request**: GitHub asks the owners, and the App is
   installed once one of them approves it (organisation settings › GitHub
   Apps › Pending requests). The installation page lists the permissions
-  above for them to check: all read-only.
+  above for them to check: all read-only but Issues.
+
+An installation made before the write path (#101) has Issues: Read. Once
+the App's settings ask for Read and write, GitHub asks an organisation
+owner to accept the new permission (organisation settings › GitHub Apps ›
+the App › Review request); until then each write fails and the history
+says so. Switch the writes on in `hub.config.yaml` once it is accepted.
 
 The Hub finds the installation by itself (`GET /repos/{owner}/{repo}/installation`).
 
@@ -219,6 +227,8 @@ its account must be able to see the teams.
 - Asking GitHub to resend failed deliveries needs the App: the reconcile
   catches up instead.
 - The App's own rate limit, unless the token belongs to a machine account.
+- The writes ([the write path](writes.md)): a token never writes, so a
+  claim stays the Hub's alone.
 
 ## Recorded data (development)
 

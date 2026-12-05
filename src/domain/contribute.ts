@@ -7,7 +7,9 @@
 // theirs; to someone else, it is taken. A claim counts as the assignment
 // (withClaims): the first to claim an offered issue takes it from everyone
 // else's offers, and has it as theirs until they or a planner let it go, or
-// someone is assigned on GitHub. Epics are landmarks, not work: never
+// someone else is assigned on GitHub. With the write path on, the claim is
+// their GitHub assignment too (docs/writes.md): it holds while they are the
+// issue's only assignee, and ends if GitHub takes them off. Epics are landmarks, not work: never
 // offered. The access rules let what is offered through
 // (src/access/access.ts), so someone who sees only their own sees these too.
 // Pure, for the tests.
@@ -22,18 +24,41 @@ export interface IssueOffer {
   at: string;
 }
 
+/** A claim's GitHub assignment (src/db/schema.ts `issue_claims.github`); null: the Hub's alone. */
+export type ClaimGithub = 'queued' | 'assigned' | 'hub-only' | 'failed' | null;
+
 /** A contributor's claim: one per issue, `login` as they signed in. */
 export interface IssueClaim {
   number: number;
   login: string;
   at: string;
+  /** Absent in a claim from before the write path: the Hub's alone. */
+  github?: ClaimGithub;
+}
+
+const sameLogin = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/**
+ * Whether a claim still holds against the issue's GitHub assignees: none
+ * (the claim is the assignment), or only its claimer while the Hub is
+ * assigning them or has (`queued`, `assigned`). Once the Hub had assigned
+ * them, no assignee means GitHub took them off: the claim is spent. Any
+ * other assignee spends it, as it always did: a claim the Hub isn't
+ * writing (the switch off, GitHub unable to assign them) is spent by their
+ * own assignment on GitHub too, which then is simply theirs.
+ */
+export function claimHolds(assignees: string[], claim: IssueClaim): boolean {
+  if (!assignees.length) return claim.github !== 'assigned';
+  const writing = claim.github === 'queued' || claim.github === 'assigned';
+  return writing && assignees.length === 1 && sameLogin(assignees[0] as string, claim.login);
 }
 
 /**
  * The claims counting as the assignment: an issue nobody is assigned on
  * GitHub gets its claimer as its assignee, so whatever follows assignees
- * (Today, My queue, the offers, the access rules) follows the claim. A claim
- * of an issue assigned on GitHub is spent: it is dropped at the next sync.
+ * (Today, My queue, the offers, the access rules) follows the claim. One
+ * assigned to its claimer already stays as it is. A claim that no longer
+ * holds (claimHolds) is spent: it is dropped at the next sync.
  */
 export function withClaims<T extends { number: number; assignees: string[] }>(items: T[], claims: IssueClaim[]): T[] {
   if (!claims.length) return items;
@@ -44,10 +69,13 @@ export function withClaims<T extends { number: number; assignees: string[] }>(it
   });
 }
 
-/** The claims still counting: of open issues (`items`) nobody is assigned on GitHub. */
+/** The claims still counting: of open issues (`items`), holding against their assignees (claimHolds). */
 export function liveClaims(items: { number: number; assignees: string[] }[], claims: IssueClaim[]): IssueClaim[] {
-  const free = new Set(items.filter((i) => !i.assignees.length).map((i) => i.number));
-  return claims.filter((c) => free.has(c.number));
+  const assignees = new Map(items.map((i) => [i.number, i.assignees]));
+  return claims.filter((c) => {
+    const a = assignees.get(c.number);
+    return a !== undefined && claimHolds(a, c);
+  });
 }
 
 /** What an open issue on the board shows of itself to the offers. */

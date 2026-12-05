@@ -17,9 +17,12 @@ Aurora Hub puts the team's open PRs and their reviews, the merge queue, CI
 and builds, the project board, milestones and `TASKS.md` on one
 self-hosted page that updates as things happen.
 
-It only reads from GitHub. Webhooks keep it current, and a GraphQL reconcile
-every 10 minutes catches anything missed, on the GitHub App's own quota (or
-a read-only token's, without an App: [GitHub App](docs/github-app.md)).
+It reads GitHub: webhooks keep it current, and a GraphQL reconcile every
+10 minutes catches anything missed, on the GitHub App's own quota (or a
+read-only token's, without an App: [GitHub App](docs/github-app.md)). It
+writes only the few things [docs/writes.md](docs/writes.md) lists, each
+switched on by whoever runs it (a claim made the claimer's assignment,
+for now).
 
 ## Features
 
@@ -97,8 +100,8 @@ a read-only token's, without an App: [GitHub App](docs/github-app.md)).
 - **Contribute** at `/contribute`: the issues the planners offer a
   contributor to take (their picks, then the Todo issues carrying a label of
   their areas), in their queue's order. A claim makes an issue theirs in
-  the Hub (in their Today, offered to no one else) until they or a planner
-  let it go; their own issues with the PRs closing them or referring to them
+  the Hub (in their Today, offered to no one else), and on GitHub with
+  `writes.claims` on, until they or a planner let it go; their own issues with the PRs closing them or referring to them
   (`Refs #n`). Their open PRs,
   grouped by whose move it is, each in a plain sentence with a progress
   track, the description shown only when incomplete, their review slots and
@@ -256,7 +259,7 @@ scripts/end-task.sh merge-queue-timer       # once its pull request is merged
 | `src/config/`     | `hub.config.yaml` and environment loading                                                                                                           |
 | `src/db/`         | Drizzle schema and client; migrations in `drizzle/`                                                                                                 |
 | `src/domain/`     | Pure rules: PR classification, description check, crash reports, review slots (ports of the viewer's scripts), queue order, the PR pipeline's lanes |
-| `src/github/`     | GitHub client (App token, or replay) and the GraphQL queries                                                                                        |
+| `src/github/`     | GitHub client (App token, or replay), the GraphQL queries, and the write path (`writes.ts`, `write-queue.ts`: [writes](docs/writes.md))             |
 | `src/http/`       | Server, read API and websocket, the built web app                                                                                                   |
 | `src/jobs/`       | `npm run backfill`: fills the database from GitHub, or from recorded responses                                                                      |
 | `src/notify/`     | Chat notification rules (pure), Discord/Slack payloads, sending                                                                                     |

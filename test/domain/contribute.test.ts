@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { accessKey, hasOffers, type Rule, scopeSnapshot, visibilityFor } from '../../src/access/access.js';
-import { liveClaims, type OfferIssue, offeredTo, withClaims } from '../../src/domain/contribute.js';
+import { claimHolds, liveClaims, type OfferIssue, offeredTo, withClaims } from '../../src/domain/contribute.js';
 import type { Snapshot } from '../../src/widgets/model.js';
 
 const issue = (number: number, o: Partial<OfferIssue> = {}): OfferIssue => ({
@@ -66,6 +66,30 @@ describe('claims', () => {
     ]);
     expect(liveClaims(BOARD, [claim(1), claim(4), claim(99)])).toEqual([claim(1)]);
     expect(withClaims(BOARD, [])).toBe(BOARD);
+  });
+
+  it('hold while their claimer is the only assignee: the Hub assigned them on GitHub (docs/writes.md)', () => {
+    const c = (github: 'queued' | 'assigned' | 'hub-only' | 'failed' | null) => ({ ...claim(1), github });
+    // Nobody assigned: the claim is the assignment, unless GitHub took them off after the Hub assigned them.
+    expect(claimHolds([], c(null))).toBe(true);
+    expect(claimHolds([], c('queued'))).toBe(true);
+    expect(claimHolds([], c('hub-only'))).toBe(true);
+    expect(claimHolds([], claim(1))).toBe(true);
+    expect(claimHolds([], c('assigned'))).toBe(false);
+    // Only them, whatever the case.
+    expect(claimHolds(['carla'], c('assigned'))).toBe(true);
+    expect(claimHolds(['Carla'], c('queued'))).toBe(true);
+    // A claim the Hub isn't writing is spent by their own assignment, as it always was.
+    expect(claimHolds(['Carla'], c(null))).toBe(false);
+    expect(claimHolds(['Carla'], c('hub-only'))).toBe(false);
+    expect(claimHolds(['Carla'], c('failed'))).toBe(false);
+    // Someone else, or them and someone else: GitHub wins.
+    expect(claimHolds(['dan'], c('assigned'))).toBe(false);
+    expect(claimHolds(['Carla', 'dan'], c('assigned'))).toBe(false);
+    // liveClaims keeps one assigned to its claimer, and withClaims leaves its assignees as they are.
+    const board = BOARD.map((i) => (i.number === 1 ? { ...i, assignees: ['Carla'] } : i));
+    expect(liveClaims(board, [c('assigned')])).toEqual([c('assigned')]);
+    expect(withClaims(board, [c('assigned')]).find((i) => i.number === 1)?.assignees).toEqual(['Carla']);
   });
 
   it("take an issue from everyone's offers, the claimer's own included: it is theirs now", () => {

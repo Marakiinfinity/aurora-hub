@@ -727,11 +727,53 @@ export const issueOffers = pgTable(
 
 /**
  * A contributor's claim of an issue offered to them: one per issue, the
- * first wins. It counts as the assignment in the Hub (src/domain/contribute.ts):
- * the Hub writes nothing to GitHub. `login` as they signed in.
+ * first wins. It counts as the assignment in the Hub (src/domain/contribute.ts),
+ * and, with `writes.claims` on, is made their GitHub assignment too
+ * (docs/writes.md). `login` as they signed in.
  */
 export const issueClaims = pgTable('issue_claims', {
   number: integer('number').primaryKey(),
   login: text('login').notNull(),
   claimedAt: ts('claimed_at').notNull().defaultNow(),
+  /**
+   * Its GitHub assignment: `queued` until the write is made, `assigned` once
+   * GitHub has them, `hub-only` when GitHub can't assign them yet,
+   * `failed` when the write failed; null when the Hub wasn't to write it
+   * (the switch off, or a claim from before the write path).
+   */
+  github: text('github', { enum: ['queued', 'assigned', 'hub-only', 'failed'] }),
 });
+
+/**
+ * The Hub's writes to GitHub (src/github/write-queue.ts, docs/writes.md):
+ * each a row before it is made, sent in order by a worker, kept as the
+ * record of what the Hub wrote, for whom, at whose asking.
+ */
+export const githubWrites = pgTable(
+  'github_writes',
+  {
+    id: serial('id').primaryKey(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    kind: text('kind', { enum: ['assign', 'unassign'] }).notNull(),
+    /** The issue's number. */
+    number: integer('number').notNull(),
+    /** Whom it is about: the person assigned or unassigned. */
+    login: text('login').notNull(),
+    /** Who asked: the claimer, a planner, or `aurora-hub` for the Hub's own. */
+    askedBy: text('asked_by').notNull(),
+    /**
+     * `sending` while the worker makes it (back to `queued` after a crash);
+     * `cancelled` when it was never sent (a claim let go or ended first).
+     */
+    state: text('state', { enum: ['queued', 'sending', 'done', 'skipped', 'failed', 'cancelled'] })
+      .notNull()
+      .default('queued'),
+    attempts: integer('attempts').notNull().default(0),
+    /** When a queued one may be tried (again). */
+    nextAt: ts('next_at').notNull().defaultNow(),
+    /** Why it was skipped, or its last error. */
+    error: text('error'),
+    doneAt: ts('done_at'),
+  },
+  (t) => [index('github_writes_queue_idx').on(t.state, t.nextAt), index('github_writes_created_idx').on(t.createdAt)],
+);

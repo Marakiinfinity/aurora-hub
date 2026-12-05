@@ -6,8 +6,9 @@
 //   PUT    /api/contribute/claims/:number         claim an issue offered to you
 //   DELETE /api/contribute/claims/:number         let your claim go; a planner: anyone's
 //
-// Nothing is written to GitHub: a claim counts as the assignment in the Hub
-// alone, and takes the issue from everyone else's offers. An offer or a
+// A claim counts as the assignment in the Hub, and takes the issue from
+// everyone else's offers; with `writes.claims` on it is queued as their
+// GitHub assignment too, and letting it go unassigns them (docs/writes.md). An offer or a
 // claim is in the snapshot before the answer, so the next read follows it,
 // and every page whose access it changes is sent its widgets again
 // (src/widgets/service.ts).
@@ -35,6 +36,8 @@ export interface ContributeOptions {
   teamMembers?: () => Promise<TeamMember[]>;
   /** The planners' View as (src/http/viewer.ts). */
   viewAs?: ViewAs;
+  /** The write path (docs/writes.md): whether claims are made GitHub assignments, and the worker to wake. */
+  writes?: { claims: boolean; queued?: () => void };
 }
 
 const number = (v: unknown) => {
@@ -166,19 +169,23 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
       return reply.code(404).send({ error: `#${n} is not offered to you` });
     }
     // Two at once: the first wins, at the database.
-    const got = await claimIssue(o.db, n, me);
+    const got = await claimIssue(o.db, n, me, !!o.writes?.claims);
     if (got === 'taken') return reply.code(409).send({ error: `#${n} is claimed already` });
-    if (got === 'claimed') await o.widgets.refresh();
+    if (got === 'claimed') {
+      o.writes?.queued?.();
+      await o.widgets.refresh();
+    }
     return reply.code(204).send();
   });
 
   app.delete('/api/contribute/claims/:number', write, async (req, reply) => {
     const { n } = params(req);
     if (!n) return reply.code(400).send({ error: 'not an issue number' });
-    if (!(await releaseClaim(o.db, n, user(req).login, isPlanner(user(req).roles))))
+    if (!(await releaseClaim(o.db, n, user(req).login, isPlanner(user(req).roles), !!o.writes?.claims)))
       return reply
         .code(404)
         .send({ error: isPlanner(user(req).roles) ? `nobody claimed #${n}` : `you have not claimed #${n}` });
+    o.writes?.queued?.();
     await o.widgets.refresh();
     return reply.code(204).send();
   });

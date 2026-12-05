@@ -12,6 +12,7 @@ import { cachedTeamMembers, orgTeams, teamMembers, teamMembership } from './auth
 import { githubAccess, loadConfig } from './config/config.js';
 import { openDb } from './db/client.js';
 import { type AppClient, createAppClient, createTokenClient, type GitHubApi } from './github/client.js';
+import { abandonQueued, WriteWorker } from './github/write-queue.js';
 import { buildServer } from './http/server.js';
 import { Notifier } from './notify/notifier.js';
 import { webRoot } from './paths.js';
@@ -23,6 +24,7 @@ import { readHistory } from './sync/history.js';
 import { pruneSyncData } from './sync/store.js';
 import { backfill, getMeta, reconcile, redeliverFailed, type SyncContext, SyncJobs } from './sync/sync.js';
 import { WidgetService } from './widgets/service.js';
+import { findRepoId } from './widgets/snapshot.js';
 import { forgetSilentReporters } from './work/report.js';
 import { pruneDeliveries, QueueWorker } from './worker/queue.js';
 
@@ -165,6 +167,21 @@ const members = gh
       (err) => log.warn({ err }, 'could not list the sign-in teams: People shows who has signed in'),
     )
   : undefined;
+// The write path (docs/writes.md): with the App only, each kind behind its switch.
+const writer =
+  appClient && config.writes.claims
+    ? new WriteWorker(
+        db,
+        appClient.writer,
+        () => findRepoId(db, config.repo.owner, config.repo.name),
+        () => widgets.refresh(),
+        (msg, err) => log.error({ err }, msg),
+      )
+    : null;
+if (config.writes.claims && !appClient)
+  log.warn("writes.claims is on, but the Hub has no GitHub App: claims stay the Hub's alone");
+// Switched off: what was queued is never sent (weeks later, it could undo what was done on GitHub since).
+if (!writer) await abandonQueued(db);
 const app = await buildServer({
   db,
   bus,
@@ -179,6 +196,7 @@ const app = await buildServer({
   status: { access, startedAt: new Date().toISOString() },
   webhookSecret: config.github.webhookSecret,
   onEnqueued: () => worker.wake(),
+  writes: { claims: !!writer, queued: () => writer?.wake() },
   logger: log,
   widgets,
   webRoot,
@@ -232,6 +250,7 @@ const purgeTimer = setInterval(purge, 86_400_000);
 purgeTimer.unref();
 
 worker.start();
+writer?.start();
 await app.listen({ host: '0.0.0.0', port: config.port });
 
 async function shutdown(signal: string) {
@@ -242,6 +261,7 @@ async function shutdown(signal: string) {
   clearInterval(purgeTimer);
   await app.close();
   await worker.stop();
+  await writer?.stop();
   await bus.close();
   await closeDb();
   process.exit(0);

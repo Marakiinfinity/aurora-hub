@@ -347,18 +347,23 @@ function PersonPanel({
 /** The fewest lines either history sends (src/access/store.ts, src/priorities/store.ts): one that sent as many may have more. */
 const LOG_LINES = 20;
 
-/** Every change to the team, newest first: who signs in and sees what, and what orders the work. */
+/**
+ * Every change to the team, newest first: who signs in and sees what, what orders the work, and what the Hub
+ * wrote on GitHub (docs/writes.md), at whose asking.
+ */
 function History({ access, priorities }: { access: AccessAnswer; priorities: PrioritiesAnswer }) {
+  const writes = access.writes ?? [];
   // Each history comes cut to its latest lines: past the oldest line of one that may hold more, the other's
   // lines would show alone, as if nothing else had changed then.
-  const cut = [access.log, priorities.log]
+  const cut = [access.log, priorities.log, writes]
     .filter((log) => log.length >= LOG_LINES)
     .map((log) => log.at(-1)?.at ?? '')
     .sort()
     .at(-1);
-  const lines = [
+  const lines: { at: string; by: string; text: string; about: string; url?: string | null; failed?: boolean }[] = [
     ...access.log.map((l) => ({ ...l, about: 'Access' })),
     ...priorities.log.map((l) => ({ ...l, about: 'Priorities' })),
+    ...writes.map((w) => ({ ...w, about: 'GitHub', failed: w.state !== 'done' })),
   ]
     .filter((l) => !cut || l.at >= cut)
     .sort((x, y) => y.at.localeCompare(x.at));
@@ -367,7 +372,18 @@ function History({ access, priorities }: { access: AccessAnswer; priorities: Pri
       {lines.map((l, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: two identical changes at the same moment are two lines.
         <li key={`${i}-${l.at}`} className="team-line">
-          <span className="tag tone-muted">{l.about}</span> <b>{l.by}</b> {l.text}, <Since at={l.at} />
+          <span className={`tag ${l.failed ? 'tone-warn' : 'tone-muted'}`}>{l.about}</span> <b>{l.by}</b> {l.text}
+          {l.url ? (
+            <>
+              {' '}
+              (
+              <a href={l.url} target="_blank" rel="noreferrer">
+                open
+              </a>
+              )
+            </>
+          ) : null}
+          , <Since at={l.at} />
         </li>
       ))}
     </ul>

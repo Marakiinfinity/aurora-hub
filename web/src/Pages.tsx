@@ -838,6 +838,7 @@ function TheirRows({
                 claimed <Since at={i.claimedAt} />
               </span>
             ) : null}
+            {'claimedAt' in i && i.github ? <ClaimOnGithub state={i.github} /> : null}
             {i.prs.length ? (
               i.prs.map((p) => (
                 <a key={p.number} href={prPath(p.number)} onClick={follow(prPath(p.number))}>
@@ -1067,5 +1068,28 @@ export function ContributePage() {
         </>
       )}
     </Shell>
+  );
+}
+
+/** Where a claim's GitHub assignment stands (docs/writes.md). */
+function ClaimOnGithub({ state }: { state: NonNullable<ClaimedIssue['github']> }) {
+  const [tone, text, title] = {
+    queued: ['tone-muted', 'assigning on GitHub…', 'The Hub is assigning you on GitHub'],
+    assigned: ['tone-success', 'assigned on GitHub', 'You are its assignee on GitHub'],
+    'hub-only': [
+      'tone-warn',
+      'not assigned on GitHub',
+      'GitHub assigns only people with write access, organisation members, or someone who commented on the issue. It stays your claim in the Hub.',
+    ],
+    failed: [
+      'tone-warn',
+      'not assigned on GitHub',
+      "The assignment couldn't be made on GitHub; a planner sees why in the Team page's history. It stays your claim in the Hub.",
+    ],
+  }[state];
+  return (
+    <span className={`tag ${tone}`} title={title}>
+      {text}
+    </span>
   );
 }

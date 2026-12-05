@@ -268,7 +268,7 @@ Reviewed at `<head commit>`.
 | ----------------------------------------- | ---------------------------------------- |
 | No conflict with main                     | ✅                                       |
 | CI (check, e2e, image) and PR conventions | ✅                                       |
-| Read-only toward GitHub, App permissions  | ✅ no write, no new permission or event  |
+| Writes to GitHub, App permissions         | ✅ no write, no new permission or event  |
 | Sign-in, webhooks and the API             | ✅ … (or n/a)                            |
 | Tests                                     | ✅ the rule is unit-tested; Playwright … |
 | Database and migration                    | n/a                                      |
@@ -360,9 +360,13 @@ maintainer with two or three ways out.
 
 ### GitHub access
 
-- [ ] The Hub stays read-only: no mutation, no REST call but GETs (and
-      webhook redelivery, which is the App's own), nothing around the
-      client in `src/github/client.ts`.
+- [ ] The Hub writes only through its write path: no mutation and no
+      REST call but GETs outside `src/github/writes.ts` (webhook
+      redelivery aside, the App's own), and only the kinds of
+      [docs/writes.md](writes.md); `test/tooling/github-writes.test.ts`
+      fails otherwise. A new kind is a design discussion with an issue the
+      maintainer agreed to, its switch in `hub.config.yaml` off by
+      default, its check of who may ask it, and its line in the history.
 - [ ] A new App permission, webhook event or GraphQL field is in the
       description's **GitHub access** section with its reason, and in the
       permission table of `docs/github-app.md`. A new permission is a design
