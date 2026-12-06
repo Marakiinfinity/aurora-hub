@@ -9,7 +9,7 @@
 import { IconPencilFilled, IconPlus, IconTrashFilled, IconX } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
-import { GITHUB_LOGIN, LEVEL_WORDS, LOGIN_ROLE, type Role } from '../../src/access/access';
+import { GITHUB_LOGIN, LEVEL_WORDS, LEVELS, LOGIN_ROLE, QA_LEVELS, type Role } from '../../src/access/access';
 import { api, put } from './Priorities';
 import { Since } from './time';
 import type {
@@ -35,8 +35,18 @@ const LEVEL_NAMES = Object.fromEntries(
 ) as Record<Level, string>;
 const KINDS = [
   { key: 'prs', name: 'PRs', mine: 'the PRs they wrote, are reviewing or reviewed lately' },
-  { key: 'issues', name: 'Issues', mine: 'the issues assigned to them' },
+  { key: 'issues', name: 'Issues', mine: 'the issues assigned to them or opened by them' },
 ] as const;
+
+/** What a level shows beyond the labels, as the rule editor's hint says it. */
+const levelHint = (level: Level, mine: string) =>
+  level === 'mine'
+    ? `${mine}, and those labelled`
+    : level === 'areas'
+      ? `${mine}, those with one of their areas' labels, and those labelled`
+      : level === 'focus'
+        ? `${mine}, those in their areas or the team's Focus, and those labelled`
+        : 'only those labelled';
 
 /** A person's exceptions in a line: "PRs all · Issues + mac". */
 export function ExceptionTags({ ex }: { ex: Exceptions }) {
@@ -299,10 +309,11 @@ export function AccessTable({ a, data }: { a: AccessState; data: AccessAnswer })
       <p className="hint">
         Who sees what in the Hub: the server leaves out of every view, page and search what someone's rule doesn't show.
         A rule gives <b>PRs</b>, <b>issues</b> and <b>QA</b> work a level each: <b>all</b>, <b>their own</b> (the PRs
-        they wrote, are reviewing or reviewed lately, the issues assigned to them, the QA issues the board's QA field
-        gives them) or <b>none</b>. PRs and issues can also list labels, shown whatever the level. Each person follows
-        the rule of their roles (the widest, with several), with their exceptions if they have some. Planners see
-        everything.
+        they wrote, are reviewing or reviewed lately, the issues assigned to them or opened by them, the QA issues the
+        board's QA field gives them) or <b>none</b>. PRs and issues have two more: <b>their own and areas</b> adds those
+        carrying one of the person's areas' labels, <b>their own, areas and Focus</b> those the team's Focus names too.
+        PRs and issues can also list labels, shown whatever the level. Each person follows the rule of their roles (the
+        widest, with several), with their exceptions if they have some. Planners see everything.
       </p>
       <p className="hint">
         Each role's level for PRs, issues and QA work: a change applies at once. A role without a rule sees only its
@@ -638,6 +649,7 @@ function RoleRow({
           <td className="plan-cell">
             <LevelSelect
               label={`${name}: QA`}
+              levels={QA_LEVELS}
               value={rule.qa}
               disabled={saving}
               onChange={(qa) => onSave({ ...rule, qa })}
@@ -724,6 +736,7 @@ function ExceptionsEditor({
         <span className="rule-kind-name">QA</span>
         <LevelSelect
           label="QA level"
+          levels={QA_LEVELS}
           value={ex.qa ?? null}
           roles={LEVEL_WORDS[base.qa]}
           onChange={(qa) => setEx(qa ? { ...ex, qa } : { prs: ex.prs, issues: ex.issues })}
@@ -751,12 +764,15 @@ function LevelSelect<T extends Level | null = Level>({
   label,
   roles,
   disabled,
+  levels = LEVELS,
 }: {
   value: T;
   onChange: (l: T) => void;
   label: string;
   roles?: string;
   disabled?: boolean;
+  /** The levels offered: QA work has no areas or Focus. */
+  levels?: readonly Exclude<T, null>[] | readonly Level[];
 }) {
   return (
     <select
@@ -767,7 +783,7 @@ function LevelSelect<T extends Level | null = Level>({
       onChange={(e) => onChange((e.target.value || null) as T)}
     >
       {roles !== undefined ? <option value="">As their roles ({roles})</option> : null}
-      {(Object.keys(LEVEL_NAMES) as Level[]).map((l) => (
+      {(levels as readonly Level[]).map((l) => (
         <option key={l} value={l}>
           {LEVEL_NAMES[l]}
         </option>
@@ -811,7 +827,7 @@ function RuleEditor({
                 labels={s.labels}
                 known={known}
                 onChange={(labels) => setScope(k.key, { ...s, labels })}
-                hint={s.level === 'mine' ? `${k.mine}, and those labelled` : 'only those labelled'}
+                hint={levelHint(s.level, k.mine)}
               />
             )}
           </div>
@@ -819,7 +835,7 @@ function RuleEditor({
       })}
       <div className="rule-kind">
         <span className="rule-kind-name">QA</span>
-        <LevelSelect label="QA level" value={rule.qa} onChange={(qa) => setRule({ ...rule, qa })} />
+        <LevelSelect label="QA level" levels={QA_LEVELS} value={rule.qa} onChange={(qa) => setRule({ ...rule, qa })} />
         <span className="muted">
           {rule.qa === 'all'
             ? 'the QA page and every issue to test'

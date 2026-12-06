@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { EVERYTHING } from '../../src/access/access.js';
 import { setAccessRule } from '../../src/access/store.js';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
@@ -53,6 +54,8 @@ beforeEach(async () => {
   memberRoles = ['dev'];
   ahead = 0;
   ({ db, close } = await testDb());
+  // Read as a dev who sees every PR and issue and no QA work, as a planner can set the role: the rule itself is tested in test/access.
+  await setAccessRule(db, { role: 'dev' }, { ...EVERYTHING, qa: 'none' }, 'pm');
   await upsertRepoInfo(db, REPO);
   const at = '2026-11-20T09:00:00Z';
   await db.transaction(async (tx) => {

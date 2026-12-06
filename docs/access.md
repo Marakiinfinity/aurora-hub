@@ -150,8 +150,21 @@ A rule gives each kind a level:
 | Kind   | All                                    | Their own                                                                  | None                        |
 | ------ | -------------------------------------- | -------------------------------------------------------------------------- | --------------------------- |
 | PRs    | every PR                               | the PRs they wrote, are reviewing now or posted a review on lately         | no PR                       |
-| Issues | every issue                            | the issues assigned to them                                                | no issue                    |
+| Issues | every issue                            | the issues assigned to them or opened by them                              | no issue                    |
 | QA     | the QA page, every issue given to a QA | the issues given to them (`qa-assigned`, the board's QA field naming them) | no QA page, nothing to test |
+
+PRs and issues have two levels more, between all and their own:
+
+- **Their own and areas**: their own, and those carrying one of the labels
+  of their [areas](priorities.md#areas). A PR counts its own labels and
+  those of the issues it closes or refers to.
+- **Their own, areas and Focus**: the same, and those the team's
+  [Focus](priorities.md#the-focus) names while it holds: a label, a
+  milestone or an epic, matched as the Focus orders the work (a PR by its
+  issues' milestones and epics too). An ended Focus names nothing.
+
+A planner changing someone's areas, or the Focus, changes what they see at
+the next update of the pages.
 
 "Reviewing now" is what their reporter or Claude Code hook says
 ([Work in progress](dashboard.md)); "lately" is the last 14 days of review
@@ -178,9 +191,13 @@ exception: the `mac` label on issues.
 - **Planners** (the `planner` role, and the owners who leave it on) see everything,
   whatever the rules; their role has no rule to set.
 
-The Hub starts with one rule: `dev` sees every PR and issue, and no QA work
-(the QA page and Today's To test are the QAs' and the planners'). An issue
-given to a QA still shows as an issue to whoever sees it, without its QA.
+The Hub starts with two rules: `dev` sees their own PRs, those of their
+areas and the Focus's, their own issues and those of their areas, and no QA
+work (the QA page and Today's To test are the QAs' and the planners');
+`maintainer` sees every PR and issue, as merging anyone's PR needs, and no
+QA work. Someone with both roles has the widest: everything but QA work. An
+issue given to a QA still shows as an issue to whoever sees it, without its
+QA.
 
 What each kind holds:
 
@@ -250,6 +267,22 @@ membership check (an open page: within a minute), while GitHub answers.
 Nothing is written to GitHub.
 
 ## Upgrading
+
+### To devs' areas
+
+The first start with the areas levels (drizzle/0034):
+
+- A `dev` rule still as the Hub seeded it (PRs all, issues all, QA none)
+  becomes PRs their own, areas and Focus, issues their own and areas, QA
+  none. One a planner changed stays as it is. The history says so.
+- The `maintainer` role gets the rule PRs all, issues all, QA none, unless
+  a planner gave it one already.
+- A dev with no areas sees only their own work: give each dev their areas
+  on the Team page, or widen the dev rule, before upgrading.
+- "Their own" issues now include those they opened, at every level.
+- Rolling back to an image before them reads the new levels as none (only
+  the labelled ones show): the devs would see almost nothing. Set those
+  rules back to all or their own first.
 
 ### To the fixed roles
 
