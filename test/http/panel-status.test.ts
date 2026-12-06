@@ -1,5 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { EVERYTHING } from '../../src/access/access.js';
+import { setAccessRule } from '../../src/access/store.js';
 import { createApiToken } from '../../src/auth/api-tokens.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
@@ -170,6 +172,8 @@ describe('the panel and status routes', () => {
   let token: string;
   beforeEach(async () => {
     ({ db, close } = await testDb());
+    // Read as a dev who sees every PR and issue and no QA work, as a planner can set the role: the rule itself is tested in test/access.
+    await setAccessRule(db, { role: 'dev' }, { ...EVERYTHING, qa: 'none' }, 'pm');
     await upsertRepoInfo(db, REPO);
     const node = {
       ...pr(42, {

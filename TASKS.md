@@ -128,6 +128,11 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
   - To check once deployed: reload the pages left open on the old build (their maintainer items show an empty tag until then), then a maintainer's buttons (Dev, Maintainer, All), each Act now count, and Today in each with Done today beside it; a dev without the role sees no selector.
   - An agent asking `/api/v1/today?role=dev` no longer gets the maintainer's moves: they are `role=maintainer` (or `all`).
 
+- 🟡 Devs see their own work and their areas', maintainers everything ([PR #108](https://github.com/Marakiinfinity/aurora-hub/pull/108), 2026-12-06; task `dev-areas-access`): two levels for PRs and issues in Who sees what, "their own and areas" (their Areas' labels, on a PR or the issues it closes or refers to) and "their own, areas and Focus" (also what the team's Focus in force names); "their own" issues include those they opened; migration 0034 moves a dev rule still as seeded to PRs their own, areas and Focus, issues their own and areas, and gives the maintainer role PRs and issues all (the owner's choices); QA levels stay all, their own or none.
+  - To check once deployed: the history names the two rules; a dev's Pull requests, Board and Today show their own and their areas' (and the Focus's PRs), another dev's not; a maintainer still sees every PR; give each dev their areas on the Team page.
+  - ⬜ Later: a merged PR whose area label is only on the issue it closed is left out of a dev's search, person page and merged lists: those read the labels of open issues only (as label exceptions already did).
+  - ⬜ Later: a dev's Up next offers to review only the PRs their rule shows: the PRs ready for a review outside their areas and the Focus go to the maintainers and the PR's own reviewers.
+
 ## Team page
 
 One Team page in place of Access and Priorities: one roster of who signs in,

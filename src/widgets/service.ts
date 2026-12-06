@@ -31,6 +31,7 @@ import { loadAccessRules } from '../access/store.js';
 import type { FileConfig } from '../config/config.js';
 import { dropSpentOffers } from '../contribute/store.js';
 import type { Db } from '../db/client.js';
+import { focusItems } from '../domain/priorities.js';
 import type { Bus } from '../redis.js';
 import {
   allPrs,
@@ -169,6 +170,8 @@ export class WidgetService {
       snap.offers,
       snap.claims,
       snap.priorities?.areas,
+      // The Focus in force widens a rule at `focus`: set, ended, or following the next milestone.
+      focusItems(snap.priorities?.focus ?? null, snap.milestones ?? [], snap.computedAt),
     ]);
     if (this.accessPending) {
       await this.o.bus.publish(ACCESS_CHANNEL, snap.computedAt);

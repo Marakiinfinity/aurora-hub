@@ -78,7 +78,10 @@ label: the page marks it, and saves it.
 A contributor's areas also **offer** them the Todo issues nobody is
 assigned that carry one, on the [contributor view](dashboard.md#contribute):
 a contributor whose areas have `good first issue` is offered those. Only
-for the `contributor` role: anyone else's areas only order their queue. The
+for the `contributor` role: anyone else's areas order their queue, and
+widen what they see when their rule is at
+[their own and areas](access.md#rules) (the devs' rule the Hub starts
+with). The
 Focus offers nothing: it holds for everyone.
 
 ## On the Team page

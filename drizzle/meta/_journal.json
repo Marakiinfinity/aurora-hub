@@ -239,6 +239,13 @@
       "when": 1796449509228,
       "tag": "0033_github-writes",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796598818358,
+      "tag": "0034_dev-areas-access",
+      "breakpoints": true
     }
   ]
 }

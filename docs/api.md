@@ -410,7 +410,8 @@ How the order is worked out: [Priorities](priorities.md).
 | `PUT /api/me/owner/planner`        | `{"on":false}`: an owner turns their own planner role off or on ([Access](access.md#owners)): owners          | no    |
 
 A rule is `{"prs":{"level","labels"},"issues":{"level","labels"},"qa":level}`,
-each level `all`, `mine` or `none`. Exceptions are the same with every
+each level `all`, `focus`, `areas`, `mine` or `none` for PRs and issues
+([Rules](access.md#rules)), `all`, `mine` or `none` for QA. Exceptions are the same with every
 part optional: a level left out (or null) keeps their roles', labels add to
 theirs; exceptions that change nothing remove theirs. A role is one of
 `planner`, `maintainer`, `dev`, `qa`, `contributor`; another answers 400, and

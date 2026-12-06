@@ -76,6 +76,8 @@ let token: string;
 
 beforeEach(async () => {
   ({ db, close } = await testDb());
+  // Read as a dev who sees every PR and issue and no QA work, as a planner can set the role: the rule itself is tested in test/access.
+  await setAccessRule(db, { role: 'dev' }, { ...EVERYTHING, qa: 'none' }, 'pm');
   await upsertRepoInfo(db, REPO);
   const nodes = [
     {

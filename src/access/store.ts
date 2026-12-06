@@ -13,6 +13,8 @@ import {
   LEVELS,
   type Level,
   noExceptions,
+  QA_LEVELS,
+  type QaLevel,
   type Rule,
   type Scope,
   type ScopeException,
@@ -28,6 +30,8 @@ export type RuleOwner = { role: string } | { login: string };
 const scopeOf = (o: RuleOwner) => ('role' in o ? `${ROLE}${o.role}` : o.login.toLowerCase());
 
 const isLevel = (v: unknown): v is Level => (LEVELS as readonly unknown[]).includes(v);
+const isQaLevel = (v: unknown): v is QaLevel => (QA_LEVELS as readonly unknown[]).includes(v);
+const LEVEL_LIST = LEVELS.join(', ');
 
 function cleanLabels(s: { labels?: unknown }, what: string): string[] | string {
   const labels: string[] = [];
@@ -47,7 +51,7 @@ function cleanLabels(s: { labels?: unknown }, what: string): string[] | string {
 function cleanScope(raw: unknown, what: string): Scope | string {
   const s = raw as { level?: unknown; labels?: unknown } | null;
   if (!s || typeof s !== 'object') return `${what}: {level, labels}`;
-  if (!isLevel(s.level)) return `${what}: the level is all, mine or none`;
+  if (!isLevel(s.level)) return `${what}: the level is one of ${LEVEL_LIST}`;
   const labels = cleanLabels(s, what);
   if (typeof labels === 'string') return labels;
   // With everything shown, a label adds nothing.
@@ -60,7 +64,7 @@ function cleanScopeException(raw: unknown, what: string): ScopeException | strin
   const s = raw as { level?: unknown; labels?: unknown };
   if (typeof s !== 'object') return `${what}: {level, labels}`;
   if (s.level !== undefined && s.level !== null && !isLevel(s.level))
-    return `${what}: the level is all, mine, none, or null for their roles'`;
+    return `${what}: the level is one of ${LEVEL_LIST}, or null for their roles'`;
   const labels = cleanLabels(s, what);
   if (typeof labels === 'string') return labels;
   const level = (s.level ?? undefined) as Level | undefined;
@@ -75,9 +79,9 @@ export function cleanExceptions(raw: unknown): Exceptions | string {
   if (typeof prs === 'string') return prs;
   const issues = cleanScopeException(r.issues, 'issues');
   if (typeof issues === 'string') return issues;
-  if (r.qa !== undefined && r.qa !== null && !isLevel(r.qa))
+  if (r.qa !== undefined && r.qa !== null && !isQaLevel(r.qa))
     return "QA: the level is all, mine, none, or null for their roles'";
-  return { prs, issues, ...(r.qa ? { qa: r.qa as Level } : {}) };
+  return { prs, issues, ...(r.qa ? { qa: r.qa } : {}) };
 }
 
 /** A rule as sent by the page, checked and tidied; a string says what is wrong. */
@@ -88,7 +92,7 @@ export function cleanRule(raw: unknown): Rule | string {
   if (typeof prs === 'string') return prs;
   const issues = cleanScope(r.issues, 'issues');
   if (typeof issues === 'string') return issues;
-  if (!isLevel(r.qa)) return 'QA: the level is all, mine or none';
+  if (!isQaLevel(r.qa)) return 'QA: the level is all, mine or none';
   return { prs, issues, qa: r.qa };
 }
 

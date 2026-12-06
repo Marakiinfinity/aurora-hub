@@ -113,7 +113,8 @@ for now).
   GitHub login (contributors), and the config's owners, as a table; a row
   opens a side panel for that person's areas and exceptions. The team's
   Focus at the top; tabs for who sees what (each role's level for PRs,
-  issues and QA work: all, their own or none, plus labels; the server
+  issues and QA work: all, their own (for PRs and issues also with their
+  areas, or their areas and the Focus) or none, plus labels; the server
   leaves out the rest everywhere), the ways in, and the history
   ([Access](docs/access.md), [Priorities](docs/priorities.md)).
 - **What changed since your last visit**: a dot on each PR that is new or

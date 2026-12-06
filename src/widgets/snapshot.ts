@@ -182,6 +182,7 @@ export async function loadSnapshot(
         labels: i.labels,
         updatedAt: iso(i.updatedAt),
         createdAt: i.createdAt ? iso(i.createdAt) : null,
+        author: i.authorLogin,
         priority: i.priority,
         priorityRank: i.priorityRank,
         issueType: i.issueType,
