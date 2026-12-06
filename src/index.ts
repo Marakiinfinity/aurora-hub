@@ -14,6 +14,7 @@ import { openDb } from './db/client.js';
 import { type AppClient, createAppClient, createTokenClient, type GitHubApi } from './github/client.js';
 import { abandonQueued, WriteWorker } from './github/write-queue.js';
 import { buildServer } from './http/server.js';
+import { queueApproved } from './ideas/store.js';
 import { Notifier } from './notify/notifier.js';
 import { webRoot } from './paths.js';
 import { Pusher } from './push/pusher.js';
@@ -168,20 +169,33 @@ const members = gh
     )
   : undefined;
 // The write path (docs/writes.md): with the App only, each kind behind its switch.
+const writes = { claims: !!appClient && config.writes.claims, ideas: !!appClient && config.writes.ideas };
 const writer =
-  appClient && config.writes.claims
+  writes.claims || writes.ideas
     ? new WriteWorker(
         db,
-        appClient.writer,
+        (appClient as AppClient).writer,
         () => findRepoId(db, config.repo.owner, config.repo.name),
         () => widgets.refresh(),
         (msg, err) => log.error({ err }, msg),
+        undefined,
+        (id) => `${config.publicUrl.replace(/\/$/, '')}/ideas#idea-${id}`,
       )
     : null;
 if (config.writes.claims && !appClient)
   log.warn("writes.claims is on, but the Hub has no GitHub App: claims stay the Hub's alone");
+if (config.writes.ideas && !appClient)
+  log.warn('writes.ideas is on, but the Hub has no GitHub App: approved ideas wait for their issue');
 // Switched off: what was queued is never sent (weeks later, it could undo what was done on GitHub since).
-if (!writer) await abandonQueued(db);
+await abandonQueued(db, new Date(), [
+  ...(writes.claims ? [] : (['assign', 'unassign'] as const)),
+  ...(writes.ideas ? [] : (['open-issue'] as const)),
+]);
+// Ideas approved while the switch was off get their issue now.
+if (writes.ideas) {
+  const queued = await queueApproved(db);
+  if (queued.length) log.info({ ideas: queued }, "approved ideas' issues queued");
+}
 const app = await buildServer({
   db,
   bus,
@@ -196,7 +210,7 @@ const app = await buildServer({
   status: { access, startedAt: new Date().toISOString() },
   webhookSecret: config.github.webhookSecret,
   onEnqueued: () => worker.wake(),
-  writes: { claims: !!writer, queued: () => writer?.wake() },
+  writes: { ...writes, queued: () => writer?.wake() },
   logger: log,
   widgets,
   webRoot,

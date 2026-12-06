@@ -71,8 +71,11 @@ const FileConfigShape = z.object({
   /**
    * The writes to GitHub (docs/writes.md), each kind off until the App's
    * permission for it is accepted. `claims`: a claim assigns its claimer.
+   * `ideas`: an approved feature idea gets its issue opened (docs/ideas.md).
    */
-  writes: z.object({ claims: z.boolean().default(false) }).default({ claims: false }),
+  writes: z
+    .object({ claims: z.boolean().default(false), ideas: z.boolean().default(false) })
+    .default({ claims: false, ideas: false }),
 });
 
 /** `planners`, the older name, joins `owners`: they were the planners, and keep their way in. */

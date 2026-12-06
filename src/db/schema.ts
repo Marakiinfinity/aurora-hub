@@ -754,11 +754,13 @@ export const githubWrites = pgTable(
   {
     id: serial('id').primaryKey(),
     createdAt: ts('created_at').notNull().defaultNow(),
-    kind: text('kind', { enum: ['assign', 'unassign'] }).notNull(),
-    /** The issue's number. */
-    number: integer('number').notNull(),
-    /** Whom it is about: the person assigned or unassigned. */
+    kind: text('kind', { enum: ['assign', 'unassign', 'open-issue'] }).notNull(),
+    /** The issue's number; an `open-issue` has one once GitHub made the issue. */
+    number: integer('number'),
+    /** Whom it is about: the person assigned or unassigned, an idea's author. */
     login: text('login').notNull(),
+    /** The feature idea an `open-issue` opens the issue of. */
+    ideaId: integer('idea_id'),
     /** Who asked: the claimer, a planner, or `aurora-hub` for the Hub's own. */
     askedBy: text('asked_by').notNull(),
     /**
@@ -776,4 +778,49 @@ export const githubWrites = pgTable(
     doneAt: ts('done_at'),
   },
   (t) => [index('github_writes_queue_idx').on(t.state, t.nextAt), index('github_writes_created_idx').on(t.createdAt)],
+);
+
+/**
+ * The team's feature ideas (src/ideas/store.ts, docs/ideas.md): proposed and
+ * voted on by the team; one whose score reaches the planners' threshold
+ * gets its feature request issue opened on GitHub by the Hub.
+ */
+export const featureIdeas = pgTable(
+  'feature_ideas',
+  {
+    id: serial('id').primaryKey(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+    title: text('title').notNull(),
+    body: text('body').notNull().default(''),
+    author: text('author').notNull(),
+    /**
+     * `voting` until its score reaches the threshold; `approved` then, its
+     * issue queued (or the writes switched off); `issued` once GitHub made
+     * it; `declined` by a planner, with why.
+     */
+    state: text('state', { enum: ['voting', 'approved', 'issued', 'declined'] })
+      .notNull()
+      .default('voting'),
+    approvedAt: ts('approved_at'),
+    /** Its feature request issue, once opened. */
+    issueNumber: integer('issue_number'),
+    declinedBy: text('declined_by'),
+    declineReason: text('decline_reason'),
+  },
+  (t) => [index('feature_ideas_state_idx').on(t.state)],
+);
+
+/** One vote per person per idea: +1 or -1. Logins in lower case. */
+export const ideaVotes = pgTable(
+  'idea_votes',
+  {
+    ideaId: integer('idea_id')
+      .notNull()
+      .references(() => featureIdeas.id, { onDelete: 'cascade' }),
+    login: text('login').notNull(),
+    value: integer('value').notNull(),
+    at: ts('at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.ideaId, t.login] })],
 );

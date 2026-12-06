@@ -229,7 +229,10 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
       log: await recentAccessLog(o.db),
       writes: (await loadWriteLog(o.db)).map((w) => ({
         ...w,
-        url: snap.repo ? `https://github.com/${snap.repo.owner}/${snap.repo.name}/issues/${w.number}` : null,
+        url:
+          snap.repo && w.number !== null
+            ? `https://github.com/${snap.repo.owner}/${snap.repo.name}/issues/${w.number}`
+            : null,
       })),
     };
   });

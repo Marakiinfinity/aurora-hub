@@ -5,7 +5,7 @@
 // shows the change before the webhook does.
 
 /** The kinds of write, as docs/writes.md lists them. */
-export const WRITE_KINDS = ['assign', 'unassign'] as const;
+export const WRITE_KINDS = ['assign', 'unassign', 'open-issue'] as const;
 export type WriteKind = (typeof WRITE_KINDS)[number];
 
 /** An issue as GitHub's REST API returns it: stored as a webhook's would be. */
@@ -24,6 +24,8 @@ export interface GitHubWriter {
   assign(number: number, login: string): Promise<RestIssue>;
   /** Takes `login` off the issue's assignees; the issue as GitHub has it now. */
   unassign(number: number, login: string): Promise<RestIssue>;
+  /** Opens an issue with no label, assignee or milestone: an approved feature idea's request. */
+  openIssue(title: string, body: string): Promise<RestIssue>;
 }
 
 /** The installation's request function, behind the client's rate-limit gate (src/github/client.ts). */
@@ -61,6 +63,10 @@ export function createWriter(request: WriteRequester, owner: string, repo: strin
         issue_number: number,
         assignees: [login],
       });
+      return res.data as RestIssue;
+    },
+    async openIssue(title, body) {
+      const res = await request('POST /repos/{owner}/{repo}/issues', { owner, repo, title, body });
       return res.data as RestIssue;
     },
   };

@@ -17,6 +17,7 @@ import { registerAgentApi } from './agent.js';
 import { registerApi } from './api.js';
 import { registerBrowse } from './browse.js';
 import { registerContribute } from './contribute.js';
+import { registerIdeas } from './ideas.js';
 import { registerMcp } from './mcp.js';
 import { registerPages } from './pages.js';
 import { registerPlan } from './plan.js';
@@ -41,7 +42,7 @@ export interface ServerDeps {
   /** A pino logger; none in tests. */
   logger?: FastifyBaseLogger;
   /** The write path (docs/writes.md): its switches, and the worker to wake when a write is queued. */
-  writes?: { claims: boolean; queued?: () => void };
+  writes?: { claims: boolean; ideas?: boolean; queued?: () => void };
   /** The Hub's repository, for the reporters and the board; Aurora-Viewer/Aurora-Viewer when not given (tests). */
   repo?: { owner: string; name: string };
   /** Logins left out of the board, like everywhere (hub.config.yaml `bots`). */
@@ -185,6 +186,12 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       widgets: deps.widgets,
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
       teamMembers: members,
+    });
+    await registerIdeas(app, {
+      db: deps.db,
+      writes: deps.writes,
+      repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
+      publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
     });
     await registerPlan(app, { widgets: deps.widgets, teamMembers: members, viewAs });
     await registerPriorities(app, {

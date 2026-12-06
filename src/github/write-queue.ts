@@ -7,8 +7,10 @@
 
 import { and, asc, desc, eq, inArray, lt, lte, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { githubWrites, issueClaims, issues } from '../db/schema.js';
+import { featureIdeas, githubWrites, ideaVotes, issueClaims, issues } from '../db/schema.js';
 import { claimHolds } from '../domain/contribute.js';
+import { issueOf, scoreOf } from '../domain/ideas.js';
+import { loadThreshold } from '../ideas/store.js';
 import { iso } from '../state/pr-state-store.js';
 import { storeIssueRest } from '../sync/repo-store.js';
 import { GitHubRateLimitError } from './client.js';
@@ -27,7 +29,8 @@ export type WriteState = 'queued' | 'sending' | 'done' | 'skipped' | 'failed' | 
 export interface WriteOutcome {
   id: number;
   kind: WriteKind;
-  number: number;
+  /** Null for an issue GitHub didn't open. */
+  number: number | null;
   login: string;
   state: WriteState;
 }
@@ -49,6 +52,7 @@ export const CANCELLED = {
   ended: 'the claim had ended',
   neverAssigned: 'the Hub had not assigned them',
   switchedOff: 'the writes were switched off',
+  ideaGone: 'the idea was no longer waiting for its issue',
 } as const;
 
 /**
@@ -62,6 +66,8 @@ export async function processWrite(
   writer: GitHubWriter,
   repoId: number,
   now: Date = new Date(),
+  /** An idea's address in the Hub, for the issue opened for it. */
+  ideaUrl: (id: number) => string | null = () => null,
 ): Promise<WriteOutcome | null> {
   const row = await db.transaction(async (tx) => {
     const [next] = await tx
@@ -71,7 +77,7 @@ export async function processWrite(
         and(
           eq(githubWrites.state, 'queued'),
           lte(githubWrites.nextAt, now.toISOString()),
-          sql`not exists (select 1 from github_writes e where e.number = ${githubWrites.number} and e.id < ${githubWrites.id} and e.state in ('queued', 'sending'))`,
+          sql`not exists (select 1 from github_writes e where (e.number = ${githubWrites.number} or e.idea_id = ${githubWrites.ideaId}) and e.id < ${githubWrites.id} and e.state in ('queued', 'sending'))`,
         ),
       )
       .orderBy(asc(githubWrites.id))
@@ -117,8 +123,9 @@ export async function processWrite(
    * The claim this write was made for, if it is still the one waiting for
    * it: a claim made again since (after a release) waits for its own write.
    */
+  const number = row.number ?? 0;
   const theClaim = and(
-    eq(issueClaims.number, row.number),
+    eq(issueClaims.number, number),
     sql`lower(${issueClaims.login}) = ${row.login.toLowerCase()}`,
     eq(issueClaims.github, 'queued'),
     lte(issueClaims.claimedAt, row.createdAt),
@@ -126,23 +133,45 @@ export async function processWrite(
   const markClaim = (tx: Pick<Db, 'update'>, github: 'assigned' | 'hub-only' | 'failed') =>
     tx.update(issueClaims).set({ github }).where(theClaim);
 
+  /** An approved idea's feature request issue: opened once, its number kept on the write and the idea. */
+  const openIdeaIssue = async () => {
+    const [idea] = await db
+      .select()
+      .from(featureIdeas)
+      .where(eq(featureIdeas.id, row.ideaId ?? 0));
+    if (idea?.state !== 'approved' || idea.issueNumber) return cancel(CANCELLED.ideaGone);
+    const votes = await db.select({ v: ideaVotes.value }).from(ideaVotes).where(eq(ideaVotes.ideaId, idea.id));
+    const { title, body } = issueOf(idea, scoreOf(votes.map((v) => v.v)), await loadThreshold(db), ideaUrl(idea.id));
+    const issue = await writer.openIssue(title, body);
+    await db.transaction(async (tx) => {
+      await storeIssueRest(tx, repoId, issue);
+      await tx.update(githubWrites).set({ number: issue.number }).where(eq(githubWrites.id, row.id));
+      await tx
+        .update(featureIdeas)
+        .set({ state: 'issued', issueNumber: issue.number, updatedAt: sql`now()` })
+        .where(eq(featureIdeas.id, idea.id));
+    });
+    return { ...(await settle('done')), number: issue.number as number };
+  };
+
   try {
+    if (row.kind === 'open-issue') return await openIdeaIssue();
     if (row.kind === 'assign') {
       // Only for a claim still waiting for it, on an issue still open and free for them: GitHub wins.
       const [claim] = await db.select().from(issueClaims).where(theClaim);
       const [held] = await db
         .select({ state: issues.state, assignees: issues.assignees })
         .from(issues)
-        .where(and(eq(issues.repoId, repoId), eq(issues.number, row.number)));
+        .where(and(eq(issues.repoId, repoId), eq(issues.number, number)));
       const free =
         !!claim &&
         !!held &&
         held.state === 'open' &&
-        claimHolds(held.assignees, { number: row.number, login: claim.login, at: '', github: 'queued' });
+        claimHolds(held.assignees, { number, login: claim.login, at: '', github: 'queued' });
       if (!free) return await cancel(CANCELLED.ended);
 
       let issue: RestIssue | null = null;
-      if (await writer.canAssign(row.number, row.login)) issue = await writer.assign(row.number, row.login);
+      if (await writer.canAssign(number, row.login)) issue = await writer.assign(number, row.login);
       // GitHub drops an assignee it won't take, without an error.
       const took = issue?.assignees?.some((a: { login: string }) => same(a.login, row.login)) ?? false;
       await db.transaction(async (tx) => {
@@ -159,7 +188,7 @@ export async function processWrite(
       .where(
         and(
           eq(githubWrites.kind, 'assign'),
-          eq(githubWrites.number, row.number),
+          eq(githubWrites.number, number),
           sql`lower(${githubWrites.login}) = ${row.login.toLowerCase()}`,
           lt(githubWrites.id, row.id),
         ),
@@ -173,7 +202,7 @@ export async function processWrite(
           (assign.state === 'cancelled' || assign.state === 'failed') &&
           !FINAL.test(assign.error ?? '')));
     if (!mayHave) return await cancel(CANCELLED.neverAssigned);
-    const issue = await writer.unassign(row.number, row.login);
+    const issue = await writer.unassign(number, row.login);
     await storeIssueRest(db, repoId, issue);
     return await settle('done');
   } catch (err) {
@@ -193,7 +222,9 @@ export async function processWrite(
     const status = (err as { status?: number }).status;
     const message = (err as Error).message ?? String(err);
     const error = status ? `${status}: ${message}` : message;
-    if (FINAL.test(error) || row.attempts >= MAX_ATTEMPTS) {
+    // GitHub may have opened an issue it didn't answer for: never opened twice by a try again,
+    // a planner's Try again is for after they looked (docs/ideas.md).
+    if (FINAL.test(error) || row.attempts >= MAX_ATTEMPTS || row.kind === 'open-issue') {
       if (row.kind === 'assign') await markClaim(db, 'failed');
       return settle('failed', { error });
     }
@@ -203,16 +234,23 @@ export async function processWrite(
 }
 
 /**
- * With the writes switched off, what was queued is never sent: weeks later
- * it could undo what someone did on GitHub since. Its claims are the Hub's
- * alone, as any claim with the switch off.
+ * With a kind's writes switched off, what was queued of it is never sent:
+ * weeks later it could undo what someone did on GitHub since. Claims
+ * waiting for theirs are the Hub's alone, as any claim with the switch off;
+ * an approved idea waits for the switch (src/ideas/store.ts queueApproved).
  */
-export async function abandonQueued(db: Db, now: Date = new Date()) {
+export async function abandonQueued(
+  db: Db,
+  now: Date = new Date(),
+  kinds: readonly WriteKind[] = ['assign', 'unassign', 'open-issue'],
+) {
+  if (!kinds.length) return;
   await db
     .update(githubWrites)
     .set({ state: 'cancelled', error: CANCELLED.switchedOff, doneAt: now.toISOString() })
-    .where(inArray(githubWrites.state, ['queued', 'sending']));
-  await db.update(issueClaims).set({ github: null }).where(eq(issueClaims.github, 'queued'));
+    .where(and(inArray(githubWrites.state, ['queued', 'sending']), inArray(githubWrites.kind, [...kinds])));
+  if (kinds.includes('assign'))
+    await db.update(issueClaims).set({ github: null }).where(eq(issueClaims.github, 'queued'));
 }
 
 /** A settled write, as the Team page's history lists it. */
@@ -221,10 +259,11 @@ export interface WriteLine {
   by: string;
   text: string;
   state: 'done' | 'skipped' | 'failed';
-  number: number;
+  /** Null for an idea's issue GitHub didn't open. */
+  number: number | null;
 }
 
-const WORDS: Record<WriteKind, [string, string]> = {
+const WORDS: Record<'assign' | 'unassign', [string, string]> = {
   assign: ['assigned', 'to'],
   unassign: ['unassigned', 'from'],
 };
@@ -238,6 +277,22 @@ export async function loadWriteLog(db: Db, limit = 20): Promise<WriteLine[]> {
     .orderBy(desc(githubWrites.doneAt), desc(githubWrites.id))
     .limit(limit);
   return rows.map((r) => {
+    const line = {
+      at: iso(r.doneAt ?? r.createdAt),
+      by: r.askedBy,
+      state: r.state as WriteLine['state'],
+      number: r.number,
+    };
+    if (r.kind === 'open-issue') {
+      const idea = `${r.login}'s idea`;
+      return {
+        ...line,
+        text:
+          r.state === 'done'
+            ? `got #${r.number} opened on GitHub for ${idea}`
+            : `couldn't get the issue of ${idea} opened on GitHub (${r.error})`,
+      };
+    }
     const [verb, prep] = WORDS[r.kind];
     // Said by whom asked: "pm got Carla unassigned from #10", "Carla got themselves assigned to #10".
     const what = `${same(r.login, r.askedBy) ? 'themselves' : r.login} ${verb} ${prep} #${r.number} on GitHub`;
@@ -247,13 +302,7 @@ export async function loadWriteLog(db: Db, limit = 20): Promise<WriteLine[]> {
         : r.state === 'skipped'
           ? `couldn't get ${what}: ${r.error}`
           : `couldn't get ${what} (${r.error})`;
-    return {
-      at: iso(r.doneAt ?? r.createdAt),
-      by: r.askedBy,
-      text,
-      state: r.state as WriteLine['state'],
-      number: r.number,
-    };
+    return { ...line, text };
   });
 }
 
@@ -272,6 +321,7 @@ export class WriteWorker {
     private onWritten: (o: WriteOutcome) => Promise<void> | void = () => {},
     private log: (msg: string, err?: unknown) => void = () => {},
     private idleMs = 15_000,
+    private ideaUrl: (id: number) => string | null = () => null,
   ) {}
 
   start() {
@@ -300,7 +350,7 @@ export class WriteWorker {
         if (requeue) await requeueSending(this.db);
         requeue = false;
         const repoId = await this.repoId();
-        done = repoId === null ? null : await processWrite(this.db, this.writer, repoId);
+        done = repoId === null ? null : await processWrite(this.db, this.writer, repoId, new Date(), this.ideaUrl);
         if (done) await this.onWritten(done);
       } catch (e) {
         requeue = true;
