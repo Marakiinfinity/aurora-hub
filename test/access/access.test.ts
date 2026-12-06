@@ -226,6 +226,11 @@ describe('the areas and focus levels', () => {
     expect(widest([rule(mine, areas, 'none'), rule(focus, mine, 'mine')])).toEqual(rule(focus, areas, 'mine'));
   });
 
+  it("ranks a level it does not know (a later version's) as none: it never widens", () => {
+    const odd = { level: 'later' as unknown as 'none', labels: [] };
+    expect(widest([rule(odd, odd, 'none'), rule(mine, none, 'none')]).prs).toEqual(mine);
+  });
+
   it('builds a view per person at areas and focus, whose areas differ', () => {
     const a = { login: 'ann', from: 'roles' as const, ...rule(focus, areas, 'none') };
     expect(accessKey(a)).not.toBe(accessKey({ ...a, login: 'bob' }));
@@ -241,21 +246,22 @@ describe('the areas and focus levels', () => {
   });
 
   it('reads their areas and the Focus in force from the snapshot', () => {
+    const FOCUS = {
+      items: [{ milestone: 2 }],
+      follow: false,
+      only: false,
+      endsAt: null,
+      untilMilestone: null,
+      setBy: 'p',
+      setAt: '',
+    };
     const snap = {
       computedAt: '2026-12-06T00:00:00Z',
       issues: [{ number: 7, assignees: [], labels: ['ios'], author: 'cy', milestone: 2 }],
       board: [],
       milestones: [{ number: 2, title: 'M2', state: 'open' }],
       priorities: {
-        focus: {
-          items: [{ milestone: 2 }],
-          follow: false,
-          only: false,
-          endsAt: null,
-          untilMilestone: null,
-          setBy: 'p',
-          setAt: '',
-        },
+        focus: FOCUS,
         reviewsFirst: false,
         areas: { ann: ['mac'] },
       },
@@ -267,7 +273,7 @@ describe('the areas and focus levels', () => {
     // An ended Focus names nothing.
     const ended = {
       ...snap,
-      priorities: { ...snap.priorities!, focus: { ...snap.priorities!.focus!, endsAt: '2026-12-01T00:00:00Z' } },
+      priorities: { focus: { ...FOCUS, endsAt: '2026-12-01T00:00:00Z' }, reviewsFirst: false, areas: { ann: ['mac'] } },
     };
     const w = visibilityFor({ login: 'ann', from: 'roles', ...rule(focus, areas, 'none') }, ended);
     expect(w.pr({ number: 2, author: 'bob', labels: [], closesIssues: [7] })).toBe(false);

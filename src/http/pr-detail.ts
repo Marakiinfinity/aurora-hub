@@ -154,6 +154,10 @@ export async function prDetail(
             assignees: issues.assignees,
             labels: issues.labels,
             qa: issues.qa,
+            // Closed ones aren't in the snapshot: their author, milestone and epic for the areas and Focus levels.
+            authorLogin: issues.authorLogin,
+            milestoneNumber: issues.milestoneNumber,
+            parentNumber: issues.parentNumber,
           })
           .from(issues)
           .where(and(eq(issues.repoId, repoId), inArray(issues.number, linked)))

@@ -122,7 +122,8 @@ export const OWN: Rule = {
   qa: 'mine',
 };
 
-const rank = (l: Level) => LEVELS.length - 1 - LEVELS.indexOf(l);
+// A level this version doesn't know (a row from a later one) ranks as none: it never widens.
+const rank = (l: Level) => (LEVELS.includes(l) ? LEVELS.length - 1 - LEVELS.indexOf(l) : 0);
 const wider = <L extends Level>(a: L, b: L) => (rank(a) >= rank(b) ? a : b);
 const same = (a: string | null | undefined, b: string) => !!a && a.toLowerCase() === b.toLowerCase();
 
