@@ -177,6 +177,16 @@ export const NAV: NavPage[] = [
     shows: everyone,
   },
   {
+    id: 'ideas',
+    label: 'Ideas',
+    path: '/ideas',
+    zone: 'team',
+    hint: 'feature ideas the team proposes and votes on; the approved ones become issues, followed to their merge',
+    needs: null,
+    // The team votes; a contributor still opens it from a link or search, read only.
+    shows: any('dev', 'qa', 'planner'),
+  },
+  {
     id: 'board',
     label: 'Board',
     path: '/board',
