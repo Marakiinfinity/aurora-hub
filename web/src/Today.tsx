@@ -77,8 +77,9 @@ export function TodayPage() {
   const count = (id: TodayGroup['id']) => group(id)?.items.length ?? 0;
   const focus = focusText(data.focus);
   // What they did, their PRs and their machines are a dev's and a contributor's (reporters are opt-in,
-  // theirs): left out when a planner's or a QA's view is picked.
-  const wears = (r: WorkItem['role']) => (view === 'all' ? data.roles.includes(r) : view === r);
+  // theirs): left out when a planner's or a QA's view is picked. A maintainer's view is a dev's too.
+  const wears = (r: WorkItem['role']) =>
+    view === 'all' ? data.roles.includes(r) : view === r || (view === 'maintainer' && r === 'dev');
   const reports = wears('dev') || wears('contributor');
   return (
     <main className="page today">

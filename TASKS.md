@@ -125,7 +125,8 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
   - ⬜ Later: a page left open in another tab keeps its planner cards until its socket's next session check (up to 30 seconds) and its next read of `/api/me`.
 - ✅ Sign out works from the page ([PR #103](https://github.com/Marakiinfinity/aurora-hub/pull/103), 2026-12-04; task `sign-out-form`): the sidebar's Sign out button (and the search's action) posts a form, which the Hub answered with a 415 since its first version, so the session never ended; `/auth/logout` now takes the form's content type, in a scope of its own (every other route still refuses form posts), and refuses a post from another origin, so no other site can sign people out; a unit test and a browser test sign out as a browser does.
 - 🟡 A Maintainer button in the role selector ([PR #109](https://github.com/Marakiinfinity/aurora-hub/pull/109), 2026-12-06; task `maintainer-role-view`): `maintainer` is a hat of its own (`workRoles`, `HATS`), worn with `dev`; the maintainer's moves (decisions, PRs to merge, runs to approve, a blocked merge queue) carry it, so a maintainer picks Dev for their own work or Maintainer for those moves; the Maintainer view keeps the dev's sidebar and Today as its home; the agents' Today takes `role=maintainer` (the owner's choice: a button, not a sidebar of its own).
-  - To check once deployed: a maintainer's buttons (Dev, Maintainer, All), each Act now count, and Today in each; a dev without the role sees no selector.
+  - To check once deployed: reload the pages left open on the old build (their maintainer items show an empty tag until then), then a maintainer's buttons (Dev, Maintainer, All), each Act now count, and Today in each with Done today beside it; a dev without the role sees no selector.
+  - An agent asking `/api/v1/today?role=dev` no longer gets the maintainer's moves: they are `role=maintainer` (or `all`).
 
 ## Team page
 

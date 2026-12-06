@@ -90,7 +90,8 @@ together. Picking a role (`web/src/roleView.ts`, kept in this browser):
   pages, as for someone holding only that role (the table above);
   Maintainer keeps the dev's pages, its Today holds the maintainer's moves
   (decisions after a review, PRs to merge, runs to approve, a blocked
-  merge queue) and Dev's holds the rest of their work: Dev
+  merge queue) and Dev's holds the rest of their work, both with Done
+  today, My PRs and My machines beside it: Dev
   leaves out the Control room, QA, Offers, Priorities and Access; Planner
   leaves out My machines; QA keeps the Test bench and drops Today;
 - makes `/` and the logo lead to that role's home (a Start page outside its
