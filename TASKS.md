@@ -172,6 +172,13 @@ in eleven pull requests; 1 to 3 don't depend on the writes.
 - ⬜ PR 4b: the board's Status from the Hub (In progress when work starts, Todo when dropped) and a quiet claim released after 14 days with a comment by the Hub (the owner's choices), with Projects: Read and write.
 - ⬜ PR 5 to 11: writing as the person, comment and close, QA steps, test runs and reports, agents' drafts, review claims ([#101](https://github.com/Marakiinfinity/aurora-hub/issues/101)).
 
+## Ideas
+
+- 🟡 Feature ideas the team votes on, opened as issues at a threshold (task `feature-ideas`): an Ideas page at `/ideas` in the sidebar's Team zone; the team (planner, maintainer, dev, QA: not a contributor alone) proposes ideas and votes them up or down, one vote each, the author's up with the proposal; a net score (up − down) reaching the planners' threshold (3 by default, set on the page) approves the idea at once, no planner's click (the owner's choices); a planner declines one with a reason; with `writes.ideas` on (off by default, the App only), approval queues a new write kind, `open-issue`: the App opens the issue with no label (the board's Triage sorts it), its body crediting the author and the votes with a link back; never tried twice by itself after an unknown failure (a planner's Try again); the idea then shows its issue and the PRs that close or refer to it, to the merge. Migration `0034_feature-ideas`.
+  - To check once deployed: `writes.ideas: true` in `hub.config.yaml` (the App's Issues: Read and write is already granted); two people vote an idea to the threshold: its issue appears on GitHub within seconds, unlabelled, crediting its author, and the idea links to it; the Team page's history has the line; a PR with `Refs #<n>` shows under the idea.
+  - ⬜ Later: the page reads again every minute; another person's vote isn't pushed live over the websocket.
+  - ⬜ Later: the Hub doesn't add the issue to the board itself (Projects write is PR 4b's): it reaches Triage only if the board adds new issues on its own.
+
 ## Desktop app
 
 - ⬜ Run the tray app on Windows and macOS: only the Linux AppImage was tried ([PR #34](https://github.com/Marakiinfinity/aurora-hub/pull/34)).

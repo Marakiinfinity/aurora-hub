@@ -65,6 +65,10 @@ for now).
 - **Releases**: what each stable release brought, the newest first, and
   what has merged since the latest: each PR, when it merged, who made it
   and who merged it ([the dashboard](docs/dashboard.md#releases)).
+- **Ideas**: the team proposes feature ideas and votes them up or down;
+  one whose score reaches the planners' threshold gets its feature request
+  issue opened on GitHub, and is followed through its PRs to the merge
+  ([Ideas](docs/ideas.md)).
 - **The board, milestones, epics and `TASKS.md`**, the board and
   `TASKS.md` searchable. Epics are landmarks, not work: each shows how many
   of its sub-issues are closed and open.
@@ -261,6 +265,7 @@ scripts/end-task.sh merge-queue-timer       # once its pull request is merged
 | `src/domain/`     | Pure rules: PR classification, description check, crash reports, review slots (ports of the viewer's scripts), queue order, the PR pipeline's lanes |
 | `src/github/`     | GitHub client (App token, or replay), the GraphQL queries, and the write path (`writes.ts`, `write-queue.ts`: [writes](docs/writes.md))             |
 | `src/http/`       | Server, read API and websocket, the built web app                                                                                                   |
+| `src/ideas/`      | The team's feature ideas and their votes; an approved one's issue (the rules: `src/domain/ideas.ts`)                                                |
 | `src/jobs/`       | `npm run backfill`: fills the database from GitHub, or from recorded responses                                                                      |
 | `src/notify/`     | Chat notification rules (pure), Discord/Slack payloads, sending                                                                                     |
 | `src/priorities/` | The Focus, reviews first and each person's areas, and their history (the order itself: `src/domain/priorities.ts`)                                  |

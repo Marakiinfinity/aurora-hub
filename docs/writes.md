@@ -8,10 +8,11 @@ runs the Hub.
 
 ## The kinds
 
-| Kind       | What it does on GitHub                   | Made as | Asked by                                                   | Switch (`hub.config.yaml`) |
-| ---------- | ---------------------------------------- | ------- | ---------------------------------------------------------- | -------------------------- |
-| `assign`   | Assigns someone to an issue: their claim | the App | the person, claiming an issue offered to them (Contribute) | `writes.claims`            |
-| `unassign` | Takes them off it: the claim let go      | the App | the claimer letting it go, or a planner releasing it       | `writes.claims`            |
+| Kind         | What it does on GitHub                                | Made as | Asked by                                                   | Switch (`hub.config.yaml`) |
+| ------------ | ----------------------------------------------------- | ------- | ---------------------------------------------------------- | -------------------------- |
+| `assign`     | Assigns someone to an issue: their claim              | the App | the person, claiming an issue offered to them (Contribute) | `writes.claims`            |
+| `unassign`   | Takes them off it: the claim let go                   | the App | the claimer letting it go, or a planner releasing it       | `writes.claims`            |
+| `open-issue` | Opens an approved feature idea's issue, with no label | the App | the team's votes (`aurora-hub`), or a planner's Try again  | `writes.ideas`             |
 
 Planned in #101, each in its own pull request: the board's Status (In
 progress when the work starts, Todo when it is dropped, Done on close),
@@ -19,7 +20,9 @@ the release of a claim quiet for 14 days with a comment by the Hub,
 comments written as the person (their own authorisation, kept encrypted),
 closing and reopening, and a QA's report with its Pass or Fail. Nothing
 else: never a label, a merge, a workflow run, a milestone, a Priority or
-a pull request's content.
+a pull request's content. An idea's issue is opened bare (no label,
+assignee or milestone): the board's Triage is where a planner sorts it
+([ideas](ideas.md)).
 
 ## How a write is made
 
@@ -40,7 +43,11 @@ a pull request's content.
   its own issue's. It tries again after 1, 5, 15 and 60 minutes when GitHub
   doesn't answer, waits as long as GitHub says on a rate limit, and gives
   up at once on a 403, 404, 410 or 422. A write left mid-way by a restart
-  is sent again (GitHub takes an assign or unassign twice the same).
+  is sent again (GitHub takes an assign or unassign twice the same). An
+  `open-issue` is the exception: GitHub may have opened an issue it didn't
+  answer for, so any failure but a rate limit fails it at once, and a
+  planner's Try again on the Ideas page sends it again once they have
+  looked.
 - **Checked before it is sent.** An assign goes only for a claim still
   waiting for it, on an issue still open with no one else assigned; an
   unassign only for someone the Hub may have assigned (its assign made, or
@@ -54,7 +61,9 @@ a pull request's content.
   whatever the switches say.
 - **Off by default.** A switch turns a kind on once the organisation has
   accepted the App's permission for it (docs/github-app.md). Switched off,
-  what was queued is cancelled at the next start, never sent later.
+  what was queued is cancelled at the next start, never sent later
+  (an approved idea keeps waiting, and its issue is queued at the first
+  start with `writes.ideas` on).
 
 ## Claims
 

@@ -373,6 +373,28 @@ revoked, or with the owner's sessions when they leave the team (checked
 hourly while it is used). While GitHub can't confirm that for long, it gets
 a 503 with `Retry-After` ([sign-in](github-app.md#sign-in)). At most 20 per person.
 
+## Ideas
+
+The team's feature ideas ([Ideas](ideas.md)).
+
+| Request                       | Does                                                                             | Token |
+| ----------------------------- | -------------------------------------------------------------------------------- | ----- |
+| `GET /api/ideas`              | Every idea (score, your vote, stage, issue, PRs), the threshold, what you may do | read  |
+| `POST /api/ideas`             | `{"title","body"}`: proposes one, with your vote up → `{id}`: the team           | no    |
+| `PATCH /api/ideas/:id`        | `{"title","body"}`: edits it while it is voting: its author or a planner         | no    |
+| `DELETE /api/ideas/:id`       | Withdraws it while it is voting: its author or a planner                         | no    |
+| `PUT /api/ideas/:id/vote`     | `{"value":1\|-1\|0}`: votes up, down, or takes your vote back: the team          | no    |
+| `POST /api/ideas/:id/decline` | `{"reason"}`: closes its vote, saying why: planners                              | no    |
+| `POST /api/ideas/:id/retry`   | Sends its issue again after a failure: planners                                  | no    |
+| `PUT /api/ideas/threshold`    | `{"threshold":n}` (1 to 50): the score that approves an idea: planners           | no    |
+
+An idea no longer voting answers 409 to a vote, an edit or a withdrawal;
+a contributor's write, 403. A title is at most 120 characters, a
+description 4000. Writes come from the Hub's own page only. `opensIssues`
+says whether `writes.ideas` is on; an approved idea's `write` says where
+its issue stands while there is none (`queued`, `sending`, `failed` with
+`error`, `cancelled`).
+
 ## Priorities
 
 | Request                            | Returns                                                                                                           | Token |
