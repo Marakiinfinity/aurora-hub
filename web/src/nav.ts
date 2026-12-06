@@ -313,12 +313,15 @@ export function navAt(path: string, offered: NavPage[]): NavPage | undefined {
 /** Each role's home; the planners' is the Control room. */
 export const HOMES: Record<NavRole, string> = {
   dev: '/today',
+  // A maintainer's moves are in Today, as a dev's work is.
+  maintainer: '/today',
   qa: '/qa',
   contributor: '/contribute',
   planner: '/plan',
 };
 export const HAT_NAME: Record<NavRole, string> = {
   dev: 'Dev',
+  maintainer: 'Maintainer',
   qa: 'QA',
   contributor: 'Contributor',
   planner: 'Planner',
@@ -355,7 +358,7 @@ export type RoleView = NavRole | 'all';
  * fewer than two: one role has nothing to choose.
  */
 export function hatsOf(roles: ReadonlySet<NavRole>, access?: Access | null): NavRole[] {
-  const order: NavRole[] = ['dev', 'qa', 'contributor', 'planner'];
+  const order: NavRole[] = ['dev', 'maintainer', 'qa', 'contributor', 'planner'];
   const home = homeOf(roles, access);
   const out = order.filter(
     (r) => roles.has(r) && !(r === 'contributor' && roles.has('planner')) && shows(HOMES[r], access),
@@ -375,11 +378,12 @@ export function roleViewOf(picked: string | null | undefined, hats: readonly Nav
  * What the server sends doesn't change: their access still decides it.
  */
 export function viewRoles(roles: ReadonlySet<NavRole>, view: RoleView): ReadonlySet<NavRole> {
-  return view === 'all' ? roles : new Set([view]);
+  // A maintainer is a dev who merges: their view keeps the dev's pages.
+  return view === 'all' ? roles : view === 'maintainer' ? new Set(['dev', 'maintainer']) : new Set([view]);
 }
 
 /** Every role: a page none of them is offered in the sidebar is reached by a link or search only. */
-const EVERY_ROLE: ReadonlySet<NavRole> = new Set(['dev', 'qa', 'contributor', 'planner']);
+const EVERY_ROLE: ReadonlySet<NavRole> = new Set(['dev', 'maintainer', 'qa', 'contributor', 'planner']);
 
 /**
  * Where picking a role leads from `path`: a page of another role's (the

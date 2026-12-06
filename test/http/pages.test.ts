@@ -152,7 +152,7 @@ describe('the page routes', () => {
     ]);
     expect(m.myWork.items[0]).toMatchObject({ issue: { number: 21, prs: [42] } });
     // Her roles as GitHub gives them now, not as she last signed in.
-    expect(m.myWork).toMatchObject({ maintainer: true, roles: ['dev'] });
+    expect(m.myWork).toMatchObject({ maintainer: true, roles: ['dev', 'maintainer'] });
     expect(m.merged).toEqual([
       {
         number: 43,

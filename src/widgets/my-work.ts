@@ -484,7 +484,7 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
     for (const p of open) {
       const m = maintainerWhy(p, now);
       if (!m) continue;
-      const item = prItem(p, { relation: 'maintainer', role: 'dev', reason: m.move, why: m.why });
+      const item = prItem(p, { relation: 'maintainer', role: 'maintainer', reason: m.move, why: m.why });
       const kept = same(p.author, login) || suggestedPrs.has(p.number);
       (kept || withinLimits(prInput(p), labelLimits) ? act : limited).push(item);
     }

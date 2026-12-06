@@ -287,18 +287,20 @@ export const QA_ROLE = 'qa';
  */
 export const MAINTAINER_ROLE = 'maintainer';
 
-/** The Hub's four hats, for the homes, the sidebar and the tags of a person's work. */
-export type Hat = 'dev' | 'qa' | 'planner' | 'contributor';
+/** The Hub's five hats, for the homes, the sidebar, the role selector and the tags of a person's work. */
+export type Hat = 'dev' | 'maintainer' | 'qa' | 'planner' | 'contributor';
 
 /**
  * The hats `roles` give: `qa` a QA, `contributor` a contributor, `planner` a
- * planner, `dev` and `maintainer` a dev; with no role, a dev. The
- * server's work engine and the web app's sidebar both read it.
+ * planner, `dev` a dev, and `maintainer` a dev who is a maintainer too
+ * (their moves on the team's PRs have a hat of their own); with no role, a
+ * dev. The server's work engine and the web app's sidebar both read it.
  */
 export function workRoles(roles: readonly string[] | undefined): Hat[] {
   const r = roles ?? [];
   const out: Hat[] = [];
   if (r.includes('dev') || r.includes(MAINTAINER_ROLE)) out.push('dev');
+  if (r.includes(MAINTAINER_ROLE)) out.push('maintainer');
   if (r.includes(QA_ROLE)) out.push('qa');
   if (r.includes(LOGIN_ROLE)) out.push('contributor');
   if (r.includes(PLANNER_ROLE)) out.push('planner');
@@ -306,7 +308,7 @@ export function workRoles(roles: readonly string[] | undefined): Hat[] {
 }
 
 /** Every hat, in the role selector's order. */
-export const HATS: readonly Hat[] = ['dev', 'qa', 'contributor', 'planner'];
+export const HATS: readonly Hat[] = ['dev', 'maintainer', 'qa', 'contributor', 'planner'];
 
 /**
  * Which role view an item of `role` shows in, for someone wearing `hats`:

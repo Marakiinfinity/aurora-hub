@@ -571,7 +571,7 @@ describe('Today', () => {
 
   it('is a per-user widget, built with the roles', () => {
     const m = buildPerUser('today', { login: 'alice', roles: ['dev', 'maintainer'] }, snap());
-    expect(m).toMatchObject({ id: 'today', login: 'alice', maintainer: true, roles: ['dev'] });
+    expect(m).toMatchObject({ id: 'today', login: 'alice', maintainer: true, roles: ['dev', 'maintainer'] });
   });
 });
 

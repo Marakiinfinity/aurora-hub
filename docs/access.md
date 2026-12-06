@@ -116,9 +116,11 @@ the maintainer's moves on the team's PRs into their own work
 role) are the project managers: they see everything, but a maintainer's
 moves are theirs only if they have the role too.
 
-The Hub reads the roles as four hats, for the homes and tags of the pages:
-`qa` is a QA, `contributor` a contributor, `planner` a planner, `dev` and
-`maintainer` a dev (and someone with no role, too).
+The Hub reads the roles as five hats, for the homes, the role selector and
+the tags of the pages: `qa` is a QA, `contributor` a contributor, `planner`
+a planner, `dev` a dev (and someone with no role, too), and `maintainer` a
+dev who also wears the maintainer's hat: their moves on the team's PRs
+carry it, and the role selector gives them a **Maintainer** button.
 
 ### Sign-in logins
 

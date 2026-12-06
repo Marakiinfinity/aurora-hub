@@ -44,6 +44,7 @@ const HINTS: Record<TodayGroup['id'], string> = {
 /** What a hat is called on a tag. */
 const ROLE_NAME: Record<WorkItem['role'], string> = {
   dev: 'Dev',
+  maintainer: 'Maintainer',
   qa: 'QA',
   contributor: 'Contributor',
   planner: 'Planner',

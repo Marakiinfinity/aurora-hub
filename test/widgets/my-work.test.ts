@@ -213,7 +213,7 @@ describe('a person’s work', () => {
     for (const k of ['pr-6', 'pr-7', 'pr-8', 'pr-9', 'pr-11', 'pr-12']) expect(act).toContain(k);
     expect(asMaintainer.items.filter((i) => i.key === 'pr-11')).toHaveLength(1);
     expect(item(asMaintainer, 'pr-11')).toMatchObject({ stage: 'act', reason: 'decision', relation: 'maintainer' });
-    expect(item(asMaintainer, 'pr-8')).toMatchObject({ reason: 'runs-to-approve', role: 'dev' });
+    expect(item(asMaintainer, 'pr-8')).toMatchObject({ reason: 'runs-to-approve', role: 'maintainer' });
     expect(item(asMaintainer, 'pr-9')?.reason).toBe('queue-blocked');
     expect(item(asMaintainer, 'pr-7')?.reason).toBe('to-merge');
     expect(asMaintainer.maintainer).toBe(true);
@@ -650,7 +650,9 @@ describe('a person’s work', () => {
 
   it('maps sign-in roles onto the Hub’s', () => {
     expect(workRoles(['dev'])).toEqual(['dev']);
-    expect(workRoles(['dev', 'maintainer', 'qa', 'planner'])).toEqual(['dev', 'qa', 'planner']);
+    expect(workRoles(['dev', 'maintainer', 'qa', 'planner'])).toEqual(['dev', 'maintainer', 'qa', 'planner']);
+    // A maintainer is a dev too.
+    expect(workRoles(['maintainer'])).toEqual(['dev', 'maintainer']);
     expect(workRoles(['contributor'])).toEqual(['contributor']);
     expect(workRoles(['qa'])).toEqual(['qa']);
     expect(workRoles(['team'])).toEqual(['dev']);

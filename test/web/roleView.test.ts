@@ -51,6 +51,20 @@ describe('Today with one role picked', () => {
     expect(dev).toMatchObject({ count: 2, parked: 2, limited: 1, tagRoles: false });
   });
 
+  it("a maintainer's moves: in the Maintainer view, not the Dev one", () => {
+    const hats: NavRole[] = ['dev', 'maintainer'];
+    const m = {
+      ...model,
+      maintainer: true,
+      groups: [
+        { id: 'act', label: 'Act now', folded: false, items: [item('pr-1', 'dev'), item('pr-8', 'maintainer')] },
+      ],
+    } satisfies TodayModel;
+    expect(keys(todayWith(m, 'maintainer', hats))).toEqual({ act: ['pr-8'] });
+    expect(keys(todayWith(m, 'dev', hats))).toEqual({ act: ['pr-1'] });
+    expect(actBy(m, hats)).toEqual({ dev: 1, maintainer: 1 });
+  });
+
   it('a folded stage left empty is dropped; Act now and Up next stay, even empty', () => {
     expect(keys(todayIn(model, 'planner'))).toEqual({ act: ['triage-2'], next: [] });
     expect(keys(todayIn(model, 'qa'))).toEqual({ act: ['issue-3'], next: [], others: ['issue-7'] });
