@@ -70,9 +70,14 @@ const FileConfigShape = z.object({
     .default({ rules: NotificationRule.options }),
   /**
    * The writes to GitHub (docs/writes.md), each kind off until the App's
-   * permission for it is accepted. `claims`: a claim assigns its claimer.
+   * permission for it is accepted. `claims`: a claim assigns its claimer,
+   * and a claim quiet for 14 days is released (Issues: Read and write).
+   * `status`: a claim moves its issue's board Status to In progress, and
+   * letting it go back to Todo (Projects: Read and write).
    */
-  writes: z.object({ claims: z.boolean().default(false) }).default({ claims: false }),
+  writes: z
+    .object({ claims: z.boolean().default(false), status: z.boolean().default(false) })
+    .default({ claims: false, status: false }),
 });
 
 /** `planners`, the older name, joins `owners`: they were the planners, and keep their way in. */

@@ -25,12 +25,20 @@ const code = (line: string) => !/^\s*(\/\/|\*|\/\*)/.test(line);
 
 /** A route of GitHub's REST API, in a string. */
 const ROUTE = /['"`](GET|POST|PUT|PATCH|DELETE) (\/[^'"`]*)/g;
-/** The routes writes.ts may call: its kinds' and the check before an assign. */
+/**
+ * The routes writes.ts may call: its kinds', the check before an assign,
+ * the comments read before one is posted again, and GraphQL for the board.
+ */
 const WRITE_ROUTES = [
   'GET /repos/{owner}/{repo}/issues/{issue_number}/assignees/{assignee}',
   'POST /repos/{owner}/{repo}/issues/{issue_number}/assignees',
   'DELETE /repos/{owner}/{repo}/issues/{issue_number}/assignees',
+  'GET /repos/{owner}/{repo}/issues/{issue_number}/comments',
+  'POST /repos/{owner}/{repo}/issues/{issue_number}/comments',
+  'POST /graphql',
 ];
+/** The GraphQL mutations writes.ts may send: the board's Status, its single-select field alone. */
+const WRITE_MUTATIONS = ['updateProjectV2ItemFieldValue'];
 /**
  * The non-GETs the Hub may send outside the write path: GraphQL reads (a
  * mutation is caught apart), the App's webhook redelivery, and the
@@ -70,13 +78,18 @@ describe('the write path', () => {
     const text = SOURCES.find((s) => s.file === 'src/github/writes.ts')?.text ?? '';
     const routes = [...text.matchAll(ROUTE)].map(([, method, route]) => `${method} ${route}`);
     expect(routes.sort()).toEqual([...WRITE_ROUTES].sort());
-    expect(text).not.toMatch(/octokit|fetch\(|graphql/i);
+    expect(text).not.toMatch(/octokit|fetch\(|\.graphql\b/i);
+    // Each mutation's first field: what it changes.
+    const mutations = [...text.matchAll(/\bmutation\b[^{]*\{\s*(\w+)/g)].map((m) => m[1]);
+    expect(mutations).toEqual(WRITE_MUTATIONS);
+    // The Status is the one field it sets, by name: never another of the board's (QA, Priority…).
+    expect([...text.matchAll(/field\(name: "([^"]+)"\)/g)].map((m) => m[1])).toEqual(['Status']);
   });
 
   it('is reached through the queue alone: only it calls the writer, and only start-up hands it over', () => {
-    const calls = SOURCES.filter(({ text }) => /(?<!Object)\.(assign|unassign|canAssign)\(/.test(text)).map(
-      (s) => s.file,
-    );
+    const calls = SOURCES.filter(({ text }) =>
+      /(?<!Object)\.(assign|unassign|canAssign|setStatus|boardItem|findComment|comment)\(/.test(text),
+    ).map((s) => s.file);
     expect(calls).toEqual(['src/github/write-queue.ts']);
     // Its own field aside (`this.writer`): who takes the App client's writer.
     const holders = SOURCES.filter(({ text }) => /(?<!this)\.writer\b/.test(text)).map((s) => s.file);

@@ -246,6 +246,13 @@
       "when": 1796598818358,
       "tag": "0034_dev-areas-access",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796602330653,
+      "tag": "0035_board-status-writes",
+      "breakpoints": true
     }
   ]
 }

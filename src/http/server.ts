@@ -41,7 +41,7 @@ export interface ServerDeps {
   /** A pino logger; none in tests. */
   logger?: FastifyBaseLogger;
   /** The write path (docs/writes.md): its switches, and the worker to wake when a write is queued. */
-  writes?: { claims: boolean; queued?: () => void };
+  writes?: { claims: boolean; status?: boolean; queued?: () => void };
   /** The Hub's repository, for the reporters and the board; Aurora-Viewer/Aurora-Viewer when not given (tests). */
   repo?: { owner: string; name: string };
   /** Logins left out of the board, like everywhere (hub.config.yaml `bots`). */

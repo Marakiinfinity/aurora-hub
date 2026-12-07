@@ -31,9 +31,13 @@ calendar:
   includeNightlies: false
 # Writes to GitHub (docs/writes.md), each off until the App's permission
 # for it is accepted (docs/github-app.md). claims: a contributor's claim
-# assigns them on GitHub, letting it go unassigns them (Issues: write).
+# assigns them on GitHub, letting it go unassigns them, and a claim quiet
+# for 14 days is released with a comment (Issues: write). status: a claim
+# moves its issue's board Status from Todo to In progress, letting it go
+# back to Todo (the organisation's Projects: write).
 writes:
   claims: false
+  status: false
 notifications:
   rules:
     - verdict-warn-fail
