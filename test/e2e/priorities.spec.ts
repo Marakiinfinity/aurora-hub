@@ -169,8 +169,7 @@ test('a planner names reviewers and a reviewer of record, and Up next follows th
   );
   await expect(outside).toHaveCount(0);
 
-  // The tester, the visitor's reviewer of record: the visitor's PR is theirs, said so (in review for longer
-  // than the days alone: open to every reviewer now).
+  // The tester, the visitor's reviewer of record: the visitor's PR is theirs alone, said so (opened today).
   const tester = await panel('tester');
   await tester.click();
   await expect(tester).toBeChecked();
@@ -179,7 +178,7 @@ test('a planner names reviewers and a reviewer of record, and Up next follows th
   await expect(page.getByLabel("tester's contributors")).toHaveText('visitor');
   await page.goto('/today');
   await expect(outside).toContainText('Review it: your contributor');
-  await expect(outside).toContainText(/open to every reviewer since \d+ \w+/);
+  await expect(outside).toContainText('yours alone for 5 more days');
   await expect(page.locator('.review-notes')).toHaveCount(0);
 
   for (const login of ['tester', 'someone']) {
