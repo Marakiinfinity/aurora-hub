@@ -794,6 +794,12 @@ export const featureIdeas = pgTable(
     title: text('title').notNull(),
     body: text('body').notNull().default(''),
     author: text('author').notNull(),
+    /** The repository's area labels it picked (hub.config.yaml `ideas.areas`): its issue's labels. */
+    areas: jsonb('areas').$type<string[]>().notNull().default([]),
+    /** Proposed on the page, or by the author's agent (a token): an agent's idea starts with no vote. */
+    via: text('via', { enum: ['page', 'agent'] })
+      .notNull()
+      .default('page'),
     /**
      * `voting` until its score reaches the threshold; `approved` then, its
      * issue queued (or the writes switched off); `issued` once GitHub made

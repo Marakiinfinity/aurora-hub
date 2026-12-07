@@ -5,6 +5,8 @@ CREATE TABLE "feature_ideas" (
 	"title" text NOT NULL,
 	"body" text DEFAULT '' NOT NULL,
 	"author" text NOT NULL,
+	"areas" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"via" text DEFAULT 'page' NOT NULL,
 	"state" text DEFAULT 'voting' NOT NULL,
 	"approved_at" timestamp with time zone,
 	"issue_number" integer,

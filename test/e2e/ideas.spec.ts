@@ -30,11 +30,20 @@ test('the team proposes and votes; an idea at the threshold is approved, an issu
 
   // Proposed: with the author's vote up.
   await page.getByRole('button', { name: 'Propose an idea' }).click();
+  // What already looks like it shows while the title is written: duplicates first.
+  await page.getByLabel('Title').fill('Region bookmarks');
+  await expect(page.locator('.idea-similar')).toContainText('Bookmarks for favourite regions');
   await page.getByLabel('Title').fill('Teleport history');
   await page.getByLabel('Description').fill('The last ten places you teleported to.');
-  await page.getByRole('button', { name: 'Propose', exact: true }).click();
+  // An area is needed: its issue's label.
+  const propose = page.getByRole('button', { name: 'Propose', exact: true });
+  await expect(propose).toBeDisabled();
+  await page.locator('label.idea-area-choice', { hasText: /^ui$/ }).click();
+  await expect(page.getByRole('checkbox', { name: 'ui', exact: true })).toBeChecked();
+  await propose.click();
   const mine = idea(page, 'Teleport history');
   await expect(mine.locator('.idea-score b')).toHaveText('1');
+  await expect(mine.locator('.idea-area')).toHaveText(['ui']);
   await expect(mine).toContainText('2 more to approve');
   // Down instead: net -1.
   await mine.getByRole('button', { name: 'Vote down' }).click();

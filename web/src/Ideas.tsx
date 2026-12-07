@@ -13,7 +13,7 @@ import { PersonLink } from './PersonLink';
 import { api, put } from './Priorities';
 import { Since } from './time';
 import { setPageTitle } from './title';
-import type { IdeaStage, IdeasAnswer, IdeaView } from './types';
+import type { IdeaStage, IdeasAnswer, IdeaView, Similar } from './types';
 
 const STAGES: Record<IdeaStage, { text: string; tone: string }> = {
   voting: { text: 'Voting', tone: 'tone-muted' },
@@ -96,7 +96,10 @@ export function IdeasPage() {
       ) : null}
 
       {data.canVote ? (
-        <Propose onPropose={(d) => run(() => api('/api/ideas', { method: 'POST', body: JSON.stringify(d) }))} />
+        <Propose
+          areas={data.areas}
+          onPropose={(d) => run(() => api('/api/ideas', { method: 'POST', body: JSON.stringify(d) }))}
+        />
       ) : (
         <p className="hint">The team proposes and votes on ideas; you can follow them here.</p>
       )}
@@ -181,10 +184,68 @@ function Threshold({ value, onSave }: { value: number; onSave: (t: number) => Pr
   );
 }
 
-function Propose({ onPropose }: { onPropose: (d: { title: string; body: string }) => Promise<boolean> }) {
+type Draft = { title: string; body: string; areas: string[] };
+
+/** The repository's area labels to pick from: one or more, its issue's labels. */
+function AreaPicker({ all, picked, onChange }: { all: string[]; picked: string[]; onChange: (a: string[]) => void }) {
+  return (
+    <fieldset className="idea-areas">
+      <legend className="idea-areas-legend">Areas</legend>
+      {all.map((a) => (
+        <label key={a} className={`tag idea-area-choice ${picked.includes(a) ? 'tone-violet' : 'tone-muted'}`}>
+          <input
+            className="idea-area-box"
+            type="checkbox"
+            checked={picked.includes(a)}
+            onChange={(e) => onChange(e.target.checked ? [...picked, a] : picked.filter((x) => x !== a))}
+          />
+          {a}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** The open issues and ideas that look like the title being written: the repository asks to look for duplicates first. */
+function SimilarHint({ title }: { title: string }) {
+  const [q, setQ] = useState(title);
+  useEffect(() => {
+    const t = setTimeout(() => setQ(title.trim()), 400);
+    return () => clearTimeout(t);
+  }, [title]);
+  const { data } = useQuery({
+    queryKey: ['ideas-similar', q],
+    queryFn: () => api<Similar>(`/api/ideas/similar?${new URLSearchParams({ q })}`),
+    enabled: q.length >= 3,
+  });
+  if (!data || (!data.issues.length && !data.ideas.length)) return null;
+  return (
+    <div className="hint idea-similar">
+      Already like it? Check these first:
+      <ul>
+        {data.issues.map((i) => (
+          <li key={`i${i.number}`}>
+            <a href={i.url} target="_blank" rel="noreferrer">
+              #{i.number}
+            </a>{' '}
+            {i.title}
+          </li>
+        ))}
+        {data.ideas.map((i) => (
+          <li key={`d${i.id}`}>
+            <a href={`#idea-${i.id}`}>idea</a> {i.title}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Propose({ areas, onPropose }: { areas: string[]; onPropose: (d: Draft) => Promise<boolean> }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
+  const [picked, setPicked] = useState<string[]>([]);
   if (!open)
     return (
       <div>
@@ -198,9 +259,10 @@ function Propose({ onPropose }: { onPropose: (d: { title: string; body: string }
       className="card idea-form"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (await onPropose({ title, body })) {
+        if (await onPropose({ title, body, areas: picked })) {
           setTitle('');
           setBody('');
+          setPicked([]);
           setOpen(false);
         }
       }}
@@ -216,6 +278,7 @@ function Propose({ onPropose }: { onPropose: (d: { title: string; body: string }
           required
         />
       </label>
+      <SimilarHint title={title} />
       <label className="idea-field">
         <span>Description</span>
         <textarea
@@ -227,11 +290,13 @@ function Propose({ onPropose }: { onPropose: (d: { title: string; body: string }
           placeholder="Why it helps, and how it could work. It becomes the issue's description (Markdown)."
         />
       </label>
+      <AreaPicker all={areas} picked={picked} onChange={setPicked} />
       <p className="muted idea-hint">
-        Your vote up comes with it. It can be changed or withdrawn until it is approved.
+        In English, as the issue will read: name other viewers by their names. Your vote up comes with it. It can be
+        changed or withdrawn until it is approved.
       </p>
       <div className="idea-actions">
-        <button className="button primary" type="submit" disabled={!title.trim()}>
+        <button className="button primary" type="submit" disabled={!title.trim() || !picked.length}>
           Propose
         </button>
         <button className="button" type="button" onClick={() => setOpen(false)}>
@@ -249,6 +314,7 @@ function Idea({ idea: i, data, run }: { idea: IdeaView; data: IdeasAnswer; run: 
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(i.title);
   const [body, setBody] = useState(i.body);
+  const [areas, setAreas] = useState(i.areas);
   const vote = (v: 1 | -1) => run(() => put(`/api/ideas/${i.id}/vote`, { value: i.mine === v ? 0 : v }));
   const left = Math.max(0, data.threshold - i.score.net);
 
@@ -286,7 +352,9 @@ function Idea({ idea: i, data, run }: { idea: IdeaView; data: IdeasAnswer; run: 
             onSubmit={async (e) => {
               e.preventDefault();
               if (
-                await run(() => api(`/api/ideas/${i.id}`, { method: 'PATCH', body: JSON.stringify({ title, body }) }))
+                await run(() =>
+                  api(`/api/ideas/${i.id}`, { method: 'PATCH', body: JSON.stringify({ title, body, areas }) }),
+                )
               )
                 setEditing(false);
             }}
@@ -307,8 +375,9 @@ function Idea({ idea: i, data, run }: { idea: IdeaView; data: IdeasAnswer; run: 
               onChange={(e) => setBody(e.target.value)}
               aria-label="Description"
             />
+            <AreaPicker all={data.areas} picked={areas} onChange={setAreas} />
             <div className="idea-actions">
-              <button className="button primary" type="submit" disabled={!title.trim()}>
+              <button className="button primary" type="submit" disabled={!title.trim() || !areas.length}>
                 Save
               </button>
               <button className="button" type="button" onClick={() => setEditing(false)}>
@@ -325,7 +394,13 @@ function Idea({ idea: i, data, run }: { idea: IdeaView; data: IdeasAnswer; run: 
           </>
         )}
         <div className="idea-meta muted">
-          <PersonLink login={i.author} /> · <Since at={i.createdAt} /> · {i.score.up} up, {i.score.down} down
+          <PersonLink login={i.author} />
+          {i.via === 'agent' ? "'s agent" : null} · <Since at={i.createdAt} /> · {i.score.up} up, {i.score.down} down
+          {i.areas.map((a) => (
+            <span key={a} className="tag tone-muted idea-area">
+              {a}
+            </span>
+          ))}
           {voting ? ` · ${left ? `${left} more to approve` : 'approved at the next vote'}` : null}
         </div>
         <IdeaProgress idea={i} data={data} run={run} />
@@ -337,6 +412,7 @@ function Idea({ idea: i, data, run }: { idea: IdeaView; data: IdeasAnswer; run: 
             onEdit={() => {
               setTitle(i.title);
               setBody(i.body);
+              setAreas(i.areas);
               setEditing(true);
             }}
           />

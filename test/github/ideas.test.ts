@@ -16,6 +16,7 @@ import {
   abandonQueued,
   INTERRUPTED,
   loadWriteLog,
+  NO_AREA_LABEL,
   processWrite,
   requeueSending,
 } from '../../src/github/write-queue.js';
@@ -44,8 +45,13 @@ let NOW = new Date();
 
 /** GitHub opening issues: numbered from 200, or failing as a test says. */
 class FakeGitHub implements GitHubWriter {
-  opened: { title: string; body: string }[] = [];
+  opened: { title: string; body: string; labels: string[]; type: string | null }[] = [];
   fail: Error | null = null;
+  /** The repository's labels. */
+  labels = new Set(['ui', 'render', 'chat']);
+  async labelExists(name: string) {
+    return this.labels.has(name);
+  }
   async canAssign(): Promise<boolean> {
     throw new Error('not in these tests');
   }
@@ -55,9 +61,10 @@ class FakeGitHub implements GitHubWriter {
   async unassign(): Promise<RestIssue> {
     throw new Error('not in these tests');
   }
-  async openIssue(title: string, body: string): Promise<RestIssue> {
+  async openIssue(issue: { title: string; body: string; labels: string[]; type: string | null }): Promise<RestIssue> {
     if (this.fail) throw this.fail;
-    this.opened.push({ title, body });
+    this.opened.push(issue);
+    const { title } = issue;
     const number = 199 + this.opened.length;
     return {
       id: number,
@@ -87,9 +94,9 @@ beforeEach(async () => {
 });
 afterEach(async () => close());
 
-const DRAFT = { title: 'Dark mode', body: 'A dark theme for the viewer.' };
+const DRAFT = { title: 'Dark mode', body: 'A dark theme for the viewer.', areas: ['ui', 'render'] };
 const url = (id: number) => `https://hub.example.org/ideas#idea-${id}`;
-const work = (at = NOW) => processWrite(db, gh, REPO.id, at, url);
+const work = (at = NOW) => processWrite(db, gh, REPO.id, at, { url, issueType: 'Feature' });
 const ideaOf = async (id: number, reader = 'carla') => (await loadIdeas(db, REPO.id, reader)).find((i) => i.id === id);
 const writes = async () =>
   (await db.select().from(githubWrites).orderBy(githubWrites.id)).map((w) => [w.kind, w.ideaId, w.number, w.state]);
@@ -126,10 +133,10 @@ describe('an idea', () => {
 
   it('is changed by its author or a planner only, while voting; declined by a planner with why', async () => {
     const { id } = await proposeIdea(db, DRAFT, 'Carla', true);
-    expect(await editIdea(db, id, { title: 'Night mode', body: '' }, 'bob', false)).toBe('forbidden');
-    expect(await editIdea(db, id, { title: 'Night mode', body: '' }, 'carla', false)).toBe('done');
-    expect(await editIdea(db, id, { title: 'Night theme', body: 'x' }, 'pm', true)).toBe('done');
-    expect(await ideaOf(id)).toMatchObject({ title: 'Night theme', body: 'x' });
+    expect(await editIdea(db, id, { title: 'Night mode', body: '', areas: ['ui'] }, 'bob', false)).toBe('forbidden');
+    expect(await editIdea(db, id, { title: 'Night mode', body: '', areas: ['ui'] }, 'carla', false)).toBe('done');
+    expect(await editIdea(db, id, { title: 'Night theme', body: 'x', areas: ['ui'] }, 'pm', true)).toBe('done');
+    expect(await ideaOf(id)).toMatchObject({ title: 'Night theme', body: 'x', areas: ['ui'] });
     expect(await declineIdea(db, id, 'pm', 'The theme follows the OS already')).toBe('done');
     expect(await ideaOf(id)).toMatchObject({
       stage: 'declined',
@@ -146,12 +153,12 @@ describe('an idea', () => {
   it('is approved at once when the planners lower the threshold to its score', async () => {
     const a = await proposeIdea(db, DRAFT, 'Carla', true);
     await voteOnIdea(db, a.id, 'bob', 1, true);
-    const b = await proposeIdea(db, { title: 'Other', body: '' }, 'bob', true);
+    const b = await proposeIdea(db, { title: 'Other', body: '', areas: ['ui'] }, 'bob', true);
     expect(await setThreshold(db, 2, true)).toEqual([a.id]);
     expect((await ideaOf(b.id))?.state).toBe('voting');
     // A threshold of 1: the author's own vote approves.
     expect(await setThreshold(db, 1, true)).toEqual([b.id]);
-    expect((await proposeIdea(db, { title: 'Third', body: '' }, 'dana', true)).approved).toBe(true);
+    expect((await proposeIdea(db, { title: 'Third', body: '', areas: ['ui'] }, 'dana', true)).approved).toBe(true);
   });
 });
 
@@ -176,6 +183,9 @@ describe('its issue', () => {
           "Feature idea proposed by @Carla and approved by the team's votes on the Aurora Hub: 2 up, 0 down (net 2, threshold 2).",
           `Idea: ${url(id)}`,
         ].join('\n'),
+        // Its areas as labels, the Feature type: the repository's issue rules.
+        labels: ['ui', 'render'],
+        type: 'Feature',
       },
     ]);
     expect(await writes()).toEqual([['open-issue', id, 200, 'done']]);
@@ -274,6 +284,21 @@ describe('its issue', () => {
     await approve();
     await abandonQueued(db, NOW, ['assign', 'unassign']);
     expect((await writes())[0]?.[3]).toBe('queued');
+  });
+
+  it('names only labels the repository has, and is not opened with none: the Hub never creates a label', async () => {
+    gh.labels = new Set(['ui']);
+    const id = await approve();
+    await work();
+    expect(gh.opened[0]?.labels).toEqual(['ui']);
+    expect((await ideaOf(id))?.state).toBe('issued');
+
+    gh.labels = new Set();
+    const { id: other } = await proposeIdea(db, { ...DRAFT, title: 'Other' }, 'Carla', true);
+    await voteOnIdea(db, other, 'bob', 1, true);
+    expect(await work()).toMatchObject({ state: 'failed' });
+    expect(gh.opened).toHaveLength(1);
+    expect(await ideaOf(other)).toMatchObject({ state: 'approved', write: { state: 'failed', error: NO_AREA_LABEL } });
   });
 
   it('is cancelled when the idea no longer waits for it', async () => {
@@ -425,8 +450,12 @@ describe('the routes', () => {
   it('let a planner decline an idea with why, and its author or a planner change it', async () => {
     await start(true);
     const { id } = (await send('bob', 'POST', '/api/ideas', DRAFT)).json() as { id: number };
-    expect((await send('quinn', 'PATCH', `/api/ideas/${id}`, { title: 'Mine now' })).statusCode).toBe(403);
-    expect((await send('bob', 'PATCH', `/api/ideas/${id}`, { title: 'Dark theme' })).statusCode).toBe(204);
+    expect((await send('quinn', 'PATCH', `/api/ideas/${id}`, { title: 'Mine now', areas: ['ui'] })).statusCode).toBe(
+      403,
+    );
+    expect((await send('bob', 'PATCH', `/api/ideas/${id}`, { title: 'Dark theme', areas: ['ui'] })).statusCode).toBe(
+      204,
+    );
     expect((await send('bob', 'POST', `/api/ideas/${id}/decline`, { reason: 'no' })).statusCode).toBe(403);
     expect((await send('pm', 'POST', `/api/ideas/${id}/decline`, { reason: ' ' })).statusCode).toBe(400);
     expect((await send('pm', 'POST', `/api/ideas/${id}/decline`, { reason: 'Out of scope' })).statusCode).toBe(204);

@@ -6,6 +6,23 @@ import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import { z } from 'zod';
 
+/** The Aurora Viewer's area labels (its AGENTS.md, section 9): what an idea picks from by default. */
+export const IDEA_AREAS = [
+  'render',
+  'avatar',
+  'world',
+  'network',
+  'audio-voice',
+  'ui',
+  'chat',
+  'nameplate',
+  'contact-group',
+  'inventory',
+  'build-tools',
+  'tooling',
+  'macos',
+] as const;
+
 const NotificationRule = z.enum([
   'verdict-warn-fail',
   'main-ci-red',
@@ -68,6 +85,21 @@ const FileConfigShape = z.object({
   notifications: z
     .object({ rules: z.array(NotificationRule).default(NotificationRule.options) })
     .default({ rules: NotificationRule.options }),
+  /**
+   * The team's feature ideas (docs/ideas.md), and the issue an approved one
+   * gets, as the repository's own issue rules want it: `areas`, the area
+   * labels an idea picks from (at least one; the Hub never creates a
+   * label), and `issueType`, the organisation's issue type it is given.
+   */
+  ideas: z
+    .object({
+      areas: z
+        .array(z.string().min(1))
+        .min(1)
+        .default([...IDEA_AREAS]),
+      issueType: z.string().min(1).nullable().default('Feature'),
+    })
+    .default({ areas: [...IDEA_AREAS], issueType: 'Feature' }),
   /**
    * The writes to GitHub (docs/writes.md), each kind off until the App's
    * permission for it is accepted. `claims`: a claim assigns its claimer.

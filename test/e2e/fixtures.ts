@@ -318,7 +318,13 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
  * tester's), one even, one declined.
  */
 async function seedIdeas(db: Db) {
-  const ideas: { title: string; body: string; author: string; votes: [string, 1 | -1][]; more?: object }[] = [
+  const ideas: {
+    title: string;
+    body: string;
+    author: string;
+    votes: [string, 1 | -1][];
+    more?: object;
+  }[] = [
     {
       title: 'Spatial audio for voice chat',
       body: 'Hear people from where their avatar stands.',
@@ -363,7 +369,7 @@ async function seedIdeas(db: Db) {
   for (const i of ideas) {
     const [row] = await db
       .insert(featureIdeas)
-      .values({ title: i.title, body: i.body, author: i.author, ...i.more })
+      .values({ title: i.title, body: i.body, author: i.author, areas: ['ui'], ...i.more })
       .returning({ id: featureIdeas.id });
     for (const [login, value] of i.votes)
       await db.insert(ideaVotes).values({ ideaId: (row as { id: number }).id, login, value });

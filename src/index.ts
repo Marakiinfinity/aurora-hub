@@ -179,7 +179,10 @@ const writer =
         () => widgets.refresh(),
         (msg, err) => log.error({ err }, msg),
         undefined,
-        (id) => `${config.publicUrl.replace(/\/$/, '')}/ideas#idea-${id}`,
+        {
+          url: (id) => `${config.publicUrl.replace(/\/$/, '')}/ideas#idea-${id}`,
+          issueType: config.ideas.issueType,
+        },
       )
     : null;
 if (config.writes.claims && !appClient)
@@ -211,6 +214,7 @@ const app = await buildServer({
   webhookSecret: config.github.webhookSecret,
   onEnqueued: () => worker.wake(),
   writes: { ...writes, queued: () => writer?.wake() },
+  ideaAreas: config.ideas.areas,
   logger: log,
   widgets,
   webRoot,

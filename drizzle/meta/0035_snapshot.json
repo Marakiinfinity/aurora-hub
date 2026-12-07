@@ -1,5 +1,5 @@
 {
-  "id": "0c11d9f6-8835-42cf-a7da-4862afc5cc79",
+  "id": "fa41f0e3-1c66-415b-a267-05734c7df27f",
   "prevId": "e3acf15e-5a26-46be-bedd-74781b3e0e99",
   "version": "7",
   "dialect": "postgresql",
@@ -619,6 +619,20 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "areas": {
+          "name": "areas",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "via": {
+          "name": "via",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'page'"
         },
         "state": {
           "name": "state",

@@ -1,7 +1,9 @@
 // The team's feature ideas (docs/ideas.md):
 //
 //   GET    /api/ideas                 every idea, its score, your vote, its issue and PRs
-//   POST   /api/ideas                 propose one {title, body}: with your vote up
+//   GET    /api/ideas/similar?q=      open issues and ideas that look like a title: duplicates to check first
+//   POST   /api/ideas                 propose one {title, body, areas}: with your vote up; by your agent
+//                                      (a read token), with none
 //   PATCH  /api/ideas/:id             its author or a planner edits it, while voting
 //   DELETE /api/ideas/:id             its author or a planner withdraws it, while voting
 //   PUT    /api/ideas/:id/vote        {value: 1 | -1 | 0}
@@ -10,7 +12,9 @@
 //   PUT    /api/ideas/threshold       a planner sets the score that approves {threshold}
 //
 // Everyone signed in reads them; the team (src/domain/ideas.ts canVote)
-// proposes and votes. A vote that brings an idea's net score to the
+// proposes and votes. A team member's agent proposes with their read token
+// too, and nothing else: votes, edits and the planners' moves need the
+// person's own session, so a person's vote always opens an issue. A vote that brings an idea's net score to the
 // threshold approves it, and with `writes.ideas` on queues its feature
 // request issue (docs/writes.md).
 
@@ -24,6 +28,7 @@ import {
   type ChangeResult,
   declineIdea,
   editIdea,
+  findSimilar,
   type IdeaView,
   loadIdeas,
   loadThreshold,
@@ -40,6 +45,8 @@ export interface IdeasOptions {
   db: Db;
   publicUrl: string;
   repo: { owner: string; name: string };
+  /** The area labels an idea picks from (hub.config.yaml `ideas.areas`). */
+  areas: readonly string[];
   /** The reader's access rule, for the PRs an idea's issue leads to. */
   widgets: WidgetService;
   /** The write path (docs/writes.md): whether approved ideas get their issue, and the worker to wake. */
@@ -52,6 +59,8 @@ export interface IdeasAnswer {
   /** Whether the reader proposes and votes: the team. */
   canVote: boolean;
   planner: boolean;
+  /** The areas an idea picks from. */
+  areas: string[];
   /** Whether an approved idea gets its issue opened on GitHub here (`writes.ideas`). */
   opensIssues: boolean;
 }
@@ -75,6 +84,10 @@ export async function registerIdeas(app: FastifyInstance, o: IdeasOptions) {
     if (!isPlanner(user(req).roles)) return reply.code(403).send({ error: 'only a planner can do that' });
   };
   const changes = { preHandler: [sameOrigin, app.requireSession, noStore, teamOnly] };
+  /** A session's write comes from the Hub's own page; a token's (an agent's) has no page to come from. */
+  const sameOriginForSession = async (req: FastifyRequest, reply: FastifyReply) => {
+    if (req.authVia !== 'token') return sameOrigin(req, reply);
+  };
   const planners = { preHandler: [sameOrigin, app.requireSession, noStore, plannerOnly] };
   const idOf = (req: FastifyRequest) => {
     const n = Number((req.params as { id: string }).id);
@@ -101,22 +114,42 @@ export async function registerIdeas(app: FastifyInstance, o: IdeasOptions) {
       threshold: await loadThreshold(o.db),
       canVote: canVote(me.roles),
       planner: isPlanner(me.roles),
+      areas: [...o.areas],
       opensIssues: write,
     };
   });
 
-  app.post('/api/ideas', changes, async (req, reply) => {
-    const draft = draftOf(req.body);
-    if (typeof draft === 'string') return reply.code(400).send({ error: draft });
-    const got = await proposeIdea(o.db, draft, user(req).login, write);
-    if (got.approved) approved();
-    return reply.code(201).send({ id: got.id });
+  const similarFor = async (req: FastifyRequest, title: string) => {
+    const me = user(req);
+    const { v } = await o.widgets.view({ login: me.login, roles: me.roles ?? [] });
+    return findSimilar(o.db, await findRepoId(o.db, o.repo.owner, o.repo.name), title, (i) => v.issue(i));
+  };
+
+  app.get('/api/ideas/similar', { preHandler: [app.requireUser, noStore] }, async (req, reply) => {
+    const q = (req.query as { q?: unknown }).q;
+    if (typeof q !== 'string' || !q.trim()) return reply.code(400).send({ error: 'q is a title' });
+    return similarFor(req, q.slice(0, 200));
   });
+
+  app.post(
+    '/api/ideas',
+    { preHandler: [app.requireUser, sameOriginForSession, noStore, teamOnly] },
+    async (req, reply) => {
+      const draft = draftOf(req.body, o.areas);
+      if (typeof draft === 'string') return reply.code(400).send({ error: draft });
+      // What already looks like it, before it is one of them: the agent (or the page) checks.
+      const similar = await similarFor(req, draft.title);
+      const via = req.authVia === 'token' ? 'agent' : 'page';
+      const got = await proposeIdea(o.db, draft, user(req).login, write, via);
+      if (got.approved) approved();
+      return reply.code(201).send({ id: got.id, similar });
+    },
+  );
 
   app.patch('/api/ideas/:id', changes, async (req, reply) => {
     const id = idOf(req);
     if (!id) return reply.code(400).send({ error: 'not an idea' });
-    const draft = draftOf(req.body);
+    const draft = draftOf(req.body, o.areas);
     if (typeof draft === 'string') return reply.code(400).send({ error: draft });
     return answer(reply, await editIdea(o.db, id, draft, user(req).login, isPlanner(user(req).roles)));
   });

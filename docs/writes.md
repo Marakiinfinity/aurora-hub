@@ -8,11 +8,11 @@ runs the Hub.
 
 ## The kinds
 
-| Kind         | What it does on GitHub                                | Made as | Asked by                                                   | Switch (`hub.config.yaml`) |
-| ------------ | ----------------------------------------------------- | ------- | ---------------------------------------------------------- | -------------------------- |
-| `assign`     | Assigns someone to an issue: their claim              | the App | the person, claiming an issue offered to them (Contribute) | `writes.claims`            |
-| `unassign`   | Takes them off it: the claim let go                   | the App | the claimer letting it go, or a planner releasing it       | `writes.claims`            |
-| `open-issue` | Opens an approved feature idea's issue, with no label | the App | the team's votes (`aurora-hub`), or a planner's Try again  | `writes.ideas`             |
+| Kind         | What it does on GitHub                                  | Made as | Asked by                                                   | Switch (`hub.config.yaml`) |
+| ------------ | ------------------------------------------------------- | ------- | ---------------------------------------------------------- | -------------------------- |
+| `assign`     | Assigns someone to an issue: their claim                | the App | the person, claiming an issue offered to them (Contribute) | `writes.claims`            |
+| `unassign`   | Takes them off it: the claim let go                     | the App | the claimer letting it go, or a planner releasing it       | `writes.claims`            |
+| `open-issue` | Opens an approved idea's Feature issue, its area labels | the App | the team's votes (`aurora-hub`), or a planner's Try again  | `writes.ideas`             |
 
 Planned in #101, each in its own pull request: the board's Status (In
 progress when the work starts, Todo when it is dropped, Done on close),
@@ -20,9 +20,11 @@ the release of a claim quiet for 14 days with a comment by the Hub,
 comments written as the person (their own authorisation, kept encrypted),
 closing and reopening, and a QA's report with its Pass or Fail. Nothing
 else: never a label, a merge, a workflow run, a milestone, a Priority or
-a pull request's content. An idea's issue is opened bare (no label,
-assignee or milestone): the board's Triage is where a planner sorts it
-([ideas](ideas.md)).
+a pull request's content (an idea's issue aside, below). An idea's issue
+follows the repository's issue rules ([ideas](ideas.md)): the Feature
+type and its area labels, only labels the repository has (the Hub never
+creates one), never an assignee, a milestone or a Priority; the board's
+Triage is where the QA sorts it.
 
 ## How a write is made
 

@@ -23,6 +23,15 @@ const BACKOFF_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000];
 export const NOT_ASSIGNABLE =
   'GitHub assigns only people with write access, organisation members, or someone who commented on the issue';
 
+/** What an idea's issue needs from the configuration. */
+export interface IdeaIssues {
+  url: (id: number) => string | null;
+  issueType: string | null;
+}
+
+/** Why an idea's issue isn't opened: none of its areas is a label of the repository (the Hub never creates one). */
+export const NO_AREA_LABEL = 'none of its areas is a label of the repository: edit the configured areas';
+
 /** `cancelled`: never sent, nothing happened on GitHub (CANCELLED says why). */
 export type WriteState = 'queued' | 'sending' | 'done' | 'skipped' | 'failed' | 'cancelled';
 
@@ -78,8 +87,8 @@ export async function processWrite(
   writer: GitHubWriter,
   repoId: number,
   now: Date = new Date(),
-  /** An idea's address in the Hub, for the issue opened for it. */
-  ideaUrl: (id: number) => string | null = () => null,
+  /** An idea's address in the Hub, and the issue type its issue gets (hub.config.yaml `ideas`). */
+  ideas: IdeaIssues = { url: () => null, issueType: null },
 ): Promise<WriteOutcome | null> {
   const row = await db.transaction(async (tx) => {
     const [next] = await tx
@@ -153,8 +162,12 @@ export async function processWrite(
       .where(eq(featureIdeas.id, row.ideaId ?? 0));
     if (idea?.state !== 'approved' || idea.issueNumber) return cancel(CANCELLED.ideaGone);
     const votes = await db.select({ v: ideaVotes.value }).from(ideaVotes).where(eq(ideaVotes.ideaId, idea.id));
-    const { title, body } = issueOf(idea, scoreOf(votes.map((v) => v.v)), await loadThreshold(db), ideaUrl(idea.id));
-    const issue = await writer.openIssue(title, body);
+    const draft = issueOf(idea, scoreOf(votes.map((v) => v.v)), await loadThreshold(db), ideas.url(idea.id));
+    // Only labels the repository has: GitHub would create the others.
+    const labels: string[] = [];
+    for (const l of draft.labels) if (await writer.labelExists(l)) labels.push(l);
+    if (!labels.length) return settle('failed', { error: NO_AREA_LABEL });
+    const issue = await writer.openIssue({ ...draft, labels, type: ideas.issueType });
     // The link first, alone: an error after it (storing the issue, settling) must never leave
     // an issue on GitHub that the idea doesn't know, for a Try again to open twice.
     await db.transaction(async (tx) => {
@@ -341,7 +354,7 @@ export class WriteWorker {
     private onWritten: (o: WriteOutcome) => Promise<void> | void = () => {},
     private log: (msg: string, err?: unknown) => void = () => {},
     private idleMs = 15_000,
-    private ideaUrl: (id: number) => string | null = () => null,
+    private ideas: IdeaIssues = { url: () => null, issueType: null },
   ) {}
 
   start() {
@@ -370,7 +383,7 @@ export class WriteWorker {
         if (requeue) await requeueSending(this.db);
         requeue = false;
         const repoId = await this.repoId();
-        done = repoId === null ? null : await processWrite(this.db, this.writer, repoId, new Date(), this.ideaUrl);
+        done = repoId === null ? null : await processWrite(this.db, this.writer, repoId, new Date(), this.ideas);
         if (done) await this.onWritten(done);
       } catch (e) {
         requeue = true;

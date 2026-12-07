@@ -1,7 +1,17 @@
 // The rules of the team's feature ideas (src/domain/ideas.ts).
 
 import { describe, expect, it } from 'vitest';
-import { canVote, draftOf, issueOf, reaches, scoreOf, stageOf, thresholdOf, voteOf } from '../../src/domain/ideas.js';
+import {
+  canVote,
+  draftOf,
+  issueOf,
+  likeness,
+  reaches,
+  scoreOf,
+  stageOf,
+  thresholdOf,
+  voteOf,
+} from '../../src/domain/ideas.js';
 
 describe('who votes', () => {
   it('is the team: a planner, maintainer, dev or QA; not a contributor alone', () => {
@@ -33,27 +43,56 @@ describe('the score', () => {
 });
 
 describe('a proposal', () => {
+  const AREAS = ['ui', 'render', 'audio-voice'];
   it('needs a title, trimmed, and keeps the description as written', () => {
-    expect(draftOf({ title: '  Dark   mode ', body: ' A *dark* theme.\n' })).toEqual({
+    expect(draftOf({ title: '  Dark   mode ', body: ' A *dark* theme.\n', areas: ['ui'] }, AREAS)).toEqual({
       title: 'Dark mode',
       body: 'A *dark* theme.',
+      areas: ['ui'],
     });
-    expect(draftOf({ title: 'Only a title' })).toEqual({ title: 'Only a title', body: '' });
-    expect(draftOf({ title: ' ' })).toBe('an idea needs a title');
-    expect(draftOf({ title: 'x'.repeat(121) })).toMatch(/longer than 120/);
-    expect(draftOf({ title: 'x', body: 'y'.repeat(4001) })).toMatch(/longer than 4000/);
+    expect(draftOf({ title: 'Only a title', areas: ['ui'] }, AREAS)).toEqual({
+      title: 'Only a title',
+      body: '',
+      areas: ['ui'],
+    });
+    expect(draftOf({ title: ' ', areas: ['ui'] }, AREAS)).toBe('an idea needs a title');
+    expect(draftOf({ title: 'x'.repeat(121), areas: ['ui'] }, AREAS)).toMatch(/longer than 120/);
+    expect(draftOf({ title: 'x', body: 'y'.repeat(4001), areas: ['ui'] }, AREAS)).toMatch(/longer than 4000/);
+  });
+
+  it("picks one area or more among the repository's, as it spells them", () => {
+    expect(draftOf({ title: 't', areas: ['UI', 'Audio-Voice', 'ui'] }, AREAS)).toMatchObject({
+      areas: ['ui', 'audio-voice'],
+    });
+    expect(draftOf({ title: 't' }, AREAS)).toBe('pick at least one area: ui, render, audio-voice');
+    expect(draftOf({ title: 't', areas: [] }, AREAS)).toMatch(/^pick at least one area/);
+    expect(draftOf({ title: 't', areas: ['enhancement'] }, AREAS)).toBe(
+      'enhancement is not an area: pick from ui, render, audio-voice',
+    );
+  });
+});
+
+describe('a duplicate', () => {
+  it("shares most of the shorter title's telling words", () => {
+    expect(likeness('Dark mode', 'A dark mode for the viewer')).toBe(1);
+    expect(likeness('Bookmarks for favourite regions', 'Region bookmarks')).toBe(1);
+    expect(likeness('Spatial audio for voice chat', 'Voice chat volume per person')).toBe(0.5);
+    expect(likeness('Dark mode', 'Weather presets')).toBe(0);
+    // Common words tell nothing.
+    expect(likeness('Add a new option', 'Allow a better option')).toBe(0);
   });
 });
 
 describe('the issue of an approved idea', () => {
   it('credits its author and the votes, with the way back to it', () => {
     const issue = issueOf(
-      { id: 4, title: 'Dark mode', body: 'A dark theme.', author: 'carla' },
+      { id: 4, title: 'Dark mode', body: 'A dark theme.', author: 'carla', areas: ['ui'] },
       { up: 4, down: 1, net: 3 },
       3,
       'https://hub.example.org/ideas#idea-4',
     );
     expect(issue.title).toBe('Dark mode');
+    expect(issue.labels).toEqual(['ui']);
     expect(issue.body).toBe(
       [
         'A dark theme.',
@@ -63,7 +102,7 @@ describe('the issue of an approved idea', () => {
         'Idea: https://hub.example.org/ideas#idea-4',
       ].join('\n'),
     );
-    expect(issueOf({ id: 1, title: 't', body: '', author: 'a' }, scoreOf([1]), 1, null).body).toMatch(
+    expect(issueOf({ id: 1, title: 't', body: '', author: 'a', areas: ['ui'] }, scoreOf([1]), 1, null).body).toMatch(
       /^_No description was given._\n/,
     );
   });

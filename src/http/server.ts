@@ -5,6 +5,7 @@ import { type AuthOptions, registerAuth } from '../auth/routes.js';
 import { type GitHubAccount, hasHubPeople, withHubPeople } from '../auth/sign-in-people.js';
 import type { OrgTeam, TeamMember } from '../auth/team.js';
 import { type CalendarRouteOptions, registerCalendar } from '../calendar/route.js';
+import { IDEA_AREAS } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import { registerPush } from '../push/routes.js';
 import type { Vapid } from '../push/vapid.js';
@@ -41,6 +42,8 @@ export interface ServerDeps {
   onEnqueued?: () => void;
   /** A pino logger; none in tests. */
   logger?: FastifyBaseLogger;
+  /** The area labels an idea picks from (hub.config.yaml `ideas.areas`); the Aurora Viewer's when not given. */
+  ideaAreas?: readonly string[];
   /** The write path (docs/writes.md): its switches, and the worker to wake when a write is queued. */
   writes?: { claims: boolean; ideas?: boolean; queued?: () => void };
   /** The Hub's repository, for the reporters and the board; Aurora-Viewer/Aurora-Viewer when not given (tests). */
@@ -189,6 +192,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     });
     await registerIdeas(app, {
       db: deps.db,
+      areas: deps.ideaAreas ?? IDEA_AREAS,
       widgets: deps.widgets,
       writes: deps.writes,
       repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },

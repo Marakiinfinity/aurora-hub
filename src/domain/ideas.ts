@@ -44,30 +44,80 @@ export function thresholdOf(v: unknown): number | null {
   return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_THRESHOLD ? v : null;
 }
 
-/** A title and description as proposed: trimmed, or what is wrong with them. */
-export function draftOf(v: unknown): { title: string; body: string } | string {
-  const o = (v ?? {}) as { title?: unknown; body?: unknown };
+export interface Draft {
+  title: string;
+  body: string;
+  /** The repository's area labels it belongs to: at least one. */
+  areas: string[];
+}
+
+/**
+ * A title, description and areas as proposed: trimmed, the areas among
+ * `allowed` (as the repository spells them), or what is wrong with them.
+ */
+export function draftOf(v: unknown, allowed: readonly string[]): Draft | string {
+  const o = (v ?? {}) as { title?: unknown; body?: unknown; areas?: unknown };
   if (typeof o.title !== 'string' || !o.title.trim()) return 'an idea needs a title';
   if (o.body !== undefined && typeof o.body !== 'string') return 'the description must be text';
   const title = o.title.trim().replace(/\s+/g, ' ');
   const body = (o.body ?? '').trim();
   if (title.length > TITLE_MAX) return `the title is longer than ${TITLE_MAX} characters`;
   if (body.length > BODY_MAX) return `the description is longer than ${BODY_MAX} characters`;
-  return { title, body };
+  if (!Array.isArray(o.areas) || !o.areas.length || o.areas.some((a) => typeof a !== 'string'))
+    return `pick at least one area: ${allowed.join(', ')}`;
+  const areas: string[] = [];
+  for (const a of o.areas as string[]) {
+    const known = allowed.find((x) => x.toLowerCase() === a.trim().toLowerCase());
+    if (!known) return `${a} is not an area: pick from ${allowed.join(', ')}`;
+    if (!areas.includes(known)) areas.push(known);
+  }
+  return { title, body, areas };
 }
+
+/** Words too common to tell two ideas apart. */
+const STOP = new Set(
+  'a an and are as at be by for from in into is it its of on or the to with add allow better more new option support when'.split(
+    ' ',
+  ),
+);
+
+/** The words of a title that tell it apart: lower case, three letters or more, no common words. */
+export function wordsOf(text: string): string[] {
+  const out: string[] = [];
+  for (const w of text.toLowerCase().split(/[^\p{L}\p{N}]+/u))
+    if (w.length >= 3 && !STOP.has(w) && !out.includes(w)) out.push(w);
+  return out;
+}
+
+/** How alike two titles are: the share of the shorter one's words the other has (0 to 1). */
+export function likeness(a: string, b: string): number {
+  const x = wordsOf(a);
+  const y = wordsOf(b);
+  if (!x.length || !y.length) return 0;
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+  return (
+    short.filter((w) => long.some((l) => l === w || (w.length >= 5 && l.startsWith(w.slice(0, -1))))).length /
+    short.length
+  );
+}
+
+/** Alike enough to show as a possible duplicate. */
+export const SIMILAR = 0.5;
 
 /**
  * The feature request issue of an approved idea: its title as proposed, its
  * description, then who proposed it and the team's votes, with the way back
- * to the idea in the Hub. No label, assignee or milestone: the board's
- * Triage is where a planner sorts it.
+ * to the idea in the Hub; its areas as labels. As the repository's issue
+ * rules want (the Aurora Viewer's AGENTS.md, section 15): area labels, the
+ * Feature type (set by the writer), never a type label, an assignee, a
+ * milestone or a Priority; the board's Triage is where the QA sorts it.
  */
 export function issueOf(
-  idea: { id: number; title: string; body: string; author: string },
+  idea: { id: number; title: string; body: string; author: string; areas: string[] },
   score: Score,
   threshold: number,
   ideaUrl: string | null,
-): { title: string; body: string } {
+): { title: string; body: string; labels: string[] } {
   const votes = `${score.up} up, ${score.down} down (net ${score.net}, threshold ${threshold})`;
   const lines = [
     idea.body || '_No description was given._',
@@ -76,7 +126,7 @@ export function issueOf(
     `Feature idea proposed by @${idea.author} and approved by the team's votes on the Aurora Hub: ${votes}.`,
   ];
   if (ideaUrl) lines.push(`Idea: ${ideaUrl}`);
-  return { title: idea.title, body: lines.join('\n') };
+  return { title: idea.title, body: lines.join('\n'), labels: idea.areas };
 }
 
 /** Where an idea stands, from proposal to merge, as the Ideas page shows it. */

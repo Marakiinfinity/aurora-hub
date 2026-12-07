@@ -24,8 +24,17 @@ export interface GitHubWriter {
   assign(number: number, login: string): Promise<RestIssue>;
   /** Takes `login` off the issue's assignees; the issue as GitHub has it now. */
   unassign(number: number, login: string): Promise<RestIssue>;
-  /** Opens an issue with no label, assignee or milestone: an approved feature idea's request. */
-  openIssue(title: string, body: string): Promise<RestIssue>;
+  /**
+   * Whether the repository has label `name`: GitHub creates a label it
+   * doesn't have when an issue names it, and the Hub never creates one.
+   */
+  labelExists(name: string): Promise<boolean>;
+  /**
+   * Opens an approved feature idea's issue with its area labels (existing
+   * ones) and the organisation's issue type, null for none; never an
+   * assignee, a milestone or a Priority.
+   */
+  openIssue(issue: { title: string; body: string; labels: string[]; type: string | null }): Promise<RestIssue>;
 }
 
 /** The installation's request function, behind the client's rate-limit gate (src/github/client.ts). */
@@ -65,8 +74,24 @@ export function createWriter(request: WriteRequester, owner: string, repo: strin
       });
       return res.data as RestIssue;
     },
-    async openIssue(title, body) {
-      const res = await request('POST /repos/{owner}/{repo}/issues', { owner, repo, title, body });
+    async labelExists(name) {
+      try {
+        await request('GET /repos/{owner}/{repo}/labels/{name}', { owner, repo, name });
+        return true;
+      } catch (err) {
+        if ((err as { status?: number }).status === 404) return false;
+        throw err;
+      }
+    },
+    async openIssue({ title, body, labels, type }) {
+      const res = await request('POST /repos/{owner}/{repo}/issues', {
+        owner,
+        repo,
+        title,
+        body,
+        labels,
+        ...(type ? { type } : {}),
+      });
       return res.data as RestIssue;
     },
   };

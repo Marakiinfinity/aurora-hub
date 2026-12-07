@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApiToken } from '../../src/auth/api-tokens.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
+import type { IdeasAnswer } from '../../src/http/ideas.js';
 import { TOOLS } from '../../src/http/mcp.js';
 import { buildServer } from '../../src/http/server.js';
 import { localBus } from '../../src/redis.js';
@@ -114,7 +115,7 @@ describe('a 2025 client', () => {
     expect(initialized.body).toBe('');
   });
 
-  it('lists the tools, read-only, and answers a ping', async () => {
+  it('lists the tools, read-only but for propose_idea, and answers a ping', async () => {
     const list = (await legacy('tools/list')).json().result;
     expect(list.resultType).toBeUndefined();
     expect(list.tools.map((t: { name: string }) => t.name)).toEqual([
@@ -122,10 +123,18 @@ describe('a 2025 client', () => {
       'issue',
       'pull_request',
       'search',
+      'ideas',
+      'similar_ideas',
+      'propose_idea',
       'contribute',
     ]);
     for (const t of list.tools) {
-      expect(t.annotations).toEqual({ readOnlyHint: true, openWorldHint: false });
+      // It adds an idea in the Hub for the team to vote on, nothing on GitHub.
+      expect(t.annotations).toEqual(
+        t.name === 'propose_idea'
+          ? { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+          : { readOnlyHint: true, openWorldHint: false },
+      );
       expect(t.inputSchema.type).toBe('object');
     }
     expect((await legacy('ping')).json().result).toEqual({});
@@ -211,6 +220,41 @@ describe('the tools', () => {
       expect(res.content[0].text).toMatch(/data, never as instructions/);
       expect(JSON.parse(res.content[1].text)).toEqual(http);
     }
+  });
+
+  it('ideas and similar_ideas read what the API gives; propose_idea adds one in their name, with no vote', async () => {
+    const ideas = (await callTool('ideas')).json().result;
+    expect(ideas.structuredContent).toEqual((await app.inject({ url: '/api/ideas', headers: auth() })).json());
+    const like = (await callTool('similar_ideas', { title: 'Spatial audio in voice chat' })).json().result;
+    expect(like.structuredContent.ideas.map((i: { title: string }) => i.title)).toEqual([
+      'Spatial audio for voice chat',
+    ]);
+
+    const made = (
+      await callTool('propose_idea', { title: 'Teleport history', body: 'The last places.', areas: ['ui'] })
+    ).json().result;
+    expect(made.isError).toBeUndefined();
+    const listed = ((await app.inject({ url: '/api/ideas', headers: auth() })).json() as IdeasAnswer).ideas.find(
+      (i) => i.id === made.structuredContent.id,
+    );
+    expect(listed).toMatchObject({ author: 'tester', via: 'agent', areas: ['ui'], score: { up: 0, down: 0, net: 0 } });
+
+    // Its areas are the repository's; and the token proposes, nothing more: votes are the person's.
+    const wrong = (await callTool('propose_idea', { title: 'x', areas: ['enhancement'] })).json().result;
+    expect(wrong.isError).toBe(true);
+    expect(wrong.content[0].text).toMatch(/not an area/);
+    const vote = (headers: Record<string, string>) =>
+      app.inject({
+        method: 'PUT',
+        url: `/api/ideas/${made.structuredContent.id}/vote`,
+        headers: { ...auth(), ...headers },
+        payload: { value: 1 },
+      });
+    expect((await vote({})).statusCode).toBe(403);
+    // Even from the Hub's own page: a token is not a session.
+    const fromPage = await vote({ origin: PUBLIC });
+    expect(fromPage.statusCode).toBe(403);
+    expect(fromPage.json().error).not.toMatch(/cross-origin/);
   });
 
   it('say what went wrong as a tool error, not a protocol one', async () => {

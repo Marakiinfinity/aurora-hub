@@ -65,9 +65,10 @@ for now).
 - **Releases**: what each stable release brought, the newest first, and
   what has merged since the latest: each PR, when it merged, who made it
   and who merged it ([the dashboard](docs/dashboard.md#releases)).
-- **Ideas**: the team proposes feature ideas and votes them up or down;
-  one whose score reaches the planners' threshold gets its feature request
-  issue opened on GitHub, and is followed through its PRs to the merge
+- **Ideas**: the team proposes feature ideas (their agents too) and votes
+  them up or down; one whose score reaches the planners' threshold gets its
+  Feature issue opened on GitHub, with its area labels, as the Aurora
+  Viewer's issue rules want, and is followed through its PRs to the merge
   ([Ideas](docs/ideas.md)).
 - **The board, milestones, epics and `TASKS.md`**, the board and
   `TASKS.md` searchable. Epics are landmarks, not work: each shows how many
@@ -208,7 +209,8 @@ gear at the top right; it expires when you choose) instead of spending GitHub
 quota. An agent reads its owner's Today with `GET /api/v1/today`, in JSON
 or Markdown, each item with its next step (`/api/v1/openapi.json` describes
 it), or takes the Hub as an MCP server at `/mcp`, with read-only tools for
-Today, issues, PRs, search and the issues offered to them:
+Today, issues, PRs, search, the issues offered to them and the team's
+ideas, and one that proposes a feature idea for the team to vote on:
 
 ```bash
 curl -H "Authorization: Bearer hub_…" https://hub.example.org/api/prs

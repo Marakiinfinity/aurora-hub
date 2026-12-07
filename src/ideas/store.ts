@@ -6,10 +6,20 @@
 // only the issue on GitHub moves it on (its PRs, its close).
 
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
-import type { PrFacts } from '../access/access.js';
+import type { IssueFacts, PrFacts } from '../access/access.js';
 import type { Db } from '../db/client.js';
 import { featureIdeas, githubWrites, ideaVotes, issues, pullRequests, syncMeta } from '../db/schema.js';
-import { DEFAULT_THRESHOLD, type IdeaStage, reaches, type Score, scoreOf, stageOf } from '../domain/ideas.js';
+import {
+  DEFAULT_THRESHOLD,
+  type Draft,
+  type IdeaStage,
+  likeness,
+  reaches,
+  type Score,
+  SIMILAR,
+  scoreOf,
+  stageOf,
+} from '../domain/ideas.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import { iso } from '../state/pr-state-store.js';
 
@@ -66,22 +76,80 @@ export async function setThreshold(db: Db, threshold: number, write: boolean): P
   });
 }
 
-/** Proposes an idea, with its author's vote up. Its id, and whether that vote approved it (a threshold of 1). */
+/**
+ * Proposes an idea. On the page it comes with its author's vote up; from
+ * their agent (a token) with none: a person's vote is theirs to give. Its
+ * id, and whether that vote approved it (a threshold of 1).
+ */
 export async function proposeIdea(
   db: Db,
-  draft: { title: string; body: string },
+  draft: Draft,
   author: string,
   write: boolean,
+  via: 'page' | 'agent' = 'page',
 ): Promise<{ id: number; approved: boolean }> {
   return db.transaction(async (tx) => {
     const [idea] = await tx
       .insert(featureIdeas)
-      .values({ ...draft, author })
+      .values({ ...draft, author, via })
       .returning({ id: featureIdeas.id });
     const id = (idea as { id: number }).id;
+    if (via === 'agent') return { id, approved: false };
     await tx.insert(ideaVotes).values({ ideaId: id, login: author.toLowerCase(), value: 1 });
     return { id, approved: await approveIfReached(tx, id, await loadThreshold(tx), write) };
   });
+}
+
+export interface Similar {
+  /** Open issues of the repository the reader may see, the likest first. */
+  issues: { number: number; title: string; url: string }[];
+  /** Ideas not declined, the likest first. */
+  ideas: { id: number; title: string; stage: IdeaStage | 'voting' }[];
+}
+
+/**
+ * What already looks like `title`: the repository's issue rules ask to
+ * look for duplicates before filing one (the Aurora Viewer's AGENTS.md,
+ * section 15). `seesIssue`: the reader's access rule.
+ */
+export async function findSimilar(
+  db: Db,
+  repoId: number | null,
+  title: string,
+  seesIssue: (i: IssueFacts) => boolean = () => true,
+  limit = 5,
+): Promise<Similar> {
+  const rank = <T extends { title: string }>(rows: T[]) =>
+    rows
+      .map((r) => ({ r, l: likeness(title, r.title) }))
+      .filter((x) => x.l >= SIMILAR)
+      .sort((a, b) => b.l - a.l)
+      .slice(0, limit)
+      .map((x) => x.r);
+  const open =
+    repoId === null
+      ? []
+      : await db
+          .select({
+            number: issues.number,
+            title: issues.title,
+            url: issues.url,
+            assignees: issues.assignees,
+            labels: issues.labels,
+            authorLogin: issues.authorLogin,
+            milestoneNumber: issues.milestoneNumber,
+            qa: issues.qa,
+          })
+          .from(issues)
+          .where(and(eq(issues.repoId, repoId), eq(issues.state, 'open')));
+  const ideas = await db
+    .select({ id: featureIdeas.id, title: featureIdeas.title, state: featureIdeas.state })
+    .from(featureIdeas)
+    .where(sql`${featureIdeas.state} <> 'declined'`);
+  return {
+    issues: rank(open.filter((i) => seesIssue(i))).map(({ number, title, url }) => ({ number, title, url })),
+    ideas: rank(ideas).map(({ id, title, state }) => ({ id, title, stage: state === 'issued' ? 'issue-open' : state })),
+  };
 }
 
 export type VoteResult = 'voted' | 'approved' | 'missing' | 'closed';
@@ -119,7 +187,7 @@ const mayChange = (idea: { author: string }, login: string, planner: boolean) =>
 export async function editIdea(
   db: Db,
   id: number,
-  draft: { title: string; body: string },
+  draft: Draft,
   login: string,
   planner: boolean,
 ): Promise<ChangeResult> {
@@ -213,6 +281,10 @@ export interface IdeaView {
   title: string;
   body: string;
   author: string;
+  /** Its area labels. */
+  areas: string[];
+  /** Proposed on the page, or by its author's agent. */
+  via: 'page' | 'agent';
   createdAt: string;
   state: 'voting' | 'approved' | 'issued' | 'declined';
   stage: IdeaStage;
@@ -302,6 +374,8 @@ export async function loadIdeas(
       title: i.title,
       body: i.body,
       author: i.author,
+      areas: i.areas,
+      via: i.via,
       createdAt: iso(i.createdAt),
       state: i.state,
       stage: stageOf(i.state, issue, prs),

@@ -11,16 +11,40 @@ there the idea follows its issue to the merge.
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | Everyone signed in                                                                    | read every idea, its score and how its issue goes                                     |
 | The team: a planner, maintainer, dev, QA (by role: someone with no role doesn't vote) | propose an idea, vote on any idea that is voting                                      |
+| A team member's agent, with their read token                                          | propose an idea in their name, and read them: never vote, edit or decline             |
 | An idea's author                                                                      | edit or withdraw it while it is voting                                                |
 | A planner                                                                             | the same on anyone's, decline one (saying why), set the threshold, try an issue again |
 
 A contributor alone reads them only: an outside person can't push an issue
 onto the board (the owner's choice).
 
+## Proposing one
+
+An idea has a title, a description (Markdown) and one or more **areas**,
+picked from the repository's area labels (hub.config.yaml `ideas.areas`;
+the Aurora Viewer's by default: `render`, `avatar`, `world`, `network`,
+`audio-voice`, `ui`, `chat`, `nameplate`, `contact-group`, `inventory`,
+`build-tools`, `tooling`, `macos`). Its issue is opened with them as
+written, so they are written as the repository wants an issue: in English,
+other viewers named by their names (Firestorm, the Second Life viewer), no
+AI assistant named.
+
+- **Duplicates first**, as the repository's issue rules ask: while the
+  title is written, the page lists the open issues (that the reader may
+  see) and the ideas whose titles look like it (`GET /api/ideas/similar`,
+  the `similar_ideas` tool), and the answer to a proposal lists them too.
+- **From an agent**: with its owner's read token, `POST /api/ideas` or the
+  MCP tool `propose_idea` ([API](api.md#mcp)). The idea is in its owner's
+  name, marked as their agent's on the page, and starts with **no vote**:
+  a person's vote is theirs to give, on the page. Votes, edits,
+  withdrawals and the planners' moves need the person's own session, so
+  an issue is only ever opened by people's votes.
+
 ## Votes and the threshold
 
 - **One vote per person per idea**, up or down; clicking it again takes it
-  back. Proposing an idea comes with its author's vote up.
+  back. Proposing an idea on the page comes with its author's vote up; an
+  agent's comes with none.
 - **The score is up minus down.** When a vote brings it to the threshold
   the idea is **approved**: its votes stop, it can no longer be edited or
   withdrawn, and its issue is opened (below). Approval is automatic: no
@@ -35,14 +59,20 @@ onto the board (the owner's choice).
 
 With `writes.ideas: true` in `hub.config.yaml` (off by default, the App
 only: [writes](writes.md)), approval queues an `open-issue` write. The
-Hub's App opens the issue on the Hub's repository:
+Hub's App opens the issue on the Hub's repository, as that repository's
+issue rules want one (the Aurora Viewer's AGENTS.md, section 15):
 
 - **Title**: the idea's. **Body**: its description, then a line crediting
   its author (`@login`) and the votes (up, down, net, threshold), and the
   idea's address in the Hub.
-- **Nothing else**: no label, assignee or milestone. The board's Triage is
-  where a planner sorts it (when the board adds new issues itself), as any
-  new issue.
+- **Type**: the organisation's issue type `Feature` (hub.config.yaml
+  `ideas.issueType`). No type label: those are for pull requests.
+- **Labels**: its areas, only those the repository has (asked before, one
+  by one): GitHub would create the others, and the Hub never creates a
+  label. With none left, it isn't opened, and the idea says why.
+- **Nothing else**: no assignee, milestone, Priority or parent. The board
+  adds every new issue to `Triage` by itself, where the QA sorts it; the
+  Hub never moves it out.
 - Opened once: GitHub may have opened an issue it didn't answer for, so a
   failure other than a rate limit, or a restart while it was being opened,
   is not tried again by itself. Once GitHub has answered, the idea is

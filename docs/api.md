@@ -33,7 +33,7 @@ models leave out the rest.
 | `GET /api/me/work`                   | Your work: every item, by stage ([below](#your-work))                                                        | read  |
 | `GET /api/v1/today?role=&stage=`     | Your Today for an agent: a shape that holds still, a next step per item, JSON or Markdown ([below](#agents)) | read  |
 | `GET /api/v1/openapi.json`           | The OpenAPI description of what an agent reads                                                               | —     |
-| `POST /mcp`                          | The Hub as an MCP server: five read-only tools ([below](#mcp))                                               | read  |
+| `POST /mcp`                          | The Hub as an MCP server: seven read-only tools and `propose_idea` ([below](#mcp))                           | read  |
 | `GET /api/me`                        | Who is signed in: roles, `access` (what they see, why: `from`), `owner` (`{planner}`, or null) and `token`   | read  |
 | `GET /api/board?list=&q=&mine=1`     | One board list, searched                                                                                     | read  |
 | `GET /api/tasks?marker=&section=&q=` | TASKS.md lines, by state and section, searched                                                               | read  |
@@ -293,16 +293,20 @@ curl -H "Authorization: Bearer hub_…" "https://hub.example.org/api/v1/today?ro
 `/mcp` is the Hub as an [MCP](https://modelcontextprotocol.io) server, for
 an agent that takes tools rather than addresses, with the same read token
 (`Authorization: Bearer hub_…`). Its tools, all read-only
-(`readOnlyHint`), each answer what the same token reads over HTTP, as each
-asks the read API itself with the caller's credentials:
+(`readOnlyHint`) but `propose_idea`, each answer what the same token reads
+or does over HTTP, as each asks the API itself with the caller's
+credentials:
 
-| Tool           | Arguments                                  | Answers as                                                                                |
-| -------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| `today`        | `role` (a hat or `all`), `stages` (a list) | `/api/v1/today`: its Markdown, and its JSON as structured content (with an output schema) |
-| `issue`        | `number`                                   | `/api/issues/:number`                                                                     |
-| `pull_request` | `number`                                   | `/api/prs/:number`                                                                        |
-| `search`       | `query`                                    | `/api/search?q=`                                                                          |
-| `contribute`   | none                                       | `/api/contribute`                                                                         |
+| Tool            | Arguments                                  | Answers as                                                                                |
+| --------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `today`         | `role` (a hat or `all`), `stages` (a list) | `/api/v1/today`: its Markdown, and its JSON as structured content (with an output schema) |
+| `issue`         | `number`                                   | `/api/issues/:number`                                                                     |
+| `pull_request`  | `number`                                   | `/api/prs/:number`                                                                        |
+| `search`        | `query`                                    | `/api/search?q=`                                                                          |
+| `contribute`    | none                                       | `/api/contribute`                                                                         |
+| `ideas`         | none                                       | `/api/ideas`                                                                              |
+| `similar_ideas` | `title`                                    | `/api/ideas/similar?q=`                                                                   |
+| `propose_idea`  | `title`, `body`, `areas`                   | `POST /api/ideas`: an idea in the reader's name, with no vote ([Ideas](ideas.md))         |
 
 The others give the note that titles are data written by others, then the
 JSON, as text and as structured content. What the read API refuses (an
@@ -377,17 +381,21 @@ a 503 with `Retry-After` ([sign-in](github-app.md#sign-in)). At most 20 per pers
 
 The team's feature ideas ([Ideas](ideas.md)).
 
-| Request                       | Does                                                                             | Token |
-| ----------------------------- | -------------------------------------------------------------------------------- | ----- |
-| `GET /api/ideas`              | Every idea (score, your vote, stage, issue, PRs), the threshold, what you may do | read  |
-| `POST /api/ideas`             | `{"title","body"}`: proposes one, with your vote up → `{id}`: the team           | no    |
-| `PATCH /api/ideas/:id`        | `{"title","body"}`: edits it while it is voting: its author or a planner         | no    |
-| `DELETE /api/ideas/:id`       | Withdraws it while it is voting: its author or a planner                         | no    |
-| `PUT /api/ideas/:id/vote`     | `{"value":1\|-1\|0}`: votes up, down, or takes your vote back: the team          | no    |
-| `POST /api/ideas/:id/decline` | `{"reason"}`: closes its vote, saying why: planners                              | no    |
-| `POST /api/ideas/:id/retry`   | Sends its issue again after a failure: planners                                  | no    |
-| `PUT /api/ideas/threshold`    | `{"threshold":n}` (1 to 50): the score that approves an idea: planners           | no    |
+| Request                       | Does                                                                                                 | Token |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------- | ----- |
+| `GET /api/ideas`              | Every idea (score, your vote, areas, stage, issue, PRs), the threshold, the areas, what you may do   | read  |
+| `GET /api/ideas/similar?q=`   | The open issues (that you may see) and ideas whose titles look like `q`                              | read  |
+| `POST /api/ideas`             | `{"title","body","areas"}`: proposes one → `{id, similar}`: the team; with a read token, their agent | read  |
+| `PATCH /api/ideas/:id`        | `{"title","body","areas"}`: edits it while it is voting: its author or a planner                     | no    |
+| `DELETE /api/ideas/:id`       | Withdraws it while it is voting: its author or a planner                                             | no    |
+| `PUT /api/ideas/:id/vote`     | `{"value":1\|-1\|0}`: votes up, down, or takes your vote back: the team                              | no    |
+| `POST /api/ideas/:id/decline` | `{"reason"}`: closes its vote, saying why: planners                                                  | no    |
+| `POST /api/ideas/:id/retry`   | Sends its issue again after a failure: planners                                                      | no    |
+| `PUT /api/ideas/threshold`    | `{"threshold":n}` (1 to 50): the score that approves an idea: planners                               | no    |
 
+`areas` are one or more of the answer's `areas` (hub.config.yaml
+`ideas.areas`). Proposed with a token (an agent), an idea starts with no
+vote, and `via` says `agent`; every other write needs the person's session.
 An idea no longer voting answers 409 to a vote, an edit or a withdrawal;
 a contributor's write, 403. A title is at most 120 characters, a
 description 4000. Writes come from the Hub's own page only. `opensIssues`

@@ -31,6 +31,7 @@ const WRITE_ROUTES = [
   'POST /repos/{owner}/{repo}/issues/{issue_number}/assignees',
   'DELETE /repos/{owner}/{repo}/issues/{issue_number}/assignees',
   'POST /repos/{owner}/{repo}/issues',
+  'GET /repos/{owner}/{repo}/labels/{name}',
 ];
 /**
  * The non-GETs the Hub may send outside the write path: GraphQL reads (a
@@ -75,9 +76,9 @@ describe('the write path', () => {
   });
 
   it('is reached through the queue alone: only it calls the writer, and only start-up hands it over', () => {
-    const calls = SOURCES.filter(({ text }) => /(?<!Object)\.(assign|unassign|canAssign|openIssue)\(/.test(text)).map(
-      (s) => s.file,
-    );
+    const calls = SOURCES.filter(({ text }) =>
+      /(?<!Object)\.(assign|unassign|canAssign|openIssue|labelExists)\(/.test(text),
+    ).map((s) => s.file);
     expect(calls).toEqual(['src/github/write-queue.ts']);
     // Its own field aside (`this.writer`): who takes the App client's writer.
     const holders = SOURCES.filter(({ text }) => /(?<!this)\.writer\b/.test(text)).map((s) => s.file);

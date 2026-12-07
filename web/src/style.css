@@ -3462,3 +3462,37 @@ li.my-pr:focus-visible {
 .idea-declined summary h3 {
   display: inline;
 }
+.idea-areas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.idea-areas-legend {
+  margin-bottom: var(--sp-1);
+  padding: 0;
+}
+.idea-area-choice {
+  cursor: pointer;
+}
+.idea-area-box {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.idea-area-choice:has(.idea-area-box:focus-visible) {
+  outline: 2px solid var(--violet-light);
+  outline-offset: 1px;
+}
+.idea-area {
+  margin-left: var(--sp-1);
+}
+.idea-similar {
+  margin: 0;
+}
+.idea-similar ul {
+  margin: var(--sp-1) 0 0;
+  padding-left: var(--sp-4);
+}
