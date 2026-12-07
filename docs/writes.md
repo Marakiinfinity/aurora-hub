@@ -73,8 +73,10 @@ QA sorts it.
   is stored, so the Hub shows the change before the webhook comes back.
 - **The Team page's history** lists each write once it is settled: who
   asked (the Hub, for its own), what, and a link to the issue, or to the
-  comment it posted; a skipped or failed one says why. A cancelled one is
-  left out: nothing happened on GitHub.
+  comment it posted; a skipped or failed one says why, and so does a close
+  whose board GitHub refused. A cancelled one is left out, as nothing
+  happened on GitHub; but a close or a reopen cancelled after its comment
+  was posted is listed, with why.
 - **Only with the App.** With a personal token (no App) nothing is written,
   whatever the switches say.
 - **Off by default.** A switch turns its kinds on once the organisation

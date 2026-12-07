@@ -75,7 +75,8 @@ close it or refer to it on a `Refs #n` line, each with its lane in the pipeline,
 merged ones the reader may see, latest first; both kinds too). The Hub keeps no issue's
 text or comments: GitHub has them, a link away. An issue the reader may not
 see, a bot's, or one the Hub doesn't have is a 404. `github` says what the
-reader may write on it from the Hub, or null with `writes.issues` off:
+reader may write on it from the Hub, or null with `writes.issues` off or
+for a token's read:
 `comment`, `close` and `reopen` (booleans), `needs` (`grant` until they let
 the Hub comment as them) and `noClose` (why a planner can't close it here:
 an epic, an open PR naming it).
@@ -88,8 +89,8 @@ never a token) writes on it, as the reader
   sees the issue.
 - `POST /api/issues/:n/close` `{"text","reason","duplicateOf"}`: the
   summary, then the close (`completed`, `not_planned`, or `duplicate` with
-  the issue it repeats); planners and maintainers; 409 for an epic, or
-  while an open PR names it.
+  the issue it repeats, one the Hub has: 400 otherwise); planners and
+  maintainers; 409 for an epic, or while an open PR names it.
 - `POST /api/issues/:n/reopen` `{"text"}`: why, then the reopen; planners
   and maintainers.
 

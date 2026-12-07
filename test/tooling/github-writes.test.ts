@@ -148,7 +148,8 @@ describe('the write path', () => {
       expect(r).toMatch(/\basLogin: login\b/);
     }
     // A close or a reopen is the App's, never as a person.
-    const appWrites = [...store.matchAll(/\{ kind: '(close|reopen)',([^}]*)\}/g)];
+    // Up to the end of the insert: its value holds braces of its own.
+    const appWrites = [...store.matchAll(/\.values\(\{ kind: '(close|reopen)',([\s\S]*?)\}\);/g)];
     expect(appWrites.map((m) => m[1])).toEqual(['close', 'reopen']);
     for (const m of appWrites) expect(m[2]).not.toMatch(/asLogin/);
   });

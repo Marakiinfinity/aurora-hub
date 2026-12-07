@@ -16,34 +16,35 @@ test('the issue panel comments as you once allowed, holds back what it may not s
   page,
 }) => {
   await page.goto('/auth/login?next=%2Ftoday');
-  let panel = await openFog(page);
-  await expect(panel.getByText('once you let the Hub comment as you')).toBeVisible();
-  await panel.getByRole('button', { name: 'Allow it in Settings' }).click();
-  const settings = page.getByRole('dialog', { name: 'Settings' });
-  await settings.getByRole('button', { name: 'Allow on GitHub' }).click();
-  await expect(settings.locator('#github').getByText(/^Allowed/)).toBeVisible();
-  await settings.getByRole('button', { name: 'Close' }).first().click();
+  try {
+    let panel = await openFog(page);
+    await expect(panel.getByText('once you let the Hub comment as you')).toBeVisible();
+    await panel.getByRole('button', { name: 'Allow it in Settings' }).click();
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    await settings.getByRole('button', { name: 'Allow on GitHub' }).click();
+    await expect(settings.locator('#github').getByText(/^Allowed/)).toBeVisible();
+    await settings.getByRole('button', { name: 'Close' }).first().click();
 
-  await page.goto('/today');
-  panel = await openFog(page);
-  const box = panel.getByRole('textbox', { name: 'Your comment' });
-  await box.fill('Claude found the cause.');
-  await expect(panel.getByText('“Claude”: names an AI assistant. Take it out to post.')).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'Comment as you' })).toBeDisabled();
-  await box.fill('It still happens on 0.9.5 in busy regions.');
-  await panel.getByRole('button', { name: 'Comment as you' }).click();
-  await expect(panel.getByText('Sent: your comment is on GitHub in a few seconds.')).toBeVisible();
+    await page.goto('/today');
+    panel = await openFog(page);
+    const box = panel.getByRole('textbox', { name: 'Your comment' });
+    await box.fill('Claude found the cause.');
+    await expect(panel.getByText('“Claude”: names an AI assistant. Take it out to post.')).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Comment as you' })).toBeDisabled();
+    await box.fill('It still happens on 0.9.5 in busy regions.');
+    await panel.getByRole('button', { name: 'Comment as you' }).click();
+    await expect(panel.getByText('Sent: your comment is on GitHub in a few seconds.')).toBeVisible();
 
-  // The tester is a planner: Close, with its reasons.
-  await panel.getByText('Close the issue', { exact: true }).click();
-  await expect(panel.getByRole('radio', { name: 'Not planned' })).toBeVisible();
-  await panel.getByText('Duplicate of', { exact: true }).click();
-  await expect(panel.getByRole('button', { name: 'Comment and close' })).toBeDisabled();
-  // The start follows the reason while untouched: a duplicate names the issue it repeats.
-  await panel.getByRole('textbox', { name: 'The issue it repeats' }).fill('940');
-  await expect(panel.getByRole('textbox', { name: 'The summary, posted first' })).toHaveValue('Duplicate of #940.');
-
-  // Others' specs open this panel as the tester too: their leave taken back, as it was.
-  const stopped = await page.evaluate(async () => (await fetch('/api/me/grant', { method: 'DELETE' })).status);
-  expect(stopped).toBe(200);
+    // The tester is a planner: Close, with its reasons.
+    await panel.getByText('Close the issue', { exact: true }).click();
+    await expect(panel.getByRole('radio', { name: 'Not planned' })).toBeVisible();
+    await panel.getByText('Duplicate of', { exact: true }).click();
+    await expect(panel.getByRole('button', { name: 'Comment and close' })).toBeDisabled();
+    // The start follows the reason while untouched: a duplicate names the issue it repeats.
+    await panel.getByRole('textbox', { name: 'The issue it repeats' }).fill('940');
+    await expect(panel.getByRole('textbox', { name: 'The summary, posted first' })).toHaveValue('Duplicate of #940.');
+  } finally {
+    // Others' specs open this panel as the tester too: their leave taken back, whatever happened above.
+    await page.evaluate(() => fetch('/api/me/grant', { method: 'DELETE' }));
+  }
 });

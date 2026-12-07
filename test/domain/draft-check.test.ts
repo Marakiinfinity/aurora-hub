@@ -39,4 +39,12 @@ describe('draftProblems', () => {
     ])
       expect(draftProblems(text), text).toEqual([]);
   });
+
+  it('reads the longest comment at once, however many blank lines it has', () => {
+    const t = performance.now();
+    draftProblems(`x${'\n'.repeat(59_998)}x`);
+    draftProblems(' \n'.repeat(30_000));
+    // The server reads it before answering: a pattern crossing blank lines took about a second here.
+    expect(performance.now() - t).toBeLessThan(100);
+  });
 });

@@ -79,7 +79,7 @@ export function issueWrites(o: IssueWritesOptions) {
       noClose = isEpic(issue)
         ? 'an epic is closed by its sub-issues'
         : pr !== null
-          ? 'an open PR names it: closed with its merge'
+          ? 'an open PR names it, and its merge closes it'
           : null;
     }
     return {

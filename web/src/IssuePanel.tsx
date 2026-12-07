@@ -308,7 +308,7 @@ function IssueWrites({ d }: { d: IssueDetail }) {
       ? ''
       : r === 'completed' && d.merged.length
         ? `Fixed by ${d.merged.map((p) => `#${p.number}`).join(', ')}.`
-        : r === 'duplicate'
+        : r === 'duplicate' && dup
           ? `Duplicate of #${dup}.`
           : '';
   const restart = (m: Mode, r: typeof reason, dup: string) => {
@@ -344,6 +344,8 @@ function IssueWrites({ d }: { d: IssueDetail }) {
       setText('');
       setStarted('');
       setMode('comment');
+      setReason('completed');
+      setDuplicateOf('');
       setMessage({
         tone: 'success',
         text:

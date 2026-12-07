@@ -13,6 +13,7 @@ import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
 import { githubWrites, issues } from '../../src/db/schema.js';
+import { GitHubRateLimitError } from '../../src/github/client.js';
 import { CANCELLED, commentMarker, loadWriteLog, processWrite } from '../../src/github/write-queue.js';
 import type { BoardItem, CloseReason, GitHubWriter, RestIssue } from '../../src/github/writes.js';
 import { buildServer } from '../../src/http/server.js';
@@ -294,7 +295,7 @@ describe('closing from the panel', () => {
     });
     expect((await detail('pm', 10)).github).toMatchObject({
       close: false,
-      noClose: 'an open PR names it: closed with its merge',
+      noClose: 'an open PR names it, and its merge closes it',
     });
     expect((await post('pm', '/api/issues/10/close', { text: 'Done.', reason: 'completed' })).statusCode).toBe(409);
     expect(await rows()).toEqual([]);
@@ -354,14 +355,38 @@ describe('a close cut short', () => {
     expect((await loadWriteLog(db))[0]?.text).toBe('got #10 closed as completed on GitHub');
   });
 
+  it('moves only the board after a rate limit on it, the close kept as made', async () => {
+    gh.boardFails.push(new GitHubRateLimitError(new Date(Date.now() + 60_000), 'GraphQL'));
+    await post('pm', '/api/issues/10/close', { text: 'Fixed.', reason: 'completed' });
+    await work();
+    expect(await work()).toMatchObject({ kind: 'close', state: 'queued' });
+    expect(await work(120_000)).toMatchObject({ kind: 'close', state: 'done' });
+    expect(gh.calls.filter((c) => c.startsWith('close'))).toEqual(['close #10 completed']);
+    expect(gh.board.get(10)).toBe('Done');
+  });
+
+  it('is not made when someone closed the issue first, which the history says', async () => {
+    await post('pm', '/api/issues/10/close', { text: 'Fixed.', reason: 'completed' });
+    await work();
+    await db.update(issues).set({ state: 'closed' }).where(eq(issues.number, 10));
+    expect(await work()).toMatchObject({ kind: 'close', state: 'cancelled' });
+    expect(gh.calls.filter((c) => c.startsWith('close'))).toEqual([]);
+    expect((await loadWriteLog(db))[0]).toMatchObject({
+      text: `couldn't get #10 closed as completed on GitHub: ${CANCELLED.alreadyClosed}`,
+      state: 'skipped',
+    });
+  });
+
   it('is done when the board refuses for good, which the history says, as the issue is closed', async () => {
     gh.boardFails.push(Object.assign(new Error('Resource not accessible by integration'), { status: 403 }));
     await post('pm', '/api/issues/10/close', { text: 'Fixed.', reason: 'completed' });
     await work();
     expect(await work()).toMatchObject({ kind: 'close', state: 'done' });
-    expect((await loadWriteLog(db))[0]?.text).toBe(
-      "got #10 closed as completed on GitHub (the board's Status not moved: 403: Resource not accessible by integration)",
-    );
+    expect((await loadWriteLog(db))[0]).toMatchObject({
+      text: "got #10 closed as completed on GitHub (the board's Status not moved: 403: Resource not accessible by integration)",
+      state: 'done',
+      warn: true,
+    });
   });
 
   it('is in the history when it was not made after its comment', async () => {

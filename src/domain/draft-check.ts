@@ -37,7 +37,8 @@ const RULES: { pattern: RegExp; why: string }[] = [
   },
   {
     // A trailer naming whoever else wrote it: assistants sign this way.
-    pattern: /^\s*co-authored-by:.*$/gim,
+    // Spaces and tabs only before it: `\s` would cross blank lines, slow on a long one.
+    pattern: /^[ \t]*co-authored-by:.*$/gim,
     why: 'a Co-Authored-By line',
   },
 ];

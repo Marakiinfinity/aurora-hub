@@ -7,7 +7,7 @@
 // checked again just before it is sent: what happened since may have made
 // it wrong, and then it is `cancelled`, never sent.
 
-import { and, asc, desc, eq, inArray, lt, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lt, lte, notInArray, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { featureIdeas, githubWrites, ideaVotes, issueClaims, issues, pullRequests } from '../db/schema.js';
 import { claimHolds, IN_PROGRESS, OFFER_STATUS } from '../domain/contribute.js';
@@ -88,7 +88,10 @@ export function mayHaveBeenMade(w: Pick<Row, 'state' | 'attempts' | 'error'>): b
   return w.attempts > 0 && w.state !== 'skipped' && !FINAL.test(w.error ?? '');
 }
 
-/** Why a write was cancelled rather than made: nothing happened on GitHub, and the history leaves it out. */
+/**
+ * Why a write was cancelled rather than made: nothing happened on GitHub, and the history
+ * leaves it out; but a close or a reopen whose comment was posted, said there with why.
+ */
 export const CANCELLED = {
   letGo: 'let go before it was made',
   ended: 'the claim had ended',
@@ -276,13 +279,19 @@ export async function processWrite(
       duplicateOf?: number | null;
       board?: boolean;
       reply?: number;
+      /** GitHub took it on an earlier try (kept as soon as it answered): only the board is left. */
+      took?: boolean;
     };
     const held = await issueNow();
     if (!held) return cancel(CANCELLED.ended);
     if ((await itsComment(ask.reply))?.state !== 'done') return cancel(CANCELLED.noSummary);
-    // A try cut short after GitHub took it (the board's move failed, or its answer was lost):
-    // the issue is as asked already, and only the board is left.
-    const took = row.attempts > 1 && held.state === (row.kind === 'reopen' ? 'open' : 'closed');
+    const took = ask.took === true;
+    /** Kept at once: a later try, after a board move failed or a rate limit, moves the board alone. */
+    const keepTook = () =>
+      db
+        .update(githubWrites)
+        .set({ value: JSON.stringify({ ...ask, took: true }) })
+        .where(eq(githubWrites.id, row.id));
     /**
      * The board's Status after it, with `writes.status` on: refused for good, it doesn't undo
      * what GitHub did, which the history says with why; otherwise tried again, the board alone.
@@ -304,6 +313,7 @@ export async function processWrite(
       if (!took) {
         if (held.state !== 'closed') return cancel(CANCELLED.alreadyOpen);
         await writer.reopenIssue(number);
+        await keepTook();
         await db
           .update(issues)
           .set({ state: 'open', stateReason: 'reopened', closedAt: null })
@@ -330,6 +340,7 @@ export async function processWrite(
       if (naming) return cancel(CANCELLED.openPr);
       const reason = ask.reason ?? 'completed';
       await writer.closeIssue(number, reason, ask.duplicateOf ?? null);
+      await keepTook();
       await db
         .update(issues)
         .set({ state: 'closed', stateReason: reason, closedAt: now.toISOString() })
@@ -558,6 +569,8 @@ export interface WriteLine {
   by: string;
   text: string;
   state: 'done' | 'skipped' | 'failed';
+  /** Done, with something left to see: a close whose board GitHub refused. */
+  warn: boolean;
   /** Null for an idea's issue GitHub didn't open. */
   number: number | null;
   /** What it made on GitHub, when it has a page of its own: a comment. */
@@ -600,7 +613,11 @@ export async function loadWriteLog(db: Db, limit = 20): Promise<WriteLine[]> {
       or(
         inArray(githubWrites.state, ['done', 'skipped', 'failed']),
         // A close or a reopen not made after its comment was posted: said, as the comment is there.
-        and(eq(githubWrites.state, 'cancelled'), inArray(githubWrites.kind, ['close', 'reopen'])),
+        and(
+          eq(githubWrites.state, 'cancelled'),
+          inArray(githubWrites.kind, ['close', 'reopen']),
+          notInArray(githubWrites.error, [CANCELLED.noSummary, CANCELLED.switchedOff]),
+        ),
       ),
     )
     .orderBy(desc(githubWrites.doneAt), desc(githubWrites.id))
@@ -620,6 +637,7 @@ export async function loadWriteLog(db: Db, limit = 20): Promise<WriteLine[]> {
       by: r.askedBy,
       text,
       state: state as WriteLine['state'],
+      warn: state === 'done' && !!r.error,
       number: r.number,
       url: r.url ?? null,
     };

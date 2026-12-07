@@ -363,7 +363,7 @@ function History({ access, priorities }: { access: AccessAnswer; priorities: Pri
   const lines: { at: string; by: string; text: string; about: string; url?: string | null; failed?: boolean }[] = [
     ...access.log.map((l) => ({ ...l, about: 'Access' })),
     ...priorities.log.map((l) => ({ ...l, about: 'Priorities' })),
-    ...writes.map((w) => ({ ...w, about: 'GitHub', failed: w.state !== 'done' })),
+    ...writes.map((w) => ({ ...w, about: 'GitHub', failed: w.state !== 'done' || w.warn })),
   ]
     .filter((l) => !cut || l.at >= cut)
     .sort((x, y) => y.at.localeCompare(x.at));
