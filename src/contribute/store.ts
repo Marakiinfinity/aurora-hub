@@ -6,12 +6,21 @@
 // in the Hub; with `writes.claims` on, it is queued as their GitHub
 // assignment too, and letting it go unassigns them; with `writes.status`
 // on, it moves the issue to In progress on the board, and letting it go
-// back to Todo (docs/writes.md).
+// back to Todo (docs/writes.md). Someone who let the Hub comment as them
+// (Settings) and whom GitHub can't assign yet says "I'm taking this one."
+// on the issue first, as GitHub asks of an outside contributor.
 
 import { and, asc, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { accessLog, githubWrites, issueClaims, issueOffers, issues } from '../db/schema.js';
-import { claimHolds, IN_PROGRESS, type IssueClaim, type IssueOffer, OFFER_STATUS } from '../domain/contribute.js';
+import { accessLog, githubWrites, issueClaims, issueOffers, issues, userGrants, users } from '../db/schema.js';
+import {
+  CLAIM_NOTE,
+  claimHolds,
+  IN_PROGRESS,
+  type IssueClaim,
+  type IssueOffer,
+  OFFER_STATUS,
+} from '../domain/contribute.js';
 import { CANCELLED, mayHaveBeenMade } from '../github/write-queue.js';
 
 /** What a claim or its release writes on GitHub (docs/writes.md): the kinds switched on. */
@@ -67,7 +76,9 @@ export async function withdrawOffer(db: Db, number: number, login: string, by: s
  * meet at the primary key. `mine` when it was theirs already, `taken` when
  * someone else's. `writes`: queue their GitHub assignment with it, then the
  * issue's move to In progress (in that order: the Status follows the
- * assignment, as the Viewer's procedure takes an issue).
+ * assignment, as the Viewer's procedure takes an issue). With their leave
+ * to comment as them, their "I'm taking this one." goes first: sent only if
+ * GitHub can't assign them without it.
  */
 export async function claimIssue(
   db: Db,
@@ -83,13 +94,57 @@ export async function claimIssue(
       .returning();
     if (added.length) {
       await tx.insert(accessLog).values({ by: login, text: `claimed #${number}` });
-      if (writes.claims) await tx.insert(githubWrites).values({ kind: 'assign', number, login, askedBy: login });
+      if (writes.claims) {
+        if (await hasGrant(tx, login))
+          await tx
+            .insert(githubWrites)
+            .values({ kind: 'comment', number, login, askedBy: login, asLogin: login, value: CLAIM_NOTE });
+        await tx.insert(githubWrites).values({ kind: 'assign', number, login, askedBy: login });
+      }
       if (writes.status)
         await tx.insert(githubWrites).values({ kind: 'status', number, login, askedBy: login, value: IN_PROGRESS });
       return 'claimed';
     }
     const [held] = await tx.select().from(issueClaims).where(eq(issueClaims.number, number));
     return held && held.login.toLowerCase() === login.toLowerCase() ? 'mine' : 'taken';
+  });
+}
+
+/** Whether `login` let the Hub comment as them. */
+async function hasGrant(tx: Pick<Db, 'select'>, login: string): Promise<boolean> {
+  const [g] = await tx
+    .select({ id: userGrants.userId })
+    .from(userGrants)
+    .innerJoin(users, eq(users.githubId, userGrants.userId))
+    .where(sql`lower(${users.login}) = ${login.toLowerCase()}`);
+  return !!g;
+}
+
+/**
+ * `login` just let the Hub comment as them: their claims GitHub couldn't
+ * assign (`hub-only`) are tried again, their comment first. The number of
+ * claims queued again.
+ */
+export async function retryHubOnlyClaims(db: Db, login: string): Promise<number> {
+  return db.transaction(async (tx) => {
+    if (!(await hasGrant(tx, login))) return 0;
+    const again = await tx
+      .update(issueClaims)
+      .set({ github: 'queued' })
+      .where(and(sql`lower(${issueClaims.login}) = ${login.toLowerCase()}`, eq(issueClaims.github, 'hub-only')))
+      .returning();
+    for (const c of again) {
+      await tx.insert(githubWrites).values({
+        kind: 'comment',
+        number: c.number,
+        login: c.login,
+        askedBy: c.login,
+        asLogin: c.login,
+        value: CLAIM_NOTE,
+      });
+      await tx.insert(githubWrites).values({ kind: 'assign', number: c.number, login: c.login, askedBy: c.login });
+    }
+    return again.length;
   });
 }
 
@@ -131,7 +186,7 @@ export async function releaseClaim(
       by,
       text: writes.why ?? (own ? `let #${number} go` : `released ${gone.login}'s claim of #${number}`),
     });
-    const theirs = (kind: 'assign' | 'status') =>
+    const theirs = (kind: 'assign' | 'status' | 'comment') =>
       and(
         eq(githubWrites.kind, kind),
         eq(githubWrites.number, number),
@@ -144,6 +199,11 @@ export async function releaseClaim(
       .set({ state: 'cancelled', error: CANCELLED.letGo, doneAt: now })
       .where(and(theirs('assign'), eq(githubWrites.state, 'queued')))
       .returning({ attempts: githubWrites.attempts });
+    // Their "I'm taking this one." not sent yet: never sent.
+    await tx
+      .update(githubWrites)
+      .set({ state: 'cancelled', error: CANCELLED.letGo, doneAt: now })
+      .where(and(theirs('comment'), sql`${githubWrites.asLogin} is not null`, eq(githubWrites.state, 'queued')));
     // Made, being made, or tried (GitHub may have taken it before an error): undone after it. The
     // worker sends it only if the Hub may have assigned them (src/github/write-queue.ts).
     const tried = !cancelled || cancelled.attempts > 0;

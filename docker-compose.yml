@@ -16,6 +16,7 @@ services:
       GITHUB_TOKEN_FILE: /run/secrets/github_token
       SESSION_SECRET_FILE: /run/secrets/session_secret
       CALENDAR_TOKEN_FILE: /run/secrets/calendar_token
+      USER_TOKEN_KEY_FILE: /run/secrets/user_token_key
       NOTIFY_WEBHOOK_URLS_FILE: /run/secrets/notify_webhook_urls
     secrets:
       - database_url
@@ -25,6 +26,7 @@ services:
       - github_token
       - session_secret
       - calendar_token
+      - user_token_key
       - notify_webhook_urls
     volumes:
       - ./hub.config.yaml:/config/hub.config.yaml:ro
@@ -69,6 +71,7 @@ secrets:
   github_token: { file: ./secrets/github_token }
   session_secret: { file: ./secrets/session_secret }
   calendar_token: { file: ./secrets/calendar_token }
+  user_token_key: { file: ./secrets/user_token_key }
   notify_webhook_urls: { file: ./secrets/notify_webhook_urls }
 
 volumes:

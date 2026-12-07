@@ -23,6 +23,7 @@ import { api, put } from './Priorities';
 import { useOpenPr } from './PrPanel';
 import { PrList } from './PrRow';
 import { epicPath, follow, navigate, prPath, setLens, signIn, teamPath } from './route';
+import { type GrantAnswer, openSettingsAt } from './Settings';
 import { WorkList } from './Today';
 import { Ago, Since } from './time';
 import { setPageTitle } from './title';
@@ -1100,6 +1101,9 @@ function QuietClaim({ quiet }: { quiet: NonNullable<ClaimedIssue['quiet']> }) {
 
 /** Where a claim's GitHub assignment stands (docs/writes.md). */
 function ClaimOnGithub({ state }: { state: NonNullable<ClaimedIssue['github']> }) {
+  const { data: me } = useQuery<{ grant?: GrantAnswer }>({ queryKey: ['me'], enabled: false });
+  // Held on the Hub only, and the Hub could say "I'm taking this one." as them: the way to GitHub's assignment.
+  const allow = state === 'hub-only' && !!me?.grant && !me.grant.given;
   const [tone, text, title] = {
     queued: ['tone-muted', 'assigning on GitHub…', 'The Hub is assigning you on GitHub'],
     assigned: ['tone-success', 'assigned on GitHub', 'You are its assignee on GitHub'],
@@ -1115,8 +1119,20 @@ function ClaimOnGithub({ state }: { state: NonNullable<ClaimedIssue['github']> }
     ],
   }[state];
   return (
-    <span className={`tag ${tone}`} title={title}>
-      {text}
-    </span>
+    <>
+      <span className={`tag ${tone}`} title={title}>
+        {text}
+      </span>
+      {allow ? (
+        <button
+          type="button"
+          className="link-button"
+          title="Let the Hub say “I'm taking this one.” on the issue as you: GitHub can then assign you"
+          onClick={() => openSettingsAt('github')}
+        >
+          Allow it in Settings
+        </button>
+      ) : null}
+    </>
   );
 }

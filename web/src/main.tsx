@@ -38,7 +38,7 @@ import { ReleasesPage } from './Releases';
 import { actBy, RoleViewContext, saveRoleView, useSavedRoleView } from './roleView';
 import { isLensView, navigate, OFFERS_PATH, teamPath, usePath, useRoute } from './route';
 import { Search } from './Search';
-import { Settings } from './Settings';
+import { Settings, type SettingsAt } from './Settings';
 import { liveText, Sidebar, TabBar } from './Sidebar';
 import { savedStart, startOf } from './startPage';
 import { TeamPage } from './Team';
@@ -105,11 +105,24 @@ function App() {
   const live = useLive(WIDGETS);
   const updated = useHubUpdated(live);
   const [settings, setSettings] = useState(false);
-  const [settingsAt, setSettingsAt] = useState<'keyboard' | null>(null);
-  const openSettings = useCallback((at: 'keyboard' | null = null) => {
+  const [settingsAt, setSettingsAt] = useState<SettingsAt | null>(null);
+  const openSettings = useCallback((at: SettingsAt | null = null) => {
     setSettingsAt(at);
     setSettings(true);
   }, []);
+  // Back from GitHub's authorize page (/?settings=github), or asked by a page (openSettingsAt).
+  useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    if (q.get('settings') === 'github') {
+      openSettings('github');
+      q.delete('settings');
+      const rest = q.toString();
+      history.replaceState(history.state, '', `${location.pathname}${rest ? `?${rest}` : ''}${location.hash}`);
+    }
+    const asked = (e: Event) => openSettings((e as CustomEvent<SettingsAt>).detail);
+    window.addEventListener('hub:settings', asked);
+    return () => window.removeEventListener('hub:settings', asked);
+  }, [openSettings]);
   const keyboardHelp = useCallback(() => openSettings('keyboard'), [openSettings]);
   useKeyboard(keyboardHelp);
   const { data: me, isError: meFailed } = useQuery<MeAnswer>({

@@ -52,8 +52,8 @@ export interface GitHubWriter {
   setStatus(item: BoardItem, status: string): Promise<void>;
   /** The URL of the issue's comment holding `marker`, posted since `since`; null when there is none. */
   findComment(number: number, marker: string, since: string): Promise<string | null>;
-  /** Posts `body` on the issue as the App; the comment's URL. */
-  comment(number: number, body: string): Promise<string>;
+  /** Posts `body` on the issue as the App, or as `as` with their leave; the comment's URL. */
+  comment(number: number, body: string, as?: string | null): Promise<string>;
 }
 
 /** The installation's request function, behind the client's rate-limit gate (src/github/client.ts). */
@@ -97,7 +97,18 @@ interface GqlAnswer<T> {
   errors?: { type?: string; message: string; path?: (string | number)[] }[];
 }
 
-export function createWriter(request: WriteRequester, owner: string, repo: string): GitHubWriter {
+/**
+ * A request made as `login`, with the user token they let the Hub keep
+ * (src/auth/user-grants.ts); null when they gave none, or it ended.
+ */
+export type PersonRequester = (login: string) => Promise<WriteRequester | null>;
+
+export function createWriter(
+  request: WriteRequester,
+  owner: string,
+  repo: string,
+  asPerson: PersonRequester = async () => null,
+): GitHubWriter {
   const failure = (e: { type?: string; message: string }) => {
     const status = GQL_STATUS[e.type ?? ''];
     return Object.assign(new Error(e.message), status ? { status } : {});
@@ -206,8 +217,12 @@ export function createWriter(request: WriteRequester, owner: string, repo: strin
       const found = (res.data as { body?: string; html_url: string }[]).find((c) => c.body?.includes(marker));
       return found?.html_url ?? null;
     },
-    async comment(number, body) {
-      const res = await request('POST /repos/{owner}/{repo}/issues/{issue_number}/comments', {
+    async comment(number, body, as = null) {
+      // As the person, with their own leave; refused for good without it (403: the write fails, said in the history).
+      const send = as ? await asPerson(as) : request;
+      if (!send)
+        throw Object.assign(new Error(`${as} doesn't let the Hub comment as them (Settings)`), { status: 403 });
+      const res = await send('POST /repos/{owner}/{repo}/issues/{issue_number}/comments', {
         owner,
         repo,
         issue_number: number,

@@ -46,9 +46,20 @@ Then fill in `secrets/` (each a file, never in git):
 | `github_token`               | only without an App: a read-only token ("Without the App" in the guide) |
 | `github_client_secret`       | the App's (or OAuth App's) client secret, for sign-in                   |
 | `notify_webhook_urls`        | the Discord webhook URL(s), one per line (section 5)                    |
+| `user_token_key`             | a random key, made below: keeps the authorizations people give the Hub  |
 
 `session_secret`, `calendar_token`, `github_webhook_secret` and the
 database password are random values `init-secrets.sh` made: keep them.
+
+`user_token_key` encrypts the GitHub authorizations people give the Hub to
+comment as them ([writes](writes.md#as-the-person)). Make it once, on the
+server, and keep it: a new key loses every authorization (each person
+gives theirs again in Settings). Compose won't start without the file, so
+an existing deployment makes it before updating:
+
+```bash
+(umask 022; openssl rand -base64 32 > secrets/user_token_key)
+```
 
 The hub container runs as uid 65532, not as your user: each file in
 `secrets/`, and `hub.config.yaml`, must stay readable by others (mode 644,

@@ -11,10 +11,17 @@ import { ownersOf } from '../../src/auth/roster.js';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import { issuesFresh, releaseQuietClaims } from '../../src/contribute/release.js';
-import { claimIssue, dropSpentOffers, loadClaims, offerIssue, releaseClaim } from '../../src/contribute/store.js';
+import {
+  claimIssue,
+  dropSpentOffers,
+  loadClaims,
+  offerIssue,
+  releaseClaim,
+  retryHubOnlyClaims,
+} from '../../src/contribute/store.js';
 import type { Db } from '../../src/db/client.js';
-import { accessLog, githubWrites, issueClaims, issueOffers, issues } from '../../src/db/schema.js';
-import { QUIET_RELEASE_DAYS, QUIET_RELEASE_NOTE } from '../../src/domain/contribute.js';
+import { accessLog, githubWrites, issueClaims, issueOffers, issues, userGrants } from '../../src/db/schema.js';
+import { CLAIM_NOTE, QUIET_RELEASE_DAYS, QUIET_RELEASE_NOTE } from '../../src/domain/contribute.js';
 import { GitHubRateLimitError } from '../../src/github/client.js';
 import {
   abandonQueued,
@@ -77,7 +84,11 @@ class FakeGitHub implements GitHubWriter {
   async canAssign(n: number, login: string) {
     this.calls.push(`can #${n} ${login}`);
     if (this.fail) throw this.fail;
-    return this.assignable.has(login.toLowerCase());
+    // GitHub's rule: someone who commented on the issue may be assigned to it.
+    return (
+      this.assignable.has(login.toLowerCase()) ||
+      this.comments.some((c) => c.n === n && c.as?.toLowerCase() === login.toLowerCase())
+    );
   }
   async assign(n: number, login: string) {
     this.calls.push(`assign #${n} ${login}`);
@@ -105,7 +116,9 @@ class FakeGitHub implements GitHubWriter {
   }
   /** Each issue's Status on the board; an issue not in it isn't on the board. */
   board = new Map<number, string | null>();
-  comments: { n: number; body: string; url: string }[] = [];
+  comments: { n: number; body: string; url: string; as: string | null }[] = [];
+  /** Who let the Hub comment as them, as the writer finds it (src/auth/user-grants.ts). */
+  granted = new Set<string>();
   /** A comment is posted, then the answer is lost: the write fails after GitHub took it. */
   loseAnswer = false;
   async boardItem(n: number, project: string): Promise<BoardItem | null> {
@@ -134,11 +147,13 @@ class FakeGitHub implements GitHubWriter {
     this.sinces.push(since);
     return this.comments.find((c) => c.n === n && c.body.includes(marker))?.url ?? null;
   }
-  async comment(n: number, body: string) {
-    this.calls.push(`comment #${n}`);
+  async comment(n: number, body: string, as: string | null = null) {
+    this.calls.push(as ? `comment #${n} as ${as}` : `comment #${n}`);
     if (this.fail) throw this.fail;
+    if (as && !this.granted.has(as.toLowerCase()))
+      throw Object.assign(new Error(`${as} doesn't let the Hub comment as them (Settings)`), { status: 403 });
     const url = `https://github.com/x/issues/${n}#issuecomment-${this.comments.length + 1}`;
-    this.comments.push({ n, body, url });
+    this.comments.push({ n, body, url, as });
     if (this.loseAnswer) {
       this.loseAnswer = false;
       throw Object.assign(new Error('socket hang up'), { status: 502 });
@@ -872,5 +887,111 @@ describe('a quiet claim', () => {
     expect(Date.parse(queued?.createdAt as string) - Date.parse(gh.sinces[0] as string)).toBe(3_600_000);
     const [comment] = (await db.select().from(githubWrites)).filter((w) => w.kind === 'comment');
     expect(comment?.url).toBe('https://github.com/x/issues/10#issuecomment-1');
+  });
+});
+
+describe('a claimer\'s "I\'m taking this one.", as them', () => {
+  /** Cleo, an outside contributor GitHub won't assign until she comments; `grant`: her leave given in Settings. */
+  const cleo = async (grant = true) => {
+    await createSession(db, { id: 50, login: 'Cleo', name: null, avatarUrl: null }, NOW, ['contributor']);
+    // The store only asks whether there is one; the writer (here, the fake) holds what it opens.
+    if (grant) await db.insert(userGrants).values({ userId: 50, access: 'v1.sealed' });
+    if (grant) gh.granted.add('cleo');
+  };
+  const full = async () =>
+    (await db.select().from(githubWrites).orderBy(githubWrites.id)).map((w) => [w.kind, w.asLogin, w.value, w.state]);
+
+  it('goes first when GitHub cannot assign them yet: then they are assigned', async () => {
+    await cleo();
+    await claimIssue(db, 10, 'Cleo', ON);
+    expect(await full()).toEqual([
+      ['comment', 'Cleo', CLAIM_NOTE, 'queued'],
+      ['assign', null, null, 'queued'],
+    ]);
+    const said = await work();
+    expect(said).toMatchObject({ kind: 'comment', state: 'done' });
+    expect(gh.comments).toEqual([
+      { n: 10, body: `${CLAIM_NOTE}\n\n${commentMarker(said?.id as number)}`, url: expect.any(String), as: 'Cleo' },
+    ]);
+    expect(await work()).toMatchObject({ kind: 'assign', state: 'done' });
+    expect(gh.calls).toEqual(['can #10 Cleo', 'comment #10 as Cleo', 'can #10 Cleo', 'assign #10 Cleo']);
+    expect((await claimOf(10))?.github).toBe('assigned');
+    expect((await loadWriteLog(db)).map((l) => [l.by, l.text, l.url !== null])).toEqual([
+      ['Cleo', 'got themselves assigned to #10 on GitHub', false],
+      ['Cleo', 'got a comment posted as themselves on #10 on GitHub', true],
+    ]);
+  });
+
+  it('is not said when GitHub can assign them without it', async () => {
+    await cleo();
+    gh.assignable.add('cleo');
+    await claimIssue(db, 10, 'Cleo', ON);
+    expect(await work()).toMatchObject({ kind: 'comment', state: 'cancelled' });
+    expect(await work()).toMatchObject({ kind: 'assign', state: 'done' });
+    expect(gh.comments).toEqual([]);
+    expect((await db.select().from(githubWrites).orderBy(githubWrites.id))[0]?.error).toBe(CANCELLED.notNeeded);
+    // Left out of the history: nothing was written.
+    expect((await loadWriteLog(db)).map((l) => l.text)).toEqual(['got themselves assigned to #10 on GitHub']);
+  });
+
+  it('is not queued without their leave: the claim stays on the Hub, as before', async () => {
+    await cleo(false);
+    await claimIssue(db, 10, 'Cleo', ON);
+    expect(await full()).toEqual([['assign', null, null, 'queued']]);
+    expect(await work()).toMatchObject({ kind: 'assign', state: 'skipped' });
+    expect((await claimOf(10))?.github).toBe('hub-only');
+  });
+
+  it('is said for the claims held on the Hub once they give their leave', async () => {
+    await cleo(false);
+    await claimIssue(db, 10, 'Cleo', ON);
+    await claimIssue(db, 11, 'Carla', ON);
+    await work();
+    await work();
+    expect((await claimOf(10))?.github).toBe('hub-only');
+    // Not before their leave.
+    expect(await retryHubOnlyClaims(db, 'Cleo')).toBe(0);
+    await db.insert(userGrants).values({ userId: 50, access: 'v1.sealed' });
+    gh.granted.add('cleo');
+    expect(await retryHubOnlyClaims(db, 'cleo')).toBe(1);
+    expect((await claimOf(10))?.github).toBe('queued');
+    expect(await work(later(5000))).toMatchObject({ kind: 'comment', number: 10, state: 'done' });
+    expect(await work(later(5000))).toMatchObject({ kind: 'assign', number: 10, state: 'done' });
+    expect((await claimOf(10))?.github).toBe('assigned');
+    expect((await claimOf(11))?.github).toBe('assigned');
+    // Done once: nothing left held on the Hub.
+    expect(await retryHubOnlyClaims(db, 'Cleo')).toBe(0);
+  });
+
+  it('fails when their leave ended meanwhile, and the claim stays on the Hub', async () => {
+    await cleo();
+    gh.granted.clear();
+    await claimIssue(db, 10, 'Cleo', ON);
+    expect(await work()).toMatchObject({ kind: 'comment', state: 'failed' });
+    expect(await work()).toMatchObject({ kind: 'assign', state: 'skipped' });
+    expect((await claimOf(10))?.github).toBe('hub-only');
+    expect((await loadWriteLog(db))[1]?.text).toBe(
+      "couldn't get a comment posted as themselves on #10 on GitHub (403: Cleo doesn't let the Hub comment as them (Settings))",
+    );
+  });
+
+  it('is never said for a claim let go first', async () => {
+    await cleo();
+    await claimIssue(db, 10, 'Cleo', ON);
+    await releaseClaim(db, 10, 'Cleo', false, ON);
+    expect(await work()).toBeNull();
+    expect(gh.calls).toEqual([]);
+    expect((await full()).map((w) => w[3])).toEqual(['cancelled', 'cancelled']);
+  });
+
+  it('is said once when GitHub took it but its answer was lost', async () => {
+    await cleo();
+    await claimIssue(db, 10, 'Cleo', ON);
+    gh.loseAnswer = true;
+    expect(await work()).toMatchObject({ kind: 'comment', state: 'queued' });
+    expect(await work(later(120_000))).toMatchObject({ kind: 'comment', state: 'done' });
+    expect(await work(later(120_000))).toMatchObject({ kind: 'assign', state: 'done' });
+    expect(gh.comments).toHaveLength(1);
+    expect(gh.calls).toContain('find #10');
   });
 });

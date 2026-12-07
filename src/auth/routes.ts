@@ -40,6 +40,7 @@ import {
 } from './sessions.js';
 import type { MembershipCheck } from './team.js';
 import { registerTokenRoutes } from './token-routes.js';
+import type { UserGrants } from './user-grants.js';
 
 // __Host-: the browser only accepts it Secure, on Path=/ and without Domain.
 export const SESSION_COOKIE = '__Host-hub_session';
@@ -127,6 +128,13 @@ export interface AuthOptions {
   serveApp?: (reply: FastifyReply) => Promise<unknown> | unknown;
   /** What a user sees (src/access/), for `/api/me`: the page leaves out the views it hides. */
   accessOf?: (user: SessionUser) => Promise<Access>;
+  /**
+   * People's leave for the Hub to comment as them (./user-grants.ts): null
+   * without USER_TOKEN_KEY, and Settings doesn't offer it then.
+   */
+  grants?: UserGrants | null;
+  /** Someone just gave their leave: their claims held on the Hub only are tried again. */
+  onGranted?: (user: SessionUser) => Promise<void>;
 }
 
 const cookieBase = { path: '/', httpOnly: true, secure: true, sameSite: 'lax' } as const;
@@ -249,6 +257,8 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
       );
       await deleteUserSessions(o.db, user.id);
       await deleteUserTokens(o.db, user.id);
+      // Their leave to comment as them too, ended on GitHub: the whole authorization.
+      await o.grants?.drop(user.id, 'grant');
       // Their devices too: nothing of the team's reaches them any more, not even a ping.
       await o.db.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, user.id));
       return { state: 'left' };
@@ -385,13 +395,14 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     );
   });
 
-  app.get('/auth/login', async (req, reply) => {
-    if (!enabled) return page(reply, 503, 'Sign-in is not configured', NOT_CONFIGURED);
+  /** To GitHub's authorize page, with this flow's state, PKCE verifier and way back in a signed cookie. */
+  const authorize = (reply: FastifyReply, next: string, grant: boolean) => {
     const state = randomToken();
     const verifier = randomToken();
-    const next = safeNext((req.query as { next?: string }).next);
     // base64url: the cookie value stays plain, with no encoding to round-trip.
-    const value = Buffer.from(JSON.stringify({ s: state, v: verifier, n: next })).toString('base64url');
+    const value = Buffer.from(JSON.stringify({ s: state, v: verifier, n: next, ...(grant ? { g: 1 } : {}) })).toString(
+      'base64url',
+    );
     reply.setCookie(STATE_COOKIE, value, {
       ...cookieBase,
       signed: true,
@@ -400,7 +411,57 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     return reply.redirect(
       (o.oauth as GitHubOAuth).authorizeUrl({ state, codeChallenge: pkceChallenge(verifier), redirectUri }),
     );
+  };
+
+  app.get('/auth/login', async (req, reply) => {
+    if (!enabled) return page(reply, 503, 'Sign-in is not configured', NOT_CONFIGURED);
+    return authorize(reply, safeNext((req.query as { next?: string }).next), false);
   });
+
+  // Letting the Hub comment as you (Settings): the same authorization as the sign-in, its tokens kept this time.
+  const granting = () => !!(o.grants && o.oauth?.grantFromCode);
+  app.get('/auth/grant', { preHandler: app.requireSession }, async (_req, reply) => {
+    if (!enabled || !granting())
+      return page(reply, 503, 'Not set up here', '<p>This Hub has no key to keep GitHub authorizations with.</p>');
+    return authorize(reply, '/?settings=github', true);
+  });
+  async function grantCallback(
+    req: FastifyRequest,
+    reply: FastifyReply,
+    code: string,
+    verifier: string,
+    next?: string,
+  ) {
+    const back = '<p><a class="button" href="/?settings=github">Back to Settings</a></p>';
+    if (!granting()) return page(reply, 503, 'Not set up here', back);
+    // Given by the person signed in here, for themselves alone.
+    const r = await resolve(req, reply);
+    if (!r || !('user' in r))
+      return page(reply, 401, 'Signed out', '<p><a class="button" href="/signin">Sign in</a></p>');
+    let granted: Awaited<ReturnType<NonNullable<GitHubOAuth['grantFromCode']>>>;
+    try {
+      granted = await (o.oauth as Required<GitHubOAuth>).grantFromCode({ code, codeVerifier: verifier, redirectUri });
+    } catch (err) {
+      req.log.warn({ err }, 'OAuth exchange for a grant failed');
+      return page(reply, 502, 'GitHub did not answer', back);
+    }
+    if (granted.user.id !== r.user.id) {
+      // Not kept: the tokens are someone else's. Their authorization is theirs to keep on GitHub.
+      req.log.warn({ login: r.user.login, as: granted.user.login }, 'grant refused: another GitHub account');
+      return page(
+        reply,
+        403,
+        'Another GitHub account',
+        `<p>GitHub authorized <b>${escapeHtml(granted.user.login)}</b>, but you are signed in here as <b>${escapeHtml(
+          r.user.login,
+        )}</b>. Sign in to GitHub as ${escapeHtml(r.user.login)}, then try again.</p>${back}`,
+      );
+    }
+    await (o.grants as UserGrants).save(r.user.id, granted.tokens);
+    req.log.info({ login: r.user.login }, 'let the Hub comment as them');
+    await o.onGranted?.(r.user).catch((err) => req.log.warn({ err }, 'retrying held claims failed'));
+    return reply.redirect(safeNext(next));
+  }
 
   app.get('/auth/callback', async (req, reply) => {
     if (!enabled) return page(reply, 503, 'Sign-in is not configured', '');
@@ -410,7 +471,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     reply.clearCookie(STATE_COOKIE, cookieBase);
     if (q.error) return page(reply, 400, 'Sign-in cancelled', again);
 
-    let saved: { s?: string; v?: string; n?: string } | null = null;
+    let saved: { s?: string; v?: string; n?: string; g?: 1 } | null = null;
     if (raw) {
       const un = req.unsignCookie(raw);
       if (un.valid && un.value) {
@@ -424,6 +485,8 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     if (!saved?.s || !saved.v || !q.code || q.state !== saved.s) {
       return page(reply, 400, 'Sign-in expired', `<p>The sign-in took too long or came from another tab.</p>${again}`);
     }
+
+    if (saved.g) return grantCallback(req, reply, q.code, saved.v, saved.n);
 
     let user: Awaited<ReturnType<GitHubOAuth['userFromCode']>>;
     try {
@@ -495,7 +558,22 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
       ? { planner: await owners.planner(user.login, user.id) }
       : null;
     // A token is told what it is: its kind and when it expires.
-    return { ...user, owner, access: (await o.accessOf?.(user)) ?? null, token: req.apiToken };
+    return {
+      ...user,
+      owner,
+      access: (await o.accessOf?.(user)) ?? null,
+      token: req.apiToken,
+      // Their leave for the Hub to comment as them: null where the Hub can't keep one.
+      grant: granting() ? { given: (await o.grants?.info(user.id)) ?? null } : null,
+    };
+  });
+  // Settings' Stop: forgotten here, and the token ended on GitHub.
+  app.delete('/api/me/grant', { preHandler: app.requireSession }, async (req, reply) => {
+    if (req.headers.origin !== origin) return reply.code(403).send({ error: 'cross-origin request refused' });
+    const user = req.user as SessionUser;
+    const was = (await o.grants?.drop(user.id, 'token')) ?? false;
+    if (was) req.log.info({ login: user.login }, 'stopped the Hub commenting as them');
+    return { given: null };
   });
   // An owner turns the planner role their owning gives on or off, for
   // themselves only: on the page, never with a token. It holds at their next

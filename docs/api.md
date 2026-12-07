@@ -35,7 +35,7 @@ models leave out the rest.
 | `GET /api/v1/today/events?role=&stage=` | Server-sent events: told whenever that Today changes ([below](#told-of-a-change))                            | read  |
 | `GET /api/v1/openapi.json`              | The OpenAPI description of what an agent reads                                                               | —     |
 | `POST /mcp`                             | The Hub as an MCP server: seven read-only tools and `propose_idea` ([below](#mcp))                           | read  |
-| `GET /api/me`                           | Who is signed in: roles, `access` (what they see, why: `from`), `owner` (`{planner}`, or null) and `token`   | read  |
+| `GET /api/me`                           | Who is signed in: roles, `access` (what they see, why), `owner` (or null), `token` and `grant`               | read  |
 | `GET /api/board?list=&q=&mine=1`        | One board list, searched                                                                                     | read  |
 | `GET /api/tasks?marker=&section=&q=`    | TASKS.md lines, by state and section, searched                                                               | read  |
 | `GET /api/status`                       | The Hub's status panel                                                                                       | read  |
@@ -421,6 +421,12 @@ revoked, or with the owner's sessions when they leave the team (checked
 hourly while it is used). While GitHub can't confirm that for long, it gets
 a 503 with `Retry-After` ([sign-in](github-app.md#sign-in)). At most 20 per person.
 
+`GET /api/me` gives `grant` too: `{ "given": { "since", "renewBy" } }` once
+they let the Hub comment as them (`renewBy`: when it ends if the Hub
+doesn't use it before, null for never), `{ "given": null }` before, and
+null where the Hub keeps no such authorization (no `USER_TOKEN_KEY`, no
+App, or `writes.claims` off) ([as the person](writes.md#as-the-person)).
+
 ## Ideas
 
 The team's feature ideas ([Ideas](ideas.md)).
@@ -482,6 +488,8 @@ How the order is worked out: [Priorities](priorities.md).
 | `PUT /api/access/logins/:login`    | `{"role":"contributor"}`: lets someone sign in by their login, or changes their role: planners                | no    |
 | `DELETE /api/access/logins/:login` | Takes someone off the sign-in logins: planners                                                                | no    |
 | `PUT /api/me/owner/planner`        | `{"on":false}`: an owner turns their own planner role off or on ([Access](access.md#owners)): owners          | no    |
+| `DELETE /api/me/grant`             | Stops the Hub commenting as you: forgotten, and its token revoked ([writes](writes.md#as-the-person))         | no    |
+| `GET /auth/grant`                  | To GitHub's authorize page, to let the Hub comment as you ([writes](writes.md#as-the-person))                 | no    |
 
 A rule is `{"prs":{"level","labels"},"issues":{"level","labels"},"qa":level}`,
 each level `all`, `focus`, `areas`, `mine` or `none` for PRs and issues

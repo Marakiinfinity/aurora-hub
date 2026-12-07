@@ -1,7 +1,8 @@
 # Security policy
 
-Aurora Hub runs on the open internet and holds a GitHub App's key, sessions
-and API tokens. Reports of security problems are very welcome.
+Aurora Hub runs on the open internet and holds a GitHub App's key, sessions,
+API tokens, and the GitHub authorizations people let it keep to comment as
+them (encrypted). Reports of security problems are very welcome.
 
 ## Reporting a vulnerability
 
@@ -18,7 +19,8 @@ published with credit to you, unless you prefer otherwise.
 In scope: this repository's code and its default configuration, for example:
 
 - signing in and the team gate (`src/auth/`), sessions and personal API
-  tokens;
+  tokens, and the GitHub authorizations kept to comment as someone
+  (`src/auth/user-grants.ts`);
 - the webhook endpoint and its signature check (`src/webhooks/`);
 - the read API, the websocket and the calendar feed (`src/http/`,
   `src/calendar/`);

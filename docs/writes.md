@@ -8,17 +8,17 @@ runs the Hub.
 
 ## The kinds
 
-| Kind         | What it does on GitHub                                                              | Made as | Asked by                                                                      | Switch (`hub.config.yaml`) |
-| ------------ | ----------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------- | -------------------------- |
-| `assign`     | Assigns someone to an issue: their claim                                            | the App | the person, claiming an issue offered to them (Contribute)                    | `writes.claims`            |
-| `unassign`   | Takes them off it: the claim let go                                                 | the App | the claimer letting it go, a planner releasing it, or the Hub (a quiet claim) | `writes.claims`            |
-| `status`     | Moves the issue's board Status: Todo to In progress on a claim, back once let go    | the App | the claimer, a planner releasing it, or the Hub (a quiet claim)               | `writes.status`            |
-| `comment`    | Says on the issue that the Hub released a quiet claim: the Hub's own, fixed wording | the App | the Hub                                                                       | `writes.claims`            |
-| `open-issue` | Opens an approved idea's Feature issue, its area labels                             | the App | the team's votes (`aurora-hub`), or a planner's Try again                     | `writes.ideas`             |
+| Kind         | What it does on GitHub                                                                                 | Made as                                                   | Asked by                                                                      | Switch (`hub.config.yaml`) |
+| ------------ | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------- | ----------------------------------------------------------------------------- | -------------------------- |
+| `assign`     | Assigns someone to an issue: their claim                                                               | the App                                                   | the person, claiming an issue offered to them (Contribute)                    | `writes.claims`            |
+| `unassign`   | Takes them off it: the claim let go                                                                    | the App                                                   | the claimer letting it go, a planner releasing it, or the Hub (a quiet claim) | `writes.claims`            |
+| `status`     | Moves the issue's board Status: Todo to In progress on a claim, back once let go                       | the App                                                   | the claimer, a planner releasing it, or the Hub (a quiet claim)               | `writes.status`            |
+| `comment`    | A fixed line on the issue: the Hub's on a quiet claim's release, or a claimer's "I'm taking this one." | the App, or the claimer ([as the person](#as-the-person)) | the Hub, or the claimer                                                       | `writes.claims`            |
+| `open-issue` | Opens an approved idea's Feature issue, its area labels                                                | the App                                                   | the team's votes (`aurora-hub`), or a planner's Try again                     | `writes.ideas`             |
 
-Planned in #101, each in its own pull request: comments written as the
-person (their own authorisation, kept encrypted), closing and reopening
-(Status Done on close), and a QA's report with its Pass or Fail. Nothing
+Planned in #101, each in its own pull request: comments the person
+writes from the Hub, closing and reopening (Status Done on close), and a
+QA's report with its Pass or Fail. Nothing
 else: never a label, a merge, a workflow run, a milestone, a Priority, a
 board field but the Status, or a pull request's content (an idea's issue
 aside, below). An idea's issue follows the repository's issue rules
@@ -95,9 +95,12 @@ A contributor claims an issue offered to them on Contribute (the
 - GitHub assigns only someone who may be: anyone with write access, an
   organisation member with read access, or anyone who has commented on the
   issue (asked per issue first). When they can't be yet (an outside
-  contributor who hasn't commented), the write is skipped and the claim
-  stays the Hub's alone; Contribute says why. A later pull request lets
-  them comment from the Hub, as themselves, which makes them assignable.
+  contributor who hasn't commented), and they let the Hub comment as them
+  ([below](#as-the-person)), the Hub says "I'm taking this one." on the
+  issue as them first, and then assigns them. Without their leave the
+  write is skipped and the claim stays the Hub's alone; Contribute says
+  why, with the way to Settings. Giving it later sends their claims held
+  on the Hub alone again: the comment, then the assignment.
 - Letting it go (the claimer's Never mind, or a planner's Release) cancels
   an assignment not sent yet, or unassigns them on GitHub after it; the
   planners' offers of the issue stay for when it is free again.
@@ -150,3 +153,37 @@ It releases the claim it saw, never one made again since:
 
 The Team page's history says the Hub did it (**The Hub** released
 someone's claim, quiet for 14 days), with each write.
+
+## As the person
+
+GitHub assigns an outside contributor to an issue only once they have
+commented on it. Someone who claims from the Hub can let it say so for
+them: Settings › **Comment on GitHub as you** › Allow on GitHub.
+
+- **Given once, on GitHub's page.** It is the App's user authorization,
+  the one the sign-in uses: GitHub's authorize page, then back to
+  Settings. At sign-in its token only says who signed in and is dropped;
+  given from Settings, it is kept. It must be the account signed in to
+  the Hub: another GitHub account's is refused, and nothing is kept.
+- **Kept encrypted** (`user_grants`), with the deployment's
+  `USER_TOKEN_KEY` (AES-256-GCM, each row bound to its account: copied
+  onto another, it doesn't open). GitHub's user tokens last 8 hours and are
+  renewed with a refresh token that lasts 6 months and is replaced at each
+  renewal; renewals are taken one at a time per person. One GitHub no longer
+  renews (it ran out, or they revoked the App on GitHub) is forgotten, and
+  Settings asks again.
+- **Used for one line only**: the claim's "I'm taking this one." (the
+  owner's wording), a `comment` written as them (`as_login`), queued
+  before the claim's assignment and sent only when GitHub can't assign
+  them without it (the owner's choice: a team member's claim leaves no
+  comment), only for the claim still waiting for its assignment, on an
+  issue open and free. The user token can do only what both the person and
+  the App may: nothing the App's permissions don't allow.
+- **Ended** by Settings' **Stop commenting as me** (forgotten here, the
+  token revoked on GitHub), and when they leave the sign-in teams (the
+  whole authorization revoked on GitHub: its authorize page asks again at
+  their next sign-in). A comment queued when their leave ended fails, said
+  in the history, and the claim stays on the Hub.
+- **Needs** the App, `writes.claims` and `secrets/user_token_key`
+  ([deploy](deploy.md)); without the key Settings doesn't offer it, and
+  claims work as before.

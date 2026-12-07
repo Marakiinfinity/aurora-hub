@@ -140,6 +140,8 @@ export interface Config extends FileConfig {
     clientSecret: string | null;
   };
   sessionSecret: string | null;
+  /** Encrypts the GitHub authorizations people let the Hub keep, to comment as them (src/auth/user-grants.ts). */
+  userTokenKey: string | null;
   calendarToken: string | null;
   /** Discord (or Slack-compatible) incoming webhook URLs. */
   notifyWebhookUrls: string[];
@@ -185,6 +187,7 @@ export function loadConfig(env: Env = process.env): Config {
       clientSecret: secret(env, 'GITHUB_CLIENT_SECRET'),
     },
     sessionSecret: secret(env, 'SESSION_SECRET'),
+    userTokenKey: secret(env, 'USER_TOKEN_KEY'),
     calendarToken: secret(env, 'CALENDAR_TOKEN'),
     notifyWebhookUrls: (secret(env, 'NOTIFY_WEBHOOK_URLS') ?? '').split(/[\s,]+/).filter(Boolean),
   };

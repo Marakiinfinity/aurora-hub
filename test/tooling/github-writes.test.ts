@@ -43,13 +43,15 @@ const WRITE_ROUTES = [
 const WRITE_MUTATIONS = ['updateProjectV2ItemFieldValue'];
 /**
  * The non-GETs the Hub may send outside the write path: GraphQL reads (a
- * mutation is caught apart), the App's webhook redelivery, and the
- * sign-in's token exchange.
+ * mutation is caught apart), the App's webhook redelivery, the sign-in's
+ * token exchange and refresh, and revoking the user authorization someone
+ * let the Hub keep (nothing in a repository).
  */
 const ALLOWED = new Set([
   'src/github/client.ts: POST /graphql',
   'src/github/client.ts: POST /app/hook/deliveries/{delivery_id}/attempts',
   'src/auth/github-oauth.ts: method POST',
+  'src/auth/github-oauth.ts: method DELETE',
 ]);
 
 describe('the write path', () => {
@@ -100,11 +102,26 @@ describe('the write path', () => {
     expect(holders.sort()).toEqual(['src/index.ts']);
   });
 
-  it("posts no comment but the Hub's own wording, on a quiet claim's release", () => {
-    // A comment row is queued only by the claims' store, with the note it is given; only the
-    // release gives one, and only the fixed wording.
+  it("posts no comment but the fixed wordings: a quiet claim's release, and a claimer's \"I'm taking this one.\"", () => {
+    // A comment row is queued only by the claims' store, with the note it is given or the claim's
+    // fixed line; only the release gives a note, and only the fixed wording.
     const queuing = SOURCES.filter(({ text }) => /kind: 'comment'/.test(text)).map((s) => s.file);
     expect(queuing).toEqual(['src/contribute/store.ts']);
+    const store = SOURCES.find((s) => s.file === 'src/contribute/store.ts')?.text ?? '';
+    const values = [...store.matchAll(/kind: 'comment',[^}]*?\bvalue: ([\w.]+)/gs)].map((m) => m[1]);
+    expect(new Set(values)).toEqual(new Set(['writes.note', 'CLAIM_NOTE']));
+    // Written as a person: only the claim's line, as the claimer themselves.
+    const asWhom = [...store.matchAll(/kind: 'comment',[^}]*?\basLogin: ([\w.]+)[^}]*?\bvalue: ([\w.]+)/gs)].map(
+      (m) => [m[1], m[2]],
+    );
+    expect(asWhom.length).toBeGreaterThan(0);
+    for (const [who, value] of asWhom) {
+      expect(value).toBe('CLAIM_NOTE');
+      expect(['login', 'c.login']).toContain(who);
+    }
+    // The schema's column aside: who sets it.
+    const settingAs = SOURCES.filter(({ text }) => /\basLogin: (?!text\()/.test(text)).map((s) => s.file);
+    expect(settingAs).toEqual(['src/contribute/store.ts']);
     const noting = SOURCES.filter(({ file, text }) => file !== 'src/contribute/store.ts' && /releaseClaim\(/.test(text))
       .filter(({ text }) => /\bnote: /.test(text))
       .map((s) => s.file);

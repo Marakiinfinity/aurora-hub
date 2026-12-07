@@ -126,4 +126,29 @@ describe('the writer', () => {
     expect(sent[1]?.options).toMatchObject({ since: '2026-12-01T00:00:00.000Z' });
     expect(await w.findComment(10, '<!-- aurora-hub write 8 -->', '2026-12-01T00:00:00.000Z')).toBeNull();
   });
+
+  it('posts a comment as a person with their own requests, and refuses one with no leave of theirs', async () => {
+    const app = requester();
+    const cleo = requester({ html_url: 'https://github.com/o/r/issues/10#issuecomment-2' });
+    const asked: string[] = [];
+    const w = createWriter(app.request, 'o', 'r', async (login) => {
+      asked.push(login);
+      return login === 'Cleo' ? cleo.request : null;
+    });
+    expect(await w.comment(10, "I'm taking this one.", 'Cleo')).toBe('https://github.com/o/r/issues/10#issuecomment-2');
+    expect(cleo.sent).toEqual([
+      {
+        route: 'POST /repos/{owner}/{repo}/issues/{issue_number}/comments',
+        options: { owner: 'o', repo: 'r', issue_number: 10, body: "I'm taking this one." },
+      },
+    ]);
+    // Never the App's own token for it.
+    expect(app.sent).toEqual([]);
+    await expect(w.comment(10, "I'm taking this one.", 'Dana')).rejects.toMatchObject({
+      status: 403,
+      message: "Dana doesn't let the Hub comment as them (Settings)",
+    });
+    expect(asked).toEqual(['Cleo', 'Dana']);
+    expect(app.sent).toEqual([]);
+  });
 });

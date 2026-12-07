@@ -260,6 +260,13 @@
       "when": 1796612532322,
       "tag": "0036_feature-ideas",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796615520090,
+      "tag": "0037_user-grants",
+      "breakpoints": true
     }
   ]
 }

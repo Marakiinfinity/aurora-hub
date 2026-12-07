@@ -657,7 +657,11 @@ them. A claimed issue says where its GitHub assignment stands: assigning
 on GitHub (queued), assigned on GitHub, or not assigned on GitHub, when
 GitHub can't assign them yet (only people with write access, organisation
 members, or someone who commented on the issue can be) or refused, the
-claim then the Hub's alone. With `writes.status` on, a claim moves its
+claim then the Hub's alone. Someone who let the Hub comment as them
+(Settings) says "I'm taking this one." on the issue first, as themselves,
+and is assigned; without it, **Allow it in Settings** beside their claim
+leads there, and allowing it assigns them on their claims held on the Hub
+([as the person](writes.md#as-the-person)). With `writes.status` on, a claim moves its
 issue to In progress on the board, and letting it go back to Todo. A claim
 nothing has moved on for `staleDays` says **quiet: released in N days**
 (its tooltip: since when, and what counts as moving), and with

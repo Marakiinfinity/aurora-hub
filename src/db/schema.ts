@@ -779,10 +779,31 @@ export const githubWrites = pgTable(
     error: text('error'),
     /** What it made on GitHub, when that has a page of its own: a comment's URL. */
     url: text('url'),
+    /** A `comment` written as this person, with their authorization (user_grants); null: as the App. */
+    asLogin: text('as_login'),
     doneAt: ts('done_at'),
   },
   (t) => [index('github_writes_queue_idx').on(t.state, t.nextAt), index('github_writes_created_idx').on(t.createdAt)],
 );
+
+/**
+ * Someone's leave for the Hub to comment on GitHub as them
+ * (src/auth/user-grants.ts): their App user authorization's tokens, given
+ * from Settings, encrypted with the deployment's USER_TOKEN_KEY (AES-256-GCM,
+ * bound to their account's id). Ends when they stop it, when GitHub refuses
+ * its refresh, or when they leave the team.
+ */
+export const userGrants = pgTable('user_grants', {
+  userId: bigint('user_id', { mode: 'number' })
+    .primaryKey()
+    .references(() => users.githubId, { onDelete: 'cascade' }),
+  access: text('access').notNull(),
+  accessExpiresAt: ts('access_expires_at'),
+  refresh: text('refresh'),
+  refreshExpiresAt: ts('refresh_expires_at'),
+  grantedAt: ts('granted_at').notNull().defaultNow(),
+  refreshedAt: ts('refreshed_at'),
+});
 
 /**
  * The team's feature ideas (src/ideas/store.ts, docs/ideas.md): proposed and

@@ -99,6 +99,7 @@ export const CANCELLED = {
   moved: 'its Status had moved since',
   notMoved: 'the Hub had not moved it',
   ideaGone: 'the idea was no longer waiting for its issue',
+  notNeeded: 'GitHub could assign them without it',
 } as const;
 
 /** The board Status a `status` write moves from, by the one it moves to: the Hub never moves another (never out of Triage). */
@@ -223,6 +224,29 @@ export async function processWrite(
     if (row.kind === 'open-issue') return await openIdeaIssue();
     if (row.kind === 'status')
       return await moveStatus(db, writer, repoId, project, row, now, (s, error) => settle(s, { error }), cancel);
+    if (row.kind === 'comment' && row.asLogin) {
+      // A claimer's "I'm taking this one.", as them: what GitHub asks of an outside contributor before
+      // it assigns them. Only for the claim still waiting for its assignment, and only when GitHub
+      // can't assign them yet (the owner's choice): a team member's claim leaves no comment.
+      const [claim] = await db.select().from(issueClaims).where(theClaim);
+      const [held] = await db
+        .select({ state: issues.state, assignees: issues.assignees })
+        .from(issues)
+        .where(and(eq(issues.repoId, repoId), eq(issues.number, number)));
+      const free =
+        !!claim &&
+        held?.state === 'open' &&
+        claimHolds(held.assignees, { number, login: claim.login, at: '', github: 'queued' });
+      if (!free) return await cancel(CANCELLED.ended);
+      const marker = commentMarker(row.id);
+      const since = new Date(Date.parse(iso(row.createdAt)) - 3_600_000).toISOString();
+      // Posted already by a try cut short: GitHub may then assign them, so this check comes after.
+      const posted = row.attempts > 1 ? await writer.findComment(number, marker, since) : null;
+      if (posted) return await settle('done', { url: posted });
+      if (await writer.canAssign(number, row.login)) return await cancel(CANCELLED.notNeeded);
+      const url = await writer.comment(number, `${row.value ?? ''}\n\n${marker}`, row.asLogin);
+      return await settle('done', { url });
+    }
     if (row.kind === 'comment') {
       // It says the issue is free for someone to take: not once it is closed, claimed or assigned since
       // (its claimer, about to be unassigned after it, aside).
@@ -429,6 +453,8 @@ function whatOf(r: Row): string {
     return r.number === null
       ? `the issue of ${r.login}'s idea opened on GitHub`
       : `#${r.number} opened on GitHub for ${r.login}'s idea`;
+  if (r.asLogin)
+    return `a comment posted as ${same(r.asLogin, r.askedBy) ? 'themselves' : r.asLogin} on #${r.number} on GitHub`;
   return `a comment posted on #${r.number} on GitHub`;
 }
 

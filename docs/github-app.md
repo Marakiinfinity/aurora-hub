@@ -141,7 +141,12 @@ A Hub already running on a token (below) keeps its data and its sessions:
 ## Sign-in
 
 The App's user authorization (OAuth web flow, with PKCE) only tells the Hub
-who signed in: the user token is dropped right after, never stored. Team
+who signed in: the user token is dropped right after, never stored. The
+same authorization, given again from Settings by someone who lets the Hub
+comment as them, is kept, encrypted ([as the person](writes.md#as-the-person)):
+it needs no other permission, callback or setting (Expire user
+authorization tokens stays on, so the tokens it keeps last 8 hours and
+are renewed), and does only what both the App and the person may. Team
 membership (the teams of `signIn.org` the planners list in the
 [Team page](access.md#sign-in-teams), each with the role it gives;
 `signIn.teams` in `hub.config.yaml` adds the first ones) is asked with the installation token, so the App needs

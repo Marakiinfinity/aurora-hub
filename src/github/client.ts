@@ -266,6 +266,8 @@ export interface AppClientOptions {
   privateKey: string;
   owner: string;
   repo: string;
+  /** The user token `login` let the Hub keep, to comment as them (src/auth/user-grants.ts). */
+  personToken?: (login: string) => Promise<string | null>;
 }
 
 export interface AppClient extends GitHubApi {
@@ -298,7 +300,12 @@ export async function createAppClient(o: AppClientOptions): Promise<AppClient> {
     redeliver: async (id: number) => {
       await appRequest('POST /app/hook/deliveries/{delivery_id}/attempts', { delivery_id: id });
     },
-    writer: createWriter(request, o.owner, o.repo),
+    writer: createWriter(request, o.owner, o.repo, async (login) => {
+      const token = await o.personToken?.(login);
+      if (!token) return null;
+      // Their own quota: a gate of its own, made for this one request.
+      return rateLimitGate(new Octokit({ auth: token, userAgent: 'aurora-hub' }).request as unknown as Requester);
+    }),
   };
 }
 

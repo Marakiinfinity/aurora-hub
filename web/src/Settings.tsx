@@ -96,6 +96,17 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return (r.status === 204 ? null : await r.json()) as T;
 }
 
+/** Where Settings may open at once: the keyboard's section, or the GitHub authorization's. */
+export type SettingsAt = 'keyboard' | 'github';
+
+/** Opens Settings at `at` from any page (the App listens): Contribute's "Allow it in Settings". */
+export function openSettingsAt(at: SettingsAt) {
+  window.dispatchEvent(new CustomEvent<SettingsAt>('hub:settings', { detail: at }));
+}
+
+/** /api/me's `grant`: null where the Hub keeps no authorization; `given` null until they allow it. */
+export type GrantAnswer = { given: { since: string; renewBy: string | null } | null } | null;
+
 export function Settings({
   open,
   onClose,
@@ -105,8 +116,8 @@ export function Settings({
 }: {
   open: boolean;
   onClose: () => void;
-  /** A section to show at once: the keyboard's, from `?` or the search's actions. */
-  at?: 'keyboard' | null;
+  /** A section to show at once: the keyboard's (`?`, the search's actions), GitHub's (back from it, Contribute). */
+  at?: SettingsAt | null;
   /** The pages `/` may lead to, and the home of their roles. */
   pages: { path: string; label: string }[];
   home: { path: string; label: string };
@@ -144,6 +155,7 @@ export function Settings({
           <DensityPicker />
           <StartPagePicker pages={pages} home={home} />
           <OwnerPlanner />
+          <CommentAsYou focus={at === 'github'} />
           <Notifications />
           <Tokens />
           <Agents />
@@ -315,6 +327,73 @@ function OwnerPlanner() {
       </div>
       {plannerAnyway ? (
         <p className="hint">You are still a planner through a sign-in team or your login on the Team page.</p>
+      ) : null}
+      {message ? <p className="hint tone-warn">{message}</p> : null}
+    </section>
+  );
+}
+
+/**
+ * Letting the Hub comment on GitHub as you (#101): today only a claim's
+ * "I'm taking this one.", which GitHub asks of someone before it assigns
+ * them. Allowed on GitHub's own page, stopped here.
+ */
+function CommentAsYou({ focus }: { focus: boolean }) {
+  const qc = useQueryClient();
+  const { data: me } = useQuery<SessionUser & { grant?: GrantAnswer }>({ queryKey: ['me'], enabled: false });
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const ref = useRef<HTMLElement>(null);
+  const offered = !!me?.grant;
+  // Back from GitHub the dialog opens before /api/me answers: scrolled to once it shows.
+  useEffect(() => {
+    if (focus && offered) ref.current?.scrollIntoView({ block: 'start' });
+  }, [focus, offered]);
+  if (!me?.grant) return null;
+  const given = me.grant.given;
+  const stop = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await api('/api/me/grant', { method: 'DELETE' });
+      await qc.invalidateQueries({ queryKey: ['me'] });
+    } catch (err) {
+      setMessage((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="setting" id="github" ref={ref}>
+      <h3>Comment on GitHub as you</h3>
+      <p className="hint">
+        GitHub assigns an issue only to someone who commented on it, unless they are in the organisation. When you claim
+        one it can't assign you to yet, the Hub says “I'm taking this one.” on it as you, then assigns you. Nothing else
+        is written as you. You allow it once, on GitHub's own page; the Hub keeps the authorization encrypted.
+      </p>
+      <div className="token-form">
+        {given ? (
+          <>
+            <span className="tone-success">
+              Allowed <Ago at={given.since} />.
+            </span>
+            <button type="button" className="button" disabled={busy} onClick={() => void stop()}>
+              Stop commenting as me
+            </button>
+          </>
+        ) : (
+          <>
+            <span>Not allowed.</span>
+            <a className="button primary" href="/auth/grant">
+              Allow on GitHub
+            </a>
+          </>
+        )}
+      </div>
+      {given?.renewBy ? (
+        <p className="hint">
+          Ends on {new Date(given.renewBy).toLocaleDateString()} if the Hub hasn't used it by then; each use renews it.
+        </p>
       ) : null}
       {message ? <p className="hint tone-warn">{message}</p> : null}
     </section>

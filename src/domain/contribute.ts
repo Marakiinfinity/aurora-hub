@@ -98,6 +98,11 @@ export const IN_PROGRESS = 'In progress';
 export const QUIET_RELEASE_DAYS = 14;
 /** What the Hub posts on the issue when it releases a quiet claim (the owner's wording). */
 export const QUIET_RELEASE_NOTE = `Released after ${QUIET_RELEASE_DAYS} days without activity: the issue is back in Todo, open for someone to take.`;
+/**
+ * What a claimer says on the issue, as themselves, when GitHub can't assign
+ * them until they comment on it (an outside contributor): the owner's wording.
+ */
+export const CLAIM_NOTE = "I'm taking this one.";
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
