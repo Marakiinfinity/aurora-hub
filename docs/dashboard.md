@@ -847,7 +847,11 @@ on Builds.
   a middle click still goes to GitHub. An issue's row opens an issue panel
   the same way (`GET /api/issues/:number`): its column, Priority, type,
   people (a claim, the QA), epic, milestone and the PRs that close it; its
-  text and comments are on GitHub. It shows the PR's branch, dates,
+  text and comments are on GitHub. With `writes.issues` on, its **On
+  GitHub** part comments as the reader, and closes or reopens it for a
+  planner or a maintainer, each after a comment (the summary, or why),
+  with the draft check holding back what a comment may not say
+  ([writes](writes.md#from-the-issue-panel)). It shows the PR's branch, dates,
   labels, who is reviewing it, the issues it closes (**Closes**) and those its
   description refers to (**Refs**). Its checks are
   listed failed first, each linking to its run (`detailsUrl` / `targetUrl`,

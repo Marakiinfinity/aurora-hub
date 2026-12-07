@@ -208,7 +208,9 @@ test('in a browser another account turned notifications on in, they show off, an
   expect(calls).toEqual({ made: 1, unsubscribed: ['https://fcm.googleapis.com/fcm/send/e2e-0'] });
 });
 
-test('Settings lets the Hub comment as you on GitHub, and stops it', async ({ page }) => {
+test('Settings lets the Hub comment as you on GitHub, and stops it', async ({ page, context }) => {
+  // Someone no other spec lets the Hub comment as (test/e2e/issue-writes.spec.ts does the tester's).
+  await context.addCookies([{ name: 'e2e-as', value: 'qa-ann', url: 'http://localhost:18087' }]);
   await signIn(page);
   await page.getByRole('button', { name: 'Settings' }).click();
   const section = settings(page).locator('#github');

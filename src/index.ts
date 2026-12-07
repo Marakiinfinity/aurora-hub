@@ -62,6 +62,7 @@ const switches = {
   claims: access === 'app' && config.writes.claims,
   status: access === 'app' && config.writes.status,
   ideas: access === 'app' && config.writes.ideas,
+  issues: access === 'app' && config.writes.issues,
 };
 // Only on issues read from GitHub lately: after a restart or an outage, an issue's last update may
 // be days old, and a claim on it look quiet that isn't.
@@ -143,6 +144,10 @@ if (access === 'app' && oauth && config.userTokenKey) {
   }
 } else if (access === 'app' && switches.claims && !config.userTokenKey)
   log.info("no USER_TOKEN_KEY: outside contributors' claims stay on the Hub until GitHub can assign them");
+if (switches.issues && !config.userTokenKey)
+  log.warn(
+    'writes.issues is on but there is no USER_TOKEN_KEY: the issue panel writes nothing (its comments are as the person)',
+  );
 
 // GitHub access: the App's installation token, or a read-only personal token.
 let gh: GitHubApi | null = null;
@@ -153,7 +158,8 @@ if (access === 'app') {
     privateKey: config.github.privateKey as string,
     owner: config.repo.owner,
     repo: config.repo.name,
-    personToken: (login) => (switches.claims && grants ? grants.tokenFor(login) : Promise.resolve(null)),
+    personToken: (login) =>
+      (switches.claims || switches.issues) && grants ? grants.tokenFor(login) : Promise.resolve(null),
     personRefused: async (login, token) => (grants ? grants.forget(login, token) : true),
   });
   gh = appClient;
@@ -225,7 +231,7 @@ const members = gh
     )
   : undefined;
 const writer =
-  appClient && (switches.claims || switches.status || switches.ideas)
+  appClient && (switches.claims || switches.status || switches.ideas || switches.issues)
     ? new WriteWorker(
         db,
         appClient.writer,
@@ -240,13 +246,14 @@ const writer =
         },
       )
     : null;
-if ((config.writes.claims || config.writes.status || config.writes.ideas) && !appClient)
+if ((config.writes.claims || config.writes.status || config.writes.ideas || config.writes.issues) && !appClient)
   log.warn('writes are on in hub.config.yaml, but the Hub has no GitHub App: nothing is written to GitHub');
 // A kind switched off never sends what was queued (weeks later, it could undo what was done on GitHub since).
 await abandonQueued(db, [
   ...(switches.claims ? SWITCHED.claims : []),
   ...(switches.status ? SWITCHED.status : []),
   ...(switches.ideas ? SWITCHED.ideas : []),
+  ...(switches.issues ? SWITCHED.issues : []),
 ]);
 // Ideas approved while the switch was off get their issue now.
 if (switches.ideas) {
@@ -257,6 +264,7 @@ if (switches.ideas) {
 const releaseTimer = switches.claims ? setInterval(() => widgets.schedule(), 3_600_000) : null;
 releaseTimer?.unref();
 const app = await buildServer({
+  granted: grants ? async (id) => (await (grants as UserGrants).info(id)) !== null : undefined,
   db,
   bus,
   repo: { owner: config.repo.owner, name: config.repo.name },
@@ -275,6 +283,8 @@ const app = await buildServer({
     status: switches.status,
     ideas: switches.ideas,
     asPerson: switches.claims && !!grants,
+    // Every write from the issue panel starts with a comment as the person: none without their leave kept.
+    issues: switches.issues && !!grants,
     queued: () => writer?.wake(),
   },
   ideaAreas: config.ideas.areas,
@@ -297,7 +307,7 @@ const app = await buildServer({
     oauth,
     isMember: gh ? teamMembership(gh, config.signIn.org, signInTeams) : null,
     grants,
-    grantsOffered: switches.claims,
+    grantsOffered: switches.claims || switches.issues,
     onGranted: async (user) => {
       const n = await retryHubOnlyClaims(db, user.login);
       if (n) log.info({ login: user.login, claims: n }, 'claims held on the Hub tried again');

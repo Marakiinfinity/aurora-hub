@@ -184,4 +184,23 @@ describe('the writer', () => {
     const kept = refusedAsFinal(revokedOnGitHub, 'Cleo', async () => false);
     await expect(kept('POST /x', {})).rejects.toMatchObject({ status: 401 });
   });
+
+  it('closes an issue by its id, a duplicate linked to the issue it repeats, and reopens one', async () => {
+    const id = (n: number) => ({ data: { repository: { issue: { id: `I_${n}` } } } });
+    const ok = { data: { closeIssue: { issue: { id: 'I_10' } } } };
+    const { request, sent } = requester(id(10), ok, id(10), id(4), ok, id(10), { data: { reopenIssue: {} } });
+    const w = createWriter(request, 'o', 'r');
+    await w.closeIssue(10, 'not_planned', null);
+    expect(sent[1]?.options.variables).toEqual({ issue: 'I_10', reason: 'NOT_PLANNED', duplicateOf: null });
+    expect(String(sent[1]?.options.query)).toMatch(
+      /closeIssue\(input: \{ issueId: \$issue, stateReason: \$reason, duplicateIssueId/,
+    );
+    await w.closeIssue(10, 'duplicate', 4);
+    expect(sent[4]?.options.variables).toEqual({ issue: 'I_10', reason: 'DUPLICATE', duplicateOf: 'I_4' });
+    await w.reopenIssue(10);
+    expect(String(sent[6]?.options.query)).toMatch(/reopenIssue\(input: \{ issueId: \$issue \}\)/);
+    // An issue the repository doesn't have: refused for good.
+    const none = requester({ data: { repository: { issue: null } } });
+    await expect(createWriter(none.request, 'o', 'r').reopenIssue(99)).rejects.toMatchObject({ status: 404 });
+  });
 });

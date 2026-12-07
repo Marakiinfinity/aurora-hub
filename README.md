@@ -24,7 +24,8 @@ writes only the few things [docs/writes.md](docs/writes.md) lists, each
 switched on by whoever runs it (for now, a claim made the claimer's
 assignment and their issue In progress on the board, with their "I'm taking
 this one." first, as them, when GitHub asks for it and they allowed it; a
-quiet claim released after 14 days).
+quiet claim released after 14 days; and from an issue's panel, a comment
+as its writer, and a planner's or maintainer's close or reopen).
 
 ## Features
 

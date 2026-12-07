@@ -58,10 +58,15 @@ ideas:
 # moves its issue's board Status from Todo to In progress, letting it go
 # back to Todo (the organisation's Projects: write). ideas: an approved
 # feature idea gets its issue opened (Issues: write, docs/ideas.md).
+# issues: the issue panel's Comment (anyone, on issues they see), Close and
+# Reopen (planners and maintainers), each comment written as the person who
+# allowed it in Settings (needs secrets/user_token_key); a close or a reopen
+# moves the board's Status to Done or back to Todo with status on.
 writes:
   claims: false
   status: false
   ideas: false
+  issues: false
 notifications:
   rules:
     - verdict-warn-fail

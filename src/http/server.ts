@@ -19,6 +19,7 @@ import { registerApi } from './api.js';
 import { registerBrowse } from './browse.js';
 import { registerContribute } from './contribute.js';
 import { registerIdeas } from './ideas.js';
+import { issueWrites } from './issue-writes.js';
 import { registerMcp } from './mcp.js';
 import { registerPages } from './pages.js';
 import { registerPlan } from './plan.js';
@@ -45,7 +46,17 @@ export interface ServerDeps {
   /** The area labels an idea picks from (hub.config.yaml `ideas.areas`); the Aurora Viewer's when not given. */
   ideaAreas?: readonly string[];
   /** The write path (docs/writes.md): its switches, and the worker to wake when a write is queued. */
-  writes?: { claims: boolean; status?: boolean; ideas?: boolean; asPerson?: boolean; queued?: () => void };
+  writes?: {
+    claims: boolean;
+    status?: boolean;
+    ideas?: boolean;
+    asPerson?: boolean;
+    /** Comment, close and reopen from the issue panel (src/http/issue-writes.ts). */
+    issues?: boolean;
+    queued?: () => void;
+  };
+  /** Whether someone lets the Hub comment as them (src/auth/user-grants.ts); absent: the Hub keeps no one's. */
+  granted?: (userId: number) => Promise<boolean>;
   /** The Hub's repository, for the reporters and the board; Aurora-Viewer/Aurora-Viewer when not given (tests). */
   repo?: { owner: string; name: string };
   /** Logins left out of the board, like everywhere (hub.config.yaml `bots`). */
@@ -179,6 +190,16 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       checkMs: deps.sessionCheckMs,
     });
     await registerMcp(app, { publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080' });
+    const panelWrites = issueWrites({
+      db: deps.db,
+      repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
+      bots: deps.bots ?? [],
+      widgets: deps.widgets,
+      writes: { issues: !!deps.writes?.issues, status: !!deps.writes?.status, queued: deps.writes?.queued },
+      granted: deps.granted ?? null,
+      publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
+    });
+    await panelWrites.register(app);
     await registerPages(app, {
       db: deps.db,
       viewAs,
@@ -186,6 +207,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       bots: deps.bots ?? [],
       widgets: deps.widgets,
       teamMembers: members,
+      issueActions: panelWrites.actionsFor,
     });
     await registerContribute(app, {
       db: deps.db,

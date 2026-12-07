@@ -39,8 +39,12 @@ const WRITE_ROUTES = [
   'POST /repos/{owner}/{repo}/issues/{issue_number}/comments',
   'POST /graphql',
 ];
-/** The GraphQL mutations writes.ts may send: the board's Status, its single-select field alone. */
-const WRITE_MUTATIONS = ['updateProjectV2ItemFieldValue'];
+/**
+ * The GraphQL mutations writes.ts may send: the board's Status, its
+ * single-select field alone; closing an issue (with its duplicate link,
+ * which REST can't say) and reopening one.
+ */
+const WRITE_MUTATIONS = ['updateProjectV2ItemFieldValue', 'closeIssue', 'reopenIssue'];
 /**
  * The non-GETs the Hub may send outside the write path: GraphQL reads (a
  * mutation is caught apart), the App's webhook redelivery, the sign-in's
@@ -92,7 +96,7 @@ describe('the write path', () => {
 
   it('is reached through the queue alone: only it calls the writer, and only start-up hands it over', () => {
     const calls = SOURCES.filter(({ text }) =>
-      /(?<!Object)\.(assign|unassign|canAssign|setStatus|boardItem|findComment|comment|openIssue|labelExists)\(/.test(
+      /(?<!Object)\.(assign|unassign|canAssign|setStatus|boardItem|findComment|comment|openIssue|labelExists|closeIssue|reopenIssue)\(/.test(
         text,
       ),
     ).map((s) => s.file);
@@ -121,13 +125,30 @@ describe('the write path', () => {
     }
     // The schema's column aside: who sets it.
     const settingAs = SOURCES.filter(({ text }) => /\basLogin: (?!text\()/.test(text)).map((s) => s.file);
-    expect(settingAs).toEqual(['src/contribute/store.ts']);
+    expect(settingAs).toEqual(['src/contribute/store.ts', 'src/issues/store.ts']);
     const noting = SOURCES.filter(({ file, text }) => file !== 'src/contribute/store.ts' && /releaseClaim\(/.test(text))
       .filter(({ text }) => /\bnote: /.test(text))
       .map((s) => s.file);
     expect(noting).toEqual(['src/contribute/release.ts']);
     const release = SOURCES.find((s) => s.file === 'src/contribute/release.ts')?.text ?? '';
     expect([...release.matchAll(/\bnote: ([^,\n]+)/g)].map((m) => m[1])).toEqual(['QUIET_RELEASE_NOTE']);
+  });
+
+  it("writes a person's own words only as themselves, at their own asking, from the issue panel's store", () => {
+    // Their own text (#101, PR 6): only `reply` rows carry it, only src/issues/store.ts queues them,
+    // and every one is written as the person who asked, about them.
+    const queuing = SOURCES.filter(({ text }) => /kind: 'reply'/.test(text)).map((s) => s.file);
+    expect(queuing).toEqual(['src/issues/store.ts']);
+    const store = SOURCES.find((s) => s.file === 'src/issues/store.ts')?.text ?? '';
+    const replies = [...store.matchAll(/\{ kind: 'reply',([^}]*)\}/g)].map((m) => m[1] as string);
+    expect(replies.length).toBe(3);
+    for (const r of replies) {
+      expect(r).toMatch(/\blogin,/);
+      expect(r).toMatch(/\baskedBy: login\b/);
+      expect(r).toMatch(/\basLogin: login\b/);
+    }
+    // A close or a reopen is the App's, never as a person.
+    for (const m of store.matchAll(/\{ kind: '(close|reopen)',([^}]*)\}/g)) expect(m[2]).not.toMatch(/asLogin/);
   });
 
   it('writes the kinds docs/writes.md lists, and no other', () => {

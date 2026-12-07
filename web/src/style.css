@@ -3500,3 +3500,48 @@ li.my-pr:focus-visible {
   margin: var(--sp-1) 0 0;
   padding-left: var(--sp-4);
 }
+
+/* The issue panel's Comment, Close and Reopen (web/src/IssuePanel.tsx). */
+.issue-writes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.issue-writes .segmented {
+  align-self: flex-start;
+}
+/* As the token form's fields: the same surface, no border. */
+.issue-writes textarea,
+.close-reason input[inputmode] {
+  padding: var(--sp-2) var(--sp-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface-0);
+  color: var(--ink);
+  font: inherit;
+}
+.issue-writes textarea {
+  width: 100%;
+  resize: vertical;
+}
+.issue-writes textarea:focus-visible,
+.close-reason input[inputmode]:focus-visible {
+  outline: 2px solid var(--violet-light);
+  outline-offset: 1px;
+}
+.close-reason {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.close-reason input[inputmode] {
+  width: 6em;
+}
+.draft-problems {
+  margin: 0;
+  padding-left: var(--sp-4);
+}

@@ -9,14 +9,14 @@
 
 import { and, asc, desc, eq, inArray, lt, lte, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { featureIdeas, githubWrites, ideaVotes, issueClaims, issues } from '../db/schema.js';
+import { featureIdeas, githubWrites, ideaVotes, issueClaims, issues, pullRequests } from '../db/schema.js';
 import { claimHolds, IN_PROGRESS, OFFER_STATUS } from '../domain/contribute.js';
 import { issueOf, scoreOf } from '../domain/ideas.js';
 import { loadThreshold } from '../ideas/store.js';
 import { iso } from '../state/pr-state-store.js';
 import { storeIssueRest } from '../sync/repo-store.js';
 import { GitHubRateLimitError } from './client.js';
-import { type GitHubWriter, type RestIssue, WRITE_KINDS, type WriteKind } from './writes.js';
+import { type CloseReason, type GitHubWriter, type RestIssue, WRITE_KINDS, type WriteKind } from './writes.js';
 
 const MAX_ATTEMPTS = 5;
 /** Waits before each try again of a write GitHub didn't answer. */
@@ -99,8 +99,17 @@ export const CANCELLED = {
   moved: 'its Status had moved since',
   notMoved: 'the Hub had not moved it',
   ideaGone: 'the idea was no longer waiting for its issue',
+  noSummary: 'its comment was not posted',
+  alreadyClosed: 'the issue was closed already',
+  alreadyOpen: 'the issue was open already',
+  epic: 'an epic is closed by its sub-issues',
+  openPr: 'an open PR names the issue',
   notNeeded: 'GitHub could assign them without it',
 } as const;
+
+/** The board's Statuses a close or a reopen moves between (the Viewer's procedure), and the QA's list. */
+const DONE_STATUS = 'Done';
+const TRIAGE_STATUS = 'Triage';
 
 /** The board Status a `status` write moves from, by the one it moves to: the Hub never moves another (never out of Triage). */
 const MOVES_FROM: Record<string, string> = { [IN_PROGRESS]: OFFER_STATUS, [OFFER_STATUS]: IN_PROGRESS };
@@ -220,7 +229,94 @@ export async function processWrite(
     return { ...outcome('done'), number: issue.number as number };
   };
 
+  /** The issue as the Hub has it, for the checks before a close or a reopen. */
+  const issueNow = async () =>
+    (
+      await db
+        .select({ state: issues.state, type: issues.issueType })
+        .from(issues)
+        .where(and(eq(issues.repoId, repoId), eq(issues.number, number)))
+    )[0];
+  /**
+   * The comment a close or a reopen goes with (queued with it: the same time, the same
+   * asker): posted first, as the Viewer's "Reply and close" asks; never without it.
+   */
+  const itsComment = async () =>
+    (
+      await db
+        .select({ state: githubWrites.state })
+        .from(githubWrites)
+        .where(
+          and(
+            eq(githubWrites.kind, 'reply'),
+            eq(githubWrites.number, number),
+            eq(githubWrites.askedBy, row.askedBy),
+            eq(githubWrites.createdAt, row.createdAt),
+          ),
+        )
+    )[0];
+  /** Moves the board's Status to `to`, only from what `from` allows: never out of Triage. */
+  const moveBoard = async (to: string, from: (status: string | null) => boolean) => {
+    const item = await writer.boardItem(number, project);
+    if (!item || !from(item.status)) return;
+    await writer.setStatus(item, to);
+    await db
+      .update(issues)
+      .set({ boardStatus: to, statusSince: now.toISOString() })
+      .where(and(eq(issues.repoId, repoId), eq(issues.number, number)));
+  };
+  /** A person's own words, as them; a retry finds it posted already before posting again. */
+  const postReply = async () => {
+    const marker = commentMarker(row.id);
+    const since = new Date(Date.parse(iso(row.createdAt)) - 3_600_000).toISOString();
+    const posted = row.attempts > 1 ? await writer.findComment(number, marker, since) : null;
+    const url = posted ?? (await writer.comment(number, `${row.value ?? ''}\n\n${marker}`, row.asLogin));
+    return settle('done', { url });
+  };
+  const closeOrReopen = async () => {
+    const ask = JSON.parse(row.value ?? '{}') as { reason?: CloseReason; duplicateOf?: number | null; board?: boolean };
+    const held = await issueNow();
+    if (!held) return cancel(CANCELLED.ended);
+    if ((await itsComment())?.state !== 'done') return cancel(CANCELLED.noSummary);
+    if (row.kind === 'reopen') {
+      if (held.state !== 'closed') return cancel(CANCELLED.alreadyOpen);
+      await writer.reopenIssue(number);
+      await db
+        .update(issues)
+        .set({ state: 'open', stateReason: 'reopened', closedAt: null })
+        .where(and(eq(issues.repoId, repoId), eq(issues.number, number)));
+      // Back to Todo from Done only: a Status someone set since stays.
+      if (ask.board) await moveBoard(OFFER_STATUS, (s) => s === DONE_STATUS);
+      return settle('done');
+    }
+    // Checked again: a PR opened, or the issue made an epic, since it was asked.
+    if (held.state !== 'open') return cancel(CANCELLED.alreadyClosed);
+    if (held.type === 'Epic') return cancel(CANCELLED.epic);
+    const [naming] = await db
+      .select({ n: pullRequests.number })
+      .from(pullRequests)
+      .where(
+        and(
+          eq(pullRequests.repoId, repoId),
+          eq(pullRequests.state, 'open'),
+          sql`(${pullRequests.closesIssues} @> ${JSON.stringify([number])}::jsonb or ${pullRequests.refsIssues} @> ${JSON.stringify([number])}::jsonb)`,
+        ),
+      )
+      .limit(1);
+    if (naming) return cancel(CANCELLED.openPr);
+    const reason = ask.reason ?? 'completed';
+    await writer.closeIssue(number, reason, ask.duplicateOf ?? null);
+    await db
+      .update(issues)
+      .set({ state: 'closed', stateReason: reason, closedAt: now.toISOString() })
+      .where(and(eq(issues.repoId, repoId), eq(issues.number, number)));
+    if (ask.board) await moveBoard(DONE_STATUS, (s) => s !== null && s !== DONE_STATUS && s !== TRIAGE_STATUS);
+    return settle('done');
+  };
+
   try {
+    if (row.kind === 'reply') return await postReply();
+    if (row.kind === 'close' || row.kind === 'reopen') return await closeOrReopen();
     if (row.kind === 'open-issue') return await openIdeaIssue();
     if (row.kind === 'status')
       return await moveStatus(db, writer, repoId, project, row, now, (s, error) => settle(s, { error }), cancel);
@@ -406,10 +502,11 @@ async function moveStatus(
  * assignment, its undoing, and the comment on a quiet claim's release;
  * `status`: the board's Status; `ideas`: an approved idea's issue.
  */
-export const SWITCHED: Record<'claims' | 'status' | 'ideas', WriteKind[]> = {
+export const SWITCHED: Record<'claims' | 'status' | 'ideas' | 'issues', WriteKind[]> = {
   claims: ['assign', 'unassign', 'comment'],
   status: ['status'],
   ideas: ['open-issue'],
+  issues: ['reply', 'close', 'reopen'],
 };
 
 /**
@@ -453,6 +550,18 @@ function whatOf(r: Row): string {
     return r.number === null
       ? `the issue of ${r.login}'s idea opened on GitHub`
       : `#${r.number} opened on GitHub for ${r.login}'s idea`;
+  if (r.kind === 'close') {
+    const ask = JSON.parse(r.value ?? '{}') as { reason?: string; duplicateOf?: number | null };
+    const why =
+      ask.reason === 'duplicate'
+        ? `as a duplicate of #${ask.duplicateOf}`
+        : ask.reason === 'not_planned'
+          ? 'as not planned'
+          : 'as completed';
+    return `#${r.number} closed ${why} on GitHub`;
+  }
+  if (r.kind === 'reopen') return `#${r.number} reopened on GitHub`;
+  // A reply, or a claimer's line: as them.
   if (r.asLogin)
     return `a comment posted as ${same(r.asLogin, r.askedBy) ? 'themselves' : r.asLogin} on #${r.number} on GitHub`;
   return `a comment posted on #${r.number} on GitHub`;

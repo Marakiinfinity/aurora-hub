@@ -116,6 +116,19 @@ export interface IssueDetail {
   prs: PlacedPr[];
   /** The merged ones the reader sees, latest first. */
   merged: { number: number; title: string; url: string; at: string }[];
+  /** What the reader may write on it from the Hub (src/http/issue-writes.ts): null when the Hub writes nothing on issues. */
+  github?: IssueActions | null;
+}
+
+/** What someone may write on an issue from the Hub; `needs` says why they can't when the Hub could. */
+export interface IssueActions {
+  comment: boolean;
+  close: boolean;
+  reopen: boolean;
+  /** `grant`: they haven't let the Hub comment as them (Settings). */
+  needs: 'grant' | null;
+  /** Why it can't be closed from the Hub, for a planner or a maintainer: an epic, an open PR naming it. */
+  noClose: string | null;
 }
 
 export function buildIssueDetail(

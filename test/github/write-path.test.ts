@@ -102,6 +102,12 @@ class FakeGitHub implements GitHubWriter {
   async labelExists(): Promise<boolean> {
     throw new Error('not in these tests');
   }
+  async closeIssue(): Promise<void> {
+    throw new Error('not in these tests');
+  }
+  async reopenIssue(): Promise<void> {
+    throw new Error('not in these tests');
+  }
   async openIssue(): Promise<RestIssue> {
     throw new Error('not in these tests');
   }

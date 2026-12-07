@@ -5,12 +5,25 @@
 // shows the change before the webhook does.
 
 /** The kinds of write, as docs/writes.md lists them. */
-export const WRITE_KINDS = ['assign', 'unassign', 'status', 'comment', 'open-issue'] as const;
+export const WRITE_KINDS = [
+  'assign',
+  'unassign',
+  'status',
+  'comment',
+  'open-issue',
+  'reply',
+  'close',
+  'reopen',
+] as const;
 export type WriteKind = (typeof WRITE_KINDS)[number];
 
 /** An issue as GitHub's REST API returns it: stored as a webhook's would be. */
 // biome-ignore lint/suspicious/noExplicitAny: GitHub's REST JSON
 export type RestIssue = Record<string, any>;
+
+/** Why an issue is closed, as the Viewer's "Reply and close" names them. */
+export const CLOSE_REASONS = ['completed', 'not_planned', 'duplicate'] as const;
+export type CloseReason = (typeof CLOSE_REASONS)[number];
 
 /** An issue's item on the board, with what moving its Status needs. */
 export interface BoardItem {
@@ -54,6 +67,10 @@ export interface GitHubWriter {
   findComment(number: number, marker: string, since: string): Promise<string | null>;
   /** Posts `body` on the issue as the App, or as `as` with their leave; the comment's URL. */
   comment(number: number, body: string, as?: string | null): Promise<string>;
+  /** Closes the issue for `reason`; a duplicate names the issue it repeats. */
+  closeIssue(number: number, reason: CloseReason, duplicateOf: number | null): Promise<void>;
+  /** Opens a closed issue again. */
+  reopenIssue(number: number): Promise<void>;
 }
 
 /** The installation's request function, behind the client's rate-limit gate (src/github/client.ts). */
@@ -87,6 +104,20 @@ const SET_STATUS = `mutation ($project: ID!, $item: ID!, $field: ID!, $option: S
   updateProjectV2ItemFieldValue(
     input: { projectId: $project, itemId: $item, fieldId: $field, value: { singleSelectOptionId: $option } }
   ) { projectV2Item { id } }
+}`;
+
+/** An issue's id, which the issue mutations take. A read. */
+const ISSUE_ID = `query ($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) { issue(number: $number) { id } }
+}`;
+
+/** Closes an issue, GitHub's duplicate link with it: what the REST API can't say. */
+const CLOSE_ISSUE = `mutation ($issue: ID!, $reason: IssueClosedStateReason!, $duplicateOf: ID) {
+  closeIssue(input: { issueId: $issue, stateReason: $reason, duplicateIssueId: $duplicateOf }) { issue { id } }
+}`;
+
+const REOPEN_ISSUE = `mutation ($issue: ID!) {
+  reopenIssue(input: { issueId: $issue }) { issue { id } }
 }`;
 
 /** GitHub's GraphQL error types that refuse for good, as the REST status the queue reads. */
@@ -124,7 +155,25 @@ export function createWriter(
     return res.data as T;
   }
 
+  /** An issue's node id; a 404 when the repository has none by that number. */
+  async function issueId(number: number): Promise<string> {
+    type Answer = { repository: { issue: { id: string } | null } | null };
+    const id = (await gql<Answer>(ISSUE_ID, { owner, repo, number })).repository?.issue?.id;
+    if (!id) throw Object.assign(new Error(`no issue #${number}`), { status: 404 });
+    return id;
+  }
+
   return {
+    async closeIssue(number, reason, duplicateOf) {
+      await gql(CLOSE_ISSUE, {
+        issue: await issueId(number),
+        reason: reason.toUpperCase(),
+        duplicateOf: reason === 'duplicate' && duplicateOf !== null ? await issueId(duplicateOf) : null,
+      });
+    },
+    async reopenIssue(number) {
+      await gql(REOPEN_ISSUE, { issue: await issueId(number) });
+    },
     async canAssign(number, login) {
       try {
         await request('GET /repos/{owner}/{repo}/issues/{issue_number}/assignees/{assignee}', {

@@ -17,6 +17,7 @@ import { and, desc, eq, gte, isNotNull, or, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { fixesGiven, givenToTest } from '../access/access.js';
 import type {} from '../auth/routes.js';
+import type { SessionUser } from '../auth/sessions.js';
 import type { TeamMember } from '../auth/team.js';
 import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
@@ -31,6 +32,7 @@ import {
   buildIssueDetail,
   buildMilestone,
   buildPerson,
+  type IssueActions,
   type PageIssueRow,
   withoutPriorities,
 } from '../widgets/pages.js';
@@ -49,6 +51,8 @@ export interface PagesOptions {
   teamMembers?: () => Promise<TeamMember[]>;
   /** The planners' View as (src/http/viewer.ts). */
   viewAs?: ViewAs;
+  /** What the reader may write on an issue from the Hub (src/http/issue-writes.ts). */
+  issueActions?: (user: SessionUser, issue: IssueRow) => Promise<IssueActions | null>;
 }
 
 /** A GitHub login: letters, digits and single hyphens, at most 39. */
@@ -311,7 +315,9 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
             .from(milestones)
             .where(and(eq(milestones.repoId, i.repoId), eq(milestones.number, i.milestoneNumber)));
     const claim = (snap.claims ?? []).find((c) => c.number === n);
-    return buildIssueDetail(
+    // A planner's View as reads it as the person: nothing to write then.
+    const github = req.user && o.issueActions ? await o.issueActions(req.user, row as IssueRow) : null;
+    const detail = buildIssueDetail(
       {
         number: i.number,
         title: i.title,
@@ -354,6 +360,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       m?.title ?? null,
       new Date(snap.computedAt),
     );
+    return { ...detail, github };
   });
 
   app.get('/api/milestones/:number', guarded, async (req, reply) => {

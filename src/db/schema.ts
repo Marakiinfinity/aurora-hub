@@ -754,7 +754,9 @@ export const githubWrites = pgTable(
   {
     id: serial('id').primaryKey(),
     createdAt: ts('created_at').notNull().defaultNow(),
-    kind: text('kind', { enum: ['assign', 'unassign', 'status', 'comment', 'open-issue'] }).notNull(),
+    kind: text('kind', {
+      enum: ['assign', 'unassign', 'status', 'comment', 'open-issue', 'reply', 'close', 'reopen'],
+    }).notNull(),
     /** The issue's number; an `open-issue` has one once GitHub made the issue. */
     number: integer('number'),
     /** Whom it is about: the person assigned or unassigned, the claimer whose work moves the Status or is released, an idea's author. */

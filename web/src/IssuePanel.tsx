@@ -1,11 +1,13 @@
 // The issue side panel: any issue row opens it (Ctrl, Cmd or a middle click
 // still goes to GitHub). Its board column, Priority, people, epic and
 // milestone, and the PRs that close it with where each stands, from
-// GET /api/issues/:number. The Hub stays read-only: changing any of it is
+// GET /api/issues/:number. With `writes.issues` on, it also comments as the
+// reader (their leave given in Settings), and closes or reopens for a
+// planner or a maintainer (src/http/issue-writes.ts); anything else is
 // GitHub's, a link away.
 
 import { IconBrandGithubFilled, IconX } from '@tabler/icons-react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createContext,
   type MouseEvent,
@@ -16,9 +18,11 @@ import {
   useRef,
   useState,
 } from 'react';
+import { draftProblems } from '../../src/domain/draft-check';
 import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
 import { epicPath, follow, milestonePath, prPath, signIn, useNavigations } from './route';
+import { openSettingsAt } from './Settings';
 import { Since } from './time';
 import type { IssueDetail } from './types';
 
@@ -116,6 +120,7 @@ function IssuePanel({ number, onClose }: { number: number | null; onClose: () =>
           ) : null}
           {!data && !error ? <p className="empty">Loading…</p> : null}
           {data ? <IssueFacts d={data} /> : null}
+          {data?.github ? <IssueWrites d={data} /> : null}
         </div>
       ) : null}
     </dialog>
@@ -253,5 +258,163 @@ function IssueFacts({ d }: { d: IssueDetail }) {
         <p className="empty">No PR closes it or refers to it yet.</p>
       )}
     </div>
+  );
+}
+
+type Mode = 'comment' | 'close' | 'reopen';
+const REASONS = [
+  ['completed', 'Completed'],
+  ['not_planned', 'Not planned'],
+  ['duplicate', 'Duplicate of'],
+] as const;
+
+/**
+ * Comment, close and reopen, as the reader (#101): a comment first, then the
+ * Hub closes or reopens it, as the Viewer's "Reply and close" asks. The
+ * draft check holds back what the comment may not say.
+ */
+function IssueWrites({ d }: { d: IssueDetail }) {
+  const qc = useQueryClient();
+  const g = d.github;
+  const [mode, setMode] = useState<Mode>('comment');
+  const [text, setText] = useState('');
+  const [reason, setReason] = useState<(typeof REASONS)[number][0]>('completed');
+  const [duplicateOf, setDuplicateOf] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ tone: 'success' | 'warn'; text: string } | null>(null);
+  if (!g) return null;
+  if (g.needs === 'grant')
+    return (
+      <section className="panel-content issue-writes">
+        <h3>On GitHub</h3>
+        <p className="hint">
+          Comment{g.close || g.reopen ? ', close or reopen' : ''} here, as you, once you let the Hub comment as you.{' '}
+          <button type="button" className="link-button" onClick={() => openSettingsAt('github')}>
+            Allow it in Settings
+          </button>
+        </p>
+      </section>
+    );
+  const problems = draftProblems(text);
+  const pick = (m: Mode) => {
+    setMode(m);
+    setMessage(null);
+    // A close's summary names the PRs that fixed it, as "Reply and close" asks: theirs to complete.
+    if (m === 'close' && !text && d.merged.length)
+      setText(`Fixed by ${d.merged.map((p) => `#${p.number}`).join(', ')}.`);
+  };
+  const send = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const path = mode === 'comment' ? 'comments' : mode;
+      const body =
+        mode === 'close'
+          ? { text, reason, duplicateOf: reason === 'duplicate' ? Number(duplicateOf) : undefined }
+          : { text };
+      const r = await fetch(`/api/issues/${d.number}/${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (r.status === 401) signIn();
+      if (!r.ok) {
+        const e = (await r.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(e?.error ?? `${r.status}`);
+      }
+      setText('');
+      setMode('comment');
+      setMessage({
+        tone: 'success',
+        text:
+          mode === 'comment'
+            ? 'Sent: your comment is on GitHub in a few seconds.'
+            : `Sent: your comment, then the issue ${mode === 'close' ? 'closed' : 'reopened'}, in a few seconds.`,
+      });
+      // The Hub keeps what GitHub answers at once: read the issue again once it has.
+      setTimeout(() => void qc.invalidateQueries({ queryKey: ['issue', d.number] }), 5_000);
+    } catch (err) {
+      setMessage({ tone: 'warn', text: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const blocked =
+    busy ||
+    !text.trim() ||
+    problems.length > 0 ||
+    (mode === 'close' && reason === 'duplicate' && !/^\d+$/.test(duplicateOf.trim()));
+  const label = mode === 'comment' ? 'Comment as you' : mode === 'close' ? 'Comment and close' : 'Comment and reopen';
+  return (
+    <section className="panel-content issue-writes">
+      <h3>On GitHub</h3>
+      <div className="segmented" role="radiogroup" aria-label="What to do">
+        {(
+          [
+            ['comment', 'Comment', true],
+            ['close', 'Close the issue', g.close],
+            ['reopen', 'Reopen the issue', g.reopen],
+          ] as const
+        )
+          .filter(([, , shown]) => shown)
+          .map(([value, words]) => (
+            <label key={value} className={mode === value ? 'active' : ''}>
+              <input type="radio" name="issue-write" checked={mode === value} onChange={() => pick(value)} />
+              {words}
+            </label>
+          ))}
+      </div>
+      {g.noClose ? <p className="hint">Not closed from here: {g.noClose}.</p> : null}
+      {mode === 'close' ? (
+        <fieldset className="close-reason">
+          <legend>Closed as</legend>
+          {REASONS.map(([value, words]) => (
+            <label key={value}>
+              <input type="radio" name="reason" checked={reason === value} onChange={() => setReason(value)} /> {words}
+            </label>
+          ))}
+          {reason === 'duplicate' ? (
+            <input
+              aria-label="The issue it repeats"
+              inputMode="numeric"
+              placeholder="#"
+              value={duplicateOf}
+              onChange={(e) => setDuplicateOf(e.target.value.replace(/^#/, ''))}
+            />
+          ) : null}
+        </fieldset>
+      ) : null}
+      <textarea
+        aria-label={
+          mode === 'comment' ? 'Your comment' : mode === 'close' ? 'The summary, posted first' : 'Why, posted first'
+        }
+        rows={5}
+        value={text}
+        placeholder={
+          mode === 'comment'
+            ? 'In English, facts only'
+            : mode === 'close'
+              ? 'What fixed it (the PRs), the tests, the version that has it'
+              : 'What shows the resolution no longer holds'
+        }
+        onChange={(e) => setText(e.target.value)}
+      />
+      {problems.length ? (
+        <ul className="draft-problems tone-warn">
+          {problems.map((p) => (
+            <li key={p.found}>
+              “{p.found}”: {p.why}. Take it out to post.
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="token-form">
+        <button type="button" className="button primary" disabled={blocked} onClick={() => void send()}>
+          {label}
+        </button>
+        <span className="hint">Posted on GitHub as you.</span>
+      </div>
+      {message ? <p className={`hint tone-${message.tone}`}>{message.text}</p> : null}
+    </section>
   );
 }

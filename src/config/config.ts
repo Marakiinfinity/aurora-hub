@@ -113,8 +113,9 @@ const FileConfigShape = z.object({
       claims: z.boolean().default(false),
       status: z.boolean().default(false),
       ideas: z.boolean().default(false),
+      issues: z.boolean().default(false),
     })
-    .default({ claims: false, status: false, ideas: false }),
+    .default({ claims: false, status: false, ideas: false, issues: false }),
 });
 
 /** `planners`, the older name, joins `owners`: they were the planners, and keep their way in. */

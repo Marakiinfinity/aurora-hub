@@ -74,6 +74,12 @@ class FakeGitHub implements GitHubWriter {
   async comment(): Promise<string> {
     throw new Error('not in these tests');
   }
+  async closeIssue(): Promise<void> {
+    throw new Error('not in these tests');
+  }
+  async reopenIssue(): Promise<void> {
+    throw new Error('not in these tests');
+  }
   async openIssue(issue: { title: string; body: string; labels: string[]; type: string | null }): Promise<RestIssue> {
     if (this.fail) throw this.fail;
     this.opened.push(issue);

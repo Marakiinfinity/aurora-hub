@@ -74,7 +74,28 @@ and closed), `createdAt`, `updatedAt`, `closedAt`, `prs` (the open PRs that
 close it or refer to it on a `Refs #n` line, each with its lane in the pipeline, as on a person's page) and `merged` (the
 merged ones the reader may see, latest first; both kinds too). The Hub keeps no issue's
 text or comments: GitHub has them, a link away. An issue the reader may not
-see, a bot's, or one the Hub doesn't have is a 404.
+see, a bot's, or one the Hub doesn't have is a 404. `github` says what the
+reader may write on it from the Hub, or null with `writes.issues` off:
+`comment`, `close` and `reopen` (booleans), `needs` (`grant` until they let
+the Hub comment as them) and `noClose` (why a planner can't close it here:
+an epic, an open PR naming it).
+
+With `writes.issues` on, the page (a session, the Hub's exact `Origin`,
+never a token) writes on it, as the reader
+([writes](writes.md#from-the-issue-panel)); each answers 202 once queued:
+
+- `POST /api/issues/:n/comments` `{"text"}`: a comment, for anyone who
+  sees the issue.
+- `POST /api/issues/:n/close` `{"text","reason","duplicateOf"}`: the
+  summary, then the close (`completed`, `not_planned`, or `duplicate` with
+  the issue it repeats); planners and maintainers; 409 for an epic, or
+  while an open PR names it.
+- `POST /api/issues/:n/reopen` `{"text"}`: why, then the reopen; planners
+  and maintainers.
+
+A comment the draft check refuses is a 422 with `problems` (`found`,
+`why`): what to take out. 403 `{"code":"grant"}` until they let the Hub
+comment as them.
 
 ### Search
 

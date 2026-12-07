@@ -50,6 +50,8 @@ const userOf = (code: string): GitHubUser =>
           ? { id: 21, login: VISITOR, name: null, avatarUrl: null }
           : { id: 1, login: 'tester', name: 'Tester', avatarUrl: null };
 
+const grants = new UserGrants(db, grantOAuth, randomBytes(32));
+
 const bus = localBus();
 const widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] } });
 const worker = new QueueWorker(db, async (p) => {
@@ -80,6 +82,9 @@ const app = await buildServer({
   // GitHub's users, for the planners to let someone outside the teams sign in.
   githubAccount: async (login) => (login.toLowerCase() === CONTRIBUTOR.login.toLowerCase() ? CONTRIBUTOR : null),
   onEnqueued: () => worker.wake(),
+  // The issue panel's writes, queued and never sent: no writer runs here.
+  writes: { claims: false, issues: true },
+  granted: async (id) => (await grants.info(id)) !== null,
   webRoot: new URL('../../dist/web', import.meta.url).pathname,
   push: { vapid: await loadVapid(db) },
   auth: {
@@ -94,7 +99,7 @@ const app = await buildServer({
       grantFromCode: async ({ code }) => ({ user: userOf(code), tokens: grantTokens() }),
       ...grantOAuth,
     },
-    grants: new UserGrants(db, grantOAuth, randomBytes(32)),
+    grants,
     // Every spec signs in from this one address.
     signInLimit: { max: 10_000, timeWindow: 60_000 },
     grantsOffered: true,
