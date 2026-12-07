@@ -8,6 +8,11 @@
 //   PUT  /api/priorities/focus {focus|null}   sets or clears the Focus                                          (planners)
 //   PUT  /api/priorities/reviews {first}      the PRs to review before new work, or among it                    (planners)
 //   PUT  /api/priorities/dev-offers {on}      devs offered the open issues of their Areas, or not               (planners)
+//   GET  /api/highlights                  the issues and PRs highlighted, with their titles               (planners)
+//   GET  /api/highlights/:number/people   the team, and whether each can see #number (the picker)          (planners)
+//   PUT  /api/highlights/:number {note?, for?}  highlights an open issue or PR, for everyone or the people
+//                                         named (each must see it)                                          (planners)
+//   DELETE /api/highlights/:number        removes a highlight                                               (planners)
 //   PUT  /api/priorities/reviewers/:login {reviews, contributors?}  names someone a reviewer, with the
 //                                         contributors they are the reviewer of record for, or takes them off (planners)
 //   PUT  /api/priorities/areas/:login {labels, epics?}  someone's Areas (none removes them; no `epics`: theirs kept);
@@ -26,11 +31,14 @@ import {
   type Focus,
   type FocusItem,
   focusEnded,
+  type Highlight,
   type LabelOverlap,
   MAX_FOCUS,
+  MAX_HIGHLIGHT_NOTE,
   overlapsOf,
   rankingEntries,
 } from '../domain/priorities.js';
+import { removeHighlight, setHighlight } from '../priorities/highlights.js';
 import {
   cleanAreaEpics,
   cleanAreas,
@@ -61,6 +69,16 @@ export interface PrioritiesOptions {
 
 /** A Focus item with how it reads. */
 export type NamedItem = FocusItem & { name: string };
+
+/** `GET /api/highlights`: each highlight, newest first, with its issue or PR (null: closed, or not synced yet). */
+export interface HighlightsAnswer {
+  highlights: (Highlight & { item: { kind: 'issue' | 'pr'; title: string; url: string } | null })[];
+}
+
+/** `GET /api/highlights/:number/people`: the team, each with their roles and whether they see the item. */
+export interface HighlightPeopleAnswer {
+  people: { login: string; roles: string[]; sees: boolean }[];
+}
 
 export interface PrioritiesAnswer {
   login: string;
@@ -257,6 +275,88 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     const on = (req.body as { on?: unknown } | undefined)?.on;
     if (typeof on !== 'boolean') return reply.code(400).send({ error: 'on: true or false' });
     await setDevOffers(o.db, on, user(req).login);
+    changed();
+    return reply.code(204).send();
+  });
+
+  /** Whether someone, with their roles, sees issue or PR `n` under their own access. */
+  const sees = async (login: string, roles: string[], n: number) => {
+    const { snap } = await o.widgets.view({ login: login.toLowerCase(), roles });
+    return snap.issues.some((i) => i.number === n) || snap.prs.some((p) => p.number === n);
+  };
+  /** An open issue or PR the planner sees, by number: its kind, title and link. */
+  const itemOf = (snap: Snapshot, n: number) => {
+    const p = snap.prs.find((x) => x.number === n);
+    if (p) return { kind: 'pr' as const, title: p.title, url: p.url };
+    const i = snap.issues.find((x) => x.number === n);
+    return i ? { kind: 'issue' as const, title: i.title, url: i.url } : null;
+  };
+  const numberOf = (req: FastifyRequest) => {
+    const n = Number((req.params as { number: string }).number);
+    return Number.isInteger(n) && n > 0 ? n : null;
+  };
+
+  app.get('/api/highlights', plannerRead, async (req): Promise<HighlightsAnswer> => {
+    const { snap } = await o.widgets.view(viewerOf(req));
+    const highlights = (await loadTeamPriorities(o.db)).highlights ?? [];
+    return {
+      highlights: highlights
+        .map((h) => ({ ...h, item: itemOf(snap, h.number) }))
+        .sort((a, b) => b.setAt.localeCompare(a.setAt) || a.number - b.number),
+    };
+  });
+
+  app.get('/api/highlights/:number/people', plannerRead, async (req, reply) => {
+    const n = numberOf(req);
+    if (!n) return reply.code(400).send({ error: 'not an issue or PR number' });
+    const roster = (await o.teamMembers?.()) ?? [];
+    const people = await Promise.all(
+      roster.map(async (m) => ({ login: m.login, roles: m.roles, sees: await sees(m.login, m.roles, n) })),
+    );
+    const answer: HighlightPeopleAnswer = {
+      people: people.sort((a, b) => a.login.localeCompare(b.login, 'en', { sensitivity: 'base' })),
+    };
+    return answer;
+  });
+
+  app.put('/api/highlights/:number', plannerWrite, async (req, reply) => {
+    const n = numberOf(req);
+    if (!n) return reply.code(400).send({ error: 'not an issue or PR number' });
+    const body = (req.body ?? {}) as { note?: unknown; for?: unknown };
+    let note: string | null = null;
+    if (body.note !== undefined && body.note !== null) {
+      if (typeof body.note !== 'string') return reply.code(400).send({ error: 'note: text' });
+      note = body.note.trim() || null;
+      if (note && note.length > MAX_HIGHLIGHT_NOTE)
+        return reply.code(400).send({ error: `note: ${MAX_HIGHLIGHT_NOTE} characters at most` });
+    }
+    let people: string[] = [];
+    if (body.for !== undefined) {
+      if (!Array.isArray(body.for) || body.for.some((l) => typeof l !== 'string' || !LOGIN.test(l)))
+        return reply.code(400).send({ error: 'for: a list of GitHub logins' });
+      people = [...new Set((body.for as string[]).map((l) => l.toLowerCase()))];
+    }
+    const { snap } = await o.widgets.view(viewerOf(req));
+    if (!itemOf(snap, n)) return reply.code(400).send({ error: `#${n} is not an open issue or PR` });
+    if (people.length) {
+      const roster = new Map(((await o.teamMembers?.()) ?? []).map((m) => [m.login.toLowerCase(), m]));
+      for (const l of people) {
+        const m = roster.get(l);
+        if (!m) return reply.code(400).send({ error: `for: ${l} is not on the team` });
+        // Never a way round someone's access: they must see it already.
+        if (!(await sees(m.login, m.roles, n))) return reply.code(400).send({ error: `for: ${l} can't see #${n}` });
+      }
+    }
+    await setHighlight(o.db, n, note, people, user(req).login);
+    changed();
+    return reply.code(204).send();
+  });
+
+  app.delete('/api/highlights/:number', plannerWrite, async (req, reply) => {
+    const n = numberOf(req);
+    if (!n) return reply.code(400).send({ error: 'not an issue or PR number' });
+    if (!(await removeHighlight(o.db, n, user(req).login)))
+      return reply.code(404).send({ error: `#${n} is not highlighted` });
     changed();
     return reply.code(204).send();
   });

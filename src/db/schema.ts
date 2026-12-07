@@ -625,6 +625,20 @@ export const reviewers = pgTable('reviewers', {
 });
 
 /**
+ * The issues and PRs the planners highlight (`number`: the Hub follows one
+ * repository): each goes to the top of its Priority, for everyone (`for`
+ * empty) or only the people it names (lower case). Removed when its issue
+ * closes or its PR merges or closes (src/priorities/highlights.ts).
+ */
+export const highlights = pgTable('highlights', {
+  number: integer('number').primaryKey(),
+  note: text('note'),
+  for: jsonb('for').$type<string[]>().notNull().default([]),
+  setBy: text('set_by').notNull(),
+  setAt: ts('set_at').notNull().defaultNow(),
+});
+
+/**
  * The priority profiles from before the Focus and Areas (drizzle/0031 read
  * them into `team_priorities` and `person_areas`): no longer read or
  * written, kept for one release so rolling back finds them. Dropped in a

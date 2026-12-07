@@ -39,6 +39,8 @@
   /* White on it reads at 5.7:1: the active choice, the primary button. */
   --violet: #7c3aed;
   --violet-light: #a78bfa;
+  /* The highlights' second colour, with the violet: the aurora (web/src/Highlight.tsx). */
+  --hl-green: #34d399;
   --indigo: #4f46e5;
   --teal: #5eead4;
   --ink: #e8edfb;
@@ -68,6 +70,7 @@
   --surface-3: #ede9fe;
   --violet: #7c3aed;
   --violet-light: #6d28d9;
+  --hl-green: #059669;
   --indigo: #4338ca;
   --teal: #0f766e;
   --ink: #171b2e;
@@ -3769,4 +3772,396 @@ li.my-pr:focus-visible {
 .draft-problems {
   margin: 0;
   padding-left: var(--sp-4);
+}
+
+/* Highlights (web/src/Highlight.tsx): a green star after the reason; the rows of the
+   page's highest Priority with a highlight get a violet-to-green edge and tint, a light
+   running round them and a slow sheen. Without movement for prefers-reduced-motion. */
+@property --hl-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+.hl-mark {
+  display: inline-flex;
+  margin-left: var(--sp-1);
+  color: var(--hl-green);
+  vertical-align: -2px;
+}
+.hl-host {
+  position: relative;
+  display: inline-flex;
+}
+.hl-star.on {
+  color: var(--hl-green);
+}
+.row.lit.moving {
+  position: relative;
+  isolation: isolate;
+  background:
+    linear-gradient(180deg, var(--violet-light), var(--hl-green)) no-repeat 0 0 / 3px 100%,
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--violet) 22%, transparent),
+      color-mix(in srgb, var(--hl-green) 9%, transparent) 75%,
+      transparent
+    );
+  background-origin: border-box;
+}
+.row.lit.moving::before,
+.row.lit.moving::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 -3px;
+  pointer-events: none;
+}
+.row.lit.moving::before {
+  z-index: -1;
+  padding: var(--sp-half);
+  border-radius: var(--radius);
+  background: conic-gradient(
+    from var(--hl-angle),
+    transparent 0 52%,
+    var(--violet-light) 68%,
+    var(--hl-green) 82%,
+    transparent 95%
+  );
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: hl-spin 3.5s linear infinite;
+}
+.row.lit.moving::after {
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    color-mix(in srgb, var(--hl-green) 14%, transparent) 50%,
+    transparent 70%
+  );
+  background-size: 250% 100%;
+  animation: hl-sheen 4.5s ease-in-out infinite;
+}
+@keyframes hl-spin {
+  to {
+    --hl-angle: 360deg;
+  }
+}
+@keyframes hl-sheen {
+  0% {
+    background-position: 150% 0;
+  }
+  60%,
+  100% {
+    background-position: -60% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .row.lit.moving::before,
+  .row.lit.moving::after {
+    animation: none;
+  }
+}
+
+/* The planner's popup, under the star. */
+.hp {
+  position: absolute;
+  top: calc(100% + var(--sp-2));
+  right: 0;
+  z-index: 40;
+  width: 460px;
+  max-width: calc(100vw - var(--sp-6));
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  box-shadow:
+    var(--shadow),
+    0 0 0 1px color-mix(in srgb, var(--violet-light) 20%, transparent);
+  color: var(--ink);
+  text-align: left;
+  cursor: default;
+}
+.hp::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 2px;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: linear-gradient(90deg, var(--violet-light), var(--hl-green));
+}
+.hp-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-4) var(--sp-3);
+}
+.hp-star {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--hl-green) 14%, transparent);
+  color: var(--hl-green);
+}
+.hp-name {
+  min-width: 0;
+}
+.hp-title {
+  font-size: var(--fs-16);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.hp-sub {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-13);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hp-count {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+.hp-sec {
+  padding: 0 var(--sp-4) var(--sp-4);
+}
+.hp-label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+  margin: 0 0 var(--sp-1);
+  color: var(--muted);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+.hp-label em {
+  color: var(--muted-dim);
+  font-style: normal;
+  font-weight: 400;
+}
+.hp-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius);
+  background: var(--surface-0);
+  color: var(--muted);
+}
+.hp-note:focus-within {
+  box-shadow: inset 0 0 0 1px var(--violet-light);
+}
+.hp-note textarea {
+  flex: 1;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  resize: none;
+}
+.hp-chars {
+  align-self: flex-end;
+  color: var(--muted-dim);
+  font-size: var(--fs-12);
+}
+.hp-who {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.hp-who .hp-label {
+  margin: 0;
+}
+.hp-seg {
+  display: inline-flex;
+  gap: var(--sp-half);
+  padding: var(--sp-half);
+  border-radius: var(--radius);
+  background: var(--surface-0);
+}
+.hp-seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-13);
+  cursor: pointer;
+}
+.hp-seg button.on {
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px var(--violet-light);
+  color: var(--ink);
+}
+.hp-people {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-top: var(--sp-2);
+  padding: var(--sp-1);
+  border-radius: var(--radius);
+  background: var(--surface-0);
+}
+.hp-people.focus {
+  box-shadow: inset 0 0 0 1px var(--violet-light);
+}
+.hp-person {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-half);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  font-size: var(--fs-13);
+}
+.hp-role {
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+.hp-person button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.hp-search {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 110px;
+  padding: 0 var(--sp-1);
+  color: var(--muted);
+}
+.hp-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+}
+.hp-menu {
+  position: absolute;
+  top: calc(100% + var(--sp-1));
+  right: 0;
+  left: 0;
+  z-index: 5;
+  padding: var(--sp-1);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  box-shadow:
+    var(--shadow),
+    0 0 0 1px color-mix(in srgb, var(--violet-light) 20%, transparent);
+}
+.hp-opt {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  line-height: 1.3;
+}
+button.hp-opt {
+  cursor: pointer;
+}
+.hp-opt small {
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+.hp-opt.active,
+button.hp-opt:hover {
+  background: var(--surface-3);
+}
+.hp-opt.off {
+  opacity: 0.6;
+}
+.hp-opt-end {
+  color: var(--muted);
+}
+.hp-menu-h {
+  padding: var(--sp-2) var(--sp-2) var(--sp-half);
+  color: var(--muted-dim);
+  font-size: var(--fs-12);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.hp-error {
+  margin: 0;
+  padding: 0 var(--sp-4) var(--sp-3);
+  font-size: var(--fs-13);
+}
+.hp-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: 0 0 var(--radius) var(--radius);
+  background: var(--surface-1);
+}
+.hp-foot .spacer {
+  flex: 1;
+}
+.hp-foot .hp-remove {
+  color: var(--danger);
+}
+.hp kbd {
+  margin-left: var(--sp-1);
+  padding: 0 var(--sp-1);
+  border-radius: var(--radius);
+  background: var(--surface-0);
+  color: var(--muted);
+  font:
+    var(--fs-12) ui-monospace,
+    monospace;
+}
+
+/* The Team page's Highlighted list. */
+.highlighted-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.highlighted-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.highlighted-what {
+  flex: 1;
+  min-width: 0;
 }

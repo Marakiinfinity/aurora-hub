@@ -7,6 +7,7 @@ import type { Db } from '../db/client.js';
 import { personAreas, queueLog, reviewers, teamPriorities } from '../db/schema.js';
 import { type Focus, type FocusItem, MAX_FOCUS, type TeamPriorities } from '../domain/priorities.js';
 import { iso } from '../state/pr-state-store.js';
+import { loadHighlights } from './highlights.js';
 
 /** Labels in someone's Areas. */
 export const MAX_AREAS = 30;
@@ -31,6 +32,7 @@ export async function loadTeamPriorities(db: Db): Promise<TeamPriorities> {
     reviewsFirst: row?.reviewsFirst ?? false,
     devOffers: row?.devOffers ?? false,
     reviewers: named,
+    highlights: await loadHighlights(db),
     areas,
     areaEpics,
   };

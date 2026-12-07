@@ -10,6 +10,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect } from 'react';
 import { FilterBar } from './FilterBar';
+import { useStars } from './Highlight';
 import { lensNote, useLens, useLensDraft } from './lens';
 import { setParams, useParam } from './route';
 import { setPageTitle } from './title';
@@ -167,6 +168,7 @@ function PullItem({
   note?: DecisionsModel['items'][number];
 }) {
   const pr = r.pr;
+  const starOf = useStars();
   // Held: why it is held. Runs a maintainer must approve come first, as in a maintainer's work
   // (nothing else moves until they do); then what it waits on. A healthy PR says nothing under its
   // lane's heading, and its lane in a list sorted otherwise.
@@ -218,6 +220,7 @@ function PullItem({
       age={r.age}
       sinceTitle={r.lane === 'held' ? 'Last updated' : 'In this lane since'}
       dim={r.lane === 'held'}
+      end={starOf(pr.number, pr.title)}
     >
       {note && (note.note || note.decisions.length || note.reviewUrl) ? (
         <ul className="decisions">

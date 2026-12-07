@@ -12,6 +12,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Role } from '../../src/access/access';
 import { AccessSources, AccessTable, ExceptionTags, PersonAccess, ROLE_TITLES, useAccess } from './Access';
+import { HighlightedList } from './Highlight';
 import { FocusCard, PersonAreas, PersonReviews, usePriorities } from './Priorities';
 import { follow, personPath, TEAM_TABS, type TeamTab, teamPath, viewAsPath } from './route';
 import { Since } from './time';
@@ -123,6 +124,13 @@ function Body({ tab }: { tab: TeamTab }) {
           <h3 id="team-focus">Focus</h3>
         </header>
         <FocusCard p={p} data={p.data} />
+      </section>
+
+      <section className="plan-section team-highlighted" aria-labelledby="team-highlighted">
+        <header className="plan-section-head">
+          <h3 id="team-highlighted">Highlighted</h3>
+        </header>
+        <HighlightedList />
       </section>
 
       <nav className="segmented team-tabs" aria-label="The Team page's tabs">

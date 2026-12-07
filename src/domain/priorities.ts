@@ -74,6 +74,41 @@ export interface Focus {
 }
 
 /** The planners' steering: the Focus, reviews before new work, each person's Areas. */
+/**
+ * An issue or PR the planners highlight: it goes to the top of its Priority
+ * (`compareRanked`), for everyone (`for` empty) or only the people it names
+ * (lower-case logins). Nothing is written to GitHub.
+ */
+export interface Highlight {
+  number: number;
+  note: string | null;
+  for: string[];
+  setBy: string;
+  setAt: string;
+}
+
+/** A highlight's note, at most. */
+export const MAX_HIGHLIGHT_NOTE = 200;
+
+/** The highlights `login` gets, by number: those for everyone, and those naming them. */
+export function highlightsFor(
+  login: string,
+  p: Pick<TeamPriorities, 'highlights'> | undefined,
+): Map<number, Highlight> {
+  const me = login.toLowerCase();
+  return new Map((p?.highlights ?? []).filter((h) => !h.for.length || h.for.includes(me)).map((h) => [h.number, h]));
+}
+
+/** The highlights for everyone, by number: what orders a list that is nobody's own (a preview). */
+export const highlightsForAll = (p: Pick<TeamPriorities, 'highlights'> | undefined) =>
+  new Map((p?.highlights ?? []).filter((h) => !h.for.length).map((h) => [h.number, h]));
+
+/** The rank input's highlight, from what the person gets: none when it isn't highlighted for them. */
+export const highlightOf = (lit: ReadonlyMap<number, Highlight>, n: number): RankInput['highlight'] => {
+  const h = lit.get(n);
+  return h ? { note: h.note, personal: h.for.length > 0 } : undefined;
+};
+
 export interface TeamPriorities {
   focus: Focus | null;
   /** The PRs ready for someone's review come before their new work. */
@@ -90,6 +125,8 @@ export interface TeamPriorities {
    * `reviewRoute`). Absent or empty: everyone gets PRs to review.
    */
   reviewers?: Record<string, string[]>;
+  /** The issues and PRs highlighted, in no order. Absent or empty: every order as before. */
+  highlights?: Highlight[];
   /** Each person's Areas, by lower-case login: labels they own, in order. */
   areas: Record<string, string[]>;
   /**
@@ -105,6 +142,7 @@ export const NO_PRIORITIES: TeamPriorities = {
   reviewsFirst: false,
   devOffers: false,
   reviewers: {},
+  highlights: [],
   areas: {},
   areaEpics: {},
 };
@@ -157,10 +195,14 @@ export interface RankWhy {
   review: boolean;
   /** Since when it has waited. */
   since: string;
+  /** Highlighted by the planners for this person: its note, and whether it names them (not for everyone). */
+  highlight?: { note: string | null; personal: boolean };
 }
 
 export interface Ranked {
   priorityRank: number | null;
+  /** Highlighted: first of its Priority. */
+  highlighted: boolean;
   labelIndex: number | null;
   why: RankWhy;
 }
@@ -225,6 +267,8 @@ export interface RankInput {
   /** A PR ready for the person's review: it matches the review entry. */
   review?: boolean;
   since: string;
+  /** Highlighted for the person (`highlightOf`): it comes first of its Priority. */
+  highlight?: { note: string | null; personal: boolean };
 }
 
 const matches = (e: ProfileEntry, item: RankInput, has: Set<string>) =>
@@ -251,12 +295,14 @@ export function rank(item: RankInput, entries: ProfileEntry[]): Ranked {
   return {
     // A Priority the option list doesn't know (renamed, removed) comes after the known ones.
     priorityRank: item.priority ? (item.priorityRank ?? UNKNOWN_PRIORITY) : null,
+    highlighted: !!item.highlight,
     labelIndex: i < 0 ? null : i,
     why: {
       priority: item.priority ?? null,
       label: e ? entryName(e) : null,
       review: !!e && isReviewEntry(e),
       since: item.since,
+      ...(item.highlight ? { highlight: item.highlight } : {}),
     },
   };
 }
@@ -266,9 +312,11 @@ const UNKNOWN_PRIORITY = 1000;
 const nullsLast = (a: number | null, b: number | null) =>
   (a ?? Number.MAX_SAFE_INTEGER) - (b ?? Number.MAX_SAFE_INTEGER);
 
+/** The order: the Priority, then highlighted first, then the Focus and Areas, then the longest waiting. */
 export function compareRanked(a: Ranked, b: Ranked): number {
   return (
     nullsLast(a.priorityRank, b.priorityRank) ||
+    Number(b.highlighted) - Number(a.highlighted) ||
     nullsLast(a.labelIndex, b.labelIndex) ||
     a.why.since.localeCompare(b.why.since)
   );

@@ -25,7 +25,7 @@ import type { Db } from '../db/client.js';
 import { pullRequests } from '../db/schema.js';
 import { buildContribute, type ContributeModel } from '../widgets/contribute.js';
 import { isEpic } from '../widgets/epics.js';
-import type { Snapshot } from '../widgets/model.js';
+import { namedFor, type Snapshot } from '../widgets/model.js';
 import type { Viewer, WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
 import { type ViewAs, viewerOf } from './viewer.js';
@@ -167,10 +167,16 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
     // Already theirs: offered no more, as anything claimed.
     if (snap.claims?.some((c) => c.number === n && c.login.toLowerCase() === me.toLowerCase()))
       return reply.code(204).send();
-    // Offered to them, or open in a dev's Areas with the team's switch on, among what their rule shows.
+    // Offered to them, or open in a dev's Areas with the team's switch on, or
+    // highlighted for them by name with nobody on it, among what their rule shows.
     const roles = user(req).roles;
     const seen = (await o.widgets.view({ login: me, roles })).snap;
-    const takes = (s: Snapshot, own: Snapshot) => offeredIn(me, roles, s).has(n) || areaOpenIn(me, roles, own).has(n);
+    const highlightedFree = (own: Snapshot) => {
+      const b = own.board.find((x) => x.number === n);
+      return !!b && !isEpic(b) && !b.assignees.length && namedFor(me, own).has(n);
+    };
+    const takes = (s: Snapshot, own: Snapshot) =>
+      offeredIn(me, roles, s).has(n) || areaOpenIn(me, roles, own).has(n) || highlightedFree(own);
     if (!takes(snap, seen)) {
       // Someone else's claim took it from their offers: told so, but only if it would be offered to them.
       const unclaim = (s: Snapshot) => ({

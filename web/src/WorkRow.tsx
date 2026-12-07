@@ -13,6 +13,7 @@ import {
   IconGitPullRequest,
   IconGitPullRequestDraft,
   IconMessageCircleQuestion,
+  IconStarFilled,
   IconTestPipe,
 } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
@@ -53,6 +54,10 @@ export interface RowProps {
   children?: ReactNode;
   /** At the row's very end, after its tags and age: a control for the row itself (Today's Claim). */
   end?: ReactNode;
+  /** Highlighted by the planners: the reason ends with a green star, the note on hover. */
+  highlight?: { note: string | null } | null;
+  /** A highlight of the page's highest Priority with one: the moving edge and sheen (web/src/Highlight.tsx `movingOf`). */
+  moving?: boolean;
   dim?: boolean;
 }
 
@@ -99,7 +104,9 @@ export function WorkRow(p: RowProps) {
     </span>
   );
   return (
-    <li className={`row${p.rail ? ` rail-${p.rail}` : ''}${p.dim ? ' dim' : ''}`}>
+    <li
+      className={`row${p.rail ? ` rail-${p.rail}` : ''}${p.dim ? ' dim' : ''}${p.highlight && p.moving ? ' lit moving' : ''}`}
+    >
       <div className="row-main">
         <div className="row-line">
           <Icon size={16} className={`row-icon${p.rail ? ` tone-${p.rail}` : ''}`} aria-hidden />
@@ -107,10 +114,13 @@ export function WorkRow(p: RowProps) {
           {n != null ? <span className="row-number">#{n}</span> : null}
           {n != null && p.kind === 'pr' && !viewed ? <ChangeMark number={n} /> : null}
         </div>
-        {p.reason || p.detail ? (
+        {p.reason || p.detail || p.highlight ? (
           <div className="row-line row-sub">
-            {p.reason ? (
-              <span className={`row-reason${p.reason.tone ? ` tone-${p.reason.tone}` : ''}`}>{p.reason.text}</span>
+            {p.reason || p.highlight ? (
+              <span className={`row-reason${p.reason?.tone ? ` tone-${p.reason.tone}` : ''}`}>
+                {p.reason?.text}
+                {p.highlight ? <HighlightMark note={p.highlight.note} /> : null}
+              </span>
             ) : null}
             {p.detail ? <span className="row-detail">{p.detail}</span> : null}
           </div>
@@ -128,6 +138,15 @@ export function WorkRow(p: RowProps) {
         {p.end}
       </div>
     </li>
+  );
+}
+
+/** The green star after a highlighted row's reason: its note on hover; never colour or movement alone. */
+export function HighlightMark({ note }: { note: string | null }) {
+  return (
+    <span className="hl-mark" role="img" aria-label="highlighted" title={note ? `Highlighted: ${note}` : 'Highlighted'}>
+      <IconStarFilled size={13} aria-hidden />
+    </span>
   );
 }
 
@@ -243,6 +262,7 @@ const REASONS: Record<WorkItem['reason'], { text: string; tone?: Tone; theirs?: 
   urgent: { text: 'Start it: urgent', tone: 'danger', theirs: 'Urgent, not started' },
   claimed: { text: 'Start it', theirs: 'Claimed' },
   'area-open': { text: 'Unassigned' },
+  highlighted: { text: 'Look at it', theirs: 'Highlighted for them' },
   'in-progress': { text: 'In progress' },
   'awaits-decision': { text: 'Waiting for a decision', tone: 'warn' },
   ready: { text: 'Ready to merge' },
@@ -263,6 +283,8 @@ export function reasonOf(i: WorkItem, theirs = false): NonNullable<RowProps['rea
   // A quiet issue In progress is the reader's to move or hand over.
   if (i.reason === 'in-progress' && i.flags.quiet)
     return { text: theirs ? 'Gone quiet' : 'Quiet: push it or hand it over', tone: 'amber' };
+  // Highlighted for them by name with nobody on it: theirs to claim, as an open issue of their areas.
+  if (i.reason === 'highlighted' && i.flags.claimable) return { text: 'Unassigned', tone: null };
   // Their contributor's PR: they are its reviewer of record.
   if (i.reason === 'next-review' && i.flags.record)
     return { text: theirs ? 'Their contributor' : 'Review it: your contributor', tone: null };

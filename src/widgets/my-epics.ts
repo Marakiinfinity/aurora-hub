@@ -5,7 +5,7 @@
 // issues and the issues it names are those the reader may see; the closed and
 // total counts are GitHub's for the epic, as the Epics card shows them.
 
-import { areaEpicsOf, compareRanked, NO_PRIORITIES, rank } from '../domain/priorities.js';
+import { areaEpicsOf, compareRanked, highlightOf, highlightsFor, NO_PRIORITIES, rank } from '../domain/priorities.js';
 import { isEpic } from './epics.js';
 import { issuePlace, queueEntries, type Snapshot } from './model.js';
 import { TO_TEST } from './my-work.js';
@@ -52,6 +52,7 @@ export function buildMyEpics(login: string, snap: Snapshot): MyEpic[] {
   const claimed = new Set((snap.claims ?? []).map((c) => c.number));
   const issueOf = new Map(snap.issues.map((i) => [i.number, i]));
   const entries = queueEntries(login, snap);
+  const lit = highlightsFor(login, snap.priorities);
   const out: MyEpic[] = [];
   for (const n of wanted) {
     const e = snap.board.find((b) => b.number === n && isEpic(b));
@@ -72,6 +73,7 @@ export function buildMyEpics(login: string, snap: Snapshot): MyEpic[] {
             labels: b.labels,
             ...issuePlace(i),
             since,
+            highlight: highlightOf(lit, b.number),
           },
           entries,
         );

@@ -8,7 +8,7 @@
 import { offeredIn } from '../access/access.js';
 import type { ClaimGithub, Offered } from '../domain/contribute.js';
 import { linkedIssues } from '../domain/issue-refs.js';
-import { compareRanked, type Ranked, rank } from '../domain/priorities.js';
+import { compareRanked, highlightOf, highlightsFor, type Ranked, rank } from '../domain/priorities.js';
 import { isEpic } from './epics.js';
 import { issuePlace, type PrView, prView, queueEntries, type Snapshot } from './model.js';
 import { buildMyEpics, type MyEpic } from './my-epics.js';
@@ -90,6 +90,7 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 export function contributePerson(login: string, roles: readonly string[], snap: Snapshot): ContributePerson {
   const issueOf = new Map(snap.issues.map((i) => [i.number, i]));
   const entries = queueEntries(login, snap);
+  const lit = highlightsFor(login, snap.priorities);
   // Their claims are among their assignees in the snapshot: told apart here.
   const claimOf = new Map((snap.claims ?? []).filter((c) => same(c.login, login)).map((c) => [c.number, c]));
   const offered: (OfferedIssue & { order: Ranked })[] = [];
@@ -104,6 +105,7 @@ export function contributePerson(login: string, roles: readonly string[], snap: 
         labels: b.labels,
         ...issuePlace(i),
         since: b.createdAt ?? b.updatedAt ?? '',
+        highlight: highlightOf(lit, number),
       },
       entries,
     );

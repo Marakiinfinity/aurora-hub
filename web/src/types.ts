@@ -14,7 +14,12 @@ export type { AccessAnswer, AccessLogin, AccessPerson, AccessRole, AccessTeam } 
 export type { BoardAnswer, BoardItem, TasksAnswer } from '../../src/http/browse.js';
 export type { IdeasAnswer } from '../../src/http/ideas.js';
 export type { PrCheck, PrDetail } from '../../src/http/pr-detail.js';
-export type { NamedItem, PrioritiesAnswer } from '../../src/http/priorities.js';
+export type {
+  HighlightPeopleAnswer,
+  HighlightsAnswer,
+  NamedItem,
+  PrioritiesAnswer,
+} from '../../src/http/priorities.js';
 export type { SearchAnswer } from '../../src/http/search.js';
 export type { HubStatus } from '../../src/http/status.js';
 export type { IdeaPr, IdeaView, Similar } from '../../src/ideas/store.js';

@@ -49,6 +49,7 @@ export const NEXT_STEP: Record<ReasonCode, string> = {
   urgent: 'Start it: it is urgent',
   claimed: 'Start the issue you claimed',
   'area-open': 'Claim it to take it on: unassigned, in your areas',
+  highlighted: 'Look at it first: the planners highlighted it for you',
   'in-progress': 'Carry on with it',
   'awaits-decision': 'Nothing to do: it waits for a decision',
   ready: 'Nothing to do: it waits for a merge',

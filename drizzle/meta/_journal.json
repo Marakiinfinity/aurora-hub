@@ -288,6 +288,13 @@
       "when": 1796679231337,
       "tag": "0040_reviewers",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796681729438,
+      "tag": "0041_highlights",
+      "breakpoints": true
     }
   ]
 }

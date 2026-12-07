@@ -13,11 +13,13 @@ board isn't planned yet. Every stage follows these keys, in this order
 1. the board's **Priority** field (Urgent, High, Medium, Low, then none). A
    PR is not on the board: it takes the best Priority of the issues it
    closes or refers to (`Refs #n`);
-2. the team's **Focus**: up to three labels, milestones or epics, in their
+2. a planner's **highlight** ([below](#highlights)): a highlighted item
+   comes first of its Priority;
+3. the team's **Focus**: up to three labels, milestones or epics, in their
    order;
-3. your **areas**: the labels you own, in their order, then the epics you
+4. your **areas**: the labels you own, in their order, then the epics you
    own, in theirs;
-4. **how long it has waited**, the longest first.
+5. **how long it has waited**, the longest first.
 
 An item takes the place of the first Focus item or area it matches: an
 issue by its labels, its milestone and its epic; a PR by its own labels and
@@ -128,6 +130,34 @@ their Up next. A PR from anyone without a reviewer of record goes to every
 reviewer at once. Nobody is refused anything: a PR can always be reviewed
 from its page; this only decides whom Up next suggests it to.
 
+## Highlights
+
+A planner **highlights** an issue or a PR the team should look at first:
+the star at the end of its row on Today, Pull requests or the Board opens a
+popup with an optional note (200 characters), and who gets it: **everyone**,
+or **some people**, picked among those whose access already shows the item
+(the others are greyed out with a lock, and the API refuses them). There is
+no limit on how many: planners keep them few.
+
+A highlighted item goes to the top of its own Priority, in every stage and
+list built on that order (Today's stages, the PRs suggested for review,
+Contribute's offers, Your epics): a highlighted Medium comes after every
+High and before every other Medium. A PR takes its highlight from itself,
+not from the issues it closes. What Focus only leaves out stays out.
+
+- Its row's reason ends with a green star (the note on hover). The rows of
+  the highest Priority with a highlight on the page also get a moving
+  violet and green edge and a sheen; a highlight of a lower Priority shows
+  only its star. With `prefers-reduced-motion`, the same look without
+  movement.
+- Highlighted **for some people**, only they get it, and it joins their Up
+  next even when it isn't theirs: an issue with **Claim** while nobody is
+  on it (the same claim as Contribute's), a PR among their PRs to review,
+  even one the [reviewers](#reviewers) would give someone else. Everyone
+  else sees nothing.
+- It goes by itself once its issue closes or its PR merges or closes, with
+  a line in the history. Nothing is written to GitHub.
+
 ## On the Team page
 
 The **planners** (the `planner` role, [Access](access.md#the-roster)) set
@@ -147,6 +177,8 @@ the foot of the sidebar, Today's order line or the Control room):
   (the Focus, then these areas). Everyone on the roster is listed,
   and anyone else with areas, so a planner can set them before someone's
   first visit and clear a leaver's.
+- **Highlighted**, under the Focus: every highlight, newest first, with
+  its note, whom it is for, who set it and when, and a bin to remove it.
 - **Reviewers**: a person's row says **Reviewer**; their side panel ticks
   **Reviews PRs** and lists the contributors they are the reviewer of
   record for, to add and remove.

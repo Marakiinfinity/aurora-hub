@@ -8,6 +8,7 @@ import { IconLayoutKanbanFilled, IconListCheck } from '@tabler/icons-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useState } from 'react';
 import { FilterBar } from './FilterBar';
+import { useStars } from './Highlight';
 import { setParams, signIn, useParam, useSearchString, VIEW_APPLIED } from './route';
 import type { BoardAnswer, BoardItem, TaskMarker, TasksAnswer } from './types';
 import { Tag, WorkRow } from './WorkRow';
@@ -157,6 +158,7 @@ export function Board() {
 }
 
 function BoardRow({ item: i, triage }: { item: BoardItem; triage: boolean }) {
+  const starOf = useStars();
   const tags: ReactNode[] = [];
   if (i.priority)
     tags.push(
@@ -195,6 +197,8 @@ function BoardRow({ item: i, triage }: { item: BoardItem; triage: boolean }) {
       person={i.assignees[0] ?? null}
       since={triage ? i.createdAt : i.updatedAt}
       sinceTitle={triage ? 'Opened' : 'Last updated'}
+      // An epic orders nothing itself: no star.
+      end={i.type === 'Epic' ? null : starOf(i.number, i.title)}
     />
   );
 }

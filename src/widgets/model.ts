@@ -18,6 +18,10 @@ import {
   entryName,
   type FocusItem,
   focusItems,
+  type Highlight,
+  highlightOf,
+  highlightsFor,
+  highlightsForAll,
   type LinkedIssue,
   NO_PRIORITIES,
   type ProfileEntry,
@@ -584,6 +588,10 @@ export function routeOf(login: string, p: SnapshotPr, snap: Snapshot) {
   );
 }
 
+/** The issues and PRs highlighted for `login` by name (not for everyone). */
+export const namedFor = (login: string, snap: Pick<Snapshot, 'priorities'>) =>
+  new Set((snap.priorities?.highlights ?? []).filter((h) => h.for.includes(login.toLowerCase())).map((h) => h.number));
+
 /** What reviewers being named holds back from `login`'s PRs to review. */
 export interface ReviewHold {
   /** Not a reviewer while some are named: how many PRs would have been suggested to them. */
@@ -598,9 +606,10 @@ export function reviewHold(login: string, snap: Snapshot): ReviewHold {
   if (!Object.keys(snap.priorities?.reviewers ?? {}).length) return out;
   const me = login.toLowerCase();
   const reviewer = Object.hasOwn(snap.priorities?.reviewers ?? {}, me);
+  const named = namedFor(me, snap);
   for (const p of reviewable(me, snap, undefined, false)) {
     const r = routeOf(me, p, snap);
-    if (r.suggest) continue;
+    if (r.suggest || named.has(p.number)) continue;
     if (!reviewer) out.quiet++;
     else if (r.record) out.held.push({ number: p.number, title: p.title, url: p.url, record: r.record });
   }
@@ -614,6 +623,8 @@ export function reviewHold(login: string, snap: Snapshot): ReviewHold {
  * name reviewers, only those routed to them (`routed`, routeOf).
  */
 function reviewable(login: string, snap: Snapshot, exclude?: ReadonlySet<number>, routed = true): SnapshotPr[] {
+  // A PR highlighted for them by name is theirs to review, whomever the routing would give it.
+  const named = namedFor(login, snap);
   const mineSince = (p: SnapshotPr) =>
     (snap.reviewsPosted ?? []).some(
       (r) => r.pr === p.number && r.author.toLowerCase() === login && r.at >= p.updatedAt,
@@ -628,7 +639,7 @@ function reviewable(login: string, snap: Snapshot, exclude?: ReadonlySet<number>
       p.mergeable !== 'CONFLICTING' &&
       !mineSince(p) &&
       !exclude?.has(p.number) &&
-      (!routed || routeOf(login, p, snap).suggest),
+      (!routed || named.has(p.number) || routeOf(login, p, snap).suggest),
   );
 }
 
@@ -641,9 +652,17 @@ export function prRankInputOf(
   snap: Snapshot,
   review = false,
   linked = linkedIssues(snap),
+  lit: ReadonlyMap<number, Highlight> = NO_HIGHLIGHTS,
 ): (p: SnapshotPr) => RankInput {
-  return (p) => prRankInput({ ...p, createdAt: p.createdAt ?? null }, linked, review);
+  return (p) => {
+    const input = prRankInput({ ...p, createdAt: p.createdAt ?? null }, linked, review);
+    const highlight = highlightOf(lit, p.number);
+    return highlight ? { ...input, highlight } : input;
+  };
 }
+
+/** No highlight: the order as before. */
+const NO_HIGHLIGHTS: ReadonlyMap<number, Highlight> = new Map();
 
 /** An issue's milestone and epic, as a Focus item can match them. */
 export const issuePlace = (i: Pick<SnapshotIssue, 'milestone' | 'epic'> | undefined) => ({
@@ -651,25 +670,43 @@ export const issuePlace = (i: Pick<SnapshotIssue, 'milestone' | 'epic'> | undefi
   epics: typeof i?.epic === 'number' ? [i.epic] : [],
 });
 
-const issueInput = (i: SnapshotIssue): RankInput => ({
-  priority: i.priority ?? null,
-  priorityRank: i.priorityRank ?? null,
-  labels: i.labels,
-  ...issuePlace(i),
-  since: i.createdAt ?? i.updatedAt,
-});
+const issueInput = (i: SnapshotIssue, lit: ReadonlyMap<number, Highlight> = NO_HIGHLIGHTS): RankInput => {
+  const highlight = highlightOf(lit, i.number);
+  return {
+    priority: i.priority ?? null,
+    priorityRank: i.priorityRank ?? null,
+    labels: i.labels,
+    ...issuePlace(i),
+    since: i.createdAt ?? i.updatedAt,
+    ...(highlight ? { highlight } : {}),
+  };
+};
 
-/** PRs ready for a review in queue order for `entries`, each with what placed it; the limits' leftovers counted. */
-export function rankPrs(prs: SnapshotPr[], snap: Snapshot, entries: ProfileEntry[], linked = linkedIssues(snap)) {
-  return sortRanked(prs, prRankInputOf(snap, true, linked), entries);
+/**
+ * PRs ready for a review in queue order for `entries`, each with what placed
+ * it; the limits' leftovers counted. `lit`: the highlights that lift them.
+ */
+export function rankPrs(
+  prs: SnapshotPr[],
+  snap: Snapshot,
+  entries: ProfileEntry[],
+  linked = linkedIssues(snap),
+  lit: ReadonlyMap<number, Highlight> = NO_HIGHLIGHTS,
+) {
+  return sortRanked(prs, prRankInputOf(snap, true, linked, lit), entries);
 }
 
 /** Issues in queue order for `entries`, each with what placed it; the limits' leftovers counted. */
-export function rankIssues(items: SnapshotIssue[], entries: ProfileEntry[], claimed = new Set<number>()) {
+export function rankIssues(
+  items: SnapshotIssue[],
+  entries: ProfileEntry[],
+  claimed = new Set<number>(),
+  lit: ReadonlyMap<number, Highlight> = NO_HIGHLIGHTS,
+) {
   // By number first: the sort is stable, so equal keys keep one order between recomputes.
   return sortRanked(
     [...items].sort((a, b) => a.number - b.number),
-    issueInput,
+    (i) => issueInput(i, lit),
     entries,
     (i) => claimed.has(i.number),
   );
@@ -689,17 +726,19 @@ function upNext(
   claimed = new Set<number>(),
 ): { up: UpItem[]; limited: number } {
   const linked = linkedIssues(snap);
-  const rankedPrs = rankPrs(prs, snap, entries, linked);
-  const rankedIssues = rankIssues(issues, entries, claimed);
+  // Nobody's own list: the highlights for everyone lift it.
+  const lit = highlightsForAll(snap.priorities);
+  const rankedPrs = rankPrs(prs, snap, entries, linked, lit);
+  const rankedIssues = rankIssues(issues, entries, claimed, lit);
   type Row = { kind: 'pr'; pr: SnapshotPr } | { kind: 'issue'; issue: SnapshotIssue };
   const rows: Row[] = [
     ...rankedPrs.items.slice(0, prCount).map(({ item }) => ({ kind: 'pr' as const, pr: item })),
     ...rankedIssues.items.map(({ item }) => ({ kind: 'issue' as const, issue: item })),
   ];
-  const toReview = prRankInputOf(snap, true, linked);
+  const toReview = prRankInputOf(snap, true, linked, lit);
   const merged = sortRanked(
     rows,
-    (r) => (r.kind === 'pr' ? toReview(r.pr) : issueInput(r.issue)),
+    (r) => (r.kind === 'pr' ? toReview(r.pr) : issueInput(r.issue, lit)),
     entries,
     (r) => r.kind === 'issue' && claimed.has(r.issue.number),
   );
@@ -754,11 +793,12 @@ export function nextReviews(
 ) {
   const all = reviewable(login, snap, exclude);
   const linked = linkedIssues(snap);
-  const items = rankPrs(all, snap, entries, linked).items.slice(0, NEXT_COUNT);
+  const lit = highlightsFor(login, snap.priorities);
+  const items = rankPrs(all, snap, entries, linked, lit).items.slice(0, NEXT_COUNT);
   const kept = new Set(items.map(({ item }) => item.number));
   // The same order with every limit made a priority: a superset, in the same keys.
   const soft = entries.map((e) => ({ ...e, hard: false }));
-  const leftOut = rankPrs(all, snap, soft, linked)
+  const leftOut = rankPrs(all, snap, soft, linked, lit)
     .items.slice(0, NEXT_COUNT)
     .flatMap(({ item }) => (kept.has(item.number) ? [] : [item]));
   return { items, leftOut };
