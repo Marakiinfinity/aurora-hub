@@ -4,8 +4,9 @@
 // Today says so, with each row's reason, and lists the epic in Your epics.
 // Then devs are offered the open issues of their areas: one claimed from a dev's Today.
 // Then a planner names reviewers: someone who isn't one gets no PR to review, a contributor's PR is their reviewer's.
-// Last, a planner highlights an issue for one person and a PR for themselves: it moves on their Today, joins the
-// named person's Up next with Claim, and is listed on the Team page until removed.
+// Last, a planner highlights an issue for one person and a PR for themselves: the issue joins the named person's Up
+// next with Claim and moves there; the PR only gets its star, under the Urgent issue that pulses; both are listed on
+// the Team page until removed.
 
 import { expect, type Page, test } from '@playwright/test';
 
@@ -198,6 +199,9 @@ test('a planner highlights an issue for someone and a PR for themselves, and Tod
   await expect(page.locator('.live')).toHaveText('Live');
   const board = page.locator('section.card', { has: page.locator('h2', { hasText: /^Board$/ }) });
   await board.getByRole('button', { name: /^Todo/ }).click();
+  // On the Board every Urgent issue pulses; the others don't.
+  await expect(board.locator('.row', { hasText: '#901' })).toHaveClass(/\burgent moving\b/);
+  await expect(board.locator('.row', { hasText: '#930' })).not.toHaveClass(/\burgent\b/);
 
   // #930, nobody on it, for someone alone, with a note; the picker offers only people on the team.
   await board.getByRole('button', { name: 'Highlight #930' }).click();
@@ -251,7 +255,13 @@ test('a planner highlights an issue for someone and a PR for themselves, and Tod
   await expect(next.locator('.row', { hasText: '#45' })).toBeVisible();
   await expect(next.locator('.row', { hasText: 'Tooltip typo in the map' })).toHaveCount(0);
 
-  // PR #45, from the tester's Today, for themselves alone: starred and moving there.
+  // Urgent #901 in their Up next: red, with the alert icon, and pulsing.
+  const fog = next.locator('.row', { hasText: '#901' });
+  await expect(fog).toHaveClass(/\burgent\b/);
+  await expect(fog).toHaveClass(/\bmoving\b/);
+  await expect(fog.locator('.tabler-icon-alert-circle-filled')).toBeVisible();
+
+  // PR #45, from the tester's Today, for themselves alone: starred, but still, below the Urgent issue that moves.
   const review = next.locator('.row', { hasText: '#45' });
   await expect(review).not.toHaveClass(/\bmoving\b/);
   await review.getByRole('button', { name: 'Highlight #45' }).click();
@@ -263,7 +273,8 @@ test('a planner highlights an issue for someone and a PR for themselves, and Tod
   await popup.getByLabel('Add a person').press('Control+Enter');
   await expect(popup).toHaveCount(0);
   await expect(review.getByRole('img', { name: 'highlighted' })).toHaveAttribute('title', 'Highlighted');
-  await expect(review).toHaveClass(/\bmoving\b/);
+  await expect(review).not.toHaveClass(/\bmoving\b/);
+  await expect(fog).toHaveClass(/\bmoving\b/);
 
   // The Team page lists both, newest first; #930 opened again and given to everyone; then both removed.
   await page.goto('/plan/team');

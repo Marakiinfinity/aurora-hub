@@ -145,11 +145,14 @@ Contribute's offers, Your epics): a highlighted Medium comes after every
 High and before every other Medium. A PR takes its highlight from itself,
 not from the issues it closes. What Focus only leaves out stays out.
 
-- Its row's reason ends with a green star (the note on hover). The rows of
-  the highest Priority with a highlight on the page also get a moving
-  violet and green edge and a sheen; a highlight of a lower Priority shows
-  only its star. With `prefers-reduced-motion`, the same look without
-  movement.
+- Its row's reason ends with a green star (the note on hover). On Today,
+  the rows of the highest Priority among the highlights and the
+  [Urgent issues](design.md#the-row) of Act now and Up next move: a
+  highlight gets a moving violet and green edge and a sheen, an Urgent
+  issue its red pulse. Urgent comes first, so with an Urgent issue there
+  only the Urgent rows move, and a highlight of a lower Priority shows only
+  its star; a highlighted Urgent issue keeps the Urgent look, with the
+  star. With `prefers-reduced-motion`, the same look without movement.
 - Highlighted **for some people**, only they get it, and it joins their Up
   next even when it isn't theirs: an issue with **Claim** while nobody is
   on it (the same claim as Contribute's), a PR among their PRs to review,

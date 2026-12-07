@@ -3863,6 +3863,48 @@ li.my-pr:focus-visible {
   }
 }
 
+/* Urgent issues (Today, the Board, Contribute): a red rail, a red tint fading to the right
+   and, on Today and the Board, a filled alert icon (web/src/WorkRow.tsx). The rows of the
+   page's highest Priority move (web/src/moving.ts `movingOf`); Urgent comes first, so every
+   Urgent issue there does: a red glow swells and fades round it every 2.6 seconds, slow enough
+   never to count as flashing. An Urgent issue that doesn't move keeps a still red outline, and
+   so does every one for prefers-reduced-motion. */
+.row.urgent,
+.pr.urgent {
+  position: relative;
+  border-left-color: var(--danger);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--danger) 14%, transparent), transparent 75%);
+}
+.row.urgent::after,
+.pr.urgent::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 -3px;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 40%, transparent);
+}
+.row.urgent.moving::after,
+.pr.urgent.moving::after {
+  animation: urgent-pulse 2.6s ease-in-out infinite;
+}
+@keyframes urgent-pulse {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 25%, transparent);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--danger) 75%, transparent),
+      0 0 16px -2px color-mix(in srgb, var(--danger) 45%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .row.urgent.moving::after,
+  .pr.urgent.moving::after {
+    animation: none;
+  }
+}
+
 /* The planner's popup, under the star. */
 .hp {
   position: fixed;

@@ -199,6 +199,9 @@ function BoardRow({ item: i, triage }: { item: BoardItem; triage: boolean }) {
       sinceTitle={triage ? 'Opened' : 'Last updated'}
       // An epic orders nothing itself: no star.
       end={i.type === 'Epic' ? null : starOf(i.number, i.title)}
+      // Urgent is the highest Priority: on the Board every Urgent issue pulses.
+      urgent={i.priority === 'Urgent'}
+      moving={i.priority === 'Urgent'}
     />
   );
 }

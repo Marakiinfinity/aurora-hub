@@ -14,9 +14,10 @@ import {
 } from '@tabler/icons-react';
 import { useMutation } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useState } from 'react';
-import { movingOf, useStars } from './Highlight';
+import { useStars } from './Highlight';
 import { useOpenIssue } from './IssuePanel';
 import { MyEpics } from './MyEpics';
+import { isUrgent, movingOf } from './moving';
 import { put } from './Priorities';
 import { useOpenPr } from './PrPanel';
 import { todayIn, useRoleView } from './roleView';
@@ -548,7 +549,7 @@ export function WorkList({
   actions?: (item: WorkItem) => ReactNode;
   /** A control at the row's very end, after its tags and age (Today's Claim). */
   end?: (item: WorkItem) => ReactNode;
-  /** Whether a highlighted row moves (web/src/Highlight.tsx `movingOf`): none, without. */
+  /** Whether a highlighted row moves (web/src/moving.ts `movingOf`): none, without. */
   moving?: (item: WorkItem) => boolean;
 }) {
   return (
@@ -692,6 +693,7 @@ function ItemRow({
       end={end}
       highlight={i.rank?.highlight ?? null}
       moving={moving}
+      urgent={isUrgent(i)}
     >
       {children}
     </WorkRow>

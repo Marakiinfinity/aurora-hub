@@ -1,7 +1,6 @@
 // The planners' highlights (docs/priorities.md, "Highlights"): an issue or PR
 // goes to the top of its Priority, for everyone or the people named. Here:
-// the green star a highlighted row's reason ends with, which rows of the
-// page move (only the highest Priority with a highlight), and the planner's
+// the green star a highlighted row's reason ends with and the planner's
 // star button with its popup (a note, everyone or some people, Remove).
 
 import {
@@ -31,7 +30,7 @@ import { createPortal } from 'react-dom';
 import { MAX_HIGHLIGHT_NOTE } from '../../src/domain/priorities';
 import { api, put } from './Priorities';
 import { Ago } from './time';
-import type { Access, HighlightPeopleAnswer, HighlightsAnswer, RankWhy } from './types';
+import type { Access, HighlightPeopleAnswer, HighlightsAnswer } from './types';
 import { useViewAs } from './viewAs';
 import { AvatarDot } from './WorkRow';
 
@@ -66,24 +65,6 @@ export function useStars(): (n: number | null | undefined, title: string) => Rea
   const on = !viewAs && me?.access?.from === 'planner' && me.roles.includes('planner');
   const highlights = useHighlights(on);
   return (n, title) => (on && n ? <HighlightButton n={n} title={title} highlights={highlights} /> : null);
-}
-
-const PRIORITIES = ['Urgent', 'High', 'Medium', 'Low'];
-/** A Priority's place: the known ones in order, an unknown one after, none last. */
-const placeOf = (p: string | null | undefined) =>
-  p ? (PRIORITIES.includes(p) ? PRIORITIES.indexOf(p) : PRIORITIES.length) : PRIORITIES.length + 1;
-
-/**
- * Which highlighted rows move: those of the highest Priority among the
- * highlighted ones given (a page's Act now and Up next together). The
- * others show only their star.
- */
-export function movingOf(items: { rank?: Pick<RankWhy, 'priority' | 'highlight'> | null }[]) {
-  const lit = items.filter((i) => i.rank?.highlight);
-  if (!lit.length) return () => false;
-  const top = Math.min(...lit.map((i) => placeOf(i.rank?.priority)));
-  return (i: { rank?: Pick<RankWhy, 'priority' | 'highlight'> | null }) =>
-    !!i.rank?.highlight && placeOf(i.rank.priority) === top;
 }
 
 /** The planner's star on a row: filled when highlighted; it opens the popup under it. */

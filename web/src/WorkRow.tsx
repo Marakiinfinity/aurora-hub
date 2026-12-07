@@ -7,6 +7,7 @@
 // side panel, for a PR or an issue; Ctrl, Cmd or a middle click, GitHub.
 
 import {
+  IconAlertCircleFilled,
   IconCircleDot,
   IconGitBranch,
   IconGitMerge,
@@ -56,8 +57,13 @@ export interface RowProps {
   end?: ReactNode;
   /** Highlighted by the planners: the reason ends with a green star, the note on hover. */
   highlight?: { note: string | null } | null;
-  /** A highlight of the page's highest Priority with one: the moving edge and sheen (web/src/Highlight.tsx `movingOf`). */
+  /**
+   * A highlight or an Urgent issue of the page's highest Priority with one (web/src/Highlight.tsx
+   * `movingOf`): a highlight's moving edge and sheen, an Urgent issue's pulse.
+   */
   moving?: boolean;
+  /** An Urgent issue: a red rail and tint and a filled alert icon; it pulses when it moves, highlighted or not. */
+  urgent?: boolean;
   dim?: boolean;
 }
 
@@ -74,7 +80,10 @@ export function WorkRow(p: RowProps) {
   const openIssue = useOpenIssue();
   // Under View as, the planner's own visits would mark someone else's rows: none.
   const viewed = useViewAs();
-  const Icon = p.kind === 'pr' ? PR_ICONS[p.prState ?? 'open'] : ICONS[p.kind];
+  const Icon = p.kind === 'pr' ? PR_ICONS[p.prState ?? 'open'] : p.urgent ? IconAlertCircleFilled : ICONS[p.kind];
+  const rail = p.urgent ? 'danger' : p.rail;
+  // An Urgent issue keeps its own look when highlighted too: the pulse, never the highlight's edge.
+  const motion = p.moving ? (p.urgent ? ' moving' : p.highlight ? ' lit moving' : '') : '';
   const n = p.number ?? null;
   // A PR or an issue opens its side panel; the rest goes to GitHub, when there is an address.
   const open =
@@ -104,12 +113,10 @@ export function WorkRow(p: RowProps) {
     </span>
   );
   return (
-    <li
-      className={`row${p.rail ? ` rail-${p.rail}` : ''}${p.dim ? ' dim' : ''}${p.highlight && p.moving ? ' lit moving' : ''}`}
-    >
+    <li className={`row${rail ? ` rail-${rail}` : ''}${p.urgent ? ' urgent' : ''}${p.dim ? ' dim' : ''}${motion}`}>
       <div className="row-main">
         <div className="row-line">
-          <Icon size={16} className={`row-icon${p.rail ? ` tone-${p.rail}` : ''}`} aria-hidden />
+          <Icon size={16} className={`row-icon${rail ? ` tone-${rail}` : ''}`} aria-hidden />
           {title}
           {n != null ? <span className="row-number">#{n}</span> : null}
           {n != null && p.kind === 'pr' && !viewed ? <ChangeMark number={n} /> : null}

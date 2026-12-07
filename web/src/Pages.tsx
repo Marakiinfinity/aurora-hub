@@ -742,6 +742,11 @@ function OfferedWhy({ i }: { i: OfferedIssue }) {
   );
 }
 
+/** A Priority on Contribute: Urgent in red, as on Today and the Board; the others in violet, as before. */
+function PriorityTag({ priority }: { priority: string }) {
+  return <span className={`tag ${priority === 'Urgent' ? 'tone-danger' : 'tone-violet'}`}>{priority}</span>;
+}
+
 function OfferedRow({
   i,
   planner,
@@ -759,7 +764,7 @@ function OfferedRow({
   onWithdraw: () => void;
 }) {
   return (
-    <li className="pr">
+    <li className={`pr${i.priority === 'Urgent' ? ' urgent moving' : ''}`}>
       <div className="pr-head">
         <a className="pr-number" href={i.url} target="_blank" rel="noreferrer">
           #{i.number}
@@ -769,7 +774,7 @@ function OfferedRow({
         </a>
       </div>
       <div className="pr-meta">
-        {i.priority ? <span className="tag tone-violet">{i.priority}</span> : null}
+        {i.priority ? <PriorityTag priority={i.priority} /> : null}
         {i.status ? <span className="tag tone-muted">{i.status}</span> : null}
         {i.labels.map((l) => (
           <span key={l} className="tag tone-muted">
@@ -822,7 +827,7 @@ function TheirRows({
   return (
     <ul className="prs">
       {items.map((i) => (
-        <li key={i.number} className="pr">
+        <li key={i.number} className={`pr${i.priority === 'Urgent' ? ' urgent moving' : ''}`}>
           <div className="pr-head">
             <a className="pr-number" href={i.url} target="_blank" rel="noreferrer">
               #{i.number}
@@ -832,7 +837,7 @@ function TheirRows({
             </a>
           </div>
           <div className="pr-meta">
-            {i.priority ? <span className="tag tone-violet">{i.priority}</span> : null}
+            {i.priority ? <PriorityTag priority={i.priority} /> : null}
             {i.status ? <span className="tag tone-muted">{i.status}</span> : null}
             {'claimedAt' in i ? (
               <span className="tag tone-teal" title={new Date(i.claimedAt).toLocaleString()}>
