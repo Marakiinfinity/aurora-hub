@@ -192,7 +192,7 @@ function AreaPicker({ all, picked, onChange }: { all: string[]; picked: string[]
     <fieldset className="idea-areas">
       <legend className="idea-areas-legend">Areas</legend>
       {all.map((a) => (
-        <label key={a} className={`tag idea-area-choice ${picked.includes(a) ? 'tone-violet' : 'tone-muted'}`}>
+        <label key={a} className={`tag idea-area-choice${picked.includes(a) ? ' picked' : ' tone-muted'}`}>
           <input
             className="idea-area-box"
             type="checkbox"

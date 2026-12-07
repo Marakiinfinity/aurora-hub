@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   canVote,
   draftOf,
+  isSimilar,
   issueOf,
   likeness,
   reaches,
@@ -80,6 +81,12 @@ describe('a duplicate', () => {
     expect(likeness('Dark mode', 'Weather presets')).toBe(0);
     // Common words tell nothing.
     expect(likeness('Add a new option', 'Allow a better option')).toBe(0);
+    expect(isSimilar('Add a new option', 'Allow a better option')).toBe(false);
+    // Two telling words shared: a possible duplicate; one is not enough.
+    expect(isSimilar('Region bookmarks', 'Bookmarks for favourite regions')).toBe(true);
+    expect(isSimilar('Region bookmarks', 'Fog in busy regions')).toBe(false);
+    expect(isSimilar('Spatial audio for voice chat', 'Voice chat volume per person')).toBe(true);
+    expect(isSimilar('Bookmarks', 'Region bookmarks')).toBe(true);
   });
 });
 

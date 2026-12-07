@@ -3477,6 +3477,10 @@ li.my-pr:focus-visible {
 .idea-area-choice {
   cursor: pointer;
 }
+.idea-area-choice.picked {
+  background: var(--violet);
+  color: var(--on-accent);
+}
 .idea-area-box {
   position: absolute;
   opacity: 0;

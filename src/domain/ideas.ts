@@ -89,20 +89,35 @@ export function wordsOf(text: string): string[] {
   return out;
 }
 
-/** How alike two titles are: the share of the shorter one's words the other has (0 to 1). */
-export function likeness(a: string, b: string): number {
+/** The telling words two titles share, and how many the shorter has. */
+function shared(a: string, b: string): { common: number; of: number } {
   const x = wordsOf(a);
   const y = wordsOf(b);
-  if (!x.length || !y.length) return 0;
   const [short, long] = x.length <= y.length ? [x, y] : [y, x];
-  return (
-    short.filter((w) => long.some((l) => l === w || (w.length >= 5 && l.startsWith(w.slice(0, -1))))).length /
-    short.length
-  );
+  const common = short.filter((w) =>
+    long.some(
+      (l) =>
+        l === w || (w.length >= 5 && l.startsWith(w.slice(0, -1))) || (l.length >= 5 && w.startsWith(l.slice(0, -1))),
+    ),
+  ).length;
+  return { common, of: short.length };
 }
 
-/** Alike enough to show as a possible duplicate. */
-export const SIMILAR = 0.5;
+/** How alike two titles are: the share of the shorter one's telling words the other has (0 to 1). */
+export function likeness(a: string, b: string): number {
+  const { common, of } = shared(a, b);
+  return of ? common / of : 0;
+}
+
+/**
+ * Alike enough to show as a possible duplicate: half the shorter title's
+ * telling words at least, and two of them (one for a one-word title), so
+ * a single common word ("regions") isn't enough.
+ */
+export function isSimilar(a: string, b: string): boolean {
+  const { common, of } = shared(a, b);
+  return of > 0 && common / of >= 0.5 && common >= Math.min(2, of);
+}
 
 /**
  * The feature request issue of an approved idea: its title as proposed, its

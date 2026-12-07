@@ -13,10 +13,10 @@ import {
   DEFAULT_THRESHOLD,
   type Draft,
   type IdeaStage,
+  isSimilar,
   likeness,
   reaches,
   type Score,
-  SIMILAR,
   scoreOf,
   stageOf,
 } from '../domain/ideas.js';
@@ -121,8 +121,8 @@ export async function findSimilar(
 ): Promise<Similar> {
   const rank = <T extends { title: string }>(rows: T[]) =>
     rows
+      .filter((r) => isSimilar(title, r.title))
       .map((r) => ({ r, l: likeness(title, r.title) }))
-      .filter((x) => x.l >= SIMILAR)
       .sort((a, b) => b.l - a.l)
       .slice(0, limit)
       .map((x) => x.r);
