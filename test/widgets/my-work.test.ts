@@ -735,10 +735,10 @@ describe('the open issues of a dev’s areas', () => {
       reason: 'area-open',
       relation: 'area',
       role: 'dev',
-      why: 'open in your area: ui',
+      why: 'ui',
       issue: { number: 50, status: 'Todo' },
     });
-    expect(item(m, 'issue-61')?.why).toBe('open in your area: Issue 60');
+    expect(item(m, 'issue-61')?.why).toBe('Issue 60');
     // Many open ones: all of them.
     const many = Array.from({ length: 12 }, (_, k) => 100 + k);
     const lots = s(areas(true), {

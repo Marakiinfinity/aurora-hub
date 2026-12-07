@@ -589,7 +589,8 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
         relation: 'area',
         role: 'dev',
         reason: 'area-open',
-        why: `open in your area: ${why.label}`,
+        // The label or epic of their areas it falls under: the row shows it as a tag, nothing more.
+        why: why.label,
         since,
         order: rank(input, entries),
         issue: issueView(n, b.title, b.url, b.boardStatus),

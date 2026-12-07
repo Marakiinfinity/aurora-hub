@@ -506,7 +506,7 @@ export function WorkList({
   theirs?: boolean;
   /** What can be done about an item from the row itself (the Control room's offers and claims). */
   actions?: (item: WorkItem) => ReactNode;
-  /** A control at the row's end (Today's Claim). */
+  /** A control at the row's very end, after its tags and age (Today's Claim). */
   end?: (item: WorkItem) => ReactNode;
 }) {
   return (
@@ -562,8 +562,8 @@ function itemDetail(i: WorkItem, reasonText: string, openPr: ReturnType<typeof u
   const sessionPr = i.session?.pr ?? null;
   // A planner's items say what is wrong (no Priority, stuck on red CI…): their own words.
   if (i.relation === 'planner') return i.why || null;
-  // Open in their areas: which label or epic of theirs offers it.
-  if (i.reason === 'area-open') return i.why;
+  // Unassigned, in their areas: only the label or epic of theirs it falls under, as a tag; they know why.
+  if (i.reason === 'area-open') return <Tag>{i.why}</Tag>;
   if (pr) return prDetail(pr, i.reason);
   if (i.session)
     return (
@@ -616,7 +616,8 @@ function ItemRow({
         {i.rank.priority}
       </Tag>,
     );
-  else if (i.rank?.label)
+  // An issue of their areas names its label or epic on its line: not again here.
+  else if (i.rank?.label && i.reason !== 'area-open')
     tags.push(
       <Tag key="l" title={i.rank.review ? 'Placed by the PR review entry' : 'Placed by this label'}>
         {i.rank.label}

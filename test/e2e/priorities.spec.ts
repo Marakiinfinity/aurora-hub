@@ -135,8 +135,7 @@ test('a planner sets the Focus, reviews first and the Areas, and Today follows t
     has: theirs.getByRole('heading', { name: 'Up next', exact: true }),
   });
   const shortcuts = theirNext.locator('.row', { hasText: 'Keyboard shortcuts list' });
-  await expect(shortcuts).toContainText('Claim it');
-  await expect(shortcuts).toContainText('open in your area: UI');
+  await expect(shortcuts.locator('.row-sub')).toHaveText(/^Unassigned\s*UI$/);
   await expect(theirNext.locator('.row').last()).toContainText('Keyboard shortcuts list');
   await shortcuts.getByRole('button', { name: 'Claim #932' }).click();
   await expect(shortcuts).toContainText('Start it');
