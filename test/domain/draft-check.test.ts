@@ -14,6 +14,9 @@ describe('draftProblems', () => {
       ['This patch is AI-assisted.', 'AI-assisted', 'says the work was AI-assisted'],
       ['An AI assistant helped here.', 'An AI assistant', 'names an AI assistant'],
       ['Notes generated with AI.', 'generated with AI', 'says the work was AI-assisted'],
+      ['Written by AI, checked by me.', 'Written by AI', 'says the work was AI-assisted'],
+      ['Done with the help of an AI.', 'with the help of an AI', 'says the work was AI-assisted'],
+      ['Done.\n\n  Co-Authored-By: X <x@example.org>', 'Co-Authored-By: X <x@example.org>', 'a Co-Authored-By line'],
       [
         'Done.\n\nCo-Authored-By: Someone <x@example.org>',
         'Co-Authored-By: Someone <x@example.org>',

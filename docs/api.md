@@ -446,7 +446,7 @@ a 503 with `Retry-After` ([sign-in](github-app.md#sign-in)). At most 20 per pers
 they let the Hub comment as them (`renewBy`: when it ends if the Hub
 doesn't use it before, null for never), `{ "given": null }` before, and
 null where the Hub keeps no such authorization (no `USER_TOKEN_KEY`, no
-App) or doesn't offer it (`writes.claims` off) and they gave none: one
+App) or doesn't offer it (`writes.claims` and `writes.issues` off) and they gave none: one
 given before stays shown, for them to stop
 ([as the person](writes.md#as-the-person)). `POST /auth/grant` needs a
 session, the Hub's exact `Origin` and no token, and answers the address

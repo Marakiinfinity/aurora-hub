@@ -120,7 +120,8 @@ function IssuePanel({ number, onClose }: { number: number | null; onClose: () =>
           ) : null}
           {!data && !error ? <p className="empty">Loading…</p> : null}
           {data ? <IssueFacts d={data} /> : null}
-          {data?.github ? <IssueWrites d={data} /> : null}
+          {/* Its own draft per issue: one typed here never goes on another the panel opens next. */}
+          {data?.github ? <IssueWrites key={data.number} d={data} /> : null}
         </div>
       ) : null}
     </dialog>
@@ -282,13 +283,15 @@ function IssueWrites({ d }: { d: IssueDetail }) {
   const [duplicateOf, setDuplicateOf] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'success' | 'warn'; text: string } | null>(null);
+  /** The text the panel put in, followed while they haven't changed it: a summary that fits the reason. */
+  const [started, setStarted] = useState('');
   if (!g) return null;
   if (g.needs === 'grant')
     return (
       <section className="panel-content issue-writes">
         <h3>On GitHub</h3>
         <p className="hint">
-          Comment{g.close || g.reopen ? ', close or reopen' : ''} here, as you, once you let the Hub comment as you.{' '}
+          Comment here, as you, once you let the Hub comment as you.{' '}
           <button type="button" className="link-button" onClick={() => openSettingsAt('github')}>
             Allow it in Settings
           </button>
@@ -296,12 +299,28 @@ function IssueWrites({ d }: { d: IssueDetail }) {
       </section>
     );
   const problems = draftProblems(text);
+  /**
+   * A close's start, as "Reply and close" asks: the PRs that fixed it, or the issue it
+   * repeats; theirs to complete. It follows the reason while they haven't changed it.
+   */
+  const startOf = (m: Mode, r: typeof reason, dup: string) =>
+    m !== 'close'
+      ? ''
+      : r === 'completed' && d.merged.length
+        ? `Fixed by ${d.merged.map((p) => `#${p.number}`).join(', ')}.`
+        : r === 'duplicate'
+          ? `Duplicate of #${dup}.`
+          : '';
+  const restart = (m: Mode, r: typeof reason, dup: string) => {
+    if (text !== started) return;
+    const next = startOf(m, r, dup);
+    setText(next);
+    setStarted(next);
+  };
   const pick = (m: Mode) => {
     setMode(m);
     setMessage(null);
-    // A close's summary names the PRs that fixed it, as "Reply and close" asks: theirs to complete.
-    if (m === 'close' && !text && d.merged.length)
-      setText(`Fixed by ${d.merged.map((p) => `#${p.number}`).join(', ')}.`);
+    restart(m, reason, duplicateOf);
   };
   const send = async () => {
     setBusy(true);
@@ -323,6 +342,7 @@ function IssueWrites({ d }: { d: IssueDetail }) {
         throw new Error(e?.error ?? `${r.status}`);
       }
       setText('');
+      setStarted('');
       setMode('comment');
       setMessage({
         tone: 'success',
@@ -370,7 +390,16 @@ function IssueWrites({ d }: { d: IssueDetail }) {
           <legend>Closed as</legend>
           {REASONS.map(([value, words]) => (
             <label key={value}>
-              <input type="radio" name="reason" checked={reason === value} onChange={() => setReason(value)} /> {words}
+              <input
+                type="radio"
+                name="reason"
+                checked={reason === value}
+                onChange={() => {
+                  setReason(value);
+                  restart(mode, value, duplicateOf);
+                }}
+              />{' '}
+              {words}
             </label>
           ))}
           {reason === 'duplicate' ? (
@@ -379,7 +408,11 @@ function IssueWrites({ d }: { d: IssueDetail }) {
               inputMode="numeric"
               placeholder="#"
               value={duplicateOf}
-              onChange={(e) => setDuplicateOf(e.target.value.replace(/^#/, ''))}
+              onChange={(e) => {
+                const dup = e.target.value.replace(/^#/, '');
+                setDuplicateOf(dup);
+                restart(mode, reason, dup);
+              }}
             />
           ) : null}
         </fieldset>

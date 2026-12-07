@@ -96,8 +96,8 @@ the organisation's Projects: Read. Once the App's settings ask for Read
 and write, GitHub asks an organisation owner to accept the new
 permissions (organisation settings › GitHub Apps › the App › Review
 request); until then each write fails and the history says so. Switch
-the writes on in `hub.config.yaml` once accepted: `writes.claims` needs
-Issues, `writes.status` Projects.
+the writes on in `hub.config.yaml` once accepted: `writes.claims`,
+`writes.ideas` and `writes.issues` need Issues, `writes.status` Projects.
 
 The Hub finds the installation by itself (`GET /repos/{owner}/{repo}/installation`).
 

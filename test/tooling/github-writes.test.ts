@@ -148,7 +148,9 @@ describe('the write path', () => {
       expect(r).toMatch(/\basLogin: login\b/);
     }
     // A close or a reopen is the App's, never as a person.
-    for (const m of store.matchAll(/\{ kind: '(close|reopen)',([^}]*)\}/g)) expect(m[2]).not.toMatch(/asLogin/);
+    const appWrites = [...store.matchAll(/\{ kind: '(close|reopen)',([^}]*)\}/g)];
+    expect(appWrites.map((m) => m[1])).toEqual(['close', 'reopen']);
+    for (const m of appWrites) expect(m[2]).not.toMatch(/asLogin/);
   });
 
   it('writes the kinds docs/writes.md lists, and no other', () => {

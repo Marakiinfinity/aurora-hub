@@ -53,6 +53,8 @@ class FakeGitHub implements GitHubWriter {
   comments: { n: number; body: string; as: string | null }[] = [];
   board = new Map<number, string | null>();
   refuse = new Set<string>();
+  /** The board's next answers fail with these, in turn. */
+  boardFails: Error[] = [];
   async comment(n: number, body: string, as: string | null = null) {
     this.calls.push(`comment #${n} as ${as}`);
     if (as && this.refuse.has(as))
@@ -81,6 +83,8 @@ class FakeGitHub implements GitHubWriter {
     };
   }
   async setStatus(item: BoardItem, status: string) {
+    const fail = this.boardFails.shift();
+    if (fail) throw fail;
     const n = Number(item.itemId.slice(5));
     this.calls.push(`status #${n} ${status}`);
     this.board.set(n, status);
@@ -178,7 +182,8 @@ const detail = async (who: Who, n: number) =>
   (await app.inject({ url: `/api/issues/${n}`, cookies: { [SESSION_COOKIE]: cookies[who] as string } })).json();
 const rows = async () =>
   (await db.select().from(githubWrites).orderBy(githubWrites.id)).map((w) => [w.kind, w.number, w.asLogin, w.state]);
-const work = () => processWrite(db, gh, REPO.id, new Date(Date.now() + 1000));
+/** The next due write, `ms` from now: a retry's backoff is past after a few minutes. */
+const work = (ms = 1000) => processWrite(db, gh, REPO.id, new Date(Date.now() + ms));
 const issue = async (n: number) => (await db.select().from(issues).where(eq(issues.number, n)))[0];
 
 describe('a comment from the panel', () => {
@@ -223,6 +228,13 @@ describe('a comment from the panel', () => {
     expect(await rows()).toEqual([]);
   });
 
+  it('is not offered to a token: the page alone writes', async () => {
+    const { createApiToken } = await import('../../src/auth/api-tokens.js');
+    const t = await createApiToken(db, PEOPLE.pm.id, 'agent', new Date());
+    const read = await app.inject({ url: '/api/issues/10', headers: { authorization: `Bearer ${t?.token}` } });
+    expect(read.json().github).toBeNull();
+  });
+
   it('is not offered with the switch off', async () => {
     await app.close();
     widgets.stop();
@@ -255,15 +267,15 @@ describe('closing from the panel', () => {
   });
 
   it('as a duplicate names the issue it repeats; as not planned', async () => {
-    expect((await post('mai', '/api/issues/10/close', { text: 'Same as #4.', reason: 'duplicate' })).statusCode).toBe(
+    expect((await post('mai', '/api/issues/10/close', { text: 'Same as #13.', reason: 'duplicate' })).statusCode).toBe(
       400,
     );
     expect((await post('mai', '/api/issues/10/close', { text: 'x', reason: 'wontfix' })).statusCode).toBe(400);
-    await post('mai', '/api/issues/10/close', { text: 'Same as #4.', reason: 'duplicate', duplicateOf: 4 });
+    await post('mai', '/api/issues/10/close', { text: 'Same as #13.', reason: 'duplicate', duplicateOf: 13 });
     await work();
     await work();
-    expect(gh.calls).toContain('close #10 duplicate of #4');
-    expect((await loadWriteLog(db))[0]?.text).toBe('got #10 closed as a duplicate of #4 on GitHub');
+    expect(gh.calls).toContain('close #10 duplicate of #13');
+    expect((await loadWriteLog(db))[0]?.text).toBe('got #10 closed as a duplicate of #13 on GitHub');
   });
 
   it('is refused for an epic, and while an open PR names the issue', async () => {
@@ -282,7 +294,7 @@ describe('closing from the panel', () => {
     });
     expect((await detail('pm', 10)).github).toMatchObject({
       close: false,
-      noClose: '#20, an open PR, names it: closed with its merge',
+      noClose: 'an open PR names it: closed with its merge',
     });
     expect((await post('pm', '/api/issues/10/close', { text: 'Done.', reason: 'completed' })).statusCode).toBe(409);
     expect(await rows()).toEqual([]);
@@ -325,6 +337,49 @@ describe('closing from the panel', () => {
     await work();
     await work();
     expect(gh.board.get(10)).toBe('In progress');
+  });
+});
+
+describe('a close cut short', () => {
+  it('moves only the board on its retry once GitHub took the close, and says it in the history', async () => {
+    gh.boardFails.push(Object.assign(new Error('Bad gateway'), { status: 502 }));
+    await post('pm', '/api/issues/10/close', { text: 'Fixed.', reason: 'completed' });
+    await work();
+    expect(await work()).toMatchObject({ kind: 'close', state: 'queued' });
+    expect((await issue(10))?.state).toBe('closed');
+    expect(await work(120_000)).toMatchObject({ kind: 'close', state: 'done' });
+    // Closed once, the board moved on the retry.
+    expect(gh.calls.filter((c) => c.startsWith('close'))).toEqual(['close #10 completed']);
+    expect(gh.board.get(10)).toBe('Done');
+    expect((await loadWriteLog(db))[0]?.text).toBe('got #10 closed as completed on GitHub');
+  });
+
+  it('is done when the board refuses for good, which the history says, as the issue is closed', async () => {
+    gh.boardFails.push(Object.assign(new Error('Resource not accessible by integration'), { status: 403 }));
+    await post('pm', '/api/issues/10/close', { text: 'Fixed.', reason: 'completed' });
+    await work();
+    expect(await work()).toMatchObject({ kind: 'close', state: 'done' });
+    expect((await loadWriteLog(db))[0]?.text).toBe(
+      "got #10 closed as completed on GitHub (the board's Status not moved: 403: Resource not accessible by integration)",
+    );
+  });
+
+  it('is in the history when it was not made after its comment', async () => {
+    await post('pm', '/api/issues/10/close', { text: 'Fixed.', reason: 'completed' });
+    await work();
+    await db.update(issues).set({ issueType: 'Epic' }).where(eq(issues.number, 10));
+    await work();
+    expect((await loadWriteLog(db)).map((l) => [l.text, l.state])).toEqual([
+      [`couldn't get #10 closed as completed on GitHub: ${CANCELLED.epic}`, 'skipped'],
+      ['got a comment posted as themselves on #10 on GitHub', 'done'],
+    ]);
+  });
+
+  it('names a duplicate only of an issue the Hub has', async () => {
+    const res = await post('pm', '/api/issues/10/close', { text: 'Same.', reason: 'duplicate', duplicateOf: 9999 });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toBe('no issue #9999 here to be a duplicate of');
+    expect(await rows()).toEqual([]);
   });
 });
 

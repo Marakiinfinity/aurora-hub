@@ -7,7 +7,7 @@
 // checked again just before it is sent: what happened since may have made
 // it wrong, and then it is `cancelled`, never sent.
 
-import { and, asc, desc, eq, inArray, lt, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lt, lte, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { featureIdeas, githubWrites, ideaVotes, issueClaims, issues, pullRequests } from '../db/schema.js';
 import { claimHolds, IN_PROGRESS, OFFER_STATUS } from '../domain/contribute.js';
@@ -238,23 +238,18 @@ export async function processWrite(
         .where(and(eq(issues.repoId, repoId), eq(issues.number, number)))
     )[0];
   /**
-   * The comment a close or a reopen goes with (queued with it: the same time, the same
-   * asker): posted first, as the Viewer's "Reply and close" asks; never without it.
+   * The comment a close or a reopen goes with (queued with it, named in its value): posted
+   * first, as the Viewer's "Reply and close" asks; never without it.
    */
-  const itsComment = async () =>
-    (
-      await db
-        .select({ state: githubWrites.state })
-        .from(githubWrites)
-        .where(
-          and(
-            eq(githubWrites.kind, 'reply'),
-            eq(githubWrites.number, number),
-            eq(githubWrites.askedBy, row.askedBy),
-            eq(githubWrites.createdAt, row.createdAt),
-          ),
-        )
-    )[0];
+  const itsComment = async (id: number | undefined) =>
+    id === undefined
+      ? undefined
+      : (
+          await db
+            .select({ state: githubWrites.state })
+            .from(githubWrites)
+            .where(and(eq(githubWrites.id, id), eq(githubWrites.kind, 'reply'), eq(githubWrites.number, number)))
+        )[0];
   /** Moves the board's Status to `to`, only from what `from` allows: never out of Triage. */
   const moveBoard = async (to: string, from: (status: string | null) => boolean) => {
     const item = await writer.boardItem(number, project);
@@ -267,6 +262,8 @@ export async function processWrite(
   };
   /** A person's own words, as them; a retry finds it posted already before posting again. */
   const postReply = async () => {
+    // A person's words go out as them, never as the App.
+    if (!row.asLogin) return settle('failed', { error: 'a reply is written as its writer only' });
     const marker = commentMarker(row.id);
     const since = new Date(Date.parse(iso(row.createdAt)) - 3_600_000).toISOString();
     const posted = row.attempts > 1 ? await writer.findComment(number, marker, since) : null;
@@ -274,44 +271,71 @@ export async function processWrite(
     return settle('done', { url });
   };
   const closeOrReopen = async () => {
-    const ask = JSON.parse(row.value ?? '{}') as { reason?: CloseReason; duplicateOf?: number | null; board?: boolean };
+    const ask = JSON.parse(row.value ?? '{}') as {
+      reason?: CloseReason;
+      duplicateOf?: number | null;
+      board?: boolean;
+      reply?: number;
+    };
     const held = await issueNow();
     if (!held) return cancel(CANCELLED.ended);
-    if ((await itsComment())?.state !== 'done') return cancel(CANCELLED.noSummary);
+    if ((await itsComment(ask.reply))?.state !== 'done') return cancel(CANCELLED.noSummary);
+    // A try cut short after GitHub took it (the board's move failed, or its answer was lost):
+    // the issue is as asked already, and only the board is left.
+    const took = row.attempts > 1 && held.state === (row.kind === 'reopen' ? 'open' : 'closed');
+    /**
+     * The board's Status after it, with `writes.status` on: refused for good, it doesn't undo
+     * what GitHub did, which the history says with why; otherwise tried again, the board alone.
+     */
+    const thenBoard = async (move: () => Promise<void>) => {
+      if (ask.board)
+        try {
+          await move();
+        } catch (err) {
+          if (err instanceof GitHubRateLimitError) throw err;
+          const status = (err as { status?: number }).status;
+          const why = `${status ? `${status}: ` : ''}${(err as Error).message ?? String(err)}`;
+          if (!FINAL.test(why) && row.attempts < MAX_ATTEMPTS) throw err;
+          return settle('done', { error: `the board's Status not moved: ${why}` });
+        }
+      return settle('done');
+    };
     if (row.kind === 'reopen') {
-      if (held.state !== 'closed') return cancel(CANCELLED.alreadyOpen);
-      await writer.reopenIssue(number);
+      if (!took) {
+        if (held.state !== 'closed') return cancel(CANCELLED.alreadyOpen);
+        await writer.reopenIssue(number);
+        await db
+          .update(issues)
+          .set({ state: 'open', stateReason: 'reopened', closedAt: null })
+          .where(and(eq(issues.repoId, repoId), eq(issues.number, number)));
+      }
+      // Back to Todo from Done only: a Status someone set since stays.
+      return thenBoard(() => moveBoard(OFFER_STATUS, (s) => s === DONE_STATUS));
+    }
+    if (!took) {
+      // Checked again: a PR opened, or the issue made an epic, since it was asked.
+      if (held.state !== 'open') return cancel(CANCELLED.alreadyClosed);
+      if (held.type === 'Epic') return cancel(CANCELLED.epic);
+      const [naming] = await db
+        .select({ n: pullRequests.number })
+        .from(pullRequests)
+        .where(
+          and(
+            eq(pullRequests.repoId, repoId),
+            eq(pullRequests.state, 'open'),
+            sql`(${pullRequests.closesIssues} @> ${JSON.stringify([number])}::jsonb or ${pullRequests.refsIssues} @> ${JSON.stringify([number])}::jsonb)`,
+          ),
+        )
+        .limit(1);
+      if (naming) return cancel(CANCELLED.openPr);
+      const reason = ask.reason ?? 'completed';
+      await writer.closeIssue(number, reason, ask.duplicateOf ?? null);
       await db
         .update(issues)
-        .set({ state: 'open', stateReason: 'reopened', closedAt: null })
+        .set({ state: 'closed', stateReason: reason, closedAt: now.toISOString() })
         .where(and(eq(issues.repoId, repoId), eq(issues.number, number)));
-      // Back to Todo from Done only: a Status someone set since stays.
-      if (ask.board) await moveBoard(OFFER_STATUS, (s) => s === DONE_STATUS);
-      return settle('done');
     }
-    // Checked again: a PR opened, or the issue made an epic, since it was asked.
-    if (held.state !== 'open') return cancel(CANCELLED.alreadyClosed);
-    if (held.type === 'Epic') return cancel(CANCELLED.epic);
-    const [naming] = await db
-      .select({ n: pullRequests.number })
-      .from(pullRequests)
-      .where(
-        and(
-          eq(pullRequests.repoId, repoId),
-          eq(pullRequests.state, 'open'),
-          sql`(${pullRequests.closesIssues} @> ${JSON.stringify([number])}::jsonb or ${pullRequests.refsIssues} @> ${JSON.stringify([number])}::jsonb)`,
-        ),
-      )
-      .limit(1);
-    if (naming) return cancel(CANCELLED.openPr);
-    const reason = ask.reason ?? 'completed';
-    await writer.closeIssue(number, reason, ask.duplicateOf ?? null);
-    await db
-      .update(issues)
-      .set({ state: 'closed', stateReason: reason, closedAt: now.toISOString() })
-      .where(and(eq(issues.repoId, repoId), eq(issues.number, number)));
-    if (ask.board) await moveBoard(DONE_STATUS, (s) => s !== null && s !== DONE_STATUS && s !== TRIAGE_STATUS);
-    return settle('done');
+    return thenBoard(() => moveBoard(DONE_STATUS, (s) => s !== null && s !== DONE_STATUS && s !== TRIAGE_STATUS));
   };
 
   try {
@@ -572,23 +596,30 @@ export async function loadWriteLog(db: Db, limit = 20): Promise<WriteLine[]> {
   const rows = await db
     .select()
     .from(githubWrites)
-    .where(inArray(githubWrites.state, ['done', 'skipped', 'failed']))
+    .where(
+      or(
+        inArray(githubWrites.state, ['done', 'skipped', 'failed']),
+        // A close or a reopen not made after its comment was posted: said, as the comment is there.
+        and(eq(githubWrites.state, 'cancelled'), inArray(githubWrites.kind, ['close', 'reopen'])),
+      ),
+    )
     .orderBy(desc(githubWrites.doneAt), desc(githubWrites.id))
     .limit(limit);
   return rows.map((r) => {
     // Said by whom asked: "pm got Carla unassigned from #10", "Carla got themselves assigned to #10".
     const what = whatOf(r);
+    const state = r.state === 'cancelled' ? 'skipped' : r.state;
     const text =
-      r.state === 'done'
-        ? `got ${what}`
-        : r.state === 'skipped'
+      state === 'done'
+        ? `got ${what}${r.error ? ` (${r.error})` : ''}`
+        : state === 'skipped'
           ? `couldn't get ${what}: ${r.error}`
           : `couldn't get ${what} (${r.error})`;
     return {
       at: iso(r.doneAt ?? r.createdAt),
       by: r.askedBy,
       text,
-      state: r.state as WriteLine['state'],
+      state: state as WriteLine['state'],
       number: r.number,
       url: r.url ?? null,
     };

@@ -28,12 +28,16 @@ const RULES: { pattern: RegExp; why: string }[] = [
     why: 'names an AI assistant',
   },
   {
-    pattern: /\bgenerated (with|by|using) (an? )?(ai|llm)\b/gi,
+    pattern: /\b(generated|written|made|assisted|created|drafted) (with|by|using) (an? )?(ai|llm)\b/gi,
+    why: 'says the work was AI-assisted',
+  },
+  {
+    pattern: /\bwith the help of (an? )?(ai|llm)\b/gi,
     why: 'says the work was AI-assisted',
   },
   {
     // A trailer naming whoever else wrote it: assistants sign this way.
-    pattern: /^co-authored-by:.*$/gim,
+    pattern: /^\s*co-authored-by:.*$/gim,
     why: 'a Co-Authored-By line',
   },
 ];

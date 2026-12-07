@@ -379,10 +379,10 @@ function CommentAsYou({ focus }: { focus: boolean }) {
     <section className="setting" id="github" ref={ref}>
       <h3>Comment on GitHub as you</h3>
       <p className="hint">
-        GitHub assigns an issue only to someone who commented on it, unless they are in the organisation. When you claim
-        one it can't assign you to yet, the Hub says “I'm taking this one.” on it as you, then assigns you. Nothing else
-        is written as you. You allow it once, here (GitHub may ask you to confirm); the Hub keeps the authorization
-        encrypted.
+        The Hub writes on GitHub as you only for these: when you claim an issue GitHub can't assign you to yet (you
+        never commented on it, and aren't in the organisation), it says “I'm taking this one.” on it, then assigns you;
+        and what you write in an issue's panel, when you post it there. You allow it once, here (GitHub may ask you to
+        confirm); the Hub keeps the authorization encrypted.
       </p>
       <div className="token-form">
         {given ? (

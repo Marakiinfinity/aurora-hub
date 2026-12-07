@@ -16,8 +16,8 @@ export async function queueReply(db: Db, number: number, login: string, text: st
 
 /**
  * `login` closes issue `number` for `reason`, after `text` (the summary) is
- * posted as them. Both in one transaction: the close finds its comment by
- * the time they share (src/github/write-queue.ts).
+ * posted as them. Both in one transaction, the close naming its comment
+ * (`reply`), which the queue sends first and checks (src/github/write-queue.ts).
  */
 export async function queueClose(
   db: Db,
@@ -27,19 +27,25 @@ export async function queueClose(
   close: { reason: CloseReason; duplicateOf: number | null; board: boolean },
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    await tx.insert(githubWrites).values({ kind: 'reply', number, login, askedBy: login, asLogin: login, value: text });
+    const [reply] = await tx
+      .insert(githubWrites)
+      .values({ kind: 'reply', number, login, askedBy: login, asLogin: login, value: text })
+      .returning({ id: githubWrites.id });
     await tx
       .insert(githubWrites)
-      .values({ kind: 'close', number, login, askedBy: login, value: JSON.stringify(close) });
+      .values({ kind: 'close', number, login, askedBy: login, value: JSON.stringify({ ...close, reply: reply?.id }) });
   });
 }
 
 /** `login` reopens issue `number`, after `text` (why) is posted as them. */
 export async function queueReopen(db: Db, number: number, login: string, text: string, board: boolean): Promise<void> {
   await db.transaction(async (tx) => {
-    await tx.insert(githubWrites).values({ kind: 'reply', number, login, askedBy: login, asLogin: login, value: text });
+    const [reply] = await tx
+      .insert(githubWrites)
+      .values({ kind: 'reply', number, login, askedBy: login, asLogin: login, value: text })
+      .returning({ id: githubWrites.id });
     await tx
       .insert(githubWrites)
-      .values({ kind: 'reopen', number, login, askedBy: login, value: JSON.stringify({ board }) });
+      .values({ kind: 'reopen', number, login, askedBy: login, value: JSON.stringify({ board, reply: reply?.id }) });
   });
 }

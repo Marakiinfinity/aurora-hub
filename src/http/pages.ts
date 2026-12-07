@@ -315,8 +315,9 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
             .from(milestones)
             .where(and(eq(milestones.repoId, i.repoId), eq(milestones.number, i.milestoneNumber)));
     const claim = (snap.claims ?? []).find((c) => c.number === n);
-    // A planner's View as reads it as the person: nothing to write then.
-    const github = req.user && o.issueActions ? await o.issueActions(req.user, row as IssueRow) : null;
+    // What the signed-in reader may write on it (null for a token's read: the page only writes).
+    const github =
+      req.user && req.authVia === 'session' && o.issueActions ? await o.issueActions(req.user, row as IssueRow) : null;
     const detail = buildIssueDetail(
       {
         number: i.number,

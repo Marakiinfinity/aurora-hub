@@ -39,4 +39,11 @@ test('the issue panel comments as you once allowed, holds back what it may not s
   await expect(panel.getByRole('radio', { name: 'Not planned' })).toBeVisible();
   await panel.getByText('Duplicate of', { exact: true }).click();
   await expect(panel.getByRole('button', { name: 'Comment and close' })).toBeDisabled();
+  // The start follows the reason while untouched: a duplicate names the issue it repeats.
+  await panel.getByRole('textbox', { name: 'The issue it repeats' }).fill('940');
+  await expect(panel.getByRole('textbox', { name: 'The summary, posted first' })).toHaveValue('Duplicate of #940.');
+
+  // Others' specs open this panel as the tester too: their leave taken back, as it was.
+  const stopped = await page.evaluate(async () => (await fetch('/api/me/grant', { method: 'DELETE' })).status);
+  expect(stopped).toBe(200);
 });

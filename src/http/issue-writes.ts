@@ -75,10 +75,11 @@ export function issueWrites(o: IssueWritesOptions) {
     let noClose: string | null = null;
     if (mayClose && issue.state === 'open') {
       const pr = await namedByOpenPr(issue.number);
+      // Not the PR's number: the reader's access may not show it.
       noClose = isEpic(issue)
         ? 'an epic is closed by its sub-issues'
         : pr !== null
-          ? `#${pr}, an open PR, names it: closed with its merge`
+          ? 'an open PR names it: closed with its merge'
           : null;
     }
     return {
@@ -177,6 +178,12 @@ export function issueWrites(o: IssueWritesOptions) {
         duplicateOf = Number(body.duplicateOf);
         if (!Number.isSafeInteger(duplicateOf) || duplicateOf < 1 || duplicateOf === g.issue.number)
           return reply.code(400).send({ error: 'a duplicate names the issue it repeats' });
+        // An issue of this repository the Hub has: otherwise the summary would be posted, then the close fail.
+        const [target] = await o.db
+          .select({ n: issues.number })
+          .from(issues)
+          .where(and(eq(issues.repoId, g.issue.repoId), eq(issues.number, duplicateOf)));
+        if (!target) return reply.code(400).send({ error: `no issue #${duplicateOf} here to be a duplicate of` });
       }
       await queueClose(o.db, g.issue.number, g.login, g.text, { reason, duplicateOf, board: o.writes.status });
       return done(reply);

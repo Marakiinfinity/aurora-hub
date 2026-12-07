@@ -180,8 +180,10 @@ them: Settings › **Comment on GitHub as you** › Allow on GitHub.
   asks again (a token refused within a minute of its renewal is tried
   again first, GitHub may not know it everywhere yet); the comment it was for fails, said in the history, and the
   claim stays on the Hub.
-- **Used for one line only**: the claim's "I'm taking this one." (the
-  owner's wording), a `comment` written as them (`as_login`), queued
+- **Used for two things only**: what they post themselves from an issue's
+  panel (`reply`, [below](#from-the-issue-panel)), and the claim's "I'm
+  taking this one." (the owner's wording), a `comment` written as them
+  (`as_login`), queued
   before the claim's assignment and sent only when GitHub can't assign
   them without it (the owner's choice: a team member's claim leaves no
   comment), only for the claim still waiting for its assignment, on an
@@ -197,8 +199,8 @@ them: Settings › **Comment on GitHub as you** › Allow on GitHub.
   next sign-in). A comment queued when their leave ended fails, said in
   the history, and the claim stays on the Hub.
 - **Needs** the App, `secrets/user_token_key` ([deploy](deploy.md)) and
-  `writes.claims`: Settings offers it only then, and claims work as before
-  without it. With `writes.claims` off, an authorization given before can
+  `writes.claims` or `writes.issues`: Settings offers it only then, and
+  claims work as before without it. With both off, an authorization given before can
   still be stopped, and is still revoked when its giver leaves the team;
   without the key, the ones kept stay unused until it comes back.
 
@@ -220,16 +222,23 @@ leave, the panel leads to Settings). Done the way the Aurora Viewer's
   the QA's list). Never an epic (its sub-issues close it), nor while an
   open PR closes or refers to the issue (its merge does): the panel says
   why, the route answers 409, and the queue checks again before it sends.
-  The close waits for its summary: if that isn't posted, the issue stays
-  open. The assignment stays.
+  A duplicate names an issue of the repository the Hub has. The close
+  waits for its summary: if that isn't posted, the issue stays open; one
+  not made after its summary is posted is in the history with why. The
+  assignment stays. A board GitHub refuses for good doesn't undo the
+  close: the history says it with the close; a try cut short after GitHub
+  closed it moves the board alone. Whether the board moves is decided
+  when it is asked (`writes.status` then).
 - **Reopen**: planners and maintainers only. Why first, as them, then the
   App reopens it and moves the board's Status back to Todo from Done.
 - **The draft check** (`src/domain/draft-check.ts`) reads each comment as
   it is written: one that names an AI assistant, says the work was
   AI-assisted, or carries a Co-Authored-By line can't be posted until it
   is taken out (the owner's choice); the server refuses it too (422, with
-  what it found). In English, facts only: the procedure's other rules are
-  the writer's.
+  what it found). It has no way past: a comment that must name one (a bug
+  in a viewer feature built on an assistant, an avatar called Claude) is
+  written on GitHub. In English, facts only: the procedure's other rules
+  are the writer's.
 - **From the page only**: a session and the Hub's exact Origin, never a
   token. An agent drafts; its human posts.
 - **Needs** the App, `secrets/user_token_key` and `writes.issues`; the
