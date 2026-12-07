@@ -166,6 +166,10 @@ PRs and issues have two levels more, between all and their own:
   milestone or an epic, matched as the Focus orders the work (a PR by its
   issues' milestones and epics too). An ended Focus names nothing.
 
+An epic of someone's areas is shown to them whatever their level, as an
+issue offered to them is: a planner gave it to them, and their "Your epics"
+names it. What sits under it still follows their level.
+
 A planner changing someone's areas, or the Focus, changes what they see at
 the next update of the pages.
 

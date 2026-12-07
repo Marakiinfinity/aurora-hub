@@ -49,6 +49,7 @@ export type {
   WidgetId,
   WidgetModel,
 } from '../../src/widgets/model.js';
+export type { MyEpic, MyEpicIssue } from '../../src/widgets/my-epics.js';
 export type { MyWork, Stage, WorkItem } from '../../src/widgets/my-work.js';
 export type {
   EpicPageModel,

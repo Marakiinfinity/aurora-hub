@@ -7,9 +7,10 @@
 import { IconChevronDown, IconChevronRight } from '@tabler/icons-react';
 import { useState } from 'react';
 import { sessionWhy, TRACK } from '../../src/domain/plain-words';
+import { MyEpics } from './MyEpics';
 import { follow } from './route';
 import { Since } from './time';
-import type { ExplainedPr, PrGroup, YourWork } from './types';
+import type { ExplainedPr, MyEpic, PrGroup, YourWork } from './types';
 import { Tag, type Tone, WorkRow } from './WorkRow';
 
 const GROUPS: { id: PrGroup; label: string; tone: Tone | null }[] = [
@@ -152,13 +153,15 @@ function Track({ p }: { p: ExplainedPr }) {
 }
 
 /** Beside them: their review slots, their machines, and the guide until a first merge. */
-export function YourSide({ yours }: { yours: YourWork }) {
+/** The side column; `epics`: the reader's "Your epics", first when they have area epics. */
+export function YourSide({ yours, epics }: { yours: YourWork; epics?: MyEpic[] }) {
   const s = yours.slots;
   return (
     <aside className="your-side" aria-labelledby="your-side">
       <h2 id="your-side" className="visually-hidden">
         Around your work
       </h2>
+      <MyEpics epics={epics} />
       {s ? (
         <section className="side-panel" aria-labelledby="your-slots">
           <h3 id="your-slots">Your review slots</h3>

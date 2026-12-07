@@ -81,7 +81,11 @@ people can share a label or an epic: the page marks it, and saves it.
 
 Epics serve the work a label can't single out: crash reports, say, all
 carry the same area label as the rest of that area, but sit under their
-own epics.
+own epics. Whoever has epics in their areas gets **Your epics** on Today's
+side column (and on Contribute, for a contributor): each epic with how much
+is left to take and the next issues in their queue's order
+([Today](dashboard.md#control-room)). The epic itself shows to them whatever
+their access level; what sits under it follows their level.
 
 A contributor's areas also **offer** them the Todo issues nobody is
 assigned that carry one, or sit under one of their epics, on the

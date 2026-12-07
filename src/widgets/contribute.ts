@@ -11,6 +11,7 @@ import { linkedIssues } from '../domain/issue-refs.js';
 import { compareRanked, type Ranked, rank } from '../domain/priorities.js';
 import { isEpic } from './epics.js';
 import { issuePlace, type PrView, prView, queueEntries, type Snapshot } from './model.js';
+import { buildMyEpics, type MyEpic } from './my-epics.js';
 import { claimActivity } from './quiet-claims.js';
 import { buildYourWork, type YourWork } from './your-prs.js';
 
@@ -76,6 +77,8 @@ export interface ContributeModel {
   offerable: OfferableIssue[];
   /** The reader's own work explained (./your-prs.ts); null for a planner, who sees everyone's lists. */
   yours: YourWork | null;
+  /** The epics of the reader's Areas (./my-epics.ts), for a contributor's "Your epics"; empty for a planner. */
+  epics: MyEpic[];
 }
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -173,6 +176,7 @@ export function buildContribute(
       people: [contributePerson(reader.login, reader.roles, snap)],
       offerable: [],
       yours: buildYourWork(reader.login, snap),
+      epics: buildMyEpics(reader.login, snap),
     };
   const byLogin = new Map<string, { login: string; roles: readonly string[] }>();
   // Someone known only by a planner's offer or a claim: no role known, so only the picks.
@@ -189,5 +193,6 @@ export function buildContribute(
       .map((b) => ({ number: b.number, title: b.title, status: b.boardStatus }))
       .sort((a, b) => b.number - a.number),
     yours: null,
+    epics: [],
   };
 }

@@ -323,6 +323,9 @@ export class Visibility {
       if (this.inAreas(level, i.labels, nums(milestone), nums(epic))) return true;
     }
     if (hasLabel(i.labels, labels)) return true;
+    // An epic of their Areas, whatever the level: a planner gave it to them, and their "Your epics" names it.
+    // What sits under it still follows their level.
+    if ((this.ctx.areaEpics ?? []).includes(i.number)) return true;
     // An issue offered to them to take, or claimed (src/domain/contribute.ts), whatever the level.
     if (this.ctx.offered?.(i.number)) return true;
     // An issue to test is shown to whoever its QA work is shown to.

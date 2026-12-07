@@ -421,7 +421,17 @@ stage, each item once (`web/src/Today.tsx`):
 - **In flight** and **Waiting on others** folded to one line each (how
   many, and the first two), opening on a click; **Parked** (drafts, PRs on
   hold, what the limits left out) a line under them.
-- Beside them (under them on a narrower screen): **Done today** (the PRs of
+- Beside them (under them on a narrower screen): first **Your epics**, only
+  for someone with epics in their [areas](priorities.md#areas): every one of
+  them, most issues to take first, those sharing a title's prefix ("1.0
+  Crashes: …") under it with their names read without it. A row gives the
+  epic's name, how many of its sub-issues are closed (GitHub's count, as on
+  the Epics card), a thin progress line and how many are **to take** (open,
+  in Todo, nobody assigned or claiming them, those your access shows). A row
+  opens in place, one at a time: how many are in progress, with the QA and
+  waiting on the reporter, the first three to take in your queue's order
+  (Priority, Focus, areas, then time waiting; each opens its panel), **Open
+  the epic** (its page) and its GitHub link. Then **Done today** (the PRs of
   others you posted a review on, each once, and the PRs merged that you
   wrote or merged yourself, a contributor's PR you merged included, each
   once, since midnight where you are; the model sends the last 36 hours'
@@ -705,7 +715,8 @@ whose asking.
     **Never mind**. **Assigned to you**, when there is any: the open issues
     assigned to them on GitHub, epics left out. Both with the PRs closing
     them or referring to them (`Refs #n`) that their access shows.
-  - Beside them: **Your review slots** (an outside contributor's: how many
+  - Beside them: **Your epics**, as on Today, for a contributor with epics
+    in their areas; **Your review slots** (an outside contributor's: how many
     of their PRs are reviewed, of the limit, and which wait in line), **My
     machines**, and a **First time here?** guide (building the viewer,
     claiming, the PR title and description, the slots) that folds away for

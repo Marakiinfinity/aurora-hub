@@ -6,6 +6,7 @@
 // today: the page knows where its day starts, the server doesn't.
 
 import type { Snapshot } from './model.js';
+import { buildMyEpics, type MyEpic } from './my-epics.js';
 import { buildMyWork, type MyWork, type Role, type Stage, type WorkFor, type WorkItem } from './my-work.js';
 
 export { sessionWhy, type TodaySession } from './my-work.js';
@@ -50,6 +51,12 @@ export interface TodayModel extends Pick<MyWork, 'login' | 'planner' | 'maintain
    * not among the merges. Absent from a model built before it.
    */
   done?: { reviewed: { pr: number; at: string }[]; merged: { number: number; at: string }[] };
+  /**
+   * The epics of their Areas, with what is left to take in each (./my-epics.ts):
+   * the side column's "Your epics". Empty without area epics. Absent from a
+   * model built before it.
+   */
+  epics?: MyEpic[];
 }
 
 /** How far back `done` looks: a whole day wherever the reader is. */
@@ -95,7 +102,7 @@ export function todayOf(work: MyWork): TodayModel {
 }
 
 export function buildToday(login: string, snap: Snapshot, who: WorkFor = {}): TodayModel {
-  return { ...todayOf(buildMyWork(login, snap, who)), done: doneOf(login, snap) };
+  return { ...todayOf(buildMyWork(login, snap, who)), done: doneOf(login, snap), epics: buildMyEpics(login, snap) };
 }
 
 /** Their reviews of others' PRs, and the PRs they wrote or merged, merged lately (`DONE_MS`). */

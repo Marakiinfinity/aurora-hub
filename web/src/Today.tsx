@@ -14,6 +14,7 @@ import {
 } from '@tabler/icons-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useOpenIssue } from './IssuePanel';
+import { MyEpics } from './MyEpics';
 import { useOpenPr } from './PrPanel';
 import { todayIn, useRoleView } from './roleView';
 import { follow, prPath, teamPath } from './route';
@@ -160,6 +161,7 @@ export function TodayPage() {
           <h2 id="today-side" className="visually-hidden">
             Around your work
           </h2>
+          <MyEpics epics={data.epics} />
           {view === 'all' || reports ? <DoneToday done={data.done} /> : null}
           {view === 'all' || reports ? <MyPrs login={data.login} /> : null}
           {reports ? <MyMachines login={data.login} /> : null}

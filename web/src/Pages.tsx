@@ -1062,7 +1062,7 @@ export function ContributePage() {
                       </Section>
                     ) : null}
                   </div>
-                  {data.yours ? <YourSide yours={data.yours} /> : null}
+                  {data.yours ? <YourSide yours={data.yours} epics={data.epics} /> : null}
                 </div>
               </div>
             ))

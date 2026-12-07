@@ -2648,6 +2648,213 @@ a.person-link:hover {
 .side-panel p {
   margin: 0;
 }
+
+/* Your epics (MyEpics.tsx): one row per epic of their Areas, opening in place. */
+.my-epics {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+}
+.my-epics-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+.side-panel .my-epics-title,
+.my-epics-total,
+.my-epics-label {
+  margin: 0;
+  font-size: var(--fs-12);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.side-panel .my-epics-title {
+  color: var(--ink);
+}
+.my-epics-total {
+  margin-left: auto;
+  color: var(--amber);
+}
+.side-panel .my-epics-label {
+  color: var(--muted-dim);
+}
+.my-epics-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.my-epics-list,
+.my-epic-next {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.my-epic {
+  padding: var(--sp-3) 0 var(--sp-3) var(--sp-3);
+  border-left: 2px solid var(--surface-2);
+}
+.my-epic + .my-epic {
+  border-top: 1px solid var(--surface-2);
+}
+.my-epic:hover:not(.open) {
+  background: color-mix(in srgb, var(--surface-2) 45%, transparent);
+}
+.my-epic.open {
+  border-left-color: var(--violet-light);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--violet) 12%, transparent), transparent 80%);
+}
+.my-epic-top {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  padding: 0 var(--sp-2) 0 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.my-epic-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.my-epic-name {
+  color: var(--ink);
+  font-size: var(--fs-14);
+  font-weight: 700;
+  line-height: 1.3;
+}
+.my-epic-sub {
+  color: var(--muted-dim);
+  font-size: var(--fs-12);
+}
+.my-epic-take {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1;
+}
+.my-epic-take-n {
+  color: var(--amber);
+  font-size: var(--fs-20);
+  font-variant-numeric: tabular-nums;
+}
+.my-epic-take-l {
+  margin-top: var(--sp-1);
+  color: var(--muted);
+  font-size: var(--fs-12);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.my-epic-meter {
+  height: 2px;
+  margin: var(--sp-2) var(--sp-2) 0 0;
+  background: var(--surface-2);
+}
+.my-epic-meter span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--violet), var(--teal));
+}
+.my-epic-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+  padding-right: var(--sp-2);
+}
+.my-epic-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+.my-epic-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: var(--fs-12);
+}
+.my-epic-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.my-epic-dot-progress {
+  background: var(--teal);
+}
+.my-epic-dot-qa {
+  background: var(--violet-light);
+}
+.my-epic-dot-waiting {
+  background: var(--muted-dim);
+}
+.my-epic-next {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.my-epic-issue {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.my-epic-issue:hover {
+  background: var(--surface-3);
+}
+.my-epic-issue-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.my-epic-issue-title {
+  color: var(--ink);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.my-epic-issue-meta {
+  font-size: var(--fs-12);
+}
+.my-epic-actions {
+  display: flex;
+  gap: var(--sp-2);
+  margin-top: var(--sp-1);
+}
+.my-epic-open {
+  flex: 1;
+  justify-content: center;
+  padding: var(--sp-2) var(--sp-3);
+}
+.my-epic-actions .my-epic-open,
+.my-epic-actions .my-epic-github {
+  margin: 0;
+  background: color-mix(in srgb, var(--violet) 22%, var(--surface-1));
+  color: var(--ink);
+}
+.my-epic-actions .my-epic-open:hover,
+.my-epic-actions .my-epic-github:hover {
+  background: color-mix(in srgb, var(--violet) 34%, var(--surface-1));
+  color: var(--ink);
+}
 .done-counts {
   display: flex;
   gap: var(--sp-4);

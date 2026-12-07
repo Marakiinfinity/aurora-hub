@@ -177,6 +177,8 @@ export class WidgetService {
       snap.offers,
       snap.claims,
       snap.priorities?.areas,
+      // An Areas' epics show what sits under them, at the `areas` and `focus` levels.
+      snap.priorities?.areaEpics,
       // The Focus in force widens a rule at `focus`: set, ended, or following the next milestone.
       focusItems(snap.priorities?.focus ?? null, snap.milestones ?? [], snap.computedAt),
     ]);

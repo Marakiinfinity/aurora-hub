@@ -1,7 +1,7 @@
 // Priorities, on the Team page: a planner sets the Focus (a label and a
 // milestone, Focus only tried in the preview), puts the reviews first and
 // gives two people areas sharing a label and an epic in their side panels;
-// Today says so, with each row's reason.
+// Today says so, with each row's reason, and lists the epic in Your epics.
 
 import { expect, type Page, test } from '@playwright/test';
 
@@ -108,4 +108,14 @@ test('a planner sets the Focus, reviews first and the Areas, and Today follows t
   });
   await expect(next.locator('.row', { hasText: '#45' })).toContainText('PR review');
   await expect(next.locator('.row', { hasText: 'Fog in busy regions' })).toContainText('Urgent');
+
+  // Their area epic in Your epics, beside: how far it is and what is left to take; a row opens on what moves, and leads to its page.
+  const epics = page.getByRole('region', { name: 'Your epics' });
+  const hud = epics.getByRole('button', { name: '1.0 HUDs: 0 to take' });
+  await expect(hud).toContainText('20/27 closed');
+  await hud.click();
+  await expect(hud).toHaveAttribute('aria-expanded', 'true');
+  await expect(epics.locator('.my-epic-chip')).toHaveText(['1 in progress']);
+  await epics.getByRole('link', { name: 'Open the epic' }).click();
+  await expect(page).toHaveURL(/\/epic\/903$/);
 });
