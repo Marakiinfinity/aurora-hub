@@ -2,17 +2,21 @@
 // propose and vote, an idea's score, when it is approved, and the feature
 // request issue the Hub opens for it.
 
-import { workRoles } from '../access/access.js';
-
 /** The score an idea needs when the planners set none. */
 export const DEFAULT_THRESHOLD = 3;
 export const MAX_THRESHOLD = 50;
 export const TITLE_MAX = 120;
 export const BODY_MAX = 4000;
 
-/** The team proposes and votes: a planner, maintainer, dev or QA. A contributor alone doesn't. */
+const TEAM_ROLES = ['planner', 'maintainer', 'dev', 'qa'];
+
+/**
+ * The team proposes and votes: a planner, maintainer, dev or QA, named so.
+ * A contributor alone doesn't, nor anyone with no role (whom the work
+ * engine takes for a dev): the votes open issues on GitHub.
+ */
 export function canVote(roles: readonly string[] | undefined): boolean {
-  return workRoles(roles).some((h) => h !== 'contributor');
+  return !!roles?.some((r) => TEAM_ROLES.includes(r));
 }
 
 export interface Score {

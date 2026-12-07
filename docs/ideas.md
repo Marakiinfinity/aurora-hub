@@ -7,12 +7,12 @@ there the idea follows its issue to the merge.
 
 ## Who does what
 
-| Who                                      | Can                                                                                   |
-| ---------------------------------------- | ------------------------------------------------------------------------------------- |
-| Everyone signed in                       | read every idea, its score and how its issue goes                                     |
-| The team: a planner, maintainer, dev, QA | propose an idea, vote on any idea that is voting                                      |
-| An idea's author                         | edit or withdraw it while it is voting                                                |
-| A planner                                | the same on anyone's, decline one (saying why), set the threshold, try an issue again |
+| Who                                                                                   | Can                                                                                   |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Everyone signed in                                                                    | read every idea, its score and how its issue goes                                     |
+| The team: a planner, maintainer, dev, QA (by role: someone with no role doesn't vote) | propose an idea, vote on any idea that is voting                                      |
+| An idea's author                                                                      | edit or withdraw it while it is voting                                                |
+| A planner                                                                             | the same on anyone's, decline one (saying why), set the threshold, try an issue again |
 
 A contributor alone reads them only: an outside person can't push an issue
 onto the board (the owner's choice).
@@ -44,7 +44,9 @@ Hub's App opens the issue on the Hub's repository:
   where a planner sorts it (when the board adds new issues itself), as any
   new issue.
 - Opened once: GitHub may have opened an issue it didn't answer for, so a
-  failure other than a rate limit is not tried again by itself. The idea
+  failure other than a rate limit, or a restart while it was being opened,
+  is not tried again by itself. Once GitHub has answered, the idea is
+  linked to its issue before anything else is done. The idea
   says why, and a planner's **Try again** sends it again once they have
   checked GitHub.
 - With the switch off, an approved idea waits, saying so; the first start

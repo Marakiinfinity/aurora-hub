@@ -45,7 +45,8 @@ assignee or milestone): the board's Triage is where a planner sorts it
   up at once on a 403, 404, 410 or 422. A write left mid-way by a restart
   is sent again (GitHub takes an assign or unassign twice the same). An
   `open-issue` is the exception: GitHub may have opened an issue it didn't
-  answer for, so any failure but a rate limit fails it at once, and a
+  answer for, so any failure but a rate limit fails it at once, and so
+  does one left mid-way by a restart or by the switch turned off; a
   planner's Try again on the Ideas page sends it again once they have
   looked.
 - **Checked before it is sent.** An assign goes only for a claim still

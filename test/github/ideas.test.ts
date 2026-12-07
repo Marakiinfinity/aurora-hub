@@ -12,7 +12,13 @@ import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
 import { featureIdeas, githubWrites, issues, pullRequests } from '../../src/db/schema.js';
 import { GitHubRateLimitError } from '../../src/github/client.js';
-import { abandonQueued, loadWriteLog, processWrite } from '../../src/github/write-queue.js';
+import {
+  abandonQueued,
+  INTERRUPTED,
+  loadWriteLog,
+  processWrite,
+  requeueSending,
+} from '../../src/github/write-queue.js';
 import type { GitHubWriter, RestIssue } from '../../src/github/writes.js';
 import type { IdeasAnswer } from '../../src/http/ideas.js';
 import { buildServer } from '../../src/http/server.js';
@@ -242,6 +248,26 @@ describe('its issue', () => {
     expect(await writes()).toEqual([['open-issue', id, null, 'cancelled']]);
     expect(await queueApproved(db)).toEqual([id]);
     expect(await work()).toMatchObject({ state: 'done' });
+  });
+
+  it('is never sent again by itself when it was left mid-way: GitHub may have opened it', async () => {
+    const id = await approve();
+    const sending = () =>
+      db.update(githubWrites).set({ state: 'sending', attempts: 1 }).where(eq(githubWrites.ideaId, id));
+    // A restart while it was being opened.
+    await sending();
+    await requeueSending(db, NOW);
+    expect(await writes()).toEqual([['open-issue', id, null, 'failed']]);
+    expect(await ideaOf(id)).toMatchObject({ state: 'approved', write: { state: 'failed', error: INTERRUPTED } });
+    expect(await work()).toBeNull();
+    expect(gh.opened).toEqual([]);
+
+    // The same when the switch was turned off meanwhile: not cancelled, so the next start with it on doesn't queue it.
+    expect(await retryIdeaIssue(db, id, 'pm')).toBe(true);
+    await db.update(githubWrites).set({ state: 'sending' }).where(eq(githubWrites.state, 'queued'));
+    await abandonQueued(db, NOW, ['open-issue']);
+    expect((await writes()).at(-1)?.[3]).toBe('failed');
+    expect(await queueApproved(db)).toEqual([]);
   });
 
   it('is left alone when only the claims are switched off', async () => {

@@ -11,6 +11,9 @@ describe('who votes', () => {
     expect(canVote(['qa'])).toBe(true);
     expect(canVote(['contributor', 'qa'])).toBe(true);
     expect(canVote(['contributor'])).toBe(false);
+    // No role: the work engine takes them for a dev, but the votes open issues.
+    expect(canVote([])).toBe(false);
+    expect(canVote(undefined)).toBe(false);
   });
 });
 

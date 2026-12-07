@@ -39,8 +39,20 @@ type Row = typeof githubWrites.$inferSelect;
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** After a crash, a write left mid-way is tried again: GitHub takes an assign or unassign twice the same. */
-export async function requeueSending(db: Db) {
+export async function requeueSending(db: Db, now: Date = new Date()) {
+  // But an issue: GitHub may have opened it before the crash, and a second try would open another.
+  await interruptOpening(db, now);
   await db.update(githubWrites).set({ state: 'queued' }).where(eq(githubWrites.state, 'sending'));
+}
+
+/** Why an idea's issue left mid-way is not sent again by itself: a planner looks first, then tries again. */
+export const INTERRUPTED = 'interrupted while opening it: check GitHub before trying again';
+
+async function interruptOpening(db: Db, now: Date) {
+  await db
+    .update(githubWrites)
+    .set({ state: 'failed', error: INTERRUPTED, doneAt: now.toISOString() })
+    .where(and(eq(githubWrites.state, 'sending'), eq(githubWrites.kind, 'open-issue')));
 }
 
 /** GitHub's statuses that refuse a write for good: the App's permission, no such issue, not valid. */
@@ -143,15 +155,21 @@ export async function processWrite(
     const votes = await db.select({ v: ideaVotes.value }).from(ideaVotes).where(eq(ideaVotes.ideaId, idea.id));
     const { title, body } = issueOf(idea, scoreOf(votes.map((v) => v.v)), await loadThreshold(db), ideaUrl(idea.id));
     const issue = await writer.openIssue(title, body);
+    // The link first, alone: an error after it (storing the issue, settling) must never leave
+    // an issue on GitHub that the idea doesn't know, for a Try again to open twice.
     await db.transaction(async (tx) => {
-      await storeIssueRest(tx, repoId, issue);
-      await tx.update(githubWrites).set({ number: issue.number }).where(eq(githubWrites.id, row.id));
+      await tx
+        .update(githubWrites)
+        .set({ number: issue.number, state: 'done', error: null, doneAt: now.toISOString() })
+        .where(eq(githubWrites.id, row.id));
       await tx
         .update(featureIdeas)
         .set({ state: 'issued', issueNumber: issue.number, updatedAt: sql`now()` })
         .where(eq(featureIdeas.id, idea.id));
     });
-    return { ...(await settle('done')), number: issue.number as number };
+    // The webhook brings it too: a failure here only waits for it.
+    await storeIssueRest(db, repoId, issue).catch(() => undefined);
+    return { ...outcome('done'), number: issue.number as number };
   };
 
   try {
@@ -245,6 +263,8 @@ export async function abandonQueued(
   kinds: readonly WriteKind[] = ['assign', 'unassign', 'open-issue'],
 ) {
   if (!kinds.length) return;
+  // An issue left mid-way may be on GitHub: failed, for a planner to check, never queued again by itself.
+  if (kinds.includes('open-issue')) await interruptOpening(db, now);
   await db
     .update(githubWrites)
     .set({ state: 'cancelled', error: CANCELLED.switchedOff, doneAt: now.toISOString() })
