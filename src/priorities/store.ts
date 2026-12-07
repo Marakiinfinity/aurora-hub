@@ -1,6 +1,6 @@
 // The planners' steering in the database: the team's Focus, reviews before
-// new work, and each person's Areas, with a line in the history for every
-// change.
+// new work, whether devs are offered their Areas' open issues, and each
+// person's Areas, with a line in the history for every change.
 
 import { asc, desc, eq } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
@@ -24,7 +24,13 @@ export async function loadTeamPriorities(db: Db): Promise<TeamPriorities> {
     areas[a.login] = a.labels;
     if (a.epics.length) areaEpics[a.login] = a.epics;
   }
-  return { focus: row?.focus ?? null, reviewsFirst: row?.reviewsFirst ?? false, areas, areaEpics };
+  return {
+    focus: row?.focus ?? null,
+    reviewsFirst: row?.reviewsFirst ?? false,
+    devOffers: row?.devOffers ?? false,
+    areas,
+    areaEpics,
+  };
 }
 
 export async function recentLog(db: Db, limit = 20) {
@@ -145,6 +151,21 @@ export async function setReviewsFirst(db: Db, first: boolean, by: string): Promi
     await tx.insert(queueLog).values({
       by,
       text: first ? 'put the reviews before new work' : 'put the reviews among the work, by their labels',
+    });
+  });
+}
+
+/** Whether devs are offered the open issues of their Areas, in Up next, to claim. */
+export async function setDevOffers(db: Db, on: boolean, by: string): Promise<void> {
+  const at = new Date().toISOString();
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(teamPriorities)
+      .values({ id: ROW, devOffers: on, setBy: by, setAt: at })
+      .onConflictDoUpdate({ target: teamPriorities.id, set: { devOffers: on, setBy: by, setAt: at } });
+    await tx.insert(queueLog).values({
+      by,
+      text: on ? 'offered devs the open issues of their areas' : 'stopped offering devs the open issues of their areas',
     });
   });
 }

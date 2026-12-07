@@ -114,20 +114,21 @@ export function usePriorities() {
   const done = () => qc.invalidateQueries({ queryKey: ['priorities'] });
   const on = { onMutate: () => setFailed(null), onSuccess: done, onError: (e: Error) => setFailed(e) };
   const reviews = useMutation({ mutationFn: (first: boolean) => put('/api/priorities/reviews', { first }), ...on });
+  const devOffers = useMutation({ mutationFn: (v: boolean) => put('/api/priorities/dev-offers', { on: v }), ...on });
   const clearFocus = useMutation({ mutationFn: () => put('/api/priorities/focus', { focus: null }), ...on });
   const removeAreas = useMutation({
     mutationFn: (login: string) => put(`/api/priorities/areas/${encodeURIComponent(login)}`, { labels: [], epics: [] }),
     ...on,
   });
-  return { data, error, failed, done, reviews, clearFocus, removeAreas };
+  return { data, error, failed, done, reviews, devOffers, clearFocus, removeAreas };
 }
 
 export type PrioritiesState = ReturnType<typeof usePriorities>;
 
-/** The team's Focus as it holds, its editor, and reviews before new work. */
+/** The team's Focus as it holds, its editor, reviews before new work, and devs' offers. */
 export function FocusCard({ p, data }: { p: PrioritiesState; data: PrioritiesAnswer }) {
   const [editingFocus, setEditingFocus] = useState(false);
-  const { reviews, clearFocus, done } = p;
+  const { reviews, devOffers, clearFocus, done } = p;
   return (
     <div className="setting priorities">
       <div className="focus-now">
@@ -192,6 +193,18 @@ export function FocusCard({ p, data }: { p: PrioritiesState; data: PrioritiesAns
         />
         Reviews before new work: the PRs ready for someone's review come before their issues of the same Priority
         {data.focus?.only ? ', and Focus only leaves them in' : ''}
+      </label>
+
+      <h3>Offers</h3>
+      <label className="reviews-first">
+        <input
+          type="checkbox"
+          checked={data.devOffers}
+          disabled={devOffers.isPending}
+          onChange={(e) => devOffers.mutate(e.target.checked)}
+        />
+        Offer issues in their areas to devs: each dev's Up next ends with every open issue of their areas nobody is on,
+        that their access shows, to claim
       </label>
     </div>
   );

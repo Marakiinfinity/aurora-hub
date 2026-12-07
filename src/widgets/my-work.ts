@@ -12,7 +12,9 @@
 //    to nudge, Todo left untouched, offers and claims gone quiet, a
 //    contributor free after a merge, people blocked).
 // 2. next (Up next): the next PRs to review, their Todo issues, their urgent
-//    Triage issues, their claims not started.
+//    Triage issues, their claims not started; for a dev, with the team's
+//    switch on, after those, every open issue of their Areas nobody is on,
+//    to claim (src/access/access.ts `areaOpenIn`).
 // 3. flight (In flight): their In progress issues (quiet ones first), their
 //    PRs waiting for a decision, ready or in the merge queue, a reporter's
 //    task with commits and no PR.
@@ -32,7 +34,7 @@
 // tasks, and nothing else changes. Pure, for the tests: the snapshot is the
 // one their access scopes (src/access/access.ts).
 
-import { type Hat, isMaintainer, workRoles } from '../access/access.js';
+import { areaOpenIn, type Hat, isMaintainer, workRoles } from '../access/access.js';
 import type { WaitingFor } from '../db/schema.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import { type Age, ageOf, maintainerWhy, placeOf } from '../domain/pipeline.js';
@@ -121,6 +123,7 @@ export const REASON_CODES = [
   'todo',
   'urgent',
   'claimed',
+  'area-open',
   // flight
   'in-progress',
   'awaits-decision',
@@ -157,8 +160,8 @@ export interface WorkItem {
    */
   key: string;
   kind: 'pr' | 'issue' | 'test' | 'session' | 'task';
-  /** What the person is to it. */
-  relation: 'author' | 'reviewer' | 'assignee' | 'claimer' | 'qa' | 'maintainer' | 'planner';
+  /** What the person is to it; `area`: open in a dev's Areas, nobody on it, for them to claim. */
+  relation: 'author' | 'reviewer' | 'assignee' | 'claimer' | 'area' | 'qa' | 'maintainer' | 'planner';
   /** Which hat it belongs to, for the role tags and the role homes. */
   role: Role;
   stage: Stage;
@@ -569,8 +572,32 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
       (withinLimits(input, entries) ? issues : limited).push(it);
     }
   }
+  // A dev's Areas, with the team's switch on: every open issue in them nobody
+  // is on, after their own, for them to claim. Never parked: not theirs, so
+  // what Focus only leaves out is simply not offered.
+  const areaOpen: Draft[] = [];
+  for (const [n, why] of areaOpenIn(login, who.roles, snap)) {
+    const b = onBoard.get(n);
+    if (!b || why.from !== 'area') continue;
+    const since = b.createdAt ?? b.updatedAt ?? NO_TIME;
+    const input = issueInput(n, b.labels, since);
+    if (!withinLimits(input, entries)) continue;
+    areaOpen.push(
+      base({
+        key: `issue-${n}`,
+        kind: 'issue',
+        relation: 'area',
+        role: 'dev',
+        reason: 'area-open',
+        why: `open in your area: ${why.label}`,
+        since,
+        order: rank(input, entries),
+        issue: issueView(n, b.title, b.url, b.boardStatus),
+      }),
+    );
+  }
   // Each in its own order, then merged: the next reviews keep theirs.
-  next.push(...merge(reviews, issues.sort(byRank), byRank));
+  next.push(...merge(reviews, [...issues.sort(byRank), ...areaOpen.sort(byRank)], byRank));
 
   // In flight: a reporter's task with commits and no PR; after openPrDays, it asks for one.
   const openPrMs = (snap.openPrDays ?? 3) * 86_400_000;

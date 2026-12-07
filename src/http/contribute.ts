@@ -3,7 +3,7 @@
 //   GET    /api/contribute                        your offered and own issues; a planner: everyone's
 //   PUT    /api/contribute/offers/:number/:login  a planner offers an issue to someone
 //   DELETE /api/contribute/offers/:number/:login  and withdraws it
-//   PUT    /api/contribute/claims/:number         claim an issue offered to you
+//   PUT    /api/contribute/claims/:number         claim an issue offered to you, or open in a dev's Areas (devOffers)
 //   DELETE /api/contribute/claims/:number         let your claim go; a planner: anyone's
 //
 // A claim counts as the assignment in the Hub, and takes the issue from
@@ -16,7 +16,7 @@
 
 import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { GITHUB_LOGIN, isContributor, isPlanner, offeredIn } from '../access/access.js';
+import { areaOpenIn, GITHUB_LOGIN, isContributor, isPlanner, offeredIn } from '../access/access.js';
 import type {} from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
 import type { TeamMember } from '../auth/team.js';
@@ -25,6 +25,7 @@ import type { Db } from '../db/client.js';
 import { pullRequests } from '../db/schema.js';
 import { buildContribute, type ContributeModel } from '../widgets/contribute.js';
 import { isEpic } from '../widgets/epics.js';
+import type { Snapshot } from '../widgets/model.js';
 import type { Viewer, WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
 import { type ViewAs, viewerOf } from './viewer.js';
@@ -166,11 +167,18 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
     // Already theirs: offered no more, as anything claimed.
     if (snap.claims?.some((c) => c.number === n && c.login.toLowerCase() === me.toLowerCase()))
       return reply.code(204).send();
-    if (!offeredIn(me, user(req).roles, snap).has(n)) {
+    // Offered to them, or open in a dev's Areas with the team's switch on, among what their rule shows.
+    const roles = user(req).roles;
+    const seen = (await o.widgets.view({ login: me, roles })).snap;
+    const takes = (s: Snapshot, own: Snapshot) => offeredIn(me, roles, s).has(n) || areaOpenIn(me, roles, own).has(n);
+    if (!takes(snap, seen)) {
       // Someone else's claim took it from their offers: told so, but only if it would be offered to them.
-      const free = { ...snap, board: snap.board.map((x) => (x.number === n ? { ...x, assignees: [] } : x)) };
+      const unclaim = (s: Snapshot) => ({
+        ...s,
+        board: s.board.map((x) => (x.number === n ? { ...x, assignees: [] } : x)),
+      });
       const claimed = snap.claims?.some((c) => c.number === n);
-      if (claimed && offeredIn(me, user(req).roles, free).has(n))
+      if (claimed && takes(unclaim(snap), unclaim(seen)))
         return reply.code(409).send({ error: `#${n} is claimed already` });
       return reply.code(404).send({ error: `#${n} is not offered to you` });
     }

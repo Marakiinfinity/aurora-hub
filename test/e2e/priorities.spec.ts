@@ -2,13 +2,14 @@
 // milestone, Focus only tried in the preview), puts the reviews first and
 // gives two people areas sharing a label and an epic in their side panels;
 // Today says so, with each row's reason, and lists the epic in Your epics.
+// Then devs are offered the open issues of their areas: one claimed from a dev's Today.
 
 import { expect, type Page, test } from '@playwright/test';
 
 /** Today's line on how it is ordered. */
 const order = (page: Page) => page.locator('.today-order');
 
-test('a planner sets the Focus, reviews first and the Areas, and Today follows them', async ({ page }) => {
+test('a planner sets the Focus, reviews first and the Areas, and Today follows them', async ({ page, browser }) => {
   await page.goto('/auth/login?next=/today');
   await expect(page.locator('.live')).toHaveText('Live');
   await expect(order(page)).toContainText('Priority, then time waiting');
@@ -118,4 +119,29 @@ test('a planner sets the Focus, reviews first and the Areas, and Today follows t
   await expect(epics.locator('.my-epic-chip')).toHaveText(['1 in progress']);
   await epics.getByRole('link', { name: 'Open the epic' }).click();
   await expect(page).toHaveURL(/\/epic\/903$/);
+
+  // Offered to devs: the open issue of their area at the end of someone's Up next, claimed from its row
+  // (someone, not the tester: the Board's Mine in browse.spec is the tester's).
+  await page.goto('/plan/team');
+  const offers = page.getByLabel(/^Offer issues in their areas to devs/);
+  await expect(offers).not.toBeChecked();
+  await offers.click();
+  await expect(offers).toBeChecked();
+  const dev = await browser.newContext();
+  await dev.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
+  const theirs = await dev.newPage();
+  await theirs.goto('/auth/login?next=/today');
+  const theirNext = theirs.locator('section.stage', {
+    has: theirs.getByRole('heading', { name: 'Up next', exact: true }),
+  });
+  const shortcuts = theirNext.locator('.row', { hasText: 'Keyboard shortcuts list' });
+  await expect(shortcuts).toContainText('Claim it');
+  await expect(shortcuts).toContainText('open in your area: UI');
+  await expect(theirNext.locator('.row').last()).toContainText('Keyboard shortcuts list');
+  await shortcuts.getByRole('button', { name: 'Claim #932' }).click();
+  await expect(shortcuts).toContainText('Start it');
+  await expect(shortcuts.getByRole('button', { name: 'Claim #932' })).toHaveCount(0);
+  await dev.close();
+  await offers.click();
+  await expect(offers).not.toBeChecked();
 });

@@ -678,3 +678,92 @@ describe('a person’s work', () => {
     expect(buildMyWork('alice', s, DEV).mainRed?.state).toBe('Fail');
   });
 });
+
+describe('the open issues of a dev’s areas', () => {
+  /** Alice owns `ui` and epic #60; the team's switch as `on` says. */
+  const areas = (on: boolean, o: Partial<TeamPriorities> = {}): TeamPriorities => ({
+    focus: null,
+    reviewsFirst: false,
+    devOffers: on,
+    areas: { alice: ['ui'] },
+    areaEpics: { alice: [60] },
+    ...o,
+  });
+  const free = { assignees: [] as string[] };
+  const s = (p: TeamPriorities, o: Partial<Snapshot> = {}) =>
+    snap({
+      priorities: p,
+      prs: [],
+      issues: [
+        issue(38, null), // hers, Todo
+        issue(50, 'High', { ...free, labels: ['ui'] }),
+        issue(51, null, { ...free, labels: ['ui'], createdAt: '2026-10-01T00:00:00Z' }),
+        issue(52, null, { ...free, labels: ['ui'] }),
+        issue(53, null, { ...free, labels: ['ui'] }),
+        issue(54, null, { ...free, labels: ['render'] }),
+        issue(60, null, { ...free, issueType: 'Epic' }),
+        issue(61, null, free),
+        issue(62, null, { ...free, labels: ['ui'] }),
+      ],
+      board: [
+        board(38, 'Todo'),
+        board(50, 'Todo', { ...free, labels: ['ui'] }), // High: first of the open ones
+        board(51, 'Todo', { ...free, labels: ['ui'], createdAt: '2026-10-01T00:00:00Z' }), // the longest waiting
+        board(52, 'Todo', { labels: ['ui'], assignees: ['bob'] }), // someone's: not offered
+        board(53, 'In progress', { ...free, labels: ['ui'] }), // not Todo
+        board(54, 'Todo', { ...free, labels: ['render'] }), // not in her areas
+        board(60, 'In progress', { ...free, issueType: 'Epic' }),
+        board(61, 'Todo', { ...free, parentNumber: 60 }), // under her epic
+        board(62, 'Todo', { labels: ['ui'], assignees: ['carla'] }), // claimed: the claimer is its assignee
+      ],
+      claims: [{ number: 62, login: 'carla', at: '2026-11-20T00:00:00Z' }],
+      ...o,
+    });
+  const next = (m: MyWork) => stages(m).next;
+
+  it('changes nothing with the switch off, or for someone without the dev role', () => {
+    expect(next(buildMyWork('alice', s(areas(false)), DEV))).toEqual(['issue-38']);
+    expect(next(buildMyWork('alice', s(areas(true)), { roles: ['contributor'] }))).toEqual(['issue-38']);
+    expect(next(buildMyWork('alice', s(areas(true)), { roles: ['qa'] }))).toEqual(['issue-38']);
+  });
+
+  it('offers every open one nobody is on, after her own, in the queue’s order, with no cap', () => {
+    const m = buildMyWork('alice', s(areas(true)), DEV);
+    // Her Todo first; then High #50, then the longest waiting: #51, then #61 under her epic.
+    expect(next(m)).toEqual(['issue-38', 'issue-50', 'issue-51', 'issue-61']);
+    expect(item(m, 'issue-50')).toMatchObject({
+      reason: 'area-open',
+      relation: 'area',
+      role: 'dev',
+      why: 'open in your area: ui',
+      issue: { number: 50, status: 'Todo' },
+    });
+    expect(item(m, 'issue-61')?.why).toBe('open in your area: Issue 60');
+    // Many open ones: all of them.
+    const many = Array.from({ length: 12 }, (_, k) => 100 + k);
+    const lots = s(areas(true), {
+      issues: many.map((n) => issue(n, null, { ...free, labels: ['ui'] })),
+      board: many.map((n) => board(n, 'Todo', { ...free, labels: ['ui'] })),
+    });
+    expect(next(buildMyWork('alice', lots, DEV))).toHaveLength(12);
+  });
+
+  it('leaves out what Focus only leaves out, without parking it: not hers', () => {
+    const only = focusOnly('audio');
+    const m = buildMyWork('alice', s({ ...areas(true), focus: only.focus }), DEV);
+    expect(m.items.filter((i) => i.reason === 'area-open')).toEqual([]);
+    expect(stages(m).parked).toEqual(['issue-38']);
+  });
+
+  it('offers her a claimed one no more, and her own claim is hers', () => {
+    const claimed = s(areas(true), {
+      board: [board(50, 'Todo', { labels: ['ui'], assignees: ['alice'] })],
+      issues: [issue(50, 'High', { labels: ['ui'] })],
+      claims: [{ number: 50, login: 'alice', at: '2026-11-20T00:00:00Z' }],
+    });
+    expect(item(buildMyWork('alice', claimed, DEV), 'issue-50')).toMatchObject({
+      reason: 'claimed',
+      relation: 'claimer',
+    });
+  });
+});

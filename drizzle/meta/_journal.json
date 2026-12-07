@@ -274,6 +274,13 @@
       "when": 1796664956848,
       "tag": "0038_area-epics",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796677069363,
+      "tag": "0039_dev-offers",
+      "breakpoints": true
     }
   ]
 }

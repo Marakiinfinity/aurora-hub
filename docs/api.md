@@ -150,7 +150,7 @@ its stage. An item has a `key` (`pr-12`, `issue-34`, `test-34`,
 `session-<machine>-<id>`, `task-<machine>-<name>`, `claim-34`,
 `offer-34-<login>`, `next-<login>`), its
 `kind`, `stage`, `reason` (a code: `ci-failed`, `next-review`, `to-test`…),
-`why` (the reason in words), `relation`, `role`, `since`, `age` (`fresh`,
+`why` (the reason in words), `relation` (`area`: open in a dev's areas, theirs to claim), `role`, `since`, `age` (`fresh`,
 `slow`, `stuck`), `rank` (what placed it), `limited` (Focus only
 parked it), `flags`, `person` (whom a planner's item is about), and the
 `pr`, `issue`, `session` or `tasks` it is about. It is for the
@@ -253,12 +253,12 @@ and whose the next one is: `you`, `team`, `line` or null), `description`
 `merged` (they have contributed: GitHub's association on a PR of theirs,
 or a merged PR of theirs the Hub has) and `repo` (`{ url, defaultBranch }`).
 
-| Request                                        | Does                                                          | Token |
-| ---------------------------------------------- | ------------------------------------------------------------- | ----- |
-| `PUT /api/contribute/offers/:number/:login`    | Offers an open issue nobody is assigned to someone: planners  | no    |
-| `DELETE /api/contribute/offers/:number/:login` | Withdraws it (a claim of it stays): planners                  | no    |
-| `PUT /api/contribute/claims/:number`           | Claims an issue offered to you: yours, offered to no one else | no    |
-| `DELETE /api/contribute/claims/:number`        | Lets your claim go; a planner: anyone's                       | no    |
+| Request                                        | Does                                                                                                                   | Token |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----- |
+| `PUT /api/contribute/offers/:number/:login`    | Offers an open issue nobody is assigned to someone: planners                                                           | no    |
+| `DELETE /api/contribute/offers/:number/:login` | Withdraws it (a claim of it stays): planners                                                                           | no    |
+| `PUT /api/contribute/claims/:number`           | Claims an issue offered to you, or open in your areas as a dev with the devs' offers on: yours, offered to no one else | no    |
+| `DELETE /api/contribute/claims/:number`        | Lets your claim go; a planner: anyone's                                                                                | no    |
 
 An issue assigned, claimed, an epic or not open answers 409 to the offer; a
 claim of an issue not offered to you, 404, and of one someone claimed
@@ -485,10 +485,11 @@ its issue stands while there is none (`queued`, `sending`, `failed` with
 
 | Request                            | Returns                                                                                                                                             | Token |
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `GET /api/priorities`              | The Focus (as set, its items by name, why it ended), reviews first, the people and their areas, history: planners                                   | read  |
+| `GET /api/priorities`              | The Focus (as set, its items by name, why it ended), reviews first, the devs' offers, the people and their areas, history: planners                 | read  |
 | `POST /api/priorities/preview`     | `{"focus"?,"reviewsFirst"?,"areas"?,"areaEpics"?}` → `{up, limited}`, the order they give: planners                                                 | read  |
 | `PUT /api/priorities/focus`        | `{"focus":{…}\|null}`: sets or clears the Focus: planners                                                                                           | no    |
 | `PUT /api/priorities/reviews`      | `{"first":true\|false}`: the PRs to review before new work: planners                                                                                | no    |
+| `PUT /api/priorities/dev-offers`   | `{"on":true\|false}`: devs offered the open issues of their areas in Up next, to claim: planners                                                    | no    |
 | `PUT /api/priorities/areas/:login` | `{"labels":[…],"epics"?:[…]}`: someone's areas (none removes them; no `epics`: theirs kept) → `{overlaps}`, and `epicOverlaps` with epics: planners | no    |
 
 A Focus is `{"items":[…],"follow":false,"only":false,"endsAt":"…","untilMilestone":n}`:

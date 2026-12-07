@@ -11,7 +11,7 @@ import { createSession } from '../../src/auth/sessions.js';
 import { claimIssue } from '../../src/contribute/store.js';
 import type { Db } from '../../src/db/client.js';
 import { buildServer } from '../../src/http/server.js';
-import { recentLog, setAreas, setFocus } from '../../src/priorities/store.js';
+import { recentLog, setAreas, setDevOffers, setFocus } from '../../src/priorities/store.js';
 import { localBus } from '../../src/redis.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
 import { storeIssueNode } from '../../src/sync/repo-store.js';
@@ -309,6 +309,64 @@ describe('the contributor view', () => {
     expect(offered(await get('bob'), 'bob')).toEqual([]);
     expect((await widgets.view({ login: 'bob', roles: ['dev'] })).snap.board.map((b) => b.number)).toEqual([12]);
     expect((await send('bob', 'PUT', '/api/contribute/claims/15')).statusCode).toBe(404);
+  });
+
+  it('lets a dev claim an open issue of their Areas once the team offers them, among what their access shows', async () => {
+    const bobToday = async () =>
+      ((await widgets.get('today', { login: 'bob', roles: ['dev'] })) as unknown as TodayModel).groups
+        .flatMap((g) => g.items)
+        .filter((i) => i.kind === 'issue')
+        .map((i) => [i.issue?.number, i.reason]);
+    await setAreas(db, 'bob', ['good first issue', 'secret'], 'pm');
+    await widgets.refresh();
+    // The switch off: their Areas only order their queue.
+    expect(await bobToday()).toEqual([[12, 'todo']]);
+    expect((await send('bob', 'PUT', '/api/contribute/claims/11')).json()).toEqual({
+      error: '#11 is not offered to you',
+    });
+
+    await setDevOffers(db, true, 'pm');
+    await widgets.refresh();
+    // His own Todo first, then the open ones of his Areas; #12, assigned to him, is his own.
+    expect(await bobToday()).toEqual([
+      [12, 'todo'],
+      [11, 'area-open'],
+      [15, 'area-open'],
+    ]);
+    // Contribute offers him nothing: the switch is Today's, a contributor's offers stay theirs.
+    expect(offered(await get('bob'), 'bob')).toEqual([]);
+    expect((await send('bob', 'PUT', '/api/contribute/claims/11')).statusCode).toBe(204);
+    expect(await bobToday()).toEqual([
+      [11, 'claimed'],
+      [12, 'todo'],
+      [15, 'area-open'],
+    ]);
+    // Taken: Carla, whose Areas would offer it, is told.
+    await setAreas(db, 'Carla', ['good first issue'], 'pm');
+    await widgets.refresh();
+    expect((await send('carla', 'PUT', '/api/contribute/claims/11')).json()).toEqual({
+      error: '#11 is claimed already',
+    });
+
+    // His access narrowed to his own: #15 is offered no more, nor claimed.
+    await app.inject({
+      method: 'PUT',
+      url: '/api/access/people/bob',
+      headers: { origin: ORIGIN },
+      cookies: { [SESSION_COOKIE]: cookies.pm as string },
+      payload: {
+        exceptions: { prs: { level: 'mine', labels: [] }, issues: { level: 'mine', labels: [] }, qa: 'none' },
+      },
+    });
+    await widgets.refresh();
+    expect(await bobToday()).toEqual([
+      [11, 'claimed'],
+      [12, 'todo'],
+    ]);
+    expect((await send('bob', 'PUT', '/api/contribute/claims/15')).statusCode).toBe(404);
+    expect((await recentLog(db)).map((l) => `${l.by} ${l.text}`)).toContain(
+      'pm offered devs the open issues of their areas',
+    );
   });
 
   it("keeps the offers of a contributor's Areas under exceptions showing them nothing", async () => {

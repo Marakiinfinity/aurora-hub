@@ -603,20 +603,25 @@ describe('the priorities routes', () => {
   const read = (session: string) =>
     app.inject({ url: '/api/priorities', cookies: { [SESSION_COOKIE]: session } }).then((r) => r.json());
 
-  it('let only a planner read and set the Focus, reviews first and the Areas, each in the history', async () => {
+  it('let only a planner read and set the Focus, reviews first, devs’ offers and the Areas, each in the history', async () => {
     expect((await app.inject({ url: '/api/priorities', cookies: { [SESSION_COOKIE]: dev } })).statusCode).toBe(403);
     expect(
       (await send('PUT', '/api/priorities/focus', dev, { focus: { items: [{ label: 'bug' }], endsAt: '2026-12-10' } }))
         .statusCode,
     ).toBe(403);
     expect((await send('PUT', '/api/priorities/reviews', dev, { first: true })).statusCode).toBe(403);
+    expect((await send('PUT', '/api/priorities/dev-offers', dev, { on: true })).statusCode).toBe(403);
     expect((await send('PUT', '/api/priorities/areas/bob', dev, { labels: ['ui'] })).statusCode).toBe(403);
+    // Off until a planner turns it on, a database from before included.
+    expect((await read(planner)).devOffers).toBe(false);
+    expect((await loadTeamPriorities(db)).devOffers).toBe(false);
 
     const set = await send('PUT', '/api/priorities/focus', planner, {
       focus: { items: [{ label: 'crash' }, { label: 'render' }], only: true, endsAt: '2026-12-10T23:59:59Z' },
     });
     expect(set.statusCode).toBe(204);
     expect((await send('PUT', '/api/priorities/reviews', planner, { first: true })).statusCode).toBe(204);
+    expect((await send('PUT', '/api/priorities/dev-offers', planner, { on: true })).statusCode).toBe(204);
     expect((await send('PUT', '/api/priorities/areas/Bob', planner, { labels: ['ui', 'render'] })).json()).toEqual({
       overlaps: [],
     });
@@ -640,6 +645,7 @@ describe('the priorities routes', () => {
       ],
       ended: null,
       reviewsFirst: true,
+      devOffers: true,
       maxFocus: 3,
     });
     expect(a.people.map((p: { login: string; areas: string[] }) => `${p.login}: ${p.areas.join(', ')}`)).toEqual([
@@ -654,8 +660,12 @@ describe('the priorities routes', () => {
     ]);
     expect(await loadTeamPriorities(db)).toMatchObject({
       reviewsFirst: true,
+      devOffers: true,
       areas: { bob: ['ui', 'render'], 'dev-c': ['UI'] },
     });
+    // Reviews first keeps the switch, and the switch keeps reviews first.
+    expect((await send('PUT', '/api/priorities/dev-offers', planner, { on: false })).statusCode).toBe(204);
+    expect(await loadTeamPriorities(db)).toMatchObject({ reviewsFirst: true, devOffers: false });
 
     // Empty Areas remove them; none to remove is a 404.
     expect((await send('PUT', '/api/priorities/areas/dev-c', planner, { labels: [] })).statusCode).toBe(200);
@@ -665,8 +675,10 @@ describe('the priorities routes', () => {
     expect((await read(planner)).log.map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
       'Planner cleared the Focus',
       "Planner removed dev-c's areas",
+      'Planner stopped offering devs the open issues of their areas',
       "Planner set dev-c's areas: UI",
       "Planner set bob's areas: ui, render",
+      'Planner offered devs the open issues of their areas',
       'Planner put the reviews before new work',
       'Planner set the Focus: crash, render until 2026-12-10 23:59 UTC (Focus only)',
     ]);
@@ -761,6 +773,7 @@ describe('the priorities routes', () => {
     });
     expect([401, 403]).toContain(byToken.statusCode);
     expect((await send('PUT', '/api/priorities/reviews', planner, { first: 'yes' })).statusCode).toBe(400);
+    expect((await send('PUT', '/api/priorities/dev-offers', planner, { on: 1 })).statusCode).toBe(400);
     expect((await send('PUT', '/api/priorities/focus', planner, {})).statusCode).toBe(400);
     expect(
       (await send('PUT', '/api/priorities/focus', planner, { focus: { items: [{ label: 'bug' }] } })).json().error,

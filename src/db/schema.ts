@@ -586,13 +586,15 @@ export const pushSent = pgTable('push_sent', {
 
 /**
  * The planners' steering (src/domain/priorities.ts): one row (`id` 1), the
- * team's Focus (null: none) and whether the PRs to review come before new
- * work. Set on the Team page.
+ * team's Focus (null: none), whether the PRs to review come before new
+ * work, and whether devs are offered the open issues of their Areas. Set on
+ * the Team page.
  */
 export const teamPriorities = pgTable('team_priorities', {
   id: integer('id').primaryKey(),
   focus: jsonb('focus').$type<Focus>(),
   reviewsFirst: boolean('reviews_first').notNull().default(false),
+  devOffers: boolean('dev_offers').notNull().default(false),
   setBy: text('set_by').notNull(),
   setAt: ts('set_at').notNull().defaultNow(),
 });

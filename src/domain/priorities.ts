@@ -78,6 +78,12 @@ export interface TeamPriorities {
   focus: Focus | null;
   /** The PRs ready for someone's review come before their new work. */
   reviewsFirst: boolean;
+  /**
+   * Devs are offered the open issues of their Areas, in Up next, to claim
+   * (src/access/access.ts `areaOpenIn`). Absent or false: their Areas only
+   * order their queue.
+   */
+  devOffers?: boolean;
   /** Each person's Areas, by lower-case login: labels they own, in order. */
   areas: Record<string, string[]>;
   /**
@@ -88,7 +94,13 @@ export interface TeamPriorities {
   areaEpics?: Record<string, number[]>;
 }
 
-export const NO_PRIORITIES: TeamPriorities = { focus: null, reviewsFirst: false, areas: {}, areaEpics: {} };
+export const NO_PRIORITIES: TeamPriorities = {
+  focus: null,
+  reviewsFirst: false,
+  devOffers: false,
+  areas: {},
+  areaEpics: {},
+};
 
 /** A milestone as the Focus reads it. */
 export interface FocusMilestone {

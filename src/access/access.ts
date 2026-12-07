@@ -7,7 +7,7 @@
 // the pages, search), so what a rule leaves out never reaches the page.
 // docs/access.md.
 
-import { offeredTo } from '../domain/contribute.js';
+import { type Offered, offeredTo } from '../domain/contribute.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import { areaEpicsOf, areasOf, type FocusItem, focusItems, NO_PRIORITIES } from '../domain/priorities.js';
 import { hasQaLabel } from '../domain/qa.js';
@@ -429,6 +429,24 @@ export function offeredIn(
     contributor ? areasOf(p, login) : [],
     contributor ? areaEpicsOf(p, login) : [],
   );
+}
+
+/**
+ * With the team's switch on (`devOffers`), the open issues of a dev's Areas
+ * for them to claim: in Todo, nobody assigned or claiming them, carrying a
+ * label of their Areas or under one of their epics; none for anyone without
+ * the `dev` role, or with the switch off. Unlike `offeredIn`, it grants no
+ * access: pass the snapshot as the dev's rule scopes it, so only what they
+ * may already see is offered.
+ */
+export function areaOpenIn(
+  login: string,
+  roles: readonly string[] | undefined,
+  snap: Pick<Snapshot, 'board' | 'priorities'>,
+) {
+  const p = snap.priorities ?? NO_PRIORITIES;
+  if (!p.devOffers || !roles?.includes('dev')) return new Map<number, Offered>();
+  return offeredTo(login, snap.board, [], areasOf(p, login), areaEpicsOf(p, login));
 }
 
 /** The issues `login` claimed: theirs whatever their rule, as what is offered is. */

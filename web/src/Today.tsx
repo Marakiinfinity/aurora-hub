@@ -12,9 +12,11 @@ import {
   IconListNumbers,
   IconPlayerPlayFilled,
 } from '@tabler/icons-react';
+import { useMutation } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useOpenIssue } from './IssuePanel';
 import { MyEpics } from './MyEpics';
+import { put } from './Priorities';
 import { useOpenPr } from './PrPanel';
 import { todayIn, useRoleView } from './roleView';
 import { follow, prPath, teamPath } from './route';
@@ -30,12 +32,13 @@ import type {
   WorkItem,
   WorkModel,
 } from './types';
+import { useViewAs } from './viewAs';
 import { prReason, reasonOf, Tag, WorkRow } from './WorkRow';
 import { focusText, useWidget } from './widgets';
 
 const HINTS: Record<TodayGroup['id'], string> = {
   act: 'Your sessions and PRs waiting on you, the reviews you are in or that came back to you, your tests, and your part as a maintainer or planner.',
-  next: 'The next PRs for you to review, and your issues to pick up: Todo, urgent ones in Triage, your claims.',
+  next: 'The next PRs for you to review, and your issues to pick up: Todo, urgent ones in Triage, your claims; then, when the team offers them, the open issues of your areas nobody is on, to claim.',
   flight:
     'Your work under way: In progress issues (quiet ones first), PRs waiting for a decision, ready or in the merge queue.',
   others:
@@ -56,6 +59,7 @@ export function TodayPage() {
   // One role picked under the logo: its items alone (web/src/roleView.ts).
   const { view, hats } = useRoleView();
   const data = whole && todayIn(whole, view, hats);
+  const viewAs = !!useViewAs();
   useEffect(() => {
     setPageTitle('Today');
     return () => {
@@ -82,6 +86,9 @@ export function TodayPage() {
   const wears = (r: WorkItem['role']) =>
     view === 'all' ? data.roles.includes(r) : view === r || (view === 'maintainer' && r === 'dev');
   const reports = wears('dev') || wears('contributor');
+  // An open issue of their areas: claimed from its row; not under View as, where it would be the planner's.
+  const claimOf = (i: WorkItem) =>
+    i.reason === 'area-open' && i.issue && !viewAs ? <ClaimButton n={i.issue.number} /> : null;
   return (
     <main className="page today">
       <p className="today-lead">
@@ -127,7 +134,7 @@ export function TodayPage() {
               </span>
             }
           >
-            {next.length ? <WorkList items={next} roles={data.tagRoles} /> : null}
+            {next.length ? <WorkList items={next} roles={data.tagRoles} end={claimOf} /> : null}
           </Stage>
           {later.length || data.parked ? (
             <section className="today-later" aria-label="Later">
@@ -169,6 +176,26 @@ export function TodayPage() {
         </aside>
       </div>
     </main>
+  );
+}
+
+/** Claims an issue open in a dev's areas, as Contribute claims an offered one: theirs at the next push. */
+function ClaimButton({ n }: { n: number }) {
+  const claim = useMutation({ mutationFn: () => put(`/api/contribute/claims/${n}`, {}) });
+  return (
+    <>
+      {claim.error ? <span className="tone-danger">{claim.error.message}</span> : null}
+      <button
+        type="button"
+        className="button"
+        aria-label={`Claim #${n}`}
+        data-writes=""
+        disabled={claim.isPending || claim.isSuccess}
+        onClick={() => claim.mutate()}
+      >
+        Claim
+      </button>
+    </>
   );
 }
 
@@ -472,17 +499,20 @@ export function WorkList({
   roles = false,
   theirs = false,
   actions,
+  end,
 }: {
   items: WorkItem[];
   roles?: boolean;
   theirs?: boolean;
   /** What can be done about an item from the row itself (the Control room's offers and claims). */
   actions?: (item: WorkItem) => ReactNode;
+  /** A control at the row's end (Today's Claim). */
+  end?: (item: WorkItem) => ReactNode;
 }) {
   return (
     <ul className="rows">
       {items.map((i) => (
-        <ItemRow key={i.key} item={i} roles={roles} theirs={theirs}>
+        <ItemRow key={i.key} item={i} roles={roles} theirs={theirs} end={end?.(i)}>
           {actions?.(i)}
         </ItemRow>
       ))}
@@ -532,6 +562,8 @@ function itemDetail(i: WorkItem, reasonText: string, openPr: ReturnType<typeof u
   const sessionPr = i.session?.pr ?? null;
   // A planner's items say what is wrong (no Priority, stuck on red CI…): their own words.
   if (i.relation === 'planner') return i.why || null;
+  // Open in their areas: which label or epic of theirs offers it.
+  if (i.reason === 'area-open') return i.why;
   if (pr) return prDetail(pr, i.reason);
   if (i.session)
     return (
@@ -565,11 +597,13 @@ function ItemRow({
   item: i,
   roles,
   theirs,
+  end,
   children,
 }: {
   item: WorkItem;
   roles: boolean;
   theirs: boolean;
+  end?: ReactNode;
   children?: ReactNode;
 }) {
   const reason = reasonOf(i, theirs);
@@ -610,6 +644,7 @@ function ItemRow({
       since={i.since}
       age={i.age}
       sinceTitle="Waiting since"
+      end={end}
     >
       {children}
     </WorkRow>

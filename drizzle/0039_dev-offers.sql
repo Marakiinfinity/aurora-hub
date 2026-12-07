@@ -1,0 +1,1 @@
+ALTER TABLE "team_priorities" ADD COLUMN "dev_offers" boolean DEFAULT false NOT NULL;

@@ -237,8 +237,8 @@ without QA work, the cards of PRs and of issues).
 The planners steer the team on the **Team** page (`/plan/team`), from the
 foot of the sidebar, Today's order line or the Control room's steering,
 shown to planners only (the old `/plan/access` and `/plan/priorities` lead
-to it). At its top, the team's [Focus](priorities.md#the-focus) and
-reviews before new work; then four tabs, each with its own address:
+to it). At its top, the team's [Focus](priorities.md#the-focus),
+reviews before new work and the devs' offers; then four tabs, each with its own address:
 
 - **People** (`/plan/team`): the [roster](#the-roster) as a table (the
   teams' members read from GitHub every 10 minutes, the sign-in logins and

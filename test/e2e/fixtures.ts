@@ -172,6 +172,8 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
     }),
     // For a contributor's areas to offer: Todo, nobody on it, labelled.
     boardIssue(930, 'Tooltip typo in the map', 'Todo', { labels: { nodes: [{ name: 'good first issue' }] } }),
+    // For a dev's areas to offer once the team's switch is on: Todo, nobody on it, `ui`.
+    boardIssue(932, 'Keyboard shortcuts list', 'Todo', { labels: { nodes: [{ name: 'ui' }] } }),
   ])
     await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
   // Crash reports: one crash, its first report open and two duplicates; another

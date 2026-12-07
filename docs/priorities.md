@@ -97,6 +97,18 @@ widen what they see when their rule is at
 with). The
 Focus offers nothing: it holds for everyone.
 
+With **offer issues in their areas to devs**, a team switch (off until a
+planner turns it on), a dev's areas offer them the same issues, in Up next
+on [Today](dashboard.md#control-room): after their own issues, every open
+issue of their areas nobody is assigned or claiming, in the queue's order,
+with no cap, each with **Claim**. A claim is the contributors' one: the
+first to claim an issue takes it, from devs and contributors alike, and
+with the write path on it assigns them on GitHub
+([writes](writes.md)). It grants nothing: a dev is offered only what their
+access already shows them, and what Focus only leaves out is not offered
+(nor parked: it isn't theirs yet). Only for the `dev` role; a contributor's
+offers stay on Contribute.
+
 ## On the Team page
 
 The **planners** (the `planner` role, [Access](access.md#the-roster)) set
@@ -108,8 +120,8 @@ the foot of the sidebar, Today's order line or the Control room):
   **Change** or **Renew** opens the editor: up to three labels, milestones
   or epics in order (or follow the oldest open milestone), its end (a date,
   or when a milestone ships), Focus first or only, with a preview of the
-  order it gives. The bin clears it. Under it, **reviews before new work**,
-  saved as it is ticked.
+  order it gives. The bin clears it. Under it, **reviews before new work**
+  and **offer issues in their areas to devs**, each saved as it is ticked.
 - **Areas**: on the People tab, each person's row shows them (a label or
   an epic someone else has too in amber); their side panel edits them,
   labels and epics (picked among the board's open epics), with a preview

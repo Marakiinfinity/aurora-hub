@@ -1,5 +1,5 @@
-// The planners' steering: the team's Focus, reviews before new work, and
-// each person's Areas. The planners' alone (the planner role; the owner's
+// The planners' steering: the team's Focus, reviews before new work, devs'
+// offers, and each person's Areas. The planners' alone (the planner role; the owner's
 // decision): they read them, preview an order and set them. Anyone else is
 // refused. Nothing here reaches GitHub.
 //
@@ -7,6 +7,7 @@
 //   POST /api/priorities/preview {focus?, reviewsFirst?, areas?, areaEpics?}  → the order they give (no focus: the one in force) (planners)
 //   PUT  /api/priorities/focus {focus|null}   sets or clears the Focus                                          (planners)
 //   PUT  /api/priorities/reviews {first}      the PRs to review before new work, or among it                    (planners)
+//   PUT  /api/priorities/dev-offers {on}      devs offered the open issues of their Areas, or not               (planners)
 //   PUT  /api/priorities/areas/:login {labels, epics?}  someone's Areas (none removes them; no `epics`: theirs kept);
 //                                         the labels and epics others have too                              (planners)
 
@@ -36,6 +37,7 @@ import {
   loadTeamPriorities,
   recentLog,
   setAreas,
+  setDevOffers,
   setFocus,
   setReviewsFirst,
 } from '../priorities/store.js';
@@ -68,6 +70,8 @@ export interface PrioritiesAnswer {
   /** Why it orders nothing any more; null while it holds (or there is none). */
   ended: { why: 'date'; at: string } | { why: 'milestone'; milestone: number; name: string } | null;
   reviewsFirst: boolean;
+  /** Devs are offered the open issues of their Areas, in Up next, to claim. */
+  devOffers: boolean;
   /**
    * The roster and whoever else has Areas, with theirs (labels, then epics)
    * and the labels and epics someone else's have too.
@@ -178,6 +182,7 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
           ? { ...ended, name: name({ milestone: ended.milestone }).name }
           : (ended as PrioritiesAnswer['ended']),
       reviewsFirst: p.reviewsFirst,
+      devOffers: !!p.devOffers,
       people,
       milestones: snap.milestones
         .filter((m) => m.state === 'open')
@@ -237,6 +242,14 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     const first = (req.body as { first?: unknown } | undefined)?.first;
     if (typeof first !== 'boolean') return reply.code(400).send({ error: 'first: true or false' });
     await setReviewsFirst(o.db, first, user(req).login);
+    changed();
+    return reply.code(204).send();
+  });
+
+  app.put('/api/priorities/dev-offers', plannerWrite, async (req, reply) => {
+    const on = (req.body as { on?: unknown } | undefined)?.on;
+    if (typeof on !== 'boolean') return reply.code(400).send({ error: 'on: true or false' });
+    await setDevOffers(o.db, on, user(req).login);
     changed();
     return reply.code(204).send();
   });
