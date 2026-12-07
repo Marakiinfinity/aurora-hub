@@ -119,7 +119,11 @@ const worker = new QueueWorker(
 // Sign-in, and people's leave to comment as them: the App's user authorization.
 const oauth =
   config.github.clientId && config.github.clientSecret
-    ? githubOAuth({ clientId: config.github.clientId, clientSecret: config.github.clientSecret })
+    ? githubOAuth({
+        clientId: config.github.clientId,
+        clientSecret: config.github.clientSecret,
+        log: (msg, err) => log.warn({ err }, msg),
+      })
     : null;
 /**
  * People's leave to comment as them: kept with the App (a user token writes
@@ -150,7 +154,7 @@ if (access === 'app') {
     owner: config.repo.owner,
     repo: config.repo.name,
     personToken: (login) => (switches.claims && grants ? grants.tokenFor(login) : Promise.resolve(null)),
-    personRefused: async (login) => grants?.forget(login),
+    personRefused: async (login, token) => (grants ? grants.forget(login, token) : true),
   });
   gh = appClient;
   log.info('GitHub access: the App installation');

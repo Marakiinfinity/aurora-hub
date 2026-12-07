@@ -398,7 +398,8 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
   });
 
   /** To GitHub's authorize page, with this flow's state, PKCE verifier and way back in a signed cookie. */
-  const authorize = (reply: FastifyReply, next: string, grant: boolean, code: 302 | 303 = 302) => {
+  /** GitHub's authorize page for a new flow: its state, PKCE verifier and way back go in a signed cookie. */
+  const authorizeUrl = (reply: FastifyReply, next: string, grant: boolean) => {
     const state = randomToken();
     const verifier = randomToken();
     // base64url: the cookie value stays plain, with no encoding to round-trip.
@@ -410,15 +411,12 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
       signed: true,
       maxAge: STATE_MINUTES * 60,
     });
-    return reply.redirect(
-      (o.oauth as GitHubOAuth).authorizeUrl({ state, codeChallenge: pkceChallenge(verifier), redirectUri }),
-      code,
-    );
+    return (o.oauth as GitHubOAuth).authorizeUrl({ state, codeChallenge: pkceChallenge(verifier), redirectUri });
   };
 
   app.get('/auth/login', async (req, reply) => {
     if (!enabled) return page(reply, 503, 'Sign-in is not configured', NOT_CONFIGURED);
-    return authorize(reply, safeNext((req.query as { next?: string }).next), false);
+    return reply.redirect(authorizeUrl(reply, safeNext((req.query as { next?: string }).next), false));
   });
 
   // Letting the Hub comment as you (Settings): the same authorization as the sign-in, its tokens kept this time.
@@ -536,13 +534,6 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
       { parseAs: 'string', bodyLimit: 1024 },
       (_req, _body, done) => done(null, undefined),
     );
-    // A form's POST from Settings, never a link: another site can't start it with the person's session.
-    scoped.post('/auth/grant', { preHandler: app.requireSession }, async (req, reply) => {
-      if (req.headers.origin !== origin) return reply.code(403).send({ error: 'cross-origin request refused' });
-      if (!enabled || !granting())
-        return page(reply, 503, 'Not set up here', '<p>This Hub has no key to keep GitHub authorizations with.</p>');
-      return authorize(reply, '/?settings=github', true, 303);
-    });
     scoped.post('/auth/logout', async (req, reply) => {
       // Another site's form carries no session cookie (SameSite=Lax), but the
       // browser would still apply the cookie cleared below: anyone could sign
@@ -579,6 +570,15 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     const given = await o.grants.info(userId);
     return given || granting() ? { given } : null;
   }
+  // Settings' Allow on GitHub: the page's own request, never a link or another site's form (the exact
+  // Origin), which then goes to the address it gets. A redirect from a form would meet the page's
+  // `form-action 'self'` (src/http/web.ts), which Chrome applies to the redirect too.
+  app.post('/auth/grant', { preHandler: app.requireSession }, async (req, reply) => {
+    if (req.headers.origin !== origin) return reply.code(403).send({ error: 'cross-origin request refused' });
+    if (!enabled || !granting())
+      return reply.code(503).send({ error: 'this Hub keeps no GitHub authorization (no USER_TOKEN_KEY)' });
+    return { url: authorizeUrl(reply, '/?settings=github', true) };
+  });
   // Settings' Stop: forgotten here, and the token ended on GitHub.
   app.delete('/api/me/grant', { preHandler: app.requireSession }, async (req, reply) => {
     if (req.headers.origin !== origin) return reply.code(403).send({ error: 'cross-origin request refused' });

@@ -425,7 +425,11 @@ a 503 with `Retry-After` ([sign-in](github-app.md#sign-in)). At most 20 per pers
 they let the Hub comment as them (`renewBy`: when it ends if the Hub
 doesn't use it before, null for never), `{ "given": null }` before, and
 null where the Hub keeps no such authorization (no `USER_TOKEN_KEY`, no
-App, or `writes.claims` off) ([as the person](writes.md#as-the-person)).
+App) or doesn't offer it (`writes.claims` off) and they gave none: one
+given before stays shown, for them to stop
+([as the person](writes.md#as-the-person)). `POST /auth/grant` needs a
+session, the Hub's exact `Origin` and no token, and answers the address
+of GitHub's authorize page, which the page goes to itself.
 
 ## Ideas
 
@@ -477,19 +481,19 @@ How the order is worked out: [Priorities](priorities.md).
 
 ## Access
 
-| Request                            | Returns                                                                                                       | Token |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------- | ----- |
-| `GET /api/access`                  | The sign-in teams, the roles and their rules, the people, the labels, history, the writes to GitHub: planners | no    |
-| `PUT /api/access/roles/:role`      | `{"rule":{…}\|null}`: a role's rule (`maintainer`, `dev`, `qa`, `contributor`); null removes it: planners     | no    |
-| `PUT /api/access/people/:login`    | `{"exceptions":{…}\|null}`: someone's exceptions to their roles' rule; null removes them: planners            | no    |
-| `GET /api/access/org-teams`        | The organisation's teams (`slug`, `name`), to add one: planners                                               | no    |
-| `PUT /api/access/teams/:team`      | `{"role":"qa"}`: adds a sign-in team (its slug), or changes its role (one of the fixed roles): planners       | no    |
-| `DELETE /api/access/teams/:team`   | Removes a sign-in team: planners                                                                              | no    |
-| `PUT /api/access/logins/:login`    | `{"role":"contributor"}`: lets someone sign in by their login, or changes their role: planners                | no    |
-| `DELETE /api/access/logins/:login` | Takes someone off the sign-in logins: planners                                                                | no    |
-| `PUT /api/me/owner/planner`        | `{"on":false}`: an owner turns their own planner role off or on ([Access](access.md#owners)): owners          | no    |
-| `DELETE /api/me/grant`             | Stops the Hub commenting as you: forgotten, and its token revoked ([writes](writes.md#as-the-person))         | no    |
-| `GET /auth/grant`                  | To GitHub's authorize page, to let the Hub comment as you ([writes](writes.md#as-the-person))                 | no    |
+| Request                            | Returns                                                                                                                     | Token |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `GET /api/access`                  | The sign-in teams, the roles and their rules, the people, the labels, history, the writes to GitHub: planners               | no    |
+| `PUT /api/access/roles/:role`      | `{"rule":{…}\|null}`: a role's rule (`maintainer`, `dev`, `qa`, `contributor`); null removes it: planners                   | no    |
+| `PUT /api/access/people/:login`    | `{"exceptions":{…}\|null}`: someone's exceptions to their roles' rule; null removes them: planners                          | no    |
+| `GET /api/access/org-teams`        | The organisation's teams (`slug`, `name`), to add one: planners                                                             | no    |
+| `PUT /api/access/teams/:team`      | `{"role":"qa"}`: adds a sign-in team (its slug), or changes its role (one of the fixed roles): planners                     | no    |
+| `DELETE /api/access/teams/:team`   | Removes a sign-in team: planners                                                                                            | no    |
+| `PUT /api/access/logins/:login`    | `{"role":"contributor"}`: lets someone sign in by their login, or changes their role: planners                              | no    |
+| `DELETE /api/access/logins/:login` | Takes someone off the sign-in logins: planners                                                                              | no    |
+| `PUT /api/me/owner/planner`        | `{"on":false}`: an owner turns their own planner role off or on ([Access](access.md#owners)): owners                        | no    |
+| `DELETE /api/me/grant`             | Stops the Hub commenting as you: forgotten, and its token revoked ([writes](writes.md#as-the-person))                       | no    |
+| `POST /auth/grant`                 | `{url}`: GitHub's authorize page, to let the Hub comment as you; the page's own request ([writes](writes.md#as-the-person)) | no    |
 
 A rule is `{"prs":{"level","labels"},"issues":{"level","labels"},"qa":level}`,
 each level `all`, `focus`, `areas`, `mine` or `none` for PRs and issues

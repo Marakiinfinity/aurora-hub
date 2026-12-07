@@ -160,6 +160,7 @@ describe('the writer', () => {
     };
     const send = refusedAsFinal(revokedOnGitHub, 'Cleo', async (l) => {
       forgotten.push(l);
+      return true;
     });
     await expect(send('POST /x', {})).rejects.toMatchObject({
       status: 403,
@@ -174,9 +175,13 @@ describe('the writer', () => {
       'Cleo',
       async (l) => {
         forgotten.push(l);
+        return true;
       },
     );
     await expect(down('POST /x', {})).rejects.toMatchObject({ status: 502 });
     expect(forgotten).toEqual(['Cleo']);
+    // A token the Hub keeps (just renewed): the 401 as it came, tried again by the queue.
+    const kept = refusedAsFinal(revokedOnGitHub, 'Cleo', async () => false);
+    await expect(kept('POST /x', {})).rejects.toMatchObject({ status: 401 });
   });
 });

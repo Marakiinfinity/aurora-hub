@@ -462,7 +462,7 @@ describe('the routes', () => {
   const CARLA = { id: 7, login: 'Carla', name: null, avatarUrl: null };
   const cookies: Record<string, string> = {};
 
-  const start = async (claims: boolean) => {
+  const start = async (claims: boolean, asPerson = false) => {
     woken = 0;
     const bus = localBus();
     widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] } });
@@ -474,7 +474,7 @@ describe('the routes', () => {
       webhookSecret: 'x',
       owners: ['pm'],
       repo: { owner: REPO.owner, name: REPO.name },
-      writes: { claims, queued: () => woken++ },
+      writes: { claims, asPerson, queued: () => woken++ },
       teamMembers: async () => [
         { login: 'pm', roles: ['dev'] },
         { login: 'Carla', roles: ['contributor'] },
@@ -501,6 +501,17 @@ describe('the routes', () => {
     (
       await app.inject({ url: '/api/contribute', cookies: { [SESSION_COOKIE]: cookies[who] as string } })
     ).json() as ContributeModel;
+
+  it('queue a claimer\'s "I\'m taking this one." first when the Hub keeps their leave', async () => {
+    await start(true, true);
+    await db.insert(userGrants).values({ userId: CARLA.id, access: 'v1.sealed' });
+    await send('pm', 'PUT', '/api/contribute/offers/10/Carla');
+    expect((await send('carla', 'PUT', '/api/contribute/claims/10')).statusCode).toBe(204);
+    expect(await writes()).toEqual([
+      ['comment', 10, 'Carla', 'queued'],
+      ['assign', 10, 'Carla', 'queued'],
+    ]);
+  });
 
   it('queue the assignment of a claim and wake the worker, with the switch on', async () => {
     await start(true);

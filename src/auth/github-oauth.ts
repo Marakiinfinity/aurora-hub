@@ -89,6 +89,8 @@ export interface OAuthOptions {
   webBase?: string;
   apiBase?: string;
   fetch?: typeof fetch;
+  /** Where what can't stop a sign-in is said: the sign-in token's revoke failing. */
+  log?: (msg: string, err?: unknown) => void;
 }
 
 export function githubOAuth(o: OAuthOptions): GitHubOAuth {
@@ -167,7 +169,8 @@ export function githubOAuth(o: OAuthOptions): GitHubOAuth {
     async userFromCode(c) {
       const { user, tokens } = await exchange(c);
       // Only to learn who signed in: ended at once, so it never counts among their live tokens.
-      await revoke(tokens.access, 'token').catch(() => undefined);
+      // Not waited for: the sign-in goes on whatever GitHub answers.
+      void revoke(tokens.access, 'token').catch((err) => o.log?.('revoking the sign-in token failed', err));
       return user;
     },
     grantFromCode: exchange,

@@ -161,8 +161,8 @@ commented on it. Someone who claims from the Hub can let it say so for
 them: Settings › **Comment on GitHub as you** › Allow on GitHub.
 
 - **Given once, from Settings.** It is the App's user authorization, the
-  one the sign-in uses: the button posts a form (a link from elsewhere
-  can't start it), then GitHub's authorize page (or straight back, when
+  one the sign-in uses: the button is the page's own request (a link or
+  another site can't start it), then GitHub's authorize page (or straight back, when
   the App is authorized already), then Settings. At sign-in its token only
   says who signed in and is revoked at once; given from Settings, it is
   kept. It must be the account signed in to the Hub: another GitHub
@@ -175,7 +175,8 @@ them: Settings › **Comment on GitHub as you** › Allow on GitHub.
   seconds for GitHub. One GitHub no longer takes (its refresh refused or
   run out, its token refused: revoked on GitHub), or that no longer opens
   (the key changed), is forgotten the next time it is used, and Settings
-  asks again; the comment it was for fails, said in the history, and the
+  asks again (a token refused within a minute of its renewal is tried
+  again first, GitHub may not know it everywhere yet); the comment it was for fails, said in the history, and the
   claim stays on the Hub.
 - **Used for one line only**: the claim's "I'm taking this one." (the
   owner's wording), a `comment` written as them (`as_login`), queued

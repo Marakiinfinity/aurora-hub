@@ -93,21 +93,16 @@ const cookieOf = (res: { headers: Record<string, unknown> }, name: string) => {
 /** Cleo's session. */
 const session = () => createSession(db, CLEO, new Date(), ['contributor']);
 
-/** Settings' Allow on GitHub: a form's POST from the Hub's page. */
+/** Settings' Allow on GitHub: the page's own request, from the Hub's origin. */
 const start = (token: string, origin = PUBLIC) =>
-  app.inject({
-    method: 'POST',
-    url: '/auth/grant',
-    cookies: { [SESSION_COOKIE]: token },
-    headers: { origin, 'content-type': 'application/x-www-form-urlencoded' },
-    payload: '',
-  });
+  app.inject({ method: 'POST', url: '/auth/grant', cookies: { [SESSION_COOKIE]: token }, headers: { origin } });
 
 /** Allow on GitHub from Settings, coming back as `code`'s GitHub account. */
 async function allow(token: string, code = 'code-cleo') {
   const go = await start(token);
-  expect(go.statusCode).toBe(303);
-  const state = new URL(go.headers.location as string).searchParams.get('state') as string;
+  expect(go.statusCode).toBe(200);
+  // The page goes there itself: a form's redirect would meet its `form-action 'self'`.
+  const state = new URL(go.json().url).searchParams.get('state') as string;
   return app.inject({
     method: 'GET',
     url: `/auth/callback?code=${code}&state=${state}`,
@@ -147,21 +142,19 @@ describe('letting the Hub comment as you', () => {
     expect(granted).toEqual([]);
   });
 
-  it('starts only from a form on the Hub, with a session: never a link, another site or a token', async () => {
+  it("starts only from the Hub's page, with a session: never a link, another site or a token", async () => {
     const token = await session();
     // A link (GET) from anywhere starts nothing.
     const link = await app.inject({ method: 'GET', url: '/auth/grant', cookies: { [SESSION_COOKIE]: token } });
     expect(link.statusCode).toBe(404);
     expect((await start(token, 'https://elsewhere.example.test')).statusCode).toBe(403);
-    const form = { origin: PUBLIC, 'content-type': 'application/x-www-form-urlencoded' };
-    const none = await app.inject({ method: 'POST', url: '/auth/grant', headers: form, payload: '' });
+    const none = await app.inject({ method: 'POST', url: '/auth/grant', headers: { origin: PUBLIC } });
     expect(none.statusCode).toBe(401);
     const api = await createApiToken(db, CLEO.id, 'agent', new Date());
     const byToken = await app.inject({
       method: 'POST',
       url: '/auth/grant',
-      headers: { ...form, authorization: `Bearer ${api?.token}` },
-      payload: '',
+      headers: { origin: PUBLIC, authorization: `Bearer ${api?.token}` },
     });
     expect(byToken.statusCode).toBe(403);
     expect(await db.select().from(userGrants)).toEqual([]);

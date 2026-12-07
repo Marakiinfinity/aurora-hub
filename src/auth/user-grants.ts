@@ -20,6 +20,8 @@ const TAG_BYTES = 16;
 const VERSION = 'v1.';
 /** A token this close to its end is renewed first: a comment is never sent with one about to lapse. */
 const RENEW_MS = 5 * 60_000;
+/** A token GitHub refuses this soon after its renewal is tried again, not taken for revoked. */
+const RENEWED_MS = 60_000;
 
 /** USER_TOKEN_KEY: 32 random bytes, in hex or base64 (`openssl rand -base64 32`). */
 export function parseKey(raw: string): Buffer {
@@ -113,12 +115,30 @@ export class UserGrants {
     return u?.granted ?? null;
   }
 
-  /** GitHub refused `login`'s token (revoked on GitHub): forgotten, Settings asks again. */
-  async forget(login: string): Promise<void> {
+  /**
+   * GitHub refused `token`, `login`'s (revoked on GitHub): forgotten,
+   * Settings asks again. Only if it is still the one kept (they may have
+   * allowed it again meanwhile), and not just after a renewal, which GitHub
+   * may not know everywhere yet: false then, and the write tries again.
+   */
+  async forget(login: string, token: string): Promise<boolean> {
     const id = await this.holder(login);
-    if (id === null) return;
-    this.log(`user grant of ${id} ended: GitHub refused its token`);
-    await this.db.delete(userGrants).where(eq(userGrants.userId, id));
+    if (id === null) return true;
+    return this.db.transaction(async (tx) => {
+      await lock(tx, id);
+      const [g] = await tx.select().from(userGrants).where(eq(userGrants.userId, id));
+      let kept: string | null = null;
+      try {
+        kept = g ? unseal(this.key, id, g.access) : null;
+      } catch {
+        kept = null;
+      }
+      if (!g || kept !== token) return true;
+      if (g.refreshedAt && this.now().getTime() - Date.parse(g.refreshedAt) < RENEWED_MS) return false;
+      this.log(`user grant of ${id} ended: GitHub refused its token`);
+      await tx.delete(userGrants).where(eq(userGrants.userId, id));
+      return true;
+    });
   }
 
   /** A user token to write as `login` with, renewed when near its end; null when they gave none or it ended. */

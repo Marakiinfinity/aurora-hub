@@ -363,6 +363,18 @@ function CommentAsYou({ focus }: { focus: boolean }) {
       setBusy(false);
     }
   };
+  // The page's own request (a link from elsewhere can't start it), then on to GitHub's authorize page.
+  const allow = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const { url } = await api<{ url: string }>('/auth/grant', { method: 'POST' });
+      location.assign(url);
+    } catch (err) {
+      setMessage((err as Error).message);
+      setBusy(false);
+    }
+  };
   return (
     <section className="setting" id="github" ref={ref}>
       <h3>Comment on GitHub as you</h3>
@@ -383,13 +395,12 @@ function CommentAsYou({ focus }: { focus: boolean }) {
             </button>
           </>
         ) : (
-          // A form's POST: a link from elsewhere can't start it with your session.
-          <form method="post" action="/auth/grant" className="token-form">
+          <>
             <span>Not allowed.</span>
-            <button type="submit" className="button primary">
+            <button type="button" className="button primary" disabled={busy} onClick={() => void allow()}>
               Allow on GitHub
             </button>
-          </form>
+          </>
         )}
       </div>
       {given?.renewBy ? (

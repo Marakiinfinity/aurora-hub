@@ -53,6 +53,38 @@ describe('GitHub OAuth client', () => {
       code_verifier: 'ver',
     });
     expect((calls[1].init?.headers as Record<string, string> | undefined)?.authorization).toBe('Bearer ghu_token');
+    // Its token only said who it is: revoked with the App's own credentials, not waited for.
+    await new Promise((r) => setTimeout(r, 0));
+    expect(calls[2]?.url).toBe('https://api.github.com/applications/Iv1.client/token');
+    expect(calls[2]?.init?.method).toBe('DELETE');
+    expect(JSON.parse(calls[2]?.init?.body as string)).toEqual({ access_token: 'ghu_token' });
+    expect((calls[2]?.init?.headers as Record<string, string> | undefined)?.authorization).toBe(
+      `Basic ${Buffer.from('Iv1.client:client-secret').toString('base64')}`,
+    );
+  });
+
+  it('signs in whatever the revoke of its token does, and says when it fails', async () => {
+    const logged: string[] = [];
+    let release!: () => void;
+    const hanging = new Promise<void>((r) => {
+      release = r;
+    });
+    const oauth = githubOAuth({
+      ...base,
+      log: (msg) => logged.push(msg),
+      fetch: (async (url: string, init?: RequestInit) => {
+        if (url.endsWith('/access_token')) return new Response(JSON.stringify({ access_token: 'ghu_token' }));
+        if (url.endsWith('/user')) return new Response(JSON.stringify({ id: 7, login: 'alice' }));
+        // GitHub not answering the revoke, then failing it.
+        await hanging;
+        return new Response('nope', { status: 500 });
+      }) as typeof fetch,
+    });
+    expect(await oauth.userFromCode({ code: 'c', codeVerifier: 'v', redirectUri: 'r' })).toMatchObject({ id: 7 });
+    expect(logged).toEqual([]);
+    release();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(logged).toEqual(['revoking the sign-in token failed']);
   });
 
   it('fails on the error GitHub returns with status 200', async () => {

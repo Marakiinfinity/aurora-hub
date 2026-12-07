@@ -169,19 +169,44 @@ describe('UserGrants', () => {
     expect(await grants.info(CLEO.id)).toBeNull();
   });
 
-  it('forgets one GitHub refused, and finds a login on the account that signed in with it last', async () => {
+  it('forgets the token GitHub refused, unless another was kept since or it was just renewed', async () => {
     await grants.save(CLEO.id, tokens(1));
-    await grants.forget('cleo');
+    // Not the one kept (allowed again meanwhile): kept.
+    expect(await grants.forget('cleo', 'ghu_old')).toBe(true);
+    expect(await grants.info(CLEO.id)).not.toBeNull();
+    expect(await grants.forget('cleo', 'ghu_1')).toBe(true);
     expect(await grants.info(CLEO.id)).toBeNull();
+
+    // Renewed seconds ago: GitHub may not know it everywhere yet, tried again.
+    await grants.save(CLEO.id, tokens(1, 0));
+    expect(await grants.tokenOf(CLEO.id)).toBe('ghu_2');
+    expect(await grants.forget('cleo', 'ghu_2')).toBe(false);
+    expect(await grants.info(CLEO.id)).not.toBeNull();
+    now = new Date(NOW.getTime() + 2 * 60_000);
+    expect(await grants.forget('cleo', 'ghu_2')).toBe(true);
+    expect(await grants.info(CLEO.id)).toBeNull();
+  });
+
+  it('finds a login on the account that signed in with it last', async () => {
     await grants.save(CLEO.id, tokens(1));
+    expect(await grants.holder('Cleo')).toBe(CLEO.id);
     // Cleo renamed; someone else took the login and signed in since: not her grant.
     await createSession(db, { id: 77, login: 'Cleo', name: null, avatarUrl: null }, new Date(NOW.getTime() + 60_000), [
       'contributor',
     ]);
     expect(await grants.holder('Cleo')).toBeNull();
     expect(await grants.tokenFor('Cleo')).toBeNull();
-    await grants.forget('Cleo');
     expect(await grants.info(CLEO.id)).not.toBeNull();
+  });
+
+  it('forgets one whose refresh token no longer opens, without asking GitHub', async () => {
+    await new UserGrants(db, { refresh: async () => tokens(9), revoke: async () => {} }, randomBytes(32)).save(
+      CLEO.id,
+      tokens(1, 0),
+    );
+    expect(await grants.tokenOf(CLEO.id)).toBeNull();
+    expect(refreshes).toEqual([]);
+    expect(await db.select().from(userGrants)).toEqual([]);
   });
 
   it('drops it here even when GitHub does not answer', async () => {
