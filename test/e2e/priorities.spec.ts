@@ -1,7 +1,7 @@
 // Priorities, on the Team page: a planner sets the Focus (a label and a
 // milestone, Focus only tried in the preview), puts the reviews first and
-// gives two people areas sharing a label in their side panels; Today says
-// so, with each row's reason.
+// gives two people areas sharing a label and an epic in their side panels;
+// Today says so, with each row's reason.
 
 import { expect, type Page, test } from '@playwright/test';
 
@@ -44,7 +44,7 @@ test('a planner sets the Focus, reviews first and the Areas, and Today follows t
   await pane.getByLabel(/^Reviews before new work/).click();
   await expect(pane.getByLabel(/^Reviews before new work/)).toBeChecked();
 
-  // Areas, in each person's side panel: two people may share a label, it is marked.
+  // Areas, in each person's side panel: two people may share a label or an epic, it is marked.
   const open = async (login: string) => {
     await pane.getByRole('button', { name: `Open ${login}` }).click();
     return page.getByRole('dialog', { name: login });
@@ -53,28 +53,41 @@ test('a planner sets the Focus, reviews first and the Areas, and Today follows t
   await panel.getByRole('button', { name: 'Give tester areas' }).click();
   await panel.getByLabel('Add a label').fill('ui');
   await panel.getByRole('button', { name: 'Add', exact: true }).click();
+  // An epic, picked among the board's open epics by its title; once added, the picker no longer offers it.
+  await expect(panel.getByLabel('Add an epic').locator('option')).toHaveText(['Add an epic', '#903 1.0 HUDs']);
+  await panel.getByLabel('Add an epic').selectOption({ label: '#903 1.0 HUDs' });
+  await panel.getByRole('button', { name: 'Add the epic' }).click();
+  await expect(panel.getByRole('list', { name: 'Their epics' }).locator('li')).toHaveText([/^#903 1\.0 HUDs$/]);
+  await expect(panel.getByLabel('Add an epic').locator('option')).toHaveText(['Add an epic']);
+  await expect(panel.getByRole('button', { name: 'Add the epic' })).toBeDisabled();
   await panel.getByRole('button', { name: 'Save' }).click();
-  await expect(panel.getByRole('list', { name: "tester's areas" })).toHaveText(['ui']);
+  await expect(panel.getByRole('list', { name: "tester's areas" }).locator('li')).toHaveText(['ui', '#903 1.0 HUDs']);
   await panel.getByRole('button', { name: 'Close' }).click();
   panel = await open('someone');
   await panel.getByRole('button', { name: 'Give someone areas' }).click();
   await panel.getByLabel('Add a label').fill('UI');
   await panel.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(panel.locator('.label-edit li', { hasText: 'UI' })).toContainText("tester's too");
+  await panel.getByLabel('Add an epic').selectOption({ label: '#903 1.0 HUDs' });
+  await panel.getByRole('button', { name: 'Add the epic' }).click();
+  await expect(panel.getByRole('list', { name: 'Their epics' }).locator('li')).toContainText(["tester's too"]);
   await panel.getByRole('button', { name: 'Save' }).click();
-  await expect(panel.getByRole('list', { name: "someone's areas" })).toHaveText(["UI (tester's too)"]);
+  await expect(panel.getByRole('list', { name: "someone's areas" }).locator('li')).toHaveText([
+    "UI (tester's too)",
+    "#903 1.0 HUDs (tester's too)",
+  ]);
   await panel.getByRole('button', { name: 'Close' }).click();
   // The roster marks the shared label on both rows.
   await expect(
     pane
       .locator('.team-table tr', { has: page.getByRole('button', { name: 'Open someone' }) })
       .locator('.tag.tone-amber'),
-  ).toHaveText(/^UI, someone else's too$/);
+  ).toHaveText([/^UI, someone else's too$/, /^#903, someone else's too$/]);
   await expect(
     pane
       .locator('.team-table tr', { has: page.getByRole('button', { name: 'Open tester' }) })
       .locator('.tag.tone-amber'),
-  ).toHaveText(/^ui, someone else's too$/);
+  ).toHaveText([/^ui, someone else's too$/, /^#903, someone else's too$/]);
 
   // Every change in the history tab.
   await pane.getByRole('link', { name: 'History', exact: true }).click();
@@ -84,8 +97,8 @@ test('a planner sets the Focus, reviews first and the Areas, and Today follows t
 
   // Saved as it changes: ticked once the page holds it.
   await expect(pane.locator('.history')).toContainText('tester put the reviews before new work');
-  await expect(pane.locator('.history')).toContainText('tester set their areas: ui');
-  await expect(pane.locator('.history')).toContainText("tester set someone's areas: UI");
+  await expect(pane.locator('.history')).toContainText('tester set their areas: ui, #903');
+  await expect(pane.locator('.history')).toContainText("tester set someone's areas: UI, #903");
 
   // Today follows: the Focus, then their areas; the PRs to review up next first, the urgent issue by its Priority.
   await page.goto('/today');
