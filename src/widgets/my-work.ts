@@ -47,6 +47,7 @@ import {
   type Ranked,
   type RankInput,
   type RankWhy,
+  type ReviewRecord,
   rank,
   withinLimits,
 } from '../domain/priorities.js';
@@ -63,6 +64,7 @@ import {
   prView,
   type QueueFocus,
   queueEntries,
+  routeOf,
   type Snapshot,
   type SnapshotIssue,
   type SnapshotPr,
@@ -174,7 +176,8 @@ export interface WorkItem {
   rank: Pick<RankWhy, 'priority' | 'label' | 'review'> | null;
   /** Focus only left it out of act or next: parked, counted. */
   limited: boolean;
-  flags: { urgent?: true; quiet?: true; conflict?: true; contributor?: true; firstPr?: true };
+  /** `record`: a PR to review whose reviewer of record they are. */
+  flags: { urgent?: true; quiet?: true; conflict?: true; contributor?: true; firstPr?: true; record?: true };
   /** Someone else the item is about: a planner's items name whom it blocks. */
   person: string | null;
   pr: PrView | null;
@@ -183,6 +186,8 @@ export interface WorkItem {
   session: TodaySession | null;
   /** A reporter's tasks on this PR's branch; for a `no-pr` item, its task. */
   tasks: TaskRef[];
+  /** A PR to review whose author has a reviewer of record: who, and until when it is theirs alone. */
+  record?: ReviewRecord;
 }
 
 export interface MyWork {
@@ -495,18 +500,22 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
   }
 
   // Up next: the next reviews, in their own order; their issues to pick up.
-  const reviews = suggested.items.map(({ item: p }) =>
-    prItem(p, {
+  // A contributor's PR with a reviewer of record says so (src/domain/priorities.ts `reviewRoute`).
+  const reviews = suggested.items.map(({ item: p }) => {
+    const { record } = routeOf(l, p, snap);
+    return prItem(p, {
       relation: 'reviewer',
       reason: 'next-review',
-      why: 'next for you to review',
+      why: record?.reviewer === l ? 'your contributor: next for you to review' : 'next for you to review',
+      ...(record ? { record } : {}),
       review: true,
       flags: {
         ...(isOutside(p) ? { contributor: true as const } : {}),
         ...(FIRST_PR.has((p.authorAssociation ?? '').toUpperCase()) ? { firstPr: true as const } : {}),
+        ...(record?.reviewer === l ? { record: true as const } : {}),
       },
-    }),
-  );
+    });
+  });
   for (const p of suggested.leftOut)
     limited.push(
       prItem(p, { relation: 'reviewer', reason: 'next-review', why: 'next for you to review', review: true }),

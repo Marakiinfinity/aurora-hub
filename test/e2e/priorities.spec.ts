@@ -3,6 +3,7 @@
 // gives two people areas sharing a label and an epic in their side panels;
 // Today says so, with each row's reason, and lists the epic in Your epics.
 // Then devs are offered the open issues of their areas: one claimed from a dev's Today.
+// Last, a planner names reviewers: someone who isn't one gets no PR to review, a contributor's PR is their reviewer's.
 
 import { expect, type Page, test } from '@playwright/test';
 
@@ -143,4 +144,47 @@ test('a planner sets the Focus, reviews first and the Areas, and Today follows t
   await dev.close();
   await offers.click();
   await expect(offers).not.toBeChecked();
+});
+
+test('a planner names reviewers and a reviewer of record, and Up next follows them', async ({ page }) => {
+  const panel = async (login: string) => {
+    await page.goto('/plan/team');
+    await page.getByRole('button', { name: `Open ${login}` }).click();
+    return page.getByLabel('Reviews PRs');
+  };
+  const next = page.locator('section.stage', { has: page.getByRole('heading', { name: 'Up next', exact: true }) });
+  const outside = next.locator('.row', { hasText: 'an outside PR with half a description' });
+
+  // Someone else is the reviewer: the tester, who isn't, is suggested no PR, and told why.
+  await page.goto('/auth/login?next=/today');
+  await expect(outside).toContainText('Review it');
+  const someone = await panel('someone');
+  await expect(someone).not.toBeChecked();
+  await someone.click();
+  await expect(someone).toBeChecked();
+  await expect(page.locator('.team-table tr', { hasText: 'someone' }).locator('.team-reviewer')).toHaveText('Reviewer');
+  await page.goto('/today');
+  await expect(page.locator('.review-notes')).toHaveText(
+    'No PRs suggested to review: the planners named the reviewers.',
+  );
+  await expect(outside).toHaveCount(0);
+
+  // The tester, the visitor's reviewer of record: the visitor's PR is theirs, said so (in review for longer
+  // than the days alone: open to every reviewer now).
+  const tester = await panel('tester');
+  await tester.click();
+  await expect(tester).toBeChecked();
+  await page.getByLabel("A contributor's GitHub login").fill('Visitor');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByLabel("tester's contributors")).toHaveText('visitor');
+  await page.goto('/today');
+  await expect(outside).toContainText('Review it: your contributor');
+  await expect(outside).toContainText(/open to every reviewer since \d+ \w+/);
+  await expect(page.locator('.review-notes')).toHaveCount(0);
+
+  for (const login of ['tester', 'someone']) {
+    const box = await panel(login);
+    await box.click();
+    await expect(box).not.toBeChecked();
+  }
 });

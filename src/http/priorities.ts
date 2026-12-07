@@ -8,6 +8,8 @@
 //   PUT  /api/priorities/focus {focus|null}   sets or clears the Focus                                          (planners)
 //   PUT  /api/priorities/reviews {first}      the PRs to review before new work, or among it                    (planners)
 //   PUT  /api/priorities/dev-offers {on}      devs offered the open issues of their Areas, or not               (planners)
+//   PUT  /api/priorities/reviewers/:login {reviews, contributors?}  names someone a reviewer, with the
+//                                         contributors they are the reviewer of record for, or takes them off (planners)
 //   PUT  /api/priorities/areas/:login {labels, epics?}  someone's Areas (none removes them; no `epics`: theirs kept);
 //                                         the labels and epics others have too                              (planners)
 
@@ -35,10 +37,12 @@ import {
   cleanFocus,
   type FocusInput,
   loadTeamPriorities,
+  MAX_RECORD,
   recentLog,
   setAreas,
   setDevOffers,
   setFocus,
+  setReviewer,
   setReviewsFirst,
 } from '../priorities/store.js';
 import { isEpic } from '../widgets/epics.js';
@@ -72,6 +76,8 @@ export interface PrioritiesAnswer {
   reviewsFirst: boolean;
   /** Devs are offered the open issues of their Areas, in Up next, to claim. */
   devOffers: boolean;
+  /** Who reviews PRs, with the contributors each is the reviewer of record for (none named: everyone reviews). */
+  reviewers: { login: string; contributors: string[] }[];
   /**
    * The roster and whoever else has Areas, with theirs (labels, then epics)
    * and the labels and epics someone else's have too.
@@ -183,6 +189,7 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
           : (ended as PrioritiesAnswer['ended']),
       reviewsFirst: p.reviewsFirst,
       devOffers: !!p.devOffers,
+      reviewers: Object.entries(p.reviewers ?? {}).map(([login, contributors]) => ({ login, contributors })),
       people,
       milestones: snap.milestones
         .filter((m) => m.state === 'open')
@@ -250,6 +257,39 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     const on = (req.body as { on?: unknown } | undefined)?.on;
     if (typeof on !== 'boolean') return reply.code(400).send({ error: 'on: true or false' });
     await setDevOffers(o.db, on, user(req).login);
+    changed();
+    return reply.code(204).send();
+  });
+
+  app.put('/api/priorities/reviewers/:login', plannerWrite, async (req, reply) => {
+    const { login } = req.params as { login: string };
+    if (!LOGIN.test(login)) return reply.code(400).send({ error: 'not a GitHub login' });
+    const who = login.toLowerCase();
+    const body = req.body as { reviews?: unknown; contributors?: unknown } | undefined;
+    if (typeof body?.reviews !== 'boolean') return reply.code(400).send({ error: 'reviews: true or false' });
+    const named = (await loadTeamPriorities(o.db)).reviewers ?? {};
+    let contributors: string[] = [];
+    if (body.reviews) {
+      // No `contributors`: those they have stay, as the Areas keep their epics.
+      if (body.contributors === undefined) contributors = named[who] ?? [];
+      else {
+        const raw = body.contributors;
+        if (!Array.isArray(raw) || raw.some((c) => typeof c !== 'string' || !LOGIN.test(c)))
+          return reply.code(400).send({ error: 'contributors: a list of GitHub logins' });
+        contributors = [...new Set(raw.map((c: string) => c.toLowerCase()))];
+        if (contributors.length > MAX_RECORD)
+          return reply.code(400).send({ error: `contributors: ${MAX_RECORD} at most` });
+        if (contributors.includes(who))
+          return reply.code(400).send({ error: 'contributors: not the reviewer themselves' });
+        // One reviewer of record each: taken from no one silently.
+        for (const c of contributors) {
+          const other = Object.entries(named).find(([r, cs]) => r !== who && cs.includes(c))?.[0];
+          if (other) return reply.code(409).send({ error: `${c}'s reviewer of record is ${other}` });
+        }
+      }
+    }
+    if (!(await setReviewer(o.db, who, body.reviews, contributors, user(req).login)))
+      return reply.code(404).send({ error: `${login} is not a reviewer` });
     changed();
     return reply.code(204).send();
   });

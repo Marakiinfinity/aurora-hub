@@ -84,6 +84,12 @@ export interface TeamPriorities {
    * order their queue.
    */
   devOffers?: boolean;
+  /**
+   * Who reviews PRs, by lower-case login, each with the contributors (lower
+   * case) they are the reviewer of record for (src/domain/priorities.ts
+   * `reviewRoute`). Absent or empty: everyone gets PRs to review.
+   */
+  reviewers?: Record<string, string[]>;
   /** Each person's Areas, by lower-case login: labels they own, in order. */
   areas: Record<string, string[]>;
   /**
@@ -98,6 +104,7 @@ export const NO_PRIORITIES: TeamPriorities = {
   focus: null,
   reviewsFirst: false,
   devOffers: false,
+  reviewers: {},
   areas: {},
   areaEpics: {},
 };
@@ -378,4 +385,44 @@ export function overlapsOf(labels: string[], owner: string, areas: Record<string
     }
   }
   return labels.flatMap((l) => held.get(l.toLowerCase()) ?? []);
+}
+
+/** Days a contributor's PR waits for their reviewer of record alone, from when it was opened, before every reviewer gets it. */
+export const RECORD_DAYS = 5;
+
+/** A PR's reviewer of record, and until when it is theirs alone. */
+export interface ReviewRecord {
+  reviewer: string;
+  until: string;
+}
+
+/**
+ * Who is suggested a PR to review, once planners name reviewers: only a
+ * reviewer; a PR whose author has a reviewer of record, only that reviewer
+ * for RECORD_DAYS from `since` (when it was opened), then every
+ * reviewer; any other PR, every reviewer. No reviewer named: everyone, as
+ * before. `record`: the PR's reviewer of record, when its author has one.
+ */
+export function reviewRoute(
+  login: string,
+  author: string | null,
+  since: string | null,
+  reviewers: Record<string, string[]> | undefined,
+  now: Date,
+): { suggest: boolean; record: ReviewRecord | null } {
+  const named = Object.entries(reviewers ?? {});
+  if (!named.length) return { suggest: true, record: null };
+  const me = login.toLowerCase();
+  const a = author?.toLowerCase();
+  const of = a ? named.find(([, cs]) => cs.includes(a))?.[0] : undefined;
+  const from = Date.parse(since ?? '');
+  const record = of
+    ? {
+        reviewer: of,
+        until: new Date((Number.isNaN(from) ? now.getTime() : from) + RECORD_DAYS * 86_400_000).toISOString(),
+      }
+    : null;
+  if (!named.some(([r]) => r === me)) return { suggest: false, record };
+  if (!record || record.reviewer === me) return { suggest: true, record };
+  return { suggest: Date.parse(record.until) <= now.getTime(), record };
 }

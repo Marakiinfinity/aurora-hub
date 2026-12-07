@@ -152,7 +152,8 @@ its stage. An item has a `key` (`pr-12`, `issue-34`, `test-34`,
 `kind`, `stage`, `reason` (a code: `ci-failed`, `next-review`, `to-test`…),
 `why` (the reason in words), `relation` (`area`: open in a dev's areas, theirs to claim), `role`, `since`, `age` (`fresh`,
 `slow`, `stuck`), `rank` (what placed it), `limited` (Focus only
-parked it), `flags`, `person` (whom a planner's item is about), and the
+parked it), `flags` (`record`: a PR to review whose reviewer of record you are), `record` (a PR to review whose
+author has a reviewer of record: `{reviewer, until}`), `person` (whom a planner's item is about), and the
 `pr`, `issue`, `session` or `tasks` it is about. It is for the
 Hub's own pages and general scripts; the reason codes may grow.
 
@@ -483,14 +484,15 @@ its issue stands while there is none (`queued`, `sending`, `failed` with
 
 ## Priorities
 
-| Request                            | Returns                                                                                                                                             | Token |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `GET /api/priorities`              | The Focus (as set, its items by name, why it ended), reviews first, the devs' offers, the people and their areas, history: planners                 | read  |
-| `POST /api/priorities/preview`     | `{"focus"?,"reviewsFirst"?,"areas"?,"areaEpics"?}` → `{up, limited}`, the order they give: planners                                                 | read  |
-| `PUT /api/priorities/focus`        | `{"focus":{…}\|null}`: sets or clears the Focus: planners                                                                                           | no    |
-| `PUT /api/priorities/reviews`      | `{"first":true\|false}`: the PRs to review before new work: planners                                                                                | no    |
-| `PUT /api/priorities/dev-offers`   | `{"on":true\|false}`: devs offered the open issues of their areas in Up next, to claim: planners                                                    | no    |
-| `PUT /api/priorities/areas/:login` | `{"labels":[…],"epics"?:[…]}`: someone's areas (none removes them; no `epics`: theirs kept) → `{overlaps}`, and `epicOverlaps` with epics: planners | no    |
+| Request                                | Returns                                                                                                                                                                                                                           | Token |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `GET /api/priorities`                  | The Focus (as set, its items by name, why it ended), reviews first, the devs' offers, the reviewers, the people and their areas, history: planners                                                                                | read  |
+| `POST /api/priorities/preview`         | `{"focus"?,"reviewsFirst"?,"areas"?,"areaEpics"?}` → `{up, limited}`, the order they give: planners                                                                                                                               | read  |
+| `PUT /api/priorities/focus`            | `{"focus":{…}\|null}`: sets or clears the Focus: planners                                                                                                                                                                         | no    |
+| `PUT /api/priorities/reviews`          | `{"first":true\|false}`: the PRs to review before new work: planners                                                                                                                                                              | no    |
+| `PUT /api/priorities/dev-offers`       | `{"on":true\|false}`: devs offered the open issues of their areas in Up next, to claim: planners                                                                                                                                  | no    |
+| `PUT /api/priorities/reviewers/:login` | `{"reviews":true\|false,"contributors"?:[…]}`: names someone a reviewer, with the contributors they are the reviewer of record for (no `contributors`: theirs kept; one already someone else's: 409), or takes them off: planners | no    |
+| `PUT /api/priorities/areas/:login`     | `{"labels":[…],"epics"?:[…]}`: someone's areas (none removes them; no `epics`: theirs kept) → `{overlaps}`, and `epicOverlaps` with epics: planners                                                                               | no    |
 
 A Focus is `{"items":[…],"follow":false,"only":false,"endsAt":"…","untilMilestone":n}`:
 up to three items in order, each `{"label":"bug"}`, `{"milestone":4}` or

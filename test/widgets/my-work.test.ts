@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fromGraphQl, type GqlPullRequest } from '../../src/domain/pr-input.js';
 import { classify } from '../../src/domain/pr-state.js';
 import type { TeamPriorities } from '../../src/domain/priorities.js';
-import type { Snapshot, SnapshotIssue, SnapshotPr } from '../../src/widgets/model.js';
+import { reviewHold, routeOf, type Snapshot, type SnapshotIssue, type SnapshotPr } from '../../src/widgets/model.js';
 import { buildMyWork, type MyWork, STAGES, type Stage, workRoles } from '../../src/widgets/my-work.js';
 import { EMPTY_PHASE2, type SnapshotBoardIssue } from '../../src/widgets/phase2.js';
 import type { SnapshotAgentRow } from '../../src/widgets/work.js';
@@ -765,5 +765,57 @@ describe('the open issues of a dev’s areas', () => {
       reason: 'claimed',
       relation: 'claimer',
     });
+  });
+});
+
+describe('reviewers and reviewer of record', () => {
+  /** pr-5 is bob's, ready for a review; the reviewers as named. */
+  const named = (reviewers: Record<string, string[]>, o: Partial<Snapshot> = {}) =>
+    snap({ priorities: { focus: null, reviewsFirst: false, areas: {}, reviewers }, ...o });
+  const reviews = (m: MyWork) => m.items.filter((i) => i.reason === 'next-review').map((i) => i.key);
+
+  it('suggests reviews to everyone while nobody is named', () => {
+    expect(reviews(buildMyWork('alice', named({}), DEV))).toContain('pr-5');
+    expect(reviewHold('alice', named({}))).toEqual({ quiet: 0, held: [] });
+  });
+
+  it('suggests none to someone who is not a reviewer, and says so', () => {
+    const s = named({ carol: [] });
+    expect(reviews(buildMyWork('alice', s, DEV))).toEqual([]);
+    expect(reviewHold('alice', s).quiet).toBeGreaterThan(0);
+    // Their own reviews in progress stay theirs.
+    expect(item(buildMyWork('alice', s, DEV), 'pr-4')).toBeDefined();
+  });
+
+  it("gives a contributor's PR to their reviewer of record, said so", () => {
+    const m = buildMyWork('alice', named({ alice: ['bob'] }), DEV);
+    expect(item(m, 'pr-5')).toMatchObject({
+      stage: 'next',
+      reason: 'next-review',
+      why: 'your contributor: next for you to review',
+      flags: { record: true },
+      record: { reviewer: 'alice' },
+    });
+  });
+
+  it('holds it from another reviewer until the days are up, then gives it to them', () => {
+    const s = named({ alice: [], carol: ['bob'] });
+    const p = s.prs.find((x) => x.number === 5) as SnapshotPr;
+    const until = routeOf('alice', p, s).record?.until as string;
+    // While carol has it alone (now before `until`).
+    const early = { ...s, computedAt: new Date(Date.parse(until) - 86_400_000).toISOString() };
+    expect(reviews(buildMyWork('alice', early, DEV))).not.toContain('pr-5');
+    const held = reviewHold('alice', early);
+    expect(held.quiet).toBe(0);
+    expect(held.held.find((h) => h.number === 5)).toMatchObject({ record: { reviewer: 'carol', until } });
+    // Once they are up.
+    const late = { ...s, computedAt: new Date(Date.parse(until) + 1000).toISOString() };
+    expect(item(buildMyWork('alice', late, DEV), 'pr-5')).toMatchObject({
+      reason: 'next-review',
+      why: 'next for you to review',
+      record: { reviewer: 'carol', until },
+    });
+    expect(item(buildMyWork('alice', late, DEV), 'pr-5')?.flags.record).toBeUndefined();
+    expect(reviewHold('alice', late).held.map((h) => h.number)).not.toContain(5);
   });
 });

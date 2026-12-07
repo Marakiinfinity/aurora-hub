@@ -263,5 +263,29 @@ export function reasonOf(i: WorkItem, theirs = false): NonNullable<RowProps['rea
   // A quiet issue In progress is the reader's to move or hand over.
   if (i.reason === 'in-progress' && i.flags.quiet)
     return { text: theirs ? 'Gone quiet' : 'Quiet: push it or hand it over', tone: 'amber' };
+  // Their contributor's PR: they are its reviewer of record.
+  if (i.reason === 'next-review' && i.flags.record)
+    return { text: theirs ? 'Their contributor' : 'Review it: your contributor', tone: null };
   return { text: theirs ? (r.theirs ?? r.text) : r.text, tone: r.tone ?? null };
+}
+
+/** Days left until `until`, at least one while it hasn't come. */
+const daysLeft = (until: string) => Math.max(1, Math.ceil((Date.parse(until) - Date.now()) / 86_400_000));
+
+/** "for 2 more days", "for 1 more day": how long a PR waits for its reviewer of record alone. */
+export const forMoreDays = (until: string) => {
+  const n = daysLeft(until);
+  return `for ${n} more day${n === 1 ? '' : 's'}`;
+};
+
+/**
+ * A PR to review with a reviewer of record, in words: theirs alone for how
+ * long yet, or open to every reviewer since when. Null without one.
+ */
+export function recordWords(i: WorkItem, theirs = false): string | null {
+  const r = i.record;
+  if (!r) return null;
+  if (Date.parse(r.until) > Date.now())
+    return i.flags.record ? `${theirs ? 'theirs' : 'yours'} alone ${forMoreDays(r.until)}` : null;
+  return `open to every reviewer since ${new Date(r.until).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
 }

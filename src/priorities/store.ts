@@ -4,7 +4,7 @@
 
 import { asc, desc, eq } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { personAreas, queueLog, teamPriorities } from '../db/schema.js';
+import { personAreas, queueLog, reviewers, teamPriorities } from '../db/schema.js';
 import { type Focus, type FocusItem, MAX_FOCUS, type TeamPriorities } from '../domain/priorities.js';
 import { iso } from '../state/pr-state-store.js';
 
@@ -24,10 +24,13 @@ export async function loadTeamPriorities(db: Db): Promise<TeamPriorities> {
     areas[a.login] = a.labels;
     if (a.epics.length) areaEpics[a.login] = a.epics;
   }
+  const named: Record<string, string[]> = {};
+  for (const r of await db.select().from(reviewers).orderBy(asc(reviewers.login))) named[r.login] = r.contributors;
   return {
     focus: row?.focus ?? null,
     reviewsFirst: row?.reviewsFirst ?? false,
     devOffers: row?.devOffers ?? false,
+    reviewers: named,
     areas,
     areaEpics,
   };
@@ -167,6 +170,42 @@ export async function setDevOffers(db: Db, on: boolean, by: string): Promise<voi
       by,
       text: on ? 'offered devs the open issues of their areas' : 'stopped offering devs the open issues of their areas',
     });
+  });
+}
+
+/** Contributors one reviewer may be the reviewer of record for. */
+export const MAX_RECORD = 50;
+
+/**
+ * Names `login` a reviewer, with the contributors they are the reviewer of
+ * record for (lower case), or takes them off (`reviews` false). False when
+ * there was nothing to take off. The caller checks no one else has them.
+ */
+export async function setReviewer(
+  db: Db,
+  login: string,
+  reviews: boolean,
+  contributors: string[],
+  by: string,
+): Promise<boolean> {
+  const who = login.toLowerCase();
+  return db.transaction(async (tx) => {
+    if (!reviews) {
+      const gone = await tx.delete(reviewers).where(eq(reviewers.login, who)).returning();
+      if (!gone.length) return false;
+      await tx.insert(queueLog).values({ by, text: `took ${who} off the reviewers` });
+      return true;
+    }
+    const at = new Date().toISOString();
+    await tx
+      .insert(reviewers)
+      .values({ login: who, contributors, setBy: by, setAt: at })
+      .onConflictDoUpdate({ target: reviewers.login, set: { contributors, setBy: by, setAt: at } });
+    await tx.insert(queueLog).values({
+      by,
+      text: `named ${who} a reviewer${contributors.length ? `, of record for ${contributors.join(', ')}` : ''}`,
+    });
+    return true;
   });
 }
 

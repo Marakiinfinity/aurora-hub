@@ -33,7 +33,7 @@ import type {
   WorkModel,
 } from './types';
 import { useViewAs } from './viewAs';
-import { prReason, reasonOf, Tag, WorkRow } from './WorkRow';
+import { forMoreDays, prReason, reasonOf, recordWords, Tag, WorkRow } from './WorkRow';
 import { focusText, useWidget } from './widgets';
 
 const HINTS: Record<TodayGroup['id'], string> = {
@@ -86,6 +86,19 @@ export function TodayPage() {
   const wears = (r: WorkItem['role']) =>
     view === 'all' ? data.roles.includes(r) : view === r || (view === 'maintainer' && r === 'dev');
   const reports = wears('dev') || wears('contributor');
+  // What the reviewers named keep from their PRs to review: a dev's (or a maintainer's) business.
+  const held = wears('dev') ? data.reviews : undefined;
+  const reviewNotes =
+    held && (held.quiet || held.held.length) ? (
+      <ul className="review-notes">
+        {held.quiet ? <li>No PRs suggested to review: the planners named the reviewers.</li> : null}
+        {held.held.map((h) => (
+          <li key={h.number}>
+            #{h.number} waits for its reviewer of record, {h.record.reviewer}, {forMoreDays(h.record.until)}
+          </li>
+        ))}
+      </ul>
+    ) : null;
   // An open issue of their areas: claimed from its row; not under View as, where it would be the planner's.
   const claimOf = (i: WorkItem) =>
     i.reason === 'area-open' && i.issue && !viewAs ? <ClaimButton n={i.issue.number} /> : null;
@@ -134,7 +147,12 @@ export function TodayPage() {
               </span>
             }
           >
-            {next.length ? <WorkList items={next} roles={data.tagRoles} end={claimOf} /> : null}
+            {next.length || reviewNotes ? (
+              <>
+                {next.length ? <WorkList items={next} roles={data.tagRoles} end={claimOf} /> : null}
+                {reviewNotes}
+              </>
+            ) : null}
           </Stage>
           {later.length || data.parked ? (
             <section className="today-later" aria-label="Later">
@@ -557,14 +575,14 @@ const itemNumber = (i: WorkItem) => i.pr?.number ?? i.issue?.number ?? null;
 const itemUrl = (i: WorkItem) => i.pr?.url ?? i.issue?.url ?? null;
 
 /** One detail: what the reason leaves out; null when it leaves nothing out. */
-function itemDetail(i: WorkItem, reasonText: string, openPr: ReturnType<typeof useOpenPr>): ReactNode {
+function itemDetail(i: WorkItem, reasonText: string, openPr: ReturnType<typeof useOpenPr>, theirs = false): ReactNode {
   const pr = i.pr;
   const sessionPr = i.session?.pr ?? null;
   // A planner's items say what is wrong (no Priority, stuck on red CI…): their own words.
   if (i.relation === 'planner') return i.why || null;
   // Unassigned, in their areas: only the label or epic of theirs it falls under, as a tag; they know why.
   if (i.reason === 'area-open') return <Tag tone="violet">{i.why}</Tag>;
-  if (pr) return prDetail(pr, i.reason);
+  if (pr) return [prDetail(pr, i.reason), recordWords(i, theirs)].filter(Boolean).join(' · ') || null;
   if (i.session)
     return (
       <>
@@ -639,7 +657,7 @@ function ItemRow({
       url={itemUrl(i)}
       rail={reason.tone ?? null}
       reason={reason}
-      detail={itemDetail(i, reason.text, openPr)}
+      detail={itemDetail(i, reason.text, openPr, theirs)}
       tags={tags}
       person={i.person ?? pr?.author ?? null}
       since={i.since}

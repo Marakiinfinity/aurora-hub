@@ -1366,6 +1366,14 @@ fieldset.segmented {
   gap: var(--sp-2);
   margin-top: var(--sp-2);
 }
+.reviewer-contributors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 
 /* The Team page's access parts (web/src/Access.tsx). */
 .access ul {
@@ -3507,6 +3515,16 @@ li.my-pr:focus-visible {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
+}
+.review-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: var(--sp-2) 0 0;
+  padding: 0 var(--sp-4);
+  list-style: none;
+  color: var(--muted);
+  font-size: var(--fs-13);
 }
 
 /* The Team page (web/src/Team.tsx): the Focus, the tabs, the roster. */

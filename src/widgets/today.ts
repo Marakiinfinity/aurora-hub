@@ -5,7 +5,7 @@
 // they wear several hats. And what they did lately, for the page's Done
 // today: the page knows where its day starts, the server doesn't.
 
-import type { Snapshot } from './model.js';
+import { type ReviewHold, reviewHold, type Snapshot } from './model.js';
 import { buildMyEpics, type MyEpic } from './my-epics.js';
 import { buildMyWork, type MyWork, type Role, type Stage, type WorkFor, type WorkItem } from './my-work.js';
 
@@ -57,6 +57,11 @@ export interface TodayModel extends Pick<MyWork, 'login' | 'planner' | 'maintain
    * model built before it.
    */
   epics?: MyEpic[];
+  /**
+   * What the reviewers named keep from their PRs to review (./model.ts
+   * `reviewHold`): none while nobody is named. Absent from a model built before it.
+   */
+  reviews?: ReviewHold;
 }
 
 /** How far back `done` looks: a whole day wherever the reader is. */
@@ -102,7 +107,12 @@ export function todayOf(work: MyWork): TodayModel {
 }
 
 export function buildToday(login: string, snap: Snapshot, who: WorkFor = {}): TodayModel {
-  return { ...todayOf(buildMyWork(login, snap, who)), done: doneOf(login, snap), epics: buildMyEpics(login, snap) };
+  return {
+    ...todayOf(buildMyWork(login, snap, who)),
+    done: doneOf(login, snap),
+    epics: buildMyEpics(login, snap),
+    reviews: reviewHold(login, snap),
+  };
 }
 
 /** Their reviews of others' PRs, and the PRs they wrote or merged, merged lately (`DONE_MS`). */

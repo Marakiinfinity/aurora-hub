@@ -714,6 +714,47 @@ describe('the priorities routes', () => {
     ]);
   });
 
+  it('let only a planner name reviewers and their contributors, each in the history', async () => {
+    expect((await send('PUT', '/api/priorities/reviewers/bob', dev, { reviews: true })).statusCode).toBe(403);
+    // Nobody named, as before.
+    expect((await read(planner)).reviewers).toEqual([]);
+    expect((await loadTeamPriorities(db)).reviewers).toEqual({});
+
+    const name = (login: string, body: unknown) => send('PUT', `/api/priorities/reviewers/${login}`, planner, body);
+    expect((await name('Bob', { reviews: true, contributors: ['Visitor', 'visitor', 'erin'] })).statusCode).toBe(204);
+    expect((await name('dev-c', { reviews: true })).statusCode).toBe(204);
+    expect((await read(planner)).reviewers).toEqual([
+      { login: 'bob', contributors: ['visitor', 'erin'] },
+      { login: 'dev-c', contributors: [] },
+    ]);
+    // One reviewer of record each: never taken from someone silently.
+    const taken = await name('dev-c', { reviews: true, contributors: ['erin'] });
+    expect(taken.statusCode).toBe(409);
+    expect(taken.json().error).toBe("erin's reviewer of record is bob");
+    // No `contributors`: those they have stay.
+    expect((await name('bob', { reviews: true })).statusCode).toBe(204);
+    expect((await loadTeamPriorities(db)).reviewers?.bob).toEqual(['visitor', 'erin']);
+    // Bad input.
+    expect((await name('bob', {})).statusCode).toBe(400);
+    expect((await name('bob', { reviews: true, contributors: ['not a login'] })).statusCode).toBe(400);
+    expect((await name('bob', { reviews: true, contributors: ['bob'] })).statusCode).toBe(400);
+    expect((await name('bob', { reviews: true, contributors: 'erin' })).statusCode).toBe(400);
+    expect(
+      (await name('bob', { reviews: true, contributors: Array.from({ length: 51 }, (_, k) => `c${k}`) })).statusCode,
+    ).toBe(400);
+    expect((await name('bad login', { reviews: true })).statusCode).toBe(400);
+    // Taken off; none to take off is a 404.
+    expect((await name('dev-c', { reviews: false })).statusCode).toBe(204);
+    expect((await name('dev-c', { reviews: false })).statusCode).toBe(404);
+    expect((await loadTeamPriorities(db)).reviewers).toEqual({ bob: ['visitor', 'erin'] });
+    expect((await read(planner)).log.map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
+      'Planner took dev-c off the reviewers',
+      'Planner named bob a reviewer, of record for visitor, erin',
+      'Planner named dev-c a reviewer',
+      'Planner named bob a reviewer, of record for visitor, erin',
+    ]);
+  });
+
   it('say when the Focus ended, and preview an order', async () => {
     await send('PUT', '/api/priorities/focus', planner, {
       focus: { items: [{ label: 'crash' }], endsAt: '2026-11-27T00:00:00Z' },

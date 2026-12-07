@@ -613,6 +613,18 @@ export const personAreas = pgTable('person_areas', {
 });
 
 /**
+ * Who reviews PRs (`login` lower case), and the contributors each is the
+ * reviewer of record for (lower case; a contributor has one at most). With
+ * no row, everyone gets PRs to review, as before.
+ */
+export const reviewers = pgTable('reviewers', {
+  login: text('login').primaryKey(),
+  contributors: jsonb('contributors').$type<string[]>().notNull().default([]),
+  setBy: text('set_by').notNull(),
+  setAt: ts('set_at').notNull().defaultNow(),
+});
+
+/**
  * The priority profiles from before the Focus and Areas (drizzle/0031 read
  * them into `team_priorities` and `person_areas`): no longer read or
  * written, kept for one release so rolling back finds them. Dropped in a

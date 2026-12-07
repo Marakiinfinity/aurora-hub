@@ -12,7 +12,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Role } from '../../src/access/access';
 import { AccessSources, AccessTable, ExceptionTags, PersonAccess, ROLE_TITLES, useAccess } from './Access';
-import { FocusCard, PersonAreas, usePriorities } from './Priorities';
+import { FocusCard, PersonAreas, PersonReviews, usePriorities } from './Priorities';
 import { follow, personPath, TEAM_TABS, type TeamTab, teamPath, viewAsPath } from './route';
 import { Since } from './time';
 import { setPageTitle } from './title';
@@ -64,6 +64,8 @@ interface Member {
   /** The epics their areas own (with their titles), and those someone else's have too. */
   epics: { number: number; title: string }[];
   sharedEpics: number[];
+  /** Named a reviewer of PRs. */
+  reviews: boolean;
 }
 
 function membersOf(a: AccessAnswer, p: PrioritiesAnswer): Member[] {
@@ -72,7 +74,7 @@ function membersOf(a: AccessAnswer, p: PrioritiesAnswer): Member[] {
     const k = login.toLowerCase();
     const found = byLogin.get(k);
     if (found) return found;
-    const m: Member = { login, access: null, areas: [], shared: [], epics: [], sharedEpics: [] };
+    const m: Member = { login, access: null, areas: [], shared: [], epics: [], sharedEpics: [], reviews: false };
     byLogin.set(k, m);
     return m;
   };
@@ -87,6 +89,7 @@ function membersOf(a: AccessAnswer, p: PrioritiesAnswer): Member[] {
     }));
     m.sharedEpics = (x.epicOverlaps ?? []).map((o) => o.epic);
   }
+  for (const r of p.reviewers ?? []) of(r.login).reviews = true;
   return [...byLogin.values()].sort((x, y) => x.login.localeCompare(y.login, 'en', { sensitivity: 'base' }));
 }
 
@@ -154,6 +157,7 @@ function Body({ tab }: { tab: TeamTab }) {
           <>
             <PersonAccess a={a} data={a.data as AccessAnswer} login={m.login} />
             <PersonAreas p={p} data={p.data as PrioritiesAnswer} login={m.login} />
+            <PersonReviews p={p} data={p.data as PrioritiesAnswer} login={m.login} />
           </>
         )}
         teams={a.data.teams}
@@ -175,7 +179,8 @@ function waysIn(m: Member, teams: AccessAnswer['teams']): string[] {
   );
 }
 
-function RoleTags({ roles }: { roles: string[] }) {
+/** Someone's roles as tags, and Reviewer when the planners named them one (not a role: who is suggested PRs to review). */
+function RoleTags({ roles, reviewer = false }: { roles: string[]; reviewer?: boolean }) {
   return (
     <span className="rule-tags">
       {roles.map((r) => (
@@ -183,6 +188,11 @@ function RoleTags({ roles }: { roles: string[] }) {
           {ROLE_TITLES[r as Role] ?? r}
         </span>
       ))}
+      {reviewer ? (
+        <span className="tag tone-teal team-reviewer" title="Reviews PRs">
+          Reviewer
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -231,7 +241,11 @@ function Roster({
                   </button>
                 </td>
                 <td className="plan-cell">
-                  {m.access?.roles.length ? <RoleTags roles={m.access.roles} /> : <span className="muted">none</span>}
+                  {m.access?.roles.length || m.reviews ? (
+                    <RoleTags roles={m.access?.roles ?? []} reviewer={m.reviews} />
+                  ) : (
+                    <span className="muted">none</span>
+                  )}
                 </td>
                 <td className="plan-cell">
                   <span className="rule-tags">

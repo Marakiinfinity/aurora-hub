@@ -2,7 +2,8 @@
 // planners alone (the server refuses anyone else): the team's Focus (up to
 // three labels, milestones or epics, time-boxed, or following the oldest
 // open milestone; Focus first or Focus only) and reviews before new work,
-// at the top of the page; in a person's side panel, their areas. With the
+// at the top of the page; in a person's side panel, their areas and whether
+// they review PRs (with the contributors they are reviewer of record for). With the
 // helpers other pages share: api and put, and the tags saying what placed an
 // item.
 
@@ -17,7 +18,7 @@ import {
 } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
-import { epicOverlapsOf, overlapsOf } from '../../src/domain/priorities';
+import { epicOverlapsOf, overlapsOf, RECORD_DAYS } from '../../src/domain/priorities';
 import { signIn } from './route';
 import { Ago } from './time';
 import type { PrioritiesAnswer, RankWhy, UpItem } from './types';
@@ -120,7 +121,12 @@ export function usePriorities() {
     mutationFn: (login: string) => put(`/api/priorities/areas/${encodeURIComponent(login)}`, { labels: [], epics: [] }),
     ...on,
   });
-  return { data, error, failed, done, reviews, devOffers, clearFocus, removeAreas };
+  const reviewer = useMutation({
+    mutationFn: ({ login, reviews, contributors }: { login: string; reviews: boolean; contributors?: string[] }) =>
+      put(`/api/priorities/reviewers/${encodeURIComponent(login)}`, { reviews, contributors }),
+    ...on,
+  });
+  return { data, error, failed, done, reviews, devOffers, clearFocus, removeAreas, reviewer };
 }
 
 export type PrioritiesState = ReturnType<typeof usePriorities>;
@@ -206,6 +212,95 @@ export function FocusCard({ p, data }: { p: PrioritiesState; data: PrioritiesAns
         Offer issues in their areas to devs: each dev's Up next ends with every open issue of their areas nobody is on,
         that their access shows, to claim
       </label>
+    </div>
+  );
+}
+
+const GITHUB_LOGIN = /^[a-z\d](?:[a-z\d-]{0,38})$/i;
+
+/**
+ * Whether someone reviews PRs, in their side panel, and the contributors
+ * they are the reviewer of record for: those contributors' PRs are theirs
+ * alone for the first days (src/domain/priorities.ts `reviewRoute`).
+ */
+export function PersonReviews({ p, data, login }: { p: PrioritiesState; data: PrioritiesAnswer; login: string }) {
+  const [adding, setAdding] = useState('');
+  const me = login.toLowerCase();
+  const mine = data.reviewers.find((r) => r.login === me);
+  const contributors = mine?.contributors ?? [];
+  const busy = p.reviewer.isPending;
+  const set = (next: string[]) => p.reviewer.mutate({ login, reviews: true, contributors: next });
+  const add = (e: FormEvent) => {
+    e.preventDefault();
+    const c = adding.trim().replace(/^@/, '').toLowerCase();
+    if (!GITHUB_LOGIN.test(c) || contributors.includes(c)) return;
+    set([...contributors, c]);
+    setAdding('');
+  };
+  const others = data.reviewers.filter((r) => r.login !== me);
+  return (
+    <div className="priorities">
+      <h3>Reviews</h3>
+      <label className="reviews-first">
+        <input
+          type="checkbox"
+          checked={!!mine}
+          disabled={busy}
+          onChange={(e) => p.reviewer.mutate({ login, reviews: e.target.checked, contributors: [] })}
+        />
+        Reviews PRs
+      </label>
+      {mine ? (
+        <>
+          <div className="own-labels">
+            <span className="muted">Reviewer of record for</span>
+            {contributors.length ? (
+              <ul className="reviewer-contributors" aria-label={`${login}'s contributors`}>
+                {contributors.map((c) => (
+                  <li key={c} className="tag tone-violet">
+                    {c}
+                    <button
+                      type="button"
+                      className="tag-remove"
+                      aria-label={`${login} is no longer ${c}'s reviewer of record`}
+                      title="Remove"
+                      disabled={busy}
+                      onClick={() => set(contributors.filter((x) => x !== c))}
+                    >
+                      <IconX size={12} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <span className="muted">nobody yet</span>
+            )}
+          </div>
+          <form className="token-form" onSubmit={add}>
+            <input
+              aria-label="A contributor's GitHub login"
+              placeholder="A contributor's login"
+              maxLength={39}
+              value={adding}
+              onChange={(e) => setAdding(e.target.value)}
+            />
+            <button
+              type="submit"
+              className="button"
+              disabled={busy || !GITHUB_LOGIN.test(adding.trim().replace(/^@/, ''))}
+            >
+              <IconPlus size={16} />
+              Add
+            </button>
+          </form>
+        </>
+      ) : null}
+      <p className="hint">
+        Once anyone reviews PRs, only reviewers get PRs suggested to review. A contributor's PR goes to their reviewer
+        of record alone for {RECORD_DAYS} days, then to every reviewer; a PR from anyone else goes to every reviewer at
+        once.
+        {others.length ? ` The other reviewers: ${others.map((r) => r.login).join(', ')}.` : ''}
+      </p>
     </div>
   );
 }

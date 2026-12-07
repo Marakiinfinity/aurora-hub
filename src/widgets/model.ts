@@ -24,7 +24,9 @@ import {
   prRankInput,
   type RankInput,
   type RankWhy,
+  type ReviewRecord,
   rankingEntries,
+  reviewRoute,
   sortRanked,
   type TeamPriorities,
 } from '../domain/priorities.js';
@@ -568,10 +570,50 @@ const linkedIssues = (snap: Snapshot) =>
   );
 
 /**
- * The PRs ready for a review by `login`: not theirs, not drafts, nobody on
- * them, no conflict, not reviewed since, not in `exclude`.
+ * Where a PR to review goes once planners name reviewers (src/domain/priorities.ts
+ * `reviewRoute`), for `login`. Its days alone count from when it was opened, so a
+ * new commit doesn't give it back to its reviewer of record.
  */
-function reviewable(login: string, snap: Snapshot, exclude?: ReadonlySet<number>): SnapshotPr[] {
+export function routeOf(login: string, p: SnapshotPr, snap: Snapshot) {
+  return reviewRoute(
+    login,
+    p.author,
+    p.createdAt ?? p.updatedAt,
+    snap.priorities?.reviewers,
+    new Date(snap.computedAt),
+  );
+}
+
+/** What reviewers being named holds back from `login`'s PRs to review. */
+export interface ReviewHold {
+  /** Not a reviewer while some are named: how many PRs would have been suggested to them. */
+  quiet: number;
+  /** A reviewer's: the PRs waiting for another reviewer of record, until when. */
+  held: { number: number; title: string; url: string; record: ReviewRecord }[];
+}
+
+/** The PRs ready for `login`'s review that the reviewers named keep from them, and why. */
+export function reviewHold(login: string, snap: Snapshot): ReviewHold {
+  const out: ReviewHold = { quiet: 0, held: [] };
+  if (!Object.keys(snap.priorities?.reviewers ?? {}).length) return out;
+  const me = login.toLowerCase();
+  const reviewer = Object.hasOwn(snap.priorities?.reviewers ?? {}, me);
+  for (const p of reviewable(me, snap, undefined, false)) {
+    const r = routeOf(me, p, snap);
+    if (r.suggest) continue;
+    if (!reviewer) out.quiet++;
+    else if (r.record) out.held.push({ number: p.number, title: p.title, url: p.url, record: r.record });
+  }
+  out.held.sort((a, b) => a.record.until.localeCompare(b.record.until) || a.number - b.number);
+  return out;
+}
+
+/**
+ * The PRs ready for a review by `login`: not theirs, not drafts, nobody on
+ * them, no conflict, not reviewed since, not in `exclude`; once planners
+ * name reviewers, only those routed to them (`routed`, routeOf).
+ */
+function reviewable(login: string, snap: Snapshot, exclude?: ReadonlySet<number>, routed = true): SnapshotPr[] {
   const mineSince = (p: SnapshotPr) =>
     (snap.reviewsPosted ?? []).some(
       (r) => r.pr === p.number && r.author.toLowerCase() === login && r.at >= p.updatedAt,
@@ -585,7 +627,8 @@ function reviewable(login: string, snap: Snapshot, exclude?: ReadonlySet<number>
       !(p.reviewing ?? []).length &&
       p.mergeable !== 'CONFLICTING' &&
       !mineSince(p) &&
-      !exclude?.has(p.number),
+      !exclude?.has(p.number) &&
+      (!routed || routeOf(login, p, snap).suggest),
   );
 }
 

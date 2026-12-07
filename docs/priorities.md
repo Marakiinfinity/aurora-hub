@@ -109,6 +109,25 @@ access already shows them, and what Focus only leaves out is not offered
 (nor parked: it isn't theirs yet). Only for the `dev` role; a contributor's
 offers stay on Contribute.
 
+## Reviewers
+
+By default everyone gets PRs to review in Up next. Once a planner names
+**reviewers** (in a person's side panel, **Reviews PRs**), only reviewers
+are suggested PRs to review; someone who isn't one sees "No PRs suggested
+to review: the planners named the reviewers" instead. A review already
+under way, a re-review, and a maintainer's moves are left as they are.
+
+A reviewer can be the **reviewer of record** for contributors (each has
+one at most). A contributor's PR goes to their reviewer of record alone
+for 5 days from when it was opened (`RECORD_DAYS`,
+src/domain/priorities.ts), marked "Review it: your contributor" and how
+long it stays theirs alone; then to every reviewer, which its row says
+("open to every reviewer since…"). Meanwhile the other reviewers see
+"#47 waits for its reviewer of record, alice, for 2 more days" under
+their Up next. A PR from anyone without a reviewer of record goes to every
+reviewer at once. Nobody is refused anything: a PR can always be reviewed
+from its page; this only decides whom Up next suggests it to.
+
 ## On the Team page
 
 The **planners** (the `planner` role, [Access](access.md#the-roster)) set
@@ -128,6 +147,9 @@ the foot of the sidebar, Today's order line or the Control room):
   (the Focus, then these areas). Everyone on the roster is listed,
   and anyone else with areas, so a planner can set them before someone's
   first visit and clear a leaver's.
+- **Reviewers**: a person's row says **Reviewer**; their side panel ticks
+  **Reviews PRs** and lists the contributors they are the reviewer of
+  record for, to add and remove.
 - **History**: every change, on its tab.
 
 The editors' previews show the order a change gives, in one list as Up next
