@@ -86,6 +86,27 @@ describe('the writer', () => {
     expect((err as { status?: number }).status).toBeUndefined();
   });
 
+  it("reads the configured board's item when another board errs on its own", async () => {
+    const partial = {
+      ...items(null, item('Aurora Team Planning', 'Todo')),
+      errors: [
+        {
+          type: 'FORBIDDEN',
+          message: 'no access to that project',
+          path: ['repository', 'issue', 'projectItems', 'nodes', 0],
+        },
+      ],
+    };
+    expect(
+      (await createWriter(requester(partial).request, 'o', 'r').boardItem(10, 'Aurora Team Planning'))?.status,
+    ).toBe('Todo');
+    // Not there and an error: the error.
+    const none = { ...items(null), errors: partial.errors };
+    await expect(
+      createWriter(requester(none).request, 'o', 'r').boardItem(10, 'Aurora Team Planning'),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
   it('posts a comment, and finds one by its marker', async () => {
     const { request, sent } = requester(
       { html_url: 'https://github.com/o/r/issues/10#issuecomment-1' },

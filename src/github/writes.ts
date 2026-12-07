@@ -83,18 +83,22 @@ const GQL_STATUS: Record<string, number> = { FORBIDDEN: 403, NOT_FOUND: 404, UNP
 
 interface GqlAnswer<T> {
   data?: T;
-  errors?: { type?: string; message: string }[];
+  errors?: { type?: string; message: string; path?: (string | number)[] }[];
 }
 
 export function createWriter(request: WriteRequester, owner: string, repo: string): GitHubWriter {
-  /** A GraphQL request whose errors fail it: GitHub answers them with a 200. */
+  const failure = (e: { type?: string; message: string }) => {
+    const status = GQL_STATUS[e.type ?? ''];
+    return Object.assign(new Error(e.message), status ? { status } : {});
+  };
+  /** A GraphQL request, its errors as GitHub answers them (with a 200). */
+  const gqlAnswer = async <T>(query: string, variables: Record<string, unknown>) =>
+    (await request('POST /graphql', { query, variables })).data as GqlAnswer<T>;
+  /** A GraphQL request whose errors fail it. */
   async function gql<T>(query: string, variables: Record<string, unknown>): Promise<T> {
-    const res = (await request('POST /graphql', { query, variables })).data as GqlAnswer<T>;
+    const res = await gqlAnswer<T>(query, variables);
     const [first] = res.errors ?? [];
-    if (first) {
-      const status = GQL_STATUS[first.type ?? ''];
-      throw Object.assign(new Error(first.message), status ? { status } : {});
-    }
+    if (first) throw failure(first);
     return res.data as T;
   }
 
@@ -137,14 +141,15 @@ export function createWriter(request: WriteRequester, owner: string, repo: strin
         project: { id: string; title: string; field: { id: string; options: { id: string; name: string }[] } | null };
         status: { name: string } | null;
       };
-      const data = await gql<{ repository: { issue: { projectItems: { nodes: Item[] } } | null } }>(BOARD_ITEM, {
-        owner,
-        repo,
-        number,
-      });
-      const item = data.repository.issue?.projectItems.nodes.find(
-        (n) => n.project.title.toLowerCase() === project.toLowerCase(),
+      type Answer = { repository: { issue: { projectItems: { nodes: (Item | null)[] } } | null } | null };
+      const res = await gqlAnswer<Answer>(BOARD_ITEM, { owner, repo, number });
+      // Another board the App can't read (someone's own) errs on its item alone: the configured one may
+      // still be there. Only when it isn't does an error fail the read.
+      const item = res.data?.repository?.issue?.projectItems.nodes.find(
+        (n) => !!n && n.project.title.toLowerCase() === project.toLowerCase(),
       );
+      const [first] = res.errors ?? [];
+      if (!item && first) throw failure(first);
       if (!item?.project.field) return null;
       return {
         projectId: item.project.id,

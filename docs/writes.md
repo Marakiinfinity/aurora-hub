@@ -53,8 +53,10 @@ board field but the Status, or a pull request's content.
   tried before an error); a Status only from the one it moves from, read
   from the board just before (In progress only from Todo, for a claim
   still holding; Todo only from In progress, once nobody holds the issue:
-  no claim, no assignee), never out of Triage nor from anything a person
-  set since. The others are cancelled.
+  no claim, no assignee, and only after an In progress the Hub made or may
+  have made), never out of Triage nor from anything a person set since; a
+  comment only while its issue is open and nobody else claimed or was
+  assigned to it since. The others are cancelled.
 - **What GitHub answers is kept at once**: the issue as GitHub returns it
   is stored, so the Hub shows the change before the webhook comes back.
 - **The Team page's history** lists each write once it is settled: who
@@ -99,7 +101,9 @@ their own assignment on GitHub ends it too.
 With `writes.status` on, a claim moves its issue from Todo to In progress
 on the board, after the assignment (the Viewer's procedure: an issue taken
 is assigned and In progress). Letting it go moves it back to Todo once the
-unassignment is made, or cancels an In progress not sent yet. Only claims
+unassignment is made, or cancels an In progress not sent yet; an issue the
+Hub didn't move (a claim made before the switch, or one In progress already
+by someone's hand) stays where it is. Only claims
 move it (the owner's choice): the team moves its own issues as it always
 has. The Hub moves nothing but Todo and In progress, and only from the one
 it expects, read from the board just before: an issue in Triage, moved on
@@ -116,15 +120,21 @@ Once quiet for `staleDays` (7), the planners see it in their work (**Check
 on the claim**) and the claimer on Contribute (**quiet: released in N
 days**). With `writes.claims` on, the Hub releases it once quiet for 14
 days (the owner's choice), checked at each snapshot and at least hourly,
-never before the start-up sync has caught up:
+only while the open issues were read from GitHub in the last 30 minutes:
+a comment on a plain issue reaches the Hub only through that read, and
+after a restart or an outage the issues still say what they said days ago.
+It releases the claim it saw, never one made again since:
 
 - a comment on the issue first, as the App, in the owner's wording:
   "Released after 14 days without activity: the issue is back in Todo,
   open for someone to take." It mentions no one;
 - then what the claim wrote is undone, as any release: the unassignment,
   and back to Todo with `writes.status` on;
-- a claim of the Hub alone (GitHub couldn't assign them, the Status off)
-  is released with nothing written on GitHub, the comment included.
+- a claim of the Hub alone (GitHub couldn't assign them, the Status not
+  moved by the Hub) is released with nothing written on GitHub, the
+  comment included;
+- the comment is not posted if, by then, the issue was closed, or someone
+  claimed or was assigned to it.
 
 The Team page's history says the Hub did it (**The Hub** released
 someone's claim, quiet for 14 days), with each write.

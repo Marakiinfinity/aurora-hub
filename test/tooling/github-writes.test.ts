@@ -96,6 +96,19 @@ describe('the write path', () => {
     expect(holders.sort()).toEqual(['src/index.ts']);
   });
 
+  it("posts no comment but the Hub's own wording, on a quiet claim's release", () => {
+    // A comment row is queued only by the claims' store, with the note it is given; only the
+    // release gives one, and only the fixed wording.
+    const queuing = SOURCES.filter(({ text }) => /kind: 'comment'/.test(text)).map((s) => s.file);
+    expect(queuing).toEqual(['src/contribute/store.ts']);
+    const noting = SOURCES.filter(({ file, text }) => file !== 'src/contribute/store.ts' && /releaseClaim\(/.test(text))
+      .filter(({ text }) => /\bnote: /.test(text))
+      .map((s) => s.file);
+    expect(noting).toEqual(['src/contribute/release.ts']);
+    const release = SOURCES.find((s) => s.file === 'src/contribute/release.ts')?.text ?? '';
+    expect([...release.matchAll(/\bnote: ([^,\n]+)/g)].map((m) => m[1])).toEqual(['QUIET_RELEASE_NOTE']);
+  });
+
   it('writes the kinds docs/writes.md lists, and no other', () => {
     const doc = readFileSync(join(ROOT, 'docs', 'writes.md'), 'utf8');
     const listed = [...doc.matchAll(/^\| `([a-z-]+)` +\|/gm)].map((m) => m[1]);

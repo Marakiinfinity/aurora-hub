@@ -10,7 +10,7 @@ import { githubAccount } from './auth/sign-in-people.js';
 import { recheckSoon, seedConfigTeams, signInTeamsOf } from './auth/sign-in-teams.js';
 import { cachedTeamMembers, orgTeams, teamMembers, teamMembership } from './auth/team.js';
 import { githubAccess, loadConfig } from './config/config.js';
-import { releaseQuietClaims } from './contribute/release.js';
+import { issuesFresh, releaseQuietClaims } from './contribute/release.js';
 import { openDb } from './db/client.js';
 import { QUIET_RELEASE_DAYS } from './domain/contribute.js';
 import { type AppClient, createAppClient, createTokenClient, type GitHubApi } from './github/client.js';
@@ -59,10 +59,10 @@ const switches = {
   claims: access === 'app' && config.writes.claims,
   status: access === 'app' && config.writes.status,
 };
-/** The start-up sync is done: before it, an issue's last update may be days old, and a claim on it look quiet. */
-let caughtUp = false;
+// Only on issues read from GitHub lately: after a restart or an outage, an issue's last update may
+// be days old, and a claim on it look quiet that isn't.
 const releaseQuiet = async (snap: Snapshot) => {
-  if (!switches.claims || !caughtUp) return;
+  if (!switches.claims || !(await issuesFresh(db))) return;
   const released = await releaseQuietClaims(db, snap, switches);
   if (!released.length) return;
   log.info({ issues: released }, `quiet claims released after ${QUIET_RELEASE_DAYS} days`);
@@ -163,13 +163,8 @@ if (gh) {
       // Only the App can ask GitHub to resend failed deliveries; with a
       // token, the reconcile catches up instead.
       if (appClient && process.env.REDELIVER_ON_START !== 'false') await redeliverFailed(db, appClient, 24, ctx.log);
-      caughtUp = true;
     } catch (err) {
       log.error({ err }, 'start-up sync failed; the reconcile will retry');
-      // The reconcile runs every 10 minutes: caught up by then.
-      setTimeout(() => {
-        caughtUp = true;
-      }, 15 * 60_000).unref();
     }
     jobs?.start();
   })();

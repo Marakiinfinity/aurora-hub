@@ -54,6 +54,16 @@ export async function requeueSending(db: Db) {
 /** GitHub's statuses that refuse a write for good: the App's permission, no such issue, not valid. */
 const FINAL = /^(403|404|410|422)\b/;
 
+/**
+ * Whether GitHub may have taken a write: made, being made, or tried before
+ * an error that wasn't a refusal (the answer lost). What it did may need
+ * undoing then: an assignment, an In progress.
+ */
+export function mayHaveBeenMade(w: Pick<Row, 'state' | 'attempts' | 'error'>): boolean {
+  if (w.state === 'done' || w.state === 'sending') return true;
+  return w.attempts > 0 && w.state !== 'skipped' && !FINAL.test(w.error ?? '');
+}
+
 /** Why a write was cancelled rather than made: nothing happened on GitHub, and the history leaves it out. */
 export const CANCELLED = {
   letGo: 'let go before it was made',
@@ -63,6 +73,7 @@ export const CANCELLED = {
   taken: 'someone has it now',
   offBoard: 'the issue is not on the board',
   moved: 'its Status had moved since',
+  notMoved: 'the Hub had not moved it',
 } as const;
 
 /** The board Status a `status` write moves from, by the one it moves to: the Hub never moves another (never out of Triage). */
@@ -149,11 +160,23 @@ export async function processWrite(
     tx.update(issueClaims).set({ github }).where(theClaim);
 
   try {
-    if (row.kind === 'status') return await moveStatus(db, writer, repoId, project, row, now, settle, cancel);
+    if (row.kind === 'status')
+      return await moveStatus(db, writer, repoId, project, row, now, (s, error) => settle(s, { error }), cancel);
     if (row.kind === 'comment') {
-      // Posted already, by a try a crash or a lost answer cut short: not twice.
+      // It says the issue is free for someone to take: not once it is closed, claimed or assigned since
+      // (its claimer, about to be unassigned after it, aside).
+      const [held] = await db
+        .select({ state: issues.state, assignees: issues.assignees })
+        .from(issues)
+        .where(and(eq(issues.repoId, repoId), eq(issues.number, row.number)));
+      const [claim] = await db.select().from(issueClaims).where(eq(issueClaims.number, row.number));
+      if (held?.state !== 'open') return await cancel(CANCELLED.ended);
+      if (claim || held.assignees.some((a) => !same(a, row.login))) return await cancel(CANCELLED.taken);
+      // Posted already, by a try a crash or a lost answer cut short: not twice. GitHub's clock filters
+      // `since`: an hour's margin for ours.
       const marker = commentMarker(row.id);
-      const posted = row.attempts > 1 ? await writer.findComment(row.number, marker, iso(row.createdAt)) : null;
+      const since = new Date(Date.parse(iso(row.createdAt)) - 3_600_000).toISOString();
+      const posted = row.attempts > 1 ? await writer.findComment(row.number, marker, since) : null;
       const url = posted ?? (await writer.comment(row.number, `${row.value ?? ''}\n\n${marker}`));
       return await settle('done', { url });
     }
@@ -196,13 +219,7 @@ export async function processWrite(
       )
       .orderBy(desc(githubWrites.id))
       .limit(1);
-    const mayHave =
-      !!assign &&
-      (assign.state === 'done' ||
-        (assign.attempts > 0 &&
-          (assign.state === 'cancelled' || assign.state === 'failed') &&
-          !FINAL.test(assign.error ?? '')));
-    if (!mayHave) return await cancel(CANCELLED.neverAssigned);
+    if (!assign || !mayHaveBeenMade(assign)) return await cancel(CANCELLED.neverAssigned);
     const issue = await writer.unassign(row.number, row.login);
     await storeIssueRest(db, repoId, issue);
     return await settle('done');
@@ -246,12 +263,12 @@ async function moveStatus(
   project: string,
   row: Row,
   now: Date,
-  settle: (state: WriteState) => Promise<WriteOutcome>,
+  settle: (state: WriteState, error?: string) => Promise<WriteOutcome>,
   cancel: (why: string) => Promise<WriteOutcome>,
 ): Promise<WriteOutcome> {
   const to = row.value ?? '';
   const from = MOVES_FROM[to];
-  if (!from) return settle('failed');
+  if (!from) return settle('failed', `the Hub moves no issue to "${to}"`);
   const [held] = await db
     .select({ state: issues.state, assignees: issues.assignees })
     .from(issues)
@@ -264,7 +281,25 @@ async function moveStatus(
       same(claim.login, row.login) &&
       claimHolds(held.assignees, { number: row.number, login: claim.login, at: '', github: claim.github });
     if (!holds) return cancel(CANCELLED.ended);
-  } else if (claim || held.assignees.length) return cancel(CANCELLED.taken);
+  } else {
+    if (claim || held.assignees.length) return cancel(CANCELLED.taken);
+    // Only what the Hub moved: their In progress, made or perhaps made. Never one a person set.
+    const [moved] = await db
+      .select()
+      .from(githubWrites)
+      .where(
+        and(
+          eq(githubWrites.kind, 'status'),
+          eq(githubWrites.value, IN_PROGRESS),
+          eq(githubWrites.number, row.number),
+          sql`lower(${githubWrites.login}) = ${row.login.toLowerCase()}`,
+          lt(githubWrites.id, row.id),
+        ),
+      )
+      .orderBy(desc(githubWrites.id))
+      .limit(1);
+    if (!moved || !mayHaveBeenMade(moved)) return cancel(CANCELLED.notMoved);
+  }
 
   const item = await writer.boardItem(row.number, project);
   if (!item) return cancel(CANCELLED.offBoard);

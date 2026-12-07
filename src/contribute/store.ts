@@ -8,11 +8,11 @@
 // on, it moves the issue to In progress on the board, and letting it go
 // back to Todo (docs/writes.md).
 
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { accessLog, githubWrites, issueClaims, issueOffers, issues } from '../db/schema.js';
 import { claimHolds, IN_PROGRESS, type IssueClaim, type IssueOffer, OFFER_STATUS } from '../domain/contribute.js';
-import { CANCELLED } from '../github/write-queue.js';
+import { CANCELLED, mayHaveBeenMade } from '../github/write-queue.js';
 
 /** What a claim or its release writes on GitHub (docs/writes.md): the kinds switched on. */
 export interface ClaimWrites {
@@ -99,24 +99,30 @@ export async function claimIssue(
  * there was nothing for them to let go. `writes`: undo on GitHub what the
  * claim wrote there, its assignment then its Status (Todo); `note`, when
  * that writes anything, is posted on the issue first, as the Hub (a quiet
- * claim's release), and `why` is the history's line; `whose`: only if it
- * is still theirs.
+ * claim's release), and `why` is the history's line; `whose` and
+ * `claimedBy`: only if it is still that claim, theirs and made then.
  */
 export async function releaseClaim(
   db: Db,
   number: number,
   by: string,
   anyone: boolean,
-  writes: ClaimWrites & { note?: string; why?: string; whose?: string } = {},
+  writes: ClaimWrites & { note?: string; why?: string; whose?: string; claimedBy?: string } = {},
 ): Promise<string | null> {
   return db.transaction(async (tx) => {
     const holder = writes.whose ?? (anyone ? null : by);
+    // An instant read to the millisecond: the claim made then, not one made again since.
+    const madeBy = writes.claimedBy
+      ? lte(issueClaims.claimedAt, new Date(Date.parse(writes.claimedBy) + 1).toISOString())
+      : undefined;
     const [gone] = await tx
       .delete(issueClaims)
       .where(
-        holder
-          ? and(eq(issueClaims.number, number), sql`lower(${issueClaims.login}) = ${holder.toLowerCase()}`)
-          : eq(issueClaims.number, number),
+        and(
+          eq(issueClaims.number, number),
+          holder ? sql`lower(${issueClaims.login}) = ${holder.toLowerCase()}` : undefined,
+          madeBy,
+        ),
       )
       .returning();
     if (!gone) return null;
@@ -143,14 +149,23 @@ export async function releaseClaim(
     const tried = !cancelled || cancelled.attempts > 0;
     const unassign =
       !!writes.claims && tried && (gone.github === 'queued' || gone.github === 'assigned' || gone.github === 'failed');
-    // Its In progress not sent yet: never sent. Back to Todo otherwise: the worker moves it only from
-    // In progress, once nobody holds the issue.
-    const [held] = await tx
-      .update(githubWrites)
-      .set({ state: 'cancelled', error: CANCELLED.letGo, doneAt: now })
-      .where(and(theirs('status'), eq(githubWrites.state, 'queued')))
-      .returning({ id: githubWrites.id });
-    const toTodo = !!writes.status && !held;
+    // This claim's In progress: not sent yet, never sent. Back to Todo only after one the Hub may have
+    // made (never a Status a person set), and the worker moves it only from In progress, once nobody
+    // holds the issue.
+    const [moved] = await tx
+      .select()
+      .from(githubWrites)
+      .where(
+        and(theirs('status'), eq(githubWrites.value, IN_PROGRESS), gte(githubWrites.createdAt, iso(gone.claimedAt))),
+      )
+      .orderBy(desc(githubWrites.id))
+      .limit(1);
+    if (moved?.state === 'queued')
+      await tx
+        .update(githubWrites)
+        .set({ state: 'cancelled', error: CANCELLED.letGo, doneAt: now })
+        .where(eq(githubWrites.id, moved.id));
+    const toTodo = !!writes.status && !!moved && mayHaveBeenMade(moved);
     // The note says why, before what it explains.
     if (writes.note && (unassign || toTodo))
       await tx
