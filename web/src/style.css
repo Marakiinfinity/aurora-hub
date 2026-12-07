@@ -3865,9 +3865,7 @@ li.my-pr:focus-visible {
 
 /* The planner's popup, under the star. */
 .hp {
-  position: absolute;
-  top: calc(100% + var(--sp-2));
-  right: 0;
+  position: fixed;
   z-index: 40;
   width: 460px;
   max-width: calc(100vw - var(--sp-6));

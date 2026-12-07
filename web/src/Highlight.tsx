@@ -16,7 +16,18 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { createPortal } from 'react-dom';
 import { MAX_HIGHLIGHT_NOTE } from '../../src/domain/priorities';
 import { api, put } from './Priorities';
 import { Ago } from './time';
@@ -86,10 +97,12 @@ export function HighlightButton({
   highlights: ReadonlyMap<number, Highlight>;
 }) {
   const [open, setOpen] = useState(false);
+  const star = useRef<HTMLButtonElement>(null);
   const h = highlights.get(n);
   return (
     <span className="hl-host">
       <button
+        ref={star}
         type="button"
         className={`icon-button bare hl-star${h ? ' on' : ''}`}
         aria-label={h ? `Edit the highlight of #${n}` : `Highlight #${n}`}
@@ -101,7 +114,14 @@ export function HighlightButton({
         {h ? <IconStarFilled size={16} /> : <IconStar size={16} />}
       </button>
       {open ? (
-        <HighlightPopup n={n} title={title} current={h} count={highlights.size} onClose={() => setOpen(false)} />
+        <HighlightPopup
+          n={n}
+          title={title}
+          current={h}
+          count={highlights.size}
+          star={star}
+          onClose={() => setOpen(false)}
+        />
       ) : null}
     </span>
   );
@@ -112,12 +132,14 @@ function HighlightPopup({
   title,
   current,
   count,
+  star,
   onClose,
 }: {
   n: number;
   title: string;
   current: Highlight | undefined;
   count: number;
+  star: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
@@ -144,14 +166,44 @@ function HighlightPopup({
     mutationFn: () => api<null>(`/api/highlights/${n}`, { method: 'DELETE' }),
     onSuccess: done,
   });
-  // Closed by a click outside it, as a menu is.
+  // Laid over the page, so no card's overflow cuts it: under the star, or
+  // over it when the window has no room below; placed again as the page
+  // scrolls, the window resizes or the popup grows.
+  const [at, setAt] = useState<CSSProperties>({ visibility: 'hidden' });
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const place = () => {
+      const a = star.current?.getBoundingClientRect();
+      if (!a) return;
+      const gap = 8;
+      const h = box.offsetHeight;
+      const below = a.bottom + gap + h <= window.innerHeight - gap || a.top - gap - h < gap;
+      setAt({
+        top: below ? a.bottom + gap : a.top - gap - h,
+        right: Math.max(gap, window.innerWidth - a.right),
+      });
+    };
+    place();
+    const grows = new ResizeObserver(place);
+    grows.observe(box);
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    return () => {
+      grows.disconnect();
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+    };
+  }, [star]);
+  // Closed by a click outside it, as a menu is; the star toggles it itself.
   useEffect(() => {
     const away = (e: MouseEvent) => {
-      if (ref.current && !ref.current.parentElement?.contains(e.target as Node)) onClose();
+      const t = e.target as Node;
+      if (ref.current && !ref.current.contains(t) && !star.current?.contains(t)) onClose();
     };
     document.addEventListener('mousedown', away);
     return () => document.removeEventListener('mousedown', away);
-  }, [onClose]);
+  }, [onClose, star]);
   const canSave = !save.isPending && (!some || picked.length > 0) && note.length <= MAX_HIGHLIGHT_NOTE;
   const keys = (e: KeyboardEvent) => {
     if (e.key === 'Escape') onClose();
@@ -172,8 +224,8 @@ function HighlightPopup({
       .map((r) => ROLE_TITLES[r] ?? r)
       .join(' · ');
   const firstSeen = offered.find((p) => p.sees);
-  return (
-    <div className="hp" role="dialog" aria-label={`Highlight #${n}`} ref={ref} onKeyDown={keys}>
+  return createPortal(
+    <div className="hp" role="dialog" aria-label={`Highlight #${n}`} ref={ref} style={at} onKeyDown={keys}>
       <header className="hp-head">
         <span className="hp-star">
           <IconStarFilled size={18} aria-hidden />
@@ -334,7 +386,8 @@ function HighlightPopup({
           Save<kbd>Ctrl ↵</kbd>
         </button>
       </footer>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

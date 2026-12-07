@@ -216,6 +216,8 @@ test('a planner highlights an issue for someone and a PR for themselves, and Tod
   await expect(popup.locator('.hp-person')).toHaveText([/someone\s*Dev/]);
   // The list closes once someone is picked, so it never covers Save.
   await expect(page.getByRole('listbox', { name: 'People who can see #930' })).toHaveCount(0);
+  // Laid over the page: the Board's card never cuts it off.
+  await expect(popup.getByRole('button', { name: /^Save/ })).toBeInViewport({ ratio: 1 });
   await popup.getByRole('button', { name: /^Save/ }).click();
   await expect(popup).toHaveCount(0);
   await expect(board.getByRole('button', { name: 'Edit the highlight of #930' })).toHaveAttribute(
