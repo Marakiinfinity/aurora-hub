@@ -153,6 +153,47 @@ export function openApi() {
           },
         },
       },
+      '/api/v1/today/events': {
+        get: {
+          summary: "Server-sent events: told whenever the reader's Today changes",
+          description:
+            'A `today` event at the start, then each time the Today asked for (the same `role` and `stage`) ' +
+            "changes: its ETag (also the event's id), its `computedAt` and its counts. Ask `/api/v1/today` " +
+            'for it then. A reconnect with `Last-Event-ID` is told only if it changed since. The credential is ' +
+            'checked every 30 seconds: an `end` event says why the stream stops (the token deleted or expired, ' +
+            'its owner off the team, the role no longer theirs). At most five open streams per person.',
+          parameters: [
+            {
+              name: 'role',
+              in: 'query',
+              description: 'As `/api/v1/today`.',
+              schema: { type: 'string', enum: [...HATS, 'all'] },
+            },
+            {
+              name: 'stage',
+              in: 'query',
+              description: 'As `/api/v1/today`.',
+              schema: { type: 'string', example: 'act,next' },
+            },
+            { name: 'Last-Event-ID', in: 'header', schema: { type: 'string' } },
+          ],
+          responses: {
+            200: {
+              description:
+                'The stream: `event: today`, `id: <ETag>`, `data: {"etag","computedAt","counts"}`; ' +
+                '`event: end`, `data: {"error"}` before it closes.',
+              content: { 'text/event-stream': { schema: { type: 'string' } } },
+            },
+            400: error("A role or stage the API doesn't know, or a role that is not theirs."),
+            401: error('No token, an unknown one, or an expired one.'),
+            403: error(
+              'Its owner left the sign-in teams, the token is a report token, or another site with a session.',
+            ),
+            429: error('Five streams already open for this person.'),
+            503: error("GitHub hasn't confirmed its owner's membership for a day."),
+          },
+        },
+      },
       '/api/me': brief('Who the token reads as: their roles, what their access shows, and the token itself', 'reading'),
       '/api/me/work': brief("Every item of the reader's work, by stage, with all the engine says of it", 'your-work'),
       '/api/issues/{number}': brief('One issue: its column, Priority, people, epic, the PRs on it', 'one-issue', {

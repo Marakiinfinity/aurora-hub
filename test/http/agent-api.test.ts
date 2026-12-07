@@ -168,11 +168,16 @@ describe('GET /api/v1/openapi.json', () => {
     expect(spec.openapi).toBe('3.1.0');
     expect(spec.components.schemas.AgentItem.properties.reason.enum).toEqual([...REASON_CODES]);
     for (const path of Object.keys(spec.paths)) {
-      const url = path.replace('{number}', '1').concat(path === '/api/search' ? '?q=a' : '');
+      // The stream never ends: asked for what it refuses (test/http/agent-events.test.ts streams it).
+      const stream = path === '/api/v1/today/events';
+      const url = path
+        .replace('{number}', '1')
+        .concat(path === '/api/search' ? '?q=a' : '')
+        .concat(stream ? '?role=boss' : '');
       const r = await get(url);
       // A route that exists answers for itself: never Fastify's own "Route … not found".
       expect(r.body, path).not.toMatch(/Route GET:.* not found/);
-      expect([200, 404], path).toContain(r.statusCode);
+      expect(stream ? [400] : [200, 404], path).toContain(r.statusCode);
     }
   });
 });

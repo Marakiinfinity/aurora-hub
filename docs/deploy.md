@@ -79,6 +79,9 @@ GitHub (about a minute); a restart catches up on what changed while down.
 Proxy host `hub.example.org` → `http://<vm address>:8080`:
 
 - **Websockets Support: on** (the live updates).
+- Nothing to set for the agents' stream (`/api/v1/today/events`): it asks
+  nginx not to buffer it (`X-Accel-Buffering: no`), and its ping every 30
+  seconds stays under nginx's 60-second read timeout.
 - Block Common Exploits: on.
 - SSL tab: a Let's Encrypt certificate, Force SSL, HTTP/2.
 

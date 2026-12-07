@@ -85,6 +85,13 @@ declare module 'fastify' {
      * websocket.
      */
     sessionHolds: (req: FastifyRequest) => Promise<SessionUser | null>;
+    /**
+     * The same for what `requireUser` let in, a session or a read token: the
+     * token not deleted nor expired, its owner still on a sign-in team. For a
+     * stream an agent holds open (`/api/v1/today/events`). Throws when the
+     * database doesn't answer: the next check decides.
+     */
+    userHolds: (req: FastifyRequest) => Promise<SessionUser | null>;
   }
   interface FastifyRequest {
     user: SessionUser | null;
@@ -348,6 +355,18 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     if (!enabled || !token) return null;
     const r = await sessionUser(req, token, now());
     return r && 'user' in r ? r.user : null;
+  });
+  app.decorate('userHolds', async (req: FastifyRequest) => {
+    if (!enabled) return null;
+    const bearer = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? '');
+    if (!bearer) return app.sessionHolds(req);
+    const t = now();
+    const found = await findApiToken(o.db, bearer[1] as string);
+    if (!found || hasExpired(found, t) || found.scope !== 'read') return null;
+    const mark = (at: Date) => markTokenChecked(o.db, found.id, at);
+    const m = await recheckMembership(req, `t:${found.id}`, found.user, found.checkedAt, mark, t);
+    if (m.state !== 'member') return null;
+    return { ...found.user, roles: await ownerRoles(owners, found.user, m.roles) };
   });
 
   app.get('/signin', async (req, reply) => {

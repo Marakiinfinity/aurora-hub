@@ -168,7 +168,12 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
       sessionCheckMs: deps.sessionCheckMs,
     });
-    await registerAgentApi(app, { widgets: deps.widgets });
+    await registerAgentApi(app, {
+      widgets: deps.widgets,
+      bus: deps.bus,
+      publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
+      checkMs: deps.sessionCheckMs,
+    });
     await registerMcp(app, { publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080' });
     await registerPages(app, {
       db: deps.db,

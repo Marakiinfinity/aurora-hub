@@ -32,6 +32,7 @@ models leave out the rest.
 | `GET /api/me/queue`                  | The `me` model: your work's counts by stage and its first items                                              | read  |
 | `GET /api/me/work`                   | Your work: every item, by stage ([below](#your-work))                                                        | read  |
 | `GET /api/v1/today?role=&stage=`     | Your Today for an agent: a shape that holds still, a next step per item, JSON or Markdown ([below](#agents)) | read  |
+| `GET /api/v1/today/events`           | Server-sent events: told whenever that Today changes ([below](#told-of-a-change))                            | read  |
 | `GET /api/v1/openapi.json`           | The OpenAPI description of what an agent reads                                                               | —     |
 | `POST /mcp`                          | The Hub as an MCP server: five read-only tools ([below](#mcp))                                               | read  |
 | `GET /api/me`                        | Who is signed in: roles, `access` (what they see, why: `from`), `owner` (`{planner}`, or null) and `token`   | read  |
@@ -290,6 +291,39 @@ about), `priority` (the board's, when it placed it), `pr` (`draft`, `ci`,
 
 ```bash
 curl -H "Authorization: Bearer hub_…" "https://hub.example.org/api/v1/today?role=dev&stage=act,next&format=md"
+```
+
+### Told of a change
+
+`GET /api/v1/today/events?role=&stage=` is a stream of
+[server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html)
+for an agent that would rather be told than poll. It takes the same token,
+`role` and `stage` as `/api/v1/today`, and refuses what it refuses (400).
+
+- `event: today`, at the start and then each time that Today changes:
+  `data` holds its `etag` (also the event's `id`), its `computedAt` and its
+  `counts`. The agent asks `/api/v1/today` for it then, with the same
+  `role` and `stage`. It is told on what the page's websocket is told on
+  (their work, or what their access shows, changed), and only when the
+  ETag moved: a recompute that changed nothing of theirs tells nothing.
+- A reconnect sending `Last-Event-ID` (an EventSource does it by itself) is
+  told at once only if the Today changed since that ETag. The stream asks
+  for 10 seconds between reconnects (`retry`).
+- The credential is checked again every 30 seconds. Once it no longer holds
+  (the token deleted or expired, the session ended, its owner off the
+  sign-in teams), or the `role` asked is no longer theirs, an `event: end`
+  says why in `data.error`, and the stream closes; the Hub stopping ends it
+  the same way. A change of their roles otherwise tells the Today they see
+  now.
+- A comment line (`: ping`) every 30 seconds keeps proxies from closing a
+  quiet stream; `X-Accel-Buffering: no` keeps nginx from holding events
+  back.
+- At most five streams per person at once: a sixth is a 429. A session
+  (for a page) may open it from the Hub's own pages only, like the
+  websocket.
+
+```bash
+curl -N -H "Authorization: Bearer hub_…" "https://hub.example.org/api/v1/today/events?role=dev"
 ```
 
 ### MCP
