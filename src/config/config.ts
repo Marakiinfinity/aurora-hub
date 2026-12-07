@@ -102,12 +102,19 @@ const FileConfigShape = z.object({
     .default({ areas: [...IDEA_AREAS], issueType: 'Feature' }),
   /**
    * The writes to GitHub (docs/writes.md), each kind off until the App's
-   * permission for it is accepted. `claims`: a claim assigns its claimer.
-   * `ideas`: an approved feature idea gets its issue opened (docs/ideas.md).
+   * permission for it is accepted. `claims`: a claim assigns its claimer,
+   * and a claim quiet for 14 days is released (Issues: Read and write).
+   * `status`: a claim moves its issue's board Status to In progress, and
+   * letting it go back to Todo (Projects: Read and write). `ideas`: an
+   * approved feature idea gets its issue opened (docs/ideas.md; Issues).
    */
   writes: z
-    .object({ claims: z.boolean().default(false), ideas: z.boolean().default(false) })
-    .default({ claims: false, ideas: false }),
+    .object({
+      claims: z.boolean().default(false),
+      status: z.boolean().default(false),
+      ideas: z.boolean().default(false),
+    })
+    .default({ claims: false, status: false, ideas: false }),
 });
 
 /** `planners`, the older name, joins `owners`: they were the planners, and keep their way in. */

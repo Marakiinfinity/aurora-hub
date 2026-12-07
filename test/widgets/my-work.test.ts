@@ -409,6 +409,10 @@ describe('a person’s work', () => {
     expect(project.every((i) => i.stage === 'act' && i.role === 'planner')).toBe(true);
     expect(item(m, 'issue-60')?.why).toBe('Triage: no Priority, nobody assigned');
     expect(item(m, 'claim-65')).toMatchObject({ person: 'dave' });
+    expect(item(m, 'claim-65')?.why).toBe('claimed by dave, quiet for 3 days');
+    // With the release on, when the Hub lets it go: 14 days after it went quiet.
+    const releasing = buildMyWork('alice', { ...s, releaseDays: 14 }, PLANNER);
+    expect(item(releasing, 'claim-65')?.why).toBe('quiet: released in 6 days');
     expect(item(m, 'pr-70')).toMatchObject({ person: 'carol', why: 'stuck: CI FAIL' });
     expect(m.items.some((i) => i.key === 'pr-72' && i.relation === 'planner')).toBe(false);
 

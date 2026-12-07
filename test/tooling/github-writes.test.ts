@@ -25,14 +25,22 @@ const code = (line: string) => !/^\s*(\/\/|\*|\/\*)/.test(line);
 
 /** A route of GitHub's REST API, in a string. */
 const ROUTE = /['"`](GET|POST|PUT|PATCH|DELETE) (\/[^'"`]*)/g;
-/** The routes writes.ts may call: its kinds' and the check before an assign. */
+/**
+ * The routes writes.ts may call: its kinds', the check before an assign,
+ * the comments read before one is posted again, and GraphQL for the board.
+ */
 const WRITE_ROUTES = [
   'GET /repos/{owner}/{repo}/issues/{issue_number}/assignees/{assignee}',
   'POST /repos/{owner}/{repo}/issues/{issue_number}/assignees',
   'DELETE /repos/{owner}/{repo}/issues/{issue_number}/assignees',
   'POST /repos/{owner}/{repo}/issues',
   'GET /repos/{owner}/{repo}/labels/{name}',
+  'GET /repos/{owner}/{repo}/issues/{issue_number}/comments',
+  'POST /repos/{owner}/{repo}/issues/{issue_number}/comments',
+  'POST /graphql',
 ];
+/** The GraphQL mutations writes.ts may send: the board's Status, its single-select field alone. */
+const WRITE_MUTATIONS = ['updateProjectV2ItemFieldValue'];
 /**
  * The non-GETs the Hub may send outside the write path: GraphQL reads (a
  * mutation is caught apart), the App's webhook redelivery, and the
@@ -72,17 +80,37 @@ describe('the write path', () => {
     const text = SOURCES.find((s) => s.file === 'src/github/writes.ts')?.text ?? '';
     const routes = [...text.matchAll(ROUTE)].map(([, method, route]) => `${method} ${route}`);
     expect(routes.sort()).toEqual([...WRITE_ROUTES].sort());
-    expect(text).not.toMatch(/octokit|fetch\(|graphql/i);
+    expect(text).not.toMatch(/octokit|fetch\(|\.graphql\b/i);
+    // Each mutation's first field: what it changes.
+    const mutations = [...text.matchAll(/\bmutation\b[^{]*\{\s*(\w+)/g)].map((m) => m[1]);
+    expect(mutations).toEqual(WRITE_MUTATIONS);
+    // The Status is the one field it sets, by name: never another of the board's (QA, Priority…).
+    expect([...text.matchAll(/field\(name: "([^"]+)"\)/g)].map((m) => m[1])).toEqual(['Status']);
   });
 
   it('is reached through the queue alone: only it calls the writer, and only start-up hands it over', () => {
     const calls = SOURCES.filter(({ text }) =>
-      /(?<!Object)\.(assign|unassign|canAssign|openIssue|labelExists)\(/.test(text),
+      /(?<!Object)\.(assign|unassign|canAssign|setStatus|boardItem|findComment|comment|openIssue|labelExists)\(/.test(
+        text,
+      ),
     ).map((s) => s.file);
     expect(calls).toEqual(['src/github/write-queue.ts']);
     // Its own field aside (`this.writer`): who takes the App client's writer.
     const holders = SOURCES.filter(({ text }) => /(?<!this)\.writer\b/.test(text)).map((s) => s.file);
     expect(holders.sort()).toEqual(['src/index.ts']);
+  });
+
+  it("posts no comment but the Hub's own wording, on a quiet claim's release", () => {
+    // A comment row is queued only by the claims' store, with the note it is given; only the
+    // release gives one, and only the fixed wording.
+    const queuing = SOURCES.filter(({ text }) => /kind: 'comment'/.test(text)).map((s) => s.file);
+    expect(queuing).toEqual(['src/contribute/store.ts']);
+    const noting = SOURCES.filter(({ file, text }) => file !== 'src/contribute/store.ts' && /releaseClaim\(/.test(text))
+      .filter(({ text }) => /\bnote: /.test(text))
+      .map((s) => s.file);
+    expect(noting).toEqual(['src/contribute/release.ts']);
+    const release = SOURCES.find((s) => s.file === 'src/contribute/release.ts')?.text ?? '';
+    expect([...release.matchAll(/\bnote: ([^,\n]+)/g)].map((m) => m[1])).toEqual(['QUIET_RELEASE_NOTE']);
   });
 
   it('writes the kinds docs/writes.md lists, and no other', () => {

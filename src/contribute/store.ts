@@ -4,13 +4,24 @@
 // someone sees, a claim takes an issue from everyone else's offers, and the
 // Priorities history is read by everyone. A claim counts as the assignment
 // in the Hub; with `writes.claims` on, it is queued as their GitHub
-// assignment too, and letting it go unassigns them (docs/writes.md).
+// assignment too, and letting it go unassigns them; with `writes.status`
+// on, it moves the issue to In progress on the board, and letting it go
+// back to Todo (docs/writes.md).
 
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { accessLog, githubWrites, issueClaims, issueOffers, issues } from '../db/schema.js';
-import { claimHolds, type IssueClaim, type IssueOffer } from '../domain/contribute.js';
-import { CANCELLED } from '../github/write-queue.js';
+import { claimHolds, IN_PROGRESS, type IssueClaim, type IssueOffer, OFFER_STATUS } from '../domain/contribute.js';
+import { CANCELLED, mayHaveBeenMade } from '../github/write-queue.js';
+
+/** What a claim or its release writes on GitHub (docs/writes.md): the kinds switched on. */
+export interface ClaimWrites {
+  /** The claimer's assignment, and its undoing. */
+  claims?: boolean;
+  /** The board's Status: In progress on a claim, Todo once let go. */
+  status?: boolean;
+}
+
 import { iso } from '../state/pr-state-store.js';
 
 export async function loadOffers(db: Db): Promise<IssueOffer[]> {
@@ -54,23 +65,27 @@ export async function withdrawOffer(db: Db, number: number, login: string, by: s
 /**
  * `login` claims issue `number`: the first claim wins, as two at once
  * meet at the primary key. `mine` when it was theirs already, `taken` when
- * someone else's. `write`: queue their GitHub assignment with it.
+ * someone else's. `writes`: queue their GitHub assignment with it, then the
+ * issue's move to In progress (in that order: the Status follows the
+ * assignment, as the Viewer's procedure takes an issue).
  */
 export async function claimIssue(
   db: Db,
   number: number,
   login: string,
-  write = false,
+  writes: ClaimWrites = {},
 ): Promise<'claimed' | 'mine' | 'taken'> {
   return db.transaction(async (tx) => {
     const added = await tx
       .insert(issueClaims)
-      .values({ number, login, github: write ? 'queued' : null })
+      .values({ number, login, github: writes.claims ? 'queued' : null })
       .onConflictDoNothing()
       .returning();
     if (added.length) {
       await tx.insert(accessLog).values({ by: login, text: `claimed #${number}` });
-      if (write) await tx.insert(githubWrites).values({ kind: 'assign', number, login, askedBy: login });
+      if (writes.claims) await tx.insert(githubWrites).values({ kind: 'assign', number, login, askedBy: login });
+      if (writes.status)
+        await tx.insert(githubWrites).values({ kind: 'status', number, login, askedBy: login, value: IN_PROGRESS });
       return 'claimed';
     }
     const [held] = await tx.select().from(issueClaims).where(eq(issueClaims.number, number));
@@ -81,44 +96,86 @@ export async function claimIssue(
 /**
  * Lets a claim go, so the issue is offered again: by its claimer, or by a
  * planner (`anyone`) for whoever holds it. The claimer's login, or null when
- * there was nothing for them to let go.
+ * there was nothing for them to let go. `writes`: undo on GitHub what the
+ * claim wrote there, its assignment then its Status (Todo); `note`, when
+ * that writes anything, is posted on the issue first, as the Hub (a quiet
+ * claim's release), and `why` is the history's line; `whose` and
+ * `claimedBy`: only if it is still that claim, theirs and made then.
  */
 export async function releaseClaim(
   db: Db,
   number: number,
   by: string,
   anyone: boolean,
-  write = false,
+  writes: ClaimWrites & { note?: string; why?: string; whose?: string; claimedBy?: string } = {},
 ): Promise<string | null> {
   return db.transaction(async (tx) => {
-    const mine = sql`lower(${issueClaims.login}) = ${by.toLowerCase()}`;
+    const holder = writes.whose ?? (anyone ? null : by);
+    // An instant read to the millisecond: the claim made then, not one made again since.
+    const madeBy = writes.claimedBy
+      ? lte(issueClaims.claimedAt, new Date(Date.parse(writes.claimedBy) + 1).toISOString())
+      : undefined;
     const [gone] = await tx
       .delete(issueClaims)
-      .where(anyone ? eq(issueClaims.number, number) : and(eq(issueClaims.number, number), mine))
+      .where(
+        and(
+          eq(issueClaims.number, number),
+          holder ? sql`lower(${issueClaims.login}) = ${holder.toLowerCase()}` : undefined,
+          madeBy,
+        ),
+      )
       .returning();
     if (!gone) return null;
     const own = gone.login.toLowerCase() === by.toLowerCase();
-    await tx
-      .insert(accessLog)
-      .values({ by, text: own ? `let #${number} go` : `released ${gone.login}'s claim of #${number}` });
+    await tx.insert(accessLog).values({
+      by,
+      text: writes.why ?? (own ? `let #${number} go` : `released ${gone.login}'s claim of #${number}`),
+    });
+    const theirs = (kind: 'assign' | 'status') =>
+      and(
+        eq(githubWrites.kind, kind),
+        eq(githubWrites.number, number),
+        sql`lower(${githubWrites.login}) = ${gone.login.toLowerCase()}`,
+      );
+    const now = new Date().toISOString();
     // Its assignment not sent yet: never sent.
     const [cancelled] = await tx
       .update(githubWrites)
-      .set({ state: 'cancelled', error: CANCELLED.letGo, doneAt: new Date().toISOString() })
-      .where(
-        and(
-          eq(githubWrites.kind, 'assign'),
-          eq(githubWrites.number, number),
-          sql`lower(${githubWrites.login}) = ${gone.login.toLowerCase()}`,
-          eq(githubWrites.state, 'queued'),
-        ),
-      )
+      .set({ state: 'cancelled', error: CANCELLED.letGo, doneAt: now })
+      .where(and(theirs('assign'), eq(githubWrites.state, 'queued')))
       .returning({ attempts: githubWrites.attempts });
     // Made, being made, or tried (GitHub may have taken it before an error): undone after it. The
     // worker sends it only if the Hub may have assigned them (src/github/write-queue.ts).
     const tried = !cancelled || cancelled.attempts > 0;
-    if (write && tried && (gone.github === 'queued' || gone.github === 'assigned' || gone.github === 'failed'))
-      await tx.insert(githubWrites).values({ kind: 'unassign', number, login: gone.login, askedBy: by });
+    const unassign =
+      !!writes.claims && tried && (gone.github === 'queued' || gone.github === 'assigned' || gone.github === 'failed');
+    // This claim's In progress: not sent yet, never sent. Back to Todo only after one the Hub may have
+    // made (never a Status a person set), and the worker moves it only from In progress, once nobody
+    // holds the issue.
+    const [moved] = await tx
+      .select()
+      .from(githubWrites)
+      .where(
+        and(theirs('status'), eq(githubWrites.value, IN_PROGRESS), gte(githubWrites.createdAt, iso(gone.claimedAt))),
+      )
+      .orderBy(desc(githubWrites.id))
+      .limit(1);
+    if (moved?.state === 'queued')
+      await tx
+        .update(githubWrites)
+        .set({ state: 'cancelled', error: CANCELLED.letGo, doneAt: now })
+        .where(eq(githubWrites.id, moved.id));
+    const toTodo = !!writes.status && !!moved && mayHaveBeenMade(moved);
+    // The note says why, before what it explains.
+    if (writes.note && (unassign || toTodo))
+      await tx
+        .insert(githubWrites)
+        .values({ kind: 'comment', number, login: gone.login, askedBy: by, value: writes.note });
+    if (unassign) await tx.insert(githubWrites).values({ kind: 'unassign', number, login: gone.login, askedBy: by });
+    if (toTodo)
+      await tx
+        .insert(githubWrites)
+        .values({ kind: 'status', number, login: gone.login, askedBy: by, value: OFFER_STATUS });
     return gone.login;
   });
 }

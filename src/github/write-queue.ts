@@ -1,20 +1,22 @@
 // The write path's queue (docs/writes.md): every write to GitHub is a row
 // of `github_writes` first, sent by one worker strictly in order (an
-// unassign never overtakes the assign it undoes), and kept as the record of
-// what the Hub wrote. A write GitHub refuses for good is `failed` at once;
-// one it can't take now (no answer, a rate limit) waits and is tried again,
-// five times at most.
+// unassign never overtakes the assign it undoes, nor a Status the one
+// before it), and kept as the record of what the Hub wrote. A write GitHub
+// refuses for good is `failed` at once; one it can't take now (no answer,
+// a rate limit) waits and is tried again, five times at most. Each is
+// checked again just before it is sent: what happened since may have made
+// it wrong, and then it is `cancelled`, never sent.
 
 import { and, asc, desc, eq, inArray, lt, lte, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { featureIdeas, githubWrites, ideaVotes, issueClaims, issues } from '../db/schema.js';
-import { claimHolds } from '../domain/contribute.js';
+import { claimHolds, IN_PROGRESS, OFFER_STATUS } from '../domain/contribute.js';
 import { issueOf, scoreOf } from '../domain/ideas.js';
 import { loadThreshold } from '../ideas/store.js';
 import { iso } from '../state/pr-state-store.js';
 import { storeIssueRest } from '../sync/repo-store.js';
 import { GitHubRateLimitError } from './client.js';
-import type { GitHubWriter, RestIssue, WriteKind } from './writes.js';
+import { type GitHubWriter, type RestIssue, WRITE_KINDS, type WriteKind } from './writes.js';
 
 const MAX_ATTEMPTS = 5;
 /** Waits before each try again of a write GitHub didn't answer. */
@@ -47,9 +49,18 @@ export interface WriteOutcome {
 type Row = typeof githubWrites.$inferSelect;
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-/** After a crash, a write left mid-way is tried again: GitHub takes an assign or unassign twice the same. */
+/** Who asks for the Hub's own writes (a quiet claim's release): `askedBy`. */
+export const HUB = 'aurora-hub';
+/** The board the Hub reads when none is configured: tests and the scratch servers. */
+const DEFAULT_PROJECT = 'Aurora Team Planning';
+
+/**
+ * After a crash, a write left mid-way is tried again: GitHub takes an
+ * assign, an unassign or a Status twice the same, and a comment is looked
+ * for before it is posted again. But an issue: GitHub may have opened it
+ * before the crash, and a second try would open another.
+ */
 export async function requeueSending(db: Db, now: Date = new Date()) {
-  // But an issue: GitHub may have opened it before the crash, and a second try would open another.
   await interruptOpening(db, now);
   await db.update(githubWrites).set({ state: 'queued' }).where(eq(githubWrites.state, 'sending'));
 }
@@ -67,14 +78,34 @@ async function interruptOpening(db: Db, now: Date) {
 /** GitHub's statuses that refuse a write for good: the App's permission, no such issue, not valid. */
 const FINAL = /^(403|404|410|422)\b/;
 
+/**
+ * Whether GitHub may have taken a write: made, being made, or tried before
+ * an error that wasn't a refusal (the answer lost). What it did may need
+ * undoing then: an assignment, an In progress.
+ */
+export function mayHaveBeenMade(w: Pick<Row, 'state' | 'attempts' | 'error'>): boolean {
+  if (w.state === 'done' || w.state === 'sending') return true;
+  return w.attempts > 0 && w.state !== 'skipped' && !FINAL.test(w.error ?? '');
+}
+
 /** Why a write was cancelled rather than made: nothing happened on GitHub, and the history leaves it out. */
 export const CANCELLED = {
   letGo: 'let go before it was made',
   ended: 'the claim had ended',
   neverAssigned: 'the Hub had not assigned them',
   switchedOff: 'the writes were switched off',
+  taken: 'someone has it now',
+  offBoard: 'the issue is not on the board',
+  moved: 'its Status had moved since',
+  notMoved: 'the Hub had not moved it',
   ideaGone: 'the idea was no longer waiting for its issue',
 } as const;
+
+/** The board Status a `status` write moves from, by the one it moves to: the Hub never moves another (never out of Triage). */
+const MOVES_FROM: Record<string, string> = { [IN_PROGRESS]: OFFER_STATUS, [OFFER_STATUS]: IN_PROGRESS };
+
+/** The hidden line that finds a comment already posted, when a write left mid-way is sent again. */
+export const commentMarker = (id: number) => `<!-- aurora-hub write ${id} -->`;
 
 /**
  * Takes the oldest due write whose issue has no earlier write unsettled,
@@ -87,6 +118,7 @@ export async function processWrite(
   writer: GitHubWriter,
   repoId: number,
   now: Date = new Date(),
+  project: string = DEFAULT_PROJECT,
   /** An idea's address in the Hub, and the issue type its issue gets (hub.config.yaml `ideas`). */
   ideas: IdeaIssues = { url: () => null, issueType: null },
 ): Promise<WriteOutcome | null> {
@@ -113,6 +145,8 @@ export async function processWrite(
     return taken as Row;
   });
   if (!row) return null;
+  /** The issue's: an `open-issue` has none before GitHub opens it, and uses none. */
+  const number = row.number ?? 0;
   const outcome = (state: WriteState): WriteOutcome => ({
     id: row.id,
     kind: row.kind,
@@ -120,12 +154,13 @@ export async function processWrite(
     login: row.login,
     state,
   });
-  const settle = async (state: WriteState, extra: { error?: string | null; nextAt?: string } = {}) => {
+  const settle = async (state: WriteState, extra: { error?: string | null; nextAt?: string; url?: string } = {}) => {
     await db
       .update(githubWrites)
       .set({
         state,
         error: extra.error ?? null,
+        ...(extra.url ? { url: extra.url } : {}),
         ...(extra.nextAt ? { nextAt: extra.nextAt } : {}),
         ...(state === 'queued' ? {} : { doneAt: now.toISOString() }),
       })
@@ -144,7 +179,6 @@ export async function processWrite(
    * The claim this write was made for, if it is still the one waiting for
    * it: a claim made again since (after a release) waits for its own write.
    */
-  const number = row.number ?? 0;
   const theClaim = and(
     eq(issueClaims.number, number),
     sql`lower(${issueClaims.login}) = ${row.login.toLowerCase()}`,
@@ -187,6 +221,26 @@ export async function processWrite(
 
   try {
     if (row.kind === 'open-issue') return await openIdeaIssue();
+    if (row.kind === 'status')
+      return await moveStatus(db, writer, repoId, project, row, now, (s, error) => settle(s, { error }), cancel);
+    if (row.kind === 'comment') {
+      // It says the issue is free for someone to take: not once it is closed, claimed or assigned since
+      // (its claimer, about to be unassigned after it, aside).
+      const [held] = await db
+        .select({ state: issues.state, assignees: issues.assignees })
+        .from(issues)
+        .where(and(eq(issues.repoId, repoId), eq(issues.number, number)));
+      const [claim] = await db.select().from(issueClaims).where(eq(issueClaims.number, number));
+      if (held?.state !== 'open') return await cancel(CANCELLED.ended);
+      if (claim || held.assignees.some((a) => !same(a, row.login))) return await cancel(CANCELLED.taken);
+      // Posted already, by a try a crash or a lost answer cut short: not twice. GitHub's clock filters
+      // `since`: an hour's margin for ours.
+      const marker = commentMarker(row.id);
+      const since = new Date(Date.parse(iso(row.createdAt)) - 3_600_000).toISOString();
+      const posted = row.attempts > 1 ? await writer.findComment(number, marker, since) : null;
+      const url = posted ?? (await writer.comment(number, `${row.value ?? ''}\n\n${marker}`));
+      return await settle('done', { url });
+    }
     if (row.kind === 'assign') {
       // Only for a claim still waiting for it, on an issue still open and free for them: GitHub wins.
       const [claim] = await db.select().from(issueClaims).where(theClaim);
@@ -198,7 +252,7 @@ export async function processWrite(
         !!claim &&
         !!held &&
         held.state === 'open' &&
-        claimHolds(held.assignees, { number, login: claim.login, at: '', github: 'queued' });
+        claimHolds(held.assignees, { number: number, login: claim.login, at: '', github: 'queued' });
       if (!free) return await cancel(CANCELLED.ended);
 
       let issue: RestIssue | null = null;
@@ -226,13 +280,7 @@ export async function processWrite(
       )
       .orderBy(desc(githubWrites.id))
       .limit(1);
-    const mayHave =
-      !!assign &&
-      (assign.state === 'done' ||
-        (assign.attempts > 0 &&
-          (assign.state === 'cancelled' || assign.state === 'failed') &&
-          !FINAL.test(assign.error ?? '')));
-    if (!mayHave) return await cancel(CANCELLED.neverAssigned);
+    if (!assign || !mayHaveBeenMade(assign)) return await cancel(CANCELLED.neverAssigned);
     const issue = await writer.unassign(number, row.login);
     await storeIssueRest(db, repoId, issue);
     return await settle('done');
@@ -265,24 +313,97 @@ export async function processWrite(
 }
 
 /**
- * With a kind's writes switched off, what was queued of it is never sent:
- * weeks later it could undo what someone did on GitHub since. Claims
- * waiting for theirs are the Hub's alone, as any claim with the switch off;
+ * Moves the issue's board Status, if what it moves from still holds: In
+ * progress for a claim still holding, from Todo; back to Todo once nobody
+ * holds it (no claim, no assignee), from In progress. The board is read
+ * from GitHub just before: someone may have moved it since, and the Hub
+ * never moves it from anything else.
+ */
+async function moveStatus(
+  db: Db,
+  writer: GitHubWriter,
+  repoId: number,
+  project: string,
+  row: Row,
+  now: Date,
+  settle: (state: WriteState, error?: string) => Promise<WriteOutcome>,
+  cancel: (why: string) => Promise<WriteOutcome>,
+): Promise<WriteOutcome> {
+  const number = row.number ?? 0;
+  const to = row.value ?? '';
+  const from = MOVES_FROM[to];
+  if (!from) return settle('failed', `the Hub moves no issue to "${to}"`);
+  const [held] = await db
+    .select({ state: issues.state, assignees: issues.assignees })
+    .from(issues)
+    .where(and(eq(issues.repoId, repoId), eq(issues.number, number)));
+  const [claim] = await db.select().from(issueClaims).where(eq(issueClaims.number, number));
+  if (held?.state !== 'open') return cancel(CANCELLED.ended);
+  if (to === IN_PROGRESS) {
+    const holds =
+      !!claim &&
+      same(claim.login, row.login) &&
+      claimHolds(held.assignees, { number: number, login: claim.login, at: '', github: claim.github });
+    if (!holds) return cancel(CANCELLED.ended);
+  } else {
+    if (claim || held.assignees.length) return cancel(CANCELLED.taken);
+    // Only what the Hub moved: their In progress, made or perhaps made. Never one a person set.
+    const [moved] = await db
+      .select()
+      .from(githubWrites)
+      .where(
+        and(
+          eq(githubWrites.kind, 'status'),
+          eq(githubWrites.value, IN_PROGRESS),
+          eq(githubWrites.number, number),
+          sql`lower(${githubWrites.login}) = ${row.login.toLowerCase()}`,
+          lt(githubWrites.id, row.id),
+        ),
+      )
+      .orderBy(desc(githubWrites.id))
+      .limit(1);
+    if (!moved || !mayHaveBeenMade(moved)) return cancel(CANCELLED.notMoved);
+  }
+
+  const item = await writer.boardItem(number, project);
+  if (!item) return cancel(CANCELLED.offBoard);
+  if (item.status !== from) return cancel(CANCELLED.moved);
+  await writer.setStatus(item, to);
+  // As the webhook will have it: the Hub shows the move before it comes back.
+  await db
+    .update(issues)
+    .set({ boardStatus: to, statusSince: now.toISOString() })
+    .where(and(eq(issues.repoId, repoId), eq(issues.number, number)));
+  return settle('done');
+}
+
+/**
+ * The kinds each switch turns on (docs/writes.md). `claims`: the
+ * assignment, its undoing, and the comment on a quiet claim's release;
+ * `status`: the board's Status; `ideas`: an approved idea's issue.
+ */
+export const SWITCHED: Record<'claims' | 'status' | 'ideas', WriteKind[]> = {
+  claims: ['assign', 'unassign', 'comment'],
+  status: ['status'],
+  ideas: ['open-issue'],
+};
+
+/**
+ * A kind switched off never sends what was queued for it: weeks later it
+ * could undo what someone did on GitHub since. With the claims off, a
+ * claim waiting for its assignment is the Hub's alone, as any claim then;
  * an approved idea waits for the switch (src/ideas/store.ts queueApproved).
  */
-export async function abandonQueued(
-  db: Db,
-  now: Date = new Date(),
-  kinds: readonly WriteKind[] = ['assign', 'unassign', 'open-issue'],
-) {
-  if (!kinds.length) return;
+export async function abandonQueued(db: Db, on: WriteKind[] = [], now: Date = new Date()) {
+  const off = WRITE_KINDS.filter((k) => !on.includes(k));
+  if (!off.length) return;
   // An issue left mid-way may be on GitHub: failed, for a planner to check, never queued again by itself.
-  if (kinds.includes('open-issue')) await interruptOpening(db, now);
+  if (off.includes('open-issue')) await interruptOpening(db, now);
   await db
     .update(githubWrites)
     .set({ state: 'cancelled', error: CANCELLED.switchedOff, doneAt: now.toISOString() })
-    .where(and(inArray(githubWrites.state, ['queued', 'sending']), inArray(githubWrites.kind, [...kinds])));
-  if (kinds.includes('assign'))
+    .where(and(inArray(githubWrites.state, ['queued', 'sending']), inArray(githubWrites.kind, off)));
+  if (off.includes('assign'))
     await db.update(issueClaims).set({ github: null }).where(eq(issueClaims.github, 'queued'));
 }
 
@@ -294,12 +415,22 @@ export interface WriteLine {
   state: 'done' | 'skipped' | 'failed';
   /** Null for an idea's issue GitHub didn't open. */
   number: number | null;
+  /** What it made on GitHub, when it has a page of its own: a comment. */
+  url: string | null;
 }
 
-const WORDS: Record<'assign' | 'unassign', [string, string]> = {
-  assign: ['assigned', 'to'],
-  unassign: ['unassigned', 'from'],
-};
+/** What a write did, from the asker's side: "got Carla unassigned from #10 on GitHub". */
+function whatOf(r: Row): string {
+  const who = same(r.login, r.askedBy) ? 'themselves' : r.login;
+  if (r.kind === 'assign') return `${who} assigned to #${r.number} on GitHub`;
+  if (r.kind === 'unassign') return `${who} unassigned from #${r.number} on GitHub`;
+  if (r.kind === 'status') return `#${r.number} moved to ${r.value} on the board`;
+  if (r.kind === 'open-issue')
+    return r.number === null
+      ? `the issue of ${r.login}'s idea opened on GitHub`
+      : `#${r.number} opened on GitHub for ${r.login}'s idea`;
+  return `a comment posted on #${r.number} on GitHub`;
+}
 
 /** The latest settled writes, newest first: what the Hub wrote on GitHub, at whose asking. */
 export async function loadWriteLog(db: Db, limit = 20): Promise<WriteLine[]> {
@@ -310,32 +441,22 @@ export async function loadWriteLog(db: Db, limit = 20): Promise<WriteLine[]> {
     .orderBy(desc(githubWrites.doneAt), desc(githubWrites.id))
     .limit(limit);
   return rows.map((r) => {
-    const line = {
-      at: iso(r.doneAt ?? r.createdAt),
-      by: r.askedBy,
-      state: r.state as WriteLine['state'],
-      number: r.number,
-    };
-    if (r.kind === 'open-issue') {
-      const idea = `${r.login}'s idea`;
-      return {
-        ...line,
-        text:
-          r.state === 'done'
-            ? `got #${r.number} opened on GitHub for ${idea}`
-            : `couldn't get the issue of ${idea} opened on GitHub (${r.error})`,
-      };
-    }
-    const [verb, prep] = WORDS[r.kind];
     // Said by whom asked: "pm got Carla unassigned from #10", "Carla got themselves assigned to #10".
-    const what = `${same(r.login, r.askedBy) ? 'themselves' : r.login} ${verb} ${prep} #${r.number} on GitHub`;
+    const what = whatOf(r);
     const text =
       r.state === 'done'
         ? `got ${what}`
         : r.state === 'skipped'
           ? `couldn't get ${what}: ${r.error}`
           : `couldn't get ${what} (${r.error})`;
-    return { ...line, text };
+    return {
+      at: iso(r.doneAt ?? r.createdAt),
+      by: r.askedBy,
+      text,
+      state: r.state as WriteLine['state'],
+      number: r.number,
+      url: r.url ?? null,
+    };
   });
 }
 
@@ -354,6 +475,7 @@ export class WriteWorker {
     private onWritten: (o: WriteOutcome) => Promise<void> | void = () => {},
     private log: (msg: string, err?: unknown) => void = () => {},
     private idleMs = 15_000,
+    private project = DEFAULT_PROJECT,
     private ideas: IdeaIssues = { url: () => null, issueType: null },
   ) {}
 
@@ -383,7 +505,10 @@ export class WriteWorker {
         if (requeue) await requeueSending(this.db);
         requeue = false;
         const repoId = await this.repoId();
-        done = repoId === null ? null : await processWrite(this.db, this.writer, repoId, new Date(), this.ideas);
+        done =
+          repoId === null
+            ? null
+            : await processWrite(this.db, this.writer, repoId, new Date(), this.project, this.ideas);
         if (done) await this.onWritten(done);
       } catch (e) {
         requeue = true;

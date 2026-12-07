@@ -50,11 +50,14 @@ ideas:
   issueType: Feature
 # Writes to GitHub (docs/writes.md), each off until the App's permission
 # for it is accepted (docs/github-app.md). claims: a contributor's claim
-# assigns them on GitHub, letting it go unassigns them (Issues: write).
-# ideas: an approved feature idea gets its issue opened (Issues: write,
-# docs/ideas.md).
+# assigns them on GitHub, letting it go unassigns them, and a claim quiet
+# for 14 days is released with a comment (Issues: write). status: a claim
+# moves its issue's board Status from Todo to In progress, letting it go
+# back to Todo (the organisation's Projects: write). ideas: an approved
+# feature idea gets its issue opened (Issues: write, docs/ideas.md).
 writes:
   claims: false
+  status: false
   ideas: false
 notifications:
   rules:

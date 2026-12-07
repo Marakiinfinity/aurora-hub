@@ -1,0 +1,129 @@
+// The writer (src/github/writes.ts) against the requests it sends: the
+// board's item read and its Status set by GraphQL, with GitHub's errors in
+// a 200 answer failing it, and the comments.
+
+import { describe, expect, it } from 'vitest';
+import { createWriter } from '../../src/github/writes.js';
+
+/** Answers each request with the next of `answers`, keeping what was sent. */
+function requester(...answers: unknown[]) {
+  const sent: { route: string; options: Record<string, unknown> }[] = [];
+  const request = async (route: string, options: Record<string, unknown>) => {
+    sent.push({ route, options });
+    const next = answers.shift();
+    if (next instanceof Error) throw next;
+    return { data: next };
+  };
+  return { sent, request };
+}
+
+const item = (project: string, status: string | null) => ({
+  id: `PVTI_${project}`,
+  project: {
+    id: `P_${project}`,
+    title: project,
+    field: {
+      id: `F_${project}`,
+      options: [
+        { id: 'O_todo', name: 'Todo' },
+        { id: 'O_prog', name: 'In progress' },
+      ],
+    },
+  },
+  status: status ? { name: status } : null,
+});
+const items = (...nodes: unknown[]) => ({ data: { repository: { issue: { projectItems: { nodes } } } } });
+
+describe('the writer', () => {
+  it("reads the issue's item on the configured board, by its title", async () => {
+    const { request, sent } = requester(items(item('Other', 'Done'), item('Aurora Team Planning', 'Todo')));
+    const w = createWriter(request, 'o', 'r');
+    expect(await w.boardItem(10, 'aurora team planning')).toEqual({
+      projectId: 'P_Aurora Team Planning',
+      itemId: 'PVTI_Aurora Team Planning',
+      fieldId: 'F_Aurora Team Planning',
+      status: 'Todo',
+      options: { Todo: 'O_todo', 'In progress': 'O_prog' },
+    });
+    expect(sent[0]).toMatchObject({
+      route: 'POST /graphql',
+      options: { variables: { owner: 'o', repo: 'r', number: 10 } },
+    });
+    // Not on it, or no such issue.
+    expect(
+      await createWriter(requester(items(item('Other', 'Todo'))).request, 'o', 'r').boardItem(
+        10,
+        'Aurora Team Planning',
+      ),
+    ).toBeNull();
+    expect(
+      await createWriter(requester({ data: { repository: { issue: null } } }).request, 'o', 'r').boardItem(10, 'X'),
+    ).toBeNull();
+  });
+
+  it('sets the Status by its option, and fails on an option the board lacks', async () => {
+    const { request, sent } = requester({ data: { updateProjectV2ItemFieldValue: { projectV2Item: { id: 'x' } } } });
+    const w = createWriter(request, 'o', 'r');
+    const board = { projectId: 'P', itemId: 'I', fieldId: 'F', status: 'Todo', options: { 'In progress': 'O_prog' } };
+    await w.setStatus(board, 'In progress');
+    expect(sent[0]?.options.variables).toEqual({ project: 'P', item: 'I', field: 'F', option: 'O_prog' });
+    expect(sent[0]?.options.query).toMatch(/^mutation .*\n\s+updateProjectV2ItemFieldValue\(/);
+    await expect(w.setStatus(board, 'Blocked')).rejects.toMatchObject({ status: 422 });
+  });
+
+  it("fails on GitHub's GraphQL errors, a refusal with the status the queue reads as final", async () => {
+    const forbidden = { errors: [{ type: 'FORBIDDEN', message: 'Resource not accessible by integration' }] };
+    const other = { errors: [{ type: 'SOMETHING', message: 'Something went wrong' }] };
+    const board = { projectId: 'P', itemId: 'I', fieldId: 'F', status: 'Todo', options: { Todo: 'O' } };
+    await expect(createWriter(requester(forbidden).request, 'o', 'r').setStatus(board, 'Todo')).rejects.toMatchObject({
+      status: 403,
+      message: 'Resource not accessible by integration',
+    });
+    const err = await createWriter(requester(other).request, 'o', 'r')
+      .boardItem(1, 'X')
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as { status?: number }).status).toBeUndefined();
+  });
+
+  it("reads the configured board's item when another board errs on its own", async () => {
+    const partial = {
+      ...items(null, item('Aurora Team Planning', 'Todo')),
+      errors: [
+        {
+          type: 'FORBIDDEN',
+          message: 'no access to that project',
+          path: ['repository', 'issue', 'projectItems', 'nodes', 0],
+        },
+      ],
+    };
+    expect(
+      (await createWriter(requester(partial).request, 'o', 'r').boardItem(10, 'Aurora Team Planning'))?.status,
+    ).toBe('Todo');
+    // Not there and an error: the error.
+    const none = { ...items(null), errors: partial.errors };
+    await expect(
+      createWriter(requester(none).request, 'o', 'r').boardItem(10, 'Aurora Team Planning'),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('posts a comment, and finds one by its marker', async () => {
+    const { request, sent } = requester(
+      { html_url: 'https://github.com/o/r/issues/10#issuecomment-1' },
+      [
+        { body: 'Something else', html_url: 'u0' },
+        { body: 'Released…\n\n<!-- aurora-hub write 7 -->', html_url: 'u1' },
+      ],
+      [],
+    );
+    const w = createWriter(request, 'o', 'r');
+    expect(await w.comment(10, 'Hello')).toBe('https://github.com/o/r/issues/10#issuecomment-1');
+    expect(sent[0]).toEqual({
+      route: 'POST /repos/{owner}/{repo}/issues/{issue_number}/comments',
+      options: { owner: 'o', repo: 'r', issue_number: 10, body: 'Hello' },
+    });
+    expect(await w.findComment(10, '<!-- aurora-hub write 7 -->', '2026-12-01T00:00:00.000Z')).toBe('u1');
+    expect(sent[1]?.options).toMatchObject({ since: '2026-12-01T00:00:00.000Z' });
+    expect(await w.findComment(10, '<!-- aurora-hub write 8 -->', '2026-12-01T00:00:00.000Z')).toBeNull();
+  });
+});

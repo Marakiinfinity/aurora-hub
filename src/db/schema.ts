@@ -754,11 +754,13 @@ export const githubWrites = pgTable(
   {
     id: serial('id').primaryKey(),
     createdAt: ts('created_at').notNull().defaultNow(),
-    kind: text('kind', { enum: ['assign', 'unassign', 'open-issue'] }).notNull(),
+    kind: text('kind', { enum: ['assign', 'unassign', 'status', 'comment', 'open-issue'] }).notNull(),
     /** The issue's number; an `open-issue` has one once GitHub made the issue. */
     number: integer('number'),
-    /** Whom it is about: the person assigned or unassigned, an idea's author. */
+    /** Whom it is about: the person assigned or unassigned, the claimer whose work moves the Status or is released, an idea's author. */
     login: text('login').notNull(),
+    /** A `status`'s board Status (In progress, Todo); a `comment`'s text. */
+    value: text('value'),
     /** The feature idea an `open-issue` opens the issue of. */
     ideaId: integer('idea_id'),
     /** Who asked: the claimer, a planner, or `aurora-hub` for the Hub's own. */
@@ -775,6 +777,8 @@ export const githubWrites = pgTable(
     nextAt: ts('next_at').notNull().defaultNow(),
     /** Why it was skipped, or its last error. */
     error: text('error'),
+    /** What it made on GitHub, when that has a page of its own: a comment's URL. */
+    url: text('url'),
     doneAt: ts('done_at'),
   },
   (t) => [index('github_writes_queue_idx').on(t.state, t.nextAt), index('github_writes_created_idx').on(t.createdAt)],

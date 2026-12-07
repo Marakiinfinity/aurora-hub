@@ -19,8 +19,9 @@ import {
   NO_AREA_LABEL,
   processWrite,
   requeueSending,
+  SWITCHED,
 } from '../../src/github/write-queue.js';
-import type { GitHubWriter, RestIssue } from '../../src/github/writes.js';
+import type { BoardItem, GitHubWriter, RestIssue } from '../../src/github/writes.js';
 import type { IdeasAnswer } from '../../src/http/ideas.js';
 import { buildServer } from '../../src/http/server.js';
 import {
@@ -61,6 +62,18 @@ class FakeGitHub implements GitHubWriter {
   async unassign(): Promise<RestIssue> {
     throw new Error('not in these tests');
   }
+  async boardItem(): Promise<BoardItem | null> {
+    throw new Error('not in these tests');
+  }
+  async setStatus(): Promise<void> {
+    throw new Error('not in these tests');
+  }
+  async findComment(): Promise<string | null> {
+    throw new Error('not in these tests');
+  }
+  async comment(): Promise<string> {
+    throw new Error('not in these tests');
+  }
   async openIssue(issue: { title: string; body: string; labels: string[]; type: string | null }): Promise<RestIssue> {
     if (this.fail) throw this.fail;
     this.opened.push(issue);
@@ -96,7 +109,7 @@ afterEach(async () => close());
 
 const DRAFT = { title: 'Dark mode', body: 'A dark theme for the viewer.', areas: ['ui', 'render'] };
 const url = (id: number) => `https://hub.example.org/ideas#idea-${id}`;
-const work = (at = NOW) => processWrite(db, gh, REPO.id, at, { url, issueType: 'Feature' });
+const work = (at = NOW) => processWrite(db, gh, REPO.id, at, undefined, { url, issueType: 'Feature' });
 const ideaOf = async (id: number, reader = 'carla') => (await loadIdeas(db, REPO.id, reader)).find((i) => i.id === id);
 const writes = async () =>
   (await db.select().from(githubWrites).orderBy(githubWrites.id)).map((w) => [w.kind, w.ideaId, w.number, w.state]);
@@ -254,7 +267,7 @@ describe('its issue', () => {
     expect(await queueApproved(db)).toEqual([id]);
     expect(await queueApproved(db)).toEqual([]);
     // Turned off again before it was sent: cancelled, then queued again at the next start with it on.
-    await abandonQueued(db, NOW, ['open-issue']);
+    await abandonQueued(db, [...SWITCHED.claims, ...SWITCHED.status], NOW);
     expect(await writes()).toEqual([['open-issue', id, null, 'cancelled']]);
     expect(await queueApproved(db)).toEqual([id]);
     expect(await work()).toMatchObject({ state: 'done' });
@@ -275,14 +288,14 @@ describe('its issue', () => {
     // The same when the switch was turned off meanwhile: not cancelled, so the next start with it on doesn't queue it.
     expect(await retryIdeaIssue(db, id, 'pm')).toBe(true);
     await db.update(githubWrites).set({ state: 'sending' }).where(eq(githubWrites.state, 'queued'));
-    await abandonQueued(db, NOW, ['open-issue']);
+    await abandonQueued(db, [...SWITCHED.claims, ...SWITCHED.status], NOW);
     expect((await writes()).at(-1)?.[3]).toBe('failed');
     expect(await queueApproved(db)).toEqual([]);
   });
 
   it('is left alone when only the claims are switched off', async () => {
     await approve();
-    await abandonQueued(db, NOW, ['assign', 'unassign']);
+    await abandonQueued(db, [...SWITCHED.status, ...SWITCHED.ideas], NOW);
     expect((await writes())[0]?.[3]).toBe('queued');
   });
 

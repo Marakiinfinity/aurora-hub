@@ -657,7 +657,13 @@ them. A claimed issue says where its GitHub assignment stands: assigning
 on GitHub (queued), assigned on GitHub, or not assigned on GitHub, when
 GitHub can't assign them yet (only people with write access, organisation
 members, or someone who commented on the issue can be) or refused, the
-claim then the Hub's alone. The Team page's history lists each write, at
+claim then the Hub's alone. With `writes.status` on, a claim moves its
+issue to In progress on the board, and letting it go back to Todo. A claim
+nothing has moved on for `staleDays` says **quiet: released in N days**
+(its tooltip: since when, and what counts as moving), and with
+`writes.claims` on the Hub releases it after 14 days, with a comment on
+the issue ([a quiet claim](writes.md#a-quiet-claim)); the planners' **Check
+on the claim** says when too. The Team page's history lists each write, at
 whose asking.
 
 - **For a contributor** (`src/widgets/your-prs.ts`, `web/src/YourPrs.tsx`),

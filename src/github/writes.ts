@@ -5,12 +5,23 @@
 // shows the change before the webhook does.
 
 /** The kinds of write, as docs/writes.md lists them. */
-export const WRITE_KINDS = ['assign', 'unassign', 'open-issue'] as const;
+export const WRITE_KINDS = ['assign', 'unassign', 'status', 'comment', 'open-issue'] as const;
 export type WriteKind = (typeof WRITE_KINDS)[number];
 
 /** An issue as GitHub's REST API returns it: stored as a webhook's would be. */
 // biome-ignore lint/suspicious/noExplicitAny: GitHub's REST JSON
 export type RestIssue = Record<string, any>;
+
+/** An issue's item on the board, with what moving its Status needs. */
+export interface BoardItem {
+  projectId: string;
+  itemId: string;
+  fieldId: string;
+  /** Its Status now, null when it has none. */
+  status: string | null;
+  /** The Status field's options: name → id. */
+  options: Record<string, string>;
+}
 
 export interface GitHubWriter {
   /**
@@ -35,12 +46,73 @@ export interface GitHubWriter {
    * assignee, a milestone or a Priority.
    */
   openIssue(issue: { title: string; body: string; labels: string[]; type: string | null }): Promise<RestIssue>;
+  /** The issue's item on board `project` (by title), as GitHub has it now; null when it isn't on it. */
+  boardItem(number: number, project: string): Promise<BoardItem | null>;
+  /** Sets the item's Status to `status`, one of its options. */
+  setStatus(item: BoardItem, status: string): Promise<void>;
+  /** The URL of the issue's comment holding `marker`, posted since `since`; null when there is none. */
+  findComment(number: number, marker: string, since: string): Promise<string | null>;
+  /** Posts `body` on the issue as the App; the comment's URL. */
+  comment(number: number, body: string): Promise<string>;
 }
 
 /** The installation's request function, behind the client's rate-limit gate (src/github/client.ts). */
 export type WriteRequester = (route: string, options: Record<string, unknown>) => Promise<{ data: unknown }>;
 
+/** The issue's items: on each board, its Status and the field's options. A read. */
+const BOARD_ITEM = `query ($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) {
+    issue(number: $number) {
+      projectItems(first: 10) {
+        nodes {
+          id
+          project {
+            id
+            title
+            field(name: "Status") {
+              ... on ProjectV2SingleSelectField { id options { id name } }
+            }
+          }
+          status: fieldValueByName(name: "Status") {
+            ... on ProjectV2ItemFieldSingleSelectValue { name }
+          }
+        }
+      }
+    }
+  }
+}`;
+
+/** The one GraphQL write: an item's single-select field, used for the Status alone. */
+const SET_STATUS = `mutation ($project: ID!, $item: ID!, $field: ID!, $option: String!) {
+  updateProjectV2ItemFieldValue(
+    input: { projectId: $project, itemId: $item, fieldId: $field, value: { singleSelectOptionId: $option } }
+  ) { projectV2Item { id } }
+}`;
+
+/** GitHub's GraphQL error types that refuse for good, as the REST status the queue reads. */
+const GQL_STATUS: Record<string, number> = { FORBIDDEN: 403, NOT_FOUND: 404, UNPROCESSABLE: 422 };
+
+interface GqlAnswer<T> {
+  data?: T;
+  errors?: { type?: string; message: string; path?: (string | number)[] }[];
+}
+
 export function createWriter(request: WriteRequester, owner: string, repo: string): GitHubWriter {
+  const failure = (e: { type?: string; message: string }) => {
+    const status = GQL_STATUS[e.type ?? ''];
+    return Object.assign(new Error(e.message), status ? { status } : {});
+  };
+  /** A GraphQL request, its errors as GitHub answers them (with a 200). */
+  const gqlAnswer = async <T>(query: string, variables: Record<string, unknown>) =>
+    (await request('POST /graphql', { query, variables })).data as GqlAnswer<T>;
+  /** A GraphQL request whose errors fail it. */
+  async function gql<T>(query: string, variables: Record<string, unknown>): Promise<T> {
+    const res = await gqlAnswer<T>(query, variables);
+    const [first] = res.errors ?? [];
+    if (first) throw failure(first);
+    return res.data as T;
+  }
+
   return {
     async canAssign(number, login) {
       try {
@@ -93,6 +165,55 @@ export function createWriter(request: WriteRequester, owner: string, repo: strin
         ...(type ? { type } : {}),
       });
       return res.data as RestIssue;
+    },
+    async boardItem(number, project) {
+      type Item = {
+        id: string;
+        project: { id: string; title: string; field: { id: string; options: { id: string; name: string }[] } | null };
+        status: { name: string } | null;
+      };
+      type Answer = { repository: { issue: { projectItems: { nodes: (Item | null)[] } } | null } | null };
+      const res = await gqlAnswer<Answer>(BOARD_ITEM, { owner, repo, number });
+      // Another board the App can't read (someone's own) errs on its item alone: the configured one may
+      // still be there. Only when it isn't does an error fail the read.
+      const item = res.data?.repository?.issue?.projectItems.nodes.find(
+        (n) => !!n && n.project.title.toLowerCase() === project.toLowerCase(),
+      );
+      const [first] = res.errors ?? [];
+      if (!item && first) throw failure(first);
+      if (!item?.project.field) return null;
+      return {
+        projectId: item.project.id,
+        itemId: item.id,
+        fieldId: item.project.field.id,
+        status: item.status?.name ?? null,
+        options: Object.fromEntries(item.project.field.options.map((o) => [o.name, o.id])),
+      };
+    },
+    async setStatus(item, status) {
+      const option = item.options[status];
+      if (!option) throw Object.assign(new Error(`the board has no Status "${status}"`), { status: 422 });
+      await gql(SET_STATUS, { project: item.projectId, item: item.itemId, field: item.fieldId, option });
+    },
+    async findComment(number, marker, since) {
+      const res = await request('GET /repos/{owner}/{repo}/issues/{issue_number}/comments', {
+        owner,
+        repo,
+        issue_number: number,
+        since,
+        per_page: 100,
+      });
+      const found = (res.data as { body?: string; html_url: string }[]).find((c) => c.body?.includes(marker));
+      return found?.html_url ?? null;
+    },
+    async comment(number, body) {
+      const res = await request('POST /repos/{owner}/{repo}/issues/{issue_number}/comments', {
+        owner,
+        repo,
+        issue_number: number,
+        body,
+      });
+      return (res.data as { html_url: string }).html_url;
     },
   };
 }
