@@ -154,6 +154,36 @@ describe('UserGrants', () => {
     expect(revoked.at(-1)).toEqual(['ghu_2', 'grant']);
   });
 
+  it('forgets one sealed with another key, and one whose last token ran out', async () => {
+    await new UserGrants(db, { refresh: async () => tokens(9), revoke: async () => {} }, randomBytes(32)).save(
+      CLEO.id,
+      tokens(1),
+    );
+    expect(await grants.tokenOf(CLEO.id)).toBeNull();
+    expect(await db.select().from(userGrants)).toEqual([]);
+
+    await grants.save(CLEO.id, { ...tokens(1, 0), refreshExpiresAt: at(1000) });
+    expect(await grants.info(CLEO.id)).not.toBeNull();
+    now = new Date(NOW.getTime() + 2000);
+    // Settings asks again: it can no longer be used.
+    expect(await grants.info(CLEO.id)).toBeNull();
+  });
+
+  it('forgets one GitHub refused, and finds a login on the account that signed in with it last', async () => {
+    await grants.save(CLEO.id, tokens(1));
+    await grants.forget('cleo');
+    expect(await grants.info(CLEO.id)).toBeNull();
+    await grants.save(CLEO.id, tokens(1));
+    // Cleo renamed; someone else took the login and signed in since: not her grant.
+    await createSession(db, { id: 77, login: 'Cleo', name: null, avatarUrl: null }, new Date(NOW.getTime() + 60_000), [
+      'contributor',
+    ]);
+    expect(await grants.holder('Cleo')).toBeNull();
+    expect(await grants.tokenFor('Cleo')).toBeNull();
+    await grants.forget('Cleo');
+    expect(await grants.info(CLEO.id)).not.toBeNull();
+  });
+
   it('drops it here even when GitHub does not answer', async () => {
     await grants.save(CLEO.id, tokens(1, 0));
     answer = async () => {

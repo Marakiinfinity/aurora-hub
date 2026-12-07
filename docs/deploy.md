@@ -185,12 +185,24 @@ ghcr.io` with a token that can only read packages, typed on the VM.
 
 Migrations run on start. The image never needs the database emptied.
 
+A version whose pull request has `!` in its title needs a step of yours
+first (the release notes list them under their `breaking` label). Since the
+Hub comments as the person (#101, PR 5), compose needs
+`secrets/user_token_key`, made once before updating to it (section 2):
+
+```bash
+(umask 022; openssl rand -base64 32 > secrets/user_token_key)
+```
+
 ## 8. Backups
 
 Proxmox Backup Server backs the VM up nightly. Everything in the database
 also lives on GitHub: to rebuild it, remove the volume and start again, and
 the first start fills it (only the notification states are lost, and the
-first run records them again without sending anything).
+first run records them again without sending anything). The Hub's own
+data is lost with it too: the planners' settings, the claims, the
+history, and the GitHub authorizations people gave it (each allows it again
+in Settings).
 
 ```bash
 docker compose down

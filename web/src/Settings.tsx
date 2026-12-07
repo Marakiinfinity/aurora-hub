@@ -369,7 +369,8 @@ function CommentAsYou({ focus }: { focus: boolean }) {
       <p className="hint">
         GitHub assigns an issue only to someone who commented on it, unless they are in the organisation. When you claim
         one it can't assign you to yet, the Hub says “I'm taking this one.” on it as you, then assigns you. Nothing else
-        is written as you. You allow it once, on GitHub's own page; the Hub keeps the authorization encrypted.
+        is written as you. You allow it once, here (GitHub may ask you to confirm); the Hub keeps the authorization
+        encrypted.
       </p>
       <div className="token-form">
         {given ? (
@@ -382,17 +383,18 @@ function CommentAsYou({ focus }: { focus: boolean }) {
             </button>
           </>
         ) : (
-          <>
+          // A form's POST: a link from elsewhere can't start it with your session.
+          <form method="post" action="/auth/grant" className="token-form">
             <span>Not allowed.</span>
-            <a className="button primary" href="/auth/grant">
+            <button type="submit" className="button primary">
               Allow on GitHub
-            </a>
-          </>
+            </button>
+          </form>
         )}
       </div>
       {given?.renewBy ? (
         <p className="hint">
-          Ends on {new Date(given.renewBy).toLocaleDateString()} if the Hub hasn't used it by then; each use renews it.
+          Ends on {new Date(given.renewBy).toLocaleDateString()} unless the Hub uses it before; using it renews it.
         </p>
       ) : null}
       {message ? <p className="hint tone-warn">{message}</p> : null}

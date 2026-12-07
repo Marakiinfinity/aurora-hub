@@ -122,12 +122,14 @@ const oauth =
     ? githubOAuth({ clientId: config.github.clientId, clientSecret: config.github.clientSecret })
     : null;
 /**
- * Kept only with the App (a user token writes only where the App is
- * installed), a key to keep them with, and a write that uses them: a
- * claim's "I'm taking this one." (`writes.claims`).
+ * People's leave to comment as them: kept with the App (a user token writes
+ * only where the App is installed) and a key to keep them with. Offered, and
+ * used, only with a write that needs it: a claim's "I'm taking this one."
+ * (`writes.claims`); with it off, those given before can still be stopped,
+ * and are revoked when someone leaves the team.
  */
 let grants: UserGrants | null = null;
-if (access === 'app' && oauth && config.userTokenKey && switches.claims) {
+if (access === 'app' && oauth && config.userTokenKey) {
   try {
     grants = new UserGrants(db, oauth as GrantOAuth, parseKey(config.userTokenKey), (msg, err) =>
       log.warn({ err }, msg),
@@ -147,7 +149,8 @@ if (access === 'app') {
     privateKey: config.github.privateKey as string,
     owner: config.repo.owner,
     repo: config.repo.name,
-    personToken: (login) => grants?.tokenFor(login) ?? Promise.resolve(null),
+    personToken: (login) => (switches.claims && grants ? grants.tokenFor(login) : Promise.resolve(null)),
+    personRefused: async (login) => grants?.forget(login),
   });
   gh = appClient;
   log.info('GitHub access: the App installation');
@@ -263,7 +266,13 @@ const app = await buildServer({
   status: { access, startedAt: new Date().toISOString() },
   webhookSecret: config.github.webhookSecret,
   onEnqueued: () => worker.wake(),
-  writes: { claims: switches.claims, status: switches.status, ideas: switches.ideas, queued: () => writer?.wake() },
+  writes: {
+    claims: switches.claims,
+    status: switches.status,
+    ideas: switches.ideas,
+    asPerson: switches.claims && !!grants,
+    queued: () => writer?.wake(),
+  },
   ideaAreas: config.ideas.areas,
   logger: log,
   widgets,
@@ -284,6 +293,7 @@ const app = await buildServer({
     oauth,
     isMember: gh ? teamMembership(gh, config.signIn.org, signInTeams) : null,
     grants,
+    grantsOffered: switches.claims,
     onGranted: async (user) => {
       const n = await retryHubOnlyClaims(db, user.login);
       if (n) log.info({ login: user.login, claims: n }, 'claims held on the Hub tried again');

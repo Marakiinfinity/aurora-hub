@@ -268,6 +268,8 @@ export interface AppClientOptions {
   repo: string;
   /** The user token `login` let the Hub keep, to comment as them (src/auth/user-grants.ts). */
   personToken?: (login: string) => Promise<string | null>;
+  /** GitHub refused that token (401: revoked on GitHub): the Hub forgets it. */
+  personRefused?: (login: string) => Promise<void>;
 }
 
 export interface AppClient extends GitHubApi {
@@ -304,8 +306,28 @@ export async function createAppClient(o: AppClientOptions): Promise<AppClient> {
       const token = await o.personToken?.(login);
       if (!token) return null;
       // Their own quota: a gate of its own, made for this one request.
-      return rateLimitGate(new Octokit({ auth: token, userAgent: 'aurora-hub' }).request as unknown as Requester);
+      const send = rateLimitGate(new Octokit({ auth: token, userAgent: 'aurora-hub' }).request as unknown as Requester);
+      return refusedAsFinal(send, login, o.personRefused);
     }),
+  };
+}
+
+/**
+ * A person's requests: GitHub refusing their token (401, revoked on GitHub
+ * before it ran out) is told (`refused`: the Hub forgets it) and fails the
+ * write for good (403), never tried again for an hour.
+ */
+export function refusedAsFinal(send: Requester, login: string, refused?: (login: string) => Promise<void>): Requester {
+  return async (route, options) => {
+    try {
+      return await send(route, options);
+    } catch (err) {
+      if ((err as { status?: number }).status !== 401) throw err;
+      await refused?.(login);
+      throw Object.assign(new Error(`GitHub refused ${login}'s authorization: they allow it again in Settings`), {
+        status: 403,
+      });
+    }
   };
 }
 

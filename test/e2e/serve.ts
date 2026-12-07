@@ -3,7 +3,10 @@
 // webhook worker. Never used outside tests: it lets anyone in.
 // npx tsx test/e2e/serve.ts   (PORT, default 18087)
 
+import { randomBytes } from 'node:crypto';
+import type { GitHubUser } from '../../src/auth/github-oauth.js';
 import { seedConfigTeams } from '../../src/auth/sign-in-teams.js';
+import { UserGrants } from '../../src/auth/user-grants.js';
 import { buildServer } from '../../src/http/server.js';
 import { loadVapid } from '../../src/push/vapid.js';
 import { localBus } from '../../src/redis.js';
@@ -23,6 +26,29 @@ await seedConfigTeams(db, [
   { team: 'Devs', role: 'dev' },
   { team: 'QA', role: 'qa' },
 ]);
+
+// Letting the Hub comment as you (Settings): GitHub's stand-in gives tokens that are never used.
+const grantTokens = () => ({
+  access: 'ghu_e2e',
+  accessExpiresAt: new Date(Date.now() + 8 * 3_600_000).toISOString(),
+  refresh: 'ghr_e2e',
+  refreshExpiresAt: new Date(Date.now() + 180 * 86_400_000).toISOString(),
+});
+const grantOAuth = { refresh: async () => grantTokens(), revoke: async () => {} };
+
+/** Who GitHub's stand-in page signs in, by the `e2e-as` cookie's code. */
+const userOf = (code: string): GitHubUser =>
+  QAS.includes(code)
+    ? { id: 2 + QAS.indexOf(code), login: code, name: null, avatarUrl: null }
+    : code === CONTRIBUTOR.login
+      ? { ...CONTRIBUTOR, name: null, avatarUrl: null }
+      : // A dev and nothing else (the tester is a planner too), for the homes by role.
+        code === 'someone'
+        ? { id: 20, login: 'someone', name: null, avatarUrl: null }
+        : // An outside contributor with PRs of their own (#47, #48), for Contribute.
+          code === VISITOR
+          ? { id: 21, login: VISITOR, name: null, avatarUrl: null }
+          : { id: 1, login: 'tester', name: 'Tester', avatarUrl: null };
 
 const bus = localBus();
 const widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] } });
@@ -64,19 +90,12 @@ const app = await buildServer({
     oauth: {
       // GitHub's page stands in: it signs in whoever the `e2e-as` cookie names, the tester by default.
       authorizeUrl: ({ state }) => `${PUBLIC}/e2e/authorize?state=${state}`,
-      userFromCode: async ({ code }) =>
-        QAS.includes(code)
-          ? { id: 2 + QAS.indexOf(code), login: code, name: null, avatarUrl: null }
-          : code === CONTRIBUTOR.login
-            ? { ...CONTRIBUTOR, name: null, avatarUrl: null }
-            : // A dev and nothing else (the tester is a planner too), for the homes by role.
-              code === 'someone'
-              ? { id: 20, login: 'someone', name: null, avatarUrl: null }
-              : // An outside contributor with PRs of their own (#47, #48), for Contribute.
-                code === VISITOR
-                ? { id: 21, login: VISITOR, name: null, avatarUrl: null }
-                : { id: 1, login: 'tester', name: 'Tester', avatarUrl: null },
+      userFromCode: async ({ code }) => userOf(code),
+      grantFromCode: async ({ code }) => ({ user: userOf(code), tokens: grantTokens() }),
+      ...grantOAuth,
     },
+    grants: new UserGrants(db, grantOAuth, randomBytes(32)),
+    grantsOffered: true,
     // The contributor is on no team: only the planners' list lets them in.
     isMember: async (login) =>
       login === CONTRIBUTOR.login

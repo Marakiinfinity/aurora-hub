@@ -94,7 +94,8 @@ export interface OAuthOptions {
 export function githubOAuth(o: OAuthOptions): GitHubOAuth {
   const web = o.webBase ?? 'https://github.com';
   const api = o.apiBase ?? 'https://api.github.com';
-  const f = o.fetch ?? fetch;
+  // Never waiting long on GitHub: a renewal runs holding its person's lock (./user-grants.ts).
+  const f: typeof fetch = (url, init) => (o.fetch ?? fetch)(url, { signal: AbortSignal.timeout(15_000), ...init });
   /** GitHub's token endpoint: a code or a refresh token traded for tokens. */
   async function tokenRequest(params: Record<string, string>): Promise<TokenAnswer> {
     const res = await f(`${web}/login/oauth/access_token`, {
@@ -137,6 +138,20 @@ export function githubOAuth(o: OAuthOptions): GitHubOAuth {
       tokens: tokensOf(token, at),
     };
   }
+  async function revoke(accessToken: string, what: 'token' | 'grant') {
+    // The App's own credentials: these end the Hub's authorization, nothing in a repository.
+    const res = await f(`${api}/applications/${encodeURIComponent(o.clientId)}/${what}`, {
+      method: 'DELETE',
+      headers: {
+        ...API_HEADERS,
+        authorization: `Basic ${Buffer.from(`${o.clientId}:${o.clientSecret}`).toString('base64')}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ access_token: accessToken }),
+    });
+    // 404: already gone, which is what was asked.
+    if (!res.ok && res.status !== 404) throw new OAuthError(`revoking the ${what} failed: ${res.status}`);
+  }
   return {
     authorizeUrl({ state, codeChallenge, redirectUri }) {
       const q = new URLSearchParams({
@@ -150,25 +165,15 @@ export function githubOAuth(o: OAuthOptions): GitHubOAuth {
       return `${web}/login/oauth/authorize?${q}`;
     },
     async userFromCode(c) {
-      return (await exchange(c)).user;
+      const { user, tokens } = await exchange(c);
+      // Only to learn who signed in: ended at once, so it never counts among their live tokens.
+      await revoke(tokens.access, 'token').catch(() => undefined);
+      return user;
     },
     grantFromCode: exchange,
     async refresh(refreshToken) {
       return tokensOf(await tokenRequest({ grant_type: 'refresh_token', refresh_token: refreshToken }), Date.now());
     },
-    async revoke(accessToken, what) {
-      // The App's own credentials: these end the Hub's authorization, nothing in a repository.
-      const res = await f(`${api}/applications/${encodeURIComponent(o.clientId)}/${what}`, {
-        method: 'DELETE',
-        headers: {
-          ...API_HEADERS,
-          authorization: `Basic ${Buffer.from(`${o.clientId}:${o.clientSecret}`).toString('base64')}`,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({ access_token: accessToken }),
-      });
-      // 404: already gone, which is what was asked.
-      if (!res.ok && res.status !== 404) throw new OAuthError(`revoking the ${what} failed: ${res.status}`);
-    },
+    revoke,
   };
 }

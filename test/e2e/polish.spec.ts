@@ -207,3 +207,19 @@ test('in a browser another account turned notifications on in, they show off, an
   const calls = await page.evaluate(() => (window as unknown as { pushCalls: unknown }).pushCalls);
   expect(calls).toEqual({ made: 1, unsubscribed: ['https://fcm.googleapis.com/fcm/send/e2e-0'] });
 });
+
+test('Settings lets the Hub comment as you on GitHub, and stops it', async ({ page }) => {
+  await signIn(page);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const section = settings(page).locator('#github');
+  await expect(section.getByRole('heading', { name: 'Comment on GitHub as you' })).toBeVisible();
+  await expect(section.getByText('Not allowed.')).toBeVisible();
+  // GitHub's authorize page (a stand-in) and back: Settings opens again at the section.
+  await section.getByRole('button', { name: 'Allow on GitHub' }).click();
+  await expect(page).toHaveURL((u) => !u.searchParams.has('settings'));
+  const back = settings(page).locator('#github');
+  await expect(back.getByText(/^Allowed/)).toBeVisible();
+  await expect(back).toBeInViewport();
+  await back.getByRole('button', { name: 'Stop commenting as me' }).click();
+  await expect(back.getByText('Not allowed.')).toBeVisible();
+});

@@ -7,6 +7,7 @@
 import { randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createApiToken } from '../../src/auth/api-tokens.js';
 import type { GitHubOAuth, GitHubUser, UserTokens } from '../../src/auth/github-oauth.js';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
@@ -48,7 +49,7 @@ const oauth: GitHubOAuth = {
   },
 };
 
-async function build(withKey = true) {
+async function build(withKey = true, offered = true) {
   app = await buildServer({
     db,
     webhookSecret: 'x',
@@ -60,6 +61,7 @@ async function build(withKey = true) {
       oauth,
       isMember: async (login) => (members.has(login) ? { state: 'active', roles: ['contributor'] } : { state: 'none' }),
       grants: withKey ? new UserGrants(db, oauth as Required<GitHubOAuth>, KEY) : null,
+      grantsOffered: offered,
       onGranted: async (u) => {
         granted.push(u.login);
       },
@@ -91,10 +93,20 @@ const cookieOf = (res: { headers: Record<string, unknown> }, name: string) => {
 /** Cleo's session. */
 const session = () => createSession(db, CLEO, new Date(), ['contributor']);
 
+/** Settings' Allow on GitHub: a form's POST from the Hub's page. */
+const start = (token: string, origin = PUBLIC) =>
+  app.inject({
+    method: 'POST',
+    url: '/auth/grant',
+    cookies: { [SESSION_COOKIE]: token },
+    headers: { origin, 'content-type': 'application/x-www-form-urlencoded' },
+    payload: '',
+  });
+
 /** Allow on GitHub from Settings, coming back as `code`'s GitHub account. */
 async function allow(token: string, code = 'code-cleo') {
-  const go = await app.inject({ method: 'GET', url: '/auth/grant', cookies: { [SESSION_COOKIE]: token } });
-  expect(go.statusCode).toBe(302);
+  const go = await start(token);
+  expect(go.statusCode).toBe(303);
   const state = new URL(go.headers.location as string).searchParams.get('state') as string;
   return app.inject({
     method: 'GET',
@@ -129,12 +141,30 @@ describe('letting the Hub comment as you', () => {
     const back = await allow(token, 'code-dana');
     expect(back.statusCode).toBe(403);
     expect(back.body).toContain('GitHub authorized <b>Dana</b>, but you are signed in here as <b>Cleo</b>');
+    // The token the exchange made for Dana, ended at once.
+    expect(revoked).toEqual([['ghu_cleo', 'token']]);
     expect(await db.select().from(userGrants)).toEqual([]);
     expect(granted).toEqual([]);
   });
 
-  it('needs a session: a token, or no one, is refused', async () => {
-    expect((await app.inject({ method: 'GET', url: '/auth/grant' })).statusCode).toBe(401);
+  it('starts only from a form on the Hub, with a session: never a link, another site or a token', async () => {
+    const token = await session();
+    // A link (GET) from anywhere starts nothing.
+    const link = await app.inject({ method: 'GET', url: '/auth/grant', cookies: { [SESSION_COOKIE]: token } });
+    expect(link.statusCode).toBe(404);
+    expect((await start(token, 'https://elsewhere.example.test')).statusCode).toBe(403);
+    const form = { origin: PUBLIC, 'content-type': 'application/x-www-form-urlencoded' };
+    const none = await app.inject({ method: 'POST', url: '/auth/grant', headers: form, payload: '' });
+    expect(none.statusCode).toBe(401);
+    const api = await createApiToken(db, CLEO.id, 'agent', new Date());
+    const byToken = await app.inject({
+      method: 'POST',
+      url: '/auth/grant',
+      headers: { ...form, authorization: `Bearer ${api?.token}` },
+      payload: '',
+    });
+    expect(byToken.statusCode).toBe(403);
+    expect(await db.select().from(userGrants)).toEqual([]);
   });
 
   it('stops: forgotten here, the token ended on GitHub', async () => {
@@ -174,8 +204,25 @@ describe('letting the Hub comment as you', () => {
     await build(false);
     const token = await session();
     expect((await me(token)).grant).toBeNull();
-    expect(
-      (await app.inject({ method: 'GET', url: '/auth/grant', cookies: { [SESSION_COOKIE]: token } })).statusCode,
-    ).toBe(503);
+    expect((await start(token)).statusCode).toBe(503);
+  });
+
+  it('with no write using it, is not offered, but one given before can still be stopped', async () => {
+    await app.close();
+    await build(true, false);
+    const token = await session();
+    expect((await me(token)).grant).toBeNull();
+    expect((await start(token)).statusCode).toBe(503);
+    await new UserGrants(db, oauth as Required<GitHubOAuth>, KEY).save(CLEO.id, TOKENS);
+    expect((await me(token)).grant).toEqual({ given: expect.objectContaining({ renewBy: TOKENS.refreshExpiresAt }) });
+    const stop = await app.inject({
+      method: 'DELETE',
+      url: '/api/me/grant',
+      cookies: { [SESSION_COOKIE]: token },
+      headers: { origin: PUBLIC },
+    });
+    expect(stop.statusCode).toBe(200);
+    expect(revoked).toEqual([['ghu_cleo', 'token']]);
+    expect((await me(token)).grant).toBeNull();
   });
 });

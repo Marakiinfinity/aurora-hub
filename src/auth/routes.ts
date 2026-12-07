@@ -133,6 +133,8 @@ export interface AuthOptions {
    * without USER_TOKEN_KEY, and Settings doesn't offer it then.
    */
   grants?: UserGrants | null;
+  /** Whether a write uses it (`writes.claims`): otherwise Settings only lets those who gave it stop it. */
+  grantsOffered?: boolean;
   /** Someone just gave their leave: their claims held on the Hub only are tried again. */
   onGranted?: (user: SessionUser) => Promise<void>;
 }
@@ -396,7 +398,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
   });
 
   /** To GitHub's authorize page, with this flow's state, PKCE verifier and way back in a signed cookie. */
-  const authorize = (reply: FastifyReply, next: string, grant: boolean) => {
+  const authorize = (reply: FastifyReply, next: string, grant: boolean, code: 302 | 303 = 302) => {
     const state = randomToken();
     const verifier = randomToken();
     // base64url: the cookie value stays plain, with no encoding to round-trip.
@@ -410,6 +412,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     });
     return reply.redirect(
       (o.oauth as GitHubOAuth).authorizeUrl({ state, codeChallenge: pkceChallenge(verifier), redirectUri }),
+      code,
     );
   };
 
@@ -419,12 +422,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
   });
 
   // Letting the Hub comment as you (Settings): the same authorization as the sign-in, its tokens kept this time.
-  const granting = () => !!(o.grants && o.oauth?.grantFromCode);
-  app.get('/auth/grant', { preHandler: app.requireSession }, async (_req, reply) => {
-    if (!enabled || !granting())
-      return page(reply, 503, 'Not set up here', '<p>This Hub has no key to keep GitHub authorizations with.</p>');
-    return authorize(reply, '/?settings=github', true);
-  });
+  const granting = () => !!(o.grants && o.oauth?.grantFromCode && (o.grantsOffered ?? true));
   async function grantCallback(
     req: FastifyRequest,
     reply: FastifyReply,
@@ -446,8 +444,9 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
       return page(reply, 502, 'GitHub did not answer', back);
     }
     if (granted.user.id !== r.user.id) {
-      // Not kept: the tokens are someone else's. Their authorization is theirs to keep on GitHub.
+      // Not kept, and ended: the tokens are someone else's. Their authorization stays theirs on GitHub.
       req.log.warn({ login: r.user.login, as: granted.user.login }, 'grant refused: another GitHub account');
+      await o.oauth?.revoke?.(granted.tokens.access, 'token').catch(() => undefined);
       return page(
         reply,
         403,
@@ -537,6 +536,13 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
       { parseAs: 'string', bodyLimit: 1024 },
       (_req, _body, done) => done(null, undefined),
     );
+    // A form's POST from Settings, never a link: another site can't start it with the person's session.
+    scoped.post('/auth/grant', { preHandler: app.requireSession }, async (req, reply) => {
+      if (req.headers.origin !== origin) return reply.code(403).send({ error: 'cross-origin request refused' });
+      if (!enabled || !granting())
+        return page(reply, 503, 'Not set up here', '<p>This Hub has no key to keep GitHub authorizations with.</p>');
+      return authorize(reply, '/?settings=github', true, 303);
+    });
     scoped.post('/auth/logout', async (req, reply) => {
       // Another site's form carries no session cookie (SameSite=Lax), but the
       // browser would still apply the cookie cleared below: anyone could sign
@@ -563,10 +569,16 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
       owner,
       access: (await o.accessOf?.(user)) ?? null,
       token: req.apiToken,
-      // Their leave for the Hub to comment as them: null where the Hub can't keep one.
-      grant: granting() ? { given: (await o.grants?.info(user.id)) ?? null } : null,
+      // Their leave for the Hub to comment as them: null where the Hub keeps none, or doesn't offer it
+      // and they gave none (one given before stays theirs to stop).
+      grant: await grantOf(user.id),
     };
   });
+  async function grantOf(userId: number) {
+    if (!o.grants) return null;
+    const given = await o.grants.info(userId);
+    return given || granting() ? { given } : null;
+  }
   // Settings' Stop: forgotten here, and the token ended on GitHub.
   app.delete('/api/me/grant', { preHandler: app.requireSession }, async (req, reply) => {
     if (req.headers.origin !== origin) return reply.code(403).send({ error: 'cross-origin request refused' });

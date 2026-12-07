@@ -45,7 +45,7 @@ export interface ServerDeps {
   /** The area labels an idea picks from (hub.config.yaml `ideas.areas`); the Aurora Viewer's when not given. */
   ideaAreas?: readonly string[];
   /** The write path (docs/writes.md): its switches, and the worker to wake when a write is queued. */
-  writes?: { claims: boolean; status?: boolean; ideas?: boolean; queued?: () => void };
+  writes?: { claims: boolean; status?: boolean; ideas?: boolean; asPerson?: boolean; queued?: () => void };
   /** The Hub's repository, for the reporters and the board; Aurora-Viewer/Aurora-Viewer when not given (tests). */
   repo?: { owner: string; name: string };
   /** Logins left out of the board, like everywhere (hub.config.yaml `bots`). */

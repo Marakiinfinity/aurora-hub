@@ -29,6 +29,8 @@ export interface ClaimWrites {
   claims?: boolean;
   /** The board's Status: In progress on a claim, Todo once let go. */
   status?: boolean;
+  /** A claimer's "I'm taking this one." as them, with their leave (the Hub keeps them: src/auth/user-grants.ts). */
+  asPerson?: boolean;
 }
 
 import { iso } from '../state/pr-state-store.js';
@@ -95,7 +97,7 @@ export async function claimIssue(
     if (added.length) {
       await tx.insert(accessLog).values({ by: login, text: `claimed #${number}` });
       if (writes.claims) {
-        if (await hasGrant(tx, login))
+        if (writes.asPerson && (await hasGrant(tx, login)))
           await tx
             .insert(githubWrites)
             .values({ kind: 'comment', number, login, askedBy: login, asLogin: login, value: CLAIM_NOTE });
@@ -110,14 +112,16 @@ export async function claimIssue(
   });
 }
 
-/** Whether `login` let the Hub comment as them. */
+/** Whether `login` let the Hub comment as them: the account that signed in last with that login (UserGrants.holder). */
 async function hasGrant(tx: Pick<Db, 'select'>, login: string): Promise<boolean> {
-  const [g] = await tx
-    .select({ id: userGrants.userId })
-    .from(userGrants)
-    .innerJoin(users, eq(users.githubId, userGrants.userId))
-    .where(sql`lower(${users.login}) = ${login.toLowerCase()}`);
-  return !!g;
+  const [u] = await tx
+    .select({ granted: userGrants.userId })
+    .from(users)
+    .leftJoin(userGrants, eq(users.githubId, userGrants.userId))
+    .where(sql`lower(${users.login}) = ${login.toLowerCase()}`)
+    .orderBy(desc(users.lastSignInAt))
+    .limit(1);
+  return u?.granted != null;
 }
 
 /**

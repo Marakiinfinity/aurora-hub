@@ -3,6 +3,7 @@
 // a 200 answer failing it, and the comments.
 
 import { describe, expect, it } from 'vitest';
+import { refusedAsFinal } from '../../src/github/client.js';
 import { createWriter } from '../../src/github/writes.js';
 
 /** Answers each request with the next of `answers`, keeping what was sent. */
@@ -150,5 +151,32 @@ describe('the writer', () => {
     });
     expect(asked).toEqual(['Cleo', 'Dana']);
     expect(app.sent).toEqual([]);
+  });
+
+  it("fails for good, and forgets the token, when GitHub refuses a person's token", async () => {
+    const forgotten: string[] = [];
+    const revokedOnGitHub = async () => {
+      throw Object.assign(new Error('Bad credentials'), { status: 401 });
+    };
+    const send = refusedAsFinal(revokedOnGitHub, 'Cleo', async (l) => {
+      forgotten.push(l);
+    });
+    await expect(send('POST /x', {})).rejects.toMatchObject({
+      status: 403,
+      message: "GitHub refused Cleo's authorization: they allow it again in Settings",
+    });
+    expect(forgotten).toEqual(['Cleo']);
+    // Anything else goes through as it came: the queue retries what GitHub didn't answer.
+    const down = refusedAsFinal(
+      async () => {
+        throw Object.assign(new Error('Bad gateway'), { status: 502 });
+      },
+      'Cleo',
+      async (l) => {
+        forgotten.push(l);
+      },
+    );
+    await expect(down('POST /x', {})).rejects.toMatchObject({ status: 502 });
+    expect(forgotten).toEqual(['Cleo']);
   });
 });

@@ -141,7 +141,7 @@ A Hub already running on a token (below) keeps its data and its sessions:
 ## Sign-in
 
 The App's user authorization (OAuth web flow, with PKCE) only tells the Hub
-who signed in: the user token is dropped right after, never stored. The
+who signed in: the user token is revoked right after, never stored. The
 same authorization, given again from Settings by someone who lets the Hub
 comment as them, is kept, encrypted ([as the person](writes.md#as-the-person)):
 it needs no other permission, callback or setting (Expire user

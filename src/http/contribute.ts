@@ -39,9 +39,10 @@ export interface ContributeOptions {
   viewAs?: ViewAs;
   /**
    * The write path (docs/writes.md): whether claims are made GitHub
-   * assignments, whether they move the board's Status, and the worker to wake.
+   * assignments, whether they move the board's Status, whether a claimer's
+   * "I'm taking this one." may go as them, and the worker to wake.
    */
-  writes?: { claims: boolean; status?: boolean; queued?: () => void };
+  writes?: { claims: boolean; status?: boolean; asPerson?: boolean; queued?: () => void };
 }
 
 const number = (v: unknown) => {
@@ -52,7 +53,7 @@ const number = (v: unknown) => {
 export async function registerContribute(app: FastifyInstance, o: ContributeOptions) {
   const origin = new URL(o.publicUrl).origin;
   const user = (req: FastifyRequest) => req.user as SessionUser;
-  const switches = { claims: !!o.writes?.claims, status: !!o.writes?.status };
+  const switches = { claims: !!o.writes?.claims, status: !!o.writes?.status, asPerson: !!o.writes?.asPerson };
   const noStore = async (_req: FastifyRequest, reply: FastifyReply) => {
     reply.header('cache-control', 'no-store');
   };

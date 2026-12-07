@@ -22,8 +22,9 @@ It reads GitHub: webhooks keep it current, and a GraphQL reconcile every
 read-only token's, without an App: [GitHub App](docs/github-app.md)). It
 writes only the few things [docs/writes.md](docs/writes.md) lists, each
 switched on by whoever runs it (for now, a claim made the claimer's
-assignment and their issue In progress on the board, and a quiet claim
-released after 14 days).
+assignment and their issue In progress on the board, with their "I'm taking
+this one." first, as them, when GitHub asks for it and they allowed it; a
+quiet claim released after 14 days).
 
 ## Features
 

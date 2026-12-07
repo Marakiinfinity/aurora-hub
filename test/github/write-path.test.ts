@@ -898,12 +898,14 @@ describe('a claimer\'s "I\'m taking this one.", as them', () => {
     if (grant) await db.insert(userGrants).values({ userId: 50, access: 'v1.sealed' });
     if (grant) gh.granted.add('cleo');
   };
+  /** The claims, with the Hub keeping people's leave (USER_TOKEN_KEY). */
+  const AS = { claims: true, asPerson: true };
   const full = async () =>
     (await db.select().from(githubWrites).orderBy(githubWrites.id)).map((w) => [w.kind, w.asLogin, w.value, w.state]);
 
   it('goes first when GitHub cannot assign them yet: then they are assigned', async () => {
     await cleo();
-    await claimIssue(db, 10, 'Cleo', ON);
+    await claimIssue(db, 10, 'Cleo', AS);
     expect(await full()).toEqual([
       ['comment', 'Cleo', CLAIM_NOTE, 'queued'],
       ['assign', null, null, 'queued'],
@@ -925,7 +927,7 @@ describe('a claimer\'s "I\'m taking this one.", as them', () => {
   it('is not said when GitHub can assign them without it', async () => {
     await cleo();
     gh.assignable.add('cleo');
-    await claimIssue(db, 10, 'Cleo', ON);
+    await claimIssue(db, 10, 'Cleo', AS);
     expect(await work()).toMatchObject({ kind: 'comment', state: 'cancelled' });
     expect(await work()).toMatchObject({ kind: 'assign', state: 'done' });
     expect(gh.comments).toEqual([]);
@@ -934,9 +936,15 @@ describe('a claimer\'s "I\'m taking this one.", as them', () => {
     expect((await loadWriteLog(db)).map((l) => l.text)).toEqual(['got themselves assigned to #10 on GitHub']);
   });
 
+  it('is not queued with the Hub keeping no leave (no key): the claim stays on the Hub', async () => {
+    await cleo();
+    await claimIssue(db, 10, 'Cleo', ON);
+    expect(await full()).toEqual([['assign', null, null, 'queued']]);
+  });
+
   it('is not queued without their leave: the claim stays on the Hub, as before', async () => {
     await cleo(false);
-    await claimIssue(db, 10, 'Cleo', ON);
+    await claimIssue(db, 10, 'Cleo', AS);
     expect(await full()).toEqual([['assign', null, null, 'queued']]);
     expect(await work()).toMatchObject({ kind: 'assign', state: 'skipped' });
     expect((await claimOf(10))?.github).toBe('hub-only');
@@ -944,8 +952,8 @@ describe('a claimer\'s "I\'m taking this one.", as them', () => {
 
   it('is said for the claims held on the Hub once they give their leave', async () => {
     await cleo(false);
-    await claimIssue(db, 10, 'Cleo', ON);
-    await claimIssue(db, 11, 'Carla', ON);
+    await claimIssue(db, 10, 'Cleo', AS);
+    await claimIssue(db, 11, 'Carla', AS);
     await work();
     await work();
     expect((await claimOf(10))?.github).toBe('hub-only');
@@ -966,7 +974,7 @@ describe('a claimer\'s "I\'m taking this one.", as them', () => {
   it('fails when their leave ended meanwhile, and the claim stays on the Hub', async () => {
     await cleo();
     gh.granted.clear();
-    await claimIssue(db, 10, 'Cleo', ON);
+    await claimIssue(db, 10, 'Cleo', AS);
     expect(await work()).toMatchObject({ kind: 'comment', state: 'failed' });
     expect(await work()).toMatchObject({ kind: 'assign', state: 'skipped' });
     expect((await claimOf(10))?.github).toBe('hub-only');
@@ -977,7 +985,7 @@ describe('a claimer\'s "I\'m taking this one.", as them', () => {
 
   it('is never said for a claim let go first', async () => {
     await cleo();
-    await claimIssue(db, 10, 'Cleo', ON);
+    await claimIssue(db, 10, 'Cleo', AS);
     await releaseClaim(db, 10, 'Cleo', false, ON);
     expect(await work()).toBeNull();
     expect(gh.calls).toEqual([]);
@@ -986,7 +994,7 @@ describe('a claimer\'s "I\'m taking this one.", as them', () => {
 
   it('is said once when GitHub took it but its answer was lost', async () => {
     await cleo();
-    await claimIssue(db, 10, 'Cleo', ON);
+    await claimIssue(db, 10, 'Cleo', AS);
     gh.loseAnswer = true;
     expect(await work()).toMatchObject({ kind: 'comment', state: 'queued' });
     expect(await work(later(120_000))).toMatchObject({ kind: 'comment', state: 'done' });
