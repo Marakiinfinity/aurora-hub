@@ -120,7 +120,7 @@ counts with every `prs` empty, for Pulse's tile.
 `GET /api/me/work` is the engine behind Today, Pulse's You tile and the person page
 ([dashboard](dashboard.md#your-work-one-engine)), as JSON, for the reader
 (a token reads as its owner): `login`, `planner`, `maintainer`, `roles`
-(their hats: `dev`, `qa`, `contributor`, `planner`), `focus` (the Focus
+(their hats: `dev`, `maintainer`, `qa`, `contributor`, `planner`), `focus` (the Focus
 in force and whether their areas order it), `mainRed` (main's CI when red), `counts` (by stage: `act`,
 `next`, `flight`, `others`, `parked`) and `items`, each once, ordered within
 its stage. An item has a `key` (`pr-12`, `issue-34`, `test-34`,
@@ -269,8 +269,8 @@ about), `priority` (the board's, when it placed it), `pr` (`draft`, `ci`,
 `review` and `conflicting`, as its card says them) and `session`
 (`machine`, `task`, `waitingFor`, `pr`).
 
-- `role`: one of the reader's hats (`dev`, `qa`, `contributor`,
-  `planner`), as the role selector shows it: an item of a hat they don't
+- `role`: one of the reader's hats (`dev`, `maintainer`, `qa`,
+  `contributor`, `planner`), as the role selector shows it: an item of a hat they don't
   wear goes to Dev, else their first. `all` or none: every item. A role
   the API doesn't know, or not theirs, is a 400.
 - `stage`: a comma-separated list of `act`, `next`, `flight` and
@@ -432,7 +432,8 @@ How the order is worked out: [Priorities](priorities.md).
 | `PUT /api/me/owner/planner`        | `{"on":false}`: an owner turns their own planner role off or on ([Access](access.md#owners)): owners          | no    |
 
 A rule is `{"prs":{"level","labels"},"issues":{"level","labels"},"qa":level}`,
-each level `all`, `mine` or `none`. Exceptions are the same with every
+each level `all`, `focus`, `areas`, `mine` or `none` for PRs and issues
+([Rules](access.md#rules)), `all`, `mine` or `none` for QA. Exceptions are the same with every
 part optional: a level left out (or null) keeps their roles', labels add to
 theirs; exceptions that change nothing remove theirs. A role is one of
 `planner`, `maintainer`, `dev`, `qa`, `contributor`; another answers 400, and

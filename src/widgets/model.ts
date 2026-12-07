@@ -123,6 +123,8 @@ export interface SnapshotIssue {
   labels: string[];
   updatedAt: string;
   createdAt?: string | null;
+  /** Who opened it: their own issue, for the access rules (src/access/access.ts). */
+  author?: string | null;
   /** The board's Priority field and its rank, 0 most urgent. */
   priority?: string | null;
   priorityRank?: number | null;

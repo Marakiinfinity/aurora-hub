@@ -193,7 +193,9 @@ describe('what each person is sent', () => {
       access: { from: 'roles', prs: { level: 'mine' }, issues: { level: 'mine' }, qa: 'mine' },
     });
     expect((await get('pm', '/api/me')).json()).toMatchObject({ access: { from: 'planner', qa: 'all' } });
-    expect((await get('bob', '/api/me')).json()).toMatchObject({ access: { prs: { level: 'all' }, qa: 'none' } });
+    expect((await get('bob', '/api/me')).json()).toMatchObject({
+      access: { prs: { level: 'focus' }, issues: { level: 'areas' }, qa: 'none' },
+    });
   });
 
   it('gives a QA without a rule only their own: their issue to test, no one else’s PRs', async () => {
@@ -282,6 +284,9 @@ describe('what each person is sent', () => {
   it('gives the devs the shared cards as the planners get them: none of them holds QA work', async () => {
     const { SHARED_WIDGETS } = await import('../../src/widgets/model.js');
     const { content } = await import('../../src/widgets/service.js');
+    // A dev rule that shows every PR and issue, as a planner can set it.
+    await putRule('pm', '/api/access/roles/dev', { prs: { level: 'all' }, issues: { level: 'all' }, qa: 'none' });
+    await widgets.refresh();
     expect(await widgets.seesAll({ login: 'bob', roles: ['dev'] })).toBe(true);
     for (const id of SHARED_WIDGETS) {
       const dev = (await get('bob', `/api/widgets/${id}`)).json();
@@ -296,6 +301,9 @@ describe('what each person is sent', () => {
   });
 
   it('keeps QA work from the devs, and everything for the planners', async () => {
+    // A dev rule that shows every PR and issue, as a planner can set it.
+    await putRule('pm', '/api/access/roles/dev', { prs: { level: 'all' }, issues: { level: 'all' }, qa: 'none' });
+    await widgets.refresh();
     expect((await get('bob', '/api/qa')).statusCode).toBe(403);
     expect(
       (await numbers('bob', '/api/board?list=all', (j: { items: { number: number }[] }) => j.items)).sort(),
@@ -308,6 +316,26 @@ describe('what each person is sent', () => {
     ).toEqual([]);
     expect((await get('pm', '/api/qa')).statusCode).toBe(200);
     expect((await numbers('pm', '/api/prs', (j: { items: { number: number }[] }) => j.items)).sort()).toEqual([42, 44]);
+  });
+});
+
+describe("a dev's own work and areas", () => {
+  it('shows a dev their own PRs and issues, then those of their areas', async () => {
+    const prs = () => numbers('bob', '/api/prs', (j: { items: { number: number }[] }) => j.items);
+    const board = async () =>
+      (await numbers('bob', '/api/board?list=all', (j: { items: { number: number }[] }) => j.items)).sort();
+    // PR 44 is his; issue 21 is assigned to him. Alice's PR 42 closes it, but is neither his nor in his areas.
+    expect(await prs()).toEqual([44]);
+    expect(await board()).toEqual([21]);
+    expect((await get('bob', '/api/prs/42')).statusCode).toBe(404);
+    const { setAreas } = await import('../../src/priorities/store.js');
+    await setAreas(db, 'bob', ['mac'], 'pm');
+    await widgets.refresh();
+    expect(await board()).toEqual([21, 22]);
+    // An area's label on the issue a PR closes brings the PR in.
+    await storeIssueNode(db, REPO.id, issue(21, { assignees: ['bob'], labels: ['mac'] }), 'Aurora Team Planning');
+    await widgets.refresh();
+    expect((await prs()).sort()).toEqual([42, 44]);
   });
 });
 
@@ -327,7 +355,13 @@ describe('the Access window', () => {
     expect(a.roleNames).toEqual(['planner', 'maintainer', 'dev', 'qa', 'contributor']);
     expect(a.roles).toEqual([
       { role: 'planner', teams: [], logins: [], rule: expect.objectContaining({ qa: 'all' }), locked: true },
-      { role: 'maintainer', teams: [], logins: [], rule: null, locked: false },
+      {
+        role: 'maintainer',
+        teams: [],
+        logins: [],
+        rule: expect.objectContaining({ prs: { level: 'all', labels: [] } }),
+        locked: false,
+      },
       { role: 'dev', teams: ['Devs'], logins: [], rule: expect.objectContaining({ qa: 'none' }), locked: false },
       { role: 'qa', teams: ['QA'], logins: [], rule: null, locked: false },
       // Seeded for the people listed by login, before any is.
@@ -349,12 +383,14 @@ describe('the Access window', () => {
     // Their roles' rule, what an exception's level replaces.
     expect(a.people.find((p: { login: string }) => p.login === 'bob')).toMatchObject({
       exceptions: null,
-      rolesRule: { prs: { level: 'all' }, issues: { level: 'all' }, qa: 'none' },
+      rolesRule: { prs: { level: 'focus' }, issues: { level: 'areas' }, qa: 'none' },
     });
     expect(a.labels).toEqual(['mac', 'qa-assigned']);
     expect(a.log.map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
       'hub added the sign-in team QA, as qa, from hub.config.yaml',
       'hub added the sign-in team Devs, as dev, from hub.config.yaml',
+      "hub set the maintainer role's rule: PRs all, issues all, QA none",
+      "hub set the dev role's rule: PRs their own, areas and Focus, issues their own and areas, QA none",
       "hub set the contributor role's rule: PRs their own, issues their own, QA none",
       "hub set the dev role's rule: PRs all, issues all, QA none",
     ]);

@@ -159,8 +159,14 @@ describe('the role selector', () => {
     expect(hats(['dev', 'qa'], planner)).toEqual(['planner', 'dev', 'qa']);
   });
 
-  it('a QA maintainer, a dev too, picks between Dev and QA', () => {
-    expect(hats(['qa', 'maintainer'])).toEqual(['dev', 'qa']);
+  it('a QA maintainer, a dev too, picks between Dev, Maintainer and QA', () => {
+    expect(hats(['qa', 'maintainer'])).toEqual(['dev', 'maintainer', 'qa']);
+  });
+
+  it('a maintainer picks between Dev and Maintainer, whose view keeps the dev pages', () => {
+    expect(hats(['dev', 'maintainer'])).toEqual(['dev', 'maintainer']);
+    expect(hats(['dev'])).toEqual([]);
+    expect([...viewRoles(new Set(['dev', 'maintainer', 'qa']), 'maintainer')]).toEqual(['dev', 'maintainer']);
   });
 
   it("leaves out a role whose home their access empties, and a planner's contributor role (their Offers page)", () => {

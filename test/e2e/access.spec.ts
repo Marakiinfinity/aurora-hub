@@ -34,8 +34,13 @@ test('a planner sets what the QAs see', async ({ page }) => {
   const rows = pane.locator('.access-table tbody tr');
   await expect(rows.locator('b')).toHaveText(['Planner', 'Maintainer', 'Dev', 'QA', 'Contributor']);
   await expect(rows.first()).toContainText('Everything, always');
-  await expect(pane.getByLabel('Dev: PRs')).toHaveValue('all');
+  // Devs see their own work and their areas', maintainers everything.
+  await expect(pane.getByLabel('Dev: PRs')).toHaveValue('focus');
+  await expect(pane.getByLabel('Dev: issues')).toHaveValue('areas');
   await expect(pane.getByLabel('Dev: QA')).toHaveValue('none');
+  await expect(pane.getByLabel('Maintainer: PRs')).toHaveValue('all');
+  // QA work has no areas or Focus.
+  await expect(pane.getByLabel('Dev: QA').locator('option')).toHaveText(['All', 'Their own', 'None']);
   // No rule yet: their own.
   await expect(pane.getByLabel('QA: PRs')).toHaveValue('mine');
 
@@ -73,7 +78,9 @@ test("a planner gives someone an exception to their roles' rule in their side pa
   await expect(panel).toContainText('Follows their roles');
   await panel.getByRole('button', { name: 'Give someone an exception' }).click();
   // Their roles' level first: the dev's.
-  await expect(panel.getByLabel('PRs level').locator('option').first()).toHaveText('As their roles (all)');
+  await expect(panel.getByLabel('PRs level').locator('option').first()).toHaveText(
+    'As their roles (their own, areas and Focus)',
+  );
   await panel.getByLabel('PRs level').selectOption({ label: 'None' });
   await panel.getByLabel('QA level').selectOption({ label: 'All' });
   await panel.getByRole('button', { name: 'Save' }).click();

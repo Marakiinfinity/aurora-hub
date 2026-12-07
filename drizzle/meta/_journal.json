@@ -243,8 +243,15 @@
     {
       "idx": 34,
       "version": "7",
-      "when": 1796600410848,
-      "tag": "0034_feature-ideas",
+      "when": 1796598818358,
+      "tag": "0034_dev-areas-access",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796601779529,
+      "tag": "0035_feature-ideas",
       "breakpoints": true
     }
   ]

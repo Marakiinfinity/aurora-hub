@@ -189,6 +189,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     });
     await registerIdeas(app, {
       db: deps.db,
+      widgets: deps.widgets,
       writes: deps.writes,
       repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',

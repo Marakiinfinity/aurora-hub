@@ -24,6 +24,7 @@ const BEFORE = [
   '0027_pr-refs-issues',
   '0030_fixed-roles',
   '0031_focus-and-areas',
+  '0034_dev-areas-access',
 ];
 
 declare module 'vitest' {

@@ -76,6 +76,8 @@ let token: string;
 
 beforeEach(async () => {
   ({ db, close } = await testDb());
+  // Read as a dev who sees every PR and issue and no QA work, as a planner can set the role: the rule itself is tested in test/access.
+  await setAccessRule(db, { role: 'dev' }, { ...EVERYTHING, qa: 'none' }, 'pm');
   await upsertRepoInfo(db, REPO);
   const nodes = [
     {
@@ -152,7 +154,7 @@ describe('the page routes', () => {
     ]);
     expect(m.myWork.items[0]).toMatchObject({ issue: { number: 21, prs: [42] } });
     // Her roles as GitHub gives them now, not as she last signed in.
-    expect(m.myWork).toMatchObject({ maintainer: true, roles: ['dev'] });
+    expect(m.myWork).toMatchObject({ maintainer: true, roles: ['dev', 'maintainer'] });
     expect(m.merged).toEqual([
       {
         number: 43,

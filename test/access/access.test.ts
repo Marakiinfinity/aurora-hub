@@ -20,6 +20,8 @@ const rule = (prs: Rule['prs'], issues: Rule['issues'], qa: Rule['qa']): Rule =>
 const none = { level: 'none' as const, labels: [] };
 const all = { level: 'all' as const, labels: [] };
 const mine = { level: 'mine' as const, labels: [] };
+const areas = { level: 'areas' as const, labels: [] };
+const focus = { level: 'focus' as const, labels: [] };
 /** The QA who sees only QA work, and the mac issues. */
 const QA_MAC = rule(none, { level: 'none', labels: ['mac'] }, 'mine');
 
@@ -164,6 +166,143 @@ describe('Visibility', () => {
     expect(qa(rule(none, none, 'all')).qa({ number: 1, assignees: [], labels: [], qa: 'ben' })).toBe(true);
     expect(qa(rule(none, none, 'all')).qa({ number: 2, assignees: [], labels: ['QA-Assigned'] })).toBe(true);
     expect(qa(rule(all, all, 'none')).qa({ number: 3, assignees: [], labels: ['qa-assigned'], qa: 'ann' })).toBe(false);
+  });
+});
+
+describe('the areas and focus levels', () => {
+  const issues = new Map([
+    [7, { author: 'bob', labels: ['Mac'], milestone: null, epic: null }],
+    [8, { author: 'bob', labels: [], milestone: 3, epic: null }],
+    [9, { author: 'bob', labels: [], milestone: null, epic: 40 }],
+  ]);
+  const at = (prs: Rule['prs'], iss: Rule['issues']) =>
+    new Visibility(
+      { login: 'ann', from: 'roles', ...rule(prs, iss, 'none') },
+      { issueOf: (n) => issues.get(n), areas: ['mac'], focus: [{ milestone: 3 }, { label: 'perf' }, { epic: 40 }] },
+    );
+
+  it('shows their own PRs, those in their areas, and with focus those the Focus names', () => {
+    for (const v of [at(areas, none), at(focus, none)]) {
+      expect(v.pr({ number: 1, author: 'Ann', labels: [] })).toBe(true);
+      expect(v.pr({ number: 2, author: 'bob', labels: ['mac'] })).toBe(true);
+      // By the issue it closes, or refers to.
+      expect(v.pr({ number: 3, author: 'bob', labels: [], closesIssues: [7] })).toBe(true);
+      expect(v.pr({ number: 4, author: 'bob', labels: [], refsIssues: [7] })).toBe(true);
+      expect(v.pr({ number: 5, author: 'bob', labels: ['linux'] })).toBe(false);
+    }
+    // The Focus: a label, an issue's milestone, an issue's epic, an epic closed directly.
+    expect(at(focus, none).pr({ number: 6, author: 'bob', labels: ['perf'] })).toBe(true);
+    expect(at(focus, none).pr({ number: 7, author: 'bob', labels: [], closesIssues: [8] })).toBe(true);
+    expect(at(focus, none).pr({ number: 8, author: 'bob', labels: [], closesIssues: [9] })).toBe(true);
+    expect(at(focus, none).pr({ number: 9, author: 'bob', labels: [], closesIssues: [40] })).toBe(true);
+    expect(at(areas, none).pr({ number: 6, author: 'bob', labels: ['perf'] })).toBe(false);
+    expect(at(areas, none).pr({ number: 7, author: 'bob', labels: [], closesIssues: [8] })).toBe(false);
+  });
+
+  it('shows the issues assigned to them, opened by them, and in their areas', () => {
+    const v = at(none, areas);
+    expect(v.issue({ number: 1, assignees: ['ANN'], labels: [] })).toBe(true);
+    expect(v.issue({ number: 2, assignees: [], labels: [], author: 'ann' })).toBe(true);
+    // A database row names its author authorLogin.
+    expect(v.issue({ number: 3, assignees: [], labels: [], authorLogin: 'Ann' })).toBe(true);
+    expect(v.issue({ number: 4, assignees: [], labels: ['MAC'] })).toBe(true);
+    expect(v.issue({ number: 5, assignees: [], labels: ['perf'] })).toBe(false);
+    expect(v.issue({ number: 8, assignees: [], labels: [] })).toBe(false);
+    // With focus, the Focus's label, milestone and epic, read from the row or the snapshot.
+    expect(at(none, focus).issue({ number: 5, assignees: [], labels: ['perf'] })).toBe(true);
+    expect(at(none, focus).issue({ number: 8, assignees: [], labels: [] })).toBe(true);
+    expect(at(none, focus).issue({ number: 10, assignees: [], labels: [], milestoneNumber: 3 })).toBe(true);
+    expect(at(none, focus).issue({ number: 11, assignees: [], labels: [], parentNumber: 40 })).toBe(true);
+  });
+
+  it('counts an issue they opened as their own at mine too, and not at none', () => {
+    const v = (iss: Rule['issues']) => new Visibility({ login: 'ann', from: 'roles', ...rule(none, iss, 'none') });
+    expect(v(mine).issue({ number: 1, assignees: [], labels: [], author: 'ann' })).toBe(true);
+    expect(v(none).issue({ number: 1, assignees: [], labels: [], author: 'ann' })).toBe(false);
+  });
+
+  it('ranks the levels all, focus, areas, mine, none for someone with several roles', () => {
+    expect(widest([rule(focus, areas, 'none'), rule(all, all, 'none')])).toEqual(rule(all, all, 'none'));
+    expect(widest([rule(mine, areas, 'none'), rule(focus, mine, 'mine')])).toEqual(rule(focus, areas, 'mine'));
+  });
+
+  it("ranks a level it does not know (a later version's) as none: it never widens", () => {
+    const odd = { level: 'later' as unknown as 'none', labels: [] };
+    expect(widest([rule(odd, odd, 'none'), rule(mine, none, 'none')]).prs).toEqual(mine);
+  });
+
+  it('builds a view per person at areas and focus, whose areas differ', () => {
+    const a = { login: 'ann', from: 'roles' as const, ...rule(focus, areas, 'none') };
+    expect(accessKey(a)).not.toBe(accessKey({ ...a, login: 'bob' }));
+  });
+
+  it('takes areas and focus for PRs and issues, not for QA work', () => {
+    expect(cleanRule(rule(focus, areas, 'none'))).toEqual(rule(focus, areas, 'none'));
+    expect(cleanRule({ ...rule(all, all, 'none'), qa: 'areas' })).toBe('QA: the level is all, mine or none');
+    expect(cleanExceptions({ prs: { level: 'focus' }, qa: 'focus' })).toMatch(/^QA:/);
+    expect(describeRule(rule(focus, areas, 'none'))).toBe(
+      'PRs their own, areas and Focus, issues their own and areas, QA none',
+    );
+  });
+
+  it('reads their areas and the Focus in force from the snapshot', () => {
+    const FOCUS = {
+      items: [{ milestone: 2 }],
+      follow: false,
+      only: false,
+      endsAt: null,
+      untilMilestone: null,
+      setBy: 'p',
+      setAt: '',
+    };
+    const snap = {
+      computedAt: '2026-12-06T00:00:00Z',
+      issues: [{ number: 7, assignees: [], labels: ['ios'], author: 'cy', milestone: 2 }],
+      board: [],
+      milestones: [{ number: 2, title: 'M2', state: 'open' }],
+      priorities: {
+        focus: FOCUS,
+        reviewsFirst: false,
+        areas: { ann: ['mac'] },
+      },
+    } as unknown as Snapshot;
+    const v = visibilityFor({ login: 'Ann', from: 'roles', ...rule(focus, areas, 'none') }, snap);
+    expect(v.pr({ number: 1, author: 'bob', labels: ['mac'] })).toBe(true);
+    expect(v.pr({ number: 2, author: 'bob', labels: [], closesIssues: [7] })).toBe(true);
+    expect(v.issue({ number: 7, assignees: [], labels: ['ios'] })).toBe(false);
+    // An ended Focus names nothing.
+    const ended = {
+      ...snap,
+      priorities: { focus: { ...FOCUS, endsAt: '2026-12-01T00:00:00Z' }, reviewsFirst: false, areas: { ann: ['mac'] } },
+    };
+    const w = visibilityFor({ login: 'ann', from: 'roles', ...rule(focus, areas, 'none') }, ended);
+    expect(w.pr({ number: 2, author: 'bob', labels: [], closesIssues: [7] })).toBe(false);
+  });
+});
+
+describe('the dev areas migration', () => {
+  it('changes only the seeded dev rule, and keeps a maintainer rule a planner set', async () => {
+    const { testDbBefore } = await import('../helpers/db.js');
+    const { client, migrateRest } = await testDbBefore('0034_dev-areas-access');
+    await client.query(
+      `UPDATE access_rules SET rule = '{"prs":{"level":"all","labels":[]},"issues":{"level":"mine","labels":[]},"qa":"none"}'::jsonb WHERE scope = 'role:dev'`,
+    );
+    await client.query(
+      `INSERT INTO access_rules (scope, rule, set_by) VALUES ('role:maintainer', '{"prs":{"level":"all","labels":[]},"issues":{"level":"mine","labels":[]},"qa":"mine"}'::jsonb, 'pat')`,
+    );
+    await migrateRest();
+    const rules = await client.query<{ scope: string; rule: unknown }>(
+      `SELECT scope, rule FROM access_rules WHERE scope IN ('role:dev', 'role:maintainer') ORDER BY scope`,
+    );
+    expect(rules.rows).toEqual([
+      { scope: 'role:dev', rule: rule(all, mine, 'none') },
+      { scope: 'role:maintainer', rule: rule(all, mine, 'mine') },
+    ]);
+    const log = await client.query(
+      `SELECT 1 FROM access_log WHERE text LIKE '%dev role%their own, areas%' OR text LIKE '%maintainer role%'`,
+    );
+    expect(log.rows).toHaveLength(0);
+    await client.close();
   });
 });
 
@@ -326,10 +465,15 @@ describe('the access migration', () => {
       { login: 'bob', roles: ['dev'] },
     ]);
     const rules = await client.query<{ scope: string; rule: unknown }>('SELECT scope, rule FROM access_rules');
-    expect(rules.rows).toEqual([
-      { scope: 'role:dev', rule: rule(all, all, 'none') },
-      { scope: 'role:contributor', rule: rule(mine, mine, 'none') },
-    ]);
+    // 0034 moves the seeded dev rule to their own work and their areas', and gives maintainers everything.
+    expect(rules.rows).toEqual(
+      expect.arrayContaining([
+        { scope: 'role:dev', rule: rule(focus, areas, 'none') },
+        { scope: 'role:contributor', rule: rule(mine, mine, 'none') },
+        { scope: 'role:maintainer', rule: rule(all, all, 'none') },
+      ]),
+    );
+    expect(rules.rows).toHaveLength(3);
     await client.close();
   });
 });
@@ -363,7 +507,8 @@ describe('the fixed roles migration', () => {
     // A person's rule stays: it reads as exceptions now.
     expect(
       (await rows('SELECT scope FROM access_rules ORDER BY scope')).map((r) => (r as { scope: string }).scope),
-    ).toEqual(['carla', 'role:dev']);
+      // role:maintainer comes with 0034.
+    ).toEqual(['carla', 'role:dev', 'role:maintainer']);
     expect(await rows('SELECT login, roles FROM users ORDER BY login')).toEqual([
       { login: 'ann', roles: ['contributor', 'dev'] },
       { login: 'bob', roles: ['contributor'] },

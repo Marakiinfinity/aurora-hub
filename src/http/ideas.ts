@@ -33,12 +33,15 @@ import {
   voteOnIdea,
   withdrawIdea,
 } from '../ideas/store.js';
+import type { WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
 
 export interface IdeasOptions {
   db: Db;
   publicUrl: string;
   repo: { owner: string; name: string };
+  /** The reader's access rule, for the PRs an idea's issue leads to. */
+  widgets: WidgetService;
   /** The write path (docs/writes.md): whether approved ideas get their issue, and the worker to wake. */
   writes?: { ideas?: boolean; queued?: () => void };
 }
@@ -92,8 +95,9 @@ export async function registerIdeas(app: FastifyInstance, o: IdeasOptions) {
 
   app.get('/api/ideas', { preHandler: [app.requireUser, noStore] }, async (req): Promise<IdeasAnswer> => {
     const me = user(req);
+    const { v } = await o.widgets.view({ login: me.login, roles: me.roles ?? [] });
     return {
-      ideas: await loadIdeas(o.db, await findRepoId(o.db, o.repo.owner, o.repo.name), me.login),
+      ideas: await loadIdeas(o.db, await findRepoId(o.db, o.repo.owner, o.repo.name), me.login, (p) => v.pr(p)),
       threshold: await loadThreshold(o.db),
       canVote: canVote(me.roles),
       planner: isPlanner(me.roles),

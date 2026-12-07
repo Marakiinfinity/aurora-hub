@@ -54,7 +54,8 @@ Hub's App opens the issue on the Hub's repository:
 
 Once its issue is open, an idea shows it and every PR that closes or
 refers to it (`Closes #n` or `Refs #n` in the PR's description), with
-where each stands. Its stage reads:
+where each stands: those the reader's access shows ([Access](access.md));
+the issue itself, made from an idea the whole team read, shows to all. Its stage reads:
 
 | Stage      | When                                                   |
 | ---------- | ------------------------------------------------------ |

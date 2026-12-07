@@ -81,13 +81,17 @@ browser (any page your access leaves something in; a page it no longer
 does falls back to your home).
 
 **The role selector.** With roles that lead to two homes or more (a dev
-planner, a dev who is also a QA), buttons under the logo pick the role the
+planner, a dev who is also a QA), or a maintainer, buttons under the logo pick the role the
 views show: one per role, your home's first (a dev planner: Planner, Dev,
 All), then **All**, the default, which shows every role's pages and work
 together. Picking a role (`web/src/roleView.ts`, kept in this browser):
 
 - narrows the sidebar, the phone's tab bar and the footer to that role's
-  pages, as for someone holding only that role (the table above): Dev
+  pages, as for someone holding only that role (the table above);
+  Maintainer keeps the dev's pages, its Today holds the maintainer's moves
+  (decisions after a review, PRs to merge, runs to approve, a blocked
+  merge queue) and Dev's holds the rest of their work, both with Done
+  today, My PRs and My machines beside it: Dev
   leaves out the Control room, QA, Offers, Priorities and Access; Planner
   leaves out My machines; QA keeps the Test bench and drops Today;
 - makes `/` and the logo lead to that role's home (a Start page outside its
@@ -506,7 +510,7 @@ issues come first in In flight. A PR waits since it entered its place
 it is urgent and not started, or quiet. A review Focus only leaves
 out of the next ten, an issue or a test they leave out, is parked, so the
 counts always add up. Each item says which of your hats it belongs to (dev,
-QA, contributor, planner) for the pages to tag it when you wear several.
+maintainer, QA, contributor, planner) for the pages to tag it when you wear several.
 Epics and bots never show. The reporter is optional: without one there are
 no sessions, reviews in progress or tasks, and every other item is the same.
 The engine reads only what your [access](access.md) lets you see.

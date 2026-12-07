@@ -167,7 +167,13 @@ export function agentToday(work: MyWork, computedAt: string, ask: AgentTodayAsk 
   };
 }
 
-const ROLE_NAME: Record<Hat, string> = { dev: 'Dev', qa: 'QA', contributor: 'Contributor', planner: 'Planner' };
+const ROLE_NAME: Record<Hat, string> = {
+  dev: 'Dev',
+  maintainer: 'Maintainer',
+  qa: 'QA',
+  contributor: 'Contributor',
+  planner: 'Planner',
+};
 const STAGE_LABEL = Object.fromEntries(TODAY_GROUPS.map((g) => [g.id, g.label])) as Record<AgentStage, string>;
 
 /** Text from GitHub on one line, its Markdown made inert: it can't open a link, a heading or a code block. */

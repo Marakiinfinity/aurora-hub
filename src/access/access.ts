@@ -9,7 +9,7 @@
 
 import { offeredTo } from '../domain/contribute.js';
 import { linkedIssues } from '../domain/issue-refs.js';
-import { areasOf, NO_PRIORITIES } from '../domain/priorities.js';
+import { areasOf, type FocusItem, focusItems, NO_PRIORITIES } from '../domain/priorities.js';
 import { hasQaLabel } from '../domain/qa.js';
 import type { Snapshot } from '../widgets/model.js';
 
@@ -53,8 +53,18 @@ export function ruleIn<T = Rule>(rules: Record<string, T>, key: string): T | nul
   return Object.hasOwn(rules, key) ? (rules[key] as T) : null;
 }
 
-export const LEVELS = ['all', 'mine', 'none'] as const;
+/**
+ * The levels of PRs and issues, widest first. `focus` and `areas` are their
+ * own and more: the items carrying one of their Areas' labels
+ * (docs/priorities.md), and for `focus` those the team's Focus in force
+ * names too.
+ */
+export const LEVELS = ['all', 'focus', 'areas', 'mine', 'none'] as const;
 export type Level = (typeof LEVELS)[number];
+
+/** QA work has no Areas or Focus: all, their own or none. */
+export const QA_LEVELS = ['all', 'mine', 'none'] as const satisfies readonly Level[];
+export type QaLevel = (typeof QA_LEVELS)[number];
 
 /** A level, and labels whose items show whatever the level. */
 export interface Scope {
@@ -65,7 +75,7 @@ export interface Scope {
 export interface Rule {
   prs: Scope;
   issues: Scope;
-  qa: Level;
+  qa: QaLevel;
 }
 
 /** A person's exception for PRs or issues: another level than their roles' (none: theirs), labels on top. */
@@ -81,7 +91,7 @@ export interface ScopeException {
 export interface Exceptions {
   prs: ScopeException;
   issues: ScopeException;
-  qa?: Level;
+  qa?: QaLevel;
 }
 
 /** Every rule the planners set: by role, and each person's exceptions (lower-case login). */
@@ -112,8 +122,9 @@ export const OWN: Rule = {
   qa: 'mine',
 };
 
-const rank = (l: Level) => (l === 'all' ? 2 : l === 'mine' ? 1 : 0);
-const wider = (a: Level, b: Level) => (rank(a) >= rank(b) ? a : b);
+// A level this version doesn't know (a row from a later one) ranks as none: it never widens.
+const rank = (l: Level) => (LEVELS.includes(l) ? LEVELS.length - 1 - LEVELS.indexOf(l) : 0);
+const wider = <L extends Level>(a: L, b: L) => (rank(a) >= rank(b) ? a : b);
 const same = (a: string | null | undefined, b: string) => !!a && a.toLowerCase() === b.toLowerCase();
 
 function widerScope(a: Scope, b: Scope): Scope {
@@ -170,16 +181,22 @@ export function resolveAccess(login: string, roles: string[], rules: AccessRules
   return { login, roles, from: 'roles', ...base };
 }
 
+/** Whether a level reads the person: their own items, their Areas. */
+const personalLevel = (l: Level) => l !== 'all' && l !== 'none';
+
 /**
  * People with the same key get the same widgets: `full` for everything, so
  * they share today's broadcast. The login counts only where a level is
- * "their own", or issues are offered to them (`offered`): everyone with the
- * same rule otherwise shares one build.
+ * "their own" (or more: their Areas), or issues are offered to them
+ * (`offered`): everyone with the same rule otherwise shares one build.
  */
 export function accessKey(a: Access, offered = false): string {
   if (isEverything(a)) return 'full';
   const personal =
-    a.prs.level === 'mine' || a.issues.level === 'mine' || a.qa === 'mine' || (offered && a.issues.level !== 'all');
+    personalLevel(a.prs.level) ||
+    personalLevel(a.issues.level) ||
+    a.qa === 'mine' ||
+    (offered && a.issues.level !== 'all');
   return JSON.stringify([personal ? a.login.toLowerCase() : null, a.prs, a.issues, a.qa]);
 }
 
@@ -194,7 +211,13 @@ export function seesAllShared(a: Rule): boolean {
 }
 
 /** The words the window and the history use for a level. */
-export const LEVEL_WORDS: Record<Level, string> = { all: 'all', mine: 'their own', none: 'none' };
+export const LEVEL_WORDS: Record<Level, string> = {
+  all: 'all',
+  focus: 'their own, areas and Focus',
+  areas: 'their own and areas',
+  mine: 'their own',
+  none: 'none',
+};
 
 /** What a PR shows of itself to the rules. */
 export interface PrFacts {
@@ -213,6 +236,22 @@ export interface IssueFacts {
   labels: string[];
   /** The board's QA field. */
   qa?: string | null;
+  /** Who opened it: a row of the database calls it authorLogin. Read from the snapshot when neither is given. */
+  author?: string | null;
+  authorLogin?: string | null;
+  /** Its milestone and epic, for the Focus: the database's milestoneNumber and parentNumber. */
+  milestone?: number | null;
+  milestoneNumber?: number | null;
+  epic?: number | null;
+  parentNumber?: number | null;
+}
+
+/** An open issue as the snapshot knows it: what a PR's or a bare row's Areas and Focus read. */
+export interface KnownIssue {
+  author?: string | null;
+  labels: string[];
+  milestone?: number | null;
+  epic?: number | null;
 }
 
 /**
@@ -221,8 +260,14 @@ export interface IssueFacts {
  */
 export interface VisibilityContext {
   issueLabels?: (n: number) => string[] | undefined;
+  /** The open issue numbered `n`, as the snapshot has it. */
+  issueOf?: (n: number) => KnownIssue | undefined;
   reviewed?: (n: number) => boolean;
   offered?: (n: number) => boolean;
+  /** Their Areas' labels, read by the `areas` and `focus` levels. */
+  areas?: readonly string[];
+  /** The team's Focus in force, read by the `focus` level. */
+  focus?: readonly FocusItem[];
 }
 
 const hasLabel = (labels: string[], wanted: string[]) => labels.some((l) => wanted.some((w) => same(w, l)));
@@ -246,10 +291,34 @@ export class Visibility {
     return hasQaLabel(i.labels) && same(i.qa, this.access.login);
   }
 
+  /** Whether an item with these labels, milestones and epics is in their Areas, or the Focus for `focus`. */
+  private inAreas(level: Level, labels: string[], milestones: number[], epics: number[]): boolean {
+    if (level !== 'areas' && level !== 'focus') return false;
+    if (hasLabel(labels, [...(this.ctx.areas ?? [])])) return true;
+    if (level !== 'focus') return false;
+    return (this.ctx.focus ?? []).some((f) =>
+      'label' in f
+        ? hasLabel(labels, [f.label])
+        : 'milestone' in f
+          ? milestones.includes(f.milestone)
+          : epics.includes(f.epic),
+    );
+  }
+
   issue(i: IssueFacts): boolean {
     const { level, labels } = this.access.issues;
     if (level === 'all') return true;
-    if (level === 'mine' && i.assignees.some((a) => same(a, this.access.login))) return true;
+    if (level !== 'none') {
+      const known = this.ctx.issueOf?.(i.number);
+      const login = this.access.login;
+      const author = i.author ?? i.authorLogin ?? known?.author;
+      // Their own: assigned to them, or opened by them.
+      if (i.assignees.some((a) => same(a, login)) || same(author, login)) return true;
+      const milestone = i.milestone ?? i.milestoneNumber ?? known?.milestone;
+      const epic = i.epic ?? i.parentNumber ?? known?.epic;
+      const nums = (v: number | null | undefined) => (typeof v === 'number' ? [v] : []);
+      if (this.inAreas(level, i.labels, nums(milestone), nums(epic))) return true;
+    }
     if (hasLabel(i.labels, labels)) return true;
     // An issue offered to them to take, or claimed (src/domain/contribute.ts), whatever the level.
     if (this.ctx.offered?.(i.number)) return true;
@@ -262,13 +331,25 @@ export class Visibility {
     if (level === 'all') return true;
     const login = this.access.login;
     if (
-      level === 'mine' &&
+      level !== 'none' &&
       (same(p.author, login) || (p.reviewing ?? []).some((r) => same(r, login)) || !!this.ctx.reviewed?.(p.number))
     )
       return true;
+    const linked = linkedIssues(p);
+    const labelsOf = (n: number) => this.ctx.issueLabels?.(n) ?? this.ctx.issueOf?.(n)?.labels ?? [];
+    if (level === 'areas' || level === 'focus') {
+      // Its own labels and its issues', their milestones and epics, and an epic it is for directly (as the Focus orders it).
+      const all = [...p.labels, ...linked.flatMap(labelsOf)];
+      const of = (k: 'milestone' | 'epic') =>
+        linked.flatMap((n) => {
+          const v = this.ctx.issueOf?.(n)?.[k];
+          return typeof v === 'number' ? [v] : [];
+        });
+      if (this.inAreas(level, all, of('milestone'), [...of('epic'), ...linked])) return true;
+    }
     if (!labels.length) return false;
     if (hasLabel(p.labels, labels)) return true;
-    return linkedIssues(p).some((n) => hasLabel(this.ctx.issueLabels?.(n) ?? [], labels));
+    return linked.some((n) => hasLabel(labelsOf(n), labels));
   }
 }
 
@@ -287,18 +368,20 @@ export const QA_ROLE = 'qa';
  */
 export const MAINTAINER_ROLE = 'maintainer';
 
-/** The Hub's four hats, for the homes, the sidebar and the tags of a person's work. */
-export type Hat = 'dev' | 'qa' | 'planner' | 'contributor';
+/** The Hub's five hats, for the homes, the sidebar, the role selector and the tags of a person's work. */
+export type Hat = 'dev' | 'maintainer' | 'qa' | 'planner' | 'contributor';
 
 /**
  * The hats `roles` give: `qa` a QA, `contributor` a contributor, `planner` a
- * planner, `dev` and `maintainer` a dev; with no role, a dev. The
- * server's work engine and the web app's sidebar both read it.
+ * planner, `dev` a dev, and `maintainer` a dev who is a maintainer too
+ * (their moves on the team's PRs have a hat of their own); with no role, a
+ * dev. The server's work engine and the web app's sidebar both read it.
  */
 export function workRoles(roles: readonly string[] | undefined): Hat[] {
   const r = roles ?? [];
   const out: Hat[] = [];
   if (r.includes('dev') || r.includes(MAINTAINER_ROLE)) out.push('dev');
+  if (r.includes(MAINTAINER_ROLE)) out.push('maintainer');
   if (r.includes(QA_ROLE)) out.push('qa');
   if (r.includes(LOGIN_ROLE)) out.push('contributor');
   if (r.includes(PLANNER_ROLE)) out.push('planner');
@@ -306,7 +389,7 @@ export function workRoles(roles: readonly string[] | undefined): Hat[] {
 }
 
 /** Every hat, in the role selector's order. */
-export const HATS: readonly Hat[] = ['dev', 'qa', 'contributor', 'planner'];
+export const HATS: readonly Hat[] = ['dev', 'maintainer', 'qa', 'contributor', 'planner'];
 
 /**
  * Which role view an item of `role` shows in, for someone wearing `hats`:
@@ -352,18 +435,37 @@ export function hasOffers(
 /** The rule's view of a snapshot: the labels of its open issues, the reviews they posted, what is offered to them. */
 export function visibilityFor(
   access: Access,
-  snap: Pick<Snapshot, 'issues' | 'board' | 'reviewsPosted' | 'offers' | 'priorities' | 'claims'>,
+  snap: Pick<
+    Snapshot,
+    | 'issues'
+    | 'board'
+    | 'reviewsPosted'
+    | 'offers'
+    | 'priorities'
+    | 'claims'
+    | 'linkedIssues'
+    | 'milestones'
+    | 'computedAt'
+  >,
 ): Visibility {
   const labels = new Map<number, string[]>();
   for (const i of snap.issues) labels.set(i.number, i.labels);
   for (const b of snap.board) if (!labels.has(b.number)) labels.set(b.number, b.labels);
+  const known = new Map<number, KnownIssue>();
+  // Bots' issues too (linkedIssues): a PR for one is in the Areas its labels name.
+  for (const l of snap.linkedIssues ?? []) known.set(l.number, l);
+  for (const i of snap.issues) known.set(i.number, { ...known.get(i.number), ...i });
+  const priorities = snap.priorities ?? NO_PRIORITIES;
   const reviewed = new Set((snap.reviewsPosted ?? []).filter((r) => same(r.author, access.login)).map((r) => r.pr));
   const offered = offeredIn(access.login, access.roles, snap);
   const claimed = claimedIn(access.login, snap);
   return new Visibility(access, {
     issueLabels: (n) => labels.get(n),
+    issueOf: (n) => known.get(n),
     reviewed: (n) => reviewed.has(n),
     offered: (n) => offered.has(n) || claimed.has(n),
+    areas: areasOf(priorities, access.login),
+    focus: focusItems(priorities.focus, snap.milestones ?? [], snap.computedAt),
   });
 }
 

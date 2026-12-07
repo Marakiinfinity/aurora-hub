@@ -373,6 +373,29 @@ describe('the routes', () => {
     expect((await send('pm', 'POST', `/api/ideas/${id}/retry`)).statusCode).toBe(409);
   });
 
+  it("leave out a linked PR the reader's access doesn't show", async () => {
+    await start(true);
+    const [idea] = await db
+      .insert(featureIdeas)
+      .values({ title: 'Dark mode', author: 'bob', state: 'issued', issueNumber: 200 })
+      .returning({ id: featureIdeas.id });
+    await db.insert(pullRequests).values({
+      repoId: REPO.id,
+      number: 300,
+      title: 'feat: a dark theme',
+      url: 'https://github.com/x/pull/300',
+      state: 'open',
+      authorLogin: 'erin',
+      refsIssues: [200],
+      updatedAt: NOW.toISOString(),
+    });
+    const prsOf = async (who: string) =>
+      (await read(who)).ideas.find((i) => i.id === idea?.id)?.prs.map((p) => p.number);
+    expect(await prsOf('pm')).toEqual([300]);
+    // A dev sees their own PRs and their areas': not erin's.
+    expect(await prsOf('bob')).toEqual([]);
+  });
+
   it('let a planner decline an idea with why, and its author or a planner change it', async () => {
     await start(true);
     const { id } = (await send('bob', 'POST', '/api/ideas', DRAFT)).json() as { id: number };

@@ -6,6 +6,7 @@
 // only the issue on GitHub moves it on (its PRs, its close).
 
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import type { PrFacts } from '../access/access.js';
 import type { Db } from '../db/client.js';
 import { featureIdeas, githubWrites, ideaVotes, issues, pullRequests, syncMeta } from '../db/schema.js';
 import { DEFAULT_THRESHOLD, type IdeaStage, reaches, type Score, scoreOf, stageOf } from '../domain/ideas.js';
@@ -227,8 +228,18 @@ export interface IdeaView {
   write: { state: 'queued' | 'sending' | 'failed' | 'cancelled' | 'skipped'; error: string | null } | null;
 }
 
-/** Every idea, with its score, the reader's vote and how its issue goes; newest first (the page orders them). */
-export async function loadIdeas(db: Db, repoId: number | null, reader: string): Promise<IdeaView[]> {
+/**
+ * Every idea, with its score, the reader's vote and how its issue goes;
+ * newest first (the page orders them). `seesPr`: the reader's access rule,
+ * so a PR they may not see is left out (its issue came from an idea the
+ * whole team read, and stays).
+ */
+export async function loadIdeas(
+  db: Db,
+  repoId: number | null,
+  reader: string,
+  seesPr: (p: PrFacts) => boolean = () => true,
+): Promise<IdeaView[]> {
   const ideas = await db.select().from(featureIdeas).orderBy(desc(featureIdeas.id));
   if (!ideas.length) return [];
   const ids = ideas.map((i) => i.id);
@@ -255,6 +266,8 @@ export async function loadIdeas(db: Db, repoId: number | null, reader: string): 
             title: pullRequests.title,
             url: pullRequests.url,
             state: pullRequests.state,
+            author: pullRequests.authorLogin,
+            labels: pullRequests.labels,
             closesIssues: pullRequests.closesIssues,
             refsIssues: pullRequests.refsIssues,
           })
@@ -279,7 +292,7 @@ export async function loadIdeas(db: Db, repoId: number | null, reader: string): 
     const issue = i.issueNumber ? (issueRows.find((r) => r.number === i.issueNumber) ?? null) : null;
     const prs: IdeaPr[] = i.issueNumber
       ? prRows
-          .filter((p) => linkedIssues(p).includes(i.issueNumber as number))
+          .filter((p) => linkedIssues(p).includes(i.issueNumber as number) && seesPr(p))
           .map((p) => ({ number: p.number, title: p.title, url: p.url, state: p.state }))
       : [];
     const last = writes.filter((w) => w.ideaId === i.id).at(-1);
