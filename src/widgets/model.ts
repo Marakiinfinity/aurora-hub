@@ -734,7 +734,8 @@ export const PREVIEW_COUNT = NEXT_COUNT + 9;
  * out.
  */
 export function previewQueue(snap: Snapshot, entries: ProfileEntry[]) {
-  const { up, limited } = upNext(reviewable('', snap), queueable(snap), snap, entries, NEXT_COUNT);
+  // Anyone's PRs: not routed, or named reviewers would empty the preview of PRs.
+  const { up, limited } = upNext(reviewable('', snap, undefined, false), queueable(snap), snap, entries, NEXT_COUNT);
   return { up: up.slice(0, PREVIEW_COUNT), limited };
 }
 

@@ -545,6 +545,21 @@ describe('My queue with the Focus and Areas', () => {
       '#6',
     ]);
     expect(reviewsFirst.limited).toBe(0);
+
+    // Named reviewers route each PR to someone, never empty the preview of anyone's PRs.
+    const named = previewQueue(
+      {
+        ...snap(many.slice(0, 2), [issue(5)]),
+        board: [{ number: 5, boardStatus: 'Todo' }] as Snapshot['board'],
+        priorities: { focus: null, reviewsFirst: true, areas: {}, reviewers: { bob: [] } },
+      },
+      [REVIEW],
+    );
+    expect(named.up.map((u) => (u.kind === 'pr' ? `pr${u.pr.number}` : `#${u.issue.number}`))).toEqual([
+      'pr1',
+      'pr2',
+      '#5',
+    ]);
   });
 });
 
