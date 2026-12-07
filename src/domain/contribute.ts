@@ -92,6 +92,12 @@ export type Offered = { from: 'planner'; by: string; at: string } | { from: 'are
 
 /** The board column whose unassigned issues someone's Areas offer. */
 export const OFFER_STATUS = 'Todo';
+/** The board Status a claim moves its issue to, with `writes.status` on (docs/writes.md). */
+export const IN_PROGRESS = 'In progress';
+/** Days a claim may stay quiet before the Hub releases it, with `writes.claims` on (the owner's choice, #101). */
+export const QUIET_RELEASE_DAYS = 14;
+/** What the Hub posts on the issue when it releases a quiet claim (the owner's wording). */
+export const QUIET_RELEASE_NOTE = `Released after ${QUIET_RELEASE_DAYS} days without activity: the issue is back in Todo, open for someone to take.`;
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 

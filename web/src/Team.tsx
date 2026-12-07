@@ -372,7 +372,9 @@ function History({ access, priorities }: { access: AccessAnswer; priorities: Pri
       {lines.map((l, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: two identical changes at the same moment are two lines.
         <li key={`${i}-${l.at}`} className="team-line">
-          <span className={`tag ${l.failed ? 'tone-warn' : 'tone-muted'}`}>{l.about}</span> <b>{l.by}</b> {l.text}
+          <span className={`tag ${l.failed ? 'tone-warn' : 'tone-muted'}`}>{l.about}</span>{' '}
+          {/* The Hub's own (a quiet claim's release): src/github/write-queue.ts HUB. */}
+          <b>{l.by === 'aurora-hub' ? 'The Hub' : l.by}</b> {l.text}
           {l.url ? (
             <>
               {' '}

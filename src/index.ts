@@ -10,9 +10,11 @@ import { githubAccount } from './auth/sign-in-people.js';
 import { recheckSoon, seedConfigTeams, signInTeamsOf } from './auth/sign-in-teams.js';
 import { cachedTeamMembers, orgTeams, teamMembers, teamMembership } from './auth/team.js';
 import { githubAccess, loadConfig } from './config/config.js';
+import { releaseQuietClaims } from './contribute/release.js';
 import { openDb } from './db/client.js';
+import { QUIET_RELEASE_DAYS } from './domain/contribute.js';
 import { type AppClient, createAppClient, createTokenClient, type GitHubApi } from './github/client.js';
-import { abandonQueued, WriteWorker } from './github/write-queue.js';
+import { abandonQueued, SWITCHED, WriteWorker } from './github/write-queue.js';
 import { buildServer } from './http/server.js';
 import { Notifier } from './notify/notifier.js';
 import { webRoot } from './paths.js';
@@ -23,6 +25,7 @@ import { recomputePrStates } from './state/pr-state-store.js';
 import { readHistory } from './sync/history.js';
 import { pruneSyncData } from './sync/store.js';
 import { backfill, getMeta, reconcile, redeliverFailed, type SyncContext, SyncJobs } from './sync/sync.js';
+import type { Snapshot } from './widgets/model.js';
 import { WidgetService } from './widgets/service.js';
 import { findRepoId } from './widgets/snapshot.js';
 import { forgetSilentReporters } from './work/report.js';
@@ -50,6 +53,22 @@ if (!notifier) log.warn('no NOTIFY_WEBHOOK_URLS: chat notifications are off');
 const vapid = await loadVapid(db);
 // The config's owners, each pinned to the GitHub account that first signs in with their login.
 const owners = ownersOf(db, config.owners);
+// The write path (docs/writes.md): with the App only, each kind behind its switch.
+const access = githubAccess(config);
+const switches = {
+  claims: access === 'app' && config.writes.claims,
+  status: access === 'app' && config.writes.status,
+};
+/** The start-up sync is done: before it, an issue's last update may be days old, and a claim on it look quiet. */
+let caughtUp = false;
+const releaseQuiet = async (snap: Snapshot) => {
+  if (!switches.claims || !caughtUp) return;
+  const released = await releaseQuietClaims(db, snap, switches);
+  if (!released.length) return;
+  log.info({ issues: released }, `quiet claims released after ${QUIET_RELEASE_DAYS} days`);
+  writer?.wake();
+  widgets.schedule();
+};
 const pusher = new Pusher({
   db,
   vapid,
@@ -66,8 +85,13 @@ const widgets = new WidgetService({
   config,
   log: (msg, err) => log.error({ err }, msg),
   onSnapshot: async (snap) => {
-    await Promise.all([notifier?.onSnapshot(snap), pusher.onSnapshot(snap)]);
+    await Promise.all([
+      notifier?.onSnapshot(snap),
+      pusher.onSnapshot(snap),
+      releaseQuiet(snap).catch((err) => log.error({ err }, 'quiet claims release failed')),
+    ]);
   },
+  releaseDays: switches.claims ? QUIET_RELEASE_DAYS : null,
 });
 const onPrsChanged = (repoId: number, numbers: number[]) => {
   log.debug({ repoId, numbers }, 'prs changed');
@@ -91,7 +115,6 @@ const worker = new QueueWorker(
 // GitHub access: the App's installation token, or a read-only personal token.
 let gh: GitHubApi | null = null;
 let appClient: AppClient | null = null;
-const access = githubAccess(config);
 if (access === 'app') {
   appClient = await createAppClient({
     appId: config.github.appId as string,
@@ -140,8 +163,13 @@ if (gh) {
       // Only the App can ask GitHub to resend failed deliveries; with a
       // token, the reconcile catches up instead.
       if (appClient && process.env.REDELIVER_ON_START !== 'false') await redeliverFailed(db, appClient, 24, ctx.log);
+      caughtUp = true;
     } catch (err) {
       log.error({ err }, 'start-up sync failed; the reconcile will retry');
+      // The reconcile runs every 10 minutes: caught up by then.
+      setTimeout(() => {
+        caughtUp = true;
+      }, 15 * 60_000).unref();
     }
     jobs?.start();
   })();
@@ -167,21 +195,25 @@ const members = gh
       (err) => log.warn({ err }, 'could not list the sign-in teams: People shows who has signed in'),
     )
   : undefined;
-// The write path (docs/writes.md): with the App only, each kind behind its switch.
 const writer =
-  appClient && config.writes.claims
+  appClient && (switches.claims || switches.status)
     ? new WriteWorker(
         db,
         appClient.writer,
         () => findRepoId(db, config.repo.owner, config.repo.name),
         () => widgets.refresh(),
         (msg, err) => log.error({ err }, msg),
+        undefined,
+        config.project.name,
       )
     : null;
-if (config.writes.claims && !appClient)
-  log.warn("writes.claims is on, but the Hub has no GitHub App: claims stay the Hub's alone");
-// Switched off: what was queued is never sent (weeks later, it could undo what was done on GitHub since).
-if (!writer) await abandonQueued(db);
+if ((config.writes.claims || config.writes.status) && !appClient)
+  log.warn('writes are on in hub.config.yaml, but the Hub has no GitHub App: nothing is written to GitHub');
+// A kind switched off never sends what was queued (weeks later, it could undo what was done on GitHub since).
+await abandonQueued(db, [...(switches.claims ? SWITCHED.claims : []), ...(switches.status ? SWITCHED.status : [])]);
+// A claim goes quiet with the clock alone: the snapshot is taken again at least hourly to see it.
+const releaseTimer = switches.claims ? setInterval(() => widgets.schedule(), 3_600_000) : null;
+releaseTimer?.unref();
 const app = await buildServer({
   db,
   bus,
@@ -196,7 +228,7 @@ const app = await buildServer({
   status: { access, startedAt: new Date().toISOString() },
   webhookSecret: config.github.webhookSecret,
   onEnqueued: () => worker.wake(),
-  writes: { claims: !!writer, queued: () => writer?.wake() },
+  writes: { claims: switches.claims, status: switches.status, queued: () => writer?.wake() },
   logger: log,
   widgets,
   webRoot,
@@ -259,6 +291,7 @@ async function shutdown(signal: string) {
   widgets.stop();
   await notifier?.idle();
   clearInterval(purgeTimer);
+  if (releaseTimer) clearInterval(releaseTimer);
   await app.close();
   await worker.stop();
   await writer?.stop();

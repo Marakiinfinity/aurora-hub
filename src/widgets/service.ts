@@ -56,6 +56,8 @@ export interface WidgetServiceOptions {
   debounceMs?: number;
   log?: (msg: string, err?: unknown) => void;
   onSnapshot?: (snap: Snapshot) => Promise<void> | void;
+  /** Days after which the Hub releases a quiet claim (`writes.claims` on, with the App); null when it doesn't. */
+  releaseDays?: number | null;
 }
 
 /** Who a model is built for: their login and the roles of their sign-in teams. */
@@ -121,7 +123,10 @@ export class WidgetService {
     this.repoId ??= await findRepoId(this.o.db, this.o.config.repo.owner, this.o.config.repo.name);
     // Offers of issues taken or closed since: before the snapshot reads them.
     if (this.repoId != null) await dropSpentOffers(this.o.db, this.repoId);
-    const snap = await loadSnapshot(this.o.db, this.repoId, this.o.config);
+    const snap: Snapshot = {
+      ...(await loadSnapshot(this.o.db, this.repoId, this.o.config)),
+      releaseDays: this.o.releaseDays ?? null,
+    };
     if (await this.loadRules()) this.accessPending = true;
     this.snapshot = snap;
     this.scoped.clear();

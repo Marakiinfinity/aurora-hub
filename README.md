@@ -21,8 +21,9 @@ It reads GitHub: webhooks keep it current, and a GraphQL reconcile every
 10 minutes catches anything missed, on the GitHub App's own quota (or a
 read-only token's, without an App: [GitHub App](docs/github-app.md)). It
 writes only the few things [docs/writes.md](docs/writes.md) lists, each
-switched on by whoever runs it (a claim made the claimer's assignment,
-for now).
+switched on by whoever runs it (for now, a claim made the claimer's
+assignment and their issue In progress on the board, and a quiet claim
+released after 14 days).
 
 ## Features
 
@@ -101,7 +102,8 @@ for now).
   contributor to take (their picks, then the Todo issues carrying a label of
   their areas), in their queue's order. A claim makes an issue theirs in
   the Hub (in their Today, offered to no one else), and on GitHub with
-  `writes.claims` on, until they or a planner let it go; their own issues with the PRs closing them or referring to them
+  `writes.claims` on (In progress on the board with `writes.status`),
+  until they or a planner let it go, or it is quiet for 14 days; their own issues with the PRs closing them or referring to them
   (`Refs #n`). Their open PRs,
   grouped by whose move it is, each in a plain sentence with a progress
   track, the description shown only when incomplete, their review slots and

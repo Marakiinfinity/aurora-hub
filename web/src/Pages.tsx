@@ -839,6 +839,7 @@ function TheirRows({
               </span>
             ) : null}
             {'claimedAt' in i && i.github ? <ClaimOnGithub state={i.github} /> : null}
+            {'claimedAt' in i && i.quiet ? <QuietClaim quiet={i.quiet} /> : null}
             {i.prs.length ? (
               i.prs.map((p) => (
                 <a key={p.number} href={prPath(p.number)} onClick={follow(prPath(p.number))}>
@@ -1068,6 +1069,32 @@ export function ContributePage() {
         </>
       )}
     </Shell>
+  );
+}
+
+/**
+ * A claim gone quiet, and when the Hub releases it unless something moves on the issue (docs/writes.md):
+ * a commit or PR naming it, a comment, any change to it.
+ */
+function QuietClaim({ quiet }: { quiet: NonNullable<ClaimedIssue['quiet']> }) {
+  const since = new Date(quiet.since).toLocaleDateString();
+  if (!quiet.releaseAt)
+    return (
+      <span
+        className="tag tone-warn"
+        title={`Nothing has moved on it since ${since}: a planner may ask where it stands.`}
+      >
+        quiet since <Since at={quiet.since} />
+      </span>
+    );
+  const days = Math.ceil((Date.parse(quiet.releaseAt) - Date.now()) / 86_400_000);
+  return (
+    <span
+      className="tag tone-warn"
+      title={`Nothing has moved on it since ${since}. The Hub lets it go on ${new Date(quiet.releaseAt).toLocaleDateString()} unless something does: a PR that names it, a comment, any change to the issue.`}
+    >
+      quiet: released {days <= 0 ? 'today' : `in ${days} day${days === 1 ? '' : 's'}`}
+    </span>
   );
 }
 

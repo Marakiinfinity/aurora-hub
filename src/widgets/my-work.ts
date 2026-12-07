@@ -66,6 +66,7 @@ import {
   type SnapshotPr,
 } from './model.js';
 import { type BuildsModel, buildBuilds } from './phase2.js';
+import { claimActivity } from './quiet-claims.js';
 import { OFFLINE_MS, reviewedPr, waitingSessions } from './work.js';
 
 /** A Claude session waiting for its human, as a person's work shows it. */
@@ -638,6 +639,12 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
   };
 }
 
+/** When the Hub releases a quiet claim, in days from now: "released in 3 days", "released today". */
+export function releaseIn(at: string, now: Date): string {
+  const days = Math.ceil((Date.parse(at) - now.getTime()) / 86_400_000);
+  return days <= 0 ? 'released today' : `released in ${days} day${days === 1 ? '' : 's'}`;
+}
+
 /**
  * The project manager's items: Triage issues with no Priority or nobody
  * assigned, In progress issues nobody is on; in Waiting Review, an issue
@@ -779,15 +786,11 @@ function plannerItems(
       );
   }
 
-  // Claims gone quiet: no PR, no update since the claim or for staleDays.
-  for (const c of snap.claims ?? []) {
+  // Claims gone quiet: no PR, no update since the claim or for staleDays (./quiet-claims.ts).
+  for (const { claim: c, since: last, releaseAt } of claimActivity(snap)) {
     const b = snap.board.find((x) => x.number === c.number);
     const i = issueOf.get(c.number);
-    if (!i || isEpic(i) || closing.has(c.number) || (b && (b.boardStatus === TO_TEST || b.boardStatus === 'Done')))
-      continue;
-    const updated = b?.updatedAt ?? i.updatedAt;
-    const last = Date.parse(c.at) > Date.parse(updated) ? c.at : updated;
-    if (ago(last) < staleMs) continue;
+    if (!i || ago(last) < staleMs) continue;
     out.push(
       base({
         // Not issue-<n>: the issue can have a board item of its own (no QA, no answer…), and one key shows once.
@@ -795,7 +798,10 @@ function plannerItems(
         kind: 'issue',
         ...project,
         reason: 'claim-quiet',
-        why: `claimed by ${c.login}, quiet for ${snap.staleDays} days`,
+        // With the release on, when: the card's line is short, and its avatar names the claimer.
+        why: releaseAt
+          ? `quiet: ${releaseIn(releaseAt, now)}`
+          : `claimed by ${c.login}, quiet for ${snap.staleDays} days`,
         since: last,
         age: ageOf('review', last, now, { slow: snap.staleDays * 24, stuck: snap.staleDays * 48 }),
         order: rank(issueInput(c.number, i.labels, last), none),

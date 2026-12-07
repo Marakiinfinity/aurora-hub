@@ -4,8 +4,8 @@ The Hub reads GitHub through its own GitHub App: webhooks push changes, and
 its installation token (rate limit of its own, not the agents' shared 5,000
 an hour) runs the backfill, the per-PR refresh and the 10-minute reconcile.
 The App writes only what [the write path](writes.md) allows: assigning
-and unassigning someone on an issue, each switched on in
-`hub.config.yaml`.
+and unassigning someone on an issue, the Hub's comment on a quiet claim's
+release, and the board's Status, each switched on in `hub.config.yaml`.
 
 ## 1. Register the App
 
@@ -38,23 +38,23 @@ Two ways, the same App either way:
 
 Repository:
 
-| Permission      | Access         | Why                                                                                                                                                                     |
-| --------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Metadata        | Read           | required by GitHub                                                                                                                                                      |
-| Contents        | Read           | `TASKS.md`, `push` events                                                                                                                                               |
-| Pull requests   | Read           | PRs, reviews, merge queue                                                                                                                                               |
-| Issues          | Read and write | issues, PR comments, who commented on a QA's issue and when, milestones, crash reports (their body, read on arrival); write: a claim's assignment ([writes](writes.md)) |
-| Checks          | Read           | check runs and suites                                                                                                                                                   |
-| Actions         | Read           | workflow runs and jobs, fork runs awaiting approval                                                                                                                     |
-| Commit statuses | Read           | status contexts                                                                                                                                                         |
-| Administration  | **No access**  | only needed for live runner status; not granted: the Build health card works runners out from their jobs (Workflow job events)                                          |
+| Permission      | Access         | Why                                                                                                                                                                                                      |
+| --------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Metadata        | Read           | required by GitHub                                                                                                                                                                                       |
+| Contents        | Read           | `TASKS.md`, `push` events                                                                                                                                                                                |
+| Pull requests   | Read           | PRs, reviews, merge queue                                                                                                                                                                                |
+| Issues          | Read and write | issues, PR comments, who commented on a QA's issue and when, milestones, crash reports (their body, read on arrival); write: a claim's assignment, a quiet claim's release comment ([writes](writes.md)) |
+| Checks          | Read           | check runs and suites                                                                                                                                                                                    |
+| Actions         | Read           | workflow runs and jobs, fork runs awaiting approval                                                                                                                                                      |
+| Commit statuses | Read           | status contexts                                                                                                                                                                                          |
+| Administration  | **No access**  | only needed for live runner status; not granted: the Build health card works runners out from their jobs (Workflow job events)                                                                           |
 
 Organisation:
 
-| Permission | Access | Why                                                                                                                                   |
-| ---------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Projects   | Read   | the **Aurora Team Planning** board: its Status and QA fields                                                                          |
-| Members    | Read   | the sign-in teams' membership at sign-in and hourly after, the People lists, and the organisation's teams for the planners to add one |
+| Permission | Access         | Why                                                                                                                                                         |
+| ---------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Projects   | Read and write | the **Aurora Team Planning** board: its Status and QA fields; write: a claimed issue's Status, Todo ⇄ In progress, and no other field ([writes](writes.md)) |
+| Members    | Read           | the sign-in teams' membership at sign-in and hourly after, the People lists, and the organisation's teams for the planners to add one                       |
 
 ### Events
 
@@ -88,13 +88,15 @@ repositories** › `Aurora-Viewer`:
 - a member clicks **Request**: GitHub asks the owners, and the App is
   installed once one of them approves it (organisation settings › GitHub
   Apps › Pending requests). The installation page lists the permissions
-  above for them to check: all read-only but Issues.
+  above for them to check: all read-only but Issues and Projects.
 
-An installation made before the write path (#101) has Issues: Read. Once
-the App's settings ask for Read and write, GitHub asks an organisation
-owner to accept the new permission (organisation settings › GitHub Apps ›
-the App › Review request); until then each write fails and the history
-says so. Switch the writes on in `hub.config.yaml` once it is accepted.
+An installation made before the write path (#101) has Issues: Read and
+the organisation's Projects: Read. Once the App's settings ask for Read
+and write, GitHub asks an organisation owner to accept the new
+permissions (organisation settings › GitHub Apps › the App › Review
+request); until then each write fails and the history says so. Switch
+the writes on in `hub.config.yaml` once accepted: `writes.claims` needs
+Issues, `writes.status` Projects.
 
 The Hub finds the installation by itself (`GET /repos/{owner}/{repo}/installation`).
 

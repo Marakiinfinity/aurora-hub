@@ -10,24 +10,31 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ownersOf } from '../../src/auth/roster.js';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
+import { releaseQuietClaims } from '../../src/contribute/release.js';
 import { claimIssue, dropSpentOffers, loadClaims, offerIssue, releaseClaim } from '../../src/contribute/store.js';
 import type { Db } from '../../src/db/client.js';
-import { githubWrites, issueOffers, issues } from '../../src/db/schema.js';
+import { accessLog, githubWrites, issueClaims, issueOffers, issues } from '../../src/db/schema.js';
+import { QUIET_RELEASE_DAYS, QUIET_RELEASE_NOTE } from '../../src/domain/contribute.js';
 import { GitHubRateLimitError } from '../../src/github/client.js';
 import {
   abandonQueued,
+  CANCELLED,
+  commentMarker,
+  HUB,
   loadWriteLog,
   NOT_ASSIGNABLE,
   processWrite,
   requeueSending,
+  SWITCHED,
 } from '../../src/github/write-queue.js';
-import type { GitHubWriter, RestIssue } from '../../src/github/writes.js';
+import type { BoardItem, GitHubWriter, RestIssue } from '../../src/github/writes.js';
 import { buildServer } from '../../src/http/server.js';
 import { localBus } from '../../src/redis.js';
 import { storeIssueRest } from '../../src/sync/repo-store.js';
 import { upsertRepoInfo } from '../../src/sync/store.js';
 import type { ContributeModel } from '../../src/widgets/contribute.js';
 import { WidgetService } from '../../src/widgets/service.js';
+import { loadSnapshot } from '../../src/widgets/snapshot.js';
 import { testDb } from '../helpers/db.js';
 
 const ORIGIN = 'https://hub.example.test';
@@ -89,7 +96,49 @@ class FakeGitHub implements GitHubWriter {
     );
     return this.answer(n);
   }
+  /** Each issue's Status on the board; an issue not in it isn't on the board. */
+  board = new Map<number, string | null>();
+  comments: { n: number; body: string; url: string }[] = [];
+  /** A comment is posted, then the answer is lost: the write fails after GitHub took it. */
+  loseAnswer = false;
+  async boardItem(n: number, project: string): Promise<BoardItem | null> {
+    this.calls.push(`board #${n} ${project}`);
+    if (this.fail) throw this.fail;
+    if (!this.board.has(n)) return null;
+    const names = ['Triage', 'Todo', 'In progress', 'Waiting Review', 'Done'];
+    return {
+      projectId: 'P_1',
+      itemId: `PVTI_${n}`,
+      fieldId: 'F_status',
+      status: this.board.get(n) ?? null,
+      options: Object.fromEntries(names.map((name) => [name, `O_${name}`])),
+    };
+  }
+  async setStatus(item: BoardItem, status: string) {
+    const n = Number(item.itemId.slice('PVTI_'.length));
+    this.calls.push(`status #${n} ${status}`);
+    if (this.fail) throw this.fail;
+    this.board.set(n, status);
+  }
+  async findComment(n: number, marker: string, _since: string) {
+    this.calls.push(`find #${n}`);
+    return this.comments.find((c) => c.n === n && c.body.includes(marker))?.url ?? null;
+  }
+  async comment(n: number, body: string) {
+    this.calls.push(`comment #${n}`);
+    if (this.fail) throw this.fail;
+    const url = `https://github.com/x/issues/${n}#issuecomment-${this.comments.length + 1}`;
+    this.comments.push({ n, body, url });
+    if (this.loseAnswer) {
+      this.loseAnswer = false;
+      throw Object.assign(new Error('socket hang up'), { status: 502 });
+    }
+    return url;
+  }
 }
+
+/** The claims switched on, the board's Status off: PR 4a's writes. */
+const ON = { claims: true };
 
 let db: Db;
 let close: () => Promise<void>;
@@ -109,11 +158,15 @@ const writes = async () =>
 const claimOf = async (n: number) => (await loadClaims(db)).find((c) => c.number === n);
 const assigneesOf = async (n: number) =>
   (await db.select({ a: issues.assignees }).from(issues).where(eq(issues.number, n)))[0]?.a;
-const work = (at = NOW) => processWrite(db, gh, REPO.id, at);
+/**
+ * Sends the next due write; by default as of now, never before the real clock: under load a write
+ * queued after NOW (its due time is the database's own) would not be due yet.
+ */
+const work = (at?: Date) => processWrite(db, gh, REPO.id, at ?? new Date(Math.max(NOW.getTime(), Date.now() + 1000)));
 
 describe('a claim, with the switch on', () => {
   it('queues their assignment, which the worker makes, keeping what GitHub answered', async () => {
-    expect(await claimIssue(db, 10, 'Carla', true)).toBe('claimed');
+    expect(await claimIssue(db, 10, 'Carla', ON)).toBe('claimed');
     expect((await claimOf(10))?.github).toBe('queued');
     expect(await writes()).toEqual([['assign', 10, 'Carla', 'queued']]);
 
@@ -128,7 +181,7 @@ describe('a claim, with the switch on', () => {
 
   it('holds while they are its only assignee, and the offers of it with it; ends when GitHub says otherwise', async () => {
     await offerIssue(db, 10, 'Dana', 'pm');
-    await claimIssue(db, 10, 'Carla', true);
+    await claimIssue(db, 10, 'Carla', ON);
     await work();
     await dropSpentOffers(db, REPO.id);
     expect((await claimOf(10))?.github).toBe('assigned');
@@ -142,9 +195,9 @@ describe('a claim, with the switch on', () => {
   });
 
   it('ends when GitHub takes them off once the Hub had assigned them; a claim of the Hub alone holds unassigned', async () => {
-    await claimIssue(db, 10, 'Carla', true);
+    await claimIssue(db, 10, 'Carla', ON);
     await work();
-    await claimIssue(db, 11, 'Carla', false);
+    await claimIssue(db, 11, 'Carla', {});
     await storeIssueRest(db, REPO.id, rest(10, [], later(60_000).toISOString()));
     await dropSpentOffers(db, REPO.id);
     expect(await claimOf(10)).toBeUndefined();
@@ -152,14 +205,14 @@ describe('a claim, with the switch on', () => {
   });
 
   it("stays the Hub's when GitHub can't assign them yet, or drops them without a word", async () => {
-    await claimIssue(db, 10, 'Eve', true);
+    await claimIssue(db, 10, 'Eve', ON);
     expect(await work()).toMatchObject({ state: 'skipped' });
     expect(gh.calls).toEqual(['can #10 Eve']);
     expect((await claimOf(10))?.github).toBe('hub-only');
     expect(await assigneesOf(10)).toEqual([]);
 
     gh.drops = true;
-    await claimIssue(db, 11, 'Dana', true);
+    await claimIssue(db, 11, 'Dana', ON);
     expect(await work()).toMatchObject({ state: 'skipped' });
     expect((await claimOf(11))?.github).toBe('hub-only');
     const [, skipped] = await db.select().from(githubWrites).orderBy(githubWrites.id);
@@ -173,10 +226,10 @@ describe('a claim, with the switch on', () => {
 describe('a claim and GitHub at once', () => {
   it("let go while its assignment is being made: undone after, and the planners' offers kept", async () => {
     await offerIssue(db, 10, 'Dana', 'pm');
-    await claimIssue(db, 10, 'Carla', true);
+    await claimIssue(db, 10, 'Carla', ON);
     // Carla lets it go while GitHub is assigning her.
     gh.during = async () => {
-      await releaseClaim(db, 10, 'Carla', false, true);
+      await releaseClaim(db, 10, 'Carla', false, ON);
       await dropSpentOffers(db, REPO.id);
     };
     expect(await work()).toMatchObject({ kind: 'assign', state: 'done' });
@@ -191,10 +244,10 @@ describe('a claim and GitHub at once', () => {
   });
 
   it('let go and claimed again while the first is being made: the new claim waits for its own', async () => {
-    await claimIssue(db, 10, 'Carla', true);
+    await claimIssue(db, 10, 'Carla', ON);
     gh.during = async () => {
-      await releaseClaim(db, 10, 'Carla', false, true);
-      await claimIssue(db, 10, 'Carla', true);
+      await releaseClaim(db, 10, 'Carla', false, ON);
+      await claimIssue(db, 10, 'Carla', ON);
     };
     await work();
     // The first assign didn't mark the new claim.
@@ -209,7 +262,7 @@ describe('a claim and GitHub at once', () => {
 
   it('ended on GitHub before its assignment was sent: never sent', async () => {
     gh.fail = Object.assign(new Error('Bad gateway'), { status: 502 });
-    await claimIssue(db, 10, 'Carla', true);
+    await claimIssue(db, 10, 'Carla', ON);
     await work();
     gh.fail = null;
     // A maintainer assigns Bob meanwhile: GitHub wins.
@@ -222,7 +275,7 @@ describe('a claim and GitHub at once', () => {
   });
 
   it('a queued assign whose claim is gone, or whose issue closed, is cancelled by the worker', async () => {
-    await claimIssue(db, 10, 'Carla', true);
+    await claimIssue(db, 10, 'Carla', ON);
     await storeIssueRest(db, REPO.id, { ...rest(10, [], later(1000).toISOString()), state: 'closed' });
     expect(await work()).toMatchObject({ state: 'cancelled' });
     expect(gh.calls).toEqual([]);
@@ -231,19 +284,19 @@ describe('a claim and GitHub at once', () => {
 
 describe('with the switch off', () => {
   it('a claim spent by their own assignment on GitHub, as it always was', async () => {
-    await claimIssue(db, 10, 'Carla', false);
+    await claimIssue(db, 10, 'Carla', {});
     await storeIssueRest(db, REPO.id, rest(10, ['Carla'], later(1000).toISOString()));
     await dropSpentOffers(db, REPO.id);
     expect(await claimOf(10)).toBeUndefined();
   });
 
   it('nothing queued is ever sent, and letting go queues nothing', async () => {
-    await claimIssue(db, 10, 'Carla', true);
+    await claimIssue(db, 10, 'Carla', ON);
     await work();
-    await claimIssue(db, 11, 'Dana', true);
+    await claimIssue(db, 11, 'Dana', ON);
     // The switch turned off, the Hub started again.
     await abandonQueued(db);
-    await releaseClaim(db, 10, 'Carla', false, false);
+    await releaseClaim(db, 10, 'Carla', false, {});
     expect(await writes()).toEqual([
       ['assign', 10, 'Carla', 'done'],
       ['assign', 11, 'Dana', 'cancelled'],
@@ -255,8 +308,8 @@ describe('with the switch off', () => {
 
 describe('a claim let go', () => {
   it('before its assignment was made: never made, and out of the history', async () => {
-    await claimIssue(db, 10, 'Carla', true);
-    expect(await releaseClaim(db, 10, 'Carla', false, true)).toBe('Carla');
+    await claimIssue(db, 10, 'Carla', ON);
+    expect(await releaseClaim(db, 10, 'Carla', false, ON)).toBe('Carla');
     expect(await writes()).toEqual([['assign', 10, 'Carla', 'cancelled']]);
     expect(await loadWriteLog(db)).toEqual([]);
     expect(await work()).toBeNull();
@@ -264,9 +317,9 @@ describe('a claim let go', () => {
   });
 
   it('once made: unassigned, by its claimer or by a planner', async () => {
-    await claimIssue(db, 10, 'Carla', true);
+    await claimIssue(db, 10, 'Carla', ON);
     await work();
-    await releaseClaim(db, 10, 'pm', true, true);
+    await releaseClaim(db, 10, 'pm', true, ON);
     expect(await writes()).toEqual([
       ['assign', 10, 'Carla', 'done'],
       ['unassign', 10, 'Carla', 'queued'],
@@ -278,11 +331,11 @@ describe('a claim let go', () => {
   });
 
   it("never unassigns a claim the Hub didn't make on GitHub", async () => {
-    await claimIssue(db, 10, 'Carla', false);
-    await releaseClaim(db, 10, 'Carla', false, true);
-    await claimIssue(db, 11, 'Eve', true);
+    await claimIssue(db, 10, 'Carla', {});
+    await releaseClaim(db, 10, 'Carla', false, ON);
+    await claimIssue(db, 11, 'Eve', ON);
     await work();
-    await releaseClaim(db, 11, 'Eve', false, true);
+    await releaseClaim(db, 11, 'Eve', false, ON);
     expect(await writes()).toEqual([['assign', 11, 'Eve', 'skipped']]);
   });
 });
@@ -290,7 +343,7 @@ describe('a claim let go', () => {
 describe('what GitHub refuses', () => {
   it('for good (the permission not accepted): failed at once, the claim the Hub’s', async () => {
     gh.fail = Object.assign(new Error('Resource not accessible by integration'), { status: 403 });
-    await claimIssue(db, 10, 'Carla', true);
+    await claimIssue(db, 10, 'Carla', ON);
     expect(await work()).toMatchObject({ state: 'failed' });
     expect((await claimOf(10))?.github).toBe('failed');
     const [w] = await db.select().from(githubWrites);
@@ -299,14 +352,14 @@ describe('what GitHub refuses', () => {
 
   it("for now: tried again later, five times at most; its issue's next writes wait, other issues' don't", async () => {
     gh.fail = Object.assign(new Error('Bad gateway'), { status: 502 });
-    await claimIssue(db, 10, 'Carla', true);
+    await claimIssue(db, 10, 'Carla', ON);
     expect(await work()).toMatchObject({ number: 10, state: 'queued' });
     gh.fail = null;
     // Another issue's write goes through meanwhile.
-    await claimIssue(db, 11, 'Dana', true);
+    await claimIssue(db, 11, 'Dana', ON);
     expect(await work(later(1000))).toMatchObject({ number: 11, state: 'done' });
     // #10's release waits behind its assign.
-    await releaseClaim(db, 10, 'Carla', false, true);
+    await releaseClaim(db, 10, 'Carla', false, ON);
     expect(await writes()).toEqual([
       ['assign', 10, 'Carla', 'cancelled'],
       ['assign', 11, 'Dana', 'done'],
@@ -316,7 +369,7 @@ describe('what GitHub refuses', () => {
     expect(await work(later(2000))).toMatchObject({ kind: 'unassign', number: 10, state: 'done' });
 
     gh.fail = Object.assign(new Error('Bad gateway'), { status: 502 });
-    await claimIssue(db, 12, 'Carla', true);
+    await claimIssue(db, 12, 'Carla', ON);
     let at = later(100_000);
     for (let i = 0; i < 4; i++) {
       expect(await work(at)).toMatchObject({ state: 'queued' });
@@ -327,15 +380,15 @@ describe('what GitHub refuses', () => {
 
   it("a 401 is tried again: the installation's token, not a refusal", async () => {
     gh.fail = Object.assign(new Error('Bad credentials'), { status: 401 });
-    await claimIssue(db, 10, 'Carla', true);
+    await claimIssue(db, 10, 'Carla', ON);
     expect(await work()).toMatchObject({ state: 'queued' });
   });
 
   it("a write left `sending` holds its issue's next writes until it is made", async () => {
-    await claimIssue(db, 10, 'Carla', true);
+    await claimIssue(db, 10, 'Carla', ON);
     await db.update(githubWrites).set({ state: 'sending' });
-    await releaseClaim(db, 10, 'Carla', false, true);
-    await claimIssue(db, 11, 'Dana', true);
+    await releaseClaim(db, 10, 'Carla', false, ON);
+    await claimIssue(db, 11, 'Dana', ON);
     // #10's unassign waits; #11 goes.
     expect(await work()).toMatchObject({ number: 11, state: 'done' });
     expect(await work()).toBeNull();
@@ -344,7 +397,7 @@ describe('what GitHub refuses', () => {
   it('a rate limit: waits until GitHub said, without counting a try', async () => {
     const until = later(10 * 60_000);
     gh.fail = new GitHubRateLimitError(until, 'core quota used up');
-    await claimIssue(db, 10, 'Carla', true);
+    await claimIssue(db, 10, 'Carla', ON);
     expect(await work()).toMatchObject({ state: 'queued' });
     const [w] = await db.select().from(githubWrites);
     expect(w?.attempts).toBe(0);
@@ -352,7 +405,7 @@ describe('what GitHub refuses', () => {
   });
 
   it('a write left mid-way by a crash is queued again', async () => {
-    await claimIssue(db, 10, 'Carla', true);
+    await claimIssue(db, 10, 'Carla', ON);
     await db.update(githubWrites).set({ state: 'sending' });
     expect(await work()).toBeNull();
     await requeueSending(db);
@@ -362,11 +415,11 @@ describe('what GitHub refuses', () => {
 
 describe('the history', () => {
   it('says what was written, at whose asking, newest first, and why one was not', async () => {
-    await claimIssue(db, 10, 'Carla', true);
+    await claimIssue(db, 10, 'Carla', ON);
     await work(later(1000));
-    await releaseClaim(db, 10, 'pm', true, true);
+    await releaseClaim(db, 10, 'pm', true, ON);
     await work(later(2000));
-    await claimIssue(db, 11, 'Eve', true);
+    await claimIssue(db, 11, 'Eve', ON);
     await work(later(3000));
     expect((await loadWriteLog(db)).map(({ by, text, state }) => [by, text, state])).toEqual([
       ['Eve', `couldn't get themselves assigned to #11 on GitHub: ${NOT_ASSIGNABLE}`, 'skipped'],
@@ -464,5 +517,257 @@ describe('the routes', () => {
     expect((await contribute('carla')).people[0]?.claimed).toEqual([
       expect.objectContaining({ number: 10, github: null }),
     ]);
+  });
+});
+
+/** The claims and the board's Status switched on. */
+const BOTH = { claims: true, status: true };
+const statusOf = async (n: number) =>
+  (await db.select({ s: issues.boardStatus }).from(issues).where(eq(issues.number, n)))[0]?.s;
+/** Sends every write due, one at a time, as the worker does. */
+const workAll = async (at?: Date) => {
+  while (await work(at));
+};
+
+describe("the board's Status, with its switch on", () => {
+  beforeEach(() => {
+    for (const n of [10, 11, 12]) gh.board.set(n, 'Todo');
+  });
+
+  it('a claim moves its issue to In progress after the assignment, and back to Todo once let go', async () => {
+    await claimIssue(db, 10, 'Carla', BOTH);
+    expect(await writes()).toEqual([
+      ['assign', 10, 'Carla', 'queued'],
+      ['status', 10, 'Carla', 'queued'],
+    ]);
+    await workAll();
+    expect(gh.calls).toEqual([
+      'can #10 Carla',
+      'assign #10 Carla',
+      'board #10 Aurora Team Planning',
+      'status #10 In progress',
+    ]);
+    expect(gh.board.get(10)).toBe('In progress');
+    // Kept at once, before the webhook.
+    expect(await statusOf(10)).toBe('In progress');
+
+    gh.calls = [];
+    await releaseClaim(db, 10, 'Carla', false, BOTH);
+    await workAll();
+    expect(gh.calls).toEqual(['unassign #10 Carla', 'board #10 Aurora Team Planning', 'status #10 Todo']);
+    expect(gh.board.get(10)).toBe('Todo');
+    expect((await loadWriteLog(db)).map((w) => w.text)).toEqual([
+      'got #10 moved to Todo on the board',
+      'got themselves unassigned from #10 on GitHub',
+      'got #10 moved to In progress on the board',
+      'got themselves assigned to #10 on GitHub',
+    ]);
+  });
+
+  it('moves only Todo to In progress and back: never from Triage or another, never an issue off the board', async () => {
+    gh.board.set(10, 'Triage');
+    gh.board.delete(11);
+    await claimIssue(db, 10, 'Carla', BOTH);
+    await claimIssue(db, 11, 'Dana', BOTH);
+    await workAll();
+    expect(gh.calls.filter((c) => c.startsWith('status'))).toEqual([]);
+    expect(gh.board.get(10)).toBe('Triage');
+    const cancelled = (await db.select().from(githubWrites).orderBy(githubWrites.id)).filter(
+      (w) => w.kind === 'status',
+    );
+    expect(cancelled.map((w) => [w.number, w.state, w.error])).toEqual([
+      [10, 'cancelled', CANCELLED.moved],
+      [11, 'cancelled', CANCELLED.offBoard],
+    ]);
+    // Nothing happened on GitHub: out of the history.
+    expect((await loadWriteLog(db)).map((w) => w.text)).toEqual([
+      'got themselves assigned to #11 on GitHub',
+      'got themselves assigned to #10 on GitHub',
+    ]);
+
+    // Moved on by someone since (Waiting Review): let go, it stays there.
+    gh.board.set(12, 'Todo');
+    await claimIssue(db, 12, 'Carla', BOTH);
+    await workAll();
+    gh.board.set(12, 'Waiting Review');
+    await releaseClaim(db, 12, 'Carla', false, BOTH);
+    await workAll();
+    expect(gh.board.get(12)).toBe('Waiting Review');
+  });
+
+  it('let go before its In progress was sent: neither is, and nothing goes back to Todo', async () => {
+    await claimIssue(db, 10, 'Carla', BOTH);
+    await releaseClaim(db, 10, 'Carla', false, BOTH);
+    await workAll();
+    expect(gh.calls).toEqual([]);
+    expect(await writes()).toEqual([
+      ['assign', 10, 'Carla', 'cancelled'],
+      ['status', 10, 'Carla', 'cancelled'],
+    ]);
+  });
+
+  it('back to Todo only once nobody holds it: not when someone else is assigned or claimed it since', async () => {
+    await claimIssue(db, 10, 'Carla', BOTH);
+    await claimIssue(db, 11, 'Carla', BOTH);
+    await workAll();
+    // #10: let go, and someone else assigned on GitHub before the Todo is sent.
+    await releaseClaim(db, 10, 'Carla', false, BOTH);
+    await work();
+    await storeIssueRest(db, REPO.id, rest(10, ['bob'], later(60_000).toISOString()));
+    await work();
+    // #11: let go, and claimed again by Dana before the Todo is sent.
+    await releaseClaim(db, 11, 'Carla', false, BOTH);
+    await work();
+    await claimIssue(db, 11, 'Dana', BOTH);
+    await workAll();
+    expect(gh.board.get(10)).toBe('In progress');
+    expect(gh.board.get(11)).toBe('In progress');
+    const rows = (await db.select().from(githubWrites).orderBy(githubWrites.id)).filter((w) => w.kind === 'status');
+    expect(rows.map((w) => [w.number, w.login, w.value, w.state, w.error])).toEqual([
+      [10, 'Carla', 'In progress', 'done', null],
+      [11, 'Carla', 'In progress', 'done', null],
+      [10, 'Carla', 'Todo', 'cancelled', CANCELLED.taken],
+      [11, 'Carla', 'Todo', 'cancelled', CANCELLED.taken],
+      // Dana's: In progress already.
+      [11, 'Dana', 'In progress', 'cancelled', CANCELLED.moved],
+    ]);
+  });
+
+  it('no In progress for a claim ended before it was sent', async () => {
+    await claimIssue(db, 10, 'Carla', BOTH);
+    await work();
+    await storeIssueRest(db, REPO.id, rest(10, ['Carla', 'bob'], later(60_000).toISOString()));
+    await dropSpentOffers(db, REPO.id);
+    await workAll();
+    expect(gh.board.get(10)).toBe('Todo');
+    expect((await writes()).at(-1)).toEqual(['status', 10, 'Carla', 'cancelled']);
+  });
+
+  it("with the claims off, a claim moves the Status alone: the Hub's claim holds unassigned", async () => {
+    await claimIssue(db, 10, 'Eve', { status: true });
+    expect(await writes()).toEqual([['status', 10, 'Eve', 'queued']]);
+    await workAll();
+    expect(gh.board.get(10)).toBe('In progress');
+    await releaseClaim(db, 10, 'Eve', false, { status: true });
+    await workAll();
+    expect(gh.board.get(10)).toBe('Todo');
+    expect(gh.calls.filter((c) => /assign/.test(c))).toEqual([]);
+  });
+
+  it('refused by GitHub (the Projects permission not accepted): failed at once, said in the history', async () => {
+    await claimIssue(db, 10, 'Carla', BOTH);
+    await work();
+    gh.fail = Object.assign(new Error('Resource not accessible by integration'), { status: 403 });
+    expect(await work()).toMatchObject({ kind: 'status', state: 'failed' });
+    expect((await loadWriteLog(db))[0]?.text).toBe(
+      "couldn't get #10 moved to In progress on the board (403: Resource not accessible by integration)",
+    );
+    // The claim and its assignment stand.
+    expect((await claimOf(10))?.github).toBe('assigned');
+  });
+
+  it('switched off, its queued writes are cancelled at start; the claims kept on keep theirs', async () => {
+    await claimIssue(db, 10, 'Carla', BOTH);
+    await abandonQueued(db, SWITCHED.claims);
+    expect(await writes()).toEqual([
+      ['assign', 10, 'Carla', 'queued'],
+      ['status', 10, 'Carla', 'cancelled'],
+    ]);
+    expect((await claimOf(10))?.github).toBe('queued');
+  });
+});
+
+describe('a quiet claim', () => {
+  const DAY = 86_400_000;
+  /** The snapshot the release reads, with the release on, the claims claimed `days` ago. */
+  const snapshot = async (days: number) => {
+    await db.update(issueClaims).set({ claimedAt: new Date(NOW.getTime() - days * DAY).toISOString() });
+    const snap = await loadSnapshot(db, REPO.id, { bots: [] });
+    return { ...snap, releaseDays: QUIET_RELEASE_DAYS };
+  };
+  /** Nothing moved on the issue since long before the claim. */
+  const longAgo = (n: number) =>
+    db
+      .update(issues)
+      .set({ updatedAt: new Date(NOW.getTime() - 60 * DAY).toISOString() })
+      .where(eq(issues.number, n));
+  beforeEach(async () => {
+    gh.board.set(10, 'Todo');
+    await longAgo(10);
+  });
+
+  it('is released after 14 days: the Hub says so on the issue, then unassigns them and moves it back to Todo', async () => {
+    await claimIssue(db, 10, 'Carla', BOTH);
+    await workAll();
+    // GitHub's answer moved its last update: back to long ago, as a quiet claim's issue is.
+    await longAgo(10);
+    expect(await releaseQuietClaims(db, await snapshot(13), BOTH, NOW)).toEqual([]);
+    expect(await releaseQuietClaims(db, await snapshot(15), BOTH, NOW)).toEqual([10]);
+    expect(await claimOf(10)).toBeUndefined();
+    const rows = (await db.select().from(githubWrites).orderBy(githubWrites.id)).slice(2);
+    expect(rows.map((w) => [w.kind, w.askedBy, w.value])).toEqual([
+      ['comment', HUB, QUIET_RELEASE_NOTE],
+      ['unassign', HUB, null],
+      ['status', HUB, 'Todo'],
+    ]);
+
+    gh.calls = [];
+    await workAll();
+    expect(gh.calls).toEqual([
+      'comment #10',
+      'unassign #10 Carla',
+      'board #10 Aurora Team Planning',
+      'status #10 Todo',
+    ]);
+    expect(gh.comments[0]?.body).toBe(`${QUIET_RELEASE_NOTE}\n\n${commentMarker(rows[0]?.id as number)}`);
+    const log = await loadWriteLog(db);
+    expect(log.slice(0, 3).map((w) => [w.by, w.text, w.url])).toEqual([
+      [HUB, 'got #10 moved to Todo on the board', null],
+      [HUB, 'got Carla unassigned from #10 on GitHub', null],
+      [HUB, 'got a comment posted on #10 on GitHub', 'https://github.com/x/issues/10#issuecomment-1'],
+    ]);
+    expect((await db.select().from(accessLog)).map((l) => [l.by, l.text]).at(-1)).toEqual([
+      HUB,
+      `released Carla's claim of #10, quiet for ${QUIET_RELEASE_DAYS} days`,
+    ]);
+  });
+
+  it('is not released while anything moves on the issue', async () => {
+    await claimIssue(db, 10, 'Carla', BOTH);
+    await workAll();
+    // GitHub's answer to the assignment is its last update: today.
+    expect(await releaseQuietClaims(db, await snapshot(20), BOTH, NOW)).toEqual([]);
+    expect(await claimOf(10)).toBeDefined();
+  });
+
+  it("of the Hub alone (GitHub couldn't assign them, the Status off): released with nothing written on GitHub", async () => {
+    await claimIssue(db, 10, 'Eve', ON);
+    await workAll();
+    expect(await releaseQuietClaims(db, await snapshot(15), ON, NOW)).toEqual([10]);
+    expect(await writes()).toEqual([['assign', 10, 'Eve', 'skipped']]);
+  });
+
+  it('claimed again by someone else since the snapshot: theirs is not released', async () => {
+    await claimIssue(db, 10, 'Carla', BOTH);
+    await workAll();
+    await longAgo(10);
+    const snap = await snapshot(15);
+    await releaseClaim(db, 10, 'Carla', false, {});
+    await claimIssue(db, 10, 'Dana', {});
+    expect(await releaseQuietClaims(db, snap, BOTH, NOW)).toEqual([]);
+    expect((await claimOf(10))?.login).toBe('Dana');
+  });
+
+  it('its comment is posted once, when GitHub took it and the answer was lost', async () => {
+    await claimIssue(db, 10, 'Carla', BOTH);
+    await workAll();
+    await longAgo(10);
+    await releaseQuietClaims(db, await snapshot(15), BOTH, NOW);
+    gh.loseAnswer = true;
+    expect(await work()).toMatchObject({ kind: 'comment', state: 'queued' });
+    expect(await work(later(2 * 60_000))).toMatchObject({ kind: 'comment', state: 'done' });
+    expect(gh.comments).toHaveLength(1);
+    const [comment] = (await db.select().from(githubWrites)).filter((w) => w.kind === 'comment');
+    expect(comment?.url).toBe('https://github.com/x/issues/10#issuecomment-1');
   });
 });

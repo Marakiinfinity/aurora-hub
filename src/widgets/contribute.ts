@@ -11,6 +11,7 @@ import { linkedIssues } from '../domain/issue-refs.js';
 import { compareRanked, type Ranked, rank } from '../domain/priorities.js';
 import { isEpic } from './epics.js';
 import { issuePlace, type PrView, prView, queueEntries, type Snapshot } from './model.js';
+import { claimActivity } from './quiet-claims.js';
 import { buildYourWork, type YourWork } from './your-prs.js';
 
 export interface OfferedIssue {
@@ -40,6 +41,12 @@ export interface ClaimedIssue extends TheirIssue {
   claimedAt: string;
   /** Its GitHub assignment: queued, assigned, not possible yet (`hub-only`), failed, or null (the Hub's alone). */
   github: ClaimGithub;
+  /**
+   * Gone quiet (./quiet-claims.ts): nothing has moved on it for staleDays,
+   * since `since`; `releaseAt`, when the Hub releases it unless something
+   * moves (null when it doesn't release claims). Null while it isn't quiet.
+   */
+  quiet: { since: string; releaseAt: string | null } | null;
 }
 
 export interface ContributePerson {
@@ -128,10 +135,16 @@ export function contributePerson(login: string, roles: readonly string[], snap: 
         .map((p) => ({ number: p.number, title: p.title, url: p.url, draft: p.isDraft, author: p.author })),
     }));
   const theirs = own.filter((i) => !claimOf.has(i.number)).sort((a, b) => a.number - b.number);
+  const staleMs = snap.staleDays * 86_400_000;
+  const quietOf = new Map(
+    claimActivity(snap)
+      .filter((a) => Date.parse(snap.computedAt) - Date.parse(a.since) >= staleMs)
+      .map((a) => [a.claim.number, { since: a.since, releaseAt: a.releaseAt }]),
+  );
   const claimed = own
     .flatMap((i) => {
       const c = claimOf.get(i.number);
-      return c ? [{ ...i, claimedAt: c.at, github: c.github ?? null }] : [];
+      return c ? [{ ...i, claimedAt: c.at, github: c.github ?? null, quiet: quietOf.get(i.number) ?? null }] : [];
     })
     .sort((a, b) => a.claimedAt.localeCompare(b.claimedAt) || a.number - b.number);
 

@@ -1,0 +1,98 @@
+// A claim gone quiet (src/widgets/quiet-claims.ts): when it last moved,
+// which claims can't go quiet, when the Hub releases one, and what the
+// claimer sees of it on Contribute.
+
+import { describe, expect, it } from 'vitest';
+import type { IssueClaim } from '../../src/domain/contribute.js';
+import { contributePerson } from '../../src/widgets/contribute.js';
+import type { Snapshot } from '../../src/widgets/model.js';
+import { claimActivity, claimsToRelease } from '../../src/widgets/quiet-claims.js';
+
+const NOW = new Date('2026-12-20T12:00:00.000Z');
+const DAY = 86_400_000;
+const ago = (days: number) => new Date(NOW.getTime() - days * DAY).toISOString();
+
+/** Issues 1 to 5 claimed by carla, each last updated `updated` days ago. */
+function snap(
+  o: { updated: number[]; claimedDaysAgo?: number; releaseDays?: number | null } & Partial<Snapshot>,
+): Snapshot {
+  const numbers = o.updated.map((_, i) => i + 1);
+  const claims: IssueClaim[] = numbers.map((n) => ({
+    number: n,
+    login: 'carla',
+    at: ago(o.claimedDaysAgo ?? 30),
+    github: 'assigned',
+  }));
+  return {
+    computedAt: NOW.toISOString(),
+    staleDays: 7,
+    prs: [],
+    issues: numbers.map((n, i) => ({
+      number: n,
+      title: `Issue ${n}`,
+      url: `https://github.com/x/y/issues/${n}`,
+      assignees: ['carla'],
+      labels: [],
+      updatedAt: ago(o.updated[i] as number),
+    })),
+    board: numbers.map((n, i) => ({
+      number: n,
+      title: `Issue ${n}`,
+      url: `https://github.com/x/y/issues/${n}`,
+      assignees: ['carla'],
+      labels: [],
+      boardStatus: 'In progress',
+      updatedAt: ago(o.updated[i] as number),
+    })),
+    claims,
+    releaseDays: o.releaseDays === undefined ? 14 : o.releaseDays,
+    ...o,
+  } as unknown as Snapshot;
+}
+
+describe('a quiet claim', () => {
+  it('last moved at its issue’s last update, or its claim if later; released 14 days after', () => {
+    const s = snap({ updated: [20, 2], claimedDaysAgo: 10 });
+    expect(claimActivity(s).map((a) => [a.claim.number, a.since, a.releaseAt])).toEqual([
+      [1, ago(10), ago(10 - 14)],
+      [2, ago(2), ago(2 - 14)],
+    ]);
+    expect(claimsToRelease(s, NOW)).toEqual([]);
+    expect(claimsToRelease(snap({ updated: [20, 14, 13], claimedDaysAgo: 30 }), NOW).map((c) => c.number)).toEqual([
+      1, 2,
+    ]);
+  });
+
+  it('never while an open PR names its issue, nor once it waits for its test or is Done, nor an epic', () => {
+    const s = snap({ updated: [30, 30, 30, 30, 30] });
+    s.prs = [{ number: 9, isBot: false, closesIssues: [1], refsIssues: [] } as unknown as Snapshot['prs'][number]];
+    (s.board[1] as { boardStatus: string }).boardStatus = 'Waiting Review';
+    (s.board[2] as { boardStatus: string }).boardStatus = 'Done';
+    (s.issues[3] as { issueType: string }).issueType = 'Epic';
+    expect(claimsToRelease(s, NOW).map((c) => c.number)).toEqual([5]);
+    // A bot's PR doesn't count.
+    s.prs = [{ number: 9, isBot: true, closesIssues: [5], refsIssues: [] } as unknown as Snapshot['prs'][number]];
+    expect(claimsToRelease(s, NOW).map((c) => c.number)).toContain(5);
+  });
+
+  it('never released with the release off: no time given', () => {
+    const s = snap({ updated: [30], releaseDays: null });
+    expect(claimActivity(s)[0]?.releaseAt).toBeNull();
+    expect(claimsToRelease(s, NOW)).toEqual([]);
+  });
+
+  it('tells its claimer on Contribute once quiet for staleDays, with when the Hub lets it go', () => {
+    const s = snap({ updated: [10, 3], claimedDaysAgo: 20 });
+    const claimed = contributePerson('carla', ['contributor'], s).claimed;
+    expect(claimed.map((c) => [c.number, c.quiet])).toEqual([
+      [1, { since: ago(10), releaseAt: ago(-4) }],
+      [2, null],
+    ]);
+    const off = contributePerson(
+      'carla',
+      ['contributor'],
+      snap({ updated: [10], claimedDaysAgo: 20, releaseDays: null }),
+    );
+    expect(off.claimed[0]?.quiet).toEqual({ since: ago(10), releaseAt: null });
+  });
+});

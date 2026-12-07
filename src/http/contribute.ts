@@ -8,7 +8,8 @@
 //
 // A claim counts as the assignment in the Hub, and takes the issue from
 // everyone else's offers; with `writes.claims` on it is queued as their
-// GitHub assignment too, and letting it go unassigns them (docs/writes.md). An offer or a
+// GitHub assignment too, and letting it go unassigns them; with `writes.status` on it moves
+// the issue to In progress on the board, and back to Todo once let go (docs/writes.md). An offer or a
 // claim is in the snapshot before the answer, so the next read follows it,
 // and every page whose access it changes is sent its widgets again
 // (src/widgets/service.ts).
@@ -36,8 +37,11 @@ export interface ContributeOptions {
   teamMembers?: () => Promise<TeamMember[]>;
   /** The planners' View as (src/http/viewer.ts). */
   viewAs?: ViewAs;
-  /** The write path (docs/writes.md): whether claims are made GitHub assignments, and the worker to wake. */
-  writes?: { claims: boolean; queued?: () => void };
+  /**
+   * The write path (docs/writes.md): whether claims are made GitHub
+   * assignments, whether they move the board's Status, and the worker to wake.
+   */
+  writes?: { claims: boolean; status?: boolean; queued?: () => void };
 }
 
 const number = (v: unknown) => {
@@ -48,6 +52,7 @@ const number = (v: unknown) => {
 export async function registerContribute(app: FastifyInstance, o: ContributeOptions) {
   const origin = new URL(o.publicUrl).origin;
   const user = (req: FastifyRequest) => req.user as SessionUser;
+  const switches = { claims: !!o.writes?.claims, status: !!o.writes?.status };
   const noStore = async (_req: FastifyRequest, reply: FastifyReply) => {
     reply.header('cache-control', 'no-store');
   };
@@ -169,7 +174,7 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
       return reply.code(404).send({ error: `#${n} is not offered to you` });
     }
     // Two at once: the first wins, at the database.
-    const got = await claimIssue(o.db, n, me, !!o.writes?.claims);
+    const got = await claimIssue(o.db, n, me, switches);
     if (got === 'taken') return reply.code(409).send({ error: `#${n} is claimed already` });
     if (got === 'claimed') {
       o.writes?.queued?.();
@@ -181,7 +186,7 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
   app.delete('/api/contribute/claims/:number', write, async (req, reply) => {
     const { n } = params(req);
     if (!n) return reply.code(400).send({ error: 'not an issue number' });
-    if (!(await releaseClaim(o.db, n, user(req).login, isPlanner(user(req).roles), !!o.writes?.claims)))
+    if (!(await releaseClaim(o.db, n, user(req).login, isPlanner(user(req).roles), switches)))
       return reply
         .code(404)
         .send({ error: isPlanner(user(req).roles) ? `nobody claimed #${n}` : `you have not claimed #${n}` });
