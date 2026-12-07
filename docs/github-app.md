@@ -5,7 +5,8 @@ its installation token (rate limit of its own, not the agents' shared 5,000
 an hour) runs the backfill, the per-PR refresh and the 10-minute reconcile.
 The App writes only what [the write path](writes.md) allows: assigning
 and unassigning someone on an issue, the Hub's comment on a quiet claim's
-release, and the board's Status, each switched on in `hub.config.yaml`.
+release, the board's Status, and opening an approved feature idea's issue
+([ideas](ideas.md)), each switched on in `hub.config.yaml`.
 
 ## 1. Register the App
 
@@ -38,16 +39,16 @@ Two ways, the same App either way:
 
 Repository:
 
-| Permission      | Access         | Why                                                                                                                                                                                                      |
-| --------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Metadata        | Read           | required by GitHub                                                                                                                                                                                       |
-| Contents        | Read           | `TASKS.md`, `push` events                                                                                                                                                                                |
-| Pull requests   | Read           | PRs, reviews, merge queue                                                                                                                                                                                |
-| Issues          | Read and write | issues, PR comments, who commented on a QA's issue and when, milestones, crash reports (their body, read on arrival); write: a claim's assignment, a quiet claim's release comment ([writes](writes.md)) |
-| Checks          | Read           | check runs and suites                                                                                                                                                                                    |
-| Actions         | Read           | workflow runs and jobs, fork runs awaiting approval                                                                                                                                                      |
-| Commit statuses | Read           | status contexts                                                                                                                                                                                          |
-| Administration  | **No access**  | only needed for live runner status; not granted: the Build health card works runners out from their jobs (Workflow job events)                                                                           |
+| Permission      | Access         | Why                                                                                                                                                                                                                                |
+| --------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Metadata        | Read           | required by GitHub                                                                                                                                                                                                                 |
+| Contents        | Read           | `TASKS.md`, `push` events                                                                                                                                                                                                          |
+| Pull requests   | Read           | PRs, reviews, merge queue                                                                                                                                                                                                          |
+| Issues          | Read and write | issues, PR comments, who commented on a QA's issue and when, milestones, crash reports (their body, read on arrival); write: a claim's assignment, a quiet claim's release comment, an approved idea's issue ([writes](writes.md)) |
+| Checks          | Read           | check runs and suites                                                                                                                                                                                                              |
+| Actions         | Read           | workflow runs and jobs, fork runs awaiting approval                                                                                                                                                                                |
+| Commit statuses | Read           | status contexts                                                                                                                                                                                                                    |
+| Administration  | **No access**  | only needed for live runner status; not granted: the Build health card works runners out from their jobs (Workflow job events)                                                                                                     |
 
 Organisation:
 

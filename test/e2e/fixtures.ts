@@ -5,6 +5,7 @@
 // a test pins `now`.
 
 import type { Db } from '../../src/db/client.js';
+import { featureIdeas, ideaVotes } from '../../src/db/schema.js';
 import { parseTaskLines } from '../../src/domain/tasks.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
 import {
@@ -308,4 +309,69 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
     REPO.id,
     parseTaskLines('## Priority\n- ⬜ Volumetric fog\n- 🔧 Wind debris\n## Rendering\n- ✅ Water\n- ⬜ Fog colour\n'),
   );
+  await seedIdeas(db);
+}
+
+/**
+ * The team's ideas (docs/ideas.md), at the default threshold of 3: one
+ * issued as #940 (which PR #45 closes), one a vote from approval (the
+ * tester's), one even, one declined.
+ */
+async function seedIdeas(db: Db) {
+  const ideas: {
+    title: string;
+    body: string;
+    author: string;
+    votes: [string, 1 | -1][];
+    more?: object;
+  }[] = [
+    {
+      title: 'Spatial audio for voice chat',
+      body: 'Hear people from where their avatar stands.',
+      author: 'someone',
+      votes: [
+        ['someone', 1],
+        ['tester', 1],
+        ['qa-ann', 1],
+      ],
+      more: { state: 'issued', issueNumber: 940, approvedAt: new Date(Date.now() - 86_400_000).toISOString() },
+    },
+    {
+      title: 'Bookmarks for favourite regions',
+      body: 'A star on the map, and a list of starred regions to teleport to.',
+      author: 'someone',
+      votes: [
+        ['someone', 1],
+        ['qa-ann', 1],
+      ],
+    },
+    {
+      title: 'Weather presets',
+      body: '',
+      author: 'qa-ann',
+      votes: [
+        ['qa-ann', 1],
+        ['someone', -1],
+      ],
+    },
+    {
+      title: 'A built-in voice changer',
+      body: 'Funny voices.',
+      author: 'someone',
+      votes: [['someone', 1]],
+      more: {
+        state: 'declined',
+        declinedBy: 'tester',
+        declineReason: 'Out of scope: the viewer leaves audio effects to the OS.',
+      },
+    },
+  ];
+  for (const i of ideas) {
+    const [row] = await db
+      .insert(featureIdeas)
+      .values({ title: i.title, body: i.body, author: i.author, areas: ['ui'], ...i.more })
+      .returning({ id: featureIdeas.id });
+    for (const [login, value] of i.votes)
+      await db.insert(ideaVotes).values({ ideaId: (row as { id: number }).id, login, value });
+  }
 }

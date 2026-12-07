@@ -6,6 +6,7 @@ import { Board, Tasks } from './browse';
 import { ControlRoomPage } from './ControlRoom';
 import { Crashes } from './Crashes';
 import { ChangesChip, ChangesProvider } from './changes';
+import { IdeasPage } from './Ideas';
 import { IssuePanelHost, IssuePanelProvider } from './IssuePanel';
 import { CardsFilterBar } from './lens';
 import { useLive } from './live';
@@ -214,6 +215,8 @@ function App() {
             <MachinesPage login={me?.login} />
           ) : route.page === 'releases' ? (
             <ReleasesPage />
+          ) : route.page === 'ideas' ? (
+            <IdeasPage />
           ) : route.page === 'plan' ? (
             <ControlRoomPage />
           ) : route.page === 'today' ? (

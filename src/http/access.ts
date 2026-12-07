@@ -229,8 +229,12 @@ export async function registerAccess(app: FastifyInstance, o: AccessOptions) {
       log: await recentAccessLog(o.db),
       writes: (await loadWriteLog(o.db)).map((w) => ({
         ...w,
-        // What it made (a comment), or the issue it was on.
-        url: w.url ?? (snap.repo ? `https://github.com/${snap.repo.owner}/${snap.repo.name}/issues/${w.number}` : null),
+        // What it made (a comment), or the issue it was on; none for an idea's issue GitHub didn't open.
+        url:
+          w.url ??
+          (snap.repo && w.number !== null
+            ? `https://github.com/${snap.repo.owner}/${snap.repo.name}/issues/${w.number}`
+            : null),
       })),
     };
   });

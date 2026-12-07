@@ -8,18 +8,24 @@ runs the Hub.
 
 ## The kinds
 
-| Kind       | What it does on GitHub                                                              | Made as | Asked by                                                                      | Switch (`hub.config.yaml`) |
-| ---------- | ----------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------- | -------------------------- |
-| `assign`   | Assigns someone to an issue: their claim                                            | the App | the person, claiming an issue offered to them (Contribute)                    | `writes.claims`            |
-| `unassign` | Takes them off it: the claim let go                                                 | the App | the claimer letting it go, a planner releasing it, or the Hub (a quiet claim) | `writes.claims`            |
-| `status`   | Moves the issue's board Status: Todo to In progress on a claim, back once let go    | the App | the claimer, a planner releasing it, or the Hub (a quiet claim)               | `writes.status`            |
-| `comment`  | Says on the issue that the Hub released a quiet claim: the Hub's own, fixed wording | the App | the Hub                                                                       | `writes.claims`            |
+| Kind         | What it does on GitHub                                                              | Made as | Asked by                                                                      | Switch (`hub.config.yaml`) |
+| ------------ | ----------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------- | -------------------------- |
+| `assign`     | Assigns someone to an issue: their claim                                            | the App | the person, claiming an issue offered to them (Contribute)                    | `writes.claims`            |
+| `unassign`   | Takes them off it: the claim let go                                                 | the App | the claimer letting it go, a planner releasing it, or the Hub (a quiet claim) | `writes.claims`            |
+| `status`     | Moves the issue's board Status: Todo to In progress on a claim, back once let go    | the App | the claimer, a planner releasing it, or the Hub (a quiet claim)               | `writes.status`            |
+| `comment`    | Says on the issue that the Hub released a quiet claim: the Hub's own, fixed wording | the App | the Hub                                                                       | `writes.claims`            |
+| `open-issue` | Opens an approved idea's Feature issue, its area labels                             | the App | the team's votes (`aurora-hub`), or a planner's Try again                     | `writes.ideas`             |
 
 Planned in #101, each in its own pull request: comments written as the
 person (their own authorisation, kept encrypted), closing and reopening
 (Status Done on close), and a QA's report with its Pass or Fail. Nothing
 else: never a label, a merge, a workflow run, a milestone, a Priority, a
-board field but the Status, or a pull request's content.
+board field but the Status, or a pull request's content (an idea's issue
+aside, below). An idea's issue follows the repository's issue rules
+([ideas](ideas.md), decided in #112): the Feature type and its area
+labels, only labels the repository has (the Hub never creates one), never
+an assignee, a milestone or a Priority; the board's Triage is where the
+QA sorts it.
 
 ## How a write is made
 
@@ -46,7 +52,11 @@ board field but the Status, or a pull request's content.
   is sent again: GitHub takes an assign, an unassign or a Status twice the
   same, and a comment carries a hidden marker
   (`<!-- aurora-hub write <id> -->`) that is looked for first, so it is
-  never posted twice.
+  never posted twice. An `open-issue` is the exception: GitHub may have
+  opened an issue it didn't answer for, so any failure but a rate limit
+  fails it at once, and so does one left mid-way by a restart or by the
+  switch turned off; a planner's Try again on the Ideas page sends it
+  again once they have looked.
 - **Checked before it is sent.** An assign goes only for a claim still
   waiting for it, on an issue still open with no one else assigned; an
   unassign only for someone the Hub may have assigned (its assign made, or
@@ -67,9 +77,11 @@ board field but the Status, or a pull request's content.
   whatever the switches say.
 - **Off by default.** A switch turns its kinds on once the organisation
   has accepted the App's permission for them (docs/github-app.md):
-  `writes.claims` needs Issues: Read and write, `writes.status` the
-  organisation's Projects: Read and write. Switched off, what was queued
-  for its kinds is cancelled at the next start, never sent later.
+  `writes.claims` and `writes.ideas` need Issues: Read and write,
+  `writes.status` the organisation's Projects: Read and write. Switched
+  off, what was queued for its kinds is cancelled at the next start, never
+  sent later (an approved idea keeps waiting, and its issue is queued at
+  the first start with `writes.ideas` on).
 
 ## Claims
 

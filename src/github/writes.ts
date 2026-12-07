@@ -5,7 +5,7 @@
 // shows the change before the webhook does.
 
 /** The kinds of write, as docs/writes.md lists them. */
-export const WRITE_KINDS = ['assign', 'unassign', 'status', 'comment'] as const;
+export const WRITE_KINDS = ['assign', 'unassign', 'status', 'comment', 'open-issue'] as const;
 export type WriteKind = (typeof WRITE_KINDS)[number];
 
 /** An issue as GitHub's REST API returns it: stored as a webhook's would be. */
@@ -35,6 +35,17 @@ export interface GitHubWriter {
   assign(number: number, login: string): Promise<RestIssue>;
   /** Takes `login` off the issue's assignees; the issue as GitHub has it now. */
   unassign(number: number, login: string): Promise<RestIssue>;
+  /**
+   * Whether the repository has label `name`: GitHub creates a label it
+   * doesn't have when an issue names it, and the Hub never creates one.
+   */
+  labelExists(name: string): Promise<boolean>;
+  /**
+   * Opens an approved feature idea's issue with its area labels (existing
+   * ones) and the organisation's issue type, null for none; never an
+   * assignee, a milestone or a Priority.
+   */
+  openIssue(issue: { title: string; body: string; labels: string[]; type: string | null }): Promise<RestIssue>;
   /** The issue's item on board `project` (by title), as GitHub has it now; null when it isn't on it. */
   boardItem(number: number, project: string): Promise<BoardItem | null>;
   /** Sets the item's Status to `status`, one of its options. */
@@ -132,6 +143,26 @@ export function createWriter(request: WriteRequester, owner: string, repo: strin
         repo,
         issue_number: number,
         assignees: [login],
+      });
+      return res.data as RestIssue;
+    },
+    async labelExists(name) {
+      try {
+        await request('GET /repos/{owner}/{repo}/labels/{name}', { owner, repo, name });
+        return true;
+      } catch (err) {
+        if ((err as { status?: number }).status === 404) return false;
+        throw err;
+      }
+    },
+    async openIssue({ title, body, labels, type }) {
+      const res = await request('POST /repos/{owner}/{repo}/issues', {
+        owner,
+        repo,
+        title,
+        body,
+        labels,
+        ...(type ? { type } : {}),
       });
       return res.data as RestIssue;
     },

@@ -1,6 +1,7 @@
-// The Hub as an MCP server (`POST /mcp`), for people's agents: a few
-// read-only tools that answer exactly what the same token reads over HTTP,
-// as each tool asks the read API itself with the caller's own credentials.
+// The Hub as an MCP server (`POST /mcp`), for people's agents: tools that
+// answer exactly what the same token reads over HTTP, as each tool asks the
+// API itself with the caller's own credentials; one writes, in the Hub
+// only: `propose_idea`, a feature idea the team then votes on.
 //
 // Streamable HTTP, JSON answers only, no session, both eras of the spec:
 //   - 2026-07-28 (modern): no handshake; every request names its version in
@@ -25,7 +26,8 @@ const HEADERLESS = '2025-03-26';
 const SERVER_INFO = { name: 'aurora-hub', title: 'Aurora Hub', version: '1' };
 const INSTRUCTIONS =
   "The Aurora Hub of the reader's team: their Today (what to do now and next), issues, pull requests, search and " +
-  `the issues offered to them to take. Read-only. ${UNTRUSTED_NOTE}`;
+  'the issues offered to them to take, and the feature ideas the team votes on. Read-only, but for ' +
+  `propose_idea, which adds an idea for the team to vote on (never anything on GitHub). ${UNTRUSTED_NOTE}`;
 
 /** JSON-RPC and MCP error codes. */
 const INVALID_REQUEST = -32600;
@@ -52,6 +54,8 @@ interface Tool {
   outputSchema?: object;
   /** The read API's address for these arguments, or an error to give back. */
   url: (args: Record<string, unknown>) => string | { error: string };
+  /** A tool that writes: POSTs `body(args)` to its address. Read-only otherwise (GET). */
+  body?: (args: Record<string, unknown>) => object;
   /** The text an agent reads; the JSON is the structured content. */
   text?: (data: unknown) => string;
 }
@@ -133,6 +137,57 @@ export const TOOLS: Tool[] = [
         : { error: 'query is some words' },
   },
   {
+    name: 'ideas',
+    title: 'Feature ideas',
+    description:
+      'The feature ideas the team votes on: each with its score (up minus down votes), the threshold that ' +
+      'approves it, its area labels, and once approved its GitHub issue and the pull requests that close or ' +
+      'refer to it. `areas` lists the area labels an idea picks from.',
+    inputSchema: { type: 'object', additionalProperties: false },
+    url: () => '/api/ideas',
+  },
+  {
+    name: 'similar_ideas',
+    title: 'Ideas and issues like a title',
+    description:
+      'The open issues and the ideas whose titles look like this one: check them before proposing an idea, ' +
+      'so the team gets no duplicate.',
+    inputSchema: {
+      type: 'object',
+      properties: { title: { type: 'string', minLength: 1 } },
+      required: ['title'],
+      additionalProperties: false,
+    },
+    url: (a) =>
+      typeof a.title === 'string' && a.title.trim()
+        ? `/api/ideas/similar?${new URLSearchParams({ q: a.title })}`
+        : { error: 'title is some words' },
+  },
+  {
+    name: 'propose_idea',
+    title: 'Propose a feature idea',
+    description:
+      "Adds a feature idea, in the reader's name, for the team to vote on; it starts with no vote, the reader " +
+      'votes on the Ideas page. Once its score reaches the threshold, the Hub opens its feature request issue on ' +
+      'GitHub with its title, description and areas as written, so write it as the repository wants an issue: ' +
+      'in English; a title saying what the feature is; a description saying why it helps and how it could work ' +
+      '(Markdown); name other viewers by their names (Firestorm, the Second Life viewer); name no AI assistant ' +
+      "and don't say it was written by one; mention no one with @. Check similar_ideas first. `areas`: one or " +
+      'more of the area labels the ideas tool lists. The answer gives its id and what already looks like it.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', minLength: 1, maxLength: 120 },
+        body: { type: 'string', maxLength: 4000 },
+        areas: { type: 'array', items: { type: 'string' }, minItems: 1 },
+      },
+      required: ['title', 'areas'],
+      additionalProperties: false,
+    },
+    url: () => '/api/ideas',
+    body: (a) => ({ title: a.title, body: a.body ?? '', areas: a.areas }),
+  },
+  {
     name: 'contribute',
     title: 'Issues to take',
     description:
@@ -144,13 +199,15 @@ export const TOOLS: Tool[] = [
 ];
 
 const toolList = () =>
-  TOOLS.map(({ name, title, description, inputSchema, outputSchema }) => ({
+  TOOLS.map(({ name, title, description, inputSchema, outputSchema, body }) => ({
     name,
     title,
     description,
     inputSchema,
     ...(outputSchema ? { outputSchema } : {}),
-    annotations: { readOnlyHint: true, openWorldHint: false },
+    annotations: body
+      ? { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+      : { readOnlyHint: true, openWorldHint: false },
   }));
 
 export interface McpOptions {
@@ -275,8 +332,10 @@ async function call(app: FastifyInstance, req: FastifyRequest, tool: Tool, args:
   const headers: Record<string, string> = {};
   if (req.headers.authorization) headers.authorization = req.headers.authorization;
   if (req.headers.cookie) headers.cookie = req.headers.cookie;
-  const res = await app.inject({ method: 'GET', url, headers });
-  if (res.statusCode !== 200) {
+  const res = tool.body
+    ? await app.inject({ method: 'POST', url, headers, payload: tool.body(args) })
+    : await app.inject({ method: 'GET', url, headers });
+  if (res.statusCode !== 200 && res.statusCode !== 201) {
     let message = `${res.statusCode}`;
     try {
       message = (res.json() as { error?: string }).error ?? message;

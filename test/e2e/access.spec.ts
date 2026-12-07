@@ -102,10 +102,11 @@ test('a QA sees their QA work and the issues their rule lists, and nothing else'
   await page.goto('/auth/login?next=/qa');
   await expect(page.locator('.live')).toHaveText('Live');
   await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link')).toHaveText([
-    // A QA alone: their Test bench is home, and counts their tests that wait; no Today nor PRs; the project.
+    // A QA alone: their Test bench is home, and counts their tests that wait; no Today nor PRs; Ideas; the project.
     'Test bench, 2 to act on now',
     'Pulse',
     'Builds',
+    'Ideas',
     'Board',
     'Epics and milestones',
     'Crashes',

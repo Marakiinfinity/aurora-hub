@@ -29,15 +29,36 @@ staleDays: 7
 openPrDays: 3
 calendar:
   includeNightlies: false
+# The team's feature ideas (docs/ideas.md): the area labels an idea picks
+# from (its issue's labels; the Aurora Viewer's by default; only labels the
+# repository has are set), and the issue type its issue gets (null: none).
+ideas:
+  areas:
+    - render
+    - avatar
+    - world
+    - network
+    - audio-voice
+    - ui
+    - chat
+    - nameplate
+    - contact-group
+    - inventory
+    - build-tools
+    - tooling
+    - macos
+  issueType: Feature
 # Writes to GitHub (docs/writes.md), each off until the App's permission
 # for it is accepted (docs/github-app.md). claims: a contributor's claim
 # assigns them on GitHub, letting it go unassigns them, and a claim quiet
 # for 14 days is released with a comment (Issues: write). status: a claim
 # moves its issue's board Status from Todo to In progress, letting it go
-# back to Todo (the organisation's Projects: write).
+# back to Todo (the organisation's Projects: write). ideas: an approved
+# feature idea gets its issue opened (Issues: write, docs/ideas.md).
 writes:
   claims: false
   status: false
+  ideas: false
 notifications:
   rules:
     - verdict-warn-fail

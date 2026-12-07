@@ -3358,3 +3358,145 @@ li.my-pr:focus-visible {
   padding: var(--sp-half) 0;
   font-size: var(--fs-13);
 }
+
+/* Ideas (web/src/Ideas.tsx): each idea a card, its score in a column at its left. */
+.ideas {
+  max-width: 920px;
+}
+.ideas .plan-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.idea-threshold {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.idea-threshold .field {
+  width: 5em;
+}
+.idea-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.idea {
+  display: flex;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+}
+.idea:target {
+  outline: 2px solid var(--violet-light);
+}
+.idea-score {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 2.5em;
+  font-size: var(--fs-16);
+}
+.idea-score .icon-button.active {
+  color: var(--violet-light);
+}
+.idea-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+  flex: 1;
+}
+.idea-body {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.idea-meta {
+  font-size: var(--fs-12);
+}
+.idea-note {
+  margin: 0;
+  font-size: var(--fs-13);
+}
+.idea-links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-13);
+}
+.idea-actions,
+.idea-decline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.idea-decline .field {
+  flex: 1;
+  min-width: 12em;
+}
+.idea-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.card.idea-form {
+  padding: var(--sp-4);
+}
+.idea-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.idea-hint {
+  margin: 0;
+}
+.idea-declined summary {
+  cursor: pointer;
+}
+.idea-declined summary h3 {
+  display: inline;
+}
+.idea-areas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.idea-areas-legend {
+  margin-bottom: var(--sp-1);
+  padding: 0;
+}
+.idea-area-choice {
+  cursor: pointer;
+}
+.idea-area-choice.picked {
+  background: var(--violet);
+  color: var(--on-accent);
+}
+.idea-area-box {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.idea-area-choice:has(.idea-area-box:focus-visible) {
+  outline: 2px solid var(--violet-light);
+  outline-offset: 1px;
+}
+.idea-area {
+  margin-left: var(--sp-1);
+}
+.idea-similar {
+  margin: 0;
+}
+.idea-similar ul {
+  margin: var(--sp-1) 0 0;
+  padding-left: var(--sp-4);
+}

@@ -16,6 +16,7 @@ import { QUIET_RELEASE_DAYS } from './domain/contribute.js';
 import { type AppClient, createAppClient, createTokenClient, type GitHubApi } from './github/client.js';
 import { abandonQueued, SWITCHED, WriteWorker } from './github/write-queue.js';
 import { buildServer } from './http/server.js';
+import { queueApproved } from './ideas/store.js';
 import { Notifier } from './notify/notifier.js';
 import { webRoot } from './paths.js';
 import { Pusher } from './push/pusher.js';
@@ -58,6 +59,7 @@ const access = githubAccess(config);
 const switches = {
   claims: access === 'app' && config.writes.claims,
   status: access === 'app' && config.writes.status,
+  ideas: access === 'app' && config.writes.ideas,
 };
 // Only on issues read from GitHub lately: after a restart or an outage, an issue's last update may
 // be days old, and a claim on it look quiet that isn't.
@@ -191,7 +193,7 @@ const members = gh
     )
   : undefined;
 const writer =
-  appClient && (switches.claims || switches.status)
+  appClient && (switches.claims || switches.status || switches.ideas)
     ? new WriteWorker(
         db,
         appClient.writer,
@@ -200,12 +202,25 @@ const writer =
         (msg, err) => log.error({ err }, msg),
         undefined,
         config.project.name,
+        {
+          url: (id) => `${config.publicUrl.replace(/\/$/, '')}/ideas#idea-${id}`,
+          issueType: config.ideas.issueType,
+        },
       )
     : null;
-if ((config.writes.claims || config.writes.status) && !appClient)
+if ((config.writes.claims || config.writes.status || config.writes.ideas) && !appClient)
   log.warn('writes are on in hub.config.yaml, but the Hub has no GitHub App: nothing is written to GitHub');
 // A kind switched off never sends what was queued (weeks later, it could undo what was done on GitHub since).
-await abandonQueued(db, [...(switches.claims ? SWITCHED.claims : []), ...(switches.status ? SWITCHED.status : [])]);
+await abandonQueued(db, [
+  ...(switches.claims ? SWITCHED.claims : []),
+  ...(switches.status ? SWITCHED.status : []),
+  ...(switches.ideas ? SWITCHED.ideas : []),
+]);
+// Ideas approved while the switch was off get their issue now.
+if (switches.ideas) {
+  const queued = await queueApproved(db);
+  if (queued.length) log.info({ ideas: queued }, "approved ideas' issues queued");
+}
 // A claim goes quiet with the clock alone: the snapshot is taken again at least hourly to see it.
 const releaseTimer = switches.claims ? setInterval(() => widgets.schedule(), 3_600_000) : null;
 releaseTimer?.unref();
@@ -223,7 +238,8 @@ const app = await buildServer({
   status: { access, startedAt: new Date().toISOString() },
   webhookSecret: config.github.webhookSecret,
   onEnqueued: () => worker.wake(),
-  writes: { claims: switches.claims, status: switches.status, queued: () => writer?.wake() },
+  writes: { claims: switches.claims, status: switches.status, ideas: switches.ideas, queued: () => writer?.wake() },
+  ideaAreas: config.ideas.areas,
   logger: log,
   widgets,
   webRoot,

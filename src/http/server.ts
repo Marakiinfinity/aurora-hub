@@ -5,6 +5,7 @@ import { type AuthOptions, registerAuth } from '../auth/routes.js';
 import { type GitHubAccount, hasHubPeople, withHubPeople } from '../auth/sign-in-people.js';
 import type { OrgTeam, TeamMember } from '../auth/team.js';
 import { type CalendarRouteOptions, registerCalendar } from '../calendar/route.js';
+import { IDEA_AREAS } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import { registerPush } from '../push/routes.js';
 import type { Vapid } from '../push/vapid.js';
@@ -17,6 +18,7 @@ import { registerAgentApi } from './agent.js';
 import { registerApi } from './api.js';
 import { registerBrowse } from './browse.js';
 import { registerContribute } from './contribute.js';
+import { registerIdeas } from './ideas.js';
 import { registerMcp } from './mcp.js';
 import { registerPages } from './pages.js';
 import { registerPlan } from './plan.js';
@@ -40,8 +42,10 @@ export interface ServerDeps {
   onEnqueued?: () => void;
   /** A pino logger; none in tests. */
   logger?: FastifyBaseLogger;
+  /** The area labels an idea picks from (hub.config.yaml `ideas.areas`); the Aurora Viewer's when not given. */
+  ideaAreas?: readonly string[];
   /** The write path (docs/writes.md): its switches, and the worker to wake when a write is queued. */
-  writes?: { claims: boolean; status?: boolean; queued?: () => void };
+  writes?: { claims: boolean; status?: boolean; ideas?: boolean; queued?: () => void };
   /** The Hub's repository, for the reporters and the board; Aurora-Viewer/Aurora-Viewer when not given (tests). */
   repo?: { owner: string; name: string };
   /** Logins left out of the board, like everywhere (hub.config.yaml `bots`). */
@@ -190,6 +194,14 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       widgets: deps.widgets,
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
       teamMembers: members,
+    });
+    await registerIdeas(app, {
+      db: deps.db,
+      areas: deps.ideaAreas ?? IDEA_AREAS,
+      widgets: deps.widgets,
+      writes: deps.writes,
+      repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
+      publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
     });
     await registerPlan(app, { widgets: deps.widgets, teamMembers: members, viewAs });
     await registerPriorities(app, {

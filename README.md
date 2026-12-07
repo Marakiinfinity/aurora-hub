@@ -66,6 +66,11 @@ released after 14 days).
 - **Releases**: what each stable release brought, the newest first, and
   what has merged since the latest: each PR, when it merged, who made it
   and who merged it ([the dashboard](docs/dashboard.md#releases)).
+- **Ideas**: the team proposes feature ideas (their agents too) and votes
+  them up or down; one whose score reaches the planners' threshold gets its
+  Feature issue opened on GitHub, with its area labels, as the Aurora
+  Viewer's issue rules want, and is followed through its PRs to the merge
+  ([Ideas](docs/ideas.md)).
 - **The board, milestones, epics and `TASKS.md`**, the board and
   `TASKS.md` searchable. Epics are landmarks, not work: each shows how many
   of its sub-issues are closed and open.
@@ -206,8 +211,9 @@ gear at the top right; it expires when you choose) instead of spending GitHub
 quota. An agent reads its owner's Today with `GET /api/v1/today`, in JSON
 or Markdown, each item with its next step (`/api/v1/openapi.json` describes
 it) and is told when it changes (`/api/v1/today/events`), or takes the Hub
-as an MCP server at `/mcp`, with read-only tools for
-Today, issues, PRs, search and the issues offered to them:
+as an MCP server at `/mcp`, with read-only tools for Today, issues, PRs,
+search, the issues offered to them and the team's ideas, and one that
+proposes a feature idea for the team to vote on:
 
 ```bash
 curl -H "Authorization: Bearer hub_…" https://hub.example.org/api/prs
@@ -265,6 +271,7 @@ scripts/end-task.sh merge-queue-timer       # once its pull request is merged
 | `src/domain/`     | Pure rules: PR classification, description check, crash reports, review slots (ports of the viewer's scripts), queue order, the PR pipeline's lanes |
 | `src/github/`     | GitHub client (App token, or replay), the GraphQL queries, and the write path (`writes.ts`, `write-queue.ts`: [writes](docs/writes.md))             |
 | `src/http/`       | Server, read API and websocket, the built web app                                                                                                   |
+| `src/ideas/`      | The team's feature ideas and their votes; an approved one's issue (the rules: `src/domain/ideas.ts`)                                                |
 | `src/jobs/`       | `npm run backfill`: fills the database from GitHub, or from recorded responses                                                                      |
 | `src/notify/`     | Chat notification rules (pure), Discord/Slack payloads, sending                                                                                     |
 | `src/priorities/` | The Focus, reviews first and each person's areas, and their history (the order itself: `src/domain/priorities.ts`)                                  |

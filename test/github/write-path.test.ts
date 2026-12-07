@@ -88,6 +88,12 @@ class FakeGitHub implements GitHubWriter {
     if (!this.drops) this.assignees.set(n, [...(this.assignees.get(n) ?? []), login]);
     return this.answer(n);
   }
+  async labelExists(): Promise<boolean> {
+    throw new Error('not in these tests');
+  }
+  async openIssue(): Promise<RestIssue> {
+    throw new Error('not in these tests');
+  }
   async unassign(n: number, login: string) {
     this.calls.push(`unassign #${n} ${login}`);
     if (this.fail) throw this.fail;

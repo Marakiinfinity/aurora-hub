@@ -33,6 +33,8 @@ const WRITE_ROUTES = [
   'GET /repos/{owner}/{repo}/issues/{issue_number}/assignees/{assignee}',
   'POST /repos/{owner}/{repo}/issues/{issue_number}/assignees',
   'DELETE /repos/{owner}/{repo}/issues/{issue_number}/assignees',
+  'POST /repos/{owner}/{repo}/issues',
+  'GET /repos/{owner}/{repo}/labels/{name}',
   'GET /repos/{owner}/{repo}/issues/{issue_number}/comments',
   'POST /repos/{owner}/{repo}/issues/{issue_number}/comments',
   'POST /graphql',
@@ -88,7 +90,9 @@ describe('the write path', () => {
 
   it('is reached through the queue alone: only it calls the writer, and only start-up hands it over', () => {
     const calls = SOURCES.filter(({ text }) =>
-      /(?<!Object)\.(assign|unassign|canAssign|setStatus|boardItem|findComment|comment)\(/.test(text),
+      /(?<!Object)\.(assign|unassign|canAssign|setStatus|boardItem|findComment|comment|openIssue|labelExists)\(/.test(
+        text,
+      ),
     ).map((s) => s.file);
     expect(calls).toEqual(['src/github/write-queue.ts']);
     // Its own field aside (`this.writer`): who takes the App client's writer.
