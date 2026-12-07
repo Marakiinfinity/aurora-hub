@@ -366,6 +366,8 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     const mark = (at: Date) => markTokenChecked(o.db, found.id, at);
     const m = await recheckMembership(req, `t:${found.id}`, found.user, found.checkedAt, mark, t);
     if (m.state !== 'member') return null;
+    // Last used: now, while a stream is open, not when it was opened.
+    await touchApiToken(o.db, found, t, 'GET /api/v1/today/events');
     return { ...found.user, roles: await ownerRoles(owners, found.user, m.roles) };
   });
 

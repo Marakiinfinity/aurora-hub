@@ -161,7 +161,8 @@ export function openApi() {
             "changes: its ETag (also the event's id), its `computedAt` and its counts. Ask `/api/v1/today` " +
             'for it then. A reconnect with `Last-Event-ID` is told only if it changed since. The credential is ' +
             'checked every 30 seconds: an `end` event says why the stream stops (the token deleted or expired, ' +
-            'its owner off the team, the role no longer theirs). At most five open streams per person.',
+            'its owner off the team, the role no longer theirs). Reconnect after an `end` or an answer other ' +
+            'than 200, waiting longer each time. At most five open streams per person.',
           parameters: [
             {
               name: 'role',
@@ -190,7 +191,7 @@ export function openApi() {
               'Its owner left the sign-in teams, the token is a report token, or another site with a session.',
             ),
             429: error('Five streams already open for this person.'),
-            503: error("GitHub hasn't confirmed its owner's membership for a day."),
+            503: error("GitHub hasn't confirmed its owner's membership for a day, or the Hub is stopping."),
           },
         },
       },

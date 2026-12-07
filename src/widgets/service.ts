@@ -89,6 +89,8 @@ export class WidgetService {
   /** What the rules read in the last snapshot told about. */
   private scopeKey: string | null = null;
   /** Per access key: the snapshot as it scopes it, and the shared models built from that. */
+  /** A reload of the rules under way, which a second ask joins. */
+  private reloading: Promise<void> | null = null;
   private scoped = new Map<string, { snap: Snapshot; v: Visibility; models: Map<SharedWidgetId, WidgetModel> }>();
 
   constructor(private o: WidgetServiceOptions) {}
@@ -220,8 +222,16 @@ export class WidgetService {
 
   /** Another process saw the rules change: read them again, and build the scoped models anew. */
   async reloadAccess(): Promise<void> {
-    await this.loadRules();
-    this.scoped.clear();
+    // The websocket and the agents' stream both ask on the same message: one read.
+    this.reloading ??= (async () => {
+      try {
+        await this.loadRules();
+        this.scoped.clear();
+      } finally {
+        this.reloading = null;
+      }
+    })();
+    return this.reloading;
   }
 
   /** What `viewer` sees: everything for a planner, their roles' rule with their exceptions. */

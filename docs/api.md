@@ -13,35 +13,35 @@ models leave out the rest.
 
 ## Reading
 
-| Request                              | Returns                                                                                                      | Token |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------ | ----- |
-| `GET /api/widgets/:id`               | One widget's model (`me`, `board` and `today` are the signed-in user's)                                      | read  |
-| `GET /api/prs`                       | Every open PR, bots left out: panel order, hidden last                                                       | read  |
-| `GET /api/prs/:number`               | One PR: branch, checks, last review; merged and closed too ([below](#one-pr))                                | read  |
-| `GET /api/issues/:number`            | One issue: column, Priority, people, epic, the PRs closing it ([below](#one-issue))                          | read  |
-| `GET /api/search?q=`                 | PRs, issues, milestones and TASKS.md lines: words and filters ([below](#search))                             | read  |
-| `GET /api/search/values?key=&q=`     | The values a search filter can take                                                                          | read  |
-| `GET /api/people/:login`             | Someone: their work by stage, epics, agents, merges ([below](#people-epics-and-milestones))                  | read  |
-| `GET /api/epics/:number`             | An epic: its sub-issues by board column, with the PRs closing them                                           | read  |
-| `GET /api/milestones/:number`        | A milestone: its issues by board column, its epics                                                           | read  |
-| `GET /api/qa`                        | The issues given to a QA, and what each QA has done ([below](#people-epics-and-milestones))                  | read  |
-| `GET /api/releases?count=`           | The newest stable releases and the PRs merged in each ([below](#releases))                                   | read  |
-| `GET /api/contribute`                | The issues offered to you to take, and yours; a planner: everyone's ([below](#people-epics-and-milestones))  | read  |
-| `GET /api/plan`                      | The planners' Control room ([below](#people-epics-and-milestones)); 403 for anyone else                      | read  |
-| `GET /api/plan/as/<login>`           | A planner's View as: who they are, their roles and access; 403 for anyone else, 404 for a stranger           | read  |
-| `GET /api/me/queue`                  | The `me` model: your work's counts by stage and its first items                                              | read  |
-| `GET /api/me/work`                   | Your work: every item, by stage ([below](#your-work))                                                        | read  |
-| `GET /api/v1/today?role=&stage=`     | Your Today for an agent: a shape that holds still, a next step per item, JSON or Markdown ([below](#agents)) | read  |
-| `GET /api/v1/today/events`           | Server-sent events: told whenever that Today changes ([below](#told-of-a-change))                            | read  |
-| `GET /api/v1/openapi.json`           | The OpenAPI description of what an agent reads                                                               | —     |
-| `POST /mcp`                          | The Hub as an MCP server: five read-only tools ([below](#mcp))                                               | read  |
-| `GET /api/me`                        | Who is signed in: roles, `access` (what they see, why: `from`), `owner` (`{planner}`, or null) and `token`   | read  |
-| `GET /api/board?list=&q=&mine=1`     | One board list, searched                                                                                     | read  |
-| `GET /api/tasks?marker=&section=&q=` | TASKS.md lines, by state and section, searched                                                               | read  |
-| `GET /api/status`                    | The Hub's status panel                                                                                       | read  |
-| `GET /api/ws` (websocket)            | Live models ([below](#websocket))                                                                            | no    |
-| `GET /api/version`                   | The running Hub's build id                                                                                   | —     |
-| `GET /calendar/<token>.ics`          | The calendar feed (no session: the token is the key)                                                         | —     |
+| Request                                 | Returns                                                                                                      | Token |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ----- |
+| `GET /api/widgets/:id`                  | One widget's model (`me`, `board` and `today` are the signed-in user's)                                      | read  |
+| `GET /api/prs`                          | Every open PR, bots left out: panel order, hidden last                                                       | read  |
+| `GET /api/prs/:number`                  | One PR: branch, checks, last review; merged and closed too ([below](#one-pr))                                | read  |
+| `GET /api/issues/:number`               | One issue: column, Priority, people, epic, the PRs closing it ([below](#one-issue))                          | read  |
+| `GET /api/search?q=`                    | PRs, issues, milestones and TASKS.md lines: words and filters ([below](#search))                             | read  |
+| `GET /api/search/values?key=&q=`        | The values a search filter can take                                                                          | read  |
+| `GET /api/people/:login`                | Someone: their work by stage, epics, agents, merges ([below](#people-epics-and-milestones))                  | read  |
+| `GET /api/epics/:number`                | An epic: its sub-issues by board column, with the PRs closing them                                           | read  |
+| `GET /api/milestones/:number`           | A milestone: its issues by board column, its epics                                                           | read  |
+| `GET /api/qa`                           | The issues given to a QA, and what each QA has done ([below](#people-epics-and-milestones))                  | read  |
+| `GET /api/releases?count=`              | The newest stable releases and the PRs merged in each ([below](#releases))                                   | read  |
+| `GET /api/contribute`                   | The issues offered to you to take, and yours; a planner: everyone's ([below](#people-epics-and-milestones))  | read  |
+| `GET /api/plan`                         | The planners' Control room ([below](#people-epics-and-milestones)); 403 for anyone else                      | read  |
+| `GET /api/plan/as/<login>`              | A planner's View as: who they are, their roles and access; 403 for anyone else, 404 for a stranger           | read  |
+| `GET /api/me/queue`                     | The `me` model: your work's counts by stage and its first items                                              | read  |
+| `GET /api/me/work`                      | Your work: every item, by stage ([below](#your-work))                                                        | read  |
+| `GET /api/v1/today?role=&stage=`        | Your Today for an agent: a shape that holds still, a next step per item, JSON or Markdown ([below](#agents)) | read  |
+| `GET /api/v1/today/events?role=&stage=` | Server-sent events: told whenever that Today changes ([below](#told-of-a-change))                            | read  |
+| `GET /api/v1/openapi.json`              | The OpenAPI description of what an agent reads                                                               | —     |
+| `POST /mcp`                             | The Hub as an MCP server: five read-only tools ([below](#mcp))                                               | read  |
+| `GET /api/me`                           | Who is signed in: roles, `access` (what they see, why: `from`), `owner` (`{planner}`, or null) and `token`   | read  |
+| `GET /api/board?list=&q=&mine=1`        | One board list, searched                                                                                     | read  |
+| `GET /api/tasks?marker=&section=&q=`    | TASKS.md lines, by state and section, searched                                                               | read  |
+| `GET /api/status`                       | The Hub's status panel                                                                                       | read  |
+| `GET /api/ws` (websocket)               | Live models ([below](#websocket))                                                                            | no    |
+| `GET /api/version`                      | The running Hub's build id                                                                                   | —     |
+| `GET /calendar/<token>.ics`             | The calendar feed (no session: the token is the key)                                                         | —     |
 
 ### One PR
 
@@ -298,12 +298,14 @@ curl -H "Authorization: Bearer hub_…" "https://hub.example.org/api/v1/today?ro
 `GET /api/v1/today/events?role=&stage=` is a stream of
 [server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html)
 for an agent that would rather be told than poll. It takes the same token,
-`role` and `stage` as `/api/v1/today`, and refuses what it refuses (400).
+`role` and `stage` as `/api/v1/today` (no `format`), and refuses a role or
+stage that one refuses (400).
 
 - `event: today`, at the start and then each time that Today changes:
   `data` holds its `etag` (also the event's `id`), its `computedAt` and its
   `counts`. The agent asks `/api/v1/today` for it then, with the same
-  `role` and `stage`. It is told on what the page's websocket is told on
+  `role` and `stage`. It is the JSON answer's ETag: sent as `If-None-Match`
+  to the Markdown one, it never gets a 304. It is told on what the page's websocket is told on
   (their work, or what their access shows, changed), and only when the
   ETag moved: a recompute that changed nothing of theirs tells nothing.
 - A reconnect sending `Last-Event-ID` (an EventSource does it by itself) is
@@ -318,6 +320,10 @@ for an agent that would rather be told than poll. It takes the same token,
 - A comment line (`: ping`) every 30 seconds keeps proxies from closing a
   quiet stream; `X-Accel-Buffering: no` keeps nginx from holding events
   back.
+- The agent reconnects by itself after an `end`, or an answer other than
+  200 (the Hub restarting, a 429, a 503), waiting longer each time: an
+  EventSource gives up for good on any of these.
+- `HEAD` opens no stream (404).
 - At most five streams per person at once: a sixth is a 429. A session
   (for a page) may open it from the Hub's own pages only, like the
   websocket.

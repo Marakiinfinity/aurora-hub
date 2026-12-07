@@ -10,12 +10,13 @@ import { createApiToken, revokeApiToken } from '../../src/auth/api-tokens.js';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
+import { apiTokens } from '../../src/db/schema.js';
 import { MAX_STREAMS, sse } from '../../src/http/agent.js';
 import { buildServer } from '../../src/http/server.js';
-import { localBus } from '../../src/redis.js';
+import { type Bus, localBus } from '../../src/redis.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
 import { storePrNode } from '../../src/sync/store.js';
-import { WidgetService } from '../../src/widgets/service.js';
+import { SCOPE_CHANNEL, WidgetService } from '../../src/widgets/service.js';
 import { HIDDEN, REPO, seedFixtures } from '../e2e/fixtures.js';
 import { pr } from '../fixtures/prs/cases.js';
 import { testDb } from '../helpers/db.js';
@@ -27,6 +28,7 @@ let db: Db;
 let close: () => Promise<void>;
 let app: FastifyInstance;
 let widgets: WidgetService;
+let bus: Bus;
 let base: string;
 let token: { token: string; id: number };
 /** The roles of the teams GitHub says they are on. */
@@ -38,7 +40,7 @@ beforeEach(async () => {
   roles = ['dev', 'planner'];
   ({ db, close } = await testDb());
   await seedFixtures(db);
-  const bus = localBus();
+  bus = localBus();
   widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] }, debounceMs: 10 });
   app = await buildServer({
     db,
@@ -168,6 +170,7 @@ describe('GET /api/v1/today/events', () => {
     expect(s.res.status).toBe(200);
     expect(s.res.headers.get('content-type')).toBe('text/event-stream; charset=utf-8');
     expect(s.res.headers.get('cache-control')).toBe('no-store');
+    expect(s.res.headers.get('x-accel-buffering')).toBe('no');
     const first = await s.next();
     const t = await today();
     expect(first).toMatchObject({ event: 'today', id: t.headers.etag, data: { etag: t.headers.etag } });
@@ -178,8 +181,9 @@ describe('GET /api/v1/today/events', () => {
   it('tells a change, and nothing while their Today holds still', async () => {
     const s = await open();
     const first = await s.next();
-    // A recompute that changes nothing of theirs.
-    await widgets.refresh();
+    // Told something changed that changed nothing of theirs.
+    await bus.publish('widget:today', new Date().toISOString());
+    await bus.publish(SCOPE_CHANNEL, new Date().toISOString());
     expect(await s.next(200)).toBeNull();
     await failingPrOfTheirs();
     const changed = await s.next();
@@ -203,6 +207,27 @@ describe('GET /api/v1/today/events', () => {
     // Seen something older: told at once.
     const old = await open('', { 'last-event-id': 'W/"json-old"' });
     expect((await old.next())?.data.etag).toBe(etag);
+  });
+
+  it('ends once the token expires', async () => {
+    const s = await open();
+    await s.next();
+    await db.update(apiTokens).set({ expiresAt: new Date(Date.now() - 1000).toISOString() });
+    expect((await s.next())?.event).toBe('end');
+    await s.closed;
+  });
+
+  it('checks the role against the hats Today sorts by: a maintainer is a dev too', async () => {
+    roles = ['maintainer'];
+    await db.update(apiTokens).set({ checkedAt: new Date(0).toISOString() });
+    // Seen by the membership check on opening, as /api/v1/today sees it.
+    expect((await today('?role=dev')).statusCode).toBe(200);
+    const s = await open('?role=dev');
+    expect(s.res.status).toBe(200);
+    expect((await s.next())?.event).toBe('today');
+    // Still a dev after the recheck: not ended.
+    expect(await s.next(200)).toBeNull();
+    expect((await open('?role=qa')).res.status).toBe(400);
   });
 
   it('ends once the token is deleted', async () => {
@@ -255,10 +280,24 @@ describe('GET /api/v1/today/events', () => {
     expect(held.every((s) => s.res.status === 200)).toBe(true);
     const over = await open();
     expect(over.res.status).toBe(429);
-    // One closed: a place again.
+    // One closed: a place again, once the Hub has seen it go.
     held[0]?.abort.abort();
-    await new Promise((r) => setTimeout(r, 50));
-    expect((await open()).res.status).toBe(200);
+    let status = 429;
+    for (let i = 0; i < 100 && status === 429; i++) {
+      await new Promise((r) => setTimeout(r, 20));
+      const again = await open();
+      status = again.res.status;
+    }
+    expect(status).toBe(200);
+  });
+
+  it('opens no stream on HEAD', async () => {
+    const res = await fetch(`${base}/api/v1/today/events`, {
+      method: 'HEAD',
+      headers: { authorization: `Bearer ${token.token}` },
+      signal: AbortSignal.timeout(2000),
+    });
+    expect(res.status).toBe(404);
   });
 
   it('ends its streams when the Hub stops', async () => {

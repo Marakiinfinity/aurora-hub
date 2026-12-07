@@ -17,7 +17,7 @@
 
 import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { HATS, type Hat } from '../access/access.js';
+import { HATS, type Hat, workRoles } from '../access/access.js';
 import { sameRoles } from '../auth/sessions.js';
 import type { Bus } from '../redis.js';
 import {
@@ -122,20 +122,31 @@ export async function registerAgentApi(app: FastifyInstance, o: AgentApiOptions)
   // The stream. Told on what the page's websocket is told on: a person's work
   // changed, or what their access lets them see.
   const streams = new Set<Stream>();
+  /** Set once the Hub stops: a request still in its checks then would hold the server open. */
+  let stopping = false;
+  /** Logged once while building Today fails, not once per stream per change. */
+  let failing = false;
   /** Tells `s` its Today when it changed since it was last told. */
   const tell = async (s: Stream) => {
-    const work = await o.widgets.work(s.viewer);
-    const model = agentToday(work, work.computedAt, s.ask);
-    const etag = etagOf(model, 'json');
-    if (etag === s.told) return;
-    s.told = etag;
-    s.write(sse('today', { etag, computedAt: model.computedAt, counts: model.counts }, etag));
+    try {
+      const work = await o.widgets.work(s.viewer);
+      const model = agentToday(work, work.computedAt, s.ask);
+      const etag = etagOf(model, 'json');
+      failing = false;
+      if (etag === s.told) return;
+      s.told = etag;
+      s.write(sse('today', { etag, computedAt: model.computedAt, counts: model.counts }, etag));
+    } catch (err) {
+      if (!failing) app.log.warn({ err }, 'today event failed');
+      failing = true;
+    }
   };
   const tellAll = () => {
-    for (const s of streams) void tell(s).catch((err) => app.log.warn({ err }, 'today event failed'));
+    for (const s of streams) void tell(s);
   };
   await o.bus.subscribe((channel) => {
     if (channel === ACCESS_CHANNEL)
+      // The websocket reloads them too: one read for both (WidgetService.reloadAccess).
       void o.widgets
         .reloadAccess()
         .then(tellAll)
@@ -144,18 +155,23 @@ export async function registerAgentApi(app: FastifyInstance, o: AgentApiOptions)
   });
 
   const origin = new URL(o.publicUrl).origin;
-  app.get('/api/v1/today/events', { preHandler: [app.requireUser] }, async (req, reply) => {
+  // No HEAD: it would open a stream whose events are never sent.
+  app.get('/api/v1/today/events', { exposeHeadRoute: false, preHandler: [app.requireUser] }, async (req, reply) => {
+    if (stopping) return reply.code(503).header('retry-after', '10').send({ error: 'the Hub is stopping' });
     // A cookie rides along on another site's request: a session's stream only from the Hub's pages.
     if (req.authVia === 'session' && req.headers.origin !== undefined && req.headers.origin !== origin)
       return reply.code(403).send({ error: 'cross-origin stream refused' });
     const viewer = viewerOf(req);
-    const ask = askOf(req.query as { role?: unknown; stage?: unknown }, viewer.roles);
+    // The hats Today sorts by, as /api/v1/today checks them: a maintainer is a dev too.
+    const ask = askOf(req.query as { role?: unknown; stage?: unknown }, workRoles(viewer.roles));
     if ('error' in ask) return reply.code(400).send(ask);
     if ([...streams].filter((s) => s.viewer.login === viewer.login).length >= MAX_STREAMS)
       return reply.code(429).send({ error: `at most ${MAX_STREAMS} open streams each: close one first` });
 
     reply.hijack();
     const res = reply.raw;
+    // Gone while its credential was checked: its close came before anyone listened.
+    if (res.destroyed || req.raw.socket.destroyed) return void res.destroy();
     res.writeHead(200, {
       'content-type': 'text/event-stream; charset=utf-8',
       'cache-control': 'no-store',
@@ -184,23 +200,28 @@ export async function registerAgentApi(app: FastifyInstance, o: AgentApiOptions)
     // Checked at the start only, a token deleted or expired, or its owner
     // off the team, would keep hearing; their roles follow the recheck.
     let checking = false;
-    let failing = false;
+    let checkFailing = false;
     const recheck = setInterval(async () => {
       if (checking) return;
       checking = true;
       try {
         const user = await app.userHolds(req);
-        if (!user) return s.end('this credential no longer holds: signed out, deleted, expired or off the team');
+        if (!user)
+          return s.end(
+            'this credential no longer holds (signed out, deleted, expired, off the team, or membership ' +
+              'unconfirmed for a day): connect again to be told which',
+          );
         if (!sameRoles(user.roles, s.viewer.roles)) {
           s.viewer = { login: user.login, roles: user.roles };
-          if (s.ask.role && !user.roles.includes(s.ask.role))
-            return s.end(`${s.ask.role} is no longer one of your roles: ${user.roles.join(', ')}`);
+          const hats = workRoles(user.roles);
+          if (s.ask.role && !hats.includes(s.ask.role))
+            return s.end(`${s.ask.role} is no longer one of your roles: ${hats.join(', ')}`);
           await tell(s);
         }
-        failing = false;
+        checkFailing = false;
       } catch (err) {
-        if (!failing) app.log.warn({ err }, 'stream credential check failed');
-        failing = true;
+        if (!checkFailing) app.log.warn({ err }, 'stream credential check failed');
+        checkFailing = true;
       } finally {
         checking = false;
       }
@@ -214,10 +235,11 @@ export async function registerAgentApi(app: FastifyInstance, o: AgentApiOptions)
     }
     // The agent went: its response closes with the connection.
     res.on('close', close);
-    await tell(s).catch((err) => app.log.warn({ err }, 'today event failed'));
+    await tell(s);
   });
   // Before the server waits for its connections to end: these never would.
   app.addHook('preClose', async () => {
+    stopping = true;
     for (const s of streams) s.end('the Hub is stopping');
   });
 
