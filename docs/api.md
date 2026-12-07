@@ -429,7 +429,9 @@ App) or doesn't offer it (`writes.claims` off) and they gave none: one
 given before stays shown, for them to stop
 ([as the person](writes.md#as-the-person)). `POST /auth/grant` needs a
 session, the Hub's exact `Origin` and no token, and answers the address
-of GitHub's authorize page, which the page goes to itself.
+of GitHub's authorize page, which the page goes to itself. It and
+`/auth/login` start at most 20 times a minute per client address (the
+proxy's `X-Forwarded-For`): a 429 with `Retry-After` past it.
 
 ## Ideas
 

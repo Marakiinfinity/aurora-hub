@@ -95,6 +95,8 @@ const app = await buildServer({
       ...grantOAuth,
     },
     grants: new UserGrants(db, grantOAuth, randomBytes(32)),
+    // Every spec signs in from this one address.
+    signInLimit: { max: 10_000, timeWindow: 60_000 },
     grantsOffered: true,
     // The contributor is on no team: only the planners' list lets them in.
     isMember: async (login) =>

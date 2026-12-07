@@ -10,6 +10,7 @@
 // then stops until it answers again.
 
 import cookie from '@fastify/cookie';
+import rateLimit from '@fastify/rate-limit';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Access } from '../access/access.js';
@@ -135,11 +136,16 @@ export interface AuthOptions {
   grants?: UserGrants | null;
   /** Whether a write uses it (`writes.claims`): otherwise Settings only lets those who gave it stop it. */
   grantsOffered?: boolean;
+  /** Starts of a sign-in or a grant allowed per client address (SIGN_IN_LIMIT): raised by the browser tests. */
+  signInLimit?: { max: number; timeWindow: number };
   /** Someone just gave their leave: their claims held on the Hub only are tried again. */
   onGranted?: (user: SessionUser) => Promise<void>;
 }
 
 const cookieBase = { path: '/', httpOnly: true, secure: true, sameSite: 'lax' } as const;
+
+/** Starts of a sign-in or of a grant, per client address: 429 past it, with Retry-After. */
+export const SIGN_IN_LIMIT = { max: 20, timeWindow: 60_000 };
 
 /** Only a local path: never `//host` or `/\host`, which browsers read as another site. */
 export function safeNext(next: unknown): string {
@@ -195,6 +201,11 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
   const norListed = async () => ((await o.peopleListed?.()) ? ', nor listed by the planners' : '');
 
   await app.register(cookie, o.sessionSecret ? { secret: o.sessionSecret } : {});
+  // Only the routes that name a limit (SIGN_IN_LIMIT), by client address (trustProxy: the proxy's
+  // X-Forwarded-For), kept in this process: each start of a sign-in or a grant sets a cookie and
+  // sends someone to GitHub, and nobody needs dozens a minute.
+  await app.register(rateLimit, { global: false });
+  const signInLimit = o.signInLimit ?? SIGN_IN_LIMIT;
   const owners = o.owners ?? NO_OWNERS;
   app.decorateRequest('user', null);
   app.decorateRequest('authVia', null);
@@ -414,7 +425,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     return (o.oauth as GitHubOAuth).authorizeUrl({ state, codeChallenge: pkceChallenge(verifier), redirectUri });
   };
 
-  app.get('/auth/login', async (req, reply) => {
+  app.get('/auth/login', { config: { rateLimit: signInLimit } }, async (req, reply) => {
     if (!enabled) return page(reply, 503, 'Sign-in is not configured', NOT_CONFIGURED);
     return reply.redirect(authorizeUrl(reply, safeNext((req.query as { next?: string }).next), false));
   });
@@ -573,12 +584,16 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
   // Settings' Allow on GitHub: the page's own request, never a link or another site's form (the exact
   // Origin), which then goes to the address it gets. A redirect from a form would meet the page's
   // `form-action 'self'` (src/http/web.ts), which Chrome applies to the redirect too.
-  app.post('/auth/grant', { preHandler: app.requireSession }, async (req, reply) => {
-    if (req.headers.origin !== origin) return reply.code(403).send({ error: 'cross-origin request refused' });
-    if (!enabled || !granting())
-      return reply.code(503).send({ error: 'this Hub keeps no GitHub authorization (no USER_TOKEN_KEY)' });
-    return { url: authorizeUrl(reply, '/?settings=github', true) };
-  });
+  app.post(
+    '/auth/grant',
+    { preHandler: app.requireSession, config: { rateLimit: signInLimit } },
+    async (req, reply) => {
+      if (req.headers.origin !== origin) return reply.code(403).send({ error: 'cross-origin request refused' });
+      if (!enabled || !granting())
+        return reply.code(503).send({ error: 'this Hub keeps no GitHub authorization (no USER_TOKEN_KEY)' });
+      return { url: authorizeUrl(reply, '/?settings=github', true) };
+    },
+  );
   // Settings' Stop: forgotten here, and the token ended on GitHub.
   app.delete('/api/me/grant', { preHandler: app.requireSession }, async (req, reply) => {
     if (req.headers.origin !== origin) return reply.code(403).send({ error: 'cross-origin request refused' });

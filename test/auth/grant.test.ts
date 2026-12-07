@@ -49,7 +49,7 @@ const oauth: GitHubOAuth = {
   },
 };
 
-async function build(withKey = true, offered = true) {
+async function build(withKey = true, offered = true, signInLimit?: { max: number; timeWindow: number }) {
   app = await buildServer({
     db,
     webhookSecret: 'x',
@@ -62,6 +62,7 @@ async function build(withKey = true, offered = true) {
       isMember: async (login) => (members.has(login) ? { state: 'active', roles: ['contributor'] } : { state: 'none' }),
       grants: withKey ? new UserGrants(db, oauth as Required<GitHubOAuth>, KEY) : null,
       grantsOffered: offered,
+      signInLimit,
       onGranted: async (u) => {
         granted.push(u.login);
       },
@@ -217,5 +218,30 @@ describe('letting the Hub comment as you', () => {
     expect(stop.statusCode).toBe(200);
     expect(revoked).toEqual([['ghu_cleo', 'token']]);
     expect((await me(token)).grant).toBeNull();
+  });
+
+  it('limits the starts of a sign-in or a grant per client address', async () => {
+    await app.close();
+    await build(true, true, { max: 2, timeWindow: 60_000 });
+    const token = await session();
+    const from = (ip: string) => ({ 'x-forwarded-for': ip });
+    const login = (ip: string) => app.inject({ method: 'GET', url: '/auth/login', headers: from(ip) });
+    expect((await login('203.0.113.1')).statusCode).toBe(302);
+    expect((await login('203.0.113.1')).statusCode).toBe(302);
+    const over = await login('203.0.113.1');
+    expect(over.statusCode).toBe(429);
+    expect(Number(over.headers['retry-after'])).toBeGreaterThan(0);
+    // Another address has its own.
+    expect((await login('203.0.113.2')).statusCode).toBe(302);
+    const grant = () =>
+      app.inject({
+        method: 'POST',
+        url: '/auth/grant',
+        cookies: { [SESSION_COOKIE]: token },
+        headers: { origin: PUBLIC, ...from('203.0.113.3') },
+      });
+    expect((await grant()).statusCode).toBe(200);
+    expect((await grant()).statusCode).toBe(200);
+    expect((await grant()).statusCode).toBe(429);
   });
 });
