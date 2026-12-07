@@ -9,7 +9,7 @@
 
 import { offeredTo } from '../domain/contribute.js';
 import { linkedIssues } from '../domain/issue-refs.js';
-import { areasOf, type FocusItem, focusItems, NO_PRIORITIES } from '../domain/priorities.js';
+import { areaEpicsOf, areasOf, type FocusItem, focusItems, NO_PRIORITIES } from '../domain/priorities.js';
 import { hasQaLabel } from '../domain/qa.js';
 import type { Snapshot } from '../widgets/model.js';
 
@@ -266,6 +266,8 @@ export interface VisibilityContext {
   offered?: (n: number) => boolean;
   /** Their Areas' labels, read by the `areas` and `focus` levels. */
   areas?: readonly string[];
+  /** Their Areas' epics, read by the same levels: an item under one is in their Areas. */
+  areaEpics?: readonly number[];
   /** The team's Focus in force, read by the `focus` level. */
   focus?: readonly FocusItem[];
 }
@@ -295,6 +297,7 @@ export class Visibility {
   private inAreas(level: Level, labels: string[], milestones: number[], epics: number[]): boolean {
     if (level !== 'areas' && level !== 'focus') return false;
     if (hasLabel(labels, [...(this.ctx.areas ?? [])])) return true;
+    if ((this.ctx.areaEpics ?? []).some((e) => epics.includes(e))) return true;
     if (level !== 'focus') return false;
     return (this.ctx.focus ?? []).some((f) =>
       'label' in f
@@ -407,15 +410,22 @@ export const isMaintainer = (access: Pick<Access, 'roles'>) => !!access.roles?.i
 
 /**
  * The issues offered to `login` in a snapshot: a planner's picks, and for a
- * contributor (`roles`) their Areas' labels.
+ * contributor (`roles`) their Areas' labels and epics.
  */
 export function offeredIn(
   login: string,
   roles: readonly string[] | undefined,
   snap: Pick<Snapshot, 'board' | 'offers' | 'priorities'>,
 ) {
-  const areas = isContributor(roles) ? areasOf(snap.priorities ?? NO_PRIORITIES, login) : [];
-  return offeredTo(login, snap.board, snap.offers ?? [], areas);
+  const p = snap.priorities ?? NO_PRIORITIES;
+  const contributor = isContributor(roles);
+  return offeredTo(
+    login,
+    snap.board,
+    snap.offers ?? [],
+    contributor ? areasOf(p, login) : [],
+    contributor ? areaEpicsOf(p, login) : [],
+  );
 }
 
 /** The issues `login` claimed: theirs whatever their rule, as what is offered is. */
@@ -465,6 +475,7 @@ export function visibilityFor(
     reviewed: (n) => reviewed.has(n),
     offered: (n) => offered.has(n) || claimed.has(n),
     areas: areasOf(priorities, access.login),
+    areaEpics: areaEpicsOf(priorities, access.login),
     focus: focusItems(priorities.focus, snap.milestones ?? [], snap.computedAt),
   });
 }

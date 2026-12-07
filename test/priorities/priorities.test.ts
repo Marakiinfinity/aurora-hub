@@ -8,9 +8,12 @@ import type { Db } from '../../src/db/client.js';
 import { fromGraphQl } from '../../src/domain/pr-input.js';
 import { classify } from '../../src/domain/pr-state.js';
 import {
+  areaEpicsOf,
   compareRanked,
   currentMilestone,
+  epicOverlapsOf,
   type Focus,
+  type FocusItem,
   focusEnded,
   focusItems,
   overlapsOf,
@@ -23,7 +26,7 @@ import {
   withinLimits,
 } from '../../src/domain/priorities.js';
 import { buildServer } from '../../src/http/server.js';
-import { cleanAreas, cleanFocus, loadTeamPriorities } from '../../src/priorities/store.js';
+import { cleanAreaEpics, cleanAreas, cleanFocus, loadTeamPriorities, setAreas } from '../../src/priorities/store.js';
 import { localBus } from '../../src/redis.js';
 import {
   buildMe,
@@ -73,6 +76,27 @@ describe('Areas', () => {
     expect(cleanAreas('bug')).toMatch(/list/);
     expect(cleanAreas([''])).toMatch(/label/);
     expect(cleanAreas(Array.from({ length: 31 }, (_, i) => `l${i}`))).toMatch(/at most/);
+  });
+
+  it("finds the epics someone else's Areas have: a warning, the first holder by name", () => {
+    const areaEpics = { bob: [40, 41], carol: [42], dan: [40] };
+    expect(epicOverlapsOf([40, 42, 43], 'carol', areaEpics)).toEqual([{ epic: 40, owner: 'bob' }]);
+    expect(epicOverlapsOf([40], 'Bob', areaEpics)).toEqual([{ epic: 40, owner: 'dan' }]);
+  });
+
+  it("checks an Areas' epics from the page: issue numbers, each once; none sent is none", () => {
+    expect(cleanAreaEpics([40, 41, 40])).toEqual([40, 41]);
+    expect(cleanAreaEpics(undefined)).toEqual([]);
+    expect(cleanAreaEpics(40)).toMatch(/list/);
+    expect(cleanAreaEpics(['40'])).toMatch(/issue number/);
+    expect(cleanAreaEpics([0])).toMatch(/issue number/);
+    expect(cleanAreaEpics(Array.from({ length: 31 }, (_, i) => i + 1))).toMatch(/at most/);
+  });
+
+  it('reads the epics of someone with none as none, priorities from before them included', () => {
+    const before: TeamPriorities = { focus: null, reviewsFirst: false, areas: { bob: ['ui'] } };
+    expect(areaEpicsOf(before, 'bob')).toEqual([]);
+    expect(areaEpicsOf({ ...before, areaEpics: { bob: [40] } }, 'Bob')).toEqual([40]);
   });
 });
 
@@ -152,6 +176,31 @@ describe('the queue order', () => {
     // Focus only with no Focus in force limits nothing.
     expect(rankingEntries({ items: [], only: true }, true, [])).toEqual([{ review: true, hard: false }]);
     expect(rankingEntries({ items: [], only: false }, false, [])).toEqual([]);
+  });
+
+  it("places an item under an epic of someone's Areas after their labels, and changes nothing without one", () => {
+    const names = (i: FocusItem) => ('epic' in i && i.epic === 40 ? 'Known stack' : undefined);
+    const focus = { items: [{ label: 'crash' }], only: false };
+    const without = rankingEntries(focus, false, ['ui'], names);
+    expect(rankingEntries(focus, false, ['ui'], names, [])).toEqual(without);
+    const entries = rankingEntries(focus, false, ['ui'], names, [40, 41]);
+    expect(entries).toEqual([
+      { label: 'crash', hard: false },
+      { label: 'ui', hard: false },
+      { epic: 40, hard: false, name: 'Known stack' },
+      { epic: 41, hard: false },
+    ]);
+    const underEpic = rank(item({ since: '2026-11-01', epics: [40] }), entries);
+    const withLabel = rank(item({ since: '2026-11-20', labels: ['ui'] }), entries);
+    const neither = rank(item({ since: '2026-01-01', epics: [39] }), entries);
+    expect([neither, underEpic, withLabel].sort(compareRanked).map((r) => r.why.label)).toEqual([
+      'ui',
+      'Known stack',
+      null,
+    ]);
+    // An epic the Focus names already keeps its place there, once.
+    const both = rankingEntries({ items: [{ epic: 40 }], only: true }, false, [], names, [40]);
+    expect(both).toEqual([{ epic: 40, hard: true, name: 'Known stack' }]);
   });
 
   it('places an item by the milestone or the epic it belongs to, a PR by those of its issues', () => {
@@ -623,6 +672,36 @@ describe('the priorities routes', () => {
     ]);
   });
 
+  it('keep the epics of an Areas, and keep them when a page sends only labels', async () => {
+    // As the store has them, from a page that set them.
+    await setAreas(db, 'bob', ['ui'], 'Planner', [40, 41]);
+    expect((await loadTeamPriorities(db)).areaEpics).toEqual({ bob: [40, 41] });
+    // Labels only: the epics stay.
+    expect((await send('PUT', '/api/priorities/areas/bob', planner, { labels: ['render'] })).json()).toEqual({
+      overlaps: [],
+      epicOverlaps: [],
+    });
+    expect(await loadTeamPriorities(db)).toMatchObject({ areas: { bob: ['render'] }, areaEpics: { bob: [40, 41] } });
+    const bob = (await read(planner)).people.find((p: { login: string }) => p.login === 'bob');
+    expect(bob).toMatchObject({ areas: ['render'], epics: [40, 41], epicOverlaps: [] });
+    // An epic that isn't an open epic on the board is refused.
+    expect((await send('PUT', '/api/priorities/areas/bob', planner, { labels: [], epics: [9] })).json().error).toMatch(
+      /open epic/,
+    );
+    expect((await send('PUT', '/api/priorities/areas/bob', planner, { labels: [], epics: 'x' })).statusCode).toBe(400);
+    // Epics only are Areas too; no label and no epic removes them.
+    await setAreas(db, 'dev-c', [], 'Planner', [40]);
+    expect((await loadTeamPriorities(db)).areaEpics).toMatchObject({ 'dev-c': [40] });
+    expect((await send('PUT', '/api/priorities/areas/bob', planner, { labels: [], epics: [] })).statusCode).toBe(200);
+    expect(await loadTeamPriorities(db)).toMatchObject({ areas: { 'dev-c': [] }, areaEpics: { 'dev-c': [40] } });
+    expect((await read(planner)).log.map((l: { text: string }) => l.text)).toEqual([
+      "removed bob's areas",
+      "set dev-c's areas: #40",
+      "set bob's areas: render, #40, #41",
+      "set bob's areas: ui, #40, #41",
+    ]);
+  });
+
   it('say when the Focus ended, and preview an order', async () => {
     await send('PUT', '/api/priorities/focus', planner, {
       focus: { items: [{ label: 'crash' }], endsAt: '2026-11-27T00:00:00Z' },
@@ -661,6 +740,8 @@ describe('the priorities routes', () => {
     );
     expect((await previewOf({ focus: { items: [] } })).json().error).toMatch(/^focus: items/);
     expect((await previewOf({ areas: 'bug' })).json().error).toMatch(/^areas: /);
+    expect((await previewOf({ areas: [], areaEpics: [40] })).json()).toEqual({ up: [], limited: 0 });
+    expect((await previewOf({ areaEpics: 'x' })).json().error).toMatch(/^areaEpics: /);
   });
 
   it('refuse other origins, API tokens for changes, and bad input', async () => {
@@ -784,6 +865,19 @@ describe('the profile entries migration', () => {
       { name: 'Empty', entries: [] },
       { name: 'Release', entries: softLabels(['bug', 'Render', 'ui']) },
     ]);
+    await client.close();
+  });
+});
+
+describe('the area epics migration', () => {
+  it('gives every Areas from before no epic, its labels kept', async () => {
+    const { client, migrateRest } = await testDbBefore('0038_area-epics');
+    await client.query(`INSERT INTO person_areas (login, labels, set_by) VALUES ('bob', '["ui","render"]', 'x')`);
+    await migrateRest();
+    const rows = await client.query<{ login: string; labels: unknown; epics: unknown }>(
+      'SELECT login, labels, epics FROM person_areas',
+    );
+    expect(rows.rows).toEqual([{ login: 'bob', labels: ['ui', 'render'], epics: [] }]);
     await client.close();
   });
 });

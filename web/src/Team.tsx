@@ -61,6 +61,9 @@ interface Member {
   access: AccessPerson | null;
   areas: string[];
   shared: string[];
+  /** The epics their areas own (with their titles), and those someone else's have too. */
+  epics: { number: number; title: string }[];
+  sharedEpics: number[];
 }
 
 function membersOf(a: AccessAnswer, p: PrioritiesAnswer): Member[] {
@@ -69,7 +72,7 @@ function membersOf(a: AccessAnswer, p: PrioritiesAnswer): Member[] {
     const k = login.toLowerCase();
     const found = byLogin.get(k);
     if (found) return found;
-    const m: Member = { login, access: null, areas: [], shared: [] };
+    const m: Member = { login, access: null, areas: [], shared: [], epics: [], sharedEpics: [] };
     byLogin.set(k, m);
     return m;
   };
@@ -78,6 +81,11 @@ function membersOf(a: AccessAnswer, p: PrioritiesAnswer): Member[] {
     const m = of(x.login);
     m.areas = x.areas;
     m.shared = x.overlaps.map((o) => o.label.toLowerCase());
+    m.epics = (x.epics ?? []).map((n) => ({
+      number: n,
+      title: p.epics.find((e) => e.number === n)?.title ?? `epic #${n}`,
+    }));
+    m.sharedEpics = (x.epicOverlaps ?? []).map((o) => o.epic);
   }
   return [...byLogin.values()].sort((x, y) => x.login.localeCompare(y.login, 'en', { sensitivity: 'base' }));
 }
@@ -235,6 +243,18 @@ function Roster({
                       >
                         {l}
                         {m.shared.includes(l.toLowerCase()) ? (
+                          <span className="visually-hidden">, someone else's too</span>
+                        ) : null}
+                      </span>
+                    ))}
+                    {m.epics.map(({ number: n, title }) => (
+                      <span
+                        key={`epic-${n}`}
+                        className={`tag ${m.sharedEpics.includes(n) ? 'tone-amber' : 'tone-violet'}`}
+                        title={title + (m.sharedEpics.includes(n) ? ', someone else has it too' : '')}
+                      >
+                        #{n}
+                        {m.sharedEpics.includes(n) ? (
                           <span className="visually-hidden">, someone else's too</span>
                         ) : null}
                       </span>

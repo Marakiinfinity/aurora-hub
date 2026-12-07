@@ -158,8 +158,9 @@ A rule gives each kind a level:
 PRs and issues have two levels more, between all and their own:
 
 - **Their own and areas**: their own, and those carrying one of the labels
-  of their [areas](priorities.md#areas). A PR counts its own labels and
-  those of the issues it closes or refers to.
+  of their [areas](priorities.md#areas), or under one of their areas'
+  epics. A PR counts its own labels and those of the issues it closes or
+  refers to, and those issues' epics (or an epic it closes itself).
 - **Their own, areas and Focus**: the same, and those the team's
   [Focus](priorities.md#the-focus) names while it holds: a label, a
   milestone or an epic, matched as the Focus orders the work (a PR by its

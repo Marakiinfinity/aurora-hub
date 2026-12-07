@@ -1,0 +1,1 @@
+ALTER TABLE "person_areas" ADD COLUMN "epics" jsonb DEFAULT '[]'::jsonb NOT NULL;

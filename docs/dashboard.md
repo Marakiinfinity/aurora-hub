@@ -632,8 +632,9 @@ An issue is **offered** to someone when:
    in any column, epics left out;
 2. or, for a contributor (the `contributor` role), it is on the board in
    **Todo**, nobody is assigned, not an epic, and it carries a label of
-   their areas ([Priorities](priorities.md)): `good first issue` in their
-   areas offers every such issue. The Focus offers nothing: it holds for
+   their areas or sits under one of their areas' epics
+   ([Priorities](priorities.md)): `good first issue` in their areas offers
+   every such issue. The Focus offers nothing: it holds for
    everyone. Anyone else's areas only order their queue.
 
 An issue stops being offered once anyone is assigned on GitHub: to them, it

@@ -2,7 +2,8 @@
 // order:
 //   1. the board's Priority field (Urgent, High, Medium, Low; then none);
 //   2. the entries: the team's Focus (up to three labels, milestones or
-//      epics, in order) then the person's Areas (labels they own, in order);
+//      epics, in order) then the person's Areas (labels they own, in order,
+//      then the epics they own, in order);
 //      with "reviews before new work", the PRs ready for their review come
 //      first of all. An item takes the place of its best entry (none: after
 //      every entry);
@@ -79,9 +80,15 @@ export interface TeamPriorities {
   reviewsFirst: boolean;
   /** Each person's Areas, by lower-case login: labels they own, in order. */
   areas: Record<string, string[]>;
+  /**
+   * The epics each person's Areas own too, by lower-case login, in order:
+   * an issue under one is in their Areas, as a label of theirs makes it.
+   * Absent or empty: their Areas are their labels alone.
+   */
+  areaEpics?: Record<string, number[]>;
 }
 
-export const NO_PRIORITIES: TeamPriorities = { focus: null, reviewsFirst: false, areas: {} };
+export const NO_PRIORITIES: TeamPriorities = { focus: null, reviewsFirst: false, areas: {}, areaEpics: {} };
 
 /** A milestone as the Focus reads it. */
 export interface FocusMilestone {
@@ -143,17 +150,24 @@ export interface Ranked {
 export const areasOf = (p: TeamPriorities, login: string): string[] =>
   Object.hasOwn(p.areas, login.toLowerCase()) ? (p.areas[login.toLowerCase()] as string[]) : [];
 
+/** The epics someone's Areas own, in order: none when they have none. */
+export const areaEpicsOf = (p: TeamPriorities, login: string): number[] =>
+  p.areaEpics && Object.hasOwn(p.areaEpics, login.toLowerCase()) ? (p.areaEpics[login.toLowerCase()] as number[]) : [];
+
 /**
  * The entries that order someone's work: the PRs to review first with
- * reviews first, then the Focus in force, then their Areas; each once,
- * where it first comes. With Focus only, the review entry and the Focus's
- * are limits. `names`: a milestone's or an epic's title, for the reasons.
+ * reviews first, then the Focus in force, then their Areas (their labels,
+ * then their epics); each once, where it first comes. With Focus only, the
+ * review entry and the Focus's are limits. `names`: a milestone's or an
+ * epic's title, for the reasons. `areaEpics`: the epics their Areas own,
+ * matched as a Focus epic is.
  */
 export function rankingEntries(
   focus: { items: FocusItem[]; only: boolean },
   reviewsFirst: boolean,
   areas: readonly string[],
   names: (item: FocusItem) => string | undefined = () => undefined,
+  areaEpics: readonly number[] = [],
 ): ProfileEntry[] {
   const hard = focus.only && focus.items.length > 0;
   const all: ProfileEntry[] = [
@@ -163,6 +177,10 @@ export function rankingEntries(
       return { ...item, hard, ...(name ? { name } : {}) };
     }),
     ...areas.map((label) => ({ label, hard: false })),
+    ...areaEpics.map((epic) => {
+      const name = names({ epic });
+      return { epic, hard: false, ...(name ? { name } : {}) };
+    }),
   ];
   const out: ProfileEntry[] = [];
   const at = new Map<string, number>();
@@ -303,6 +321,26 @@ export function sortRanked<T>(
       .map(({ item, ranked }) => ({ item, why: ranked.why })),
     limited: all.length - kept.length,
   };
+}
+
+/** An epic of someone's Areas that another person's Areas already have: a warning, not refused. */
+export interface EpicOverlap {
+  epic: number;
+  /** Their lower-case login. */
+  owner: string;
+}
+
+/**
+ * The epics of `epics` that someone else's Areas have. With `areaEpics`'
+ * logins in name order, the first holder is named, as overlapsOf does.
+ */
+export function epicOverlapsOf(epics: number[], owner: string, areaEpics: Record<string, number[]>): EpicOverlap[] {
+  const held = new Map<number, EpicOverlap>();
+  for (const [other, theirs] of Object.entries(areaEpics).sort(([a], [b]) => a.localeCompare(b))) {
+    if (other === owner.toLowerCase()) continue;
+    for (const epic of theirs) if (!held.has(epic)) held.set(epic, { epic, owner: other });
+  }
+  return epics.flatMap((e) => held.get(e) ?? []);
 }
 
 /** A label of someone's Areas that another person's Areas already have: a warning, not refused. */

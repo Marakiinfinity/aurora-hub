@@ -15,7 +15,8 @@ board isn't planned yet. Every stage follows these keys, in this order
    closes or refers to (`Refs #n`);
 2. the team's **Focus**: up to three labels, milestones or epics, in their
    order;
-3. your **areas**: the labels you own, in their order;
+3. your **areas**: the labels you own, in their order, then the epics you
+   own, in theirs;
 4. **how long it has waited**, the longest first.
 
 An item takes the place of the first Focus item or area it matches: an
@@ -71,12 +72,20 @@ opened) within Up next.
 ## Areas
 
 Each person's **areas** are the labels they own (the parts of the project
-they look after), most important first. They only order: their items with
-an area come after the Focus, before the rest. Two people can share a
-label: the page marks it, and saves it.
+they look after), most important first, and the epics they own, after
+their labels. An issue under one of their epics is in their areas as one
+carrying one of their labels is, and a PR by the issues it closes or refers
+to (or an epic it closes itself), as the Focus matches an epic. They only
+order: their items with an area come after the Focus, before the rest. Two
+people can share a label or an epic: the page marks it, and saves it.
+
+Epics serve the work a label can't single out: crash reports, say, all
+carry the same area label as the rest of that area, but sit under their
+own epics.
 
 A contributor's areas also **offer** them the Todo issues nobody is
-assigned that carry one, on the [contributor view](dashboard.md#contribute):
+assigned that carry one, or sit under one of their epics, on the
+[contributor view](dashboard.md#contribute):
 a contributor whose areas have `good first issue` is offered those. Only
 for the `contributor` role: anyone else's areas order their queue, and
 widen what they see when their rule is at
@@ -97,9 +106,10 @@ the foot of the sidebar, Today's order line or the Control room):
   or when a milestone ships), Focus first or only, with a preview of the
   order it gives. The bin clears it. Under it, **reviews before new work**,
   saved as it is ticked.
-- **Areas**: on the People tab, each person's row shows them (a label
-  someone else has too in amber); their side panel edits them, with a
-  preview (the Focus, then these areas). Everyone on the roster is listed,
+- **Areas**: on the People tab, each person's row shows them (a label or
+  an epic someone else has too in amber); their side panel edits them,
+  labels and epics (picked among the board's open epics), with a preview
+  (the Focus, then these areas). Everyone on the roster is listed,
   and anyone else with areas, so a planner can set them before someone's
   first visit and clear a leaver's.
 - **History**: every change, on its tab.

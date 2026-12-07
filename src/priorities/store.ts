@@ -10,6 +10,8 @@ import { iso } from '../state/pr-state-store.js';
 
 /** Labels in someone's Areas. */
 export const MAX_AREAS = 30;
+/** Epics in someone's Areas. */
+export const MAX_AREA_EPICS = 30;
 const MAX_LABEL = 50;
 /** The one row of `team_priorities`. */
 const ROW = 1;
@@ -17,8 +19,12 @@ const ROW = 1;
 export async function loadTeamPriorities(db: Db): Promise<TeamPriorities> {
   const [row] = await db.select().from(teamPriorities).where(eq(teamPriorities.id, ROW));
   const areas: Record<string, string[]> = {};
-  for (const a of await db.select().from(personAreas).orderBy(asc(personAreas.login))) areas[a.login] = a.labels;
-  return { focus: row?.focus ?? null, reviewsFirst: row?.reviewsFirst ?? false, areas };
+  const areaEpics: Record<string, number[]> = {};
+  for (const a of await db.select().from(personAreas).orderBy(asc(personAreas.login))) {
+    areas[a.login] = a.labels;
+    if (a.epics.length) areaEpics[a.login] = a.epics;
+  }
+  return { focus: row?.focus ?? null, reviewsFirst: row?.reviewsFirst ?? false, areas, areaEpics };
 }
 
 export async function recentLog(db: Db, limit = 20) {
@@ -99,6 +105,19 @@ export function cleanAreas(raw: unknown): string[] | string {
   return out;
 }
 
+/** Epics as sent by the page for someone's Areas, checked: each once, in order. */
+export function cleanAreaEpics(raw: unknown): number[] | string {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) return 'epics is a list';
+  const out: number[] = [];
+  for (const x of raw) {
+    if (!positive(x)) return 'each epic is an issue number';
+    if (!out.includes(x)) out.push(x);
+  }
+  if (out.length > MAX_AREA_EPICS) return `at most ${MAX_AREA_EPICS} epics`;
+  return out;
+}
+
 /**
  * Sets the Focus, or clears it with null. `words`: how the history writes
  * it (with the names of its milestones and epics).
@@ -133,11 +152,21 @@ export async function setReviewsFirst(db: Db, first: boolean, by: string): Promi
 /** How the history names a person, from `by`'s side: "their" or "alice's". */
 const whose = (login: string, by: string) => (login === by.toLowerCase() ? 'their' : `${login}'s`);
 
-/** Sets `login`'s Areas; none removes them. False when there was nothing to remove. */
-export async function setAreas(db: Db, login: string, labels: string[], by: string): Promise<boolean> {
+/**
+ * Sets `login`'s Areas: their labels, and the epics they own (none: their
+ * labels alone); no label and no epic removes them. False when there was
+ * nothing to remove.
+ */
+export async function setAreas(
+  db: Db,
+  login: string,
+  labels: string[],
+  by: string,
+  epics: number[] = [],
+): Promise<boolean> {
   const owner = login.toLowerCase();
   return db.transaction(async (tx) => {
-    if (!labels.length) {
+    if (!labels.length && !epics.length) {
       const gone = await tx.delete(personAreas).where(eq(personAreas.login, owner)).returning();
       if (!gone.length) return false;
       await tx.insert(queueLog).values({ by, text: `removed ${whose(owner, by)} areas` });
@@ -146,9 +175,10 @@ export async function setAreas(db: Db, login: string, labels: string[], by: stri
     const at = new Date().toISOString();
     await tx
       .insert(personAreas)
-      .values({ login: owner, labels, setBy: by, setAt: at })
-      .onConflictDoUpdate({ target: personAreas.login, set: { labels, setBy: by, setAt: at } });
-    await tx.insert(queueLog).values({ by, text: `set ${whose(owner, by)} areas: ${labels.join(', ')}` });
+      .values({ login: owner, labels, epics, setBy: by, setAt: at })
+      .onConflictDoUpdate({ target: personAreas.login, set: { labels, epics, setBy: by, setAt: at } });
+    const named = [...labels, ...epics.map((e) => `#${e}`)];
+    await tx.insert(queueLog).values({ by, text: `set ${whose(owner, by)} areas: ${named.join(', ')}` });
     return true;
   });
 }

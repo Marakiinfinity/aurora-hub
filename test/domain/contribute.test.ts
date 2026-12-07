@@ -43,6 +43,27 @@ describe('offeredTo', () => {
     expect(offeredTo('carla', BOARD, [], []).size).toBe(0);
   });
 
+  it("offers the unassigned Todo issues under an epic of their Areas, named by the epic's title, after the labels'", () => {
+    const board = [
+      ...BOARD,
+      issue(40, { issueType: 'Epic', title: 'Known stack' }),
+      issue(41, { parentNumber: 40 }),
+      issue(42, { parentNumber: 40, labels: ['docs'] }),
+      issue(43, { parentNumber: 40, assignees: ['dan'] }),
+      issue(44, { parentNumber: 40, boardStatus: 'In progress' }),
+      issue(45, { parentNumber: 39 }),
+    ];
+    expect([...offeredTo('carla', board, [], ['docs'], [40])]).toEqual([
+      [6, { from: 'area', label: 'docs' }],
+      [41, { from: 'area', label: 'Known stack' }],
+      // A label of theirs names it first.
+      [42, { from: 'area', label: 'docs' }],
+    ]);
+    // An epic not on the board reads by its number; none given offers none.
+    expect([...offeredTo('carla', board, [], [], [39])]).toEqual([[45, { from: 'area', label: 'epic #39' }]]);
+    expect(offeredTo('carla', board, [], []).size).toBe(0);
+  });
+
   it('keeps a pick its reason when their Areas match it too', () => {
     const offered = offeredTo('carla', BOARD, [pick(2)], ['good first issue']);
     expect(offered.get(2)).toMatchObject({ from: 'planner' });

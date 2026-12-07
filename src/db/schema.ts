@@ -597,10 +597,15 @@ export const teamPriorities = pgTable('team_priorities', {
   setAt: ts('set_at').notNull().defaultNow(),
 });
 
-/** Each person's Areas: the labels they own, in order (`login` lower case). Two people may share one. */
+/**
+ * Each person's Areas: the labels they own, in order, and the epics they own,
+ * in order (`login` lower case). Two people may share one.
+ */
 export const personAreas = pgTable('person_areas', {
   login: text('login').primaryKey(),
   labels: jsonb('labels').$type<string[]>().notNull(),
+  /** Epics: an issue under one is in their Areas, as one with a label of theirs is. */
+  epics: jsonb('epics').$type<number[]>().notNull().default([]),
   setBy: text('set_by').notNull(),
   setAt: ts('set_at').notNull().defaultNow(),
 });

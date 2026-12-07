@@ -13,6 +13,7 @@ import { DESCRIPTION_LABEL, descriptionProblems } from '../domain/pr-description
 import { byCreated, PR_SLOT_LABEL, PR_SLOT_LIMIT, type SlotItem, type SlotPlan, slotPlan } from '../domain/pr-slots.js';
 import { orderPrs, type PrState } from '../domain/pr-state.js';
 import {
+  areaEpicsOf,
   areasOf,
   entryName,
   type FocusItem,
@@ -532,12 +533,23 @@ export function focusInForce(snap: Pick<Snapshot, 'priorities' | 'milestones' | 
 
 /**
  * The entries ordering `login`'s queue: the PRs to review first with reviews
- * first, the Focus in force, then their Areas. `areas`: others than theirs
- * (the planners' preview).
+ * first, the Focus in force, then their Areas (labels, then epics).
+ * `areas`, `areaEpics`: others than theirs (the planners' preview).
  */
-export function queueEntries(login: string, snap: Snapshot, areas?: readonly string[]): ProfileEntry[] {
+export function queueEntries(
+  login: string,
+  snap: Snapshot,
+  areas?: readonly string[],
+  areaEpics?: readonly number[],
+): ProfileEntry[] {
   const p = snap.priorities ?? NO_PRIORITIES;
-  return rankingEntries(focusInForce(snap), p.reviewsFirst, areas ?? areasOf(p, login), focusNames(snap));
+  return rankingEntries(
+    focusInForce(snap),
+    p.reviewsFirst,
+    areas ?? areasOf(p, login),
+    focusNames(snap),
+    areaEpics ?? areaEpicsOf(p, login),
+  );
 }
 
 const linkedIssues = (snap: Snapshot) =>
@@ -662,7 +674,8 @@ export function focusView(login: string, snap: Snapshot): QueueFocus {
   const { items } = focusInForce(snap);
   const names = focusNames(snap);
   const team = items.map((i) => entryName({ ...i, hard: false, name: names(i) })).join(', ');
-  return { team: team || null, areas: areasOf(snap.priorities ?? NO_PRIORITIES, login).length > 0 };
+  const p = snap.priorities ?? NO_PRIORITIES;
+  return { team: team || null, areas: areasOf(p, login).length > 0 || areaEpicsOf(p, login).length > 0 };
 }
 
 /**

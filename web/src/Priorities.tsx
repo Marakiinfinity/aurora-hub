@@ -17,7 +17,7 @@ import {
 } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
-import { overlapsOf } from '../../src/domain/priorities';
+import { epicOverlapsOf, overlapsOf } from '../../src/domain/priorities';
 import { signIn } from './route';
 import { Ago } from './time';
 import type { PrioritiesAnswer, RankWhy, UpItem } from './types';
@@ -116,7 +116,7 @@ export function usePriorities() {
   const reviews = useMutation({ mutationFn: (first: boolean) => put('/api/priorities/reviews', { first }), ...on });
   const clearFocus = useMutation({ mutationFn: () => put('/api/priorities/focus', { focus: null }), ...on });
   const removeAreas = useMutation({
-    mutationFn: (login: string) => put(`/api/priorities/areas/${encodeURIComponent(login)}`, { labels: [] }),
+    mutationFn: (login: string) => put(`/api/priorities/areas/${encodeURIComponent(login)}`, { labels: [], epics: [] }),
     ...on,
   });
   return { data, error, failed, done, reviews, clearFocus, removeAreas };
@@ -197,12 +197,15 @@ export function FocusCard({ p, data }: { p: PrioritiesState; data: PrioritiesAns
   );
 }
 
-/** Someone's areas, in their side panel: the labels they own, those someone else has too marked. */
+/** Someone's areas, in their side panel: the labels and epics they own, those someone else has too marked. */
 export function PersonAreas({ p, data, login }: { p: PrioritiesState; data: PrioritiesAnswer; login: string }) {
   const [editing, setEditing] = useState(false);
   const m = data.people.find((x) => x.login.toLowerCase() === login.toLowerCase());
   const areasOf = Object.fromEntries(data.people.map((x) => [x.login.toLowerCase(), x.areas]));
+  const epicsOf = Object.fromEntries(data.people.map((x) => [x.login.toLowerCase(), x.epics ?? []]));
   const areas = m?.areas ?? [];
+  const epics = m?.epics ?? [];
+  const any = areas.length > 0 || epics.length > 0;
   return (
     <div className="priorities">
       <h3>Areas</h3>
@@ -210,8 +213,11 @@ export function PersonAreas({ p, data, login }: { p: PrioritiesState; data: Prio
         <AreasEditor
           login={login}
           start={areas}
+          startEpics={epics}
           known={data.labels}
+          openEpics={data.epics}
           areas={areasOf}
+          areaEpics={epicsOf}
           reviewsFirst={data.reviewsFirst}
           onDone={() => {
             setEditing(false);
@@ -220,13 +226,24 @@ export function PersonAreas({ p, data, login }: { p: PrioritiesState; data: Prio
         />
       ) : (
         <div className="own-labels">
-          {areas.length ? (
+          {any ? (
             <ol className="label-order" aria-label={`${login}'s areas`}>
               {areas.map((l) => {
                 const other = m?.overlaps.find((o) => o.label.toLowerCase() === l.toLowerCase());
                 return (
                   <li key={l} className="tag tone-violet" title={other ? `${other.owner}'s too` : undefined}>
                     {l}
+                    {other ? ` (${other.owner}'s too)` : ''}
+                  </li>
+                );
+              })}
+              {epics.map((n) => {
+                const other = m?.epicOverlaps?.find((o) => o.epic === n);
+                const title = data.epics.find((e) => e.number === n)?.title;
+                return (
+                  <li key={`epic-${n}`} className="tag tone-violet" title={title ?? `epic #${n}`}>
+                    #{n}
+                    {title ? ` ${title}` : ''}
                     {other ? ` (${other.owner}'s too)` : ''}
                   </li>
                 );
@@ -238,13 +255,13 @@ export function PersonAreas({ p, data, login }: { p: PrioritiesState; data: Prio
           <button
             type="button"
             className="icon-button"
-            title={areas.length ? 'Edit their areas' : 'Give them areas'}
-            aria-label={areas.length ? `Edit ${login}'s areas` : `Give ${login} areas`}
+            title={any ? 'Edit their areas' : 'Give them areas'}
+            aria-label={any ? `Edit ${login}'s areas` : `Give ${login} areas`}
             onClick={() => setEditing(true)}
           >
             <IconPencilFilled size={16} />
           </button>
-          {areas.length ? (
+          {any ? (
             <button
               type="button"
               className="icon-button"
@@ -260,8 +277,9 @@ export function PersonAreas({ p, data, login }: { p: PrioritiesState; data: Prio
         </div>
       )}
       <p className="hint">
-        The labels they own, the most important first: their items with one come after the Focus. A contributor is also
-        offered the Todo issues nobody is assigned that carry one.
+        The labels they own, the most important first, then the epics they own: their items with one, or under one, come
+        after the Focus. A contributor is also offered the Todo issues nobody is assigned that carry one, or sit under
+        one.
       </p>
     </div>
   );
@@ -513,26 +531,44 @@ function FocusEditor({ data, onDone }: { data: PrioritiesAnswer; onDone: () => v
 function AreasEditor({
   login,
   start,
+  startEpics,
   known,
+  openEpics,
   areas,
+  areaEpics,
   reviewsFirst,
   onDone,
 }: {
   login: string;
   start: string[];
+  startEpics: number[];
   known: string[];
+  /** The open epics on the board, for the epic picker. */
+  openEpics: { number: number; title: string }[];
   /** Everyone's Areas, by lower-case login: to mark a shared label. */
   areas: Record<string, string[]>;
+  /** Everyone's Areas' epics, by lower-case login: to mark a shared epic. */
+  areaEpics: Record<string, number[]>;
   reviewsFirst: boolean;
   onDone: () => void;
 }) {
   const [labels, setLabels] = useState(start);
   const [adding, setAdding] = useState('');
+  const [epics, setEpics] = useState(startEpics);
+  const [addingEpic, setAddingEpic] = useState('');
   const save = useMutation({
-    mutationFn: () => put(`/api/priorities/areas/${encodeURIComponent(login)}`, { labels }),
+    mutationFn: () => put(`/api/priorities/areas/${encodeURIComponent(login)}`, { labels, epics }),
     onSuccess: onDone,
   });
   const shared = (l: string) => overlapsOf([l], login, areas)[0]?.owner;
+  const sharedEpic = (n: number) => epicOverlapsOf([n], login, areaEpics)[0]?.owner;
+  const epicTitle = (n: number) => openEpics.find((e) => e.number === n)?.title ?? `epic #${n}`;
+  const addEpic = (e: FormEvent) => {
+    e.preventDefault();
+    const n = Number(addingEpic);
+    if (Number.isInteger(n) && n > 0 && !epics.includes(n)) setEpics([...epics, n]);
+    setAddingEpic('');
+  };
   const add = (e: FormEvent) => {
     e.preventDefault();
     const l = adding.trim();
@@ -605,6 +641,49 @@ function AreasEditor({
           Add
         </button>
       </form>
+      {epics.length ? (
+        <ol className="label-edit" aria-label="Their epics">
+          {epics.map((n) => (
+            <li key={n}>
+              <span className="tag tone-violet" title={epicTitle(n)}>
+                #{n} {epicTitle(n)}
+              </span>
+              {sharedEpic(n) ? <span className="tag tone-amber">{sharedEpic(n)}'s too</span> : null}
+              <span className="spacer" />
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={`Remove epic #${n}`}
+                title="Remove"
+                onClick={() => setEpics(epics.filter((x) => x !== n))}
+              >
+                <IconX size={15} />
+              </button>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      <form className="token-form" onSubmit={addEpic}>
+        <select
+          className="field"
+          aria-label="Add an epic"
+          value={addingEpic}
+          onChange={(e) => setAddingEpic(e.target.value)}
+        >
+          <option value="">Add an epic</option>
+          {openEpics
+            .filter((x) => !epics.includes(x.number))
+            .map((x) => (
+              <option key={x.number} value={x.number}>
+                #{x.number} {x.title}
+              </option>
+            ))}
+        </select>
+        <button type="submit" className="button" aria-label="Add the epic" disabled={!addingEpic}>
+          <IconPlus size={16} />
+          Add
+        </button>
+      </form>
       {save.error ? <p className="hint tone-danger">{(save.error as Error).message}</p> : null}
       <div className="editor-actions">
         <button type="button" className="button" onClick={onDone}>
@@ -614,7 +693,7 @@ function AreasEditor({
           Save
         </button>
       </div>
-      <Preview body={{ areas: labels, reviewsFirst }} what="with the Focus, then these areas" />
+      <Preview body={{ areas: labels, areaEpics: epics, reviewsFirst }} what="with the Focus, then these areas" />
     </div>
   );
 }
@@ -627,7 +706,12 @@ function Preview({
   body,
   what,
 }: {
-  body: { focus?: { items: Item[]; follow: boolean; only: boolean }; areas?: string[]; reviewsFirst: boolean };
+  body: {
+    focus?: { items: Item[]; follow: boolean; only: boolean };
+    areas?: string[];
+    areaEpics?: number[];
+    reviewsFirst: boolean;
+  };
   what: string;
 }) {
   const { data } = useQuery({

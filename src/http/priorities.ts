@@ -4,10 +4,11 @@
 // refused. Nothing here reaches GitHub.
 //
 //   GET  /api/priorities                     → the Focus, reviews first, the people and their Areas, history  (planners)
-//   POST /api/priorities/preview {focus?, reviewsFirst?, areas?}  → the order they give (no focus: the one in force) (planners)
+//   POST /api/priorities/preview {focus?, reviewsFirst?, areas?, areaEpics?}  → the order they give (no focus: the one in force) (planners)
 //   PUT  /api/priorities/focus {focus|null}   sets or clears the Focus                                          (planners)
 //   PUT  /api/priorities/reviews {first}      the PRs to review before new work, or among it                    (planners)
-//   PUT  /api/priorities/areas/:login {labels}  someone's Areas (none removes them); the labels others have too  (planners)
+//   PUT  /api/priorities/areas/:login {labels, epics?}  someone's Areas (none removes them; no `epics`: theirs kept);
+//                                         the labels and epics others have too                              (planners)
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { isPlanner as plannerRole } from '../access/access.js';
@@ -16,7 +17,9 @@ import type { SessionUser } from '../auth/sessions.js';
 import type { Db } from '../db/client.js';
 import {
   currentMilestone,
+  type EpicOverlap,
   entryName,
+  epicOverlapsOf,
   type Focus,
   type FocusItem,
   focusEnded,
@@ -26,6 +29,7 @@ import {
   rankingEntries,
 } from '../domain/priorities.js';
 import {
+  cleanAreaEpics,
   cleanAreas,
   cleanFocus,
   type FocusInput,
@@ -64,8 +68,18 @@ export interface PrioritiesAnswer {
   /** Why it orders nothing any more; null while it holds (or there is none). */
   ended: { why: 'date'; at: string } | { why: 'milestone'; milestone: number; name: string } | null;
   reviewsFirst: boolean;
-  /** The roster and whoever else has Areas, with theirs and the labels someone else's have too. */
-  people: { login: string; signedIn: boolean; areas: string[]; overlaps: LabelOverlap[] }[];
+  /**
+   * The roster and whoever else has Areas, with theirs (labels, then epics)
+   * and the labels and epics someone else's have too.
+   */
+  people: {
+    login: string;
+    signedIn: boolean;
+    areas: string[];
+    overlaps: LabelOverlap[];
+    epics: number[];
+    epicOverlaps: EpicOverlap[];
+  }[];
   /** The open milestones, oldest first, for the Focus's pickers. */
   milestones: { number: number; title: string }[];
   /** The open epics, for the Focus's pickers. */
@@ -130,16 +144,24 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     const roster = (await o.teamMembers?.()) ?? [];
     const seen = new Set(roster.map((m) => m.login.toLowerCase()));
     // Whoever has Areas too (a teammate who left): a planner can see and clear them.
+    const areaEpics = p.areaEpics ?? {};
     const people = [
       ...roster.map((m) => ({ login: m.login, signedIn: m.lastSignInAt !== null })),
-      ...Object.keys(p.areas)
+      ...[...new Set([...Object.keys(p.areas), ...Object.keys(areaEpics)])]
         .filter((l) => !seen.has(l))
         .map((login) => ({ login, signedIn: false })),
     ]
       .sort((a, b) => a.login.localeCompare(b.login, 'en', { sensitivity: 'base' }))
       .map((m) => {
         const areas = p.areas[m.login.toLowerCase()] ?? [];
-        return { ...m, areas, overlaps: overlapsOf(areas, m.login, p.areas) };
+        const epics = areaEpics[m.login.toLowerCase()] ?? [];
+        return {
+          ...m,
+          areas,
+          overlaps: overlapsOf(areas, m.login, p.areas),
+          epics,
+          epicOverlaps: epicOverlapsOf(epics, m.login, areaEpics),
+        };
       });
     const known = new Set<string>();
     for (const x of [...snap.issues, ...snap.prs]) for (const l of x.labels) known.add(l);
@@ -169,9 +191,11 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
   });
 
   app.post('/api/priorities/preview', plannerRead, async (req, reply) => {
-    const body = (req.body ?? {}) as { focus?: unknown; reviewsFirst?: unknown; areas?: unknown };
+    const body = (req.body ?? {}) as { focus?: unknown; reviewsFirst?: unknown; areas?: unknown; areaEpics?: unknown };
     const areas = cleanAreas(body.areas ?? []);
     if (typeof areas === 'string') return reply.code(400).send({ error: `areas: ${areas}` });
+    const areaEpics = cleanAreaEpics(body.areaEpics);
+    if (typeof areaEpics === 'string') return reply.code(400).send({ error: `areaEpics: ${areaEpics}` });
     // The Focus as it would order, its end aside: a preview of a Focus being set. Left out: the one in force.
     const { snap } = await o.widgets.view(viewerOf(req));
     let focus: { items: FocusItem[]; only: boolean } = focusInForce(snap);
@@ -182,7 +206,7 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
       const m = f.follow ? currentMilestone(snap.milestones) : null;
       focus = { items: f.follow ? (m ? [{ milestone: m.number }] : []) : f.items, only: f.only };
     }
-    return previewQueue(snap, rankingEntries(focus, body.reviewsFirst === true, areas, focusNames(snap)));
+    return previewQueue(snap, rankingEntries(focus, body.reviewsFirst === true, areas, focusNames(snap), areaEpics));
   });
 
   app.put('/api/priorities/focus', plannerWrite, async (req, reply) => {
@@ -220,14 +244,33 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
   app.put('/api/priorities/areas/:login', plannerWrite, async (req, reply) => {
     const { login } = req.params as { login: string };
     if (!LOGIN.test(login)) return reply.code(400).send({ error: 'not a GitHub login' });
-    const labels = cleanAreas((req.body as { labels?: unknown } | undefined)?.labels);
+    const body = req.body as { labels?: unknown; epics?: unknown } | undefined;
+    const labels = cleanAreas(body?.labels);
     if (typeof labels === 'string') return reply.code(400).send({ error: `labels: ${labels}` });
+    // No `epics`: the epics they have stay, so a client that sends only labels changes only those.
+    let epics: number[];
+    if (body?.epics === undefined) epics = (await loadTeamPriorities(o.db)).areaEpics?.[login.toLowerCase()] ?? [];
+    else {
+      const e = cleanAreaEpics(body.epics);
+      if (typeof e === 'string') return reply.code(400).send({ error: `epics: ${e}` });
+      if (e.length) {
+        const { snap } = await o.widgets.view(viewerOf(req));
+        const open = new Set(snap.board.filter(isEpic).map((b) => b.number));
+        if (e.some((n) => !open.has(n)))
+          return reply.code(400).send({ error: 'epics: each is an open epic on the board' });
+      }
+      epics = e;
+    }
     // None for someone with none: nothing to do.
-    if (!(await setAreas(o.db, login, labels, user(req).login)) && labels.length)
+    if (!(await setAreas(o.db, login, labels, user(req).login, epics)) && (labels.length || epics.length))
       return reply.code(404).send({ error: `${login} has no areas` });
     changed();
-    // Two people sharing a label is allowed: the page warns.
-    const { areas } = await loadTeamPriorities(o.db);
-    return reply.code(200).send({ overlaps: overlapsOf(labels, login, areas) });
+    // Two people sharing a label or an epic is allowed: the page warns.
+    const { areas, areaEpics } = await loadTeamPriorities(o.db);
+    return reply.code(200).send({
+      overlaps: overlapsOf(labels, login, areas),
+      // Only with epics: someone with labels alone gets the answer as before.
+      ...(epics.length ? { epicOverlaps: epicOverlapsOf(epics, login, areaEpics ?? {}) } : {}),
+    });
   });
 }
