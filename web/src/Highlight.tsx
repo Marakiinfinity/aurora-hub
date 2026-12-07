@@ -164,6 +164,8 @@ function HighlightPopup({
   const add = (login: string) => {
     setPicked([...picked, login.toLowerCase()]);
     setQuery('');
+    // Closed after a pick, so the list never sits over Save; typing or a click opens it again.
+    setMenu(false);
   };
   const rolesOf = (login: string) =>
     (people.data?.people.find((p) => p.login.toLowerCase() === login)?.roles ?? [])
@@ -245,11 +247,15 @@ function HighlightPopup({
                 aria-label="Add a person"
                 placeholder="Add a person"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setMenu(true);
+                }}
                 onFocus={() => setMenu(true)}
+                onClick={() => setMenu(true)}
                 onBlur={() => setTimeout(() => setMenu(false), 150)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && firstSeen) {
+                  if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && menu && firstSeen) {
                     e.preventDefault();
                     add(firstSeen.login);
                   }

@@ -3,7 +3,9 @@
 // gives two people areas sharing a label and an epic in their side panels;
 // Today says so, with each row's reason, and lists the epic in Your epics.
 // Then devs are offered the open issues of their areas: one claimed from a dev's Today.
-// Last, a planner names reviewers: someone who isn't one gets no PR to review, a contributor's PR is their reviewer's.
+// Then a planner names reviewers: someone who isn't one gets no PR to review, a contributor's PR is their reviewer's.
+// Last, a planner highlights an issue for one person and a PR for themselves: it moves on their Today, joins the
+// named person's Up next with Claim, and is listed on the Team page until removed.
 
 import { expect, type Page, test } from '@playwright/test';
 
@@ -186,4 +188,98 @@ test('a planner names reviewers and a reviewer of record, and Up next follows th
     await box.click();
     await expect(box).not.toBeChecked();
   }
+});
+
+test('a planner highlights an issue for someone and a PR for themselves, and Today and the Team page follow', async ({
+  page,
+  browser,
+}) => {
+  await page.goto('/auth/login?next=/board');
+  await expect(page.locator('.live')).toHaveText('Live');
+  const board = page.locator('section.card', { has: page.locator('h2', { hasText: /^Board$/ }) });
+  await board.getByRole('button', { name: /^Todo/ }).click();
+
+  // #930, nobody on it, for someone alone, with a note; the picker offers only people on the team.
+  await board.getByRole('button', { name: 'Highlight #930' }).click();
+  let popup = page.getByRole('dialog', { name: 'Highlight #930' });
+  await expect(popup).toContainText('0 highlighted');
+  await expect(popup.getByRole('button', { name: 'Everyone' })).toHaveAttribute('aria-pressed', 'true');
+  await popup.getByLabel('Note').fill('Small one before the release');
+  await popup.getByRole('button', { name: 'Some people' }).click();
+  // Nobody named yet: nothing to save.
+  await expect(popup.getByRole('button', { name: /^Save/ })).toBeDisabled();
+  await popup.getByLabel('Add a person').fill('some');
+  await page
+    .getByRole('listbox', { name: 'People who can see #930' })
+    .getByRole('option', { name: /someone/ })
+    .click();
+  await expect(popup.locator('.hp-person')).toHaveText([/someone\s*Dev/]);
+  // The list closes once someone is picked, so it never covers Save.
+  await expect(page.getByRole('listbox', { name: 'People who can see #930' })).toHaveCount(0);
+  await popup.getByRole('button', { name: /^Save/ }).click();
+  await expect(popup).toHaveCount(0);
+  await expect(board.getByRole('button', { name: 'Edit the highlight of #930' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  // Someone's Up next: the issue joins it, unassigned with Claim, starred and moving (their only highlight).
+  const dev = await browser.newContext();
+  await dev.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
+  const theirs = await dev.newPage();
+  await theirs.goto('/auth/login?next=/today');
+  const theirNext = theirs.locator('section.stage', {
+    has: theirs.getByRole('heading', { name: 'Up next', exact: true }),
+  });
+  const typo = theirNext.locator('.row', { hasText: 'Tooltip typo in the map' });
+  await expect(typo.locator('.row-reason')).toHaveText('Unassigned');
+  await expect(typo.getByRole('img', { name: 'highlighted' })).toHaveAttribute(
+    'title',
+    'Highlighted: Small one before the release',
+  );
+  await expect(typo.getByRole('button', { name: 'Claim #930' })).toBeVisible();
+  await expect(typo).toHaveClass(/\bmoving\b/);
+  // Not a planner: no star to change it.
+  await expect(typo.getByRole('button', { name: /highlight of #930/ })).toHaveCount(0);
+  await dev.close();
+
+  // Not for the tester: not in their Up next.
+  await page.goto('/today');
+  const next = page.locator('section.stage', { has: page.getByRole('heading', { name: 'Up next', exact: true }) });
+  await expect(next.locator('.row', { hasText: '#45' })).toBeVisible();
+  await expect(next.locator('.row', { hasText: 'Tooltip typo in the map' })).toHaveCount(0);
+
+  // PR #45, from the tester's Today, for themselves alone: starred and moving there.
+  const review = next.locator('.row', { hasText: '#45' });
+  await expect(review).not.toHaveClass(/\bmoving\b/);
+  await review.getByRole('button', { name: 'Highlight #45' }).click();
+  popup = page.getByRole('dialog', { name: 'Highlight #45' });
+  await expect(popup).toContainText('1 highlighted');
+  await popup.getByRole('button', { name: 'Some people' }).click();
+  await popup.getByLabel('Add a person').fill('tester');
+  await popup.getByLabel('Add a person').press('Enter');
+  await popup.getByLabel('Add a person').press('Control+Enter');
+  await expect(popup).toHaveCount(0);
+  await expect(review.getByRole('img', { name: 'highlighted' })).toHaveAttribute('title', 'Highlighted');
+  await expect(review).toHaveClass(/\bmoving\b/);
+
+  // The Team page lists both, newest first; #930 opened again and given to everyone; then both removed.
+  await page.goto('/plan/team');
+  const listed = page.getByRole('list', { name: 'Highlighted' }).locator('li');
+  await expect(listed).toHaveText([
+    /^PR #45 feat\(audio\): a PR nobody reviews yet · for tester · by tester/,
+    /^#930 Tooltip typo in the map · Small one before the release · for someone · by tester/,
+  ]);
+  await page.goto('/board');
+  await board.getByRole('button', { name: /^Todo/ }).click();
+  await board.getByRole('button', { name: 'Edit the highlight of #930' }).click();
+  popup = page.getByRole('dialog', { name: 'Highlight #930' });
+  await expect(popup.getByLabel('Note')).toHaveValue('Small one before the release');
+  await popup.getByRole('button', { name: 'Everyone' }).click();
+  await popup.getByRole('button', { name: /^Save/ }).click();
+  await page.goto('/plan/team');
+  await expect(listed.filter({ hasText: '#930' })).toContainText('for everyone');
+  await page.getByRole('button', { name: 'Remove the highlight of #930' }).click();
+  await page.getByRole('button', { name: 'Remove the highlight of #45' }).click();
+  await expect(page.locator('.team-highlighted')).toContainText('Nothing highlighted.');
 });
