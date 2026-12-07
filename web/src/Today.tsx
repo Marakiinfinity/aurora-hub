@@ -563,7 +563,7 @@ function itemDetail(i: WorkItem, reasonText: string, openPr: ReturnType<typeof u
   // A planner's items say what is wrong (no Priority, stuck on red CI…): their own words.
   if (i.relation === 'planner') return i.why || null;
   // Unassigned, in their areas: only the label or epic of theirs it falls under, as a tag; they know why.
-  if (i.reason === 'area-open') return <Tag>{i.why}</Tag>;
+  if (i.reason === 'area-open') return <Tag tone="violet">{i.why}</Tag>;
   if (pr) return prDetail(pr, i.reason);
   if (i.session)
     return (
