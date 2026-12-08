@@ -36,6 +36,9 @@ import { useViewAs } from './viewAs';
 import { forMoreDays, prReason, reasonOf, recordWords, Tag, WorkRow } from './WorkRow';
 import { focusText, useWidget } from './widgets';
 
+/** The PRs held for their reviewer of record named under Up next; the rest counted, so it stays a note. */
+const HELD_SHOWN = 5;
+
 const HINTS: Record<TodayGroup['id'], string> = {
   act: 'Your sessions and PRs waiting on you, the reviews you are in or that came back to you, your tests, and your part as a maintainer or planner.',
   next: 'The next PRs for you to review, and your issues to pick up: Todo, urgent ones in Triage, your claims; then, to claim, the issues a planner offered you and, when the team offers them, the first ten open issues of your areas nobody is on.',
@@ -92,11 +95,14 @@ export function TodayPage() {
     held && (held.quiet || held.held.length) ? (
       <ul className="review-notes">
         {held.quiet ? <li>No PRs suggested to review: the planners named the reviewers.</li> : null}
-        {held.held.map((h) => (
+        {held.held.slice(0, HELD_SHOWN).map((h) => (
           <li key={h.number}>
             #{h.number} waits for its reviewer of record, {h.record.reviewer}, {forMoreDays(h.record.until)}
           </li>
         ))}
+        {held.held.length > HELD_SHOWN ? (
+          <li>And {held.held.length - HELD_SHOWN} more waiting for their reviewer of record.</li>
+        ) : null}
       </ul>
     ) : null;
   // An open issue of their areas, or one a planner offered them: claimed from its row; not under View as,

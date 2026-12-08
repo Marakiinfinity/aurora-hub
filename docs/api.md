@@ -157,6 +157,12 @@ author has a reviewer of record: `{reviewer, until}`), `person` (whom a planner'
 `pr`, `issue`, `session` or `tasks` it is about. It is for the
 Hub's own pages and general scripts; the reason codes may grow.
 
+The `today` widget (`GET /api/widgets/today`) is the same work by stage,
+with `done`, `epics` and `reviews`: what the reviewers named keep from the
+reader's PRs to review (`quiet`, how many a non-reviewer is no longer
+suggested; `held`, a reviewer's PRs waiting for another reviewer of record,
+each `{number, title, url, record}`).
+
 ### People, epics and milestones
 
 The pages of [the dashboard](dashboard.md#people-epics-and-milestones), from

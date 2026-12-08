@@ -2,7 +2,7 @@
 // new work, whether devs are offered their Areas' open issues, and each
 // person's Areas, with a line in the history for every change.
 
-import { asc, desc, eq } from 'drizzle-orm';
+import { asc, desc, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { personAreas, queueLog, reviewers, teamPriorities } from '../db/schema.js';
 import { type Focus, type FocusItem, MAX_FOCUS, type TeamPriorities } from '../domain/priorities.js';
@@ -176,36 +176,52 @@ export async function setDevOffers(db: Db, on: boolean, by: string): Promise<voi
 /** Contributors one reviewer may be the reviewer of record for. */
 export const MAX_RECORD = 50;
 
+/** What naming a reviewer came to: done, nobody to take off, or a contributor already another's. */
+export type ReviewerResult = 'done' | 'none' | { taken: string; by: string };
+
 /**
  * Names `login` a reviewer, with the contributors they are the reviewer of
- * record for (lower case), or takes them off (`reviews` false). False when
- * there was nothing to take off. The caller checks no one else has them.
+ * record for (lower case; undefined: those they have stay), or takes them
+ * off (`reviews` false). A contributor has one reviewer of record: checked
+ * here, under a lock, so two planners saving at once can't both have them.
  */
 export async function setReviewer(
   db: Db,
   login: string,
   reviews: boolean,
-  contributors: string[],
+  contributors: string[] | undefined,
   by: string,
-): Promise<boolean> {
+): Promise<ReviewerResult> {
   const who = login.toLowerCase();
   return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('reviewers', 0))`);
+    const rows = await tx.select().from(reviewers);
     if (!reviews) {
       const gone = await tx.delete(reviewers).where(eq(reviewers.login, who)).returning();
-      if (!gone.length) return false;
-      await tx.insert(queueLog).values({ by, text: `took ${who} off the reviewers` });
-      return true;
+      if (!gone.length) return 'none';
+      // The contributors freed, so a planner who did it by mistake can name them again.
+      const freed = gone[0]?.contributors ?? [];
+      await tx.insert(queueLog).values({
+        by,
+        text: `took ${who} off the reviewers${freed.length ? `, no longer of record for ${freed.join(', ')}` : ''}`,
+      });
+      return 'done';
+    }
+    const list = contributors ?? rows.find((r) => r.login === who)?.contributors ?? [];
+    for (const c of list) {
+      const other = rows.find((r) => r.login !== who && r.contributors.includes(c));
+      if (other) return { taken: c, by: other.login };
     }
     const at = new Date().toISOString();
     await tx
       .insert(reviewers)
-      .values({ login: who, contributors, setBy: by, setAt: at })
-      .onConflictDoUpdate({ target: reviewers.login, set: { contributors, setBy: by, setAt: at } });
+      .values({ login: who, contributors: list, setBy: by, setAt: at })
+      .onConflictDoUpdate({ target: reviewers.login, set: { contributors: list, setBy: by, setAt: at } });
     await tx.insert(queueLog).values({
       by,
-      text: `named ${who} a reviewer${contributors.length ? `, of record for ${contributors.join(', ')}` : ''}`,
+      text: `named ${who} a reviewer${list.length ? `, of record for ${list.join(', ')}` : ''}`,
     });
-    return true;
+    return 'done';
   });
 }
 

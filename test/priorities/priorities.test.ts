@@ -778,7 +778,23 @@ describe('the priorities routes', () => {
     expect((await name('dev-c', { reviews: false })).statusCode).toBe(204);
     expect((await name('dev-c', { reviews: false })).statusCode).toBe(404);
     expect((await loadTeamPriorities(db)).reviewers).toEqual({ bob: ['visitor', 'erin'] });
+    // Two planners giving one contributor two reviewers at once: one of them is refused.
+    const both = await Promise.all([
+      name('dev-d', { reviews: true, contributors: ['frank'] }),
+      name('dev-e', { reviews: true, contributors: ['frank'] }),
+    ]);
+    expect(both.map((r) => r.statusCode).sort()).toEqual([204, 409]);
+    const holder = Object.entries((await loadTeamPriorities(db)).reviewers ?? {}).filter(([, cs]) =>
+      cs.includes('frank'),
+    );
+    expect(holder).toHaveLength(1);
+    // Taken off: the contributors freed are named. The one refused was never named.
+    for (const r of ['dev-d', 'dev-e']) await name(r, { reviews: false });
+    expect((await name('bob', { reviews: false })).statusCode).toBe(204);
     expect((await read(planner)).log.map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
+      'Planner took bob off the reviewers, no longer of record for visitor, erin',
+      `Planner took ${holder[0]?.[0]} off the reviewers, no longer of record for frank`,
+      `Planner named ${holder[0]?.[0]} a reviewer, of record for frank`,
       'Planner took dev-c off the reviewers',
       'Planner named bob a reviewer, of record for visitor, erin',
       'Planner named dev-c a reviewer',

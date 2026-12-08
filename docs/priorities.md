@@ -127,8 +127,11 @@ src/domain/priorities.ts), marked "Review it: your contributor" and how
 long it stays theirs alone; then to every reviewer, which its row says
 ("open to every reviewer since…"). Meanwhile the other reviewers see
 "#47 waits for its reviewer of record, alice, for 2 more days" under
-their Up next. A PR from anyone without a reviewer of record goes to every
-reviewer at once. Nobody is refused anything: a PR can always be reviewed
+their Up next (the first five; the rest counted). A PR from anyone
+without a reviewer of record goes to every reviewer at once. Nobody
+reviews their own PR, so a reviewer's PR goes to the other reviewers, and
+to everyone when they are the only one. Taking someone off the reviewers
+frees their contributors, named in the History. Nobody is refused anything: a PR can always be reviewed
 from its page; this only decides whom Up next suggests it to.
 
 ## On the Team page

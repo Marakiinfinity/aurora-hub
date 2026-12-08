@@ -298,7 +298,7 @@ export function PersonReviews({ p, data, login }: { p: PrioritiesState; data: Pr
       <p className="hint">
         Once anyone reviews PRs, only reviewers get PRs suggested to review. A contributor's PR goes to their reviewer
         of record alone for {RECORD_DAYS} days, then to every reviewer; a PR from anyone else goes to every reviewer at
-        once.
+        once. A reviewer's own PR, with no other reviewer, goes to everyone.
         {others.length ? ` The other reviewers: ${others.map((r) => r.login).join(', ')}.` : ''}
       </p>
     </div>
