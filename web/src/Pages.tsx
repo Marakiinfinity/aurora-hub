@@ -18,6 +18,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { Bench } from './Bench';
+import { useProfiles } from './names';
 import { PersonLink } from './PersonLink';
 import { api, put } from './Priorities';
 import { useOpenPr } from './PrPanel';
@@ -313,13 +314,16 @@ const PERSON_STAGES = [
 
 export function PersonPage({ login }: { login: string }) {
   const { data, error } = usePage<PersonModel>(`/api/people/${encodeURIComponent(login)}`);
-  useTitle(data?.login ?? login);
   const who = data?.login ?? login;
+  const { nameOf } = useProfiles();
+  const name = nameOf(who);
+  useTitle(name);
   return (
     <Shell
       title={
         <span className="person-title">
-          {who}
+          {name}
+          {name !== who ? <span className="muted person-login"> @{who}</span> : null}
           {data?.lastActive ? (
             <span className="muted">
               {' '}

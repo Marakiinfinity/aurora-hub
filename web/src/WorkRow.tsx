@@ -21,6 +21,7 @@ import type { ReactNode } from 'react';
 import { ChangeMark } from './changes';
 import { useOpenIssue } from './IssuePanel';
 import { useLens } from './lens';
+import { useProfiles } from './names';
 import { useOpenPr } from './PrPanel';
 import { follow, personPath, prPath } from './route';
 import { Ago } from './time';
@@ -168,22 +169,26 @@ export function Tag({ tone, title, children }: { tone?: Tone | 'muted'; title?: 
 
 /** Whose it is: their initial in a colour of their own, and their login, to their page. */
 export function Avatar({ login }: { login: string }) {
+  const { nameOf } = useProfiles();
+  const name = nameOf(login);
   return (
-    <a className="avatar" href={personPath(login)} onClick={follow(personPath(login))} title={login}>
+    <a className="avatar" href={personPath(login)} onClick={follow(personPath(login))} title={`@${login}`}>
       <AvatarDot login={login} />
-      <span className="avatar-login">{login}</span>
+      <span className="avatar-login">{name}</span>
     </a>
   );
 }
 
 /** Their initial in a colour of their own, alone: inside another link, where a link can't be. */
 export function AvatarDot({ login }: { login: string }) {
+  const { nameOf } = useProfiles();
+  // The colour stays theirs whatever they are called; the initial follows their name.
   let h = 0;
   for (const c of login.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 360;
   return (
     // Dark enough in both themes for the white initial (5.3:1 at the worst hue).
     <span className="avatar-dot" style={{ background: `hsl(${h} 55% 28%)` }} aria-hidden>
-      {login.slice(0, 1).toUpperCase()}
+      {[...nameOf(login)][0]?.toUpperCase()}
     </span>
   );
 }

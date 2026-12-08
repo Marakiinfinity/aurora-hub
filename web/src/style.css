@@ -4051,6 +4051,66 @@ label.group-row {
   font-size: var(--fs-13);
 }
 
+/* A person's custom role (web/src/names.tsx CustomRoleTag): a violet tag a step brighter than the roles, its icon first. */
+.tag.custom-role {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--violet) 30%, transparent),
+    color-mix(in srgb, var(--indigo) 16%, transparent)
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--violet-light) 35%, transparent);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.custom-role-blank {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+}
+/* The custom role's icon picker (web/src/Profile.tsx CustomRoleField). */
+.icon-pick {
+  flex: none;
+  gap: var(--sp-half);
+}
+.icon-search {
+  width: 100%;
+  background: var(--surface-0);
+}
+.icon-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: var(--sp-1);
+  max-height: 264px;
+  overflow-y: auto;
+}
+.icon-option {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  color: var(--muted);
+  cursor: pointer;
+}
+.icon-option:hover {
+  color: var(--ink);
+}
+.icon-option.active {
+  background: var(--violet);
+  color: var(--on-accent);
+}
+.icon-option:focus-visible {
+  outline: 2px solid var(--violet-light);
+  outline-offset: 1px;
+}
+.person-login {
+  font-weight: 400;
+}
+
 /* The Highlighted card's list (web/src/Highlight.tsx HighlightedCard): tabs, then the days. */
 .highlighted-dialog {
   width: min(720px, calc(100vw - 24px));

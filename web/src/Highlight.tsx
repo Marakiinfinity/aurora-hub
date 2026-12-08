@@ -31,6 +31,7 @@ import {
 import { createPortal } from 'react-dom';
 import { MAX_HIGHLIGHT_NOTE } from '../../src/domain/priorities';
 import { byDay, forWhom, HIGHLIGHT_TABS, type HighlightTab, inTab } from './highlighted';
+import { useProfiles } from './names';
 import { api, put } from './Priorities';
 import { Ago } from './time';
 import type { Access, HighlightPeopleAnswer, HighlightsAnswer } from './types';
@@ -130,6 +131,7 @@ function HighlightPopup({
   const [note, setNote] = useState(current?.note ?? '');
   const [some, setSome] = useState(!!current?.for.length);
   const [picked, setPicked] = useState<string[]>(current?.for ?? []);
+  const { nameOf } = useProfiles();
   const [query, setQuery] = useState('');
   const [menu, setMenu] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -195,7 +197,9 @@ function HighlightPopup({
   };
   const q = query.trim().toLowerCase();
   const offered = (people.data?.people ?? []).filter(
-    (p) => !picked.includes(p.login.toLowerCase()) && (!q || p.login.toLowerCase().includes(q)),
+    (p) =>
+      !picked.includes(p.login.toLowerCase()) &&
+      (!q || p.login.toLowerCase().includes(q) || nameOf(p.login).toLowerCase().includes(q)),
   );
   const add = (login: string) => {
     setPicked([...picked, login.toLowerCase()]);
@@ -264,9 +268,9 @@ function HighlightPopup({
         {some ? (
           <div className={`hp-people${menu ? ' focus' : ''}`}>
             {picked.map((login) => (
-              <span key={login} className="hp-person">
+              <span key={login} className="hp-person" title={`@${login}`}>
                 <AvatarDot login={login} />
-                {login}
+                {nameOf(login)}
                 <span className="hp-role">{rolesOf(login)}</span>
                 <button
                   type="button"
@@ -315,7 +319,7 @@ function HighlightPopup({
                     >
                       <AvatarDot login={p.login} />
                       <span>
-                        <b>{p.login}</b> <small>{p.roles.map((r) => ROLE_TITLES[r] ?? r).join(' · ')}</small>
+                        <b>{nameOf(p.login)}</b> <small>{p.roles.map((r) => ROLE_TITLES[r] ?? r).join(' · ')}</small>
                       </span>
                       <span className="hp-opt-end">{p === firstSeen ? <kbd>↵</kbd> : null}</span>
                     </button>
@@ -334,7 +338,7 @@ function HighlightPopup({
                     >
                       <AvatarDot login={p.login} />
                       <span>
-                        <b>{p.login}</b> <small>{p.roles.map((r) => ROLE_TITLES[r] ?? r).join(' · ')}</small>
+                        <b>{nameOf(p.login)}</b> <small>{p.roles.map((r) => ROLE_TITLES[r] ?? r).join(' · ')}</small>
                       </span>
                       <span className="hp-opt-end">
                         <IconLock size={15} aria-label="can't see it" />
@@ -384,6 +388,7 @@ export function HighlightedCard({ me }: { me: string }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<HighlightTab>('all');
+  const { nameOf } = useProfiles();
   const ref = useRef<HTMLDialogElement>(null);
   const { data, error } = useQuery({
     queryKey: ['highlights'],
@@ -488,9 +493,9 @@ export function HighlightedCard({ me }: { me: string }) {
                           {h.note ? <span className="highlighted-note">{h.note}</span> : null}
                         </span>
                         <span className="highlighted-meta muted">
-                          {h.for.length ? `For ${h.for.join(', ')}` : 'For everyone'}
+                          {h.for.length ? `For ${h.for.map(nameOf).join(', ')}` : 'For everyone'}
                           <br />
-                          by {h.setBy} · <Ago at={h.setAt} /> ago
+                          by {nameOf(h.setBy)} · <Ago at={h.setAt} /> ago
                         </span>
                         <button
                           type="button"

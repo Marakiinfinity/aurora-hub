@@ -46,6 +46,9 @@ describe('the roster', () => {
     expect(matches('memekitten', '@MEME')).toBe(true);
     expect(matches('memekitten', '  ')).toBe(true);
     expect(matches('memekitten', 'panda')).toBe(false);
+    // Their Hub nickname too.
+    expect(matches('memekitten', 'kitty', 'Meme Kitty')).toBe(true);
+    expect(matches('memekitten', 'panda', 'Meme Kitty')).toBe(false);
   });
 });
 

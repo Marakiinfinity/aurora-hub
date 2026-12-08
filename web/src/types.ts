@@ -13,6 +13,7 @@ export type { TaskMarker } from '../../src/domain/tasks.js';
 export type { AccessAnswer, AccessLogin, AccessPerson, AccessRole, AccessTeam } from '../../src/http/access.js';
 export type { BoardAnswer, BoardItem, TasksAnswer } from '../../src/http/browse.js';
 export type { IdeasAnswer } from '../../src/http/ideas.js';
+export type { ProfilesAnswer } from '../../src/http/people.js';
 export type { PrCheck, PrDetail } from '../../src/http/pr-detail.js';
 export type {
   HighlightPeopleAnswer,

@@ -14,6 +14,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Shortcuts } from './keys';
+import { NicknameField } from './Profile';
 import { signIn } from './route';
 import { savedStart, saveStart } from './startPage';
 import { Ago } from './time';
@@ -151,6 +152,7 @@ export function Settings({
               <IconX size={18} />
             </button>
           </header>
+          <Nickname />
           <ThemePicker />
           <DensityPicker />
           <StartPagePicker pages={pages} home={home} />
@@ -164,6 +166,21 @@ export function Settings({
         </div>
       ) : null}
     </dialog>
+  );
+}
+
+/** Their own nickname: the Hub shows it in place of their login, everywhere (web/src/names.tsx). */
+function Nickname() {
+  const { data: me } = useQuery<SessionUser>({ queryKey: ['me'], enabled: false });
+  if (!me) return null;
+  return (
+    <section className="setting">
+      <h3>Nickname</h3>
+      <p className="hint">
+        The Hub calls you this in place of {me.login}, for everyone. Only on the Hub: GitHub keeps @{me.login}.
+      </p>
+      <NicknameField login={me.login} />
+    </section>
   );
 }
 
