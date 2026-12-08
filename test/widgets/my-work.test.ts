@@ -752,6 +752,19 @@ describe('the open issues of a dev’s areas', () => {
       ),
     });
     expect(next(buildMyWork('alice', lots, DEV))).toEqual(many.slice(0, 10).map((n) => `issue-${n}`));
+    // Behind ten High ones, one without a Priority highlighted, for her or for everyone: the cap never
+    // cuts it, and it shows once.
+    const highs = s(areas(true), {
+      issues: many.map((n) => issue(n, n < 110 ? 'High' : null, { ...free, labels: ['ui'] })),
+      board: lots.board,
+    });
+    expect(next(buildMyWork('alice', highs, DEV))).not.toContain('issue-111');
+    for (const people of [['alice'], []]) {
+      const lit = { number: 111, note: null, for: people, setBy: 'pm', setAt: '2026-12-07T00:00:00Z' };
+      const kept = next(buildMyWork('alice', { ...highs, priorities: areas(true, { highlights: [lit] }) }, DEV));
+      expect(kept.filter((k) => k === 'issue-111')).toHaveLength(1);
+      expect(kept).toHaveLength(11);
+    }
   });
 
   it('offers a maintainer them too, whatever else their teams give', () => {

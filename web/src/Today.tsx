@@ -111,7 +111,9 @@ export function TodayPage() {
   // An open issue of their areas, one a planner offered them, or one highlighted for them with nobody on it:
   // claimed from its row; not under View as, where it would be the planner's.
   const claimOf = (i: WorkItem) =>
-    (i.reason === 'area-open' || i.reason === 'offered' || i.flags.claimable) && i.issue && !viewAs ? <ClaimButton n={i.issue.number} /> : null;
+    (i.reason === 'area-open' || i.reason === 'offered' || i.flags.claimable) && i.issue && !viewAs ? (
+      <ClaimButton n={i.issue.number} />
+    ) : null;
   // At a row's end: its Claim, then a planner's star.
   const endOf = (i: WorkItem) => {
     const n = itemNumber(i);

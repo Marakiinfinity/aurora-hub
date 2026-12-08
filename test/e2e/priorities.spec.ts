@@ -259,6 +259,8 @@ test('a planner highlights an issue for someone and a PR for themselves, and Tod
   await expect(popup).toContainText('1 highlighted');
   await popup.getByRole('button', { name: 'Some people' }).click();
   await popup.getByLabel('Add a person').fill('tester');
+  // The people load with the popup: Enter picks only once they are listed.
+  await expect(popup.getByRole('option', { name: /^tester/ })).toBeVisible();
   await popup.getByLabel('Add a person').press('Enter');
   await popup.getByLabel('Add a person').press('Control+Enter');
   await expect(popup).toHaveCount(0);
