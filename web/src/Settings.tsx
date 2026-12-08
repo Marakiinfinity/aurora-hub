@@ -570,10 +570,11 @@ function Agents() {
       </p>
       <pre className="agent-command">{`claude mcp add --transport http aurora-hub ${mcp}`}</pre>
       <p className="hint">
-        In claude.ai or Claude Desktop, add it as a custom connector with that address; Cursor, VS Code and others take
-        the same address. An app you allowed is listed under API tokens, and stops after 90 days unused or when you
-        revoke it. An agent that can't sign in takes a <b>read</b> token instead, with the token in{' '}
-        <code>HUB_TOKEN</code>:
+        Its prompts start a work session, pick what to take next, say where a PR stands, or draft a feature idea: in
+        Claude Code, <code>/mcp__aurora-hub__start</code>. In claude.ai or Claude Desktop, add it as a custom connector
+        with that address; Cursor, VS Code and others take the same address. An app you allowed is listed under API
+        tokens, and stops after 90 days unused or when you revoke it. An agent that can't sign in takes a <b>read</b>{' '}
+        token instead, with the token in <code>HUB_TOKEN</code>:
       </p>
       <pre className="agent-command">{`claude mcp add --transport http aurora-hub ${mcp} --header "Authorization: Bearer $HUB_TOKEN"`}</pre>
       <p className="hint">

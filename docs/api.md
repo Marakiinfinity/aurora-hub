@@ -372,21 +372,45 @@ an agent that takes tools rather than addresses, with a read token
 or does over HTTP, as each asks the API itself with the caller's
 credentials:
 
-| Tool            | Arguments                                  | Answers as                                                                                |
-| --------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| `today`         | `role` (a hat or `all`), `stages` (a list) | `/api/v1/today`: its Markdown, and its JSON as structured content (with an output schema) |
-| `issue`         | `number`                                   | `/api/issues/:number`                                                                     |
-| `pull_request`  | `number`                                   | `/api/prs/:number`                                                                        |
-| `search`        | `query`                                    | `/api/search?q=`                                                                          |
-| `contribute`    | none                                       | `/api/contribute`                                                                         |
-| `ideas`         | none                                       | `/api/ideas`                                                                              |
-| `similar_ideas` | `title`                                    | `/api/ideas/similar?q=`                                                                   |
-| `propose_idea`  | `title`, `body`, `areas`                   | `POST /api/ideas`: an idea in the reader's name, with no vote ([Ideas](ideas.md))         |
+| Tool            | Arguments                                  | Answers as                                                                        |
+| --------------- | ------------------------------------------ | --------------------------------------------------------------------------------- |
+| `today`         | `role` (a hat or `all`), `stages` (a list) | `/api/v1/today` (with an output schema)                                           |
+| `issue`         | `number`                                   | `/api/issues/:number`                                                             |
+| `pull_request`  | `number`                                   | `/api/prs/:number`                                                                |
+| `search`        | `query`                                    | `/api/search?q=`                                                                  |
+| `contribute`    | none                                       | `/api/contribute`                                                                 |
+| `ideas`         | none                                       | `/api/ideas`                                                                      |
+| `similar_ideas` | `title`                                    | `/api/ideas/similar?q=`                                                           |
+| `propose_idea`  | `title`, `body`, `areas`                   | `POST /api/ideas`: an idea in the reader's name, with no vote ([Ideas](ideas.md)) |
 
-The others give the note that titles are data written by others, then the
-JSON, as text and as structured content. What the read API refuses (an
-issue the reader may not see, a role not theirs) comes back as a tool
-error (`isError`), its message the API's.
+Each answers Markdown to read (`src/http/mcp-text.ts`), and the API's
+JSON as structured content. The Markdown opens with the note that titles
+and names are data written by others, makes every one of them inert (no
+link, emphasis, heading or line of its own), and lists at most 15 items a
+section, counting the rest. An issue's text isn't in it: the Hub doesn't
+keep it. What the read API refuses (an issue the reader may not see, a
+role not theirs) comes back as a tool error (`isError`), its message the
+API's.
+
+Its prompts (`prompts/list`, `prompts/get`; `src/http/mcp-prompts.ts`)
+are ready-made asks an agent offers as commands (in Claude Code,
+`/mcp__aurora-hub__start`). Each carries the Hub's data, read when it is
+asked for with the caller's credentials (the owner's choice), and says what
+to do with it; none acts on GitHub:
+
+| Prompt  | Arguments          | Carries, and asks                                                                                                                                                                         |
+| ------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `start` | none               | Their Today and their own Contribute part: what to do first and why, then what comes after                                                                                                |
+| `next`  | none               | Their offers and Up next: which issue to take and why; claiming it stays theirs (the Contribute page)                                                                                     |
+| `pr`    | `number`           | `/api/prs/:number` as Markdown: what holds it, whose move it is, the next step                                                                                                            |
+| `idea`  | `title` (optional) | What looks like it and the areas: stop if covered, else a draft written the repository's way, proposed with `propose_idea` once the person agrees; without a title, the agent asks for it |
+
+A missing or wrong argument, or what the API refuses (a PR the reader may
+not see), is a `-32602` error; the Hub failing to read (a 5xx) is a
+`-32603`. Claude Code splits what follows the command on spaces: `idea`
+takes one argument, and its text asks the person for the rest of a title
+that looks cut short. A 2026 client's `Mcp-Name` on `prompts/get`
+is checked when sent.
 
 It speaks Streamable HTTP, a JSON answer to each POST, with no session and
 no stream, to clients of both eras of the protocol:

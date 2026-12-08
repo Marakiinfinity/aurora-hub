@@ -12,6 +12,9 @@
 //     `MCP-Protocol-Version` on what follows (2025-03-26 when absent).
 // GET and DELETE are 405: there is no stream to open, nor a session to end.
 //
+// Tools answer Markdown (./mcp-text.ts) with the JSON as structured
+// content; prompts (./mcp-prompts.ts) carry the data they are about.
+//
 // The credential is a read token, pasted or got by signing in: a 401 names
 // the protected resource's metadata, where an MCP client finds how to sign
 // in through the browser (src/auth/oauth.ts).
@@ -19,8 +22,24 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { HATS } from '../access/access.js';
 import { resourceMetadataUrl } from '../auth/oauth.js';
+import type { Similar } from '../ideas/store.js';
 import { AGENT_STAGES, type AgentToday, agentTodayMarkdown, UNTRUSTED_NOTE } from '../widgets/agent-today.js';
+import type { ContributeModel } from '../widgets/contribute.js';
+import type { IssueDetail } from '../widgets/pages.js';
+import type { IdeasAnswer } from './ideas.js';
+import { PROMPTS, promptList, type Read } from './mcp-prompts.js';
+import {
+  contributeMarkdown,
+  ideasMarkdown,
+  issueMarkdown,
+  prMarkdown,
+  proposedMarkdown,
+  searchMarkdown,
+  similarMarkdown,
+} from './mcp-text.js';
 import { agentTodaySchema } from './openapi.js';
+import type { PrDetail } from './pr-detail.js';
+import type { SearchAnswer } from './search.js';
 
 export const MODERN_VERSIONS = ['2026-07-28'] as const;
 export const LEGACY_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'] as const;
@@ -32,12 +51,14 @@ const SERVER_INFO = { name: 'aurora-hub', title: 'Aurora Hub', version: '1' };
 const INSTRUCTIONS =
   "The Aurora Hub of the reader's team: their Today (what to do now and next), issues, pull requests, search and " +
   'the issues offered to them to take, and the feature ideas the team votes on. Read-only, but for ' +
-  `propose_idea, which adds an idea for the team to vote on (never anything on GitHub). ${UNTRUSTED_NOTE}`;
+  `propose_idea, which adds an idea for the team to vote on (never anything on GitHub). Prompts: start (a work ` +
+  `session), next (what to take), pr (where a PR stands), idea (draft a feature idea). ${UNTRUSTED_NOTE}`;
 
 /** JSON-RPC and MCP error codes. */
 const INVALID_REQUEST = -32600;
 const METHOD_NOT_FOUND = -32601;
 const INVALID_PARAMS = -32602;
+const INTERNAL_ERROR = -32603;
 const HEADER_MISMATCH = -32020;
 const UNSUPPORTED_VERSION = -32022;
 
@@ -62,7 +83,7 @@ interface Tool {
   /** A tool that writes: POSTs `body(args)` to its address. Read-only otherwise (GET). */
   body?: (args: Record<string, unknown>) => object;
   /** The text an agent reads; the JSON is the structured content. */
-  text?: (data: unknown) => string;
+  text?: (data: unknown, args: Record<string, unknown>) => string;
 }
 
 const positive = (v: unknown) => (Number.isSafeInteger(v) && (v as number) > 0 ? (v as number) : null);
@@ -110,6 +131,7 @@ export const TOOLS: Tool[] = [
       additionalProperties: false,
     },
     url: (a) => (positive(a.number) ? `/api/issues/${a.number}` : { error: 'number is an issue number' }),
+    text: (data) => issueMarkdown(data as IssueDetail),
   },
   {
     name: 'pull_request',
@@ -123,6 +145,7 @@ export const TOOLS: Tool[] = [
       additionalProperties: false,
     },
     url: (a) => (positive(a.number) ? `/api/prs/${a.number}` : { error: 'number is a pull request number' }),
+    text: (data, a) => prMarkdown(data as PrDetail, a.number as number),
   },
   {
     name: 'search',
@@ -140,6 +163,7 @@ export const TOOLS: Tool[] = [
       typeof a.query === 'string' && a.query.trim()
         ? `/api/search?${new URLSearchParams({ q: a.query })}`
         : { error: 'query is some words' },
+    text: (data) => searchMarkdown(data as SearchAnswer),
   },
   {
     name: 'ideas',
@@ -150,6 +174,7 @@ export const TOOLS: Tool[] = [
       'refer to it. `areas` lists the area labels an idea picks from.',
     inputSchema: { type: 'object', additionalProperties: false },
     url: () => '/api/ideas',
+    text: (data) => ideasMarkdown(data as IdeasAnswer),
   },
   {
     name: 'similar_ideas',
@@ -167,6 +192,7 @@ export const TOOLS: Tool[] = [
       typeof a.title === 'string' && a.title.trim()
         ? `/api/ideas/similar?${new URLSearchParams({ q: a.title })}`
         : { error: 'title is some words' },
+    text: (data, a) => similarMarkdown(data as Similar, a.title as string),
   },
   {
     name: 'propose_idea',
@@ -191,6 +217,7 @@ export const TOOLS: Tool[] = [
     },
     url: () => '/api/ideas',
     body: (a) => ({ title: a.title, body: a.body ?? '', areas: a.areas }),
+    text: (data) => proposedMarkdown(data as { id: number; similar: Similar }),
   },
   {
     name: 'contribute',
@@ -200,6 +227,7 @@ export const TOOLS: Tool[] = [
       "a planner gets everyone's.",
     inputSchema: { type: 'object', additionalProperties: false },
     url: () => '/api/contribute',
+    text: (data) => contributeMarkdown(data as ContributeModel),
   },
 ];
 
@@ -274,7 +302,7 @@ export async function registerMcp(app: FastifyInstance, o: McpOptions) {
         id,
         result: {
           protocolVersion,
-          capabilities: { tools: { listChanged: false } },
+          capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } },
           serverInfo: SERVER_INFO,
           instructions: INSTRUCTIONS,
         },
@@ -305,6 +333,10 @@ export async function registerMcp(app: FastifyInstance, o: McpOptions) {
         return fail(400, id, HEADER_MISMATCH, `Header mismatch: Mcp-Method must be ${method}`);
       if (method === 'tools/call' && header('mcp-name') !== body.params?.name)
         return fail(400, id, HEADER_MISMATCH, 'Header mismatch: Mcp-Name must be the tool name');
+      // Checked when sent, not required as for tools/call: this server asks for the header only where it
+      // routes on it (a tool's call), so a client that names a prompt in the body alone still gets it.
+      if (method === 'prompts/get' && header('mcp-name') !== undefined && header('mcp-name') !== body.params?.name)
+        return fail(400, id, HEADER_MISMATCH, 'Header mismatch: Mcp-Name must be the prompt name');
     }
     const done = (result: Record<string, unknown>, cache = false) => ({
       jsonrpc: '2.0',
@@ -320,7 +352,7 @@ export async function registerMcp(app: FastifyInstance, o: McpOptions) {
         return done(
           {
             supportedVersions: SUPPORTED,
-            capabilities: { tools: {} },
+            capabilities: { tools: {}, prompts: {} },
             instructions: INSTRUCTIONS,
             _meta: { 'io.modelcontextprotocol/serverInfo': SERVER_INFO },
           },
@@ -338,39 +370,64 @@ export async function registerMcp(app: FastifyInstance, o: McpOptions) {
           return fail(200, id, INVALID_PARAMS, 'arguments is an object');
         return done(await call(app, req, tool, args as Record<string, unknown>));
       }
+      case 'prompts/list':
+        return done({ prompts: promptList() }, true);
+      case 'prompts/get': {
+        const prompt = PROMPTS.find((p) => p.name === body.params?.name);
+        if (!prompt) return fail(200, id, INVALID_PARAMS, `Unknown prompt: ${String(body.params?.name)}`);
+        const raw = body.params?.arguments ?? {};
+        if (typeof raw !== 'object' || Array.isArray(raw))
+          return fail(200, id, INVALID_PARAMS, 'arguments is an object');
+        // Prompt arguments are strings (the protocol's); anything else is left out.
+        const args = Object.fromEntries(
+          Object.entries(raw as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string'),
+        );
+        const missing = prompt.arguments.find((a) => a.required && !args[a.name]?.trim());
+        if (missing) return fail(200, id, INVALID_PARAMS, `${missing.name} is needed: ${missing.description}`);
+        const text = await prompt.text(args, reader(app, req));
+        // A wrong argument, or a PR the reader may not see, is theirs to change; the Hub failing is not.
+        if (typeof text !== 'string')
+          return fail(
+            200,
+            id,
+            text.status && (text.status >= 500 || text.status === 401) ? INTERNAL_ERROR : INVALID_PARAMS,
+            text.error,
+          );
+        return done({ description: prompt.description, messages: [{ role: 'user', content: { type: 'text', text } }] });
+      }
       default:
         return fail(era === 'modern' ? 404 : 200, id, METHOD_NOT_FOUND, `Method not found: ${method}`);
     }
   });
 }
 
-/** A tool's answer: the read API's, asked with the caller's own credentials, so it holds what they may see. */
+/** Reads the API as the caller (their token or session), so it answers only what they may see. */
+function reader(app: FastifyInstance, req: FastifyRequest, body?: object): Read {
+  const headers: Record<string, string> = {};
+  if (req.headers.authorization) headers.authorization = req.headers.authorization;
+  if (req.headers.cookie) headers.cookie = req.headers.cookie;
+  return async (url) => {
+    const res = body
+      ? await app.inject({ method: 'POST', url, headers, payload: body })
+      : await app.inject({ method: 'GET', url, headers });
+    if (res.statusCode !== 200 && res.statusCode !== 201) {
+      let error = `${res.statusCode}`;
+      try {
+        error = (res.json() as { error?: string }).error ?? error;
+      } catch {}
+      return { error, status: res.statusCode };
+    }
+    return { data: res.json() as unknown };
+  };
+}
+
+/** A tool's answer: the read API's, as Markdown to read and JSON as structured content. */
 async function call(app: FastifyInstance, req: FastifyRequest, tool: Tool, args: Record<string, unknown>) {
   const url = tool.url(args);
   const failed = (text: string) => ({ content: [{ type: 'text', text }], isError: true });
   if (typeof url !== 'string') return failed(url.error);
-  const headers: Record<string, string> = {};
-  if (req.headers.authorization) headers.authorization = req.headers.authorization;
-  if (req.headers.cookie) headers.cookie = req.headers.cookie;
-  const res = tool.body
-    ? await app.inject({ method: 'POST', url, headers, payload: tool.body(args) })
-    : await app.inject({ method: 'GET', url, headers });
-  if (res.statusCode !== 200 && res.statusCode !== 201) {
-    let message = `${res.statusCode}`;
-    try {
-      message = (res.json() as { error?: string }).error ?? message;
-    } catch {}
-    return failed(message);
-  }
-  const data: unknown = res.json();
-  const json = JSON.stringify(data);
-  return {
-    content: tool.text
-      ? [{ type: 'text', text: tool.text(data) }]
-      : [
-          { type: 'text', text: UNTRUSTED_NOTE },
-          { type: 'text', text: json },
-        ],
-    structuredContent: data,
-  };
+  const got = await reader(app, req, tool.body?.(args))(url);
+  if ('error' in got) return failed(got.error);
+  const text = tool.text ? tool.text(got.data, args) : `${UNTRUSTED_NOTE}\n\n${JSON.stringify(got.data)}`;
+  return { content: [{ type: 'text', text }], structuredContent: got.data };
 }

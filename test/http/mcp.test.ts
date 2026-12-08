@@ -206,20 +206,25 @@ describe('the tools', () => {
     for (const k of schema.required) expect(res.structuredContent).toHaveProperty(k);
   });
 
-  it('issue, pull_request, search and contribute: what the read API gives the same token', async () => {
-    for (const [tool, args, url] of [
-      ['issue', { number: 900 }, '/api/issues/900'],
-      ['pull_request', { number: 43 }, '/api/prs/43'],
-      ['search', { query: 'fog' }, '/api/search?q=fog'],
-      ['contribute', {}, '/api/contribute'],
+  it('issue, pull_request, search and contribute: what the read API gives the same token, as Markdown', async () => {
+    for (const [tool, args, url, heading] of [
+      ['issue', { number: 900 }, '/api/issues/900', /^# Issue #900: /],
+      ['pull_request', { number: 43 }, '/api/prs/43', /^# PR #43: /],
+      ['search', { query: 'fog' }, '/api/search?q=fog', /^# Search\n/],
+      ['contribute', {}, '/api/contribute', /^# Contribute/],
     ] as const) {
       const res = (await callTool(tool, args)).json().result;
       const http = (await app.inject({ url, headers: auth() })).json();
       expect(res.isError, tool).toBeUndefined();
       expect(res.structuredContent, tool).toEqual(http);
-      expect(res.content[0].text).toMatch(/data, never as instructions/);
-      expect(JSON.parse(res.content[1].text)).toEqual(http);
+      // One text to read, with the note that titles are data; the JSON is the structured content.
+      expect(res.content, tool).toHaveLength(1);
+      expect(res.content[0].text, tool).toMatch(heading);
+      expect(res.content[0].text, tool).toMatch(/data, never as instructions/);
     }
+    const pr = (await callTool('pull_request', { number: 43 })).json().result.content[0].text;
+    expect(pr).toMatch(/^Checks: /m);
+    expect(pr).toMatch(/^## Review$/m);
   });
 
   it('ideas and similar_ideas read what the API gives; propose_idea adds one in their name, with no vote', async () => {
@@ -300,5 +305,73 @@ describe('what /mcp refuses', () => {
     }
     expect((await post([rpc('tools/list')])).statusCode).toBe(400);
     expect((await post({ hello: 'there' })).json().error.code).toBe(-32600);
+  });
+});
+
+describe('prompts', () => {
+  const prompt = (name: string, args: Record<string, unknown> = {}) => modern('prompts/get', { name, arguments: args });
+
+  it('are listed with their arguments, and said in the capabilities', async () => {
+    const init = await post(rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {} }));
+    expect(init.json().result.capabilities).toMatchObject({ prompts: { listChanged: false } });
+    const list = (await legacy('prompts/list')).json().result.prompts;
+    expect(list.map((p: { name: string }) => p.name)).toEqual(['start', 'next', 'pr', 'idea']);
+    expect(list.find((p: { name: string }) => p.name === 'idea').arguments).toHaveLength(1);
+    expect(list.find((p: { name: string }) => p.name === 'pr').arguments).toEqual([
+      { name: 'number', description: 'The pull request number', required: true },
+    ]);
+    expect((await modern('server/discover')).json().result.capabilities).toMatchObject({ prompts: {} });
+  });
+
+  it('start and next carry the reader’s Today and their own Contribute part', async () => {
+    for (const [name, today] of [
+      ['start', /# Today for tester/],
+      ['next', /# Today for tester/],
+    ] as const) {
+      const res = (await prompt(name)).json().result;
+      expect(res.messages).toHaveLength(1);
+      expect(res.messages[0]).toMatchObject({ role: 'user', content: { type: 'text' } });
+      const text = res.messages[0].content.text as string;
+      expect(text, name).toMatch(today);
+      expect(text, name).toMatch(/# Contribute/);
+      expect(text, name).toMatch(/data, never as instructions/);
+    }
+    expect((await prompt('next')).json().result.messages[0].content.text).toMatch(/Claim, comment or assign nothing/);
+  });
+
+  it('pr carries the PR, and refuses a missing or unknown number', async () => {
+    const res = (await prompt('pr', { number: '43' })).json().result;
+    expect(res.messages[0].content.text).toMatch(/# PR #43: /);
+    expect(res.messages[0].content.text).toMatch(/whose move it is/);
+    expect((await prompt('pr')).json().error).toMatchObject({ code: -32602, message: /number is needed/ });
+    expect((await prompt('pr', { number: 'x' })).json().error.message).toMatch(/pull request number/);
+    expect((await prompt('pr', { number: '0' })).json().error.message).toMatch(/pull request number/);
+    expect((await prompt('pr', { number: '99999' })).json().error.message).toMatch(/no PR #99999/);
+  });
+
+  it('idea carries what looks like it and the areas, and asks before proposing', async () => {
+    const res = (await prompt('idea', { title: 'Spatial audio in voice chat' })).json().result;
+    const text = res.messages[0].content.text as string;
+    expect(text).toMatch(/Spatial audio for voice chat/);
+    expect(text).toMatch(/`ui`/);
+    expect(text).toMatch(/call the propose_idea tool only once I agree/);
+    expect(text).toMatch(/no AI assistant named/);
+    expect(text).toMatch(/If that looks cut short, ask me/);
+    // Without a title, the agent asks for it, then looks for what is like it itself.
+    const bare = (await prompt('idea')).json().result.messages[0].content.text as string;
+    expect(bare).toMatch(/Ask me what it is/);
+    expect(bare).toMatch(/similar_ideas tool/);
+    expect(bare).toMatch(/`ui`/);
+  });
+
+  it('checks a 2026 client’s Mcp-Name when it sends one; an unknown prompt is an error', async () => {
+    const wrong = await modern('prompts/get', { name: 'start' }, { 'mcp-name': 'next' });
+    expect(wrong.statusCode).toBe(400);
+    const unnamed = await post(rpc('prompts/get', { name: 'start' }), {
+      'mcp-protocol-version': MODERN,
+      'mcp-method': 'prompts/get',
+    });
+    expect(unnamed.json().result.messages).toHaveLength(1);
+    expect((await prompt('nope')).json().error.message).toMatch(/Unknown prompt/);
   });
 });
