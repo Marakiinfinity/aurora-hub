@@ -8,6 +8,7 @@ import { ownersOf } from '../../src/auth/roster.js';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
+import { issues, pullRequests } from '../../src/db/schema.js';
 import { buildServer } from '../../src/http/server.js';
 import { recentLog } from '../../src/priorities/store.js';
 import { localBus } from '../../src/redis.js';
@@ -103,8 +104,34 @@ describe('the people routes', () => {
     const taken = await put('bob', '/api/profiles/bob/nickname', { nickname: 'PM' });
     expect(taken.statusCode).toBe(409);
     expect(taken.json().error).toBe('nickname: pm goes by that name already');
-    await put('pm', '/api/profiles/pm/nickname', { nickname: 'Aztral' });
-    expect((await put('bob', '/api/profiles/bob/nickname', { nickname: 'az tral' })).statusCode).toBe(409);
+    await put('pm', '/api/profiles/pm/nickname', { nickname: 'Starling' });
+    expect((await put('bob', '/api/profiles/bob/nickname', { nickname: 'star ling' })).statusCode).toBe(409);
+    expect((await put('bob', '/api/profiles/bob/nickname', { nickname: '@pm' })).statusCode).toBe(409);
+    // Nor someone the dashboard names without their signing in: an outside contributor's PR, an issue's assignee.
+    await db.insert(pullRequests).values({
+      repoId: REPO.id,
+      number: 1,
+      title: 'A fix',
+      url: 'https://github.com/Aurora-Viewer/Aurora-Viewer/pull/1',
+      state: 'open',
+      authorLogin: 'Outsider',
+      updatedAt: NOW.toISOString(),
+    });
+    await db.insert(issues).values({
+      repoId: REPO.id,
+      number: 2,
+      title: 'A bug',
+      url: 'https://github.com/Aurora-Viewer/Aurora-Viewer/issues/2',
+      state: 'open',
+      authorLogin: 'pm',
+      assignees: ['helper'],
+      updatedAt: NOW.toISOString(),
+    });
+    expect((await put('bob', '/api/profiles/bob/nickname', { nickname: 'outsider' })).json().error).toBe(
+      'nickname: Outsider goes by that name already',
+    );
+    expect((await put('bob', '/api/profiles/bob/nickname', { nickname: 'Helper' })).statusCode).toBe(409);
+    expect((await put('bob', '/api/profiles/bob/nickname', { nickname: 'Outsider Fan' })).statusCode).toBe(204);
     expect((await put('pm', '/api/profiles/stranger/nickname', { nickname: 'Who' })).statusCode).toBe(400);
     expect((await put('bob', '/api/profiles/bob/nickname', { nickname: 'x'.repeat(33) })).statusCode).toBe(400);
     expect((await put('bob', '/api/profiles/bob/nickname', {})).statusCode).toBe(400);
@@ -121,14 +148,14 @@ describe('the people routes', () => {
     ).toBe(400);
     expect((await put('pm', '/api/profiles/stranger/custom-role', { customRole: role })).statusCode).toBe(400);
     expect((await put('pm', '/api/profiles/pm/custom-role', { customRole: role })).statusCode).toBe(204);
-    await put('pm', '/api/profiles/pm/nickname', { nickname: 'Aztral' });
-    expect(await names('bob')).toEqual([{ login: 'pm', nickname: 'Aztral', customRole: role }]);
+    await put('pm', '/api/profiles/pm/nickname', { nickname: 'Starling' });
+    expect(await names('bob')).toEqual([{ login: 'pm', nickname: 'Starling', customRole: role }]);
     // The custom role cleared, the nickname stays.
     expect((await put('pm', '/api/profiles/pm/custom-role', { customRole: null })).statusCode).toBe(204);
-    expect(await names('bob')).toEqual([{ login: 'pm', nickname: 'Aztral', customRole: null }]);
+    expect(await names('bob')).toEqual([{ login: 'pm', nickname: 'Starling', customRole: null }]);
     expect((await recentLog(db)).map((l) => l.text)).toEqual([
       'removed their custom role',
-      'set their nickname: Aztral',
+      'set their nickname: Starling',
       'gave pm the custom role Project Manager',
     ]);
   });

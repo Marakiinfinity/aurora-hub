@@ -9,13 +9,14 @@
 //   PUT /api/profiles/:login/nickname {nickname}      sets or clears (null, "") a nickname  (themselves, planners)
 //   PUT /api/profiles/:login/custom-role {customRole} sets or clears (null) a custom role   (planners)
 
+import { type SQL, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { isPlanner, GITHUB_LOGIN as LOGIN } from '../access/access.js';
 import type { RosterEntry } from '../auth/roster.js';
 import type { SessionUser } from '../auth/sessions.js';
 import type { Db } from '../db/client.js';
-import { users } from '../db/schema.js';
-import { cleanCustomRole, cleanNickname, type PersonProfile } from '../domain/people.js';
+import { issues, pullRequests, users } from '../db/schema.js';
+import { cleanCustomRole, cleanNickname, nameKey, type PersonProfile } from '../domain/people.js';
 import { loadProfiles, setCustomRole, setNickname } from '../people/profiles.js';
 
 export interface PeopleOptions {
@@ -64,10 +65,12 @@ export async function registerPeople(app: FastifyInstance, o: PeopleOptions) {
     const team = await roster();
     if (nickname !== null && login !== me.login.toLowerCase() && !team.some((m) => m.login.toLowerCase() === login))
       return reply.code(400).send({ error: `${login} is not on the team` });
-    // Nobody may pass for someone else: no one else's login (on the team, or who signed in once) nor nickname.
+    // Nobody may pass for someone else: no one else's login (on the team, who signed in once, or who wrote or
+    // was assigned a PR or an issue the Hub shows: outside contributors too) nor nickname.
     const known = [
       ...team.map((m) => m.login),
       ...(await o.db.select({ login: users.login }).from(users)).map((u) => u.login),
+      ...(nickname === null ? [] : await seenAs(o.db, nameKey(nickname))),
     ];
     const taken = await setNickname(o.db, login, nickname, me.login, known);
     if (taken) return reply.code(409).send({ error: `nickname: ${taken.takenBy} goes by that name already` });
@@ -88,4 +91,31 @@ export async function registerPeople(app: FastifyInstance, o: PeopleOptions) {
     await setCustomRole(o.db, login, role, me.login);
     return reply.code(204).send();
   });
+}
+
+/**
+ * The logins of the PRs' and issues' authors and assignees that `key` (src/domain/people.ts `nameKey`) is,
+ * case ignored: people the dashboard names who may never sign in. Only those, not all of them.
+ */
+async function seenAs(db: Db, key: string): Promise<string[]> {
+  const is = (login: SQL) => sql`lower(${login}) = ${key}`;
+  const assignees = db
+    .select({ login: sql<string>`jsonb_array_elements_text(${issues.assignees})`.as('login') })
+    .from(issues)
+    .as('assignees');
+  const [prs, authors, assigned] = await Promise.all([
+    db
+      .selectDistinct({ login: pullRequests.authorLogin })
+      .from(pullRequests)
+      .where(is(sql`${pullRequests.authorLogin}`)),
+    db
+      .selectDistinct({ login: issues.authorLogin })
+      .from(issues)
+      .where(is(sql`${issues.authorLogin}`)),
+    db
+      .selectDistinct({ login: assignees.login })
+      .from(assignees)
+      .where(is(sql`${assignees.login}`)),
+  ]);
+  return [...prs, ...authors, ...assigned].map((r) => r.login).filter((l): l is string => !!l);
 }

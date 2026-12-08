@@ -295,8 +295,10 @@ the search), their login kept on hover and as "@login" beside it where it
 helps (a roster row, their sheet, their page, a search result). Up to 32
 characters, no hidden or control characters. They set it in **Settings**,
 and a planner in their sheet; empty clears it. It may not be someone
-else's login (on the roster, or anyone who has signed in) nor their
-nickname, case and spaces ignored, so that nobody passes for someone else.
+else's login (on the roster, anyone who has signed in, and the authors
+and assignees of the PRs and issues the Hub holds, outside contributors
+included) nor their nickname, case, spaces and a leading "@" ignored, so
+that nobody passes for someone else.
 The search of the Team page and the Hub's search find people by either
 name. GitHub keeps the login, and so do the sentences the server writes
 (the history, notifications) and the API.

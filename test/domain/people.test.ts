@@ -5,7 +5,7 @@ import { BADGE_ICONS, cleanCustomRole, cleanNickname, iconMatches, nameTakenBy }
 
 describe('a nickname', () => {
   it('is kept with its spaces folded; empty clears it', () => {
-    expect(cleanNickname('  Aztral  ')).toBe('Aztral');
+    expect(cleanNickname('  Starling  ')).toBe('Starling');
     expect(cleanNickname('Big   Wolf')).toBe('Big Wolf');
     expect(cleanNickname('   ')).toBeNull();
     expect(cleanNickname(null)).toBeNull();
@@ -25,13 +25,16 @@ describe('a nickname', () => {
   });
 
   it('may not pass for someone else: their login or nickname, case and spaces ignored', () => {
-    const profiles = [{ login: 'odessa', nickname: 'Big Boss', customRole: null }];
-    expect(nameTakenBy('MEMEKITTEN', 'igao', ['igao', 'memekitten'], profiles)).toBe('memekitten');
-    expect(nameTakenBy('bigboss', 'igao', ['igao'], profiles)).toBe('odessa');
-    expect(nameTakenBy('Aztral', 'igao', ['igao', 'memekitten'], profiles)).toBeNull();
+    const profiles = [{ login: 'carla', nickname: 'Big Boss', customRole: null }];
+    expect(nameTakenBy('BOB', 'ann', ['ann', 'bob'], profiles)).toBe('bob');
+    expect(nameTakenBy('bigboss', 'ann', ['ann'], profiles)).toBe('carla');
+    expect(nameTakenBy('Starling', 'ann', ['ann', 'bob'], profiles)).toBeNull();
+    // A leading "@" doesn't make it another name: the page writes logins "@login".
+    expect(nameTakenBy('@Bob', 'ann', ['ann', 'bob'], profiles)).toBe('bob');
+    expect(nameTakenBy('@ big boss', 'ann', ['ann'], profiles)).toBe('carla');
     // Their own login or nickname is theirs to take.
-    expect(nameTakenBy('IGAO', 'iGao', ['igao'], profiles)).toBeNull();
-    expect(nameTakenBy('Big Boss', 'odessa', ['odessa'], profiles)).toBeNull();
+    expect(nameTakenBy('ANN', 'Ann', ['ann'], profiles)).toBeNull();
+    expect(nameTakenBy('Big Boss', 'carla', ['carla'], profiles)).toBeNull();
   });
 });
 

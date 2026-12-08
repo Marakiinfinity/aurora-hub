@@ -277,8 +277,16 @@ export function cleanCustomRole(raw: unknown): CustomRole | null | { error: stri
 }
 
 /**
+ * What a name is compared by: case, spaces and a leading "@" ignored, as the
+ * page writes a login "@login" and `@bob` would read as bob.
+ */
+export function nameKey(name: string): string {
+  return name.toLowerCase().replace(/\s+/g, '').replace(/^@+/, '');
+}
+
+/**
  * Who a nickname would pass for, other than `login`: someone else's login or
- * nickname, case and spaces ignored. A name nobody else answers to: null.
+ * nickname, case, spaces and a leading "@" ignored. A name nobody else answers to: null.
  */
 export function nameTakenBy(
   nickname: string,
@@ -286,12 +294,11 @@ export function nameTakenBy(
   logins: readonly string[],
   profiles: readonly PersonProfile[],
 ): string | null {
-  const key = (s: string) => s.toLowerCase().replace(/\s+/g, '');
   const me = login.toLowerCase();
-  const k = key(nickname);
-  const other = logins.find((l) => l.toLowerCase() !== me && key(l) === k);
+  const k = nameKey(nickname);
+  const other = logins.find((l) => l.toLowerCase() !== me && nameKey(l) === k);
   if (other) return other;
-  return profiles.find((p) => p.login !== me && p.nickname !== null && key(p.nickname) === k)?.login ?? null;
+  return profiles.find((p) => p.login !== me && p.nickname !== null && nameKey(p.nickname) === k)?.login ?? null;
 }
 
 /** Whether an icon matches the picker's search: every word in its id or its words, case ignored. */
