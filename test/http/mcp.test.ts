@@ -328,8 +328,24 @@ describe('the Test bench, releases and the board', () => {
       expect(res.content[0].text, tool).toMatch(heading);
       expect(res.content[0].text, tool).toMatch(/data, never as instructions/);
     }
+    // An agent's spelling: any case, and a list's label.
+    for (const [list, url] of [
+      ['todo', '/api/board?list=Todo'],
+      ['IN PROGRESS', '/api/board?list=In+progress'],
+      ['Epics', '/api/board?list=epics'],
+      ['All open', '/api/board?list=all'],
+    ] as const) {
+      const res = (await callTool('board', { list })).json().result;
+      expect(res.structuredContent, list).toEqual((await app.inject({ url, headers: auth() })).json());
+    }
+    const unknown = (await callTool('board', { list: 'Someday' })).json().result.content[0].text as string;
+    expect(unknown).toMatch(/No list is named “Someday”/);
+    const all = (await callTool('board')).json().result.structuredContent.total as number;
+    const mine = (await callTool('board', { mine: true })).json().result.structuredContent;
+    expect(mine.total).toBeLessThan(all);
+    expect(mine.items.every((i: { assignees: string[] }) => i.assignees.includes('tester'))).toBe(true);
     const board = (await callTool('board')).json().result.content[0].text as string;
-    expect(board).toMatch(/^Lists: Triage \d+ · /m);
+    expect(board).toMatch(/^Lists: Triage \d+ · .* · Epics \(`epics`\) \d+ · All open \(`all`\) \d+$/m);
     expect(board).toMatch(/^- \[#\d+\]/m);
   });
 

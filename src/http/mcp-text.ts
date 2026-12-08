@@ -32,10 +32,12 @@ function doc(title: string, ...parts: (string | null)[]): string {
 }
 
 /** A section of one line per item, at most LIST_MAX, or null with no item. */
-function section<T>(heading: string, items: readonly T[], line: (t: T) => string): string | null {
+/** `total`: how many there are when the API sent fewer rows than that (it caps them too). */
+function section<T>(heading: string, items: readonly T[], line: (t: T) => string, total = items.length): string | null {
   if (!items.length) return null;
   const shown = items.slice(0, LIST_MAX).map((t) => `- ${line(t)}`);
-  if (items.length > LIST_MAX) shown.push(`- … and ${items.length - LIST_MAX} more`);
+  const left = Math.max(total, items.length) - Math.min(items.length, LIST_MAX);
+  if (left > 0) shown.push(`- … and ${left} more`);
   return `## ${heading}\n\n${shown.join('\n')}`;
 }
 
@@ -358,7 +360,7 @@ export function qaMarkdown(m: QaPageModel & { bench: BenchModel }): string {
     b.ready.length || b.notInBuild.length || b.coming.length ? null : 'Nothing given to you to test.',
     section('Ready to test: the fix is in a build', b.ready, benchLine),
     section('Fixed, not in a build yet', b.notInBuild, benchLine),
-    section('Coming: the fix still open or none yet', b.coming, benchLine),
+    section('Coming: not ready to test yet', b.coming, benchLine),
     section('Crashes since the latest nightly', b.crashes, (c) =>
       join([`[${inert(c.title)}](${c.url})`, `${c.reports} reports`, c.isNew && 'new']),
     ),
@@ -368,36 +370,57 @@ export function qaMarkdown(m: QaPageModel & { bench: BenchModel }): string {
 const releasePr = (p: ReleasePr) =>
   join([`${ref(p.number, p.url)} ${inert(p.title)}`, p.author && `by ${inert(p.author)}`, `merged ${day(p.mergedAt)}`]);
 
+/** A heading always, so a release whose PRs are all hidden (a bot's, or not the reader's to see) still shows. */
+function group(heading: string, prs: ReleasePr[], total: number): string {
+  return section(heading, prs, releasePr, total) ?? `## ${heading}\n\nNo PR${total ? ' the reader may see' : ''}.`;
+}
+
 export function releasesMarkdown(m: ReleasesModel): string {
   return doc(
     'Releases',
-    section(`Merged since the latest release (${m.unreleased.total})`, m.unreleased.prs, releasePr),
+    group(
+      m.releases.length
+        ? `Merged since the latest release (${m.unreleased.total})`
+        : `Merged, no stable release yet (${m.unreleased.total})`,
+      m.unreleased.prs,
+      m.unreleased.total,
+    ),
     ...m.releases.map((r) =>
-      section(
+      group(
         `${inert(r.name || r.tag)}, ${day(r.publishedAt)} (${r.total} PR${r.total === 1 ? '' : 's'})${r.url ? ` ${r.url}` : ''}`,
         r.prs,
-        releasePr,
+        r.total,
       ),
     ),
     m.older ? `${m.older} older stable releases: ask for more with \`count\`.` : null,
   );
 }
 
+/** A list's key as the `board` tool takes it, with its label when they differ. */
+const listName = (l: { key: string; label: string }) =>
+  l.key === l.label ? inert(l.label) : `${inert(l.label)} (\`${l.key}\`)`;
+
 export function boardMarkdown(a: BoardAnswer, list: string): string {
+  const known = a.lists.find((l) => l.key === list);
   return doc(
-    `Board: ${inert(a.lists.find((l) => l.key === list)?.label ?? list)} (${a.total})`,
-    a.lists.length ? `Lists: ${a.lists.map((l) => `${inert(l.label)} ${l.count}`).join(' · ')}` : null,
-    a.items.length ? null : 'No issue here.',
-    section('Issues, by Priority', a.items, (i) =>
-      join([
-        `${ref(i.number, i.url)} ${inert(i.title)}`,
-        list === 'all' || list === 'epics' ? i.status && inert(i.status) : null,
-        i.type && inert(i.type),
-        i.priority && inert(i.priority),
-        i.assignees.length ? `assigned: ${names(i.assignees)}` : 'nobody assigned',
-        i.sub && `${i.sub.done}/${i.sub.total} sub-issues closed`,
-        i.pr && `PR ${ref(i.pr.number, i.pr.url)}`,
-      ]),
+    `Board: ${known ? inert(known.label) : inert(list)} (${a.total})`,
+    a.lists.length ? `Lists: ${a.lists.map((l) => `${listName(l)} ${l.count}`).join(' · ')}` : null,
+    known || !a.lists.length ? null : `No list is named “${inert(list)}”: give one of the lists above as \`list\`.`,
+    known && !a.items.length ? 'No issue here.' : null,
+    section(
+      list === 'Triage' ? 'Issues, oldest first' : 'Issues, by Priority',
+      a.items,
+      (i) =>
+        join([
+          `${ref(i.number, i.url)} ${inert(i.title)}`,
+          list === 'all' || list === 'epics' ? i.status && inert(i.status) : null,
+          i.type && inert(i.type),
+          i.priority && inert(i.priority),
+          i.assignees.length ? `assigned: ${names(i.assignees)}` : 'nobody assigned',
+          i.sub && `${i.sub.done}/${i.sub.total} sub-issues closed`,
+          i.pr && `PR ${ref(i.pr.number, i.pr.url)}`,
+        ]),
+      a.total,
     ),
   );
 }
