@@ -26,14 +26,19 @@ import type { Similar } from '../ideas/store.js';
 import { AGENT_STAGES, type AgentToday, agentTodayMarkdown, UNTRUSTED_NOTE } from '../widgets/agent-today.js';
 import type { ContributeModel } from '../widgets/contribute.js';
 import type { IssueDetail } from '../widgets/pages.js';
+import type { ReleasesModel } from '../widgets/releases.js';
+import type { BoardAnswer } from './browse.js';
 import type { IdeasAnswer } from './ideas.js';
 import { PROMPTS, promptList, type Read } from './mcp-prompts.js';
 import {
+  boardMarkdown,
   contributeMarkdown,
   ideasMarkdown,
   issueMarkdown,
   prMarkdown,
   proposedMarkdown,
+  qaMarkdown,
+  releasesMarkdown,
   searchMarkdown,
   similarMarkdown,
 } from './mcp-text.js';
@@ -94,7 +99,7 @@ export const TOOLS: Tool[] = [
     title: 'Today',
     description:
       "The reader's Today: what to do now, what is next, and what waits on others, each item with its next step. " +
-      'Narrow it to one of their roles or to some stages.',
+      'Narrow it to one of their roles or to some stages; `act` and `next` are what My queue shows.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -228,6 +233,64 @@ export const TOOLS: Tool[] = [
     inputSchema: { type: 'object', additionalProperties: false },
     url: () => '/api/contribute',
     text: (data) => contributeMarkdown(data as ContributeModel),
+  },
+  {
+    name: 'test_bench',
+    title: 'Test bench',
+    description:
+      "A QA's Test bench: the issues given to the reader to test, whether each fix is in a published build (the " +
+      'nightly or a stable one), the latest builds, and crashes since the latest nightly; with the QA counts. ' +
+      'For someone whose access shows QA work.',
+    inputSchema: { type: 'object', additionalProperties: false },
+    url: () => '/api/qa',
+    text: (data) => qaMarkdown(data as Parameters<typeof qaMarkdown>[0]),
+  },
+  {
+    name: 'releases',
+    title: 'Releases',
+    description:
+      'The stable releases, newest first, each with the pull requests merged in it, and what merged since the ' +
+      'latest one (what the next release will carry).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        count: { type: 'integer', minimum: 1, maximum: 50, description: 'How many releases; 3 by default.' },
+      },
+      additionalProperties: false,
+    },
+    url: (a) => {
+      if (a.count === undefined) return '/api/releases?count=3';
+      const n = positive(a.count);
+      return n && n <= 50 ? `/api/releases?count=${n}` : { error: 'count is 1 to 50' };
+    },
+    text: (data) => releasesMarkdown(data as ReleasesModel),
+  },
+  {
+    name: 'board',
+    title: 'The board',
+    description:
+      'The open issues of the project board, by Priority: one column (a board Status such as Todo or In progress), ' +
+      '`epics`, or `all` (the default); narrowed by words (title, labels, assignees, type, Priority) and to the ' +
+      "reader's own with `mine`. Each list's count comes with it.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        list: { type: 'string', minLength: 1, description: 'A board Status, `epics` or `all`.' },
+        words: { type: 'string', description: 'Words every issue must match.' },
+        mine: { type: 'boolean', description: 'Only the issues assigned to the reader or claimed by them.' },
+      },
+      additionalProperties: false,
+    },
+    url: (a) => {
+      for (const k of ['list', 'words'] as const)
+        if (a[k] !== undefined && typeof a[k] !== 'string') return { error: `${k} is some words` };
+      if (a.mine !== undefined && typeof a.mine !== 'boolean') return { error: 'mine is true or false' };
+      const q = new URLSearchParams({ list: (a.list as string | undefined)?.trim() || 'all' });
+      if (typeof a.words === 'string' && a.words.trim()) q.set('q', a.words);
+      if (a.mine) q.set('mine', '1');
+      return `/api/board?${q}`;
+    },
+    text: (data, a) => boardMarkdown(data as BoardAnswer, (a.list as string | undefined)?.trim() || 'all'),
   },
 ];
 

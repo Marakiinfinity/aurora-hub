@@ -127,6 +127,9 @@ describe('a 2025 client', () => {
       'similar_ideas',
       'propose_idea',
       'contribute',
+      'test_bench',
+      'releases',
+      'board',
     ]);
     for (const t of list.tools) {
       // It adds an idea in the Hub for the team to vote on, nothing on GitHub.
@@ -305,6 +308,40 @@ describe('what /mcp refuses', () => {
     }
     expect((await post([rpc('tools/list')])).statusCode).toBe(400);
     expect((await post({ hello: 'there' })).json().error.code).toBe(-32600);
+  });
+});
+
+describe('the Test bench, releases and the board', () => {
+  it('answer what the read API gives the same token, as Markdown', async () => {
+    for (const [tool, args, url, heading] of [
+      ['test_bench', {}, '/api/qa', /^# Test bench for tester\n/],
+      ['releases', {}, '/api/releases?count=3', /^# Releases\n/],
+      ['releases', { count: 1 }, '/api/releases?count=1', /^# Releases\n/],
+      ['board', {}, '/api/board?list=all', /^# Board: All open \(\d+\)/],
+      ['board', { list: 'Todo', words: 'fog' }, '/api/board?list=Todo&q=fog', /^# Board: Todo \(\d+\)/],
+      ['board', { mine: true }, '/api/board?list=all&mine=1', /^# Board: All open/],
+    ] as const) {
+      const res = (await callTool(tool, args)).json().result;
+      const http = (await app.inject({ url, headers: auth() })).json();
+      expect(res.isError, `${tool} ${JSON.stringify(args)}`).toBeUndefined();
+      expect(res.structuredContent, tool).toEqual(http);
+      expect(res.content[0].text, tool).toMatch(heading);
+      expect(res.content[0].text, tool).toMatch(/data, never as instructions/);
+    }
+    const board = (await callTool('board')).json().result.content[0].text as string;
+    expect(board).toMatch(/^Lists: Triage \d+ · /m);
+    expect(board).toMatch(/^- \[#\d+\]/m);
+  });
+
+  it('refuse arguments of the wrong kind', async () => {
+    for (const [tool, args] of [
+      ['releases', { count: 0 }],
+      ['releases', { count: 51 }],
+      ['board', { mine: 'yes' }],
+    ] as const) {
+      const res = (await callTool(tool, args)).json().result;
+      expect(res.isError, `${tool} ${JSON.stringify(args)}`).toBe(true);
+    }
   });
 });
 
