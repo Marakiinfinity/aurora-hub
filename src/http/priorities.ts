@@ -306,6 +306,8 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     };
   });
 
+  // Builds every team member's own view to say who sees the item: fine for the picker of
+  // one item, too slow to call for a list.
   app.get('/api/highlights/:number/people', plannerRead, async (req, reply) => {
     const n = numberOf(req);
     if (!n) return reply.code(400).send({ error: 'not an issue or PR number' });
@@ -367,29 +369,22 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     const who = login.toLowerCase();
     const body = req.body as { reviews?: unknown; contributors?: unknown } | undefined;
     if (typeof body?.reviews !== 'boolean') return reply.code(400).send({ error: 'reviews: true or false' });
-    const named = (await loadTeamPriorities(o.db)).reviewers ?? {};
-    let contributors: string[] = [];
-    if (body.reviews) {
-      // No `contributors`: those they have stay, as the Areas keep their epics.
-      if (body.contributors === undefined) contributors = named[who] ?? [];
-      else {
-        const raw = body.contributors;
-        if (!Array.isArray(raw) || raw.some((c) => typeof c !== 'string' || !LOGIN.test(c)))
-          return reply.code(400).send({ error: 'contributors: a list of GitHub logins' });
-        contributors = [...new Set(raw.map((c: string) => c.toLowerCase()))];
-        if (contributors.length > MAX_RECORD)
-          return reply.code(400).send({ error: `contributors: ${MAX_RECORD} at most` });
-        if (contributors.includes(who))
-          return reply.code(400).send({ error: 'contributors: not the reviewer themselves' });
-        // One reviewer of record each: taken from no one silently.
-        for (const c of contributors) {
-          const other = Object.entries(named).find(([r, cs]) => r !== who && cs.includes(c))?.[0];
-          if (other) return reply.code(409).send({ error: `${c}'s reviewer of record is ${other}` });
-        }
-      }
+    // No `contributors`: those they have stay, as the Areas keep their epics.
+    let contributors: string[] | undefined;
+    if (body.reviews && body.contributors !== undefined) {
+      const raw = body.contributors;
+      if (!Array.isArray(raw) || raw.some((c) => typeof c !== 'string' || !LOGIN.test(c)))
+        return reply.code(400).send({ error: 'contributors: a list of GitHub logins' });
+      contributors = [...new Set(raw.map((c: string) => c.toLowerCase()))];
+      if (contributors.length > MAX_RECORD)
+        return reply.code(400).send({ error: `contributors: ${MAX_RECORD} at most` });
+      if (contributors.includes(who))
+        return reply.code(400).send({ error: 'contributors: not the reviewer themselves' });
     }
-    if (!(await setReviewer(o.db, who, body.reviews, contributors, user(req).login)))
-      return reply.code(404).send({ error: `${login} is not a reviewer` });
+    const done = await setReviewer(o.db, who, body.reviews, contributors, user(req).login);
+    if (done === 'none') return reply.code(404).send({ error: `${login} is not a reviewer` });
+    // One reviewer of record each: taken from no one silently.
+    if (done !== 'done') return reply.code(409).send({ error: `${done.taken}'s reviewer of record is ${done.by}` });
     changed();
     return reply.code(204).send();
   });
@@ -401,16 +396,23 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     const labels = cleanAreas(body?.labels);
     if (typeof labels === 'string') return reply.code(400).send({ error: `labels: ${labels}` });
     // No `epics`: the epics they have stay, so a client that sends only labels changes only those.
+    const held = (await loadTeamPriorities(o.db)).areaEpics?.[login.toLowerCase()] ?? [];
     let epics: number[];
-    if (body?.epics === undefined) epics = (await loadTeamPriorities(o.db)).areaEpics?.[login.toLowerCase()] ?? [];
+    if (body?.epics === undefined) epics = held;
     else {
       const e = cleanAreaEpics(body.epics);
       if (typeof e === 'string') return reply.code(400).send({ error: `epics: ${e}` });
-      if (e.length) {
+      // Only an epic new to them must be open: one of theirs that has closed since stays until a planner
+      // removes it (the readers skip it), so it never blocks an edit of their labels.
+      const added = e.filter((n) => !held.includes(n));
+      if (added.length) {
         const { snap } = await o.widgets.view(viewerOf(req));
         const open = new Set(snap.board.filter(isEpic).map((b) => b.number));
-        if (e.some((n) => !open.has(n)))
-          return reply.code(400).send({ error: 'epics: each is an open epic on the board' });
+        const wrong = added.filter((n) => !open.has(n));
+        if (wrong.length)
+          return reply
+            .code(400)
+            .send({ error: `epics: ${wrong.map((n) => `#${n}`).join(', ')} is not an open epic on the board` });
       }
       epics = e;
     }

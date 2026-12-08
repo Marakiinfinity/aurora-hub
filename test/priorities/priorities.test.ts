@@ -711,10 +711,23 @@ describe('the priorities routes', () => {
     expect(await loadTeamPriorities(db)).toMatchObject({ areas: { bob: ['render'] }, areaEpics: { bob: [40, 41] } });
     const bob = (await read(planner)).people.find((p: { login: string }) => p.login === 'bob');
     expect(bob).toMatchObject({ areas: ['render'], epics: [40, 41], epicOverlaps: [] });
-    // An epic that isn't an open epic on the board is refused.
-    expect((await send('PUT', '/api/priorities/areas/bob', planner, { labels: [], epics: [9] })).json().error).toMatch(
-      /open epic/,
+    // An epic that isn't an open epic on the board is refused, named.
+    expect((await send('PUT', '/api/priorities/areas/bob', planner, { labels: [], epics: [9] })).json().error).toBe(
+      'epics: #9 is not an open epic on the board',
     );
+    // One of theirs that has closed since (#9 here) doesn't block an edit; a new one still must be open.
+    await setAreas(db, 'bob', ['render'], 'Planner', [40, 41, 9]);
+    expect(
+      (await send('PUT', '/api/priorities/areas/bob', planner, { labels: ['ui'], epics: [40, 41, 9] })).statusCode,
+    ).toBe(200);
+    expect((await loadTeamPriorities(db)).areaEpics).toMatchObject({ bob: [40, 41, 9] });
+    expect(
+      (await send('PUT', '/api/priorities/areas/bob', planner, { labels: ['ui'], epics: [40, 9, 8] })).json().error,
+    ).toBe('epics: #8 is not an open epic on the board');
+    // Removed, it stays gone.
+    expect(
+      (await send('PUT', '/api/priorities/areas/bob', planner, { labels: ['render'], epics: [40, 41] })).statusCode,
+    ).toBe(200);
     expect((await send('PUT', '/api/priorities/areas/bob', planner, { labels: [], epics: 'x' })).statusCode).toBe(400);
     // Epics only are Areas too; no label and no epic removes them.
     await setAreas(db, 'dev-c', [], 'Planner', [40]);
@@ -724,6 +737,9 @@ describe('the priorities routes', () => {
     expect((await read(planner)).log.map((l: { text: string }) => l.text)).toEqual([
       "removed bob's areas",
       "set dev-c's areas: #40",
+      "set bob's areas: render, #40, #41",
+      "set bob's areas: ui, #40, #41, #9",
+      "set bob's areas: render, #40, #41, #9",
       "set bob's areas: render, #40, #41",
       "set bob's areas: ui, #40, #41",
     ]);
@@ -762,7 +778,23 @@ describe('the priorities routes', () => {
     expect((await name('dev-c', { reviews: false })).statusCode).toBe(204);
     expect((await name('dev-c', { reviews: false })).statusCode).toBe(404);
     expect((await loadTeamPriorities(db)).reviewers).toEqual({ bob: ['visitor', 'erin'] });
+    // Two planners giving one contributor two reviewers at once: one of them is refused.
+    const both = await Promise.all([
+      name('dev-d', { reviews: true, contributors: ['frank'] }),
+      name('dev-e', { reviews: true, contributors: ['frank'] }),
+    ]);
+    expect(both.map((r) => r.statusCode).sort()).toEqual([204, 409]);
+    const holder = Object.entries((await loadTeamPriorities(db)).reviewers ?? {}).filter(([, cs]) =>
+      cs.includes('frank'),
+    );
+    expect(holder).toHaveLength(1);
+    // Taken off: the contributors freed are named. The one refused was never named.
+    for (const r of ['dev-d', 'dev-e']) await name(r, { reviews: false });
+    expect((await name('bob', { reviews: false })).statusCode).toBe(204);
     expect((await read(planner)).log.map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
+      'Planner took bob off the reviewers, no longer of record for visitor, erin',
+      `Planner took ${holder[0]?.[0]} off the reviewers, no longer of record for frank`,
+      `Planner named ${holder[0]?.[0]} a reviewer, of record for frank`,
       'Planner took dev-c off the reviewers',
       'Planner named bob a reviewer, of record for visitor, erin',
       'Planner named dev-c a reviewer',

@@ -5,8 +5,11 @@ its installation token (rate limit of its own, not the agents' shared 5,000
 an hour) runs the backfill, the per-PR refresh and the 10-minute reconcile.
 The App writes only what [the write path](writes.md) allows: assigning
 and unassigning someone on an issue, the Hub's comment on a quiet claim's
-release, the board's Status, and opening an approved feature idea's issue
-([ideas](ideas.md)), each switched on in `hub.config.yaml`.
+release, the board's Status, opening an approved feature idea's issue
+([ideas](ideas.md)), and closing or reopening an issue from its panel,
+each switched on in `hub.config.yaml`. A comment someone writes from the
+Hub goes out as them, with the authorization they give in Settings
+([as the person](writes.md#as-the-person)), not as the App.
 
 ## 1. Register the App
 
@@ -52,10 +55,10 @@ Repository:
 
 Organisation:
 
-| Permission | Access         | Why                                                                                                                                                         |
-| ---------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Projects   | Read and write | the **Aurora Team Planning** board: its Status and QA fields; write: a claimed issue's Status, Todo ⇄ In progress, and no other field ([writes](writes.md)) |
-| Members    | Read           | the sign-in teams' membership at sign-in and hourly after, the People lists, and the organisation's teams for the planners to add one                       |
+| Permission | Access         | Why                                                                                                                                                                                                                                 |
+| ---------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Projects   | Read and write | the **Aurora Team Planning** board: its Status and QA fields; write: its Status alone, Todo ⇄ In progress for a claim, Done on a close from the issue panel and back to Todo on a reopen, never out of Triage ([writes](writes.md)) |
+| Members    | Read           | the sign-in teams' membership at sign-in and hourly after, the People lists, and the organisation's teams for the planners to add one                                                                                               |
 
 ### Events
 

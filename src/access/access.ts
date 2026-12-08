@@ -435,9 +435,9 @@ export function offeredIn(
  * With the team's switch on (`devOffers`), the open issues of a dev's Areas
  * for them to claim: in Todo, nobody assigned or claiming them, carrying a
  * label of their Areas or under one of their epics; none for anyone without
- * the `dev` role, or with the switch off. Unlike `offeredIn`, it grants no
- * access: pass the snapshot as the dev's rule scopes it, so only what they
- * may already see is offered.
+ * the `dev` or `maintainer` role, or with the switch off. Unlike `offeredIn`,
+ * it grants no access: pass the snapshot as the dev's rule scopes it, so
+ * only what they may already see is offered.
  */
 export function areaOpenIn(
   login: string,
@@ -445,7 +445,8 @@ export function areaOpenIn(
   snap: Pick<Snapshot, 'board' | 'priorities'>,
 ) {
   const p = snap.priorities ?? NO_PRIORITIES;
-  if (!p.devOffers || !roles?.includes('dev')) return new Map<number, Offered>();
+  // A maintainer wears the Dev hat too (workRoles), whatever else their teams give them.
+  if (!p.devOffers || !roles?.some((r) => r === 'dev' || r === MAINTAINER_ROLE)) return new Map<number, Offered>();
   return offeredTo(login, snap.board, [], areasOf(p, login), areaEpicsOf(p, login));
 }
 
