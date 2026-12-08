@@ -250,7 +250,7 @@ function App() {
           ) : route.page === 'qa' ? (
             <QaPage />
           ) : route.page === 'qa-test' ? (
-            <TestRunPage number={route.number} />
+            <TestRunPage key={route.number} number={route.number} />
           ) : route.page === 'contribute' ? (
             // A planner's Contribute is their Offers, under the Control room: once the Hub knows who they are.
             !known ? null : access?.from === 'planner' ? (

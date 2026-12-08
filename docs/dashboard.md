@@ -622,8 +622,9 @@ every stable release, past the snapshot's latest 20.
 `/qa/test/<n>` (`web/src/TestRun.tsx`, `GET /api/qa/test/<n>`,
 `src/http/qa-runs.ts`): a QA's test of an issue (#101), from their Test
 bench. The QA the board gives the issue to runs it (the owner's choice);
-anyone else whose QA access shows the issue reads its runs, without the fix
-or its steps, which are shown to the QA given it only ([Access](access.md)).
+anyone else whose QA access shows the issue reads its runs, the steps each
+run copied included, but not the fix, shown to the QA given it only
+([Access](access.md)).
 
 - **Start test** copies the fix PR's How to test steps, as the bench shows
   them, into a run: a checklist where each step is **Passed**, **Failed**,
@@ -637,18 +638,25 @@ or its steps, which are shown to the QA given it only ([Access](access.md)).
   (OS, grid or region) starts as the tester's last run gave it. **Notes**
   for the rest.
 - **Saved as the tester goes**: a result at once, a field 0.8 s after the
-  last key or on leaving it, each change by itself, so two devices saving
-  different steps keep both; the page says when it last saved, or why it
-  couldn't. The run picks up on another device or after a reload.
+  last key or on leaving it (or closing the tab), each change by itself, so
+  two devices saving different steps keep both. A change names its step's
+  words: one for a step another device has moved since is refused, never
+  put on another step, and the page reads the run again. The page says when
+  it last saved; a save that failed stays typed, with **Try again**. The run
+  picks up on another device or after a reload.
 - **When the fix PR's steps change** while a run is under way (a step's
   words or Expect, spacing aside, or a step added or taken out), the run
   keeps its copy and says so; **Use the new steps** (the owner's choice:
   offered, never forced) moves it to them, a step whose words and Expect
   didn't change keeping its result and note wherever it moved, the others
-  empty (`src/domain/qa-runs.ts carryOutcomes`).
+  empty (`src/domain/qa-runs.ts carryOutcomes`). A new fix PR is offered the
+  same way, its steps or none.
 - **One test at a time** per tester and issue (the owner's choice): **Drop
   this test** keeps it in the issue's **Runs**, with its results; Start test
-  then begins a new one, empty.
+  then begins a new one, empty. A test stays on the bench while it is under
+  way, under Coming once the tester has commented on the issue. Once the
+  issue is no longer given to them (closed, or the board names another QA),
+  the page shows their test as they left it, to drop.
 - **Runs**: the issue's runs, everyone's, the latest started first (20 at
   most), each folded to who, its state, how many steps have a result, the
   build and when it started, then its environment, each step's result and

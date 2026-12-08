@@ -237,15 +237,19 @@ Its changes, for the QA the board gives the issue to, from the Hub's page
 - `POST /api/qa/test/:number/run` starts their run (201), or gives the one
   already open (200): the page's answer.
 - `PATCH /api/qa/test/:number/run` saves a change: `step` as
-  `{ index, result?, note? }` (`result` null clears it), `build` (200
-  characters at most), `environment` (500), `notes` (10,000); a note is
-  2,000 at most. Answers the run; 400 for a change it can't take, 409 with no
-  run under way.
+  `{ index, words, result?, note? }` (`words` the step's words as the page
+  shows it; `result` null clears it), `build` (200 characters at most),
+  `environment` (500), `notes` (10,000); a note is 2,000 at most. Answers the
+  run; 400 for a change it can't take, 409 with no run under way or for a
+  step that is no longer at `index` (the run moved to new steps meanwhile).
 - `POST /api/qa/test/:number/run/steps` moves their run to the fix PR's
-  current steps: `{ run, kept, cleared }`, the results kept and cleared.
+  current steps (or a new fix PR's, none included): `{ run, kept, cleared }`,
+  the results kept and cleared; 409 when they are the run's already.
 - `POST /api/qa/test/:number/run/drop` drops it (204): kept in the history.
+  Their own run, whatever the board says now; 409 with none under way.
 
-Another reader gets 403 on each.
+Another reader gets 403 on the others. `run` in `GET` is the reader's own
+open run, even once the issue is no longer given to them.
 
 `GET /api/plan` ([the Control room](dashboard.md#control-room)), for a
 planner: `act` (their project manager's work items, as

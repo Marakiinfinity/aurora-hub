@@ -7,11 +7,12 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
+import { BUILD_MAX, ENVIRONMENT_MAX, NOTE_MAX, NOTES_MAX, progressOf } from '../../src/domain/qa-runs';
 import { Shell, Status, useTitle } from './Pages';
 import { PersonLink } from './PersonLink';
 import { follow, signIn } from './route';
 import { Since } from './time';
-import type { RunView, StepResult, TestPage } from './types';
+import type { RunView, StepOutcome, StepResult, TestPage } from './types';
 
 const RESULTS: { value: StepResult; label: string }[] = [
   { value: 'passed', label: 'Passed' },
@@ -25,16 +26,28 @@ const SAVE_AFTER_MS = 800;
 
 type Field = 'build' | 'environment' | 'notes' | `note-${number}`;
 
-async function call(n: number, method: 'POST' | 'PATCH', path: string, body?: object) {
+/** A refused change, with the status that says why. */
+class CallError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+async function call(n: number, method: 'POST' | 'PATCH', path: string, body?: object, keepalive = false) {
   const r = await fetch(`/api/qa/test/${n}/run${path}`, {
     method,
     headers: body ? { 'content-type': 'application/json' } : {},
     body: body ? JSON.stringify(body) : undefined,
+    // Sent even as the tab closes.
+    keepalive,
   });
   if (r.status === 401) signIn();
   if (!r.ok) {
     const e = (await r.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(e?.error ?? `${r.status}`);
+    throw new CallError(e?.error ?? `${r.status}`, r.status);
   }
   return r.status === 204 ? null : r.json();
 }
@@ -84,6 +97,12 @@ function TestBody({ n, data, queryKey }: { n: number; data: TestPage; queryKey: 
     act(async () => {
       qc.setQueryData(queryKey, (await call(n, 'POST', '')) as TestPage);
     });
+  const drop = () =>
+    act(async () => {
+      if (!window.confirm('Drop this test? Its results stay in the history.')) return;
+      await call(n, 'POST', '/drop');
+      await qc.invalidateQueries({ queryKey });
+    });
   return (
     <div className="test-run">
       <p className="test-lead">
@@ -115,13 +134,9 @@ function TestBody({ n, data, queryKey }: { n: number; data: TestPage; queryKey: 
           {message}
         </p>
       ) : null}
-      {!data.mayTest ? (
-        <p className="muted">
-          {issue.qa ? `Given to ${issue.qa}: only they run this test.` : 'No QA is named on the board for it yet.'}
-        </p>
-      ) : run ? (
-        <RunForm n={n} data={data} run={run} queryKey={queryKey} />
-      ) : (
+      {data.mayTest && run ? (
+        <RunForm key={run.id} n={n} data={data} run={run} queryKey={queryKey} />
+      ) : data.mayTest ? (
         <section className="card test-start">
           <p className="test-start-text">
             {fix?.steps.length
@@ -138,11 +153,27 @@ function TestBody({ n, data, queryKey }: { n: number; data: TestPage; queryKey: 
             Start test
           </button>
         </section>
+      ) : run ? (
+        // Theirs, though the issue is no longer given to them: closed, or the board names another QA.
+        <section className="card test-start" aria-label="Your test">
+          <p className="test-start-text">
+            This issue is no longer given to you to test. Your test stays under way, as you left it, until you drop it.
+          </p>
+          <History runs={[run]} />
+          <button type="button" className="button test-start-button" disabled={busy} onClick={drop}>
+            Drop this test
+          </button>
+        </section>
+      ) : (
+        <p className="muted">Only the QA the board gives this issue to, with the qa-assigned label, runs its test.</p>
       )}
-      {data.history.length ? <History runs={data.history} /> : null}
+      {data.history.length ? <History runs={data.history} title="Runs" /> : null}
     </div>
   );
 }
+
+const withPending = (outcomes: StepOutcome[], pending: ReadonlyMap<number, StepResult | null>) =>
+  outcomes.map((o, i) => (pending.has(i) ? { ...o, result: pending.get(i) ?? null } : o));
 
 function RunForm({
   n,
@@ -158,80 +189,131 @@ function RunForm({
   const qc = useQueryClient();
   // What is typed but not saved yet, by field: shown over the saved run until it is.
   const [drafts, setDrafts] = useState<Partial<Record<Field, string>>>({});
+  // Results clicked whose save hasn't answered yet: shown over the saved run.
+  const [pending, setPending] = useState<ReadonlyMap<number, StepResult | null>>(new Map());
+  // Fields whose last save failed: kept, with Try again.
+  const [unsaved, setUnsaved] = useState<ReadonlySet<Field>>(new Set());
   const [saving, setSaving] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const timers = useRef(new Map<Field, ReturnType<typeof setTimeout>>());
   const latest = useRef(drafts);
   latest.current = drafts;
-  const keep = (r: RunView) => qc.setQueryData<TestPage>(queryKey, (d) => (d ? { ...d, run: r } : d));
+  const shown = useRef(run);
+  shown.current = run;
 
+  // An answer older than what the page has (saves answered out of order) doesn't take it back.
+  const keep = (r: RunView) =>
+    qc.setQueryData<TestPage>(queryKey, (d) =>
+      !d ? d : d.run && d.run.id === r.id && d.run.updatedAt > r.updatedAt ? d : { ...d, run: r },
+    );
   const patch = async (body: object) => {
+    // A read started before this save would bring the run back as it was.
+    await qc.cancelQueries({ queryKey });
     setSaving((s) => s + 1);
-    setError(null);
     try {
       keep((await call(n, 'PATCH', '', body)) as RunView);
       setSavedAt(new Date().toISOString());
-    } catch (e) {
-      setError((e as Error).message);
-      throw e;
     } finally {
       setSaving((s) => s - 1);
     }
   };
+  /** A step's change names its words: a step moved by another device is refused, never put on another. */
+  const stepOf = (index: number) => ({ index, words: shown.current.steps[index]?.step ?? '' });
   const bodyOf = (f: Field, value: string) =>
-    f.startsWith('note-') ? { step: { index: Number(f.slice(5)), note: value } } : { [f]: value };
-  const save = (f: Field) => {
+    f.startsWith('note-') ? { step: { ...stepOf(Number(f.slice(5))), note: value } } : { [f]: value };
+  /** The run moved to other steps meanwhile: read it again, and say so. */
+  const moved = (e: unknown) => {
+    if (!(e instanceof CallError) || e.status !== 409) return false;
+    setError(e.message);
+    void qc.invalidateQueries({ queryKey });
+    return true;
+  };
+  const without = <T,>(set: ReadonlySet<T>, x: T) => new Set([...set].filter((y) => y !== x));
+  const save = async (f: Field) => {
     clearTimeout(timers.current.get(f));
     timers.current.delete(f);
     const value = latest.current[f];
     if (value === undefined) return;
-    patch(bodyOf(f, value))
-      .then(() =>
-        // Saved: the run has it now, unless more was typed meanwhile.
+    try {
+      await patch(bodyOf(f, value));
+      setUnsaved((u) => without(u, f));
+      setError(null);
+      // Saved: the run has it now, unless more was typed meanwhile.
+      setDrafts((d) => {
+        if (d[f] !== value) return d;
+        const { [f]: _, ...rest } = d;
+        return rest;
+      });
+    } catch (e) {
+      if (moved(e)) {
+        // Its step is another one now: the note would land on it.
         setDrafts((d) => {
-          if (d[f] !== value) return d;
           const { [f]: _, ...rest } = d;
           return rest;
-        }),
-      )
-      .catch(() => {});
+        });
+        return;
+      }
+      setUnsaved((u) => new Set([...u, f]));
+      setError((e as Error).message);
+    }
   };
   const type = (f: Field, value: string) => {
     setDrafts((d) => ({ ...d, [f]: value }));
     clearTimeout(timers.current.get(f));
     timers.current.set(
       f,
-      setTimeout(() => save(f), SAVE_AFTER_MS),
+      setTimeout(() => void save(f), SAVE_AFTER_MS),
     );
   };
-  // Leaving the page saves what is still waiting.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, on leaving.
+  // Leaving the page, or closing the tab, sends what is still waiting.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once; it reads the latest drafts through refs.
   useEffect(() => {
-    const pending = timers.current;
-    return () => {
-      for (const [f, t] of pending) {
-        clearTimeout(t);
-        const value = latest.current[f];
-        if (value !== undefined) void call(n, 'PATCH', '', bodyOf(f, value)).catch(() => {});
+    const pendingTimers = timers.current;
+    const flush = () => {
+      for (const [f, value] of Object.entries(latest.current) as [Field, string | undefined][]) {
+        clearTimeout(pendingTimers.get(f));
+        pendingTimers.delete(f);
+        if (value !== undefined) void call(n, 'PATCH', '', bodyOf(f, value), true).catch(() => {});
       }
+    };
+    window.addEventListener('pagehide', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      flush();
     };
   }, []);
   const value = (f: Field, saved: string) => drafts[f] ?? saved;
-  const setResult = (index: number, result: StepResult | null) => {
+  const setResult = async (index: number, result: StepResult | null) => {
     // At once on the page; the server's answer replaces it.
-    keep({
-      ...run,
-      outcomes: run.outcomes.map((o, i) => (i === index ? { ...o, result } : o)),
-    });
-    patch({ step: { index, result } }).catch(() => qc.invalidateQueries({ queryKey }));
+    setPending((p) => new Map(p).set(index, result));
+    try {
+      await patch({ step: { ...stepOf(index), result } });
+      setError(null);
+    } catch (e) {
+      if (!moved(e)) {
+        setError((e as Error).message);
+        void qc.invalidateQueries({ queryKey });
+      }
+    } finally {
+      setPending((p) => {
+        if (p.get(index) !== result) return p;
+        const next = new Map(p);
+        next.delete(index);
+        return next;
+      });
+    }
+  };
+  const retry = () => {
+    for (const f of unsaved) void save(f);
   };
   const takeNewSteps = async () => {
     setError(null);
     try {
+      // What is typed goes first, onto the steps it was typed for.
+      await Promise.all((Object.keys(latest.current) as Field[]).map(save));
       const got = (await call(n, 'POST', '/steps')) as { run: RunView; kept: number; cleared: number };
       qc.setQueryData<TestPage>(queryKey, (d) => (d ? { ...d, run: got.run, newSteps: null } : d));
-      setDrafts({});
     } catch (e) {
       setError((e as Error).message);
     }
@@ -240,20 +322,27 @@ function RunForm({
     if (!window.confirm('Drop this test? Its results stay in the history, and a new test starts empty.')) return;
     setError(null);
     try {
+      await Promise.all((Object.keys(latest.current) as Field[]).map(save));
       await call(n, 'POST', '/drop');
       await qc.invalidateQueries({ queryKey });
     } catch (e) {
       setError((e as Error).message);
     }
   };
+  const outcomes = withPending(run.outcomes, pending);
+  const progress = progressOf(outcomes);
   const fixNumber = run.prNumber ?? data.fix?.number;
+  const waiting = saving > 0 || (Object.keys(drafts) as Field[]).some((f) => !unsaved.has(f));
+  const next = data.newSteps;
+  const count = (k: number) => (k ? `${k} step${k === 1 ? '' : 's'}` : 'no steps');
   return (
     <section className="card test-form" aria-label="Your test">
-      {data.newSteps ? (
+      {next ? (
         <div className="test-changed" role="status">
           <span>
-            PR #{data.newSteps.pr}'s How to test changed since you started ({data.newSteps.steps.length} step
-            {data.newSteps.steps.length === 1 ? '' : 's'} now).
+            {next.pr !== run.prNumber
+              ? `PR #${next.pr} now fixes it, with ${count(next.steps.length)}.`
+              : `PR #${next.pr}'s How to test changed since you started (${count(next.steps.length)} now).`}
           </span>
           <button type="button" className="button" onClick={takeNewSteps}>
             Use the new steps
@@ -267,10 +356,10 @@ function RunForm({
           <input
             list={`builds-${n}`}
             value={value('build', run.build)}
-            maxLength={200}
+            maxLength={BUILD_MAX}
             placeholder="The build you test"
             onChange={(e) => type('build', e.target.value)}
-            onBlur={() => save('build')}
+            onBlur={() => void save('build')}
           />
           <datalist id={`builds-${n}`}>
             {data.builds.map((b) => (
@@ -284,17 +373,17 @@ function RunForm({
           <span>Environment</span>
           <input
             value={value('environment', run.environment)}
-            maxLength={500}
+            maxLength={ENVIRONMENT_MAX}
             placeholder="OS, grid or region"
             onChange={(e) => type('environment', e.target.value)}
-            onBlur={() => save('environment')}
+            onBlur={() => void save('environment')}
           />
         </label>
       </div>
       {run.steps.length ? (
         <ol className="test-steps">
           {run.steps.map((s, i) => {
-            const o = run.outcomes[i] ?? { result: null, note: '' };
+            const o = outcomes[i] ?? { result: null, note: '' };
             const f: Field = `note-${i}`;
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: a step's place is its identity in a run.
@@ -313,10 +402,10 @@ function RunForm({
                         name={`step-${i}`}
                         value={r.value}
                         checked={o.result === r.value}
-                        onChange={() => setResult(i, r.value)}
+                        onChange={() => void setResult(i, r.value)}
                         // Clicking the one picked takes it back.
                         onClick={() => {
-                          if (o.result === r.value) setResult(i, null);
+                          if (o.result === r.value) void setResult(i, null);
                         }}
                       />
                       {r.label}
@@ -327,10 +416,10 @@ function RunForm({
                   className="test-note"
                   aria-label={`Step ${i + 1}'s note`}
                   value={value(f, o.note)}
-                  maxLength={2000}
+                  maxLength={NOTE_MAX}
                   placeholder="Note"
                   onChange={(e) => type(f, e.target.value)}
-                  onBlur={() => save(f)}
+                  onBlur={() => void save(f)}
                 />
               </li>
             );
@@ -346,21 +435,23 @@ function RunForm({
         <span>Notes</span>
         <textarea
           value={value('notes', run.notes)}
-          maxLength={10_000}
+          maxLength={NOTES_MAX}
           rows={4}
           placeholder="What you saw, what you tried beyond the steps"
           onChange={(e) => type('notes', e.target.value)}
-          onBlur={() => save('notes')}
+          onBlur={() => void save('notes')}
         />
       </label>
       <footer className="test-foot">
-        <span>
-          {run.progress.done} of {run.progress.total} step{run.progress.total === 1 ? '' : 's'} done
-        </span>
+        {progress.total ? (
+          <span>
+            {progress.done} of {count(progress.total)} done
+          </span>
+        ) : null}
         <span className={error ? 'test-error' : 'muted'} role="status">
           {error ? (
             `Not saved: ${error}`
-          ) : saving || Object.keys(drafts).length ? (
+          ) : waiting ? (
             'Saving…'
           ) : savedAt ? (
             <>
@@ -372,6 +463,11 @@ function RunForm({
             </>
           )}
         </span>
+        {unsaved.size ? (
+          <button type="button" className="button" onClick={retry}>
+            Try again
+          </button>
+        ) : null}
         <span className="spacer" />
         <a className="button" href="/qa" onClick={follow('/qa')}>
           Back to the bench
@@ -391,17 +487,21 @@ const RESULT_LABEL: Record<StepResult, string> = {
   skipped: 'skipped',
 };
 
-function History({ runs }: { runs: RunView[] }) {
+function History({ runs, title }: { runs: RunView[]; title?: string }) {
   return (
-    <section className="card test-history" aria-label="Runs of this issue">
-      <h3 className="test-history-title">Runs</h3>
+    <section
+      className={title ? 'card test-history' : 'test-history'}
+      aria-label={title ? 'Runs of this issue' : undefined}
+    >
+      {title ? <h3 className="test-history-title">{title}</h3> : null}
       <ul className="test-history-list">
         {runs.map((r) => (
           <li key={r.id}>
             <details>
               <summary className="test-history-run">
                 <PersonLink login={r.login} />
-                {` · ${r.state === 'open' ? 'under way' : 'dropped'} · ${r.progress.done} of ${r.progress.total} steps`}
+                {` · ${r.state === 'open' ? 'under way' : 'dropped'}`}
+                {r.progress.total ? ` · ${r.progress.done} of ${r.progress.total} steps` : ''}
                 {r.build ? ` · ${r.build}` : ''}
                 {' · started '}
                 <Since at={r.startedAt} />

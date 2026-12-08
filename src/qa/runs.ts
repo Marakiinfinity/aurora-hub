@@ -60,6 +60,18 @@ export async function startRun(
   db: Db,
   r: { issue: number; login: string; prNumber: number | null; steps: TestStep[]; build: string; environment: string },
 ): Promise<{ run: RunRow; started: boolean }> {
+  // Twice at most: a drop between a refused insert and the read leaves room for a new one.
+  for (let tries = 0; tries < 2; tries++) {
+    const got = await tryStart(db, r);
+    if (got) return got;
+  }
+  throw new Error(`run of #${r.issue} neither started nor open`);
+}
+
+async function tryStart(
+  db: Db,
+  r: { issue: number; login: string; prNumber: number | null; steps: TestStep[]; build: string; environment: string },
+): Promise<{ run: RunRow; started: boolean } | null> {
   const inserted = await db
     .insert(qaRuns)
     .values({
@@ -75,12 +87,19 @@ export async function startRun(
     .returning();
   if (inserted[0]) return { run: inserted[0], started: true };
   const open = await openRun(db, r.issue, r.login);
-  if (!open) throw new Error(`run of #${r.issue} neither started nor open`);
-  return { run: open, started: false };
+  return open ? { run: open, started: false } : null;
 }
 
-/** Changes their open run; null when they have none. */
-export async function changeRun(db: Db, issue: number, login: string, change: RunChange): Promise<RunRow | null> {
+/**
+ * Changes their open run; null when they have none, `moved` when the step it
+ * names is no longer at its place (the run moved to new steps meanwhile).
+ */
+export async function changeRun(
+  db: Db,
+  issue: number,
+  login: string,
+  change: RunChange,
+): Promise<RunRow | null | 'moved'> {
   return db.transaction(async (tx) => {
     const [row] = await tx
       .select()
@@ -88,8 +107,8 @@ export async function changeRun(db: Db, issue: number, login: string, change: Ru
       .where(and(eq(qaRuns.issueNumber, issue), eq(qaRuns.login, lower(login)), eq(qaRuns.state, 'open')))
       .for('update');
     if (!row) return null;
-    // The step was checked against the run's length before; the steps may have moved since.
-    if (change.step && change.step.index >= row.outcomes.length) return row;
+    // Checked under the lock: another device may have moved the run to new steps since the page read it.
+    if (change.step && row.steps[change.step.index]?.step !== change.step.words) return 'moved';
     const [out] = await tx
       .update(qaRuns)
       .set({

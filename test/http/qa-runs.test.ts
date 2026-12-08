@@ -38,7 +38,7 @@ const STEPS = `Closes #35
    Expect: the order is kept.
 `;
 
-function issue(n: number, qa: string | null, status = 'Waiting Review') {
+function issue(n: number, qa: string | null, status = 'Waiting Review', answeredBy?: string) {
   return {
     id: `I_${n}`,
     number: n,
@@ -57,6 +57,9 @@ function issue(n: number, qa: string | null, status = 'Waiting Review') {
     parent: null,
     subIssuesSummary: { total: 0, completed: 0 },
     issueFieldValues: { nodes: [] },
+    // In Waiting Review since Dec 5; a comment by `answeredBy` since: answered, as Today has it.
+    statusChanges: { nodes: [{ createdAt: '2026-12-05T00:00:00Z', project: { title: 'Aurora Team Planning' } }] },
+    comments: { nodes: answeredBy ? [{ author: { login: answeredBy }, createdAt: '2026-12-10T08:00:00Z' }] : [] },
     projectItems: {
       nodes: [
         {
@@ -70,17 +73,17 @@ function issue(n: number, qa: string | null, status = 'Waiting Review') {
   };
 }
 
-async function fix(db: Db, body: string) {
+async function fix(db: Db, body: string, n = 52, mergedAt = '2026-12-09T10:00:00Z') {
   await db.transaction((tx) =>
     storePrNode(
       tx,
       REPO.id,
       {
-        ...pr(52),
+        ...pr(n),
         body,
         state: 'MERGED' as const,
         author: { login: 'dev' },
-        mergedAt: '2026-12-09T10:00:00Z',
+        mergedAt,
         closingIssuesReferences: { nodes: [{ number: 35 }] },
       },
       NOW,
@@ -208,9 +211,14 @@ describe('a test run', () => {
 
   it('saves each change, and the bench says how far it is', async () => {
     await start();
-    expect((await change({ step: { index: 0, result: 'passed' } })).statusCode).toBe(200);
-    await change({ step: { index: 1, note: 'the second tab moved' } });
-    await change({ step: { index: 1, result: 'failed' }, environment: 'Windows 11, main grid' });
+    expect((await change({ step: { index: 0, words: 'Open three chat tabs.', result: 'passed' } })).statusCode).toBe(
+      200,
+    );
+    await change({ step: { index: 1, words: 'Close and reopen the chat window.', note: 'the second tab moved' } });
+    await change({
+      step: { index: 1, words: 'Close and reopen the chat window.', result: 'failed' },
+      environment: 'Windows 11, main grid',
+    });
     const run = (await change({ build: 'nightly-2026.12.08', notes: 'seen twice' })).json();
     expect(run).toMatchObject({
       outcomes: [
@@ -223,7 +231,9 @@ describe('a test run', () => {
       progress: { done: 2, total: 2 },
     });
     // Cleared again.
-    expect((await change({ step: { index: 0, result: null } })).json().progress).toEqual({ done: 1, total: 2 });
+    expect(
+      (await change({ step: { index: 0, words: 'Open three chat tabs.', result: null } })).json().progress,
+    ).toEqual({ done: 1, total: 2 });
     // Read back on another device: the same run.
     expect((await read('ann')).json().run.outcomes[1]).toEqual({ result: 'failed', note: 'the second tab moved' });
     const bench = (await read('ann', '/api/qa')).json().bench;
@@ -234,9 +244,9 @@ describe('a test run', () => {
     await start();
     for (const bad of [
       {},
-      { step: { index: 2, result: 'passed' } },
-      { step: { index: 0, result: 'fine' } },
-      { step: { index: 0 } },
+      { step: { index: 2, words: 'x', result: 'passed' } },
+      { step: { index: 0, words: 'Open three chat tabs.', result: 'fine' } },
+      { step: { index: 0, words: 'Open three chat tabs.' } },
       { build: 3 },
       { notes: 'x'.repeat(10_001) },
       { state: 'dropped' },
@@ -246,8 +256,8 @@ describe('a test run', () => {
 
   it('offers the new steps when the PR changes, keeping what still applies', async () => {
     await start();
-    await change({ step: { index: 0, result: 'passed', note: 'fine' } });
-    await change({ step: { index: 1, result: 'failed' } });
+    await change({ step: { index: 0, words: 'Open three chat tabs.', result: 'passed', note: 'fine' } });
+    await change({ step: { index: 1, words: 'Close and reopen the chat window.', result: 'failed' } });
     // The author rewrote step 2 and added a third.
     await fix(
       db,
@@ -272,7 +282,10 @@ describe('a test run', () => {
 
   it('is dropped as history; a retest starts anew, from the last environment', async () => {
     await start();
-    await change({ environment: 'Linux, beta grid', step: { index: 0, result: 'blocked' } });
+    await change({
+      environment: 'Linux, beta grid',
+      step: { index: 0, words: 'Open three chat tabs.', result: 'blocked' },
+    });
     expect((await send('ann', 'POST', '/api/qa/test/35/run/drop')).statusCode).toBe(204);
     const page = (await read('ann')).json();
     expect(page.run).toBeNull();
@@ -281,6 +294,55 @@ describe('a test run', () => {
     const next = (await start()).json();
     expect(next.run).toMatchObject({ environment: 'Linux, beta grid', progress: { done: 0, total: 2 } });
     expect(next.history).toHaveLength(1);
+    expect((await send('ann', 'POST', '/api/qa/test/35/run/drop')).statusCode).toBe(204);
+    expect((await send('ann', 'POST', '/api/qa/test/35/run/drop')).statusCode).toBe(409);
+  });
+});
+
+describe('a test that outlives what it started from', () => {
+  it('refuses a save for a step that moved, and puts it on no other step', async () => {
+    await start();
+    // Another device took new steps: step 2 is now another one.
+    await fix(db, STEPS.replace('Close and reopen the chat window.', 'Log out and back in.'));
+    await widgets.refresh();
+    await send('ann', 'POST', '/api/qa/test/35/run/steps');
+    const stale = await change({ step: { index: 1, words: 'Close and reopen the chat window.', result: 'failed' } });
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json().error).toContain('the steps changed meanwhile');
+    expect((await read('ann')).json().run.outcomes[1]).toEqual({ result: null, note: '' });
+    // Taking the steps again, unchanged: nothing to move to.
+    expect((await send('ann', 'POST', '/api/qa/test/35/run/steps')).statusCode).toBe(409);
+  });
+
+  it('keeps the fix and its steps once the QA has commented, and the bench keeps the test under way', async () => {
+    await storeIssueNode(db, REPO.id, issue(35, 'qa-ann', 'Waiting Review', 'qa-ann'), 'Aurora Team Planning');
+    await widgets.refresh();
+    const page = (await start()).json();
+    expect(page).toMatchObject({ fix: { number: 52 }, run: { prNumber: 52, progress: { total: 2 } } });
+    const bench = (await read('ann', '/api/qa')).json().bench;
+    expect(bench.ready).toEqual([]);
+    expect(bench.coming).toMatchObject([{ number: 35, run: { done: 0, total: 2 } }]);
+  });
+
+  it('offers a new fix PR that gives no steps, and moves to it', async () => {
+    await start();
+    // A later PR closes it, saying there is nothing to test.
+    await fix(db, 'Closes #35\n\n## How to test\n\nNot applicable.\n', 54, '2026-12-10T09:00:00Z');
+    await widgets.refresh();
+    expect((await read('ann')).json().newSteps).toEqual({ pr: 54, steps: [] });
+    const moved = (await send('ann', 'POST', '/api/qa/test/35/run/steps')).json();
+    expect(moved).toMatchObject({
+      kept: 0,
+      cleared: 0,
+      run: { prNumber: 54, steps: [], progress: { done: 0, total: 0 } },
+    });
+  });
+
+  it('is its owner’s to drop once the issue is given to someone else, and no longer theirs to change', async () => {
+    await start();
+    await storeIssueNode(db, REPO.id, issue(35, 'qa-ben'), 'Aurora Team Planning');
+    await widgets.refresh();
+    expect((await change({ notes: 'x' })).statusCode).toBe(404);
     expect((await send('ann', 'POST', '/api/qa/test/35/run/drop')).statusCode).toBe(204);
     expect((await send('ann', 'POST', '/api/qa/test/35/run/drop')).statusCode).toBe(409);
   });

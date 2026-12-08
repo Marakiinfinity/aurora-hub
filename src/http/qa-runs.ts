@@ -25,7 +25,8 @@ import type { TestStep } from '../domain/pr-description.js';
 import { progressOf, runChangeOf, type StepOutcome, stepsChanged } from '../domain/qa-runs.js';
 import { changeRun, dropRun, lastEnvironment, openRun, type RunRow, runsOf, startRun, useSteps } from '../qa/runs.js';
 import { iso } from '../state/pr-state-store.js';
-import { type BenchItem, buildBench } from '../widgets/bench.js';
+import { type BenchItem, benchItemOf } from '../widgets/bench.js';
+import type { Snapshot } from '../widgets/model.js';
 import type { Viewer, WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
 import { benchInputs } from './bench-data.js';
@@ -147,10 +148,18 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
   };
 
   type Refusal = { status: 403 | 404; error: string };
-  type Context = { row: typeof issues.$inferSelect; mayTest: boolean; item: BenchItem | null; builds: TestBuild[] };
+  /** The issue as the reader may see it, and whether the board gives it to them to test: the snapshot and one row. */
+  type Access = {
+    row: typeof issues.$inferSelect;
+    mayTest: boolean;
+    id: number | null;
+    snap: Snapshot;
+    full: Snapshot;
+  };
+  /** The fix, its steps and the builds that carry it, as their bench has them. */
+  type Fix = { item: BenchItem | null; builds: TestBuild[] };
 
-  /** What the reader may see and do on the issue's test, or why not. */
-  async function context(viewer: Viewer, n: number): Promise<Context | Refusal> {
+  async function access(viewer: Viewer, n: number): Promise<Access | Refusal> {
     const { snap, v, full } = await o.widgets.view(viewer);
     if (v.access.qa === 'none') return { status: 403, error: 'QA work is not in your access' };
     const id = await repo();
@@ -162,43 +171,45 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
             .from(issues)
             .where(and(eq(issues.repoId, id), eq(issues.number, n)));
     if (!row || !v.qa(row)) return { status: 404, error: 'no such issue in your QA work' };
-    const mayTest = givenToTest(viewer.login, snap.board).has(n);
-    let item: BenchItem | null = null;
-    let builds: TestBuild[] = [];
-    if (mayTest) {
-      // The fix, its steps and its builds, as their Test bench has them.
-      const inputs = await benchInputs(o, id, viewer.login, snap, full);
-      const bench = buildBench(viewer.login, snap, inputs.fixes, inputs.releases, new Date(snap.computedAt));
-      item = [...bench.ready, ...bench.notInBuild, ...bench.coming].find((i) => i.number === n) ?? null;
-      builds = buildsFor(item, inputs.releases);
-    }
-    return { row, mayTest, item, builds };
+    return { row, mayTest: givenToTest(viewer.login, snap.board).has(n), id, snap, full };
   }
 
-  async function page(viewer: Viewer, n: number): Promise<TestPage | Refusal> {
-    const c = await context(viewer, n);
-    if ('status' in c) return c;
-    const run = c.mayTest ? await openRun(o.db, n, viewer.login) : null;
-    const fix = c.item?.fix ?? null;
-    const changed =
-      run && fix?.steps.length && (run.prNumber !== fix.number || stepsChanged(run.steps, fix.steps))
-        ? { pr: fix.number, steps: fix.steps }
-        : null;
+  /**
+   * For the QA given the issue only (the steps' exception, src/access/access.ts
+   * fixesGiven); whatever their bench shows of it: one they answered or whose
+   * test is done keeps its fix here.
+   */
+  async function fixOf(viewer: Viewer, n: number, a: Access): Promise<Fix> {
+    if (!a.mayTest) return { item: null, builds: [] };
+    const inputs = await benchInputs(o, a.id, viewer.login, a.snap, a.full);
+    const item = benchItemOf(viewer.login, n, a.snap, inputs.fixes, inputs.releases);
+    return { item, builds: buildsFor(item, inputs.releases) };
+  }
+
+  async function page(viewer: Viewer, n: number, known?: { a: Access; f: Fix }): Promise<TestPage | Refusal> {
+    const a = known?.a ?? (await access(viewer, n));
+    if ('status' in a) return a;
+    const f = known?.f ?? (await fixOf(viewer, n, a));
+    // Their own run, even once the issue is no longer theirs to test: they may still drop it.
+    const run = await openRun(o.db, n, viewer.login);
+    const fix = f.item?.fix ?? null;
     return {
       issue: {
-        number: c.row.number,
-        title: c.row.title,
-        url: c.row.url,
-        state: c.row.state,
-        status: c.row.boardStatus,
-        qa: c.row.qa,
+        number: a.row.number,
+        title: a.row.title,
+        url: a.row.url,
+        state: a.row.state,
+        status: a.row.boardStatus,
+        qa: a.row.qa,
       },
-      mayTest: c.mayTest,
+      mayTest: a.mayTest,
       fix,
-      builds: c.builds,
+      builds: f.builds,
       run: run ? viewOf(run) : null,
-      newSteps: changed,
-      lastEnvironment: c.mayTest ? await lastEnvironment(o.db, viewer.login) : '',
+      // A new fix PR, or its author's edit: the steps, or none, are no longer the run's.
+      newSteps:
+        run && a.mayTest && fix && stepsChanged(run.steps, fix.steps) ? { pr: fix.number, steps: fix.steps } : null,
+      lastEnvironment: a.mayTest ? await lastEnvironment(o.db, viewer.login) : '',
       history: (await runsOf(o.db, n)).filter((r) => r.id !== run?.id).map(viewOf),
     };
   }
@@ -213,53 +224,56 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
   });
 
   /** The issue's test, for the QA it is given to; null once the refusal is sent. */
-  async function tester(req: FastifyRequest, reply: FastifyReply): Promise<(Context & { n: number }) | null> {
+  async function tester(req: FastifyRequest, reply: FastifyReply): Promise<(Access & { n: number }) | null> {
     const n = numberOf(req);
     if (!n) {
       reply.code(400).send({ error: 'not an issue number' });
       return null;
     }
-    const c = await context(viewerOf(req), n);
-    if ('status' in c) {
-      reply.code(c.status).send({ error: c.error });
+    const a = await access(viewerOf(req), n);
+    if ('status' in a) {
+      reply.code(a.status).send({ error: a.error });
       return null;
     }
-    if (!c.mayTest) {
+    if (!a.mayTest) {
       reply.code(403).send({ error: 'only the QA the board gives this issue to runs its test' });
       return null;
     }
-    return { n, ...c };
+    return { n, ...a };
   }
+  const none = (reply: FastifyReply) => reply.code(409).send({ error: 'you have no test of this issue under way' });
 
   app.post('/api/qa/test/:n/run', changes, async (req, reply) => {
     const t = await tester(req, reply);
     if (!t) return reply;
     const viewer = viewerOf(req);
-    const fix = t.item?.fix ?? null;
+    const f = await fixOf(viewer, t.n, t);
+    const fix = f.item?.fix ?? null;
     const { started } = await startRun(o.db, {
       issue: t.n,
       login: viewer.login,
       prNumber: fix?.number ?? null,
       steps: fix?.steps ?? [],
       // The build that brings the fix, as the bench names it; the tester changes it.
-      build: t.item?.nightly?.tag ?? t.item?.stable?.tag ?? '',
+      build: f.item?.nightly?.tag ?? f.item?.stable?.tag ?? '',
       environment: await lastEnvironment(o.db, viewer.login),
     });
-    const p = await page(viewer, t.n);
-    if ('status' in p) return reply.code(p.status).send({ error: p.error });
-    return reply.code(started ? 201 : 200).send(p);
+    return send(reply.code(started ? 201 : 200), await page(viewer, t.n, { a: t, f }));
   });
 
+  // A save: the cheap check alone, never the bench's reads.
   app.patch('/api/qa/test/:n/run', changes, async (req, reply) => {
     const t = await tester(req, reply);
     if (!t) return reply;
     const viewer = viewerOf(req);
     const run = await openRun(o.db, t.n, viewer.login);
-    if (!run) return reply.code(409).send({ error: 'you have no test of this issue under way' });
+    if (!run) return none(reply);
     const change = runChangeOf(req.body, run.outcomes.length);
     if ('error' in change) return reply.code(400).send({ error: change.error });
     const out = await changeRun(o.db, t.n, viewer.login, change);
-    if (!out) return reply.code(409).send({ error: 'you have no test of this issue under way' });
+    if (out === 'moved')
+      return reply.code(409).send({ error: 'the steps changed meanwhile (on another device?): reload to see them' });
+    if (!out) return none(reply);
     return viewOf(out);
   });
 
@@ -267,18 +281,21 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
     const t = await tester(req, reply);
     if (!t) return reply;
     const viewer = viewerOf(req);
-    const fix = t.item?.fix;
-    if (!fix?.steps.length) return reply.code(409).send({ error: 'the fix gives no steps to move to' });
+    const run = await openRun(o.db, t.n, viewer.login);
+    if (!run) return none(reply);
+    const fix = (await fixOf(viewer, t.n, t)).item?.fix;
+    if (!fix || !stepsChanged(run.steps, fix.steps))
+      return reply.code(409).send({ error: "the fix PR's steps are the ones your test has" });
     const moved = await useSteps(o.db, t.n, viewer.login, fix.number, fix.steps);
-    if (!moved) return reply.code(409).send({ error: 'you have no test of this issue under way' });
+    if (!moved) return none(reply);
     return { run: viewOf(moved.run), kept: moved.kept, cleared: moved.cleared };
   });
 
+  // Their own run, whatever the board says now: an issue closed or given to someone else leaves it to drop.
   app.post('/api/qa/test/:n/run/drop', changes, async (req, reply) => {
-    const t = await tester(req, reply);
-    if (!t) return reply;
-    if (!(await dropRun(o.db, t.n, viewerOf(req).login)))
-      return reply.code(409).send({ error: 'you have no test of this issue under way' });
+    const n = numberOf(req);
+    if (!n) return reply.code(400).send({ error: 'not an issue number' });
+    if (!(await dropRun(o.db, n, viewerOf(req).login))) return none(reply);
     return reply.code(204).send();
   });
 }

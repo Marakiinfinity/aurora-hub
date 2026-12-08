@@ -104,56 +104,12 @@ export function buildBench(
   const ready: BenchItem[] = [];
   const notInBuild: BenchItem[] = [];
   const coming: BenchItem[] = [];
-  const newest = (list: BenchFix[], at: (f: BenchFix) => string) => list.sort((x, y) => at(y).localeCompare(at(x)))[0];
   for (const b of snap.board) {
     if (!same(b.qa, login) || !hasQaLabel(b.labels) || isEpic(b)) continue;
-    // To test, as Today has it: in Waiting Review, not commented on by them since it got there.
-    const answered = !!b.qaCommentedAt && !!b.statusSince && Date.parse(b.qaCommentedAt) > Date.parse(b.statusSince);
-    const toTest = b.boardStatus === TO_TEST && !answered;
-    // A PR closing it is the fix; one only referring to it (a part) stands in when none closes it.
-    const closers = fixes.filter((f) => f.closesIssues.includes(b.number));
-    const closing = closers.length ? closers : fixes.filter((f) => f.refsIssues.includes(b.number));
-    const merged = newest(
-      closing.filter((f) => f.mergedAt),
-      (f) => f.mergedAt ?? '',
-    );
-    const open = newest(
-      closing.filter((f) => !f.mergedAt),
-      (f) => f.createdAt ?? '',
-    );
-    // A fix opened after the last one merged (the issue came back): that is the one to wait for.
-    const fix = open && (!merged || (open.createdAt ?? '') > (merged.mergedAt ?? '')) ? open : (merged ?? null);
-    const builds = fix?.mergedAt ? buildsOf(fix.mergedAt, releases) : { nightly: null, stable: null };
-    const item: BenchItem = {
-      number: b.number,
-      title: b.title,
-      url: b.url,
-      status: b.boardStatus,
-      since: b.statusSince ?? b.updatedAt ?? b.createdAt ?? null,
-      fix: fix
-        ? {
-            number: fix.number,
-            title: fix.title,
-            url: fix.url,
-            mergedAt: fix.mergedAt,
-            createdAt: fix.createdAt,
-            steps: fix.steps,
-            notApplicable: fix.notApplicable,
-          }
-        : null,
-      nightly: build(builds.nightly),
-      stable: build(builds.stable),
-      epic: b.parentNumber != null ? (epics.get(b.parentNumber) ?? null) : null,
-      run: runs.get(b.number) ?? null,
-    };
-    // Answered by them in Waiting Review: their part done, nothing to show.
-    if (answered) continue;
-    if (fix && !fix.mergedAt) coming.push(item);
-    // Merged after the latest builds: the next one brings it, by itself.
-    else if (fix && !builds.nightly && !builds.stable) notInBuild.push(item);
-    else if (toTest) ready.push(item);
-    // In a build, or no PR, and not in Waiting Review yet: still to come, unless done.
-    else if (b.boardStatus !== 'Done') coming.push(item);
+    const { item, place } = placeOf(b, fixes, releases, epics, runs);
+    if (place === 'ready') ready.push(item);
+    else if (place === 'notInBuild') notInBuild.push(item);
+    else if (place === 'coming') coming.push(item);
   }
   const bySince = (a: BenchItem, b: BenchItem) => (a.since ?? '').localeCompare(b.since ?? '') || a.number - b.number;
   ready.sort(bySince);
@@ -189,4 +145,88 @@ export function buildBench(
     },
     crashes,
   };
+}
+
+type BoardRow = Snapshot['board'][number];
+const newest = (list: BenchFix[], at: (f: BenchFix) => string) => list.sort((x, y) => at(y).localeCompare(at(x)))[0];
+
+/**
+ * An issue given to them as the bench has it, and where it goes: `null`
+ * when it shows nowhere (answered by them in Waiting Review, or done). An
+ * answered one with their test under way still shows, under Coming: the
+ * test is theirs to finish or drop.
+ */
+function placeOf(
+  b: BoardRow,
+  fixes: readonly BenchFix[],
+  releases: readonly SnapshotRelease[],
+  epics: ReadonlyMap<number, string>,
+  runs: ReadonlyMap<number, { done: number; total: number }>,
+): { item: BenchItem; place: 'ready' | 'notInBuild' | 'coming' | null } {
+  // To test, as Today has it: in Waiting Review, not commented on by them since it got there.
+  const answered = !!b.qaCommentedAt && !!b.statusSince && Date.parse(b.qaCommentedAt) > Date.parse(b.statusSince);
+  const toTest = b.boardStatus === TO_TEST && !answered;
+  // A PR closing it is the fix; one only referring to it (a part) stands in when none closes it.
+  const closers = fixes.filter((f) => f.closesIssues.includes(b.number));
+  const closing = closers.length ? closers : fixes.filter((f) => f.refsIssues.includes(b.number));
+  const merged = newest(
+    closing.filter((f) => f.mergedAt),
+    (f) => f.mergedAt ?? '',
+  );
+  const open = newest(
+    closing.filter((f) => !f.mergedAt),
+    (f) => f.createdAt ?? '',
+  );
+  // A fix opened after the last one merged (the issue came back): that is the one to wait for.
+  const fix = open && (!merged || (open.createdAt ?? '') > (merged.mergedAt ?? '')) ? open : (merged ?? null);
+  const builds = fix?.mergedAt ? buildsOf(fix.mergedAt, releases) : { nightly: null, stable: null };
+  const run = runs.get(b.number) ?? null;
+  const item: BenchItem = {
+    number: b.number,
+    title: b.title,
+    url: b.url,
+    status: b.boardStatus,
+    since: b.statusSince ?? b.updatedAt ?? b.createdAt ?? null,
+    fix: fix
+      ? {
+          number: fix.number,
+          title: fix.title,
+          url: fix.url,
+          mergedAt: fix.mergedAt,
+          createdAt: fix.createdAt,
+          steps: fix.steps,
+          notApplicable: fix.notApplicable,
+        }
+      : null,
+    nightly: build(builds.nightly),
+    stable: build(builds.stable),
+    epic: b.parentNumber != null ? (epics.get(b.parentNumber) ?? null) : null,
+    run,
+  };
+  // Answered by them in Waiting Review: their part done, nothing to show, unless their test is under way.
+  if (answered) return { item, place: run ? 'coming' : null };
+  if (fix && !fix.mergedAt) return { item, place: 'coming' };
+  // Merged after the latest builds: the next one brings it, by itself.
+  if (fix && !builds.nightly && !builds.stable) return { item, place: 'notInBuild' };
+  if (toTest) return { item, place: 'ready' };
+  // In a build, or no PR, and not in Waiting Review yet: still to come, unless done.
+  return { item, place: b.boardStatus !== 'Done' ? 'coming' : null };
+}
+
+/**
+ * The issue `number` given to them, as the bench has it, wherever it would
+ * show (or not): the test page's fix, steps and builds (src/http/qa-runs.ts).
+ * Null when the board doesn't give it to them.
+ */
+export function benchItemOf(
+  login: string,
+  number: number,
+  snap: Snapshot,
+  fixes: readonly BenchFix[],
+  releases: readonly SnapshotRelease[],
+): BenchItem | null {
+  const b = snap.board.find((x) => x.number === number);
+  if (!b || !same(b.qa, login) || !hasQaLabel(b.labels) || isEpic(b)) return null;
+  const epics = new Map(snap.board.filter(isEpic).map((e) => [e.number, e.title]));
+  return placeOf(b, fixes, releases, epics, new Map()).item;
 }

@@ -63,7 +63,12 @@ export const progressOf = (outcomes: readonly StepOutcome[]) => ({
 
 /** A change to a run, as the page sends it: one or more fields, each checked. */
 export interface RunChange {
-  step?: { index: number; result?: StepResult | null; note?: string };
+  /**
+   * `words`: the step's words as the page shows it. Another device may have
+   * moved the run to new steps meanwhile: a change for a step that is no
+   * longer at `index` is refused, never put on another one.
+   */
+  step?: { index: number; words: string; result?: StepResult | null; note?: string };
   build?: string;
   environment?: string;
   notes?: string;
@@ -85,11 +90,12 @@ export function runChangeOf(body: unknown, steps: number): RunChange | { error: 
     if (!['step', 'build', 'environment', 'notes'].includes(k)) return { error: `${k} is not part of a run` };
   if (b.step !== undefined) {
     const s = b.step as Record<string, unknown> | null;
-    if (!s || typeof s !== 'object') return { error: 'step is {index, result?, note?}' };
+    if (!s || typeof s !== 'object') return { error: 'step is {index, words, result?, note?}' };
     const index = s.index;
     if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= steps)
       return { error: `step.index is a step of this run, 0 to ${steps - 1}` };
-    const step: NonNullable<RunChange['step']> = { index };
+    if (typeof s.words !== 'string') return { error: "step.words is the step's words, as the page shows it" };
+    const step: NonNullable<RunChange['step']> = { index, words: s.words };
     if (s.result !== undefined) {
       if (s.result !== null && !STEP_RESULTS.includes(s.result as StepResult))
         return { error: `step.result is one of ${STEP_RESULTS.join(', ')}, or null to clear it` };
