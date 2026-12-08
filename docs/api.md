@@ -471,7 +471,8 @@ browser.
   person's sessions when they leave the team. A registered app connecting
   again replaces its earlier connection; an app known by its document keeps
   one per install (they share the id). At the limit, the least recently
-  used app connection gives way, never a token made in Settings. An events
+  used app connection gives way (the owner's choice), never a token made in
+  Settings. An events
   stream (`/api/v1/today/events`) on an app's token ends when it renews.
 - Registration and the Allow page are limited to 20 a minute per client
   address, token requests to 60.

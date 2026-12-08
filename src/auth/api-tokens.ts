@@ -209,8 +209,8 @@ export async function roomForApp(db: Db, userId: number, now: Date): Promise<boo
  * A registered app's earlier connection for them goes (it registered again
  * on the same machine); an app known by its metadata document shares its id
  * between every install, so each keeps its own. At the limit, the least
- * recently used app connection gives way, never a token made in Settings:
- * null when there is none.
+ * recently used app connection gives way (the owner's choice), never a
+ * token made in Settings: null when there is none.
  */
 export async function connectApp(
   db: Db,
