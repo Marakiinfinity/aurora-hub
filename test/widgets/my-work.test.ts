@@ -727,7 +727,7 @@ describe('the open issues of a dev’s areas', () => {
     expect(next(buildMyWork('alice', s(areas(true)), { roles: ['qa'] }))).toEqual(['issue-38']);
   });
 
-  it('offers every open one nobody is on, after her own, in the queue’s order, with no cap', () => {
+  it('offers the open ones nobody is on, after her own, in the queue’s order, the first ten', () => {
     const m = buildMyWork('alice', s(areas(true)), DEV);
     // Her Todo first; then High #50, then the longest waiting: #51, then #61 under her epic.
     expect(next(m)).toEqual(['issue-38', 'issue-50', 'issue-51', 'issue-61']);
@@ -739,13 +739,56 @@ describe('the open issues of a dev’s areas', () => {
       issue: { number: 50, status: 'Todo' },
     });
     expect(item(m, 'issue-61')?.why).toBe('Issue 60');
-    // Many open ones: all of them.
+    // Many open ones: the queue's first ten (#100 to #109, the longest waiting first).
     const many = Array.from({ length: 12 }, (_, k) => 100 + k);
     const lots = s(areas(true), {
       issues: many.map((n) => issue(n, null, { ...free, labels: ['ui'] })),
-      board: many.map((n) => board(n, 'Todo', { ...free, labels: ['ui'] })),
+      board: many.map((n) =>
+        board(n, 'Todo', {
+          ...free,
+          labels: ['ui'],
+          createdAt: `2026-11-${String(n - 90).padStart(2, '0')}T00:00:00Z`,
+        }),
+      ),
     });
-    expect(next(buildMyWork('alice', lots, DEV))).toHaveLength(12);
+    expect(next(buildMyWork('alice', lots, DEV))).toEqual(many.slice(0, 10).map((n) => `issue-${n}`));
+  });
+
+  it('offers a maintainer them too, whatever else their teams give', () => {
+    expect(next(buildMyWork('alice', s(areas(true)), { roles: ['maintainer'] }))).toEqual([
+      'issue-38',
+      'issue-50',
+      'issue-51',
+      'issue-61',
+    ]);
+  });
+
+  it('waits since no time when the board has no date, rather than a made-up one', () => {
+    const undated = s(areas(true), {
+      issues: [issue(50, null, { ...free, labels: ['ui'] })],
+      board: [board(50, 'Todo', { ...free, labels: ['ui'], createdAt: undefined, updatedAt: undefined })],
+    });
+    expect(item(buildMyWork('alice', undated, DEV), 'issue-50')).toMatchObject({ reason: 'area-open', since: null });
+  });
+
+  it('lists what a planner offered her, after her own and before her areas’, once', () => {
+    const offers = [
+      { number: 54, login: 'alice', by: 'pm', at: RECENT }, // not in her areas
+      { number: 51, login: 'Alice', by: 'pm', at: RECENT }, // in her areas: a pick, once
+      { number: 52, login: 'alice', by: 'pm', at: RECENT }, // someone's: not offered
+    ];
+    // With the switch off too, and to a contributor: a pick is the planner's, not the areas'.
+    for (const [on, roles] of [
+      [false, ['dev']],
+      [true, ['contributor']],
+    ] as const) {
+      const m = buildMyWork('alice', s(areas(on), { offers }), { roles: [...roles] });
+      expect(next(m)).toEqual(['issue-38', 'issue-51', 'issue-54']);
+    }
+    const m = buildMyWork('alice', s(areas(true), { offers }), DEV);
+    expect(next(m)).toEqual(['issue-38', 'issue-51', 'issue-54', 'issue-50', 'issue-61']);
+    expect(item(m, 'issue-54')).toMatchObject({ reason: 'offered', relation: 'offered', why: 'offered by pm' });
+    expect(item(m, 'issue-51')?.reason).toBe('offered');
   });
 
   it('leaves out what Focus only leaves out, without parking it: not hers', () => {

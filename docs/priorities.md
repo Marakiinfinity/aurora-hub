@@ -99,15 +99,18 @@ Focus offers nothing: it holds for everyone.
 
 With **offer issues in their areas to devs**, a team switch (off until a
 planner turns it on), a dev's areas offer them the same issues, in Up next
-on [Today](dashboard.md#control-room): after their own issues, every open
-issue of their areas nobody is assigned or claiming, in the queue's order,
-with no cap, each with **Claim**. A claim is the contributors' one: the
+on [Today](dashboard.md#control-room): after their own issues and what a
+planner offered them, the first ten open issues of their areas nobody is
+assigned or claiming, in the queue's order (the next ones come as those are
+taken), each with **Claim**. A claim is the contributors' one: the
 first to claim an issue takes it, from devs and contributors alike, and
 with the write path on it assigns them on GitHub
 ([writes](writes.md)). It grants nothing: a dev is offered only what their
 access already shows them, and what Focus only leaves out is not offered
-(nor parked: it isn't theirs yet). Only for the `dev` role; a contributor's
-offers stay on Contribute.
+(nor parked: it isn't theirs yet). Only for the `dev` and `maintainer`
+roles; a contributor's areas offers stay on Contribute. An issue a planner
+offered someone by hand is in their Up next too, switch or not, with
+**Claim** (_offered by_ the planner).
 
 ## Reviewers
 
@@ -143,8 +146,10 @@ the foot of the sidebar, Today's order line or the Control room):
   and **offer issues in their areas to devs**, each saved as it is ticked.
 - **Areas**: on the People tab, each person's row shows them (a label or
   an epic someone else has too in amber); their side panel edits them,
-  labels and epics (picked among the board's open epics), with a preview
-  (the Focus, then these areas). Everyone on the roster is listed,
+  labels and epics (picked among the board's open epics; one of theirs
+  that has closed since reads "no longer open", for the planner to remove,
+  and never blocks a change of the rest), with a preview (the Focus, then
+  these areas). Everyone on the roster is listed,
   and anyone else with areas, so a planner can set them before someone's
   first visit and clear a leaver's.
 - **Reviewers**: a person's row says **Reviewer**; their side panel ticks

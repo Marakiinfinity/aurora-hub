@@ -351,7 +351,7 @@ export function PersonAreas({ p, data, login }: { p: PrioritiesState; data: Prio
                 return (
                   <li key={`epic-${n}`} className="tag tone-violet" title={title ?? `epic #${n}`}>
                     #{n}
-                    {title ? ` ${title}` : ''}
+                    {title ? ` ${title}` : ' (no longer open)'}
                     {other ? ` (${other.owner}'s too)` : ''}
                   </li>
                 );
@@ -670,7 +670,8 @@ function AreasEditor({
   });
   const shared = (l: string) => overlapsOf([l], login, areas)[0]?.owner;
   const sharedEpic = (n: number) => epicOverlapsOf([n], login, areaEpics)[0]?.owner;
-  const epicTitle = (n: number) => openEpics.find((e) => e.number === n)?.title ?? `epic #${n}`;
+  // One of theirs that has closed since is no longer among the open epics: said so, for the planner to remove it.
+  const epicTitle = (n: number) => openEpics.find((e) => e.number === n)?.title ?? 'no longer open';
   const addEpic = (e: FormEvent) => {
     e.preventDefault();
     const n = Number(addingEpic);

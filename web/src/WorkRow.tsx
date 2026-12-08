@@ -243,6 +243,7 @@ const REASONS: Record<WorkItem['reason'], { text: string; tone?: Tone; theirs?: 
   urgent: { text: 'Start it: urgent', tone: 'danger', theirs: 'Urgent, not started' },
   claimed: { text: 'Start it', theirs: 'Claimed' },
   'area-open': { text: 'Unassigned' },
+  offered: { text: 'Offered to you', theirs: 'Offered' },
   'in-progress': { text: 'In progress' },
   'awaits-decision': { text: 'Waiting for a decision', tone: 'warn' },
   ready: { text: 'Ready to merge' },
