@@ -519,6 +519,11 @@ function Tokens() {
                 <div className="token-head">
                   <span className="token-name">{t.name}</span>
                   <span className={`tag tone-${t.scope === 'report' ? 'teal' : 'violet'}`}>{t.scope}</span>
+                  {t.app ? (
+                    <span className="tag" title="An app you allowed when it signed in: it renews its own token">
+                      signed-in app
+                    </span>
+                  ) : null}
                   <code className="muted token-prefix">{t.prefix}…</code>
                 </div>
                 <div className="token-meta muted">
@@ -530,7 +535,7 @@ function Tokens() {
                   ) : (
                     <span>never used</span>
                   )}
-                  <Expiry at={t.expiresAt} />
+                  <Expiry at={t.expiresAt} app={!!t.app} />
                 </div>
               </div>
               <button
@@ -552,16 +557,23 @@ function Tokens() {
   );
 }
 
-/** How to give an agent the Hub: as an MCP server, or over HTTP, with a read token. */
+/** How to give an agent the Hub: as an MCP server it signs in to, or with a read token. */
 function Agents() {
   const mcp = `${location.origin}/mcp`;
   return (
     <section className="setting">
       <h3>Your agents</h3>
       <p className="hint">
-        With a <b>read</b> token, an agent reads the Hub as you: your Today with each item's next step, issues, PRs,
-        search, and the issues offered to you. It reads, never writes. The Hub is an MCP server at <code>{mcp}</code>.
-        For Claude Code, with the token in <code>HUB_TOKEN</code>:
+        An agent reads the Hub as you: your Today with each item's next step, issues, PRs, search, and the issues
+        offered to you; it may propose feature ideas in your name, and never writes on GitHub. The Hub is an MCP server
+        at <code>{mcp}</code>: add it to your agent, which opens the Hub for you to allow it. For Claude Code:
+      </p>
+      <pre className="agent-command">{`claude mcp add --transport http aurora-hub ${mcp}`}</pre>
+      <p className="hint">
+        In claude.ai or Claude Desktop, add it as a custom connector with that address; Cursor, VS Code and others take
+        the same address. An app you allowed is listed under API tokens, and stops after 90 days unused or when you
+        revoke it. An agent that can't sign in takes a <b>read</b> token instead, with the token in{' '}
+        <code>HUB_TOKEN</code>:
       </p>
       <pre className="agent-command">{`claude mcp add --transport http aurora-hub ${mcp} --header "Authorization: Bearer $HUB_TOKEN"`}</pre>
       <p className="hint">
@@ -679,8 +691,12 @@ export function Reporter() {
   );
 }
 
-/** When a token expires: nothing for never, a warning in its last week, plain once expired. */
-function Expiry({ at }: { at: string | null }) {
+/**
+ * When a token expires: nothing for never, a warning in its last week, plain
+ * once expired. `app`: a signed-in app's connection, which ends only once it
+ * goes that long unused.
+ */
+function Expiry({ at, app = false }: { at: string | null; app?: boolean }) {
   if (!at) return null;
   const left = Date.parse(at) - Date.now();
   const date = new Date(at).toLocaleDateString();
@@ -692,8 +708,11 @@ function Expiry({ at }: { at: string | null }) {
     );
   const days = Math.ceil(left / DAY_MS);
   return (
-    <span className={days <= 7 ? 'tag tone-warn' : undefined} title={`Expires on ${date}`}>
-      expires in {days} d
+    <span
+      className={days <= 7 ? 'tag tone-warn' : undefined}
+      title={app ? `Ends on ${date} unless the app is used before` : `Expires on ${date}`}
+    >
+      {app ? 'ends' : 'expires'} in {days} d{app ? ' if unused' : ''}
     </span>
   );
 }

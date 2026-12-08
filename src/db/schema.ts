@@ -460,9 +460,59 @@ export const apiTokens = pgTable(
     expiresAt: ts('expires_at'),
     /** Last time the owner's team membership was confirmed. */
     checkedAt: ts('checked_at').notNull(),
+    /**
+     * An app signed in through OAuth (src/auth/oauth.ts): its client id. The
+     * token is then a one-hour access token, `expires_at` its end, renewed
+     * with the refresh token below. Null: a token made in Settings.
+     */
+    clientId: text('client_id'),
+    refreshHash: text('refresh_hash').unique(),
+    /**
+     * The refresh token it replaced: shown again, it was copied, and the
+     * connection ends (RFC 9700 §4.14.2).
+     */
+    previousRefreshHash: text('previous_refresh_hash').unique(),
+    /** The connection ends here unless the app renews it before (90 days without use). */
+    refreshExpiresAt: ts('refresh_expires_at'),
   },
   (t) => [index('api_tokens_user_idx').on(t.userId)],
 );
+
+/**
+ * The apps that registered themselves for OAuth sign-in (Dynamic Client
+ * Registration). Apps known by a metadata document's URL aren't kept here.
+ */
+export const oauthClients = pgTable('oauth_clients', {
+  id: text('id').primaryKey(),
+  /** As the app named itself: shown on the Allow page as its own claim. */
+  name: text('name').notNull(),
+  redirectUris: jsonb('redirect_uris').$type<string[]>().notNull(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  /** When the person last saw its Allow page or it last got tokens: one unused for long is forgotten. */
+  lastUsedAt: ts('last_used_at'),
+});
+
+/** An authorization code, from the Allow page to the app's token request: one use, five minutes. */
+export const oauthCodes = pgTable('oauth_codes', {
+  codeHash: text('code_hash').primaryKey(),
+  clientId: text('client_id').notNull(),
+  clientName: text('client_name').notNull(),
+  userId: bigint('user_id', { mode: 'number' })
+    .notNull()
+    .references(() => users.githubId, { onDelete: 'cascade' }),
+  redirectUri: text('redirect_uri').notNull(),
+  /** Whether the app named `redirect_uri` itself: its token request must then name it too. */
+  redirectGiven: boolean('redirect_given').notNull().default(true),
+  codeChallenge: text('code_challenge').notNull(),
+  /** When GitHub last confirmed the person's membership, carried to the token. */
+  checkedAt: ts('checked_at').notNull(),
+  expiresAt: ts('expires_at').notNull(),
+  /**
+   * The token it was traded for. A code is kept until it expires, so one
+   * shown again (copied on its way) ends that token too (RFC 6749 §4.1.2).
+   */
+  tokenId: integer('token_id'),
+});
 
 /** A Claude Code session as the reporter sends it: no prompt, no transcript. */
 export interface AgentSession {

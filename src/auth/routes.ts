@@ -25,6 +25,8 @@ import {
   touchApiToken,
 } from './api-tokens.js';
 import { type GitHubOAuth, pkceChallenge, randomToken } from './github-oauth.js';
+import { registerOAuth } from './oauth.js';
+import { clientDirectory, type FetchDocument } from './oauth-clients.js';
 import { page } from './pages.js';
 import { NO_OWNERS, type Owners, ownerRoles } from './roster.js';
 import {
@@ -136,6 +138,8 @@ export interface AuthOptions {
   grants?: UserGrants | null;
   /** Whether a write uses it (`writes.claims`): otherwise Settings only lets those who gave it stop it. */
   grantsOffered?: boolean;
+  /** How the OAuth sign-in reads an app's metadata document (tests give their own). */
+  fetchClientDocument?: FetchDocument;
   /** Starts of a sign-in or a grant allowed per client address (SIGN_IN_LIMIT): raised by the browser tests. */
   signInLimit?: { max: number; timeWindow: number };
   /** Someone just gave their leave: their claims held on the Hub only are tried again. */
@@ -165,7 +169,7 @@ type Resolved =
   | { refused: SessionUser }
   | { unconfirmed: SessionUser }
   | { tokenRefused: string }
-  | { expired: string }
+  | { expired: string; app: boolean }
   | null;
 /**
  * The hourly recheck: still on the team (as GitHub confirmed at
@@ -313,7 +317,7 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
       const found = await findApiToken(o.db, bearer[1] as string);
       if (!found) return null;
       // Before its kind: an expired token is told so whatever it was asked for.
-      if (hasExpired(found, t)) return { expired: found.expiresAt as string };
+      if (hasExpired(found, t)) return { expired: found.expiresAt as string, app: !!found.app };
       if (found.scope !== allow.token)
         return {
           tokenRefused:
@@ -357,7 +361,10 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
         .code(401)
         .header('www-authenticate', 'Bearer error="invalid_token"')
         .send({
-          error: `this token expired on ${r.expired.slice(0, 10)}: make a new one in Settings`,
+          // A signed-in app's hour is up: it renews it with its refresh token.
+          error: r.app
+            ? 'this access token expired: renew it with the refresh token'
+            : `this token expired on ${r.expired.slice(0, 10)}: make a new one in Settings`,
           expired: r.expired,
         });
     if ('refused' in r)
@@ -616,6 +623,21 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     return { planner: on };
   });
   await registerTokenRoutes(app, { db: o.db, publicUrl: o.publicUrl, now });
+  // Agents signing in through the browser rather than with a pasted token.
+  if (enabled)
+    await registerOAuth(app, {
+      db: o.db,
+      publicUrl: o.publicUrl,
+      now,
+      clients: clientDirectory(o.db, now, o.fetchClientDocument),
+      signedIn: async (req, reply) => {
+        if (req.headers.authorization) return null;
+        const r = await resolve(req, reply);
+        return r && 'user' in r ? r : null;
+      },
+      limit: signInLimit,
+      escape: escapeHtml,
+    });
 
   // The dashboard and the web app's other pages (web/src/route.ts), for a
   // signed-in member; a bare page when the web app isn't built (tests, dev).

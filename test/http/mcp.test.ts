@@ -278,6 +278,13 @@ describe('what /mcp refuses', () => {
   it('no token, a report token, or a page from another site', async () => {
     const none = await app.inject({ method: 'POST', url: '/mcp', payload: rpc('tools/list') });
     expect(none.statusCode).toBe(401);
+    // Where an MCP client signs in through the browser (src/auth/oauth.ts).
+    expect(none.headers['www-authenticate']).toBe(
+      `Bearer resource_metadata="${PUBLIC}/.well-known/oauth-protected-resource/mcp", scope="read"`,
+    );
+    const unknown = await post(rpc('tools/list'), { authorization: `Bearer hub_${'x'.repeat(43)}` });
+    expect(unknown.statusCode).toBe(401);
+    expect(unknown.headers['www-authenticate']).toContain('resource_metadata=');
     const report = (await createApiToken(db, TESTER.id, 'tray', new Date(), 'report'))?.token as string;
     expect((await post(rpc('tools/list'), { authorization: `Bearer ${report}` })).statusCode).toBe(403);
     expect((await post(rpc('tools/list'), { origin: 'https://evil.example' })).statusCode).toBe(403);

@@ -189,7 +189,11 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
       checkMs: deps.sessionCheckMs,
     });
-    await registerMcp(app, { publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080' });
+    await registerMcp(app, {
+      publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
+      // As registerAuth decides whether sign-in, and with it the agents' OAuth, is on.
+      signIn: !!(deps.auth?.sessionSecret && deps.auth.oauth && deps.auth.isMember),
+    });
     const panelWrites = issueWrites({
       db: deps.db,
       repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },

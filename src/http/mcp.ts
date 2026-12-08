@@ -11,9 +11,14 @@
 //   - 2025-11-25 and before (legacy): `initialize` picks the version, then
 //     `MCP-Protocol-Version` on what follows (2025-03-26 when absent).
 // GET and DELETE are 405: there is no stream to open, nor a session to end.
+//
+// The credential is a read token, pasted or got by signing in: a 401 names
+// the protected resource's metadata, where an MCP client finds how to sign
+// in through the browser (src/auth/oauth.ts).
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { HATS } from '../access/access.js';
+import { resourceMetadataUrl } from '../auth/oauth.js';
 import { AGENT_STAGES, type AgentToday, agentTodayMarkdown, UNTRUSTED_NOTE } from '../widgets/agent-today.js';
 import { agentTodaySchema } from './openapi.js';
 
@@ -213,6 +218,8 @@ const toolList = () =>
 export interface McpOptions {
   /** The Hub's address: a browser page from anywhere else is refused (DNS rebinding). */
   publicUrl: string;
+  /** Whether agents can sign in (src/auth/oauth.ts): its 401 then says where. */
+  signIn?: boolean;
 }
 
 export async function registerMcp(app: FastifyInstance, o: McpOptions) {
@@ -230,7 +237,20 @@ export async function registerMcp(app: FastifyInstance, o: McpOptions) {
         reply.code(405).header('allow', 'POST').send({ error: 'POST JSON-RPC to /mcp; there is no stream or session' }),
     });
 
-  app.post('/mcp', { preHandler: [fromElsewhere, app.requireUser] }, async (req, reply) => {
+  // A 401 names where to sign in (RFC 9728): an MCP client then signs in through the browser (src/auth/oauth.ts).
+  const challenge = `Bearer resource_metadata="${resourceMetadataUrl(o.publicUrl)}", scope="read"`;
+  const signInHint = async (_req: FastifyRequest, reply: FastifyReply, payload: unknown) => {
+    if (reply.statusCode === 401 && o.signIn) {
+      const was = String(reply.getHeader('www-authenticate') ?? '');
+      reply.header(
+        'www-authenticate',
+        was.includes('invalid_token') ? `${challenge}, error="invalid_token"` : challenge,
+      );
+    }
+    return payload;
+  };
+
+  app.post('/mcp', { preHandler: [fromElsewhere, app.requireUser], onSend: signInHint }, async (req, reply) => {
     reply.header('cache-control', 'no-store');
     const fail = (status: number, id: Rpc['id'], code: number, message: string, data?: unknown) =>
       reply.code(status).send({ jsonrpc: '2.0', id: id ?? null, error: { code, message, ...(data ? { data } : {}) } });

@@ -364,8 +364,9 @@ curl -N -H "Authorization: Bearer hub_…" "https://hub.example.org/api/v1/today
 ### MCP
 
 `/mcp` is the Hub as an [MCP](https://modelcontextprotocol.io) server, for
-an agent that takes tools rather than addresses, with the same read token
-(`Authorization: Bearer hub_…`). Its tools, all read-only
+an agent that takes tools rather than addresses, with a read token
+(`Authorization: Bearer hub_…`), pasted or got by
+[signing in](#signing-in-an-agent). Its tools, all read-only
 (`readOnlyHint`) but `propose_idea`, each answer what the same token reads
 or does over HTTP, as each asks the API itself with the caller's
 credentials:
@@ -405,20 +406,84 @@ A notification gets a 202. GET and DELETE are 405: there is no stream to
 open nor session to end. A page from another site (its `Origin`) is
 refused (403), against DNS rebinding.
 
-For Claude Code, with the token in `HUB_TOKEN` (Settings › Your agents
-shows it with the Hub's address):
+For Claude Code, which then opens the Hub for its owner to allow it
+(Settings › Your agents shows it with the Hub's address); in claude.ai or
+Claude Desktop, a custom connector with the same address:
+
+```bash
+claude mcp add --transport http aurora-hub https://hub.example.org/mcp
+```
+
+Or with a read token in `HUB_TOKEN`, for an agent that can't sign in:
 
 ```bash
 claude mcp add --transport http aurora-hub https://hub.example.org/mcp --header "Authorization: Bearer $HUB_TOKEN"
 ```
 
+### Signing in an agent
+
+An MCP client signs in with OAuth 2.1, as MCP's authorization asks
+(`src/auth/oauth.ts`). Without a token, `/mcp` answers 401 with
+`WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp"`;
+the client reads there that the Hub is its own authorization server, then
+its metadata, registers if it needs to, and opens the Allow page in the
+browser.
+
+| Request                                       | Does                                                                                                      |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `GET /.well-known/oauth-protected-resource`   | The resource `…/mcp` and its authorization server, the Hub (RFC 9728; also under `/mcp`)                  |
+| `GET /.well-known/oauth-authorization-server` | The endpoints below, PKCE `S256`, public clients (`none`), client metadata documents supported (RFC 8414) |
+| `POST /oauth/register`                        | `{client_name, redirect_uris}` → a `client_id` (Dynamic Client Registration, RFC 7591)                    |
+| `GET /oauth/authorize`                        | The Allow page, after signing in when needed                                                              |
+| `POST /oauth/authorize`                       | The person's Allow or Deny, from that page only: back to the app with `code` (or `error`), `state`, `iss` |
+| `POST /oauth/token`                           | `authorization_code` (with `code_verifier`) or `refresh_token` → `access_token`, `refresh_token`          |
+| `POST /oauth/revoke`                          | Ends the connection of an access or refresh token (RFC 7009)                                              |
+
+- **The app**: either registered (`POST /oauth/register`, the client id
+  `hubc_…`; one unused for 90 days, or never used in a day, is forgotten,
+  and registering waits while a thousand made lately are unused), or known
+  by its client metadata document: the client id is an https URL whose JSON
+  gives the same `client_id`, its `client_name` and `redirect_uris`, read
+  once someone signs in (https on port 443, from a public address only,
+  three seconds to look up the name, five to answer, stopped past 64 KB,
+  kept ten minutes; why one couldn't be read isn't shown). Public clients
+  only: no secret.
+- **Addresses back**: https, http to this machine (`localhost`,
+  `127.0.0.1`, `[::1]`, on any port the app picks), or an app's own scheme;
+  never `javascript:`, `data:` and the like, nor a fragment.
+- **No redirect but the person's answer**: anyone can register an address,
+  so a request the Hub can't take (an unknown app or address, no PKCE,
+  another resource) gets an error page, and only Allow and Deny send the
+  person back to the app (RFC 9700 §4.11.2).
+- **The Allow page**, every time (the owner's choice): the app's name, as
+  it named itself, the person signed in, and where it sends them back. It
+  says so first when their 20 tokens are all made in Settings. A code
+  lasts five minutes and is used once, with PKCE `S256`; shown again, the
+  token it was traded for ends (it was copied on its way). `redirect_uri`
+  in the token request when the authorization named it.
+- **The tokens**: a read token (`hub_…`) that lasts an hour, and a refresh
+  token (`hubr_…`) that renews both, the old pair stopping at once; the
+  replaced refresh token shown again ends the connection (RFC 9700
+  §4.14.2). The connection ends after 90 days without a renewal (the
+  owner's choice). It reads what a read token made in Settings reads, is
+  listed there as a signed-in app (`app`, its client id; `expiresAt`, when
+  the connection ends unless used), counts toward the 20, and ends with the
+  person's sessions when they leave the team. A registered app connecting
+  again replaces its earlier connection; an app known by its document keeps
+  one per install (they share the id). At the limit, the least recently
+  used app connection gives way (the owner's choice), never a token made in
+  Settings. An events
+  stream (`/api/v1/today/events`) on an app's token ends when it renews.
+- Registration and the Allow page are limited to 20 a minute per client
+  address, token requests to 60.
+
 ## Tokens
 
-| Request                  | Returns                                                                        | Token |
-| ------------------------ | ------------------------------------------------------------------------------ | ----- |
-| `GET /api/tokens`        | Your tokens (name, kind, first characters, created, last used and how, expiry) | no    |
-| `POST /api/tokens`       | `{"name":"…","scope"?,"lifetime"?}` → a new token, shown this once             | no    |
-| `DELETE /api/tokens/:id` | Revokes one of your tokens                                                     | no    |
+| Request                  | Returns                                                                               | Token |
+| ------------------------ | ------------------------------------------------------------------------------------- | ----- |
+| `GET /api/tokens`        | Your tokens (name, kind, first characters, created, last used and how, expiry, `app`) | no    |
+| `POST /api/tokens`       | `{"name":"…","scope"?,"lifetime"?}` → a new token, shown this once                    | no    |
+| `DELETE /api/tokens/:id` | Revokes one of your tokens                                                            | no    |
 
 Tokens are made in **Settings** (the gear at the top right): for scripts,
 tools and agents, such as the aurora-tools panel, a task-manager sync or
