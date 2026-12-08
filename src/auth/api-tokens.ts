@@ -1,13 +1,20 @@
 // Personal API tokens: `hub_` and 43 random characters, sent as
-// `Authorization: Bearer hub_…`. Only the SHA-256 is stored.
+// `Authorization: Bearer hub_…`. Only the SHA-256 is stored. An app signed
+// in through OAuth (./oauth.ts) holds one too, a read token that lasts an
+// hour, renewed with a refresh token (`hubr_…`) until 90 days go by unused.
 
-import { and, asc, eq, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { apiTokens, users } from '../db/schema.js';
 import { randomToken } from './github-oauth.js';
 import { hashToken, type SessionUser, userOf } from './sessions.js';
 
 export const TOKEN_PREFIX = 'hub_';
+export const REFRESH_PREFIX = 'hubr_';
+/** A signed-in app's access token: renewed every hour, so one that leaks stops soon. */
+export const ACCESS_MS = 60 * 60_000;
+/** A signed-in app's connection ends after this long without renewing (the owner's choice). */
+export const CONNECTION_IDLE_MS = 90 * 24 * 60 * 60_000;
 /** Enough for a few tools per person; stops a runaway script filling the table. */
 export const MAX_TOKENS_PER_USER = 20;
 export const MAX_NAME_LENGTH = 60;
@@ -42,8 +49,10 @@ export interface ApiTokenInfo {
   lastUsedAt: string | null;
   /** The last request it made, `GET /api/me/work`: the route, never its query. */
   lastRoute: string | null;
-  /** Null: it doesn't expire. */
+  /** Null: it doesn't expire. For a signed-in app, when its connection ends unless used before. */
   expiresAt: string | null;
+  /** Made by an app signed in through OAuth (its client id), not in Settings. */
+  app: string | null;
 }
 
 export interface FoundToken {
@@ -54,6 +63,8 @@ export interface FoundToken {
   lastUsedAt: string | null;
   lastRoute: string | null;
   expiresAt: string | null;
+  /** A signed-in app's access token: its client id. */
+  app: string | null;
 }
 
 export function looksLikeToken(s: string): boolean {
@@ -80,7 +91,8 @@ const info = (r: typeof apiTokens.$inferSelect): ApiTokenInfo => ({
   createdAt: iso(r.createdAt),
   lastUsedAt: r.lastUsedAt ? iso(r.lastUsedAt) : null,
   lastRoute: r.lastRoute,
-  expiresAt: r.expiresAt ? iso(r.expiresAt) : null,
+  expiresAt: r.clientId ? iso(r.refreshExpiresAt as string) : r.expiresAt ? iso(r.expiresAt) : null,
+  app: r.clientId,
 });
 
 export async function listApiTokens(db: Db, userId: number): Promise<ApiTokenInfo[]> {
@@ -106,19 +118,7 @@ export async function createApiToken(
 ): Promise<(ApiTokenInfo & { token: string }) | null> {
   const expiresAt = lifetime === null ? null : new Date(now.getTime() + lifetime * DAY_MS).toISOString();
   return db.transaction(async (tx) => {
-    // One at a time per person: two requests at once would both count under the limit.
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`api-tokens:${userId}`}, 0))`);
-    // Long expired: no longer worth a place under the limit.
-    await tx
-      .delete(apiTokens)
-      .where(
-        and(
-          eq(apiTokens.userId, userId),
-          lt(apiTokens.expiresAt, new Date(now.getTime() - EXPIRED_KEPT_MS).toISOString()),
-        ),
-      );
-    const count = (await tx.select({ id: apiTokens.id }).from(apiTokens).where(eq(apiTokens.userId, userId))).length;
-    if (count >= MAX_TOKENS_PER_USER) return null;
+    if (!(await roomFor(tx, userId, now))) return null;
     const token = TOKEN_PREFIX + randomToken();
     const [row] = await tx
       .insert(apiTokens)
@@ -134,6 +134,114 @@ export async function createApiToken(
       .returning();
     return { ...info(row as typeof apiTokens.$inferSelect), token };
   });
+}
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+/**
+ * Whether `userId` may have one more token, under the person's lock. Long
+ * expired tokens and ended app connections go first: no longer worth a place.
+ */
+async function roomFor(tx: Tx, userId: number, now: Date): Promise<boolean> {
+  // One at a time per person: two requests at once would both count under the limit (taken twice is fine).
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`api-tokens:${userId}`}, 0))`);
+  await tx
+    .delete(apiTokens)
+    .where(
+      and(
+        eq(apiTokens.userId, userId),
+        or(
+          and(
+            isNull(apiTokens.clientId),
+            lt(apiTokens.expiresAt, new Date(now.getTime() - EXPIRED_KEPT_MS).toISOString()),
+          ),
+          and(isNotNull(apiTokens.clientId), lt(apiTokens.refreshExpiresAt, now.toISOString())),
+        ),
+      ),
+    );
+  const count = (await tx.select({ id: apiTokens.id }).from(apiTokens).where(eq(apiTokens.userId, userId))).length;
+  return count < MAX_TOKENS_PER_USER;
+}
+
+export interface AppTokens {
+  access: string;
+  refresh: string;
+  /** Seconds the access token lasts. */
+  expiresIn: number;
+}
+
+const appTokens = (now: Date) => {
+  const access = TOKEN_PREFIX + randomToken();
+  const refresh = REFRESH_PREFIX + randomToken();
+  return {
+    tokens: { access, refresh, expiresIn: ACCESS_MS / 1000 },
+    row: {
+      tokenHash: hashToken(access),
+      prefix: access.slice(0, 12),
+      expiresAt: new Date(now.getTime() + ACCESS_MS).toISOString(),
+      refreshHash: hashToken(refresh),
+      refreshExpiresAt: new Date(now.getTime() + CONNECTION_IDLE_MS).toISOString(),
+    },
+  };
+};
+
+/**
+ * A new connection for an app the person allowed: a read token of its own,
+ * replacing the app's earlier connection for them. Null at the limit.
+ */
+export async function connectApp(
+  db: Db,
+  userId: number,
+  app: { clientId: string; name: string },
+  now: Date,
+  confirmedAt: string,
+): Promise<AppTokens | null> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`api-tokens:${userId}`}, 0))`);
+    await tx.delete(apiTokens).where(and(eq(apiTokens.userId, userId), eq(apiTokens.clientId, app.clientId)));
+    if (!(await roomFor(tx, userId, now))) return null;
+    const { tokens, row } = appTokens(now);
+    await tx.insert(apiTokens).values({
+      userId,
+      name: app.name,
+      scope: 'read',
+      checkedAt: confirmedAt,
+      clientId: app.clientId,
+      ...row,
+    });
+    return tokens;
+  });
+}
+
+/**
+ * New tokens for a refresh token still valid, given by the app it was
+ * issued to; the old pair stops at once. Null otherwise.
+ */
+export async function renewApp(db: Db, refresh: string, clientId: string, now: Date): Promise<AppTokens | null> {
+  if (!refresh.startsWith(REFRESH_PREFIX)) return null;
+  const { tokens, row } = appTokens(now);
+  const renewed = await db
+    .update(apiTokens)
+    .set(row)
+    .where(
+      and(
+        eq(apiTokens.refreshHash, hashToken(refresh)),
+        eq(apiTokens.clientId, clientId),
+        gt(apiTokens.refreshExpiresAt, now.toISOString()),
+      ),
+    )
+    .returning({ id: apiTokens.id });
+  return renewed.length ? tokens : null;
+}
+
+/** Ends the connection an app's access or refresh token belongs to (RFC 7009); false when none. */
+export async function disconnectApp(db: Db, token: string, clientId: string): Promise<boolean> {
+  const h = hashToken(token);
+  const gone = await db
+    .delete(apiTokens)
+    .where(and(eq(apiTokens.clientId, clientId), or(eq(apiTokens.refreshHash, h), eq(apiTokens.tokenHash, h))))
+    .returning({ id: apiTokens.id });
+  return gone.length > 0;
 }
 
 /** Deletes one of the user's tokens; false when it isn't theirs or doesn't exist. */
@@ -161,6 +269,7 @@ export async function findApiToken(db: Db, token: string): Promise<FoundToken | 
     lastUsedAt: row.t.lastUsedAt,
     lastRoute: row.t.lastRoute,
     expiresAt: row.t.expiresAt ? iso(row.t.expiresAt) : null,
+    app: row.t.clientId,
   };
 }
 

@@ -85,6 +85,7 @@ describe('personal API tokens', () => {
         lastUsedAt: null,
         lastRoute: null,
         expiresAt: daysFrom(clock, 90),
+        app: null,
       },
     ]);
   });

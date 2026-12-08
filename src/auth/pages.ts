@@ -9,14 +9,20 @@ const DARK =
 const LIGHT =
   '--bg:#eceef6;--glow:#dfe3f7;--panel:#fff;--ink:#171b2e;--muted:#4a5470;--violet:#7c3aed;color-scheme:light';
 
-/** `title` is fixed text; `body` must already be escaped. */
-export function page(reply: FastifyReply, status: number, title: string, body: string) {
+/**
+ * `title` is fixed text; `body` must already be escaped. `formAction`: the
+ * sources a form on it may post to or be redirected to, past the Hub itself
+ * (the browser checks the redirect after the post too).
+ */
+export function page(reply: FastifyReply, status: number, title: string, body: string, formAction = '') {
   return reply
     .code(status)
     .header('content-type', 'text/html; charset=utf-8')
     .header(
       'content-security-policy',
-      "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+      `default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; form-action 'self'${
+        formAction ? ` ${formAction}` : ''
+      }; frame-ancestors 'none'; base-uri 'none'`,
     )
     .header('cache-control', 'no-store')
     .send(`<!doctype html>
@@ -34,6 +40,8 @@ main{max-width:26rem;margin:1rem;padding:1.5rem 2rem 2rem;background:var(--panel
 h1{font-size:20px;margin:.5rem 0 1rem}p{color:var(--muted)}p b{color:var(--ink)}
 .logo{width:56px;height:56px}
 a.button,button{display:inline-block;background:var(--violet);color:#fff;border:0;border-radius:3px;padding:.5rem 1rem;font:inherit;text-decoration:none;cursor:pointer}
+button.secondary{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--muted)}
+form.choice{display:flex;gap:.75rem;margin-top:1.25rem}
 </style></head>
 <body><main><img class="logo" src="/icons/favicon.svg" alt=""><h1>${title}</h1>${body}</main></body></html>`);
 }

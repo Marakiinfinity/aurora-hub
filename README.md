@@ -131,7 +131,7 @@ as its writer, and a planner's or maintainer's close or reopen).
   ([the dashboard](docs/dashboard.md#since-your-last-visit)).
 - **One filter bar on the list pages** (Pull requests, People, Builds, Board, Tasks): its search, views and sort kept in
   the address to share, and views saved by name; `author:me label:render
-  -is:draft lane:review` narrows the PRs on Pull requests, People and
+-is:draft lane:review` narrows the PRs on Pull requests, People and
   Builds ([the dashboard](docs/dashboard.md#the-filter-bar)).
 - **Pull requests** at `/pulls`: each open PR once, in its lane from
   waiting on its author to the merge queue, the slow and stuck ones
@@ -215,7 +215,10 @@ or Markdown, each item with its next step (`/api/v1/openapi.json` describes
 it) and is told when it changes (`/api/v1/today/events`), or takes the Hub
 as an MCP server at `/mcp`, with read-only tools for Today, issues, PRs,
 search, the issues offered to them and the team's ideas, and one that
-proposes a feature idea for the team to vote on:
+proposes a feature idea for the team to vote on. An MCP client signs in
+through the browser, with no token to paste
+(`claude mcp add --transport http aurora-hub https://hub.example.org/mcp`,
+or a custom connector in claude.ai):
 
 ```bash
 curl -H "Authorization: Bearer hub_…" https://hub.example.org/api/prs
