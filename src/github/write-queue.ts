@@ -420,7 +420,8 @@ export async function processWrite(
       const issue = await writer.assign(number, row.login);
       // GitHub drops an assignee it won't take, without an error: its check then says why.
       const took = issue.assignees?.some((a: { login: string }) => same(a.login, row.login)) ?? false;
-      const assignable = took || (await writer.canAssign(number, row.login).catch(() => false));
+      // Its check failing (no answer, a limit) tries the whole write again: an assignment is made once.
+      const assignable = took || (await writer.canAssign(number, row.login));
       await db.transaction(async (tx) => {
         await storeIssueRest(tx, repoId, issue);
         await markClaim(tx, took ? 'assigned' : assignable ? 'failed' : 'hub-only');

@@ -93,9 +93,12 @@ class FakeGitHub implements GitHubWriter {
       this.comments.some((c) => c.n === n && c.as?.toLowerCase() === login.toLowerCase())
     );
   }
+  /** Only its check fails. */
+  checkFails: Error | null = null;
   async canAssign(n: number, login: string) {
     this.calls.push(`can #${n} ${login}`);
     if (this.fail) throw this.fail;
+    if (this.checkFails) throw this.checkFails;
     return !this.checkSaysNo && this.mayBeAssigned(n, login);
   }
   async assign(n: number, login: string) {
@@ -278,6 +281,18 @@ describe('a claim, with the switch on', () => {
     await releaseClaim(db, 11, 'Dana', false, ON);
     await workAll();
     expect(gh.calls).toEqual([]);
+  });
+
+  it('tries again when GitHub drops them and its check then gets no answer', async () => {
+    gh.drops = true;
+    gh.checkFails = Object.assign(new Error('Bad gateway'), { status: 502 });
+    await claimIssue(db, 10, 'Dana', ON);
+    expect(await work()).toMatchObject({ state: 'queued' });
+    expect((await claimOf(10))?.github).toBe('queued');
+    gh.drops = false;
+    gh.checkFails = null;
+    expect(await work(later(120_000))).toMatchObject({ state: 'done' });
+    expect((await claimOf(10))?.github).toBe('assigned');
   });
 
   it('fails with what GitHub said when it refuses the App the assignment', async () => {
