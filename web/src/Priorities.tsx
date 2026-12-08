@@ -419,6 +419,15 @@ function ReviewDutyField({
     },
     [],
   );
+  // Another save of this reviewer during the pause (the Reviewer switch turned off, a contributor removed) drops
+  // the step: saved after it, the step would make them a reviewer again. Their own saves start once it settled.
+  useEffect(() => {
+    if (busy && stepping.current) {
+      clearTimeout(stepping.current);
+      stepping.current = null;
+      setTyped(null);
+    }
+  }, [busy]);
   // A click on the mode already on still saves a count typed for it.
   const choose = (k: DutyKind) => {
     choosing.current = false;

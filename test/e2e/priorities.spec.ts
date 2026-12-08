@@ -353,11 +353,18 @@ test('a planner gives a reviewer a weekly review duty, and Today, the roster and
   await expect(reviews.locator('.duty-pill')).toHaveText('0 of 1 this week', { timeout: 10_000 });
   await expect(reviews.locator('.row')).toHaveCount(1);
 
-  // Taken off the reviewers, the duty goes with them.
+  // Taken off the reviewers, the duty goes with them; a step still waiting to be saved goes too, rather than make
+  // them a reviewer again.
   await open();
+  await hold();
+  await page.getByRole('button', { name: 'One more' }).click();
   await reviewer.click();
+  await page.clock.resume();
   await expect(reviewer).not.toBeChecked();
   await expect(duty).toHaveCount(0);
+  await page.clock.runFor(2_000);
+  await open();
+  await expect(reviewer).not.toBeChecked();
   expect((await page.request.delete('/api/highlights/902', { headers: { origin } })).status()).toBe(204);
 });
 
