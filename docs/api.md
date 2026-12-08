@@ -157,6 +157,12 @@ author has a reviewer of record: `{reviewer, until}`), `person` (whom a planner'
 `pr`, `issue`, `session` or `tasks` it is about. It is for the
 Hub's own pages and general scripts; the reason codes may grow.
 
+The `today` widget (`GET /api/widgets/today`) is the same work by stage,
+with `done`, `epics` and `reviews`: what the reviewers named keep from the
+reader's PRs to review (`quiet`, how many a non-reviewer is no longer
+suggested; `held`, a reviewer's PRs waiting for another reviewer of record,
+each `{number, title, url, record}`).
+
 ### People, epics and milestones
 
 The pages of [the dashboard](dashboard.md#people-epics-and-milestones), from
@@ -492,7 +498,7 @@ its issue stands while there is none (`queued`, `sending`, `failed` with
 | `PUT /api/priorities/reviews`          | `{"first":true\|false}`: the PRs to review before new work: planners                                                                                                                                                              | no    |
 | `GET /api/highlights`                  | Every highlight, newest first, with its issue or PR (`item`: kind, title, url; null once closed): planners                                                                                                                        | read  |
 | `GET /api/highlights/:number/people`   | The team, each with their roles and whether their access shows the item (`sees`): planners                                                                                                                                        | read  |
-| `PUT /api/highlights/:number`          | `{"note"?:"…","for"?:[…]}`: highlights an open issue or PR, for everyone (`for` empty) or the people named, each of whom must see it: planners                                                                                    | no    |
+| `PUT /api/highlights/:number`          | `{"note"?:"…","for"?:[…]}`: highlights an open issue or PR, for everyone (`for` empty) or the people named, each of whom must see it; replaces the whole highlight (no `note`: none): planners                                    | no    |
 | `DELETE /api/highlights/:number`       | Removes a highlight: planners                                                                                                                                                                                                     | no    |
 | `PUT /api/priorities/dev-offers`       | `{"on":true\|false}`: devs offered the open issues of their areas in Up next, to claim: planners                                                                                                                                  | no    |
 | `PUT /api/priorities/reviewers/:login` | `{"reviews":true\|false,"contributors"?:[…],"duty"?:{…}\|null}`: names a reviewer, the contributors they are reviewer of record for (one taken: 409), their [duty](priorities.md#review-duty) (no `duty`: kept), or not: planners | no    |
@@ -508,7 +514,9 @@ up to three items in order, each `{"label":"bug"}`, `{"milestone":4}` or
 (a time to come) or when milestone `untilMilestone` (an open one) closes,
 one of them needed unless `follow` (the oldest open milestone, no items).
 An epic is an open epic on the board. Areas are
-labels in order; `overlaps` (`[{label, owner}]`) names the labels someone
+labels in order, and `epics`, numbers in order: an epic new to them is an
+open epic on the board (the error names the ones that aren't); one of
+theirs that has closed since may stay until removed; `overlaps` (`[{label, owner}]`) names the labels someone
 else's areas have too: a warning, not refused. The preview without `focus`
 uses the Focus in force, with `null` none.
 

@@ -36,6 +36,16 @@ describe('reviewRoute: who is suggested a PR to review', () => {
     expect(reviewRoute('dana', null, SINCE, named, day(0))).toEqual({ suggest: true, record: null });
   });
 
+  it("sends a reviewer's own PR to the other reviewers, and to everyone when they are the only one", () => {
+    // Nobody reviews their own PR: a lone reviewer's would be suggested to no one.
+    expect(reviewRoute('alice', 'carol', SINCE, { carol: [] }, day(0))).toEqual({ suggest: true, record: null });
+    expect(reviewRoute('alice', 'Carol', SINCE, { carol: ['bob'] }, day(0))).toEqual({ suggest: true, record: null });
+    // With another reviewer, theirs alone.
+    const named = { carol: [], dana: [] };
+    expect(reviewRoute('dana', 'carol', SINCE, named, day(0)).suggest).toBe(true);
+    expect(reviewRoute('alice', 'carol', SINCE, named, day(0)).suggest).toBe(false);
+  });
+
   it('counts the days from now when the PR has no time to start from', () => {
     const r = reviewRoute('dana', 'bob', null, { carol: ['bob'], dana: [] }, day(0));
     expect(r).toEqual({ suggest: false, record: { reviewer: 'carol', until: UNTIL } });

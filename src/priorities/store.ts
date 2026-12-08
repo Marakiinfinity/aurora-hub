@@ -2,7 +2,7 @@
 // new work, whether devs are offered their Areas' open issues, and each
 // person's Areas, with a line in the history for every change.
 
-import { asc, desc, eq } from 'drizzle-orm';
+import { asc, desc, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { personAreas, queueLog, reviewers, teamPriorities } from '../db/schema.js';
 import {
@@ -203,52 +203,68 @@ function dutyOf(kind: string | null, count: number | null): ReviewDuty | null {
 const sameDuty = (a: ReviewDuty | null, b: ReviewDuty | null) =>
   a?.kind === b?.kind && (a && 'count' in a ? a.count : null) === (b && 'count' in b ? b.count : null);
 
+/** What naming a reviewer came to: done, nobody to take off, or a contributor already another's. */
+export type ReviewerResult = 'done' | 'none' | { taken: string; by: string };
+
 /**
  * Names `login` a reviewer, with the contributors they are the reviewer of
- * record for (lower case) and their weekly review duty (null: none), or
- * takes them off (`reviews` false). False when there was nothing to take
- * off. The caller checks no one else has the contributors. A change of the
- * duty alone says so in the history: "set alice's review duty: at least 20 a week".
+ * record for (lower case; undefined: those they have stay) and their weekly
+ * review duty (null: none; undefined: theirs stays), or takes them off
+ * (`reviews` false). A contributor has one reviewer of record: checked
+ * here, under a lock, so two planners saving at once can't both have them,
+ * and what stays is read under it too. A change of the duty alone says so
+ * in the history: "set alice's review duty: at least 20 a week".
  */
 export async function setReviewer(
   db: Db,
   login: string,
   reviews: boolean,
-  contributors: string[],
+  contributors: string[] | undefined,
   by: string,
-  duty: ReviewDuty | null = null,
-): Promise<boolean> {
+  duty?: ReviewDuty | null,
+): Promise<ReviewerResult> {
   const who = login.toLowerCase();
   return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('reviewers', 0))`);
+    const rows = await tx.select().from(reviewers);
     if (!reviews) {
       const gone = await tx.delete(reviewers).where(eq(reviewers.login, who)).returning();
-      if (!gone.length) return false;
-      await tx.insert(queueLog).values({ by, text: `took ${who} off the reviewers` });
-      return true;
+      if (!gone.length) return 'none';
+      // The contributors freed, so a planner who did it by mistake can name them again.
+      const freed = gone[0]?.contributors ?? [];
+      await tx.insert(queueLog).values({
+        by,
+        text: `took ${who} off the reviewers${freed.length ? `, no longer of record for ${freed.join(', ')}` : ''}`,
+      });
+      return 'done';
     }
-    const [was] = await tx.select().from(reviewers).where(eq(reviewers.login, who));
+    const was = rows.find((r) => r.login === who);
+    const list = contributors ?? was?.contributors ?? [];
+    for (const c of list) {
+      const other = rows.find((r) => r.login !== who && r.contributors.includes(c));
+      if (other) return { taken: c, by: other.login };
+    }
+    const before = was ? dutyOf(was.duty, was.dutyCount) : null;
+    const next = duty === undefined ? before : duty;
     const at = new Date().toISOString();
-    const stored = { duty: duty?.kind ?? null, dutyCount: duty && 'count' in duty ? duty.count : null };
+    const stored = { duty: next?.kind ?? null, dutyCount: next && 'count' in next ? next.count : null };
     await tx
       .insert(reviewers)
-      .values({ login: who, contributors, ...stored, setBy: by, setAt: at })
-      .onConflictDoUpdate({ target: reviewers.login, set: { contributors, ...stored, setBy: by, setAt: at } });
+      .values({ login: who, contributors: list, ...stored, setBy: by, setAt: at })
+      .onConflictDoUpdate({ target: reviewers.login, set: { contributors: list, ...stored, setBy: by, setAt: at } });
     // The same contributors in another order are the same.
     const sameContributors =
-      !!was &&
-      was.contributors.length === contributors.length &&
-      contributors.every((c) => was.contributors.includes(c));
-    const before = was ? dutyOf(was.duty, was.dutyCount) : null;
-    const dutyChanged = !sameDuty(before, duty);
-    const dutyWords = duty ? `, review duty: ${dutyText(duty)}` : before ? ', review duty cleared' : '';
+      !!was && was.contributors.length === list.length && list.every((c) => was.contributors.includes(c));
+    const dutyChanged = !sameDuty(before, next);
+    const dutyWords = next ? `, review duty: ${dutyText(next)}` : before ? ', review duty cleared' : '';
     const text =
       sameContributors && dutyChanged
-        ? duty
-          ? `set ${whose(who, by)} review duty: ${dutyText(duty)}`
+        ? next
+          ? `set ${whose(who, by)} review duty: ${dutyText(next)}`
           : `cleared ${whose(who, by)} review duty`
-        : `named ${who} a reviewer${contributors.length ? `, of record for ${contributors.join(', ')}` : ''}${dutyWords}`;
+        : `named ${who} a reviewer${list.length ? `, of record for ${list.join(', ')}` : ''}${dutyWords}`;
     await tx.insert(queueLog).values({ by, text });
-    return true;
+    return 'done';
   });
 }
 

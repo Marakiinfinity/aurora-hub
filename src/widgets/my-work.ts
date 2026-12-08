@@ -12,9 +12,10 @@
 //    to nudge, Todo left untouched, offers and claims gone quiet, a
 //    contributor free after a merge, people blocked).
 // 2. next (Up next): the next PRs to review, their Todo issues, their urgent
-//    Triage issues, their claims not started; for a dev, with the team's
-//    switch on, after those, every open issue of their Areas nobody is on,
-//    to claim (src/access/access.ts `areaOpenIn`).
+//    Triage issues, their claims not started; after those, to claim, what a
+//    planner offered them, then for a dev with the team's switch on the first
+//    ten open issues of their Areas nobody is on (src/access/access.ts
+//    `areaOpenIn`).
 // 3. flight (In flight): their In progress issues (quiet ones first), their
 //    PRs waiting for a decision, ready or in the merge queue, a reporter's
 //    task with commits and no PR.
@@ -36,6 +37,7 @@
 
 import { areaOpenIn, type Hat, isMaintainer, workRoles } from '../access/access.js';
 import type { WaitingFor } from '../db/schema.js';
+import { offeredTo } from '../domain/contribute.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import { type Age, ageOf, maintainerWhy, placeOf } from '../domain/pipeline.js';
 import { sessionWhy } from '../domain/plain-words.js';
@@ -131,6 +133,7 @@ export const REASON_CODES = [
   'urgent',
   'claimed',
   'area-open',
+  'offered',
   'highlighted',
   // flight
   'in-progress',
@@ -168,8 +171,22 @@ export interface WorkItem {
    */
   key: string;
   kind: 'pr' | 'issue' | 'test' | 'session' | 'task';
-  /** What the person is to it; `area`: open in a dev's Areas, nobody on it, for them to claim. */
-  relation: 'author' | 'reviewer' | 'assignee' | 'claimer' | 'area' | 'highlight' | 'qa' | 'maintainer' | 'planner';
+  /**
+   * What the person is to it; `area`: open in a dev's Areas, nobody on it, for
+   * them to claim; `offered`: a planner offered it to them, nobody on it yet;
+   * `highlight`: a planner highlighted it for them by name.
+   */
+  relation:
+    | 'author'
+    | 'reviewer'
+    | 'assignee'
+    | 'claimer'
+    | 'area'
+    | 'offered'
+    | 'highlight'
+    | 'qa'
+    | 'maintainer'
+    | 'planner';
   /** Which hat it belongs to, for the role tags and the role homes. */
   role: Role;
   stage: Stage;
@@ -257,6 +274,8 @@ const BLOCKED_LANES = new Set(['waiting', 'review']);
 const FIRST_PR = new Set(['FIRST_TIME_CONTRIBUTOR', 'FIRST_TIMER']);
 /** After any real time: an item with none waits least. */
 const NO_TIME = '9999-12-31T23:59:59.999Z';
+/** The open issues of a dev's Areas that Up next lists: the queue's first ones (the owner's choice, as the reviews). */
+export const AREA_OPEN_COUNT = 10;
 
 const same = (a: string | null | undefined, b: string) => a?.toLowerCase() === b.toLowerCase();
 const hasLabel = (labels: string[], l: string) => labels.some((x) => x.toLowerCase() === l);
@@ -622,15 +641,36 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
       (withinLimits(input, entries) ? issues : limited).push(it);
     }
   }
-  // A dev's Areas, with the team's switch on: every open issue in them nobody
-  // is on, after their own, for them to claim. Never parked: not theirs, so
-  // what Focus only leaves out is simply not offered.
+  // What a planner offered them by hand, nobody on it yet: after their own, to claim.
+  // The planner's choice, as a claim is theirs: Focus only never leaves it out.
+  const picked: Draft[] = [];
+  for (const [n, why] of offeredTo(login, snap.board, snap.offers ?? [], [])) {
+    const b = onBoard.get(n);
+    if (!b || why.from !== 'planner') continue;
+    const since = b.createdAt ?? b.updatedAt ?? null;
+    picked.push(
+      base({
+        key: `issue-${n}`,
+        kind: 'issue',
+        relation: 'offered',
+        reason: 'offered',
+        why: `offered by ${why.by}`,
+        since,
+        order: rank(issueInput(n, b.labels, since ?? NO_TIME), entries),
+        issue: issueView(n, b.title, b.url, b.boardStatus),
+      }),
+    );
+  }
+  // A dev's Areas, with the team's switch on: the first AREA_OPEN_COUNT open
+  // issues in them nobody is on, after their own, for them to claim. Never
+  // parked: not theirs, so what Focus only leaves out is simply not offered.
   const areaOpen: Draft[] = [];
   for (const [n, why] of areaOpenIn(login, who.roles, snap)) {
     const b = onBoard.get(n);
-    if (!b || why.from !== 'area') continue;
-    const since = b.createdAt ?? b.updatedAt ?? NO_TIME;
-    const input = issueInput(n, b.labels, since);
+    // A planner's pick says so once, as theirs.
+    if (!b || why.from !== 'area' || picked.some((d) => d.key === `issue-${n}`)) continue;
+    const since = b.createdAt ?? b.updatedAt ?? null;
+    const input = issueInput(n, b.labels, since ?? NO_TIME);
     if (!withinLimits(input, entries)) continue;
     areaOpen.push(
       base({
@@ -651,8 +691,9 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
   // not, unless it already shows elsewhere; with Claim while nobody is on it.
   // What Focus only leaves out stays out, as for the areas.
   const taken = new Set(
-    [...act, ...issues, ...areaOpen, ...flight, ...others, ...parked, ...limited].map((d) => d.key),
+    [...act, ...issues, ...picked, ...areaOpen, ...flight, ...others, ...parked, ...limited].map((d) => d.key),
   );
+  const named: Draft[] = [];
   const anyClaim = new Set((snap.claims ?? []).map((c) => c.number));
   for (const n of namedFor(l, snap)) {
     const b = onBoard.get(n);
@@ -661,7 +702,7 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
     const input = issueInput(n, b.labels, since);
     if (!withinLimits(input, entries)) continue;
     const free = !b.assignees.length && !anyClaim.has(n);
-    areaOpen.push(
+    named.push(
       base({
         key: `issue-${n}`,
         kind: 'issue',
@@ -676,8 +717,11 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
       }),
     );
   }
-  // Each in its own order, then merged: the next reviews keep theirs.
-  next.push(...merge(reviews, [...issues.sort(byRank), ...areaOpen.sort(byRank)], byRank));
+  // Each in its own order, then merged: the next reviews keep theirs; their own, what the planners
+  // highlighted for them, a planner's picks, their areas' (capped, but never a highlighted one).
+  const areas = areaOpen.sort(byRank).filter((d, k) => k < AREA_OPEN_COUNT || d.order.highlighted);
+  const offered = [...named.sort(byRank), ...picked.sort(byRank), ...areas];
+  next.push(...merge(reviews, [...issues.sort(byRank), ...offered], byRank));
 
   // In flight: a reporter's task with commits and no PR; after openPrDays, it asks for one.
   const openPrMs = (snap.openPrDays ?? 3) * 86_400_000;
@@ -788,6 +832,7 @@ function plannerItems(
   const out: Draft[] = [];
   // The planner's own order is the project's: no Focus or area places these.
   const none: ProfileEntry[] = [];
+  const lit = highlightsFor(login, snap.priorities);
   const staleMs = snap.staleDays * 86_400_000;
   const ago = (t: string | null | undefined) => (t ? now.getTime() - Date.parse(t) : 0);
   const issueOf = new Map(snap.issues.map((i) => [i.number, i]));
@@ -991,7 +1036,7 @@ function plannerItems(
         order: rank(
           {
             ...prRankInputOf(snap)(p),
-            highlight: highlightOf(highlightsFor(login, snap.priorities), p.number),
+            highlight: highlightOf(lit, p.number),
             since: place.since ?? NO_TIME,
           },
           none,
