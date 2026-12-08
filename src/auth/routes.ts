@@ -695,6 +695,8 @@ export const APP_PAGES = [
   '/plan/offers',
   '/today',
   '/qa',
+  // A QA's test of an issue (web/src/TestRun.tsx).
+  '/qa/test/:number(^[1-9]\\d{0,8}$)',
   '/contribute',
   // The pages of the dashboard's cards (web/src/nav.ts, CARD_PAGES).
   '/people',

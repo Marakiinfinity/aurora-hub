@@ -63,6 +63,8 @@ export interface BenchItem {
   nightly: BenchBuild | null;
   stable: BenchBuild | null;
   epic: string | null;
+  /** Their test run under way (src/qa/runs.ts): the steps given a result, of all of them; null with none. */
+  run: { done: number; total: number } | null;
 }
 
 export interface BenchModel {
@@ -95,6 +97,7 @@ export function buildBench(
   fixes: readonly BenchFix[],
   releases: readonly SnapshotRelease[],
   now: Date,
+  runs: ReadonlyMap<number, { done: number; total: number }> = new Map(),
 ): BenchModel {
   const latest = latestBuilds(releases);
   const epics = new Map(snap.board.filter(isEpic).map((b) => [b.number, b.title]));
@@ -141,6 +144,7 @@ export function buildBench(
       nightly: build(builds.nightly),
       stable: build(builds.stable),
       epic: b.parentNumber != null ? (epics.get(b.parentNumber) ?? null) : null,
+      run: runs.get(b.number) ?? null,
     };
     // Answered by them in Waiting Review: their part done, nothing to show.
     if (answered) continue;

@@ -25,6 +25,7 @@ import { registerPages } from './pages.js';
 import { registerPeople } from './people.js';
 import { registerPlan } from './plan.js';
 import { registerPriorities } from './priorities.js';
+import { registerQaRuns } from './qa-runs.js';
 import { registerSearch } from './search.js';
 import { registerStatus } from './status.js';
 import { viewAsOf } from './viewer.js';
@@ -213,6 +214,13 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       widgets: deps.widgets,
       teamMembers: members,
       issueActions: panelWrites.actionsFor,
+    });
+    await registerQaRuns(app, {
+      db: deps.db,
+      repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
+      bots: deps.bots ?? [],
+      widgets: deps.widgets,
+      publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
     });
     await registerContribute(app, {
       db: deps.db,

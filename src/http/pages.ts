@@ -13,9 +13,8 @@
 // (src/access/): the snapshot as it scopes it, and the rows read here
 // checked one by one.
 
-import { and, desc, eq, gte, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, isNotNull, or, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { fixesGiven, givenToTest } from '../access/access.js';
 import type {} from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
 import type { TeamMember } from '../auth/team.js';
@@ -23,10 +22,11 @@ import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import { issues, milestones, pullRequests, releases, users } from '../db/schema.js';
 import { withClaims } from '../domain/contribute.js';
-import { prTests } from '../domain/pr-description.js';
 import { QA_LABEL } from '../domain/qa.js';
+import { progressOf } from '../domain/qa-runs.js';
+import { openRunsOf } from '../qa/runs.js';
 import { iso } from '../state/pr-state-store.js';
-import { type BenchFix, buildBench } from '../widgets/bench.js';
+import { buildBench } from '../widgets/bench.js';
 import { isEpic } from '../widgets/epics.js';
 import {
   buildEpic,
@@ -41,6 +41,7 @@ import { buildQa } from '../widgets/qa.js';
 import { buildReleases, RELEASES_SHOWN, type ReleasePr, readBackTo } from '../widgets/releases.js';
 import type { Viewer, WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
+import { benchInputs } from './bench-data.js';
 import { type ViewAs, viewerOf } from './viewer.js';
 
 export interface PagesOptions {
@@ -60,8 +61,6 @@ export interface PagesOptions {
 export const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
 /** Someone's merges shown at most. */
 const MERGED_LIMIT = 10;
-/** How far back the Test bench reads merged fixes: one older than that is in every build. */
-const FIX_DAYS = 120;
 /** An epic's or a milestone's issues read at most: far more than any has. */
 const ISSUES_LIMIT = 2000;
 /** The releases one read of the Releases page asks for at most. */
@@ -425,109 +424,9 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
             )
             // A QA's login spelled as their latest issue has it, the same each time.
             .orderBy(desc(issues.updatedAt), issues.number);
-    // The Test bench's fixes: the PRs closing or referring to an issue given to them, whatever their PR level, and
-    // only as the bench shows them (src/access/access.ts fixesGiven). Open ones from the snapshot,
-    // merged ones from the last FIX_DAYS.
-    const given = givenToTest(viewer.login, snap.board);
-    const cutoff = new Date(Date.parse(snap.computedAt) - FIX_DAYS * 86_400_000).toISOString();
-    const read =
-      id == null || !given.size
-        ? []
-        : await o.db
-            .select({
-              number: pullRequests.number,
-              title: pullRequests.title,
-              url: pullRequests.url,
-              author: pullRequests.authorLogin,
-              authorType: pullRequests.authorType,
-              closesIssues: pullRequests.closesIssues,
-              refsIssues: pullRequests.refsIssues,
-              mergedAt: pullRequests.mergedAt,
-              createdAt: pullRequests.createdAt,
-            })
-            .from(pullRequests)
-            .where(
-              and(
-                eq(pullRequests.repoId, id),
-                eq(pullRequests.state, 'merged'),
-                sql`${pullRequests.mergedAt} >= ${cutoff}`,
-                or(
-                  sql`jsonb_array_length(${pullRequests.closesIssues}) > 0`,
-                  sql`jsonb_array_length(${pullRequests.refsIssues}) > 0`,
-                ),
-              ),
-            );
-    const found = [
-      ...read
-        .filter((p) => p.mergedAt && !isBot({ bots: o.bots }, p.author, p.authorType))
-        .map((p) => ({
-          number: p.number,
-          title: p.title,
-          url: p.url,
-          mergedAt: iso(p.mergedAt as string),
-          createdAt: p.createdAt ? iso(p.createdAt) : null,
-          closesIssues: p.closesIssues ?? [],
-          refsIssues: p.refsIssues ?? [],
-        })),
-      ...full.prs
-        .filter((p) => !p.isBot)
-        .map((p) => ({
-          number: p.number,
-          title: p.title,
-          url: p.url,
-          mergedAt: null,
-          createdAt: p.createdAt ?? null,
-          closesIssues: p.closesIssues,
-          refsIssues: p.refsIssues ?? [],
-        })),
-    ].filter((f) => fixesGiven(f, given));
-    // Their How to test, for those given alone: written for the testers, so shown whatever the
-    // reader's PR level (the owner's choice; src/access/access.ts fixesGiven). Read once filtered:
-    // the window holds many more PRs than are given to one QA.
-    const merged = found.filter((f) => f.mergedAt).map((f) => f.number);
-    const bodies = new Map<number, string | null>(
-      full.prs.filter((p) => !p.isBot).map((p) => [p.number, p.body ?? null] as const),
-    );
-    if (id != null && merged.length)
-      for (const r of await o.db
-        .select({ number: pullRequests.number, body: pullRequests.body })
-        .from(pullRequests)
-        .where(and(eq(pullRequests.repoId, id), inArray(pullRequests.number, merged))))
-        bodies.set(r.number, r.body);
-    const fixes: BenchFix[] = found.map((f) => ({ ...f, ...prTests(bodies.get(f.number)) }));
-    // The builds that may carry them: the snapshot keeps the latest 20 releases only, so read
-    // back to the oldest fix, and the latest stable however old.
-    const oldest = fixes.reduce<string | null>((m, f) => (f.mergedAt && (!m || f.mergedAt < m) ? f.mergedAt : m), null);
-    const back =
-      id == null
-        ? []
-        : await o.db
-            .select()
-            .from(releases)
-            .where(
-              and(
-                eq(releases.repoId, id),
-                eq(releases.draft, false),
-                isNotNull(releases.publishedAt),
-                oldest
-                  ? or(sql`${releases.publishedAt} > ${oldest}`, eq(releases.prerelease, false))
-                  : eq(releases.prerelease, false),
-              ),
-            )
-            .orderBy(desc(releases.publishedAt));
-    const rels = new Map(snap.releases.map((r) => [r.id, r]));
-    for (const r of back)
-      if (!rels.has(r.id))
-        rels.set(r.id, {
-          id: r.id,
-          tag: r.tag,
-          name: r.name,
-          prerelease: r.prerelease,
-          url: r.url,
-          publishedAt: iso(r.publishedAt),
-          updatedAt: iso(r.updatedAt),
-          assets: r.assets,
-        });
+    const { fixes, releases: rels } = await benchInputs(o, id, viewer.login, snap, full);
+    // Their runs under way: the bench says how far each is (src/qa/runs.ts).
+    const runs = new Map([...(await openRunsOf(o.db, viewer.login))].map(([n, r]) => [n, progressOf(r.outcomes)]));
     const page = buildQa(
       // Only theirs, for a QA who sees their own.
       rows
@@ -547,7 +446,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
         })),
       new Date(),
     );
-    return { ...page, bench: buildBench(viewer.login, snap, fixes, [...rels.values()], new Date(snap.computedAt)) };
+    return { ...page, bench: buildBench(viewer.login, snap, fixes, rels, new Date(snap.computedAt), runs) };
   };
   app.get('/api/qa', guarded, (req, reply) => qaFor(viewerOf(req), reply));
   // A planner's View as: the person's Test bench, read only (src/http/viewer.ts).

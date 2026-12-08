@@ -2,6 +2,7 @@
 // Migrations in drizzle/ are generated from this file (npm run db:generate)
 // and run on startup.
 
+import { sql } from 'drizzle-orm';
 import {
   bigint,
   boolean,
@@ -17,7 +18,9 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import type { Exceptions, Rule } from '../access/access.js';
+import type { TestStep } from '../domain/pr-description.js';
 import type { Focus } from '../domain/priorities.js';
+import type { StepOutcome } from '../domain/qa-runs.js';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'string' });
 
@@ -982,4 +985,38 @@ export const ideaVotes = pgTable(
     at: ts('at').notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.ideaId, t.login] })],
+);
+
+/**
+ * A QA's test run of an issue (#101, PR 8; src/qa/runs.ts): the fix PR's How
+ * to test steps copied when it starts, an outcome for each, the build and the
+ * environment, saved as the tester goes. One `open` run per tester and issue
+ * (the owner's choice); a dropped one stays as history, and a retest starts
+ * a new run. `login` in lower case.
+ */
+export const qaRuns = pgTable(
+  'qa_runs',
+  {
+    id: serial('id').primaryKey(),
+    issueNumber: integer('issue_number').notNull(),
+    login: text('login').notNull(),
+    state: text('state', { enum: ['open', 'dropped'] })
+      .notNull()
+      .default('open'),
+    /** The fix PR the steps came from; null when the issue had none. */
+    prNumber: integer('pr_number'),
+    steps: jsonb('steps').$type<TestStep[]>().notNull().default([]),
+    /** One per step, in their order. */
+    outcomes: jsonb('outcomes').$type<StepOutcome[]>().notNull().default([]),
+    build: text('build').notNull().default(''),
+    environment: text('environment').notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    startedAt: ts('started_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+    endedAt: ts('ended_at'),
+  },
+  (t) => [
+    index('qa_runs_issue_idx').on(t.issueNumber),
+    uniqueIndex('qa_runs_open_idx').on(t.issueNumber, t.login).where(sql`${t.state} = 'open'`),
+  ],
 );
