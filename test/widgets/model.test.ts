@@ -195,6 +195,19 @@ describe('widgets', () => {
     // Its description has no Tests section: the part the check still asks for.
     expect(m.needsDescription.map((p) => p.number)).toEqual([11]);
     expect(m.descriptionMissing).toEqual({ 11: ['Tests'] });
+    // How to test is asked of a PR opened from the rule's day on, as the workflow judges it.
+    const complete =
+      'Closes #1\n\n## What it is for\n\nA fix.\n\n## Legacy Viewer origin\n\nNo.\n\n## What changes\n\n- **UI:** a fix.\n\n## Tests\n\n- [x] check.ps1 green\n';
+    for (const [createdAt, parts] of [
+      ['2026-12-09T00:00:00Z', ['How to test']],
+      ['2026-12-01T00:00:00Z', []],
+      [null, []],
+    ] as const) {
+      const withBody = { ...s, prs: s.prs.map((p) => (p.number === 11 ? { ...p, body: complete, createdAt } : p)) };
+      const again = buildShared('outside', withBody as typeof s);
+      if (again.id !== 'outside') throw new Error();
+      expect(again.descriptionMissing, String(createdAt)).toEqual({ 11: parts });
+    }
     expect(m.waitingForSlot).toBe(1);
     // zed has a slot free and #12 still waits: the workflow owes it a slot.
     expect(m.slots.map((x) => [x.author, x.inReview, x.waiting.map((p) => p.number), x.pending])).toEqual([

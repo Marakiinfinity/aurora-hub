@@ -17,7 +17,7 @@ import {
 import { cases } from '../fixtures/pr-description/cases.js';
 
 // The pr-description.ps1 the port follows. Bump with the port when the rules change.
-export const PR_DESCRIPTION_COMMIT = '79430b2151458ccb23f29f0286ee8739746f5b57';
+export const PR_DESCRIPTION_COMMIT = 'e687426f4461cac954ed2f90b2c8edc6c7a87ebb';
 const here = dirname(fileURLToPath(import.meta.url));
 
 function hasPwsh(): boolean {

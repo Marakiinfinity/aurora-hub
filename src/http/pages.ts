@@ -13,7 +13,7 @@
 // (src/access/): the snapshot as it scopes it, and the rows read here
 // checked one by one.
 
-import { and, desc, eq, gte, isNotNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { fixesGiven, givenToTest } from '../access/access.js';
 import type {} from '../auth/routes.js';
@@ -23,7 +23,7 @@ import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import { issues, milestones, pullRequests, releases, users } from '../db/schema.js';
 import { withClaims } from '../domain/contribute.js';
-import { prTestSteps } from '../domain/pr-description.js';
+import { prTests } from '../domain/pr-description.js';
 import { QA_LABEL } from '../domain/qa.js';
 import { iso } from '../state/pr-state-store.js';
 import { type BenchFix, buildBench } from '../widgets/bench.js';
@@ -444,7 +444,6 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
               refsIssues: pullRequests.refsIssues,
               mergedAt: pullRequests.mergedAt,
               createdAt: pullRequests.createdAt,
-              body: pullRequests.body,
             })
             .from(pullRequests)
             .where(
@@ -458,7 +457,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
                 ),
               ),
             );
-    const fixes: BenchFix[] = [
+    const found = [
       ...read
         .filter((p) => p.mergedAt && !isBot({ bots: o.bots }, p.author, p.authorType))
         .map((p) => ({
@@ -469,7 +468,6 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
           createdAt: p.createdAt ? iso(p.createdAt) : null,
           closesIssues: p.closesIssues ?? [],
           refsIssues: p.refsIssues ?? [],
-          steps: prTestSteps(p.body),
         })),
       ...full.prs
         .filter((p) => !p.isBot)
@@ -481,9 +479,22 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
           createdAt: p.createdAt ?? null,
           closesIssues: p.closesIssues,
           refsIssues: p.refsIssues ?? [],
-          steps: prTestSteps(p.body),
         })),
     ].filter((f) => fixesGiven(f, given));
+    // Their How to test, for those given alone: written for the testers, so shown whatever the
+    // reader's PR level (the owner's choice; src/access/access.ts fixesGiven). Read once filtered:
+    // the window holds many more PRs than are given to one QA.
+    const merged = found.filter((f) => f.mergedAt).map((f) => f.number);
+    const bodies = new Map<number, string | null>(
+      full.prs.filter((p) => !p.isBot).map((p) => [p.number, p.body ?? null] as const),
+    );
+    if (id != null && merged.length)
+      for (const r of await o.db
+        .select({ number: pullRequests.number, body: pullRequests.body })
+        .from(pullRequests)
+        .where(and(eq(pullRequests.repoId, id), inArray(pullRequests.number, merged))))
+        bodies.set(r.number, r.body);
+    const fixes: BenchFix[] = found.map((f) => ({ ...f, ...prTests(bodies.get(f.number)) }));
     // The builds that may carry them: the snapshot keeps the latest 20 releases only, so read
     // back to the oldest fix, and the latest stable however old.
     const oldest = fixes.reduce<string | null>((m, f) => (f.mergedAt && (!m || f.mergedAt < m) ? f.mergedAt : m), null);

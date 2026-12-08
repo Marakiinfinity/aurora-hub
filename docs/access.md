@@ -217,9 +217,10 @@ What each kind holds:
   the board. On their Test bench, a QA sees the PRs that close an issue
   given to them (the board's QA field naming them, with the `qa-assigned`
   label), whatever their PRs level, but only as the bench shows them:
-  number, title, link, open or merged and when. Their description, CI,
-  reviews and comments, and the PR anywhere else, still follow their PRs
-  level. A QA lead who sees all QA work gets this only for their own.
+  number, title, link, open or merged and when, and the steps of their How
+  to test section, written for the testers (the owner's choice). The rest
+  of their description, their CI, reviews and comments, and the PR
+  anywhere else, still follow their PRs level. A QA lead who sees all QA work gets this only for their own.
 
 Milestones (their counts), releases, CI, the runners, `TASKS.md` and the
 reporters' tasks (Work in progress: each person's task, branch and last

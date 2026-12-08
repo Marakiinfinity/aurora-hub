@@ -8,6 +8,7 @@
 
 import { IconDownload } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
+import { askedForSteps } from '../../src/domain/pr-description';
 import { Since } from './time';
 import type { BenchItem, BenchModel } from './types';
 import { WorkRow } from './WorkRow';
@@ -259,13 +260,20 @@ function ReadyRow({ i }: { i: BenchItem }) {
  */
 function TestSteps({ i }: { i: BenchItem }) {
   if (!i.fix) return null;
-  const { steps } = i.fix;
-  if (!steps.length)
+  const { steps, notApplicable } = i.fix;
+  if (notApplicable)
     return (
+      <p className="muted bench-steps-none">
+        PR #{i.fix.number}, no steps: “{notApplicable}”
+      </p>
+    );
+  // A PR opened before the How to test rule was never asked for steps: nothing to say of it.
+  if (!steps.length)
+    return askedForSteps(i.fix.createdAt) ? (
       <p className="muted bench-steps-none">
         PR #{i.fix.number} gives no test steps: follow the issue, or ask its author for a How to test.
       </p>
-    );
+    ) : null;
   return (
     <details className="bench-steps">
       <summary>

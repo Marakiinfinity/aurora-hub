@@ -47,6 +47,7 @@ const fix = (
   closesIssues: closes,
   refsIssues: refs,
   steps: [],
+  notApplicable: null,
 });
 const RELEASES = [
   release('nightly-26', '2026-11-26T02:00:00Z', true),
@@ -97,6 +98,12 @@ describe('the Test bench', () => {
     const steps = [{ number: 1, step: 'Open the map.', expect: 'it shows.' }];
     const b = bench({}, [{ ...fix(20, '2026-11-25T10:00:00Z', [2]), steps }, fix(40, null, [4])]);
     expect(b.ready.find((i) => i.number === 2)?.fix?.steps).toEqual(steps);
+    const na = bench({}, [{ ...fix(20, '2026-11-25T10:00:00Z', [2]), notApplicable: 'Not applicable: docs.' }]);
+    expect(na.ready.find((i) => i.number === 2)?.fix).toMatchObject({
+      steps: [],
+      notApplicable: 'Not applicable: docs.',
+      createdAt: '2026-11-20T00:00:00Z',
+    });
     expect(b.coming.find((i) => i.number === 4)?.fix?.steps).toEqual([]);
     expect(b.ready.find((i) => i.number === 5)?.fix).toBeNull();
   });

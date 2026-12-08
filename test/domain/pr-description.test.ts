@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  askedForSteps,
   descriptionProblems,
   findSection,
   prSections,
   prTestSteps,
+  prTests,
   REQUIRED_SECTIONS,
   TEST_SECTION,
   TEST_STEPS_SINCE,
@@ -43,6 +45,19 @@ describe('PR description rules', () => {
     expect(TEST_STEPS_SINCE).toBe(Date.parse('2026-12-08T00:00:00Z'));
     expect(testStepsDue('2026-12-07T23:59:59Z')).toBe(false);
     expect(testStepsDue('2026-12-08T00:00:01Z')).toBe(true);
+  });
+
+  it('tells a PR with no steps whose author says there is nothing to test from one with none', () => {
+    expect(prTests('## How to test\n\n_Not applicable: a CI change._\n')).toEqual({
+      steps: [],
+      notApplicable: '_Not applicable: a CI change._',
+    });
+    expect(prTests('## How to test\n\nOpen it.\n')).toEqual({ steps: [], notApplicable: null });
+    expect(prTests('## Tests\n\nx\n')).toEqual({ steps: [], notApplicable: null });
+    expect(prTests('## How to test\n\nNone of this on Linux:\n1. Open it. Expect: ok.\n').notApplicable).toBeNull();
+    expect(askedForSteps('2026-12-09T00:00:00Z')).toBe(true);
+    expect(askedForSteps('2026-12-01T00:00:00Z')).toBe(false);
+    expect(askedForSteps(null)).toBe(false);
   });
 
   it("reads a PR's steps from its body, none without the section", () => {

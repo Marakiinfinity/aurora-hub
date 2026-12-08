@@ -31,6 +31,8 @@ export interface BenchFix {
   refsIssues: number[];
   /** Its How to test steps (src/domain/pr-description.ts), written by its author. */
   steps: TestStep[];
+  /** With no step, the author's word that there is nothing to test ("Not applicable."); null otherwise. */
+  notApplicable: string | null;
 }
 
 export interface BenchBuild {
@@ -48,7 +50,16 @@ export interface BenchItem {
   /** Since when it has waited: its column's change, else its last update. */
   since: string | null;
   /** The PR that fixes it: the latest merged one, else an open one; null when none closes it or refers to it. */
-  fix: { number: number; title: string; url: string; mergedAt: string | null; steps: TestStep[] } | null;
+  fix: {
+    number: number;
+    title: string;
+    url: string;
+    mergedAt: string | null;
+    /** When it was opened: a PR opened before the How to test rule was never asked for steps. */
+    createdAt: string | null;
+    steps: TestStep[];
+    notApplicable: string | null;
+  } | null;
   nightly: BenchBuild | null;
   stable: BenchBuild | null;
   epic: string | null;
@@ -117,7 +128,15 @@ export function buildBench(
       status: b.boardStatus,
       since: b.statusSince ?? b.updatedAt ?? b.createdAt ?? null,
       fix: fix
-        ? { number: fix.number, title: fix.title, url: fix.url, mergedAt: fix.mergedAt, steps: fix.steps }
+        ? {
+            number: fix.number,
+            title: fix.title,
+            url: fix.url,
+            mergedAt: fix.mergedAt,
+            createdAt: fix.createdAt,
+            steps: fix.steps,
+            notApplicable: fix.notApplicable,
+          }
         : null,
       nightly: build(builds.nightly),
       stable: build(builds.stable),

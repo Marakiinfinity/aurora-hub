@@ -337,6 +337,29 @@ export const cases: DescriptionCase[] = [
         [['Set AURORA_DEMO=1 and *start* it.', 'the demo_world loads.']],
       ],
       [
+        "result inside a step is the step's",
+        '1. Check the result: it is shown.\n   Expect: no error.',
+        [['Check the result: it is shown.', 'no error.']],
+      ],
+      ['Result on its own line', '1. Open it.\n   Result: it opens.', [['Open it.', 'it opens.']]],
+      ['Expected behavior, US spelling', '1. Open it.\n   Expected behavior: it opens.', [['Open it.', 'it opens.']]],
+      [
+        'indented text after a blank line continues the expectation',
+        '1. Open it. Expect: it opens\n\n   and stays open.',
+        [['Open it.', 'it opens and stays open.']],
+      ],
+      [
+        'an unindented bullet after a blank line is left out',
+        '1. Open it. Expect: it opens.\n\n- a note',
+        [['Open it.', 'it opens.']],
+      ],
+      ['a tilde fence', '1. Run:\n   ~~~\n   2. no\n   ~~~\n   Expect: ok.', [['Run: 2. no', 'ok.']]],
+      [
+        'an unclosed fence keeps the rest in its step',
+        '1. Run:\n   ```\n   2. no\n   Expect: no',
+        [['Run: 2. no Expect: no', '']],
+      ],
+      [
         'lines before the first step',
         'Before.\n1) Open the map\n   on a busy region.\n   Expected: it shows\n   within a second.',
         [['Open the map on a busy region.', 'it shows within a second.']],
@@ -346,7 +369,8 @@ export const cases: DescriptionCase[] = [
     ([name, section, steps]): DescriptionCase => ({
       name,
       body: withTest(section),
-      parts: [],
+      // Flagged only when a step has no expectation (the unclosed fence).
+      parts: steps.every(([, expect]) => expect) ? [] : ['How to test'],
       steps: steps.map(([step, expect], k) => ({ number: k + 1, step, expect })),
     }),
   ),

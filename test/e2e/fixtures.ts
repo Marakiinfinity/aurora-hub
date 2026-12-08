@@ -6,6 +6,7 @@
 
 import type { Db } from '../../src/db/client.js';
 import { featureIdeas, ideaVotes } from '../../src/db/schema.js';
+import { TEST_STEPS_SINCE } from '../../src/domain/pr-description.js';
 import { parseTaskLines } from '../../src/domain/tasks.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
 import {
@@ -272,7 +273,9 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
           mergedAt: ago(hours),
           mergedBy: { login: n === 61 ? 'tester' : 'erin' },
           closingIssuesReferences: { nodes: closes ? [{ number: closes }] : [] },
-          // #920's fix gives its testers their steps (the Test bench shows them); #931's gives none.
+          // #931's fix, opened after the How to test rule started, gives no steps: the bench says so.
+          ...(n === 61 ? { createdAt: new Date(TEST_STEPS_SINCE + 3_600_000).toISOString() } : {}),
+          // #920's fix gives its testers their steps (the Test bench shows them).
           ...(n === 60
             ? {
                 body: 'Closes #920\n\n## How to test\n\n1. Open three chat tabs: local, a group and an IM.\n   Expect: they show in the order you opened them.\n2. Drag the IM tab first, then close and reopen the chat window.\n   Expect: the IM tab is still first.\n',

@@ -3552,7 +3552,8 @@ li.my-pr:focus-visible {
 }
 .bench-steps summary {
   cursor: pointer;
-  color: var(--violet);
+  /* Text in the accent: the light one reads on both themes' surfaces. */
+  color: var(--violet-light);
 }
 .bench-steps ol {
   margin: var(--sp-1) 0 0;
@@ -3560,6 +3561,8 @@ li.my-pr:focus-visible {
 }
 .bench-steps li {
   margin-bottom: var(--sp-1);
+  /* A long URL or command in a step wraps rather than widening the row. */
+  overflow-wrap: anywhere;
 }
 /* Block, not flex: the list keeps its numbers. */
 .bench-steps li > span {

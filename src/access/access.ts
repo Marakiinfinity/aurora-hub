@@ -533,8 +533,10 @@ export function givenToTest(
 /**
  * Whether a PR is the fix of an issue given to them to test. It is shown to
  * them on their Test bench, whatever their PR level, but only as what the
- * bench needs (number, title, state, merged at): not through `Visibility.pr`,
- * so its description, CI, reviews and comments stay behind their PR level.
+ * bench needs (number, title, state, merged at, and its How to test steps,
+ * written for the testers: the owner's choice): not through `Visibility.pr`,
+ * so the rest of its description, CI, reviews and comments stay behind their
+ * PR level.
  */
 export function fixesGiven(p: { closesIssues?: number[]; refsIssues?: number[] }, given: ReadonlySet<number>): boolean {
   return linkedIssues(p).some((n) => given.has(n));

@@ -132,7 +132,9 @@ export interface TestStep {
 const EXPECT_WORD = String.raw`[*_]{0,2}(?:expect(?:ed)?(?:\s+(?:results?|behaviou?r))?|expectation|results?)(?::[*_]{0,2}|[*_]{0,2}\s*:)`;
 const FENCE = net('^(```|~~~)');
 const STEP_LINE = net(String.raw`^\d+[.)]\s+(.+)$`);
-const INLINE_EXPECT = net(String.raw`^(.*?)\s*(?<![\w*_])${EXPECT_WORD}\s*(.*)$`);
+// `$PrInlineExpectWord`: within a step's own line, only the Expect words ("Check the result: it shows" is a step).
+const INLINE_EXPECT_WORD = String.raw`[*_]{0,2}(?:expect(?:ed)?(?:\s+(?:results?|behaviou?r))?|expectation)(?::[*_]{0,2}|[*_]{0,2}\s*:)`;
+const INLINE_EXPECT = net(String.raw`^(.*?)\s*(?<![\w*_])${INLINE_EXPECT_WORD}\s*(.*)$`);
 const EXPECT_LINE = net(String.raw`^${EXPECT_WORD}\s*(.*)$`);
 const QUOTE = net(String.raw`^>\s*`);
 const BULLET = net(String.raw`^[-*+]\s+`);
@@ -198,9 +200,25 @@ export function testSteps(text: string | null | undefined): TestStep[] {
 
 /** The steps of a PR's How to test section, as the testers follow them; empty when it has none. */
 export function prTestSteps(body: string | null | undefined): TestStep[] {
+  return prTests(body).steps;
+}
+
+/**
+ * A PR's How to test for its testers: its steps, or, when it has none, the
+ * author's word that there is nothing to test ("Not applicable: a CI
+ * change."), as the check accepts it; null otherwise.
+ */
+export function prTests(body: string | null | undefined): { steps: TestStep[]; notApplicable: string | null } {
   const sections = prSections(body);
   const key = findSection(sections, TEST_SECTION);
-  return key === null ? [] : testSteps(sections.get(key));
+  if (key === null) return { steps: [], notApplicable: null };
+  const steps = testSteps(sections.get(key));
+  const first = ownLines(sections.get(key) ?? '')[0];
+  const notApplicable =
+    !steps.length && first !== undefined && NOT_APPLICABLE.test(plain(first).replace(/[*_]/g, ''))
+      ? plain(first)
+      : null;
+  return { steps, notApplicable };
 }
 
 /** One thing a description misses: the part it is about, and the check's own sentence. */
