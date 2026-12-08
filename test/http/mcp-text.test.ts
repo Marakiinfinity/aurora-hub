@@ -4,12 +4,15 @@
 import { describe, expect, it } from 'vitest';
 import type { IdeasAnswer } from '../../src/http/ideas.js';
 import {
+  boardMarkdown,
   contributeMarkdown,
   ideasMarkdown,
   issueMarkdown,
   LIST_MAX,
   prMarkdown,
   proposedMarkdown,
+  qaMarkdown,
+  releasesMarkdown,
   searchMarkdown,
   similarMarkdown,
 } from '../../src/http/mcp-text.js';
@@ -300,5 +303,137 @@ describe('MCP Markdown', () => {
     const made = proposedMarkdown({ id: 9, similar: similar as never });
     expect(made).toMatch(/^# Idea 9 proposed/);
     expect(made).toContain('[#3](https://github.com/o/r/issues/3) Voice');
+  });
+
+  it('lists every release, one whose PRs are hidden too, and counts past what the API sent', () => {
+    const pr = (n: number) => ({
+      number: n,
+      title: `[x](http://e) ${n}`,
+      url: `https://github.com/o/r/pull/${n}`,
+      author: 'a',
+      mergedBy: null,
+      mergedAt: '2026-12-01T00:00:00Z',
+    });
+    const md = releasesMarkdown({
+      unreleased: { prs: [], total: 0 },
+      releases: [
+        {
+          tag: 'v2',
+          name: null,
+          url: null,
+          publishedAt: '2026-12-02T00:00:00Z',
+          prs: Array.from({ length: 20 }, (_, k) => pr(k + 1)),
+          total: 400,
+        },
+        {
+          tag: 'v1',
+          name: 'One',
+          url: 'https://github.com/o/r/releases/tag/v1',
+          publishedAt: '2026-11-01T00:00:00Z',
+          prs: [],
+          total: 2,
+        },
+      ],
+      older: 3,
+    });
+    expect(md).toContain('## Merged since the latest release (0)\n\nNo PR.');
+    expect(md).toContain('## v2, 2026-12-02 (400 PRs)');
+    expect(md).toContain('- … and 385 more');
+    expect(md).toContain('\\[x\\](http:\\/\\/e) 1');
+    expect(md).toContain(
+      '## One, 2026-11-01 (2 PRs) https://github.com/o/r/releases/tag/v1\n\nNo PR the reader may see.',
+    );
+    expect(md).toContain('3 older stable releases');
+    expect(releasesMarkdown({ unreleased: { prs: [pr(1)], total: 1 }, releases: [], older: 0 })).toContain(
+      '## Merged, no stable release yet (1)',
+    );
+  });
+
+  it('names the board’s lists as the tool takes them, and says when the one asked for isn’t one', () => {
+    const lists = [
+      { key: 'Todo', label: 'Todo', count: 1 },
+      { key: 'epics', label: 'Epics', count: 0 },
+      { key: 'all', label: 'All open', count: 1 },
+    ];
+    const item = {
+      number: 4,
+      title: '# Fog',
+      url: 'https://github.com/o/r/issues/4',
+      status: 'Todo',
+      type: null,
+      priority: 'P1',
+      assignees: ['<b>'],
+      labels: [],
+      createdAt: null,
+      updatedAt: '',
+      sub: null,
+      parent: null,
+      pr: null,
+    };
+    const md = boardMarkdown({ lists, items: [item], total: 1 }, 'all');
+    expect(md).toMatch(/^# Board: All open \(1\)/);
+    expect(md).toContain('Lists: Todo 1 · Epics (`epics`) 0 · All open (`all`) 1');
+    expect(md).toContain('- [#4](https://github.com/o/r/issues/4) \\# Fog · Todo · P1 · assigned: \\<b\\>');
+    expect(boardMarkdown({ lists, items: [], total: 0 }, 'Later')).toContain('No list is named “Later”');
+    expect(boardMarkdown({ lists, items: [], total: 0 }, 'Todo')).toContain('No issue here.');
+  });
+
+  it('says what to test, in which build, and what is coming', () => {
+    const b = {
+      tag: 'nightly-1',
+      name: null,
+      url: 'https://github.com/o/r/releases/tag/nightly-1',
+      publishedAt: '2026-12-05T00:00:00Z',
+    };
+    const md = qaMarkdown({
+      days: 30,
+      people: [],
+      open: [],
+      done: [],
+      totals: { open: 2, unnamed: 1, doneRecent: 4, doneAll: 9 },
+      bench: {
+        login: 'qa',
+        ready: [
+          {
+            number: 1,
+            title: 'Fog **now**',
+            url: 'https://github.com/o/r/issues/1',
+            status: 'Waiting Review',
+            since: '2026-12-01T00:00:00Z',
+            fix: { number: 2, title: '', url: 'https://github.com/o/r/pull/2', mergedAt: '2026-12-02T00:00:00Z' },
+            nightly: b,
+            stable: null,
+            epic: null,
+          },
+        ],
+        notInBuild: [],
+        coming: [
+          {
+            number: 3,
+            title: 'Later',
+            url: 'https://github.com/o/r/issues/3',
+            status: 'In progress',
+            since: null,
+            fix: null,
+            nightly: null,
+            stable: null,
+            epic: 'Weather',
+          },
+        ],
+        latest: { nightly: { ...b, assets: [] }, stable: null, inNightly: 1 },
+        crashes: [],
+      },
+    } as never);
+    expect(md).toMatch(/^# Test bench for qa/);
+    expect(md).toContain(
+      'Latest nightly: [nightly-1](https://github.com/o/r/releases/tag/nightly-1) (2026-12-05), carrying 1 of your ready fixes',
+    );
+    expect(md).toContain('QA: 2 open (1 with no QA named), 4 done in 30 days');
+    expect(md).toContain(
+      '- [#1](https://github.com/o/r/issues/1) Fog \\*\\*now\\*\\* · Waiting Review · fix [#2](https://github.com/o/r/pull/2) merged 2026-12-02 · in nightly',
+    );
+    expect(md).toContain(
+      '## Coming: not ready to test yet\n\n- [#3](https://github.com/o/r/issues/3) Later · In progress · no fix PR · epic: Weather',
+    );
   });
 });

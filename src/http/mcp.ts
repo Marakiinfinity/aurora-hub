@@ -26,14 +26,20 @@ import type { Similar } from '../ideas/store.js';
 import { AGENT_STAGES, type AgentToday, agentTodayMarkdown, UNTRUSTED_NOTE } from '../widgets/agent-today.js';
 import type { ContributeModel } from '../widgets/contribute.js';
 import type { IssueDetail } from '../widgets/pages.js';
+import { BOARD_STATUSES } from '../widgets/phase2.js';
+import type { ReleasesModel } from '../widgets/releases.js';
+import type { BoardAnswer } from './browse.js';
 import type { IdeasAnswer } from './ideas.js';
 import { PROMPTS, promptList, type Read } from './mcp-prompts.js';
 import {
+  boardMarkdown,
   contributeMarkdown,
   ideasMarkdown,
   issueMarkdown,
   prMarkdown,
   proposedMarkdown,
+  qaMarkdown,
+  releasesMarkdown,
   searchMarkdown,
   similarMarkdown,
 } from './mcp-text.js';
@@ -51,7 +57,8 @@ const SERVER_INFO = { name: 'aurora-hub', title: 'Aurora Hub', version: '1' };
 const INSTRUCTIONS =
   "The Aurora Hub of the reader's team: their Today (what to do now and next), issues, pull requests, search and " +
   'the issues offered to them to take, and the feature ideas the team votes on. Read-only, but for ' +
-  `propose_idea, which adds an idea for the team to vote on (never anything on GitHub). Prompts: start (a work ` +
+  `propose_idea, which adds an idea for the team to vote on (never anything on GitHub); a QA's Test bench, the ` +
+  `releases with their PRs, and the board's lists. Prompts: start (a work ` +
   `session), next (what to take), pr (where a PR stands), idea (draft a feature idea). ${UNTRUSTED_NOTE}`;
 
 /** JSON-RPC and MCP error codes. */
@@ -86,6 +93,18 @@ interface Tool {
   text?: (data: unknown, args: Record<string, unknown>) => string;
 }
 
+/**
+ * A board list as the API names it, whatever the case an agent wrote: the
+ * board's columns and `epics`/`all`. Another column (the board may have more)
+ * goes as written; the answer then names the lists there are.
+ */
+const boardList = (v: unknown) => {
+  const asked = typeof v === 'string' ? v.trim() : '';
+  if (!asked) return 'all';
+  const known = [...BOARD_STATUSES, 'epics', 'all'].find((k) => k.toLowerCase() === asked.toLowerCase());
+  return known ?? (/^all open$/i.test(asked) ? 'all' : asked);
+};
+
 const positive = (v: unknown) => (Number.isSafeInteger(v) && (v as number) > 0 ? (v as number) : null);
 
 export const TOOLS: Tool[] = [
@@ -94,7 +113,7 @@ export const TOOLS: Tool[] = [
     title: 'Today',
     description:
       "The reader's Today: what to do now, what is next, and what waits on others, each item with its next step. " +
-      'Narrow it to one of their roles or to some stages.',
+      'Narrow it to one of their roles or to some stages: `act` and `next` are Act now and Up next.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -228,6 +247,65 @@ export const TOOLS: Tool[] = [
     inputSchema: { type: 'object', additionalProperties: false },
     url: () => '/api/contribute',
     text: (data) => contributeMarkdown(data as ContributeModel),
+  },
+  {
+    name: 'test_bench',
+    title: 'Test bench',
+    description:
+      "A QA's Test bench: the issues given to the reader to test, whether each fix is in a published build (the " +
+      'nightly or a stable one), the latest builds, and crashes since the latest nightly; with the QA counts. ' +
+      'For someone whose access shows QA work.',
+    inputSchema: { type: 'object', additionalProperties: false },
+    url: () => '/api/qa',
+    text: (data) => qaMarkdown(data as Parameters<typeof qaMarkdown>[0]),
+  },
+  {
+    name: 'releases',
+    title: 'Releases',
+    description:
+      'The stable releases, newest first, each with the pull requests merged in it, and what merged since the ' +
+      'latest one (what the next release will carry).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        count: { type: 'integer', minimum: 1, maximum: 50, description: 'How many releases; 3 by default.' },
+      },
+      additionalProperties: false,
+    },
+    url: (a) => {
+      if (a.count === undefined) return '/api/releases?count=3';
+      const n = positive(a.count);
+      return n && n <= 50 ? `/api/releases?count=${n}` : { error: 'count is 1 to 50' };
+    },
+    text: (data) => releasesMarkdown(data as ReleasesModel),
+  },
+  {
+    name: 'board',
+    title: 'The board',
+    description:
+      "The repository's open issues, one list at a time: a board column (its Status, such as `Todo` or " +
+      '`In progress`), `epics`, or `all` (the default, every open issue); by Priority, Triage oldest first. ' +
+      'Narrowed by up to 8 words (number, title, labels, assignees, type, Priority, Status) and to the ' +
+      "reader's own (assigned or claimed) with `mine`. Every list comes with its count and the name to ask for it.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        list: { type: 'string', minLength: 1, description: 'A board Status, `epics` or `all`.' },
+        words: { type: 'string', description: 'Words every issue must match.' },
+        mine: { type: 'boolean', description: 'Only the issues assigned to the reader or claimed by them.' },
+      },
+      additionalProperties: false,
+    },
+    url: (a) => {
+      for (const k of ['list', 'words'] as const)
+        if (a[k] !== undefined && typeof a[k] !== 'string') return { error: `${k} is some words` };
+      if (a.mine !== undefined && typeof a.mine !== 'boolean') return { error: 'mine is true or false' };
+      const q = new URLSearchParams({ list: boardList(a.list) });
+      if (typeof a.words === 'string' && a.words.trim()) q.set('q', a.words);
+      if (a.mine) q.set('mine', '1');
+      return `/api/board?${q}`;
+    },
+    text: (data, a) => boardMarkdown(data as BoardAnswer, boardList(a.list)),
   },
 ];
 

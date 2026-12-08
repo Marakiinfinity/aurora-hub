@@ -34,7 +34,7 @@ models leave out the rest.
 | `GET /api/v1/today?role=&stage=`        | Your Today for an agent: a shape that holds still, a next step per item, JSON or Markdown ([below](#agents)) | read  |
 | `GET /api/v1/today/events?role=&stage=` | Server-sent events: told whenever that Today changes ([below](#told-of-a-change))                            | read  |
 | `GET /api/v1/openapi.json`              | The OpenAPI description of what an agent reads                                                               | —     |
-| `POST /mcp`                             | The Hub as an MCP server: seven read-only tools and `propose_idea` ([below](#mcp))                           | read  |
+| `POST /mcp`                             | The Hub as an MCP server: ten read-only tools and `propose_idea` ([below](#mcp))                             | read  |
 | `GET /api/me`                           | Who is signed in: roles, `access` (what they see, why), `owner` (or null), `token` and `grant`               | read  |
 | `GET /api/board?list=&q=&mine=1`        | One board list, searched                                                                                     | read  |
 | `GET /api/tasks?marker=&section=&q=`    | TASKS.md lines, by state and section, searched                                                               | read  |
@@ -372,16 +372,19 @@ an agent that takes tools rather than addresses, with a read token
 or does over HTTP, as each asks the API itself with the caller's
 credentials:
 
-| Tool            | Arguments                                  | Answers as                                                                        |
-| --------------- | ------------------------------------------ | --------------------------------------------------------------------------------- |
-| `today`         | `role` (a hat or `all`), `stages` (a list) | `/api/v1/today` (with an output schema)                                           |
-| `issue`         | `number`                                   | `/api/issues/:number`                                                             |
-| `pull_request`  | `number`                                   | `/api/prs/:number`                                                                |
-| `search`        | `query`                                    | `/api/search?q=`                                                                  |
-| `contribute`    | none                                       | `/api/contribute`                                                                 |
-| `ideas`         | none                                       | `/api/ideas`                                                                      |
-| `similar_ideas` | `title`                                    | `/api/ideas/similar?q=`                                                           |
-| `propose_idea`  | `title`, `body`, `areas`                   | `POST /api/ideas`: an idea in the reader's name, with no vote ([Ideas](ideas.md)) |
+| Tool            | Arguments                                                                                     | Answers as                                                                                                                                                 |
+| --------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `today`         | `role` (a hat or `all`), `stages` (a list)                                                    | `/api/v1/today` (with an output schema)                                                                                                                    |
+| `issue`         | `number`                                                                                      | `/api/issues/:number`                                                                                                                                      |
+| `pull_request`  | `number`                                                                                      | `/api/prs/:number`                                                                                                                                         |
+| `search`        | `query`                                                                                       | `/api/search?q=`                                                                                                                                           |
+| `contribute`    | none                                                                                          | `/api/contribute`                                                                                                                                          |
+| `ideas`         | none                                                                                          | `/api/ideas`                                                                                                                                               |
+| `similar_ideas` | `title`                                                                                       | `/api/ideas/similar?q=`                                                                                                                                    |
+| `propose_idea`  | `title`, `body`, `areas`                                                                      | `POST /api/ideas`: an idea in the reader's name, with no vote ([Ideas](ideas.md))                                                                          |
+| `test_bench`    | none                                                                                          | `/api/qa`: the reader's Test bench (to test, the fix's build, the latest builds, crashes) and the QA counts; refused without QA in their access            |
+| `releases`      | `count` (1–50, 3 by default)                                                                  | `/api/releases?count=`: the stable releases with their merged PRs, and what merged since the latest                                                        |
+| `board`         | `list` (a board Status in any case, `epics` or `all`, the default), `words` (up to 8), `mine` | `/api/board`: the repository's open issues on that list, by Priority (Triage oldest first), and every list's count and name; a list that isn't one says so |
 
 Each answers Markdown to read (`src/http/mcp-text.ts`), and the API's
 JSON as structured content. The Markdown opens with the note that titles
