@@ -498,7 +498,9 @@ up to three items in order, each `{"label":"bug"}`, `{"milestone":4}` or
 (a time to come) or when milestone `untilMilestone` (an open one) closes,
 one of them needed unless `follow` (the oldest open milestone, no items).
 An epic is an open epic on the board. Areas are
-labels in order; `overlaps` (`[{label, owner}]`) names the labels someone
+labels in order, and `epics`, numbers in order: an epic new to them is an
+open epic on the board (the error names the ones that aren't); one of
+theirs that has closed since may stay until removed; `overlaps` (`[{label, owner}]`) names the labels someone
 else's areas have too: a warning, not refused. The preview without `focus`
 uses the Focus in force, with `null` none.
 

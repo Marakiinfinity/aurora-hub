@@ -261,16 +261,23 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     const labels = cleanAreas(body?.labels);
     if (typeof labels === 'string') return reply.code(400).send({ error: `labels: ${labels}` });
     // No `epics`: the epics they have stay, so a client that sends only labels changes only those.
+    const held = (await loadTeamPriorities(o.db)).areaEpics?.[login.toLowerCase()] ?? [];
     let epics: number[];
-    if (body?.epics === undefined) epics = (await loadTeamPriorities(o.db)).areaEpics?.[login.toLowerCase()] ?? [];
+    if (body?.epics === undefined) epics = held;
     else {
       const e = cleanAreaEpics(body.epics);
       if (typeof e === 'string') return reply.code(400).send({ error: `epics: ${e}` });
-      if (e.length) {
+      // Only an epic new to them must be open: one of theirs that has closed since stays until a planner
+      // removes it (the readers skip it), so it never blocks an edit of their labels.
+      const added = e.filter((n) => !held.includes(n));
+      if (added.length) {
         const { snap } = await o.widgets.view(viewerOf(req));
         const open = new Set(snap.board.filter(isEpic).map((b) => b.number));
-        if (e.some((n) => !open.has(n)))
-          return reply.code(400).send({ error: 'epics: each is an open epic on the board' });
+        const wrong = added.filter((n) => !open.has(n));
+        if (wrong.length)
+          return reply
+            .code(400)
+            .send({ error: `epics: ${wrong.map((n) => `#${n}`).join(', ')} is not an open epic on the board` });
       }
       epics = e;
     }

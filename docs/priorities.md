@@ -127,8 +127,10 @@ the foot of the sidebar, Today's order line or the Control room):
   and **offer issues in their areas to devs**, each saved as it is ticked.
 - **Areas**: on the People tab, each person's row shows them (a label or
   an epic someone else has too in amber); their side panel edits them,
-  labels and epics (picked among the board's open epics), with a preview
-  (the Focus, then these areas). Everyone on the roster is listed,
+  labels and epics (picked among the board's open epics; one of theirs
+  that has closed since reads "no longer open", for the planner to remove,
+  and never blocks a change of the rest), with a preview (the Focus, then
+  these areas). Everyone on the roster is listed,
   and anyone else with areas, so a planner can set them before someone's
   first visit and clear a leaver's.
 - **History**: every change, on its tab.
