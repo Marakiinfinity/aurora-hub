@@ -215,7 +215,9 @@ or Markdown, each item with its next step (`/api/v1/openapi.json` describes
 it) and is told when it changes (`/api/v1/today/events`), or takes the Hub
 as an MCP server at `/mcp`, with read-only tools for Today, issues, PRs,
 search, the issues offered to them and the team's ideas, and one that
-proposes a feature idea for the team to vote on. An MCP client signs in
+proposes a feature idea for the team to vote on, answered as Markdown, and
+prompts that start a work session, pick what to take next, say where a PR
+stands or draft a feature idea. An MCP client signs in
 through the browser, with no token to paste
 (`claude mcp add --transport http aurora-hub https://hub.example.org/mcp`,
 or a custom connector in claude.ai):

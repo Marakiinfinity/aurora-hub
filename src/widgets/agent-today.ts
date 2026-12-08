@@ -180,7 +180,7 @@ const ROLE_NAME: Record<Hat, string> = {
 const STAGE_LABEL = Object.fromEntries(TODAY_GROUPS.map((g) => [g.id, g.label])) as Record<AgentStage, string>;
 
 /** Text from GitHub on one line, its Markdown made inert: it can't open a link, a heading or a code block. */
-function inert(text: string): string {
+export function inert(text: string): string {
   return text.replace(/\s+/g, ' ').replace(/([\\`*_[\]<>#|])/g, '\\$1');
 }
 

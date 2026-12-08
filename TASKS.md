@@ -210,6 +210,8 @@ in eleven pull requests; 1 to 3 don't depend on the writes.
   - ⬜ Later: the Allow page's answer is refused if a proxy in front sends `Referrer-Policy: no-referrer` (the browser then sends `Origin: null`), as `/auth/grant` already is.
   - ⬜ Later: the Hub must be served at the root of its address: an issuer with a path would need the metadata under `/.well-known/oauth-authorization-server/<path>`.
   - ⬜ Later: a client metadata document's host is looked up before it is fetched, and again by the fetch: a name that changes in between could reach an address inside the Hub's network.
+- 🟡 The MCP server's prompts and readable answers ([#101](https://github.com/Marakiinfinity/aurora-hub/issues/101); task `mcp-prompts`): every tool answers Markdown (`src/http/mcp-text.ts`), titles and names made inert, at most 15 lines a section, the JSON as structured content; four prompts (`src/http/mcp-prompts.ts`), the owner's choice: `start` (Today and their own Contribute part: what to do first), `next` (their offers and Up next: what to take, claiming stays theirs), `pr <number>` (what holds it, whose move, the next step) and `idea <title>` (what looks like it, then a draft the repository's way, proposed only once the person agrees), each carrying the Hub's data read with the caller's credentials (the owner's choice).
+  - To check once deployed: in Claude Code connected to the Hub, `/mcp__aurora-hub__start` gives what to do first from your Today; `/mcp__aurora-hub__pr 125` says where PR #125 stands; asking the agent about an issue shows the tool's Markdown, not JSON.
 
 ## Ideas
 
