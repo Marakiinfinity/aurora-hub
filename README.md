@@ -95,7 +95,10 @@ as its writer, and a planner's or maintainer's close or reopen).
 - **The Test bench** at `/qa`: a QA's issues ready to test, each with the
   PR that fixes it and the nightly and release that carry it (by time), those
   not in a build yet and those coming, the latest nightly to download and the
-  crashes since; and the team's tab, the issues given to each QA, those with
+  crashes since. **A test** of each: the fix PR's How to test steps as a
+  checklist (passed, failed, blocked or skipped, with a note), the build and
+  the environment, saved as the tester goes and picked up on another device;
+  and the team's tab, the issues given to each QA, those with
   none named or missing the label flagged, and how many each has done
   ([the dashboard](docs/dashboard.md#qa)).
 - **The Control room** at `/plan`, the planners' home: six cards (where

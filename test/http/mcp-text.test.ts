@@ -415,6 +415,7 @@ describe('MCP Markdown', () => {
             nightly: b,
             stable: null,
             epic: null,
+            run: { done: 1, total: 2 },
           },
         ],
         notInBuild: [
@@ -503,7 +504,7 @@ describe('MCP Markdown', () => {
     );
     // The fix's How to test, under its issue, as written by its author and made inert.
     expect(md).toContain(
-      'waiting since 2026-12-01\n  1. Open the \\*\\*map\\*\\*. Expect: the fog thins.\n  2. Fly over it.\n',
+      'waiting since 2026-12-01 · your test under way: 1 of 2 steps\n  1. Open the \\*\\*map\\*\\*. Expect: the fog thins.\n  2. Fly over it.\n',
     );
     // No steps: the author's words, said when the PR was asked for them, nothing for an older one.
     expect(md).toContain('merged 2026-12-03 · no test steps: “\\_Not applicable: CI only.\\_”\n');

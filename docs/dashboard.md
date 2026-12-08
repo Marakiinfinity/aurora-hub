@@ -595,7 +595,11 @@ branch without the fix would still be named.
   A fix whose author wrote `Not applicable.` shows their words; one with
   none says so, unless it was opened before the template asked for them. Today's
   To test counts more: it also has those whose fix is open or in no build
-  yet, which the bench puts below.
+  yet, which the bench puts below. Each has **Start test**, or **Continue
+  test** with how many steps have a result once one is under way
+  ([the test page](#the-test-page)); a row elsewhere on the bench shows it
+  too while its test is under way. Not under View as: that bench is read
+  only.
 - **Not in a build yet**: the fix merged after the latest nightly and the
   latest stable release, not answered by them; it moves to Ready to test by
   itself once the next nightly is published.
@@ -612,6 +616,45 @@ level, on the bench only and only as it shows them ([Access](access.md)).
 Merged fixes are read back 120 days: an issue given to test whose fix is
 older shows no PR. The builds are read back to the oldest of them, with
 every stable release, past the snapshot's latest 20.
+
+### The test page
+
+`/qa/test/<n>` (`web/src/TestRun.tsx`, `GET /api/qa/test/<n>`,
+`src/http/qa-runs.ts`): a QA's test of an issue (#101), from their Test
+bench. The QA the board gives the issue to runs it (the owner's choice);
+anyone else whose QA access shows the issue reads its runs, without the fix
+or its steps, which are shown to the QA given it only ([Access](access.md)).
+
+- **Start test** copies the fix PR's How to test steps, as the bench shows
+  them, into a run: a checklist where each step is **Passed**, **Failed**,
+  **Blocked** or **Skipped** (picked again, it is taken back), with a note.
+  With no steps (the PR gives none, or there is no PR), the run has the
+  build, the environment and the notes alone.
+- **The build** starts as the one the bench names for the fix (its nightly,
+  else its stable release) and is picked from the builds published after
+  the fix merged, nightlies and versions, newest first (8 at most; with no
+  merged fix, the latest nightly and stable), or typed. **The environment**
+  (OS, grid or region) starts as the tester's last run gave it. **Notes**
+  for the rest.
+- **Saved as the tester goes**: a result at once, a field 0.8 s after the
+  last key or on leaving it, each change by itself, so two devices saving
+  different steps keep both; the page says when it last saved, or why it
+  couldn't. The run picks up on another device or after a reload.
+- **When the fix PR's steps change** while a run is under way (a step's
+  words or Expect, spacing aside, or a step added or taken out), the run
+  keeps its copy and says so; **Use the new steps** (the owner's choice:
+  offered, never forced) moves it to them, a step whose words and Expect
+  didn't change keeping its result and note wherever it moved, the others
+  empty (`src/domain/qa-runs.ts carryOutcomes`).
+- **One test at a time** per tester and issue (the owner's choice): **Drop
+  this test** keeps it in the issue's **Runs**, with its results; Start test
+  then begins a new one, empty.
+- **Runs**: the issue's runs, everyone's, the latest started first (20 at
+  most), each folded to who, its state, how many steps have a result, the
+  build and when it started, then its environment, each step's result and
+  note, and its notes.
+
+Nothing is written to GitHub: the tester reports on the issue as before.
 
 **Team**, every QA's issues:
 

@@ -183,4 +183,11 @@ describe('the Test bench', () => {
     expect([three?.nightly, three?.stable?.tag]).toEqual([null, 'v1.1']);
     expect(b.notInBuild).toEqual([]);
   });
+
+  it('says how far their test under way is, on the issue it tests; null elsewhere', () => {
+    const b = buildBench('ann', snap(), fixes, RELEASES, NOW, new Map([[3, { done: 1, total: 2 }]]));
+    const all = [...b.ready, ...b.notInBuild, ...b.coming];
+    expect(all.find((i) => i.number === 3)?.run).toEqual({ done: 1, total: 2 });
+    expect(all.filter((i) => i.number !== 3).every((i) => i.run === null)).toBe(true);
+  });
 });

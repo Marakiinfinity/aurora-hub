@@ -42,6 +42,7 @@ import { Settings, type SettingsAt } from './Settings';
 import { liveText, Sidebar, TabBar } from './Sidebar';
 import { savedStart, startOf } from './startPage';
 import { TeamPage } from './Team';
+import { TestRunPage } from './TestRun';
 import { TodayPage } from './Today';
 import { setActCount, setPageTitle } from './title';
 import type { Access, MeModel, SessionUser, TodayModel, WidgetId } from './types';
@@ -156,7 +157,14 @@ function App() {
   // View as belongs to the Control room: its entry is marked there.
   // View as is the Control room's; the Team page's tabs are the Team page's.
   const here: NavPage | undefined = navAt(
-    route.page === 'view-as' ? '/plan' : route.page === 'team' ? '/plan/team' : path,
+    route.page === 'view-as'
+      ? '/plan'
+      : route.page === 'team'
+        ? '/plan/team'
+        : // A test is the Test bench's.
+          route.page === 'qa-test'
+          ? '/qa'
+          : path,
     offered,
   );
   // Act now's count of each role, on its button; on the sidebar, the count of the role picked, as Today shows it.
@@ -241,6 +249,8 @@ function App() {
             <Redirect to="/pulls" />
           ) : route.page === 'qa' ? (
             <QaPage />
+          ) : route.page === 'qa-test' ? (
+            <TestRunPage number={route.number} />
           ) : route.page === 'contribute' ? (
             // A planner's Contribute is their Offers, under the Control room: once the Hub knows who they are.
             !known ? null : access?.from === 'planner' ? (

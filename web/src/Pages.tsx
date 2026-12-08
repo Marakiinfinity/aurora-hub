@@ -66,7 +66,7 @@ function usePage<T>(own: string) {
   });
 }
 
-function useTitle(title: string) {
+export function useTitle(title: string) {
   useEffect(() => {
     setPageTitle(title);
     return () => {
@@ -89,7 +89,7 @@ function People({ logins }: { logins: string[] }) {
   );
 }
 
-function Shell({
+export function Shell({
   title,
   github,
   children,
@@ -190,7 +190,7 @@ function Section({
   );
 }
 
-function Status({ error, what, invalid }: { error: unknown; what: string; invalid?: string }) {
+export function Status({ error, what, invalid }: { error: unknown; what: string; invalid?: string }) {
   if (!error) return <p className="empty">Loading…</p>;
   const code = (error as Error).message;
   if (code === '404') return <p className="empty">The Hub doesn't have {what}.</p>;

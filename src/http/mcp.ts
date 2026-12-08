@@ -253,7 +253,8 @@ export const TOOLS: Tool[] = [
     title: 'Test bench',
     description:
       "A QA's Test bench: the issues given to the reader to test, whether each fix is in a published build (the " +
-      "nightly or a stable one) and its PR's How to test steps, the latest builds, and crashes since the latest nightly; with the QA counts. " +
+      "nightly or a stable one), its PR's How to test steps and the reader's test under way, the latest builds, and " +
+      'crashes since the latest nightly; with the QA counts. ' +
       'For someone whose access shows QA work.',
     inputSchema: { type: 'object', additionalProperties: false },
     url: () => '/api/qa',

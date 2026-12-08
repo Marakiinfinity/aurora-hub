@@ -9,6 +9,7 @@ export type { AgentSession } from '../../src/db/schema.js';
 export type { IdeaStage } from '../../src/domain/ideas.js';
 export type { Age, LaneId } from '../../src/domain/pipeline.js';
 export type { ProfileEntry, RankWhy } from '../../src/domain/priorities.js';
+export type { StepOutcome, StepResult } from '../../src/domain/qa-runs.js';
 export type { TaskMarker } from '../../src/domain/tasks.js';
 export type { AccessAnswer, AccessLogin, AccessPerson, AccessRole, AccessTeam } from '../../src/http/access.js';
 export type { BoardAnswer, BoardItem, TasksAnswer } from '../../src/http/browse.js';
@@ -21,6 +22,7 @@ export type {
   NamedItem,
   PrioritiesAnswer,
 } from '../../src/http/priorities.js';
+export type { RunView, TestBuild, TestPage } from '../../src/http/qa-runs.js';
 export type { SearchAnswer } from '../../src/http/search.js';
 export type { HubStatus } from '../../src/http/status.js';
 export type { IdeaPr, IdeaView, Similar } from '../../src/ideas/store.js';

@@ -341,6 +341,7 @@ function benchLine(i: BenchItem): string {
       i.nightly ? `in nightly ${build(i.nightly)}` : i.stable ? `in ${build(i.stable)}` : null,
       i.since && `waiting since ${day(i.since)}`,
       i.epic && `epic: ${inert(i.epic)}`,
+      i.run && `your test under way: ${i.run.done} of ${i.run.total} steps`,
       i.fix && !i.fix.steps.length && i.fix.notApplicable && `no test steps: “${inert(i.fix.notApplicable)}”`,
       i.fix && !i.fix.steps.length && !i.fix.notApplicable && askedForSteps(i.fix.createdAt) && 'gives no test steps',
     ]) + benchSteps(i)

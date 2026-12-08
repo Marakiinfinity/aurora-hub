@@ -66,7 +66,7 @@ test("the QA page: each QA's open and done issues, and one QA's alone", async ({
   await expect(page).toHaveTitle(/^(\(\d+\) )?QA · Aurora Hub$/);
   // Not a QA: the team's lists first.
   await expect(page.getByRole('radio', { name: 'Team' })).toBeChecked();
-  await expect(page.locator('.page-summary')).toContainText('6 open issues with a QA, 1 with none named');
+  await expect(page.locator('.page-summary')).toContainText('7 open issues with a QA, 1 with none named');
   await expect(page.locator('.page-summary')).toContainText('2 done in the last 30 days, 3 in all');
   const ann = page.locator('.qa-people tr', { hasText: 'qa-ann' });
   await expect(ann.locator('td')).toHaveText(['qa-ann', '3', '1', '2', '2 d', '']);
@@ -81,5 +81,5 @@ test("the QA page: each QA's open and done issues, and one QA's alone", async ({
   );
   await expect(section(page, 'Done in the last 30 days').locator('li')).toHaveText([/#924/]);
   await page.getByRole('button', { name: 'qa-ann only' }).click();
-  await expect(open.locator('li')).toHaveCount(7);
+  await expect(open.locator('li')).toHaveCount(8);
 });

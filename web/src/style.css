@@ -4903,3 +4903,201 @@ button.hp-opt:hover {
 .bench-steps-none {
   margin: var(--sp-1) 0;
 }
+
+/* A QA's test of an issue (web/src/TestRun.tsx): the steps as a checklist, saved as the tester goes. */
+.test-run {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  max-width: 960px;
+}
+.test-lead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  margin: 0;
+}
+.test-start,
+.test-form,
+.test-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+}
+.test-start-text {
+  margin: 0;
+}
+.test-start-button {
+  align-self: flex-start;
+}
+.test-changed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 3px solid var(--warn);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+}
+.test-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--sp-3);
+}
+.test-field,
+.test-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  color: var(--muted);
+  font-size: var(--fs-13);
+}
+.test-fields input,
+.test-notes textarea,
+.test-note {
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface-0);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-14);
+}
+.test-notes textarea {
+  resize: vertical;
+}
+.test-fields input:focus-visible,
+.test-notes textarea:focus-visible,
+.test-note:focus-visible {
+  outline: 2px solid var(--violet-light);
+  outline-offset: 1px;
+}
+.test-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.test-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--sp-2) var(--sp-3);
+  align-items: start;
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 3px solid transparent;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.test-step.passed {
+  border-left-color: var(--success);
+}
+.test-step.failed {
+  border-left-color: var(--danger);
+}
+.test-step.blocked {
+  border-left-color: var(--warn);
+}
+.test-step.skipped {
+  border-left-color: var(--muted-dim);
+}
+.test-step-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-half);
+  /* A long URL or command in a step wraps rather than widening the row. */
+  overflow-wrap: anywhere;
+}
+.test-expect {
+  color: var(--muted);
+}
+/* The list's own numbers go with its grid rows: each step says its own. */
+.test-step-number {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.test-note {
+  grid-column: 1 / -1;
+  font-size: var(--fs-13);
+}
+/* Each result in its own colour once picked, the text on it readable on both themes. */
+.test-results label.active.passed {
+  background: var(--success);
+  color: var(--surface-0);
+}
+.test-results label.active.failed {
+  background: var(--danger);
+  color: var(--surface-0);
+}
+.test-results label.active.blocked {
+  background: var(--warn);
+  color: var(--surface-0);
+}
+.test-results label.active.skipped {
+  background: var(--muted-dim);
+  color: var(--surface-0);
+}
+.test-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+.test-foot .spacer {
+  flex: 1;
+}
+.test-error {
+  margin: 0;
+  color: var(--danger);
+}
+.test-history-title {
+  margin: 0;
+  font-size: var(--fs-14);
+}
+.test-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.test-history-run {
+  cursor: pointer;
+}
+.test-history-steps {
+  margin: var(--sp-2) 0 0;
+  padding-left: var(--sp-5);
+}
+.test-history-step {
+  margin-bottom: var(--sp-1);
+  overflow-wrap: anywhere;
+}
+.test-result {
+  display: block;
+}
+.test-result.passed {
+  color: var(--success);
+}
+.test-result.failed {
+  color: var(--danger);
+}
+.test-result.blocked {
+  color: var(--warn);
+}
+.test-history-notes {
+  white-space: pre-wrap;
+}
+/* On a phone: the result buttons under the step, across the row. */
+@media (max-width: 640px) {
+  .test-step {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .test-results {
+    flex-wrap: wrap;
+  }
+}

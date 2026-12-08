@@ -5,7 +5,7 @@
 // a test pins `now`.
 
 import type { Db } from '../../src/db/client.js';
-import { featureIdeas, ideaVotes } from '../../src/db/schema.js';
+import { featureIdeas, ideaVotes, qaRuns } from '../../src/db/schema.js';
 import { TEST_STEPS_SINCE } from '../../src/domain/pr-description.js';
 import { parseTaskLines } from '../../src/domain/tasks.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
@@ -27,7 +27,8 @@ export const HIDDEN = ['on-hold', 'waiting-for-slot'];
 /** The stand-in user: a dev, and a planner. */
 export const PLANNERS = ['tester'];
 /** QAs who can sign in (e2e-as), on the QA team. */
-export const QAS = ['qa-ann', 'qa-ben'];
+// qa-cy runs a test (qa-runs.spec): qa-ann stays signed out for access.spec, qa-ben's home is counted elsewhere.
+export const QAS = ['qa-ann', 'qa-ben', 'qa-cy'];
 /** Someone outside the organisation, whom a planner lets sign in by login. */
 export const CONTRIBUTOR = { id: 50, login: 'Cleo' };
 /** An outside contributor on a sign-in team as contributor, with PRs of their own (#47, #48). */
@@ -248,6 +249,8 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
     qaIssue(927, 'Old idea', 'Done', 'qa-ben', { ...closed(3), stateReason: 'NOT_PLANNED' }),
     // Its fix merged after the latest nightly: not in a build yet, on qa-ann's Test bench.
     qaIssue(931, 'Cloud shadows render', 'Waiting Review', 'qa-ann'),
+    // qa-cy's, fixed by #920's PR too: the test run (qa-runs.spec).
+    qaIssue(936, 'Chat tabs after a relog', 'Waiting Review', 'qa-cy'),
   ])
     await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
   // The fixes of qa-ann's issues, around the latest nightly: #920's in it, #931's after it. Both
@@ -274,13 +277,15 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
           author: { login: 'dana' },
           mergedAt: ago(hours),
           mergedBy: { login: n === 61 ? 'tester' : 'erin' },
-          closingIssuesReferences: { nodes: closes ? [{ number: closes }] : [] },
+          closingIssuesReferences: {
+            nodes: closes ? [{ number: closes }, ...(n === 60 ? [{ number: 936 }] : [])] : [],
+          },
           // #931's fix, opened after the How to test rule started, gives no steps: the bench says so.
           ...(n === 61 ? { createdAt: new Date(TEST_STEPS_SINCE + 3_600_000).toISOString() } : {}),
           // #920's fix gives its testers their steps (the Test bench shows them).
           ...(n === 60
             ? {
-                body: 'Closes #920\n\n## How to test\n\n1. Open three chat tabs: local, a group and an IM.\n   Expect: they show in the order you opened them.\n2. Drag the IM tab first, then close and reopen the chat window.\n   Expect: the IM tab is still first.\n',
+                body: 'Closes #920\nCloses #936\n\n## How to test\n\n1. Open three chat tabs: local, a group and an IM.\n   Expect: they show in the order you opened them.\n2. Drag the IM tab first, then close and reopen the chat window.\n   Expect: the IM tab is still first.\n',
               }
             : {}),
         },
@@ -321,6 +326,29 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
     parseTaskLines('## Priority\n- ⬜ Volumetric fog\n- 🔧 Wind debris\n## Rendering\n- ✅ Water\n- ⬜ Fog colour\n'),
   );
   await seedIdeas(db);
+  // qa-cy's test of #936 under way, started before its PR's author reworded step 2: the page
+  // offers the new steps, step 1's result kept.
+  await db.insert(qaRuns).values({
+    issueNumber: 936,
+    login: 'qa-cy',
+    prNumber: 60,
+    steps: [
+      {
+        number: 1,
+        step: 'Open three chat tabs: local, a group and an IM.',
+        expect: 'they show in the order you opened them.',
+      },
+      { number: 2, step: 'Drag the IM tab first, then reopen the window.', expect: 'the IM tab is first.' },
+    ],
+    outcomes: [
+      { result: 'passed', note: '' },
+      { result: 'failed', note: 'second after reopening' },
+    ],
+    build: 'nightly-2026.11.28',
+    environment: 'Windows 11, Aditi beta grid',
+    startedAt: new Date(now.getTime() - 3_600_000).toISOString(),
+    updatedAt: new Date(now.getTime() - 3_600_000).toISOString(),
+  });
 }
 
 /**

@@ -229,6 +229,10 @@ What each kind holds:
   to test section, written for the testers (the owner's choice). The rest
   of their description, their CI, reviews and comments, and the PR
   anywhere else, still follow their PRs level. A QA lead who sees all QA work gets this only for their own.
+  The test page follows the QA level: the QA the board gives an issue to
+  runs its test, with its fix and steps; anyone whose QA level shows the
+  issue reads its runs, the steps the testers copied included, but not the
+  fix.
 
 Milestones (their counts), releases, CI, the runners, `TASKS.md` and the
 reporters' tasks (Work in progress: each person's task, branch and last

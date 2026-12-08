@@ -39,6 +39,8 @@ export type Route =
   | { page: 'ship' }
   | { page: 'today' }
   | { page: 'qa' }
+  /** A QA's test of an issue (web/src/TestRun.tsx). */
+  | { page: 'qa-test'; number: number }
   | { page: 'contribute' }
   /** A page of dashboard cards (web/src/nav.ts): People, Builds, Board… */
   | { page: 'cards'; path: string }
@@ -67,6 +69,8 @@ export function parseRoute(path: string): Route {
   if (path === '/pulls') return { page: 'pulls' };
   if (path === '/today') return { page: 'today' };
   if (path === '/qa') return { page: 'qa' };
+  const test = /^\/qa\/test\/([1-9]\d{0,8})$/.exec(path);
+  if (test) return { page: 'qa-test', number: Number(test[1]) };
   if (path === '/contribute') return { page: 'contribute' };
   if (CARD_PAGES[path]) return { page: 'cards', path };
   // As APP_PAGES has it: PR numbers start at 1.

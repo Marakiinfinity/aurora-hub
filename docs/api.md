@@ -25,6 +25,7 @@ models leave out the rest.
 | `GET /api/epics/:number`                | An epic: its sub-issues by board column, with the PRs closing them                                           | read  |
 | `GET /api/milestones/:number`           | A milestone: its issues by board column, its epics                                                           | read  |
 | `GET /api/qa`                           | The issues given to a QA, and what each QA has done ([below](#people-epics-and-milestones))                  | read  |
+| `GET /api/qa/test/:number`              | A QA's test of an issue: its fix and steps, the builds, the run under way, its runs ([below](#qa-test-runs)) | read  |
 | `GET /api/releases?count=`              | The newest stable releases and the PRs merged in each ([below](#releases))                                   | read  |
 | `GET /api/contribute`                   | The issues offered to you to take, and yours; a planner: everyone's ([below](#people-epics-and-milestones))  | read  |
 | `GET /api/plan`                         | The planners' Control room ([below](#people-epics-and-milestones)); 403 for anyone else                      | read  |
@@ -209,7 +210,42 @@ nothing to test (else null),
 `nightly` and `stable` as `{ tag, name, url, publishedAt }` or null),
 `latest` (`nightly` and `stable`, each with its `assets` as
 `{ name, url }`, and `inNightly`) and `crashes` (`signature`, `title`,
-`url`, `reports`, `isNew`).
+`url`, `reports`, `isNew`). Each bench item also has `run`, the reader's
+test under way as `{ done, total }` (the steps given a result, of all of
+them), or null.
+
+### QA test runs
+
+`GET /api/qa/test/:number` ([the test page](dashboard.md#the-test-page)):
+`issue` (`number`, `title`, `url`, `state`, `status`, `qa`), `mayTest`
+(whether the reader runs it: the QA the board gives it to), `fix` (as the
+bench's, for that QA only; else null), `builds` (`{ tag, name, url,
+publishedAt, kind }`, `kind` `nightly` or `stable`), `run` (the reader's
+under way, or null), `newSteps` (`{ pr, steps }` when the fix PR's steps are
+no longer those the run started from; else null), `lastEnvironment` and
+`history` (the issue's other runs, everyone's, the latest first, 20 at
+most). A run is `{ id, login, state, prNumber, steps, outcomes, build,
+environment, notes, startedAt, updatedAt, endedAt, progress }`: `state`
+`open` or `dropped`, `outcomes` one `{ result, note }` per step, `result`
+one of `passed`, `failed`, `blocked`, `skipped` or null, and `progress`
+`{ done, total }`. 403 without QA access, 404 for an issue the reader's QA
+access doesn't show.
+
+Its changes, for the QA the board gives the issue to, from the Hub's page
+(a session and its exact Origin; a token is refused: agents don't test):
+
+- `POST /api/qa/test/:number/run` starts their run (201), or gives the one
+  already open (200): the page's answer.
+- `PATCH /api/qa/test/:number/run` saves a change: `step` as
+  `{ index, result?, note? }` (`result` null clears it), `build` (200
+  characters at most), `environment` (500), `notes` (10,000); a note is
+  2,000 at most. Answers the run; 400 for a change it can't take, 409 with no
+  run under way.
+- `POST /api/qa/test/:number/run/steps` moves their run to the fix PR's
+  current steps: `{ run, kept, cleared }`, the results kept and cleared.
+- `POST /api/qa/test/:number/run/drop` drops it (204): kept in the history.
+
+Another reader gets 403 on each.
 
 `GET /api/plan` ([the Control room](dashboard.md#control-room)), for a
 planner: `act` (their project manager's work items, as
@@ -376,19 +412,19 @@ an agent that takes tools rather than addresses, with a read token
 or does over HTTP, as each asks the API itself with the caller's
 credentials:
 
-| Tool            | Arguments                                                                                     | Answers as                                                                                                                                                                |
-| --------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `today`         | `role` (a hat or `all`), `stages` (a list)                                                    | `/api/v1/today` (with an output schema)                                                                                                                                   |
-| `issue`         | `number`                                                                                      | `/api/issues/:number`                                                                                                                                                     |
-| `pull_request`  | `number`                                                                                      | `/api/prs/:number`                                                                                                                                                        |
-| `search`        | `query`                                                                                       | `/api/search?q=`                                                                                                                                                          |
-| `contribute`    | none                                                                                          | `/api/contribute`                                                                                                                                                         |
-| `ideas`         | none                                                                                          | `/api/ideas`                                                                                                                                                              |
-| `similar_ideas` | `title`                                                                                       | `/api/ideas/similar?q=`                                                                                                                                                   |
-| `propose_idea`  | `title`, `body`, `areas`                                                                      | `POST /api/ideas`: an idea in the reader's name, with no vote ([Ideas](ideas.md))                                                                                         |
-| `test_bench`    | none                                                                                          | `/api/qa`: the reader's Test bench (to test, the fix's build and its How to test steps, the latest builds, crashes) and the QA counts; refused without QA in their access |
-| `releases`      | `count` (1–50, 3 by default)                                                                  | `/api/releases?count=`: the stable releases with their merged PRs, and what merged since the latest                                                                       |
-| `board`         | `list` (a board Status in any case, `epics` or `all`, the default), `words` (up to 8), `mine` | `/api/board`: the repository's open issues on that list, by Priority (Triage oldest first), and every list's count and name; a list that isn't one says so                |
+| Tool            | Arguments                                                                                     | Answers as                                                                                                                                                                                      |
+| --------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `today`         | `role` (a hat or `all`), `stages` (a list)                                                    | `/api/v1/today` (with an output schema)                                                                                                                                                         |
+| `issue`         | `number`                                                                                      | `/api/issues/:number`                                                                                                                                                                           |
+| `pull_request`  | `number`                                                                                      | `/api/prs/:number`                                                                                                                                                                              |
+| `search`        | `query`                                                                                       | `/api/search?q=`                                                                                                                                                                                |
+| `contribute`    | none                                                                                          | `/api/contribute`                                                                                                                                                                               |
+| `ideas`         | none                                                                                          | `/api/ideas`                                                                                                                                                                                    |
+| `similar_ideas` | `title`                                                                                       | `/api/ideas/similar?q=`                                                                                                                                                                         |
+| `propose_idea`  | `title`, `body`, `areas`                                                                      | `POST /api/ideas`: an idea in the reader's name, with no vote ([Ideas](ideas.md))                                                                                                               |
+| `test_bench`    | none                                                                                          | `/api/qa`: the reader's Test bench (to test, the fix's build and its How to test steps, their test under way, the latest builds, crashes) and the QA counts; refused without QA in their access |
+| `releases`      | `count` (1–50, 3 by default)                                                                  | `/api/releases?count=`: the stable releases with their merged PRs, and what merged since the latest                                                                                             |
+| `board`         | `list` (a board Status in any case, `epics` or `all`, the default), `words` (up to 8), `mine` | `/api/board`: the repository's open issues on that list, by Priority (Triage oldest first), and every list's count and name; a list that isn't one says so                                      |
 
 Each answers Markdown to read (`src/http/mcp-text.ts`), and the API's
 JSON as structured content. The Markdown opens with the note that titles
