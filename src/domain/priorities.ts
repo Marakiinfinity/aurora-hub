@@ -73,7 +73,6 @@ export interface Focus {
   setAt: string;
 }
 
-/** The planners' steering: the Focus, reviews before new work, each person's Areas. */
 /**
  * An issue or PR the planners highlight: it goes to the top of its Priority
  * (`compareRanked`), for everyone (`for` empty) or only the people it names
@@ -109,6 +108,7 @@ export const highlightOf = (lit: ReadonlyMap<number, Highlight>, n: number): Ran
   return h ? { note: h.note, personal: h.for.length > 0 } : undefined;
 };
 
+/** The planners' steering: the Focus, reviews before new work, each person's Areas. */
 export interface TeamPriorities {
   focus: Focus | null;
   /** The PRs ready for someone's review come before their new work. */
@@ -449,7 +449,9 @@ export interface ReviewRecord {
  * reviewer; a PR whose author has a reviewer of record, only that reviewer
  * for RECORD_DAYS from `since` (when it was opened), then every
  * reviewer; any other PR, every reviewer. No reviewer named: everyone, as
- * before. `record`: the PR's reviewer of record, when its author has one.
+ * before; nor any but the PR's author, who never reviews their own: everyone
+ * too, or a lone reviewer's PRs would be suggested to nobody. `record`: the
+ * PR's reviewer of record, when its author has one.
  */
 export function reviewRoute(
   login: string,
@@ -458,10 +460,10 @@ export function reviewRoute(
   reviewers: Record<string, string[]> | undefined,
   now: Date,
 ): { suggest: boolean; record: ReviewRecord | null } {
-  const named = Object.entries(reviewers ?? {});
+  const a = author?.toLowerCase();
+  const named = Object.entries(reviewers ?? {}).filter(([r]) => r !== a);
   if (!named.length) return { suggest: true, record: null };
   const me = login.toLowerCase();
-  const a = author?.toLowerCase();
   const of = a ? named.find(([, cs]) => cs.includes(a))?.[0] : undefined;
   const from = Date.parse(since ?? '');
   const record = of

@@ -58,7 +58,7 @@ export interface RowProps {
   /** Highlighted by the planners: the reason ends with a green star, the note on hover. */
   highlight?: { note: string | null } | null;
   /**
-   * A highlight or an Urgent issue of the page's highest Priority with one (web/src/Highlight.tsx
+   * A highlight or an Urgent issue of the page's highest Priority with one (web/src/moving.ts
    * `movingOf`): a highlight's moving edge and sheen, an Urgent issue's pulse.
    */
   moving?: boolean;
@@ -269,6 +269,7 @@ const REASONS: Record<WorkItem['reason'], { text: string; tone?: Tone; theirs?: 
   urgent: { text: 'Start it: urgent', tone: 'danger', theirs: 'Urgent, not started' },
   claimed: { text: 'Start it', theirs: 'Claimed' },
   'area-open': { text: 'Unassigned' },
+  offered: { text: 'Offered to you', theirs: 'Offered' },
   highlighted: { text: 'Look at it', theirs: 'Highlighted for them' },
   'in-progress': { text: 'In progress' },
   'awaits-decision': { text: 'Waiting for a decision', tone: 'warn' },
