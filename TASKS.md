@@ -205,6 +205,9 @@ in eleven pull requests; 1 to 3 don't depend on the writes.
   - ⬜ Later: not tried against GitHub itself: GraphQL's `closeIssue` with `duplicateIssueId` for a duplicate (otherwise it fails, said in the history), the App reopening an issue a person closed, and the board's own workflows (Item closed → Done) racing the Hub's move; a comment's language and facts stay the writer's (the check only finds what it can name).
   - ⬜ Later: the draft check has no way past: a comment that must name an assistant (a viewer feature built on one, an avatar called Claude) is written on GitHub.
 - ⬜ PR 7 to 11: QA steps, test runs and reports, agents' drafts, review claims ([#101](https://github.com/Marakiinfinity/aurora-hub/issues/101)).
+- 🟡 A claim's assignment is always tried ([#101](https://github.com/Marakiinfinity/aurora-hub/issues/101); task `assign-always-tried`): GitHub's "can they be assigned?" check answered the App 404 for a maintainer it would take, so claims stayed `hub-only` with nothing sent; the App now sends the assignment whatever the check says and decides on GitHub's answer: assigned, a refusal failed with GitHub's own words, or an assignee GitHub left off, explained by the check (the person's case, skipped, or the installation's, failed); the Hub logs the installation's granted permissions at start and warns for each write switched on whose permission it lacks.
+  - Check on the deployment: a fresh claim (Never mind, then claim again) assigns its claimer on GitHub; the start log lists `"issues":"write"`.
+  - ⬜ Later: the claimer's "I'm taking this one." still asks GitHub's check first; if it answers the App 404 for someone it would take, a team member who gave their leave gets the comment too.
 
 ## Ideas
 

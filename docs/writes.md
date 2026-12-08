@@ -98,7 +98,14 @@ A contributor claims an issue offered to them on Contribute (the
   the issue's only assignee.
 - GitHub assigns only someone who may be: anyone with write access, an
   organisation member with read access, or anyone who has commented on the
-  issue (asked per issue first). When they can't be yet (an outside
+  issue. The App always tries the assignment, and only GitHub's answer
+  decides: a refusal (a 403, the installation's Issues: Read and write not
+  accepted) fails it with what GitHub said; an assignee GitHub left off
+  without an error is then checked against its rule (`GET …/assignees/…`),
+  which names the person's case (skipped, below) or the installation's
+  (failed: GitHub says they can be assigned). That check alone never stops
+  an assignment: GitHub answered it 404 to the App for a maintainer it
+  would have taken. When they can't be yet (an outside
   contributor who hasn't commented), and they let the Hub comment as them
   ([below](#as-the-person)), the Hub says "I'm taking this one." on the
   issue as them first, and then assigns them. Without their leave the
