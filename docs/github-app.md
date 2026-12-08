@@ -115,7 +115,11 @@ After `docker compose up -d` on the server:
   `history read` with the merged PRs and releases (`history not read`: it
   is tried again at the next start, or run `npm run backfill`);
 - a delivery answered `401` means the webhook secret on the server differs
-  from the App's.
+  from the App's;
+- `docker compose logs hub | grep "GitHub access"`: the permissions the
+  organisation granted the installation (`"issues":"write"`…), and a
+  warning for each write switched on whose permission it lacks (the App's
+  settings ask for it, but no owner accepted it yet).
 
 - open `https://hub.example.org`, **Sign in with GitHub**, and
   authorise the App: a member of `Devs` lands on the Hub; anyone else gets

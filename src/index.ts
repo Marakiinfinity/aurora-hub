@@ -17,6 +17,7 @@ import { openDb } from './db/client.js';
 import { QUIET_RELEASE_DAYS } from './domain/contribute.js';
 import { type AppClient, createAppClient, createTokenClient, type GitHubApi } from './github/client.js';
 import { abandonQueued, SWITCHED, WriteWorker } from './github/write-queue.js';
+import { missingWritePermissions } from './github/writes.js';
 import { buildServer } from './http/server.js';
 import { queueApproved } from './ideas/store.js';
 import { Notifier } from './notify/notifier.js';
@@ -163,7 +164,12 @@ if (access === 'app') {
     personRefused: async (login, token) => (grants ? grants.forget(login, token) : true),
   });
   gh = appClient;
-  log.info('GitHub access: the App installation');
+  log.info({ permissions: appClient.permissions }, 'GitHub access: the App installation');
+  // The App's settings may ask for more than the organisation accepted: say so once, here.
+  for (const m of missingWritePermissions(appClient.permissions, switches))
+    log.warn(
+      `${m.switch} is on, but the App's installation lacks ${m.permission}: an organisation owner accepts it on the installation page (docs/github-app.md)`,
+    );
 } else if (access === 'token') {
   const t = await createTokenClient(config.github.token as string);
   gh = t;
