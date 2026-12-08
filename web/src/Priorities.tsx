@@ -31,7 +31,9 @@ import {
   type ReviewDuty,
   reviewWeek,
 } from '../../src/domain/priorities';
+import { Grip, moved, useDragOrder } from './dragOrder';
 import { DUTY_NAMES, type DutyKind, dutyHint, weekLeft } from './duty';
+import { Picker } from './Picker';
 import { signIn } from './route';
 import { Switch } from './Switch';
 import { Ago } from './time';
@@ -671,7 +673,6 @@ function FocusEditor({ data, onDone }: { data: PrioritiesAnswer; onDone: () => v
   const open = (n: number | null | undefined) => (n != null && data.milestones.some((m) => m.number === n) ? n : null);
   const [until, setUntil] = useState<number | null>(open(f?.untilMilestone) ?? data.milestones[0]?.number ?? null);
   const [kind, setKind] = useState<Kind>('label');
-  const [adding, setAdding] = useState('');
   const focus = {
     items: follow ? [] : items,
     follow,
@@ -688,21 +689,31 @@ function FocusEditor({ data, onDone }: { data: PrioritiesAnswer; onDone: () => v
         ? (data.milestones.find((m) => m.number === i.milestone)?.title ?? `milestone ${i.milestone}`)
         : (data.epics.find((e) => e.number === i.epic)?.title ?? `epic #${i.epic}`);
   const same = (a: Item, b: Item) => nameOf(a).toLowerCase() === nameOf(b).toLowerCase() && kindOf(a) === kindOf(b);
-  const add = (e: FormEvent) => {
-    e.preventDefault();
-    const v = adding.trim();
+  const add = (picked: string) => {
+    const v = picked.trim();
     if (!v) return;
     const item: Item =
       kind === 'label' ? { label: v } : kind === 'milestone' ? { milestone: Number(v) } : { epic: Number(v) };
     if (!items.some((x) => same(x, item))) setItems([...items, item]);
-    setAdding('');
   };
-  const move = (i: number, by: -1 | 1) => {
-    const next = [...items];
-    const [x] = next.splice(i, 1);
-    next.splice(i + by, 0, x as Item);
-    setItems(next);
-  };
+  // What the picker offers for the kind chosen, less what the Focus already has.
+  const offered = (
+    kind === 'label'
+      ? data.labels.map((l) => ({ value: l, label: l }))
+      : kind === 'milestone'
+        ? data.milestones.map((m) => ({ value: String(m.number), label: m.title }))
+        : data.epics.map((e) => ({ value: String(e.number), label: e.title, prefix: `#${e.number}` }))
+  ).filter((o) => {
+    const item: Item =
+      kind === 'label'
+        ? { label: o.value }
+        : kind === 'milestone'
+          ? { milestone: Number(o.value) }
+          : { epic: Number(o.value) };
+    return !items.some((x) => same(x, item));
+  });
+  const move = (i: number, by: -1 | 1) => setItems((xs) => moved(xs, i, i + by));
+  const drag = useDragOrder(items.length, (from, to) => setItems((xs) => moved(xs, from, to)));
   const full = items.length >= data.maxFocus;
   const today = localDay(new Date());
   const valid = follow || (items.length > 0 && (ends === 'date' ? date >= today : until !== null));
@@ -724,7 +735,8 @@ function FocusEditor({ data, onDone }: { data: PrioritiesAnswer; onDone: () => v
             {items.map((x, i) => {
               const n = nameOf(x);
               return (
-                <li key={JSON.stringify(x)}>
+                <li key={JSON.stringify(x)} {...drag.row(i)}>
+                  <Grip {...drag.grip(i)} />
                   <span className="label-rank">{i + 1}</span>
                   <span className="tag tone-muted">{KIND_NAMES[kindOf(x)]}</span>
                   <span className="tag tone-violet">{n}</span>
@@ -765,15 +777,12 @@ function FocusEditor({ data, onDone }: { data: PrioritiesAnswer; onDone: () => v
           {full ? (
             <p className="hint">{data.maxFocus} at most: remove one to add another.</p>
           ) : (
-            <form className="token-form" onSubmit={add}>
+            <div className="token-form">
               <select
                 className="field"
                 aria-label="Kind"
                 value={kind}
-                onChange={(e) => {
-                  setKind(e.target.value as Kind);
-                  setAdding('');
-                }}
+                onChange={(e) => setKind(e.target.value as Kind)}
               >
                 {(Object.keys(KIND_NAMES) as Kind[]).map((k) => (
                   <option key={k} value={k}>
@@ -781,43 +790,24 @@ function FocusEditor({ data, onDone }: { data: PrioritiesAnswer; onDone: () => v
                   </option>
                 ))}
               </select>
-              {kind === 'label' ? (
-                <>
-                  <input
-                    aria-label="A label"
-                    placeholder="A label"
-                    list="focus-labels"
-                    maxLength={50}
-                    value={adding}
-                    onChange={(e) => setAdding(e.target.value)}
-                  />
-                  <datalist id="focus-labels">
-                    {data.labels.map((l) => (
-                      <option key={l} value={l} />
-                    ))}
-                  </datalist>
-                </>
-              ) : (
-                <select
-                  className="field"
-                  aria-label={kind === 'milestone' ? 'A milestone' : 'An epic'}
-                  value={adding}
-                  onChange={(e) => setAdding(e.target.value)}
-                >
-                  <option value="">{kind === 'milestone' ? 'Pick a milestone' : 'Pick an epic'}</option>
-                  {(kind === 'milestone' ? data.milestones : data.epics).map((x) => (
-                    <option key={x.number} value={x.number}>
-                      {kind === 'epic' ? `#${x.number} ` : ''}
-                      {x.title}
-                    </option>
-                  ))}
-                </select>
-              )}
-              <button type="submit" className="button" disabled={!adding.trim()}>
-                <IconPlus size={16} />
-                Add
-              </button>
-            </form>
+              {/* Keyed by the kind: what was typed for one kind is not kept for the next. */}
+              <Picker
+                key={kind}
+                label={kind === 'label' ? 'A label' : kind === 'milestone' ? 'A milestone' : 'An epic'}
+                free={kind === 'label'}
+                maxLength={kind === 'label' ? 50 : undefined}
+                none={
+                  kind === 'label'
+                    ? "No labels on the board's issues or PRs"
+                    : kind === 'milestone'
+                      ? 'No other open milestone'
+                      : 'No other open epic on the board'
+                }
+                options={offered}
+                taken={items.filter((x) => kindOf(x) === 'label').map(nameOf)}
+                onPick={add}
+              />
+            </div>
           )}
           <fieldset className="plan-chips focus-ends">
             <legend>Ends</legend>
@@ -919,9 +909,7 @@ function AreasEditor({
   onDone: () => void;
 }) {
   const [labels, setLabels] = useState(start);
-  const [adding, setAdding] = useState('');
   const [epics, setEpics] = useState(startEpics);
-  const [addingEpic, setAddingEpic] = useState('');
   const save = useMutation({
     mutationFn: () => put(`/api/priorities/areas/${encodeURIComponent(login)}`, { labels, epics }),
     onSuccess: onDone,
@@ -930,29 +918,25 @@ function AreasEditor({
   const sharedEpic = (n: number) => epicOverlapsOf([n], login, areaEpics)[0]?.owner;
   // One of theirs that has closed since is no longer among the open epics: said so, for the planner to remove it.
   const epicTitle = (n: number) => openEpics.find((e) => e.number === n)?.title ?? 'no longer open';
-  const addEpic = (e: FormEvent) => {
-    e.preventDefault();
-    const n = Number(addingEpic);
+  const addEpic = (v: string) => {
+    const n = Number(v);
     if (Number.isInteger(n) && n > 0 && !epics.includes(n)) setEpics([...epics, n]);
-    setAddingEpic('');
   };
-  const add = (e: FormEvent) => {
-    e.preventDefault();
-    const l = adding.trim();
+  const add = (v: string) => {
+    const l = v.trim();
     if (l && !labels.some((x) => x.toLowerCase() === l.toLowerCase())) setLabels([...labels, l]);
-    setAdding('');
   };
-  const move = (i: number, by: -1 | 1) => {
-    const next = [...labels];
-    const [x] = next.splice(i, 1);
-    next.splice(i + by, 0, x as string);
-    setLabels(next);
-  };
+  const has = (l: string) => labels.some((x) => x.toLowerCase() === l.toLowerCase());
+  const move = (i: number, by: -1 | 1) => setLabels((xs) => moved(xs, i, i + by));
+  const moveEpic = (i: number, by: -1 | 1) => setEpics((xs) => moved(xs, i, i + by));
+  const drag = useDragOrder(labels.length, (from, to) => setLabels((xs) => moved(xs, from, to)));
+  const dragEpic = useDragOrder(epics.length, (from, to) => setEpics((xs) => moved(xs, from, to)));
   return (
     <div className="editor">
       <ol className="label-edit">
         {labels.map((l, i) => (
-          <li key={l}>
+          <li key={l} {...drag.row(i)}>
+            <Grip {...drag.grip(i)} />
             <span className="label-rank">{i + 1}</span>
             <span className="tag tone-violet">{l}</span>
             {shared(l) ? <span className="tag tone-amber">{shared(l)}'s too</span> : null}
@@ -989,34 +973,49 @@ function AreasEditor({
           </li>
         ))}
       </ol>
-      <form className="token-form" onSubmit={add}>
-        <input
-          aria-label="Add a label"
-          placeholder="Add a label"
-          list="area-labels"
+      <div className="token-form">
+        <Picker
+          label="Add a label"
+          free
           maxLength={50}
-          value={adding}
-          onChange={(e) => setAdding(e.target.value)}
+          none="No labels on the board's issues or PRs"
+          options={known.filter((l) => !has(l)).map((l) => ({ value: l, label: l }))}
+          taken={labels}
+          onPick={add}
         />
-        <datalist id="area-labels">
-          {known.map((l) => (
-            <option key={l} value={l} />
-          ))}
-        </datalist>
-        <button type="submit" className="button" disabled={!adding.trim()}>
-          <IconPlus size={16} />
-          Add
-        </button>
-      </form>
+      </div>
       {epics.length ? (
         <ol className="label-edit" aria-label="Their epics">
-          {epics.map((n) => (
-            <li key={n}>
-              <span className="tag tone-violet" title={epicTitle(n)}>
+          {epics.map((n, i) => (
+            <li key={n} {...dragEpic.row(i)}>
+              <Grip {...dragEpic.grip(i)} />
+              {/* After the labels, as Up next ranks them (src/domain/priorities.ts rankingEntries). */}
+              <span className="label-rank">{labels.length + i + 1}</span>
+              <span className="tag tone-violet epic-name" title={`#${n} ${epicTitle(n)}`}>
                 #{n} {epicTitle(n)}
               </span>
               {sharedEpic(n) ? <span className="tag tone-amber">{sharedEpic(n)}'s too</span> : null}
               <span className="spacer" />
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={`Move epic #${n} up`}
+                title="Up"
+                disabled={i === 0}
+                onClick={() => moveEpic(i, -1)}
+              >
+                <IconArrowUp size={15} />
+              </button>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={`Move epic #${n} down`}
+                title="Down"
+                disabled={i === epics.length - 1}
+                onClick={() => moveEpic(i, 1)}
+              >
+                <IconArrowDown size={15} />
+              </button>
               <button
                 type="button"
                 className="icon-button"
@@ -1030,27 +1029,16 @@ function AreasEditor({
           ))}
         </ol>
       ) : null}
-      <form className="token-form" onSubmit={addEpic}>
-        <select
-          className="field"
-          aria-label="Add an epic"
-          value={addingEpic}
-          onChange={(e) => setAddingEpic(e.target.value)}
-        >
-          <option value="">Add an epic</option>
-          {openEpics
+      <div className="token-form">
+        <Picker
+          label="Add an epic"
+          none="No other open epic on the board"
+          options={openEpics
             .filter((x) => !epics.includes(x.number))
-            .map((x) => (
-              <option key={x.number} value={x.number}>
-                #{x.number} {x.title}
-              </option>
-            ))}
-        </select>
-        <button type="submit" className="button" aria-label="Add the epic" disabled={!addingEpic}>
-          <IconPlus size={16} />
-          Add
-        </button>
-      </form>
+            .map((x) => ({ value: String(x.number), label: x.title, prefix: `#${x.number}` }))}
+          onPick={addEpic}
+        />
+      </div>
       {save.error ? <p className="hint tone-danger">{(save.error as Error).message}</p> : null}
       <div className="editor-actions">
         <button type="button" className="button" onClick={onDone}>

@@ -83,6 +83,14 @@ order: their items with an assigned label or epic come after the Team
 Focus, before the rest. Two
 people can share a label or an epic: the page marks it, and saves it.
 
+A planner sets them in the person's sheet on the Team page. Each box lists
+every choice as soon as it has the focus (the labels on the board's issues
+and PRs, the board's open epics) and filters them as you type: an epic by
+its number or any words of its title. A click or Enter adds one; a label
+nothing carries yet can be typed and added too. Drag a row by its grip, or
+use its arrows, to change the order. The Team Focus's items are picked and
+ordered the same way.
+
 Epics serve the work a label can't single out: crash reports, say, all
 carry the same area label as the rest of that part of the project, but sit under their
 own epics. Whoever has epics assigned gets **Your epics** on Today's

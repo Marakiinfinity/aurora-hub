@@ -17,6 +17,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { GITHUB_LOGIN, LEVEL_WORDS, LEVELS, LOGIN_ROLE, QA_LEVELS, type Role } from '../../src/access/access';
+import { Picker } from './Picker';
 import { api, put } from './Priorities';
 import { Since } from './time';
 import type {
@@ -898,13 +899,10 @@ function Labels({
   hint: string;
   onChange: (l: string[]) => void;
 }) {
-  const [adding, setAdding] = useState('');
-  const list = `access-labels-${kind.toLowerCase()}`;
-  const add = (e: FormEvent) => {
-    e.preventDefault();
-    const name = adding.trim();
-    if (name && !labels.some((l) => l.toLowerCase() === name.toLowerCase())) onChange([...labels, name]);
-    setAdding('');
+  const has = (name: string) => labels.some((l) => l.toLowerCase() === name.toLowerCase());
+  const add = (picked: string) => {
+    const name = picked.trim();
+    if (name && !has(name)) onChange([...labels, name]);
   };
   return (
     <span className="rule-labels">
@@ -923,25 +921,18 @@ function Labels({
           </button>
         </span>
       ))}
-      <form className="token-form" onSubmit={add}>
-        <input
-          aria-label={`Add a label to ${kind}`}
+      <span className="token-form">
+        <Picker
+          label={`Add a label to ${kind}`}
           placeholder="Add a label"
-          list={list}
+          free
           maxLength={50}
-          value={adding}
-          onChange={(e) => setAdding(e.target.value)}
+          none="No labels on the issues or PRs"
+          options={known.filter((l) => !has(l)).map((l) => ({ value: l, label: l }))}
+          taken={labels}
+          onPick={add}
         />
-        <datalist id={list}>
-          {known.map((l) => (
-            <option key={l} value={l} />
-          ))}
-        </datalist>
-        <button type="submit" className="button" disabled={!adding.trim()}>
-          <IconPlus size={16} />
-          Add
-        </button>
-      </form>
+      </span>
     </span>
   );
 }

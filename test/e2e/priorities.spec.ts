@@ -34,14 +34,16 @@ test('a planner sets the Team Focus, reviews first and the assigned labels, and 
   const focus = pane.locator('.group-row', { hasText: 'Team Focus' }).first();
   await expect(focus).toContainText('Not set');
   await pane.getByRole('button', { name: 'Set the Team Focus' }).click();
-  await pane.getByLabel('A label').fill('bug');
-  await pane.getByRole('button', { name: 'Add', exact: true }).click();
+  // Each kind is picked from a list that filters as you type; Enter or a click adds it at once.
+  await pane.getByRole('combobox', { name: 'A label' }).fill('bug');
+  await pane.getByRole('combobox', { name: 'A label' }).press('Enter');
   await pane.getByLabel('Kind').selectOption({ label: 'Milestone' });
-  await pane.getByLabel('A milestone').selectOption({ label: '1.0 Release' });
-  await pane.getByRole('button', { name: 'Add', exact: true }).click();
+  await pane.getByRole('combobox', { name: 'A milestone' }).click();
+  await pane.getByRole('listbox', { name: 'A milestone' }).getByRole('option', { name: '1.0 Release' }).click();
   await pane.getByLabel('Kind').selectOption({ label: 'Label' });
-  await pane.getByLabel('A label').fill('render');
-  await pane.getByRole('button', { name: 'Add', exact: true }).click();
+  // A label no issue or PR carries yet can be typed and added too.
+  await pane.getByRole('combobox', { name: 'A label' }).fill('render');
+  await pane.getByRole('combobox', { name: 'A label' }).press('Enter');
   // Three at most.
   await expect(pane.getByText('3 at most: remove one to add another.')).toBeVisible();
   await pane.getByRole('button', { name: 'Move render up' }).click();
@@ -66,15 +68,51 @@ test('a planner sets the Team Focus, reviews first and the assigned labels, and 
   };
   let panel = await open('tester');
   await panel.getByRole('button', { name: 'Assign labels and epics to tester' }).click();
-  await panel.getByLabel('Add a label').fill('ui');
-  await panel.getByRole('button', { name: 'Add', exact: true }).click();
-  // An epic, picked among the board's open epics by its title; once added, the picker no longer offers it.
-  await expect(panel.getByLabel('Add an epic').locator('option')).toHaveText(['Add an epic', '#903 1.0 HUDs']);
-  await panel.getByLabel('Add an epic').selectOption({ label: '#903 1.0 HUDs' });
-  await panel.getByRole('button', { name: 'Add the epic' }).click();
-  await expect(panel.getByRole('list', { name: 'Their epics' }).locator('li')).toHaveText([/^#903 1\.0 HUDs$/]);
-  await expect(panel.getByLabel('Add an epic').locator('option')).toHaveText(['Add an epic']);
-  await expect(panel.getByRole('button', { name: 'Add the epic' })).toBeDisabled();
+  // Every known label shows as soon as the box has the focus; typing filters them.
+  const labelBox = panel.getByRole('combobox', { name: 'Add a label' });
+  await labelBox.click();
+  await expect(panel.getByRole('option', { name: 'ui', exact: true })).toBeVisible();
+  await labelBox.fill('u');
+  await expect(panel.getByRole('option').first()).toHaveText('ui');
+  await panel.getByRole('option', { name: 'ui', exact: true }).click();
+  await expect(labelBox).toHaveValue('');
+  // Typed again, a label they have is said to be added already, not offered as a new one.
+  await labelBox.fill('UI');
+  await expect(panel.getByRole('listbox', { name: 'Add a label' })).toContainText('“ui” is already added');
+  await expect(panel.getByRole('option', { name: /Add “/ })).toHaveCount(0);
+  await labelBox.press('Enter');
+  await expect(labelBox).toHaveValue('UI');
+  await labelBox.fill('');
+  // A second one, dragged above the first by its grip, without removing and adding them again.
+  await labelBox.fill('good first');
+  await labelBox.press('Enter');
+  const labelRows = panel.locator('.label-edit').first().locator('li');
+  await expect(labelRows).toHaveText([/^1ui/, /^2good first issue/]);
+  const grip = await labelRows.nth(1).locator('.drag-grip').boundingBox();
+  const first = await labelRows.nth(0).boundingBox();
+  if (!grip || !first) throw new Error('no grip');
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2, first.y + 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(labelRows).toHaveText([/^1good first issue/, /^2ui/]);
+  await panel.getByRole('button', { name: 'Move good first issue down' }).click();
+  await expect(labelRows).toHaveText([/^1ui/, /^2good first issue/]);
+  await panel.getByRole('button', { name: 'Remove good first issue' }).click();
+  // An epic, found by its number (or its title); once added, the picker no longer offers it.
+  const epicBox = panel.getByRole('combobox', { name: 'Add an epic' });
+  await epicBox.fill('903');
+  await expect(panel.getByRole('option')).toHaveText(['#903 1.0 HUDs']);
+  await epicBox.press('Enter');
+  // Numbered after the labels, as Up next ranks them.
+  await expect(panel.getByRole('list', { name: 'Their epics' }).locator('li')).toHaveText([/^2#903 1\.0 HUDs$/]);
+  await epicBox.click();
+  await expect(panel.getByRole('option')).toHaveCount(0);
+  await expect(panel.getByRole('listbox', { name: 'Add an epic' })).toHaveText('No other open epic on the board');
+  // Escape closes the list, not the sheet.
+  await epicBox.press('Escape');
+  await expect(panel.getByRole('listbox', { name: 'Add an epic' })).toBeHidden();
+  await expect(panel).toBeVisible();
   await panel.getByRole('button', { name: 'Save' }).click();
   await expect(panel.getByRole('list', { name: "tester's assigned labels and epics" }).locator('li')).toHaveText([
     'ui',
@@ -83,21 +121,22 @@ test('a planner sets the Team Focus, reviews first and the assigned labels, and 
   await panel.getByRole('button', { name: 'Close' }).click();
   panel = await open('someone');
   await panel.getByRole('button', { name: 'Assign labels and epics to someone' }).click();
-  await panel.getByLabel('Add a label').fill('UI');
-  await panel.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(panel.locator('.label-edit li', { hasText: 'UI' })).toContainText("tester's too");
-  await panel.getByLabel('Add an epic').selectOption({ label: '#903 1.0 HUDs' });
-  await panel.getByRole('button', { name: 'Add the epic' }).click();
+  // Typed in another case, Enter takes the label as GitHub spells it.
+  await panel.getByRole('combobox', { name: 'Add a label' }).fill('UI');
+  await panel.getByRole('combobox', { name: 'Add a label' }).press('Enter');
+  await expect(panel.locator('.label-edit li', { hasText: 'ui' })).toContainText("tester's too");
+  await panel.getByRole('combobox', { name: 'Add an epic' }).fill('huds');
+  await panel.getByRole('option', { name: '#903 1.0 HUDs' }).click();
   await expect(panel.getByRole('list', { name: 'Their epics' }).locator('li')).toContainText(["tester's too"]);
   await panel.getByRole('button', { name: 'Save' }).click();
   await expect(panel.getByRole('list', { name: "someone's assigned labels and epics" }).locator('li')).toHaveText([
-    "UI (tester's too)",
+    "ui (tester's too)",
     "#903 1.0 HUDs (tester's too)",
   ]);
   await panel.getByRole('button', { name: 'Close' }).click();
   // The roster marks the shared label on both rows.
   await expect(pane.getByRole('button', { name: 'Open someone' }).locator('.tag.tone-amber')).toHaveText([
-    /^UI, someone else's too$/,
+    /^ui, someone else's too$/,
     /^#903, someone else's too$/,
   ]);
   await expect(pane.getByRole('button', { name: 'Open tester' }).locator('.tag.tone-amber')).toHaveText([
@@ -114,7 +153,7 @@ test('a planner sets the Team Focus, reviews first and the assigned labels, and 
   // Saved as it changes: ticked once the page holds it.
   await expect(pane.locator('.history')).toContainText('tester put the reviews before new work');
   await expect(pane.locator('.history')).toContainText('tester set their assigned labels and epics: ui, #903');
-  await expect(pane.locator('.history')).toContainText("tester set someone's assigned labels and epics: UI, #903");
+  await expect(pane.locator('.history')).toContainText("tester set someone's assigned labels and epics: ui, #903");
 
   // Today follows: the Team Focus, then their assigned labels and epics; the PRs to review up next first, the urgent issue by its Priority.
   await page.goto('/today');
@@ -150,7 +189,7 @@ test('a planner sets the Team Focus, reviews first and the assigned labels, and 
     has: theirs.getByRole('heading', { name: 'Up next', exact: true }),
   });
   const shortcuts = theirNext.locator('.row', { hasText: 'Keyboard shortcuts list' });
-  await expect(shortcuts.locator('.row-sub')).toHaveText(/^Unassigned\s*UI$/);
+  await expect(shortcuts.locator('.row-sub')).toHaveText(/^Unassigned\s*ui$/);
   await expect(theirNext.locator('.row').last()).toContainText('Keyboard shortcuts list');
   await shortcuts.getByRole('button', { name: 'Claim #932' }).click();
   await expect(shortcuts).toContainText('Start it');
