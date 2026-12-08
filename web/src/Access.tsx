@@ -929,6 +929,7 @@ function Labels({
           maxLength={50}
           none="No labels on the issues or PRs"
           options={known.filter((l) => !has(l)).map((l) => ({ value: l, label: l }))}
+          taken={labels}
           onPick={add}
         />
       </span>

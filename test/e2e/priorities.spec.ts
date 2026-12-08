@@ -76,6 +76,13 @@ test('a planner sets the Team Focus, reviews first and the assigned labels, and 
   await expect(panel.getByRole('option').first()).toHaveText('ui');
   await panel.getByRole('option', { name: 'ui', exact: true }).click();
   await expect(labelBox).toHaveValue('');
+  // Typed again, a label they have is said to be added already, not offered as a new one.
+  await labelBox.fill('UI');
+  await expect(panel.getByRole('listbox', { name: 'Add a label' })).toContainText('“ui” is already added');
+  await expect(panel.getByRole('option', { name: /Add “/ })).toHaveCount(0);
+  await labelBox.press('Enter');
+  await expect(labelBox).toHaveValue('UI');
+  await labelBox.fill('');
   // A second one, dragged above the first by its grip, without removing and adding them again.
   await labelBox.fill('good first');
   await labelBox.press('Enter');

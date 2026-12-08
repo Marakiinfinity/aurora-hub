@@ -804,6 +804,7 @@ function FocusEditor({ data, onDone }: { data: PrioritiesAnswer; onDone: () => v
                       : 'No other open epic on the board'
                 }
                 options={offered}
+                taken={items.filter((x) => kindOf(x) === 'label').map(nameOf)}
                 onPick={add}
               />
             </div>
@@ -979,6 +980,7 @@ function AreasEditor({
           maxLength={50}
           none="No labels on the board's issues or PRs"
           options={known.filter((l) => !has(l)).map((l) => ({ value: l, label: l }))}
+          taken={labels}
           onPick={add}
         />
       </div>

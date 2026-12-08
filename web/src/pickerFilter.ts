@@ -29,3 +29,21 @@ export function filterOptions(options: PickerOption[], query: string): PickerOpt
     .sort((a, b) => a.r - b.r || a.i - b.i)
     .map(({ o }) => o);
 }
+
+/**
+ * What a free picker offers beyond its choices for what is typed: the name itself, to add as it is, unless a
+ * choice has it already (then that choice is the one to pick) or it is among `taken`, the names already added,
+ * which the callers leave out of the choices: then it is said so, and nothing can be picked for it.
+ */
+export function typedExtra(
+  options: PickerOption[],
+  query: string,
+  taken: readonly string[] = [],
+): { add: PickerOption } | { taken: string } | null {
+  const typed = query.trim();
+  if (!typed) return null;
+  const same = (name: string) => name.toLowerCase() === typed.toLowerCase();
+  if (options.some((o) => same(o.label))) return null;
+  const had = taken.find(same);
+  return had !== undefined ? { taken: had } : { add: { value: typed, label: typed } };
+}

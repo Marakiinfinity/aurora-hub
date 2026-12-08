@@ -5,7 +5,7 @@
  * can be picked too, though no choice has it (a label nothing carries yet).
  */
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
-import { filterOptions, type PickerOption } from './pickerFilter';
+import { filterOptions, type PickerOption, typedExtra } from './pickerFilter';
 
 export type { PickerOption };
 
@@ -17,6 +17,7 @@ export function Picker({
   free = false,
   maxLength,
   none = 'Nothing to pick',
+  taken = [],
 }: {
   /** The box's name, and its placeholder unless one is given: "Add an epic". */
   label: string;
@@ -28,19 +29,18 @@ export function Picker({
   maxLength?: number;
   /** Said in the list when there is no choice at all. */
   none?: string;
+  /** With `free`, the names already added, left out of `options`: typed again, they are said so, not offered. */
+  taken?: readonly string[];
 }) {
   const id = useId();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const list = useRef<HTMLDivElement>(null);
-  const typed = query.trim();
   const shown = filterOptions(options, query);
   // A typed name no choice has exactly: offered last, so Enter on a partial name still takes the first match.
-  const extra =
-    free && typed && !options.some((o) => o.label.toLowerCase() === typed.toLowerCase())
-      ? { value: typed, label: typed }
-      : null;
+  const more = free ? typedExtra(options, query, taken) : null;
+  const extra = more && 'add' in more ? more.add : null;
   const all: PickerOption[] = extra ? [...shown, extra] : shown;
   const cur = Math.min(active, all.length - 1);
 
@@ -125,7 +125,11 @@ export function Picker({
               {o === extra ? <span className="picker-note">not on anything yet</span> : null}
             </div>
           ))}
-          {!all.length ? <div className="picker-empty">{options.length ? 'No match' : none}</div> : null}
+          {more && 'taken' in more ? (
+            <div className="picker-empty">“{more.taken}” is already added</div>
+          ) : !all.length ? (
+            <div className="picker-empty">{options.length ? 'No match' : none}</div>
+          ) : null}
         </div>
       ) : null}
     </span>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterOptions, type PickerOption } from '../../web/src/pickerFilter.js';
+import { filterOptions, type PickerOption, typedExtra } from '../../web/src/pickerFilter.js';
 
 const epics: PickerOption[] = [
   { value: '5406', label: 'Avatar crashes, part 2', prefix: '#5406' },
@@ -34,5 +34,22 @@ describe('filterOptions', () => {
     expect(values(filterOptions(labels, 'render'))).toEqual(['render', 'render-pipeline']);
     // Otherwise in their own order.
     expect(values(filterOptions(labels, 'i'))).toEqual(['render-pipeline', 'ui', 'good first issue']);
+  });
+});
+
+describe('typedExtra', () => {
+  it('offers a typed name no choice has, as typed', () => {
+    expect(typedExtra(labels, ' crash-triaged ')).toEqual({ add: { value: 'crash-triaged', label: 'crash-triaged' } });
+    expect(typedExtra(labels, '  ')).toBeNull();
+  });
+
+  it('offers nothing more for a name a choice has, in any case', () => {
+    expect(typedExtra(labels, 'UI')).toBeNull();
+  });
+
+  it('says a name already added is, rather than offering to add it again', () => {
+    const left = labels.filter((o) => o.value !== 'ui');
+    expect(typedExtra(left, 'UI', ['ui'])).toEqual({ taken: 'ui' });
+    expect(typedExtra(left, 'uix', ['ui'])).toEqual({ add: { value: 'uix', label: 'uix' } });
   });
 });
