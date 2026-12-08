@@ -40,3 +40,24 @@ export function dutyHint(kind: DutyKind, count: number): string {
       return "No duty: the team's order, as for everyone.";
   }
 }
+
+/** The issues Today shows at first under a duty's Issues heading, and how many more each "Show more" adds. */
+export const ISSUES_FIRST = 10;
+export const ISSUES_MORE = 10;
+
+/**
+ * Of `total` issues with `shown` asked for: how many to show, how many are
+ * left, and the button's words ("Show 10 more issues (14 not shown)"); null
+ * when every one shows.
+ */
+export function issueFold(total: number, shown: number): { visible: number; hidden: number; more: string | null } {
+  const visible = Math.min(total, Math.max(shown, ISSUES_FIRST));
+  const hidden = total - visible;
+  if (!hidden) return { visible, hidden, more: null };
+  const next = Math.min(hidden, ISSUES_MORE);
+  return {
+    visible,
+    hidden,
+    more: `Show ${next} more ${next === 1 ? 'issue' : 'issues'}${hidden > next ? ` (${hidden} not shown)` : ''}`,
+  };
+}

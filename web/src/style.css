@@ -3593,6 +3593,10 @@ li.my-pr:focus-visible {
   font-size: var(--fs-12);
   font-variant-numeric: tabular-nums;
 }
+.duty-more {
+  display: block;
+  margin: var(--sp-2) auto 0;
+}
 .duty-note {
   margin: var(--sp-1) 0 0;
   padding: 0 var(--sp-4);

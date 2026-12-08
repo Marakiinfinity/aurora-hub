@@ -14,7 +14,7 @@ import {
 } from '@tabler/icons-react';
 import { useMutation } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useState } from 'react';
-import { weekWords } from './duty';
+import { ISSUES_FIRST, ISSUES_MORE, issueFold, weekWords } from './duty';
 import { useStars } from './Highlight';
 import { useOpenIssue } from './IssuePanel';
 import { MyEpics } from './MyEpics';
@@ -235,6 +235,7 @@ export function TodayPage() {
  * review and their issues apart, each under its heading: the PRs first while
  * their duty (or the team's switch) puts reviews first. The PRs' heading says
  * where the week stands; at an "up to" cap, that no more come until Monday.
+ * The issues show 10 at first, then 10 more a click (`issueFold`).
  */
 function DutyLists({
   items,
@@ -247,10 +248,14 @@ function DutyLists({
   notes: ReactNode;
   list: (items: WorkItem[]) => ReactNode;
 }) {
+  // The issues past the first ISSUES_FIRST fold under a button, so a long list (every open issue of
+  // their areas) never pushes the PRs out of sight; each click shows ISSUES_MORE more.
+  const [shown, setShown] = useState(ISSUES_FIRST);
   const urgent = items.filter(isUrgent);
   const rest = items.filter((i) => !isUrgent(i));
   const prs = rest.filter((i) => i.reason === 'next-review');
   const issues = rest.filter((i) => i.reason !== 'next-review');
+  const fold = issueFold(issues.length, shown);
   const prList = (
     <section key="prs" aria-labelledby="today-reviews">
       <header className="duty-head">
@@ -271,7 +276,12 @@ function DutyLists({
       <header className="duty-head">
         <h3 id="today-issues">Issues</h3>
       </header>
-      {list(issues)}
+      {list(issues.slice(0, fold.visible))}
+      {fold.more ? (
+        <button type="button" className="button more duty-more" onClick={() => setShown(fold.visible + ISSUES_MORE)}>
+          {fold.more}
+        </button>
+      ) : null}
     </section>
   ) : null;
   return (

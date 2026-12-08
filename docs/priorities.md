@@ -164,7 +164,9 @@ panel's preview of their areas follows the same order. Since most PRs
 carry no Priority, Today shows a reviewer with a duty their **PRs to
 review** and their **Issues** as two lists in Up next, in the role view
 their PRs to review show in, each under its heading, the PRs first while
-reviews come first; an Urgent issue stays above both. My queue and a
+reviews come first; an Urgent issue stays above both. The Issues list
+shows its first 10, and a button under it 10 more at a time, so a long
+list (every open issue of their areas) never pushes the PRs out of sight. My queue and a
 person's page keep one list, in the same order. The PRs' heading says where
 the week stands ("12 of 20 this week", "21 this week · 20 reached"), and at
 an "up to" cap, "Your weekly review duty is reached: more PRs are suggested
