@@ -114,7 +114,7 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
   - Expect: the calendar feed gains the older releases as events (it lists up to 200); search, a person's page and an issue's panel find the old merged PRs too.
   - ⬜ Later: the issue panel's merged PRs and a scoped reader's search take their SQL limit before the access filter; with the whole history a contributor may get fewer of their own matches.
 - 🟡 A held issue lists its merged PRs too (task `claimed-merged-prs`, 2026-12-07): a PR merged with `Refs #n` leaves its issue open while a part or its test stays, but the snapshot holds only open PRs, so a claim whose PR had merged said **no PR yet** on Contribute (Aurora-Viewer#5057 and its PR #5456). The snapshot now reads the merged PRs that close or refer to an open issue someone holds (`assignedMerged`, `src/widgets/snapshot.ts`); Contribute lists them after the open ones, marked **(merged)**, and a quiet claim counts such a merge as its issue moving.
-  - To check once deployed: Aurora-Viewer#5057 shows PR #5456 (merged) under Claimed on KanikaBreed's Contribute.
+  - To check once deployed: Aurora-Viewer#5057 shows PR #5456 (merged) under Claimed on its claimer's Contribute.
 
 ## Access
 
