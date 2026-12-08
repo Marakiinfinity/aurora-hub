@@ -397,15 +397,18 @@ are ready-made asks an agent offers as commands (in Claude Code,
 asked for with the caller's credentials (the owner's choice), and says what
 to do with it; none acts on GitHub:
 
-| Prompt  | Arguments                       | Carries, and asks                                                                                                                                 |
-| ------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `start` | none                            | Their Today and their own Contribute part: what to do first and why, then what comes after                                                        |
-| `next`  | none                            | Their offers and Up next: which issue to take and why; claiming it stays theirs (the Contribute page)                                             |
-| `pr`    | `number`                        | `/api/prs/:number` as Markdown: what holds it, whose move it is, the next step                                                                    |
-| `idea`  | `title`, `description` (if any) | What looks like it and the areas: stop if covered, else a draft written the repository's way, proposed with `propose_idea` once the person agrees |
+| Prompt  | Arguments          | Carries, and asks                                                                                                                                                                         |
+| ------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `start` | none               | Their Today and their own Contribute part: what to do first and why, then what comes after                                                                                                |
+| `next`  | none               | Their offers and Up next: which issue to take and why; claiming it stays theirs (the Contribute page)                                                                                     |
+| `pr`    | `number`           | `/api/prs/:number` as Markdown: what holds it, whose move it is, the next step                                                                                                            |
+| `idea`  | `title` (optional) | What looks like it and the areas: stop if covered, else a draft written the repository's way, proposed with `propose_idea` once the person agrees; without a title, the agent asks for it |
 
 A missing or wrong argument, or what the API refuses (a PR the reader may
-not see), is a `-32602` error. A 2026 client's `Mcp-Name` on `prompts/get`
+not see), is a `-32602` error; the Hub failing to read (a 5xx) is a
+`-32603`. Claude Code splits what follows the command on spaces: `idea`
+takes one argument, and its text asks the person for the rest of a title
+that looks cut short. A 2026 client's `Mcp-Name` on `prompts/get`
 is checked when sent.
 
 It speaks Streamable HTTP, a JSON answer to each POST, with no session and

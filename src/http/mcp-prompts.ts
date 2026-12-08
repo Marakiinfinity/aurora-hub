@@ -1,5 +1,5 @@
 // The MCP server's prompts: ready-made asks an agent shows as commands
-// (`/aurora-hub:start` in Claude Code). Each carries the Hub's data, read
+// (`/mcp__aurora-hub__start` in Claude Code). Each carries the Hub's data, read
 // when it is asked for with the caller's own credentials, so the agent has
 // it in one step (the owner's choice) and reads only what the caller may
 // see. The words around the data say what to do with it; acting on GitHub
@@ -14,7 +14,12 @@ import { contributeMarkdown, prMarkdown, similarMarkdown } from './mcp-text.js';
 import type { PrDetail } from './pr-detail.js';
 
 /** Reads the API as the caller: its JSON, or the error to give back. */
-export type Read = (url: string) => Promise<{ data: unknown } | { error: string }>;
+export type Read = (url: string) => Promise<{ data: unknown } | Failed>;
+/** What went wrong, and the API's status when it said so. */
+export interface Failed {
+  error: string;
+  status?: number;
+}
 
 export interface PromptArgument {
   name: string;
@@ -28,7 +33,7 @@ export interface Prompt {
   description: string;
   arguments: PromptArgument[];
   /** The prompt's text, or an error to answer with. */
-  text: (args: Record<string, string>, read: Read) => Promise<string | { error: string }>;
+  text: (args: Record<string, string>, read: Read) => Promise<string | Failed>;
 }
 
 /** The rules a feature idea is written to: those of `propose_idea`, as the repository wants an issue. */
@@ -38,14 +43,16 @@ export const IDEA_RULES =
   'and nothing saying it was written by one; no one mentioned with @.';
 
 /** Several reads at once: their data in order, or the first error. */
-async function all(read: Read, urls: string[]): Promise<unknown[] | { error: string }> {
+async function all(read: Read, urls: string[]): Promise<unknown[] | Failed> {
   const got = await Promise.all(urls.map(read));
-  const failed = got.find((g): g is { error: string } => 'error' in g);
+  const failed = got.find((g): g is Failed => 'error' in g);
   return failed ?? got.map((g) => (g as { data: unknown }).data);
 }
 
-const positive = (v: string | undefined) =>
-  v && /^#?\d{1,9}$/.test(v.trim()) ? Number(v.trim().replace('#', '')) : null;
+const positive = (v: string | undefined) => {
+  const n = v && /^#?\d{1,9}$/.test(v.trim()) ? Number(v.trim().replace('#', '')) : 0;
+  return n > 0 ? n : null;
+};
 
 export const PROMPTS: Prompt[] = [
   {
@@ -102,7 +109,7 @@ export const PROMPTS: Prompt[] = [
       return [
         `Where does PR #${n} stand? From the Aurora Hub's data below, say in a few lines what holds it (a failing ` +
           'check, a review, its description, a conflict, the merge queue), whose move it is (its author, a reviewer, a ' +
-          'maintainer), and the next step. If something is to fix, say what and where.',
+          'maintainer), and the next step. If something is to fix, say what and where. Take no step on GitHub for me.',
         prMarkdown(got.data as PrDetail, n),
       ].join('\n\n---\n\n');
     },
@@ -113,26 +120,33 @@ export const PROMPTS: Prompt[] = [
     description:
       'A feature idea for the team to vote on, written the repository’s way: the agent checks what looks like it ' +
       'first, shows you the draft, and proposes it only once you agree.',
+    // One argument: Claude Code splits what follows the command on spaces, so a second would take half a title.
     arguments: [
-      { name: 'title', description: 'What the feature is, in a few words', required: true },
-      { name: 'description', description: 'Why it helps and how it could work, if you have it', required: false },
+      { name: 'title', description: 'What the feature is, in a few words (or tell the agent after)', required: false },
     ],
     async text(args, read) {
-      const title = args.title?.trim();
-      if (!title) return { error: 'title is a few words saying what the feature is' };
-      const got = await all(read, [
-        `/api/ideas/similar?${new URLSearchParams({ q: title.slice(0, 200) })}`,
-        '/api/ideas',
-      ]);
+      const title = args.title?.trim().slice(0, 200);
+      const steps =
+        'First compare it with the open issues and ideas that look like it: if one already covers it, tell me which ' +
+        'and stop. Otherwise draft it: a title, a description and one or more areas among AREAS. Write it ' +
+        `${IDEA_RULES} Show me the draft, and call the propose_idea tool only once I agree with it.`;
+      if (!title) {
+        const got = await read('/api/ideas');
+        if ('error' in got) return got;
+        const areas = (got.data as IdeasAnswer).areas;
+        return (
+          'I’d like to propose a feature idea to the team. Ask me what it is and why it helps, then check what ' +
+          `looks like it with the similar_ideas tool. ${steps.replace('AREAS', areaList(areas))}`
+        );
+      }
+      const got = await all(read, [`/api/ideas/similar?${new URLSearchParams({ q: title })}`, '/api/ideas']);
       if ('error' in got) return got;
       const [similar, ideas] = got as [Similar, IdeasAnswer];
-      const mine = args.description?.trim();
       return [
-        `I'd like to propose a feature idea to the team: “${title}”.${mine ? ` What I have in mind:\n\n${mine}` : ''}\n\n` +
-          'First compare it with the open issues and ideas below: if one already covers it, tell me which and stop. ' +
-          `Otherwise draft it: a title, a description and one or more areas among ${
-            ideas.areas.map((a) => `\`${a}\``).join(', ') || '(none set: ask me)'
-          }. Write it ${IDEA_RULES} Show me the draft, and call the propose_idea tool only once I agree with it.`,
+        `I’d like to propose a feature idea to the team: “${title}”. If that looks cut short, ask me for the rest, ` +
+          `and check what looks like the whole with the similar_ideas tool. ${steps
+            .replace('that look like it', 'below')
+            .replace('AREAS', areaList(ideas.areas))}`,
         similarMarkdown(similar, title),
       ].join('\n\n---\n\n');
     },
@@ -140,5 +154,7 @@ export const PROMPTS: Prompt[] = [
 ];
 
 /** The prompts as `prompts/list` gives them. */
+const areaList = (areas: string[]) => areas.map((a) => `\`${a}\``).join(', ') || '(none set: ask me)';
+
 export const promptList = () =>
   PROMPTS.map(({ name, title, description, arguments: a }) => ({ name, title, description, arguments: a }));

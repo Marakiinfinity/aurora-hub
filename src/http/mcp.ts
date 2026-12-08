@@ -58,6 +58,7 @@ const INSTRUCTIONS =
 const INVALID_REQUEST = -32600;
 const METHOD_NOT_FOUND = -32601;
 const INVALID_PARAMS = -32602;
+const INTERNAL_ERROR = -32603;
 const HEADER_MISMATCH = -32020;
 const UNSUPPORTED_VERSION = -32022;
 
@@ -332,7 +333,8 @@ export async function registerMcp(app: FastifyInstance, o: McpOptions) {
         return fail(400, id, HEADER_MISMATCH, `Header mismatch: Mcp-Method must be ${method}`);
       if (method === 'tools/call' && header('mcp-name') !== body.params?.name)
         return fail(400, id, HEADER_MISMATCH, 'Header mismatch: Mcp-Name must be the tool name');
-      // Told when sent: a client that doesn't name the prompt in a header still gets it.
+      // Checked when sent, not required as for tools/call: this server asks for the header only where it
+      // routes on it (a tool's call), so a client that names a prompt in the body alone still gets it.
       if (method === 'prompts/get' && header('mcp-name') !== undefined && header('mcp-name') !== body.params?.name)
         return fail(400, id, HEADER_MISMATCH, 'Header mismatch: Mcp-Name must be the prompt name');
     }
@@ -383,7 +385,14 @@ export async function registerMcp(app: FastifyInstance, o: McpOptions) {
         const missing = prompt.arguments.find((a) => a.required && !args[a.name]?.trim());
         if (missing) return fail(200, id, INVALID_PARAMS, `${missing.name} is needed: ${missing.description}`);
         const text = await prompt.text(args, reader(app, req));
-        if (typeof text !== 'string') return fail(200, id, INVALID_PARAMS, text.error);
+        // A wrong argument, or a PR the reader may not see, is theirs to change; the Hub failing is not.
+        if (typeof text !== 'string')
+          return fail(
+            200,
+            id,
+            text.status && (text.status >= 500 || text.status === 401) ? INTERNAL_ERROR : INVALID_PARAMS,
+            text.error,
+          );
         return done({ description: prompt.description, messages: [{ role: 'user', content: { type: 'text', text } }] });
       }
       default:
@@ -406,7 +415,7 @@ function reader(app: FastifyInstance, req: FastifyRequest, body?: object): Read 
       try {
         error = (res.json() as { error?: string }).error ?? error;
       } catch {}
-      return { error };
+      return { error, status: res.statusCode };
     }
     return { data: res.json() as unknown };
   };

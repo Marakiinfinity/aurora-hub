@@ -15,6 +15,8 @@ import type { SearchAnswer } from './search.js';
 /** Lines listed at most in one section: the rest is counted, the JSON holds it all. */
 export const LIST_MAX = 15;
 
+/** The description check's Markdown as plain words: its emphasis and links dropped, so one escape is enough. */
+const plain = (md: string) => md.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*`]/g, '');
 const day = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : null);
 const ref = (n: number, url: string) => `[#${n}](${url})`;
 const join = (parts: (string | null | false | undefined)[], sep = ' · ') => parts.filter(Boolean).join(sep);
@@ -124,7 +126,7 @@ export function prMarkdown(d: PrDetail, number: number): string {
     d.description === null
       ? null
       : d.description.problems.length
-        ? `## What its description misses\n\n${d.description.problems.map((p) => `- ${inert(p.text)}`).join('\n')}\n\nTemplate: ${d.description.templateUrl}`
+        ? `## What its description misses\n\n${d.description.problems.map((p) => `- ${inert(plain(p.text))}`).join('\n')}\n\nTemplate: ${d.description.templateUrl}`
         : 'Its description is complete.';
   return doc(
     `PR #${number}: ${inert(s.title)}`,
@@ -221,6 +223,7 @@ export function contributeMarkdown(m: ContributeModel, login?: string): string {
             `## ${inert(p.login)}`,
             `${p.offered.length} offered · ${p.claimed.length} claimed · ${p.theirs.length} assigned · ${p.prs.length} open PRs`,
             ...p.claimed.slice(0, LIST_MAX).map((c) => `- claimed ${ref(c.number, c.url)} ${inert(c.title)}`),
+            p.claimed.length > LIST_MAX ? `- … and ${p.claimed.length - LIST_MAX} more` : null,
           ],
           '\n',
         ),
@@ -232,24 +235,27 @@ export function contributeMarkdown(m: ContributeModel, login?: string): string {
       ),
     );
   const me = login ? m.people.find((p) => p.login.toLowerCase() === login.toLowerCase()) : m.people[0];
-  const prs = m.yours?.prs ?? [];
+  const own = me ? personParts(me, true).filter((x): x is string => !!x) : [];
+  // A planner's model explains nobody's PRs (`yours` is null): theirs, as the cards place them.
+  const prs = m.yours
+    ? section('Your open PRs, whose move it is', m.yours.prs, (e) =>
+        join([
+          prLine(e.pr),
+          `${inert(e.status.lead)}${e.status.then ? ` ${inert(e.status.then)}` : ''}`,
+          e.track.now === 'you'
+            ? 'your move'
+            : e.track.now === 'team'
+              ? "the team's move"
+              : e.track.now === 'line'
+                ? 'waiting in line'
+                : null,
+          e.description?.length ? `description misses: ${e.description.map((x) => inert(plain(x))).join('; ')}` : null,
+        ]),
+      )
+    : section('Your open PRs', me?.prs ?? [], prLine);
   return doc(
     'Contribute',
-    ...(me ? personParts(me, true) : ['Nothing offered to you, claimed or assigned.']),
-    section('Your open PRs, whose move it is', prs, (e) =>
-      join([
-        prLine(e.pr),
-        `${inert(e.status.lead)}${e.status.then ? ` ${inert(e.status.then)}` : ''}`,
-        e.track.now === 'you'
-          ? 'your move'
-          : e.track.now === 'team'
-            ? "the team's move"
-            : e.track.now === 'line'
-              ? 'waiting in line'
-              : null,
-        e.description?.length ? `description misses: ${e.description.map(inert).join('; ')}` : null,
-      ]),
-    ),
+    ...(own.length || prs ? [...own, prs] : ['Nothing offered to you, claimed, assigned or open.']),
   );
 }
 

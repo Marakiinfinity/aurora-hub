@@ -316,6 +316,7 @@ describe('prompts', () => {
     expect(init.json().result.capabilities).toMatchObject({ prompts: { listChanged: false } });
     const list = (await legacy('prompts/list')).json().result.prompts;
     expect(list.map((p: { name: string }) => p.name)).toEqual(['start', 'next', 'pr', 'idea']);
+    expect(list.find((p: { name: string }) => p.name === 'idea').arguments).toHaveLength(1);
     expect(list.find((p: { name: string }) => p.name === 'pr').arguments).toEqual([
       { name: 'number', description: 'The pull request number', required: true },
     ]);
@@ -344,6 +345,7 @@ describe('prompts', () => {
     expect(res.messages[0].content.text).toMatch(/whose move it is/);
     expect((await prompt('pr')).json().error).toMatchObject({ code: -32602, message: /number is needed/ });
     expect((await prompt('pr', { number: 'x' })).json().error.message).toMatch(/pull request number/);
+    expect((await prompt('pr', { number: '0' })).json().error.message).toMatch(/pull request number/);
     expect((await prompt('pr', { number: '99999' })).json().error.message).toMatch(/no PR #99999/);
   });
 
@@ -354,7 +356,12 @@ describe('prompts', () => {
     expect(text).toMatch(/`ui`/);
     expect(text).toMatch(/call the propose_idea tool only once I agree/);
     expect(text).toMatch(/no AI assistant named/);
-    expect((await prompt('idea')).json().error.message).toMatch(/title is needed/);
+    expect(text).toMatch(/If that looks cut short, ask me/);
+    // Without a title, the agent asks for it, then looks for what is like it itself.
+    const bare = (await prompt('idea')).json().result.messages[0].content.text as string;
+    expect(bare).toMatch(/Ask me what it is/);
+    expect(bare).toMatch(/similar_ideas tool/);
+    expect(bare).toMatch(/`ui`/);
   });
 
   it('checks a 2026 client’s Mcp-Name when it sends one; an unknown prompt is an error', async () => {
