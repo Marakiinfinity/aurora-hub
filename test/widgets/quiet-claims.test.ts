@@ -75,6 +75,23 @@ describe('a quiet claim', () => {
     expect(claimsToRelease(s, NOW).map((c) => c.number)).toContain(5);
   });
 
+  it('moved when a PR naming its issue merged (a `Refs #n` PR leaves it open)', () => {
+    const s = snap({ updated: [20, 20], claimedDaysAgo: 30 });
+    s.assignedMerged = [
+      { number: 7, title: '', url: '', author: 'carla', labels: [], issues: [1], mergedAt: ago(3) },
+      { number: 8, title: '', url: '', author: 'carla', labels: [], issues: [1], mergedAt: ago(25) },
+    ];
+    expect(claimActivity(s).map((a) => [a.claim.number, a.since])).toEqual([
+      [1, ago(3)],
+      [2, ago(20)],
+    ]);
+    expect(claimsToRelease(s, NOW).map((c) => c.number)).toEqual([2]);
+    expect(contributePerson('carla', ['contributor'], s).claimed[0]?.prs).toEqual([
+      { number: 7, title: '', url: '', draft: false, merged: true, author: 'carla' },
+      { number: 8, title: '', url: '', draft: false, merged: true, author: 'carla' },
+    ]);
+  });
+
   it('never released with the release off: no time given', () => {
     const s = snap({ updated: [30], releaseDays: null });
     expect(claimActivity(s)[0]?.releaseAt).toBeNull();

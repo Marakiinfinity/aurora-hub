@@ -17,6 +17,29 @@ export const WRITE_KINDS = [
 ] as const;
 export type WriteKind = (typeof WRITE_KINDS)[number];
 
+/** The write switches (`hub.config.yaml`), and the installation permission each needs at `write` (docs/github-app.md). */
+const NEEDS: { switch: 'claims' | 'status' | 'ideas' | 'issues'; permission: string; label: string }[] = [
+  { switch: 'claims', permission: 'issues', label: 'Issues' },
+  { switch: 'ideas', permission: 'issues', label: 'Issues' },
+  { switch: 'issues', permission: 'issues', label: 'Issues' },
+  { switch: 'status', permission: 'organization_projects', label: "the organisation's Projects" },
+];
+
+/**
+ * The switches on whose permission the installation doesn't have at
+ * `write`, each with the permission's name: their writes are refused, or
+ * an assignee silently dropped, until an organisation owner accepts it.
+ */
+export function missingWritePermissions(
+  permissions: Record<string, string>,
+  switches: Partial<Record<'claims' | 'status' | 'ideas' | 'issues', boolean>>,
+): { switch: string; permission: string }[] {
+  return NEEDS.filter((n) => switches[n.switch] && permissions[n.permission] !== 'write').map((n) => ({
+    switch: `writes.${n.switch}`,
+    permission: `${n.label}: Read and write`,
+  }));
+}
+
 /** An issue as GitHub's REST API returns it: stored as a webhook's would be. */
 // biome-ignore lint/suspicious/noExplicitAny: GitHub's REST JSON
 export type RestIssue = Record<string, any>;

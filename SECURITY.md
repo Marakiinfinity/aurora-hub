@@ -19,8 +19,9 @@ published with credit to you, unless you prefer otherwise.
 In scope: this repository's code and its default configuration, for example:
 
 - signing in and the team gate (`src/auth/`), sessions and personal API
-  tokens, and the GitHub authorizations kept to comment as someone
-  (`src/auth/user-grants.ts`);
+  tokens, the OAuth sign-in that gives agents their tokens
+  (`src/auth/oauth.ts`), and the GitHub authorizations kept to comment as
+  someone (`src/auth/user-grants.ts`);
 - the webhook endpoint and its signature check (`src/webhooks/`);
 - the read API, the websocket and the calendar feed (`src/http/`,
   `src/calendar/`);

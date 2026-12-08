@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { refusedAsFinal } from '../../src/github/client.js';
-import { createWriter } from '../../src/github/writes.js';
+import { createWriter, missingWritePermissions } from '../../src/github/writes.js';
 
 /** Answers each request with the next of `answers`, keeping what was sent. */
 function requester(...answers: unknown[]) {
@@ -202,5 +202,27 @@ describe('the writer', () => {
     // An issue the repository doesn't have: refused for good.
     const none = requester({ data: { repository: { issue: null } } });
     await expect(createWriter(none.request, 'o', 'r').reopenIssue(99)).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('the permissions the installation lacks', () => {
+  it('names each switch on whose permission was not accepted at write', () => {
+    const accepted = { issues: 'read', organization_projects: 'write', metadata: 'read' };
+    expect(missingWritePermissions(accepted, { claims: true, status: true })).toEqual([
+      { switch: 'writes.claims', permission: 'Issues: Read and write' },
+    ]);
+    expect(missingWritePermissions({}, { status: true, ideas: false })).toEqual([
+      { switch: 'writes.status', permission: "the organisation's Projects: Read and write" },
+    ]);
+  });
+
+  it('says nothing once accepted, or for switches off', () => {
+    expect(
+      missingWritePermissions(
+        { issues: 'write', organization_projects: 'write' },
+        { claims: true, status: true, issues: true },
+      ),
+    ).toEqual([]);
+    expect(missingWritePermissions({}, {})).toEqual([]);
   });
 });
