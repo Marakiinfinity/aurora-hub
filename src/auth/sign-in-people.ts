@@ -11,6 +11,7 @@ import type { Db } from '../db/client.js';
 import { accessLog, apiTokens, sessions, signInPeople } from '../db/schema.js';
 import type { GitHubApi } from '../github/client.js';
 import { iso } from '../state/pr-state-store.js';
+import { deleteUserTokens } from './api-tokens.js';
 import type { Membership, MembershipCheck } from './team.js';
 
 /** Someone the planners let sign in by their login. */
@@ -79,7 +80,7 @@ export async function removeHubPerson(db: Db, login: string, by: string): Promis
     if (!found) return null;
     await tx.delete(signInPeople).where(eq(signInPeople.githubId, found.githubId));
     await tx.delete(sessions).where(eq(sessions.userId, found.githubId));
-    await tx.delete(apiTokens).where(eq(apiTokens.userId, found.githubId));
+    await deleteUserTokens(tx, found.githubId);
     await tx.insert(accessLog).values({ by, text: `no longer lets ${found.login} sign in (${found.role})` });
     return { ...found, addedAt: iso(found.addedAt) };
   });

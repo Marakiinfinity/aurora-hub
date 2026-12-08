@@ -279,6 +279,12 @@ export interface AppClient extends GitHubApi {
   redeliver(deliveryId: number): Promise<void>;
   /** The write path's calls, with the installation token behind the same rate-limit gate. */
   writer: GitHubWriter;
+  /**
+   * The permissions the organisation granted the installation, as GitHub
+   * lists them (`issues: 'write'`…): what the App's settings ask for only
+   * once an owner accepted it.
+   */
+  permissions: Record<string, string>;
 }
 
 export async function createAppClient(o: AppClientOptions): Promise<AppClient> {
@@ -302,6 +308,7 @@ export async function createAppClient(o: AppClientOptions): Promise<AppClient> {
     redeliver: async (id: number) => {
       await appRequest('POST /app/hook/deliveries/{delivery_id}/attempts', { delivery_id: id });
     },
+    permissions: { ...((installation as { permissions?: Record<string, string> }).permissions ?? {}) },
     writer: createWriter(request, o.owner, o.repo, async (login) => {
       const token = await o.personToken?.(login);
       if (!token) return null;

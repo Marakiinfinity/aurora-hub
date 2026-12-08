@@ -540,6 +540,11 @@ export function scopeSnapshot(snap: Snapshot, v: Visibility): Snapshot {
     mergedRecent: snap.mergedRecent
       ?.filter((p) => v.pr({ number: p.number, author: p.author, labels: p.labels, closesIssues: p.issues }))
       .map((p) => ({ ...p, issues: p.issues.filter(issueShows) })),
+    // As the merges above: the PR they may see, for the held issues they see.
+    assignedMerged: snap.assignedMerged
+      ?.filter((p) => v.pr({ number: p.number, author: p.author, labels: p.labels, closesIssues: p.issues }))
+      .map((p) => ({ ...p, issues: p.issues.filter(issueShows) }))
+      .filter((p) => p.issues.length),
     qaIssues: [],
     recentBugs: [],
     // Merge queue runs are PRs' runs: their branches name the PRs.

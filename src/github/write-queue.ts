@@ -16,7 +16,7 @@ import { loadThreshold } from '../ideas/store.js';
 import { iso } from '../state/pr-state-store.js';
 import { storeIssueRest } from '../sync/repo-store.js';
 import { GitHubRateLimitError } from './client.js';
-import { type CloseReason, type GitHubWriter, type RestIssue, WRITE_KINDS, type WriteKind } from './writes.js';
+import { type CloseReason, type GitHubWriter, WRITE_KINDS, type WriteKind } from './writes.js';
 
 const MAX_ATTEMPTS = 5;
 /** Waits before each try again of a write GitHub didn't answer. */
@@ -24,6 +24,10 @@ const BACKOFF_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000];
 /** Why GitHub won't assign someone yet: its own rule (docs/writes.md). */
 export const NOT_ASSIGNABLE =
   'GitHub assigns only people with write access, organisation members, or someone who commented on the issue';
+
+/** GitHub took the assignment without adding them, though it says they can be: the installation, not the person. */
+export const DROPPED =
+  "GitHub left them off the issue though it says they can be assigned: check the App installation's Issues: Read and write";
 
 /** What an idea's issue needs from the configuration. */
 export interface IdeaIssues {
@@ -85,7 +89,8 @@ const FINAL = /^(403|404|410|422)\b/;
  */
 export function mayHaveBeenMade(w: Pick<Row, 'state' | 'attempts' | 'error'>): boolean {
   if (w.state === 'done' || w.state === 'sending') return true;
-  return w.attempts > 0 && w.state !== 'skipped' && !FINAL.test(w.error ?? '');
+  // GitHub answered a dropped assignment: it didn't add them.
+  return w.attempts > 0 && w.state !== 'skipped' && w.error !== DROPPED && !FINAL.test(w.error ?? '');
 }
 
 /**
@@ -410,15 +415,21 @@ export async function processWrite(
         claimHolds(held.assignees, { number: number, login: claim.login, at: '', github: 'queued' });
       if (!free) return await cancel(CANCELLED.ended);
 
-      let issue: RestIssue | null = null;
-      if (await writer.canAssign(number, row.login)) issue = await writer.assign(number, row.login);
-      // GitHub drops an assignee it won't take, without an error.
-      const took = issue?.assignees?.some((a: { login: string }) => same(a.login, row.login)) ?? false;
+      // Always tried: only the assignment's own answer tells the person's case from the App's. GitHub's
+      // check answers the App 404 for someone it would take, and refuses an App without Issues write.
+      const issue = await writer.assign(number, row.login);
+      // GitHub drops an assignee it won't take, without an error: its check then says why.
+      const took = issue.assignees?.some((a: { login: string }) => same(a.login, row.login)) ?? false;
+      // Its check failing (no answer, a limit) tries the whole write again: an assignment is made once.
+      const assignable = took || (await writer.canAssign(number, row.login));
       await db.transaction(async (tx) => {
-        if (issue) await storeIssueRest(tx, repoId, issue);
-        await markClaim(tx, took ? 'assigned' : 'hub-only');
+        await storeIssueRest(tx, repoId, issue);
+        await markClaim(tx, took ? 'assigned' : assignable ? 'failed' : 'hub-only');
       });
-      return took ? await settle('done') : await settle('skipped', { error: NOT_ASSIGNABLE });
+      if (took) return await settle('done');
+      return assignable
+        ? await settle('failed', { error: DROPPED })
+        : await settle('skipped', { error: NOT_ASSIGNABLE });
     }
 
     // Only someone the Hub may have assigned: its assign made, or tried and perhaps made before an error.

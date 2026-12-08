@@ -34,7 +34,7 @@ models leave out the rest.
 | `GET /api/v1/today?role=&stage=`        | Your Today for an agent: a shape that holds still, a next step per item, JSON or Markdown ([below](#agents)) | read  |
 | `GET /api/v1/today/events?role=&stage=` | Server-sent events: told whenever that Today changes ([below](#told-of-a-change))                            | read  |
 | `GET /api/v1/openapi.json`              | The OpenAPI description of what an agent reads                                                               | —     |
-| `POST /mcp`                             | The Hub as an MCP server: seven read-only tools and `propose_idea` ([below](#mcp))                           | read  |
+| `POST /mcp`                             | The Hub as an MCP server: ten read-only tools and `propose_idea` ([below](#mcp))                             | read  |
 | `GET /api/me`                           | Who is signed in: roles, `access` (what they see, why), `owner` (or null), `token` and `grant`               | read  |
 | `GET /api/board?list=&q=&mine=1`        | One board list, searched                                                                                     | read  |
 | `GET /api/tasks?marker=&section=&q=`    | TASKS.md lines, by state and section, searched                                                               | read  |
@@ -274,7 +274,8 @@ only. With `writes.claims` on, a claim queues the claimer's assignment on
 GitHub and letting it go their unassignment ([writes](writes.md)); a
 claimed issue gives `github`, where that stands: `queued`, `assigned`,
 `hub-only` (GitHub can't assign them yet), `failed`, or null (the Hub's
-alone), and `quiet`: null, or `{ since, releaseAt }` once nothing has
+alone), its `prs` (the open ones naming it, then the merged ones still
+naming it, each with `merged`), and `quiet`: null, or `{ since, releaseAt }` once nothing has
 moved on it for `staleDays`, `releaseAt` when the Hub releases it (null
 when it doesn't: `writes.claims` off). With `writes.status` on, a claim
 also queues the issue's move to In progress, and letting it go back to
@@ -364,27 +365,55 @@ curl -N -H "Authorization: Bearer hub_…" "https://hub.example.org/api/v1/today
 ### MCP
 
 `/mcp` is the Hub as an [MCP](https://modelcontextprotocol.io) server, for
-an agent that takes tools rather than addresses, with the same read token
-(`Authorization: Bearer hub_…`). Its tools, all read-only
+an agent that takes tools rather than addresses, with a read token
+(`Authorization: Bearer hub_…`), pasted or got by
+[signing in](#signing-in-an-agent). Its tools, all read-only
 (`readOnlyHint`) but `propose_idea`, each answer what the same token reads
 or does over HTTP, as each asks the API itself with the caller's
 credentials:
 
-| Tool            | Arguments                                  | Answers as                                                                                |
-| --------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| `today`         | `role` (a hat or `all`), `stages` (a list) | `/api/v1/today`: its Markdown, and its JSON as structured content (with an output schema) |
-| `issue`         | `number`                                   | `/api/issues/:number`                                                                     |
-| `pull_request`  | `number`                                   | `/api/prs/:number`                                                                        |
-| `search`        | `query`                                    | `/api/search?q=`                                                                          |
-| `contribute`    | none                                       | `/api/contribute`                                                                         |
-| `ideas`         | none                                       | `/api/ideas`                                                                              |
-| `similar_ideas` | `title`                                    | `/api/ideas/similar?q=`                                                                   |
-| `propose_idea`  | `title`, `body`, `areas`                   | `POST /api/ideas`: an idea in the reader's name, with no vote ([Ideas](ideas.md))         |
+| Tool            | Arguments                                                                                     | Answers as                                                                                                                                                 |
+| --------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `today`         | `role` (a hat or `all`), `stages` (a list)                                                    | `/api/v1/today` (with an output schema)                                                                                                                    |
+| `issue`         | `number`                                                                                      | `/api/issues/:number`                                                                                                                                      |
+| `pull_request`  | `number`                                                                                      | `/api/prs/:number`                                                                                                                                         |
+| `search`        | `query`                                                                                       | `/api/search?q=`                                                                                                                                           |
+| `contribute`    | none                                                                                          | `/api/contribute`                                                                                                                                          |
+| `ideas`         | none                                                                                          | `/api/ideas`                                                                                                                                               |
+| `similar_ideas` | `title`                                                                                       | `/api/ideas/similar?q=`                                                                                                                                    |
+| `propose_idea`  | `title`, `body`, `areas`                                                                      | `POST /api/ideas`: an idea in the reader's name, with no vote ([Ideas](ideas.md))                                                                          |
+| `test_bench`    | none                                                                                          | `/api/qa`: the reader's Test bench (to test, the fix's build, the latest builds, crashes) and the QA counts; refused without QA in their access            |
+| `releases`      | `count` (1–50, 3 by default)                                                                  | `/api/releases?count=`: the stable releases with their merged PRs, and what merged since the latest                                                        |
+| `board`         | `list` (a board Status in any case, `epics` or `all`, the default), `words` (up to 8), `mine` | `/api/board`: the repository's open issues on that list, by Priority (Triage oldest first), and every list's count and name; a list that isn't one says so |
 
-The others give the note that titles are data written by others, then the
-JSON, as text and as structured content. What the read API refuses (an
-issue the reader may not see, a role not theirs) comes back as a tool
-error (`isError`), its message the API's.
+Each answers Markdown to read (`src/http/mcp-text.ts`), and the API's
+JSON as structured content. The Markdown opens with the note that titles
+and names are data written by others, makes every one of them inert (no
+link, emphasis, heading or line of its own), and lists at most 15 items a
+section, counting the rest. An issue's text isn't in it: the Hub doesn't
+keep it. What the read API refuses (an issue the reader may not see, a
+role not theirs) comes back as a tool error (`isError`), its message the
+API's.
+
+Its prompts (`prompts/list`, `prompts/get`; `src/http/mcp-prompts.ts`)
+are ready-made asks an agent offers as commands (in Claude Code,
+`/mcp__aurora-hub__start`). Each carries the Hub's data, read when it is
+asked for with the caller's credentials (the owner's choice), and says what
+to do with it; none acts on GitHub:
+
+| Prompt  | Arguments          | Carries, and asks                                                                                                                                                                         |
+| ------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `start` | none               | Their Today and their own Contribute part: what to do first and why, then what comes after                                                                                                |
+| `next`  | none               | Their offers and Up next: which issue to take and why; claiming it stays theirs (the Contribute page)                                                                                     |
+| `pr`    | `number`           | `/api/prs/:number` as Markdown: what holds it, whose move it is, the next step                                                                                                            |
+| `idea`  | `title` (optional) | What looks like it and the areas: stop if covered, else a draft written the repository's way, proposed with `propose_idea` once the person agrees; without a title, the agent asks for it |
+
+A missing or wrong argument, or what the API refuses (a PR the reader may
+not see), is a `-32602` error; the Hub failing to read (a 5xx) is a
+`-32603`. Claude Code splits what follows the command on spaces: `idea`
+takes one argument, and its text asks the person for the rest of a title
+that looks cut short. A 2026 client's `Mcp-Name` on `prompts/get`
+is checked when sent.
 
 It speaks Streamable HTTP, a JSON answer to each POST, with no session and
 no stream, to clients of both eras of the protocol:
@@ -405,20 +434,84 @@ A notification gets a 202. GET and DELETE are 405: there is no stream to
 open nor session to end. A page from another site (its `Origin`) is
 refused (403), against DNS rebinding.
 
-For Claude Code, with the token in `HUB_TOKEN` (Settings › Your agents
-shows it with the Hub's address):
+For Claude Code, which then opens the Hub for its owner to allow it
+(Settings › Your agents shows it with the Hub's address); in claude.ai or
+Claude Desktop, a custom connector with the same address:
+
+```bash
+claude mcp add --transport http aurora-hub https://hub.example.org/mcp
+```
+
+Or with a read token in `HUB_TOKEN`, for an agent that can't sign in:
 
 ```bash
 claude mcp add --transport http aurora-hub https://hub.example.org/mcp --header "Authorization: Bearer $HUB_TOKEN"
 ```
 
+### Signing in an agent
+
+An MCP client signs in with OAuth 2.1, as MCP's authorization asks
+(`src/auth/oauth.ts`). Without a token, `/mcp` answers 401 with
+`WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp"`;
+the client reads there that the Hub is its own authorization server, then
+its metadata, registers if it needs to, and opens the Allow page in the
+browser.
+
+| Request                                       | Does                                                                                                      |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `GET /.well-known/oauth-protected-resource`   | The resource `…/mcp` and its authorization server, the Hub (RFC 9728; also under `/mcp`)                  |
+| `GET /.well-known/oauth-authorization-server` | The endpoints below, PKCE `S256`, public clients (`none`), client metadata documents supported (RFC 8414) |
+| `POST /oauth/register`                        | `{client_name, redirect_uris}` → a `client_id` (Dynamic Client Registration, RFC 7591)                    |
+| `GET /oauth/authorize`                        | The Allow page, after signing in when needed                                                              |
+| `POST /oauth/authorize`                       | The person's Allow or Deny, from that page only: back to the app with `code` (or `error`), `state`, `iss` |
+| `POST /oauth/token`                           | `authorization_code` (with `code_verifier`) or `refresh_token` → `access_token`, `refresh_token`          |
+| `POST /oauth/revoke`                          | Ends the connection of an access or refresh token (RFC 7009)                                              |
+
+- **The app**: either registered (`POST /oauth/register`, the client id
+  `hubc_…`; one unused for 90 days, or never used in a day, is forgotten,
+  and registering waits while a thousand made lately are unused), or known
+  by its client metadata document: the client id is an https URL whose JSON
+  gives the same `client_id`, its `client_name` and `redirect_uris`, read
+  once someone signs in (https on port 443, from a public address only,
+  three seconds to look up the name, five to answer, stopped past 64 KB,
+  kept ten minutes; why one couldn't be read isn't shown). Public clients
+  only: no secret.
+- **Addresses back**: https, http to this machine (`localhost`,
+  `127.0.0.1`, `[::1]`, on any port the app picks), or an app's own scheme;
+  never `javascript:`, `data:` and the like, nor a fragment.
+- **No redirect but the person's answer**: anyone can register an address,
+  so a request the Hub can't take (an unknown app or address, no PKCE,
+  another resource) gets an error page, and only Allow and Deny send the
+  person back to the app (RFC 9700 §4.11.2).
+- **The Allow page**, every time (the owner's choice): the app's name, as
+  it named itself, the person signed in, and where it sends them back. It
+  says so first when their 20 tokens are all made in Settings. A code
+  lasts five minutes and is used once, with PKCE `S256`; shown again, the
+  token it was traded for ends (it was copied on its way). `redirect_uri`
+  in the token request when the authorization named it.
+- **The tokens**: a read token (`hub_…`) that lasts an hour, and a refresh
+  token (`hubr_…`) that renews both, the old pair stopping at once; the
+  replaced refresh token shown again ends the connection (RFC 9700
+  §4.14.2). The connection ends after 90 days without a renewal (the
+  owner's choice). It reads what a read token made in Settings reads, is
+  listed there as a signed-in app (`app`, its client id; `expiresAt`, when
+  the connection ends unless used), counts toward the 20, and ends with the
+  person's sessions when they leave the team. A registered app connecting
+  again replaces its earlier connection; an app known by its document keeps
+  one per install (they share the id). At the limit, the least recently
+  used app connection gives way (the owner's choice), never a token made in
+  Settings. An events
+  stream (`/api/v1/today/events`) on an app's token ends when it renews.
+- Registration and the Allow page are limited to 20 a minute per client
+  address, token requests to 60.
+
 ## Tokens
 
-| Request                  | Returns                                                                        | Token |
-| ------------------------ | ------------------------------------------------------------------------------ | ----- |
-| `GET /api/tokens`        | Your tokens (name, kind, first characters, created, last used and how, expiry) | no    |
-| `POST /api/tokens`       | `{"name":"…","scope"?,"lifetime"?}` → a new token, shown this once             | no    |
-| `DELETE /api/tokens/:id` | Revokes one of your tokens                                                     | no    |
+| Request                  | Returns                                                                               | Token |
+| ------------------------ | ------------------------------------------------------------------------------------- | ----- |
+| `GET /api/tokens`        | Your tokens (name, kind, first characters, created, last used and how, expiry, `app`) | no    |
+| `POST /api/tokens`       | `{"name":"…","scope"?,"lifetime"?}` → a new token, shown this once                    | no    |
+| `DELETE /api/tokens/:id` | Revokes one of your tokens                                                            | no    |
 
 Tokens are made in **Settings** (the gear at the top right): for scripts,
 tools and agents, such as the aurora-tools panel, a task-manager sync or
