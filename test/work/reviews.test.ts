@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '../../src/db/client.js';
-import { prComments } from '../../src/db/schema.js';
+import { prComments, pullRequests, reviewLog } from '../../src/db/schema.js';
 import { fromGraphQl } from '../../src/domain/pr-input.js';
 import { classify } from '../../src/domain/pr-state.js';
 import { upsertRepoInfo } from '../../src/sync/store.js';
@@ -189,5 +189,71 @@ describe('posted reviews', () => {
       { pr: 13, author: 'erin', at: '2026-11-26T09:00:00.000Z', askedChanges: false },
       { pr: 14, author: 'erin', at: '2026-11-26T09:00:00.000Z', askedChanges: true },
     ]);
+  });
+
+  it("say which were posted on the reviewer's own PR, and count each reviewer's week without those", async () => {
+    await upsertRepoInfo(db, { id: 1, owner: 'Aurora-Viewer', name: 'Aurora-Viewer', defaultBranch: 'main' });
+    const pr = (number: number, authorLogin: string, state: 'open' | 'merged') =>
+      db.insert(pullRequests).values({
+        repoId: 1,
+        number,
+        title: `PR ${number}`,
+        url: `u${number}`,
+        authorLogin,
+        state,
+        createdAt: '2026-11-20T00:00:00Z',
+        updatedAt: '2026-11-24T00:00:00Z',
+      });
+    await pr(20, 'Frank', 'merged');
+    await pr(21, 'gina', 'open');
+    const c = (id: number, prNumber: number, authorLogin: string, createdAt: string) =>
+      db.insert(prComments).values({ id, repoId: 1, prNumber, authorLogin, body: '## Review\n\nok', createdAt });
+    // frank's own review on his merged PR, and on gina's; gina on frank's; frank last week on gina's.
+    await c(1, 20, 'frank', '2026-11-24T10:00:00Z');
+    await c(2, 21, 'frank', '2026-11-25T10:00:00Z');
+    await c(3, 20, 'gina', '2026-11-25T11:00:00Z');
+    await c(4, 21, 'gina', '2026-11-22T11:00:00Z');
+    const snap = await loadSnapshot(db, 1, { bots: [] }, new Date(NOW));
+    expect(snap.reviewsPosted?.sort((a, b) => a.pr - b.pr || a.author.localeCompare(b.author))).toEqual([
+      { pr: 20, author: 'frank', at: '2026-11-24T10:00:00.000Z', askedChanges: false, own: true },
+      { pr: 20, author: 'gina', at: '2026-11-25T11:00:00.000Z', askedChanges: false },
+      { pr: 21, author: 'frank', at: '2026-11-25T10:00:00.000Z', askedChanges: false },
+      { pr: 21, author: 'gina', at: '2026-11-22T11:00:00.000Z', askedChanges: false, own: true },
+    ]);
+    // The week from Monday 23 November: frank reviewed gina's PR, gina frank's; their own don't count.
+    expect(snap.reviewWeeks).toEqual({ frank: 1, gina: 1 });
+  });
+
+  it("count the week from the review log too: a review gone from a PR's last 10 comments still counts", async () => {
+    await upsertRepoInfo(db, { id: 1, owner: 'Aurora-Viewer', name: 'Aurora-Viewer', defaultBranch: 'main' });
+    await db.insert(pullRequests).values({
+      repoId: 1,
+      number: 30,
+      title: 'PR 30',
+      url: 'u30',
+      authorLogin: 'gina',
+      state: 'open',
+      createdAt: '2026-11-20T00:00:00Z',
+      updatedAt: '2026-11-24T00:00:00Z',
+    });
+    const logged = (commentId: number, prNumber: number, authorLogin: string, postedAt: string) => ({
+      commentId,
+      repoId: 1,
+      prNumber,
+      authorLogin,
+      postedAt,
+    });
+    await db.insert(reviewLog).values([
+      logged(1, 30, 'frank', '2026-11-24T10:00:00Z'),
+      // Same PR again: once.
+      logged(2, 30, 'frank', '2026-11-25T10:00:00Z'),
+      logged(3, 31, 'frank', '2026-11-25T11:00:00Z'),
+      // Last week; and gina on her own PR.
+      logged(4, 32, 'frank', '2026-11-22T10:00:00Z'),
+      logged(5, 30, 'gina', '2026-11-24T10:00:00Z'),
+    ]);
+    const snap = await loadSnapshot(db, 1, { bots: [] }, new Date(NOW));
+    expect(snap.reviewsPosted).toEqual([]);
+    expect(snap.reviewWeeks).toEqual({ frank: 2 });
   });
 });

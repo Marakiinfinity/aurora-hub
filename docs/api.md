@@ -486,7 +486,7 @@ its issue stands while there is none (`queued`, `sending`, `failed` with
 
 | Request                                | Returns                                                                                                                                                                                                                           | Token |
 | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `GET /api/priorities`                  | The Focus (as set, its items by name, why it ended), reviews first, the devs' offers, the reviewers, the people and their areas, history: planners                                                                                | read  |
+| `GET /api/priorities`                  | The Focus (as set, its items by name, why it ended), reviews first, the devs' offers, the reviewers (duty, this week's count), the people and their areas, history: planners                                                      | read  |
 | `POST /api/priorities/preview`         | `{"focus"?,"reviewsFirst"?,"areas"?,"areaEpics"?}` → `{up, limited}`, the order they give: planners                                                                                                                               | read  |
 | `PUT /api/priorities/focus`            | `{"focus":{…}\|null}`: sets or clears the Focus: planners                                                                                                                                                                         | no    |
 | `PUT /api/priorities/reviews`          | `{"first":true\|false}`: the PRs to review before new work: planners                                                                                                                                                              | no    |
@@ -495,8 +495,12 @@ its issue stands while there is none (`queued`, `sending`, `failed` with
 | `PUT /api/highlights/:number`          | `{"note"?:"…","for"?:[…]}`: highlights an open issue or PR, for everyone (`for` empty) or the people named, each of whom must see it: planners                                                                                    | no    |
 | `DELETE /api/highlights/:number`       | Removes a highlight: planners                                                                                                                                                                                                     | no    |
 | `PUT /api/priorities/dev-offers`       | `{"on":true\|false}`: devs offered the open issues of their areas in Up next, to claim: planners                                                                                                                                  | no    |
-| `PUT /api/priorities/reviewers/:login` | `{"reviews":true\|false,"contributors"?:[…]}`: names someone a reviewer, with the contributors they are the reviewer of record for (no `contributors`: theirs kept; one already someone else's: 409), or takes them off: planners | no    |
+| `PUT /api/priorities/reviewers/:login` | `{"reviews":true\|false,"contributors"?:[…],"duty"?:{…}\|null}`: names a reviewer, the contributors they are reviewer of record for (one taken: 409), their [duty](priorities.md#review-duty) (no `duty`: kept), or not: planners | no    |
 | `PUT /api/priorities/areas/:login`     | `{"labels":[…],"epics"?:[…]}`: someone's areas (none removes them; no `epics`: theirs kept) → `{overlaps}`, and `epicOverlaps` with epics: planners                                                                               | no    |
+
+On `PUT /api/priorities/reviewers/:login`, a `contributors` or `duty` left
+out keeps theirs, and `"duty":null` clears it; a duty is `{"kind":"most"}`
+or `{"kind":"atLeast"|"upTo","count":n}`, n from 1 to 100 (400 otherwise).
 
 A Focus is `{"items":[…],"follow":false,"only":false,"endsAt":"…","untilMilestone":n}`:
 up to three items in order, each `{"label":"bug"}`, `{"milestone":4}` or

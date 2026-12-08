@@ -4,6 +4,8 @@
 // Today says so, with each row's reason, and lists the epic in Your epics.
 // Then devs are offered the open issues of their areas: one claimed from a dev's Today.
 // Then a planner names reviewers: someone who isn't one gets no PR to review, a contributor's PR is their reviewer's.
+// Then a planner gives a reviewer a weekly review duty: Today shows their PRs to review apart from their issues, in
+// the duty's order, with the week's count; "up to" keeps that many; the roster and the Control room count the week.
 // Last, a planner highlights an issue for one person and a PR for themselves: the issue joins the named person's Up
 // next with Claim and moves there; the PR only gets its star, under the Urgent issue that pulses; both are listed on
 // the Team page until removed.
@@ -189,6 +191,90 @@ test('a planner names reviewers and a reviewer of record, and Up next follows th
     await box.click();
     await expect(box).not.toBeChecked();
   }
+});
+
+test('a planner gives a reviewer a weekly review duty, and Today, the roster and the Control room follow', async ({
+  page,
+}) => {
+  const open = async () => {
+    await page.goto('/plan/team');
+    await page.getByRole('button', { name: 'Open tester' }).click();
+  };
+  const duty = page.getByRole('group', { name: "tester's weekly review duty" });
+  const next = page.locator('section.stage', { has: page.getByRole('heading', { name: 'Up next', exact: true }) });
+  const heads = next.locator('.duty-head h3');
+  const reviews = next.locator('section', { has: page.getByRole('heading', { name: 'PRs to review' }) });
+
+  await page.goto('/auth/login?next=/plan/team');
+  // Whether the team puts reviews before new work (the first test may have): "up to" follows it.
+  const teamFirst = await page.getByLabel(/^Reviews before new work/).isChecked();
+  // An issue of the tester's that isn't Urgent: #902, highlighted for them, joins their Up next.
+  const origin = new URL(page.url()).origin;
+  const lit = await page.request.put('/api/highlights/902', { data: { for: ['tester'] }, headers: { origin } });
+  expect(lit.status()).toBe(204);
+  // A reviewer without a duty: Up next as before, one list.
+  await open();
+  await page.getByLabel('Reviews PRs').click();
+  await expect(duty.getByLabel('None')).toBeChecked();
+  await page.goto('/today');
+  await expect(next.locator('.row', { hasText: 'Review it' }).first()).toBeVisible();
+  await expect(heads).toHaveCount(0);
+
+  // As many as they can: the PRs to review first, apart, with the week's count.
+  await open();
+  await duty.getByText('As many as they can').click();
+  await expect(duty.getByLabel('As many as they can')).toBeChecked();
+  await expect(page.locator('.duty-week')).toHaveText('0 this week');
+  await page.goto('/today');
+  await expect(heads).toHaveText(['PRs to review', 'Issues']);
+  await expect(reviews.locator('.duty-pill')).toHaveText('0 this week');
+  await expect(reviews.locator('.row', { hasText: 'a PR nobody reviews yet' })).toContainText('Review it');
+  const all = await reviews.locator('.row').count();
+  expect(all).toBeGreaterThan(1);
+
+  // At least 20: first until 20 are reviewed this week.
+  await open();
+  await duty.getByText('At least').click();
+  await page.getByLabel('PRs a week').fill('20');
+  await page.getByLabel('PRs a week').press('Enter');
+  await expect(page.locator('.duty-week')).toHaveText('0 of 20 this week');
+  await page.goto('/today');
+  await expect(heads).toHaveText(['PRs to review', 'Issues']);
+  await expect(reviews.locator('.duty-pill')).toHaveText('0 of 20 this week');
+
+  // Up to 1: one PR suggested, the team's order (reviews among new work: issues first).
+  await open();
+  await duty.getByText('Up to').click();
+  await page.getByLabel('PRs a week').fill('1');
+  await page.getByLabel('PRs a week').blur();
+  await expect(page.locator('.duty-week')).toHaveText('0 of 1 this week');
+  // A count out of range is refused before it is sent.
+  await page.getByLabel('PRs a week').fill('0');
+  await expect(page.getByLabel('PRs a week')).toHaveAttribute('aria-invalid', 'true');
+  await page.getByLabel('PRs a week').fill('1');
+  await expect(page.locator('.team-table tr', { hasText: 'tester' }).locator('.team-week')).toHaveText(
+    'up to 1 · 0 this week',
+  );
+  await page.goto('/today');
+  await expect(reviews.locator('.duty-pill')).toHaveText('0 of 1 this week');
+  await expect(reviews.locator('.row')).toHaveCount(1);
+  await expect(heads).toHaveText(teamFirst ? ['PRs to review', 'Issues'] : ['Issues', 'PRs to review']);
+  // The Urgent issue stays above both lists.
+  await expect(next.locator('.rows').first().locator('.row').first()).toContainText('Fog in busy regions');
+
+  // The Control room's team load counts the week.
+  await page.goto('/plan');
+  const load = page.locator('.plan-load-table', {
+    has: page.getByRole('columnheader', { name: 'Reviews', exact: true }),
+  });
+  await expect(load.locator('tr', { hasText: 'tester' }).locator('td').last()).toHaveText('0 of 1');
+
+  // Taken off the reviewers, the duty goes with them.
+  await open();
+  await page.getByLabel('Reviews PRs').click();
+  await expect(page.getByLabel('Reviews PRs')).not.toBeChecked();
+  await expect(duty).toHaveCount(0);
+  expect((await page.request.delete('/api/highlights/902', { headers: { origin } })).status()).toBe(204);
 });
 
 test('a planner highlights an issue for someone and a PR for themselves, and Today and the Team page follow', async ({

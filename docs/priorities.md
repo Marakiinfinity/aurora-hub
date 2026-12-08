@@ -130,6 +130,48 @@ their Up next. A PR from anyone without a reviewer of record goes to every
 reviewer at once. Nobody is refused anything: a PR can always be reviewed
 from its page; this only decides whom Up next suggests it to.
 
+### Review duty
+
+A planner can give a reviewer a **weekly review duty**, under Reviews PRs
+in their side panel: **None** (the default: the team's order, as before),
+**As many as they can**, **At least** a number, or **Up to** a number of
+PRs a week (1 to 100). A week runs Monday to Sunday, from Monday 00:00 UTC
+(the Hub has no team time zone). Each PR counts once a week, re-reviews
+included: a team `## Review`, `## Maintainer review` or `## Changes
+requested` comment of theirs this week on it (`weekCounts`,
+src/domain/priorities.ts), merged PRs too; not one on their own PR. The
+Hub keeps a PR's last 10 comments only, so the reviews it sees are also
+logged (`review_log`, src/sync/review-log.ts, kept two weeks): a review
+pushed out by later comments still counts. The week turns at the first
+recompute after Monday 00:00 UTC.
+
+- **As many as they can**: their PRs to review always come before their
+  issues.
+- **At least N**: before their issues until N are reviewed that week, then
+  the team's order. Suggestions never stop.
+- **Up to N**: the team's order, and no more than what is left of N; none
+  once N are reviewed, until Monday. A PR a planner [highlights](#highlights)
+  for them by name still shows. Their contributors' PRs then go to every
+  reviewer at once, without waiting out `RECORD_DAYS`; on Monday, one still
+  inside those days and nobody reviewing goes back to them alone. A
+  re-review that comes back to them stays in Act now: the cap holds back
+  new PRs only.
+
+A duty puts the reviews first for that person over the team's **reviews
+before new work**, with what that switch does under Focus only: while
+their reviews come first, their PRs to review all pass it. The side
+panel's preview of their areas follows the same order. Since most PRs
+carry no Priority, Today shows a reviewer with a duty their **PRs to
+review** and their **Issues** as two lists in Up next, in the role view
+their PRs to review show in, each under its heading, the PRs first while
+reviews come first; an Urgent issue stays above both. My queue and a
+person's page keep one list, in the same order. The PRs' heading says where
+the week stands ("12 of 20 this week", "21 this week · 20 reached"), and at
+an "up to" cap, "Your weekly review duty is reached: more PRs are suggested
+on Monday". Planners see every reviewer's count on the Team page roster,
+and the devs' in the Control room's team load; no warning, nothing red,
+when someone is below a goal.
+
 ## Highlights
 
 A planner **highlights** an issue or a PR the team should look at first:
@@ -182,9 +224,10 @@ the foot of the sidebar, Today's order line or the Control room):
   first visit and clear a leaver's.
 - **Highlighted**, under the Focus: every highlight, newest first, with
   its note, whom it is for, who set it and when, and a bin to remove it.
-- **Reviewers**: a person's row says **Reviewer**; their side panel ticks
-  **Reviews PRs** and lists the contributors they are the reviewer of
-  record for, to add and remove.
+- **Reviewers**: a person's row says **Reviewer**, with their duty and
+  this week's count ("at least 20 · 12 this week"); their side panel ticks
+  **Reviews PRs**, sets the [review duty](#review-duty), and lists the
+  contributors they are the reviewer of record for, to add and remove.
 - **History**: every change, on its tab.
 
 The editors' previews show the order a change gives, in one list as Up next

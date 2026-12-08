@@ -49,6 +49,7 @@ import {
   type Ranked,
   type RankInput,
   type RankWhy,
+  type ReviewDuty,
   type ReviewRecord,
   rank,
   withinLimits,
@@ -67,6 +68,7 @@ import {
   prView,
   type QueueFocus,
   queueEntries,
+  reviewWeekOf,
   routeOf,
   type Snapshot,
   type SnapshotIssue,
@@ -217,6 +219,13 @@ export interface MyWork {
   /** Each key once, ordered within each stage, the stages in order. */
   items: WorkItem[];
   counts: Record<Stage, number>;
+  /**
+   * Their review duty's week (./model.ts `reviewWeekOf`), when the planners
+   * gave them one: Today shows their PRs to review apart from their issues.
+   * `first`: the PRs come first (their duty, or the team's switch); `capped`:
+   * "up to" reached, no more PRs suggested until Monday.
+   */
+  reviewWeek?: { duty: ReviewDuty; done: number; first: boolean; capped: boolean };
 }
 
 /** Who the work is built for, beyond their login: the roles of their sign-in teams and logins. */
@@ -530,7 +539,9 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
   }
 
   // Up next: the next reviews, in their own order; their issues to pick up.
-  // A contributor's PR with a reviewer of record says so (src/domain/priorities.ts `reviewRoute`).
+  // A contributor's PR with a reviewer of record says so (src/domain/priorities.ts `reviewRoute`);
+  // not "yours alone" at their review duty's cap, which opens it to every reviewer.
+  const opened = reviewWeekOf(l, snap)?.left === 0;
   const reviews = suggested.items.map(({ item: p }) => {
     const { record } = routeOf(l, p, snap);
     return prItem(p, {
@@ -542,7 +553,7 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
       flags: {
         ...(isOutside(p) ? { contributor: true as const } : {}),
         ...(FIRST_PR.has((p.authorAssociation ?? '').toUpperCase()) ? { firstPr: true as const } : {}),
-        ...(record?.reviewer === l ? { record: true as const } : {}),
+        ...(record?.reviewer === l && !opened ? { record: true as const } : {}),
       },
     });
   });
@@ -723,6 +734,7 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
   const counts = Object.fromEntries(STAGES.map((s) => [s, 0])) as Record<Stage, number>;
   for (const i of items) counts[i.stage]++;
   const main = buildBuilds(snap, now).main;
+  const week = reviewWeekOf(l, snap);
   return {
     login,
     planner,
@@ -732,6 +744,16 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
     mainRed: main?.ci.state === 'Fail' ? main.ci : null,
     items,
     counts,
+    ...(week
+      ? {
+          reviewWeek: {
+            duty: week.duty,
+            done: week.done,
+            first: week.first ?? !!snap.priorities?.reviewsFirst,
+            capped: week.left === 0,
+          },
+        }
+      : {}),
   };
 }
 

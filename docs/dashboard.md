@@ -402,7 +402,10 @@ it reads the whole snapshot, which a planner sees anyway.
   Review (a follow-up) is its author's work as well. **Devs** (Issues, PRs,
   Total) and **QA** (To test) list everyone who signs in with that role,
   idle ones too, and QA anyone named to test; someone in both is in both,
-  tagged "QA too" or "dev too". **Contributors** (Issues, PRs, Total): who signs in as one, and
+  tagged "QA too" or "dev too". Once planners name reviewers, Devs adds
+  **Reviews**: a reviewer's PRs reviewed this week, since Monday 00:00 UTC,
+  "12 of 20" with a [review duty](priorities.md#review-duty) that has a
+  number. **Contributors** (Issues, PRs, Total): who signs in as one, and
   outside authors of open PRs, only those with work on, eight shown, then
   how many more and all of them on Offers.
 
@@ -417,7 +420,9 @@ stage, each item once (`web/src/Today.tsx`):
   that stays in view while its rows scroll, with an info button that shows
   what the stage holds under it. A stage with nothing is one line. Up next's
   line says how it is ordered, empty or not, and for a planner opens the
-  Team page.
+  Team page. For a reviewer with a [review duty](priorities.md#review-duty),
+  Up next shows their **PRs to review** and their **Issues** as two lists,
+  the Urgent issues above both, with the week's count on the PRs' heading.
 - **In flight** and **Waiting on others** folded to one line each (how
   many, and the first two), opening on a click; **Parked** (drafts, PRs on
   hold, what the limits left out) a line under them.

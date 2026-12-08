@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '../../src/db/client.js';
-import { checkRollups, prComments, pullRequests, repos } from '../../src/db/schema.js';
+import { checkRollups, prComments, pullRequests, repos, reviewLog } from '../../src/db/schema.js';
 import { pruneSyncData, upsertRepoInfo } from '../../src/sync/store.js';
 import { testDb } from '../helpers/db.js';
 
@@ -59,6 +59,19 @@ describe('pruning sync data', () => {
     const kept = left.filter((c) => c.prNumber === 1).map((c) => Date.parse(c.createdAt));
     expect(Math.min(...kept)).toBeGreaterThan(Date.parse(daysAgo(50)));
     expect(left.filter((c) => c.prNumber !== 1).map((c) => c.prNumber)).toEqual([4]);
+  });
+
+  it('keeps the review log two weeks', async () => {
+    const logged = (commentId: number, days: number) => ({
+      commentId,
+      repoId: REPO.id,
+      prNumber: 1,
+      authorLogin: 'meme',
+      postedAt: daysAgo(days),
+    });
+    await db.insert(reviewLog).values([logged(1, 13), logged(2, 15)]);
+    await pruneSyncData(db, NOW);
+    expect((await db.select().from(reviewLog)).map((r) => r.commentId)).toEqual([1]);
   });
 
   it("drops a rollup nothing points to after a week; an open or recently closed PR's head and main's stay", async () => {

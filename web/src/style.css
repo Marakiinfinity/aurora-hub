@@ -3519,6 +3519,86 @@ li.my-pr:focus-visible {
   align-items: center;
   gap: var(--sp-2);
 }
+/* A reviewer's weekly review duty, in their side panel (web/src/Priorities.tsx ReviewDutyField). */
+.review-duty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: var(--sp-2) 0;
+}
+.review-duty fieldset.segmented {
+  margin: 0;
+}
+.review-duty .hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+.duty-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.duty-count input {
+  width: 4.5em;
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface-0);
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.duty-count input {
+  appearance: textfield;
+}
+.duty-count input::-webkit-inner-spin-button,
+.duty-count input::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+.duty-count input:focus-visible {
+  outline: 2px solid var(--violet-light);
+  outline-offset: 1px;
+}
+.duty-count input[aria-invalid="true"] {
+  outline: 2px solid var(--danger);
+}
+.duty-week,
+.team-week {
+  font-size: var(--fs-13);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Today's Up next for someone with a review duty: PRs to review and issues apart (web/src/Today.tsx DutyLists). */
+.duty-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: var(--sp-3) 0 var(--sp-1);
+  padding: 0 var(--sp-4);
+}
+.duty-head h3 {
+  margin: 0;
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+.duty-pill {
+  margin-left: auto;
+  padding: var(--sp-half) var(--sp-2);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: var(--fs-12);
+  font-variant-numeric: tabular-nums;
+}
+.duty-note {
+  margin: var(--sp-1) 0 0;
+  padding: 0 var(--sp-4);
+  color: var(--muted);
+  font-size: var(--fs-13);
+}
 .review-notes {
   display: flex;
   flex-direction: column;

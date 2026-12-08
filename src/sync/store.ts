@@ -2,13 +2,14 @@
 // authoritative at the time it was fetched: it replaces the PR's commits,
 // last comments, rollup and queue entry that webhooks wrote before.
 
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, lt, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { mergeQueueEntries, prComments, prCommits, pullRequests, repos } from '../db/schema.js';
+import { mergeQueueEntries, prComments, prCommits, pullRequests, repos, reviewLog } from '../db/schema.js';
 import { refsIssues } from '../domain/issue-refs.js';
 import type { GqlPullRequest } from '../domain/pr-input.js';
 import { REVIEW_RELEVANT } from '../webhooks/handlers.js';
 import { storeGraphqlRollup } from './repo-store.js';
+import { logReviews } from './review-log.js';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
@@ -109,6 +110,8 @@ export async function storePrNode(tx: Tx, repoId: number, p: GqlPullRequest, fet
       updatedAt: c.updatedAt ?? null,
     }));
   if (comments.length) await tx.insert(prComments).values(comments).onConflictDoNothing();
+  // The reviews among them stay logged once they roll past the last 10.
+  await logReviews(tx, comments);
 
   // GitHub's own rollup of the head commit.
   if (row.headSha) await storeGraphqlRollup(tx, repoId, row.headSha, head?.statusCheckRollup);
@@ -134,6 +137,8 @@ export async function storePrNode(tx: Tx, repoId: number, p: GqlPullRequest, fet
 const CLOSED_KEEP_MS = 30 * 86_400_000;
 /** A rollup no PR or main points to (a force-pushed commit) goes after this long. */
 const ROLLUP_MS = 7 * 86_400_000;
+/** The review log (src/sync/review-log.ts) keeps two weeks: a review duty reads one. */
+const REVIEW_LOG_MS = 14 * 86_400_000;
 
 /**
  * What only grows otherwise: each PR's comments past the newest 10 (what
@@ -175,6 +180,7 @@ export async function pruneSyncData(db: Db, now: Date): Promise<{ comments: numb
     )
     and not exists (select 1 from repos o where o.id = r.repo_id and o.head_sha = r.sha)
     returning r.sha`);
+  await db.delete(reviewLog).where(lt(reviewLog.postedAt, new Date(now.getTime() - REVIEW_LOG_MS).toISOString()));
   const count = (r: unknown) => (Array.isArray(r) ? r.length : ((r as { rows?: unknown[] }).rows?.length ?? 0));
   return { comments: count(comments), rollups: count(rollups) };
 }

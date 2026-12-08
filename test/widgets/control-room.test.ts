@@ -207,6 +207,32 @@ describe('the Control room', () => {
     expect(t.contributorCount).toBe(3);
   });
 
+  it("gives each reviewer named this week's reviews and their duty; nobody else", () => {
+    const s = snap({
+      priorities: {
+        focus: null,
+        reviewsFirst: false,
+        areas: {},
+        reviewers: { ann: [], cy: [] },
+        reviewDuty: { ann: { kind: 'atLeast', count: 20 } },
+      },
+      reviewWeeks: { ann: 12, vale: 4 },
+    });
+    const t = buildTeamLoad(
+      [
+        { login: 'Ann', roles: ['dev'] },
+        { login: 'cy', roles: ['dev'] },
+        { login: 'vale', roles: ['dev'] },
+      ],
+      s,
+    );
+    expect(t.devs.map((r) => [r.login, r.reviews])).toEqual([
+      ['Ann', { done: 12, duty: { kind: 'atLeast', count: 20 } }],
+      ['cy', { done: 0, duty: null }],
+      ['vale', undefined],
+    ]);
+  });
+
   it('names whoever signs in, with their hats', () => {
     const m = buildControlRoom(PM, snap(), [
       { login: 'ann', roles: ['dev'] },

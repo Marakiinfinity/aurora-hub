@@ -739,8 +739,8 @@ describe('the priorities routes', () => {
     expect((await name('Bob', { reviews: true, contributors: ['Visitor', 'visitor', 'erin'] })).statusCode).toBe(204);
     expect((await name('dev-c', { reviews: true })).statusCode).toBe(204);
     expect((await read(planner)).reviewers).toEqual([
-      { login: 'bob', contributors: ['visitor', 'erin'] },
-      { login: 'dev-c', contributors: [] },
+      { login: 'bob', contributors: ['visitor', 'erin'], duty: null, week: 0 },
+      { login: 'dev-c', contributors: [], duty: null, week: 0 },
     ]);
     // One reviewer of record each: never taken from someone silently.
     const taken = await name('dev-c', { reviews: true, contributors: ['erin'] });
@@ -767,6 +767,60 @@ describe('the priorities routes', () => {
       'Planner named bob a reviewer, of record for visitor, erin',
       'Planner named dev-c a reviewer',
       'Planner named bob a reviewer, of record for visitor, erin',
+    ]);
+  });
+
+  it("let only a planner set a reviewer's weekly review duty, kept until changed, each change in the history", async () => {
+    const name = (login: string, body: unknown, who = planner) =>
+      send('PUT', `/api/priorities/reviewers/${login}`, who, body);
+    expect((await name('bob', { reviews: true, duty: { kind: 'most' } }, dev)).statusCode).toBe(403);
+    expect((await name('bob', { reviews: true, contributors: ['erin'], duty: { kind: 'most' } })).statusCode).toBe(204);
+    expect((await name('dev-c', { reviews: true, duty: { kind: 'atLeast', count: 20 } })).statusCode).toBe(204);
+    expect((await name('dev-c', { reviews: true, duty: { kind: 'upTo', count: 5 } })).statusCode).toBe(204);
+    expect((await loadTeamPriorities(db)).reviewDuty).toEqual({
+      bob: { kind: 'most' },
+      'dev-c': { kind: 'upTo', count: 5 },
+    });
+    expect((await read(planner)).reviewers).toEqual([
+      { login: 'bob', contributors: ['erin'], duty: { kind: 'most' }, week: 0 },
+      { login: 'dev-c', contributors: [], duty: { kind: 'upTo', count: 5 }, week: 0 },
+    ]);
+    // No `duty`: theirs stays, as the contributors do; null clears it.
+    expect((await name('dev-c', { reviews: true, contributors: ['visitor'] })).statusCode).toBe(204);
+    expect((await loadTeamPriorities(db)).reviewDuty?.['dev-c']).toEqual({ kind: 'upTo', count: 5 });
+    expect((await name('bob', { reviews: true, duty: null })).statusCode).toBe(204);
+    expect((await loadTeamPriorities(db)).reviewDuty).toEqual({ 'dev-c': { kind: 'upTo', count: 5 } });
+    // Bad duties.
+    for (const duty of [
+      { kind: 'atLeast' },
+      { kind: 'atLeast', count: 0 },
+      { kind: 'upTo', count: 101 },
+      { kind: 'upTo', count: 2.5 },
+      { kind: 'upTo', count: '5' },
+      { kind: 'most', count: 3 },
+      { kind: 'lots' },
+      'most',
+    ])
+      expect((await name('bob', { reviews: true, duty })).statusCode).toBe(400);
+    // Cleared with a change of contributors: both said. The same ones in another order are no change.
+    expect((await name('bob', { reviews: true, duty: { kind: 'most' } })).statusCode).toBe(204);
+    expect((await name('bob', { reviews: true, contributors: ['zoe', 'erin'], duty: null })).statusCode).toBe(204);
+    expect(
+      (await name('bob', { reviews: true, contributors: ['erin', 'zoe'], duty: { kind: 'most' } })).statusCode,
+    ).toBe(204);
+    // Taken off the reviewers, the duty goes with them.
+    expect((await name('dev-c', { reviews: false })).statusCode).toBe(204);
+    expect((await loadTeamPriorities(db)).reviewDuty).toEqual({ bob: { kind: 'most' } });
+    expect((await read(planner)).log.map((l: { text: string }) => l.text)).toEqual([
+      'took dev-c off the reviewers',
+      "set bob's review duty: as many as they can",
+      'named bob a reviewer, of record for zoe, erin, review duty cleared',
+      "set bob's review duty: as many as they can",
+      "cleared bob's review duty",
+      'named dev-c a reviewer, of record for visitor, review duty: up to 5 a week',
+      "set dev-c's review duty: up to 5 a week",
+      'named dev-c a reviewer, review duty: at least 20 a week',
+      'named bob a reviewer, of record for erin, review duty: as many as they can',
     ]);
   });
 

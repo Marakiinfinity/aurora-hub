@@ -613,13 +613,21 @@ export const personAreas = pgTable('person_areas', {
 });
 
 /**
- * Who reviews PRs (`login` lower case), and the contributors each is the
- * reviewer of record for (lower case; a contributor has one at most). With
- * no row, everyone gets PRs to review, as before.
+ * Who reviews PRs (`login` lower case), the contributors each is the
+ * reviewer of record for (lower case; a contributor has one at most), and
+ * their weekly review duty. With no row, everyone gets PRs to review, as
+ * before.
  */
 export const reviewers = pgTable('reviewers', {
   login: text('login').primaryKey(),
   contributors: jsonb('contributors').$type<string[]>().notNull().default([]),
+  /**
+   * Their weekly review duty (src/domain/priorities.ts `ReviewDuty`): `most`,
+   * `atLeast` or `upTo`, with `duty_count` for the last two. None: the team's
+   * order, as before.
+   */
+  duty: text('duty'),
+  dutyCount: integer('duty_count'),
   setBy: text('set_by').notNull(),
   setAt: ts('set_at').notNull().defaultNow(),
 });
@@ -637,6 +645,26 @@ export const highlights = pgTable('highlights', {
   setBy: text('set_by').notNull(),
   setAt: ts('set_at').notNull().defaultNow(),
 });
+
+/**
+ * Every team review comment the Hub has seen (`## Review`, `## Maintainer
+ * review`, `## Changes requested`), by its GitHub id: `pr_comments` keeps
+ * only a PR's last 10 comments, so a review could drop out of it mid-week.
+ * A review duty counts the week from here (src/widgets/snapshot.ts). Written
+ * by the sync and the webhooks, never rewritten by a refresh; kept 14 days
+ * (pruneSyncData).
+ */
+export const reviewLog = pgTable(
+  'review_log',
+  {
+    commentId: bigint('comment_id', { mode: 'number' }).primaryKey(),
+    repoId: bigint('repo_id', { mode: 'number' }).notNull(),
+    prNumber: integer('pr_number').notNull(),
+    authorLogin: text('author_login').notNull(),
+    postedAt: ts('posted_at').notNull(),
+  },
+  (t) => [index('review_log_posted_idx').on(t.repoId, t.postedAt)],
+);
 
 /**
  * The priority profiles from before the Focus and Areas (drizzle/0031 read

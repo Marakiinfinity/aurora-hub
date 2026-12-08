@@ -13,8 +13,9 @@
 //   PUT  /api/highlights/:number {note?, for?}  highlights an open issue or PR, for everyone or the people
 //                                         named (each must see it)                                          (planners)
 //   DELETE /api/highlights/:number        removes a highlight                                               (planners)
-//   PUT  /api/priorities/reviewers/:login {reviews, contributors?}  names someone a reviewer, with the
-//                                         contributors they are the reviewer of record for, or takes them off (planners)
+//   PUT  /api/priorities/reviewers/:login {reviews, contributors?, duty?}  names someone a reviewer, with the
+//                                         contributors they are the reviewer of record for and their weekly
+//                                         review duty, or takes them off (planners)
 //   PUT  /api/priorities/areas/:login {labels, epics?}  someone's Areas (none removes them; no `epics`: theirs kept);
 //                                         the labels and epics others have too                              (planners)
 
@@ -33,9 +34,11 @@ import {
   focusEnded,
   type Highlight,
   type LabelOverlap,
+  MAX_DUTY,
   MAX_FOCUS,
   MAX_HIGHLIGHT_NOTE,
   overlapsOf,
+  type ReviewDuty,
   rankingEntries,
 } from '../domain/priorities.js';
 import { removeHighlight, setHighlight } from '../priorities/highlights.js';
@@ -54,7 +57,7 @@ import {
   setReviewsFirst,
 } from '../priorities/store.js';
 import { isEpic } from '../widgets/epics.js';
-import { focusInForce, focusNames, previewQueue, type Snapshot } from '../widgets/model.js';
+import { focusInForce, focusNames, previewQueue, type Snapshot, weekDone } from '../widgets/model.js';
 import type { WidgetService } from '../widgets/service.js';
 import { viewerOf } from './viewer.js';
 
@@ -95,7 +98,14 @@ export interface PrioritiesAnswer {
   /** Devs are offered the open issues of their Areas, in Up next, to claim. */
   devOffers: boolean;
   /** Who reviews PRs, with the contributors each is the reviewer of record for (none named: everyone reviews). */
-  reviewers: { login: string; contributors: string[] }[];
+  reviewers: {
+    login: string;
+    contributors: string[];
+    /** Their weekly review duty; null: none, the team's order. */
+    duty: ReviewDuty | null;
+    /** The PRs they reviewed this week, from Monday 00:00 UTC (src/domain/priorities.ts `reviewsThisWeek`). */
+    week: number;
+  }[];
   /**
    * The roster and whoever else has Areas, with theirs (labels, then epics)
    * and the labels and epics someone else's have too.
@@ -137,6 +147,18 @@ function focusWords(f: FocusInput, snap: Snapshot): string {
     .filter(Boolean)
     .join(' or ');
   return `${what}${until ? ` ${until}` : ''} (${f.only ? 'Focus only' : 'Focus first'})`;
+}
+
+/** A duty from a request: null to clear it, undefined when it isn't one. */
+function cleanDuty(raw: unknown): ReviewDuty | null | undefined {
+  if (raw === null) return null;
+  if (typeof raw !== 'object') return undefined;
+  const { kind, count } = raw as { kind?: unknown; count?: unknown };
+  if (kind === 'most') return count === undefined ? { kind } : undefined;
+  if (kind !== 'atLeast' && kind !== 'upTo') return undefined;
+  return typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= MAX_DUTY
+    ? { kind, count }
+    : undefined;
 }
 
 export async function registerPriorities(app: FastifyInstance, o: PrioritiesOptions) {
@@ -207,7 +229,12 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
           : (ended as PrioritiesAnswer['ended']),
       reviewsFirst: p.reviewsFirst,
       devOffers: !!p.devOffers,
-      reviewers: Object.entries(p.reviewers ?? {}).map(([login, contributors]) => ({ login, contributors })),
+      reviewers: Object.entries(p.reviewers ?? {}).map(([login, contributors]) => ({
+        login,
+        contributors,
+        duty: p.reviewDuty?.[login] ?? null,
+        week: weekDone(login, snap),
+      })),
       people,
       milestones: snap.milestones
         .filter((m) => m.state === 'open')
@@ -365,9 +392,20 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     const { login } = req.params as { login: string };
     if (!LOGIN.test(login)) return reply.code(400).send({ error: 'not a GitHub login' });
     const who = login.toLowerCase();
-    const body = req.body as { reviews?: unknown; contributors?: unknown } | undefined;
+    const body = req.body as { reviews?: unknown; contributors?: unknown; duty?: unknown } | undefined;
     if (typeof body?.reviews !== 'boolean') return reply.code(400).send({ error: 'reviews: true or false' });
-    const named = (await loadTeamPriorities(o.db)).reviewers ?? {};
+    const team = await loadTeamPriorities(o.db);
+    const named = team.reviewers ?? {};
+    // No `duty`: theirs stays; null clears it.
+    let duty: ReviewDuty | null = team.reviewDuty?.[who] ?? null;
+    if (body.reviews && body.duty !== undefined) {
+      const d = cleanDuty(body.duty);
+      if (d === undefined)
+        return reply.code(400).send({
+          error: `duty: null, {kind: 'most'}, or {kind: 'atLeast' or 'upTo', count: 1 to ${MAX_DUTY}}`,
+        });
+      duty = d;
+    }
     let contributors: string[] = [];
     if (body.reviews) {
       // No `contributors`: those they have stay, as the Areas keep their epics.
@@ -388,7 +426,7 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
         }
       }
     }
-    if (!(await setReviewer(o.db, who, body.reviews, contributors, user(req).login)))
+    if (!(await setReviewer(o.db, who, body.reviews, contributors, user(req).login, duty)))
       return reply.code(404).send({ error: `${login} is not a reviewer` });
     changed();
     return reply.code(204).send();

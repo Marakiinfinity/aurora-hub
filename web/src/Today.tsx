@@ -14,13 +14,14 @@ import {
 } from '@tabler/icons-react';
 import { useMutation } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useState } from 'react';
+import { weekWords } from './duty';
 import { useStars } from './Highlight';
 import { useOpenIssue } from './IssuePanel';
 import { MyEpics } from './MyEpics';
 import { isUrgent, movingOf } from './moving';
 import { put } from './Priorities';
 import { useOpenPr } from './PrPanel';
-import { todayIn, useRoleView } from './roleView';
+import { todayIn, useRoleView, viewOfRole } from './roleView';
 import { follow, prPath, teamPath } from './route';
 import { Ago } from './time';
 import { setPageTitle } from './title';
@@ -103,6 +104,10 @@ export function TodayPage() {
         ))}
       </ul>
     ) : null;
+  // A review duty shows their PRs to review apart from their issues, in the view their PRs to review
+  // show in: a dev's, or a contributor's for a reviewer without the dev hat (src/widgets/my-work.ts `hat`).
+  const reviewHat = data.roles.includes('dev') || !data.roles.includes('contributor') ? 'dev' : 'contributor';
+  const week = view === 'all' || viewOfRole(reviewHat, hats) === view ? data.reviewWeek : undefined;
   // An open issue of their areas, or one highlighted for them with nobody on it: claimed from its row;
   // not under View as, where it would be the planner's.
   const claimOf = (i: WorkItem) =>
@@ -166,7 +171,14 @@ export function TodayPage() {
               </span>
             }
           >
-            {next.length || reviewNotes ? (
+            {week ? (
+              <DutyLists
+                items={next}
+                week={week}
+                notes={reviewNotes}
+                list={(items) => <WorkList items={items} roles={data.tagRoles} end={endOf} moving={moving} />}
+              />
+            ) : next.length || reviewNotes ? (
               <>
                 {next.length ? <WorkList items={next} roles={data.tagRoles} end={endOf} moving={moving} /> : null}
                 {reviewNotes}
@@ -213,6 +225,60 @@ export function TodayPage() {
         </aside>
       </div>
     </main>
+  );
+}
+
+/**
+ * Up next for someone with a weekly review duty (src/domain/priorities.ts
+ * `reviewWeek`): most PRs carry no Priority, so in one list they would sink
+ * below every issue that has one. The Urgent issues first, then their PRs to
+ * review and their issues apart, each under its heading: the PRs first while
+ * their duty (or the team's switch) puts reviews first. The PRs' heading says
+ * where the week stands; at an "up to" cap, that no more come until Monday.
+ */
+function DutyLists({
+  items,
+  week,
+  notes,
+  list,
+}: {
+  items: WorkItem[];
+  week: NonNullable<TodayModel['reviewWeek']>;
+  notes: ReactNode;
+  list: (items: WorkItem[]) => ReactNode;
+}) {
+  const urgent = items.filter(isUrgent);
+  const rest = items.filter((i) => !isUrgent(i));
+  const prs = rest.filter((i) => i.reason === 'next-review');
+  const issues = rest.filter((i) => i.reason !== 'next-review');
+  const prList = (
+    <section key="prs" aria-labelledby="today-reviews">
+      <header className="duty-head">
+        <h3 id="today-reviews">PRs to review</h3>
+        <span className="duty-pill">{weekWords(week.duty, week.done)}</span>
+      </header>
+      {prs.length ? list(prs) : null}
+      {week.capped ? (
+        <p className="duty-note">Your weekly review duty is reached: more PRs are suggested on Monday</p>
+      ) : prs.length ? null : (
+        <p className="duty-note">No PRs ready for your review.</p>
+      )}
+      {notes}
+    </section>
+  );
+  const issueList = issues.length ? (
+    <section key="issues" aria-labelledby="today-issues">
+      <header className="duty-head">
+        <h3 id="today-issues">Issues</h3>
+      </header>
+      {list(issues)}
+    </section>
+  ) : null;
+  return (
+    <>
+      {urgent.length ? list(urgent) : null}
+      {week.first ? [prList, issueList] : [issueList, prList]}
+    </>
   );
 }
 

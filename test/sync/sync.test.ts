@@ -9,6 +9,7 @@ import {
   pullRequests,
   releases,
   repos,
+  reviewLog,
   syncMeta,
 } from '../../src/db/schema.js';
 import { fromGraphQl, type GqlPullRequest } from '../../src/domain/pr-input.js';
@@ -401,6 +402,41 @@ describe('the history', () => {
       ['v0.7.0', 0],
       ['v0.8.0', 2],
       ['v0.9.13', 1],
+    ]);
+  });
+
+  it("logs the team reviews it reads, and keeps them once they roll past the PR's last 10 comments", async () => {
+    await upsertRepoInfo(db, REPO);
+    const node = (comments: [number, string, string][]) => ({
+      ...pr(5),
+      comments: {
+        nodes: comments.map(([databaseId, login, body]) => ({
+          databaseId,
+          author: { login },
+          body,
+          createdAt: '2026-11-20T10:00:00Z',
+        })),
+      },
+    });
+    await db.transaction((tx) =>
+      storePrNode(
+        tx,
+        REPO.id,
+        node([
+          [501, 'meme', '## Review\n\n**Verdict: ✅**'],
+          [502, 'meme', 'Thanks!'],
+          [503, 'crunch', '## Changes requested\n\nplease'],
+        ]),
+        '2026-11-21T00:00:00Z',
+      ),
+    );
+    // Ten later comments push them out of what the PR keeps.
+    const later = Array.from({ length: 10 }, (_, i): [number, string, string] => [600 + i, 'author', 'ok']);
+    await db.transaction((tx) => storePrNode(tx, REPO.id, node(later), '2026-11-22T00:00:00Z'));
+    const log = await db.select().from(reviewLog).orderBy(reviewLog.commentId);
+    expect(log.map((r) => [r.commentId, r.prNumber, r.authorLogin])).toEqual([
+      [501, 5, 'meme'],
+      [503, 5, 'crunch'],
     ]);
   });
 

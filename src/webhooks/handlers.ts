@@ -32,6 +32,7 @@ import {
   storeReleaseRest,
   storeRunnerJob,
 } from '../sync/repo-store.js';
+import { logReviews, TEAM_REVIEW, unlogReviews } from '../sync/review-log.js';
 
 /**
  * Comments prs.ps1 may read the body of; any other comment only keeps its
@@ -148,6 +149,7 @@ const issueComment: Handler = async (tx, p) => {
   await requestRefresh(tx, repoId, [number]);
   if (p.action === 'deleted') {
     await tx.delete(prComments).where(eq(prComments.id, c.id));
+    await unlogReviews(tx, [c.id]);
     return [number];
   }
   const row = {
@@ -163,6 +165,9 @@ const issueComment: Handler = async (tx, p) => {
     .insert(prComments)
     .values(row)
     .onConflictDoUpdate({ target: prComments.id, set: { body: row.body, updatedAt: row.updatedAt } });
+  // The review log (src/sync/review-log.ts): a review logged, an edit that made it something else taken out.
+  if (row.body && TEAM_REVIEW.test(row.body)) await logReviews(tx, [row]);
+  else await unlogReviews(tx, [c.id]);
   return [number];
 };
 

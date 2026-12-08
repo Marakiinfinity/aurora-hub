@@ -17,8 +17,16 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useState } from 'react';
-import { epicOverlapsOf, overlapsOf, RECORD_DAYS } from '../../src/domain/priorities';
+import { type FormEvent, useRef, useState } from 'react';
+import {
+  epicOverlapsOf,
+  MAX_DUTY,
+  overlapsOf,
+  RECORD_DAYS,
+  type ReviewDuty,
+  reviewWeek,
+} from '../../src/domain/priorities';
+import { type DutyKind, dutyHint, weekWords } from './duty';
 import { signIn } from './route';
 import { Ago } from './time';
 import type { PrioritiesAnswer, RankWhy, UpItem } from './types';
@@ -122,8 +130,18 @@ export function usePriorities() {
     ...on,
   });
   const reviewer = useMutation({
-    mutationFn: ({ login, reviews, contributors }: { login: string; reviews: boolean; contributors?: string[] }) =>
-      put(`/api/priorities/reviewers/${encodeURIComponent(login)}`, { reviews, contributors }),
+    mutationFn: ({
+      login,
+      reviews,
+      contributors,
+      duty,
+    }: {
+      login: string;
+      reviews: boolean;
+      contributors?: string[];
+      /** Absent: theirs stays; null clears it. */
+      duty?: ReviewDuty | null;
+    }) => put(`/api/priorities/reviewers/${encodeURIComponent(login)}`, { reviews, contributors, duty }),
     ...on,
   });
   return { data, error, failed, done, reviews, devOffers, clearFocus, removeAreas, reviewer };
@@ -252,6 +270,7 @@ export function PersonReviews({ p, data, login }: { p: PrioritiesState; data: Pr
       </label>
       {mine ? (
         <>
+          <ReviewDutyField key={me} p={p} login={login} duty={mine.duty} week={mine.week} />
           <div className="own-labels">
             <span className="muted">Reviewer of record for</span>
             {contributors.length ? (
@@ -305,6 +324,114 @@ export function PersonReviews({ p, data, login }: { p: PrioritiesState; data: Pr
   );
 }
 
+const DUTY_KINDS: { kind: DutyKind; label: string }[] = [
+  { kind: 'none', label: 'None' },
+  { kind: 'most', label: 'As many as they can' },
+  { kind: 'atLeast', label: 'At least' },
+  { kind: 'upTo', label: 'Up to' },
+];
+
+/**
+ * A reviewer's weekly review duty, in their side panel (src/domain/priorities.ts
+ * `reviewWeek`): none, as many as they can, at least or up to a number of PRs a
+ * week; and how many they reviewed this week.
+ */
+function ReviewDutyField({
+  p,
+  login,
+  duty,
+  week,
+}: {
+  p: PrioritiesState;
+  login: string;
+  duty: ReviewDuty | null;
+  week: number;
+}) {
+  const kind: DutyKind = duty?.kind ?? 'none';
+  const saved = duty && 'count' in duty ? duty.count : null;
+  // What the field shows: the saved count, or what was typed and not saved yet.
+  const [typed, setTyped] = useState<string | null>(null);
+  const text = typed ?? String(saved ?? 10);
+  const n = Number(text);
+  const valid = Number.isInteger(n) && n >= 1 && n <= MAX_DUTY;
+  const busy = p.reviewer.isPending;
+  // What was typed stays shown until it is saved: a failed save keeps it.
+  const save = (k: DutyKind, count: number) =>
+    p.reviewer.mutate(
+      { login, reviews: true, duty: k === 'none' ? null : k === 'most' ? { kind: 'most' } : { kind: k, count } },
+      { onSuccess: () => setTyped(null) },
+    );
+  const counted = kind === 'atLeast' || kind === 'upTo';
+  // A press on a mode while the count has focus: the mode's click saves both, so the count's blur
+  // doesn't save first (its save would disable the modes before the click lands).
+  const choosing = useRef(false);
+  const commit = (e?: FormEvent) => {
+    e?.preventDefault();
+    if (counted && valid && n !== saved) save(kind, n);
+  };
+  // A click on the mode already on still saves a count typed for it.
+  const choose = (k: DutyKind) => {
+    choosing.current = false;
+    const count = valid ? n : (saved ?? 10);
+    if (k !== kind || ((k === 'atLeast' || k === 'upTo') && count !== saved)) save(k, count);
+  };
+  return (
+    <form className="review-duty" onSubmit={commit}>
+      <fieldset
+        className="segmented small"
+        aria-label={`${login}'s weekly review duty`}
+        disabled={busy}
+        onMouseDown={() => {
+          choosing.current = true;
+          // Let go elsewhere, no click: the next blur saves again.
+          window.addEventListener('mouseup', () => setTimeout(() => (choosing.current = false)), { once: true });
+        }}
+      >
+        {DUTY_KINDS.map((d) => (
+          <label key={d.kind} className={kind === d.kind ? 'active' : ''}>
+            <input
+              type="radio"
+              name={`duty-${login}`}
+              value={d.kind}
+              checked={kind === d.kind}
+              readOnly
+              // A click, not a change: the mode already on is clicked too. Arrow keys click as well.
+              onClick={() => choose(d.kind)}
+            />
+            {d.label}
+          </label>
+        ))}
+      </fieldset>
+      {counted ? (
+        <span className="duty-count">
+          <input
+            type="number"
+            min={1}
+            max={MAX_DUTY}
+            step={1}
+            inputMode="numeric"
+            aria-label="PRs a week"
+            aria-invalid={!valid}
+            value={text}
+            disabled={busy}
+            onChange={(e) => setTyped(e.target.value)}
+            onBlur={() => {
+              if (choosing.current) choosing.current = false;
+              else commit();
+            }}
+          />
+          <span className="muted">a week</span>
+        </span>
+      ) : null}
+      <span className="muted duty-week">{weekWords(duty, week)}</span>
+      <p className="hint">
+        {dutyHint(kind, valid ? n : (saved ?? 10))}
+        {valid ? '' : ` A number from 1 to ${MAX_DUTY}.`} Weeks start on Monday, 00:00 UTC.
+      </p>
+    </form>
+  );
+}
+
 /** Someone's areas, in their side panel: the labels and epics they own, those someone else has too marked. */
 export function PersonAreas({ p, data, login }: { p: PrioritiesState; data: PrioritiesAnswer; login: string }) {
   const [editing, setEditing] = useState(false);
@@ -314,6 +441,9 @@ export function PersonAreas({ p, data, login }: { p: PrioritiesState; data: Prio
   const areas = m?.areas ?? [];
   const epics = m?.epics ?? [];
   const any = areas.length > 0 || epics.length > 0;
+  // Their reviews first as their queue puts them (src/widgets/model.ts `queueEntries`): a review duty over the team's switch.
+  const r = data.reviewers.find((x) => x.login.toLowerCase() === login.toLowerCase());
+  const first = (r?.duty ? reviewWeek(r.duty, r.week)?.first : null) ?? data.reviewsFirst;
   return (
     <div className="priorities">
       <h3>Areas</h3>
@@ -326,7 +456,7 @@ export function PersonAreas({ p, data, login }: { p: PrioritiesState; data: Prio
           openEpics={data.epics}
           areas={areasOf}
           areaEpics={epicsOf}
-          reviewsFirst={data.reviewsFirst}
+          reviewsFirst={first}
           onDone={() => {
             setEditing(false);
             void p.done();

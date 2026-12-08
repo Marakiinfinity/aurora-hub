@@ -11,6 +11,7 @@ import {
   mergeQueueEntries,
   prComments,
   pullRequests,
+  reviewLog,
   runnerJobs,
   webhookDeliveries,
 } from '../../src/db/schema.js';
@@ -222,6 +223,27 @@ describe('storage of PR events', () => {
     expect(rows[0].body).toMatch(/^## Review/);
     expect(rows[1].body).toBeNull();
     expect(rows[1].createdAt).toBeTruthy();
+    // The review is logged for a review duty (src/sync/review-log.ts); the plain comment isn't.
+    expect((await db.select().from(reviewLog)).map((r) => r.commentId)).toEqual([rows[0].id]);
+  });
+
+  it('takes a review out of the log once it is edited into something else, or deleted', async () => {
+    const review = JSON.parse(fixture('issue_comment.created.review'));
+    const as = (action: string, body: string) =>
+      JSON.stringify({ ...review, action, comment: { ...review.comment, body } });
+    const logged = async () => (await db.select().from(reviewLog)).length;
+    await deliver('issue_comment', fixture('issue_comment.created.review'), 'e-1');
+    await drain();
+    expect(await logged()).toBe(1);
+    await deliver('issue_comment', as('edited', 'Never mind'), 'e-2');
+    await drain();
+    expect(await logged()).toBe(0);
+    await deliver('issue_comment', as('edited', '## Review\n\nback'), 'e-3');
+    await drain();
+    expect(await logged()).toBe(1);
+    await deliver('issue_comment', as('deleted', '## Review\n\nback'), 'e-4');
+    await drain();
+    expect(await logged()).toBe(0);
   });
 
   it('asks for the PR again on a comment, so a refresh that read it before keeps no older list', async () => {

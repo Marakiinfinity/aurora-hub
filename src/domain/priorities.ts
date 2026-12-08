@@ -125,6 +125,11 @@ export interface TeamPriorities {
    * `reviewRoute`). Absent or empty: everyone gets PRs to review.
    */
   reviewers?: Record<string, string[]>;
+  /**
+   * Each reviewer's weekly review duty, by lower-case login (`ReviewDuty`,
+   * `reviewWeek`). Absent: the team's order, as before.
+   */
+  reviewDuty?: Record<string, ReviewDuty>;
   /** The issues and PRs highlighted, in no order. Absent or empty: every order as before. */
   highlights?: Highlight[];
   /** Each person's Areas, by lower-case login: labels they own, in order. */
@@ -142,6 +147,7 @@ export const NO_PRIORITIES: TeamPriorities = {
   reviewsFirst: false,
   devOffers: false,
   reviewers: {},
+  reviewDuty: {},
   highlights: [],
   areas: {},
   areaEpics: {},
@@ -450,6 +456,8 @@ export interface ReviewRecord {
  * for RECORD_DAYS from `since` (when it was opened), then every
  * reviewer; any other PR, every reviewer. No reviewer named: everyone, as
  * before. `record`: the PR's reviewer of record, when its author has one.
+ * `capped`: the reviewers at their weekly cap (`reviewWeek`): a record of
+ * theirs doesn't hold, the PR goes to every reviewer at once.
  */
 export function reviewRoute(
   login: string,
@@ -457,6 +465,7 @@ export function reviewRoute(
   since: string | null,
   reviewers: Record<string, string[]> | undefined,
   now: Date,
+  capped?: ReadonlySet<string>,
 ): { suggest: boolean; record: ReviewRecord | null } {
   const named = Object.entries(reviewers ?? {});
   if (!named.length) return { suggest: true, record: null };
@@ -471,6 +480,83 @@ export function reviewRoute(
       }
     : null;
   if (!named.some(([r]) => r === me)) return { suggest: false, record };
-  if (!record || record.reviewer === me) return { suggest: true, record };
+  // A reviewer of record at their weekly cap doesn't hold the PR: every reviewer gets it at once.
+  if (!record || record.reviewer === me || capped?.has(record.reviewer)) return { suggest: true, record };
   return { suggest: Date.parse(record.until) <= now.getTime(), record };
+}
+
+/**
+ * How many PRs a reviewer reviews a week, set by the planners in their side
+ * panel: as many as they can (`most`), at least `count`, or up to `count`.
+ */
+export type ReviewDuty = { kind: 'most' } | { kind: 'atLeast' | 'upTo'; count: number };
+
+/** The most a duty's count may be. */
+export const MAX_DUTY = 100;
+
+/** When the review week holding `now` began: the Monday before, 00:00 UTC (the Hub has no team time zone). */
+export function weekStart(now: Date): Date {
+  const day = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  // getUTCDay: Sunday 0, Monday 1. Back to Monday.
+  return new Date(day - ((now.getUTCDay() + 6) % 7) * 86_400_000);
+}
+
+/** A review posted, as the week counts it (src/widgets/work.ts `ReviewPosted`). */
+export interface PostedReview {
+  pr: number;
+  author: string;
+  at: string;
+  /** On their own PR: not counted. */
+  own?: boolean;
+}
+
+/**
+ * The PRs `login` reviewed in the week holding `now`: each PR once, however
+ * many times they reviewed it; a re-review this week of one reviewed before
+ * counts; a `## Review` on their own PR doesn't. `posted`: the latest review
+ * per PR and author (src/widgets/work.ts `ReviewPosted`).
+ */
+export function reviewsThisWeek(login: string, posted: readonly PostedReview[], now: Date): number {
+  return weekCounts(posted, now)[login.toLowerCase()] ?? 0;
+}
+
+/** `reviewsThisWeek` for everyone with a review this week, by lower-case login. */
+export function weekCounts(posted: readonly PostedReview[], now: Date): Record<string, number> {
+  const from = weekStart(now).getTime();
+  const prs = new Map<string, Set<number>>();
+  for (const r of posted) {
+    if (r.own || Date.parse(r.at) < from) continue;
+    const who = r.author.toLowerCase();
+    prs.set(who, (prs.get(who) ?? new Set()).add(r.pr));
+  }
+  return Object.fromEntries([...prs].map(([who, set]) => [who, set.size]));
+}
+
+/** Where a reviewer's week stands against their duty. */
+export interface ReviewWeek {
+  duty: ReviewDuty;
+  /** PRs reviewed this week (`reviewsThisWeek`). */
+  done: number;
+  /**
+   * Their PRs to review come before their issues: always for `most`, until
+   * the count is reached for `atLeast`; null, the team's "reviews before new
+   * work" decides (`upTo`, and `atLeast` once reached).
+   */
+  first: boolean | null;
+  /** `upTo`: how many more PRs may be suggested this week (0 at the cap); null, no cap. */
+  left: number | null;
+}
+
+/** `duty` against the `done` PRs reviewed this week; null without a duty. */
+export function reviewWeek(duty: ReviewDuty | undefined, done: number): ReviewWeek | null {
+  if (!duty) return null;
+  if (duty.kind === 'most') return { duty, done, first: true, left: null };
+  if (duty.kind === 'atLeast') return { duty, done, first: done < duty.count ? true : null, left: null };
+  return { duty, done, first: null, left: Math.max(0, duty.count - done) };
+}
+
+/** A duty as the history and the Team page say it: "as many as they can", "at least 20 a week". */
+export function dutyText(duty: ReviewDuty): string {
+  if (duty.kind === 'most') return 'as many as they can';
+  return `${duty.kind === 'atLeast' ? 'at least' : 'up to'} ${duty.count} a week`;
 }

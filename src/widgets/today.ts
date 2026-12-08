@@ -24,7 +24,8 @@ export interface TodayGroup {
   folded: boolean;
 }
 
-export interface TodayModel extends Pick<MyWork, 'login' | 'planner' | 'maintainer' | 'roles' | 'focus' | 'mainRed'> {
+export interface TodayModel
+  extends Pick<MyWork, 'login' | 'planner' | 'maintainer' | 'roles' | 'focus' | 'mainRed' | 'reviewWeek'> {
   /** Act now and Up next always; In flight and Waiting on others when they hold something. */
   groups: TodayGroup[];
   /** Act now's count: the badge's number. */
@@ -103,6 +104,7 @@ export function todayOf(work: MyWork): TodayModel {
     limited: parked.filter((i) => i.limited).length,
     tagRoles: work.roles.length > 1,
     parkedBy,
+    ...(work.reviewWeek ? { reviewWeek: work.reviewWeek } : {}),
   };
 }
 

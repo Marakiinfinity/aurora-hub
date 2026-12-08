@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { fromGraphQl, type GqlPullRequest } from '../../src/domain/pr-input.js';
 import { classify } from '../../src/domain/pr-state.js';
-import type { TeamPriorities } from '../../src/domain/priorities.js';
-import { reviewHold, routeOf, type Snapshot, type SnapshotIssue, type SnapshotPr } from '../../src/widgets/model.js';
+import type { ReviewDuty, TeamPriorities } from '../../src/domain/priorities.js';
+import {
+  queueEntries,
+  reviewHold,
+  routeOf,
+  type Snapshot,
+  type SnapshotIssue,
+  type SnapshotPr,
+} from '../../src/widgets/model.js';
 import { buildMyWork, type MyWork, STAGES, type Stage, workRoles } from '../../src/widgets/my-work.js';
 import { EMPTY_PHASE2, type SnapshotBoardIssue } from '../../src/widgets/phase2.js';
 import type { SnapshotAgentRow } from '../../src/widgets/work.js';
@@ -817,6 +824,107 @@ describe('reviewers and reviewer of record', () => {
     });
     expect(item(buildMyWork('alice', late, DEV), 'pr-5')?.flags.record).toBeUndefined();
     expect(reviewHold('alice', late).held.map((h) => h.number)).not.toContain(5);
+  });
+});
+
+describe('weekly review duty', () => {
+  /** alice reviews (pr-5 and pr-8 are ready for her), with `duty`, `done` this week. */
+  const duty = (d: ReviewDuty | null, done = 0, o: Partial<TeamPriorities> = {}, s: Partial<Snapshot> = {}) =>
+    snap({
+      priorities: {
+        focus: null,
+        reviewsFirst: false,
+        areas: {},
+        reviewers: { alice: [] },
+        reviewDuty: d ? { alice: d } : {},
+        ...o,
+      },
+      reviewWeeks: { alice: done },
+      ...s,
+    });
+  const reviews = (m: MyWork) => m.items.filter((i) => i.reason === 'next-review').map((i) => i.key);
+
+  it('changes nothing without a duty', () => {
+    const m = buildMyWork('alice', duty(null, 3), DEV);
+    expect(m.reviewWeek).toBeUndefined();
+    expect(reviews(m)).toEqual(['pr-5', 'pr-8']);
+  });
+
+  it('as many as they can: their PRs first, whatever the team says', () => {
+    const m = buildMyWork('alice', duty({ kind: 'most' }, 34), DEV);
+    expect(m.reviewWeek).toEqual({ duty: { kind: 'most' }, done: 34, first: true, capped: false });
+    expect(queueEntries('alice', duty({ kind: 'most' }, 34))[0]).toMatchObject({ review: true });
+    expect(reviews(m)).toEqual(['pr-5', 'pr-8']);
+  });
+
+  it("at least N: PRs first until N are reviewed this week, then the team's order", () => {
+    const d = { kind: 'atLeast' as const, count: 20 };
+    expect(buildMyWork('alice', duty(d, 12), DEV).reviewWeek).toMatchObject({ done: 12, first: true });
+    expect(queueEntries('alice', duty(d, 12))[0]).toMatchObject({ review: true });
+    expect(buildMyWork('alice', duty(d, 20), DEV).reviewWeek).toMatchObject({ done: 20, first: false });
+    expect(queueEntries('alice', duty(d, 20)).some((e) => 'review' in e)).toBe(false);
+    // The team's "reviews before new work" decides once N is reached.
+    expect(buildMyWork('alice', duty(d, 20, { reviewsFirst: true }), DEV).reviewWeek?.first).toBe(true);
+    // Suggestions never stop.
+    expect(reviews(buildMyWork('alice', duty(d, 25), DEV))).toEqual(['pr-5', 'pr-8']);
+  });
+
+  it('up to N: what is left of N, none at the cap, until Monday', () => {
+    const d = { kind: 'upTo' as const, count: 5 };
+    expect(reviews(buildMyWork('alice', duty(d, 3), DEV))).toEqual(['pr-5', 'pr-8']);
+    expect(reviews(buildMyWork('alice', duty(d, 4), DEV))).toEqual(['pr-5']);
+    const capped = buildMyWork('alice', duty(d, 5), DEV);
+    expect(reviews(capped)).toEqual([]);
+    expect(capped.reviewWeek).toEqual({ duty: d, done: 5, first: false, capped: true });
+    // Left out by the cap, not parked as if the limits had.
+    expect(capped.items.filter((i) => i.stage === 'parked' && i.reason === 'next-review')).toEqual([]);
+  });
+
+  it('keeps a PR the planners highlight for them past the cap, and only for them', () => {
+    const d = { kind: 'upTo' as const, count: 5 };
+    const lit = (people: string[]) => ({ number: 8, note: null, for: people, setBy: 'pm', setAt: NOW });
+    expect(reviews(buildMyWork('alice', duty(d, 5, { highlights: [lit(['alice'])] }), DEV))).toEqual(['pr-8']);
+    expect(reviews(buildMyWork('alice', duty(d, 5, { highlights: [lit([])] }), DEV))).toEqual([]);
+  });
+
+  it("opens a capped reviewer of record's contributors' PRs to every reviewer at once", () => {
+    // pr-5 is bob's; carol is his reviewer of record, up to 2 a week.
+    const base = (done: number) =>
+      snap({
+        priorities: {
+          focus: null,
+          reviewsFirst: false,
+          areas: {},
+          reviewers: { alice: [], carol: ['bob'] },
+          reviewDuty: { carol: { kind: 'upTo', count: 2 } },
+        },
+        reviewWeeks: { carol: done },
+      });
+    // While carol still has it alone: a day before her days are up.
+    const p5 = base(0).prs.find((x) => x.number === 5) as SnapshotPr;
+    const until = routeOf('alice', p5, base(0)).record?.until as string;
+    const s = (done: number) => ({ ...base(done), computedAt: new Date(Date.parse(until) - 86_400_000).toISOString() });
+    expect(reviews(buildMyWork('alice', s(1), DEV))).not.toContain('pr-5');
+    expect(reviewHold('alice', s(1)).held.map((h) => h.number)).toContain(5);
+    expect(reviews(buildMyWork('alice', s(2), DEV))).toContain('pr-5');
+    expect(reviewHold('alice', s(2)).held.map((h) => h.number)).not.toContain(5);
+    // carol herself: none, at her cap.
+    expect(reviews(buildMyWork('carol', s(2), DEV))).toEqual([]);
+    // Under her cap it is hers alone, said so; at it, highlighted for her, it no longer is.
+    const flagged = (done: number, o: Partial<Snapshot> = {}) =>
+      buildMyWork('carol', { ...s(done), ...o }, DEV).items.find((i) => i.key === 'pr-5')?.flags.record;
+    expect(flagged(1)).toBe(true);
+    const lit = {
+      ...s(2).priorities,
+      highlights: [{ number: 5, note: null, for: ['carol'], setBy: 'pm', setAt: NOW }],
+    };
+    expect(flagged(2, { priorities: lit } as Partial<Snapshot>)).toBeUndefined();
+  });
+
+  it('counts from the reviews posted when the snapshot carries no weekly counts', () => {
+    const d = { kind: 'upTo' as const, count: 1 };
+    const s = duty(d, 0, {}, { reviewWeeks: undefined, reviewsPosted: [{ pr: 40, author: 'Alice', at: NOW }] });
+    expect(buildMyWork('alice', s, DEV).reviewWeek).toMatchObject({ done: 1, capped: true });
   });
 });
 
