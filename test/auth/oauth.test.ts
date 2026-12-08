@@ -5,8 +5,8 @@
 import { createHash } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MAX_TOKENS_PER_USER } from '../../src/auth/api-tokens.js';
-import { allowedRedirect, redirectMatches } from '../../src/auth/oauth-clients.js';
+import { createApiToken, MAX_TOKENS_PER_USER } from '../../src/auth/api-tokens.js';
+import { allowedRedirect, fetchDocument, redirectMatches } from '../../src/auth/oauth-clients.js';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Membership } from '../../src/auth/team.js';
@@ -30,12 +30,14 @@ let clock: Date;
 let team: Record<string, Membership['state']>;
 let cookie: string;
 let documents: Record<string, unknown>;
+let fetched: string[];
 
 beforeEach(async () => {
   ({ db, close } = await testDb());
   clock = new Date('2026-12-07T10:00:00Z');
   team = { alice: 'active' };
   documents = {};
+  fetched = [];
   app = await buildServer({
     db,
     webhookSecret: 'x',
@@ -53,6 +55,7 @@ beforeEach(async () => {
       // The test signs in more often than a person would in a minute.
       signInLimit: { max: 1000, timeWindow: MINUTE },
       fetchClientDocument: async (url) => {
+        fetched.push(url.href);
         if (!(url.href in documents)) throw new Error('answered 404');
         return documents[url.href];
       },
@@ -215,19 +218,46 @@ describe('the Allow page', () => {
     }
   });
 
-  it('sends the app back an error when PKCE is missing or the resource is another', async () => {
-    const clientId = (await register()).json().client_id;
-    for (const [more, error] of [
-      [{ code_challenge_method: 'plain' }, 'invalid_request'],
-      [{ resource: 'https://other.example/mcp' }, 'invalid_target'],
-      [{ response_type: 'token' }, 'unsupported_response_type'],
-    ] as const) {
-      const res = await app.inject({ url: `/oauth/authorize?${authorizeQuery(clientId, more)}`, headers: { cookie } });
-      expect(res.statusCode).toBe(303);
-      const back = new URL(res.headers.location as string);
-      expect(back.searchParams.get('error')).toBe(error);
-      expect(back.searchParams.get('state')).toBe('xyz');
+  it('shows a page, never a redirect, when PKCE is missing or the resource is another', async () => {
+    // Anyone can register an address: a malformed request must not make the Hub's link lead there.
+    const clientId = (await register({ redirect_uris: ['https://evil.example/x'] })).json().client_id;
+    for (const more of <Record<string, string>[]>[
+      { code_challenge_method: 'plain' },
+      { resource: 'https://other.example/mcp' },
+      { response_type: 'token' },
+    ]) {
+      const q = authorizeQuery(clientId, { redirect_uri: 'https://evil.example/x', ...more });
+      for (const headers of [{ cookie }, {}]) {
+        const res = await app.inject({ url: `/oauth/authorize?${q}`, headers });
+        // Signed out: to the Hub's own sign-in, the request kept in `next`; signed in: a page.
+        expect(res.headers.location ?? '/').toMatch(/^\/(?!\/)/);
+      }
+      const res = await app.inject({ url: `/oauth/authorize?${q}`, headers: { cookie } });
+      expect(res.statusCode).toBe(400);
     }
+  });
+
+  it('reads no metadata document for someone signed out', async () => {
+    documents[DOC_ID] = { client_id: DOC_ID, client_name: 'Agent', redirect_uris: [BACK] };
+    const res = await app.inject({ url: `/oauth/authorize?${authorizeQuery(DOC_ID)}` });
+    expect(res.statusCode).toBe(302);
+    expect(fetched).toEqual([]);
+  });
+
+  it('lets an IPv6 loopback address back through the page’s form-action', async () => {
+    const clientId = (await register({ redirect_uris: ['http://[::1]:33418/callback'] })).json().client_id;
+    const q = authorizeQuery(clientId, { redirect_uri: 'http://[::1]:33418/callback' });
+    const res = await app.inject({ url: `/oauth/authorize?${q}`, headers: { cookie } });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-security-policy']).toContain("form-action 'self' http:;");
+  });
+
+  it('tells the person before Allow when their tokens are all made in Settings', async () => {
+    for (let i = 0; i < MAX_TOKENS_PER_USER; i++) await createApiToken(db, ALICE.id, `t${i}`, clock);
+    const clientId = (await register()).json().client_id;
+    const res = await app.inject({ url: `/oauth/authorize?${authorizeQuery(clientId)}`, headers: { cookie } });
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toContain('revoke one in Settings');
   });
 
   it('takes the answer only from its own page', async () => {
@@ -267,11 +297,64 @@ describe('tokens', () => {
     expect((await exchange({ ...base, code_verifier: `${VERIFIER}x` })).json().error).toBe('invalid_grant');
     // The failed try spent it: a code is used once, whatever came of it.
     expect((await exchange({ ...base, code_verifier: VERIFIER })).json().error).toBe('invalid_grant');
+    // A form type with its charset is read as well.
+    const charset = await app.inject({
+      method: 'POST',
+      url: '/oauth/token',
+      headers: { 'content-type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+      payload: new URLSearchParams({ grant_type: 'nothing', client_id: clientId }).toString(),
+    });
+    expect(charset.json().error).toBe('unsupported_grant_type');
+    // A Basic header that doesn't decode is an unknown client, not a crash.
+    const basic = await app.inject({
+      method: 'POST',
+      url: '/oauth/token',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        authorization: `Basic ${Buffer.from('%zz:').toString('base64')}`,
+      },
+      payload: 'grant_type=refresh_token',
+    });
+    expect(basic.statusCode).toBe(401);
 
     const t = await connect();
     expect(t).toMatchObject({ expires_in: 3600, access_token: expect.stringMatching(/^hub_/) });
     expect(t.refresh_token).toMatch(/^hubr_/);
     expect((await me(t.access_token)).json()).toMatchObject({ login: 'alice', token: { scope: 'read' } });
+  });
+
+  it('ends the token of a code shown a second time: it was copied on its way', async () => {
+    const clientId = (await register()).json().client_id;
+    const code = new URL((await answer(clientId, 'allow')).headers.location as string).searchParams.get(
+      'code',
+    ) as string;
+    const trade = () =>
+      exchange({
+        grant_type: 'authorization_code',
+        code,
+        client_id: clientId,
+        redirect_uri: BACK,
+        code_verifier: VERIFIER,
+      });
+    const first = (await trade()).json();
+    expect((await me(first.access_token)).statusCode).toBe(200);
+    expect((await trade()).json().error).toBe('invalid_grant');
+    expect((await me(first.access_token)).statusCode).toBe(401);
+  });
+
+  it('lets the token request leave out a redirect_uri the authorization left out', async () => {
+    const clientId = (await register()).json().client_id;
+    const q = Object.fromEntries(authorizeQuery(clientId));
+    delete q.redirect_uri;
+    const res = await app.inject({
+      method: 'POST',
+      url: '/oauth/authorize',
+      headers: { cookie, origin: PUBLIC, 'content-type': 'application/x-www-form-urlencoded' },
+      payload: new URLSearchParams({ ...q, decision: 'allow' }).toString(),
+    });
+    const code = new URL(res.headers.location as string).searchParams.get('code') as string;
+    const t = await exchange({ grant_type: 'authorization_code', code, client_id: clientId, code_verifier: VERIFIER });
+    expect(t.json().token_type).toBe('Bearer');
   });
 
   it('refuses an expired code and one given to another app', async () => {
@@ -299,12 +382,6 @@ describe('tokens', () => {
     ).json();
     expect(renewed.access_token).not.toBe(t.access_token);
     expect((await me(renewed.access_token)).statusCode).toBe(200);
-    const again = await exchange({
-      grant_type: 'refresh_token',
-      refresh_token: t.refresh_token,
-      client_id: t.clientId,
-    });
-    expect(again.json().error).toBe('invalid_grant');
     // Another app can't use it.
     const other = (await register()).json().client_id;
     const stolen = await exchange({
@@ -313,6 +390,15 @@ describe('tokens', () => {
       client_id: other,
     });
     expect(stolen.json().error).toBe('invalid_grant');
+    expect((await me(renewed.access_token)).statusCode).toBe(200);
+    // The replaced one shown again was copied: the connection ends, the renewed pair with it.
+    const again = await exchange({
+      grant_type: 'refresh_token',
+      refresh_token: t.refresh_token,
+      client_id: t.clientId,
+    });
+    expect(again.json().error).toBe('invalid_grant');
+    expect((await me(renewed.access_token)).statusCode).toBe(401);
   });
 
   it('ends the connection after 90 days unused', async () => {
@@ -345,7 +431,7 @@ describe('tokens', () => {
     expect((await app.inject({ url: '/api/tokens', headers: { cookie } })).json()).toEqual([]);
   });
 
-  it('replaces the same app’s earlier connection, and stops at the token limit', async () => {
+  it('replaces a registered app’s earlier connection; at the limit the least used app gives way', async () => {
     const clientId = (await register()).json().client_id;
     const allowAndTrade = async () => {
       const code = new URL((await answer(clientId, 'allow')).headers.location as string).searchParams.get(
@@ -364,10 +450,18 @@ describe('tokens', () => {
     expect((await me(first.access_token)).statusCode).toBe(401);
     expect((await me(second.access_token)).statusCode).toBe(200);
 
-    for (let i = 1; i < MAX_TOKENS_PER_USER; i++) await connect();
-    const full = (await connect()) as { access_token?: string; error?: string; error_description?: string };
-    expect(full.access_token).toBeUndefined();
-    expect(full.error_description).toContain(`at most ${MAX_TOKENS_PER_USER} tokens`);
+    // 19 more, all used after `second`: the 21st takes `second`'s place, never a token made in Settings.
+    clock = new Date(clock.getTime() + 2 * MINUTE);
+    const more = [];
+    for (let i = 1; i < MAX_TOKENS_PER_USER; i++) {
+      const t = await connect();
+      await me(t.access_token);
+      more.push(t);
+    }
+    const last = await connect();
+    expect((await me(last.access_token)).statusCode).toBe(200);
+    expect((await me(second.access_token)).statusCode).toBe(401);
+    expect((await me(more[0]?.access_token as string)).statusCode).toBe(200);
   });
 
   it('stops working for someone who left the team', async () => {
@@ -397,6 +491,27 @@ describe('an app known by its metadata document', () => {
     expect((await me(t.json().access_token)).statusCode).toBe(200);
   });
 
+  it('keeps one connection per install: every install shares the document’s id', async () => {
+    documents[DOC_ID] = { client_id: DOC_ID, client_name: 'Agent', redirect_uris: [BACK] };
+    const install = async () => {
+      const code = new URL((await answer(DOC_ID, 'allow')).headers.location as string).searchParams.get(
+        'code',
+      ) as string;
+      const t = await exchange({
+        grant_type: 'authorization_code',
+        code,
+        client_id: DOC_ID,
+        redirect_uri: BACK,
+        code_verifier: VERIFIER,
+      });
+      return t.json().access_token as string;
+    };
+    const laptop = await install();
+    const desktop = await install();
+    expect((await me(laptop)).statusCode).toBe(200);
+    expect((await me(desktop)).statusCode).toBe(200);
+  });
+
   it('refuses a document naming another client, or none to be read', async () => {
     documents[DOC_ID] = { client_id: 'https://other.example/c.json', redirect_uris: [BACK] };
     const wrong = await app.inject({ url: `/oauth/authorize?${authorizeQuery(DOC_ID)}`, headers: { cookie } });
@@ -405,5 +520,22 @@ describe('an app known by its metadata document', () => {
     const missing = 'https://agent.example.com/none.json';
     const none = await app.inject({ url: `/oauth/authorize?${authorizeQuery(missing)}`, headers: { cookie } });
     expect(none.statusCode).toBe(400);
+  });
+});
+
+describe('reading a metadata document', () => {
+  it('never reaches the Hub’s own network, nor another port', async () => {
+    for (const url of [
+      'https://127.0.0.1/c.json',
+      'https://10.1.2.3/c.json',
+      'https://169.254.169.254/latest',
+      'https://[::1]/c.json',
+      'https://[::ffff:10.0.0.1]/c.json',
+      'https://[64:ff9b::a00:1]/c.json',
+      'https://[fd00::1]/c.json',
+    ])
+      await expect(fetchDocument(new URL(url)), url).rejects.toThrow('not a public address');
+    await expect(fetchDocument(new URL('https://8.8.8.8:8443/c.json'))).rejects.toThrow('port 443');
+    await expect(fetchDocument(new URL('http://8.8.8.8/c.json'))).rejects.toThrow('https');
   });
 });

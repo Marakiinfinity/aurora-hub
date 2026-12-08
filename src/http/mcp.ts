@@ -218,6 +218,8 @@ const toolList = () =>
 export interface McpOptions {
   /** The Hub's address: a browser page from anywhere else is refused (DNS rebinding). */
   publicUrl: string;
+  /** Whether agents can sign in (src/auth/oauth.ts): its 401 then says where. */
+  signIn?: boolean;
 }
 
 export async function registerMcp(app: FastifyInstance, o: McpOptions) {
@@ -238,7 +240,7 @@ export async function registerMcp(app: FastifyInstance, o: McpOptions) {
   // A 401 names where to sign in (RFC 9728): an MCP client then signs in through the browser (src/auth/oauth.ts).
   const challenge = `Bearer resource_metadata="${resourceMetadataUrl(o.publicUrl)}", scope="read"`;
   const signInHint = async (_req: FastifyRequest, reply: FastifyReply, payload: unknown) => {
-    if (reply.statusCode === 401) {
+    if (reply.statusCode === 401 && o.signIn) {
       const was = String(reply.getHeader('www-authenticate') ?? '');
       reply.header(
         'www-authenticate',

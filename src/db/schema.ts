@@ -467,6 +467,11 @@ export const apiTokens = pgTable(
      */
     clientId: text('client_id'),
     refreshHash: text('refresh_hash').unique(),
+    /**
+     * The refresh token it replaced: shown again, it was copied, and the
+     * connection ends (RFC 9700 §4.14.2).
+     */
+    previousRefreshHash: text('previous_refresh_hash').unique(),
     /** The connection ends here unless the app renews it before (90 days without use). */
     refreshExpiresAt: ts('refresh_expires_at'),
   },
@@ -483,7 +488,7 @@ export const oauthClients = pgTable('oauth_clients', {
   name: text('name').notNull(),
   redirectUris: jsonb('redirect_uris').$type<string[]>().notNull(),
   createdAt: ts('created_at').notNull().defaultNow(),
-  /** Its last authorization or token request: one unused for long is forgotten. */
+  /** When the person last saw its Allow page or it last got tokens: one unused for long is forgotten. */
   lastUsedAt: ts('last_used_at'),
 });
 
@@ -496,10 +501,17 @@ export const oauthCodes = pgTable('oauth_codes', {
     .notNull()
     .references(() => users.githubId, { onDelete: 'cascade' }),
   redirectUri: text('redirect_uri').notNull(),
+  /** Whether the app named `redirect_uri` itself: its token request must then name it too. */
+  redirectGiven: boolean('redirect_given').notNull().default(true),
   codeChallenge: text('code_challenge').notNull(),
   /** When GitHub last confirmed the person's membership, carried to the token. */
   checkedAt: ts('checked_at').notNull(),
   expiresAt: ts('expires_at').notNull(),
+  /**
+   * The token it was traded for. A code is kept until it expires, so one
+   * shown again (copied on its way) ends that token too (RFC 6749 §4.1.2).
+   */
+  tokenId: integer('token_id'),
 });
 
 /** A Claude Code session as the reporter sends it: no prompt, no transcript. */

@@ -691,8 +691,11 @@ export function Reporter() {
   );
 }
 
-/** When a token expires: nothing for never, a warning in its last week, plain once expired. */
-/** `app`: a signed-in app's connection, which ends only once it goes that long unused. */
+/**
+ * When a token expires: nothing for never, a warning in its last week, plain
+ * once expired. `app`: a signed-in app's connection, which ends only once it
+ * goes that long unused.
+ */
 function Expiry({ at, app = false }: { at: string | null; app?: boolean }) {
   if (!at) return null;
   const left = Date.parse(at) - Date.now();

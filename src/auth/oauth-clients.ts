@@ -24,7 +24,10 @@ export interface OAuthClient {
 export const CLIENT_PREFIX = 'hubc_';
 const MAX_URIS = 10;
 const MAX_URI = 2000;
-const MAX_NAME = 100;
+/** As a token's name in Settings (MAX_NAME_LENGTH), where the connection is listed. */
+const MAX_NAME = 60;
+/** Registrations made in the last day and never used, past which new ones wait: the endpoint is open to anyone. */
+const MAX_FRESH = 1000;
 /** A registration never used is forgotten after a day, one unused this long once it was. */
 const NEVER_USED_MS = 24 * 60 * 60_000;
 const UNUSED_MS = 90 * 24 * 60 * 60_000;
@@ -110,7 +113,13 @@ export function registration(
   return { name, redirectUris: uris };
 }
 
-export async function registerClient(db: Db, name: string, redirectUris: string[], now: Date): Promise<OAuthClient> {
+/** A new registration, or null while too many made lately were never used. */
+export async function registerClient(
+  db: Db,
+  name: string,
+  redirectUris: string[],
+  now: Date,
+): Promise<OAuthClient | null> {
   // Forget the registrations nobody uses: one per sign-in attempt adds up.
   await db
     .delete(oauthClients)
@@ -126,6 +135,11 @@ export async function registerClient(db: Db, name: string, redirectUris: string[
         ),
       ),
     );
+  const [fresh] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(oauthClients)
+    .where(isNull(oauthClients.lastUsedAt));
+  if ((fresh?.n ?? 0) >= MAX_FRESH) return null;
   const id = CLIENT_PREFIX + randomToken();
   await db.insert(oauthClients).values({ id, name, redirectUris, createdAt: now.toISOString() });
   return { id, name, redirectUris, document: false };
@@ -152,7 +166,12 @@ for (const [net, bits] of [
   ['127.0.0.0', 8],
   ['169.254.0.0', 16],
   ['172.16.0.0', 12],
+  ['192.0.0.0', 24],
+  ['192.0.2.0', 24],
   ['192.168.0.0', 16],
+  ['198.18.0.0', 15],
+  ['198.51.100.0', 24],
+  ['203.0.113.0', 24],
   ['224.0.0.0', 3],
 ] as const)
   PRIVATE.addSubnet(net, bits, 'ipv4');
@@ -162,29 +181,59 @@ for (const [net, bits] of [
   ['fe80::', 10],
   ['ff00::', 8],
   ['::ffff:0:0', 96],
+  // NAT64 and 6to4 reach IPv4 addresses, private ones included.
+  ['64:ff9b::', 96],
+  ['64:ff9b:1::', 48],
+  ['2002::', 16],
+  ['2001:db8::', 32],
 ] as const)
   PRIVATE.addSubnet(net, bits, 'ipv6');
 
+const MAX_DOCUMENT = 64 * 1024;
+const LOOKUP_MS = 3000;
+const FETCH_MS = 5000;
+
+/** Its addresses, within three seconds: a name server that never answers holds one of the few threads lookups share. */
+async function addressesOf(host: string) {
+  if (isIP(host)) return [{ address: host, family: isIP(host) }];
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, fail) => {
+    timer = setTimeout(() => fail(new Error('the name did not resolve in time')), LOOKUP_MS);
+  });
+  try {
+    return await Promise.race([lookup(host, { all: true }), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
- * The fetch the server uses: a public address only (the Hub's own network
- * isn't anyone's to probe), five seconds, no redirect, 64 KB at most. The
- * name is looked up before the fetch, which looks it up again: a name that
- * changes in between isn't caught (a known limit).
+ * The fetch the server uses: https on its own port, to a public address
+ * only (the Hub's own network isn't anyone's to probe), no redirect, five
+ * seconds, 64 KB at most, stopped as soon as it is more. The name is
+ * looked up before the fetch, which looks it up again: a name that changes
+ * in between isn't caught (a known limit).
  */
 export const fetchDocument: FetchDocument = async (url) => {
-  const host = url.hostname.replace(/^\[|\]$/g, '');
-  const addresses = isIP(host) ? [{ address: host, family: isIP(host) }] : await lookup(host, { all: true });
+  if (url.protocol !== 'https:' || (url.port !== '' && url.port !== '443')) throw new Error('not https on port 443');
+  const addresses = await addressesOf(url.hostname.replace(/^\[|\]$/g, ''));
   if (!addresses.length || addresses.some((a) => PRIVATE.check(a.address, a.family === 6 ? 'ipv6' : 'ipv4')))
     throw new Error('not a public address');
-  const res = await fetch(url, {
-    redirect: 'error',
-    signal: AbortSignal.timeout(5000),
-    headers: { accept: 'application/json' },
-  });
+  const abort = AbortSignal.timeout(FETCH_MS);
+  const res = await fetch(url, { redirect: 'error', signal: abort, headers: { accept: 'application/json' } });
   if (!res.ok) throw new Error(`answered ${res.status}`);
-  const text = await res.text();
-  if (text.length > 64 * 1024) throw new Error('too large');
-  return JSON.parse(text);
+  if (Number(res.headers.get('content-length') ?? 0) > MAX_DOCUMENT) throw new Error('too large');
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of res.body ?? []) {
+    size += chunk.byteLength;
+    if (size > MAX_DOCUMENT) {
+      await res.body?.cancel().catch(() => undefined);
+      throw new Error('too large');
+    }
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 };
 
 /** Metadata documents read lately, by URL, for ten minutes. */
@@ -195,8 +244,8 @@ const MAX_CACHED = 200;
 export interface ClientDirectory {
   /** The app a client id names, or an error to show (never a redirect). */
   find: (id: string) => Promise<OAuthClient | { error: string }>;
-  /** Notes that it was used, so a registration in use isn't forgotten. */
-  used: (c: OAuthClient) => Promise<void>;
+  /** Notes that it was used (its Allow page, its tokens), so a registration in use isn't forgotten. */
+  used: (clientId: string) => Promise<void>;
 }
 
 export function clientDirectory(db: Db, now: () => Date, fetchDoc: FetchDocument = fetchDocument): ClientDirectory {
@@ -205,8 +254,9 @@ export function clientDirectory(db: Db, now: () => Date, fetchDoc: FetchDocument
     let doc: unknown;
     try {
       doc = await fetchDoc(new URL(id));
-    } catch (err) {
-      return { error: `the app's metadata document could not be read (${(err as Error).message})` };
+    } catch {
+      // Why it failed stays here: the page is open to anyone, and would tell them what the Hub can reach.
+      return { error: "the app's metadata document could not be read" };
     }
     const d = (doc && typeof doc === 'object' ? doc : {}) as Record<string, unknown>;
     if (d.client_id !== id) return { error: "the app's metadata document names another client_id" };
@@ -233,9 +283,9 @@ export function clientDirectory(db: Db, now: () => Date, fetchDoc: FetchDocument
       if (!row) return { error: 'unknown client_id: register the app again' };
       return { id, name: row.name, redirectUris: row.redirectUris, document: false };
     },
-    async used(c) {
-      if (!c.document)
-        await db.update(oauthClients).set({ lastUsedAt: now().toISOString() }).where(eq(oauthClients.id, c.id));
+    async used(clientId) {
+      if (clientId.startsWith(CLIENT_PREFIX))
+        await db.update(oauthClients).set({ lastUsedAt: now().toISOString() }).where(eq(oauthClients.id, clientId));
     },
   };
 }

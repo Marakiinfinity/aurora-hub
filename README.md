@@ -131,7 +131,7 @@ as its writer, and a planner's or maintainer's close or reopen).
   ([the dashboard](docs/dashboard.md#since-your-last-visit)).
 - **One filter bar on the list pages** (Pull requests, People, Builds, Board, Tasks): its search, views and sort kept in
   the address to share, and views saved by name; `author:me label:render
--is:draft lane:review` narrows the PRs on Pull requests, People and
+  -is:draft lane:review` narrows the PRs on Pull requests, People and
   Builds ([the dashboard](docs/dashboard.md#the-filter-bar)).
 - **Pull requests** at `/pulls`: each open PR once, in its lane from
   waiting on its author to the merge queue, the slow and stuck ones

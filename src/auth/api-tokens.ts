@@ -5,7 +5,7 @@
 
 import { and, asc, eq, gt, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { apiTokens, users } from '../db/schema.js';
+import { apiTokens, oauthCodes, users } from '../db/schema.js';
 import { randomToken } from './github-oauth.js';
 import { hashToken, type SessionUser, userOf } from './sessions.js';
 
@@ -170,6 +170,7 @@ export interface AppTokens {
   expiresIn: number;
 }
 
+/** A new access and refresh token, and the columns they set. */
 const appTokens = (now: Date) => {
   const access = TOKEN_PREFIX + randomToken();
   const refresh = REFRESH_PREFIX + randomToken();
@@ -177,7 +178,6 @@ const appTokens = (now: Date) => {
     tokens: { access, refresh, expiresIn: ACCESS_MS / 1000 },
     row: {
       tokenHash: hashToken(access),
-      prefix: access.slice(0, 12),
       expiresAt: new Date(now.getTime() + ACCESS_MS).toISOString(),
       refreshHash: hashToken(refresh),
       refreshExpiresAt: new Date(now.getTime() + CONNECTION_IDLE_MS).toISOString(),
@@ -185,53 +185,92 @@ const appTokens = (now: Date) => {
   };
 };
 
+/** The person's least recently used app connection, which gives way at the limit; null when they have none. */
+async function oldestApp(tx: Tx, userId: number): Promise<number | null> {
+  const [row] = await tx
+    .select({ id: apiTokens.id })
+    .from(apiTokens)
+    .where(and(eq(apiTokens.userId, userId), isNotNull(apiTokens.clientId)))
+    .orderBy(sql`${apiTokens.lastUsedAt} asc nulls first`, asc(apiTokens.id))
+    .limit(1);
+  return row?.id ?? null;
+}
+
 /**
- * A new connection for an app the person allowed: a read token of its own,
- * replacing the app's earlier connection for them. Null at the limit.
+ * Whether an app may connect for `userId`: room under the limit, or an app
+ * connection to give way. For the Allow page, so the person is told first.
+ */
+export async function roomForApp(db: Db, userId: number, now: Date): Promise<boolean> {
+  return db.transaction(async (tx) => (await roomFor(tx, userId, now)) || (await oldestApp(tx, userId)) !== null);
+}
+
+/**
+ * A new connection for an app the person allowed: a read token of its own.
+ * A registered app's earlier connection for them goes (it registered again
+ * on the same machine); an app known by its metadata document shares its id
+ * between every install, so each keeps its own. At the limit, the least
+ * recently used app connection gives way, never a token made in Settings:
+ * null when there is none.
  */
 export async function connectApp(
   db: Db,
   userId: number,
-  app: { clientId: string; name: string },
+  app: { clientId: string; name: string; registered: boolean },
   now: Date,
   confirmedAt: string,
-): Promise<AppTokens | null> {
+): Promise<(AppTokens & { id: number }) | null> {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`api-tokens:${userId}`}, 0))`);
-    await tx.delete(apiTokens).where(and(eq(apiTokens.userId, userId), eq(apiTokens.clientId, app.clientId)));
-    if (!(await roomFor(tx, userId, now))) return null;
+    if (app.registered)
+      await tx.delete(apiTokens).where(and(eq(apiTokens.userId, userId), eq(apiTokens.clientId, app.clientId)));
+    if (!(await roomFor(tx, userId, now))) {
+      const oldest = await oldestApp(tx, userId);
+      if (oldest === null) return null;
+      await tx.delete(apiTokens).where(eq(apiTokens.id, oldest));
+    }
     const { tokens, row } = appTokens(now);
-    await tx.insert(apiTokens).values({
-      userId,
-      name: app.name,
-      scope: 'read',
-      checkedAt: confirmedAt,
-      clientId: app.clientId,
-      ...row,
-    });
-    return tokens;
+    const [made] = await tx
+      .insert(apiTokens)
+      .values({
+        userId,
+        name: app.name,
+        scope: 'read',
+        checkedAt: confirmedAt,
+        clientId: app.clientId,
+        // The access token's start, to tell connections apart: kept as it renews.
+        prefix: tokens.access.slice(0, 12),
+        ...row,
+      })
+      .returning({ id: apiTokens.id });
+    return { ...tokens, id: (made as { id: number }).id };
   });
 }
 
+export type Renewal = AppTokens | 'reused' | null;
+
 /**
  * New tokens for a refresh token still valid, given by the app it was
- * issued to; the old pair stops at once. Null otherwise.
+ * issued to; the old pair stops at once. The refresh token it replaced,
+ * shown again, was copied: the connection ends (`reused`). Null otherwise.
  */
-export async function renewApp(db: Db, refresh: string, clientId: string, now: Date): Promise<AppTokens | null> {
+export async function renewApp(db: Db, refresh: string, clientId: string, now: Date): Promise<Renewal> {
   if (!refresh.startsWith(REFRESH_PREFIX)) return null;
+  const h = hashToken(refresh);
   const { tokens, row } = appTokens(now);
   const renewed = await db
     .update(apiTokens)
-    .set(row)
+    .set({ ...row, previousRefreshHash: h })
     .where(
       and(
-        eq(apiTokens.refreshHash, hashToken(refresh)),
+        eq(apiTokens.refreshHash, h),
         eq(apiTokens.clientId, clientId),
         gt(apiTokens.refreshExpiresAt, now.toISOString()),
       ),
     )
     .returning({ id: apiTokens.id });
-  return renewed.length ? tokens : null;
+  if (renewed.length) return tokens;
+  const ended = await db.delete(apiTokens).where(eq(apiTokens.previousRefreshHash, h)).returning({ id: apiTokens.id });
+  return ended.length ? 'reused' : null;
 }
 
 /** Ends the connection an app's access or refresh token belongs to (RFC 7009); false when none. */
@@ -242,6 +281,11 @@ export async function disconnectApp(db: Db, token: string, clientId: string): Pr
     .where(and(eq(apiTokens.clientId, clientId), or(eq(apiTokens.refreshHash, h), eq(apiTokens.tokenHash, h))))
     .returning({ id: apiTokens.id });
   return gone.length > 0;
+}
+
+/** Ends one app connection, by its id (a code traded twice). */
+export async function endConnection(db: Db, id: number) {
+  await db.delete(apiTokens).where(and(eq(apiTokens.id, id), isNotNull(apiTokens.clientId)));
 }
 
 /** Deletes one of the user's tokens; false when it isn't theirs or doesn't exist. */
@@ -288,7 +332,8 @@ export async function touchApiToken(db: Db, t: FoundToken, now: Date, route: str
   await db.update(apiTokens).set({ lastUsedAt: now.toISOString(), lastRoute: route }).where(eq(apiTokens.id, t.id));
 }
 
-/** Someone left the team: their tokens stop working with their sessions. */
-export async function deleteUserTokens(db: Db, userId: number) {
+/** Someone left the team: their tokens stop working with their sessions, and an app's code not traded yet. */
+export async function deleteUserTokens(db: Db | Tx, userId: number) {
   await db.delete(apiTokens).where(eq(apiTokens.userId, userId));
+  await db.delete(oauthCodes).where(eq(oauthCodes.userId, userId));
 }
