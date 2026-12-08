@@ -17,6 +17,7 @@ import { WorkRow } from './WorkRow';
 
 export function Bench({ bench, done, days }: { bench: BenchModel; done: number; days: number }) {
   const { ready, notInBuild, coming, latest } = bench;
+  const viewed = useViewAs();
   return (
     <div className="bench">
       <p className="muted bench-lead">
@@ -62,6 +63,21 @@ export function Bench({ bench, done, days }: { bench: BenchModel; done: number; 
           )}
         </div>
       </section>
+      {bench.elsewhere.length && !viewed ? (
+        // No longer on the bench (closed, or given to someone else): theirs to finish or drop.
+        <p className="bench-elsewhere">
+          Tests left under way:{' '}
+          {bench.elsewhere.map((e, k) => (
+            <span key={e.number}>
+              {k ? ', ' : ''}
+              <a href={`/qa/test/${e.number}`} onClick={follow(`/qa/test/${e.number}`)}>
+                #{e.number}
+              </a>
+              {e.total ? ` (${e.done} of ${e.total})` : ''}
+            </span>
+          ))}
+        </p>
+      ) : null}
       <div className="bench-grid">
         <div className="bench-main">
           <BenchSection

@@ -3,11 +3,11 @@
 // its run in one transaction, the row locked: two devices saving different
 // steps at once keep both.
 
-import { and, desc, eq, ne } from 'drizzle-orm';
+import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { qaRuns } from '../db/schema.js';
 import type { TestStep } from '../domain/pr-description.js';
-import { carryOutcomes, emptyOutcomes, type RunChange, withStep } from '../domain/qa-runs.js';
+import { carryOutcomes, emptyOutcomes, type RunChange, stepKey, withStep } from '../domain/qa-runs.js';
 
 export type RunRow = typeof qaRuns.$inferSelect;
 
@@ -108,7 +108,10 @@ export async function changeRun(
       .for('update');
     if (!row) return null;
     // Checked under the lock: another device may have moved the run to new steps since the page read it.
-    if (change.step && row.steps[change.step.index]?.step !== change.step.words) return 'moved';
+    if (change.step) {
+      const at = row.steps[change.step.index];
+      if (!at || stepKey(at) !== stepKey({ step: change.step.words, expect: change.step.expect })) return 'moved';
+    }
     const [out] = await tx
       .update(qaRuns)
       .set({
@@ -117,6 +120,7 @@ export async function changeRun(
         ...(change.environment !== undefined ? { environment: change.environment } : {}),
         ...(change.notes !== undefined ? { notes: change.notes } : {}),
         updatedAt: new Date().toISOString(),
+        revision: sql`${qaRuns.revision} + 1`,
       })
       .where(eq(qaRuns.id, row.id))
       .returning();
@@ -142,7 +146,13 @@ export async function useSteps(
     const moved = carryOutcomes(row.steps, row.outcomes, steps);
     const [out] = await tx
       .update(qaRuns)
-      .set({ prNumber, steps, outcomes: moved.outcomes, updatedAt: new Date().toISOString() })
+      .set({
+        prNumber,
+        steps,
+        outcomes: moved.outcomes,
+        updatedAt: new Date().toISOString(),
+        revision: sql`${qaRuns.revision} + 1`,
+      })
       .where(eq(qaRuns.id, row.id))
       .returning();
     return out ? { run: out, kept: moved.kept, cleared: moved.cleared } : null;
@@ -154,7 +164,7 @@ export async function dropRun(db: Db, issue: number, login: string): Promise<boo
   const now = new Date().toISOString();
   const out = await db
     .update(qaRuns)
-    .set({ state: 'dropped', endedAt: now, updatedAt: now })
+    .set({ state: 'dropped', endedAt: now, updatedAt: now, revision: sql`${qaRuns.revision} + 1` })
     .where(and(eq(qaRuns.issueNumber, issue), eq(qaRuns.login, lower(login)), eq(qaRuns.state, 'open')))
     .returning({ id: qaRuns.id });
   return out.length > 0;

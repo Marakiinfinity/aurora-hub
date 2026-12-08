@@ -1014,6 +1014,8 @@ export const qaRuns = pgTable(
     startedAt: ts('started_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
     endedAt: ts('ended_at'),
+    /** One more at each change: the page keeps the latest answer, whatever order they come back in. */
+    revision: integer('revision').notNull().default(0),
   },
   (t) => [
     index('qa_runs_issue_idx').on(t.issueNumber),

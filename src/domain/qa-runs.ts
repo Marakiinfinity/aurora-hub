@@ -24,11 +24,12 @@ export const emptyOutcomes = (steps: readonly TestStep[]): StepOutcome[] =>
   steps.map(() => ({ result: null, note: '' }));
 
 /** A step as a tester reads it: its words and what to expect, spacing aside. */
-const key = (s: TestStep) => `${s.step.replace(/\s+/g, ' ').trim()}\n${s.expect.replace(/\s+/g, ' ').trim()}`;
+export const stepKey = (s: Pick<TestStep, 'step' | 'expect'>) =>
+  `${s.step.replace(/\s+/g, ' ').trim()}\n${s.expect.replace(/\s+/g, ' ').trim()}`;
 
 /** Whether the PR's steps are no longer the ones the run started from. */
 export function stepsChanged(run: readonly TestStep[], now: readonly TestStep[]): boolean {
-  return run.length !== now.length || run.some((s, i) => key(s) !== key(now[i] as TestStep));
+  return run.length !== now.length || run.some((s, i) => stepKey(s) !== stepKey(now[i] as TestStep));
 }
 
 /**
@@ -46,11 +47,11 @@ export function carryOutcomes(
   old.forEach((s, i) => {
     const o = outcomes[i];
     if (!o || (o.result === null && !o.note)) return;
-    const k = key(s);
+    const k = stepKey(s);
     pool.set(k, [...(pool.get(k) ?? []), o]);
   });
   const given = outcomes.filter((o) => o.result !== null || o.note).length;
-  const carried = now.map((s) => pool.get(key(s))?.shift() ?? { result: null, note: '' });
+  const carried = now.map((s) => pool.get(stepKey(s))?.shift() ?? { result: null, note: '' });
   const kept = carried.filter((o) => o.result !== null || o.note).length;
   return { outcomes: carried, kept, cleared: given - kept };
 }
@@ -64,11 +65,12 @@ export const progressOf = (outcomes: readonly StepOutcome[]) => ({
 /** A change to a run, as the page sends it: one or more fields, each checked. */
 export interface RunChange {
   /**
-   * `words`: the step's words as the page shows it. Another device may have
-   * moved the run to new steps meanwhile: a change for a step that is no
-   * longer at `index` is refused, never put on another one.
+   * `words` and `expect`: the step as the page showed it when the change was
+   * made. Another device may have moved the run to new steps meanwhile: a
+   * change for a step that is no longer at `index` is refused, never put on
+   * another one.
    */
-  step?: { index: number; words: string; result?: StepResult | null; note?: string };
+  step?: { index: number; words: string; expect: string; result?: StepResult | null; note?: string };
   build?: string;
   environment?: string;
   notes?: string;
@@ -90,12 +92,13 @@ export function runChangeOf(body: unknown, steps: number): RunChange | { error: 
     if (!['step', 'build', 'environment', 'notes'].includes(k)) return { error: `${k} is not part of a run` };
   if (b.step !== undefined) {
     const s = b.step as Record<string, unknown> | null;
-    if (!s || typeof s !== 'object') return { error: 'step is {index, words, result?, note?}' };
+    if (!s || typeof s !== 'object') return { error: 'step is {index, words, expect, result?, note?}' };
     const index = s.index;
     if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= steps)
       return { error: `step.index is a step of this run, 0 to ${steps - 1}` };
-    if (typeof s.words !== 'string') return { error: "step.words is the step's words, as the page shows it" };
-    const step: NonNullable<RunChange['step']> = { index, words: s.words };
+    if (typeof s.words !== 'string' || typeof s.expect !== 'string')
+      return { error: "step.words and step.expect are the step's, as the page shows it" };
+    const step: NonNullable<RunChange['step']> = { index, words: s.words, expect: s.expect };
     if (s.result !== undefined) {
       if (s.result !== null && !STEP_RESULTS.includes(s.result as StepResult))
         return { error: `step.result is one of ${STEP_RESULTS.join(', ')}, or null to clear it` };

@@ -212,7 +212,8 @@ nothing to test (else null),
 `{ name, url }`, and `inNightly`) and `crashes` (`signature`, `title`,
 `url`, `reports`, `isNew`). Each bench item also has `run`, the reader's
 test under way as `{ done, total }` (the steps given a result, of all of
-them), or null.
+them), or null; `elsewhere` lists their tests under way on issues the bench
+no longer shows, as `{ number, done, total }`.
 
 ### QA test runs
 
@@ -225,7 +226,8 @@ under way, or null), `newSteps` (`{ pr, steps }` when the fix PR's steps are
 no longer those the run started from; else null), `lastEnvironment` and
 `history` (the issue's other runs, everyone's, the latest first, 20 at
 most). A run is `{ id, login, state, prNumber, steps, outcomes, build,
-environment, notes, startedAt, updatedAt, endedAt, progress }`: `state`
+environment, notes, startedAt, updatedAt, endedAt, progress, revision }`:
+`revision` one more at each change, and `state`
 `open` or `dropped`, `outcomes` one `{ result, note }` per step, `result`
 one of `passed`, `failed`, `blocked`, `skipped` or null, and `progress`
 `{ done, total }`. 403 without QA access, 404 for an issue the reader's QA
@@ -237,19 +239,22 @@ Its changes, for the QA the board gives the issue to, from the Hub's page
 - `POST /api/qa/test/:number/run` starts their run (201), or gives the one
   already open (200): the page's answer.
 - `PATCH /api/qa/test/:number/run` saves a change: `step` as
-  `{ index, words, result?, note? }` (`words` the step's words as the page
-  shows it; `result` null clears it), `build` (200 characters at most),
+  `{ index, words, expect, result?, note? }` (`words` and `expect` the
+  step's as the page showed it; `result` null clears it), `build` (200 characters at most),
   `environment` (500), `notes` (10,000); a note is 2,000 at most. Answers the
-  run; 400 for a change it can't take, 409 with no run under way or for a
-  step that is no longer at `index` (the run moved to new steps meanwhile).
+  run; 400 for a change it can't take, 409 with `code` `none` (no run under
+  way) or `moved` (that step is no longer at `index`: the run moved to new
+  steps meanwhile).
 - `POST /api/qa/test/:number/run/steps` moves their run to the fix PR's
   current steps (or a new fix PR's, none included): `{ run, kept, cleared }`,
-  the results kept and cleared; 409 when they are the run's already.
+  the results kept and cleared; 409 (`code` `same`) when they and their PR
+  are the run's already.
 - `POST /api/qa/test/:number/run/drop` drops it (204): kept in the history.
   Their own run, whatever the board says now; 409 with none under way.
 
 Another reader gets 403 on the others. `run` in `GET` is the reader's own
-open run, even once the issue is no longer given to them.
+open run, even once the issue is no longer given to them: the page opens
+for it, read only, though their QA access no longer shows the issue.
 
 `GET /api/plan` ([the Control room](dashboard.md#control-room)), for a
 planner: `act` (their project manager's work items, as

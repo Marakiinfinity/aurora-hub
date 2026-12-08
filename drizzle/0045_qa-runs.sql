@@ -11,7 +11,8 @@ CREATE TABLE "qa_runs" (
 	"notes" text DEFAULT '' NOT NULL,
 	"started_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"ended_at" timestamp with time zone
+	"ended_at" timestamp with time zone,
+	"revision" integer DEFAULT 0 NOT NULL
 );
 --> statement-breakpoint
 CREATE INDEX "qa_runs_issue_idx" ON "qa_runs" USING btree ("issue_number");--> statement-breakpoint

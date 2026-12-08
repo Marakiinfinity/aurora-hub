@@ -89,11 +89,11 @@ describe('a run’s steps', () => {
 
 describe('a change to a run', () => {
   it('takes a step’s result or note, the build, the environment and the notes', () => {
-    expect(runChangeOf({ step: { index: 1, words: 'w', result: 'blocked' } }, 2)).toEqual({
-      step: { index: 1, words: 'w', result: 'blocked' },
+    expect(runChangeOf({ step: { index: 1, words: 'w', expect: '', result: 'blocked' } }, 2)).toEqual({
+      step: { index: 1, words: 'w', expect: '', result: 'blocked' },
     });
-    expect(runChangeOf({ step: { index: 0, words: 'w', result: null, note: '' } }, 1)).toEqual({
-      step: { index: 0, words: 'w', result: null, note: '' },
+    expect(runChangeOf({ step: { index: 0, words: 'w', expect: '', result: null, note: '' } }, 1)).toEqual({
+      step: { index: 0, words: 'w', expect: '', result: null, note: '' },
     });
     expect(runChangeOf({ build: 'nightly', environment: 'Linux', notes: '' }, 0)).toEqual({
       build: 'nightly',
@@ -108,16 +108,16 @@ describe('a change to a run', () => {
       [[], 'a change is an object'],
       [{}, 'nothing to change'],
       [{ state: 'open' }, 'state is not part of a run'],
-      [{ step: { index: 2, words: 'w', result: 'passed' } }, 'step.index is a step of this run, 0 to 1'],
-      [{ step: { index: 0.5, words: 'w', result: 'passed' } }, 'step.index is a step of this run, 0 to 1'],
+      [{ step: { index: 2, words: 'w', expect: '', result: 'passed' } }, 'step.index is a step of this run, 0 to 1'],
+      [{ step: { index: 0.5, words: 'w', expect: '', result: 'passed' } }, 'step.index is a step of this run, 0 to 1'],
       [
-        { step: { index: 0, words: 'w', result: 'ok' } },
+        { step: { index: 0, words: 'w', expect: '', result: 'ok' } },
         'step.result is one of passed, failed, blocked, skipped, or null to clear it',
       ],
-      [{ step: { index: 0, words: 'w' } }, 'step changes its result or its note'],
-      [{ step: { index: 0, result: 'passed' } }, "step.words is the step's words, as the page shows it"],
+      [{ step: { index: 0, words: 'w', expect: '' } }, 'step changes its result or its note'],
+      [{ step: { index: 0, result: 'passed' } }, "step.words and step.expect are the step's, as the page shows it"],
       [
-        { step: { index: 0, words: 'w', note: 'x'.repeat(NOTE_MAX + 1) } },
+        { step: { index: 0, words: 'w', expect: '', note: 'x'.repeat(NOTE_MAX + 1) } },
         `step.note is longer than ${NOTE_MAX} characters`,
       ],
       [{ build: 1 }, 'build is text'],
@@ -127,12 +127,15 @@ describe('a change to a run', () => {
 
   it('changes only its step', () => {
     const before = emptyOutcomes([A, B]);
-    const after = withStep(before, { index: 1, words: 'w', note: 'slow' });
+    const after = withStep(before, { index: 1, words: 'w', expect: '', note: 'slow' });
     expect(after).toEqual([
       { result: null, note: '' },
       { result: null, note: 'slow' },
     ]);
-    expect(withStep(after, { index: 1, words: 'w', result: 'passed' })[1]).toEqual({ result: 'passed', note: 'slow' });
+    expect(withStep(after, { index: 1, words: 'w', expect: '', result: 'passed' })[1]).toEqual({
+      result: 'passed',
+      note: 'slow',
+    });
     expect(before[1]).toEqual({ result: null, note: '' });
   });
 });

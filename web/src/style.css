@@ -5101,3 +5101,10 @@ button.hp-opt:hover {
     flex-wrap: wrap;
   }
 }
+.bench-elsewhere {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 3px solid var(--warn);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+}

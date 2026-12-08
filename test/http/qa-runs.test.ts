@@ -211,12 +211,28 @@ describe('a test run', () => {
 
   it('saves each change, and the bench says how far it is', async () => {
     await start();
-    expect((await change({ step: { index: 0, words: 'Open three chat tabs.', result: 'passed' } })).statusCode).toBe(
-      200,
-    );
-    await change({ step: { index: 1, words: 'Close and reopen the chat window.', note: 'the second tab moved' } });
+    expect(
+      (
+        await change({
+          step: {
+            index: 0,
+            words: 'Open three chat tabs.',
+            expect: 'they show in the order you opened them.',
+            result: 'passed',
+          },
+        })
+      ).statusCode,
+    ).toBe(200);
     await change({
-      step: { index: 1, words: 'Close and reopen the chat window.', result: 'failed' },
+      step: {
+        index: 1,
+        words: 'Close and reopen the chat window.',
+        expect: 'the order is kept.',
+        note: 'the second tab moved',
+      },
+    });
+    await change({
+      step: { index: 1, words: 'Close and reopen the chat window.', expect: 'the order is kept.', result: 'failed' },
       environment: 'Windows 11, main grid',
     });
     const run = (await change({ build: 'nightly-2026.12.08', notes: 'seen twice' })).json();
@@ -232,7 +248,16 @@ describe('a test run', () => {
     });
     // Cleared again.
     expect(
-      (await change({ step: { index: 0, words: 'Open three chat tabs.', result: null } })).json().progress,
+      (
+        await change({
+          step: {
+            index: 0,
+            words: 'Open three chat tabs.',
+            expect: 'they show in the order you opened them.',
+            result: null,
+          },
+        })
+      ).json().progress,
     ).toEqual({ done: 1, total: 2 });
     // Read back on another device: the same run.
     expect((await read('ann')).json().run.outcomes[1]).toEqual({ result: 'failed', note: 'the second tab moved' });
@@ -244,9 +269,16 @@ describe('a test run', () => {
     await start();
     for (const bad of [
       {},
-      { step: { index: 2, words: 'x', result: 'passed' } },
-      { step: { index: 0, words: 'Open three chat tabs.', result: 'fine' } },
-      { step: { index: 0, words: 'Open three chat tabs.' } },
+      { step: { index: 2, words: 'x', expect: '', result: 'passed' } },
+      {
+        step: {
+          index: 0,
+          words: 'Open three chat tabs.',
+          expect: 'they show in the order you opened them.',
+          result: 'fine',
+        },
+      },
+      { step: { index: 0, words: 'Open three chat tabs.', expect: 'they show in the order you opened them.' } },
       { build: 3 },
       { notes: 'x'.repeat(10_001) },
       { state: 'dropped' },
@@ -256,8 +288,18 @@ describe('a test run', () => {
 
   it('offers the new steps when the PR changes, keeping what still applies', async () => {
     await start();
-    await change({ step: { index: 0, words: 'Open three chat tabs.', result: 'passed', note: 'fine' } });
-    await change({ step: { index: 1, words: 'Close and reopen the chat window.', result: 'failed' } });
+    await change({
+      step: {
+        index: 0,
+        words: 'Open three chat tabs.',
+        expect: 'they show in the order you opened them.',
+        result: 'passed',
+        note: 'fine',
+      },
+    });
+    await change({
+      step: { index: 1, words: 'Close and reopen the chat window.', expect: 'the order is kept.', result: 'failed' },
+    });
     // The author rewrote step 2 and added a third.
     await fix(
       db,
@@ -284,7 +326,12 @@ describe('a test run', () => {
     await start();
     await change({
       environment: 'Linux, beta grid',
-      step: { index: 0, words: 'Open three chat tabs.', result: 'blocked' },
+      step: {
+        index: 0,
+        words: 'Open three chat tabs.',
+        expect: 'they show in the order you opened them.',
+        result: 'blocked',
+      },
     });
     expect((await send('ann', 'POST', '/api/qa/test/35/run/drop')).statusCode).toBe(204);
     const page = (await read('ann')).json();
@@ -306,7 +353,9 @@ describe('a test that outlives what it started from', () => {
     await fix(db, STEPS.replace('Close and reopen the chat window.', 'Log out and back in.'));
     await widgets.refresh();
     await send('ann', 'POST', '/api/qa/test/35/run/steps');
-    const stale = await change({ step: { index: 1, words: 'Close and reopen the chat window.', result: 'failed' } });
+    const stale = await change({
+      step: { index: 1, words: 'Close and reopen the chat window.', expect: 'the order is kept.', result: 'failed' },
+    });
     expect(stale.statusCode).toBe(409);
     expect(stale.json().error).toContain('the steps changed meanwhile');
     expect((await read('ann')).json().run.outcomes[1]).toEqual({ result: null, note: '' });
@@ -338,13 +387,50 @@ describe('a test that outlives what it started from', () => {
     });
   });
 
-  it('is its owner’s to drop once the issue is given to someone else, and no longer theirs to change', async () => {
+  it('is its owner’s to see and drop once the issue is given to someone else, and no longer theirs to change', async () => {
     await start();
     await storeIssueNode(db, REPO.id, issue(35, 'qa-ben'), 'Aurora Team Planning');
     await widgets.refresh();
-    expect((await change({ notes: 'x' })).statusCode).toBe(404);
+    // Her QA work is her own issues: #35 is no longer, but her test of it is still hers to see.
+    expect((await read('ann')).json()).toMatchObject({ mayTest: false, fix: null, run: { state: 'open' } });
+    expect((await read('ann', '/api/qa')).json().bench.elsewhere).toEqual([{ number: 35, done: 0, total: 2 }]);
+    expect((await change({ notes: 'x' })).statusCode).toBe(403);
     expect((await send('ann', 'POST', '/api/qa/test/35/run/drop')).statusCode).toBe(204);
-    expect((await send('ann', 'POST', '/api/qa/test/35/run/drop')).statusCode).toBe(409);
+    expect((await send('ann', 'POST', '/api/qa/test/35/run/drop')).json()).toMatchObject({ code: 'none' });
+    // Dropped: nothing of hers there any more.
+    expect((await read('ann')).statusCode).toBe(404);
+    expect((await read('ann', '/api/qa')).json().bench.elsewhere).toEqual([]);
+  });
+
+  it('refuses a save made for a step whose Expect alone changed since', async () => {
+    await start();
+    await fix(db, STEPS.replace('Expect: the order is kept.\n', 'Expect: the order is kept, the IM tab first.\n'));
+    await widgets.refresh();
+    await send('ann', 'POST', '/api/qa/test/35/run/steps');
+    const stale = await change({
+      step: { index: 1, words: 'Close and reopen the chat window.', expect: 'the order is kept.', result: 'passed' },
+    });
+    expect(stale.json()).toMatchObject({ code: 'moved' });
+  });
+
+  it('offers a new fix PR whose steps are the same, keeping every result', async () => {
+    await start();
+    await change({
+      step: {
+        index: 0,
+        words: 'Open three chat tabs.',
+        expect: 'they show in the order you opened them.',
+        result: 'passed',
+      },
+    });
+    await fix(db, STEPS, 55, '2026-12-10T09:00:00Z');
+    await widgets.refresh();
+    expect((await read('ann')).json().newSteps).toMatchObject({ pr: 55 });
+    expect((await send('ann', 'POST', '/api/qa/test/35/run/steps')).json()).toMatchObject({
+      kept: 1,
+      cleared: 0,
+      run: { prNumber: 55, progress: { done: 1, total: 2 } },
+    });
   });
 });
 

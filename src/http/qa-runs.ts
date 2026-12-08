@@ -65,6 +65,8 @@ export interface RunView {
   updatedAt: string;
   endedAt: string | null;
   progress: { done: number; total: number };
+  /** One more at each change: the latest of two answers is the one with the higher. */
+  revision: number;
 }
 
 export interface TestPage {
@@ -99,6 +101,7 @@ const viewOf = (r: RunRow): RunView => ({
   updatedAt: iso(r.updatedAt),
   endedAt: r.endedAt ? iso(r.endedAt) : null,
   progress: progressOf(r.outcomes),
+  revision: r.revision,
 });
 
 /** The builds a QA picks from: those published after the fix merged, nightlies and stable releases, newest first. */
@@ -129,6 +132,10 @@ export function buildsFor(
     (b): b is TestBuild => !!b,
   );
 }
+
+/** A new fix PR, or its author's edit: the run's steps, or its PR, are no longer the fix's. */
+const newFix = (run: { prNumber: number | null; steps: TestStep[] }, fix: { number: number; steps: TestStep[] }) =>
+  run.prNumber !== fix.number || stepsChanged(run.steps, fix.steps);
 
 export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
   const origin = new URL(o.publicUrl).origin;
@@ -170,7 +177,9 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
             .select()
             .from(issues)
             .where(and(eq(issues.repoId, id), eq(issues.number, n)));
-    if (!row || !v.qa(row)) return { status: 404, error: 'no such issue in your QA work' };
+    // Their own test under way stays theirs to see and drop, though the issue is no longer in their QA work.
+    if (!row || (!v.qa(row) && !(await openRun(o.db, n, viewer.login))))
+      return { status: 404, error: 'no such issue in your QA work' };
     return { row, mayTest: givenToTest(viewer.login, snap.board).has(n), id, snap, full };
   }
 
@@ -206,9 +215,7 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
       fix,
       builds: f.builds,
       run: run ? viewOf(run) : null,
-      // A new fix PR, or its author's edit: the steps, or none, are no longer the run's.
-      newSteps:
-        run && a.mayTest && fix && stepsChanged(run.steps, fix.steps) ? { pr: fix.number, steps: fix.steps } : null,
+      newSteps: run && a.mayTest && fix && newFix(run, fix) ? { pr: fix.number, steps: fix.steps } : null,
       lastEnvironment: a.mayTest ? await lastEnvironment(o.db, viewer.login) : '',
       history: (await runsOf(o.db, n)).filter((r) => r.id !== run?.id).map(viewOf),
     };
@@ -241,7 +248,8 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
     }
     return { n, ...a };
   }
-  const none = (reply: FastifyReply) => reply.code(409).send({ error: 'you have no test of this issue under way' });
+  const none = (reply: FastifyReply) =>
+    reply.code(409).send({ error: 'you have no test of this issue under way', code: 'none' });
 
   app.post('/api/qa/test/:n/run', changes, async (req, reply) => {
     const t = await tester(req, reply);
@@ -272,7 +280,9 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
     if ('error' in change) return reply.code(400).send({ error: change.error });
     const out = await changeRun(o.db, t.n, viewer.login, change);
     if (out === 'moved')
-      return reply.code(409).send({ error: 'the steps changed meanwhile (on another device?): reload to see them' });
+      return reply
+        .code(409)
+        .send({ error: 'the steps changed meanwhile (on another device?): reload to see them', code: 'moved' });
     if (!out) return none(reply);
     return viewOf(out);
   });
@@ -284,8 +294,8 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
     const run = await openRun(o.db, t.n, viewer.login);
     if (!run) return none(reply);
     const fix = (await fixOf(viewer, t.n, t)).item?.fix;
-    if (!fix || !stepsChanged(run.steps, fix.steps))
-      return reply.code(409).send({ error: "the fix PR's steps are the ones your test has" });
+    if (!fix || !newFix(run, fix))
+      return reply.code(409).send({ error: "the fix PR's steps are the ones your test has", code: 'same' });
     const moved = await useSteps(o.db, t.n, viewer.login, fix.number, fix.steps);
     if (!moved) return none(reply);
     return { run: viewOf(moved.run), kept: moved.kept, cleared: moved.cleared };

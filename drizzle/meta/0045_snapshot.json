@@ -1,5 +1,5 @@
 {
-  "id": "1e040219-fa48-4c1e-8b64-5c7732160eb4",
+  "id": "f96e9779-edf6-4399-8506-76d0404f69df",
   "prevId": "4a8a37f2-673f-4e61-b029-8432c96e89be",
   "version": "7",
   "dialect": "postgresql",
@@ -2286,6 +2286,13 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         }
       },
       "indexes": {

@@ -26,11 +26,12 @@ const SAVE_AFTER_MS = 800;
 
 type Field = 'build' | 'environment' | 'notes' | `note-${number}`;
 
-/** A refused change, with the status that says why. */
+/** A refused change, with the status and the server's code that say why. */
 class CallError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly code: string | null,
   ) {
     super(message);
   }
@@ -46,14 +47,19 @@ async function call(n: number, method: 'POST' | 'PATCH', path: string, body?: ob
   });
   if (r.status === 401) signIn();
   if (!r.ok) {
-    const e = (await r.json().catch(() => null)) as { error?: string } | null;
-    throw new CallError(e?.error ?? `${r.status}`, r.status);
+    const e = (await r.json().catch(() => null)) as { error?: string; code?: string } | null;
+    throw new CallError(e?.error ?? `${r.status}`, r.status, e?.code ?? null);
   }
   return r.status === 204 ? null : r.json();
 }
 
+/** Of two copies of the same run, the later one: each change adds one to its revision. */
+const later = (have: RunView | null | undefined, got: RunView | null) =>
+  have && got && have.id === got.id && have.revision > got.revision ? have : got;
+
 export function TestRunPage({ number }: { number: number }) {
   const key = ['qa-test', number];
+  const qc = useQueryClient();
   const { data, error } = useQuery<TestPage>({
     queryKey: key,
     staleTime: 10_000,
@@ -62,7 +68,9 @@ export function TestRunPage({ number }: { number: number }) {
       const r = await fetch(`/api/qa/test/${number}`, { signal });
       if (r.status === 401) signIn();
       if (!r.ok) throw new Error(`${r.status}`);
-      return (await r.json()) as TestPage;
+      const got = (await r.json()) as TestPage;
+      // A read that started before a save answered doesn't take the save back.
+      return { ...got, run: later(qc.getQueryData<TestPage>(key)?.run, got.run) };
     },
   });
   useTitle(`Test #${number}`);
@@ -203,10 +211,9 @@ function RunForm({
   shown.current = run;
 
   // An answer older than what the page has (saves answered out of order) doesn't take it back.
-  const keep = (r: RunView) =>
-    qc.setQueryData<TestPage>(queryKey, (d) =>
-      !d ? d : d.run && d.run.id === r.id && d.run.updatedAt > r.updatedAt ? d : { ...d, run: r },
-    );
+  const keep = (r: RunView) => qc.setQueryData<TestPage>(queryKey, (d) => (d ? { ...d, run: later(d.run, r) } : d));
+  // The step each note was typed for, as the page showed it then: its save names that one.
+  const typedFor = useRef(new Map<Field, { index: number; words: string; expect: string }>());
   const patch = async (body: object) => {
     // A read started before this save would bring the run back as it was.
     await qc.cancelQueries({ queryKey });
@@ -218,23 +225,38 @@ function RunForm({
       setSaving((s) => s - 1);
     }
   };
-  /** A step's change names its words: a step moved by another device is refused, never put on another. */
-  const stepOf = (index: number) => ({ index, words: shown.current.steps[index]?.step ?? '' });
+  /** A step's change names the step: one moved by another device is refused, never put on another. */
+  const stepOf = (index: number) => ({
+    index,
+    words: shown.current.steps[index]?.step ?? '',
+    expect: shown.current.steps[index]?.expect ?? '',
+  });
   const bodyOf = (f: Field, value: string) =>
-    f.startsWith('note-') ? { step: { ...stepOf(Number(f.slice(5))), note: value } } : { [f]: value };
-  /** The run moved to other steps meanwhile: read it again, and say so. */
+    f.startsWith('note-')
+      ? { step: { ...(typedFor.current.get(f) ?? stepOf(Number(f.slice(5)))), note: value } }
+      : { [f]: value };
+  /** The run moved to other steps, or ended, meanwhile: read it again, and say so. */
   const moved = (e: unknown) => {
     if (!(e instanceof CallError) || e.status !== 409) return false;
     setError(e.message);
     void qc.invalidateQueries({ queryKey });
     return true;
   };
+  const forget = (f: Field) => {
+    typedFor.current.delete(f);
+    setDrafts((d) => {
+      const { [f]: _, ...rest } = d;
+      return rest;
+    });
+    setUnsaved((u) => without(u, f));
+  };
   const without = <T,>(set: ReadonlySet<T>, x: T) => new Set([...set].filter((y) => y !== x));
-  const save = async (f: Field) => {
+  /** Whether `f` is saved (or had nothing to save). */
+  const save = async (f: Field): Promise<boolean> => {
     clearTimeout(timers.current.get(f));
     timers.current.delete(f);
     const value = latest.current[f];
-    if (value === undefined) return;
+    if (value === undefined) return true;
     try {
       await patch(bodyOf(f, value));
       setUnsaved((u) => without(u, f));
@@ -242,23 +264,26 @@ function RunForm({
       // Saved: the run has it now, unless more was typed meanwhile.
       setDrafts((d) => {
         if (d[f] !== value) return d;
+        typedFor.current.delete(f);
         const { [f]: _, ...rest } = d;
         return rest;
       });
+      return true;
     } catch (e) {
+      // Its step is another one now, or the test ended: the note would land on the wrong step.
       if (moved(e)) {
-        // Its step is another one now: the note would land on it.
-        setDrafts((d) => {
-          const { [f]: _, ...rest } = d;
-          return rest;
-        });
-        return;
+        forget(f);
+        return false;
       }
       setUnsaved((u) => new Set([...u, f]));
       setError((e as Error).message);
+      return false;
     }
   };
+  /** Everything typed, saved first: false when something couldn't be. */
+  const saveAll = async () => (await Promise.all((Object.keys(latest.current) as Field[]).map(save))).every(Boolean);
   const type = (f: Field, value: string) => {
+    if (f.startsWith('note-') && !typedFor.current.has(f)) typedFor.current.set(f, stepOf(Number(f.slice(5))));
     setDrafts((d) => ({ ...d, [f]: value }));
     clearTimeout(timers.current.get(f));
     timers.current.set(
@@ -277,9 +302,19 @@ function RunForm({
         if (value !== undefined) void call(n, 'PATCH', '', bodyOf(f, value), true).catch(() => {});
       }
     };
+    // Back from the browser's page cache: what was flushed is the server's now.
+    const back = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      typedFor.current.clear();
+      setDrafts({});
+      setUnsaved(new Set());
+      void qc.invalidateQueries({ queryKey });
+    };
     window.addEventListener('pagehide', flush);
+    window.addEventListener('pageshow', back);
     return () => {
       window.removeEventListener('pagehide', flush);
+      window.removeEventListener('pageshow', back);
       flush();
     };
   }, []);
@@ -311,7 +346,7 @@ function RunForm({
     setError(null);
     try {
       // What is typed goes first, onto the steps it was typed for.
-      await Promise.all((Object.keys(latest.current) as Field[]).map(save));
+      if (!(await saveAll())) return;
       const got = (await call(n, 'POST', '/steps')) as { run: RunView; kept: number; cleared: number };
       qc.setQueryData<TestPage>(queryKey, (d) => (d ? { ...d, run: got.run, newSteps: null } : d));
     } catch (e) {
@@ -322,7 +357,7 @@ function RunForm({
     if (!window.confirm('Drop this test? Its results stay in the history, and a new test starts empty.')) return;
     setError(null);
     try {
-      await Promise.all((Object.keys(latest.current) as Field[]).map(save));
+      if (!(await saveAll())) return;
       await call(n, 'POST', '/drop');
       await qc.invalidateQueries({ queryKey });
     } catch (e) {

@@ -81,6 +81,11 @@ export interface BenchModel {
     /** How many of their ready fixes the latest nightly carries. */
     inNightly: number;
   };
+  /**
+   * Their tests under way on issues the bench no longer shows (closed, given
+   * to someone else, their part answered and done): theirs to finish or drop.
+   */
+  elsewhere: { number: number; done: number; total: number }[];
   /** Crash signatures reported since the latest nightly (the last week with none), the most reported first. */
   crashes: { signature: string; title: string; url: string; reports: number; isNew: boolean }[];
 }
@@ -104,9 +109,11 @@ export function buildBench(
   const ready: BenchItem[] = [];
   const notInBuild: BenchItem[] = [];
   const coming: BenchItem[] = [];
+  const placed = new Set<number>();
   for (const b of snap.board) {
     if (!same(b.qa, login) || !hasQaLabel(b.labels) || isEpic(b)) continue;
     const { item, place } = placeOf(b, fixes, releases, epics, runs);
+    if (place) placed.add(b.number);
     if (place === 'ready') ready.push(item);
     else if (place === 'notInBuild') notInBuild.push(item);
     else if (place === 'coming') coming.push(item);
@@ -143,6 +150,10 @@ export function buildBench(
         (i) => !!i.fix?.mergedAt && !!latest.nightly?.publishedAt && i.fix.mergedAt < latest.nightly.publishedAt,
       ).length,
     },
+    elsewhere: [...runs]
+      .filter(([n]) => !placed.has(n))
+      .map(([number, p]) => ({ number, ...p }))
+      .sort((x, y) => x.number - y.number),
     crashes,
   };
 }
