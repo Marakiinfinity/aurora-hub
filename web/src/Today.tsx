@@ -38,7 +38,7 @@ import { focusText, useWidget } from './widgets';
 
 const HINTS: Record<TodayGroup['id'], string> = {
   act: 'Your sessions and PRs waiting on you, the reviews you are in or that came back to you, your tests, and your part as a maintainer or planner.',
-  next: 'The next PRs for you to review, and your issues to pick up: Todo, urgent ones in Triage, your claims; then, when the team offers them, the open issues of your areas nobody is on, to claim.',
+  next: 'The next PRs for you to review, and your issues to pick up: Todo, urgent ones in Triage, your claims; then, to claim, the issues a planner offered you and, when the team offers them, the first ten open issues of your areas nobody is on.',
   flight:
     'Your work under way: In progress issues (quiet ones first), PRs waiting for a decision, ready or in the merge queue.',
   others:
@@ -86,9 +86,12 @@ export function TodayPage() {
   const wears = (r: WorkItem['role']) =>
     view === 'all' ? data.roles.includes(r) : view === r || (view === 'maintainer' && r === 'dev');
   const reports = wears('dev') || wears('contributor');
-  // An open issue of their areas: claimed from its row; not under View as, where it would be the planner's.
+  // An open issue of their areas, or one a planner offered them: claimed from its row; not under View as,
+  // where it would be the planner's.
   const claimOf = (i: WorkItem) =>
-    i.reason === 'area-open' && i.issue && !viewAs ? <ClaimButton n={i.issue.number} /> : null;
+    (i.reason === 'area-open' || i.reason === 'offered') && i.issue && !viewAs ? (
+      <ClaimButton n={i.issue.number} />
+    ) : null;
   return (
     <main className="page today">
       <p className="today-lead">
@@ -179,7 +182,7 @@ export function TodayPage() {
   );
 }
 
-/** Claims an issue open in a dev's areas, as Contribute claims an offered one: theirs at the next push. */
+/** Claims an issue open in a dev's areas or offered to them, as Contribute does: theirs at the next push. */
 function ClaimButton({ n }: { n: number }) {
   const claim = useMutation({ mutationFn: () => put(`/api/contribute/claims/${n}`, {}) });
   return (
@@ -564,6 +567,8 @@ function itemDetail(i: WorkItem, reasonText: string, openPr: ReturnType<typeof u
   if (i.relation === 'planner') return i.why || null;
   // Unassigned, in their areas: only the label or epic of theirs it falls under, as a tag; they know why.
   if (i.reason === 'area-open') return <Tag tone="violet">{i.why}</Tag>;
+  // A planner's pick: who offered it.
+  if (i.reason === 'offered') return i.why;
   if (pr) return prDetail(pr, i.reason);
   if (i.session)
     return (

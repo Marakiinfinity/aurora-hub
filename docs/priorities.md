@@ -99,15 +99,18 @@ Focus offers nothing: it holds for everyone.
 
 With **offer issues in their areas to devs**, a team switch (off until a
 planner turns it on), a dev's areas offer them the same issues, in Up next
-on [Today](dashboard.md#control-room): after their own issues, every open
-issue of their areas nobody is assigned or claiming, in the queue's order,
-with no cap, each with **Claim**. A claim is the contributors' one: the
+on [Today](dashboard.md#control-room): after their own issues and what a
+planner offered them, the first ten open issues of their areas nobody is
+assigned or claiming, in the queue's order (the next ones come as those are
+taken), each with **Claim**. A claim is the contributors' one: the
 first to claim an issue takes it, from devs and contributors alike, and
 with the write path on it assigns them on GitHub
 ([writes](writes.md)). It grants nothing: a dev is offered only what their
 access already shows them, and what Focus only leaves out is not offered
-(nor parked: it isn't theirs yet). Only for the `dev` role; a contributor's
-offers stay on Contribute.
+(nor parked: it isn't theirs yet). Only for the `dev` and `maintainer`
+roles; a contributor's areas offers stay on Contribute. An issue a planner
+offered someone by hand is in their Up next too, switch or not, with
+**Claim** (_offered by_ the planner).
 
 ## On the Team page
 
