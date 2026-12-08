@@ -262,7 +262,8 @@ its own address:
   or another, and labels they also see; the bin removes them), their role
   when they are let in by their login (**Change Role**); their assigned
   labels and epics (edited with a preview of the order); and their
-  **Reviews**.
+  **Reviews**. Their [nickname](#nicknames-and-custom-roles) opens the
+  sheet and their custom role closes it.
 - **Access** (`/plan/team/access`): the access table, a row per
   role (the teams and logins giving it beside its name), a column each for
   PRs, issues and QA. Each cell is a menu (All, Their own, None), saved as
@@ -284,6 +285,31 @@ A rule's change applies at once: every open page is sent its cards again,
 and its views follow. A team's change reaches those signed in at their next
 membership check (an open page: within a minute), while GitHub answers.
 Nothing is written to GitHub.
+
+## Nicknames and custom roles
+
+Someone may go by a **nickname** on the Hub: it shows in place of their
+login wherever a page names them (the roster and their sheet, people's
+names on Today, Pull requests, the Board, their page, the Highlighted card,
+the search), their login kept on hover and as "@login" beside it where it
+helps (a roster row, their sheet, their page, a search result). Up to 32
+characters, no hidden or control characters. They set it in **Settings**,
+and a planner in their sheet; empty clears it. It may not be someone
+else's login (on the roster, anyone who has signed in, and the authors
+and assignees of the PRs and issues the Hub holds, outside contributors
+included) nor their nickname, case, spaces and a leading "@" ignored, so
+that nobody passes for someone else.
+The search of the Team page and the Hub's search find people by either
+name. GitHub keeps the login, and so do the sentences the server writes
+(the history, notifications) and the API.
+
+A planner may give someone a **custom role**: up to 24 characters and an
+icon from a searchable picker of 210, shown before their roles on the
+roster and in their sheet (Project Manager, Founder…). It names, nothing
+more: access comes from their roles and exceptions. Clear removes it.
+
+Both are kept in `person_profiles`, a row per person who has either, and
+each change goes to the History tab (tagged Priorities) with who made it.
 
 ## Upgrading
 

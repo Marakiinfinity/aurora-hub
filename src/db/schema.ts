@@ -697,6 +697,21 @@ export const highlights = pgTable('highlights', {
 });
 
 /**
+ * Someone's Hub name and custom role (src/domain/people.ts), by their login
+ * in lower case: a nickname the Hub shows in place of their login, set by
+ * them or a planner, and one custom role (its words and icon), set by a
+ * planner. Hub only: nothing goes to GitHub. A row with neither is removed.
+ */
+export const personProfiles = pgTable('person_profiles', {
+  login: text('login').primaryKey(),
+  nickname: text('nickname'),
+  customRoleText: text('custom_role_text'),
+  customRoleIcon: text('custom_role_icon'),
+  updatedBy: text('updated_by').notNull(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+/**
  * Every team review comment the Hub has seen (`## Review`, `## Maintainer
  * review`, `## Changes requested`), by its GitHub id: `pr_comments` keeps
  * only a PR's last 10 comments, so a review could drop out of it mid-week.

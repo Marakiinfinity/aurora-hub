@@ -309,6 +309,13 @@
       "when": 1796704382499,
       "tag": "0043_oauth-sign-in",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796711525838,
+      "tag": "0044_person-profiles",
+      "breakpoints": true
     }
   ]
 }

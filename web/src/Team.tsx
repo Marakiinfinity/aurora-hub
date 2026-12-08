@@ -16,7 +16,9 @@ import type { Role } from '../../src/access/access';
 import { AccessSources, AccessTable, PersonAccess, ROLE_TITLES, useAccess } from './Access';
 import { DUTY_NAMES } from './duty';
 import { HighlightedCard } from './Highlight';
+import { CustomRoleTag, useProfiles } from './names';
 import { PersonAreas, PersonReviews, PrioritiesList, usePriorities } from './Priorities';
+import { CustomRoleField, NicknameField } from './Profile';
 import { byRank, grouped, matches, type RosterGroup, wolf } from './roster';
 import { follow, navigate, personPath, TEAM_TABS, type TeamTab, teamPath, viewAsPath } from './route';
 import { Since } from './time';
@@ -119,6 +121,7 @@ function Body({ tab }: { tab: TeamTab }) {
   const p = usePriorities();
   const [open, setOpen] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const { profileOf } = useProfiles();
   const members = useMemo(() => (a.data && p.data ? membersOf(a.data, p.data) : []), [a.data, p.data]);
   // A failed refresh keeps the page as it was: only a first read that fails says so.
   const error = (!a.data && a.error) || (!p.data && p.error);
@@ -177,7 +180,11 @@ function Body({ tab }: { tab: TeamTab }) {
       </nav>
 
       {tab === 'people' ? (
-        <Roster members={members.filter((m) => matches(m.login, query))} access={a.data} onOpen={setOpen} />
+        <Roster
+          members={members.filter((m) => matches(m.login, query, profileOf(m.login)?.nickname))}
+          access={a.data}
+          onOpen={setOpen}
+        />
       ) : tab === 'access' ? (
         <AccessTable a={a} data={a.data} />
       ) : tab === 'sources' ? (
@@ -192,9 +199,11 @@ function Body({ tab }: { tab: TeamTab }) {
         onClose={() => setOpen(null)}
         body={(m) => (
           <>
+            <NicknameField login={m.login} sheet />
             <PersonAccess a={a} data={a.data as AccessAnswer} login={m.login} />
             <PersonAreas p={p} data={p.data as PrioritiesAnswer} login={m.login} />
             <PersonReviews p={p} data={p.data as PrioritiesAnswer} login={m.login} />
+            <CustomRoleField login={m.login} />
           </>
         )}
         teams={a.data.teams}
@@ -230,10 +239,15 @@ function Wolf({ size }: { size: number }) {
   );
 }
 
-/** Someone's roles as tags, and Reviewer when the planners named them one (not a role: who is suggested PRs to review). */
-function RoleTags({ roles, reviewer = false }: { roles: string[]; reviewer?: boolean }) {
+/**
+ * Someone's custom role, their roles as tags, and Reviewer when the planners
+ * named them one (not a role: who is suggested PRs to review).
+ */
+function RoleTags({ login, roles, reviewer = false }: { login: string; roles: string[]; reviewer?: boolean }) {
+  const custom = useProfiles().profileOf(login)?.customRole;
   return (
     <span className="rule-tags">
+      {custom ? <CustomRoleTag role={custom} /> : null}
       {byRank(roles).map((r) => (
         <span key={r} className={`tag ${r === 'planner' ? 'tone-teal' : 'tone-violet'}`}>
           {ROLE_TITLES[r as Role] ?? r}
@@ -248,11 +262,16 @@ function RoleTags({ roles, reviewer = false }: { roles: string[]; reviewer?: boo
   );
 }
 
-/** What a row says under the name: how they get in, then only what differs from their roles. */
-function statusLine(m: Member, teams: AccessAnswer['teams']): string {
+/**
+ * What a row says under the name: their login when a nickname shows instead,
+ * how they get in, then only what differs from their roles.
+ */
+function statusLine(m: Member, teams: AccessAnswer['teams'], nicknamed: boolean, nameOf: (l: string) => string) {
   const access = m.access?.planner ? 'Full Access' : m.access?.exceptions ? 'Custom Access' : null;
-  const record = m.recordBy.length ? `Reviewer: ${m.recordBy.join(', ')}` : null;
-  return [waysIn(m, teams).join(', ') || 'No way in', access, record].filter(Boolean).join(' · ');
+  const record = m.recordBy.length ? `Reviewer: ${m.recordBy.map(nameOf).join(', ')}` : null;
+  return [nicknamed ? `@${m.login}` : null, waysIn(m, teams).join(', ') || 'No way in', access, record]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /** A reviewer's week in the roster: the duty's name, the count, and a meter against a Goal or a Limit. */
@@ -287,7 +306,11 @@ function Roster({
   onOpen: (login: string) => void;
 }) {
   const [only, setOnly] = useState<RosterGroup | 'all'>('all');
-  const groups = grouped(members);
+  const { nameOf, profileOf } = useProfiles();
+  // Each group in the order of the names it shows.
+  const groups = grouped(
+    [...members].sort((x, y) => nameOf(x.login).localeCompare(nameOf(y.login), 'en', { sensitivity: 'base' })),
+  );
   const shown = groups.filter((g) => only === 'all' || g.key === only);
   return (
     <>
@@ -320,14 +343,15 @@ function Roster({
                   type="button"
                   className="team-row"
                   aria-label={`Open ${m.login}`}
+                  title={`@${m.login}`}
                   onClick={() => onOpen(m.login)}
                 >
                   <AvatarDot login={m.login} />
                   <span className="team-row-who">
                     <span className="team-row-name">
-                      <span className="team-name">{m.login}</span>
+                      <span className="team-name">{nameOf(m.login)}</span>
                       {wolf(m.roles) ? <Wolf size={18} /> : null}
-                      <RoleTags roles={m.roles} reviewer={!!m.reviewer} />
+                      <RoleTags login={m.login} roles={m.roles} reviewer={!!m.reviewer} />
                       {m.areas.length || m.epics.length ? (
                         <>
                           <span className="team-dot" aria-hidden>
@@ -362,7 +386,9 @@ function Roster({
                         </>
                       ) : null}
                     </span>
-                    <span className="team-row-line">{statusLine(m, access.teams)}</span>
+                    <span className="team-row-line">
+                      {statusLine(m, access.teams, !!profileOf(m.login)?.nickname, nameOf)}
+                    </span>
                   </span>
                   <WeekCell reviewer={m.reviewer} />
                   <span className="team-row-seen muted">
@@ -394,6 +420,7 @@ function PersonSheet({
   body: (m: Member) => React.ReactNode;
   teams: AccessAnswer['teams'];
 }) {
+  const { nameOf, profileOf } = useProfiles();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
@@ -411,7 +438,12 @@ function PersonSheet({
     return () => d?.removeEventListener('click', outside);
   }, [onClose]);
   return (
-    <dialog ref={ref} className="pr-panel team-panel" aria-label={member ? member.login : 'Person'} onClose={onClose}>
+    <dialog
+      ref={ref}
+      className="pr-panel team-panel"
+      aria-label={member ? nameOf(member.login) : 'Person'}
+      onClose={onClose}
+    >
       {member ? (
         <div className="dialog-body">
           <header className="sheet-head">
@@ -419,15 +451,16 @@ function PersonSheet({
               <AvatarDot login={member.login} />
               <div>
                 <h2>
-                  {member.login}
+                  {nameOf(member.login)}
                   {wolf(member.roles) ? <Wolf size={24} /> : null}
                 </h2>
-                {member.roles.length || member.reviewer ? (
-                  <RoleTags roles={member.roles} reviewer={!!member.reviewer} />
+                {member.roles.length || member.reviewer || profileOf(member.login)?.customRole ? (
+                  <RoleTags login={member.login} roles={member.roles} reviewer={!!member.reviewer} />
                 ) : (
                   <span className="muted">No role</span>
                 )}
                 <p className="muted sheet-seen">
+                  {profileOf(member.login)?.nickname ? `@${member.login} · ` : null}
                   {member.access?.lastSignInAt ? (
                     <>
                       Last seen <Since at={member.access.lastSignInAt} />

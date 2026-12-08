@@ -380,7 +380,10 @@ function ReviewDutyField({
   duty: ReviewDuty | null;
   week: number;
 }) {
-  const kind: DutyKind = duty?.kind ?? 'none';
+  // A mode just picked counts at once, until its save is read back: a count typed and left
+  // meanwhile is saved for it, not for the mode before (the click's re-render can come after).
+  const [picked, setPicked] = useState<DutyKind | null>(null);
+  const kind: DutyKind = picked ?? duty?.kind ?? 'none';
   const saved = duty && 'count' in duty ? duty.count : null;
   // What the field shows: the saved count, or what was typed and not saved yet.
   const [typed, setTyped] = useState<string | null>(null);
@@ -389,11 +392,13 @@ function ReviewDutyField({
   const valid = Number.isInteger(n) && n >= 1 && n <= MAX_DUTY;
   const busy = p.reviewer.isPending;
   // What was typed stays shown until it is saved: a failed save keeps it.
-  const save = (k: DutyKind, count: number) =>
+  const save = (k: DutyKind, count: number) => {
+    setPicked(k);
     p.reviewer.mutate(
       { login, reviews: true, duty: k === 'none' ? null : k === 'most' ? { kind: 'most' } : { kind: k, count } },
-      { onSuccess: () => setTyped(null) },
+      { onSuccess: () => setTyped(null), onSettled: () => setPicked(null) },
     );
+  };
   const counted = kind === 'atLeast' || kind === 'upTo';
   // A press on a mode while the count has focus: the mode's click saves both, so the count's blur
   // doesn't save first (its save would disable the modes before the click lands).

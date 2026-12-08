@@ -2,7 +2,8 @@
 // PRs and issues (open first, then the latest closed), milestones and
 // TASKS.md lines, a few of each. The page adds its own cards.
 //
-// Every word must match. A number (`4732` or `#4732`) also finds that PR or
+// Every word must match. People are found by their login or their Hub
+// nickname. A number (`4732` or `#4732`) also finds that PR or
 // issue, which then comes first. Qualifiers (`author:me label:render
 // -is:draft`, src/domain/search-query.ts) narrow each kind; one a kind can't
 // have (`status:` on a PR) leaves that kind out.
@@ -19,7 +20,7 @@ import type { Visibility } from '../access/access.js';
 import type {} from '../auth/routes.js';
 import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
-import { issues, milestones, pullRequests, taskLines } from '../db/schema.js';
+import { issues, milestones, personProfiles, pullRequests, taskLines } from '../db/schema.js';
 import {
   FILTER_KEYS,
   type FilterKey,
@@ -312,21 +313,36 @@ export async function search(
   const repoUrl = `https://github.com/${o.repo.owner}/${o.repo.name}`;
   const word = words.length === 1 && !filters.length ? (words[0] ?? '').replace(/^@/, '') : null;
   let people: string[] = [];
-  if (word && /^[a-z0-9-]+$/i.test(word)) {
-    const found = (
-      await Promise.all([
-        searchValues(db, repoId, 'author', word, o.bots),
-        searchValues(db, repoId, 'assignee', word, o.bots),
-      ])
-    ).flat();
+  // Someone's Hub nickname finds them too, its words in order (docs/access.md, "Nicknames and custom roles").
+  const nicknamed =
+    words.length && !filters.length
+      ? (
+          await db
+            .select({ login: personProfiles.login })
+            .from(personProfiles)
+            .where(ilike(personProfiles.nickname, like(words.join(' '))))
+            .limit(PEOPLE_LIMIT)
+        ).map((r) => r.login)
+      : [];
+  if ((word && /^[a-z0-9-]+$/i.test(word)) || nicknamed.length) {
+    const found = [
+      ...nicknamed,
+      ...(word && /^[a-z0-9-]+$/i.test(word)
+        ? (
+            await Promise.all([
+              searchValues(db, repoId, 'author', word, o.bots),
+              searchValues(db, repoId, 'assignee', word, o.bots),
+            ])
+          ).flat()
+        : []),
+    ];
     const unique = [...new Map(found.map((l) => [l.toLowerCase(), l])).values()];
-    // Those starting with the word first, authors or assignees alike; no bot assigned.
+    // Those called by the words first, then those starting with the word, authors or assignees alike; no bot assigned.
+    const first = (l: string) =>
+      nicknamed.includes(l.toLowerCase()) ? 0 : word && l.toLowerCase().startsWith(word) ? 1 : 2;
     people = unique
       .filter((l) => !isBot({ bots: o.bots }, l))
-      .sort(
-        (a, b) =>
-          Number(!a.toLowerCase().startsWith(word)) - Number(!b.toLowerCase().startsWith(word)) || a.localeCompare(b),
-      )
+      .sort((a, b) => first(a) - first(b) || a.localeCompare(b))
       .slice(0, PEOPLE_LIMIT);
   }
 

@@ -1,6 +1,6 @@
 // The Team page's roster (web/src/Team.tsx): people grouped by their highest
 // role, as a guild roster groups by rank, the filter chips' groups, the
-// search, and who carries the Aurora wolf. Pure, for the page and the tests.
+// search (logins and nicknames), and who carries the Aurora wolf. Pure, for the page and the tests.
 
 /** The roster's groups, highest role first; someone sits in the group of their highest role. */
 export const ROSTER_GROUPS = [
@@ -33,10 +33,10 @@ export function wolf(roles: readonly string[]): boolean {
   return roles.some((r) => r === 'dev' || r === 'maintainer' || r === 'planner');
 }
 
-/** Whether someone matches the search: any part of their login, case ignored. */
-export function matches(login: string, query: string): boolean {
+/** Whether someone matches the search: any part of their login or of their nickname, case ignored. */
+export function matches(login: string, query: string, nickname: string | null = null): boolean {
   const q = query.trim().toLowerCase().replace(/^@/, '');
-  return !q || login.toLowerCase().includes(q);
+  return !q || login.toLowerCase().includes(q) || !!nickname?.toLowerCase().includes(q);
 }
 
 /** The roster grouped, each group in the order given; empty groups left out. */

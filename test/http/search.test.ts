@@ -8,6 +8,7 @@ import type { Db } from '../../src/db/client.js';
 import { parseTaskLines } from '../../src/domain/tasks.js';
 import { numberOf } from '../../src/http/search.js';
 import { buildServer } from '../../src/http/server.js';
+import { setNickname } from '../../src/people/profiles.js';
 import { localBus } from '../../src/redis.js';
 import { storeIssueNode, storeMilestoneNode, storeTaskLines } from '../../src/sync/repo-store.js';
 import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
@@ -162,6 +163,16 @@ describe('search', () => {
     expect((await search('ali')).people).toEqual(['alice']);
     expect((await search('meme rain')).people).toEqual([]);
     expect((await search('bot')).people).toEqual([]);
+  });
+
+  it('finds people by their Hub nickname too, its words in order, with GitHub’s login', async () => {
+    await setNickname(db, 'memekiller', 'Meme Lord', 'pm', ['memekiller']);
+    expect((await search('meme lord')).people).toEqual(['memekiller']);
+    expect((await search('lord')).people).toEqual(['memekiller']);
+    expect((await search('lord meme')).people).toEqual([]);
+    // Its nickname first, then logins that start with the word.
+    await setNickname(db, 'alice', 'Almeme', 'pm', ['alice']);
+    expect((await search('meme')).people).toEqual(['alice', 'memekiller']);
   });
 
   it('needs every word, and matches authors, branches, labels and assignees', async () => {

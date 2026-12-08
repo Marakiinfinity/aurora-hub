@@ -615,6 +615,16 @@ uses the Focus in force, with `null` none.
 
 How the order is worked out: [Priorities](priorities.md).
 
+## Nicknames and custom roles
+
+| Request                                | Returns                                                                                                                                                                            | Token |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `GET /api/profiles`                    | `{people: [{login, nickname, customRole: {text, icon}\|null}]}`, everyone with a nickname or a custom role (login in lower case): anyone signed in                                 | read  |
+| `PUT /api/profiles/:login/nickname`    | `{"nickname":"…"\|null}`: sets or clears (null or empty) a nickname, 32 characters at most; 409 when it is someone else's login or nickname (`@` ignored): themselves, or planners | no    |
+| `PUT /api/profiles/:login/custom-role` | `{"customRole":{"text","icon"}\|null}`: sets or clears a custom role, 24 characters at most, `icon` one of the picker's (`src/domain/people.ts` `BADGE_ICONS`): planners           | no    |
+
+What they are for: [Access](access.md#nicknames-and-custom-roles).
+
 ## Access
 
 | Request                            | Returns                                                                                                                     | Token |
