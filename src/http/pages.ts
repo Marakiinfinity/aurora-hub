@@ -23,6 +23,7 @@ import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import { issues, milestones, pullRequests, releases, users } from '../db/schema.js';
 import { withClaims } from '../domain/contribute.js';
+import { prTestSteps } from '../domain/pr-description.js';
 import { QA_LABEL } from '../domain/qa.js';
 import { iso } from '../state/pr-state-store.js';
 import { type BenchFix, buildBench } from '../widgets/bench.js';
@@ -443,6 +444,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
               refsIssues: pullRequests.refsIssues,
               mergedAt: pullRequests.mergedAt,
               createdAt: pullRequests.createdAt,
+              body: pullRequests.body,
             })
             .from(pullRequests)
             .where(
@@ -467,6 +469,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
           createdAt: p.createdAt ? iso(p.createdAt) : null,
           closesIssues: p.closesIssues ?? [],
           refsIssues: p.refsIssues ?? [],
+          steps: prTestSteps(p.body),
         })),
       ...full.prs
         .filter((p) => !p.isBot)
@@ -478,6 +481,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
           createdAt: p.createdAt ?? null,
           closesIssues: p.closesIssues,
           refsIssues: p.refsIssues ?? [],
+          steps: prTestSteps(p.body),
         })),
     ].filter((f) => fixesGiven(f, given));
     // The builds that may carry them: the snapshot keeps the latest 20 releases only, so read

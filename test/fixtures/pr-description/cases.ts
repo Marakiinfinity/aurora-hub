@@ -8,11 +8,11 @@
 
 /** .github/pull_request_template.md at the commit the port follows (PR_DESCRIPTION_COMMIT). */
 export const template =
-  '<!-- Keep these headings. The PR description check asks for the issue line\n     and for text of your own under What it is for, Legacy Viewer origin,\n     What changes and Tests ("No" or "Not applicable" is enough where it\n     fits); a pull request is reviewed once they are there.\n     One line per issue: "Closes #<n>" if this PR resolves it, "Refs #<n>"\n     if a part or a validation stays pending; "No issue" if there is none. -->\nCloses #\n\n## What it is for\n\n<!-- 2 or 3 simple sentences, from the user\'s point of view. -->\n\n## Legacy Viewer origin\n\n<!-- Yes / no. If yes: files and functions followed\n     (e.g. indra/llcharacter/llmotioncontroller.cpp, updateMotionsByType). -->\n\n## What changes\n\n<!-- By area, in short bullets. Options added with their default value. -->\n\n- **Interface:**\n- **Rendering:**\n\n## Screenshots\n\n<!-- Demo mode screenshots (scripts/pr-captures.ps1). -->\n\n## Tests\n\n- [ ] `scripts/check.ps1` green (fmt, clippy, tests)\n- [ ] Demo scenarios: <!-- AURORA_DEMO_* variables used -->\n- [ ] Validated by the human before the PR: <!-- date, what was tested, demo or grid; "not applicable" for a PR with no effect on the viewer (docs, CI, scripts) -->\n\n## Limits and follow-up\n\n<!-- What is not done; \u2b1c lines added to TASKS.md. -->\n';
+  '<!-- Keep these headings. The PR description check asks for the issue line\n     and for text of your own under What it is for, Legacy Viewer origin,\n     What changes and Tests, and How to test when the PR closes or refers\n     to an issue ("No" or "Not applicable" is enough where it fits); a pull\n     request is reviewed once they are there.\n     One line per issue: "Closes #<n>" if this PR resolves it, "Refs #<n>"\n     if a part or a validation stays pending; "No issue" if there is none. -->\nCloses #\n\n## What it is for\n\n<!-- 2 or 3 simple sentences, from the user\'s point of view. -->\n\n## Legacy Viewer origin\n\n<!-- Yes / no. If yes: the viewer and the files and functions followed\n     (AGENTS.md section 2: the Second Life viewer\'s latest release for the\n     protocol and the rendering; the better of Firestorm and Alchemy for\n     features, and why that one), e.g. Second Life viewer,\n     indra/llcharacter/llmotioncontroller.cpp, updateMotionsByType. -->\n\n## What changes\n\n<!-- By area, in short bullets. Options added with their default value. -->\n\n- **Interface:**\n- **Rendering:**\n\n## How to test\n\n<!-- For the testers, who test it in a build: numbered steps in the viewer,\n     each followed by what they should see, for example\n     1. Open the world map.\n        Expect: the region shows within a second.\n     Required when this PR closes or refers to an issue; "Not applicable."\n     for a change a tester can\'t see (docs, CI, scripts, a refactor). -->\n\n## Screenshots\n\n<!-- Demo mode screenshots (scripts/pr-captures.ps1). -->\n\n## Tests\n\n- [ ] `scripts/check.ps1` green (fmt, clippy, tests)\n- [ ] Demo scenarios: <!-- AURORA_DEMO_* variables used -->\n- [ ] Validated by the human before the PR: <!-- date, what was tested, demo or grid; "not applicable" for a PR with no effect on the viewer (docs, CI, scripts) -->\n\n## Limits and follow-up\n\n<!-- What is not done; \u2b1c lines added to TASKS.md. -->\n';
 
 /** A filled-in template: complete. */
 export const good =
-  'Refs #2089\n\n## What it is for\n\nIn mouselook, a vehicle that steers toward the camera stops spinning.\n\n## Legacy Viewer origin\n\nYes: `LLAgentCamera::calcFocusPositionTargetGlobal` (indra/newview/llagentcamera.cpp).\n\n## What changes\n\n- **Camera:** the mouselook heading stays a world direction.\n- **Rendering:**\n\n## Screenshots\n\n## Tests\n\n- [x] `scripts/check.ps1` green (fmt, clippy, tests)\n- [ ] Demo scenarios:\n\n## Limits and follow-up\n';
+  'Refs #2089\n\n## What it is for\n\nIn mouselook, a vehicle that steers toward the camera stops spinning.\n\n## Legacy Viewer origin\n\nYes: `LLAgentCamera::calcFocusPositionTargetGlobal` (indra/newview/llagentcamera.cpp).\n\n## What changes\n\n- **Camera:** the mouselook heading stays a world direction.\n- **Rendering:**\n\n## How to test\n\n1. Sit on a vehicle and enter mouselook.\n   Expect: steering toward the camera turns the vehicle without spinning.\n2. Leave mouselook. Expect: the camera returns behind the vehicle.\n\n## Screenshots\n\n## Tests\n\n- [x] `scripts/check.ps1` green (fmt, clippy, tests)\n- [ ] Demo scenarios:\n\n## Limits and follow-up\n';
 
 export interface DescriptionCase {
   name: string;
@@ -21,9 +21,19 @@ export interface DescriptionCase {
   parts: string[];
   /** Text each problem holds, in the same order. */
   contains?: string[];
+  /** Whether the PR is asked for How to test (opened from the cut-off on); true when left out. */
+  asked?: boolean;
+  /** The steps of its How to test section, when the case is about them. */
+  steps?: { number: number; step: string; expect: string }[];
 }
 
 const swap = (from: string | RegExp, to: string) => good.replace(from, to);
+/** `good` with its How to test section's text replaced. */
+const withTest = (text: string) => good.replace(/(## How to test\s*)[\s\S]*?(?=## Screenshots)/, `$1${text}\n\n`);
+/** `good` with no How to test section at all. */
+const noTest = good.replace(/## How to test[\s\S]*?(?=## Screenshots)/, '');
+/** `good` with its first step's Expect line taken out. */
+const noExpect = good.replace('   Expect: steering toward the camera turns the vehicle without spinning.\n', '');
 
 export const cases: DescriptionCase[] = [
   { name: 'a filled-in template', body: good, parts: [] },
@@ -205,4 +215,139 @@ export const cases: DescriptionCase[] = [
     parts: ['Legacy Viewer origin'],
     contains: ['`## Straße`, `## STRASSE`'],
   },
+  // How to test: the testers' steps (scripts/test-pr-description.ps1's own, and the ways authors write them).
+  {
+    name: 'a PR on an issue with no How to test',
+    body: noTest,
+    parts: ['How to test'],
+    contains: ['`## How to test`**: this pull request closes or refers to an issue'],
+  },
+  { name: 'no How to test, with no issue', body: noTest.replace('Refs #2089', 'No issue'), parts: [] },
+  {
+    name: 'an empty How to test',
+    body: withTest("<!-- the template's guidance -->"),
+    parts: ['How to test'],
+    contains: ['`## How to test`**: the heading is there'],
+  },
+  {
+    name: 'an empty How to test, with no issue',
+    body: withTest("<!-- the template's guidance -->").replace('Refs #2089', 'No issue'),
+    parts: [],
+  },
+  ...[
+    'Not applicable: a CI change.',
+    'N/A',
+    'None, docs only.',
+    'No.',
+    '_Not applicable._',
+    '- N/A',
+    'Nothing to test: docs only.',
+  ].map((na): DescriptionCase => ({ name: `How to test: ${na}`, body: withTest(na), parts: [], steps: [] })),
+  {
+    name: 'How to test without numbered steps',
+    body: withTest('Open the map and look at it.'),
+    parts: ['How to test'],
+    contains: ['no numbered step was found'],
+    steps: [],
+  },
+  {
+    name: 'a step with no Expect',
+    body: noExpect,
+    parts: ['How to test'],
+    contains: ['step 1 has no `Expect:` line'],
+  },
+  {
+    name: 'two steps with no Expect',
+    body: noExpect.replace(' Expect: the camera returns behind the vehicle.', ''),
+    parts: ['How to test'],
+    contains: ['steps 1, 2 have no `Expect:` line'],
+  },
+  {
+    name: 'a step with no Expect, with no issue',
+    body: noExpect.replace('Refs #2089', 'No issue'),
+    parts: ['How to test'],
+    contains: ['step 1 has no `Expect:` line'],
+  },
+  { name: 'an older PR is not asked for How to test', body: noTest, parts: [], asked: false },
+  { name: "an older PR's steps are not checked", body: noExpect, parts: [], asked: false },
+  {
+    name: 'steps after a None line',
+    body: withTest('None of this on Linux; on Windows:\n\n1. Open it.'),
+    parts: ['How to test'],
+    contains: ['step 1 has no `Expect:` line'],
+  },
+  { name: 'How to test?', body: good.replace('## How to test', '## How to test?'), parts: [] },
+  {
+    name: 'the steps of the filled-in template',
+    body: good,
+    parts: [],
+    steps: [
+      {
+        number: 1,
+        step: 'Sit on a vehicle and enter mouselook.',
+        expect: 'steering toward the camera turns the vehicle without spinning.',
+      },
+      { number: 2, step: 'Leave mouselook.', expect: 'the camera returns behind the vehicle.' },
+    ],
+  },
+  ...(
+    [
+      ['bold Expect on its own line', '1. Open the map.\n   **Expect:** it shows.', [['Open the map.', 'it shows.']]],
+      ['bold Expect inline', '1. Open the map. **Expect**: it shows.', [['Open the map.', 'it shows.']]],
+      ['italic Expected result', '1. Open the map.\n   _Expected result:_ it shows.', [['Open the map.', 'it shows.']]],
+      [
+        'Expect with its text on the next lines',
+        '1. Open the map.\n   Expected results:\n   - it shows\n   - fast',
+        [['Open the map.', 'it shows fast']],
+      ],
+      [
+        'a quoted Expected behaviour',
+        '1. Open the map.\n   > Expected behaviour: it shows.',
+        [['Open the map.', 'it shows.']],
+      ],
+      [
+        'a list numbered 1. throughout',
+        '1. A.\n   Expect: a.\n1. B.\n   Expect: b.',
+        [
+          ['A.', 'a.'],
+          ['B.', 'b.'],
+        ],
+      ],
+      [
+        'sub-steps belong to their step',
+        '1. Open preferences.\n   1. Click Graphics.\n   2. Set Ultra.\n   Expect: it applies.\n2. Close them. Expect: saved.',
+        [
+          ['Open preferences. 1. Click Graphics. 2. Set Ultra.', 'it applies.'],
+          ['Close them.', 'saved.'],
+        ],
+      ],
+      [
+        'a fenced block belongs to its step',
+        '1. Run it:\n   ```\n   2. not a step\n   ```\n   Expect: it runs.',
+        [['Run it: 2. not a step', 'it runs.']],
+      ],
+      [
+        'a note after the list',
+        '1. Open it. Expect: it shows.\n\nThis only applies on Windows.',
+        [['Open it.', 'it shows.']],
+      ],
+      [
+        'the text as written',
+        '1. Set AURORA_DEMO=1 and *start* it. Expect: the demo_world loads.',
+        [['Set AURORA_DEMO=1 and *start* it.', 'the demo_world loads.']],
+      ],
+      [
+        'lines before the first step',
+        'Before.\n1) Open the map\n   on a busy region.\n   Expected: it shows\n   within a second.',
+        [['Open the map on a busy region.', 'it shows within a second.']],
+      ],
+    ] as const
+  ).map(
+    ([name, section, steps]): DescriptionCase => ({
+      name,
+      body: withTest(section),
+      parts: [],
+      steps: steps.map(([step, expect], k) => ({ number: k + 1, step, expect })),
+    }),
+  ),
 ];

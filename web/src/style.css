@@ -3545,3 +3545,29 @@ li.my-pr:focus-visible {
   margin: 0;
   padding-left: var(--sp-4);
 }
+
+/* The Test bench's How to test steps (web/src/Bench.tsx). */
+.bench-steps {
+  margin: var(--sp-1) 0;
+}
+.bench-steps summary {
+  cursor: pointer;
+  color: var(--violet);
+}
+.bench-steps ol {
+  margin: var(--sp-1) 0 0;
+  padding-left: var(--sp-4);
+}
+.bench-steps li {
+  margin-bottom: var(--sp-1);
+}
+/* Block, not flex: the list keeps its numbers. */
+.bench-steps li > span {
+  display: block;
+}
+.bench-expect {
+  color: var(--muted);
+}
+.bench-steps-none {
+  margin: var(--sp-1) 0;
+}

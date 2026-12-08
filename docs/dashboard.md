@@ -571,7 +571,11 @@ branch without the fix would still be named.
 - **Ready to test**: their To test (in Waiting Review, given to them, not
   commented on by them since it got there, as Today has it) whose fix is in
   a published build, or which no PR closes; the longest waiting first, each
-  with its fix, its nightly and release, and the way to the issue. Today's
+  with its fix, its nightly and release, and the way to the issue. The fix
+  PR's **How to test** steps come with it, folded until opened: each step
+  with what to expect, as its author wrote them in the Aurora Viewer's PR
+  template (`prTestSteps`, the port of `Get-PrTestSteps`); a fix with none
+  says so. Today's
   To test counts more: it also has those whose fix is open or in no build
   yet, which the bench puts below.
 - **Not in a build yet**: the fix merged after the latest nightly and the
@@ -864,7 +868,10 @@ on Builds.
   issue line (`Closes #n`, `Refs #n`, `No issue`…), and text of the
   author's own under `## What it is for`, `## Legacy Viewer origin`,
   `## What changes` and `## Tests`, the template's placeholders and hidden
-  comments not counting. The description is read with every PR and from
+  comments not counting; and `## How to test` on a PR that closes or refers
+  to an issue, each numbered step with its `Expect:` line (`Not
+  applicable.` accepted), except on a PR opened before 2026-12-08 (UTC), as
+  the workflow judges it by its creation. The description is read with every PR and from
   `pull_request` webhooks.
 - **PRs to review** (Up next in your [work](#your-work-one-engine), _next for you to review_): up to ten
   PRs ready for a review that aren't yours. Left out: drafts, PRs on hold,

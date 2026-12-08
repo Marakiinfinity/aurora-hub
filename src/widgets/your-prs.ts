@@ -9,7 +9,7 @@
 // snapshot is the one the reader's access scopes.
 
 import { placeOf } from '../domain/pipeline.js';
-import { DESCRIPTION_LABEL, descriptionProblems } from '../domain/pr-description.js';
+import { askedForSteps, DESCRIPTION_LABEL, descriptionProblems } from '../domain/pr-description.js';
 import { byCreated, PR_SLOT_LIMIT } from '../domain/pr-slots.js';
 import { isOutside, type PrView, prView, type Snapshot, type SnapshotPr, slotItem } from './model.js';
 import { authorPlace, type ReasonCode, type TodaySession } from './my-work.js';
@@ -198,7 +198,7 @@ export function buildYourWork(login: string, snap: Snapshot): YourWork {
     // The label is the check's word; its rules say what it is about (nothing once fixed, until the label goes).
     const missing =
       hasLabel(p, DESCRIPTION_LABEL) && !p.isDraft && p.body != null
-        ? descriptionProblems(p.body).map((x) => x.part)
+        ? descriptionProblems(p.body, askedForSteps(p.createdAt)).map((x) => x.part)
         : [];
     return {
       pr: prView(p),

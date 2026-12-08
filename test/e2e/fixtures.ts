@@ -272,6 +272,12 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
           mergedAt: ago(hours),
           mergedBy: { login: n === 61 ? 'tester' : 'erin' },
           closingIssuesReferences: { nodes: closes ? [{ number: closes }] : [] },
+          // #920's fix gives its testers their steps (the Test bench shows them); #931's gives none.
+          ...(n === 60
+            ? {
+                body: 'Closes #920\n\n## How to test\n\n1. Open three chat tabs: local, a group and an IM.\n   Expect: they show in the order you opened them.\n2. Drag the IM tab first, then close and reopen the chat window.\n   Expect: the IM tab is still first.\n',
+              }
+            : {}),
         },
         now.toISOString(),
       ),

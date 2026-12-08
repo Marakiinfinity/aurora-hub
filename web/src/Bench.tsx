@@ -1,7 +1,8 @@
 // A QA's Test bench (the QA page's Mine tab): the latest builds to download,
 // then the issues given to them by where the fix is, ready to test in a
-// build, not in a build yet, coming their way; beside them the crashes since
-// the nightly and their last 30 days. From GET /api/qa's `bench`
+// build, not in a build yet, coming their way, each with the fix PR's How to
+// test steps; beside them the crashes since the nightly and their last 30
+// days. From GET /api/qa's `bench`
 // (src/widgets/bench.ts); a fix's builds are placed by time
 // (src/domain/builds.ts).
 
@@ -87,7 +88,9 @@ export function Bench({ bench, done, days }: { bench: BenchModel; done: number; 
                 detail={fixed(i, ' · expected in the next nightly')}
                 since={i.fix?.mergedAt ?? null}
                 sinceTitle="Fix merged"
-              />
+              >
+                <TestSteps i={i} />
+              </WorkRow>
             ))}
           </BenchSection>
           <BenchSection
@@ -235,9 +238,10 @@ function ReadyRow({ i }: { i: BenchItem }) {
       since={i.since}
       sinceTitle="In Waiting Review since"
     >
+      <TestSteps i={i} />
       <p className="bench-links">
         <a href={i.url} target="_blank" rel="noreferrer">
-          Steps and report on GitHub
+          Report on GitHub
         </a>
         {i.nightly?.url ? (
           <a href={i.nightly.url} target="_blank" rel="noreferrer">
@@ -246,5 +250,35 @@ function ReadyRow({ i }: { i: BenchItem }) {
         ) : null}
       </p>
     </WorkRow>
+  );
+}
+
+/**
+ * The fix PR's How to test steps (the Viewer's PR template), each with what
+ * to expect, folded until opened; written by the PR's author, shown as text.
+ */
+function TestSteps({ i }: { i: BenchItem }) {
+  if (!i.fix) return null;
+  const { steps } = i.fix;
+  if (!steps.length)
+    return (
+      <p className="muted bench-steps-none">
+        PR #{i.fix.number} gives no test steps: follow the issue, or ask its author for a How to test.
+      </p>
+    );
+  return (
+    <details className="bench-steps">
+      <summary>
+        How to test: {steps.length} step{steps.length === 1 ? '' : 's'}, from PR #{i.fix.number}
+      </summary>
+      <ol>
+        {steps.map((s) => (
+          <li key={s.number}>
+            <span>{s.step}</span>
+            {s.expect ? <span className="bench-expect">Expect: {s.expect}</span> : null}
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }

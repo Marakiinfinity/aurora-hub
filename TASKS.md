@@ -193,7 +193,10 @@ in eleven pull requests; 1 to 3 don't depend on the writes.
   - To check once deployed: `writes.issues: true`; in an issue's panel, a comment appears on GitHub as you; as a planner, Close the issue (completed) posts the summary, closes it and moves it to Done; Reopen does the reverse; a comment naming an assistant can't be posted.
   - ⬜ Later: not tried against GitHub itself: GraphQL's `closeIssue` with `duplicateIssueId` for a duplicate (otherwise it fails, said in the history), the App reopening an issue a person closed, and the board's own workflows (Item closed → Done) racing the Hub's move; a comment's language and facts stay the writer's (the check only finds what it can name).
   - ⬜ Later: the draft check has no way past: a comment that must name an assistant (a viewer feature built on one, an avatar called Claude) is written on GitHub.
-- ⬜ PR 7 to 11: QA steps, test runs and reports, agents' drafts, review claims ([#101](https://github.com/Marakiinfinity/aurora-hub/issues/101)).
+- 🟡 PR 7: the fix PR's How to test steps on the Test bench ([#101](https://github.com/Marakiinfinity/aurora-hub/issues/101); task `qa-test-steps`; follows [Aurora-Viewer#6049](https://github.com/Aurora-Viewer/Aurora-Viewer/pull/6049)): the Aurora Viewer's PR template gains `## How to test`, numbered steps each with an `Expect:` line (the owner's choice), which its description check asks of a PR that closes or refers to an issue, opened from 2026-12-08 (the owner's choice: not of the PRs already open); the Hub's port (`src/domain/pr-description.ts`) follows it, with `testSteps`/`prTestSteps` (the port of `Get-PrTestSteps`), and each place that reads the check passes the PR's creation; the parity test compares the problems and the steps with the Viewer's script, at its new commit. The Test bench shows each fix's steps, folded, each with what to expect (`fix.steps` in `GET /api/qa`'s `bench`); a fix with none says so.
+  - To check once deployed: a fix PR opened with How to test, merged and given to a QA: the steps show under its issue on their Test bench.
+  - ⬜ Later: when a PR's steps change during a test, the test in progress says so (PR 8, with the test runs).
+- ⬜ PR 8 to 11: test runs and reports, agents' drafts, review claims ([#101](https://github.com/Marakiinfinity/aurora-hub/issues/101)).
 
 ## Ideas
 

@@ -122,6 +122,13 @@ test('a QA sees their QA work and the issues their rule lists, and nothing else'
   const ready = stage('Ready to test').locator('.row', { hasText: 'Chat tabs keep their order' });
   await expect(ready).toContainText('PR #60');
   await expect(ready).toContainText('in nightly-2026.11.28');
+  // Its fix's How to test steps, folded until opened, each with what to expect.
+  await ready.getByText('How to test: 2 steps, from PR #60').click();
+  await expect(ready.locator('.bench-steps li').first()).toContainText('Open three chat tabs');
+  await expect(ready.locator('.bench-steps li').first()).toContainText(
+    'Expect: they show in the order you opened them.',
+  );
+  await expect(stage('Not in a build yet')).toContainText('PR #61 gives no test steps');
   await expect(stage('Not in a build yet')).toContainText('Cloud shadows render');
   await expect(stage('Coming your way')).toContainText('Teleport to a landmark');
   await expect(

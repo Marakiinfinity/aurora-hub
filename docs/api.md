@@ -194,7 +194,9 @@ label missing), `assignees`, `updatedAt` and `closedAt`. Bots' issues count:
 the label says they are QA work. `bench` is the reader's [Test
 bench](dashboard.md#qa): `login`, `ready`, `notInBuild` and `coming` (each
 item `number`, `title`, `url`, `status`, `since`, `epic`, `fix` as
-`{ number, title, url, mergedAt }` with `mergedAt` null while open,
+`{ number, title, url, mergedAt, steps }` with `mergedAt` null while open
+and `steps` its How to test as `{ number, step, expect }`, written by its
+author (empty when it has none),
 `nightly` and `stable` as `{ tag, name, url, publishedAt }` or null),
 `latest` (`nightly` and `stable`, each with its `assets` as
 `{ name, url }`, and `inNightly`) and `crashes` (`signature`, `title`,

@@ -64,6 +64,8 @@ const TRAILING = new RegExp(`[${SC}]+$`, 'u');
 export const trim = (s: string) => s.replace(LEADING, '').replace(TRAILING, '');
 /** String.TrimEnd(). */
 export const trimEnd = (s: string) => s.replace(TRAILING, '');
+/** String.TrimStart(). */
+export const trimStart = (s: string) => s.replace(LEADING, '');
 
 /**
  * A case-insensitive key, as an [ordered] hashtable or -eq compares two

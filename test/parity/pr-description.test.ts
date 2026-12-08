@@ -7,11 +7,17 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { descriptionProblems } from '../../src/domain/pr-description.js';
+import {
+  descriptionProblems,
+  findSection,
+  prSections,
+  TEST_SECTION,
+  testSteps,
+} from '../../src/domain/pr-description.js';
 import { cases } from '../fixtures/pr-description/cases.js';
 
 // The pr-description.ps1 the port follows. Bump with the port when the rules change.
-export const PR_DESCRIPTION_COMMIT = '9de41be5a8fe3ea2d741198e25384464830cbab7';
+export const PR_DESCRIPTION_COMMIT = '79430b2151458ccb23f29f0286ee8739746f5b57';
 const here = dirname(fileURLToPath(import.meta.url));
 
 function hasPwsh(): boolean {
@@ -42,7 +48,7 @@ if (!pwsh && process.env.CI) throw new Error('pwsh is required for the parity te
 describe.skipIf(!pwsh)('parity with pr-description.ps1', () => {
   it('finds the same problems, word for word, in every body', async () => {
     const file = join(mkdtempSync(join(tmpdir(), 'hub-parity-')), 'bodies.json');
-    writeFileSync(file, JSON.stringify(cases.map((c) => ({ body: c.body }))));
+    writeFileSync(file, JSON.stringify(cases.map((c) => ({ body: c.body, asked: c.asked ?? true }))));
     const out = execFileSync(
       'pwsh',
       [
@@ -56,8 +62,15 @@ describe.skipIf(!pwsh)('parity with pr-description.ps1', () => {
       ],
       { encoding: 'utf8' },
     );
-    const ps = JSON.parse(out) as string[][];
-    const port = cases.map((c) => descriptionProblems(c.body).map((p) => p.text));
+    const ps = JSON.parse(out) as { problems: string[]; steps: { number: number; step: string; expect: string }[] }[];
+    const port = cases.map((c) => {
+      const sections = prSections(c.body);
+      const key = findSection(sections, TEST_SECTION);
+      return {
+        problems: descriptionProblems(c.body, c.asked ?? true).map((p) => p.text),
+        steps: testSteps(key === null ? '' : sections.get(key)),
+      };
+    });
     expect(port).toEqual(ps);
   }, 60_000);
 });

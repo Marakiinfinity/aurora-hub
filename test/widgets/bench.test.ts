@@ -46,6 +46,7 @@ const fix = (
   createdAt,
   closesIssues: closes,
   refsIssues: refs,
+  steps: [],
 });
 const RELEASES = [
   release('nightly-26', '2026-11-26T02:00:00Z', true),
@@ -89,6 +90,14 @@ describe('the Test bench', () => {
     const two = b.ready.find((i) => i.number === 2);
     expect([two?.fix?.number, two?.nightly?.tag, two?.stable]).toEqual([20, 'nightly-26', null]);
     expect(b.coming[0]?.fix).toMatchObject({ number: 40, mergedAt: null });
+    expect(b.ready.find((i) => i.number === 5)?.fix).toBeNull();
+  });
+
+  it("gives each fix's How to test steps with it, and none for an issue with no PR", () => {
+    const steps = [{ number: 1, step: 'Open the map.', expect: 'it shows.' }];
+    const b = bench({}, [{ ...fix(20, '2026-11-25T10:00:00Z', [2]), steps }, fix(40, null, [4])]);
+    expect(b.ready.find((i) => i.number === 2)?.fix?.steps).toEqual(steps);
+    expect(b.coming.find((i) => i.number === 4)?.fix?.steps).toEqual([]);
     expect(b.ready.find((i) => i.number === 5)?.fix).toBeNull();
   });
 

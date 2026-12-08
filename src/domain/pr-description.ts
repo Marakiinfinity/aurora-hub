@@ -11,7 +11,7 @@
 // GitHub's runners, -like and -eq ignore characters such as U+FEFF, so a
 // heading `Tests\uFEFF` is the Tests section; the port calls it missing.
 
-import { foldCase as fold, net, trim, WC } from './dotnet-regex.js';
+import { foldCase as fold, net, trim, trimEnd, trimStart, WC } from './dotnet-regex.js';
 
 /** The template's sections that must hold text of the author's own. */
 export const REQUIRED_SECTIONS = ['What it is for', 'Legacy Viewer origin', 'What changes', 'Tests'] as const;
@@ -23,7 +23,7 @@ export const DESCRIPTION_LABEL = 'needs-description';
 const PURPOSE: Record<(typeof REQUIRED_SECTIONS)[number], string> = {
   'What it is for': "two or three sentences, from the user's point of view, on what this PR changes for them",
   'Legacy Viewer origin':
-    'whether the change follows the Legacy Viewer, and if so which files and functions (for example `indra/newview/llagent.cpp`, `LLAgent::setFlying`); a plain `No.` is fine',
+    'whether the change follows a reference viewer (the Second Life viewer, Firestorm or Alchemy), and if so which one, which files and functions (for example Second Life viewer, `indra/newview/llagent.cpp`, `LLAgent::setFlying`); a plain `No.` is fine',
   'What changes': 'short bullets by area (interface, rendering, network...), with any new option and its default value',
   Tests:
     'what you ran and its result: `scripts/check.ps1` or its cargo steps, demo scenarios, a test on the grid; a ticked box (`- [x]`) or one line each',
@@ -100,10 +100,107 @@ export function findSection(sections: Map<string, string>, name: string): string
   for (const key of sections.keys()) {
     const k = fold(key);
     for (const n of names.map(fold)) {
-      if (k === n || k.startsWith(`${n} `) || k.startsWith(`${n}:`)) return key;
+      if (k === n || k.startsWith(`${n} `) || k.startsWith(`${n}:`) || k.startsWith(`${n}?`)) return key;
     }
   }
   return null;
+}
+
+/**
+ * The testers' section (`$PrTestSection`): required on a PR that closes or
+ * refers to an issue; numbered steps, each followed by an `Expect:` line.
+ */
+export const TEST_SECTION = 'How to test';
+const TEST_PURPOSE =
+  "numbered steps in the viewer, each followed by an `Expect:` line saying what the tester should see (for example `1. Open the world map.` then `   Expect: the region shows within a second.`); `Not applicable.` is fine for a change a tester can't see (docs, CI, scripts, a refactor)";
+/** The PRs opened from this moment on are asked for their test steps (`$PrTestStepsSince`). */
+export const TEST_STEPS_SINCE = Date.parse('2026-12-08T00:00:00Z');
+/** Whether a PR opened at `createdAt` is asked for its test steps (Test-PrTestStepsDue). */
+export const testStepsDue = (createdAt: string) => Date.parse(createdAt) >= TEST_STEPS_SINCE;
+/** As the workflow asks a stored PR: by its creation; one whose creation the Hub lacks is not asked. */
+export const askedForSteps = (createdAt: string | null | undefined) => !!createdAt && testStepsDue(createdAt);
+
+/** One step a tester follows, from a PR's How to test: its place in the list, the step, what to expect. */
+export interface TestStep {
+  number: number;
+  step: string;
+  /** Empty when the author wrote none. */
+  expect: string;
+}
+
+// `$PrExpectWord`: Expect and the ways authors write it, bold or italic around it; the colon is required.
+const EXPECT_WORD = String.raw`[*_]{0,2}(?:expect(?:ed)?(?:\s+(?:results?|behaviou?r))?|expectation|results?)(?::[*_]{0,2}|[*_]{0,2}\s*:)`;
+const FENCE = net('^(```|~~~)');
+const STEP_LINE = net(String.raw`^\d+[.)]\s+(.+)$`);
+const INLINE_EXPECT = net(String.raw`^(.*?)\s*(?<![\w*_])${EXPECT_WORD}\s*(.*)$`);
+const EXPECT_LINE = net(String.raw`^${EXPECT_WORD}\s*(.*)$`);
+const QUOTE = net(String.raw`^>\s*`);
+const BULLET = net(String.raw`^[-*+]\s+`);
+const NOT_APPLICABLE = net(String.raw`^(not applicable|n/?a|none|no|nothing to test)\b`);
+
+/** A line without its quote mark or list bullet, its text as written (ConvertTo-PrPlain). */
+const plain = (line: string) => trim(line).replace(QUOTE, '').replace(BULLET, '');
+
+/**
+ * The steps of a How to test section, as Get-PrTestSteps reads them: in
+ * order, numbered by position; a numbered line indented under a step, and a
+ * fenced block, belong to it; lines before the first step are left out, and
+ * so is unindented text after a blank line once the step has its
+ * expectation.
+ */
+export function testSteps(text: string | null | undefined): TestStep[] {
+  const steps: (TestStep & { expecting: boolean })[] = [];
+  let current: (TestStep & { expecting: boolean }) | null = null;
+  let fence = false;
+  let gap = false;
+  for (const raw of removeComments(text).split(/\r?\n/)) {
+    const line = trimEnd(raw);
+    if (FENCE.test(trim(line))) {
+      fence = !fence;
+      continue;
+    }
+    if (!trim(line)) {
+      gap = true;
+      continue;
+    }
+    const indent = line.length - trimStart(line).length;
+    const p = plain(line);
+    const numbered = !fence && indent < 3 ? STEP_LINE.exec(trim(line)) : null;
+    if (numbered) {
+      current = { number: steps.length + 1, step: plain(numbered[1] ?? ''), expect: '', expecting: false };
+      const inline = INLINE_EXPECT.exec(current.step);
+      if (inline) {
+        current.step = trim(inline[1] ?? '');
+        current.expect = trim(inline[2] ?? '');
+        current.expecting = true;
+      }
+      steps.push(current);
+      gap = false;
+      continue;
+    }
+    if (!current) continue;
+    const expect = fence ? null : EXPECT_LINE.exec(p);
+    if (expect) {
+      current.expect = trim(`${current.expect} ${expect[1] ?? ''}`);
+      current.expecting = true;
+    } else if (!fence && gap && indent < 2 && current.expecting) {
+      current = null;
+      continue;
+    } else if (current.expecting) {
+      current.expect = trim(`${current.expect} ${p}`);
+    } else {
+      current.step = trim(`${current.step} ${p}`);
+    }
+    gap = false;
+  }
+  return steps.map(({ number, step, expect }) => ({ number, step, expect }));
+}
+
+/** The steps of a PR's How to test section, as the testers follow them; empty when it has none. */
+export function prTestSteps(body: string | null | undefined): TestStep[] {
+  const sections = prSections(body);
+  const key = findSection(sections, TEST_SECTION);
+  return key === null ? [] : testSteps(sections.get(key));
 }
 
 /** One thing a description misses: the part it is about, and the check's own sentence. */
@@ -114,8 +211,12 @@ export interface DescriptionProblem {
   text: string;
 }
 
-/** What a body misses, each with the check's sentence (empty when it is complete). */
-export function descriptionProblems(body: string | null | undefined): DescriptionProblem[] {
+/**
+ * What a body misses, each with the check's sentence (empty when it is
+ * complete). `asked`: whether the PR is asked for How to test
+ * (`testStepsDue` of its creation; a draft is, as a PR opened now).
+ */
+export function descriptionProblems(body: string | null | undefined, asked = true): DescriptionProblem[] {
   const problems: DescriptionProblem[] = [];
   const clean = removeComments(body);
   if (!ISSUE_LINE.test(clean) && !NO_ISSUE.test(clean)) {
@@ -170,6 +271,46 @@ export function descriptionProblems(body: string | null | undefined): Descriptio
       text = `**\`## ${key}\`**: the heading is there, but nothing is written under it (the template's guidance is a hidden comment and does not count). Please add ${PURPOSE[name]}.`;
     }
     problems.push({ part: name, text });
+  }
+
+  // The testers' steps: on a PR that closes or refers to an issue, the section must be there;
+  // wherever it is, its steps must say what to expect.
+  if (asked && found.length) {
+    const needed = ISSUE_LINE.test(clean);
+    const key = findSection(sections, TEST_SECTION);
+    const add = (text: string) => problems.push({ part: TEST_SECTION, text });
+    if (key === null) {
+      if (needed)
+        add(
+          `**\`## ${TEST_SECTION}\`**: this pull request closes or refers to an issue, so the testers need its steps, but this heading is missing. Add it with this exact wording, followed by ${TEST_PURPOSE}.`,
+        );
+    } else {
+      const own = ownLines(sections.get(key) ?? '');
+      if (!own.length) {
+        if (needed)
+          add(
+            `**\`## ${key}\`**: the heading is there, but nothing is written under it (the template's guidance is a hidden comment and does not count). Please add ${TEST_PURPOSE}.`,
+          );
+      } else {
+        const steps = testSteps(sections.get(key));
+        if (!steps.length) {
+          if (!NOT_APPLICABLE.test(plain(own[0] ?? '').replace(/[*_]/g, '')))
+            add(
+              `**\`## ${key}\`**: no numbered step was found (a line starting with \`1.\`), so the testers can't follow it step by step. Write ${TEST_PURPOSE}.`,
+            );
+        } else {
+          const noExpect = steps.filter((x) => !x.expect).map((x) => x.number);
+          if (noExpect.length === 1)
+            add(
+              `**\`## ${key}\`**: step ${noExpect[0]} has no \`Expect:\` line, so the tester can't tell whether it passed. Add one under it saying what they should see (\`Expect:\`, \`Expected:\` or \`Expected result:\`).`,
+            );
+          else if (noExpect.length)
+            add(
+              `**\`## ${key}\`**: steps ${noExpect.join(', ')} have no \`Expect:\` line, so the tester can't tell whether they passed. Add one under each saying what they should see (\`Expect:\`, \`Expected:\` or \`Expected result:\`).`,
+            );
+        }
+      }
+    }
   }
   return problems;
 }

@@ -9,7 +9,7 @@
 
 import type { AwaitingRun } from '../db/schema.js';
 import type { IssueClaim, IssueOffer } from '../domain/contribute.js';
-import { DESCRIPTION_LABEL, descriptionProblems } from '../domain/pr-description.js';
+import { askedForSteps, DESCRIPTION_LABEL, descriptionProblems } from '../domain/pr-description.js';
 import { byCreated, PR_SLOT_LABEL, PR_SLOT_LIMIT, type SlotItem, type SlotPlan, slotPlan } from '../domain/pr-slots.js';
 import { orderPrs, type PrState } from '../domain/pr-state.js';
 import {
@@ -429,7 +429,7 @@ function outside(all: SnapshotPr[]): OutsideModel {
     descriptionMissing: Object.fromEntries(
       shown
         .filter((p) => !p.isDraft && p.body != null)
-        .map((p) => [p.number, descriptionProblems(p.body).map((x) => x.part)]),
+        .map((p) => [p.number, descriptionProblems(p.body, askedForSteps(p.createdAt)).map((x) => x.part)]),
     ),
     waitingForSlot: theirs.filter((p) => hasLabel(p, PR_SLOT_LABEL)).length,
     slots: slots(theirs),

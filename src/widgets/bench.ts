@@ -10,6 +10,7 @@
 // (the fixes only as what is shown here: src/access/access.ts fixesGiven).
 
 import { buildsOf, latestBuilds } from '../domain/builds.js';
+import type { TestStep } from '../domain/pr-description.js';
 import { hasQaLabel } from '../domain/qa.js';
 import { buildCrashes } from './crashes.js';
 import { isEpic } from './epics.js';
@@ -28,6 +29,8 @@ export interface BenchFix {
   closesIssues: number[];
   /** Those its description refers to (`Refs #n`): a fix only when no PR closes the issue. */
   refsIssues: number[];
+  /** Its How to test steps (src/domain/pr-description.ts), written by its author. */
+  steps: TestStep[];
 }
 
 export interface BenchBuild {
@@ -45,7 +48,7 @@ export interface BenchItem {
   /** Since when it has waited: its column's change, else its last update. */
   since: string | null;
   /** The PR that fixes it: the latest merged one, else an open one; null when none closes it or refers to it. */
-  fix: { number: number; title: string; url: string; mergedAt: string | null } | null;
+  fix: { number: number; title: string; url: string; mergedAt: string | null; steps: TestStep[] } | null;
   nightly: BenchBuild | null;
   stable: BenchBuild | null;
   epic: string | null;
@@ -113,7 +116,9 @@ export function buildBench(
       url: b.url,
       status: b.boardStatus,
       since: b.statusSince ?? b.updatedAt ?? b.createdAt ?? null,
-      fix: fix ? { number: fix.number, title: fix.title, url: fix.url, mergedAt: fix.mergedAt } : null,
+      fix: fix
+        ? { number: fix.number, title: fix.title, url: fix.url, mergedAt: fix.mergedAt, steps: fix.steps }
+        : null,
       nightly: build(builds.nightly),
       stable: build(builds.stable),
       epic: b.parentNumber != null ? (epics.get(b.parentNumber) ?? null) : null,

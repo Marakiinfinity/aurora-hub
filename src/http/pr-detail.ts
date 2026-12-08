@@ -13,7 +13,7 @@ import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import { checkRollups, issues, prComments, pullRequests, type StoredContext } from '../db/schema.js';
 import { linkedIssues } from '../domain/issue-refs.js';
-import { type DescriptionProblem, descriptionProblems } from '../domain/pr-description.js';
+import { askedForSteps, type DescriptionProblem, descriptionProblems } from '../domain/pr-description.js';
 import { lastReviewComment } from '../domain/pr-state.js';
 import { iso } from '../state/pr-state-store.js';
 import { humanDecisions, verdictNote } from '../widgets/findings.js';
@@ -68,12 +68,21 @@ export const templateUrl = (prUrl: string) =>
   prUrl.replace(/\/pull\/\d+$/, '/blob/HEAD/.github/pull_request_template.md');
 
 /** The description check's findings for a stored PR, or null when it does not apply. */
-export function descriptionOf(pr: { state: string; isDraft: boolean; body: string | null; url: string }) {
+export function descriptionOf(pr: {
+  state: string;
+  isDraft: boolean;
+  body: string | null;
+  url: string;
+  createdAt?: string | null;
+}) {
   if (pr.state !== 'open' || pr.isDraft || pr.body == null) return null;
   const url = templateUrl(pr.url);
   return {
     templateUrl: url,
-    problems: descriptionProblems(pr.body).map((p) => ({ ...p, text: p.text.replaceAll('TEMPLATE_URL', url) })),
+    problems: descriptionProblems(pr.body, askedForSteps(pr.createdAt)).map((p) => ({
+      ...p,
+      text: p.text.replaceAll('TEMPLATE_URL', url),
+    })),
   };
 }
 
@@ -198,6 +207,6 @@ export async function prDetail(
       : null,
     closes,
     refs,
-    description: descriptionOf(pr),
+    description: descriptionOf({ ...pr, createdAt: pr.createdAt ? iso(pr.createdAt) : null }),
   };
 }
