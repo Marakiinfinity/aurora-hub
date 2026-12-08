@@ -10,6 +10,7 @@ import { OFFER_STATUS } from '../domain/contribute.js';
 import type { TestStep } from '../domain/pr-description.js';
 import {
   carryOutcomes,
+  DONE_STATUS,
   emptyOutcomes,
   mayPass,
   type ReportPlan,
@@ -227,6 +228,8 @@ export async function reportRun(
         kind: 'close',
         value: JSON.stringify({ reason: 'completed', duplicateOf: null, board: r.board, reply: id }),
       });
+    if (r.verdict === 'pass' && r.plan.pass.done)
+      await tx.insert(githubWrites).values({ ...by, kind: 'status', value: DONE_STATUS, follows: id });
     if (r.verdict === 'fail' && r.plan.fail.reopen)
       await tx
         .insert(githubWrites)

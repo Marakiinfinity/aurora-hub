@@ -226,12 +226,21 @@ under way, or null), `newSteps` (`{ pr, steps }` when the fix PR's steps are
 no longer those the run started from; else null), `lastEnvironment` and
 `history` (the issue's other runs, everyone's, the latest first, 20 at
 most). A run is `{ id, login, state, prNumber, steps, outcomes, build,
-environment, notes, startedAt, updatedAt, endedAt, progress, revision }`:
-`revision` one more at each change, and `state`
-`open` or `dropped`, `outcomes` one `{ result, note }` per step, `result`
+environment, notes, startedAt, updatedAt, endedAt, progress, revision,
+verdict, report }`:
+`revision` one more at each change, `state`
+`open`, `dropped` or `reported` (`verdict` `pass` or `fail`, and `report`
+`{ state, url, error }`, its comment's write: `queued`, `done` with its
+`url`, `failed` with why…), `outcomes` one `{ result, note }` per step, `result`
 one of `passed`, `failed`, `blocked`, `skipped` or null, and `progress`
-`{ done, total }`. 403 without QA access, 404 for an issue the reader's QA
-access doesn't show.
+`{ done, total }`. `report`, for the QA given the issue with a run under
+way (else null): `posting` (`on`, `off` when the Hub posts nothing
+(`writes.issues`), `grant` until they let the Hub comment as them), `plan`
+(`pass` `{ close, done, says }` and `fail` `{ reopen, todo, says }`: what each
+verdict does after the comment, in words in `says`), `fixes` (the PR numbers
+the report names) and `noPass` (why Pass isn't offered, or null). A closed
+issue still in Waiting Review is given to its QA as an open one is. 403
+without QA access, 404 for an issue the reader's QA access doesn't show.
 
 Its changes, for the QA the board gives the issue to, from the Hub's page
 (a session and its exact Origin; a token is refused: agents don't test):
@@ -251,6 +260,16 @@ Its changes, for the QA the board gives the issue to, from the Hub's page
   are the run's already.
 - `POST /api/qa/test/:number/run/drop` drops it (204): kept in the history.
   Their own run, whatever the board says now; 409 with none under way.
+- `POST /api/qa/test/:number/run/report` posts their report (201, the page's
+  answer): `{ verdict, text }`, `verdict` `pass` or `fail`, `text` their
+  words (a marker of the Hub's in it is taken out; at most the comment's
+  length less the marker's). Queued on the write path
+  ([Writes](writes.md#a-qas-report)): their comment, then what the verdict
+  does (`plan`); the run ends as `reported`. 403 with `code` `off` or
+  `grant`, 400 for a verdict or a text it can't take, 422 with the draft
+  check's `problems`, 409 with `code` `none`, `steps` (the fix PR's steps
+  changed: take them first) or `not-clean` (Pass with a step failed,
+  blocked or not done, on the run as saved).
 
 Another reader gets 403 on the others. `run` in `GET` is the reader's own
 open run, even once the issue is no longer given to them: the page opens

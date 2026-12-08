@@ -580,12 +580,16 @@ the issue came back, and that open one is waited for) and the builds that
 carry the fix (`src/domain/builds.ts`): the first nightly (a prerelease)
 and the first stable release published after the fix merged, or "next
 release" until there is one. By time, not by commit: a build cut from a
-branch without the fix would still be named.
+branch without the fix would still be named. An issue closed at release
+with its Status still Waiting Review (the Aurora Viewer's procedure: the
+testers still check it) is on the bench too, as an open one is: given to
+them, closed as completed in the last 120 days.
 
 - **The latest builds**: the latest nightly, with its downloads and how many
   of the reader's ready fixes it carries, and the latest stable release.
 - **Ready to test**: their To test (in Waiting Review, given to them, not
-  commented on by them since it got there, as Today has it) whose fix is in
+  commented on by them since it got there, as Today has it, nor reported on
+  from the Hub) whose fix is in
   a published build, or which no PR closes; the longest waiting first, each
   with its fix, its nightly and release, and the way to the issue. The fix
   PR's **How to test** steps come with it, here and under Not in a build
@@ -661,11 +665,36 @@ run copied included, but not the fix, shown to the QA given it only
   the bench lists it under **Tests left under way**, and its page shows it
   as they left it, to drop.
 - **Runs**: the issue's runs, everyone's, the latest started first (20 at
-  most), each folded to who, its state, how many steps have a result, the
-  build and when it started, then its environment, each step's result and
-  note, and its notes.
+  most), each folded to who, its state (under way, dropped, or its verdict,
+  Pass or Fail), how many steps have a result, the build and when it
+  started, then its environment, each step's result and note, its notes,
+  and for a reported one where its report is: on its way, its link on
+  GitHub, or not posted, with why.
+- **Report** (#101, PR 9a), with `writes.issues` on and the tester's leave
+  to comment as them (Settings; without it, the way there): **Pass** or
+  **Fail**, then the report the Hub drafts from the checklist for them to
+  edit: the verdict and the build, the environment, the fix PRs (the merged
+  ones that close or refer to the issue), every step with its result, its
+  Expect and its note (the owner's choice), and their notes. **Redraft from
+  the checklist** writes it again. Pass needs every step passed or skipped
+  (the owner's choice): with one failed, blocked or not done, only Fail is
+  offered, and the page says why. The draft check holds back what it would
+  on a comment (an AI assistant named). The page says what the verdict will
+  do before it is posted. **Post** saves what is typed, then the report is
+  posted on the issue as the tester's comment, a hidden marker carrying the
+  verdict, and the test ends as reported, kept in Runs; a new one starts
+  empty. Once posted, the bench counts the issue answered at once. Then
+  ([Writes](writes.md#a-qas-report)):
+  - **Pass** closes the issue as completed (Done on the board), when a merged
+    PR closes it or refers to it and no open one still names it; otherwise
+    the issue stays open. A closed issue still waiting for its test goes to
+    Done on the board.
+  - **Fail** reopens a closed issue and sends it back to Todo, or sends an
+    open one in Waiting Review back to Todo; the assignment stays, so the
+    dev who made the fix has it.
 
-Nothing is written to GitHub: the tester reports on the issue as before.
+  With the fix PR's steps changed since the test started, the new steps come
+  first. Screenshots go on GitHub: its API takes no images.
 
 **Team**, every QA's issues:
 

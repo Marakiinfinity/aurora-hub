@@ -1,0 +1,458 @@
+// A QA's report (#101, PR 9a), from the test page through the write path to
+// a GitHub the test plays: posted as the tester, its verdict in a hidden
+// marker; Pass closes an issue its merged fix names (Done on the board), Fail
+// sends it back to Todo with the assignment kept. A closed issue still in
+// Waiting Review (the Viewer closes at release) is on the bench too: Pass
+// moves it to Done, Fail reopens it. What is refused, and what the page says.
+
+import { eq } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createApiToken } from '../../src/auth/api-tokens.js';
+import { SESSION_COOKIE } from '../../src/auth/routes.js';
+import { createSession } from '../../src/auth/sessions.js';
+import type { Db } from '../../src/db/client.js';
+import { githubWrites, issues } from '../../src/db/schema.js';
+import { reportMarker } from '../../src/domain/qa-runs.js';
+import { CANCELLED, commentMarker, loadWriteLog, processWrite } from '../../src/github/write-queue.js';
+import type { BoardItem, CloseReason, GitHubWriter, RestIssue } from '../../src/github/writes.js';
+import { buildServer } from '../../src/http/server.js';
+import { localBus } from '../../src/redis.js';
+import { recomputePrStates } from '../../src/state/pr-state-store.js';
+import { storeIssueNode } from '../../src/sync/repo-store.js';
+import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
+import { WidgetService } from '../../src/widgets/service.js';
+import { pr } from '../fixtures/prs/cases.js';
+import { testDb } from '../helpers/db.js';
+
+const ORIGIN = 'https://hub.example.test';
+const REPO = { id: 1000001, owner: 'Aurora-Viewer', name: 'Aurora-Viewer', defaultBranch: 'main' };
+const ANN = { id: 201, login: 'qa-ann', name: null, avatarUrl: null };
+const BEN = { id: 202, login: 'qa-ben', name: null, avatarUrl: null };
+
+const STEPS = (n: number) => `Closes #${n}
+
+## How to test
+
+1. Open three chat tabs.
+   Expect: they show in the order you opened them.
+2. Close and reopen the chat window.
+   Expect: the order is kept.
+`;
+
+/** An issue given to qa-ann in Waiting Review since Dec 5, assigned to the dev who fixed it. */
+function issue(n: number, closed = false) {
+  return {
+    id: `I_${n}`,
+    number: n,
+    title: `Issue ${n}`,
+    url: `https://github.com/x/issues/${n}`,
+    state: closed ? ('CLOSED' as const) : ('OPEN' as const),
+    stateReason: closed ? 'COMPLETED' : null,
+    createdAt: '2026-11-01T00:00:00Z',
+    updatedAt: '2026-11-20T00:00:00Z',
+    closedAt: closed ? new Date(Date.now() - 86_400_000).toISOString() : null,
+    author: { login: 'someone', __typename: 'User' },
+    assignees: { nodes: [{ login: 'dev' }] },
+    labels: { nodes: [{ name: 'qa-assigned' }] },
+    milestone: null,
+    issueType: null,
+    parent: null,
+    subIssuesSummary: { total: 0, completed: 0 },
+    issueFieldValues: { nodes: [] },
+    statusChanges: { nodes: [{ createdAt: '2026-12-05T00:00:00Z', project: { title: 'Aurora Team Planning' } }] },
+    comments: { nodes: [] },
+    projectItems: {
+      nodes: [
+        {
+          createdAt: '2026-11-01T00:00:00Z',
+          project: { title: 'Aurora Team Planning' },
+          status: { name: 'Waiting Review' },
+          qa: { name: 'qa-ann' },
+        },
+      ],
+    },
+  };
+}
+
+async function fix(db: Db, n: number, closes: number, state: 'MERGED' | 'OPEN' = 'MERGED') {
+  await db.transaction((tx) =>
+    storePrNode(
+      tx,
+      REPO.id,
+      {
+        ...pr(n),
+        body: STEPS(closes),
+        state,
+        author: { login: 'dev' },
+        mergedAt: state === 'MERGED' ? '2026-12-01T10:00:00Z' : null,
+        closingIssuesReferences: { nodes: [{ number: closes }] },
+      },
+      new Date().toISOString(),
+    ),
+  );
+}
+
+/** GitHub as the test plays it: the comments, closes, reopens and board moves it is asked for. */
+class FakeGitHub implements GitHubWriter {
+  calls: string[] = [];
+  comments: { n: number; body: string; as: string | null }[] = [];
+  board = new Map<number, string>();
+  refuse = new Set<string>();
+  async comment(n: number, body: string, as: string | null = null) {
+    if (as && this.refuse.has(as))
+      throw Object.assign(new Error(`${as} doesn't let the Hub comment as them`), { status: 403 });
+    this.calls.push(`comment #${n} as ${as}`);
+    this.comments.push({ n, body, as });
+    return `https://github.com/x/issues/${n}#issuecomment-${this.comments.length}`;
+  }
+  async findComment() {
+    return null;
+  }
+  async closeIssue(n: number, reason: CloseReason) {
+    this.calls.push(`close #${n} ${reason}`);
+  }
+  async reopenIssue(n: number) {
+    this.calls.push(`reopen #${n}`);
+  }
+  async boardItem(n: number): Promise<BoardItem | null> {
+    const status = this.board.get(n);
+    if (status === undefined) return null;
+    const names = ['Triage', 'Todo', 'In progress', 'Waiting Review', 'Done'];
+    return {
+      projectId: 'P',
+      itemId: `PVTI_${n}`,
+      fieldId: 'F',
+      status,
+      options: Object.fromEntries(names.map((s) => [s, `O_${s}`])),
+    };
+  }
+  async setStatus(item: BoardItem, status: string) {
+    const n = Number(item.itemId.slice(5));
+    this.calls.push(`status #${n} ${status}`);
+    this.board.set(n, status);
+  }
+  async canAssign(): Promise<boolean> {
+    throw new Error('not in these tests');
+  }
+  async assign(): Promise<RestIssue> {
+    throw new Error('not in these tests');
+  }
+  async unassign(): Promise<RestIssue> {
+    throw new Error('not in these tests');
+  }
+  async labelExists(): Promise<boolean> {
+    throw new Error('not in these tests');
+  }
+  async openIssue(): Promise<RestIssue> {
+    throw new Error('not in these tests');
+  }
+}
+
+let db: Db;
+let close: () => Promise<void>;
+let app: FastifyInstance;
+let widgets: WidgetService;
+let gh: FakeGitHub;
+let granted: Set<number>;
+let woken: number;
+const cookies: Record<string, string> = {};
+
+async function build(writes = { issues: true, status: true }) {
+  if (app) {
+    widgets.stop();
+    await app.close();
+  }
+  const bus = localBus();
+  widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] } });
+  const roles = (login: string) => (login.startsWith('qa-') ? ['qa'] : ['dev']);
+  app = await buildServer({
+    db,
+    bus,
+    widgets,
+    webhookSecret: 'x',
+    repo: { owner: REPO.owner, name: REPO.name },
+    teamMembers: async () => ['qa-ann', 'qa-ben', 'dev'].map((login) => ({ login, roles: roles(login) })),
+    writes: { claims: false, ...writes, queued: () => woken++ },
+    granted: async (id) => granted.has(id),
+    auth: {
+      publicUrl: ORIGIN,
+      org: 'Aurora-Viewer',
+      teams: ['Devs'],
+      sessionSecret: 'a-session-secret-of-at-least-32-characters',
+      oauth: { authorizeUrl: () => '', userFromCode: async () => ANN },
+      isMember: async (login) => ({ state: 'active', roles: roles(login) }),
+    },
+  });
+  await widgets.refresh();
+}
+
+beforeEach(async () => {
+  ({ db, close } = await testDb());
+  await upsertRepoInfo(db, REPO);
+  // #35 open, fixed by merged #52; #36 open with no PR; #37 and #38 closed at release, still to test.
+  await fix(db, 52, 35);
+  await fix(db, 53, 37);
+  await fix(db, 54, 38);
+  await recomputePrStates(db, REPO.id, []);
+  for (const i of [issue(35), issue(36), issue(37, true), issue(38, true)])
+    await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
+  gh = new FakeGitHub();
+  for (const n of [35, 36, 37, 38]) gh.board.set(n, 'Waiting Review');
+  granted = new Set([ANN.id, BEN.id]);
+  woken = 0;
+  await build();
+  cookies.ann = await createSession(db, ANN, new Date(), ['qa']);
+  cookies.ben = await createSession(db, BEN, new Date(), ['qa']);
+});
+afterEach(async () => {
+  widgets.stop();
+  await app.close();
+  await close();
+});
+
+const read = (url: string, who = 'ann') => app.inject({ url, cookies: { [SESSION_COOKIE]: cookies[who] as string } });
+const send = (method: 'POST' | 'PATCH', url: string, payload?: object, who = 'ann', origin = ORIGIN) =>
+  app.inject({
+    method,
+    url,
+    headers: { origin },
+    cookies: { [SESSION_COOKIE]: cookies[who] as string },
+    ...(payload === undefined ? {} : { payload }),
+  });
+/** Starts qa-ann's test of `n`, each step given its result. */
+async function tested(n: number, results: ('passed' | 'failed' | 'blocked' | 'skipped' | null)[]) {
+  const run = (await send('POST', `/api/qa/test/${n}/run`)).json().run;
+  for (const [index, result] of results.entries()) {
+    const s = run.steps[index];
+    const res = await send('PATCH', `/api/qa/test/${n}/run`, {
+      step: { index, words: s.step, expect: s.expect, result },
+    });
+    expect(res.statusCode).toBe(200);
+  }
+  return run;
+}
+const report = (n: number, verdict: string, text: unknown, who = 'ann', origin = ORIGIN) =>
+  send('POST', `/api/qa/test/${n}/run/report`, { verdict, text }, who, origin);
+const rows = async () =>
+  (await db.select().from(githubWrites).orderBy(githubWrites.id)).map((w) => [w.kind, w.number, w.asLogin ?? w.value]);
+/** Every due write, in order, as the worker sends them. */
+async function work() {
+  const out = [];
+  for (let next = await processWrite(db, gh, REPO.id); next; next = await processWrite(db, gh, REPO.id)) out.push(next);
+  return out;
+}
+const issueRow = async (n: number) => (await db.select().from(issues).where(eq(issues.number, n)))[0];
+
+describe('a Pass', () => {
+  it('is posted as the tester with its verdict, then closes the issue its merged fix names, Done on the board', async () => {
+    await tested(35, ['passed', 'skipped']);
+    const page = (await read('/api/qa/test/35')).json();
+    expect(page.report).toEqual({
+      posting: 'on',
+      plan: {
+        pass: { close: true, done: false, says: 'Closes the issue as completed, Done on the board.' },
+        fail: { reopen: false, todo: true, says: 'Moves the issue back to Todo on the board; the assignment stays.' },
+      },
+      fixes: [52],
+      noPass: null,
+    });
+
+    // A marker typed in the text is taken out: only the Hub's carries the verdict.
+    const res = await report(35, 'pass', '  Works on nightly.\n<!-- aurora-hub qa-report fail -->  ');
+    expect(res.statusCode).toBe(201);
+    expect(woken).toBe(1);
+    const after = res.json();
+    expect(after.run).toBeNull();
+    expect(after.history[0]).toMatchObject({
+      login: 'qa-ann',
+      state: 'reported',
+      verdict: 'pass',
+      report: { state: 'queued', url: null },
+    });
+    expect(await rows()).toEqual([
+      ['reply', 35, 'qa-ann'],
+      ['close', 35, expect.stringContaining('"reason":"completed"')],
+    ]);
+
+    const done = await work();
+    expect(done.map((w) => [w.kind, w.state])).toEqual([
+      ['reply', 'done'],
+      ['close', 'done'],
+    ]);
+    expect(gh.comments).toEqual([
+      {
+        n: 35,
+        body: `Works on nightly.\n\n${reportMarker('pass')}\n\n${commentMarker(done[0]?.id as number)}`,
+        as: 'qa-ann',
+      },
+    ]);
+    expect(gh.calls).toEqual(['comment #35 as qa-ann', 'close #35 completed', 'status #35 Done']);
+    expect(await issueRow(35)).toMatchObject({ state: 'closed', boardStatus: 'Done', assignees: ['dev'] });
+    expect((await read('/api/qa/test/35')).json().history[0].report).toMatchObject({
+      state: 'done',
+      url: 'https://github.com/x/issues/35#issuecomment-1',
+    });
+    expect((await loadWriteLog(db)).map((l) => l.text)).toContain(
+      'got a QA report (Pass) posted as themselves on #35 on GitHub',
+    );
+  });
+
+  it('counts as their answer on the bench at once, before GitHub brings the comment back', async () => {
+    // No fix PR: no steps to mark.
+    await tested(36, []);
+    const ready = async () =>
+      (await read('/api/qa')).json().bench.ready.map((i: { number: number }) => i.number) as number[];
+    expect(await ready()).toContain(36);
+    expect((await report(36, 'pass', 'Fine.')).statusCode).toBe(201);
+    expect(await ready()).not.toContain(36);
+  });
+
+  it('with no merged PR naming the issue, or an open one still naming it, only posts the report', async () => {
+    await tested(36, []);
+    expect((await read('/api/qa/test/36')).json().report.plan.pass).toMatchObject({ close: false, done: false });
+    expect((await report(36, 'pass', 'Fine.')).statusCode).toBe(201);
+    await fix(db, 55, 35, 'OPEN');
+    await tested(35, ['passed', 'passed']);
+    expect((await read('/api/qa/test/35')).json().report.plan.pass.says).toMatch(/An open PR still names the issue/);
+    expect((await report(35, 'pass', 'Fine.')).statusCode).toBe(201);
+    expect(await rows()).toEqual([
+      ['reply', 36, 'qa-ann'],
+      ['reply', 35, 'qa-ann'],
+    ]);
+  });
+
+  it('needs a clean checklist: every step passed or skipped', async () => {
+    await tested(35, ['passed', 'blocked']);
+    expect((await read('/api/qa/test/35')).json().report.noPass).toBe(
+      'Pass needs every step passed or skipped: 1 blocked',
+    );
+    const res = await report(35, 'pass', 'Fine.');
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ code: 'not-clean' });
+    expect(await rows()).toEqual([]);
+    expect((await read('/api/qa/test/35')).json().run.state).toBe('open');
+  });
+});
+
+describe('a Fail', () => {
+  it('is posted, then sends the issue back to Todo; the assignment stays', async () => {
+    await tested(35, ['passed', 'failed']);
+    expect((await report(35, 'fail', 'Step 2 fails.')).statusCode).toBe(201);
+    expect(await rows()).toEqual([
+      ['reply', 35, 'qa-ann'],
+      ['status', 35, 'Todo'],
+    ]);
+    await work();
+    expect(gh.comments[0]?.body).toContain(reportMarker('fail'));
+    expect(gh.calls).toEqual(['comment #35 as qa-ann', 'status #35 Todo']);
+    expect(await issueRow(35)).toMatchObject({ state: 'open', boardStatus: 'Todo', assignees: ['dev'] });
+  });
+
+  it('leaves the board as it is when the report is not posted, or the Status moved since', async () => {
+    await tested(35, ['failed', null]);
+    gh.refuse.add('qa-ann');
+    await report(35, 'fail', 'Broken.');
+    const out = await work();
+    expect(out.map((w) => [w.kind, w.state])).toEqual([
+      ['reply', 'failed'],
+      ['status', 'cancelled'],
+    ]);
+    expect((await db.select().from(githubWrites).where(eq(githubWrites.kind, 'status')))[0]?.error).toBe(
+      CANCELLED.noSummary,
+    );
+    expect(gh.calls).toEqual([]);
+
+    gh.refuse.clear();
+    await tested(35, ['failed', null]);
+    await report(35, 'fail', 'Still broken.');
+    gh.board.set(35, 'In progress');
+    await work();
+    expect(gh.calls).toEqual(['comment #35 as qa-ann']);
+  });
+});
+
+describe('a closed issue still waiting for its test', () => {
+  it('is on the bench, and a Fail reopens it, back to Todo', async () => {
+    // No build published in these tests: their fixes are not in one yet.
+    const bench = (await read('/api/qa')).json().bench;
+    expect(bench.notInBuild.map((i: { number: number }) => i.number)).toEqual(expect.arrayContaining([35, 37, 38]));
+    await tested(37, ['failed', 'passed']);
+    expect((await read('/api/qa/test/37')).json().report.plan.fail).toMatchObject({ reopen: true, todo: true });
+    expect((await report(37, 'fail', 'Back again.')).statusCode).toBe(201);
+    await work();
+    expect(gh.calls).toEqual(['comment #37 as qa-ann', 'reopen #37', 'status #37 Todo']);
+    expect(await issueRow(37)).toMatchObject({ state: 'open', boardStatus: 'Todo', assignees: ['dev'] });
+  });
+
+  it('goes to Done on a Pass', async () => {
+    await tested(38, ['passed', 'passed']);
+    expect((await report(38, 'pass', 'Fixed.')).statusCode).toBe(201);
+    expect(await rows()).toEqual([
+      ['reply', 38, 'qa-ann'],
+      ['status', 38, 'Done'],
+    ]);
+    await work();
+    expect(gh.calls).toEqual(['comment #38 as qa-ann', 'status #38 Done']);
+    expect(await issueRow(38)).toMatchObject({ state: 'closed', boardStatus: 'Done' });
+  });
+});
+
+describe('a report', () => {
+  it('is refused when this Hub posts nothing, or without the tester’s leave to comment as them', async () => {
+    await tested(35, ['passed', 'passed']);
+    granted.delete(ANN.id);
+    expect((await read('/api/qa/test/35')).json().report.posting).toBe('grant');
+    expect((await report(35, 'pass', 'Fine.')).json()).toMatchObject({ code: 'grant' });
+    await build({ issues: false, status: false });
+    granted.add(ANN.id);
+    expect((await read('/api/qa/test/35')).json().report.posting).toBe('off');
+    expect((await report(35, 'pass', 'Fine.')).json()).toMatchObject({ code: 'off' });
+    expect(await rows()).toEqual([]);
+  });
+
+  it('is the tester’s alone, from the Hub’s page, checked like any comment', async () => {
+    await tested(35, ['passed', 'passed']);
+    // Another QA: not their QA work.
+    expect((await report(35, 'pass', 'Fine.', 'ben')).statusCode).toBe(404);
+    expect((await report(35, 'pass', 'Fine.', 'ann', 'https://elsewhere.test')).statusCode).toBe(403);
+    const token = (await createApiToken(db, ANN.id, 'read', new Date()))?.token as string;
+    const byToken = await app.inject({
+      method: 'POST',
+      url: '/api/qa/test/35/run/report',
+      headers: { origin: ORIGIN, authorization: `Bearer ${token}` },
+      payload: { verdict: 'pass', text: 'Fine.' },
+    });
+    expect(byToken.statusCode).toBe(403);
+    expect((await report(35, 'maybe', 'Fine.')).statusCode).toBe(400);
+    expect((await report(35, 'pass', `  ${reportMarker('pass')} `)).statusCode).toBe(400);
+    const flagged = await report(35, 'pass', 'Copilot checked it.');
+    expect(flagged.statusCode).toBe(422);
+    expect(flagged.json().problems).toEqual([{ found: 'Copilot', why: 'names an AI assistant' }]);
+    expect((await report(36, 'pass', 'Fine.')).json()).toMatchObject({ code: 'none' });
+    expect(await rows()).toEqual([]);
+  });
+
+  it('waits for the new steps when the fix PR’s changed since the test started', async () => {
+    await tested(35, ['passed', 'passed']);
+    await db.transaction((tx) =>
+      storePrNode(
+        tx,
+        REPO.id,
+        {
+          ...pr(52),
+          body: `${STEPS(35)}3. Log out.\n   Expect: nothing breaks.\n`,
+          state: 'MERGED' as const,
+          author: { login: 'dev' },
+          mergedAt: '2026-12-01T10:00:00Z',
+          closingIssuesReferences: { nodes: [{ number: 35 }] },
+        },
+        new Date().toISOString(),
+      ),
+    );
+    const res = await report(35, 'pass', 'Fine.');
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ code: 'steps' });
+    expect(await rows()).toEqual([]);
+  });
+});

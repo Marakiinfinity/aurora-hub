@@ -59,3 +59,61 @@ test('a QA carries on a test, takes the new steps, saves as they go, and drops i
   await expect(fresh.getByRole('textbox', { name: 'Environment' })).toHaveValue('Windows 11, Aditi beta grid');
   await expect(fresh.getByRole('combobox', { name: 'Build' })).toHaveValue('nightly-2026.11.28');
 });
+
+// The report (#101, PR 9a): once qa-cy lets the Hub comment as them, the new
+// test of #936 (started above, nothing marked) holds Pass back, drafts the
+// Fail from the checklist, and posts it: the run ends as reported, its comment
+// queued (the fixture server sends nothing to GitHub).
+test('a QA posts a Fail drafted from their checklist, once they let the Hub comment as them', async ({
+  page,
+  context,
+}) => {
+  await context.addCookies([{ name: 'e2e-as', value: 'qa-cy', url: 'http://localhost:18087' }]);
+  await page.goto('/auth/login?next=/qa/test/936');
+  await expect(page).toHaveURL(/\/qa\/test\/936$/);
+  try {
+    const report = page.getByRole('region', { name: 'Report' });
+    await expect(report.getByText('once you let the Hub comment as you')).toBeVisible();
+    await report.getByRole('button', { name: 'Allow it in Settings' }).click();
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    await settings.getByRole('button', { name: 'Allow on GitHub' }).click();
+    await expect(settings.locator('#github').getByText(/^Allowed/)).toBeVisible();
+    await settings.getByRole('button', { name: 'Close' }).first().click();
+    // GitHub's page sends them back to their start page: back to the test.
+    await page.goto('/qa/test/936');
+
+    const form = page.getByRole('region', { name: 'Your test' });
+    const steps = form.locator('.test-step');
+    await steps.nth(1).locator('label', { hasText: 'Failed' }).click();
+    await steps.nth(1).getByRole('textbox', { name: "Step 2's note" }).fill('The IM tab went last.');
+    await expect(form).toContainText('1 of 2 steps done');
+    // Step 1 isn't done, step 2 failed: no Pass.
+    await expect(report.getByRole('radio', { name: 'Pass' })).toBeDisabled();
+    await expect(report).toContainText('Pass needs every step passed or skipped: 1 failed, 1 not done');
+
+    await report.locator('label', { hasText: 'Fail' }).click();
+    const text = report.getByRole('textbox', { name: 'Report text' });
+    await expect(text).toHaveValue(
+      /^\*\*QA: ❌ Fail\*\* on `nightly-2026\.11\.28`\nEnvironment: Windows 11, Aditi beta grid\nFix: #60/,
+    );
+    await expect(text).toHaveValue(/2\. ❌ Failed: Drag the IM tab first, then close and reopen the chat window\./);
+    await expect(text).toHaveValue(/Note: The IM tab went last\./);
+    await expect(report).toContainText('Your report is posted; the issue and its board Status stay as they are.');
+    await text.fill('Copilot says it fails.');
+    await expect(report.getByText('“Copilot”: names an AI assistant. Take it out to post.')).toBeVisible();
+    await expect(report.getByRole('button', { name: 'Post Fail' })).toBeDisabled();
+    await report.getByRole('button', { name: 'Redraft from the checklist' }).click();
+    await expect(text).toHaveValue(/^\*\*QA: ❌ Fail\*\*/);
+    await report.getByRole('button', { name: 'Post Fail' }).click();
+
+    // Reported: a new test may start, and the runs say where the report is.
+    await expect(page.getByRole('button', { name: 'Start test' })).toBeVisible();
+    const history = page.getByRole('region', { name: 'Runs of this issue' });
+    await expect(history.locator('summary').first()).toContainText('qa-cy · Fail · 1 of 2 steps');
+    await history.locator('summary').first().click();
+    await expect(history).toContainText('The report is on its way to GitHub.');
+  } finally {
+    // Others' specs comment as qa-cy nowhere, but leave the fixtures as they were.
+    await page.evaluate(() => fetch('/api/me/grant', { method: 'DELETE' }));
+  }
+});

@@ -41,7 +41,7 @@ import { buildQa } from '../widgets/qa.js';
 import { buildReleases, RELEASES_SHOWN, type ReleasePr, readBackTo } from '../widgets/releases.js';
 import type { Viewer, WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
-import { benchInputs } from './bench-data.js';
+import { benchInputs, withClosedToTest } from './bench-data.js';
 import { type ViewAs, viewerOf } from './viewer.js';
 
 export interface PagesOptions {
@@ -424,7 +424,9 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
             )
             // A QA's login spelled as their latest issue has it, the same each time.
             .orderBy(desc(issues.updatedAt), issues.number);
-    const { fixes, releases: rels } = await benchInputs(o, id, viewer.login, snap, full);
+    // The closed issues still waiting for their test are on their bench too (#101, PR 9a).
+    const benchSnap = await withClosedToTest(o, id, snap, (i) => v.qa(i));
+    const { fixes, releases: rels } = await benchInputs(o, id, viewer.login, benchSnap, full);
     // Their runs under way: the bench says how far each is (src/qa/runs.ts).
     const runs = new Map([...(await openRunsOf(o.db, viewer.login))].map(([n, r]) => [n, progressOf(r.outcomes)]));
     const page = buildQa(
@@ -449,7 +451,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
     const reported = await reportedBy(o.db, viewer.login);
     return {
       ...page,
-      bench: buildBench(viewer.login, snap, fixes, rels, new Date(snap.computedAt), runs, reported),
+      bench: buildBench(viewer.login, benchSnap, fixes, rels, new Date(snap.computedAt), runs, reported),
     };
   };
   app.get('/api/qa', guarded, (req, reply) => qaFor(viewerOf(req), reply));

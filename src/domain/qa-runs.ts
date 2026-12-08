@@ -231,34 +231,43 @@ export interface ReportSituation {
 }
 
 export interface ReportPlan {
-  pass: { close: boolean; says: string };
+  /** `done`: a closed issue still waiting for its test goes to Done on the board. */
+  pass: { close: boolean; done: boolean; says: string };
   fail: { reopen: boolean; todo: boolean; says: string };
 }
 
 /** The board Status of an issue waiting for its test, which a Fail moves back to Todo. */
 export const TO_TEST = 'Waiting Review';
+/** Where a Pass sends a closed one still waiting for its test. */
+export const DONE_STATUS = 'Done';
 
 /**
  * What a Pass and a Fail do after the comment (#101): Pass closes the issue
  * as completed when a merged PR closes it or refers to it and no open one
- * still names it; Fail reopens a closed one, and the board goes back to Todo.
+ * still names it, or moves a closed one still waiting for its test to Done;
+ * Fail reopens a closed one, and the board goes back to Todo.
  * The assignment always stays, so the dev who made the fix finds it.
  */
 export function reportPlan(s: ReportSituation): ReportPlan {
+  const stays = (why: string) => ({
+    close: false,
+    done: false,
+    says: `${why}: your report is posted, the issue stays open.`,
+  });
   const pass =
     s.state === 'closed'
-      ? { close: false, says: 'The issue is closed already: your report is posted on it.' }
+      ? s.board && s.status === TO_TEST
+        ? { close: false, done: true, says: 'The issue is closed already: your report is posted, Done on the board.' }
+        : { close: false, done: false, says: 'The issue is closed already: your report is posted on it.' }
       : s.epic
-        ? { close: false, says: 'An epic is closed by its sub-issues: your report is posted, the issue stays open.' }
+        ? stays('An epic is closed by its sub-issues')
         : s.openPr
-          ? { close: false, says: 'An open PR still names the issue: your report is posted, the issue stays open.' }
+          ? stays('An open PR still names the issue')
           : !s.merged.length
-            ? {
-                close: false,
-                says: 'No merged PR closes the issue or refers to it: your report is posted, the issue stays open.',
-              }
+            ? stays('No merged PR closes the issue or refers to it')
             : {
                 close: true,
+                done: false,
                 says: `Closes the issue as completed${s.board ? ', Done on the board' : ''}.`,
               };
   const fail =

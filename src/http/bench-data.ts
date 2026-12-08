@@ -7,15 +7,70 @@ import { and, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { fixesGiven, givenToTest } from '../access/access.js';
 import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
-import { pullRequests, releases } from '../db/schema.js';
+import { issues, pullRequests, releases } from '../db/schema.js';
 import { prTests } from '../domain/pr-description.js';
+import { QA_LABEL } from '../domain/qa.js';
+import { TO_TEST } from '../domain/qa-runs.js';
 import { iso } from '../state/pr-state-store.js';
 import type { BenchFix } from '../widgets/bench.js';
 import type { Snapshot } from '../widgets/model.js';
-import type { SnapshotRelease } from '../widgets/phase2.js';
+import type { SnapshotBoardIssue, SnapshotRelease } from '../widgets/phase2.js';
 
 /** How far back the Test bench reads merged fixes: one older than that is in every build. */
 const FIX_DAYS = 120;
+
+/**
+ * The snapshot with the closed issues still waiting for their test added to
+ * its board (#101, PR 9a). The Viewer's procedure closes an issue once its fix
+ * is released, its Status still Waiting Review: the testers still check it.
+ * The snapshot's board holds open issues only; these are given to their QA as
+ * the open ones are (the QA field and `qa-assigned`), closed as completed in
+ * the last FIX_DAYS, and only those the reader's QA access shows.
+ */
+export async function withClosedToTest(
+  o: { db: Db; bots: string[] },
+  id: number | null,
+  snap: Snapshot,
+  shows: (i: { number: number; assignees: string[]; labels: string[]; qa: string | null }) => boolean,
+): Promise<Snapshot> {
+  if (id == null) return snap;
+  const since = new Date(Date.parse(snap.computedAt) - FIX_DAYS * 86_400_000).toISOString();
+  const rows = await o.db
+    .select()
+    .from(issues)
+    .where(
+      and(
+        eq(issues.repoId, id),
+        eq(issues.state, 'closed'),
+        eq(issues.boardStatus, TO_TEST),
+        isNotNull(issues.qa),
+        sql`${issues.closedAt} >= ${since}`,
+        sql`coalesce(${issues.stateReason}, '') not in ('not_planned', 'duplicate')`,
+        sql`exists (select 1 from jsonb_array_elements_text(${issues.labels}) l where lower(l) = ${QA_LABEL})`,
+      ),
+    );
+  const closed: SnapshotBoardIssue[] = rows
+    .filter((i) => !isBot({ bots: o.bots }, i.authorLogin, i.authorType) && shows(i))
+    .map((i) => ({
+      number: i.number,
+      title: i.title,
+      url: i.url,
+      assignees: i.assignees,
+      labels: i.labels,
+      createdAt: iso(i.createdAt),
+      updatedAt: iso(i.updatedAt),
+      boardStatus: i.boardStatus,
+      issueType: i.issueType,
+      parentNumber: i.parentNumber,
+      subTotal: i.subTotal,
+      subDone: i.subDone,
+      qa: i.qa,
+      statusSince: i.statusSince ? iso(i.statusSince) : null,
+      qaCommentedAt: i.qaCommentedAt ? iso(i.qaCommentedAt) : null,
+      reporterCommentedAt: i.reporterCommentedAt ? iso(i.reporterCommentedAt) : null,
+    }));
+  return closed.length ? { ...snap, board: [...snap.board, ...closed] } : snap;
+}
 
 export interface BenchInputs {
   fixes: BenchFix[];

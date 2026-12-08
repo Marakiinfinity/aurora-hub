@@ -97,7 +97,10 @@ as its writer, and a planner's or maintainer's close or reopen).
   not in a build yet and those coming, the latest nightly to download and the
   crashes since. **A test** of each: the fix PR's How to test steps as a
   checklist (passed, failed, blocked or skipped, with a note), the build and
-  the environment, saved as the tester goes and picked up on another device;
+  the environment, saved as the tester goes and picked up on another device,
+  then **the report**, Pass or Fail, drafted from the checklist and posted as
+  the tester: Pass closes the issue, Fail sends it back to Todo; issues
+  closed at release and still waiting for their test included;
   and the team's tab, the issues given to each QA, those with
   none named or missing the label flagged, and how many each has done
   ([the dashboard](docs/dashboard.md#qa)).

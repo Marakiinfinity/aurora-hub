@@ -3,10 +3,17 @@ import type { TestStep } from '../../src/domain/pr-description.js';
 import {
   carryOutcomes,
   emptyOutcomes,
+  mayPass,
   NOTE_MAX,
+  noPass,
   progressOf,
+  type ReportSituation,
+  reportDraft,
+  reportMarker,
+  reportPlan,
   runChangeOf,
   stepsChanged,
+  withoutMarkers,
   withStep,
 } from '../../src/domain/qa-runs.js';
 import { buildsFor } from '../../src/http/qa-runs.js';
@@ -166,5 +173,97 @@ describe('the builds offered', () => {
 
   it('with no merged fix, the latest nightly and the latest stable', () => {
     expect(buildsFor(null, releases).map((b) => b.tag)).toEqual(['nightly-2', 'v0.9.1']);
+  });
+});
+
+describe('the report', () => {
+  const o = (result: 'passed' | 'failed' | 'blocked' | 'skipped' | null, note = '') => ({ result, note });
+
+  it('offers Pass only on a clean checklist, and says what keeps it back', () => {
+    expect(mayPass([o('passed'), o('skipped')])).toBe(true);
+    expect(mayPass([])).toBe(true);
+    expect(noPass([o('passed'), o('skipped')])).toBeNull();
+    expect(noPass([o('failed'), o('blocked'), o(null), o(null, 'later')])).toBe(
+      'Pass needs every step passed or skipped: 1 failed, 1 blocked, 2 not done',
+    );
+  });
+
+  it('is drafted with the verdict, the build, the environment, the fixes, every step and the notes', () => {
+    expect(
+      reportDraft({
+        verdict: 'fail',
+        build: 'nightly-`2`',
+        environment: 'Windows 11,\nAditi',
+        fixes: [60, 61],
+        steps: [A, { ...B, step: 'Fly over it.\n   - low', expect: '' }, C],
+        outcomes: [o('passed'), o('failed', 'Fog came back.\nTwice.'), o(null)],
+        notes: 'Tried twice.',
+      }),
+    ).toBe(
+      [
+        '**QA: ❌ Fail** on `nightly-2`',
+        'Environment: Windows 11, Aditi',
+        'Fix: #60, #61',
+        '',
+        '1. ✅ Passed: Open the map.',
+        '   Expect: the region shows.',
+        '2. ❌ Failed: Fly over it.',
+        '      - low',
+        '   Note: Fog came back.',
+        '   Twice.',
+        '3. ⬜ Not done: Log out.',
+        '   Expect: nothing breaks.',
+        '',
+        'Notes: Tried twice.',
+      ].join('\n'),
+    );
+    expect(
+      reportDraft({ verdict: 'pass', build: '', environment: '', fixes: [], steps: [], outcomes: [], notes: '' }),
+    ).toBe('**QA: ✅ Pass**\n\nNo How to test steps in the fix PR.');
+  });
+
+  it('keeps only the marker the Hub adds: any other is taken out of the text', () => {
+    expect(withoutMarkers(`Looks fine.\n${reportMarker('pass')}\n<!-- aurora-hub write 3 -->`)).toBe('Looks fine.');
+    // An ordinary comment stays, and so does the text between it and a marker.
+    expect(withoutMarkers('<!-- mine --> kept <!-- aurora-hub qa-report fail --> end')).toBe('<!-- mine --> kept  end');
+  });
+
+  describe('plan', () => {
+    const at = (s: Partial<ReportSituation> = {}): ReportSituation => ({
+      state: 'open',
+      epic: false,
+      merged: [60],
+      openPr: false,
+      board: true,
+      status: 'Waiting Review',
+      ...s,
+    });
+
+    it('Pass closes the issue when a merged PR closes or refers to it and no open one names it', () => {
+      expect(reportPlan(at()).pass).toEqual({
+        close: true,
+        done: false,
+        says: 'Closes the issue as completed, Done on the board.',
+      });
+      expect(reportPlan(at({ board: false })).pass.says).toBe('Closes the issue as completed.');
+      for (const s of [{ merged: [] }, { openPr: true }, { epic: true }, { state: 'closed' as const }])
+        expect(reportPlan(at(s)).pass.close).toBe(false);
+      expect(reportPlan(at({ merged: [] })).pass.says).toMatch(/No merged PR/);
+    });
+
+    it('Pass on a closed issue still waiting for its test moves it to Done, with the board on', () => {
+      expect(reportPlan(at({ state: 'closed' })).pass).toMatchObject({ close: false, done: true });
+      expect(reportPlan(at({ state: 'closed', board: false })).pass).toMatchObject({ close: false, done: false });
+      expect(reportPlan(at({ state: 'closed', status: 'Done' })).pass).toMatchObject({ close: false, done: false });
+    });
+
+    it('Fail reopens a closed issue, and sends an open one in Waiting Review back to Todo', () => {
+      expect(reportPlan(at({ state: 'closed' })).fail).toMatchObject({ reopen: true, todo: true });
+      expect(reportPlan(at()).fail).toMatchObject({ reopen: false, todo: true });
+      // Moved on since, or with the board switched off: the board stays.
+      expect(reportPlan(at({ status: 'In progress' })).fail).toMatchObject({ reopen: false, todo: false });
+      expect(reportPlan(at({ board: false })).fail).toMatchObject({ reopen: false, todo: false });
+      expect(reportPlan(at({ state: 'closed', board: false })).fail).toMatchObject({ reopen: true, todo: false });
+    });
   });
 });

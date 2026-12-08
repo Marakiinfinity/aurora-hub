@@ -57,7 +57,7 @@ import { isEpic } from '../widgets/epics.js';
 import type { Snapshot } from '../widgets/model.js';
 import type { Viewer, WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
-import { benchInputs } from './bench-data.js';
+import { benchInputs, withClosedToTest } from './bench-data.js';
 import { viewerOf } from './viewer.js';
 
 export interface QaRunsOptions {
@@ -264,9 +264,12 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
   type Fix = { item: BenchItem | null; builds: TestBuild[] };
 
   async function access(viewer: Viewer, n: number): Promise<Access | Refusal> {
-    const { snap, v, full } = await o.widgets.view(viewer);
+    const view = await o.widgets.view(viewer);
+    const { v, full } = view;
     if (v.access.qa === 'none') return { status: 403, error: 'QA work is not in your access' };
     const id = await repo();
+    // A closed issue still waiting for its test is given to its QA too, as their bench has it.
+    const snap = await withClosedToTest(o, id, view.snap, (i) => v.qa(i));
     const [row] =
       id == null
         ? []

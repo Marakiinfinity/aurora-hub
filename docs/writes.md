@@ -8,19 +8,19 @@ runs the Hub.
 
 ## The kinds
 
-| Kind         | What it does on GitHub                                                                                    | Made as                                                   | Asked by                                                                      | Switch (`hub.config.yaml`) |
-| ------------ | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------- | -------------------------- |
-| `assign`     | Assigns someone to an issue: their claim                                                                  | the App                                                   | the person, claiming an issue offered to them (Contribute)                    | `writes.claims`            |
-| `unassign`   | Takes them off it: the claim let go                                                                       | the App                                                   | the claimer letting it go, a planner releasing it, or the Hub (a quiet claim) | `writes.claims`            |
-| `status`     | Moves the issue's board Status: Todo to In progress on a claim, back once let go                          | the App                                                   | the claimer, a planner releasing it, or the Hub (a quiet claim)               | `writes.status`            |
-| `comment`    | A fixed line on the issue: the Hub's on a quiet claim's release, or a claimer's "I'm taking this one."    | the App, or the claimer ([as the person](#as-the-person)) | the Hub, or the claimer                                                       | `writes.claims`            |
-| `open-issue` | Opens an approved idea's Feature issue, its area labels                                                   | the App                                                   | the team's votes (`aurora-hub`), or a planner's Try again                     | `writes.ideas`             |
-| `reply`      | A person's own comment on an issue, from its panel; the summary before a close, why before a reopen       | the person ([as the person](#as-the-person))              | the person                                                                    | `writes.issues`            |
-| `close`      | Closes an issue as completed, not planned or a duplicate of another, after its summary; Done on the board | the App                                                   | a planner or a maintainer                                                     | `writes.issues`            |
-| `reopen`     | Reopens a closed issue, after why; back to Todo on the board                                              | the App                                                   | a planner or a maintainer                                                     | `writes.issues`            |
+| Kind         | What it does on GitHub                                                                                                                                      | Made as                                                   | Asked by                                                                       | Switch (`hub.config.yaml`) |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------- |
+| `assign`     | Assigns someone to an issue: their claim                                                                                                                    | the App                                                   | the person, claiming an issue offered to them (Contribute)                     | `writes.claims`            |
+| `unassign`   | Takes them off it: the claim let go                                                                                                                         | the App                                                   | the claimer letting it go, a planner releasing it, or the Hub (a quiet claim)  | `writes.claims`            |
+| `status`     | Moves the issue's board Status: Todo to In progress on a claim, back once let go; after a QA's report, Waiting Review to Todo (Fail) or Done (Pass, closed) | the App                                                   | the claimer, a planner releasing it, the Hub (a quiet claim), or a QA's report | `writes.status`            |
+| `comment`    | A fixed line on the issue: the Hub's on a quiet claim's release, or a claimer's "I'm taking this one."                                                      | the App, or the claimer ([as the person](#as-the-person)) | the Hub, or the claimer                                                        | `writes.claims`            |
+| `open-issue` | Opens an approved idea's Feature issue, its area labels                                                                                                     | the App                                                   | the team's votes (`aurora-hub`), or a planner's Try again                      | `writes.ideas`             |
+| `reply`      | A person's own comment on an issue, from its panel; the summary before a close, why before a reopen; a QA's report                                          | the person ([as the person](#as-the-person))              | the person                                                                     | `writes.issues`            |
+| `close`      | Closes an issue as completed, not planned or a duplicate of another, after its summary; Done on the board                                                   | the App                                                   | a planner or a maintainer, or a QA's Pass ([below](#a-qas-report))             | `writes.issues`            |
+| `reopen`     | Reopens a closed issue, after why; back to Todo on the board                                                                                                | the App                                                   | a planner or a maintainer, or a QA's Fail                                      | `writes.issues`            |
 
-Planned in #101, each in its own pull request: a QA's report with its
-Pass or Fail, and agents' drafts. Nothing
+Planned in #101, each in its own pull request: the QA report's verdict
+read back, and agents' drafts. Nothing
 else: never a label, a merge, a workflow run, a milestone, a Priority, a
 board field but the Status, or a pull request's content (an idea's issue
 aside, below). An idea's issue follows the repository's issue rules
@@ -252,3 +252,37 @@ leave, the panel leads to Settings). Done the way the Aurora Viewer's
   token. An agent drafts; its human posts.
 - **Needs** the App, `secrets/user_token_key` and `writes.issues`; the
   history lists each line, the comment linked.
+
+## A QA's report
+
+With `writes.issues` on, the QA the board gives an issue to posts their
+report from [the test page](dashboard.md#the-test-page) (#101, PR 9a), as
+them, with their leave to comment as them. Pass or Fail, as #101 decided:
+
+- **The report** (`reply`): the tester's text, which the Hub drafts from
+  their checklist and they edit, posted as their comment, with a hidden
+  marker under it that carries the verdict
+  (`<!-- aurora-hub qa-report pass -->` or `fail`); a marker typed in their
+  text is taken out. The draft check reads it as any comment. The history
+  lists it as a QA report, Pass or Fail.
+- **Pass** (`close`): when a merged PR closes the issue or refers to it, and
+  no open PR still names it, the App closes it as completed after the
+  report, as a close from the panel does (Done on the board with
+  `writes.status`, the same checks before it is sent). Otherwise the issue
+  stays open, the report alone posted. A closed issue still in Waiting
+  Review (the Viewer closes an issue once its fix is released, before the
+  QA's check) goes to Done on the board (`status`, with `writes.status`).
+- **Fail**: a closed issue is reopened after the report (`reopen`, back to
+  Todo on the board from Done or Waiting Review, with `writes.status`); an
+  open one in Waiting Review goes back to Todo (`status`, with
+  `writes.status`). The assignment always stays: the dev who made the fix
+  finds it in their work.
+- **The board moves after the report only**: a `status` a report asks names
+  its comment (`follows`) and is cancelled if that isn't posted; it moves
+  from Waiting Review alone, read from the board just before, to Todo on an
+  open issue or Done on a closed one, never from anything someone set
+  since, and with no claim or assignee check: the assignment stays.
+- **Pass needs a clean checklist** (the owner's choice): every step passed
+  or skipped, checked on the run as saved.
+- **From the page only**, like the panel: a session and the Hub's exact
+  Origin; an agent drafts, its human posts.

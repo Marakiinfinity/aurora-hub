@@ -504,7 +504,7 @@ async function moveStatus(
 ): Promise<WriteOutcome> {
   const number = row.number ?? 0;
   const to = row.value ?? '';
-  if (row.follows !== null) return qaFailMove(db, writer, repoId, project, row, now, settle, cancel);
+  if (row.follows !== null) return qaBoardMove(db, writer, repoId, project, row, now, settle, cancel);
   const from = MOVES_FROM[to];
   if (!from) return settle('failed', `the Hub moves no issue to "${to}"`);
   const [held] = await db
@@ -552,12 +552,13 @@ async function moveStatus(
 }
 
 /**
- * A QA's Fail (#101, PR 9a): the issue back to Todo from Waiting Review,
- * once their report is posted. The assignment stays, so no claim or assignee
+ * A QA's report's board move (#101, PR 9a), once their report is posted: a
+ * Fail sends an open issue back to Todo, a Pass moves a closed one still
+ * waiting for its test to Done. The assignment stays, so no claim or assignee
  * check: the dev who made the fix keeps it. Only from Waiting Review, read
  * from the board just before: a Status someone set since stays.
  */
-async function qaFailMove(
+async function qaBoardMove(
   db: Db,
   writer: GitHubWriter,
   repoId: number,
@@ -568,7 +569,10 @@ async function qaFailMove(
   cancel: (why: string) => Promise<WriteOutcome>,
 ): Promise<WriteOutcome> {
   const number = row.number ?? 0;
-  if (row.value !== OFFER_STATUS) return settle('failed', `a QA's Fail moves an issue to ${OFFER_STATUS} only`);
+  // Todo for an open issue (a Fail), Done for a closed one (a Pass): no other.
+  const to = row.value ?? '';
+  const wants = to === OFFER_STATUS ? 'open' : to === DONE_STATUS ? 'closed' : null;
+  if (!wants) return settle('failed', `a QA's report moves an issue to ${OFFER_STATUS} or ${DONE_STATUS} only`);
   const [report] = await db
     .select({ state: githubWrites.state })
     .from(githubWrites)
@@ -578,14 +582,15 @@ async function qaFailMove(
     .select({ state: issues.state })
     .from(issues)
     .where(and(eq(issues.repoId, repoId), eq(issues.number, number)));
-  if (held?.state !== 'open') return cancel(CANCELLED.ended);
+  if (!held) return cancel(CANCELLED.ended);
+  if (held.state !== wants) return cancel(wants === 'open' ? CANCELLED.alreadyClosed : CANCELLED.alreadyOpen);
   const item = await writer.boardItem(number, project);
   if (!item) return cancel(CANCELLED.offBoard);
   if (item.status !== TO_TEST_STATUS) return cancel(CANCELLED.moved);
-  await writer.setStatus(item, OFFER_STATUS);
+  await writer.setStatus(item, to);
   await db
     .update(issues)
-    .set({ boardStatus: OFFER_STATUS, statusSince: now.toISOString() })
+    .set({ boardStatus: to, statusSince: now.toISOString() })
     .where(and(eq(issues.repoId, repoId), eq(issues.number, number)));
   return settle('done');
 }

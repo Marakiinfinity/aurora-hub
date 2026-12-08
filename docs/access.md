@@ -232,7 +232,9 @@ What each kind holds:
   The test page follows the QA level: the QA the board gives an issue to
   runs its test, with its fix and steps; anyone whose QA level shows the
   issue reads its runs, the steps the testers copied included, but not the
-  fix.
+  fix. A closed issue still in Waiting Review (closed at release, before
+  the QA's check) is given to its QA as an open one is, its fix included.
+  The report is posted only by the QA given the issue, as them.
 
 Milestones (their counts), releases, CI, the runners, `TASKS.md` and the
 reporters' tasks (Work in progress: each person's task, branch and last
