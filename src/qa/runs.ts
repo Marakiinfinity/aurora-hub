@@ -219,7 +219,15 @@ export async function reportRun(
     const by = { number: r.issue, login: r.login, askedBy: r.login };
     const [reply] = await tx
       .insert(githubWrites)
-      .values({ ...by, kind: 'reply', asLogin: r.login, value: `${r.text}\n\n${reportMarker(r.verdict)}` })
+      // Their own words, as them, about them, at their asking: the only comment a report writes.
+      .values({
+        kind: 'reply',
+        number: r.issue,
+        login: r.login,
+        askedBy: r.login,
+        asLogin: r.login,
+        value: `${r.text}\n\n${reportMarker(r.verdict)}`,
+      })
       .returning({ id: githubWrites.id });
     const id = reply?.id as number;
     if (r.verdict === 'pass' && r.plan.pass.close)

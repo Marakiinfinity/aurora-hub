@@ -125,7 +125,7 @@ describe('the write path', () => {
     }
     // The schema's column aside: who sets it.
     const settingAs = SOURCES.filter(({ text }) => /\basLogin: (?!text\()/.test(text)).map((s) => s.file);
-    expect(settingAs).toEqual(['src/contribute/store.ts', 'src/issues/store.ts']);
+    expect(settingAs).toEqual(['src/contribute/store.ts', 'src/issues/store.ts', 'src/qa/runs.ts']);
     const noting = SOURCES.filter(({ file, text }) => file !== 'src/contribute/store.ts' && /releaseClaim\(/.test(text))
       .filter(({ text }) => /\bnote: /.test(text))
       .map((s) => s.file);
@@ -134,11 +134,28 @@ describe('the write path', () => {
     expect([...release.matchAll(/\bnote: ([^,\n]+)/g)].map((m) => m[1])).toEqual(['QUIET_RELEASE_NOTE']);
   });
 
+  it("writes a QA's report only as the tester, at their own asking; the board and the close as the App", () => {
+    // Their report (#101, PR 9a): one reply, written as the tester who posts it, about them.
+    const store = SOURCES.find((s) => s.file === 'src/qa/runs.ts')?.text ?? '';
+    const replies = [...store.matchAll(/\{\s*kind: 'reply',([^}]*)\}/g)].map((m) => m[1] as string);
+    expect(replies.length).toBe(1);
+    for (const r of replies) {
+      expect(r).toMatch(/\blogin: r\.login,/);
+      expect(r).toMatch(/\baskedBy: r\.login,/);
+      expect(r).toMatch(/\basLogin: r\.login,/);
+    }
+    // What follows it is the App's: never as a person.
+    const appWrites = [...store.matchAll(/\.values\(\{\s*\.\.\.by,\s*kind: '(close|reopen|status)',([\s\S]*?)\}\);/g)];
+    expect(appWrites.map((m) => m[1]).sort()).toEqual(['close', 'reopen', 'status', 'status']);
+    for (const m of appWrites) expect(m[2]).not.toMatch(/asLogin/);
+    expect(store).toMatch(/const by = \{ number: r\.issue, login: r\.login, askedBy: r\.login \};/);
+  });
+
   it("writes a person's own words only as themselves, at their own asking, from the issue panel's store", () => {
-    // Their own text (#101, PR 6): only `reply` rows carry it, only src/issues/store.ts queues them,
-    // and every one is written as the person who asked, about them.
+    // Their own text (#101, PR 6): only `reply` rows carry it, only src/issues/store.ts queues them
+    // (and a QA's report, src/qa/runs.ts, above), and every one is written as the person who asked, about them.
     const queuing = SOURCES.filter(({ text }) => /kind: 'reply'/.test(text)).map((s) => s.file);
-    expect(queuing).toEqual(['src/issues/store.ts']);
+    expect(queuing).toEqual(['src/issues/store.ts', 'src/qa/runs.ts']);
     const store = SOURCES.find((s) => s.file === 'src/issues/store.ts')?.text ?? '';
     const replies = [...store.matchAll(/\{ kind: 'reply',([^}]*)\}/g)].map((m) => m[1] as string);
     expect(replies.length).toBe(3);
