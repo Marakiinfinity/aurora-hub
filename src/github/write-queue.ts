@@ -89,7 +89,8 @@ const FINAL = /^(403|404|410|422)\b/;
  */
 export function mayHaveBeenMade(w: Pick<Row, 'state' | 'attempts' | 'error'>): boolean {
   if (w.state === 'done' || w.state === 'sending') return true;
-  return w.attempts > 0 && w.state !== 'skipped' && !FINAL.test(w.error ?? '');
+  // GitHub answered a dropped assignment: it didn't add them.
+  return w.attempts > 0 && w.state !== 'skipped' && w.error !== DROPPED && !FINAL.test(w.error ?? '');
 }
 
 /**

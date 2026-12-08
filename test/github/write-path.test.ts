@@ -273,6 +273,11 @@ describe('a claim, with the switch on', () => {
     expect((await claimOf(11))?.github).toBe('failed');
     const [failed] = await db.select().from(githubWrites);
     expect(failed?.error).toBe(DROPPED);
+    // Let go: GitHub never had them, so nothing is undone there.
+    gh.calls = [];
+    await releaseClaim(db, 11, 'Dana', false, ON);
+    await workAll();
+    expect(gh.calls).toEqual([]);
   });
 
   it('fails with what GitHub said when it refuses the App the assignment', async () => {
