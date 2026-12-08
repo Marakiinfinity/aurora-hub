@@ -2393,7 +2393,7 @@ fieldset.segmented {
   font-size: var(--fs-12);
 }
 /* Start test / Continue test: one line, the links wrap under it on a phone. */
-.bench-links .button {
+.bench-test-link {
   white-space: nowrap;
 }
 .bench-note {

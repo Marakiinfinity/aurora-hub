@@ -331,7 +331,7 @@ function TestLink({ i, always = true }: { i: BenchItem; always?: boolean }) {
   if (viewed || (!always && !i.run)) return null;
   const path = `/qa/test/${i.number}`;
   return (
-    <a className={i.run ? 'button' : 'button primary'} href={path} onClick={follow(path)}>
+    <a className={`button bench-test-link${i.run ? '' : ' primary'}`} href={path} onClick={follow(path)}>
       {i.run ? `Continue test${i.run.total ? ` · ${i.run.done} of ${i.run.total}` : ''}` : 'Start test'}
     </a>
   );
