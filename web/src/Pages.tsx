@@ -850,7 +850,7 @@ function TheirRows({
               i.prs.map((p) => (
                 <a key={p.number} href={prPath(p.number)} onClick={follow(prPath(p.number))}>
                   PR #{p.number}
-                  {p.draft ? ' (draft)' : ''}
+                  {p.merged ? ' (merged)' : p.draft ? ' (draft)' : ''}
                 </a>
               ))
             ) : (

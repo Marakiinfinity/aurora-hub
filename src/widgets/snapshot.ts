@@ -30,7 +30,15 @@ import { loadTeamPriorities } from '../priorities/store.js';
 import { iso } from '../state/pr-state-store.js';
 import { loadAgentTasks } from '../work/report.js';
 import type { SnapshotCrash } from './crashes.js';
-import { isOutside, type MergedPr, type QaIssue, type RecentBug, type Snapshot, type SnapshotPr } from './model.js';
+import {
+  type AssignedMergedPr,
+  isOutside,
+  type MergedPr,
+  type QaIssue,
+  type RecentBug,
+  type Snapshot,
+  type SnapshotPr,
+} from './model.js';
 import { EMPTY_PHASE2, type Phase2Snapshot } from './phase2.js';
 import { stableReleases } from './releases.js';
 import { type ReviewPosted, reviewersByPr, type SnapshotAgentRow } from './work.js';
@@ -173,6 +181,9 @@ export async function loadSnapshot(
   // A claim counts as the assignment, for every widget (src/domain/contribute.ts).
   const claims = liveClaims(humanIssues, await loadClaims(db));
   const posted = await loadReviewsPosted(db, repoId, now);
+  const assigned = withClaims(humanIssues, claims)
+    .filter((i) => i.assignees.length)
+    .map((i) => i.number);
   const snapshot: Snapshot = {
     computedAt,
     prs,
@@ -221,6 +232,7 @@ export async function loadSnapshot(
     priorities: await loadTeamPriorities(db),
     offers: await loadOffers(db),
     claims,
+    assignedMerged: await loadAssignedMerged(db, repoId, config, assigned),
     linkedIssues: open.map((i) => ({
       number: i.number,
       priority: i.priority,
@@ -240,6 +252,58 @@ export async function loadSnapshot(
   const reviewers = reviewersByPr(snapshot);
   for (const p of snapshot.prs) p.reviewing = reviewers.get(p.number) ?? [];
   return snapshot;
+}
+
+/**
+ * The merged PRs that close or refer to an open issue someone holds (its
+ * assignee or claim): a `Refs #n` PR leaves its issue open while a part or
+ * its test stays, and the issue's holder still has a PR for it.
+ */
+async function loadAssignedMerged(
+  db: Db,
+  repoId: number,
+  config: Pick<FileConfig, 'bots'>,
+  numbers: number[],
+): Promise<AssignedMergedPr[]> {
+  if (!numbers.length) return [];
+  const held = new Set(numbers);
+  const list = sql.join(
+    numbers.map((n) => sql`${n}`),
+    sql`, `,
+  );
+  const rows = await db
+    .select({
+      number: pullRequests.number,
+      title: pullRequests.title,
+      url: pullRequests.url,
+      authorLogin: pullRequests.authorLogin,
+      authorType: pullRequests.authorType,
+      labels: pullRequests.labels,
+      closesIssues: pullRequests.closesIssues,
+      refsIssues: pullRequests.refsIssues,
+      mergedAt: pullRequests.mergedAt,
+    })
+    .from(pullRequests)
+    .where(
+      and(
+        eq(pullRequests.repoId, repoId),
+        eq(pullRequests.state, 'merged'),
+        isNotNull(pullRequests.mergedAt),
+        sql`exists (select 1 from jsonb_array_elements_text(${pullRequests.closesIssues} || ${pullRequests.refsIssues}) n where n::int in (${list}))`,
+      ),
+    );
+  return rows
+    .filter((p) => !isBot(config, p.authorLogin, p.authorType))
+    .map((p) => ({
+      number: p.number,
+      title: p.title,
+      url: p.url,
+      author: p.authorLogin,
+      labels: p.labels,
+      issues: linkedIssues(p).filter((n) => held.has(n)),
+      mergedAt: iso(p.mergedAt as string),
+    }))
+    .sort((a, b) => a.number - b.number);
 }
 
 /** How far back the Control room's history reads, at least: Where the time goes compares two 30-day spans. */

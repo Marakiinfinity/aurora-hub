@@ -140,8 +140,8 @@ the issue In progress all the same.
 ### A quiet claim
 
 A claim goes quiet when nothing moves on its issue (no change to it, no
-comment, no open PR naming it), counted from its last update or the claim
-if later; an epic, or an issue waiting for its test or Done, never does.
+comment, no open PR naming it), counted from its last update, the claim,
+or a PR naming it merging (a `Refs #n` PR leaves it open), the latest; an epic, or an issue waiting for its test or Done, never does.
 Once quiet for `staleDays` (7), the planners see it in their work (**Check
 on the claim**) and the claimer on Contribute (**quiet: released in N
 days**). With `writes.claims` on, the Hub releases it once quiet for 14

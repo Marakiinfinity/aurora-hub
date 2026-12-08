@@ -678,7 +678,10 @@ claim then the Hub's alone. Someone who let the Hub comment as them
 and is assigned; without it, **Allow it in Settings** beside their claim
 leads there, and allowing it assigns them on their claims held on the Hub
 ([as the person](writes.md#as-the-person)). With `writes.status` on, a claim moves its
-issue to In progress on the board, and letting it go back to Todo. A claim
+issue to In progress on the board, and letting it go back to Todo. Each
+issue of theirs lists its PRs: the open ones naming it, then the merged
+ones still naming it, marked **(merged)**, since a `Refs #n` PR leaves its
+issue open while a part or its test stays; **no PR yet** when none. A claim
 nothing has moved on for `staleDays` says **quiet: released in N days**
 (its tooltip: since when, and what counts as moving), and with
 `writes.claims` on the Hub releases it after 14 days, with a comment on

@@ -355,6 +355,11 @@ describe('scopeSnapshot', () => {
       { number: 8, author: 'ann', labels: [], issues: [1, 2] },
       { number: 9, author: 'bob', labels: [], issues: [2] },
     ],
+    assignedMerged: [
+      { number: 8, author: 'ann', labels: [], issues: [1, 2] },
+      { number: 9, author: 'bob', labels: [], issues: [2] },
+      { number: 12, author: 'ann', labels: [], issues: [2] },
+    ],
     qaIssues: [{ number: 3 }],
     recentBugs: [{ number: 1 }],
     activity: {
@@ -385,6 +390,8 @@ describe('scopeSnapshot', () => {
     expect(s.activity.opened.map((o) => o.number)).toEqual([1]);
     // A contributor's next issue reads the merges: hers, with the issues she sees; the Control room's history not.
     expect(s.mergedRecent?.map((p) => [p.number, p.issues])).toEqual([[8, [1]]]);
+    // The merged PRs of held issues alike, and none left naming no issue she sees.
+    expect(s.assignedMerged?.map((p) => [p.number, p.issues])).toEqual([[8, [1]]]);
     expect([s.qaIssues, s.recentBugs]).toEqual([[], []]);
   });
 

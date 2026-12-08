@@ -274,7 +274,8 @@ only. With `writes.claims` on, a claim queues the claimer's assignment on
 GitHub and letting it go their unassignment ([writes](writes.md)); a
 claimed issue gives `github`, where that stands: `queued`, `assigned`,
 `hub-only` (GitHub can't assign them yet), `failed`, or null (the Hub's
-alone), and `quiet`: null, or `{ since, releaseAt }` once nothing has
+alone), its `prs` (the open ones naming it, then the merged ones still
+naming it, each with `merged`), and `quiet`: null, or `{ since, releaseAt }` once nothing has
 moved on it for `staleDays`, `releaseAt` when the Hub releases it (null
 when it doesn't: `writes.claims` off). With `writes.status` on, a claim
 also queues the issue's move to In progress, and letting it go back to

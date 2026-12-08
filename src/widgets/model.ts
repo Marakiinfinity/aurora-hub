@@ -146,6 +146,18 @@ export interface SnapshotIssue {
 }
 
 /** A PR merged lately, for the Control room's history (src/widgets/control-room.ts) and a contributor's next issue. */
+/** A merged PR that closes or refers to an open issue someone holds (./snapshot.ts loadAssignedMerged). */
+export interface AssignedMergedPr {
+  number: number;
+  title: string;
+  url: string;
+  author: string | null;
+  labels: string[];
+  /** The held issues it closes or refers to. */
+  issues: number[];
+  mergedAt: string;
+}
+
 export interface MergedPr {
   number: number;
   title: string;
@@ -209,6 +221,8 @@ export interface Snapshot extends Phase2Snapshot {
   crashes?: SnapshotCrash[];
   /** The planners' offers (src/domain/contribute.ts). */
   offers?: IssueOffer[];
+  /** The merged PRs naming an open issue someone holds: still that issue's PR (Contribute, quiet claims). */
+  assignedMerged?: AssignedMergedPr[];
   /** The claims counting as the assignment, already in `issues` and `board` as their assignees. */
   claims?: IssueClaim[];
   /** Days after which the Hub releases a quiet claim (./quiet-claims.ts); null or absent when it doesn't (`writes.claims` off). */

@@ -34,7 +34,8 @@ export interface TheirIssue {
   status: string | null;
   priority: string | null;
   /** The open PRs closing it or referring to it (`Refs #n`), as the reader's access shows them. */
-  prs: { number: number; title: string; url: string; draft: boolean; author: string | null }[];
+  /** Its open PRs, then the merged ones still naming it (a `Refs #n` PR leaves it open). */
+  prs: { number: number; title: string; url: string; draft: boolean; merged: boolean; author: string | null }[];
 }
 
 /** An issue they claimed: theirs in the Hub, and on GitHub once the write path assigned them (docs/writes.md). */
@@ -127,6 +128,7 @@ export function contributePerson(login: string, roles: readonly string[], snap: 
   );
 
   const prs = snap.prs.filter((p) => !p.isBot);
+  const merged = snap.assignedMerged ?? [];
   const own = snap.board
     .filter((b) => !isEpic(b) && b.assignees.some((a) => same(a, login)))
     .map((b) => ({
@@ -135,9 +137,21 @@ export function contributePerson(login: string, roles: readonly string[], snap: 
       url: b.url,
       status: b.boardStatus,
       priority: issueOf.get(b.number)?.priority ?? null,
-      prs: prs
-        .filter((p) => linkedIssues(p).includes(b.number))
-        .map((p) => ({ number: p.number, title: p.title, url: p.url, draft: p.isDraft, author: p.author })),
+      prs: [
+        ...prs
+          .filter((p) => linkedIssues(p).includes(b.number))
+          .map((p) => ({
+            number: p.number,
+            title: p.title,
+            url: p.url,
+            draft: p.isDraft,
+            merged: false,
+            author: p.author,
+          })),
+        ...merged
+          .filter((p) => p.issues.includes(b.number))
+          .map((p) => ({ number: p.number, title: p.title, url: p.url, draft: false, merged: true, author: p.author })),
+      ],
     }));
   const theirs = own.filter((i) => !claimOf.has(i.number)).sort((a, b) => a.number - b.number);
   const staleMs = snap.staleDays * 86_400_000;
