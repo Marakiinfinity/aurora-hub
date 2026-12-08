@@ -52,12 +52,8 @@ test('a planner sets what the QAs see', async ({ page }) => {
   await expect(pane.getByLabel('QA: issues')).toHaveValue('none');
   await expect(pane.getByLabel('QA: PRs')).toHaveValue('none');
   await pane.getByRole('button', { name: "Edit the QA role's labels" }).click();
-  await pane.getByLabel('Add a label to Issues').fill('crash-triaged');
-  await pane
-    .locator('.rule-kind', { hasText: 'only those labelled' })
-    .nth(1)
-    .getByRole('button', { name: 'Add' })
-    .click();
+  await pane.getByRole('combobox', { name: 'Add a label to Issues' }).fill('crash-triaged');
+  await pane.getByRole('combobox', { name: 'Add a label to Issues' }).press('Enter');
   await expect(pane.locator('.rule-editor')).toContainText('crash-triaged');
   await pane.getByRole('button', { name: 'Save' }).click();
   const qa = rows.filter({ has: page.locator('b', { hasText: /^QA$/ }) });
@@ -273,8 +269,8 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   await roster.getByRole('button', { name: 'Open Cleo' }).click();
   const panel = page.getByRole('dialog', { name: 'Cleo' });
   await panel.getByRole('button', { name: 'Assign labels and epics to Cleo' }).click();
-  await panel.getByLabel('Add a label').fill('good first issue');
-  await panel.getByRole('button', { name: 'Add', exact: true }).click();
+  await panel.getByRole('combobox', { name: 'Add a label' }).fill('good first issue');
+  await panel.getByRole('combobox', { name: 'Add a label' }).press('Enter');
   await panel.getByRole('button', { name: 'Save' }).click();
   await expect(panel.getByRole('list', { name: "Cleo's assigned labels and epics" })).toContainText('good first issue');
   await panel.getByRole('button', { name: 'Close' }).click();
