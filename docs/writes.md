@@ -98,7 +98,14 @@ A contributor claims an issue offered to them on Contribute (the
   the issue's only assignee.
 - GitHub assigns only someone who may be: anyone with write access, an
   organisation member with read access, or anyone who has commented on the
-  issue (asked per issue first). When they can't be yet (an outside
+  issue. The App always tries the assignment, and only GitHub's answer
+  decides: a refusal (a 403, the installation's Issues: Read and write not
+  accepted) fails it with what GitHub said; an assignee GitHub left off
+  without an error is then checked against its rule (`GET …/assignees/…`),
+  which names the person's case (skipped, below) or the installation's
+  (failed: GitHub says they can be assigned). That check alone never stops
+  an assignment: GitHub answered it 404 to the App for a maintainer it
+  would have taken. When they can't be yet (an outside
   contributor who hasn't commented), and they let the Hub comment as them
   ([below](#as-the-person)), the Hub says "I'm taking this one." on the
   issue as them first, and then assigns them. Without their leave the
@@ -133,8 +140,8 @@ the issue In progress all the same.
 ### A quiet claim
 
 A claim goes quiet when nothing moves on its issue (no change to it, no
-comment, no open PR naming it), counted from its last update or the claim
-if later; an epic, or an issue waiting for its test or Done, never does.
+comment, no open PR naming it), counted from its last update, the claim,
+or a PR naming it merging (a `Refs #n` PR leaves it open), the latest; an epic, or an issue waiting for its test or Done, never does.
 Once quiet for `staleDays` (7), the planners see it in their work (**Check
 on the claim**) and the claimer on Contribute (**quiet: released in N
 days**). With `writes.claims` on, the Hub releases it once quiet for 14

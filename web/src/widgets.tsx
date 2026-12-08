@@ -220,5 +220,7 @@ export function Outside() {
 
 /** What orders My queue (and Today), in words; empty when nothing does. */
 export function focusText(f: QueueFocus): string {
-  return [f.team && `the Focus (${f.team})`, f.areas && 'your areas'].filter(Boolean).join(', ');
+  return [f.team && `the Team Focus (${f.team})`, f.areas && 'your assigned labels and epics']
+    .filter(Boolean)
+    .join(', ');
 }

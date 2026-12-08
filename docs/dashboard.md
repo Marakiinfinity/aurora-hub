@@ -379,9 +379,10 @@ it reads the whole snapshot, which a planner sees anyway.
   assign it or set its Priority (the Hub only reads), whom it is offered to
   already, and **Offer** to another contributor (not a planner) when nobody
   is assigned (the Hub's own offers, [Contribute](#contribute)).
-- **Steering**: the Team page (the Focus; who signs in, each person's areas),
-  Offers (how many issues are offered, and claimed) and Who sees what (the
-  Team page's access tab), each a page under `/plan/...`.
+- **Steering**: the Team page (the Team Focus; who signs in, everyone's
+  assigned labels and epics), Offers (how many issues are offered, and
+  claimed) and Access (the Team page's access tab), each a page under
+  `/plan/...`.
 - **View as**, at the top: pick a person and **View**, and `/plan/as/<login>` shows their
   home (the one their roles lead them to: Today, the Test bench,
   Contribute, a planner's Control room, or Pulse when their access empties
@@ -402,7 +403,10 @@ it reads the whole snapshot, which a planner sees anyway.
   Review (a follow-up) is its author's work as well. **Devs** (Issues, PRs,
   Total) and **QA** (To test) list everyone who signs in with that role,
   idle ones too, and QA anyone named to test; someone in both is in both,
-  tagged "QA too" or "dev too". **Contributors** (Issues, PRs, Total): who signs in as one, and
+  tagged "QA too" or "dev too". Once planners name reviewers, Devs adds
+  **Reviews**: a reviewer's PRs reviewed this week, since Monday 00:00 UTC,
+  "12 of 20" with a [review duty](priorities.md#review-duty) that has a
+  number. **Contributors** (Issues, PRs, Total): who signs in as one, and
   outside authors of open PRs, only those with work on, eight shown, then
   how many more and all of them on Offers.
 
@@ -417,11 +421,23 @@ stage, each item once (`web/src/Today.tsx`):
   that stays in view while its rows scroll, with an info button that shows
   what the stage holds under it. A stage with nothing is one line. Up next's
   line says how it is ordered, empty or not, and for a planner opens the
-  Team page.
+  Team page. For a reviewer with a [review duty](priorities.md#review-duty),
+  Up next shows their **PRs to review** and their **Issues** as two lists,
+  the Urgent issues above both, with the week's count on the PRs' heading.
 - **In flight** and **Waiting on others** folded to one line each (how
   many, and the first two), opening on a click; **Parked** (drafts, PRs on
   hold, what the limits left out) a line under them.
-- Beside them (under them on a narrower screen): **Done today** (the PRs of
+- Beside them (under them on a narrower screen): first **Your epics**, only
+  for someone with [assigned epics](priorities.md#assigned-labels-and-epics): every one of
+  them, most issues to take first, those sharing a title's prefix ("1.0
+  Crashes: …") under it with their names read without it. A row gives the
+  epic's name, how many of its sub-issues are closed (GitHub's count, as on
+  the Epics card), a thin progress line and how many are **to take** (open,
+  in Todo, nobody assigned or claiming them, those your access shows). A row
+  opens in place, one at a time: how many are in progress, with the QA and
+  waiting on the reporter, the first three to take in your queue's order
+  (Priority, Focus, areas, then time waiting; each opens its panel), **Open
+  the epic** (its page) and its GitHub link. Then **Done today** (the PRs of
   others you posted a review on, each once, and the PRs merged that you
   wrote or merged yourself, a contributor's PR you merged included, each
   once, since midnight where you are; the model sends the last 36 hours'
@@ -477,13 +493,13 @@ test fails if one starts to (`test/widgets/my-work-contract.test.ts`,
 places each item of a person once, in the first of five stages that takes
 it:
 
-| Stage             | What                                                                                                                                                                                                                                                                                                                                                                       |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Act now           | Your waiting Claude sessions (reporter online); your PRs with red CI, changes asked or a conflict; the reviews you are in, and those back for your re-review (your last review asked for changes and the author has committed since); your issues to test; a maintainer's moves for [maintainers](access.md#the-maintainer-role); the project's items for planners (below) |
-| Up next           | The next PRs to review (the ten the queue suggests); your Todo issues, your urgent Triage issues, your claims not started                                                                                                                                                                                                                                                  |
-| In flight         | Your In progress issues (quiet ones first); your PRs waiting for a decision, ready or in the merge queue; a reporter's task with commits and no PR, which after `openPrDays` (hub.config.yaml, 3 days after its last commit) asks "Open a PR?"                                                                                                                             |
-| Waiting on others | Your PRs waiting for a review, a review slot or runs to be approved; your issues with the QA (Waiting Review); PRs whose author has yet to answer the changes you asked for                                                                                                                                                                                                |
-| Parked            | Your drafts and PRs on hold, and what Focus only left out of Act now and Up next, counted                                                                                                                                                                                                                                                                                  |
+| Stage             | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Act now           | Your waiting Claude sessions (reporter online); your PRs with red CI, changes asked or a conflict; the reviews you are in, and those back for your re-review (your last review asked for changes and the author has committed since); your issues to test; a maintainer's moves for [maintainers](access.md#the-maintainer-role); the project's items for planners (below)                                                                                                              |
+| Up next           | The next PRs to review (the ten the queue suggests; once reviewers are named, a reviewer's alone, see [Reviewers](priorities.md#reviewers)); your Todo issues, your urgent Triage issues, your claims not started; then, with Claim, what a planner offered you and, for a dev with the devs' offers on, the first ten open issues of your assigned labels and epics nobody is on; an issue a planner [highlighted](priorities.md#highlights) for you, with Claim while nobody is on it |
+| In flight         | Your In progress issues (quiet ones first); your PRs waiting for a decision, ready or in the merge queue; a reporter's task with commits and no PR, which after `openPrDays` (hub.config.yaml, 3 days after its last commit) asks "Open a PR?"                                                                                                                                                                                                                                          |
+| Waiting on others | Your PRs waiting for a review, a review slot or runs to be approved; your issues with the QA (Waiting Review); PRs whose author has yet to answer the changes you asked for                                                                                                                                                                                                                                                                                                             |
+| Parked            | Your drafts and PRs on hold, and what Focus only left out of Act now and Up next, counted                                                                                                                                                                                                                                                                                                                                                                                               |
 
 A maintainer's moves are the team's runs to approve, decisions after a
 review, PRs ready to merge and a blocked or stuck merge queue, within
@@ -638,8 +654,9 @@ An issue is **offered** to someone when:
    in any column, epics left out;
 2. or, for a contributor (the `contributor` role), it is on the board in
    **Todo**, nobody is assigned, not an epic, and it carries a label of
-   their areas ([Priorities](priorities.md)): `good first issue` in their
-   areas offers every such issue. The Focus offers nothing: it holds for
+   their areas or sits under one of their areas' epics
+   ([Priorities](priorities.md)): `good first issue` in their areas offers
+   every such issue. The Focus offers nothing: it holds for
    everyone. Anyone else's areas only order their queue.
 
 An issue stops being offered once anyone is assigned on GitHub: to them, it
@@ -668,7 +685,10 @@ claim then the Hub's alone. Someone who let the Hub comment as them
 and is assigned; without it, **Allow it in Settings** beside their claim
 leads there, and allowing it assigns them on their claims held on the Hub
 ([as the person](writes.md#as-the-person)). With `writes.status` on, a claim moves its
-issue to In progress on the board, and letting it go back to Todo. A claim
+issue to In progress on the board, and letting it go back to Todo. Each
+issue of theirs lists its PRs: the open ones naming it, then the merged
+ones still naming it, marked **(merged)**, since a `Refs #n` PR leaves its
+issue open while a part or its test stays; **no PR yet** when none. A claim
 nothing has moved on for `staleDays` says **quiet: released in N days**
 (its tooltip: since when, and what counts as moving), and with
 `writes.claims` on the Hub releases it after 14 days, with a comment on
@@ -710,7 +730,8 @@ whose asking.
     **Never mind**. **Assigned to you**, when there is any: the open issues
     assigned to them on GitHub, epics left out. Both with the PRs closing
     them or referring to them (`Refs #n`) that their access shows.
-  - Beside them: **Your review slots** (an outside contributor's: how many
+  - Beside them: **Your epics**, as on Today, for a contributor with epics
+    in their areas; **Your review slots** (an outside contributor's: how many
     of their PRs are reviewed, of the limit, and which wait in line), **My
     machines**, and a **First time here?** guide (building the viewer,
     claiming, the PR title and description, the slots) that folds away for

@@ -8,9 +8,10 @@
 import { offeredIn } from '../access/access.js';
 import type { ClaimGithub, Offered } from '../domain/contribute.js';
 import { linkedIssues } from '../domain/issue-refs.js';
-import { compareRanked, type Ranked, rank } from '../domain/priorities.js';
+import { compareRanked, highlightOf, highlightsFor, type Ranked, rank } from '../domain/priorities.js';
 import { isEpic } from './epics.js';
 import { issuePlace, type PrView, prView, queueEntries, type Snapshot } from './model.js';
+import { buildMyEpics, type MyEpic } from './my-epics.js';
 import { claimActivity } from './quiet-claims.js';
 import { buildYourWork, type YourWork } from './your-prs.js';
 
@@ -33,7 +34,8 @@ export interface TheirIssue {
   status: string | null;
   priority: string | null;
   /** The open PRs closing it or referring to it (`Refs #n`), as the reader's access shows them. */
-  prs: { number: number; title: string; url: string; draft: boolean; author: string | null }[];
+  /** Its open PRs, then the merged ones still naming it (a `Refs #n` PR leaves it open). */
+  prs: { number: number; title: string; url: string; draft: boolean; merged: boolean; author: string | null }[];
 }
 
 /** An issue they claimed: theirs in the Hub, and on GitHub once the write path assigned them (docs/writes.md). */
@@ -76,6 +78,8 @@ export interface ContributeModel {
   offerable: OfferableIssue[];
   /** The reader's own work explained (./your-prs.ts); null for a planner, who sees everyone's lists. */
   yours: YourWork | null;
+  /** The epics of the reader's Areas (./my-epics.ts), for a contributor's "Your epics"; empty for a planner. */
+  epics: MyEpic[];
 }
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -87,6 +91,7 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 export function contributePerson(login: string, roles: readonly string[], snap: Snapshot): ContributePerson {
   const issueOf = new Map(snap.issues.map((i) => [i.number, i]));
   const entries = queueEntries(login, snap);
+  const lit = highlightsFor(login, snap.priorities);
   // Their claims are among their assignees in the snapshot: told apart here.
   const claimOf = new Map((snap.claims ?? []).filter((c) => same(c.login, login)).map((c) => [c.number, c]));
   const offered: (OfferedIssue & { order: Ranked })[] = [];
@@ -101,6 +106,7 @@ export function contributePerson(login: string, roles: readonly string[], snap: 
         labels: b.labels,
         ...issuePlace(i),
         since: b.createdAt ?? b.updatedAt ?? '',
+        highlight: highlightOf(lit, number),
       },
       entries,
     );
@@ -122,6 +128,7 @@ export function contributePerson(login: string, roles: readonly string[], snap: 
   );
 
   const prs = snap.prs.filter((p) => !p.isBot);
+  const merged = snap.assignedMerged ?? [];
   const own = snap.board
     .filter((b) => !isEpic(b) && b.assignees.some((a) => same(a, login)))
     .map((b) => ({
@@ -130,9 +137,21 @@ export function contributePerson(login: string, roles: readonly string[], snap: 
       url: b.url,
       status: b.boardStatus,
       priority: issueOf.get(b.number)?.priority ?? null,
-      prs: prs
-        .filter((p) => linkedIssues(p).includes(b.number))
-        .map((p) => ({ number: p.number, title: p.title, url: p.url, draft: p.isDraft, author: p.author })),
+      prs: [
+        ...prs
+          .filter((p) => linkedIssues(p).includes(b.number))
+          .map((p) => ({
+            number: p.number,
+            title: p.title,
+            url: p.url,
+            draft: p.isDraft,
+            merged: false,
+            author: p.author,
+          })),
+        ...merged
+          .filter((p) => p.issues.includes(b.number))
+          .map((p) => ({ number: p.number, title: p.title, url: p.url, draft: false, merged: true, author: p.author })),
+      ],
     }));
   const theirs = own.filter((i) => !claimOf.has(i.number)).sort((a, b) => a.number - b.number);
   const staleMs = snap.staleDays * 86_400_000;
@@ -173,6 +192,7 @@ export function buildContribute(
       people: [contributePerson(reader.login, reader.roles, snap)],
       offerable: [],
       yours: buildYourWork(reader.login, snap),
+      epics: buildMyEpics(reader.login, snap),
     };
   const byLogin = new Map<string, { login: string; roles: readonly string[] }>();
   // Someone known only by a planner's offer or a claim: no role known, so only the picks.
@@ -189,5 +209,6 @@ export function buildContribute(
       .map((b) => ({ number: b.number, title: b.title, status: b.boardStatus }))
       .sort((a, b) => b.number - a.number),
     yours: null,
+    epics: [],
   };
 }

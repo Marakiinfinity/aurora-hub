@@ -57,7 +57,7 @@ test("a planner's home is the Control room: the project's items, Triage, steerin
   // The old addresses lead to it, at their tab.
   await page.goto('/plan/access');
   await expect(page).toHaveURL(/\/plan\/team\/access$/);
-  await expect(page.getByRole('link', { name: 'Who sees what', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('link', { name: 'Access', exact: true })).toHaveAttribute('aria-current', 'page');
   await page.goto('/plan/priorities');
   await expect(page).toHaveURL(/\/plan\/team$/);
 });

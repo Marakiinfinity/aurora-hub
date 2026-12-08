@@ -155,8 +155,8 @@ export function Sidebar(p: ShellProps) {
             className="nav-item"
             href={TEAM_PATH}
             onClick={follow(TEAM_PATH)}
-            title="Team: who signs in, the Focus, who sees what"
-            aria-label="Team: who signs in, the Focus, who sees what"
+            title="Team: who signs in, the Team Focus, who sees what"
+            aria-label="Team: who signs in, the Team Focus, who sees what"
             aria-current={path.startsWith(TEAM_PATH) ? 'page' : undefined}
           >
             <IconUsersGroup size={18} className="nav-icon" aria-hidden />

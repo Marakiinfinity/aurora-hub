@@ -244,7 +244,7 @@ export const NAV: NavPage[] = [
     label: 'Team',
     path: '/plan/team',
     zone: 'team',
-    hint: 'who signs in, the Focus and each person’s areas (the priorities), who sees what (access)',
+    hint: 'who signs in, the Team Focus and everyone’s assigned labels and epics (the priorities), who sees what (access)',
     needs: null,
     shows: () => false,
     // The planners' alone (the owner's decision).

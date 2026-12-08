@@ -6,7 +6,14 @@
 // issues and QA work a level each (all, their own, none); PRs and issues can
 // also list labels shown whatever the level.
 
-import { IconPencilFilled, IconPlus, IconTrashFilled, IconX } from '@tabler/icons-react';
+import {
+  IconLogin2,
+  IconPencilFilled,
+  IconPlus,
+  IconShieldCheckFilled,
+  IconTrashFilled,
+  IconX,
+} from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { GITHUB_LOGIN, LEVEL_WORDS, LEVELS, LOGIN_ROLE, QA_LEVELS, type Role } from '../../src/access/access';
@@ -43,9 +50,9 @@ const levelHint = (level: Level, mine: string) =>
   level === 'mine'
     ? `${mine}, and those labelled`
     : level === 'areas'
-      ? `${mine}, those with one of their areas' labels, and those labelled`
+      ? `${mine}, those with one of their assigned labels or epics, and those labelled`
       : level === 'focus'
-        ? `${mine}, those in their areas or the team's Focus, and those labelled`
+        ? `${mine}, those in their assigned labels and epics or the Team Focus, and those labelled`
         : 'only those labelled';
 
 /** A person's exceptions in a line: "PRs all · Issues + mac". */
@@ -310,10 +317,11 @@ export function AccessTable({ a, data }: { a: AccessState; data: AccessAnswer })
         Who sees what in the Hub: the server leaves out of every view, page and search what someone's rule doesn't show.
         A rule gives <b>PRs</b>, <b>issues</b> and <b>QA</b> work a level each: <b>all</b>, <b>their own</b> (the PRs
         they wrote, are reviewing or reviewed lately, the issues assigned to them or opened by them, the QA issues the
-        board's QA field gives them) or <b>none</b>. PRs and issues have two more: <b>their own and areas</b> adds those
-        carrying one of the person's areas' labels, <b>their own, areas and Focus</b> those the team's Focus names too.
-        PRs and issues can also list labels, shown whatever the level. Each person follows the rule of their roles (the
-        widest, with several), with their exceptions if they have some. Planners see everything.
+        board's QA field gives them) or <b>none</b>. PRs and issues have two more: <b>their own and labels</b> adds
+        those carrying one of the person's assigned labels or epics, <b>their own, labels and Team Focus</b> those the
+        Team Focus names too. PRs and issues can also list labels, shown whatever the level. Each person follows the
+        rule of their roles (the widest, with several), with their exceptions if they have some. Planners see
+        everything.
       </p>
       <p className="hint">
         Each role's level for PRs, issues and QA work: a change applies at once. A role without a rule sees only its
@@ -364,89 +372,110 @@ export function PersonAccess({ a, data, login }: { a: AccessState; data: AccessA
   const p = data.people.find((x) => x.login.toLowerCase() === login.toLowerCase());
   const listed = data.logins.find((l) => l.login.toLowerCase() === login.toLowerCase());
   const close = { onSuccess: () => setEditing(null) };
+  const id = `access-${login.toLowerCase()}`;
   return (
-    <div className="access">
-      <h3>Access</h3>
-      {!p ? (
-        <p className="muted">Not on the roster.</p>
-      ) : p.planner ? (
-        <p>
-          <span className="tag tone-teal">Planner: sees everything</span>
-        </p>
-      ) : (
-        <>
-          <div className="rule-row">
-            {p.exceptions ? <ExceptionTags ex={p.exceptions} /> : <span className="muted">Follows their roles</span>}
-            <button
-              type="button"
-              className="icon-button"
-              title={p.exceptions ? 'Edit their exceptions' : 'Give them an exception'}
-              aria-label={p.exceptions ? `Edit ${p.login}'s exceptions` : `Give ${p.login} an exception`}
-              onClick={() => setEditing('exceptions')}
-            >
-              <IconPencilFilled size={16} />
-            </button>
-            {p.exceptions ? (
+    <section className="sheet-section access" aria-labelledby={id}>
+      <h3 id={id}>Access</h3>
+      <div className="group-list">
+        {!p ? (
+          <div className="group-row">
+            <span className="muted">Not on the roster.</span>
+          </div>
+        ) : p.planner ? (
+          <div className="group-row">
+            <IconShieldCheckFilled size={20} className="group-icon" aria-hidden />
+            <span className="group-text">
+              <span className="group-title">Full Access</span>
+              <span className="group-line">Planners see everything.</span>
+            </span>
+          </div>
+        ) : (
+          <>
+            <div className="group-row">
+              <IconShieldCheckFilled size={20} className="group-icon" aria-hidden />
+              <span className="group-text">
+                <span className="group-title">{p.exceptions ? 'Customized' : 'Role Default'}</span>
+                <span className="group-line">
+                  {p.exceptions ? (
+                    <ExceptionTags ex={p.exceptions} />
+                  ) : (
+                    `PRs: ${LEVEL_WORDS[p.rolesRule.prs.level]} · Issues: ${LEVEL_WORDS[p.rolesRule.issues.level]} · QA: ${LEVEL_WORDS[p.rolesRule.qa]}`
+                  )}
+                </span>
+              </span>
+              <span className="group-actions">
+                <button
+                  type="button"
+                  className="button"
+                  aria-label={p.exceptions ? `Edit ${p.login}'s exceptions` : `Give ${p.login} an exception`}
+                  onClick={() => setEditing('exceptions')}
+                >
+                  Customize
+                </button>
+                {p.exceptions ? (
+                  <button
+                    type="button"
+                    className="icon-button"
+                    title="Back to their roles' access"
+                    aria-label={`Remove ${p.login}'s exceptions`}
+                    onClick={() => {
+                      if (confirm(`Remove ${p.login}'s exceptions? They then follow their roles.`))
+                        a.saveExceptions.mutate({ login: p.login, exceptions: null });
+                    }}
+                  >
+                    <IconTrashFilled size={16} />
+                  </button>
+                ) : null}
+              </span>
+            </div>
+            {editing === 'exceptions' ? (
+              <div className="group-row group-editor">
+                <ExceptionsEditor
+                  person={p}
+                  known={data.labels}
+                  saving={a.saveExceptions.isPending}
+                  onCancel={() => setEditing(null)}
+                  onSave={(exceptions) => a.saveExceptions.mutate({ login: p.login, exceptions }, close)}
+                />
+              </div>
+            ) : null}
+          </>
+        )}
+        {listed ? (
+          <>
+            <div className="group-row">
+              <IconLogin2 size={20} className="group-icon" aria-hidden />
+              <span className="group-text">
+                <span className="group-title">Signed In by Login</span>
+                <span className="group-line">
+                  Added by {listed.addedBy}, <Since at={listed.addedAt} />
+                </span>
+              </span>
+              <span className="tag tone-violet">{ROLE_TITLES[listed.role as Role] ?? listed.role}</span>
               <button
                 type="button"
-                className="icon-button"
-                title="Remove their exceptions"
-                aria-label={`Remove ${p.login}'s exceptions`}
-                onClick={() => {
-                  if (confirm(`Remove ${p.login}'s exceptions? They then follow their roles.`))
-                    a.saveExceptions.mutate({ login: p.login, exceptions: null });
-                }}
+                className="button"
+                aria-label={`Change ${listed.login}'s role`}
+                onClick={() => setEditing('role')}
               >
-                <IconTrashFilled size={16} />
+                Change Role
               </button>
+            </div>
+            {editing === 'role' ? (
+              <div className="group-row group-editor">
+                <LoginEditor
+                  start={listed}
+                  roles={data.roleNames}
+                  saving={a.saveLogin.isPending}
+                  onCancel={() => setEditing(null)}
+                  onSave={(role) => a.saveLogin.mutate({ login: listed.login, role }, close)}
+                />
+              </div>
             ) : null}
-          </div>
-          <p className="hint">
-            Sees PRs {LEVEL_WORDS[p.rolesRule.prs.level]}, issues {LEVEL_WORDS[p.rolesRule.issues.level]}, QA{' '}
-            {LEVEL_WORDS[p.rolesRule.qa]} by their roles; an exception gives them another level, or labels they also
-            see.
-          </p>
-          {editing === 'exceptions' ? (
-            <ExceptionsEditor
-              person={p}
-              known={data.labels}
-              saving={a.saveExceptions.isPending}
-              onCancel={() => setEditing(null)}
-              onSave={(exceptions) => a.saveExceptions.mutate({ login: p.login, exceptions }, close)}
-            />
-          ) : null}
-        </>
-      )}
-      {listed ? (
-        <>
-          <h3>Signed in by their login</h3>
-          <div className="rule-row">
-            <span className="rule-who muted">
-              added by {listed.addedBy}, <Since at={listed.addedAt} />
-            </span>
-            <span className="tag tone-violet">{ROLE_TITLES[listed.role as Role] ?? listed.role}</span>
-            <button
-              type="button"
-              className="icon-button"
-              title="Change their role"
-              aria-label={`Change ${listed.login}'s role`}
-              onClick={() => setEditing('role')}
-            >
-              <IconPencilFilled size={16} />
-            </button>
-          </div>
-          {editing === 'role' ? (
-            <LoginEditor
-              start={listed}
-              roles={data.roleNames}
-              saving={a.saveLogin.isPending}
-              onCancel={() => setEditing(null)}
-              onSave={(role) => a.saveLogin.mutate({ login: listed.login, role }, close)}
-            />
-          ) : null}
-        </>
-      ) : null}
-    </div>
+          </>
+        ) : null}
+      </div>
+    </section>
   );
 }
 

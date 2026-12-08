@@ -7,18 +7,21 @@
 // side panel, for a PR or an issue; Ctrl, Cmd or a middle click, GitHub.
 
 import {
+  IconAlertCircleFilled,
   IconCircleDot,
   IconGitBranch,
   IconGitMerge,
   IconGitPullRequest,
   IconGitPullRequestDraft,
   IconMessageCircleQuestion,
+  IconStarFilled,
   IconTestPipe,
 } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { ChangeMark } from './changes';
 import { useOpenIssue } from './IssuePanel';
 import { useLens } from './lens';
+import { useProfiles } from './names';
 import { useOpenPr } from './PrPanel';
 import { follow, personPath, prPath } from './route';
 import { Ago } from './time';
@@ -51,6 +54,17 @@ export interface RowProps {
   sinceTitle?: string;
   /** Under the row: a card's own note. */
   children?: ReactNode;
+  /** At the row's very end, after its tags and age: a control for the row itself (Today's Claim). */
+  end?: ReactNode;
+  /** Highlighted by the planners: the reason ends with a green star, the note on hover. */
+  highlight?: { note: string | null } | null;
+  /**
+   * A highlight or an Urgent issue of the page's highest Priority with one (web/src/moving.ts
+   * `movingOf`): a highlight's moving edge and sheen, an Urgent issue's pulse.
+   */
+  moving?: boolean;
+  /** An Urgent issue: a red rail and tint and a filled alert icon; it pulses when it moves, highlighted or not. */
+  urgent?: boolean;
   dim?: boolean;
 }
 
@@ -67,7 +81,10 @@ export function WorkRow(p: RowProps) {
   const openIssue = useOpenIssue();
   // Under View as, the planner's own visits would mark someone else's rows: none.
   const viewed = useViewAs();
-  const Icon = p.kind === 'pr' ? PR_ICONS[p.prState ?? 'open'] : ICONS[p.kind];
+  const Icon = p.kind === 'pr' ? PR_ICONS[p.prState ?? 'open'] : p.urgent ? IconAlertCircleFilled : ICONS[p.kind];
+  const rail = p.urgent ? 'danger' : p.rail;
+  // An Urgent issue keeps its own look when highlighted too: the pulse, never the highlight's edge.
+  const motion = p.moving ? (p.urgent ? ' moving' : p.highlight ? ' lit moving' : '') : '';
   const n = p.number ?? null;
   // A PR or an issue opens its side panel; the rest goes to GitHub, when there is an address.
   const open =
@@ -97,18 +114,21 @@ export function WorkRow(p: RowProps) {
     </span>
   );
   return (
-    <li className={`row${p.rail ? ` rail-${p.rail}` : ''}${p.dim ? ' dim' : ''}`}>
+    <li className={`row${rail ? ` rail-${rail}` : ''}${p.urgent ? ' urgent' : ''}${p.dim ? ' dim' : ''}${motion}`}>
       <div className="row-main">
         <div className="row-line">
-          <Icon size={16} className={`row-icon${p.rail ? ` tone-${p.rail}` : ''}`} aria-hidden />
+          <Icon size={16} className={`row-icon${rail ? ` tone-${rail}` : ''}`} aria-hidden />
           {title}
           {n != null ? <span className="row-number">#{n}</span> : null}
           {n != null && p.kind === 'pr' && !viewed ? <ChangeMark number={n} /> : null}
         </div>
-        {p.reason || p.detail ? (
+        {p.reason || p.detail || p.highlight ? (
           <div className="row-line row-sub">
-            {p.reason ? (
-              <span className={`row-reason${p.reason.tone ? ` tone-${p.reason.tone}` : ''}`}>{p.reason.text}</span>
+            {p.reason || p.highlight ? (
+              <span className={`row-reason${p.reason?.tone ? ` tone-${p.reason.tone}` : ''}`}>
+                {p.reason?.text}
+                {p.highlight ? <HighlightMark note={p.highlight.note} /> : null}
+              </span>
             ) : null}
             {p.detail ? <span className="row-detail">{p.detail}</span> : null}
           </div>
@@ -123,8 +143,18 @@ export function WorkRow(p: RowProps) {
             <Ago at={p.since} />
           </span>
         ) : null}
+        {p.end}
       </div>
     </li>
+  );
+}
+
+/** The green star after a highlighted row's reason: its note on hover; never colour or movement alone. */
+export function HighlightMark({ note }: { note: string | null }) {
+  return (
+    <span className="hl-mark" role="img" aria-label="highlighted" title={note ? `Highlighted: ${note}` : 'Highlighted'}>
+      <IconStarFilled size={13} aria-hidden />
+    </span>
   );
 }
 
@@ -139,22 +169,26 @@ export function Tag({ tone, title, children }: { tone?: Tone | 'muted'; title?: 
 
 /** Whose it is: their initial in a colour of their own, and their login, to their page. */
 export function Avatar({ login }: { login: string }) {
+  const { nameOf } = useProfiles();
+  const name = nameOf(login);
   return (
-    <a className="avatar" href={personPath(login)} onClick={follow(personPath(login))} title={login}>
+    <a className="avatar" href={personPath(login)} onClick={follow(personPath(login))} title={`@${login}`}>
       <AvatarDot login={login} />
-      <span className="avatar-login">{login}</span>
+      <span className="avatar-login">{name}</span>
     </a>
   );
 }
 
 /** Their initial in a colour of their own, alone: inside another link, where a link can't be. */
 export function AvatarDot({ login }: { login: string }) {
+  const { nameOf } = useProfiles();
+  // The colour stays theirs whatever they are called; the initial follows their name.
   let h = 0;
   for (const c of login.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) % 360;
   return (
     // Dark enough in both themes for the white initial (5.3:1 at the worst hue).
     <span className="avatar-dot" style={{ background: `hsl(${h} 55% 28%)` }} aria-hidden>
-      {login.slice(0, 1).toUpperCase()}
+      {[...nameOf(login)][0]?.toUpperCase()}
     </span>
   );
 }
@@ -239,6 +273,9 @@ const REASONS: Record<WorkItem['reason'], { text: string; tone?: Tone; theirs?: 
   todo: { text: 'Pick it up', theirs: 'Todo' },
   urgent: { text: 'Start it: urgent', tone: 'danger', theirs: 'Urgent, not started' },
   claimed: { text: 'Start it', theirs: 'Claimed' },
+  'area-open': { text: 'Unassigned' },
+  offered: { text: 'Offered to you', theirs: 'Offered' },
+  highlighted: { text: 'Look at it', theirs: 'Highlighted for them' },
   'in-progress': { text: 'In progress' },
   'awaits-decision': { text: 'Waiting for a decision', tone: 'warn' },
   ready: { text: 'Ready to merge' },
@@ -259,5 +296,31 @@ export function reasonOf(i: WorkItem, theirs = false): NonNullable<RowProps['rea
   // A quiet issue In progress is the reader's to move or hand over.
   if (i.reason === 'in-progress' && i.flags.quiet)
     return { text: theirs ? 'Gone quiet' : 'Quiet: push it or hand it over', tone: 'amber' };
+  // Highlighted for them by name with nobody on it: theirs to claim, as an open issue of their areas.
+  if (i.reason === 'highlighted' && i.flags.claimable) return { text: 'Unassigned', tone: null };
+  // Their contributor's PR: they are its reviewer of record.
+  if (i.reason === 'next-review' && i.flags.record)
+    return { text: theirs ? 'Their contributor' : 'Review it: your contributor', tone: null };
   return { text: theirs ? (r.theirs ?? r.text) : r.text, tone: r.tone ?? null };
+}
+
+/** Days left until `until`, at least one while it hasn't come. */
+const daysLeft = (until: string) => Math.max(1, Math.ceil((Date.parse(until) - Date.now()) / 86_400_000));
+
+/** "for 2 more days", "for 1 more day": how long a PR waits for its reviewer of record alone. */
+export const forMoreDays = (until: string) => {
+  const n = daysLeft(until);
+  return `for ${n} more day${n === 1 ? '' : 's'}`;
+};
+
+/**
+ * A PR to review with a reviewer of record, in words: theirs alone for how
+ * long yet, or open to every reviewer since when. Null without one.
+ */
+export function recordWords(i: WorkItem, theirs = false): string | null {
+  const r = i.record;
+  if (!r) return null;
+  if (Date.parse(r.until) > Date.now())
+    return i.flags.record ? `${theirs ? 'theirs' : 'yours'} alone ${forMoreDays(r.until)}` : null;
+  return `open to every reviewer since ${new Date(r.until).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
 }

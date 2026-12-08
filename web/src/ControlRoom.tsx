@@ -6,6 +6,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import { weekCount } from './duty';
 import { PersonLink } from './PersonLink';
 import { api, put } from './Priorities';
 import { Big, plural, Tile } from './Pulse';
@@ -213,11 +214,11 @@ export function ControlRoomPage() {
                 <b>Team</b>
                 <span className="muted">
                   {data.steering.focus
-                    ? `Focus: ${data.steering.focus}`
+                    ? `Team Focus: ${data.steering.focus}`
                     : data.steering.focusDue
-                      ? 'The Focus ended'
-                      : 'No Focus set'}
-                  ; who signs in, and each person's areas
+                      ? 'The Team Focus ended'
+                      : 'No Team Focus set'}
+                  ; who signs in, and everyone's assigned labels and epics
                 </span>
               </a>
               <a className="plan-steer-item" href={OFFERS_PATH} onClick={follow(OFFERS_PATH)}>
@@ -227,7 +228,7 @@ export function ControlRoomPage() {
                 </span>
               </a>
               <a className="plan-steer-item" href={teamPath('access')} onClick={follow(teamPath('access'))}>
-                <b>Who sees what</b>
+                <b>Access</b>
                 <span className="muted">what each role sees, on the Team page</span>
               </a>
             </div>
@@ -543,6 +544,15 @@ function TeamLoadPanel({ team }: { team: ControlRoomModel['team'] }) {
           ['PRs', 'Their open PRs, drafts included', (r) => r.prs],
         ]}
         also={(r) => (r.also === 'qa' ? 'QA too' : null)}
+        extra={
+          team.devs.some((r) => r.reviews)
+            ? [
+                'Reviews',
+                'PRs each reviewer reviewed this week, since Monday 00:00 UTC; of how many, when their duty has a number',
+                (r) => (r.reviews ? weekCount(r.reviews.duty, r.reviews.done) : null),
+              ]
+            : undefined
+        }
       />
       <LoadGroup
         id="plan-load-qa"
@@ -589,6 +599,7 @@ function LoadGroup({
   rows,
   columns,
   also,
+  extra,
   footer,
 }: {
   id: string;
@@ -597,6 +608,8 @@ function LoadGroup({
   rows: LoadRow[];
   columns: [string, string, (r: LoadRow) => number][];
   also?: (r: LoadRow) => string | null;
+  /** A column after the total, not counted in it (the reviewers' week): its name, tip and text. */
+  extra?: [string, string, (r: LoadRow) => string | null];
   footer?: ReactNode;
 }) {
   const total = columns.length > 1;
@@ -622,6 +635,11 @@ function LoadGroup({
                   Total
                 </th>
               ) : null}
+              {extra ? (
+                <th className="plan-cell plan-load-cell" scope="col" title={extra[1]}>
+                  {extra[0]}
+                </th>
+              ) : null}
             </tr>
           </thead>
           <tbody>
@@ -641,6 +659,9 @@ function LoadGroup({
                   ))}
                   {total ? (
                     <td className="plan-cell plan-load-cell plan-total">{values.reduce((t, v) => t + v, 0)}</td>
+                  ) : null}
+                  {extra ? (
+                    <td className={`plan-cell plan-load-cell${extra[2](r) ? '' : ' muted'}`}>{extra[2](r) ?? ''}</td>
                   ) : null}
                 </tr>
               );
@@ -759,7 +780,8 @@ function ViewAsPicker({ people }: { people: ControlRoomModel['people'] }) {
 /** What the Control room asks of a planner about the Focus. */
 function focusDueText(d: FocusDue): string {
   if (d.why === 'date')
-    return `The Focus (${d.items}) ended on ${new Date(d.at).toLocaleDateString()}: it orders nothing now. Renew it or set a new one.`;
-  if (d.why === 'milestone') return `The Focus (${d.items}) ended: ${d.milestone} shipped. Renew it or set a new one.`;
-  return `The Focus (${d.items}) has no end yet: give it a date or a milestone.`;
+    return `The Team Focus (${d.items}) ended on ${new Date(d.at).toLocaleDateString()}: it orders nothing now. Renew it or set a new one.`;
+  if (d.why === 'milestone')
+    return `The Team Focus (${d.items}) ended: ${d.milestone} shipped. Renew it or set a new one.`;
+  return `The Team Focus (${d.items}) has no end yet: give it a date or a milestone.`;
 }

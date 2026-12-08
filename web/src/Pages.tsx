@@ -18,6 +18,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { Bench } from './Bench';
+import { useProfiles } from './names';
 import { PersonLink } from './PersonLink';
 import { api, put } from './Priorities';
 import { useOpenPr } from './PrPanel';
@@ -313,13 +314,16 @@ const PERSON_STAGES = [
 
 export function PersonPage({ login }: { login: string }) {
   const { data, error } = usePage<PersonModel>(`/api/people/${encodeURIComponent(login)}`);
-  useTitle(data?.login ?? login);
   const who = data?.login ?? login;
+  const { nameOf } = useProfiles();
+  const name = nameOf(who);
+  useTitle(name);
   return (
     <Shell
       title={
         <span className="person-title">
-          {who}
+          {name}
+          {name !== who ? <span className="muted person-login"> @{who}</span> : null}
           {data?.lastActive ? (
             <span className="muted">
               {' '}
@@ -731,7 +735,7 @@ export function QaPage() {
 
 const CONTRIBUTE = '/api/contribute';
 
-/** Why an issue is offered: a planner's pick, or a label of their areas. */
+/** Why an issue is offered: a planner's pick, or a label or an epic of their areas. */
 function OfferedWhy({ i }: { i: OfferedIssue }) {
   return i.why.from === 'planner' ? (
     <span className="muted" title={`Offered ${new Date(i.why.at).toLocaleString()}`}>
@@ -740,6 +744,11 @@ function OfferedWhy({ i }: { i: OfferedIssue }) {
   ) : (
     <span className="muted">matches {i.why.label}</span>
   );
+}
+
+/** A Priority on Contribute: Urgent in red, as on Today and the Board; the others in violet, as before. */
+function PriorityTag({ priority }: { priority: string }) {
+  return <span className={`tag ${priority === 'Urgent' ? 'tone-danger' : 'tone-violet'}`}>{priority}</span>;
 }
 
 function OfferedRow({
@@ -759,7 +768,7 @@ function OfferedRow({
   onWithdraw: () => void;
 }) {
   return (
-    <li className="pr">
+    <li className={`pr${i.priority === 'Urgent' ? ' urgent moving' : ''}`}>
       <div className="pr-head">
         <a className="pr-number" href={i.url} target="_blank" rel="noreferrer">
           #{i.number}
@@ -769,7 +778,7 @@ function OfferedRow({
         </a>
       </div>
       <div className="pr-meta">
-        {i.priority ? <span className="tag tone-violet">{i.priority}</span> : null}
+        {i.priority ? <PriorityTag priority={i.priority} /> : null}
         {i.status ? <span className="tag tone-muted">{i.status}</span> : null}
         {i.labels.map((l) => (
           <span key={l} className="tag tone-muted">
@@ -822,7 +831,7 @@ function TheirRows({
   return (
     <ul className="prs">
       {items.map((i) => (
-        <li key={i.number} className="pr">
+        <li key={i.number} className={`pr${i.priority === 'Urgent' ? ' urgent moving' : ''}`}>
           <div className="pr-head">
             <a className="pr-number" href={i.url} target="_blank" rel="noreferrer">
               #{i.number}
@@ -832,7 +841,7 @@ function TheirRows({
             </a>
           </div>
           <div className="pr-meta">
-            {i.priority ? <span className="tag tone-violet">{i.priority}</span> : null}
+            {i.priority ? <PriorityTag priority={i.priority} /> : null}
             {i.status ? <span className="tag tone-muted">{i.status}</span> : null}
             {'claimedAt' in i ? (
               <span className="tag tone-teal" title={new Date(i.claimedAt).toLocaleString()}>
@@ -845,7 +854,7 @@ function TheirRows({
               i.prs.map((p) => (
                 <a key={p.number} href={prPath(p.number)} onClick={follow(prPath(p.number))}>
                   PR #{p.number}
-                  {p.draft ? ' (draft)' : ''}
+                  {p.merged ? ' (merged)' : p.draft ? ' (draft)' : ''}
                 </a>
               ))
             ) : (
@@ -970,9 +979,9 @@ export function ContributePage() {
               <div className="card-body page-summary">
                 <p className="muted">
                   The issues offered to each contributor: those a planner offered, then the Todo issues nobody is
-                  assigned that carry a label of their areas (on the Team page). A claim counts as the assignment in the
-                  Hub: the issue leaves everyone else's offers and goes in the claimer's Today, until they let it go,
-                  you release it, or someone is assigned on GitHub.
+                  assigned that carry one of their assigned labels or sit under one of their assigned epics (on the Team
+                  page). A claim counts as the assignment in the Hub: the issue leaves everyone else's offers and goes
+                  in the claimer's Today, until they let it go, you release it, or someone is assigned on GitHub.
                 </p>
               </div>
             </section>
@@ -1062,7 +1071,7 @@ export function ContributePage() {
                       </Section>
                     ) : null}
                   </div>
-                  {data.yours ? <YourSide yours={data.yours} /> : null}
+                  {data.yours ? <YourSide yours={data.yours} epics={data.epics} /> : null}
                 </div>
               </div>
             ))

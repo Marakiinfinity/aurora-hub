@@ -13,17 +13,27 @@ import { askedForSteps, DESCRIPTION_LABEL, descriptionProblems } from '../domain
 import { byCreated, PR_SLOT_LABEL, PR_SLOT_LIMIT, type SlotItem, type SlotPlan, slotPlan } from '../domain/pr-slots.js';
 import { orderPrs, type PrState } from '../domain/pr-state.js';
 import {
+  areaEpicsOf,
   areasOf,
   entryName,
   type FocusItem,
   focusItems,
+  type Highlight,
+  highlightOf,
+  highlightsFor,
+  highlightsForAll,
   type LinkedIssue,
   NO_PRIORITIES,
   type ProfileEntry,
   prRankInput,
   type RankInput,
   type RankWhy,
+  type ReviewRecord,
+  type ReviewWeek,
   rankingEntries,
+  reviewRoute,
+  reviewsThisWeek,
+  reviewWeek,
   sortRanked,
   type TeamPriorities,
 } from '../domain/priorities.js';
@@ -136,6 +146,18 @@ export interface SnapshotIssue {
 }
 
 /** A PR merged lately, for the Control room's history (src/widgets/control-room.ts) and a contributor's next issue. */
+/** A merged PR that closes or refers to an open issue someone holds (./snapshot.ts loadAssignedMerged). */
+export interface AssignedMergedPr {
+  number: number;
+  title: string;
+  url: string;
+  author: string | null;
+  labels: string[];
+  /** The held issues it closes or refers to. */
+  issues: number[];
+  mergedAt: string;
+}
+
 export interface MergedPr {
   number: number;
   title: string;
@@ -184,6 +206,13 @@ export interface Snapshot extends Phase2Snapshot {
   openPrDays?: number;
   /** Review comments posted lately, for "review posted" and "being reviewed by". */
   reviewsPosted?: ReviewPosted[];
+  /**
+   * The PRs each person reviewed this week, by lower-case login
+   * (src/domain/priorities.ts `weekCounts`), from every review: counted
+   * before access scopes `reviewsPosted` to the PRs a reader sees, so a
+   * review duty counts the merged PRs too. Absent: counted from `reviewsPosted`.
+   */
+  reviewWeeks?: Record<string, number>;
   /** The Focus, reviews before new work, each person's Areas (src/domain/priorities.ts). */
   priorities?: TeamPriorities;
   /** Every open issue, bots' included: what a PR takes its Priority and labels from. */
@@ -192,6 +221,8 @@ export interface Snapshot extends Phase2Snapshot {
   crashes?: SnapshotCrash[];
   /** The planners' offers (src/domain/contribute.ts). */
   offers?: IssueOffer[];
+  /** The merged PRs naming an open issue someone holds: still that issue's PR (Contribute, quiet claims). */
+  assignedMerged?: AssignedMergedPr[];
   /** The claims counting as the assignment, already in `issues` and `board` as their assignees. */
   claims?: IssueClaim[];
   /** Days after which the Hub releases a quiet claim (./quiet-claims.ts); null or absent when it doesn't (`writes.claims` off). */
@@ -532,12 +563,24 @@ export function focusInForce(snap: Pick<Snapshot, 'priorities' | 'milestones' | 
 
 /**
  * The entries ordering `login`'s queue: the PRs to review first with reviews
- * first, the Focus in force, then their Areas. `areas`: others than theirs
- * (the planners' preview).
+ * first (the team's switch, or their review duty: `reviewWeekOf`), the Focus
+ * in force, then their Areas (labels, then epics).
+ * `areas`, `areaEpics`: others than theirs (the planners' preview).
  */
-export function queueEntries(login: string, snap: Snapshot, areas?: readonly string[]): ProfileEntry[] {
+export function queueEntries(
+  login: string,
+  snap: Snapshot,
+  areas?: readonly string[],
+  areaEpics?: readonly number[],
+): ProfileEntry[] {
   const p = snap.priorities ?? NO_PRIORITIES;
-  return rankingEntries(focusInForce(snap), p.reviewsFirst, areas ?? areasOf(p, login), focusNames(snap));
+  return rankingEntries(
+    focusInForce(snap),
+    reviewWeekOf(login, snap)?.first ?? p.reviewsFirst,
+    areas ?? areasOf(p, login),
+    focusNames(snap),
+    areaEpics ?? areaEpicsOf(p, login),
+  );
 }
 
 const linkedIssues = (snap: Snapshot) =>
@@ -556,10 +599,79 @@ const linkedIssues = (snap: Snapshot) =>
   );
 
 /**
- * The PRs ready for a review by `login`: not theirs, not drafts, nobody on
- * them, no conflict, not reviewed since, not in `exclude`.
+ * Where a PR to review goes once planners name reviewers (src/domain/priorities.ts
+ * `reviewRoute`), for `login`. Its days alone count from when it was opened, so a
+ * new commit doesn't give it back to its reviewer of record.
  */
-function reviewable(login: string, snap: Snapshot, exclude?: ReadonlySet<number>): SnapshotPr[] {
+export function routeOf(login: string, p: SnapshotPr, snap: Snapshot) {
+  return reviewRoute(
+    login,
+    p.author,
+    p.createdAt ?? p.updatedAt,
+    snap.priorities?.reviewers,
+    new Date(snap.computedAt),
+    cappedReviewers(snap),
+  );
+}
+
+/**
+ * `login`'s review week against their duty (src/domain/priorities.ts
+ * `reviewWeek`): the PRs they reviewed since Monday 00:00 UTC. Null without a duty.
+ */
+export function reviewWeekOf(login: string, snap: Snapshot): ReviewWeek | null {
+  const duty = snap.priorities?.reviewDuty?.[login.toLowerCase()];
+  return duty ? reviewWeek(duty, weekDone(login, snap)) : null;
+}
+
+/** The PRs `login` reviewed this week (Snapshot `reviewWeeks`). */
+export function weekDone(login: string, snap: Pick<Snapshot, 'reviewWeeks' | 'reviewsPosted' | 'computedAt'>) {
+  return snap.reviewWeeks
+    ? (snap.reviewWeeks[login.toLowerCase()] ?? 0)
+    : reviewsThisWeek(login, snap.reviewsPosted ?? [], new Date(snap.computedAt));
+}
+
+/** The reviewers at their weekly cap ("up to", reached): a contributor's PR they hold goes to every reviewer. */
+export function cappedReviewers(snap: Snapshot): ReadonlySet<string> {
+  return new Set(Object.keys(snap.priorities?.reviewDuty ?? {}).filter((l) => reviewWeekOf(l, snap)?.left === 0));
+}
+
+/** The issues and PRs highlighted for `login` by name (not for everyone). */
+export const namedFor = (login: string, snap: Pick<Snapshot, 'priorities'>) =>
+  new Set((snap.priorities?.highlights ?? []).filter((h) => h.for.includes(login.toLowerCase())).map((h) => h.number));
+
+/** What reviewers being named holds back from `login`'s PRs to review. */
+export interface ReviewHold {
+  /** Not a reviewer while some are named: how many PRs would have been suggested to them. */
+  quiet: number;
+  /** A reviewer's: the PRs waiting for another reviewer of record, until when. */
+  held: { number: number; title: string; url: string; record: ReviewRecord }[];
+}
+
+/** The PRs ready for `login`'s review that the reviewers named keep from them, and why. */
+export function reviewHold(login: string, snap: Snapshot): ReviewHold {
+  const out: ReviewHold = { quiet: 0, held: [] };
+  if (!Object.keys(snap.priorities?.reviewers ?? {}).length) return out;
+  const me = login.toLowerCase();
+  const reviewer = Object.hasOwn(snap.priorities?.reviewers ?? {}, me);
+  const named = namedFor(me, snap);
+  for (const p of reviewable(me, snap, undefined, false)) {
+    const r = routeOf(me, p, snap);
+    if (r.suggest || named.has(p.number)) continue;
+    if (!reviewer) out.quiet++;
+    else if (r.record) out.held.push({ number: p.number, title: p.title, url: p.url, record: r.record });
+  }
+  out.held.sort((a, b) => a.record.until.localeCompare(b.record.until) || a.number - b.number);
+  return out;
+}
+
+/**
+ * The PRs ready for a review by `login`: not theirs, not drafts, nobody on
+ * them, no conflict, not reviewed since, not in `exclude`; once planners
+ * name reviewers, only those routed to them (`routed`, routeOf).
+ */
+function reviewable(login: string, snap: Snapshot, exclude?: ReadonlySet<number>, routed = true): SnapshotPr[] {
+  // A PR highlighted for them by name is theirs to review, whomever the routing would give it.
+  const named = namedFor(login, snap);
   const mineSince = (p: SnapshotPr) =>
     (snap.reviewsPosted ?? []).some(
       (r) => r.pr === p.number && r.author.toLowerCase() === login && r.at >= p.updatedAt,
@@ -573,7 +685,8 @@ function reviewable(login: string, snap: Snapshot, exclude?: ReadonlySet<number>
       !(p.reviewing ?? []).length &&
       p.mergeable !== 'CONFLICTING' &&
       !mineSince(p) &&
-      !exclude?.has(p.number),
+      !exclude?.has(p.number) &&
+      (!routed || named.has(p.number) || routeOf(login, p, snap).suggest),
   );
 }
 
@@ -586,9 +699,17 @@ export function prRankInputOf(
   snap: Snapshot,
   review = false,
   linked = linkedIssues(snap),
+  lit: ReadonlyMap<number, Highlight> = NO_HIGHLIGHTS,
 ): (p: SnapshotPr) => RankInput {
-  return (p) => prRankInput({ ...p, createdAt: p.createdAt ?? null }, linked, review);
+  return (p) => {
+    const input = prRankInput({ ...p, createdAt: p.createdAt ?? null }, linked, review);
+    const highlight = highlightOf(lit, p.number);
+    return highlight ? { ...input, highlight } : input;
+  };
 }
+
+/** No highlight: the order as before. */
+const NO_HIGHLIGHTS: ReadonlyMap<number, Highlight> = new Map();
 
 /** An issue's milestone and epic, as a Focus item can match them. */
 export const issuePlace = (i: Pick<SnapshotIssue, 'milestone' | 'epic'> | undefined) => ({
@@ -596,25 +717,43 @@ export const issuePlace = (i: Pick<SnapshotIssue, 'milestone' | 'epic'> | undefi
   epics: typeof i?.epic === 'number' ? [i.epic] : [],
 });
 
-const issueInput = (i: SnapshotIssue): RankInput => ({
-  priority: i.priority ?? null,
-  priorityRank: i.priorityRank ?? null,
-  labels: i.labels,
-  ...issuePlace(i),
-  since: i.createdAt ?? i.updatedAt,
-});
+const issueInput = (i: SnapshotIssue, lit: ReadonlyMap<number, Highlight> = NO_HIGHLIGHTS): RankInput => {
+  const highlight = highlightOf(lit, i.number);
+  return {
+    priority: i.priority ?? null,
+    priorityRank: i.priorityRank ?? null,
+    labels: i.labels,
+    ...issuePlace(i),
+    since: i.createdAt ?? i.updatedAt,
+    ...(highlight ? { highlight } : {}),
+  };
+};
 
-/** PRs ready for a review in queue order for `entries`, each with what placed it; the limits' leftovers counted. */
-export function rankPrs(prs: SnapshotPr[], snap: Snapshot, entries: ProfileEntry[], linked = linkedIssues(snap)) {
-  return sortRanked(prs, prRankInputOf(snap, true, linked), entries);
+/**
+ * PRs ready for a review in queue order for `entries`, each with what placed
+ * it; the limits' leftovers counted. `lit`: the highlights that lift them.
+ */
+export function rankPrs(
+  prs: SnapshotPr[],
+  snap: Snapshot,
+  entries: ProfileEntry[],
+  linked = linkedIssues(snap),
+  lit: ReadonlyMap<number, Highlight> = NO_HIGHLIGHTS,
+) {
+  return sortRanked(prs, prRankInputOf(snap, true, linked, lit), entries);
 }
 
 /** Issues in queue order for `entries`, each with what placed it; the limits' leftovers counted. */
-export function rankIssues(items: SnapshotIssue[], entries: ProfileEntry[], claimed = new Set<number>()) {
+export function rankIssues(
+  items: SnapshotIssue[],
+  entries: ProfileEntry[],
+  claimed = new Set<number>(),
+  lit: ReadonlyMap<number, Highlight> = NO_HIGHLIGHTS,
+) {
   // By number first: the sort is stable, so equal keys keep one order between recomputes.
   return sortRanked(
     [...items].sort((a, b) => a.number - b.number),
-    issueInput,
+    (i) => issueInput(i, lit),
     entries,
     (i) => claimed.has(i.number),
   );
@@ -634,17 +773,19 @@ function upNext(
   claimed = new Set<number>(),
 ): { up: UpItem[]; limited: number } {
   const linked = linkedIssues(snap);
-  const rankedPrs = rankPrs(prs, snap, entries, linked);
-  const rankedIssues = rankIssues(issues, entries, claimed);
+  // Nobody's own list: the highlights for everyone lift it.
+  const lit = highlightsForAll(snap.priorities);
+  const rankedPrs = rankPrs(prs, snap, entries, linked, lit);
+  const rankedIssues = rankIssues(issues, entries, claimed, lit);
   type Row = { kind: 'pr'; pr: SnapshotPr } | { kind: 'issue'; issue: SnapshotIssue };
   const rows: Row[] = [
     ...rankedPrs.items.slice(0, prCount).map(({ item }) => ({ kind: 'pr' as const, pr: item })),
     ...rankedIssues.items.map(({ item }) => ({ kind: 'issue' as const, issue: item })),
   ];
-  const toReview = prRankInputOf(snap, true, linked);
+  const toReview = prRankInputOf(snap, true, linked, lit);
   const merged = sortRanked(
     rows,
-    (r) => (r.kind === 'pr' ? toReview(r.pr) : issueInput(r.issue)),
+    (r) => (r.kind === 'pr' ? toReview(r.pr) : issueInput(r.issue, lit)),
     entries,
     (r) => r.kind === 'issue' && claimed.has(r.issue.number),
   );
@@ -662,7 +803,8 @@ export function focusView(login: string, snap: Snapshot): QueueFocus {
   const { items } = focusInForce(snap);
   const names = focusNames(snap);
   const team = items.map((i) => entryName({ ...i, hard: false, name: names(i) })).join(', ');
-  return { team: team || null, areas: areasOf(snap.priorities ?? NO_PRIORITIES, login).length > 0 };
+  const p = snap.priorities ?? NO_PRIORITIES;
+  return { team: team || null, areas: areasOf(p, login).length > 0 || areaEpicsOf(p, login).length > 0 };
 }
 
 /**
@@ -678,7 +820,8 @@ export const PREVIEW_COUNT = NEXT_COUNT + 9;
  * out.
  */
 export function previewQueue(snap: Snapshot, entries: ProfileEntry[]) {
-  const { up, limited } = upNext(reviewable('', snap), queueable(snap), snap, entries, NEXT_COUNT);
+  // Anyone's PRs: not routed, or named reviewers would empty the preview of PRs.
+  const { up, limited } = upNext(reviewable('', snap, undefined, false), queueable(snap), snap, entries, NEXT_COUNT);
   return { up: up.slice(0, PREVIEW_COUNT), limited };
 }
 
@@ -687,7 +830,9 @@ export function previewQueue(snap: Snapshot, entries: ProfileEntry[]) {
  * the limits, and the ones the limits took a place from: those that would
  * have been suggested without them. Today and a person's page share it.
  * `exclude`: PRs that are theirs to review elsewhere (a re-review) or wait
- * on their author: they take no place.
+ * on their author: they take no place. A review duty of "up to" N a week
+ * keeps what is left of N (`reviewWeekOf`), none at the cap; a PR the
+ * planners highlight for them by name still shows, and takes no place.
  */
 export function nextReviews(
   login: string,
@@ -697,13 +842,27 @@ export function nextReviews(
 ) {
   const all = reviewable(login, snap, exclude);
   const linked = linkedIssues(snap);
-  const items = rankPrs(all, snap, entries, linked).items.slice(0, NEXT_COUNT);
+  const lit = highlightsFor(login, snap.priorities);
+  const left = reviewWeekOf(login, snap)?.left ?? null;
+  const named = left === null ? new Set<number>() : namedFor(login, snap);
+  let room = left ?? NEXT_COUNT;
+  const fits = (n: number) => {
+    if (named.has(n)) return true;
+    if (room <= 0) return false;
+    room--;
+    return true;
+  };
+  const items = rankPrs(all, snap, entries, linked, lit)
+    .items.slice(0, NEXT_COUNT)
+    .filter(({ item }) => fits(item.number));
   const kept = new Set(items.map(({ item }) => item.number));
   // The same order with every limit made a priority: a superset, in the same keys.
+  // Past the weekly cap, none: the cap leaves them out, not the limits.
   const soft = entries.map((e) => ({ ...e, hard: false }));
-  const leftOut = rankPrs(all, snap, soft, linked)
+  const leftOut = rankPrs(all, snap, soft, linked, lit)
     .items.slice(0, NEXT_COUNT)
-    .flatMap(({ item }) => (kept.has(item.number) ? [] : [item]));
+    .flatMap(({ item }) => (kept.has(item.number) || named.has(item.number) ? [] : [item]))
+    .slice(0, left === null ? NEXT_COUNT : room);
   return { items, leftOut };
 }
 

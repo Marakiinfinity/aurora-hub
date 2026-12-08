@@ -59,6 +59,12 @@ export interface ReviewPosted {
    * author's, then a re-review. Absent from rows built before it: false.
    */
   askedChanges?: boolean;
+  /**
+   * Posted by the PR's own author (the agents' workflow posts a `## Review`
+   * on its own PR): not a review of someone else's, so a review duty doesn't
+   * count it (src/domain/priorities.ts `weekCounts`). Absent: false.
+   */
+  own?: boolean;
 }
 
 export interface WorkSnapshot {

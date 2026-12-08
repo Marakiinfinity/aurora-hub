@@ -1,19 +1,26 @@
-// The Team page (`/plan/team`), the planners' alone: who signs in and how,
-// what steers their work, and who sees what, in one place. The team's Focus
-// at the top, in the Control room's style; then four tabs, each with its own
-// address: People (the roster as a table: roles, areas, access, ways in,
-// last seen; a row opens a side panel to edit that person), Who sees what
-// (the access table), Ways in (the sign-in teams and logins) and History
-// (the access and the priorities' changes, newest first). It took over the
-// Access and Priorities pages, whose addresses lead here.
+// The Team page (`/plan/team`), the planners' alone: who is on the team, what
+// steers their work, and who sees what, in one place. A large title with the
+// count and a search; the cards band (Highlighted, which opens its list);
+// the Priorities (the Team Focus, reviews first, open issues suggested to
+// devs) as one grouped list; then four tabs, each with its own address:
+// People (the roster grouped by highest role, as a guild roster is; a row
+// opens that person's sheet), Access (who sees what), Sign-In (the sign-in
+// teams and logins) and History (the access and the priorities' changes,
+// newest first). It took over the Access and Priorities pages, whose
+// addresses lead here.
 
-import { IconExternalLink, IconEye, IconX } from '@tabler/icons-react';
+import { IconChevronRight, IconExternalLink, IconEye, IconSearch, IconX } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Role } from '../../src/access/access';
-import { AccessSources, AccessTable, ExceptionTags, PersonAccess, ROLE_TITLES, useAccess } from './Access';
-import { FocusCard, PersonAreas, usePriorities } from './Priorities';
-import { follow, personPath, TEAM_TABS, type TeamTab, teamPath, viewAsPath } from './route';
+import { AccessSources, AccessTable, PersonAccess, ROLE_TITLES, useAccess } from './Access';
+import { DUTY_NAMES } from './duty';
+import { HighlightedCard } from './Highlight';
+import { CustomRoleTag, useProfiles } from './names';
+import { PersonAreas, PersonReviews, PrioritiesList, usePriorities } from './Priorities';
+import { CustomRoleField, NicknameField } from './Profile';
+import { byRank, grouped, matches, type RosterGroup, wolf } from './roster';
+import { follow, navigate, personPath, TEAM_TABS, type TeamTab, teamPath, viewAsPath } from './route';
 import { Since } from './time';
 import { setPageTitle } from './title';
 import type { AccessAnswer, AccessPerson, PrioritiesAnswer, SessionUser } from './types';
@@ -24,8 +31,8 @@ export const TEAM_PATH = teamPath();
 
 const TAB_NAMES: Record<TeamTab, string> = {
   people: 'People',
-  access: 'Who sees what',
-  sources: 'Ways in',
+  access: 'Access',
+  sources: 'Sign-In',
   history: 'History',
 };
 
@@ -59,8 +66,16 @@ export function TeamPage({ tab }: { tab: TeamTab }) {
 interface Member {
   login: string;
   access: AccessPerson | null;
+  roles: string[];
   areas: string[];
   shared: string[];
+  /** The epics they are assigned (with their titles), and those someone else has too. */
+  epics: { number: number; title: string }[];
+  sharedEpics: number[];
+  /** Named a reviewer of PRs, with their weekly duty and this week's count. */
+  reviewer: { duty: PrioritiesAnswer['reviewers'][number]['duty']; week: number } | null;
+  /** The reviewers of record this contributor's PRs go to first. */
+  recordBy: string[];
 }
 
 function membersOf(a: AccessAnswer, p: PrioritiesAnswer): Member[] {
@@ -69,15 +84,34 @@ function membersOf(a: AccessAnswer, p: PrioritiesAnswer): Member[] {
     const k = login.toLowerCase();
     const found = byLogin.get(k);
     if (found) return found;
-    const m: Member = { login, access: null, areas: [], shared: [] };
+    const m: Member = {
+      login,
+      access: null,
+      roles: [],
+      areas: [],
+      shared: [],
+      epics: [],
+      sharedEpics: [],
+      reviewer: null,
+      recordBy: [],
+    };
     byLogin.set(k, m);
     return m;
   };
-  for (const x of a.people) Object.assign(of(x.login), { login: x.login, access: x });
+  for (const x of a.people) Object.assign(of(x.login), { login: x.login, access: x, roles: x.roles });
   for (const x of p.people) {
     const m = of(x.login);
     m.areas = x.areas;
     m.shared = x.overlaps.map((o) => o.label.toLowerCase());
+    m.epics = (x.epics ?? []).map((n) => ({
+      number: n,
+      title: p.epics.find((e) => e.number === n)?.title ?? `epic #${n}`,
+    }));
+    m.sharedEpics = (x.epicOverlaps ?? []).map((o) => o.epic);
+  }
+  for (const r of p.reviewers ?? []) {
+    of(r.login).reviewer = { duty: r.duty, week: r.week };
+    for (const c of r.contributors) of(c).recordBy.push(r.login);
   }
   return [...byLogin.values()].sort((x, y) => x.login.localeCompare(y.login, 'en', { sensitivity: 'base' }));
 }
@@ -86,6 +120,8 @@ function Body({ tab }: { tab: TeamTab }) {
   const a = useAccess();
   const p = usePriorities();
   const [open, setOpen] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const { profileOf } = useProfiles();
   const members = useMemo(() => (a.data && p.data ? membersOf(a.data, p.data) : []), [a.data, p.data]);
   // A failed refresh keeps the page as it was: only a first read that fails says so.
   const error = (!a.data && a.error) || (!p.data && p.error);
@@ -96,25 +132,40 @@ function Body({ tab }: { tab: TeamTab }) {
 
   return (
     <>
-      <header className="plan-head">
+      <header className="team-hero">
         <div>
-          <h2>Team</h2>
-          <p className="muted plan-lead">
-            {members.length} {members.length === 1 ? 'person' : 'people'} · {signedIn} signed in · {a.data.teams.length}{' '}
-            {a.data.teams.length === 1 ? 'team' : 'teams'}
+          <h1>Team</h1>
+          <p className="muted team-count">
+            {members.length} {members.length === 1 ? 'person' : 'people'} · {signedIn} signed in
           </p>
         </div>
+        <label className="team-search">
+          <IconSearch size={16} aria-hidden />
+          <input
+            type="search"
+            placeholder="Search"
+            aria-label="Search people"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              // The roster is what a search looks through: it shows it.
+              if (tab !== 'people' && e.target.value) navigate(teamPath('people'));
+            }}
+          />
+        </label>
       </header>
       {failed ? <p className="hint tone-danger">{failed.message}</p> : null}
 
-      <section className="plan-section team-focus" aria-labelledby="team-focus">
-        <header className="plan-section-head">
-          <h3 id="team-focus">Focus</h3>
-        </header>
-        <FocusCard p={p} data={p.data} />
+      <section className="team-band" aria-label="At a glance">
+        <HighlightedCard me={p.data.login} />
       </section>
 
-      <nav className="segmented team-tabs" aria-label="The Team page's tabs">
+      <section className="team-section" aria-labelledby="team-priorities">
+        <h2 id="team-priorities">Priorities</h2>
+        <PrioritiesList p={p} data={p.data} />
+      </section>
+
+      <nav className="segmented quiet team-tabs" aria-label="The Team page's tabs">
         {TEAM_TABS.map((t) => (
           <a
             key={t}
@@ -129,7 +180,11 @@ function Body({ tab }: { tab: TeamTab }) {
       </nav>
 
       {tab === 'people' ? (
-        <Roster members={members} access={a.data} onOpen={setOpen} />
+        <Roster
+          members={members.filter((m) => matches(m.login, query, profileOf(m.login)?.nickname))}
+          access={a.data}
+          onOpen={setOpen}
+        />
       ) : tab === 'access' ? (
         <AccessTable a={a} data={a.data} />
       ) : tab === 'sources' ? (
@@ -138,14 +193,17 @@ function Body({ tab }: { tab: TeamTab }) {
         <History access={a.data} priorities={p.data} />
       )}
 
-      <PersonPanel
+      <PersonSheet
         member={members.find((m) => m.login.toLowerCase() === open?.toLowerCase()) ?? null}
         failed={failed}
         onClose={() => setOpen(null)}
         body={(m) => (
           <>
+            <NicknameField login={m.login} sheet />
             <PersonAccess a={a} data={a.data as AccessAnswer} login={m.login} />
             <PersonAreas p={p} data={p.data as PrioritiesAnswer} login={m.login} />
+            <PersonReviews p={p} data={p.data as PrioritiesAnswer} login={m.login} />
+            <CustomRoleField login={m.login} />
           </>
         )}
         teams={a.data.teams}
@@ -167,19 +225,77 @@ function waysIn(m: Member, teams: AccessAnswer['teams']): string[] {
   );
 }
 
-function RoleTags({ roles }: { roles: string[] }) {
+/** The Aurora wolf, next to the name of devs and above. */
+function Wolf({ size }: { size: number }) {
+  return (
+    <img
+      className="team-wolf"
+      src="/icons/aurora-wolf.svg"
+      alt="Aurora team"
+      title="Aurora team"
+      width={size}
+      height={size}
+    />
+  );
+}
+
+/**
+ * Someone's custom role, their roles as tags, and Reviewer when the planners
+ * named them one (not a role: who is suggested PRs to review).
+ */
+function RoleTags({ login, roles, reviewer = false }: { login: string; roles: string[]; reviewer?: boolean }) {
+  const custom = useProfiles().profileOf(login)?.customRole;
   return (
     <span className="rule-tags">
-      {roles.map((r) => (
+      {custom ? <CustomRoleTag role={custom} /> : null}
+      {byRank(roles).map((r) => (
         <span key={r} className={`tag ${r === 'planner' ? 'tone-teal' : 'tone-violet'}`}>
           {ROLE_TITLES[r as Role] ?? r}
         </span>
       ))}
+      {reviewer ? (
+        <span className="tag tone-teal team-reviewer" title="Reviews PRs">
+          Reviewer
+        </span>
+      ) : null}
     </span>
   );
 }
 
-/** The roster as a table: a row opens that person's side panel. */
+/**
+ * What a row says under the name: their login when a nickname shows instead,
+ * how they get in, then only what differs from their roles.
+ */
+function statusLine(m: Member, teams: AccessAnswer['teams'], nicknamed: boolean, nameOf: (l: string) => string) {
+  const access = m.access?.planner ? 'Full Access' : m.access?.exceptions ? 'Custom Access' : null;
+  const record = m.recordBy.length ? `Reviewer: ${m.recordBy.map(nameOf).join(', ')}` : null;
+  return [nicknamed ? `@${m.login}` : null, waysIn(m, teams).join(', ') || 'No way in', access, record]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** A reviewer's week in the roster: the duty's name, the count, and a meter against a Goal or a Limit. */
+function WeekCell({ reviewer }: { reviewer: Member['reviewer'] }) {
+  if (!reviewer) return <span className="muted">—</span>;
+  const { duty, week } = reviewer;
+  const goal = duty && 'count' in duty ? duty.count : null;
+  return (
+    <span className="team-week" title="Their weekly reviews, since Monday 00:00 UTC">
+      <span className="team-week-line">
+        <span className="muted">{duty ? DUTY_NAMES[duty.kind] : 'No duty'}</span>{' '}
+        <b>{goal !== null ? `${week} of ${goal}` : week}</b>
+      </span>
+      <span className="meter">
+        <span
+          className={duty?.kind === 'upTo' && goal !== null && week >= goal ? 'full' : ''}
+          style={{ width: `${goal !== null ? Math.min(100, Math.round((week / goal) * 100)) : week ? 100 : 0}%` }}
+        />
+      </span>
+    </span>
+  );
+}
+
+/** The roster: filter chips by group, then each group with its count; a row opens that person's sheet. */
 function Roster({
   members,
   access,
@@ -189,88 +305,108 @@ function Roster({
   access: AccessAnswer;
   onOpen: (login: string) => void;
 }) {
+  const [only, setOnly] = useState<RosterGroup | 'all'>('all');
+  const { nameOf, profileOf } = useProfiles();
+  // Each group in the order of the names it shows.
+  const groups = grouped(
+    [...members].sort((x, y) => nameOf(x.login).localeCompare(nameOf(y.login), 'en', { sensitivity: 'base' })),
+  );
+  const shown = groups.filter((g) => only === 'all' || g.key === only);
   return (
     <>
-      <p className="hint">
-        Everyone who may sign in: the sign-in teams' members (read from GitHub every 10 minutes), the people let in by
-        their login and the owners in hub.config.yaml, whether or not they have signed in yet. Open a row to give
-        someone areas or an exception to their roles.
-      </p>
-      <div className="plan-table-wrap">
-        <table className="plan-table team-table">
-          <thead>
-            <tr>
-              <th className="plan-cell">Person</th>
-              <th className="plan-cell">Roles</th>
-              <th className="plan-cell">Areas</th>
-              <th className="plan-cell">Access</th>
-              <th className="plan-cell">Ways in</th>
-              <th className="plan-cell">Last seen</th>
-            </tr>
-          </thead>
-          <tbody>
-            {members.map((m) => (
-              <tr key={m.login}>
-                <td className="plan-cell plan-who">
-                  <button
-                    type="button"
-                    className="team-person"
-                    aria-label={`Open ${m.login}`}
-                    onClick={() => onOpen(m.login)}
-                  >
-                    <AvatarDot login={m.login} />
-                    <span>{m.login}</span>
-                  </button>
-                </td>
-                <td className="plan-cell">
-                  {m.access?.roles.length ? <RoleTags roles={m.access.roles} /> : <span className="muted">none</span>}
-                </td>
-                <td className="plan-cell">
-                  <span className="rule-tags">
-                    {m.areas.map((l) => (
-                      <span
-                        key={l}
-                        className={`tag ${m.shared.includes(l.toLowerCase()) ? 'tone-amber' : 'tone-violet'}`}
-                        title={m.shared.includes(l.toLowerCase()) ? 'Someone else has it too' : undefined}
-                      >
-                        {l}
-                        {m.shared.includes(l.toLowerCase()) ? (
-                          <span className="visually-hidden">, someone else's too</span>
-                        ) : null}
-                      </span>
-                    ))}
-                  </span>
-                </td>
-                <td className="plan-cell">
-                  {m.access?.planner ? (
-                    <span className="muted">everything</span>
-                  ) : m.access?.exceptions ? (
-                    <ExceptionTags ex={m.access.exceptions} />
-                  ) : (
-                    <span className="muted">their roles'</span>
-                  )}
-                </td>
-                <td className="plan-cell">
-                  <span className="muted">{waysIn(m, access.teams).join(', ') || 'none'}</span>
-                </td>
-                <td className="plan-cell">
-                  {m.access?.lastSignInAt ? (
-                    <Since at={m.access.lastSignInAt} />
-                  ) : (
-                    <span className="muted">not yet</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="team-chips" role="toolbar" aria-label="Show">
+        {[
+          { key: 'all' as const, name: 'All', count: members.length },
+          ...groups.map((g) => ({ key: g.key, name: g.name, count: g.people.length })),
+        ].map((c) => (
+          <button
+            key={c.key}
+            type="button"
+            className={`team-chip${only === c.key ? ' active' : ''}`}
+            aria-pressed={only === c.key}
+            onClick={() => setOnly(c.key)}
+          >
+            {c.name} <span className="segmented-count">{c.count}</span>
+          </button>
+        ))}
       </div>
+      {shown.length ? null : <p className="empty">Nobody matches.</p>}
+      {shown.map((g) => (
+        <section key={g.key} className="team-group" aria-labelledby={`team-group-${g.key}`}>
+          <h3 id={`team-group-${g.key}`}>
+            {g.name} <span className="muted">{g.people.length}</span>
+          </h3>
+          <ul className="card team-roster" aria-label={g.name}>
+            {g.people.map((m) => (
+              <li key={m.login}>
+                <button
+                  type="button"
+                  className="team-row"
+                  aria-label={`Open ${m.login}`}
+                  title={`@${m.login}`}
+                  onClick={() => onOpen(m.login)}
+                >
+                  <AvatarDot login={m.login} />
+                  <span className="team-row-who">
+                    <span className="team-row-name">
+                      <span className="team-name">{nameOf(m.login)}</span>
+                      {wolf(m.roles) ? <Wolf size={18} /> : null}
+                      <RoleTags login={m.login} roles={m.roles} reviewer={!!m.reviewer} />
+                      {m.areas.length || m.epics.length ? (
+                        <>
+                          <span className="team-dot" aria-hidden>
+                            ·
+                          </span>
+                          <span className="team-row-areas rule-tags">
+                            {m.areas.map((l) => (
+                              <span
+                                key={l}
+                                className={`tag ${m.shared.includes(l.toLowerCase()) ? 'tone-amber' : 'tone-muted'}`}
+                                title={m.shared.includes(l.toLowerCase()) ? 'Someone else has it too' : undefined}
+                              >
+                                {l}
+                                {m.shared.includes(l.toLowerCase()) ? (
+                                  <span className="visually-hidden">, someone else's too</span>
+                                ) : null}
+                              </span>
+                            ))}
+                            {m.epics.map(({ number: n, title }) => (
+                              <span
+                                key={`epic-${n}`}
+                                className={`tag ${m.sharedEpics.includes(n) ? 'tone-amber' : 'tone-muted'}`}
+                                title={title + (m.sharedEpics.includes(n) ? ', someone else has it too' : '')}
+                              >
+                                #{n}
+                                {m.sharedEpics.includes(n) ? (
+                                  <span className="visually-hidden">, someone else's too</span>
+                                ) : null}
+                              </span>
+                            ))}
+                          </span>
+                        </>
+                      ) : null}
+                    </span>
+                    <span className="team-row-line">
+                      {statusLine(m, access.teams, !!profileOf(m.login)?.nickname, nameOf)}
+                    </span>
+                  </span>
+                  <WeekCell reviewer={m.reviewer} />
+                  <span className="team-row-seen muted">
+                    {m.access?.lastSignInAt ? <Since at={m.access.lastSignInAt} /> : 'Not yet'}
+                  </span>
+                  <IconChevronRight size={16} className="muted" aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </>
   );
 }
 
-/** Someone's side panel: their roles and ways in, their access, their areas. */
-function PersonPanel({
+/** Someone's sheet: who they are and how they get in, then their access, assigned labels and epics, and reviews. */
+function PersonSheet({
   member,
   failed,
   onClose,
@@ -284,6 +420,7 @@ function PersonPanel({
   body: (m: Member) => React.ReactNode;
   teams: AccessAnswer['teams'];
 }) {
+  const { nameOf, profileOf } = useProfiles();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
@@ -293,7 +430,7 @@ function PersonPanel({
   }, [member]);
   useEffect(() => {
     const d = ref.current;
-    // A click beside the panel, on its backdrop, closes it.
+    // A click beside the sheet, on its backdrop, closes it.
     const outside = (e: globalThis.MouseEvent) => {
       if (e.target === d) onClose();
     };
@@ -301,41 +438,57 @@ function PersonPanel({
     return () => d?.removeEventListener('click', outside);
   }, [onClose]);
   return (
-    <dialog ref={ref} className="pr-panel team-panel" aria-label={member ? member.login : 'Person'} onClose={onClose}>
+    <dialog
+      ref={ref}
+      className="pr-panel team-panel"
+      aria-label={member ? nameOf(member.login) : 'Person'}
+      onClose={onClose}
+    >
       {member ? (
         <div className="dialog-body">
-          <header className="dialog-head">
-            <h2>
-              <AvatarDot login={member.login} /> {member.login}
-            </h2>
-            <a className="button" href={personPath(member.login)} onClick={follow(personPath(member.login))}>
-              <IconExternalLink size={16} />
-              Their page
-            </a>
-            <a className="button" href={viewAsPath(member.login)} onClick={follow(viewAsPath(member.login))}>
-              <IconEye size={16} />
-              View as
-            </a>
-            <button type="button" className="icon-button" aria-label="Close" title="Close" onClick={onClose}>
-              <IconX size={18} />
-            </button>
+          <header className="sheet-head">
+            <div className="sheet-who">
+              <AvatarDot login={member.login} />
+              <div>
+                <h2>
+                  {nameOf(member.login)}
+                  {wolf(member.roles) ? <Wolf size={24} /> : null}
+                </h2>
+                {member.roles.length || member.reviewer || profileOf(member.login)?.customRole ? (
+                  <RoleTags login={member.login} roles={member.roles} reviewer={!!member.reviewer} />
+                ) : (
+                  <span className="muted">No role</span>
+                )}
+                <p className="muted sheet-seen">
+                  {profileOf(member.login)?.nickname ? `@${member.login} · ` : null}
+                  {member.access?.lastSignInAt ? (
+                    <>
+                      Last seen <Since at={member.access.lastSignInAt} />
+                    </>
+                  ) : (
+                    'Not signed in yet'
+                  )}
+                  {' · '}
+                  {waysIn(member, teams).join(', ') || 'On no team, login or owners list: they can no longer sign in'}
+                </p>
+              </div>
+              <button type="button" className="icon-button" aria-label="Close" title="Close" onClick={onClose}>
+                <IconX size={18} />
+              </button>
+            </div>
+            <div className="sheet-actions">
+              <a className="button" href={personPath(member.login)} onClick={follow(personPath(member.login))}>
+                <IconExternalLink size={16} />
+                Profile
+              </a>
+              <a className="button" href={viewAsPath(member.login)} onClick={follow(viewAsPath(member.login))}>
+                <IconEye size={16} />
+                View As
+              </a>
+            </div>
           </header>
-          <div className="panel-content">
+          <div className="panel-content sheet-content">
             {failed ? <p className="hint tone-danger">{failed.message}</p> : null}
-            <h3>Roles</h3>
-            {member.access?.roles.length ? <RoleTags roles={member.access.roles} /> : <p className="muted">None.</p>}
-            <p className="hint">
-              {waysIn(member, teams).length
-                ? `Through ${waysIn(member, teams).join(', ')}. `
-                : 'On no team, login or owners list: they can no longer sign in. '}
-              {member.access?.lastSignInAt ? (
-                <>
-                  Last seen <Since at={member.access.lastSignInAt} />.
-                </>
-              ) : (
-                'Not signed in yet.'
-              )}
-            </p>
             {body(member)}
           </div>
         </div>

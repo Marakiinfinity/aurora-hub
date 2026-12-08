@@ -8,9 +8,12 @@ import type { Db } from '../../src/db/client.js';
 import { fromGraphQl } from '../../src/domain/pr-input.js';
 import { classify } from '../../src/domain/pr-state.js';
 import {
+  areaEpicsOf,
   compareRanked,
   currentMilestone,
+  epicOverlapsOf,
   type Focus,
+  type FocusItem,
   focusEnded,
   focusItems,
   overlapsOf,
@@ -23,7 +26,7 @@ import {
   withinLimits,
 } from '../../src/domain/priorities.js';
 import { buildServer } from '../../src/http/server.js';
-import { cleanAreas, cleanFocus, loadTeamPriorities } from '../../src/priorities/store.js';
+import { cleanAreaEpics, cleanAreas, cleanFocus, loadTeamPriorities, setAreas } from '../../src/priorities/store.js';
 import { localBus } from '../../src/redis.js';
 import {
   buildMe,
@@ -73,6 +76,27 @@ describe('Areas', () => {
     expect(cleanAreas('bug')).toMatch(/list/);
     expect(cleanAreas([''])).toMatch(/label/);
     expect(cleanAreas(Array.from({ length: 31 }, (_, i) => `l${i}`))).toMatch(/at most/);
+  });
+
+  it("finds the epics someone else's Areas have: a warning, the first holder by name", () => {
+    const areaEpics = { bob: [40, 41], carol: [42], dan: [40] };
+    expect(epicOverlapsOf([40, 42, 43], 'carol', areaEpics)).toEqual([{ epic: 40, owner: 'bob' }]);
+    expect(epicOverlapsOf([40], 'Bob', areaEpics)).toEqual([{ epic: 40, owner: 'dan' }]);
+  });
+
+  it("checks an Areas' epics from the page: issue numbers, each once; none sent is none", () => {
+    expect(cleanAreaEpics([40, 41, 40])).toEqual([40, 41]);
+    expect(cleanAreaEpics(undefined)).toEqual([]);
+    expect(cleanAreaEpics(40)).toMatch(/list/);
+    expect(cleanAreaEpics(['40'])).toMatch(/issue number/);
+    expect(cleanAreaEpics([0])).toMatch(/issue number/);
+    expect(cleanAreaEpics(Array.from({ length: 31 }, (_, i) => i + 1))).toMatch(/at most/);
+  });
+
+  it('reads the epics of someone with none as none, priorities from before them included', () => {
+    const before: TeamPriorities = { focus: null, reviewsFirst: false, areas: { bob: ['ui'] } };
+    expect(areaEpicsOf(before, 'bob')).toEqual([]);
+    expect(areaEpicsOf({ ...before, areaEpics: { bob: [40] } }, 'Bob')).toEqual([40]);
   });
 });
 
@@ -152,6 +176,31 @@ describe('the queue order', () => {
     // Focus only with no Focus in force limits nothing.
     expect(rankingEntries({ items: [], only: true }, true, [])).toEqual([{ review: true, hard: false }]);
     expect(rankingEntries({ items: [], only: false }, false, [])).toEqual([]);
+  });
+
+  it("places an item under an epic of someone's Areas after their labels, and changes nothing without one", () => {
+    const names = (i: FocusItem) => ('epic' in i && i.epic === 40 ? 'Known stack' : undefined);
+    const focus = { items: [{ label: 'crash' }], only: false };
+    const without = rankingEntries(focus, false, ['ui'], names);
+    expect(rankingEntries(focus, false, ['ui'], names, [])).toEqual(without);
+    const entries = rankingEntries(focus, false, ['ui'], names, [40, 41]);
+    expect(entries).toEqual([
+      { label: 'crash', hard: false },
+      { label: 'ui', hard: false },
+      { epic: 40, hard: false, name: 'Known stack' },
+      { epic: 41, hard: false },
+    ]);
+    const underEpic = rank(item({ since: '2026-11-01', epics: [40] }), entries);
+    const withLabel = rank(item({ since: '2026-11-20', labels: ['ui'] }), entries);
+    const neither = rank(item({ since: '2026-01-01', epics: [39] }), entries);
+    expect([neither, underEpic, withLabel].sort(compareRanked).map((r) => r.why.label)).toEqual([
+      'ui',
+      'Known stack',
+      null,
+    ]);
+    // An epic the Focus names already keeps its place there, once.
+    const both = rankingEntries({ items: [{ epic: 40 }], only: true }, false, [], names, [40]);
+    expect(both).toEqual([{ epic: 40, hard: true, name: 'Known stack' }]);
   });
 
   it('places an item by the milestone or the epic it belongs to, a PR by those of its issues', () => {
@@ -263,7 +312,7 @@ describe('the queue order', () => {
       ),
     ).toMatch(/at most 3/);
     expect(cleanFocus({ items: [{ milestone: 0 }], endsAt: '2026-12-11' }, now)).toMatch(/each is/);
-    expect(cleanFocus(null, now)).toMatch(/a Focus is/);
+    expect(cleanFocus(null, now)).toMatch(/a Team Focus is/);
   });
 
   it('ends a Focus on its date or once its milestone closes; following, takes the oldest open milestone', () => {
@@ -496,6 +545,21 @@ describe('My queue with the Focus and Areas', () => {
       '#6',
     ]);
     expect(reviewsFirst.limited).toBe(0);
+
+    // Named reviewers route each PR to someone, never empty the preview of anyone's PRs.
+    const named = previewQueue(
+      {
+        ...snap(many.slice(0, 2), [issue(5)]),
+        board: [{ number: 5, boardStatus: 'Todo' }] as Snapshot['board'],
+        priorities: { focus: null, reviewsFirst: true, areas: {}, reviewers: { bob: [] } },
+      },
+      [REVIEW],
+    );
+    expect(named.up.map((u) => (u.kind === 'pr' ? `pr${u.pr.number}` : `#${u.issue.number}`))).toEqual([
+      'pr1',
+      'pr2',
+      '#5',
+    ]);
   });
 });
 
@@ -554,20 +618,25 @@ describe('the priorities routes', () => {
   const read = (session: string) =>
     app.inject({ url: '/api/priorities', cookies: { [SESSION_COOKIE]: session } }).then((r) => r.json());
 
-  it('let only a planner read and set the Focus, reviews first and the Areas, each in the history', async () => {
+  it('let only a planner read and set the Focus, reviews first, devs’ offers and the Areas, each in the history', async () => {
     expect((await app.inject({ url: '/api/priorities', cookies: { [SESSION_COOKIE]: dev } })).statusCode).toBe(403);
     expect(
       (await send('PUT', '/api/priorities/focus', dev, { focus: { items: [{ label: 'bug' }], endsAt: '2026-12-10' } }))
         .statusCode,
     ).toBe(403);
     expect((await send('PUT', '/api/priorities/reviews', dev, { first: true })).statusCode).toBe(403);
+    expect((await send('PUT', '/api/priorities/dev-offers', dev, { on: true })).statusCode).toBe(403);
     expect((await send('PUT', '/api/priorities/areas/bob', dev, { labels: ['ui'] })).statusCode).toBe(403);
+    // Off until a planner turns it on, a database from before included.
+    expect((await read(planner)).devOffers).toBe(false);
+    expect((await loadTeamPriorities(db)).devOffers).toBe(false);
 
     const set = await send('PUT', '/api/priorities/focus', planner, {
       focus: { items: [{ label: 'crash' }, { label: 'render' }], only: true, endsAt: '2026-12-10T23:59:59Z' },
     });
     expect(set.statusCode).toBe(204);
     expect((await send('PUT', '/api/priorities/reviews', planner, { first: true })).statusCode).toBe(204);
+    expect((await send('PUT', '/api/priorities/dev-offers', planner, { on: true })).statusCode).toBe(204);
     expect((await send('PUT', '/api/priorities/areas/Bob', planner, { labels: ['ui', 'render'] })).json()).toEqual({
       overlaps: [],
     });
@@ -591,6 +660,7 @@ describe('the priorities routes', () => {
       ],
       ended: null,
       reviewsFirst: true,
+      devOffers: true,
       maxFocus: 3,
     });
     expect(a.people.map((p: { login: string; areas: string[] }) => `${p.login}: ${p.areas.join(', ')}`)).toEqual([
@@ -605,8 +675,12 @@ describe('the priorities routes', () => {
     ]);
     expect(await loadTeamPriorities(db)).toMatchObject({
       reviewsFirst: true,
+      devOffers: true,
       areas: { bob: ['ui', 'render'], 'dev-c': ['UI'] },
     });
+    // Reviews first keeps the switch, and the switch keeps reviews first.
+    expect((await send('PUT', '/api/priorities/dev-offers', planner, { on: false })).statusCode).toBe(204);
+    expect(await loadTeamPriorities(db)).toMatchObject({ reviewsFirst: true, devOffers: false });
 
     // Empty Areas remove them; none to remove is a 404.
     expect((await send('PUT', '/api/priorities/areas/dev-c', planner, { labels: [] })).statusCode).toBe(200);
@@ -614,12 +688,171 @@ describe('the priorities routes', () => {
     expect((await send('PUT', '/api/priorities/areas/dev-c', planner, { labels: [] })).statusCode).toBe(200);
     expect((await send('PUT', '/api/priorities/focus', planner, { focus: null })).statusCode).toBe(204);
     expect((await read(planner)).log.map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
-      'Planner cleared the Focus',
-      "Planner removed dev-c's areas",
-      "Planner set dev-c's areas: UI",
-      "Planner set bob's areas: ui, render",
+      'Planner cleared the Team Focus',
+      "Planner removed dev-c's assigned labels and epics",
+      'Planner stopped offering devs the open issues of their assigned labels and epics',
+      "Planner set dev-c's assigned labels and epics: UI",
+      "Planner set bob's assigned labels and epics: ui, render",
+      'Planner offered devs the open issues of their assigned labels and epics',
       'Planner put the reviews before new work',
-      'Planner set the Focus: crash, render until 2026-12-10 23:59 UTC (Focus only)',
+      'Planner set the Team Focus: crash, render until 2026-12-10 23:59 UTC (Team Focus only)',
+    ]);
+  });
+
+  it('keep the epics of an Areas, and keep them when a page sends only labels', async () => {
+    // As the store has them, from a page that set them.
+    await setAreas(db, 'bob', ['ui'], 'Planner', [40, 41]);
+    expect((await loadTeamPriorities(db)).areaEpics).toEqual({ bob: [40, 41] });
+    // Labels only: the epics stay.
+    expect((await send('PUT', '/api/priorities/areas/bob', planner, { labels: ['render'] })).json()).toEqual({
+      overlaps: [],
+      epicOverlaps: [],
+    });
+    expect(await loadTeamPriorities(db)).toMatchObject({ areas: { bob: ['render'] }, areaEpics: { bob: [40, 41] } });
+    const bob = (await read(planner)).people.find((p: { login: string }) => p.login === 'bob');
+    expect(bob).toMatchObject({ areas: ['render'], epics: [40, 41], epicOverlaps: [] });
+    // An epic that isn't an open epic on the board is refused, named.
+    expect((await send('PUT', '/api/priorities/areas/bob', planner, { labels: [], epics: [9] })).json().error).toBe(
+      'epics: #9 is not an open epic on the board',
+    );
+    // One of theirs that has closed since (#9 here) doesn't block an edit; a new one still must be open.
+    await setAreas(db, 'bob', ['render'], 'Planner', [40, 41, 9]);
+    expect(
+      (await send('PUT', '/api/priorities/areas/bob', planner, { labels: ['ui'], epics: [40, 41, 9] })).statusCode,
+    ).toBe(200);
+    expect((await loadTeamPriorities(db)).areaEpics).toMatchObject({ bob: [40, 41, 9] });
+    expect(
+      (await send('PUT', '/api/priorities/areas/bob', planner, { labels: ['ui'], epics: [40, 9, 8] })).json().error,
+    ).toBe('epics: #8 is not an open epic on the board');
+    // Removed, it stays gone.
+    expect(
+      (await send('PUT', '/api/priorities/areas/bob', planner, { labels: ['render'], epics: [40, 41] })).statusCode,
+    ).toBe(200);
+    expect((await send('PUT', '/api/priorities/areas/bob', planner, { labels: [], epics: 'x' })).statusCode).toBe(400);
+    // Epics only are Areas too; no label and no epic removes them.
+    await setAreas(db, 'dev-c', [], 'Planner', [40]);
+    expect((await loadTeamPriorities(db)).areaEpics).toMatchObject({ 'dev-c': [40] });
+    expect((await send('PUT', '/api/priorities/areas/bob', planner, { labels: [], epics: [] })).statusCode).toBe(200);
+    expect(await loadTeamPriorities(db)).toMatchObject({ areas: { 'dev-c': [] }, areaEpics: { 'dev-c': [40] } });
+    expect((await read(planner)).log.map((l: { text: string }) => l.text)).toEqual([
+      "removed bob's assigned labels and epics",
+      "set dev-c's assigned labels and epics: #40",
+      "set bob's assigned labels and epics: render, #40, #41",
+      "set bob's assigned labels and epics: ui, #40, #41, #9",
+      "set bob's assigned labels and epics: render, #40, #41, #9",
+      "set bob's assigned labels and epics: render, #40, #41",
+      "set bob's assigned labels and epics: ui, #40, #41",
+    ]);
+  });
+
+  it('let only a planner name reviewers and their contributors, each in the history', async () => {
+    expect((await send('PUT', '/api/priorities/reviewers/bob', dev, { reviews: true })).statusCode).toBe(403);
+    // Nobody named, as before.
+    expect((await read(planner)).reviewers).toEqual([]);
+    expect((await loadTeamPriorities(db)).reviewers).toEqual({});
+
+    const name = (login: string, body: unknown) => send('PUT', `/api/priorities/reviewers/${login}`, planner, body);
+    expect((await name('Bob', { reviews: true, contributors: ['Visitor', 'visitor', 'erin'] })).statusCode).toBe(204);
+    expect((await name('dev-c', { reviews: true })).statusCode).toBe(204);
+    expect((await read(planner)).reviewers).toEqual([
+      { login: 'bob', contributors: ['visitor', 'erin'], duty: null, week: 0 },
+      { login: 'dev-c', contributors: [], duty: null, week: 0 },
+    ]);
+    // One reviewer of record each: never taken from someone silently.
+    const taken = await name('dev-c', { reviews: true, contributors: ['erin'] });
+    expect(taken.statusCode).toBe(409);
+    expect(taken.json().error).toBe("erin's reviewer of record is bob");
+    // No `contributors`: those they have stay.
+    expect((await name('bob', { reviews: true })).statusCode).toBe(204);
+    expect((await loadTeamPriorities(db)).reviewers?.bob).toEqual(['visitor', 'erin']);
+    // Bad input.
+    expect((await name('bob', {})).statusCode).toBe(400);
+    expect((await name('bob', { reviews: true, contributors: ['not a login'] })).statusCode).toBe(400);
+    expect((await name('bob', { reviews: true, contributors: ['bob'] })).statusCode).toBe(400);
+    expect((await name('bob', { reviews: true, contributors: 'erin' })).statusCode).toBe(400);
+    expect(
+      (await name('bob', { reviews: true, contributors: Array.from({ length: 51 }, (_, k) => `c${k}`) })).statusCode,
+    ).toBe(400);
+    expect((await name('bad login', { reviews: true })).statusCode).toBe(400);
+    // Taken off; none to take off is a 404.
+    expect((await name('dev-c', { reviews: false })).statusCode).toBe(204);
+    expect((await name('dev-c', { reviews: false })).statusCode).toBe(404);
+    expect((await loadTeamPriorities(db)).reviewers).toEqual({ bob: ['visitor', 'erin'] });
+    // Two planners giving one contributor two reviewers at once: one of them is refused.
+    const both = await Promise.all([
+      name('dev-d', { reviews: true, contributors: ['frank'] }),
+      name('dev-e', { reviews: true, contributors: ['frank'] }),
+    ]);
+    expect(both.map((r) => r.statusCode).sort()).toEqual([204, 409]);
+    const holder = Object.entries((await loadTeamPriorities(db)).reviewers ?? {}).filter(([, cs]) =>
+      cs.includes('frank'),
+    );
+    expect(holder).toHaveLength(1);
+    // Taken off: the contributors freed are named. The one refused was never named.
+    for (const r of ['dev-d', 'dev-e']) await name(r, { reviews: false });
+    expect((await name('bob', { reviews: false })).statusCode).toBe(204);
+    expect((await read(planner)).log.map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
+      'Planner took bob off the reviewers, no longer of record for visitor, erin',
+      `Planner took ${holder[0]?.[0]} off the reviewers, no longer of record for frank`,
+      `Planner named ${holder[0]?.[0]} a reviewer, of record for frank`,
+      'Planner took dev-c off the reviewers',
+      'Planner named bob a reviewer, of record for visitor, erin',
+      'Planner named dev-c a reviewer',
+      'Planner named bob a reviewer, of record for visitor, erin',
+    ]);
+  });
+
+  it("let only a planner set a reviewer's weekly review duty, kept until changed, each change in the history", async () => {
+    const name = (login: string, body: unknown, who = planner) =>
+      send('PUT', `/api/priorities/reviewers/${login}`, who, body);
+    expect((await name('bob', { reviews: true, duty: { kind: 'most' } }, dev)).statusCode).toBe(403);
+    expect((await name('bob', { reviews: true, contributors: ['erin'], duty: { kind: 'most' } })).statusCode).toBe(204);
+    expect((await name('dev-c', { reviews: true, duty: { kind: 'atLeast', count: 20 } })).statusCode).toBe(204);
+    expect((await name('dev-c', { reviews: true, duty: { kind: 'upTo', count: 5 } })).statusCode).toBe(204);
+    expect((await loadTeamPriorities(db)).reviewDuty).toEqual({
+      bob: { kind: 'most' },
+      'dev-c': { kind: 'upTo', count: 5 },
+    });
+    expect((await read(planner)).reviewers).toEqual([
+      { login: 'bob', contributors: ['erin'], duty: { kind: 'most' }, week: 0 },
+      { login: 'dev-c', contributors: [], duty: { kind: 'upTo', count: 5 }, week: 0 },
+    ]);
+    // No `duty`: theirs stays, as the contributors do; null clears it.
+    expect((await name('dev-c', { reviews: true, contributors: ['visitor'] })).statusCode).toBe(204);
+    expect((await loadTeamPriorities(db)).reviewDuty?.['dev-c']).toEqual({ kind: 'upTo', count: 5 });
+    expect((await name('bob', { reviews: true, duty: null })).statusCode).toBe(204);
+    expect((await loadTeamPriorities(db)).reviewDuty).toEqual({ 'dev-c': { kind: 'upTo', count: 5 } });
+    // Bad duties.
+    for (const duty of [
+      { kind: 'atLeast' },
+      { kind: 'atLeast', count: 0 },
+      { kind: 'upTo', count: 101 },
+      { kind: 'upTo', count: 2.5 },
+      { kind: 'upTo', count: '5' },
+      { kind: 'most', count: 3 },
+      { kind: 'lots' },
+      'most',
+    ])
+      expect((await name('bob', { reviews: true, duty })).statusCode).toBe(400);
+    // Cleared with a change of contributors: both said. The same ones in another order are no change.
+    expect((await name('bob', { reviews: true, duty: { kind: 'most' } })).statusCode).toBe(204);
+    expect((await name('bob', { reviews: true, contributors: ['zoe', 'erin'], duty: null })).statusCode).toBe(204);
+    expect(
+      (await name('bob', { reviews: true, contributors: ['erin', 'zoe'], duty: { kind: 'most' } })).statusCode,
+    ).toBe(204);
+    // Taken off the reviewers, the duty goes with them.
+    expect((await name('dev-c', { reviews: false })).statusCode).toBe(204);
+    expect((await loadTeamPriorities(db)).reviewDuty).toEqual({ bob: { kind: 'most' } });
+    expect((await read(planner)).log.map((l: { text: string }) => l.text)).toEqual([
+      'took dev-c off the reviewers, no longer of record for visitor',
+      "set bob's review duty: as many as they can",
+      'named bob a reviewer, of record for zoe, erin, review duty cleared',
+      "set bob's review duty: as many as they can",
+      "cleared bob's review duty",
+      'named dev-c a reviewer, of record for visitor, review duty: up to 5 a week',
+      "set dev-c's review duty: up to 5 a week",
+      'named dev-c a reviewer, review duty: at least 20 a week',
+      'named bob a reviewer, of record for erin, review duty: as many as they can',
     ]);
   });
 
@@ -661,6 +894,8 @@ describe('the priorities routes', () => {
     );
     expect((await previewOf({ focus: { items: [] } })).json().error).toMatch(/^focus: items/);
     expect((await previewOf({ areas: 'bug' })).json().error).toMatch(/^areas: /);
+    expect((await previewOf({ areas: [], areaEpics: [40] })).json()).toEqual({ up: [], limited: 0 });
+    expect((await previewOf({ areaEpics: 'x' })).json().error).toMatch(/^areaEpics: /);
   });
 
   it('refuse other origins, API tokens for changes, and bad input', async () => {
@@ -680,10 +915,11 @@ describe('the priorities routes', () => {
     });
     expect([401, 403]).toContain(byToken.statusCode);
     expect((await send('PUT', '/api/priorities/reviews', planner, { first: 'yes' })).statusCode).toBe(400);
+    expect((await send('PUT', '/api/priorities/dev-offers', planner, { on: 1 })).statusCode).toBe(400);
     expect((await send('PUT', '/api/priorities/focus', planner, {})).statusCode).toBe(400);
     expect(
       (await send('PUT', '/api/priorities/focus', planner, { focus: { items: [{ label: 'bug' }] } })).json().error,
-    ).toMatch(/^focus: a Focus ends/);
+    ).toMatch(/^focus: a Team Focus ends/);
     // A milestone that isn't open would end it at once; an epic is an open epic.
     expect(
       (
@@ -784,6 +1020,19 @@ describe('the profile entries migration', () => {
       { name: 'Empty', entries: [] },
       { name: 'Release', entries: softLabels(['bug', 'Render', 'ui']) },
     ]);
+    await client.close();
+  });
+});
+
+describe('the area epics migration', () => {
+  it('gives every Areas from before no epic, its labels kept', async () => {
+    const { client, migrateRest } = await testDbBefore('0038_area-epics');
+    await client.query(`INSERT INTO person_areas (login, labels, set_by) VALUES ('bob', '["ui","render"]', 'x')`);
+    await migrateRest();
+    const rows = await client.query<{ login: string; labels: unknown; epics: unknown }>(
+      'SELECT login, labels, epics FROM person_areas',
+    );
+    expect(rows.rows).toEqual([{ login: 'bob', labels: ['ui', 'render'], epics: [] }]);
     await client.close();
   });
 });

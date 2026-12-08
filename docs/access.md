@@ -157,16 +157,23 @@ A rule gives each kind a level:
 
 PRs and issues have two levels more, between all and their own:
 
-- **Their own and areas**: their own, and those carrying one of the labels
-  of their [areas](priorities.md#areas). A PR counts its own labels and
-  those of the issues it closes or refers to.
-- **Their own, areas and Focus**: the same, and those the team's
-  [Focus](priorities.md#the-focus) names while it holds: a label, a
-  milestone or an epic, matched as the Focus orders the work (a PR by its
-  issues' milestones and epics too). An ended Focus names nothing.
+- **Their own and labels**: their own, and those carrying one of their
+  [assigned labels](priorities.md#assigned-labels-and-epics), or under one
+  of their assigned epics. A PR counts its own labels and those of the
+  issues it closes or refers to, and those issues' epics (or an epic it
+  closes itself).
+- **Their own, labels and Team Focus**: the same, and those the
+  [Team Focus](priorities.md#the-team-focus) names while it holds: a label,
+  a milestone or an epic, matched as the Team Focus orders the work (a PR
+  by its issues' milestones and epics too). An ended Team Focus names
+  nothing.
 
-A planner changing someone's areas, or the Focus, changes what they see at
-the next update of the pages.
+An epic assigned to someone is shown to them whatever their level, as an
+issue offered to them is: a planner gave it to them, and their "Your epics"
+names it. What sits under it still follows their level.
+
+A planner changing someone's assigned labels and epics, or the Team Focus,
+changes what they see at the next update of the pages.
 
 "Reviewing now" is what their reporter or Claude Code hook says
 ([Work in progress](dashboard.md)); "lately" is the last 14 days of review
@@ -194,7 +201,8 @@ exception: the `mac` label on issues.
   whatever the rules; their role has no rule to set.
 
 The Hub starts with two rules: `dev` sees their own PRs, those of their
-areas and the Focus's, their own issues and those of their areas, and no QA
+assigned labels and epics and the Team Focus's, their own issues and those
+of their assigned labels and epics, and no QA
 work (the QA page and Today's To test are the QAs' and the planners');
 `maintainer` sees every PR and issue, as merging anyone's PR needs, and no
 QA work. Someone with both roles has the widest: everything but QA work. An
@@ -233,27 +241,37 @@ without QA work, the cards of PRs and of issues).
 The planners steer the team on the **Team** page (`/plan/team`), from the
 foot of the sidebar, Today's order line or the Control room's steering,
 shown to planners only (the old `/plan/access` and `/plan/priorities` lead
-to it). At its top, the team's [Focus](priorities.md#the-focus) and
-reviews before new work; then four tabs, each with its own address:
+to it). A large title with how many people and how many have signed in,
+and a search through the roster; the cards (**Highlighted**, which opens
+its list); the **Priorities** (the [Team Focus](priorities.md#the-team-focus),
+**Reviews First** and **Suggest Open Issues**); then four tabs, each with
+its own address:
 
-- **People** (`/plan/team`): the [roster](#the-roster) as a table (the
-  teams' members read from GitHub every 10 minutes, the sign-in logins and
-  the owners), whether or not they have signed in yet, and anyone else
-  with exceptions or areas: each person's roles, [areas](priorities.md#areas)
-  (a label someone else has too in amber), access (their roles', their
-  exceptions as tags, or everything for a planner), ways in (their teams,
-  by login, owner) and last sign-in. A row opens their **side panel**: their
-  roles and ways in, links to their page and to View as, their exceptions
-  (the pencil sets them: each level "As their roles" or another, and labels
-  they also see; the bin removes them), their role when they are let in by
-  their login, and their areas (edited with a preview of the order).
-- **Who sees what** (`/plan/team/access`): the access table, a row per
+- **People** (`/plan/team`): the [roster](#the-roster) (the teams' members
+  read from GitHub every 10 minutes, the sign-in logins and the owners),
+  whether or not they have signed in yet, and anyone else with exceptions
+  or assigned labels and epics, grouped by their highest role (Planners,
+  Maintainers, Devs, QA, Contributors), with chips to show one group. A
+  row shows their name (with the Aurora wolf for devs and above), roles
+  (and Reviewer), how they get in, Full Access or Custom Access when not
+  their roles', their reviewer of record, their
+  [assigned labels and epics](priorities.md#assigned-labels-and-epics) (one
+  someone else has too in amber), their weekly reviews and last sign-in. A
+  row opens their **sheet**: their roles and ways in, links to their page
+  and to View As; their **Access** (Role Default, or Customized with their
+  exceptions as tags: **Customize** sets them, each level "As their roles"
+  or another, and labels they also see; the bin removes them), their role
+  when they are let in by their login (**Change Role**); their assigned
+  labels and epics (edited with a preview of the order); and their
+  **Reviews**. Their [nickname](#nicknames-and-custom-roles) opens the
+  sheet and their custom role closes it.
+- **Access** (`/plan/team/access`): the access table, a row per
   role (the teams and logins giving it beside its name), a column each for
   PRs, issues and QA. Each cell is a menu (All, Their own, None), saved as
   it changes; the pencil sets the labels a role sees whatever its levels. A
   role without a rule shows Their own everywhere; the Planner row is
   locked to everything.
-- **Ways in** (`/plan/team/sources`): the sign-in teams (who added it,
+- **Sign-In** (`/plan/team/sources`): the sign-in teams (who added it,
   hub.config.yaml for the config's, and when), each with its role: **Add a
   team** picks one of the organisation's teams (read from GitHub) and gives
   it one of the roles (Planner makes its members planners), the pencil
@@ -268,6 +286,31 @@ A rule's change applies at once: every open page is sent its cards again,
 and its views follow. A team's change reaches those signed in at their next
 membership check (an open page: within a minute), while GitHub answers.
 Nothing is written to GitHub.
+
+## Nicknames and custom roles
+
+Someone may go by a **nickname** on the Hub: it shows in place of their
+login wherever a page names them (the roster and their sheet, people's
+names on Today, Pull requests, the Board, their page, the Highlighted card,
+the search), their login kept on hover and as "@login" beside it where it
+helps (a roster row, their sheet, their page, a search result). Up to 32
+characters, no hidden or control characters. They set it in **Settings**,
+and a planner in their sheet; empty clears it. It may not be someone
+else's login (on the roster, anyone who has signed in, and the authors
+and assignees of the PRs and issues the Hub holds, outside contributors
+included) nor their nickname, case, spaces and a leading "@" ignored, so
+that nobody passes for someone else.
+The search of the Team page and the Hub's search find people by either
+name. GitHub keeps the login, and so do the sentences the server writes
+(the history, notifications) and the API.
+
+A planner may give someone a **custom role**: up to 24 characters and an
+icon from a searchable picker of 210, shown before their roles on the
+roster and in their sheet (Project Manager, Founder…). It names, nothing
+more: access comes from their roles and exceptions. Clear removes it.
+
+Both are kept in `person_profiles`, a row per person who has either, and
+each change goes to the History tab (tagged Priorities) with who made it.
 
 ## Upgrading
 

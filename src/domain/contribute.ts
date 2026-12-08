@@ -2,7 +2,7 @@
 // the issues a planner offered them, then, for a contributor, the board's
 // unassigned Todo issues carrying a label of their Areas (`good first
 // issue`, say: a planner giving a contributor an Area means it to offer
-// what it names).
+// what it names), or under an epic of their Areas.
 // An issue stops being offered once anyone is assigned: to them, it is
 // theirs; to someone else, it is taken. A claim counts as the assignment
 // (withClaims): the first to claim an offered issue takes it from everyone
@@ -85,9 +85,13 @@ export interface OfferIssue {
   labels: string[];
   boardStatus: string | null;
   issueType?: string | null;
+  /** The epic it belongs to, for an Area's epic. */
+  parentNumber?: number | null;
+  /** How it reads: an epic's title names the Area that offers its sub-issues. */
+  title?: string;
 }
 
-/** Why an issue is offered: a planner's pick, or a label of their Areas. */
+/** Why an issue is offered: a planner's pick, or a label of their Areas (an epic of theirs: its title). */
 export type Offered = { from: 'planner'; by: string; at: string } | { from: 'area'; label: string };
 
 /** The board column whose unassigned issues someone's Areas offer. */
@@ -109,7 +113,8 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 /**
  * The issues offered to `login`, by number: a planner's pick first (its
  * reason wins), then the Todo issues nobody is assigned carrying a label of
- * their Areas, in the Areas' order. `areas`: a contributor's only (the
+ * their Areas, in the Areas' order, then those under an epic of their
+ * Areas, in their order. `areas`, `areaEpics`: a contributor's only (the
  * `contributor` role): anyone else's Areas order their queue, and offering
  * from them would widen what their rule shows. Not the Focus, which holds
  * for everyone and would offer the same issues to all.
@@ -119,6 +124,7 @@ export function offeredTo(
   board: OfferIssue[],
   offers: IssueOffer[],
   areas: readonly string[],
+  areaEpics: readonly number[] = [],
 ): Map<number, Offered> {
   const out = new Map<number, Offered>();
   const free = (i: OfferIssue) => !i.assignees.length && !isEpic(i);
@@ -127,11 +133,16 @@ export function offeredTo(
     const i = open.get(o.number);
     if (i && free(i) && same(o.login, login)) out.set(o.number, { from: 'planner', by: o.by, at: o.at });
   }
-  if (!areas.length) return out;
+  if (!areas.length && !areaEpics.length) return out;
+  const epicName = (n: number) => open.get(n)?.title ?? `epic #${n}`;
   for (const i of board) {
     if (out.has(i.number) || !free(i) || i.boardStatus !== OFFER_STATUS) continue;
     const label = areas.find((l) => i.labels.some((x) => same(x, l)));
     if (label) out.set(i.number, { from: 'area', label });
+    else {
+      const epic = areaEpics.find((e) => e === i.parentNumber);
+      if (epic !== undefined) out.set(i.number, { from: 'area', label: epicName(epic) });
+    }
   }
   return out;
 }

@@ -27,6 +27,7 @@ import {
   abandonQueued,
   CANCELLED,
   commentMarker,
+  DROPPED,
   HUB,
   loadWriteLog,
   NOT_ASSIGNABLE,
@@ -77,18 +78,28 @@ class FakeGitHub implements GitHubWriter {
   /** Runs while an assign is being made: what happens in the Hub meanwhile. */
   during: (() => Promise<void>) | null = null;
   private tick = 0;
-  private answer(n: number) {
-    this.tick++;
-    return rest(n, this.assignees.get(n) ?? [], later(this.tick * 1000).toISOString());
+  /** Each issue's last update on GitHub: an assignment it dropped leaves it as it was. */
+  private updated = new Map<number, string>();
+  private answer(n: number, changed = true) {
+    if (changed) this.updated.set(n, later(++this.tick * 1000).toISOString());
+    return rest(n, this.assignees.get(n) ?? [], this.updated.get(n) ?? '2026-11-20T00:00:00Z');
   }
-  async canAssign(n: number, login: string) {
-    this.calls.push(`can #${n} ${login}`);
-    if (this.fail) throw this.fail;
-    // GitHub's rule: someone who commented on the issue may be assigned to it.
+  /** GitHub's check answers 404 whoever is asked about, as it did to the App for someone it would take. */
+  checkSaysNo = false;
+  /** GitHub's rule: someone who commented on the issue may be assigned to it. */
+  private mayBeAssigned(n: number, login: string) {
     return (
       this.assignable.has(login.toLowerCase()) ||
       this.comments.some((c) => c.n === n && c.as?.toLowerCase() === login.toLowerCase())
     );
+  }
+  /** Only its check fails. */
+  checkFails: Error | null = null;
+  async canAssign(n: number, login: string) {
+    this.calls.push(`can #${n} ${login}`);
+    if (this.fail) throw this.fail;
+    if (this.checkFails) throw this.checkFails;
+    return !this.checkSaysNo && this.mayBeAssigned(n, login);
   }
   async assign(n: number, login: string) {
     this.calls.push(`assign #${n} ${login}`);
@@ -96,8 +107,9 @@ class FakeGitHub implements GitHubWriter {
     const during = this.during;
     this.during = null;
     await during?.();
-    if (!this.drops) this.assignees.set(n, [...(this.assignees.get(n) ?? []), login]);
-    return this.answer(n);
+    const takes = !this.drops && this.mayBeAssigned(n, login);
+    if (takes) this.assignees.set(n, [...(this.assignees.get(n) ?? []), login]);
+    return this.answer(n, takes);
   }
   async labelExists(): Promise<boolean> {
     throw new Error('not in these tests');
@@ -202,7 +214,7 @@ describe('a claim, with the switch on', () => {
     expect(await writes()).toEqual([['assign', 10, 'Carla', 'queued']]);
 
     expect(await work()).toMatchObject({ kind: 'assign', number: 10, state: 'done' });
-    expect(gh.calls).toEqual(['can #10 Carla', 'assign #10 Carla']);
+    expect(gh.calls).toEqual(['assign #10 Carla']);
     expect(await assigneesOf(10)).toEqual(['Carla']);
     expect((await claimOf(10))?.github).toBe('assigned');
     expect(await writes()).toEqual([['assign', 10, 'Carla', 'done']]);
@@ -235,22 +247,61 @@ describe('a claim, with the switch on', () => {
     expect(await claimOf(11)).toMatchObject({ github: null });
   });
 
-  it("stays the Hub's when GitHub can't assign them yet, or drops them without a word", async () => {
+  it("stays the Hub's when GitHub can't assign them yet: tried, then its check says why", async () => {
     await claimIssue(db, 10, 'Eve', ON);
     expect(await work()).toMatchObject({ state: 'skipped' });
-    expect(gh.calls).toEqual(['can #10 Eve']);
+    expect(gh.calls).toEqual(['assign #10 Eve', 'can #10 Eve']);
     expect((await claimOf(10))?.github).toBe('hub-only');
     expect(await assigneesOf(10)).toEqual([]);
-
-    gh.drops = true;
-    await claimIssue(db, 11, 'Dana', ON);
-    expect(await work()).toMatchObject({ state: 'skipped' });
-    expect((await claimOf(11))?.github).toBe('hub-only');
-    const [, skipped] = await db.select().from(githubWrites).orderBy(githubWrites.id);
+    const [skipped] = await db.select().from(githubWrites);
     expect(skipped?.error).toBe(NOT_ASSIGNABLE);
     // Still theirs in the Hub.
     await dropSpentOffers(db, REPO.id);
-    expect(await claimOf(11)).toBeDefined();
+    expect(await claimOf(10)).toBeDefined();
+  });
+
+  it("assigns them though GitHub's check answers no: only the assignment tells", async () => {
+    gh.checkSaysNo = true;
+    await claimIssue(db, 10, 'Dana', ON);
+    expect(await work()).toMatchObject({ state: 'done' });
+    expect(gh.calls).toEqual(['assign #10 Dana']);
+    expect((await claimOf(10))?.github).toBe('assigned');
+    expect(await assigneesOf(10)).toEqual(['Dana']);
+  });
+
+  it('fails, naming the installation, when GitHub drops someone it says it can assign', async () => {
+    gh.drops = true;
+    await claimIssue(db, 11, 'Dana', ON);
+    expect(await work()).toMatchObject({ state: 'failed' });
+    expect((await claimOf(11))?.github).toBe('failed');
+    const [failed] = await db.select().from(githubWrites);
+    expect(failed?.error).toBe(DROPPED);
+    // Let go: GitHub never had them, so nothing is undone there.
+    gh.calls = [];
+    await releaseClaim(db, 11, 'Dana', false, ON);
+    await workAll();
+    expect(gh.calls).toEqual([]);
+  });
+
+  it('tries again when GitHub drops them and its check then gets no answer', async () => {
+    gh.drops = true;
+    gh.checkFails = Object.assign(new Error('Bad gateway'), { status: 502 });
+    await claimIssue(db, 10, 'Dana', ON);
+    expect(await work()).toMatchObject({ state: 'queued' });
+    expect((await claimOf(10))?.github).toBe('queued');
+    gh.drops = false;
+    gh.checkFails = null;
+    expect(await work(later(120_000))).toMatchObject({ state: 'done' });
+    expect((await claimOf(10))?.github).toBe('assigned');
+  });
+
+  it('fails with what GitHub said when it refuses the App the assignment', async () => {
+    gh.fail = Object.assign(new Error('Resource not accessible by integration'), { status: 403 });
+    await claimIssue(db, 10, 'Dana', ON);
+    expect(await work()).toMatchObject({ state: 'failed' });
+    expect((await claimOf(10))?.github).toBe('failed');
+    const [failed] = await db.select().from(githubWrites);
+    expect(failed?.error).toBe('403: Resource not accessible by integration');
   });
 });
 
@@ -302,7 +353,7 @@ describe('a claim and GitHub at once', () => {
     expect(await claimOf(10)).toBeUndefined();
     expect(await writes()).toEqual([['assign', 10, 'Carla', 'cancelled']]);
     expect(await work(later(120_000))).toBeNull();
-    expect(gh.calls).toEqual(['can #10 Carla']);
+    expect(gh.calls).toEqual(['assign #10 Carla']);
   });
 
   it('a queued assign whose claim is gone, or whose issue closed, is cancelled by the worker', async () => {
@@ -583,12 +634,7 @@ describe("the board's Status, with its switch on", () => {
       ['status', 10, 'Carla', 'queued'],
     ]);
     await workAll();
-    expect(gh.calls).toEqual([
-      'can #10 Carla',
-      'assign #10 Carla',
-      'board #10 Aurora Team Planning',
-      'status #10 In progress',
-    ]);
+    expect(gh.calls).toEqual(['assign #10 Carla', 'board #10 Aurora Team Planning', 'status #10 In progress']);
     expect(gh.board.get(10)).toBe('In progress');
     // Kept at once, before the webhook.
     expect(await statusOf(10)).toBe('In progress');
@@ -933,7 +979,7 @@ describe('a claimer\'s "I\'m taking this one.", as them', () => {
       { n: 10, body: `${CLAIM_NOTE}\n\n${commentMarker(said?.id as number)}`, url: expect.any(String), as: 'Cleo' },
     ]);
     expect(await work()).toMatchObject({ kind: 'assign', state: 'done' });
-    expect(gh.calls).toEqual(['can #10 Cleo', 'comment #10 as Cleo', 'can #10 Cleo', 'assign #10 Cleo']);
+    expect(gh.calls).toEqual(['can #10 Cleo', 'comment #10 as Cleo', 'assign #10 Cleo']);
     expect((await claimOf(10))?.github).toBe('assigned');
     expect((await loadWriteLog(db)).map((l) => [l.by, l.text, l.url !== null])).toEqual([
       ['Cleo', 'got themselves assigned to #10 on GitHub', false],

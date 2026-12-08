@@ -1,26 +1,42 @@
 // What orders the work, the Team page's parts (web/src/Team.tsx), for the
-// planners alone (the server refuses anyone else): the team's Focus (up to
+// planners alone (the server refuses anyone else): the Team Focus (up to
 // three labels, milestones or epics, time-boxed, or following the oldest
-// open milestone; Focus first or Focus only) and reviews before new work,
-// at the top of the page; in a person's side panel, their areas. With the
-// helpers other pages share: api and put, and the tags saying what placed an
-// item.
+// open milestone; Team Focus first or only), reviews first and the open
+// issues suggested to devs, in the page's Priorities list; in a person's
+// sheet, their assigned labels and epics and whether they review PRs (with
+// their weekly duty and the contributors they are reviewer of record for).
+// With the helpers other pages share: api and put, and the tags saying what
+// placed an item.
 
 import {
   IconArrowDown,
   IconArrowUp,
+  IconEyeCheck,
+  IconGitPullRequest,
   IconListNumbers,
+  IconMinus,
   IconPencilFilled,
   IconPlus,
+  IconTargetArrow,
   IconTrashFilled,
   IconX,
 } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useState } from 'react';
-import { overlapsOf } from '../../src/domain/priorities';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+import {
+  epicOverlapsOf,
+  MAX_DUTY,
+  overlapsOf,
+  RECORD_DAYS,
+  type ReviewDuty,
+  reviewWeek,
+} from '../../src/domain/priorities';
+import { DUTY_NAMES, type DutyKind, dutyHint, weekLeft } from './duty';
 import { signIn } from './route';
+import { Switch } from './Switch';
 import { Ago } from './time';
 import type { PrioritiesAnswer, RankWhy, UpItem } from './types';
+import { AvatarDot } from './WorkRow';
 
 const PRIORITY_TONE: Record<string, string> = { Urgent: 'danger', High: 'amber', Medium: 'teal', Low: 'muted' };
 
@@ -34,7 +50,10 @@ export function RankTags({ why }: { why: Pick<RankWhy, 'priority' | 'label'> & {
         </span>
       ) : null}
       {why.label ? (
-        <span className={`tag ${why.review ? 'tone-teal' : 'tone-violet'}`} title="The Focus or your areas">
+        <span
+          className={`tag ${why.review ? 'tone-teal' : 'tone-violet'}`}
+          title="The Team Focus or your assigned labels and epics"
+        >
           {why.label}
         </span>
       ) : null}
@@ -81,23 +100,24 @@ const KIND_NAMES: Record<Kind, string> = { label: 'Label', milestone: 'Milestone
 const day = (at: string) =>
   new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
-/** The Focus as it holds now, in a line. */
-function focusState(data: PrioritiesAnswer): string {
+/** The Team Focus as it holds now, in a short line under its name. */
+export function focusLine(data: PrioritiesAnswer): string {
   const f = data.focus;
-  if (!f) return "No Focus: the board Priority, then each person's areas, order the work.";
+  if (!f) return "Not set: the board's Priority, then everyone's assigned labels and epics, order the work.";
   if (data.ended)
     return data.ended.why === 'date'
-      ? `Ended on ${day(data.ended.at)}: it orders nothing now. Renew it or set a new one.`
-      : `Ended: ${data.ended.name} shipped. It orders nothing now. Renew it or set a new one.`;
-  const mode = f.only ? 'Focus only: only what it names shows' : 'Focus first: it orders, everything still shows';
-  if (f.follow) return `Follows the oldest open milestone. ${mode}.`;
+      ? `Ended on ${day(data.ended.at)}. It orders nothing now.`
+      : `Ended when ${data.ended.name} shipped. It orders nothing now.`;
+  const mode = f.only ? 'Shows only what it names' : 'Ranks first, hides nothing';
+  if (f.follow) return `Follows the oldest open milestone · ${mode}`;
   const until = [
     f.endsAt ? `until ${day(f.endsAt)}` : '',
     f.untilMilestone !== null
       ? `until ${data.milestones.find((m) => m.number === f.untilMilestone)?.title ?? `milestone ${f.untilMilestone}`} ships`
       : '',
   ].filter(Boolean);
-  return until.length ? `${until.join(' or ')}. ${mode}.` : `No end yet: give it a date or a milestone. ${mode}.`;
+  const end = until.join(' or ');
+  return until.length ? `${end[0]?.toUpperCase()}${end.slice(1)} · ${mode}` : `No end set · ${mode}`;
 }
 
 /** The steering data, and its saves: each awaits the page holding the change. */
@@ -114,55 +134,83 @@ export function usePriorities() {
   const done = () => qc.invalidateQueries({ queryKey: ['priorities'] });
   const on = { onMutate: () => setFailed(null), onSuccess: done, onError: (e: Error) => setFailed(e) };
   const reviews = useMutation({ mutationFn: (first: boolean) => put('/api/priorities/reviews', { first }), ...on });
+  const devOffers = useMutation({ mutationFn: (v: boolean) => put('/api/priorities/dev-offers', { on: v }), ...on });
   const clearFocus = useMutation({ mutationFn: () => put('/api/priorities/focus', { focus: null }), ...on });
   const removeAreas = useMutation({
-    mutationFn: (login: string) => put(`/api/priorities/areas/${encodeURIComponent(login)}`, { labels: [] }),
+    mutationFn: (login: string) => put(`/api/priorities/areas/${encodeURIComponent(login)}`, { labels: [], epics: [] }),
     ...on,
   });
-  return { data, error, failed, done, reviews, clearFocus, removeAreas };
+  const reviewer = useMutation({
+    mutationFn: ({
+      login,
+      reviews,
+      contributors,
+      duty,
+    }: {
+      login: string;
+      reviews: boolean;
+      contributors?: string[];
+      /** Absent: theirs stays; null clears it. */
+      duty?: ReviewDuty | null;
+    }) => put(`/api/priorities/reviewers/${encodeURIComponent(login)}`, { reviews, contributors, duty }),
+    ...on,
+  });
+  return { data, error, failed, done, reviews, devOffers, clearFocus, removeAreas, reviewer };
 }
 
 export type PrioritiesState = ReturnType<typeof usePriorities>;
 
-/** The team's Focus as it holds, its editor, and reviews before new work. */
-export function FocusCard({ p, data }: { p: PrioritiesState; data: PrioritiesAnswer }) {
+/**
+ * The Team page's Priorities: the Team Focus as it holds (with its editor),
+ * reviews first and the open issues suggested to devs, one row each.
+ */
+export function PrioritiesList({ p, data }: { p: PrioritiesState; data: PrioritiesAnswer }) {
   const [editingFocus, setEditingFocus] = useState(false);
-  const { reviews, clearFocus, done } = p;
+  const { reviews, devOffers, clearFocus, done } = p;
+  const warn =
+    data.ended || (data.focus && !data.focus.follow && !data.focus.endsAt && data.focus.untilMilestone === null);
   return (
-    <div className="setting priorities">
-      <div className="focus-now">
-        {data.focusItems.length ? (
-          <ol className="label-order" aria-label="The Focus">
-            {data.focusItems.map((i) => (
-              <li key={JSON.stringify(i)} className={`tag ${data.ended ? 'tone-muted' : 'tone-violet'}`}>
-                {i.name}
-              </li>
-            ))}
-          </ol>
-        ) : null}
-        <span
-          className={
-            data.ended || (data.focus && !data.focus.follow && !data.focus.endsAt && data.focus.untilMilestone === null)
-              ? 'tone-amber'
-              : 'muted'
-          }
-        >
-          {focusState(data)}
-        </span>
+    <div className="group-list priorities">
+      <div className="group-row">
+        <IconTargetArrow size={20} className="group-icon" aria-hidden />
+        <div className="group-text">
+          <div className="group-title">
+            Team Focus
+            {data.focusItems.length ? (
+              <ol className="label-order" aria-label="The Team Focus">
+                {data.focusItems.map((i) => (
+                  <li key={JSON.stringify(i)} className={`tag ${data.ended ? 'tone-muted' : 'tone-violet'}`}>
+                    {i.name}
+                  </li>
+                ))}
+              </ol>
+            ) : null}
+          </div>
+          <div className={`group-line${warn ? ' tone-amber' : ''}`}>{focusLine(data)}</div>
+        </div>
         {editingFocus ? null : (
-          <span className="focus-actions">
-            <button type="button" className="button" onClick={() => setEditingFocus(true)}>
+          <span className="group-actions">
+            <button
+              type="button"
+              className="button"
+              aria-label={`${data.focus ? (data.ended ? 'Renew' : 'Edit') : 'Set'} the Team Focus`}
+              onClick={() => setEditingFocus(true)}
+            >
               <IconPencilFilled size={16} />
-              {data.focus ? (data.ended ? 'Renew' : 'Change') : 'Set a Focus'}
+              {data.focus ? (data.ended ? 'Renew' : 'Edit') : 'Set'}
             </button>
             {data.focus ? (
               <button
                 type="button"
                 className="icon-button"
-                title="Clear the Focus"
-                aria-label="Clear the Focus"
+                title="Clear the Team Focus"
+                aria-label="Clear the Team Focus"
                 onClick={() => {
-                  if (confirm("Clear the Focus? The board Priority, then each person's areas, order the work."))
+                  if (
+                    confirm(
+                      "Clear the Team Focus? The board's Priority, then everyone's assigned labels and epics, order the work.",
+                    )
+                  )
                     clearFocus.mutate();
                 }}
               >
@@ -173,97 +221,433 @@ export function FocusCard({ p, data }: { p: PrioritiesState; data: PrioritiesAns
         )}
       </div>
       {editingFocus ? (
-        <FocusEditor
-          data={data}
-          onDone={() => {
-            setEditingFocus(false);
-            void done();
-          }}
-        />
+        <div className="group-row group-editor">
+          <FocusEditor
+            data={data}
+            onDone={() => {
+              setEditingFocus(false);
+              void done();
+            }}
+          />
+        </div>
       ) : null}
-
-      <h3>Reviews</h3>
-      <label className="reviews-first">
-        <input
-          type="checkbox"
+      <label className="group-row" htmlFor="reviews-first">
+        <IconGitPullRequest size={20} className="group-icon" aria-hidden />
+        <span className="group-text">
+          <span className="group-title">Reviews First</span>
+          <span className="group-line">
+            PRs to review come before new issues of the same Priority
+            {data.focus?.only ? ', and Team Focus only leaves them in' : ''}.
+          </span>
+        </span>
+        <Switch
+          id="reviews-first"
           checked={data.reviewsFirst}
           disabled={reviews.isPending}
-          onChange={(e) => reviews.mutate(e.target.checked)}
+          onChange={(v) => reviews.mutate(v)}
         />
-        Reviews before new work: the PRs ready for someone's review come before their issues of the same Priority
-        {data.focus?.only ? ', and Focus only leaves them in' : ''}
+      </label>
+      <label className="group-row" htmlFor="dev-offers">
+        <IconEyeCheck size={20} className="group-icon" aria-hidden />
+        <span className="group-text">
+          <span className="group-title">Suggest Open Issues</span>
+          <span className="group-line">
+            Devs also see issues nobody has taken from their assigned labels and epics.
+          </span>
+        </span>
+        <Switch
+          id="dev-offers"
+          checked={data.devOffers}
+          disabled={devOffers.isPending}
+          onChange={(v) => devOffers.mutate(v)}
+        />
       </label>
     </div>
   );
 }
 
-/** Someone's areas, in their side panel: the labels they own, those someone else has too marked. */
+const GITHUB_LOGIN = /^[a-z\d](?:[a-z\d-]{0,38})$/i;
+
+/**
+ * Whether someone reviews PRs, in their sheet: their weekly duty and this
+ * week's count, and the contributors they are the reviewer of record for:
+ * those contributors' PRs are theirs alone for the first days
+ * (src/domain/priorities.ts `reviewRoute`). Contributors only mean something
+ * for a reviewer, so they show only once Reviewer is on.
+ */
+export function PersonReviews({ p, data, login }: { p: PrioritiesState; data: PrioritiesAnswer; login: string }) {
+  const [adding, setAdding] = useState('');
+  const me = login.toLowerCase();
+  const mine = data.reviewers.find((r) => r.login === me);
+  const contributors = mine?.contributors ?? [];
+  const busy = p.reviewer.isPending;
+  const set = (next: string[]) => p.reviewer.mutate({ login, reviews: true, contributors: next });
+  const add = (e: FormEvent) => {
+    e.preventDefault();
+    const c = adding.trim().replace(/^@/, '').toLowerCase();
+    if (!GITHUB_LOGIN.test(c) || contributors.includes(c)) return;
+    set([...contributors, c]);
+    setAdding('');
+  };
+  return (
+    <section className="sheet-section priorities" aria-labelledby={`reviews-${me}`}>
+      <h3 id={`reviews-${me}`}>Reviews</h3>
+      <div className="group-list">
+        <label className="group-row" htmlFor={`reviewer-${me}`}>
+          <span className="group-text">
+            <span className="group-title">Reviewer</span>
+          </span>
+          <Switch
+            id={`reviewer-${me}`}
+            checked={!!mine}
+            disabled={busy}
+            label={`${login} reviews PRs`}
+            onChange={(v) => p.reviewer.mutate({ login, reviews: v, contributors: [] })}
+          />
+        </label>
+        {mine ? (
+          <>
+            <ReviewDutyField key={me} p={p} login={login} duty={mine.duty} week={mine.week} />
+            <div className="group-row group-stack">
+              <span className="group-title">Contributors</span>
+              <span className="group-line">PRs from these people come to this reviewer first.</span>
+            </div>
+            {contributors.map((c) => (
+              <div key={c} className="group-row">
+                <AvatarDot login={c} />
+                <span className="group-text">
+                  <span className="group-title">{c}</span>
+                  <span className="group-line">Their PRs come here first for {RECORD_DAYS} days</span>
+                </span>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`${login} is no longer ${c}'s reviewer of record`}
+                  title="Remove"
+                  disabled={busy}
+                  onClick={() => set(contributors.filter((x) => x !== c))}
+                >
+                  <IconX size={16} />
+                </button>
+              </div>
+            ))}
+            <form className="group-row token-form" onSubmit={add}>
+              <input
+                aria-label="A contributor's GitHub username"
+                placeholder="GitHub username"
+                maxLength={39}
+                value={adding}
+                onChange={(e) => setAdding(e.target.value)}
+              />
+              <button
+                type="submit"
+                className="button"
+                disabled={busy || !GITHUB_LOGIN.test(adding.trim().replace(/^@/, ''))}
+              >
+                <IconPlus size={16} />
+                Add
+              </button>
+            </form>
+          </>
+        ) : null}
+      </div>
+      <p className="sheet-caption">Once anyone reviews PRs, only reviewers get PRs to review.</p>
+    </section>
+  );
+}
+
+/** How long the stepper waits after its last click before it saves. */
+const STEP_PAUSE_MS = 800;
+
+const DUTY_KINDS: { kind: DutyKind; label: string }[] = (['none', 'most', 'atLeast', 'upTo'] as const).map((kind) => ({
+  kind,
+  label: DUTY_NAMES[kind],
+}));
+
+/**
+ * A reviewer's weekly review duty, in their sheet (src/domain/priorities.ts
+ * `reviewWeek`): Off, Always First, a Goal or a Limit of PRs a week; and how
+ * many they reviewed this week.
+ */
+function ReviewDutyField({
+  p,
+  login,
+  duty,
+  week,
+}: {
+  p: PrioritiesState;
+  login: string;
+  duty: ReviewDuty | null;
+  week: number;
+}) {
+  // A mode just picked counts at once, until its save is read back: a count typed and left
+  // meanwhile is saved for it, not for the mode before (the click's re-render can come after).
+  const [picked, setPicked] = useState<DutyKind | null>(null);
+  const kind: DutyKind = picked ?? duty?.kind ?? 'none';
+  const saved = duty && 'count' in duty ? duty.count : null;
+  // What the field shows: the saved count, or what was typed and not saved yet.
+  const [typed, setTyped] = useState<string | null>(null);
+  const text = typed ?? String(saved ?? 10);
+  const n = Number(text);
+  const valid = Number.isInteger(n) && n >= 1 && n <= MAX_DUTY;
+  const busy = p.reviewer.isPending;
+  // What was typed stays shown until it is saved: a failed save keeps it.
+  const save = (k: DutyKind, count: number) => {
+    setPicked(k);
+    p.reviewer.mutate(
+      { login, reviews: true, duty: k === 'none' ? null : k === 'most' ? { kind: 'most' } : { kind: k, count } },
+      { onSuccess: () => setTyped(null), onSettled: () => setPicked(null) },
+    );
+  };
+  const counted = kind === 'atLeast' || kind === 'upTo';
+  // A press on a mode while the count has focus: the mode's click saves both, so the count's blur
+  // doesn't save first (its save would disable the modes before the click lands).
+  const choosing = useRef(false);
+  // The stepper's count, saved once its clicks pause: 10 to 20 is one save and one History line, not ten.
+  const stepping = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settle = () => {
+    if (stepping.current) clearTimeout(stepping.current);
+    stepping.current = null;
+  };
+  const commit = (e?: FormEvent) => {
+    e?.preventDefault();
+    settle();
+    if (counted && valid && n !== saved) save(kind, n);
+  };
+  // The pause's save runs this render's commit, which holds the last count stepped to.
+  const latest = useRef(commit);
+  latest.current = commit;
+  // The sheet closed or another person opened during the pause: the count stepped to is still saved.
+  useEffect(
+    () => () => {
+      if (stepping.current) latest.current();
+    },
+    [],
+  );
+  // Another save of this reviewer during the pause (the Reviewer switch turned off, a contributor removed) drops
+  // the step: saved after it, the step would make them a reviewer again. Their own saves start once it settled.
+  useEffect(() => {
+    if (busy && stepping.current) {
+      clearTimeout(stepping.current);
+      stepping.current = null;
+      setTyped(null);
+    }
+  }, [busy]);
+  // A click on the mode already on still saves a count typed for it.
+  const choose = (k: DutyKind) => {
+    choosing.current = false;
+    settle();
+    const count = valid ? n : (saved ?? 10);
+    if (k !== kind || ((k === 'atLeast' || k === 'upTo') && count !== saved)) save(k, count);
+  };
+  const step = (by: number) => {
+    const next = Math.min(MAX_DUTY, Math.max(1, (valid ? n : (saved ?? 10)) + by));
+    setTyped(String(next));
+    settle();
+    stepping.current = setTimeout(() => latest.current(), STEP_PAUSE_MS);
+  };
+  const goal = counted && duty && 'count' in duty ? duty.count : null;
+  return (
+    <>
+      <form className="group-row group-stack review-duty" onSubmit={commit}>
+        <span className="group-title">Weekly Reviews</span>
+        <fieldset
+          className="segmented quiet"
+          aria-label={`${login}'s weekly review duty`}
+          disabled={busy}
+          onMouseDown={() => {
+            choosing.current = true;
+            // Let go elsewhere, no click: the next blur saves again.
+            window.addEventListener('mouseup', () => setTimeout(() => (choosing.current = false)), { once: true });
+          }}
+        >
+          {DUTY_KINDS.map((d) => (
+            <label key={d.kind} className={kind === d.kind ? 'active' : ''}>
+              <input
+                type="radio"
+                name={`duty-${login}`}
+                value={d.kind}
+                checked={kind === d.kind}
+                readOnly
+                // A click, not a change: the mode already on is clicked too. Arrow keys click as well.
+                onClick={() => choose(d.kind)}
+              />
+              {d.label}
+            </label>
+          ))}
+        </fieldset>
+        {counted ? (
+          <span className="duty-count">
+            <span className="stepper">
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="One less"
+                // The field keeps its focus: its blur would save before the pause.
+                onMouseDown={(e) => e.preventDefault()}
+                disabled={busy || (valid ? n : (saved ?? 10)) <= 1}
+                onClick={() => step(-1)}
+              >
+                <IconMinus size={16} />
+              </button>
+              <input
+                type="number"
+                min={1}
+                max={MAX_DUTY}
+                step={1}
+                inputMode="numeric"
+                aria-label="PRs a week"
+                aria-invalid={!valid}
+                value={text}
+                disabled={busy}
+                onChange={(e) => setTyped(e.target.value)}
+                onBlur={() => {
+                  if (choosing.current) choosing.current = false;
+                  else commit();
+                }}
+              />
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="One more"
+                onMouseDown={(e) => e.preventDefault()}
+                disabled={busy || (valid ? n : (saved ?? 10)) >= MAX_DUTY}
+                onClick={() => step(1)}
+              >
+                <IconPlus size={16} />
+              </button>
+            </span>
+            <span className="muted">per week</span>
+          </span>
+        ) : null}
+        <span className="group-line">
+          {dutyHint(kind, valid ? n : (saved ?? 10))}
+          {valid ? '' : ` A number from 1 to ${MAX_DUTY}.`}
+        </span>
+      </form>
+      <div className="group-row group-stack">
+        <span className="week-head">
+          <span className="group-title">This Week</span>
+          <span className="muted">Resets Monday, 00:00 UTC</span>
+        </span>
+        <span className="week-count">
+          <b className="week-number">{week}</b>{' '}
+          <span className="muted">{goal !== null ? `of ${goal}` : 'reviewed'}</span>
+        </span>
+        {goal !== null ? (
+          <span className="meter" role="img" aria-label={`${week} of ${goal}`}>
+            <span style={{ width: `${Math.min(100, Math.round((week / goal) * 100))}%` }} />
+          </span>
+        ) : null}
+        <span className="group-line">{weekLeft(duty, week)}</span>
+      </div>
+    </>
+  );
+}
+
+/** Someone's assigned labels and epics, in their sheet: those someone else has too marked. */
 export function PersonAreas({ p, data, login }: { p: PrioritiesState; data: PrioritiesAnswer; login: string }) {
   const [editing, setEditing] = useState(false);
   const m = data.people.find((x) => x.login.toLowerCase() === login.toLowerCase());
   const areasOf = Object.fromEntries(data.people.map((x) => [x.login.toLowerCase(), x.areas]));
+  const epicsOf = Object.fromEntries(data.people.map((x) => [x.login.toLowerCase(), x.epics ?? []]));
   const areas = m?.areas ?? [];
+  const epics = m?.epics ?? [];
+  const any = areas.length > 0 || epics.length > 0;
+  // Their reviews first as their queue puts them (src/widgets/model.ts `queueEntries`): a review duty over the team's switch.
+  const r = data.reviewers.find((x) => x.login.toLowerCase() === login.toLowerCase());
+  const first = (r?.duty ? reviewWeek(r.duty, r.week)?.first : null) ?? data.reviewsFirst;
+  const id = `areas-${login.toLowerCase()}`;
   return (
-    <div className="priorities">
-      <h3>Areas</h3>
+    <section className="sheet-section priorities" aria-labelledby={id}>
+      <h3 id={id}>Assigned Labels and Epics</h3>
       {editing ? (
-        <AreasEditor
-          login={login}
-          start={areas}
-          known={data.labels}
-          areas={areasOf}
-          reviewsFirst={data.reviewsFirst}
-          onDone={() => {
-            setEditing(false);
-            void p.done();
-          }}
-        />
-      ) : (
-        <div className="own-labels">
-          {areas.length ? (
-            <ol className="label-order" aria-label={`${login}'s areas`}>
-              {areas.map((l) => {
-                const other = m?.overlaps.find((o) => o.label.toLowerCase() === l.toLowerCase());
-                return (
-                  <li key={l} className="tag tone-violet" title={other ? `${other.owner}'s too` : undefined}>
-                    {l}
-                    {other ? ` (${other.owner}'s too)` : ''}
-                  </li>
-                );
-              })}
-            </ol>
-          ) : (
-            <span className="muted">None: the Focus, then the board, order their work.</span>
-          )}
-          <button
-            type="button"
-            className="icon-button"
-            title={areas.length ? 'Edit their areas' : 'Give them areas'}
-            aria-label={areas.length ? `Edit ${login}'s areas` : `Give ${login} areas`}
-            onClick={() => setEditing(true)}
-          >
-            <IconPencilFilled size={16} />
-          </button>
-          {areas.length ? (
-            <button
-              type="button"
-              className="icon-button"
-              title="Remove their areas"
-              aria-label={`Remove ${login}'s areas`}
-              onClick={() => {
-                if (confirm(`Remove ${login}'s areas?`)) p.removeAreas.mutate(login);
+        <div className="group-list">
+          <div className="group-row group-editor">
+            <AreasEditor
+              login={login}
+              start={areas}
+              startEpics={epics}
+              known={data.labels}
+              openEpics={data.epics}
+              areas={areasOf}
+              areaEpics={epicsOf}
+              reviewsFirst={first}
+              onDone={() => {
+                setEditing(false);
+                void p.done();
               }}
-            >
-              <IconTrashFilled size={16} />
-            </button>
-          ) : null}
+            />
+          </div>
+        </div>
+      ) : (
+        <div className="group-list">
+          <div className="group-row">
+            <div className="group-text">
+              {any ? (
+                <ol className="label-order" aria-label={`${login}'s assigned labels and epics`}>
+                  {areas.map((l) => {
+                    const other = m?.overlaps.find((o) => o.label.toLowerCase() === l.toLowerCase());
+                    return (
+                      <li
+                        key={l}
+                        className={`tag ${other ? 'tone-amber' : 'tone-violet'}`}
+                        title={other ? `${other.owner}'s too` : undefined}
+                      >
+                        {l}
+                        {other ? ` (${other.owner}'s too)` : ''}
+                      </li>
+                    );
+                  })}
+                  {epics.map((n) => {
+                    const other = m?.epicOverlaps?.find((o) => o.epic === n);
+                    const title = data.epics.find((e) => e.number === n)?.title;
+                    return (
+                      <li
+                        key={`epic-${n}`}
+                        className={`tag ${other ? 'tone-amber' : 'tone-violet'}`}
+                        title={title ?? `epic #${n}`}
+                      >
+                        #{n}
+                        {title ? ` ${title}` : ' (no longer open)'}
+                        {other ? ` (${other.owner}'s too)` : ''}
+                      </li>
+                    );
+                  })}
+                </ol>
+              ) : (
+                <span className="muted">None</span>
+              )}
+            </div>
+            <span className="group-actions">
+              <button
+                type="button"
+                className="button"
+                aria-label={any ? `Edit ${login}'s assigned labels and epics` : `Assign labels and epics to ${login}`}
+                onClick={() => setEditing(true)}
+              >
+                <IconPencilFilled size={16} />
+                {any ? 'Edit' : 'Assign'}
+              </button>
+              {any ? (
+                <button
+                  type="button"
+                  className="icon-button"
+                  title="Remove all"
+                  aria-label={`Remove ${login}'s assigned labels and epics`}
+                  onClick={() => {
+                    if (confirm(`Remove ${login}'s assigned labels and epics?`)) p.removeAreas.mutate(login);
+                  }}
+                >
+                  <IconTrashFilled size={16} />
+                </button>
+              ) : null}
+            </span>
+          </div>
         </div>
       )}
-      <p className="hint">
-        The labels they own, the most important first: their items with one come after the Focus. A contributor is also
-        offered the Todo issues nobody is assigned that carry one.
-      </p>
-    </div>
+      <p className="sheet-caption">Ranked after the Team Focus, the most important first.</p>
+    </section>
   );
 }
 
@@ -480,11 +864,11 @@ function FocusEditor({ data, onDone }: { data: PrioritiesAnswer; onDone: () => v
       <fieldset className="plan-chips focus-only">
         <label>
           <input type="radio" name="focus-only" checked={!only} onChange={() => setOnly(false)} />
-          Focus first: it comes first, everything still shows
+          Team Focus first: ranks first, hides nothing
         </label>
         <label>
           <input type="radio" name="focus-only" checked={only} onChange={() => setOnly(true)} />
-          Focus only: only what it names shows, the rest is parked and counted
+          Team Focus only: shows only what it names, the rest is parked and counted
         </label>
       </fieldset>
       {save.error ? <p className="hint tone-danger">{(save.error as Error).message}</p> : null}
@@ -503,7 +887,7 @@ function FocusEditor({ data, onDone }: { data: PrioritiesAnswer; onDone: () => v
       </div>
       <Preview
         body={{ focus: { items: focus.items, follow, only }, reviewsFirst: data.reviewsFirst }}
-        what="with this Focus, before anyone's areas"
+        what="with this Team Focus, before anyone's assigned labels and epics"
       />
     </div>
   );
@@ -513,26 +897,45 @@ function FocusEditor({ data, onDone }: { data: PrioritiesAnswer; onDone: () => v
 function AreasEditor({
   login,
   start,
+  startEpics,
   known,
+  openEpics,
   areas,
+  areaEpics,
   reviewsFirst,
   onDone,
 }: {
   login: string;
   start: string[];
+  startEpics: number[];
   known: string[];
+  /** The open epics on the board, for the epic picker. */
+  openEpics: { number: number; title: string }[];
   /** Everyone's Areas, by lower-case login: to mark a shared label. */
   areas: Record<string, string[]>;
+  /** Everyone's Areas' epics, by lower-case login: to mark a shared epic. */
+  areaEpics: Record<string, number[]>;
   reviewsFirst: boolean;
   onDone: () => void;
 }) {
   const [labels, setLabels] = useState(start);
   const [adding, setAdding] = useState('');
+  const [epics, setEpics] = useState(startEpics);
+  const [addingEpic, setAddingEpic] = useState('');
   const save = useMutation({
-    mutationFn: () => put(`/api/priorities/areas/${encodeURIComponent(login)}`, { labels }),
+    mutationFn: () => put(`/api/priorities/areas/${encodeURIComponent(login)}`, { labels, epics }),
     onSuccess: onDone,
   });
   const shared = (l: string) => overlapsOf([l], login, areas)[0]?.owner;
+  const sharedEpic = (n: number) => epicOverlapsOf([n], login, areaEpics)[0]?.owner;
+  // One of theirs that has closed since is no longer among the open epics: said so, for the planner to remove it.
+  const epicTitle = (n: number) => openEpics.find((e) => e.number === n)?.title ?? 'no longer open';
+  const addEpic = (e: FormEvent) => {
+    e.preventDefault();
+    const n = Number(addingEpic);
+    if (Number.isInteger(n) && n > 0 && !epics.includes(n)) setEpics([...epics, n]);
+    setAddingEpic('');
+  };
   const add = (e: FormEvent) => {
     e.preventDefault();
     const l = adding.trim();
@@ -605,6 +1008,49 @@ function AreasEditor({
           Add
         </button>
       </form>
+      {epics.length ? (
+        <ol className="label-edit" aria-label="Their epics">
+          {epics.map((n) => (
+            <li key={n}>
+              <span className="tag tone-violet" title={epicTitle(n)}>
+                #{n} {epicTitle(n)}
+              </span>
+              {sharedEpic(n) ? <span className="tag tone-amber">{sharedEpic(n)}'s too</span> : null}
+              <span className="spacer" />
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={`Remove epic #${n}`}
+                title="Remove"
+                onClick={() => setEpics(epics.filter((x) => x !== n))}
+              >
+                <IconX size={15} />
+              </button>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      <form className="token-form" onSubmit={addEpic}>
+        <select
+          className="field"
+          aria-label="Add an epic"
+          value={addingEpic}
+          onChange={(e) => setAddingEpic(e.target.value)}
+        >
+          <option value="">Add an epic</option>
+          {openEpics
+            .filter((x) => !epics.includes(x.number))
+            .map((x) => (
+              <option key={x.number} value={x.number}>
+                #{x.number} {x.title}
+              </option>
+            ))}
+        </select>
+        <button type="submit" className="button" aria-label="Add the epic" disabled={!addingEpic}>
+          <IconPlus size={16} />
+          Add
+        </button>
+      </form>
       {save.error ? <p className="hint tone-danger">{(save.error as Error).message}</p> : null}
       <div className="editor-actions">
         <button type="button" className="button" onClick={onDone}>
@@ -614,7 +1060,10 @@ function AreasEditor({
           Save
         </button>
       </div>
-      <Preview body={{ areas: labels, reviewsFirst }} what="with the Focus, then these areas" />
+      <Preview
+        body={{ areas: labels, areaEpics: epics, reviewsFirst }}
+        what="with the Team Focus, then these assigned labels and epics"
+      />
     </div>
   );
 }
@@ -627,7 +1076,12 @@ function Preview({
   body,
   what,
 }: {
-  body: { focus?: { items: Item[]; follow: boolean; only: boolean }; areas?: string[]; reviewsFirst: boolean };
+  body: {
+    focus?: { items: Item[]; follow: boolean; only: boolean };
+    areas?: string[];
+    areaEpics?: number[];
+    reviewsFirst: boolean;
+  };
   what: string;
 }) {
   const { data } = useQuery({
@@ -666,7 +1120,7 @@ function Preview({
           ) : (
             <p className="muted">None.</p>
           )}
-          {data.limited ? <p className="hint">{data.limited} more left out by Focus only.</p> : null}
+          {data.limited ? <p className="hint">{data.limited} more left out by Team Focus only.</p> : null}
         </>
       )}
     </div>

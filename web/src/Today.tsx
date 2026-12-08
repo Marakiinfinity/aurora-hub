@@ -12,10 +12,16 @@ import {
   IconListNumbers,
   IconPlayerPlayFilled,
 } from '@tabler/icons-react';
+import { useMutation } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useState } from 'react';
+import { ISSUES_FIRST, ISSUES_MORE, issueFold, weekWords } from './duty';
+import { useStars } from './Highlight';
 import { useOpenIssue } from './IssuePanel';
+import { MyEpics } from './MyEpics';
+import { isUrgent, movingOf } from './moving';
+import { put } from './Priorities';
 import { useOpenPr } from './PrPanel';
-import { todayIn, useRoleView } from './roleView';
+import { todayIn, useRoleView, viewOfRole } from './roleView';
 import { follow, prPath, teamPath } from './route';
 import { Ago } from './time';
 import { setPageTitle } from './title';
@@ -29,12 +35,16 @@ import type {
   WorkItem,
   WorkModel,
 } from './types';
-import { prReason, reasonOf, Tag, WorkRow } from './WorkRow';
+import { useViewAs } from './viewAs';
+import { forMoreDays, HighlightMark, prReason, reasonOf, recordWords, Tag, WorkRow } from './WorkRow';
 import { focusText, useWidget } from './widgets';
+
+/** The PRs held for their reviewer of record named under Up next; the rest counted, so it stays a note. */
+const HELD_SHOWN = 5;
 
 const HINTS: Record<TodayGroup['id'], string> = {
   act: 'Your sessions and PRs waiting on you, the reviews you are in or that came back to you, your tests, and your part as a maintainer or planner.',
-  next: 'The next PRs for you to review, and your issues to pick up: Todo, urgent ones in Triage, your claims.',
+  next: 'The next PRs for you to review, and your issues to pick up: Todo, urgent ones in Triage, your claims; then, to claim, the issues a planner offered you and, when the team offers them, the first ten open issues of your assigned labels and epics nobody is on.',
   flight:
     'Your work under way: In progress issues (quiet ones first), PRs waiting for a decision, ready or in the merge queue.',
   others:
@@ -55,6 +65,9 @@ export function TodayPage() {
   // One role picked under the logo: its items alone (web/src/roleView.ts).
   const { view, hats } = useRoleView();
   const data = whole && todayIn(whole, view, hats);
+  const viewAs = !!useViewAs();
+  // A planner's stars: every highlight, theirs to change; not under View as, where the page is someone else's.
+  const starOf = useStars();
   useEffect(() => {
     setPageTitle('Today');
     return () => {
@@ -81,6 +94,46 @@ export function TodayPage() {
   const wears = (r: WorkItem['role']) =>
     view === 'all' ? data.roles.includes(r) : view === r || (view === 'maintainer' && r === 'dev');
   const reports = wears('dev') || wears('contributor');
+  // What the reviewers named keep from their PRs to review: a dev's (or a maintainer's) business.
+  const held = wears('dev') ? data.reviews : undefined;
+  const reviewNotes =
+    held && (held.quiet || held.held.length) ? (
+      <ul className="review-notes">
+        {held.quiet ? <li>No PRs suggested to review: the planners named the reviewers.</li> : null}
+        {held.held.slice(0, HELD_SHOWN).map((h) => (
+          <li key={h.number}>
+            #{h.number} waits for its reviewer of record, {h.record.reviewer}, {forMoreDays(h.record.until)}
+          </li>
+        ))}
+        {held.held.length > HELD_SHOWN ? (
+          <li>And {held.held.length - HELD_SHOWN} more waiting for their reviewer of record.</li>
+        ) : null}
+      </ul>
+    ) : null;
+  // A review duty shows their PRs to review apart from their issues, in the view their PRs to review
+  // show in: a dev's, or a contributor's for a reviewer without the dev hat (src/widgets/my-work.ts `hat`).
+  const reviewHat = data.roles.includes('dev') || !data.roles.includes('contributor') ? 'dev' : 'contributor';
+  const week = view === 'all' || viewOfRole(reviewHat, hats) === view ? data.reviewWeek : undefined;
+  // An open issue of their areas, one a planner offered them, or one highlighted for them with nobody on it:
+  // claimed from its row; not under View as, where it would be the planner's.
+  const claimOf = (i: WorkItem) =>
+    (i.reason === 'area-open' || i.reason === 'offered' || i.flags.claimable) && i.issue && !viewAs ? (
+      <ClaimButton n={i.issue.number} />
+    ) : null;
+  // At a row's end: its Claim, then a planner's star.
+  const endOf = (i: WorkItem) => {
+    const n = itemNumber(i);
+    const star = i.pr || i.issue ? starOf(n, itemTitle(i)) : null;
+    const claim = claimOf(i);
+    return claim || star ? (
+      <>
+        {claim}
+        {star}
+      </>
+    ) : null;
+  };
+  // Only the highest Priority with a highlight moves, across Act now and Up next.
+  const moving = movingOf([...act, ...next]);
   return (
     <main className="page today">
       <p className="today-lead">
@@ -107,7 +160,7 @@ export function TodayPage() {
             note={first ? (rest.length ? `${rest.length} more` : null) : null}
             empty={first ? 'Nothing else waits on you now.' : 'Nothing waits on you now.'}
           >
-            {rest.length ? <WorkList items={rest} roles={data.tagRoles} /> : null}
+            {rest.length ? <WorkList items={rest} roles={data.tagRoles} end={endOf} moving={moving} /> : null}
           </Stage>
           <Stage
             id="next"
@@ -126,7 +179,19 @@ export function TodayPage() {
               </span>
             }
           >
-            {next.length ? <WorkList items={next} roles={data.tagRoles} /> : null}
+            {week ? (
+              <DutyLists
+                items={next}
+                week={week}
+                notes={reviewNotes}
+                list={(items) => <WorkList items={items} roles={data.tagRoles} end={endOf} moving={moving} />}
+              />
+            ) : next.length || reviewNotes ? (
+              <>
+                {next.length ? <WorkList items={next} roles={data.tagRoles} end={endOf} moving={moving} /> : null}
+                {reviewNotes}
+              </>
+            ) : null}
           </Stage>
           {later.length || data.parked ? (
             <section className="today-later" aria-label="Later">
@@ -140,7 +205,7 @@ export function TodayPage() {
                     </span>
                   </summary>
                   <p className="hint">{HINTS[g.id]}</p>
-                  <WorkList items={g.items} roles={data.tagRoles} />
+                  <WorkList items={g.items} roles={data.tagRoles} end={endOf} />
                 </details>
               ))}
               {data.parked ? (
@@ -149,7 +214,7 @@ export function TodayPage() {
                   <span className="muted">
                     {data.parked}
                     {data.parked > data.limited ? ' · drafts and PRs on hold' : ''}
-                    {data.limited ? ` · ${data.limited} left out by Focus only` : ''}
+                    {data.limited ? ` · ${data.limited} left out by Team Focus only` : ''}
                   </span>
                 </p>
               ) : null}
@@ -160,6 +225,7 @@ export function TodayPage() {
           <h2 id="today-side" className="visually-hidden">
             Around your work
           </h2>
+          <MyEpics epics={data.epics} />
           {view === 'all' || reports ? <DoneToday done={data.done} /> : null}
           {view === 'all' || reports ? <MyPrs login={data.login} /> : null}
           {reports ? <MyMachines login={data.login} /> : null}
@@ -167,6 +233,90 @@ export function TodayPage() {
         </aside>
       </div>
     </main>
+  );
+}
+
+/**
+ * Up next for someone with a weekly review duty (src/domain/priorities.ts
+ * `reviewWeek`): most PRs carry no Priority, so in one list they would sink
+ * below every issue that has one. The Urgent issues first, then their PRs to
+ * review and their issues apart, each under its heading: the PRs first while
+ * their duty (or the team's switch) puts reviews first. The PRs' heading says
+ * where the week stands; at an "up to" cap, that no more come until Monday.
+ * The issues show 10 at first, then 10 more a click (`issueFold`).
+ */
+function DutyLists({
+  items,
+  week,
+  notes,
+  list,
+}: {
+  items: WorkItem[];
+  week: NonNullable<TodayModel['reviewWeek']>;
+  notes: ReactNode;
+  list: (items: WorkItem[]) => ReactNode;
+}) {
+  // The issues past the first ISSUES_FIRST fold under a button, so a long list (every open issue of
+  // their areas) never pushes the PRs out of sight; each click shows ISSUES_MORE more.
+  const [shown, setShown] = useState(ISSUES_FIRST);
+  const urgent = items.filter(isUrgent);
+  const rest = items.filter((i) => !isUrgent(i));
+  const prs = rest.filter((i) => i.reason === 'next-review');
+  const issues = rest.filter((i) => i.reason !== 'next-review');
+  const fold = issueFold(issues.length, shown);
+  const prList = (
+    <section key="prs" aria-labelledby="today-reviews">
+      <header className="duty-head">
+        <h3 id="today-reviews">PRs to review</h3>
+        <span className="duty-pill">{weekWords(week.duty, week.done)}</span>
+      </header>
+      {prs.length ? list(prs) : null}
+      {week.capped ? (
+        <p className="duty-note">Your weekly review duty is reached: more PRs are suggested on Monday</p>
+      ) : prs.length ? null : (
+        <p className="duty-note">No PRs ready for your review.</p>
+      )}
+      {notes}
+    </section>
+  );
+  const issueList = issues.length ? (
+    <section key="issues" aria-labelledby="today-issues">
+      <header className="duty-head">
+        <h3 id="today-issues">Issues</h3>
+      </header>
+      {list(issues.slice(0, fold.visible))}
+      {fold.more ? (
+        <button type="button" className="button more duty-more" onClick={() => setShown(fold.visible + ISSUES_MORE)}>
+          {fold.more}
+        </button>
+      ) : null}
+    </section>
+  ) : null;
+  return (
+    <>
+      {urgent.length ? list(urgent) : null}
+      {week.first ? [prList, issueList] : [issueList, prList]}
+    </>
+  );
+}
+
+/** Claims an issue open in a dev's areas or offered to them, as Contribute does: theirs at the next push. */
+function ClaimButton({ n }: { n: number }) {
+  const claim = useMutation({ mutationFn: () => put(`/api/contribute/claims/${n}`, {}) });
+  return (
+    <>
+      {claim.error ? <span className="tone-danger">{claim.error.message}</span> : null}
+      <button
+        type="button"
+        className="button"
+        aria-label={`Claim #${n}`}
+        data-writes=""
+        disabled={claim.isPending || claim.isSuccess}
+        onClick={() => claim.mutate()}
+      >
+        Claim
+      </button>
+    </>
   );
 }
 
@@ -264,7 +414,10 @@ function NextAction({ item: i, roles }: { item: WorkItem; roles: boolean }) {
           Next action
           {roles ? <Tag title="Which of your hats">{ROLE_NAME[i.role]}</Tag> : null}
         </h2>
-        <p className="next-what">{reason.text}</p>
+        <p className="next-what">
+          {reason.text}
+          {i.rank?.highlight ? <HighlightMark note={i.rank.highlight.note} /> : null}
+        </p>
         <p className="next-on">
           {itemTitle(i)}
           {n ? <span className="muted"> #{n}</span> : null}
@@ -470,17 +623,23 @@ export function WorkList({
   roles = false,
   theirs = false,
   actions,
+  end,
+  moving,
 }: {
   items: WorkItem[];
   roles?: boolean;
   theirs?: boolean;
   /** What can be done about an item from the row itself (the Control room's offers and claims). */
   actions?: (item: WorkItem) => ReactNode;
+  /** A control at the row's very end, after its tags and age (Today's Claim). */
+  end?: (item: WorkItem) => ReactNode;
+  /** Whether a highlighted row moves (web/src/moving.ts `movingOf`): none, without. */
+  moving?: (item: WorkItem) => boolean;
 }) {
   return (
     <ul className="rows">
       {items.map((i) => (
-        <ItemRow key={i.key} item={i} roles={roles} theirs={theirs}>
+        <ItemRow key={i.key} item={i} roles={roles} theirs={theirs} end={end?.(i)} moving={moving?.(i) ?? false}>
           {actions?.(i)}
         </ItemRow>
       ))}
@@ -525,12 +684,16 @@ const itemNumber = (i: WorkItem) => i.pr?.number ?? i.issue?.number ?? null;
 const itemUrl = (i: WorkItem) => i.pr?.url ?? i.issue?.url ?? null;
 
 /** One detail: what the reason leaves out; null when it leaves nothing out. */
-function itemDetail(i: WorkItem, reasonText: string, openPr: ReturnType<typeof useOpenPr>): ReactNode {
+function itemDetail(i: WorkItem, reasonText: string, openPr: ReturnType<typeof useOpenPr>, theirs = false): ReactNode {
   const pr = i.pr;
   const sessionPr = i.session?.pr ?? null;
   // A planner's items say what is wrong (no Priority, stuck on red CI…): their own words.
   if (i.relation === 'planner') return i.why || null;
-  if (pr) return prDetail(pr, i.reason);
+  // Unassigned, in their areas: only the label or epic of theirs it falls under, as a tag; they know why.
+  if (i.reason === 'area-open') return <Tag tone="violet">{i.why}</Tag>;
+  // A planner's pick: who offered it.
+  if (i.reason === 'offered') return i.why;
+  if (pr) return [prDetail(pr, i.reason), recordWords(i, theirs)].filter(Boolean).join(' · ') || null;
   if (i.session)
     return (
       <>
@@ -563,11 +726,15 @@ function ItemRow({
   item: i,
   roles,
   theirs,
+  end,
+  moving = false,
   children,
 }: {
   item: WorkItem;
   roles: boolean;
   theirs: boolean;
+  end?: ReactNode;
+  moving?: boolean;
   children?: ReactNode;
 }) {
   const reason = reasonOf(i, theirs);
@@ -580,7 +747,8 @@ function ItemRow({
         {i.rank.priority}
       </Tag>,
     );
-  else if (i.rank?.label)
+  // An issue of their areas names its label or epic on its line: not again here.
+  else if (i.rank?.label && i.reason !== 'area-open')
     tags.push(
       <Tag key="l" title={i.rank.review ? 'Placed by the PR review entry' : 'Placed by this label'}>
         {i.rank.label}
@@ -602,12 +770,16 @@ function ItemRow({
       url={itemUrl(i)}
       rail={reason.tone ?? null}
       reason={reason}
-      detail={itemDetail(i, reason.text, openPr)}
+      detail={itemDetail(i, reason.text, openPr, theirs)}
       tags={tags}
       person={i.person ?? pr?.author ?? null}
       since={i.since}
       age={i.age}
       sinceTitle="Waiting since"
+      end={end}
+      highlight={i.rank?.highlight ?? null}
+      moving={moving}
+      urgent={isUrgent(i)}
     >
       {children}
     </WorkRow>

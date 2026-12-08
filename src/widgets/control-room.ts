@@ -11,7 +11,7 @@ import { workRoles } from '../access/access.js';
 import { latestBuilds } from '../domain/builds.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import { PR_SLOT_LABEL } from '../domain/pr-slots.js';
-import { entryName, focusEnded } from '../domain/priorities.js';
+import { entryName, focusEnded, type ReviewDuty } from '../domain/priorities.js';
 import { hasQaLabel } from '../domain/qa.js';
 import { isEpic } from './epics.js';
 import {
@@ -22,6 +22,7 @@ import {
   type QaIssue,
   type Snapshot,
   type SnapshotPr,
+  weekDone,
 } from './model.js';
 import { buildMyWork, type Role, TO_TEST, type WorkItem } from './my-work.js';
 import { buildReleases } from './releases.js';
@@ -61,6 +62,12 @@ export interface LoadRow {
   toTest: number;
   /** Also listed in another group: a dev who is a QA too, and the other way round. */
   also: 'dev' | 'qa' | null;
+  /**
+   * A reviewer the planners named: the PRs they reviewed this week (from
+   * Monday 00:00 UTC) and their weekly review duty, if any. Absent for
+   * anyone else, and from rows built before it.
+   */
+  reviews?: { done: number; duty: ReviewDuty | null };
 }
 
 export interface TeamLoad {
@@ -226,12 +233,16 @@ export function buildTeamLoad(
     if (linked.has(b.number)) continue;
     for (const a of new Set(b.assignees.map(key))) issues.set(a, (issues.get(a) ?? 0) + 1);
   }
+  const named = snap.priorities?.reviewers ?? {};
   const row = (login: string, also: LoadRow['also'] = null): LoadRow => ({
     login,
     issues: issues.get(key(login)) ?? 0,
     prs: prs.get(key(login)) ?? 0,
     toTest: toTest.get(key(login)) ?? 0,
     also,
+    ...(Object.hasOwn(named, key(login))
+      ? { reviews: { done: weekDone(login, snap), duty: snap.priorities?.reviewDuty?.[key(login)] ?? null } }
+      : {}),
   });
   const devs: LoadRow[] = [];
   const qa: LoadRow[] = [];

@@ -22,6 +22,7 @@ import { registerIdeas } from './ideas.js';
 import { issueWrites } from './issue-writes.js';
 import { registerMcp } from './mcp.js';
 import { registerPages } from './pages.js';
+import { registerPeople } from './people.js';
 import { registerPlan } from './plan.js';
 import { registerPriorities } from './priorities.js';
 import { registerSearch } from './search.js';
@@ -189,7 +190,11 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
       checkMs: deps.sessionCheckMs,
     });
-    await registerMcp(app, { publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080' });
+    await registerMcp(app, {
+      publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
+      // As registerAuth decides whether sign-in, and with it the agents' OAuth, is on.
+      signIn: !!(deps.auth?.sessionSecret && deps.auth.oauth && deps.auth.isMember),
+    });
     const panelWrites = issueWrites({
       db: deps.db,
       repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
@@ -232,6 +237,11 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
       teamMembers: members,
       now: deps.auth?.now,
+    });
+    await registerPeople(app, {
+      db: deps.db,
+      publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
+      teamMembers: members,
     });
     await registerAccess(app, {
       db: deps.db,

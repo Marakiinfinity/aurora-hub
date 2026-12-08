@@ -215,6 +215,24 @@ describe('the areas and focus levels', () => {
     expect(at(none, focus).issue({ number: 11, assignees: [], labels: [], parentNumber: 40 })).toBe(true);
   });
 
+  it('shows the issues and PRs under an epic of their areas, at areas and focus, not at mine', () => {
+    const withEpics = (prs: Rule['prs'], iss: Rule['issues']) =>
+      new Visibility(
+        { login: 'ann', from: 'roles', ...rule(prs, iss, 'none') },
+        { issueOf: (n) => issues.get(n), areas: [], areaEpics: [40] },
+      );
+    for (const level of [areas, focus]) {
+      expect(withEpics(none, level).issue({ number: 12, assignees: [], labels: [], parentNumber: 40 })).toBe(true);
+      expect(withEpics(none, level).issue({ number: 9, assignees: [], labels: [] })).toBe(true);
+      expect(withEpics(none, level).issue({ number: 13, assignees: [], labels: [], parentNumber: 41 })).toBe(false);
+      // A PR by the epic of the issue it closes, or the epic it closes itself.
+      expect(withEpics(level, none).pr({ number: 20, author: 'bob', labels: [], closesIssues: [9] })).toBe(true);
+      expect(withEpics(level, none).pr({ number: 21, author: 'bob', labels: [], closesIssues: [40] })).toBe(true);
+      expect(withEpics(level, none).pr({ number: 22, author: 'bob', labels: [], closesIssues: [8] })).toBe(false);
+    }
+    expect(withEpics(none, mine).issue({ number: 12, assignees: [], labels: [], parentNumber: 40 })).toBe(false);
+  });
+
   it('counts an issue they opened as their own at mine too, and not at none', () => {
     const v = (iss: Rule['issues']) => new Visibility({ login: 'ann', from: 'roles', ...rule(none, iss, 'none') });
     expect(v(mine).issue({ number: 1, assignees: [], labels: [], author: 'ann' })).toBe(true);
@@ -241,7 +259,7 @@ describe('the areas and focus levels', () => {
     expect(cleanRule({ ...rule(all, all, 'none'), qa: 'areas' })).toBe('QA: the level is all, mine or none');
     expect(cleanExceptions({ prs: { level: 'focus' }, qa: 'focus' })).toMatch(/^QA:/);
     expect(describeRule(rule(focus, areas, 'none'))).toBe(
-      'PRs their own, areas and Focus, issues their own and areas, QA none',
+      'PRs their own, labels and Team Focus, issues their own and labels, QA none',
     );
   });
 
@@ -337,6 +355,11 @@ describe('scopeSnapshot', () => {
       { number: 8, author: 'ann', labels: [], issues: [1, 2] },
       { number: 9, author: 'bob', labels: [], issues: [2] },
     ],
+    assignedMerged: [
+      { number: 8, author: 'ann', labels: [], issues: [1, 2] },
+      { number: 9, author: 'bob', labels: [], issues: [2] },
+      { number: 12, author: 'ann', labels: [], issues: [2] },
+    ],
     qaIssues: [{ number: 3 }],
     recentBugs: [{ number: 1 }],
     activity: {
@@ -367,6 +390,8 @@ describe('scopeSnapshot', () => {
     expect(s.activity.opened.map((o) => o.number)).toEqual([1]);
     // A contributor's next issue reads the merges: hers, with the issues she sees; the Control room's history not.
     expect(s.mergedRecent?.map((p) => [p.number, p.issues])).toEqual([[8, [1]]]);
+    // The merged PRs of held issues alike, and none left naming no issue she sees.
+    expect(s.assignedMerged?.map((p) => [p.number, p.issues])).toEqual([[8, [1]]]);
     expect([s.qaIssues, s.recentBugs]).toEqual([[], []]);
   });
 

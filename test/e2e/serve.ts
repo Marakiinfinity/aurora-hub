@@ -45,10 +45,13 @@ const userOf = (code: string): GitHubUser =>
       : // A dev and nothing else (the tester is a planner too), for the homes by role.
         code === 'someone'
         ? { id: 20, login: 'someone', name: null, avatarUrl: null }
-        : // An outside contributor with PRs of their own (#47, #48), for Contribute.
-          code === VISITOR
-          ? { id: 21, login: VISITOR, name: null, avatarUrl: null }
-          : { id: 1, login: 'tester', name: 'Tester', avatarUrl: null };
+        : // A dev of their own for nicknames.spec.ts: the names it gives show nowhere else.
+          code === 'river'
+          ? { id: 22, login: 'river', name: null, avatarUrl: null }
+          : // An outside contributor with PRs of their own (#47, #48), for Contribute.
+            code === VISITOR
+            ? { id: 21, login: VISITOR, name: null, avatarUrl: null }
+            : { id: 1, login: 'tester', name: 'Tester', avatarUrl: null };
 
 const grants = new UserGrants(db, grantOAuth, randomBytes(32));
 
@@ -67,7 +70,7 @@ const app = await buildServer({
   owners: PLANNERS,
   // A teammate for People (homes.spec.ts signs them in, a dev alone); the QAs of the QA issues.
   teamMembers: async () => [
-    ...['tester', 'someone'].map((login) => ({ login, roles: ['dev'], teams: ['devs'] })),
+    ...['tester', 'someone', 'river'].map((login) => ({ login, roles: ['dev'], teams: ['devs'] })),
     ...QAS.map((login) => ({ login, roles: ['qa'], teams: ['qa'] })),
     // An outside contributor on a sign-in team as contributor (isMember below).
     { login: VISITOR, roles: ['contributor'], teams: ['devs'] },

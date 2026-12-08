@@ -7,9 +7,9 @@
 // the pages, search), so what a rule leaves out never reaches the page.
 // docs/access.md.
 
-import { offeredTo } from '../domain/contribute.js';
+import { type Offered, offeredTo } from '../domain/contribute.js';
 import { linkedIssues } from '../domain/issue-refs.js';
-import { areasOf, type FocusItem, focusItems, NO_PRIORITIES } from '../domain/priorities.js';
+import { areaEpicsOf, areasOf, type FocusItem, focusItems, NO_PRIORITIES } from '../domain/priorities.js';
 import { hasQaLabel } from '../domain/qa.js';
 import type { Snapshot } from '../widgets/model.js';
 
@@ -213,8 +213,8 @@ export function seesAllShared(a: Rule): boolean {
 /** The words the window and the history use for a level. */
 export const LEVEL_WORDS: Record<Level, string> = {
   all: 'all',
-  focus: 'their own, areas and Focus',
-  areas: 'their own and areas',
+  focus: 'their own, labels and Team Focus',
+  areas: 'their own and labels',
   mine: 'their own',
   none: 'none',
 };
@@ -266,6 +266,8 @@ export interface VisibilityContext {
   offered?: (n: number) => boolean;
   /** Their Areas' labels, read by the `areas` and `focus` levels. */
   areas?: readonly string[];
+  /** Their Areas' epics, read by the same levels: an item under one is in their Areas. */
+  areaEpics?: readonly number[];
   /** The team's Focus in force, read by the `focus` level. */
   focus?: readonly FocusItem[];
 }
@@ -295,6 +297,7 @@ export class Visibility {
   private inAreas(level: Level, labels: string[], milestones: number[], epics: number[]): boolean {
     if (level !== 'areas' && level !== 'focus') return false;
     if (hasLabel(labels, [...(this.ctx.areas ?? [])])) return true;
+    if ((this.ctx.areaEpics ?? []).some((e) => epics.includes(e))) return true;
     if (level !== 'focus') return false;
     return (this.ctx.focus ?? []).some((f) =>
       'label' in f
@@ -320,6 +323,9 @@ export class Visibility {
       if (this.inAreas(level, i.labels, nums(milestone), nums(epic))) return true;
     }
     if (hasLabel(i.labels, labels)) return true;
+    // An epic of their Areas, whatever the level: a planner gave it to them, and their "Your epics" names it.
+    // What sits under it still follows their level.
+    if ((this.ctx.areaEpics ?? []).includes(i.number)) return true;
     // An issue offered to them to take, or claimed (src/domain/contribute.ts), whatever the level.
     if (this.ctx.offered?.(i.number)) return true;
     // An issue to test is shown to whoever its QA work is shown to.
@@ -407,15 +413,41 @@ export const isMaintainer = (access: Pick<Access, 'roles'>) => !!access.roles?.i
 
 /**
  * The issues offered to `login` in a snapshot: a planner's picks, and for a
- * contributor (`roles`) their Areas' labels.
+ * contributor (`roles`) their Areas' labels and epics.
  */
 export function offeredIn(
   login: string,
   roles: readonly string[] | undefined,
   snap: Pick<Snapshot, 'board' | 'offers' | 'priorities'>,
 ) {
-  const areas = isContributor(roles) ? areasOf(snap.priorities ?? NO_PRIORITIES, login) : [];
-  return offeredTo(login, snap.board, snap.offers ?? [], areas);
+  const p = snap.priorities ?? NO_PRIORITIES;
+  const contributor = isContributor(roles);
+  return offeredTo(
+    login,
+    snap.board,
+    snap.offers ?? [],
+    contributor ? areasOf(p, login) : [],
+    contributor ? areaEpicsOf(p, login) : [],
+  );
+}
+
+/**
+ * With the team's switch on (`devOffers`), the open issues of a dev's Areas
+ * for them to claim: in Todo, nobody assigned or claiming them, carrying a
+ * label of their Areas or under one of their epics; none for anyone without
+ * the `dev` or `maintainer` role, or with the switch off. Unlike `offeredIn`,
+ * it grants no access: pass the snapshot as the dev's rule scopes it, so
+ * only what they may already see is offered.
+ */
+export function areaOpenIn(
+  login: string,
+  roles: readonly string[] | undefined,
+  snap: Pick<Snapshot, 'board' | 'priorities'>,
+) {
+  const p = snap.priorities ?? NO_PRIORITIES;
+  // A maintainer wears the Dev hat too (workRoles), whatever else their teams give them.
+  if (!p.devOffers || !roles?.some((r) => r === 'dev' || r === MAINTAINER_ROLE)) return new Map<number, Offered>();
+  return offeredTo(login, snap.board, [], areasOf(p, login), areaEpicsOf(p, login));
 }
 
 /** The issues `login` claimed: theirs whatever their rule, as what is offered is. */
@@ -465,6 +497,7 @@ export function visibilityFor(
     reviewed: (n) => reviewed.has(n),
     offered: (n) => offered.has(n) || claimed.has(n),
     areas: areasOf(priorities, access.login),
+    areaEpics: areaEpicsOf(priorities, access.login),
     focus: focusItems(priorities.focus, snap.milestones ?? [], snap.computedAt),
   });
 }
@@ -507,6 +540,11 @@ export function scopeSnapshot(snap: Snapshot, v: Visibility): Snapshot {
     mergedRecent: snap.mergedRecent
       ?.filter((p) => v.pr({ number: p.number, author: p.author, labels: p.labels, closesIssues: p.issues }))
       .map((p) => ({ ...p, issues: p.issues.filter(issueShows) })),
+    // As the merges above: the PR they may see, for the held issues they see.
+    assignedMerged: snap.assignedMerged
+      ?.filter((p) => v.pr({ number: p.number, author: p.author, labels: p.labels, closesIssues: p.issues }))
+      .map((p) => ({ ...p, issues: p.issues.filter(issueShows) }))
+      .filter((p) => p.issues.length),
     qaIssues: [],
     recentBugs: [],
     // Merge queue runs are PRs' runs: their branches name the PRs.

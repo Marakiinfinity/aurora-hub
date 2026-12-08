@@ -72,5 +72,12 @@ person's page, Pull requests, My machines and the Board.
   initial in a colour of their own, to their page), and the age, amber when
   slow and red when stuck, never coloured otherwise.
 - **The rail** on the left is the state's colour; a healthy row has none.
+- **An Urgent issue** (Today, the Board, Contribute) has a red rail and a
+  red tint fading to the right, and on Today and the Board a filled alert
+  icon. Where it moves, a red glow swells and fades round it every 2.6
+  seconds, slow enough never to count as flashing: on the Board and
+  Contribute always, on Today in Act now and Up next, where Urgent is the
+  first Priority to move ([Highlights](priorities.md#highlights)).
+  Elsewhere, and for `prefers-reduced-motion`, a still red outline.
 - **A click** on a PR or an issue opens its side panel; Ctrl, Cmd or a middle
   click, GitHub.

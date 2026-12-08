@@ -22,6 +22,7 @@ import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, use
 import { ALL_KINDS, FILTER_KEYS, type FilterKey, IS_STATES } from '../../src/domain/search-query';
 import type { Action } from './actions';
 import { SEARCH_KEY, typing } from './keys';
+import { useProfiles } from './names';
 import type { NavPage } from './nav';
 import { PAGE_ICONS } from './navIcons';
 import { epicPath, milestonePath, navigate, personPath, prPath, signIn } from './route';
@@ -152,6 +153,7 @@ export function Search({
 }
 
 function SearchDialog({ pages, actions, onClose }: { pages: NavPage[]; actions: Action[]; onClose: () => void }) {
+  const { nameOf } = useProfiles();
   const ref = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState('');
@@ -338,8 +340,8 @@ function SearchDialog({ pages, actions, onClose }: { pages: NavPage[]; actions: 
         key: `person-${login}`,
         group: 'People',
         icon: <IconUser size={16} />,
-        title: login,
-        meta: 'their PRs, reviews and issues',
+        title: nameOf(login),
+        meta: nameOf(login) === login ? 'their PRs, reviews and issues' : `@${login} · their PRs, reviews and issues`,
         href: personPath(login),
         external: false,
         stale,

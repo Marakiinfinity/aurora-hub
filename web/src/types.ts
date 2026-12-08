@@ -13,8 +13,14 @@ export type { TaskMarker } from '../../src/domain/tasks.js';
 export type { AccessAnswer, AccessLogin, AccessPerson, AccessRole, AccessTeam } from '../../src/http/access.js';
 export type { BoardAnswer, BoardItem, TasksAnswer } from '../../src/http/browse.js';
 export type { IdeasAnswer } from '../../src/http/ideas.js';
+export type { ProfilesAnswer } from '../../src/http/people.js';
 export type { PrCheck, PrDetail } from '../../src/http/pr-detail.js';
-export type { NamedItem, PrioritiesAnswer } from '../../src/http/priorities.js';
+export type {
+  HighlightPeopleAnswer,
+  HighlightsAnswer,
+  NamedItem,
+  PrioritiesAnswer,
+} from '../../src/http/priorities.js';
 export type { SearchAnswer } from '../../src/http/search.js';
 export type { HubStatus } from '../../src/http/status.js';
 export type { IdeaPr, IdeaView, Similar } from '../../src/ideas/store.js';
@@ -49,6 +55,7 @@ export type {
   WidgetId,
   WidgetModel,
 } from '../../src/widgets/model.js';
+export type { MyEpic, MyEpicIssue } from '../../src/widgets/my-epics.js';
 export type { MyWork, Stage, WorkItem } from '../../src/widgets/my-work.js';
 export type {
   EpicPageModel,

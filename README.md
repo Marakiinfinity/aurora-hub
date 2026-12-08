@@ -60,9 +60,9 @@ as its writer, and a planner's or maintainer's close or reopen).
   the queue and its merge group's CI.
 - **Today**: your work in five stages (Act now, Up next, In
   flight, Waiting on others, Parked), one engine for every personal view,
-  ordered by board Priority, the team's Focus (up to three labels,
-  milestones or epics, time-boxed), your areas, and time waiting; Focus only
-  keeps only what matches it ([Priorities](docs/priorities.md)). Pulse's You tile sums it up.
+  ordered by board Priority, the Team Focus (up to three labels,
+  milestones or epics, time-boxed), your assigned labels and epics, and time
+  waiting; Team Focus only keeps only what matches it ([Priorities](docs/priorities.md)). Pulse's You tile sums it up.
 - **Builds**: `main`'s CI, merge-queue runs, nightly and stable releases, and
   the self-hosted runners with their queues.
 - **Releases**: what each stable release brought, the newest first, and
@@ -81,7 +81,8 @@ as its writer, and a planner's or maintainer's close or reopen).
   came, how many this week, versions and systems; and the reports the triage
   hasn't reached ([the dashboard](docs/dashboard.md)).
 - **Today** at `/today`: only what needs you now, in the order the planners
-  set (Priority, then the Focus and your areas, within Focus only): your sessions and PRs waiting on
+  set (Priority, then the Team Focus and your assigned labels and epics,
+  within Team Focus only): your sessions and PRs waiting on
   you, your reviews, the issues waiting for your test as a QA, a
   maintainer's decisions and merges, the issues you are working on, urgent
   or stalled ones flagged; the next action on top, and beside them what you
@@ -106,8 +107,8 @@ as its writer, and a planner's or maintainer's close or reopen).
   Contributors, and View as: someone's home as they see it, read only
   ([the dashboard](docs/dashboard.md#control-room)).
 - **Contribute** at `/contribute`: the issues the planners offer a
-  contributor to take (their picks, then the Todo issues carrying a label of
-  their areas), in their queue's order. A claim makes an issue theirs in
+  contributor to take (their picks, then the Todo issues carrying one of
+  their assigned labels), in their queue's order. A claim makes an issue theirs in
   the Hub (in their Today, offered to no one else), and on GitHub with
   `writes.claims` on (In progress on the board with `writes.status`),
   until they or a planner let it go, or it is quiet for 14 days; their own issues with the PRs closing them or referring to them
@@ -119,12 +120,15 @@ as its writer, and a planner's or maintainer's close or reopen).
 - **The Team page** at `/plan/team`, the planners': one roster of everyone
   who may sign in, from the sign-in teams (each giving one of five roles:
   Planner, Maintainer, Dev, QA, Contributor), the people let in by their
-  GitHub login (contributors), and the config's owners, as a table; a row
-  opens a side panel for that person's areas and exceptions. The team's
-  Focus at the top; tabs for who sees what (each role's level for PRs,
-  issues and QA work: all, their own (for PRs and issues also with their
-  areas, or their areas and the Focus) or none, plus labels; the server
-  leaves out the rest everywhere), the ways in, and the history
+  GitHub login (contributors), and the config's owners, grouped by role; a
+  row opens a sheet for that person's nickname (shown in place of their
+  login across the Hub; they can set their own in Settings), access,
+  assigned labels and epics, reviews and custom role (a title and an icon
+  shown beside their roles). The Highlighted card and the Priorities (the Team Focus, Reviews
+  First, Suggest Open Issues) at the top; tabs for access (each role's level
+  for PRs, issues and QA work: all, their own (for PRs and issues also with
+  their labels, or their labels and the Team Focus) or none, plus labels;
+  the server leaves out the rest everywhere), sign-in, and the history
   ([Access](docs/access.md), [Priorities](docs/priorities.md)).
 - **What changed since your last visit**: a dot on each PR that is new or
   moved, named with what happened (CI red, reviewed, queued…), and a list of them with what was merged
@@ -214,8 +218,14 @@ quota. An agent reads its owner's Today with `GET /api/v1/today`, in JSON
 or Markdown, each item with its next step (`/api/v1/openapi.json` describes
 it) and is told when it changes (`/api/v1/today/events`), or takes the Hub
 as an MCP server at `/mcp`, with read-only tools for Today, issues, PRs,
-search, the issues offered to them and the team's ideas, and one that
-proposes a feature idea for the team to vote on:
+search, the issues offered to them, the team's ideas, the Test bench, the
+releases and the board, and one that
+proposes a feature idea for the team to vote on, answered as Markdown, and
+prompts that start a work session, pick what to take next, say where a PR
+stands or draft a feature idea. An MCP client signs in
+through the browser, with no token to paste
+(`claude mcp add --transport http aurora-hub https://hub.example.org/mcp`,
+or a custom connector in claude.ai):
 
 ```bash
 curl -H "Authorization: Bearer hub_…" https://hub.example.org/api/prs

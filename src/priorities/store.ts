@@ -1,15 +1,26 @@
 // The planners' steering in the database: the team's Focus, reviews before
-// new work, and each person's Areas, with a line in the history for every
-// change.
+// new work, whether devs are offered their Areas' open issues, and each
+// person's Areas, with a line in the history for every change.
 
-import { asc, desc, eq } from 'drizzle-orm';
+import { asc, desc, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { personAreas, queueLog, teamPriorities } from '../db/schema.js';
-import { type Focus, type FocusItem, MAX_FOCUS, type TeamPriorities } from '../domain/priorities.js';
+import { personAreas, queueLog, reviewers, teamPriorities } from '../db/schema.js';
+import {
+  dutyText,
+  type Focus,
+  type FocusItem,
+  MAX_DUTY,
+  MAX_FOCUS,
+  type ReviewDuty,
+  type TeamPriorities,
+} from '../domain/priorities.js';
 import { iso } from '../state/pr-state-store.js';
+import { loadHighlights } from './highlights.js';
 
 /** Labels in someone's Areas. */
 export const MAX_AREAS = 30;
+/** Epics in someone's Areas. */
+export const MAX_AREA_EPICS = 30;
 const MAX_LABEL = 50;
 /** The one row of `team_priorities`. */
 const ROW = 1;
@@ -17,8 +28,28 @@ const ROW = 1;
 export async function loadTeamPriorities(db: Db): Promise<TeamPriorities> {
   const [row] = await db.select().from(teamPriorities).where(eq(teamPriorities.id, ROW));
   const areas: Record<string, string[]> = {};
-  for (const a of await db.select().from(personAreas).orderBy(asc(personAreas.login))) areas[a.login] = a.labels;
-  return { focus: row?.focus ?? null, reviewsFirst: row?.reviewsFirst ?? false, areas };
+  const areaEpics: Record<string, number[]> = {};
+  for (const a of await db.select().from(personAreas).orderBy(asc(personAreas.login))) {
+    areas[a.login] = a.labels;
+    if (a.epics.length) areaEpics[a.login] = a.epics;
+  }
+  const named: Record<string, string[]> = {};
+  const reviewDuty: Record<string, ReviewDuty> = {};
+  for (const r of await db.select().from(reviewers).orderBy(asc(reviewers.login))) {
+    named[r.login] = r.contributors;
+    const duty = dutyOf(r.duty, r.dutyCount);
+    if (duty) reviewDuty[r.login] = duty;
+  }
+  return {
+    focus: row?.focus ?? null,
+    reviewsFirst: row?.reviewsFirst ?? false,
+    devOffers: row?.devOffers ?? false,
+    reviewers: named,
+    reviewDuty,
+    highlights: await loadHighlights(db),
+    areas,
+    areaEpics,
+  };
 }
 
 export async function recentLog(db: Db, limit = 20) {
@@ -48,7 +79,7 @@ export type FocusInput = Omit<Focus, 'setBy' | 'setAt'>;
  * itself.
  */
 export function cleanFocus(raw: unknown, now: Date): FocusInput | string {
-  if (typeof raw !== 'object' || raw === null) return 'a Focus is {items, follow, only, endsAt, untilMilestone}';
+  if (typeof raw !== 'object' || raw === null) return 'a Team Focus is {items, follow, only, endsAt, untilMilestone}';
   const b = raw as { items?: unknown; follow?: unknown; only?: unknown; endsAt?: unknown; untilMilestone?: unknown };
   const follow = b.follow === true;
   const only = b.only === true;
@@ -82,7 +113,7 @@ export function cleanFocus(raw: unknown, now: Date): FocusInput | string {
     untilMilestone = b.untilMilestone;
   }
   if (!follow && !endsAt && untilMilestone === null)
-    return 'a Focus ends: on a date (endsAt) or when a milestone ships (untilMilestone)';
+    return 'a Team Focus ends: on a date (endsAt) or when a milestone ships (untilMilestone)';
   return { items, follow, only, endsAt, untilMilestone };
 }
 
@@ -99,6 +130,19 @@ export function cleanAreas(raw: unknown): string[] | string {
   return out;
 }
 
+/** Epics as sent by the page for someone's Areas, checked: each once, in order. */
+export function cleanAreaEpics(raw: unknown): number[] | string {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) return 'epics is a list';
+  const out: number[] = [];
+  for (const x of raw) {
+    if (!positive(x)) return 'each epic is an issue number';
+    if (!out.includes(x)) out.push(x);
+  }
+  if (out.length > MAX_AREA_EPICS) return `at most ${MAX_AREA_EPICS} epics`;
+  return out;
+}
+
 /**
  * Sets the Focus, or clears it with null. `words`: how the history writes
  * it (with the names of its milestones and epics).
@@ -111,7 +155,7 @@ export async function setFocus(db: Db, focus: FocusInput | null, by: string, wor
       .insert(teamPriorities)
       .values({ id: ROW, focus: value, setBy: by, setAt: at })
       .onConflictDoUpdate({ target: teamPriorities.id, set: { focus: value, setBy: by, setAt: at } });
-    await tx.insert(queueLog).values({ by, text: focus ? `set the Focus: ${words}` : 'cleared the Focus' });
+    await tx.insert(queueLog).values({ by, text: focus ? `set the Team Focus: ${words}` : 'cleared the Team Focus' });
   });
 }
 
@@ -130,25 +174,134 @@ export async function setReviewsFirst(db: Db, first: boolean, by: string): Promi
   });
 }
 
+/** Whether devs are offered the open issues of their Areas, in Up next, to claim. */
+export async function setDevOffers(db: Db, on: boolean, by: string): Promise<void> {
+  const at = new Date().toISOString();
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(teamPriorities)
+      .values({ id: ROW, devOffers: on, setBy: by, setAt: at })
+      .onConflictDoUpdate({ target: teamPriorities.id, set: { devOffers: on, setBy: by, setAt: at } });
+    await tx.insert(queueLog).values({
+      by,
+      text: on
+        ? 'offered devs the open issues of their assigned labels and epics'
+        : 'stopped offering devs the open issues of their assigned labels and epics',
+    });
+  });
+}
+
+/** Contributors one reviewer may be the reviewer of record for. */
+export const MAX_RECORD = 50;
+
+/** A stored duty, or none when its row holds something this version doesn't know. */
+function dutyOf(kind: string | null, count: number | null): ReviewDuty | null {
+  if (kind === 'most') return { kind };
+  if ((kind === 'atLeast' || kind === 'upTo') && Number.isInteger(count) && (count as number) >= 1)
+    return { kind, count: Math.min(count as number, MAX_DUTY) };
+  return null;
+}
+
+const sameDuty = (a: ReviewDuty | null, b: ReviewDuty | null) =>
+  a?.kind === b?.kind && (a && 'count' in a ? a.count : null) === (b && 'count' in b ? b.count : null);
+
+/** What naming a reviewer came to: done, nobody to take off, or a contributor already another's. */
+export type ReviewerResult = 'done' | 'none' | { taken: string; by: string };
+
+/**
+ * Names `login` a reviewer, with the contributors they are the reviewer of
+ * record for (lower case; undefined: those they have stay) and their weekly
+ * review duty (null: none; undefined: theirs stays), or takes them off
+ * (`reviews` false). A contributor has one reviewer of record: checked
+ * here, under a lock, so two planners saving at once can't both have them,
+ * and what stays is read under it too. A change of the duty alone says so
+ * in the history: "set alice's review duty: at least 20 a week".
+ */
+export async function setReviewer(
+  db: Db,
+  login: string,
+  reviews: boolean,
+  contributors: string[] | undefined,
+  by: string,
+  duty?: ReviewDuty | null,
+): Promise<ReviewerResult> {
+  const who = login.toLowerCase();
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('reviewers', 0))`);
+    const rows = await tx.select().from(reviewers);
+    if (!reviews) {
+      const gone = await tx.delete(reviewers).where(eq(reviewers.login, who)).returning();
+      if (!gone.length) return 'none';
+      // The contributors freed, so a planner who did it by mistake can name them again.
+      const freed = gone[0]?.contributors ?? [];
+      await tx.insert(queueLog).values({
+        by,
+        text: `took ${who} off the reviewers${freed.length ? `, no longer of record for ${freed.join(', ')}` : ''}`,
+      });
+      return 'done';
+    }
+    const was = rows.find((r) => r.login === who);
+    const list = contributors ?? was?.contributors ?? [];
+    for (const c of list) {
+      const other = rows.find((r) => r.login !== who && r.contributors.includes(c));
+      if (other) return { taken: c, by: other.login };
+    }
+    const before = was ? dutyOf(was.duty, was.dutyCount) : null;
+    const next = duty === undefined ? before : duty;
+    const at = new Date().toISOString();
+    const stored = { duty: next?.kind ?? null, dutyCount: next && 'count' in next ? next.count : null };
+    await tx
+      .insert(reviewers)
+      .values({ login: who, contributors: list, ...stored, setBy: by, setAt: at })
+      .onConflictDoUpdate({ target: reviewers.login, set: { contributors: list, ...stored, setBy: by, setAt: at } });
+    // The same contributors in another order are the same.
+    const sameContributors =
+      !!was && was.contributors.length === list.length && list.every((c) => was.contributors.includes(c));
+    const dutyChanged = !sameDuty(before, next);
+    const dutyWords = next ? `, review duty: ${dutyText(next)}` : before ? ', review duty cleared' : '';
+    const text =
+      sameContributors && dutyChanged
+        ? next
+          ? `set ${whose(who, by)} review duty: ${dutyText(next)}`
+          : `cleared ${whose(who, by)} review duty`
+        : `named ${who} a reviewer${list.length ? `, of record for ${list.join(', ')}` : ''}${dutyWords}`;
+    await tx.insert(queueLog).values({ by, text });
+    return 'done';
+  });
+}
+
 /** How the history names a person, from `by`'s side: "their" or "alice's". */
 const whose = (login: string, by: string) => (login === by.toLowerCase() ? 'their' : `${login}'s`);
 
-/** Sets `login`'s Areas; none removes them. False when there was nothing to remove. */
-export async function setAreas(db: Db, login: string, labels: string[], by: string): Promise<boolean> {
+/**
+ * Sets `login`'s Areas: their labels, and the epics they own (none: their
+ * labels alone); no label and no epic removes them. False when there was
+ * nothing to remove.
+ */
+export async function setAreas(
+  db: Db,
+  login: string,
+  labels: string[],
+  by: string,
+  epics: number[] = [],
+): Promise<boolean> {
   const owner = login.toLowerCase();
   return db.transaction(async (tx) => {
-    if (!labels.length) {
+    if (!labels.length && !epics.length) {
       const gone = await tx.delete(personAreas).where(eq(personAreas.login, owner)).returning();
       if (!gone.length) return false;
-      await tx.insert(queueLog).values({ by, text: `removed ${whose(owner, by)} areas` });
+      await tx.insert(queueLog).values({ by, text: `removed ${whose(owner, by)} assigned labels and epics` });
       return true;
     }
     const at = new Date().toISOString();
     await tx
       .insert(personAreas)
-      .values({ login: owner, labels, setBy: by, setAt: at })
-      .onConflictDoUpdate({ target: personAreas.login, set: { labels, setBy: by, setAt: at } });
-    await tx.insert(queueLog).values({ by, text: `set ${whose(owner, by)} areas: ${labels.join(', ')}` });
+      .values({ login: owner, labels, epics, setBy: by, setAt: at })
+      .onConflictDoUpdate({ target: personAreas.login, set: { labels, epics, setBy: by, setAt: at } });
+    const named = [...labels, ...epics.map((e) => `#${e}`)];
+    await tx
+      .insert(queueLog)
+      .values({ by, text: `set ${whose(owner, by)} assigned labels and epics: ${named.join(', ')}` });
     return true;
   });
 }

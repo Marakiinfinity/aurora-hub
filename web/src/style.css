@@ -39,6 +39,8 @@
   /* White on it reads at 5.7:1: the active choice, the primary button. */
   --violet: #7c3aed;
   --violet-light: #a78bfa;
+  /* The highlights' second colour, with the violet: the aurora (web/src/Highlight.tsx). */
+  --hl-green: #34d399;
   --indigo: #4f46e5;
   --teal: #5eead4;
   --ink: #e8edfb;
@@ -68,6 +70,7 @@
   --surface-3: #ede9fe;
   --violet: #7c3aed;
   --violet-light: #6d28d9;
+  --hl-green: #059669;
   --indigo: #4338ca;
   --teal: #0f766e;
   --ink: #171b2e;
@@ -1359,13 +1362,6 @@ fieldset.segmented {
 .preview .hint {
   margin: var(--sp-3) 0 var(--sp-1);
 }
-.own-labels {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-  margin-top: var(--sp-2);
-}
 
 /* The Team page's access parts (web/src/Access.tsx). */
 .access ul {
@@ -2648,6 +2644,213 @@ a.person-link:hover {
 .side-panel p {
   margin: 0;
 }
+
+/* Your epics (MyEpics.tsx): one row per epic of their Areas, opening in place. */
+.my-epics {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+}
+.my-epics-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+.side-panel .my-epics-title,
+.my-epics-total,
+.my-epics-label {
+  margin: 0;
+  font-size: var(--fs-12);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.side-panel .my-epics-title {
+  color: var(--ink);
+}
+.my-epics-total {
+  margin-left: auto;
+  color: var(--amber);
+}
+.side-panel .my-epics-label {
+  color: var(--muted-dim);
+}
+.my-epics-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.my-epics-list,
+.my-epic-next {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.my-epic {
+  padding: var(--sp-3) 0 var(--sp-3) var(--sp-3);
+  border-left: 2px solid var(--surface-2);
+}
+.my-epic + .my-epic {
+  border-top: 1px solid var(--surface-2);
+}
+.my-epic:hover:not(.open) {
+  background: color-mix(in srgb, var(--surface-2) 45%, transparent);
+}
+.my-epic.open {
+  border-left-color: var(--violet-light);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--violet) 12%, transparent), transparent 80%);
+}
+.my-epic-top {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  padding: 0 var(--sp-2) 0 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.my-epic-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.my-epic-name {
+  color: var(--ink);
+  font-size: var(--fs-14);
+  font-weight: 700;
+  line-height: 1.3;
+}
+.my-epic-sub {
+  color: var(--muted-dim);
+  font-size: var(--fs-12);
+}
+.my-epic-take {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1;
+}
+.my-epic-take-n {
+  color: var(--amber);
+  font-size: var(--fs-20);
+  font-variant-numeric: tabular-nums;
+}
+.my-epic-take-l {
+  margin-top: var(--sp-1);
+  color: var(--muted);
+  font-size: var(--fs-12);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.my-epic-meter {
+  height: 2px;
+  margin: var(--sp-2) var(--sp-2) 0 0;
+  background: var(--surface-2);
+}
+.my-epic-meter span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--violet), var(--teal));
+}
+.my-epic-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+  padding-right: var(--sp-2);
+}
+.my-epic-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+.my-epic-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: var(--fs-12);
+}
+.my-epic-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.my-epic-dot-progress {
+  background: var(--teal);
+}
+.my-epic-dot-qa {
+  background: var(--violet-light);
+}
+.my-epic-dot-waiting {
+  background: var(--muted-dim);
+}
+.my-epic-next {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.my-epic-issue {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.my-epic-issue:hover {
+  background: var(--surface-3);
+}
+.my-epic-issue-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.my-epic-issue-title {
+  color: var(--ink);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.my-epic-issue-meta {
+  font-size: var(--fs-12);
+}
+.my-epic-actions {
+  display: flex;
+  gap: var(--sp-2);
+  margin-top: var(--sp-1);
+}
+.my-epic-open {
+  flex: 1;
+  justify-content: center;
+  padding: var(--sp-2) var(--sp-3);
+}
+.my-epic-actions .my-epic-open,
+.my-epic-actions .my-epic-github {
+  margin: 0;
+  background: color-mix(in srgb, var(--violet) 22%, var(--surface-1));
+  color: var(--ink);
+}
+.my-epic-actions .my-epic-open:hover,
+.my-epic-actions .my-epic-github:hover {
+  background: color-mix(in srgb, var(--violet) 34%, var(--surface-1));
+  color: var(--ink);
+}
 .done-counts {
   display: flex;
   gap: var(--sp-4);
@@ -3269,18 +3472,6 @@ li.my-pr:focus-visible {
 }
 
 /* The Team page's Focus: its items, how it holds, and its buttons on one line. */
-.focus-now {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-}
-.focus-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  margin-left: auto;
-}
 .priorities .editor fieldset {
   display: flex;
   flex-wrap: wrap;
@@ -3296,18 +3487,326 @@ li.my-pr:focus-visible {
   margin-bottom: var(--sp-1);
   font-weight: 600;
 }
-.reviews-first {
+/* A reviewer's weekly review duty, in their side panel (web/src/Priorities.tsx ReviewDutyField). */
+.review-duty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: var(--sp-2) 0;
+}
+.review-duty fieldset.segmented {
+  margin: 0;
+}
+.review-duty .hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+.duty-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.duty-count input {
+  width: 4.5em;
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface-0);
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.duty-count input {
+  appearance: textfield;
+}
+.duty-count input::-webkit-inner-spin-button,
+.duty-count input::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+.duty-count input:focus-visible {
+  outline: 2px solid var(--violet-light);
+  outline-offset: 1px;
+}
+.duty-count input[aria-invalid="true"] {
+  outline: 2px solid var(--danger);
+}
+/* Today's Up next for someone with a review duty: PRs to review and issues apart (web/src/Today.tsx DutyLists). */
+.duty-head {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
+  margin: var(--sp-3) 0 var(--sp-1);
+  padding: 0 var(--sp-4);
+}
+.duty-head h3 {
+  margin: 0;
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+.duty-pill {
+  margin-left: auto;
+  padding: var(--sp-half) var(--sp-2);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: var(--fs-12);
+  font-variant-numeric: tabular-nums;
+}
+.duty-more {
+  display: block;
+  margin: var(--sp-2) auto 0;
+}
+.duty-note {
+  margin: var(--sp-1) 0 0;
+  padding: 0 var(--sp-4);
+  color: var(--muted);
+  font-size: var(--fs-13);
+}
+.review-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: var(--sp-2) 0 0;
+  padding: 0 var(--sp-4);
+  list-style: none;
+  color: var(--muted);
+  font-size: var(--fs-13);
 }
 
-/* The Team page (web/src/Team.tsx): the Focus, the tabs, the roster. */
-.team .plan-head {
-  margin-bottom: var(--sp-3);
+/* The Team page (web/src/Team.tsx): a large title, the cards band, the
+   Priorities as a grouped list, the tabs, the roster grouped by role, and a
+   person's sheet. Grouped lists (.group-list) are a card of rows, the
+   settings' way; the switch (web/src/Switch.tsx) is almost square. */
+.team .steering-body {
+  max-width: 1040px;
+  padding: 0 0 var(--sp-5);
+  background: none;
 }
-.team-focus {
+.team-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-3);
   margin-bottom: var(--sp-4);
+}
+.team-hero h1 {
+  margin: 0;
+  font-size: var(--fs-28);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.team-count {
+  margin: var(--sp-half) 0 0;
+}
+.team-search {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: min(280px, 100%);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  color: var(--muted);
+}
+.team-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  outline: none;
+}
+.team-search:focus-within {
+  outline: 2px solid var(--violet-light);
+  outline-offset: 1px;
+}
+.team-band {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-5);
+}
+.team-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-1);
+  padding: var(--sp-3) var(--sp-4);
+  border: 0;
+  border-left: 3px solid var(--violet);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.team-tile-green {
+  border-left-color: var(--hl-green);
+}
+.team-tile:hover {
+  background: var(--surface-2);
+}
+.team-tile:focus-visible {
+  outline: 2px solid var(--violet-light);
+  outline-offset: 1px;
+}
+.team-tile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  align-self: stretch;
+  color: var(--muted);
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+.team-tile-number {
+  font-size: var(--fs-28);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.team-tile-line {
+  color: var(--muted);
+  font-size: var(--fs-13);
+}
+.team-section {
+  margin-bottom: var(--sp-5);
+}
+.team-section h2,
+.team-group h3,
+.sheet-section h3 {
+  margin: 0 0 var(--sp-2);
+  color: var(--muted);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.team-group h3 .muted {
+  margin-left: var(--sp-1);
+}
+.group-list {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.group-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface-1);
+}
+.group-row + .group-row {
+  border-top: 1px solid var(--surface-0);
+}
+/* In a person's sheet, on the panel's own surface: a step lighter. */
+.team-panel .group-row {
+  background: var(--surface-2);
+}
+.team-panel .group-row + .group-row {
+  border-top-color: var(--surface-1);
+}
+.team-panel .group-row .button:not(.primary) {
+  background: var(--surface-1);
+}
+label.group-row {
+  cursor: pointer;
+}
+.group-row.group-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-2);
+}
+.group-row.group-editor {
+  display: block;
+}
+.group-icon {
+  flex: none;
+  color: var(--violet-light);
+}
+.group-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-half);
+  min-width: 0;
+}
+.group-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  font-weight: 600;
+}
+.group-title .label-order {
+  margin: 0;
+}
+.group-line {
+  color: var(--muted);
+  font-size: var(--fs-13);
+}
+.group-line.tone-amber {
+  color: var(--amber);
+}
+.group-actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.group-row.token-form {
+  margin: 0;
+}
+.sheet-caption {
+  margin: var(--sp-1) var(--sp-1) 0;
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+.switch {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  appearance: none;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.switch::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--muted);
+  content: "";
+  transition:
+    left 0.15s,
+    background 0.15s;
+}
+.switch:checked {
+  background: var(--violet);
+}
+.switch:checked::after {
+  left: 19px;
+  background: var(--on-accent);
+}
+.switch:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.switch:focus-visible {
+  outline: 2px solid var(--violet-light);
+  outline-offset: 2px;
 }
 .team-tabs {
   margin-bottom: var(--sp-3);
@@ -3325,29 +3824,222 @@ li.my-pr:focus-visible {
   background: var(--violet);
   color: var(--on-accent);
 }
-.plan-table.team-table .plan-cell {
-  text-align: left;
-  vertical-align: middle;
+.segmented.quiet .tab-link.active,
+.segmented.quiet label.active,
+.segmented.quiet button.active {
+  background: var(--surface-2);
+  color: var(--ink);
 }
-.team-person {
+.segmented button {
   display: inline-flex;
   align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.segmented button:hover {
+  color: var(--ink);
+}
+.segmented-count {
+  color: var(--muted);
+  font-size: var(--fs-12);
+  font-variant-numeric: tabular-nums;
+}
+.team-chips {
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--sp-2);
+  margin-bottom: var(--sp-4);
+}
+.team-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-13);
+  cursor: pointer;
+}
+.team-chip:hover {
+  color: var(--ink);
+}
+.team-chip.active {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.team-group {
+  margin-bottom: var(--sp-4);
+}
+.team-roster {
+  margin: 0;
   padding: 0;
+  list-style: none;
+}
+.team-roster-item + .team-roster-item {
+  border-top: 1px solid var(--surface-0);
+}
+.team-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 132px 84px auto;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  padding: var(--sp-3) var(--sp-4);
   border: 0;
   background: none;
   color: var(--ink);
   font: inherit;
+  text-align: left;
   cursor: pointer;
 }
-.team-person:hover span {
-  text-decoration: underline;
+.team-row:hover {
+  background: var(--surface-2);
 }
-.team-panel .dialog-head h2 {
-  display: inline-flex;
+.team-row:focus-visible {
+  outline: 2px solid var(--violet-light);
+  outline-offset: -2px;
+}
+.team-row-who {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-half);
+  min-width: 0;
+}
+.team-row-name {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2);
-  margin-right: auto;
+}
+.team-name {
+  font-weight: 600;
+}
+.team-row-line {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-13);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-row-areas {
+  display: contents;
+}
+.team-dot {
+  color: var(--muted);
+}
+.team-row-seen {
+  font-size: var(--fs-13);
+  text-align: right;
+  white-space: nowrap;
+}
+.team-wolf {
+  flex: none;
+  object-fit: contain;
+}
+.team-week {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--fs-13);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.team-week-line {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+.team-week .meter {
+  margin: var(--sp-1) 0 0;
+}
+.meter span.full {
+  background: var(--amber);
+}
+@media (max-width: 860px) {
+  /* Narrow: the name line (wrapping its tags) and the status line, then last seen; the weekly reviews are in the sheet. */
+  .team-row {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+  }
+  .team-row .team-week {
+    display: none;
+  }
+}
+.team-panel .sheet-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--sp-4);
+  background: var(--surface-0);
+}
+.sheet-who {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+}
+.sheet-who > div {
+  flex: 1;
+  min-width: 0;
+}
+.sheet-who .avatar-dot {
+  width: 40px;
+  height: 40px;
+  font-size: var(--fs-16);
+}
+.sheet-who h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-1);
+  font-size: var(--fs-20);
+  font-weight: 700;
+}
+.sheet-seen {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-13);
+}
+.sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+.sheet-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  padding-top: var(--sp-4);
+}
+.sheet-section .access {
+  margin: 0;
+}
+.week-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  font-size: var(--fs-13);
+}
+.week-count {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+.week-number {
+  font-size: var(--fs-28);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
 }
 .team-history {
   margin: 0;
@@ -3357,6 +4049,103 @@ li.my-pr:focus-visible {
 .team-line {
   padding: var(--sp-half) 0;
   font-size: var(--fs-13);
+}
+
+/* A person's custom role (web/src/names.tsx CustomRoleTag): a violet tag a step brighter than the roles, its icon first. */
+.tag.custom-role {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--violet) 30%, transparent),
+    color-mix(in srgb, var(--indigo) 16%, transparent)
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--violet-light) 35%, transparent);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.custom-role-blank {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+}
+/* The custom role's icon picker (web/src/Profile.tsx CustomRoleField). */
+.icon-pick {
+  flex: none;
+  gap: var(--sp-half);
+}
+.icon-search {
+  width: 100%;
+  background: var(--surface-0);
+}
+.icon-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: var(--sp-1);
+  max-height: 264px;
+  overflow-y: auto;
+}
+.icon-option {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  color: var(--muted);
+  cursor: pointer;
+}
+.icon-option:hover {
+  color: var(--ink);
+}
+.icon-option.active {
+  background: var(--violet);
+  color: var(--on-accent);
+}
+.icon-option:focus-visible {
+  outline: 2px solid var(--violet-light);
+  outline-offset: 1px;
+}
+.person-login {
+  font-weight: 400;
+}
+
+/* The Highlighted card's list (web/src/Highlight.tsx HighlightedCard): tabs, then the days. */
+.highlighted-dialog {
+  width: min(720px, calc(100vw - 24px));
+}
+.team-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface-0);
+}
+.team-dialog-head h2 {
+  margin: 0;
+  font-size: var(--fs-16);
+  font-weight: 600;
+}
+.team-dialog-tabs {
+  margin: var(--sp-3) var(--sp-4) 0;
+}
+.team-dialog-list {
+  max-height: 64vh;
+  padding: 0 var(--sp-4);
+  overflow: auto;
+}
+.team-dialog-list h3 {
+  margin: var(--sp-4) 0 var(--sp-2);
+  color: var(--muted);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.team-dialog-list .empty {
+  margin: var(--sp-4) 0;
 }
 
 /* Ideas (web/src/Ideas.tsx): each idea a card, its score in a column at its left. */
@@ -3544,6 +4333,465 @@ li.my-pr:focus-visible {
 .draft-problems {
   margin: 0;
   padding-left: var(--sp-4);
+}
+
+/* Highlights (web/src/Highlight.tsx): a green star after the reason; the rows of the
+   page's highest Priority with a highlight get a violet-to-green edge and tint, a light
+   running round them and a slow sheen. Without movement for prefers-reduced-motion. */
+@property --hl-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+.hl-mark {
+  display: inline-flex;
+  margin-left: var(--sp-1);
+  color: var(--hl-green);
+  vertical-align: -2px;
+}
+.hl-host {
+  position: relative;
+  display: inline-flex;
+}
+.hl-star.on {
+  color: var(--hl-green);
+}
+.row.lit.moving {
+  position: relative;
+  isolation: isolate;
+  background:
+    linear-gradient(180deg, var(--violet-light), var(--hl-green)) no-repeat 0 0 / 3px 100%,
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--violet) 22%, transparent),
+      color-mix(in srgb, var(--hl-green) 9%, transparent) 75%,
+      transparent
+    );
+  background-origin: border-box;
+}
+.row.lit.moving::before,
+.row.lit.moving::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 -3px;
+  pointer-events: none;
+}
+.row.lit.moving::before {
+  z-index: -1;
+  padding: var(--sp-half);
+  border-radius: var(--radius);
+  background: conic-gradient(
+    from var(--hl-angle),
+    transparent 0 52%,
+    var(--violet-light) 68%,
+    var(--hl-green) 82%,
+    transparent 95%
+  );
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: hl-spin 3.5s linear infinite;
+}
+.row.lit.moving::after {
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    color-mix(in srgb, var(--hl-green) 14%, transparent) 50%,
+    transparent 70%
+  );
+  background-size: 250% 100%;
+  animation: hl-sheen 4.5s ease-in-out infinite;
+}
+@keyframes hl-spin {
+  to {
+    --hl-angle: 360deg;
+  }
+}
+@keyframes hl-sheen {
+  0% {
+    background-position: 150% 0;
+  }
+  60%,
+  100% {
+    background-position: -60% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .row.lit.moving::before,
+  .row.lit.moving::after {
+    animation: none;
+  }
+}
+
+/* Urgent issues (Today, the Board, Contribute): a red rail, a red tint fading to the right
+   and, on Today and the Board, a filled alert icon (web/src/WorkRow.tsx). The rows of the
+   page's highest Priority move (web/src/moving.ts `movingOf`); Urgent comes first, so every
+   Urgent issue there does: a red glow swells and fades round it every 2.6 seconds, slow enough
+   never to count as flashing. An Urgent issue that doesn't move keeps a still red outline, and
+   so does every one for prefers-reduced-motion. */
+.row.urgent,
+.pr.urgent {
+  position: relative;
+  border-left-color: var(--danger);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--danger) 14%, transparent), transparent 75%);
+}
+.row.urgent::after,
+.pr.urgent::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 -3px;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 40%, transparent);
+}
+.row.urgent.moving::after,
+.pr.urgent.moving::after {
+  animation: urgent-pulse 2.6s ease-in-out infinite;
+}
+@keyframes urgent-pulse {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 25%, transparent);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--danger) 75%, transparent),
+      0 0 16px -2px color-mix(in srgb, var(--danger) 45%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .row.urgent.moving::after,
+  .pr.urgent.moving::after {
+    animation: none;
+  }
+}
+
+/* The planner's popup, under the star. */
+.hp {
+  position: fixed;
+  z-index: 40;
+  width: 460px;
+  max-width: calc(100vw - var(--sp-6));
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  box-shadow:
+    var(--shadow),
+    0 0 0 1px color-mix(in srgb, var(--violet-light) 20%, transparent);
+  color: var(--ink);
+  text-align: left;
+  cursor: default;
+}
+.hp::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 2px;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: linear-gradient(90deg, var(--violet-light), var(--hl-green));
+}
+.hp-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-4) var(--sp-3);
+}
+.hp-star {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--hl-green) 14%, transparent);
+  color: var(--hl-green);
+}
+.hp-name {
+  min-width: 0;
+}
+.hp-title {
+  font-size: var(--fs-16);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.hp-sub {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-13);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hp-count {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+.hp-sec {
+  padding: 0 var(--sp-4) var(--sp-4);
+}
+.hp-label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+  margin: 0 0 var(--sp-1);
+  color: var(--muted);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+.hp-label em {
+  color: var(--muted-dim);
+  font-style: normal;
+  font-weight: 400;
+}
+.hp-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius);
+  background: var(--surface-0);
+  color: var(--muted);
+}
+.hp-note:focus-within {
+  box-shadow: inset 0 0 0 1px var(--violet-light);
+}
+.hp-note textarea {
+  flex: 1;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  resize: none;
+}
+.hp-chars {
+  align-self: flex-end;
+  color: var(--muted-dim);
+  font-size: var(--fs-12);
+}
+.hp-who {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.hp-who .hp-label {
+  margin: 0;
+}
+.hp-seg {
+  display: inline-flex;
+  gap: var(--sp-half);
+  padding: var(--sp-half);
+  border-radius: var(--radius);
+  background: var(--surface-0);
+}
+.hp-seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-13);
+  cursor: pointer;
+}
+.hp-seg button.on {
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px var(--violet-light);
+  color: var(--ink);
+}
+.hp-people {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-top: var(--sp-2);
+  padding: var(--sp-1);
+  border-radius: var(--radius);
+  background: var(--surface-0);
+}
+.hp-people.focus {
+  box-shadow: inset 0 0 0 1px var(--violet-light);
+}
+.hp-person {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-half);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  font-size: var(--fs-13);
+}
+.hp-role {
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+.hp-person button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.hp-search {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 110px;
+  padding: 0 var(--sp-1);
+  color: var(--muted);
+}
+.hp-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+}
+.hp-menu {
+  position: absolute;
+  top: calc(100% + var(--sp-1));
+  right: 0;
+  left: 0;
+  z-index: 5;
+  padding: var(--sp-1);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  box-shadow:
+    var(--shadow),
+    0 0 0 1px color-mix(in srgb, var(--violet-light) 20%, transparent);
+}
+.hp-opt {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  line-height: 1.3;
+}
+button.hp-opt {
+  cursor: pointer;
+}
+.hp-opt small {
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+.hp-opt.active,
+button.hp-opt:hover {
+  background: var(--surface-3);
+}
+.hp-opt.off {
+  opacity: 0.6;
+}
+.hp-opt-end {
+  color: var(--muted);
+}
+.hp-menu-h {
+  padding: var(--sp-2) var(--sp-2) var(--sp-half);
+  color: var(--muted-dim);
+  font-size: var(--fs-12);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.hp-error {
+  margin: 0;
+  padding: 0 var(--sp-4) var(--sp-3);
+  font-size: var(--fs-13);
+}
+.hp-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: 0 0 var(--radius) var(--radius);
+  background: var(--surface-1);
+}
+.hp-foot .spacer {
+  flex: 1;
+}
+.hp-foot .hp-remove {
+  color: var(--danger);
+}
+.hp kbd {
+  margin-left: var(--sp-1);
+  padding: 0 var(--sp-1);
+  border-radius: var(--radius);
+  background: var(--surface-0);
+  color: var(--muted);
+  font:
+    var(--fs-12) ui-monospace,
+    monospace;
+}
+
+.highlighted-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--radius);
+  list-style: none;
+  overflow: hidden;
+}
+.highlighted-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  background: var(--surface-2);
+}
+.highlighted-item + .highlighted-item {
+  border-top: 1px solid var(--surface-1);
+}
+.highlighted-what {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-half);
+  min-width: 0;
+}
+.highlighted-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  font-weight: 600;
+}
+.highlighted-title a {
+  color: var(--ink);
+}
+.highlighted-note {
+  color: var(--muted);
+  font-size: var(--fs-13);
+}
+.highlighted-meta {
+  flex: none;
+  font-size: var(--fs-12);
+  text-align: right;
 }
 
 /* The Test bench's How to test steps (web/src/Bench.tsx). */

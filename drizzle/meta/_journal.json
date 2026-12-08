@@ -267,6 +267,55 @@
       "when": 1796615520090,
       "tag": "0037_user-grants",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796664956848,
+      "tag": "0038_area-epics",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796677069363,
+      "tag": "0039_dev-offers",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796679231337,
+      "tag": "0040_reviewers",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796681729438,
+      "tag": "0041_highlights",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796691675988,
+      "tag": "0042_review-duty",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796704382499,
+      "tag": "0043_oauth-sign-in",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796711525838,
+      "tag": "0044_person-profiles",
+      "breakpoints": true
     }
   ]
 }

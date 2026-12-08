@@ -32,6 +32,7 @@ import type { FileConfig } from '../config/config.js';
 import { dropSpentOffers } from '../contribute/store.js';
 import type { Db } from '../db/client.js';
 import { focusItems } from '../domain/priorities.js';
+import { dropSpentHighlights } from '../priorities/highlights.js';
 import type { Bus } from '../redis.js';
 import {
   allPrs,
@@ -124,7 +125,10 @@ export class WidgetService {
   private async recompute() {
     this.repoId ??= await findRepoId(this.o.db, this.o.config.repo.owner, this.o.config.repo.name);
     // Offers of issues taken or closed since: before the snapshot reads them.
-    if (this.repoId != null) await dropSpentOffers(this.o.db, this.repoId);
+    if (this.repoId != null) {
+      await dropSpentOffers(this.o.db, this.repoId);
+      await dropSpentHighlights(this.o.db, this.repoId);
+    }
     const snap: Snapshot = {
       ...(await loadSnapshot(this.o.db, this.repoId, this.o.config)),
       releaseDays: this.o.releaseDays ?? null,
@@ -154,6 +158,8 @@ export class WidgetService {
       snap.claims,
       snap.offers,
       snap.mergedRecent,
+      // A held issue's PR merging moves its claim (./quiet-claims.ts): the planners' Check on the claim.
+      snap.assignedMerged,
       snap.staleDays,
       snap.openPrDays,
       Math.floor(Date.parse(snap.computedAt) / 600_000),
@@ -177,6 +183,8 @@ export class WidgetService {
       snap.offers,
       snap.claims,
       snap.priorities?.areas,
+      // An Areas' epics show what sits under them, at the `areas` and `focus` levels.
+      snap.priorities?.areaEpics,
       // The Focus in force widens a rule at `focus`: set, ended, or following the next milestone.
       focusItems(snap.priorities?.focus ?? null, snap.milestones ?? [], snap.computedAt),
     ]);
