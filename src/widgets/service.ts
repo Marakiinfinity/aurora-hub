@@ -158,6 +158,8 @@ export class WidgetService {
       snap.claims,
       snap.offers,
       snap.mergedRecent,
+      // A held issue's PR merging moves its claim (./quiet-claims.ts): the planners' Check on the claim.
+      snap.assignedMerged,
       snap.staleDays,
       snap.openPrDays,
       Math.floor(Date.parse(snap.computedAt) / 600_000),
