@@ -844,7 +844,7 @@ describe('the priorities routes', () => {
     expect((await name('dev-c', { reviews: false })).statusCode).toBe(204);
     expect((await loadTeamPriorities(db)).reviewDuty).toEqual({ bob: { kind: 'most' } });
     expect((await read(planner)).log.map((l: { text: string }) => l.text)).toEqual([
-      'took dev-c off the reviewers',
+      'took dev-c off the reviewers, no longer of record for visitor',
       "set bob's review duty: as many as they can",
       'named bob a reviewer, of record for zoe, erin, review duty cleared',
       "set bob's review duty: as many as they can",
