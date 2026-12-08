@@ -5,13 +5,17 @@
 // Then devs are offered the open issues of their areas: one claimed from a dev's Today.
 // Then a planner names reviewers: someone who isn't one gets no PR to review, a contributor's PR is their reviewer's.
 // Then a planner gives a reviewer a weekly review duty: Today shows their PRs to review apart from their issues, in
-// the duty's order, with the week's count; "up to" keeps that many; the roster and the Control room count the week.
+// the duty's order, with the week's count; "up to" keeps that many, none once reached until a review is deleted;
+// the roster and the Control room count the week.
 // Last, a planner highlights an issue for one person and a PR for themselves: the issue joins the named person's Up
 // next with Claim and moves there; the PR only gets its star, under the Urgent issue that pulses; both are listed on
 // the Team page until removed.
 
+import { createHmac } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
 
+/** test/e2e/serve.ts `E2E_SECRET`: what a GitHub webhook is signed with. */
+const WEBHOOK_SECRET = 'e2e-webhook-secret';
 /** Today's line on how it is ordered. */
 const order = (page: Page) => page.locator('.today-order');
 
@@ -268,6 +272,49 @@ test('a planner gives a reviewer a weekly review duty, and Today, the roster and
     has: page.getByRole('columnheader', { name: 'Reviews', exact: true }),
   });
   await expect(load.locator('tr', { hasText: 'tester' }).locator('td').last()).toHaveText('0 of 1');
+
+  // A review of theirs this week, on a PR since merged (#4990, none of the open fixtures, so the
+  // other tests' PRs don't move): up to 1 is reached, no PR is suggested until Monday.
+  const review = (action: 'created' | 'deleted', delivery: string) => {
+    const body = JSON.stringify({
+      action,
+      issue: { number: 4990, pull_request: { url: 'x' } },
+      comment: {
+        id: 4990001,
+        user: { login: 'tester' },
+        created_at: new Date().toISOString(),
+        body: '## Review\n\n**Verdict: ✅ ready to merge**',
+      },
+      repository: { id: 1000001, name: 'Aurora-Viewer', owner: { login: 'Aurora-Viewer' }, default_branch: 'main' },
+    });
+    return page.request.post('/api/github/webhook', {
+      headers: {
+        'content-type': 'application/json',
+        'x-github-event': 'issue_comment',
+        'x-github-delivery': delivery,
+        'x-hub-signature-256': `sha256=${createHmac('sha256', WEBHOOK_SECRET).update(body).digest('hex')}`,
+      },
+      data: body,
+    });
+  };
+  expect((await review('created', 'e2e-duty-review')).status()).toBe(202);
+  await page.goto('/today');
+  await expect(reviews.locator('.duty-pill')).toHaveText('1 of 1 this week', { timeout: 10_000 });
+  await expect(reviews.locator('.duty-note')).toHaveText(
+    'Your weekly review duty is reached: more PRs are suggested on Monday',
+  );
+  await expect(reviews.locator('.row')).toHaveCount(0);
+  await page.goto('/plan/team');
+  await expect(page.locator('.team-table tr', { hasText: 'tester' }).locator('.team-week')).toHaveText(
+    'up to 1 · 1 this week',
+  );
+  await page.goto('/plan');
+  await expect(load.locator('tr', { hasText: 'tester' }).locator('td').last()).toHaveText('1 of 1');
+  // The review deleted on GitHub: it no longer counts, a PR is suggested again.
+  expect((await review('deleted', 'e2e-duty-unreview')).status()).toBe(202);
+  await page.goto('/today');
+  await expect(reviews.locator('.duty-pill')).toHaveText('0 of 1 this week', { timeout: 10_000 });
+  await expect(reviews.locator('.row')).toHaveCount(1);
 
   // Taken off the reviewers, the duty goes with them.
   await open();

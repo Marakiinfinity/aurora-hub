@@ -22,7 +22,7 @@ describe('the review duty in words', () => {
   });
 
   it('says what each duty does with the number given', () => {
-    expect(dutyHint('atLeast', 20)).toMatch(/until 20 are reviewed this week/);
+    expect(dutyHint('atLeast', 20)).toMatch(/until 20 are reviewed this week, then in the team's order/);
     expect(dutyHint('upTo', 5)).toMatch(/^Once 5 are reviewed this week/);
     expect(dutyHint('none', 5)).toMatch(/team's order/);
   });

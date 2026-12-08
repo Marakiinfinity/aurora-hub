@@ -33,7 +33,7 @@ export function dutyHint(kind: DutyKind, count: number): string {
     case 'most':
       return 'Their PRs to review always come before their issues in Up next.';
     case 'atLeast':
-      return `Their PRs to review come before their issues until ${count} are reviewed this week, then after them. Suggestions never stop.`;
+      return `Their PRs to review come before their issues until ${count} are reviewed this week, then in the team's order. Suggestions never stop.`;
     case 'upTo':
       return `Once ${count} are reviewed this week, no more PRs are suggested to them until Monday; a PR a planner highlights for them still is. Their contributors' PRs then go to every reviewer at once.`;
     default:
