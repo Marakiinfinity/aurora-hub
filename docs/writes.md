@@ -189,8 +189,9 @@ them: Settings › **Comment on GitHub as you** › Allow on GitHub.
   asks again (a token refused within a minute of its renewal is tried
   again first, GitHub may not know it everywhere yet); the comment it was for fails, said in the history, and the
   claim stays on the Hub.
-- **Used for two things only**: what they post themselves from an issue's
-  panel (`reply`, [below](#from-the-issue-panel)), and the claim's "I'm
+- **Used for three things only**: what they post themselves from an issue's
+  panel (`reply`, [below](#from-the-issue-panel)), a QA's report from the
+  test page (`reply`, [below](#a-qas-report)), and the claim's "I'm
   taking this one." (the owner's wording), a `comment` written as them
   (`as_login`), queued
   before the claim's assignment and sent only when GitHub can't assign
@@ -262,11 +263,15 @@ them, with their leave to comment as them. Pass or Fail, as #101 decided:
 - **The report** (`reply`): the tester's text, which the Hub drafts from
   their checklist and they edit, posted as their comment, with a hidden
   marker under it that carries the verdict
-  (`<!-- aurora-hub qa-report pass -->` or `fail`); a marker typed in their
-  text is taken out. The draft check reads it as any comment. The history
+  (`<!-- aurora-hub qa-report pass -->` or `fail`). Any comment of the Hub's
+  naming `aurora-hub` in their text, or in a comment from the issue panel, is
+  taken out, so no other comment carries a verdict; an HTML comment opener in
+  a PR's steps shows as text. The draft check reads it as any comment. The history
   lists it as a QA report, Pass or Fail.
-- **Pass** (`close`): when a merged PR closes the issue or refers to it, and
-  no open PR still names it, the App closes it as completed after the
+- **Pass** (`close`): when the issue waits for its test (Waiting Review), a
+  merged PR closes it or refers to it, and no open PR still names it (a
+  `Refs` part merged while the issue is In progress closes nothing), the App
+  closes it as completed after the
   report, as a close from the panel does (Done on the board with
   `writes.status`, the same checks before it is sent). Otherwise the issue
   stays open, the report alone posted. A closed issue still in Waiting

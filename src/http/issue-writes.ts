@@ -20,6 +20,7 @@ import type { Db } from '../db/client.js';
 import { issues, pullRequests } from '../db/schema.js';
 import { withClaims } from '../domain/contribute.js';
 import { draftProblems, MAX_COMMENT } from '../domain/draft-check.js';
+import { withoutMarkers } from '../domain/qa-runs.js';
 import { CLOSE_REASONS, type CloseReason } from '../github/writes.js';
 import { queueClose, queueReopen, queueReply } from '../issues/store.js';
 import { isEpic } from '../widgets/epics.js';
@@ -133,7 +134,8 @@ export function issueWrites(o: IssueWritesOptions) {
         return null;
       }
       const body = (req.body ?? {}) as { text?: unknown };
-      const text = typeof body.text === 'string' ? body.text.trim() : '';
+      // A marker of the Hub's is its own to add: none in a person's words (a QA report's verdict, #101).
+      const text = typeof body.text === 'string' ? withoutMarkers(body.text) : '';
       if (!text) {
         reply.code(400).send({ error: 'write the comment first' });
         return null;

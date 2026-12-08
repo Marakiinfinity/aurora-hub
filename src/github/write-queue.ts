@@ -12,7 +12,7 @@ import type { Db } from '../db/client.js';
 import { featureIdeas, githubWrites, ideaVotes, issueClaims, issues, pullRequests } from '../db/schema.js';
 import { claimHolds, IN_PROGRESS, OFFER_STATUS } from '../domain/contribute.js';
 import { issueOf, scoreOf } from '../domain/ideas.js';
-import { TO_TEST } from '../domain/qa-runs.js';
+import { DONE_STATUS, TO_TEST } from '../domain/qa-runs.js';
 import { loadThreshold } from '../ideas/store.js';
 import { iso } from '../state/pr-state-store.js';
 import { storeIssueRest } from '../sync/repo-store.js';
@@ -117,10 +117,7 @@ export const CANCELLED = {
 } as const;
 
 /** The board's Statuses a close or a reopen moves between (the Viewer's procedure), and the QA's list. */
-const DONE_STATUS = 'Done';
 const TRIAGE_STATUS = 'Triage';
-/** Where an issue waits for its test: a QA's Fail moves it back to Todo from there. */
-const TO_TEST_STATUS = TO_TEST;
 
 /** The board Status a `status` write moves from, by the one it moves to: the Hub never moves another (never out of Triage). */
 const MOVES_FROM: Record<string, string> = { [IN_PROGRESS]: OFFER_STATUS, [OFFER_STATUS]: IN_PROGRESS };
@@ -330,9 +327,7 @@ export async function processWrite(
           .where(and(eq(issues.repoId, repoId), eq(issues.number, number)));
       }
       // Back to Todo from Done only (or Waiting Review, for a QA's Fail): a Status someone set since stays.
-      return thenBoard(() =>
-        moveBoard(OFFER_STATUS, (s) => s === DONE_STATUS || (ask.qa === true && s === TO_TEST_STATUS)),
-      );
+      return thenBoard(() => moveBoard(OFFER_STATUS, (s) => s === DONE_STATUS || (ask.qa === true && s === TO_TEST)));
     }
     if (!took) {
       // Checked again: a PR opened, or the issue made an epic, since it was asked.
@@ -586,7 +581,7 @@ async function qaBoardMove(
   if (held.state !== wants) return cancel(wants === 'open' ? CANCELLED.alreadyClosed : CANCELLED.alreadyOpen);
   const item = await writer.boardItem(number, project);
   if (!item) return cancel(CANCELLED.offBoard);
-  if (item.status !== TO_TEST_STATUS) return cancel(CANCELLED.moved);
+  if (item.status !== TO_TEST) return cancel(CANCELLED.moved);
   await writer.setStatus(item, to);
   await db
     .update(issues)

@@ -49,8 +49,10 @@ export async function withClosedToTest(
         sql`exists (select 1 from jsonb_array_elements_text(${issues.labels}) l where lower(l) = ${QA_LABEL})`,
       ),
     );
+  // One the snapshot still has open (closed since it was computed) is its, once.
+  const known = new Set(snap.board.map((b) => b.number));
   const closed: SnapshotBoardIssue[] = rows
-    .filter((i) => !isBot({ bots: o.bots }, i.authorLogin, i.authorType) && shows(i))
+    .filter((i) => !known.has(i.number) && !isBot({ bots: o.bots }, i.authorLogin, i.authorType) && shows(i))
     .map((i) => ({
       number: i.number,
       title: i.title,
@@ -68,6 +70,7 @@ export async function withClosedToTest(
       statusSince: i.statusSince ? iso(i.statusSince) : null,
       qaCommentedAt: i.qaCommentedAt ? iso(i.qaCommentedAt) : null,
       reporterCommentedAt: i.reporterCommentedAt ? iso(i.reporterCommentedAt) : null,
+      closed: true,
     }));
   return closed.length ? { ...snap, board: [...snap.board, ...closed] } : snap;
 }

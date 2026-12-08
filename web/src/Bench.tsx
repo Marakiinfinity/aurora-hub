@@ -241,6 +241,8 @@ function fixed(i: BenchItem, then = ''): ReactNode {
         </>
       ) : null}
       {then}
+      {/* Closed at release, before the QA's check (the Viewer's procedure): a Fail reopens it. */}
+      {i.closed ? ' · closed at release' : ''}
     </>
   );
 }

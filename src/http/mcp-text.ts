@@ -335,6 +335,7 @@ function benchLine(i: BenchItem): string {
     join([
       `${ref(i.number, i.url)} ${inert(i.title)}`,
       i.status && inert(i.status),
+      i.closed && 'closed at release, still to test',
       i.fix
         ? `fix ${ref(i.fix.number, i.fix.url)}${i.fix.mergedAt ? ` merged ${day(i.fix.mergedAt)}` : ' still open'}`
         : 'no fix PR',

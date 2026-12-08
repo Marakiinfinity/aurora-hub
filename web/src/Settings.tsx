@@ -398,8 +398,8 @@ function CommentAsYou({ focus }: { focus: boolean }) {
       <p className="hint">
         The Hub writes on GitHub as you only for these: when you claim an issue GitHub can't assign you to yet (you
         never commented on it, and aren't in the organisation), it says “I'm taking this one.” on it, then assigns you;
-        and what you write in an issue's panel, when you post it there. You allow it once, here (GitHub may ask you to
-        confirm); the Hub keeps the authorization encrypted.
+        what you write in an issue's panel, when you post it there; and, as a QA, the report of a test you post from its
+        test page. You allow it once, here (GitHub may ask you to confirm); the Hub keeps the authorization encrypted.
       </p>
       <div className="token-form">
         {given ? (

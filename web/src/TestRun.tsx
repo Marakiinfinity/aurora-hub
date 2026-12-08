@@ -18,6 +18,8 @@ import {
   progressOf,
   reportDraft,
   type Verdict,
+  verdictHead,
+  withVerdict,
 } from '../../src/domain/qa-runs';
 import { Shell, Status, useTitle } from './Pages';
 import { PersonLink } from './PersonLink';
@@ -575,9 +577,8 @@ function Report({
   const qc = useQueryClient();
   const info = data.report;
   const [verdict, setVerdict] = useState<Verdict | null>(null);
-  const [text, setText] = useState('');
-  /** The draft as the Hub wrote it: followed while they haven't changed it. */
-  const [drafted, setDrafted] = useState('');
+  /** Their own text once they change it; until then the draft follows the checklist as it changes. */
+  const [edited, setEdited] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!info) return null;
@@ -600,22 +601,16 @@ function Report({
   const draftOf = (v: Verdict) => reportDraft({ verdict: v, fixes: info.fixes, steps: run.steps, ...state });
   // Pass needs a clean checklist, as the page shows it now (the server checks the saved one).
   const whyNot = noPass(state.outcomes);
+  const drafted = verdict ? draftOf(verdict) : '';
+  const text = edited ?? drafted;
   const pick = (v: Verdict) => {
     setVerdict(v);
     setError(null);
-    // A text they changed stays theirs; the Hub's own follows the verdict.
-    if (text === drafted) {
-      const d = draftOf(v);
-      setText(d);
-      setDrafted(d);
-    }
+    // Their own text stays theirs, its verdict line made the new one's.
+    if (edited !== null) setEdited(withVerdict(edited, v));
   };
-  const redraft = () => {
-    if (!verdict) return;
-    const d = draftOf(verdict);
-    setText(d);
-    setDrafted(d);
-  };
+  // Their text no longer says the verdict it will be posted with.
+  const otherVerdict = !!verdict && edited !== null && !edited.includes(verdictHead(verdict));
   const problems = draftProblems(text);
   const post = async () => {
     if (!verdict) return;
@@ -666,8 +661,13 @@ function Report({
             aria-label="Report text"
             value={text}
             rows={Math.min(24, Math.max(8, text.split('\n').length + 1))}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => setEdited(e.target.value)}
           />
+          {otherVerdict ? (
+            <p className="hint tone-warn">
+              Your text doesn't start with {verdict === 'pass' ? 'Pass' : 'Fail'}, the verdict it is posted with.
+            </p>
+          ) : null}
           {problems.length ? (
             <ul className="draft-problems tone-warn">
               {problems.map((p) => (
@@ -686,8 +686,8 @@ function Report({
             >
               Post {verdict === 'pass' ? 'Pass' : 'Fail'}
             </button>
-            {text !== drafted ? (
-              <button type="button" className="button" onClick={redraft}>
+            {edited !== null && edited !== drafted ? (
+              <button type="button" className="button" onClick={() => setEdited(null)}>
                 Redraft from the checklist
               </button>
             ) : null}

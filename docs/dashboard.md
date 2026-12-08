@@ -685,8 +685,9 @@ run copied included, but not the fix, shown to the QA given it only
   verdict, and the test ends as reported, kept in Runs; a new one starts
   empty. Once posted, the bench counts the issue answered at once. Then
   ([Writes](writes.md#a-qas-report)):
-  - **Pass** closes the issue as completed (Done on the board), when a merged
-    PR closes it or refers to it and no open one still names it; otherwise
+  - **Pass** closes the issue as completed (Done on the board), when it is
+    in Waiting Review, a merged PR closes it or refers to it and no open one
+    still names it; otherwise
     the issue stays open. A closed issue still waiting for its test goes to
     Done on the board.
   - **Fail** reopens a closed issue and sends it back to Todo, or sends an

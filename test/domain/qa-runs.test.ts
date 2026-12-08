@@ -13,8 +13,10 @@ import {
   reportPlan,
   runChangeOf,
   stepsChanged,
+  verdictHead,
   withoutMarkers,
   withStep,
+  withVerdict,
 } from '../../src/domain/qa-runs.js';
 import { buildsFor } from '../../src/http/qa-runs.js';
 
@@ -226,6 +228,30 @@ describe('the report', () => {
     expect(withoutMarkers(`Looks fine.\n${reportMarker('pass')}\n<!-- aurora-hub write 3 -->`)).toBe('Looks fine.');
     // An ordinary comment stays, and so does the text between it and a marker.
     expect(withoutMarkers('<!-- mine --> kept <!-- aurora-hub qa-report fail --> end')).toBe('<!-- mine --> kept  end');
+    // Nested, or in capitals: taken out all the same.
+    expect(withoutMarkers('a <!-<!-- aurora-hub -->- aurora-hub qa-report pass --> b')).toBe('a  b');
+    expect(withoutMarkers('a <!-- AURORA-HUB qa-report pass --> b')).toBe('a  b');
+  });
+
+  it('shows a comment opener from the PR’s steps as text: it would hide the rest on GitHub', () => {
+    const text = reportDraft({
+      verdict: 'fail',
+      build: '',
+      environment: '',
+      fixes: [],
+      steps: [{ number: 1, step: 'Type <!-- in chat.', expect: '' }],
+      outcomes: [o('failed')],
+      notes: '',
+    });
+    expect(text).toContain('1. ❌ Failed: Type &lt;!-- in chat.');
+    expect(text).not.toContain('<!--');
+  });
+
+  it('swaps the verdict line of a text the tester changed', () => {
+    expect(withVerdict(`${verdictHead('pass')} on \`n1\`\n\nAll good.`, 'fail')).toBe(
+      `${verdictHead('fail')} on \`n1\`\n\nAll good.`,
+    );
+    expect(withVerdict('No verdict line.', 'fail')).toBe('No verdict line.');
   });
 
   describe('plan', () => {
@@ -246,7 +272,15 @@ describe('the report', () => {
         says: 'Closes the issue as completed, Done on the board.',
       });
       expect(reportPlan(at({ board: false })).pass.says).toBe('Closes the issue as completed.');
-      for (const s of [{ merged: [] }, { openPr: true }, { epic: true }, { state: 'closed' as const }])
+      // Not waiting for its test (a Refs part merged while the issue is In progress): it stays open.
+      expect(reportPlan(at({ status: 'In progress' })).pass.says).toMatch(/not in Waiting Review/);
+      for (const s of [
+        { merged: [] },
+        { openPr: true },
+        { epic: true },
+        { state: 'closed' as const },
+        { status: null },
+      ])
         expect(reportPlan(at(s)).pass.close).toBe(false);
       expect(reportPlan(at({ merged: [] })).pass.says).toMatch(/No merged PR/);
     });

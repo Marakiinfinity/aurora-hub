@@ -89,6 +89,8 @@ export interface SnapshotBoardIssue {
   qaCommentedAt?: string | null;
   /** Its reporter's latest comment, read as statusSince is (QA issues, and those waiting for the reporter). */
   reporterCommentedAt?: string | null;
+  /** Closed, still waiting for its test: on the Test bench only (src/http/bench-data.ts withClosedToTest). */
+  closed?: boolean;
 }
 
 export interface SnapshotActivity {

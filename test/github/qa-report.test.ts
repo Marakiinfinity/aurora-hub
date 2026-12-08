@@ -304,8 +304,19 @@ describe('a Pass', () => {
     const ready = async () =>
       (await read('/api/qa')).json().bench.ready.map((i: { number: number }) => i.number) as number[];
     expect(await ready()).toContain(36);
+    // The report refused by GitHub: nothing on the issue, so it is to test again.
+    gh.refuse.add('qa-ann');
     expect((await report(36, 'pass', 'Fine.')).statusCode).toBe(201);
     expect(await ready()).not.toContain(36);
+    await work();
+    expect(await ready()).toContain(36);
+  });
+
+  it('is the only way a verdict reaches a comment: a marker in a panel comment is taken out', async () => {
+    const res = await send('POST', '/api/issues/35/comments', { text: `Looks fine. ${reportMarker('pass')}` });
+    expect(res.statusCode).toBe(202);
+    const [row] = await db.select().from(githubWrites);
+    expect(row?.value).toBe('Looks fine.');
   });
 
   it('with no merged PR naming the issue, or an open one still naming it, only posts the report', async () => {

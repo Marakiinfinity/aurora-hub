@@ -167,8 +167,15 @@ export function noPass(outcomes: readonly StepOutcome[]): string | null {
 export const reportMarker = (verdict: Verdict) => `<!-- aurora-hub qa-report ${verdict} -->`;
 
 /** A tester's text with any marker of the Hub's taken out: only the one the Hub adds carries a verdict. */
-export const withoutMarkers = (text: string) =>
-  text.replace(/<!--(?:(?!-->)[\s\S])*?aurora-hub(?:(?!-->)[\s\S])*?-->/g, '').trim();
+export function withoutMarkers(text: string): string {
+  // Again until nothing is left: one taken out may close up another around it.
+  let out = text;
+  for (let before = ''; before !== out; ) {
+    before = out;
+    out = out.replace(/<!--(?:(?!-->)[\s\S])*?aurora-hub(?:(?!-->)[\s\S])*?-->/gi, '');
+  }
+  return out.trim();
+}
 
 const MARK: Record<StepResult, string> = {
   passed: '✅ Passed',
@@ -177,8 +184,19 @@ const MARK: Record<StepResult, string> = {
   skipped: '⏭️ Skipped',
 };
 
-/** Text kept inside its list item: the lines after the first indented under it. */
-const inItem = (t: string) => t.trim().replace(/\n/g, '\n   ');
+/**
+ * Text kept inside its list item: the lines after the first indented under it.
+ * A comment opener from a PR's steps is shown as text: on GitHub it would hide
+ * the rest of the report, or carry a marker of the Hub's.
+ */
+const inItem = (t: string) => t.trim().replace(/<!--/g, '&lt;!--').replace(/\n/g, '\n   ');
+
+/** The report's verdict, as its first line starts: what the tester's text must still say. */
+export const verdictHead = (v: Verdict) => (v === 'pass' ? '**QA: ✅ Pass**' : '**QA: ❌ Fail**');
+
+/** The text with its verdict line made `v`'s: a tester's own text, when they switch verdicts. */
+export const withVerdict = (text: string, v: Verdict) =>
+  text.replace(/\*\*QA: (?:✅ Pass|❌ Fail)\*\*/, verdictHead(v));
 
 /**
  * The report the Hub drafts from the run, for the tester to edit before
@@ -195,7 +213,7 @@ export function reportDraft(r: {
   notes: string;
 }): string {
   const build = r.build.replace(/`/g, '').trim();
-  const lines = [`**QA: ${r.verdict === 'pass' ? '✅ Pass' : '❌ Fail'}**${build ? ` on \`${build}\`` : ''}`];
+  const lines = [`${verdictHead(r.verdict)}${build ? ` on \`${build}\`` : ''}`];
   if (r.environment.trim()) lines.push(`Environment: ${r.environment.trim().replace(/\s*\n\s*/g, ' ')}`);
   if (r.fixes.length) lines.push(`Fix: ${r.fixes.map((n) => `#${n}`).join(', ')}`);
   const out = [lines.join('\n')];
@@ -243,8 +261,8 @@ export const DONE_STATUS = 'Done';
 
 /**
  * What a Pass and a Fail do after the comment (#101): Pass closes the issue
- * as completed when a merged PR closes it or refers to it and no open one
- * still names it, or moves a closed one still waiting for its test to Done;
+ * as completed when it waits for its test (Waiting Review), a merged PR
+ * closes it or refers to it and no open one still names it, or moves a closed one still waiting for its test to Done;
  * Fail reopens a closed one, and the board goes back to Todo.
  * The assignment always stays, so the dev who made the fix finds it.
  */
@@ -265,11 +283,13 @@ export function reportPlan(s: ReportSituation): ReportPlan {
           ? stays('An open PR still names the issue')
           : !s.merged.length
             ? stays('No merged PR closes the issue or refers to it')
-            : {
-                close: true,
-                done: false,
-                says: `Closes the issue as completed${s.board ? ', Done on the board' : ''}.`,
-              };
+            : s.status !== TO_TEST
+              ? stays('The issue is not in Waiting Review')
+              : {
+                  close: true,
+                  done: false,
+                  says: `Closes the issue as completed${s.board ? ', Done on the board' : ''}.`,
+                };
   const fail =
     s.state === 'closed'
       ? {

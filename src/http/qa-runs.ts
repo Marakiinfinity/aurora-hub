@@ -268,8 +268,6 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
     const { v, full } = view;
     if (v.access.qa === 'none') return { status: 403, error: 'QA work is not in your access' };
     const id = await repo();
-    // A closed issue still waiting for its test is given to its QA too, as their bench has it.
-    const snap = await withClosedToTest(o, id, view.snap, (i) => v.qa(i));
     const [row] =
       id == null
         ? []
@@ -280,6 +278,9 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
     // Their own test under way stays theirs to see and drop, though the issue is no longer in their QA work.
     if (!row || (!v.qa(row) && !(await openRun(o.db, n, viewer.login))))
       return { status: 404, error: 'no such issue in your QA work' };
+    // A closed issue still waiting for its test is given to its QA too, as their bench has it: read
+    // only for a closed one, not at each save of an open one's test.
+    const snap = row.state === 'closed' ? await withClosedToTest(o, id, view.snap, (i) => v.qa(i)) : view.snap;
     return { row, mayTest: givenToTest(viewer.login, snap.board).has(n), id, snap, full };
   }
 
@@ -452,8 +453,7 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
       board: !!o.writes?.status,
     });
     if (out === 'none') return none(reply);
-    if (out === 'not-clean')
-      return reply.code(409).send({ error: noPass(run.outcomes) ?? 'Pass needs a clean checklist', code: 'not-clean' });
+    if ('notClean' in out) return reply.code(409).send({ error: out.notClean, code: 'not-clean' });
     o.writes?.queued?.();
     return send(reply.code(201), await page(viewer, userOf(req), t.n, { a: t, f }));
   });

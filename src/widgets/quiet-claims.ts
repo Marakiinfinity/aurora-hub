@@ -7,12 +7,11 @@
 
 import type { IssueClaim } from '../domain/contribute.js';
 import { linkedIssues } from '../domain/issue-refs.js';
+import { TO_TEST } from '../domain/qa-runs.js';
 import { isEpic } from './epics.js';
 import type { Snapshot } from './model.js';
 
 const DAY_MS = 86_400_000;
-/** The board Status of an issue waiting for its test (my-work's TO_TEST). */
-const TO_TEST = 'Waiting Review';
 
 export interface ClaimActivity {
   claim: IssueClaim;

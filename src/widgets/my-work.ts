@@ -57,6 +57,7 @@ import {
   withinLimits,
 } from '../domain/priorities.js';
 import { hasQaLabel } from '../domain/qa.js';
+import { TO_TEST } from '../domain/qa-runs.js';
 import { FOR_REPORTER } from '../domain/reporter.js';
 import { isEpic } from './epics.js';
 import {
@@ -250,8 +251,9 @@ export interface WorkFor {
   roles?: readonly string[];
 }
 
-/** The board column where an issue waits for its QA's test. */
-export const TO_TEST = 'Waiting Review';
+/** The board column where an issue waits for its QA's test (src/domain/qa-runs.ts). */
+export { TO_TEST };
+
 /** Hours before an urgent issue not started is slow, and stuck. */
 const URGENT_LIMITS = { slow: 2 * 24, stuck: 5 * 24 };
 /** A waiting session is stuck after an hour: an agent idles until its human answers. */

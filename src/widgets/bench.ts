@@ -47,6 +47,8 @@ export interface BenchItem {
   title: string;
   url: string;
   status: string | null;
+  /** Closed at release, still waiting for its test (the Viewer's procedure): a Fail reopens it. */
+  closed: boolean;
   /** Since when it has waited: its column's change, else its last update. */
   since: string | null;
   /** The PR that fixes it: the latest merged one, else an open one; null when none closes it or refers to it. */
@@ -203,6 +205,7 @@ function placeOf(
     title: b.title,
     url: b.url,
     status: b.boardStatus,
+    closed: b.closed === true,
     since: b.statusSince ?? b.updatedAt ?? b.createdAt ?? null,
     fix: fix
       ? {

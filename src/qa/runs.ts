@@ -13,6 +13,7 @@ import {
   DONE_STATUS,
   emptyOutcomes,
   mayPass,
+  noPass,
   type ReportPlan,
   type RunChange,
   reportMarker,
@@ -56,12 +57,23 @@ export async function openRunsOf(db: Db, login: string): Promise<Map<number, Run
   return new Map(rows.map((r) => [r.issueNumber, r]));
 }
 
-/** When they last reported on each issue: the Test bench counts the issue answered from then. */
+/**
+ * When they last reported on each issue: the Test bench counts the issue
+ * answered from then. Only a report on its way or posted: one GitHub refused,
+ * or never sent, left nothing on the issue.
+ */
 export async function reportedBy(db: Db, login: string): Promise<Map<number, string>> {
   const rows = await db
     .select({ issue: qaRuns.issueNumber, at: sql<string | Date>`max(${qaRuns.endedAt})` })
     .from(qaRuns)
-    .where(and(eq(qaRuns.login, lower(login)), eq(qaRuns.state, 'reported')))
+    .innerJoin(githubWrites, eq(githubWrites.id, qaRuns.reportWrite))
+    .where(
+      and(
+        eq(qaRuns.login, lower(login)),
+        eq(qaRuns.state, 'reported'),
+        inArray(githubWrites.state, ['queued', 'sending', 'done']),
+      ),
+    )
     .groupBy(qaRuns.issueNumber);
   return new Map(rows.map((r) => [r.issue, new Date(r.at).toISOString()]));
 }
@@ -192,8 +204,8 @@ export async function dropRun(db: Db, issue: number, login: string): Promise<boo
   return out.length > 0;
 }
 
-/** Why a report isn't taken: no run under way, or a Pass the checklist doesn't allow. */
-export type ReportRefusal = 'none' | 'not-clean';
+/** Why a report isn't taken: no run under way, or a Pass the checklist doesn't allow (with why). */
+export type ReportRefusal = 'none' | { notClean: string };
 
 /**
  * Posts their report (#101, PR 9a): their comment, queued as them, then what
@@ -213,9 +225,9 @@ export async function reportRun(
       .from(qaRuns)
       .where(and(eq(qaRuns.issueNumber, r.issue), eq(qaRuns.login, lower(r.login)), eq(qaRuns.state, 'open')))
       .for('update');
-    if (!row) return 'none' as const;
+    if (!row) return 'none';
     // Checked under the lock, on the run as saved: the page may be behind it.
-    if (r.verdict === 'pass' && !mayPass(row.outcomes)) return 'not-clean' as const;
+    if (r.verdict === 'pass' && !mayPass(row.outcomes)) return { notClean: noPass(row.outcomes) ?? '' };
     const by = { number: r.issue, login: r.login, askedBy: r.login };
     const [reply] = await tx
       .insert(githubWrites)
