@@ -41,10 +41,10 @@ describe('PR description rules', () => {
     for (const name of [...REQUIRED_SECTIONS, TEST_SECTION]) expect(findSection(sections, name)).not.toBeNull();
   });
 
-  it('asks the PRs opened from 2026-12-08 (UTC) for their steps', () => {
-    expect(TEST_STEPS_SINCE).toBe(Date.parse('2026-12-08T00:00:00Z'));
-    expect(testStepsDue('2026-12-07T23:59:59Z')).toBe(false);
-    expect(testStepsDue('2026-12-08T00:00:01Z')).toBe(true);
+  it('asks the PRs opened from 2026-12-09 (UTC) for their steps', () => {
+    expect(TEST_STEPS_SINCE).toBe(Date.parse('2026-12-09T00:00:00Z'));
+    expect(testStepsDue('2026-12-08T23:59:59Z')).toBe(false);
+    expect(testStepsDue('2026-12-09T00:00:01Z')).toBe(true);
   });
 
   it('tells a PR with no steps whose author says there is nothing to test from one with none', () => {

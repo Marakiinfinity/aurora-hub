@@ -873,7 +873,7 @@ on Builds.
   comments not counting; and `## How to test` on a PR that closes or refers
   to an issue (`Not applicable.` accepted), each numbered step with its
   `Expect:` line, which is checked too on a `No issue` PR that has steps;
-  never on a PR opened before 2026-12-08 (UTC), as the workflow judges it
+  never on a PR opened before 2026-12-09 (UTC), as the workflow judges it
   by its creation. The description is read with every PR and from
   `pull_request` webhooks.
 - **PRs to review** (Up next in your [work](#your-work-one-engine), _next for you to review_): up to ten

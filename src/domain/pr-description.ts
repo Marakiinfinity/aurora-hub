@@ -114,7 +114,7 @@ export const TEST_SECTION = 'How to test';
 const TEST_PURPOSE =
   "numbered steps in the viewer, each followed by an `Expect:` line saying what the tester should see (for example `1. Open the world map.` then `   Expect: the region shows within a second.`); `Not applicable.` is fine for a change a tester can't see (docs, CI, scripts, a refactor)";
 /** The PRs opened from this moment on are asked for their test steps (`$PrTestStepsSince`). */
-export const TEST_STEPS_SINCE = Date.parse('2026-12-08T00:00:00Z');
+export const TEST_STEPS_SINCE = Date.parse('2026-12-09T00:00:00Z');
 /** Whether a PR opened at `createdAt` is asked for its test steps (Test-PrTestStepsDue). */
 export const testStepsDue = (createdAt: string) => Date.parse(createdAt) >= TEST_STEPS_SINCE;
 /** As the workflow asks a stored PR: by its creation; one whose creation the Hub lacks is not asked. */
@@ -312,7 +312,8 @@ export function descriptionProblems(body: string | null | undefined, asked = tru
       } else {
         const steps = testSteps(sections.get(key));
         if (!steps.length) {
-          if (!NOT_APPLICABLE.test(plain(own[0] ?? '').replace(/[*_]/g, '')))
+          // With no issue the section is optional: text without steps is left as written.
+          if (needed && !NOT_APPLICABLE.test(plain(own[0] ?? '').replace(/[*_]/g, '')))
             add(
               `**\`## ${key}\`**: no numbered step was found (a line starting with \`1.\`), so the testers can't follow it step by step. Write ${TEST_PURPOSE}.`,
             );
