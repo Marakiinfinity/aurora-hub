@@ -234,6 +234,8 @@ in eleven pull requests; 1 to 3 don't depend on the writes.
   - ⬜ Later: a planner's View as shows the bench without Start test, and the test page as the planner's own (no View as of it).
   - ⬜ Later: two devices saving at once rely on the row lock of `changeRun` and `useSteps`, tested on PGlite only (one connection): a test against Postgres would cover it.
 - ⬜ PR 9 to 11: the QA report with Pass or Fail, agents' drafts, review claims ([#101](https://github.com/Marakiinfinity/aurora-hub/issues/101)).
+- 🟡 A client metadata document reaches public IPv4 addresses ([#101](https://github.com/Marakiinfinity/aurora-hub/issues/101); task `oauth-public-address`): the address check of `fetchDocument` refused every IPv4 address, because Node's `BlockList` checks an IPv4 address against its IPv6 ranges too and `::ffff:0:0/96` holds them all, so Claude Code (`https://claude.ai/oauth/claude-code-client-metadata`) got "the app's metadata document could not be read". One list per family now (`isPublicAddress`), tested with real public and private addresses of both.
+  - To check once deployed: `/mcp` in Claude Code reaches the Hub's Allow page instead of "This app can't sign in".
 
 ## Ideas
 
