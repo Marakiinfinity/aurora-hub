@@ -12,7 +12,7 @@
 // the Team page's Highlighted card until removed.
 
 import { createHmac } from 'node:crypto';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, type Request, test } from '@playwright/test';
 
 /** test/e2e/serve.ts `E2E_SECRET`: what a GitHub webhook is signed with. */
 const WEBHOOK_SECRET = 'e2e-webhook-secret';
@@ -249,6 +249,39 @@ test('a planner gives a reviewer a weekly review duty, and Today, the roster and
   await page.getByLabel('PRs a week').press('Enter');
   await expect(page.locator('.week-count')).toHaveText('0 of 20');
   await expect(page.getByText('20 to go')).toBeVisible();
+  // The stepper saves once its clicks pause: three clicks up are one save, three down another. The page's clock is
+  // held while clicking, so a slow click can't outlast the pause.
+  const saves: string[] = [];
+  const count = (r: Request) => {
+    if (r.method() === 'PUT' && r.url().includes('/api/priorities/reviewers/')) saves.push(r.url());
+  };
+  page.on('request', count);
+  await page.clock.install();
+  await open();
+  const hold = async () => page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
+  await hold();
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'One more' }).click();
+  await expect(page.getByLabel('PRs a week')).toHaveValue('23');
+  expect(saves).toHaveLength(0);
+  await page.clock.resume();
+  await expect(page.locator('.week-count')).toHaveText('0 of 23');
+  expect(saves).toHaveLength(1);
+  await hold();
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'One less' }).click();
+  await expect(page.getByLabel('PRs a week')).toHaveValue('20');
+  expect(saves).toHaveLength(1);
+  await page.clock.resume();
+  await expect(page.locator('.week-count')).toHaveText('0 of 20');
+  expect(saves).toHaveLength(2);
+  // Closed before the pause ends, the sheet still saves the count stepped to.
+  await page.getByRole('button', { name: 'One more' }).click();
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('button', { name: 'Open tester' }).locator('.team-week')).toHaveText('Goal 0 of 21');
+  await page.getByRole('button', { name: 'Open tester' }).click();
+  await page.getByRole('button', { name: 'One less' }).click();
+  await expect(page.locator('.week-count')).toHaveText('0 of 20');
+  expect(saves).toHaveLength(4);
+  page.off('request', count);
   await page.goto('/today');
   await expect(heads).toHaveText(['PRs to review', 'Issues']);
   await expect(reviews.locator('.duty-pill')).toHaveText('0 of 20 this week');

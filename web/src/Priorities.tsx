@@ -22,7 +22,7 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import {
   epicOverlapsOf,
   MAX_DUTY,
@@ -356,6 +356,9 @@ export function PersonReviews({ p, data, login }: { p: PrioritiesState; data: Pr
   );
 }
 
+/** How long the stepper waits after its last click before it saves. */
+const STEP_PAUSE_MS = 800;
+
 const DUTY_KINDS: { kind: DutyKind; label: string }[] = (['none', 'most', 'atLeast', 'upTo'] as const).map((kind) => ({
   kind,
   label: DUTY_NAMES[kind],
@@ -395,20 +398,39 @@ function ReviewDutyField({
   // A press on a mode while the count has focus: the mode's click saves both, so the count's blur
   // doesn't save first (its save would disable the modes before the click lands).
   const choosing = useRef(false);
+  // The stepper's count, saved once its clicks pause: 10 to 20 is one save and one History line, not ten.
+  const stepping = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settle = () => {
+    if (stepping.current) clearTimeout(stepping.current);
+    stepping.current = null;
+  };
   const commit = (e?: FormEvent) => {
     e?.preventDefault();
+    settle();
     if (counted && valid && n !== saved) save(kind, n);
   };
+  // The pause's save runs this render's commit, which holds the last count stepped to.
+  const latest = useRef(commit);
+  latest.current = commit;
+  // The sheet closed or another person opened during the pause: the count stepped to is still saved.
+  useEffect(
+    () => () => {
+      if (stepping.current) latest.current();
+    },
+    [],
+  );
   // A click on the mode already on still saves a count typed for it.
   const choose = (k: DutyKind) => {
     choosing.current = false;
+    settle();
     const count = valid ? n : (saved ?? 10);
     if (k !== kind || ((k === 'atLeast' || k === 'upTo') && count !== saved)) save(k, count);
   };
   const step = (by: number) => {
     const next = Math.min(MAX_DUTY, Math.max(1, (valid ? n : (saved ?? 10)) + by));
     setTyped(String(next));
-    if (next !== saved) save(kind, next);
+    settle();
+    stepping.current = setTimeout(() => latest.current(), STEP_PAUSE_MS);
   };
   const goal = counted && duty && 'count' in duty ? duty.count : null;
   return (
@@ -447,6 +469,8 @@ function ReviewDutyField({
                 type="button"
                 className="icon-button"
                 aria-label="One less"
+                // The field keeps its focus: its blur would save before the pause.
+                onMouseDown={(e) => e.preventDefault()}
                 disabled={busy || (valid ? n : (saved ?? 10)) <= 1}
                 onClick={() => step(-1)}
               >
@@ -472,6 +496,7 @@ function ReviewDutyField({
                 type="button"
                 className="icon-button"
                 aria-label="One more"
+                onMouseDown={(e) => e.preventDefault()}
                 disabled={busy || (valid ? n : (saved ?? 10)) >= MAX_DUTY}
                 onClick={() => step(1)}
               >
