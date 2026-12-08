@@ -221,6 +221,8 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       bots: deps.bots ?? [],
       widgets: deps.widgets,
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
+      writes: { issues: !!deps.writes?.issues, status: !!deps.writes?.status, queued: deps.writes?.queued },
+      granted: deps.granted ?? null,
     });
     await registerContribute(app, {
       db: deps.db,

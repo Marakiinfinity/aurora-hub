@@ -12,6 +12,7 @@ import type { Db } from '../db/client.js';
 import { featureIdeas, githubWrites, ideaVotes, issueClaims, issues, pullRequests } from '../db/schema.js';
 import { claimHolds, IN_PROGRESS, OFFER_STATUS } from '../domain/contribute.js';
 import { issueOf, scoreOf } from '../domain/ideas.js';
+import { TO_TEST } from '../domain/qa-runs.js';
 import { loadThreshold } from '../ideas/store.js';
 import { iso } from '../state/pr-state-store.js';
 import { storeIssueRest } from '../sync/repo-store.js';
@@ -118,6 +119,8 @@ export const CANCELLED = {
 /** The board's Statuses a close or a reopen moves between (the Viewer's procedure), and the QA's list. */
 const DONE_STATUS = 'Done';
 const TRIAGE_STATUS = 'Triage';
+/** Where an issue waits for its test: a QA's Fail moves it back to Todo from there. */
+const TO_TEST_STATUS = TO_TEST;
 
 /** The board Status a `status` write moves from, by the one it moves to: the Hub never moves another (never out of Triage). */
 const MOVES_FROM: Record<string, string> = { [IN_PROGRESS]: OFFER_STATUS, [OFFER_STATUS]: IN_PROGRESS };
@@ -286,6 +289,8 @@ export async function processWrite(
       reply?: number;
       /** GitHub took it on an earlier try (kept as soon as it answered): only the board is left. */
       took?: boolean;
+      /** A QA's Fail: the board goes back to Todo from Waiting Review too, where a closed issue may wait for its test. */
+      qa?: boolean;
     };
     const held = await issueNow();
     if (!held) return cancel(CANCELLED.ended);
@@ -324,8 +329,10 @@ export async function processWrite(
           .set({ state: 'open', stateReason: 'reopened', closedAt: null })
           .where(and(eq(issues.repoId, repoId), eq(issues.number, number)));
       }
-      // Back to Todo from Done only: a Status someone set since stays.
-      return thenBoard(() => moveBoard(OFFER_STATUS, (s) => s === DONE_STATUS));
+      // Back to Todo from Done only (or Waiting Review, for a QA's Fail): a Status someone set since stays.
+      return thenBoard(() =>
+        moveBoard(OFFER_STATUS, (s) => s === DONE_STATUS || (ask.qa === true && s === TO_TEST_STATUS)),
+      );
     }
     if (!took) {
       // Checked again: a PR opened, or the issue made an epic, since it was asked.
@@ -497,6 +504,7 @@ async function moveStatus(
 ): Promise<WriteOutcome> {
   const number = row.number ?? 0;
   const to = row.value ?? '';
+  if (row.follows !== null) return qaFailMove(db, writer, repoId, project, row, now, settle, cancel);
   const from = MOVES_FROM[to];
   if (!from) return settle('failed', `the Hub moves no issue to "${to}"`);
   const [held] = await db
@@ -539,6 +547,45 @@ async function moveStatus(
   await db
     .update(issues)
     .set({ boardStatus: to, statusSince: now.toISOString() })
+    .where(and(eq(issues.repoId, repoId), eq(issues.number, number)));
+  return settle('done');
+}
+
+/**
+ * A QA's Fail (#101, PR 9a): the issue back to Todo from Waiting Review,
+ * once their report is posted. The assignment stays, so no claim or assignee
+ * check: the dev who made the fix keeps it. Only from Waiting Review, read
+ * from the board just before: a Status someone set since stays.
+ */
+async function qaFailMove(
+  db: Db,
+  writer: GitHubWriter,
+  repoId: number,
+  project: string,
+  row: Row,
+  now: Date,
+  settle: (state: WriteState, error?: string) => Promise<WriteOutcome>,
+  cancel: (why: string) => Promise<WriteOutcome>,
+): Promise<WriteOutcome> {
+  const number = row.number ?? 0;
+  if (row.value !== OFFER_STATUS) return settle('failed', `a QA's Fail moves an issue to ${OFFER_STATUS} only`);
+  const [report] = await db
+    .select({ state: githubWrites.state })
+    .from(githubWrites)
+    .where(and(eq(githubWrites.id, row.follows ?? 0), eq(githubWrites.kind, 'reply'), eq(githubWrites.number, number)));
+  if (report?.state !== 'done') return cancel(CANCELLED.noSummary);
+  const [held] = await db
+    .select({ state: issues.state })
+    .from(issues)
+    .where(and(eq(issues.repoId, repoId), eq(issues.number, number)));
+  if (held?.state !== 'open') return cancel(CANCELLED.ended);
+  const item = await writer.boardItem(number, project);
+  if (!item) return cancel(CANCELLED.offBoard);
+  if (item.status !== TO_TEST_STATUS) return cancel(CANCELLED.moved);
+  await writer.setStatus(item, OFFER_STATUS);
+  await db
+    .update(issues)
+    .set({ boardStatus: OFFER_STATUS, statusSince: now.toISOString() })
     .where(and(eq(issues.repoId, repoId), eq(issues.number, number)));
   return settle('done');
 }
@@ -609,6 +656,10 @@ function whatOf(r: Row): string {
     return `#${r.number} closed ${why} on GitHub`;
   }
   if (r.kind === 'reopen') return `#${r.number} reopened on GitHub`;
+  // A QA's report: its verdict from the marker the Hub added under it.
+  const verdict = r.kind === 'reply' ? /<!-- aurora-hub qa-report (pass|fail) -->\s*$/.exec(r.value ?? '')?.[1] : null;
+  if (verdict && r.asLogin)
+    return `a QA report (${verdict === 'pass' ? 'Pass' : 'Fail'}) posted as ${same(r.asLogin, r.askedBy) ? 'themselves' : r.asLogin} on #${r.number} on GitHub`;
   // A reply, or a claimer's line: as them.
   if (r.asLogin)
     return `a comment posted as ${same(r.asLogin, r.askedBy) ? 'themselves' : r.asLogin} on #${r.number} on GitHub`;

@@ -24,7 +24,7 @@ import { issues, milestones, pullRequests, releases, users } from '../db/schema.
 import { withClaims } from '../domain/contribute.js';
 import { QA_LABEL } from '../domain/qa.js';
 import { progressOf } from '../domain/qa-runs.js';
-import { openRunsOf } from '../qa/runs.js';
+import { openRunsOf, reportedBy } from '../qa/runs.js';
 import { iso } from '../state/pr-state-store.js';
 import { buildBench } from '../widgets/bench.js';
 import { isEpic } from '../widgets/epics.js';
@@ -446,7 +446,11 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
         })),
       new Date(),
     );
-    return { ...page, bench: buildBench(viewer.login, snap, fixes, rels, new Date(snap.computedAt), runs) };
+    const reported = await reportedBy(o.db, viewer.login);
+    return {
+      ...page,
+      bench: buildBench(viewer.login, snap, fixes, rels, new Date(snap.computedAt), runs, reported),
+    };
   };
   app.get('/api/qa', guarded, (req, reply) => qaFor(viewerOf(req), reply));
   // A planner's View as: the person's Test bench, read only (src/http/viewer.ts).

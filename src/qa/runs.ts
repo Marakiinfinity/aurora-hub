@@ -3,11 +3,22 @@
 // its run in one transaction, the row locked: two devices saving different
 // steps at once keep both.
 
-import { and, desc, eq, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { qaRuns } from '../db/schema.js';
+import { githubWrites, qaRuns } from '../db/schema.js';
+import { OFFER_STATUS } from '../domain/contribute.js';
 import type { TestStep } from '../domain/pr-description.js';
-import { carryOutcomes, emptyOutcomes, type RunChange, stepKey, withStep } from '../domain/qa-runs.js';
+import {
+  carryOutcomes,
+  emptyOutcomes,
+  mayPass,
+  type ReportPlan,
+  type RunChange,
+  reportMarker,
+  stepKey,
+  type Verdict,
+  withStep,
+} from '../domain/qa-runs.js';
 
 export type RunRow = typeof qaRuns.$inferSelect;
 
@@ -42,6 +53,16 @@ export async function openRunsOf(db: Db, login: string): Promise<Map<number, Run
     .from(qaRuns)
     .where(and(eq(qaRuns.login, lower(login)), eq(qaRuns.state, 'open')));
   return new Map(rows.map((r) => [r.issueNumber, r]));
+}
+
+/** When they last reported on each issue: the Test bench counts the issue answered from then. */
+export async function reportedBy(db: Db, login: string): Promise<Map<number, string>> {
+  const rows = await db
+    .select({ issue: qaRuns.issueNumber, at: sql<string | Date>`max(${qaRuns.endedAt})` })
+    .from(qaRuns)
+    .where(and(eq(qaRuns.login, lower(login)), eq(qaRuns.state, 'reported')))
+    .groupBy(qaRuns.issueNumber);
+  return new Map(rows.map((r) => [r.issue, new Date(r.at).toISOString()]));
 }
 
 /** The environment of their latest run that gave one: a new run starts from it. */
@@ -168,4 +189,76 @@ export async function dropRun(db: Db, issue: number, login: string): Promise<boo
     .where(and(eq(qaRuns.issueNumber, issue), eq(qaRuns.login, lower(login)), eq(qaRuns.state, 'open')))
     .returning({ id: qaRuns.id });
   return out.length > 0;
+}
+
+/** Why a report isn't taken: no run under way, or a Pass the checklist doesn't allow. */
+export type ReportRefusal = 'none' | 'not-clean';
+
+/**
+ * Posts their report (#101, PR 9a): their comment, queued as them, then what
+ * its verdict does (the plan, src/domain/qa-runs.ts reportPlan): a Pass's
+ * close, a Fail's reopen or its move back to Todo, each sent only after the
+ * comment. The run ends as reported, its verdict and comment kept; all in one
+ * transaction, the run locked: a save from another device either comes first
+ * and is in the checked run, or finds it reported.
+ */
+export async function reportRun(
+  db: Db,
+  r: { issue: number; login: string; verdict: Verdict; text: string; plan: ReportPlan; board: boolean },
+): Promise<{ run: RunRow; reply: number } | ReportRefusal> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(qaRuns)
+      .where(and(eq(qaRuns.issueNumber, r.issue), eq(qaRuns.login, lower(r.login)), eq(qaRuns.state, 'open')))
+      .for('update');
+    if (!row) return 'none' as const;
+    // Checked under the lock, on the run as saved: the page may be behind it.
+    if (r.verdict === 'pass' && !mayPass(row.outcomes)) return 'not-clean' as const;
+    const by = { number: r.issue, login: r.login, askedBy: r.login };
+    const [reply] = await tx
+      .insert(githubWrites)
+      .values({ ...by, kind: 'reply', asLogin: r.login, value: `${r.text}\n\n${reportMarker(r.verdict)}` })
+      .returning({ id: githubWrites.id });
+    const id = reply?.id as number;
+    if (r.verdict === 'pass' && r.plan.pass.close)
+      await tx.insert(githubWrites).values({
+        ...by,
+        kind: 'close',
+        value: JSON.stringify({ reason: 'completed', duplicateOf: null, board: r.board, reply: id }),
+      });
+    if (r.verdict === 'fail' && r.plan.fail.reopen)
+      await tx
+        .insert(githubWrites)
+        .values({ ...by, kind: 'reopen', value: JSON.stringify({ board: r.board, reply: id, qa: true }) });
+    else if (r.verdict === 'fail' && r.plan.fail.todo)
+      await tx.insert(githubWrites).values({ ...by, kind: 'status', value: OFFER_STATUS, follows: id });
+    const now = new Date().toISOString();
+    const [out] = await tx
+      .update(qaRuns)
+      .set({
+        state: 'reported',
+        verdict: r.verdict,
+        reportWrite: id,
+        endedAt: now,
+        updatedAt: now,
+        revision: sql`${qaRuns.revision} + 1`,
+      })
+      .where(eq(qaRuns.id, row.id))
+      .returning();
+    return { run: out as RunRow, reply: id };
+  });
+}
+
+/** The state of each reported run's comment, by write id: what the page says of it. */
+export async function reportWrites(
+  db: Db,
+  ids: number[],
+): Promise<Map<number, { state: string; url: string | null; error: string | null }>> {
+  if (!ids.length) return new Map();
+  const rows = await db
+    .select({ id: githubWrites.id, state: githubWrites.state, url: githubWrites.url, error: githubWrites.error })
+    .from(githubWrites)
+    .where(inArray(githubWrites.id, ids));
+  return new Map(rows.map((r) => [r.id, { state: r.state, url: r.url, error: r.error }]));
 }

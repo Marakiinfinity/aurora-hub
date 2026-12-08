@@ -103,6 +103,8 @@ export function buildBench(
   releases: readonly SnapshotRelease[],
   now: Date,
   runs: ReadonlyMap<number, { done: number; total: number }> = new Map(),
+  /** When they last reported on each issue from the Hub (src/qa/runs.ts reportedBy). */
+  reported: ReadonlyMap<number, string> = new Map(),
 ): BenchModel {
   const latest = latestBuilds(releases);
   const epics = new Map(snap.board.filter(isEpic).map((b) => [b.number, b.title]));
@@ -112,7 +114,7 @@ export function buildBench(
   const placed = new Set<number>();
   for (const b of snap.board) {
     if (!same(b.qa, login) || !hasQaLabel(b.labels) || isEpic(b)) continue;
-    const { item, place } = placeOf(b, fixes, releases, epics, runs);
+    const { item, place } = placeOf(b, fixes, releases, epics, runs, reported);
     if (place) placed.add(b.number);
     if (place === 'ready') ready.push(item);
     else if (place === 'notInBuild') notInBuild.push(item);
@@ -173,9 +175,13 @@ function placeOf(
   releases: readonly SnapshotRelease[],
   epics: ReadonlyMap<number, string>,
   runs: ReadonlyMap<number, { done: number; total: number }>,
+  reported: ReadonlyMap<number, string> = new Map(),
 ): { item: BenchItem; place: 'ready' | 'notInBuild' | 'coming' | null } {
-  // To test, as Today has it: in Waiting Review, not commented on by them since it got there.
-  const answered = !!b.qaCommentedAt && !!b.statusSince && Date.parse(b.qaCommentedAt) > Date.parse(b.statusSince);
+  // To test, as Today has it: in Waiting Review, not commented on by them since it got there. A
+  // report they posted from the Hub counts at once, before GitHub's webhook brings their comment back.
+  const after = (at: string | null | undefined) =>
+    !!at && !!b.statusSince && Date.parse(at) > Date.parse(b.statusSince);
+  const answered = after(b.qaCommentedAt) || after(reported.get(b.number));
   const toTest = b.boardStatus === TO_TEST && !answered;
   // A PR closing it is the fix; one only referring to it (a part) stands in when none closes it.
   const closers = fixes.filter((f) => f.closesIssues.includes(b.number));

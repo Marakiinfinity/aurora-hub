@@ -3,14 +3,26 @@
 // with a note, the build tested and the environment, saved as the tester
 // goes, so the run picks up on another device. The QA the board gives the
 // issue to runs it; anyone else whose QA access shows it reads the runs.
-// From GET /api/qa/test/<n> (src/http/qa-runs.ts).
+// Its report, Pass or Fail, is posted from here as the tester's comment
+// (#101, PR 9a). From GET /api/qa/test/<n> (src/http/qa-runs.ts).
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { BUILD_MAX, ENVIRONMENT_MAX, NOTE_MAX, NOTES_MAX, progressOf } from '../../src/domain/qa-runs';
+import { draftProblems } from '../../src/domain/draft-check';
+import {
+  BUILD_MAX,
+  ENVIRONMENT_MAX,
+  NOTE_MAX,
+  NOTES_MAX,
+  noPass,
+  progressOf,
+  reportDraft,
+  type Verdict,
+} from '../../src/domain/qa-runs';
 import { Shell, Status, useTitle } from './Pages';
 import { PersonLink } from './PersonLink';
 import { follow, signIn } from './route';
+import { openSettingsAt } from './Settings';
 import { Since } from './time';
 import type { RunView, StepOutcome, StepResult, TestPage } from './types';
 
@@ -47,8 +59,14 @@ async function call(n: number, method: 'POST' | 'PATCH', path: string, body?: ob
   });
   if (r.status === 401) signIn();
   if (!r.ok) {
-    const e = (await r.json().catch(() => null)) as { error?: string; code?: string } | null;
-    throw new CallError(e?.error ?? `${r.status}`, r.status, e?.code ?? null);
+    const e = (await r.json().catch(() => null)) as {
+      error?: string;
+      code?: string;
+      problems?: { found: string; why: string }[];
+    } | null;
+    // The draft check's findings, named: what to take out.
+    const found = e?.problems?.map((p) => `“${p.found}”: ${p.why}`).join('; ');
+    throw new CallError(`${e?.error ?? r.status}${found ? ` (${found})` : ''}`, r.status, e?.code ?? null);
   }
   return r.status === 204 ? null : r.json();
 }
@@ -477,6 +495,22 @@ function RunForm({
           onBlur={() => void save('notes')}
         />
       </label>
+      {data.report ? (
+        <Report
+          n={n}
+          data={data}
+          run={run}
+          queryKey={queryKey}
+          ready={!next && !waiting && !unsaved.size}
+          saveAll={saveAll}
+          state={{
+            build: value('build', run.build),
+            environment: value('environment', run.environment),
+            notes: value('notes', run.notes),
+            outcomes: outcomes.map((o, i) => ({ ...o, note: value(`note-${i}`, o.note) })),
+          }}
+        />
+      ) : null}
       <footer className="test-foot">
         {progress.total ? (
           <span>
@@ -515,6 +549,163 @@ function RunForm({
   );
 }
 
+/**
+ * Their report: Pass or Fail, the text the Hub drafts from the checklist for
+ * them to edit, and what the verdict does on GitHub once posted as them.
+ */
+function Report({
+  n,
+  data,
+  run,
+  queryKey,
+  ready,
+  saveAll,
+  state,
+}: {
+  n: number;
+  data: TestPage;
+  run: RunView;
+  queryKey: (string | number)[];
+  /** Nothing waiting: no new steps to take, every field saved. */
+  ready: boolean;
+  saveAll: () => Promise<boolean>;
+  /** The checklist as the page shows it, typed text included. */
+  state: { build: string; environment: string; notes: string; outcomes: StepOutcome[] };
+}) {
+  const qc = useQueryClient();
+  const info = data.report;
+  const [verdict, setVerdict] = useState<Verdict | null>(null);
+  const [text, setText] = useState('');
+  /** The draft as the Hub wrote it: followed while they haven't changed it. */
+  const [drafted, setDrafted] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!info) return null;
+  if (info.posting !== 'on')
+    return (
+      <section className="test-report" aria-label="Report">
+        <h3 className="test-report-title">Report</h3>
+        {info.posting === 'grant' ? (
+          <p className="hint">
+            Post your report from here, as you, once you let the Hub comment as you.{' '}
+            <button type="button" className="link-button" onClick={() => openSettingsAt('github')}>
+              Allow it in Settings
+            </button>
+          </p>
+        ) : (
+          <p className="hint">This Hub posts no reports: write yours on the issue on GitHub.</p>
+        )}
+      </section>
+    );
+  const draftOf = (v: Verdict) => reportDraft({ verdict: v, fixes: info.fixes, steps: run.steps, ...state });
+  // Pass needs a clean checklist, as the page shows it now (the server checks the saved one).
+  const whyNot = noPass(state.outcomes);
+  const pick = (v: Verdict) => {
+    setVerdict(v);
+    setError(null);
+    // A text they changed stays theirs; the Hub's own follows the verdict.
+    if (text === drafted) {
+      const d = draftOf(v);
+      setText(d);
+      setDrafted(d);
+    }
+  };
+  const redraft = () => {
+    if (!verdict) return;
+    const d = draftOf(verdict);
+    setText(d);
+    setDrafted(d);
+  };
+  const problems = draftProblems(text);
+  const post = async () => {
+    if (!verdict) return;
+    setBusy(true);
+    setError(null);
+    try {
+      // The report is of the checklist as saved: what is typed goes first.
+      if (!(await saveAll())) return;
+      qc.setQueryData(queryKey, (await call(n, 'POST', '/report', { verdict, text })) as TestPage);
+    } catch (e) {
+      setError((e as Error).message);
+      if (e instanceof CallError && e.status === 409) void qc.invalidateQueries({ queryKey });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const plan = verdict ? info.plan[verdict].says : null;
+  return (
+    <section className="test-report" aria-label="Report">
+      <h3 className="test-report-title">Report</h3>
+      <fieldset className="segmented test-verdict" aria-label="Verdict">
+        {(['pass', 'fail'] as const).map((v) => (
+          <label
+            key={v}
+            className={
+              verdict === v ? `active ${v === 'pass' ? 'passed' : 'failed'}` : v === 'pass' && whyNot ? 'disabled' : ''
+            }
+            title={v === 'pass' && whyNot ? whyNot : undefined}
+          >
+            <input
+              type="radio"
+              name={`verdict-${n}`}
+              value={v}
+              checked={verdict === v}
+              disabled={v === 'pass' && !!whyNot}
+              onChange={() => pick(v)}
+            />
+            {v === 'pass' ? 'Pass' : 'Fail'}
+          </label>
+        ))}
+      </fieldset>
+      {whyNot ? <p className="hint">{whyNot}.</p> : null}
+      {verdict === 'pass' && whyNot ? null : verdict ? (
+        <>
+          <p className="hint test-report-plan">{plan}</p>
+          <textarea
+            className="test-report-text"
+            aria-label="Report text"
+            value={text}
+            rows={Math.min(24, Math.max(8, text.split('\n').length + 1))}
+            onChange={(e) => setText(e.target.value)}
+          />
+          {problems.length ? (
+            <ul className="draft-problems tone-warn">
+              {problems.map((p) => (
+                <li key={p.found}>
+                  “{p.found}”: {p.why}. Take it out to post.
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <div className="test-report-actions">
+            <button
+              type="button"
+              className="button primary"
+              disabled={busy || !ready || !text.trim() || problems.length > 0}
+              onClick={() => void post()}
+            >
+              Post {verdict === 'pass' ? 'Pass' : 'Fail'}
+            </button>
+            {text !== drafted ? (
+              <button type="button" className="button" onClick={redraft}>
+                Redraft from the checklist
+              </button>
+            ) : null}
+            <span className="hint">
+              {data.newSteps ? 'Use the new steps first.' : 'Posted on GitHub as you; screenshots go on GitHub.'}
+            </span>
+          </div>
+          {error ? (
+            <p className="test-error" role="alert">
+              Not posted: {error}
+            </p>
+          ) : null}
+        </>
+      ) : null}
+    </section>
+  );
+}
+
 const RESULT_LABEL: Record<StepResult, string> = {
   passed: 'passed',
   failed: 'failed',
@@ -535,7 +726,7 @@ function History({ runs, title }: { runs: RunView[]; title?: string }) {
             <details>
               <summary className="test-history-run">
                 <PersonLink login={r.login} />
-                {` · ${r.state === 'open' ? 'under way' : 'dropped'}`}
+                {` · ${r.state === 'open' ? 'under way' : r.state === 'dropped' ? 'dropped' : r.verdict === 'pass' ? 'Pass' : 'Fail'}`}
                 {r.progress.total ? ` · ${r.progress.done} of ${r.progress.total} steps` : ''}
                 {r.build ? ` · ${r.build}` : ''}
                 {' · started '}
@@ -560,10 +751,30 @@ function History({ runs, title }: { runs: RunView[]; title?: string }) {
                 </ol>
               ) : null}
               {r.notes ? <p className="test-history-notes">{r.notes}</p> : null}
+              {r.report ? <ReportState report={r.report} /> : null}
             </details>
           </li>
         ))}
       </ul>
     </section>
+  );
+}
+
+/** Where a reported run's comment is: on its way, posted (with its link), or not posted, with why. */
+function ReportState({ report }: { report: NonNullable<RunView['report']> }) {
+  if (report.state === 'done' && report.url)
+    return (
+      <p className="test-history-report">
+        <a href={report.url} target="_blank" rel="noreferrer">
+          The report on GitHub
+        </a>
+      </p>
+    );
+  if (report.state === 'queued' || report.state === 'sending')
+    return <p className="test-history-report muted">The report is on its way to GitHub.</p>;
+  return (
+    <p className="test-history-report test-error">
+      The report was not posted{report.error ? `: ${report.error}` : ''}. Post it on GitHub, or test again.
+    </p>
   );
 }

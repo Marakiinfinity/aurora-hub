@@ -137,3 +137,143 @@ export function withStep(outcomes: readonly StepOutcome[], step: NonNullable<Run
       : o,
   );
 }
+
+// The report (#101, PR 9a): the tester's verdict, posted as their comment on
+// the issue; Pass closes it, Fail sends it back to Todo (docs/writes.md).
+
+export const VERDICTS = ['pass', 'fail'] as const;
+export type Verdict = (typeof VERDICTS)[number];
+
+/** Pass needs a clean checklist (the owner's choice): every step passed or skipped. */
+export const mayPass = (outcomes: readonly StepOutcome[]) =>
+  outcomes.every((o) => o.result === 'passed' || o.result === 'skipped');
+
+/** Why Pass isn't offered, or null when it is. */
+export function noPass(outcomes: readonly StepOutcome[]): string | null {
+  if (mayPass(outcomes)) return null;
+  const count = (r: StepResult | null) => outcomes.filter((o) => o.result === r).length;
+  const parts = [
+    count('failed') && `${count('failed')} failed`,
+    count('blocked') && `${count('blocked')} blocked`,
+    count(null) && `${count(null)} not done`,
+  ].filter(Boolean);
+  return `Pass needs every step passed or skipped: ${parts.join(', ')}`;
+}
+
+/**
+ * The hidden line that carries the verdict, added under the tester's text when
+ * it is posted: what the Hub reads back from the comment (PR 9b).
+ */
+export const reportMarker = (verdict: Verdict) => `<!-- aurora-hub qa-report ${verdict} -->`;
+
+/** A tester's text with any marker of the Hub's taken out: only the one the Hub adds carries a verdict. */
+export const withoutMarkers = (text: string) =>
+  text.replace(/<!--(?:(?!-->)[\s\S])*?aurora-hub(?:(?!-->)[\s\S])*?-->/g, '').trim();
+
+const MARK: Record<StepResult, string> = {
+  passed: '✅ Passed',
+  failed: '❌ Failed',
+  blocked: '⛔ Blocked',
+  skipped: '⏭️ Skipped',
+};
+
+/** Text kept inside its list item: the lines after the first indented under it. */
+const inItem = (t: string) => t.trim().replace(/\n/g, '\n   ');
+
+/**
+ * The report the Hub drafts from the run, for the tester to edit before
+ * posting: the verdict and the build, the environment, the fix PRs, every
+ * step with its result and note (the owner's choice), then their notes.
+ */
+export function reportDraft(r: {
+  verdict: Verdict;
+  build: string;
+  environment: string;
+  fixes: readonly number[];
+  steps: readonly TestStep[];
+  outcomes: readonly StepOutcome[];
+  notes: string;
+}): string {
+  const build = r.build.replace(/`/g, '').trim();
+  const lines = [`**QA: ${r.verdict === 'pass' ? '✅ Pass' : '❌ Fail'}**${build ? ` on \`${build}\`` : ''}`];
+  if (r.environment.trim()) lines.push(`Environment: ${r.environment.trim().replace(/\s*\n\s*/g, ' ')}`);
+  if (r.fixes.length) lines.push(`Fix: ${r.fixes.map((n) => `#${n}`).join(', ')}`);
+  const out = [lines.join('\n')];
+  if (r.steps.length)
+    out.push(
+      r.steps
+        .map((s, i) => {
+          const o = r.outcomes[i];
+          const head = `${i + 1}. ${o?.result ? MARK[o.result] : '⬜ Not done'}: ${inItem(s.step)}`;
+          const expect = s.expect.trim() ? `\n   Expect: ${inItem(s.expect)}` : '';
+          const note = o?.note.trim() ? `\n   Note: ${inItem(o.note)}` : '';
+          return head + expect + note;
+        })
+        .join('\n'),
+    );
+  else out.push('No How to test steps in the fix PR.');
+  if (r.notes.trim()) out.push(`Notes: ${r.notes.trim()}`);
+  return out.join('\n\n');
+}
+
+/** What the issue is like when the report is posted, for what each verdict will do. */
+export interface ReportSituation {
+  state: 'open' | 'closed';
+  epic: boolean;
+  /** The merged PRs that close it or refer to it. */
+  merged: readonly number[];
+  /** An open PR still closes it or refers to it. */
+  openPr: boolean;
+  /** `writes.status`: the board's Status moves with it. */
+  board: boolean;
+  /** Its board Status now. */
+  status: string | null;
+}
+
+export interface ReportPlan {
+  pass: { close: boolean; says: string };
+  fail: { reopen: boolean; todo: boolean; says: string };
+}
+
+/** The board Status of an issue waiting for its test, which a Fail moves back to Todo. */
+export const TO_TEST = 'Waiting Review';
+
+/**
+ * What a Pass and a Fail do after the comment (#101): Pass closes the issue
+ * as completed when a merged PR closes it or refers to it and no open one
+ * still names it; Fail reopens a closed one, and the board goes back to Todo.
+ * The assignment always stays, so the dev who made the fix finds it.
+ */
+export function reportPlan(s: ReportSituation): ReportPlan {
+  const pass =
+    s.state === 'closed'
+      ? { close: false, says: 'The issue is closed already: your report is posted on it.' }
+      : s.epic
+        ? { close: false, says: 'An epic is closed by its sub-issues: your report is posted, the issue stays open.' }
+        : s.openPr
+          ? { close: false, says: 'An open PR still names the issue: your report is posted, the issue stays open.' }
+          : !s.merged.length
+            ? {
+                close: false,
+                says: 'No merged PR closes the issue or refers to it: your report is posted, the issue stays open.',
+              }
+            : {
+                close: true,
+                says: `Closes the issue as completed${s.board ? ', Done on the board' : ''}.`,
+              };
+  const fail =
+    s.state === 'closed'
+      ? {
+          reopen: true,
+          todo: s.board,
+          says: `Reopens the issue${s.board ? ', back to Todo on the board' : ''}; the assignment stays.`,
+        }
+      : s.board && s.status === TO_TEST
+        ? { reopen: false, todo: true, says: 'Moves the issue back to Todo on the board; the assignment stays.' }
+        : {
+            reopen: false,
+            todo: false,
+            says: 'Your report is posted; the issue and its board Status stay as they are.',
+          };
+  return { pass, fail };
+}

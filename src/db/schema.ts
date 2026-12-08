@@ -912,6 +912,11 @@ export const githubWrites = pgTable(
     url: text('url'),
     /** A `comment` written as this person, with their authorization (user_grants); null: as the App. */
     asLogin: text('as_login'),
+    /**
+     * The write this one goes after, and only once it is done: a QA's Fail
+     * moves the board back to Todo only after their report is posted.
+     */
+    follows: integer('follows'),
     doneAt: ts('done_at'),
   },
   (t) => [index('github_writes_queue_idx').on(t.state, t.nextAt), index('github_writes_created_idx').on(t.createdAt)],
@@ -1000,9 +1005,14 @@ export const qaRuns = pgTable(
     id: serial('id').primaryKey(),
     issueNumber: integer('issue_number').notNull(),
     login: text('login').notNull(),
-    state: text('state', { enum: ['open', 'dropped'] })
+    /** `reported`: its report was posted (queued) with a verdict; `dropped`: ended without one. */
+    state: text('state', { enum: ['open', 'dropped', 'reported'] })
       .notNull()
       .default('open'),
+    /** A reported run's verdict. */
+    verdict: text('verdict', { enum: ['pass', 'fail'] }),
+    /** A reported run's comment: the `reply` write that posts it (github_writes). */
+    reportWrite: integer('report_write'),
     /** The fix PR the steps came from; null when the issue had none. */
     prNumber: integer('pr_number'),
     steps: jsonb('steps').$type<TestStep[]>().notNull().default([]),

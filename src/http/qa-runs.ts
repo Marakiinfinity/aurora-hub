@@ -8,24 +8,52 @@
 //                                    environment, the notes
 //   POST /api/qa/test/:n/run/steps   move your run to the fix PR's current steps
 //   POST /api/qa/test/:n/run/drop    drop your run: kept as history
+//   POST /api/qa/test/:n/run/report  post your report, Pass or Fail (PR 9a): your comment,
+//                                    then Pass closes the issue, Fail sends it back to Todo
 //
 // Anyone whose QA access shows the issue reads it; only the QA the board's
 // QA field gives it to runs a test (the owner's choice), from the Hub's page
-// (a session, its exact Origin). Nothing is written to GitHub: posting the
-// report is PR 9.
+// (a session, its exact Origin). Only the report writes to GitHub, through
+// the write path with `writes.issues` on, as the tester (docs/writes.md).
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { givenToTest } from '../access/access.js';
 import type {} from '../auth/routes.js';
+import type { SessionUser } from '../auth/sessions.js';
 import type { Db } from '../db/client.js';
-import { issues } from '../db/schema.js';
+import { issues, pullRequests } from '../db/schema.js';
 import { isStableRelease } from '../domain/builds.js';
+import { draftProblems, MAX_COMMENT } from '../domain/draft-check.js';
 import type { TestStep } from '../domain/pr-description.js';
-import { progressOf, runChangeOf, type StepOutcome, stepsChanged } from '../domain/qa-runs.js';
-import { changeRun, dropRun, lastEnvironment, openRun, type RunRow, runsOf, startRun, useSteps } from '../qa/runs.js';
+import {
+  noPass,
+  progressOf,
+  type ReportPlan,
+  reportMarker,
+  reportPlan,
+  runChangeOf,
+  type StepOutcome,
+  stepsChanged,
+  VERDICTS,
+  type Verdict,
+  withoutMarkers,
+} from '../domain/qa-runs.js';
+import {
+  changeRun,
+  dropRun,
+  lastEnvironment,
+  openRun,
+  type RunRow,
+  reportRun,
+  reportWrites,
+  runsOf,
+  startRun,
+  useSteps,
+} from '../qa/runs.js';
 import { iso } from '../state/pr-state-store.js';
 import { type BenchItem, benchItemOf } from '../widgets/bench.js';
+import { isEpic } from '../widgets/epics.js';
 import type { Snapshot } from '../widgets/model.js';
 import type { Viewer, WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
@@ -38,6 +66,10 @@ export interface QaRunsOptions {
   bots: string[];
   widgets: WidgetService;
   publicUrl: string;
+  /** `writes.issues` (the report's comment, close and reopen) and `writes.status` (the board), and the worker to wake. */
+  writes?: { issues: boolean; status: boolean; queued?: () => void };
+  /** Whether `userId` lets the Hub comment as them (src/auth/user-grants.ts); null: the Hub keeps no one's. */
+  granted?: ((userId: number) => Promise<boolean>) | null;
 }
 
 /** Builds offered to pick from: the latest that carry the fix. */
@@ -54,7 +86,11 @@ export interface TestBuild {
 export interface RunView {
   id: number;
   login: string;
-  state: 'open' | 'dropped';
+  state: 'open' | 'dropped' | 'reported';
+  /** A reported run's verdict. */
+  verdict: Verdict | null;
+  /** A reported run's comment on GitHub: queued, done (with its address), failed (with why)… */
+  report: { state: string; url: string | null; error: string | null } | null;
   prNumber: number | null;
   steps: TestStep[];
   outcomes: StepOutcome[];
@@ -85,12 +121,27 @@ export interface TestPage {
   lastEnvironment: string;
   /** The issue's runs, everyone's, their own open one aside, the latest first. */
   history: RunView[];
+  /** Posting their report: for the QA the issue is given to, with a run under way. */
+  report: ReportInfo | null;
 }
 
-const viewOf = (r: RunRow): RunView => ({
+export interface ReportInfo {
+  /** `off`: this Hub posts nothing (`writes.issues`); `grant`: they haven't let the Hub comment as them. */
+  posting: 'on' | 'off' | 'grant';
+  /** What a Pass and a Fail will do once the comment is posted. */
+  plan: ReportPlan;
+  /** The fix PRs the report names: the merged ones that close or refer to the issue, else the run's. */
+  fixes: number[];
+  /** Why Pass isn't offered (a step failed, blocked or not done), or null. */
+  noPass: string | null;
+}
+
+const viewOf = (r: RunRow, report: RunView['report'] = null): RunView => ({
   id: r.id,
   login: r.login,
   state: r.state,
+  verdict: r.verdict,
+  report,
   prNumber: r.prNumber,
   steps: r.steps,
   outcomes: r.outcomes,
@@ -149,10 +200,56 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
   };
   // A person's own session from the Hub's page: an agent drafts, it doesn't test (#101).
   const changes = { preHandler: [sameOrigin, app.requireSession, noStore] };
+  const userOf = (req: FastifyRequest) => (req.user as SessionUser).id;
   const numberOf = (req: FastifyRequest) => {
     const n = Number((req.params as { n: string }).n);
     return Number.isSafeInteger(n) && n > 0 && n < 1e9 ? n : null;
   };
+
+  /** The PRs that close or refer to issue `n`, merged and open: what a Pass may close. */
+  async function prsNaming(id: number | null, n: number) {
+    if (id == null) return { merged: [] as number[], open: false };
+    const rows = await o.db
+      .select({ number: pullRequests.number, state: pullRequests.state })
+      .from(pullRequests)
+      .where(
+        and(
+          eq(pullRequests.repoId, id),
+          sql`(${pullRequests.closesIssues} @> ${JSON.stringify([n])}::jsonb or ${pullRequests.refsIssues} @> ${JSON.stringify([n])}::jsonb)`,
+        ),
+      );
+    return {
+      merged: rows
+        .filter((r) => r.state === 'merged')
+        .map((r) => r.number)
+        .sort((a, b) => a - b),
+      open: rows.some((r) => r.state === 'open'),
+    };
+  }
+
+  /** Whether they can post: the switch, then their leave for the Hub to comment as them. */
+  async function postingOf(userId: number): Promise<ReportInfo['posting']> {
+    if (!o.writes?.issues || !o.granted) return 'off';
+    return (await o.granted(userId)) ? 'on' : 'grant';
+  }
+
+  /** What posting their report on issue `row` would be like, and do. */
+  async function reportOf(userId: number, a: Access, run: RunRow): Promise<ReportInfo> {
+    const prs = await prsNaming(a.id, a.row.number);
+    return {
+      posting: await postingOf(userId),
+      plan: reportPlan({
+        state: a.row.state === 'closed' ? 'closed' : 'open',
+        epic: isEpic(a.row),
+        merged: prs.merged,
+        openPr: prs.open,
+        board: !!o.writes?.status,
+        status: a.row.boardStatus,
+      }),
+      fixes: prs.merged.length ? prs.merged : run.prNumber ? [run.prNumber] : [],
+      noPass: noPass(run.outcomes),
+    };
+  }
 
   type Refusal = { status: 403 | 404; error: string };
   /** The issue as the reader may see it, and whether the board gives it to them to test: the snapshot and one row. */
@@ -195,13 +292,23 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
     return { item, builds: buildsFor(item, inputs.releases) };
   }
 
-  async function page(viewer: Viewer, n: number, known?: { a: Access; f: Fix }): Promise<TestPage | Refusal> {
+  async function page(
+    viewer: Viewer,
+    userId: number,
+    n: number,
+    known?: { a: Access; f: Fix },
+  ): Promise<TestPage | Refusal> {
     const a = known?.a ?? (await access(viewer, n));
     if ('status' in a) return a;
     const f = known?.f ?? (await fixOf(viewer, n, a));
     // Their own run, even once the issue is no longer theirs to test: they may still drop it.
     const run = await openRun(o.db, n, viewer.login);
     const fix = f.item?.fix ?? null;
+    const history = (await runsOf(o.db, n)).filter((r) => r.id !== run?.id);
+    const reports = await reportWrites(
+      o.db,
+      history.flatMap((r) => (r.reportWrite ? [r.reportWrite] : [])),
+    );
     return {
       issue: {
         number: a.row.number,
@@ -217,7 +324,8 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
       run: run ? viewOf(run) : null,
       newSteps: run && a.mayTest && fix && newFix(run, fix) ? { pr: fix.number, steps: fix.steps } : null,
       lastEnvironment: a.mayTest ? await lastEnvironment(o.db, viewer.login) : '',
-      history: (await runsOf(o.db, n)).filter((r) => r.id !== run?.id).map(viewOf),
+      history: history.map((r) => viewOf(r, (r.reportWrite && reports.get(r.reportWrite)) || null)),
+      report: run && a.mayTest ? await reportOf(userId, a, run) : null,
     };
   }
 
@@ -227,7 +335,7 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
   app.get('/api/qa/test/:n', { preHandler: [app.requireUser, noStore] }, async (req, reply) => {
     const n = numberOf(req);
     if (!n) return reply.code(400).send({ error: 'not an issue number' });
-    return send(reply, await page(viewerOf(req), n));
+    return send(reply, await page(viewerOf(req), userOf(req), n));
   });
 
   /** The issue's test, for the QA it is given to; null once the refusal is sent. */
@@ -266,7 +374,7 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
       build: f.item?.nightly?.tag ?? f.item?.stable?.tag ?? '',
       environment: await lastEnvironment(o.db, viewer.login),
     });
-    return send(reply.code(started ? 201 : 200), await page(viewer, t.n, { a: t, f }));
+    return send(reply.code(started ? 201 : 200), await page(viewer, userOf(req), t.n, { a: t, f }));
   });
 
   // A save: the cheap check alone, never the bench's reads.
@@ -299,6 +407,52 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
     const moved = await useSteps(o.db, t.n, viewer.login, fix.number, fix.steps);
     if (!moved) return none(reply);
     return { run: viewOf(moved.run), kept: moved.kept, cleared: moved.cleared };
+  });
+
+  // Their report (#101, PR 9a): their comment as them, then what its verdict does (src/qa/runs.ts reportRun).
+  app.post('/api/qa/test/:n/run/report', changes, async (req, reply) => {
+    const t = await tester(req, reply);
+    if (!t) return reply;
+    const viewer = viewerOf(req);
+    const run = await openRun(o.db, t.n, viewer.login);
+    if (!run) return none(reply);
+    const posting = await postingOf(userOf(req));
+    if (posting === 'off')
+      return reply.code(403).send({ error: 'this Hub posts no reports (writes.issues)', code: 'off' });
+    if (posting === 'grant')
+      return reply.code(403).send({ error: 'let the Hub comment as you first (Settings)', code: 'grant' });
+    const body = (req.body ?? {}) as { verdict?: unknown; text?: unknown };
+    if (!(VERDICTS as readonly unknown[]).includes(body.verdict))
+      return reply.code(400).send({ error: `verdict is one of ${VERDICTS.join(', ')}` });
+    const verdict = body.verdict as Verdict;
+    const text = typeof body.text === 'string' ? withoutMarkers(body.text) : '';
+    if (!text) return reply.code(400).send({ error: 'write the report first' });
+    // Room for the marker the Hub adds under it.
+    const max = MAX_COMMENT - reportMarker(verdict).length - 2;
+    if (text.length > max) return reply.code(400).send({ error: `at most ${max} characters` });
+    const problems = draftProblems(text);
+    if (problems.length) return reply.code(422).send({ error: 'take out what the draft check found', problems });
+    // The report is of the steps the fix PR gives now: new ones are taken first, results kept.
+    const f = await fixOf(viewer, t.n, t);
+    const fix = f.item?.fix;
+    if (fix && newFix(run, fix))
+      return reply
+        .code(409)
+        .send({ error: "the fix PR's steps changed: use the new steps before reporting", code: 'steps' });
+    const info = await reportOf(userOf(req), t, run);
+    const out = await reportRun(o.db, {
+      issue: t.n,
+      login: viewer.login,
+      verdict,
+      text,
+      plan: info.plan,
+      board: !!o.writes?.status,
+    });
+    if (out === 'none') return none(reply);
+    if (out === 'not-clean')
+      return reply.code(409).send({ error: noPass(run.outcomes) ?? 'Pass needs a clean checklist', code: 'not-clean' });
+    o.writes?.queued?.();
+    return send(reply.code(201), await page(viewer, userOf(req), t.n, { a: t, f }));
   });
 
   // Their own run, whatever the board says now: an issue closed or given to someone else leaves it to drop.
