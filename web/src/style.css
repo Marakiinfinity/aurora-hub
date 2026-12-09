@@ -4246,14 +4246,6 @@ label.group-row {
   justify-content: space-between;
   gap: var(--sp-3);
 }
-.idea-threshold {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-.idea-threshold .field {
-  width: 5em;
-}
 .idea-list {
   display: flex;
   flex-direction: column;

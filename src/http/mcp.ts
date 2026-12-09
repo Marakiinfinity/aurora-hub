@@ -191,9 +191,9 @@ export const TOOLS: Tool[] = [
     name: 'ideas',
     title: 'Feature ideas',
     description:
-      'The feature ideas the team votes on: each with its score (up minus down votes), the threshold that ' +
-      'approves it, its area labels, and once approved its GitHub issue and the pull requests that close or ' +
-      'refer to it. `areas` lists the area labels an idea picks from.',
+      'The feature ideas the team votes on: each with its score (up minus down votes), its area labels, the ' +
+      'planner who approved it, and once approved its GitHub issue and the pull requests that close or refer ' +
+      'to it. Votes never approve an idea: a planner does. `areas` lists the area labels an idea picks from.',
     inputSchema: { type: 'object', additionalProperties: false },
     url: () => '/api/ideas',
     text: (data) => ideasMarkdown(data as IdeasAnswer),
@@ -221,7 +221,7 @@ export const TOOLS: Tool[] = [
     title: 'Propose a feature idea',
     description:
       "Adds a feature idea, in the reader's name, for the team to vote on; it starts with no vote, the reader " +
-      'votes on the Ideas page. Once its score reaches the threshold, the Hub opens its feature request issue on ' +
+      'votes on the Ideas page. Once a planner approves it, the Hub opens its feature request issue on ' +
       'GitHub with its title, description and areas as written, so write it as the repository wants an issue: ' +
       'in English; a title saying what the feature is; a description saying why it helps and how it could work ' +
       '(Markdown); name other viewers by their names (Firestorm, the Second Life viewer); name no AI assistant ' +

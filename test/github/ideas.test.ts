@@ -1,7 +1,8 @@
 // The team's feature ideas (docs/ideas.md) against a GitHub a test plays:
-// proposed and voted up or down, approved at the threshold, their issue
-// queued with the switch on and opened by the write queue, then followed
-// through its PRs; and the routes, which only the team writes through.
+// proposed and voted up or down, approved by a planner (never by votes),
+// their issue queued with the switch on and opened by the write queue, then
+// followed through its PRs; and the routes, which only the team writes
+// through.
 
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -25,13 +26,13 @@ import type { BoardItem, GitHubWriter, RestIssue } from '../../src/github/writes
 import type { IdeasAnswer } from '../../src/http/ideas.js';
 import { buildServer } from '../../src/http/server.js';
 import {
+  approveIdea,
   declineIdea,
   editIdea,
   loadIdeas,
   proposeIdea,
   queueApproved,
   retryIdeaIssue,
-  setThreshold,
   voteOnIdea,
   withdrawIdea,
 } from '../../src/ideas/store.js';
@@ -122,36 +123,46 @@ const writes = async () =>
 
 describe('an idea', () => {
   it('starts with its author’s vote up, and counts the others up and down', async () => {
-    await setThreshold(db, 10, true);
-    const { id, approved } = await proposeIdea(db, DRAFT, 'Carla', true);
-    expect(approved).toBe(false);
+    const { id } = await proposeIdea(db, DRAFT, 'Carla');
     expect(await ideaOf(id)).toMatchObject({ state: 'voting', score: { up: 1, down: 0, net: 1 }, mine: 1 });
 
-    expect(await voteOnIdea(db, id, 'bob', -1, true)).toBe('voted');
-    expect(await voteOnIdea(db, id, 'Dana', 1, true)).toBe('voted');
+    expect(await voteOnIdea(db, id, 'bob', -1)).toBe('voted');
+    expect(await voteOnIdea(db, id, 'Dana', 1)).toBe('voted');
     // A vote changed, then taken back: one vote each.
-    expect(await voteOnIdea(db, id, 'BOB', 1, true)).toBe('voted');
-    expect(await voteOnIdea(db, id, 'bob', 0, true)).toBe('voted');
+    expect(await voteOnIdea(db, id, 'BOB', 1)).toBe('voted');
+    expect(await voteOnIdea(db, id, 'bob', 0)).toBe('voted');
     expect(await ideaOf(id, 'bob')).toMatchObject({ score: { up: 2, down: 0, net: 2 }, mine: 0 });
     expect(await writes()).toEqual([]);
   });
 
-  it('is approved when its net score reaches the threshold, its issue queued, and its votes stop', async () => {
-    const { id } = await proposeIdea(db, DRAFT, 'Carla', true);
-    await voteOnIdea(db, id, 'erin', -1, true);
-    await voteOnIdea(db, id, 'bob', 1, true);
-    expect(await voteOnIdea(db, id, 'dana', 1, true)).toBe('voted');
-    // 3 up, 1 down: net 2. One more up reaches 3.
-    expect(await voteOnIdea(db, id, 'frank', 1, true)).toBe('approved');
-    expect(await ideaOf(id)).toMatchObject({ state: 'approved', stage: 'approved', write: { state: 'queued' } });
+  it('is never approved by its votes: a planner approves it, named on it, its issue queued, and its votes stop', async () => {
+    const { id } = await proposeIdea(db, DRAFT, 'Carla');
+    for (const who of ['bob', 'dana', 'frank', 'gus', 'hana', 'ivo'])
+      expect(await voteOnIdea(db, id, who, 1)).toBe('voted');
+    expect(await ideaOf(id)).toMatchObject({ state: 'voting', score: { net: 7 }, approvedBy: null, approvedAt: null });
+    expect(await writes()).toEqual([]);
+
+    expect(await approveIdea(db, id, 'pm', true)).toBe('done');
+    expect(await ideaOf(id)).toMatchObject({
+      state: 'approved',
+      stage: 'approved',
+      approvedBy: 'pm',
+      write: { state: 'queued' },
+    });
+    expect((await ideaOf(id))?.approvedAt).toEqual(expect.any(String));
     expect(await writes()).toEqual([['open-issue', id, null, 'queued']]);
-    expect(await voteOnIdea(db, id, 'gus', -1, true)).toBe('closed');
+    // Asked for by the planner who approved it.
+    expect((await db.select().from(githubWrites))[0]?.askedBy).toBe('pm');
+    expect(await approveIdea(db, id, 'other-pm', true)).toBe('closed');
+    expect((await ideaOf(id))?.approvedBy).toBe('pm');
+    expect(await approveIdea(db, 999, 'pm', true)).toBe('missing');
+    expect(await voteOnIdea(db, id, 'jo', -1)).toBe('closed');
     expect(await editIdea(db, id, DRAFT, 'Carla', false)).toBe('closed');
     expect(await withdrawIdea(db, id, 'Carla', false)).toBe('closed');
   });
 
   it('is changed by its author or a planner only, while voting; declined by a planner with why', async () => {
-    const { id } = await proposeIdea(db, DRAFT, 'Carla', true);
+    const { id } = await proposeIdea(db, DRAFT, 'Carla');
     expect(await editIdea(db, id, { title: 'Night mode', body: '', areas: ['ui'] }, 'bob', false)).toBe('forbidden');
     expect(await editIdea(db, id, { title: 'Night mode', body: '', areas: ['ui'] }, 'carla', false)).toBe('done');
     expect(await editIdea(db, id, { title: 'Night theme', body: 'x', areas: ['ui'] }, 'pm', true)).toBe('done');
@@ -161,35 +172,33 @@ describe('an idea', () => {
       stage: 'declined',
       declined: { by: 'pm', reason: 'The theme follows the OS already' },
     });
-    expect(await voteOnIdea(db, id, 'bob', 1, true)).toBe('closed');
+    expect(await voteOnIdea(db, id, 'bob', 1)).toBe('closed');
+    // Declined is final: no planner approves it then.
+    expect(await approveIdea(db, id, 'pm', true)).toBe('closed');
 
-    const other = await proposeIdea(db, DRAFT, 'Carla', true);
+    const other = await proposeIdea(db, DRAFT, 'Carla');
     expect(await withdrawIdea(db, other.id, 'bob', false)).toBe('forbidden');
     expect(await withdrawIdea(db, other.id, 'Carla', false)).toBe('done');
     expect(await ideaOf(other.id)).toBeUndefined();
   });
 
-  it('is approved at once when the planners lower the threshold to its score', async () => {
-    const a = await proposeIdea(db, DRAFT, 'Carla', true);
-    await voteOnIdea(db, a.id, 'bob', 1, true);
-    const b = await proposeIdea(db, { title: 'Other', body: '', areas: ['ui'] }, 'bob', true);
-    expect(await setThreshold(db, 2, true)).toEqual([a.id]);
-    expect((await ideaOf(b.id))?.state).toBe('voting');
-    // A threshold of 1: the author's own vote approves.
-    expect(await setThreshold(db, 1, true)).toEqual([b.id]);
-    expect((await proposeIdea(db, { title: 'Third', body: '', areas: ['ui'] }, 'dana', true)).approved).toBe(true);
+  it('approved with the switch off waits for its issue, named on it all the same', async () => {
+    const { id } = await proposeIdea(db, DRAFT, 'Carla');
+    expect(await approveIdea(db, id, 'pm', false)).toBe('done');
+    expect(await ideaOf(id)).toMatchObject({ state: 'approved', approvedBy: 'pm', write: null });
+    expect(await writes()).toEqual([]);
   });
 });
 
 describe('its issue', () => {
   const approve = async (write = true) => {
-    await setThreshold(db, 2, write);
-    const { id } = await proposeIdea(db, DRAFT, 'Carla', write);
-    expect(await voteOnIdea(db, id, 'bob', 1, write)).toBe('approved');
+    const { id } = await proposeIdea(db, DRAFT, 'Carla');
+    expect(await voteOnIdea(db, id, 'bob', 1)).toBe('voted');
+    expect(await approveIdea(db, id, 'pm', write)).toBe('done');
     return id;
   };
 
-  it('is opened by the queue as the App, crediting the author and the votes, and kept', async () => {
+  it('is opened by the queue as the App, crediting the author, the planner and the votes, and kept', async () => {
     const id = await approve();
     expect(await work()).toMatchObject({ kind: 'open-issue', number: 200, state: 'done' });
     expect(gh.opened).toEqual([
@@ -199,7 +208,7 @@ describe('its issue', () => {
           'A dark theme for the viewer.',
           '',
           '---',
-          "Feature idea proposed by @Carla and approved by the team's votes on the Aurora Hub: 2 up, 0 down (net 2, threshold 2).",
+          'Feature idea proposed by @Carla and approved by @pm on the Aurora Hub. Votes: 2 up, 0 down (net 2).',
           `Idea: ${url(id)}`,
         ].join('\n'),
         // Its areas as labels, the Feature type: the repository's issue rules.
@@ -218,7 +227,7 @@ describe('its issue', () => {
     });
     expect(await work()).toBeNull();
     expect((await loadWriteLog(db)).map((l) => [l.by, l.text, l.number])).toEqual([
-      ['aurora-hub', "got #200 opened on GitHub for Carla's idea", 200],
+      ['pm', "got #200 opened on GitHub for Carla's idea", 200],
     ]);
   });
 
@@ -272,6 +281,8 @@ describe('its issue', () => {
     expect(await ideaOf(id)).toMatchObject({ state: 'approved', write: null });
     expect(await queueApproved(db)).toEqual([id]);
     expect(await queueApproved(db)).toEqual([]);
+    // Asked for by the planner who approved it, not the Hub.
+    expect((await db.select().from(githubWrites)).map((w) => w.askedBy)).toEqual(['pm']);
     // Turned off again before it was sent: cancelled, then queued again at the next start with it on.
     await abandonQueued(db, [...SWITCHED.claims, ...SWITCHED.status], NOW);
     expect(await writes()).toEqual([['open-issue', id, null, 'cancelled']]);
@@ -313,8 +324,8 @@ describe('its issue', () => {
     expect((await ideaOf(id))?.state).toBe('issued');
 
     gh.labels = new Set();
-    const { id: other } = await proposeIdea(db, { ...DRAFT, title: 'Other' }, 'Carla', true);
-    await voteOnIdea(db, other, 'bob', 1, true);
+    const { id: other } = await proposeIdea(db, { ...DRAFT, title: 'Other' }, 'Carla');
+    await approveIdea(db, other, 'pm', true);
     expect(await work()).toMatchObject({ state: 'failed' });
     expect(gh.opened).toHaveLength(1);
     expect(await ideaOf(other)).toMatchObject({ state: 'approved', write: { state: 'failed', error: NO_AREA_LABEL } });
@@ -402,7 +413,8 @@ describe('the routes', () => {
     expect((await send('bob', 'POST', '/api/ideas', { title: '' })).statusCode).toBe(400);
 
     const carla = await read('carla');
-    expect(carla).toMatchObject({ canVote: false, planner: false, threshold: 3, opensIssues: true });
+    expect(carla).toMatchObject({ canVote: false, planner: false, opensIssues: true });
+    expect(carla).not.toHaveProperty('threshold');
     expect(carla.ideas).toEqual([expect.objectContaining({ id, author: 'bob', score: { up: 1, down: 1, net: 0 } })]);
     expect((await read('quinn')).ideas[0]?.mine).toBe(-1);
     // Another origin is refused, as every write of the Hub.
@@ -419,24 +431,37 @@ describe('the routes', () => {
     ).toBe(403);
   });
 
-  it('queue the issue of the vote that approves an idea, and wake the worker', async () => {
+  it('let only a planner approve an idea, naming them, queue its issue and wake the worker', async () => {
     await start(true);
-    expect((await send('bob', 'PUT', '/api/ideas/threshold', { threshold: 2 })).statusCode).toBe(403);
-    expect((await send('pm', 'PUT', '/api/ideas/threshold', { threshold: 0 })).statusCode).toBe(400);
-    expect((await send('pm', 'PUT', '/api/ideas/threshold', { threshold: 2 })).statusCode).toBe(204);
     const { id } = (await send('bob', 'POST', '/api/ideas', DRAFT)).json() as { id: number };
-    expect(woken).toBe(0);
+    // Votes never approve it, however many.
     expect((await send('quinn', 'PUT', `/api/ideas/${id}/vote`, { value: 1 })).statusCode).toBe(204);
+    expect((await send('pm', 'PUT', `/api/ideas/${id}/vote`, { value: 1 })).statusCode).toBe(204);
+    expect(woken).toBe(0);
+    expect(await writes()).toEqual([]);
+    // The threshold is gone.
+    expect((await send('pm', 'PUT', '/api/ideas/threshold', { threshold: 1 })).statusCode).toBe(404);
+
+    expect((await send('bob', 'POST', `/api/ideas/${id}/approve`)).statusCode).toBe(403);
+    expect((await send('carla', 'POST', `/api/ideas/${id}/approve`)).statusCode).toBe(403);
+    expect((await send('pm', 'POST', `/api/ideas/${id}/approve`)).statusCode).toBe(204);
     expect(woken).toBe(1);
     expect(await writes()).toEqual([['open-issue', id, null, 'queued']]);
-    expect((await send('pm', 'PUT', `/api/ideas/${id}/vote`, { value: 1 })).statusCode).toBe(409);
-    expect((await read('bob')).ideas[0]).toMatchObject({ stage: 'approved', write: { state: 'queued' } });
+    expect((await send('pm', 'POST', `/api/ideas/${id}/approve`)).statusCode).toBe(409);
+    expect((await send('pm', 'POST', '/api/ideas/999/approve')).statusCode).toBe(404);
+    expect((await send('pm', 'PUT', `/api/ideas/${id}/vote`, { value: -1 })).statusCode).toBe(409);
+    expect((await read('bob')).ideas[0]).toMatchObject({
+      stage: 'approved',
+      approvedBy: 'pm',
+      write: { state: 'queued' },
+    });
   });
 
   it('queue nothing with the switch off', async () => {
     await start(false);
-    await send('pm', 'PUT', '/api/ideas/threshold', { threshold: 1 });
     const { id } = (await send('bob', 'POST', '/api/ideas', DRAFT)).json() as { id: number };
+    expect((await send('pm', 'POST', `/api/ideas/${id}/approve`)).statusCode).toBe(204);
+    expect((await read('bob')).ideas[0]).toMatchObject({ state: 'approved', approvedBy: 'pm' });
     expect(await writes()).toEqual([]);
     expect(woken).toBe(0);
     expect((await read('bob')).opensIssues).toBe(false);

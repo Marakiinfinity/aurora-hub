@@ -1,6 +1,7 @@
-// The Ideas page (docs/ideas.md): the team proposes and votes; an idea
-// voted to the threshold is approved (no issue opened here: the fixture
-// Hub has `writes.ideas` off), and an issued one shows its issue and PRs.
+// The Ideas page (docs/ideas.md): the team proposes and votes; votes never
+// approve an idea, a planner does and is named on it (no issue opened here:
+// the fixture Hub has `writes.ideas` off), and an issued one shows its issue
+// and PRs.
 
 import { expect, type Page, test } from '@playwright/test';
 
@@ -11,18 +12,22 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('.live')).toHaveText('Live');
 });
 
-test('the team proposes and votes; an idea at the threshold is approved, an issued one followed to its PR', async ({
+test('the team proposes and votes; a planner approves an idea, named on it; an issued one followed to its PR', async ({
   page,
+  browser,
 }) => {
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Ideas' }).click();
   await expect(page).toHaveURL(/\/ideas$/);
   await expect(page.getByRole('heading', { name: 'Ideas', level: 2 })).toBeVisible();
+  // No threshold to set: a planner approves by hand.
+  await expect(page.getByLabel('Score that approves an idea')).toHaveCount(0);
 
-  // Issued as #940, which PR #45 closes: in a PR.
+  // Issued as #940, which PR #45 closes: in a PR, with the planner who approved it.
   const audio = idea(page, 'Spatial audio for voice chat');
   await expect(audio.locator('.tag').first()).toHaveText('In a PR');
   await expect(audio.getByRole('link', { name: '#940' })).toBeVisible();
   await expect(audio.getByRole('link', { name: '#45' })).toBeVisible();
+  await expect(audio.locator('.idea-meta')).toContainText('approved by tester');
 
   // A declined one, folded, with why.
   await page.locator('details.idea-declined summary').click();
@@ -44,16 +49,32 @@ test('the team proposes and votes; an idea at the threshold is approved, an issu
   const mine = idea(page, 'Teleport history');
   await expect(mine.locator('.idea-score b')).toHaveText('1');
   await expect(mine.locator('.idea-area')).toHaveText(['ui']);
-  await expect(mine).toContainText('2 more to approve');
+  await expect(mine).not.toContainText('to approve');
   // Down instead: net -1.
   await mine.getByRole('button', { name: 'Vote down' }).click();
   await expect(mine.locator('.idea-score b')).toHaveText('-1');
 
-  // The third vote up approves Bookmarks: it waits for the switch here.
+  // A third vote up doesn't approve Bookmarks: votes never do.
   const bookmarks = idea(page, 'Bookmarks for favourite regions');
-  await expect(bookmarks).toContainText('1 more to approve');
   await bookmarks.getByRole('button', { name: 'Vote up' }).click();
+  await expect(bookmarks.locator('.idea-score b')).toHaveText('3');
+  await expect(bookmarks.getByRole('button', { name: 'Vote up' })).toBeEnabled();
+
+  // Not a planner: no Approve.
+  const dev = await browser.newContext();
+  await dev.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
+  const theirs = await dev.newPage();
+  await theirs.goto('/auth/login?next=/ideas');
+  await expect(idea(theirs, 'Bookmarks for favourite regions').locator('.idea-score b')).toHaveText('3');
+  await expect(theirs.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+  await dev.close();
+
+  // The tester, a planner, approves it: named on it, waiting for the switch here.
+  page.once('dialog', (d) => d.accept());
+  await bookmarks.getByRole('button', { name: 'Approve' }).click();
   await expect(bookmarks.locator('.tag').first()).toHaveText('Approved');
+  await expect(bookmarks.locator('.idea-meta')).toContainText('approved by tester');
   await expect(bookmarks).toContainText('writes.ideas is off');
   await expect(bookmarks.getByRole('button', { name: 'Vote up' })).toBeDisabled();
+  await expect(bookmarks.getByRole('button', { name: 'Approve' })).toHaveCount(0);
 });

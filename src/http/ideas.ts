@@ -7,15 +7,15 @@
 //   PATCH  /api/ideas/:id             its author or a planner edits it, while voting
 //   DELETE /api/ideas/:id             its author or a planner withdraws it, while voting
 //   PUT    /api/ideas/:id/vote        {value: 1 | -1 | 0}
+//   POST   /api/ideas/:id/approve     a planner approves it: its votes stop, its issue is queued
 //   POST   /api/ideas/:id/decline     a planner declines it {reason}
 //   POST   /api/ideas/:id/retry       a planner tries its issue again, after a failure
-//   PUT    /api/ideas/threshold       a planner sets the score that approves {threshold}
 //
 // Everyone signed in reads them; the team (src/domain/ideas.ts canVote)
 // proposes and votes. A team member's agent proposes with their read token
 // too, and nothing else: votes, edits and the planners' moves need the
-// person's own session, so a person's vote always opens an issue. A vote that brings an idea's net score to the
-// threshold approves it, and with `writes.ideas` on queues its feature
+// person's own session. Votes never approve an idea: a planner does, by
+// hand, and is named on it; with `writes.ideas` on, that queues its feature
 // request issue (docs/writes.md).
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -23,18 +23,17 @@ import { isPlanner } from '../access/access.js';
 import type {} from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
 import type { Db } from '../db/client.js';
-import { canVote, draftOf, thresholdOf, voteOf } from '../domain/ideas.js';
+import { canVote, draftOf, voteOf } from '../domain/ideas.js';
 import {
+  approveIdea,
   type ChangeResult,
   declineIdea,
   editIdea,
   findSimilar,
   type IdeaView,
   loadIdeas,
-  loadThreshold,
   proposeIdea,
   retryIdeaIssue,
-  setThreshold,
   voteOnIdea,
   withdrawIdea,
 } from '../ideas/store.js';
@@ -55,7 +54,6 @@ export interface IdeasOptions {
 
 export interface IdeasAnswer {
   ideas: IdeaView[];
-  threshold: number;
   /** Whether the reader proposes and votes: the team. */
   canVote: boolean;
   planner: boolean;
@@ -101,17 +99,11 @@ export async function registerIdeas(app: FastifyInstance, o: IdeasOptions) {
         : r === 'forbidden'
           ? reply.code(403).send({ error: 'only its author or a planner can change an idea' })
           : reply.code(409).send({ error: 'the voting on this idea is over' });
-  /** A vote or a threshold approved an idea: its issue is queued, the worker woken. */
-  const approved = () => {
-    if (write) o.writes?.queued?.();
-  };
-
   app.get('/api/ideas', { preHandler: [app.requireUser, noStore] }, async (req): Promise<IdeasAnswer> => {
     const me = user(req);
     const { v } = await o.widgets.view({ login: me.login, roles: me.roles ?? [] });
     return {
       ideas: await loadIdeas(o.db, await findRepoId(o.db, o.repo.owner, o.repo.name), me.login, (p) => v.pr(p)),
-      threshold: await loadThreshold(o.db),
       canVote: canVote(me.roles),
       planner: isPlanner(me.roles),
       areas: [...o.areas],
@@ -140,8 +132,7 @@ export async function registerIdeas(app: FastifyInstance, o: IdeasOptions) {
       // What already looks like it, before it is one of them: the agent (or the page) checks.
       const similar = await similarFor(req, draft.title);
       const via = req.authVia === 'token' ? 'agent' : 'page';
-      const got = await proposeIdea(o.db, draft, user(req).login, write, via);
-      if (got.approved) approved();
+      const got = await proposeIdea(o.db, draft, user(req).login, via);
       return reply.code(201).send({ id: got.id, similar });
     },
   );
@@ -165,11 +156,19 @@ export async function registerIdeas(app: FastifyInstance, o: IdeasOptions) {
     if (!id) return reply.code(400).send({ error: 'not an idea' });
     const value = voteOf((req.body as { value?: unknown } | undefined)?.value);
     if (value === null) return reply.code(400).send({ error: 'a vote is 1, -1, or 0 to take it back' });
-    const got = await voteOnIdea(o.db, id, user(req).login, value, write);
+    const got = await voteOnIdea(o.db, id, user(req).login, value);
     if (got === 'missing') return reply.code(404).send({ error: 'no such idea' });
     if (got === 'closed') return reply.code(409).send({ error: 'the voting on this idea is over' });
-    if (got === 'approved') approved();
     return reply.code(204).send();
+  });
+
+  app.post('/api/ideas/:id/approve', planners, async (req, reply) => {
+    const id = idOf(req);
+    if (!id) return reply.code(400).send({ error: 'not an idea' });
+    const got = await approveIdea(o.db, id, user(req).login, write);
+    // Its issue is queued: the worker is woken.
+    if (got === 'done' && write) o.writes?.queued?.();
+    return answer(reply, got);
   });
 
   app.post('/api/ideas/:id/decline', planners, async (req, reply) => {
@@ -189,13 +188,6 @@ export async function registerIdeas(app: FastifyInstance, o: IdeasOptions) {
     if (!(await retryIdeaIssue(o.db, id, user(req).login)))
       return reply.code(409).send({ error: 'its issue is not waiting for another try' });
     o.writes?.queued?.();
-    return reply.code(204).send();
-  });
-
-  app.put('/api/ideas/threshold', planners, async (req, reply) => {
-    const threshold = thresholdOf((req.body as { threshold?: unknown } | undefined)?.threshold);
-    if (threshold === null) return reply.code(400).send({ error: 'the threshold is a whole number from 1 to 50' });
-    if ((await setThreshold(o.db, threshold, write)).length) approved();
     return reply.code(204).send();
   });
 }

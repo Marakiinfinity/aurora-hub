@@ -14,7 +14,6 @@ import { claimHolds, IN_PROGRESS, OFFER_STATUS } from '../domain/contribute.js';
 import { issueOf, scoreOf } from '../domain/ideas.js';
 import { DONE_STATUS, TO_TEST } from '../domain/qa-runs.js';
 import { claimRefusal } from '../domain/review-claims.js';
-import { loadThreshold } from '../ideas/store.js';
 import { iso } from '../state/pr-state-store.js';
 import { storeIssueRest } from '../sync/repo-store.js';
 import { GitHubRateLimitError } from './client.js';
@@ -219,7 +218,7 @@ export async function processWrite(
       .where(eq(featureIdeas.id, row.ideaId ?? 0));
     if (idea?.state !== 'approved' || idea.issueNumber) return cancel(CANCELLED.ideaGone);
     const votes = await db.select({ v: ideaVotes.value }).from(ideaVotes).where(eq(ideaVotes.ideaId, idea.id));
-    const draft = issueOf(idea, scoreOf(votes.map((v) => v.v)), await loadThreshold(db), ideas.url(idea.id));
+    const draft = issueOf(idea, scoreOf(votes.map((v) => v.v)), ideas.url(idea.id));
     // Only labels the repository has: GitHub would create the others.
     const labels: string[] = [];
     for (const l of draft.labels) if (await writer.labelExists(l)) labels.push(l);

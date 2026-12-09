@@ -404,9 +404,9 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
 }
 
 /**
- * The team's ideas (docs/ideas.md), at the default threshold of 3: one
- * issued as #940 (which PR #45 closes), one a vote from approval (the
- * tester's), one even, one declined.
+ * The team's ideas (docs/ideas.md): one issued as #940 (which PR #45
+ * closes), approved by the tester; one voting, for the tester to approve;
+ * one even; one declined.
  */
 async function seedIdeas(db: Db) {
   const ideas: {
@@ -425,7 +425,12 @@ async function seedIdeas(db: Db) {
         ['tester', 1],
         ['qa-ann', 1],
       ],
-      more: { state: 'issued', issueNumber: 940, approvedAt: new Date(Date.now() - 86_400_000).toISOString() },
+      more: {
+        state: 'issued',
+        issueNumber: 940,
+        approvedBy: 'tester',
+        approvedAt: new Date(Date.now() - 86_400_000).toISOString(),
+      },
     },
     {
       title: 'Bookmarks for favourite regions',

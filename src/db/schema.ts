@@ -964,8 +964,8 @@ export const userGrants = pgTable('user_grants', {
 
 /**
  * The team's feature ideas (src/ideas/store.ts, docs/ideas.md): proposed and
- * voted on by the team; one whose score reaches the planners' threshold
- * gets its feature request issue opened on GitHub by the Hub.
+ * voted on by the team; one a planner approves gets its feature request
+ * issue opened on GitHub by the Hub.
  */
 export const featureIdeas = pgTable(
   'feature_ideas',
@@ -983,7 +983,7 @@ export const featureIdeas = pgTable(
       .notNull()
       .default('page'),
     /**
-     * `voting` until its score reaches the threshold; `approved` then, its
+     * `voting` until a planner approves it; `approved` then, its
      * issue queued (or the writes switched off); `issued` once GitHub made
      * it; `declined` by a planner, with why.
      */
@@ -991,6 +991,8 @@ export const featureIdeas = pgTable(
       .notNull()
       .default('voting'),
     approvedAt: ts('approved_at'),
+    /** The planner who approved it; null for one approved by the votes, before the planners approved by hand. */
+    approvedBy: text('approved_by'),
     /** Its feature request issue, once opened. */
     issueNumber: integer('issue_number'),
     declinedBy: text('declined_by'),

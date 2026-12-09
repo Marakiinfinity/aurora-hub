@@ -1,6 +1,6 @@
 // Ideas (/ideas): the team's feature ideas (docs/ideas.md). The team
-// proposes one and votes it up or down; once its net score reaches the
-// planners' threshold it is approved, and the Hub opens its feature request
+// proposes one and votes it up or down; a planner weighs it and approves it
+// (votes never do), named on it, and the Hub opens its feature request
 // issue on GitHub (with `writes.ideas` on). From there the idea follows its
 // issue: the PRs that close or refer to it, the merge. Voting ideas first,
 // the highest score first; then those on their way, then the declined,
@@ -79,15 +79,12 @@ export function IdeasPage() {
         <div>
           <h2>Ideas</h2>
           <p className="muted plan-lead">
-            Feature ideas the team votes on. An idea whose score (up votes minus down) reaches <b>{data.threshold}</b>{' '}
+            Feature ideas the team votes on. The votes help the planners decide: an idea a planner approves{' '}
             {data.opensIssues
               ? 'gets its feature request issue opened on GitHub, and is followed here to its merge.'
-              : 'is approved; the Hub opens its issue once writes.ideas is on here.'}
+              : 'waits for its issue until writes.ideas is on here.'}
           </p>
         </div>
-        {data.planner ? (
-          <Threshold value={data.threshold} onSave={(t) => run(() => put('/api/ideas/threshold', { threshold: t }))} />
-        ) : null}
       </header>
       {failed ? (
         <p className="hint tone-danger" role="alert">
@@ -151,38 +148,6 @@ export function IdeasPage() {
 }
 
 type Run = (call: () => Promise<unknown>) => Promise<boolean>;
-
-function Threshold({ value, onSave }: { value: number; onSave: (t: number) => Promise<boolean> }) {
-  const [t, setT] = useState(String(value));
-  useEffect(() => setT(String(value)), [value]);
-  const n = Number(t);
-  const valid = Number.isInteger(n) && n >= 1 && n <= 50;
-  return (
-    <form
-      className="idea-threshold"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (valid && n !== value) void onSave(n);
-      }}
-    >
-      <label>
-        Approve at a score of{' '}
-        <input
-          className="field"
-          type="number"
-          min={1}
-          max={50}
-          value={t}
-          onChange={(e) => setT(e.target.value)}
-          aria-label="Score that approves an idea"
-        />
-      </label>
-      <button className="button" type="submit" disabled={!valid || n === value}>
-        Set
-      </button>
-    </form>
-  );
-}
 
 type Draft = { title: string; body: string; areas: string[] };
 
@@ -316,7 +281,6 @@ function Idea({ idea: i, data, run }: { idea: IdeaView; data: IdeasAnswer; run: 
   const [body, setBody] = useState(i.body);
   const [areas, setAreas] = useState(i.areas);
   const vote = (v: 1 | -1) => run(() => put(`/api/ideas/${i.id}/vote`, { value: i.mine === v ? 0 : v }));
-  const left = Math.max(0, data.threshold - i.score.net);
 
   return (
     <li className="card idea" id={`idea-${i.id}`}>
@@ -401,7 +365,14 @@ function Idea({ idea: i, data, run }: { idea: IdeaView; data: IdeasAnswer; run: 
               {a}
             </span>
           ))}
-          {voting ? ` · ${left ? `${left} more to approve` : 'approved at the next vote'}` : null}
+          {i.approvedBy ? (
+            <>
+              {' · approved by '}
+              <PersonLink login={i.approvedBy} />
+            </>
+          ) : i.approvedAt ? (
+            " · approved by the team's votes"
+          ) : null}
         </div>
         <IdeaProgress idea={i} data={data} run={run} />
         {voting && !editing ? (
@@ -480,7 +451,7 @@ function IdeaProgress({ idea: i, data, run }: { idea: IdeaView; data: IdeasAnswe
   );
 }
 
-/** Edit and Withdraw for its author or a planner, Decline for a planner: while it is voting. */
+/** Edit and Withdraw for its author or a planner, Approve and Decline for a planner: while it is voting. */
 function IdeaChanges({
   idea: i,
   data,
@@ -515,6 +486,19 @@ function IdeaChanges({
             Withdraw
           </button>
         </>
+      ) : null}
+      {data.planner && !declining ? (
+        <button
+          type="button"
+          className="link-button"
+          onClick={() => {
+            const issue = data.opensIssues ? ' The Hub opens its feature request issue on GitHub.' : '';
+            if (window.confirm(`Approve “${i.title}”? Its votes stop, and you are named as approving it.${issue}`))
+              void run(() => api(`/api/ideas/${i.id}/approve`, { method: 'POST' }));
+          }}
+        >
+          Approve
+        </button>
       ) : null}
       {data.planner ? (
         declining ? (
