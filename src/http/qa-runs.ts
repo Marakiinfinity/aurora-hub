@@ -39,6 +39,7 @@ import {
   stepsChanged,
   VERDICTS,
   type Verdict,
+  verdictHead,
   withoutMarkers,
 } from '../domain/qa-runs.js';
 import { draftOn, dropDraft, saveDraft } from '../issues/drafts.js';
@@ -460,7 +461,7 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
     });
     if (out === 'none') return none(reply);
     if ('notClean' in out) return reply.code(409).send({ error: out.notClean, code: 'not-clean' });
-    await dropDraft(o.db, viewer.login, t.n, ['report']);
+    if (await dropDraft(o.db, viewer.login, t.n, ['report'])) o.widgets.schedule();
     o.writes?.queued?.();
     return send(reply.code(201), await page(viewer, userOf(req), t.n, { a: t, f }));
   });
@@ -480,9 +481,19 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
       const viewer = viewerOf(req);
       if (!o.writes?.issues || !o.granted)
         return reply.code(403).send({ error: 'this Hub posts no reports (writes.issues)', code: 'off' });
-      if (!(await openRun(o.db, t.n, viewer.login))) return none(reply);
+      const run = await openRun(o.db, t.n, viewer.login);
+      if (!run) return none(reply);
       const d = draftFrom(req.body, ['report']);
       if ('error' in d) return reply.code(400).send({ error: d.error });
+      const verdict = d.verdict as Verdict;
+      // As posting it would be: Pass on a clean checklist only, and room for the Hub's marker.
+      if (verdict === 'pass' && noPass(run.outcomes))
+        return reply.code(409).send({ error: noPass(run.outcomes), code: 'not-clean' });
+      // Its verdict line, as the Hub's own draft starts: the page keeps it in step with the verdict.
+      if (!d.text.includes(verdictHead('pass')) && !d.text.includes(verdictHead('fail')))
+        d.text = `${verdictHead(verdict)}\n\n${d.text}`;
+      const max = MAX_COMMENT - reportMarker(verdict).length - 2;
+      if (d.text.length > max) return reply.code(400).send({ error: `text is at most ${max} characters` });
       const problems = draftProblems(d.text);
       if (problems.length) return reply.code(422).send({ error: 'take out what the draft check found', problems });
       const draft = await saveDraft(o.db, viewer.login, t.n, d, req.authVia === 'token' ? 'agent' : 'page');
@@ -496,6 +507,8 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
     const n = numberOf(req);
     if (!n) return reply.code(400).send({ error: 'not an issue number' });
     if (!(await dropRun(o.db, n, viewerOf(req).login))) return none(reply);
+    // A report drafted for it reports nothing now.
+    if (await dropDraft(o.db, viewerOf(req).login, n, ['report'])) o.widgets.schedule();
     return reply.code(204).send();
   });
 }

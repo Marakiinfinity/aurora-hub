@@ -288,13 +288,23 @@ function IssueWrites({ d }: { d: IssueDetail }) {
   const [started, setStarted] = useState('');
   /** Their agent's draft put in, by when it was written: a newer one comes in while they haven't typed. */
   const [drafted, setDrafted] = useState<string | null>(null);
+  /** A close or a reopen drafted that the issue no longer allows: put in as a comment, and why. */
+  const [notAs, setNotAs] = useState<string | null>(null);
   const draft = g?.draft ?? null;
-  if (draft && draft.at !== drafted && text === started && draft.kind !== 'report') {
+  if (g && draft && draft.at !== drafted && text === started && draft.kind !== 'report') {
+    // Only what may be posted now: the issue closed, reopened, or named by an open PR since.
+    const allowed = draft.kind === 'comment' || (draft.kind === 'close' ? g.close : g.reopen);
     setDrafted(draft.at);
-    setMode(draft.kind);
+    setMode(allowed ? draft.kind : 'comment');
+    setNotAs(
+      allowed
+        ? null
+        : `Drafted as ${DRAFT_WORDS[draft.kind]}, which isn't possible here now${g.noClose && draft.kind === 'close' ? `: ${g.noClose}` : ''}. Its text is in the comment.`,
+    );
     setText(draft.text);
-    setStarted(draft.text);
-    if (draft.kind === 'close') {
+    // The agent's words are theirs: a mode or a reason picked doesn't replace them with the panel's start.
+    setStarted('');
+    if (draft.kind === 'close' && allowed) {
       setReason(draft.reason ?? 'completed');
       setDuplicateOf(draft.duplicateOf ? String(draft.duplicateOf) : '');
     }
@@ -304,10 +314,16 @@ function IssueWrites({ d }: { d: IssueDetail }) {
     try {
       const r = await fetch(`/api/issues/${d.number}/draft/discard`, { method: 'POST' });
       if (r.status === 401) signIn();
-      if (!r.ok && r.status !== 404) throw new Error(`${r.status}`);
+      if (!r.ok && r.status !== 404) {
+        const e = (await r.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(e?.error ?? `${r.status}`);
+      }
       setText('');
       setStarted('');
       setMode('comment');
+      setReason('completed');
+      setDuplicateOf('');
+      setNotAs(null);
       setMessage({ tone: 'success', text: 'Discarded: the draft is gone.' });
       void qc.invalidateQueries({ queryKey: ['issue', d.number] });
     } catch (err) {
@@ -378,6 +394,9 @@ function IssueWrites({ d }: { d: IssueDetail }) {
       setMode('comment');
       setReason('completed');
       setDuplicateOf('');
+      setNotAs(null);
+      // Another draft still waiting (of another kind) comes in again once the issue is read.
+      setDrafted(null);
       setMessage({
         tone: 'success',
         text:
@@ -423,7 +442,7 @@ function IssueWrites({ d }: { d: IssueDetail }) {
           <span>
             {draft.via === 'agent' ? 'Your agent drafted' : 'You drafted'} this{' '}
             {DRAFT_WORDS[draft.kind].replace(/^an? /, '')} <Since at={draft.at} />. Read it before you post: it goes out
-            as you.
+            as you.{notAs ? ` ${notAs}` : ''}
           </span>
           <button type="button" className="button" disabled={busy} onClick={() => void discard()}>
             Discard the draft

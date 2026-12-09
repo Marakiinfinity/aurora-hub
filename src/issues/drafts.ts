@@ -2,9 +2,9 @@
 // src/domain/drafts.ts): one per person and issue, a new one in its place,
 // dropped once posted, discarded, or DRAFT_DAYS old.
 
-import { and, eq, gte, inArray, lt } from 'drizzle-orm';
+import { and, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { drafts, issues } from '../db/schema.js';
+import { drafts, issues, qaRuns } from '../db/schema.js';
 import { DRAFT_DAYS, type Draft, type DraftKind, type DraftView } from '../domain/drafts.js';
 import { iso } from '../state/pr-state-store.js';
 
@@ -89,6 +89,12 @@ export async function waitingDrafts(
     })
     .from(drafts)
     .innerJoin(issues, and(eq(issues.repoId, repoId), eq(issues.number, drafts.issueNumber)))
-    .where(gte(drafts.updatedAt, oldest(now)));
+    .where(
+      and(
+        gte(drafts.updatedAt, oldest(now)),
+        // A report only while its test is under way: the test page is where it is posted.
+        sql`(${drafts.kind} <> 'report' or exists (select 1 from ${qaRuns} r where r.issue_number = ${drafts.issueNumber} and r.login = ${drafts.login} and r.state = 'open'))`,
+      ),
+    );
   return rows.map((r) => ({ ...r, at: iso(r.at) }));
 }

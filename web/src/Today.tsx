@@ -712,6 +712,8 @@ function itemDetail(i: WorkItem, reasonText: string, openPr: ReturnType<typeof u
   if (i.kind === 'task') return `${i.tasks[0]?.machine ?? ''}${i.why === 'Open a PR?' ? '' : ` · ${i.why}`}` || null;
   // Their agent's draft: what, and for a report the test page that posts it (the others, the issue's panel).
   if (i.reason === 'agent-draft' && i.draft && i.issue) {
+    // Someone else's, under View as: their agent's, and only theirs to open.
+    if (theirs) return i.why.replace(/^your agent/, 'their agent');
     const testPath = `/qa/test/${i.issue.number}`;
     return i.draft.kind === 'report' ? (
       <>

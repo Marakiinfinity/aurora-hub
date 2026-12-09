@@ -8,8 +8,9 @@
 //   POST /api/issues/:n/draft   {kind, text, reason?, duplicateOf?}  an agent's draft of one of these
 //   POST /api/issues/:n/draft/discard                        drops it
 //
-// The page only (a session, the Hub's exact Origin): an agent drafts, its
-// human posts (#101). A comment the draft check refuses (src/domain/
+// Posting is the page's only (a session, the Hub's exact Origin): an agent
+// drafts, with its person's read token or MCP sign-in, and its human posts
+// (#101). A comment the draft check refuses (src/domain/
 // draft-check.ts) is a 422 that says what to take out. What each person may
 // do on an issue is given with it (`github` in GET /api/issues/:n).
 
@@ -178,7 +179,7 @@ export function issueWrites(o: IssueWritesOptions) {
     const drafting = { preHandler: [app.requireUser, sameOriginForSession] };
     const numberOf = (req: FastifyRequest) => {
       const n = Number((req.params as { number: string }).number);
-      return Number.isSafeInteger(n) && n > 0 ? n : null;
+      return Number.isSafeInteger(n) && n > 0 && n < 1e9 ? n : null;
     };
 
     app.post('/api/issues/:number/draft', drafting, async (req, reply) => {

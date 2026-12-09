@@ -53,8 +53,9 @@ export function draftFrom(body: unknown, kinds: readonly DraftKind[]): Draft | {
     if (!(CLOSE_REASONS as readonly unknown[]).includes(reason))
       return { error: `reason is one of ${CLOSE_REASONS.join(', ')}` };
     if (reason === 'duplicate') {
-      const d = Number(b.duplicateOf);
-      if (!Number.isSafeInteger(d) || d < 1) return { error: 'a duplicate names the issue it repeats: duplicateOf' };
+      const d = typeof b.duplicateOf === 'number' || typeof b.duplicateOf === 'string' ? Number(b.duplicateOf) : NaN;
+      if (!Number.isSafeInteger(d) || d < 1 || d >= 1e9)
+        return { error: 'a duplicate names the issue it repeats: duplicateOf' };
       duplicateOf = d;
     }
   } else if (b.reason !== undefined || b.duplicateOf !== undefined)

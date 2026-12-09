@@ -586,7 +586,8 @@ function Report({
   const draft = info?.draft ?? null;
   if (draft?.verdict && draft.at !== loaded && edited === null) {
     setLoaded(draft.at);
-    setVerdict(draft.verdict);
+    // A Pass the checklist no longer allows (a step failed since): the text waits for their verdict.
+    setVerdict(draft.verdict === 'pass' && noPass(state.outcomes) ? null : draft.verdict);
     setEdited(draft.text);
   }
   const discard = async () => {
