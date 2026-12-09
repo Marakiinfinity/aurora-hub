@@ -10,6 +10,7 @@ export type { IdeaStage } from '../../src/domain/ideas.js';
 export type { Age, LaneId } from '../../src/domain/pipeline.js';
 export type { ProfileEntry, RankWhy } from '../../src/domain/priorities.js';
 export type { StepOutcome, StepResult } from '../../src/domain/qa-runs.js';
+export type { QueueEntry as ReviewQueueEntry } from '../../src/domain/review-queue.js';
 export type { TaskMarker } from '../../src/domain/tasks.js';
 export type { AccessAnswer, AccessLogin, AccessPerson, AccessRole, AccessTeam } from '../../src/http/access.js';
 export type { BoardAnswer, BoardItem, TasksAnswer } from '../../src/http/browse.js';
@@ -80,6 +81,7 @@ export type {
 export type { PullLane, PullRow, PullsModel } from '../../src/widgets/pulls.js';
 export type { QaIssue, QaPageModel, QaPerson } from '../../src/widgets/qa.js';
 export type { ReleaseGroup, ReleasePr, ReleasesModel } from '../../src/widgets/releases.js';
+export type { ReviewsModel } from '../../src/widgets/reviews.js';
 export type { TodayGroup, TodayItem, TodayModel, TodaySession } from '../../src/widgets/today.js';
 export type {
   WaitingSession,

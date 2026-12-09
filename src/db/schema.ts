@@ -22,6 +22,7 @@ import type { TestStep } from '../domain/pr-description.js';
 import type { Focus } from '../domain/priorities.js';
 import type { StepOutcome } from '../domain/qa-runs.js';
 import type { ClaimItem } from '../domain/review-claims.js';
+import type { QueueEvent } from '../domain/review-queue.js';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'string' });
 
@@ -111,6 +112,8 @@ export const pullRequests = pgTable(
      * open PR's read brings them.
      */
     reviewClaim: jsonb('review_claim').$type<ClaimItem>(),
+    /** Its reviews and its author's answers by the review queue's kinds (src/domain/review-queue.ts), read with the claims. */
+    reviewEvents: jsonb('review_events').$type<QueueEvent[]>(),
     /** Set when a webhook changed something only a GraphQL refresh can complete. */
     refreshRequestedAt: ts('refresh_requested_at'),
     refreshedAt: ts('refreshed_at'),

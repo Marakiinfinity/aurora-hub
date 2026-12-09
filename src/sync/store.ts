@@ -8,6 +8,7 @@ import { mergeQueueEntries, prComments, prCommits, pullRequests, repos, reviewLo
 import { refsIssues } from '../domain/issue-refs.js';
 import type { GqlPullRequest } from '../domain/pr-input.js';
 import { type ClaimItem, claimItemOf } from '../domain/review-claims.js';
+import { queueEventsOf } from '../domain/review-queue.js';
 import { REVIEW_RELEVANT } from '../webhooks/handlers.js';
 import { storeGraphqlRollup } from './repo-store.js';
 import { logReviews } from './review-log.js';
@@ -72,7 +73,7 @@ export async function storePrNode(tx: Tx, repoId: number, p: GqlPullRequest, fet
     additions: p.additions ?? null,
     deletions: p.deletions ?? null,
     // Its review claims, from an open PR's read (claim-fields.graphql); absent otherwise: left as stored.
-    ...(p.assignees !== undefined ? { reviewClaim: reviewClaimOf(p) } : {}),
+    ...(p.assignees !== undefined ? reviewOf(p) : {}),
     createdAt: p.createdAt ?? null,
     updatedAt: p.updatedAt,
     closedAt: p.closedAt ?? null,
@@ -202,4 +203,14 @@ export function reviewClaimOf(p: GqlPullRequest): ClaimItem {
     reviews: p.claimReviews ?? { nodes: [] },
     authored: p.claimCommits ?? { nodes: [] },
   });
+}
+
+/** A PR's review claim and its review events by the queue's kinds, from an open PR's read. */
+function reviewOf(p: GqlPullRequest) {
+  const reviewClaim = reviewClaimOf(p);
+  const reviewEvents = queueEventsOf(
+    { comments: p.claimComments ?? { nodes: [] }, reviews: p.claimReviews ?? { nodes: [] } },
+    reviewClaim,
+  );
+  return { reviewClaim, reviewEvents };
 }

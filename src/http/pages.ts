@@ -39,6 +39,7 @@ import {
 } from '../widgets/pages.js';
 import { buildQa } from '../widgets/qa.js';
 import { buildReleases, RELEASES_SHOWN, type ReleasePr, readBackTo } from '../widgets/releases.js';
+import { buildReviews } from '../widgets/reviews.js';
 import type { Viewer, WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
 import { benchInputs, withClosedToTest } from './bench-data.js';
@@ -455,6 +456,16 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
     };
   };
   app.get('/api/qa', guarded, (req, reply) => qaFor(viewerOf(req), reply));
+  // The Reviews page (#101, PR 11b): their review queue, from the PRs their access shows.
+  const reviewsFor = async (viewer: Viewer) => buildReviews(viewer.login, (await o.widgets.view(viewer)).snap);
+  app.get('/api/reviews', guarded, (req) => reviewsFor(viewerOf(req)));
+  // A planner's View as: the person's queue, read only (src/http/viewer.ts).
+  app.get('/api/plan/as/:login/reviews', guarded, async (req, reply) => {
+    const as = await o.viewAs?.(req);
+    if (!as) return reply.code(404).send({ error: 'no View as here' });
+    if ('status' in as) return reply.code(as.status).send({ error: as.error });
+    return reviewsFor(as.viewer);
+  });
   // A planner's View as: the person's Test bench, read only (src/http/viewer.ts).
   app.get('/api/plan/as/:login/qa', guarded, async (req, reply) => {
     const as = await o.viewAs?.(req);

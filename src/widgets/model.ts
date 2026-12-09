@@ -39,6 +39,7 @@ import {
   type TeamPriorities,
 } from '../domain/priorities.js';
 import { type ClaimItem, claimedBy, claimRefusal } from '../domain/review-claims.js';
+import type { QueueEvent } from '../domain/review-queue.js';
 import { buildCrashes, type CrashesModel, type SnapshotCrash } from './crashes.js';
 import { buildEpics, type EpicsModel, isEpic } from './epics.js';
 import { humanDecisions, verdictNote } from './findings.js';
@@ -114,6 +115,8 @@ export interface SnapshotPr {
   refsIssues?: number[];
   /** Its review claims (src/domain/review-claims.ts): who claimed it, its reviews and answers; null until read. */
   reviewClaim?: ClaimItem | null;
+  /** Its reviews and its author's answers by the review queue's kinds (src/domain/review-queue.ts); null until read. */
+  reviewEvents?: QueueEvent[] | null;
   /** Team members reviewing it now (their reporter and Claude hook): src/widgets/work.ts reviewersByPr. */
   reviewing?: string[];
   /** MERGEABLE, CONFLICTING or UNKNOWN. */

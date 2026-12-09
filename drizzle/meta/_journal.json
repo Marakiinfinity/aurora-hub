@@ -351,6 +351,13 @@
       "when": 1796785323709,
       "tag": "0049_review-claims",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796790414681,
+      "tag": "0050_review-events",
+      "breakpoints": true
     }
   ]
 }

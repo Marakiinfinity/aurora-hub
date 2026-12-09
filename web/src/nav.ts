@@ -69,6 +69,16 @@ export const NAV: NavPage[] = [
     tab: 1,
   },
   {
+    // A reviewer's queue (#101, PR 11b): the devs and the maintainers, as for review claims.
+    id: 'reviews',
+    label: 'Reviews',
+    path: '/reviews',
+    zone: 'me',
+    hint: 'your review queue: re-reviews, crashes, fixes, the rest; what waits on you; stale claims',
+    needs: 'prs',
+    shows: any('dev', 'maintainer'),
+  },
+  {
     id: 'qa',
     // A QA's own: their bench. A planner's entry for the same page is QA, under Team.
     label: 'Test bench',
