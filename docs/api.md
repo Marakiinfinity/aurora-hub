@@ -27,6 +27,7 @@ models leave out the rest.
 | `GET /api/qa`                           | The issues given to a QA, and what each QA has done ([below](#people-epics-and-milestones))                  | read  |
 | `GET /api/qa/test/:number`              | A QA's test of an issue: its fix and steps, the builds, the run under way, its runs ([below](#qa-test-runs)) | read  |
 | `GET /api/releases?count=`              | The newest stable releases and the PRs merged in each ([below](#releases))                                   | read  |
+| `GET /api/reviews`                      | The reader's review queue, what waits on them, stale claims ([below](#reviews))                              | read  |
 | `GET /api/contribute`                   | The issues offered to you to take, and yours; a planner: everyone's ([below](#people-epics-and-milestones))  | read  |
 | `GET /api/plan`                         | The planners' Control room ([below](#people-epics-and-milestones)); 403 for anyone else                      | read  |
 | `GET /api/plan/as/<login>`              | A planner's View as: who they are, their roles and access; 403 for anyone else, 404 for a stranger           | read  |
@@ -156,6 +157,17 @@ a filter can take containing `q`, those starting with it first. `key` is
 
 What matches and in which order, and the filters: [the
 dashboard](dashboard.md#search-and-pages).
+
+### Reviews
+
+`GET /api/reviews` is the reader's [Reviews page](dashboard.md#reviews)
+(`/api/plan/as/:login/reviews` for a planner's View as): `login`,
+`computedAt`, `queue` (in order), `pending` (`merge`, `decision`) and
+`leftOut`, each PR `{ number, title, url, author, tier, kind, rank, since,
+state, reviewer, mine, queued, skip, skipKind, notes, ci, conflict }` as the
+port of `review-queue.ps1` gives it (`kind` `re-review`, `crash`, `fix` or
+`new`; `skipKind` why it is out), `stale` (each `{ number, title, url,
+author, login, since, lastWord, days }`) and `staleDays`.
 
 ### Releases
 

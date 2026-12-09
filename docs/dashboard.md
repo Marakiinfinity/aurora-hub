@@ -1096,6 +1096,40 @@ contributor, whose rule shows their own PRs, the releases too. The tiles
 of the pull requests (pull requests, the merge queue, contributors) follow
 who is offered the Pull requests page: a dev and a planner.
 
+## Reviews
+
+**Reviews** (`/reviews`, under Me for the devs and the maintainers; #101,
+PR 11b; `web/src/Reviews.tsx`, the rule `src/widgets/reviews.ts`) is the
+reader's review queue, as the Aurora Viewer's `review-queue.ps1` orders it
+(the port `src/domain/review-queue.ts`, held to it by its parity test; the
+owner's choice: its tiers here, the planners' order on Today):
+
+- **Your queue**: re-reviews (a review the author answered since: a commit
+  of their own, a comment, a review reply; after a ✅ only a commit), then
+  PRs tied to a crash (a linked issue the crash triage signed, or a crash
+  in its title), then fixes (the `fix` label or a `fix(area):` title), then
+  the rest; inside a tier crash, fix, the rest, then the longest waiting.
+  The ones you claimed come before all ([review claims](writes.md#review-claims)).
+  Each says its tier, its author, how long it waits, and notes: claimed by
+  you, last reviewed by someone else, CI waiting for Approve and run or
+  running or none yet, a conflict, the crash issues.
+- **Waiting on you**: your ✅ not merged yet (no commit since, not in the
+  merge queue; one you no longer claim said so) and your ⚠️ waiting on a
+  decision, nobody having answered since.
+- **Stale claims**: the claims, anyone's, with no word from their reviewer
+  for 3 days: still theirs and off everyone's queue, for the team to ask
+  them.
+- **Left out of your queue** (folded): each PR out of it and why: claimed
+  or held for another reviewer, a draft, on hold, waiting for a slot or a
+  description, in the merge queue, approved, waiting on its author or a
+  decision, CI red. Your own PRs and the bots' aren't listed.
+
+Its PRs are those the reader's access shows; each opens its side panel,
+where its review is claimed. A PR's reviews and answers are read with its
+claims at each read of the open PRs: one not read since the Hub was updated
+counts as unreviewed until its next read. CI is the card's (`prs.ps1`'s),
+and a crash issue is one of the open issues the Hub has.
+
 ## Releases
 
 **Releases** (`/releases`, under Team; `web/src/Releases.tsx`, the rule

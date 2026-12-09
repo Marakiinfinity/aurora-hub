@@ -65,6 +65,10 @@ as its writer, and a planner's or maintainer's close or reopen).
   waiting; Team Focus only keeps only what matches it ([Priorities](docs/priorities.md)). Pulse's You tile sums it up.
 - **Builds**: `main`'s CI, merge-queue runs, nightly and stable releases, and
   the self-hosted runners with their queues.
+- **Reviews**: a reviewer's review queue, as the Aurora Viewer's
+  `review-queue.ps1` orders it (re-reviews, crashes, fixes, the rest, the
+  ones they claimed first), what waits on them to merge or decide, and the
+  claims gone stale ([the dashboard](docs/dashboard.md#reviews)).
 - **Releases**: what each stable release brought, the newest first, and
   what has merged since the latest: each PR, when it merged, who made it
   and who merged it ([the dashboard](docs/dashboard.md#releases)).
