@@ -155,7 +155,8 @@ as its writer, and a planner's or maintainer's close or reopen).
   person's agent tasks and Claude Code sessions ([the reporter](docs/reporter.md)).
 - **Notifications**: a Web Push when something enters your Act now for the
   reasons you pick: a Claude session waiting for you, red CI, changes asked,
-  a conflict, an issue to test, a decision as a maintainer
+  a conflict, an issue to test, your fix failing the QA's test, a decision as
+  a maintainer
   ([the reporter](docs/reporter.md#notifications)).
 - **A tray app for Windows, macOS and Linux** that reports those tasks,
   tells you on your PC when a Claude session waits for you, browser closed

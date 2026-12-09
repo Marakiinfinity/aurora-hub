@@ -221,6 +221,7 @@ fn notice_title(reason: &str) -> &'static str {
         "changes-asked" => "Changes were asked on your PR",
         "conflict" => "Your PR conflicts with main",
         "to-test" => "An issue is given to you to test",
+        "qa-failed" => "Your fix failed the QA's test",
         "decision" => "A PR needs your decision",
         _ => "Something needs you in Aurora Hub",
     }
@@ -1000,6 +1001,7 @@ mod tests {
     fn notices_say_the_reason_and_nothing_else() {
         assert_eq!(notice_title("ci-failed"), "CI failed on your PR");
         assert_eq!(notice_title("to-test"), "An issue is given to you to test");
+        assert_eq!(notice_title("qa-failed"), "Your fix failed the QA's test");
         assert_eq!(
             notice_title("whatever"),
             "Something needs you in Aurora Hub"

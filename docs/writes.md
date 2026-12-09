@@ -292,9 +292,12 @@ them, with their leave to comment as them. Pass or Fail, as #101 decided:
   comment back, matched to the report by the Hub's own write line under it
   and its author, the tester the Hub wrote as (the owner's choice: the Hub's
   own reports only; one written by hand on GitHub is never read, whatever it
-  carries). Its comment id is kept. Deleted on GitHub, or edited so that it
-  no longer carries its verdict, the report no longer stands: a Fail leaves
-  the dev's Today (`qa-failed`, [Today](dashboard.md)); edited back, it
-  stands again. The latest report on an issue decides.
+  carries), then by its comment id. Its id and address are kept. Deleted on
+  GitHub, or edited so that it no longer ends with its verdict (or no longer
+  carries the Hub's lines at all), the report no longer stands: a Fail
+  leaves the dev's Today (`qa-failed`, [Today](dashboard.md)); edited back,
+  it stands again. A delivery older than the last one read is ignored. The
+  latest report on an issue decides, among those that reached GitHub: one
+  refused or never sent is left out.
 - **From the page only**, like the panel: a session and the Hub's exact
   Origin; an agent drafts, its human posts.

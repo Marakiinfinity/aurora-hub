@@ -1,5 +1,5 @@
 {
-  "id": "2458c10c-0478-4357-8d58-345a667dbc9c",
+  "id": "e2190d2a-2bfc-4d11-ba93-c79551910ed6",
   "prevId": "7b2b6d15-ffe6-404d-a3fe-8c39d1bb41ed",
   "version": "7",
   "dialect": "postgresql",
@@ -2250,6 +2250,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "comment_url": {
+          "name": "comment_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "comment_updated_at": {
+          "name": "comment_updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "withdrawn_at": {
           "name": "withdrawn_at",
           "type": "timestamp with time zone",
@@ -2331,6 +2343,21 @@
           "columns": [
             {
               "expression": "issue_number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "qa_runs_comment_idx": {
+          "name": "qa_runs_comment_idx",
+          "columns": [
+            {
+              "expression": "comment_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

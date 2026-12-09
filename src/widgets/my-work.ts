@@ -249,26 +249,32 @@ export interface MyWork {
   reviewWeek?: { duty: ReviewDuty; done: number; first: boolean; capped: boolean };
 }
 
+/** GitHub's clock against the Hub's: a board change this soon after the Hub's own move is that move. */
+const MOVE_MARGIN_MS = 10 * 60_000;
+
 /**
- * Whether a dev picked up an issue whose fix failed the QA's test at `at`
- * (the owner's choice): its board Status moved since to anything but Todo
- * (the Fail's own move), it is In progress, or a PR naming it was opened or
- * pushed since.
+ * Whether a dev picked up an issue whose fix failed the QA's test (the
+ * owner's choice): In progress or Done; its board Status moved since to
+ * anything but Todo; back to Todo after the Hub's own move to Todo
+ * (`movedAt`), so through another column; or a PR naming it, anyone's,
+ * opened or pushed since: someone is on it again.
  */
 export function pickedUp(
   snap: Pick<Snapshot, 'prs'>,
   number: number,
-  at: string,
+  fail: { at: string; movedAt: string | null },
   status: string | null,
   statusSince: string | null,
 ): boolean {
-  const after = (t: string | null | undefined) => !!t && Date.parse(t) > Date.parse(at);
+  const after = (t: string | null | undefined, from: string, margin = 0) =>
+    !!t && Date.parse(t) > Date.parse(from) + margin;
   if (status === 'In progress' || status === 'Done') return true;
-  if (status !== 'Todo' && after(statusSince)) return true;
+  if (status !== 'Todo' && after(statusSince, fail.at)) return true;
+  if (status === 'Todo' && fail.movedAt && after(statusSince, fail.movedAt, MOVE_MARGIN_MS)) return true;
   return snap.prs.some(
     (p) =>
       (p.closesIssues.includes(number) || (p.refsIssues ?? []).includes(number)) &&
-      (after(p.createdAt) || after(p.state.lastAuthoredCommitAt)),
+      (after(p.createdAt, fail.at) || after(p.state.lastAuthoredCommitAt, fail.at)),
   );
 }
 
@@ -654,7 +660,7 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
             : {}),
         }),
       );
-    else if (fail && !pickedUp(snap, i.number, fail.at, status, b?.statusSince ?? null))
+    else if (fail && !pickedUp(snap, i.number, fail, status, b?.statusSince ?? null))
       // Their fix failed the QA's test (#101, PR 9b): to act on, until they pick it up again (the owner's choice).
       act.push(
         item({

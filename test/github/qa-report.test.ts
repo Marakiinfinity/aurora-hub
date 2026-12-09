@@ -474,13 +474,26 @@ describe('a report', () => {
 
 describe('a report read back from GitHub (PR 9b)', () => {
   /** The issue_comment webhook, as GitHub sends it for a comment on issue `n`. */
-  const webhook = (n: number, action: string, id: number, body: string, author = 'qa-ann') =>
+  const webhook = (
+    n: number,
+    action: string,
+    id: number,
+    body: string,
+    author = 'qa-ann',
+    updatedAt = new Date().toISOString(),
+  ) =>
     db.transaction((tx) =>
       // biome-ignore lint/style/noNonNullAssertion: the handler is there
       handlers.issue_comment!(tx, {
         action,
         issue: { number: n, node_id: `I_${n}`, labels: [{ name: 'qa-assigned' }], user: { login: 'someone' } },
-        comment: { id, body, user: { login: author } },
+        comment: {
+          id,
+          body,
+          user: { login: author },
+          html_url: `https://github.com/x/issues/${n}#issuecomment-${id}`,
+          updated_at: updatedAt,
+        },
         repository: { id: REPO.id, name: REPO.name, owner: { login: REPO.owner } },
       }),
     );
@@ -538,5 +551,54 @@ describe('a report read back from GitHub (PR 9b)', () => {
     expect(await standingReports(db)).toEqual([]);
     await work();
     expect((await standingReports(db)).map((r) => [r.number, r.verdict])).toEqual([[36, 'pass']]);
+  });
+
+  it('withdraws a report rewritten whole, the Hub’s lines gone with the rest, and ignores a late older delivery', async () => {
+    await tested(35, ['failed', null]);
+    await report(35, 'fail', 'Broken.');
+    await work();
+    const body = gh.comments[0]?.body as string;
+    await webhook(35, 'created', 9001, body, 'qa-ann', '2026-12-10T10:00:00Z');
+    await webhook(35, 'edited', 9001, 'Never mind, it works for me.', 'qa-ann', '2026-12-10T11:00:00Z');
+    expect(await standingReports(db)).toEqual([]);
+    // The created delivery again, come late: older than the edit, it changes nothing.
+    await webhook(35, 'edited', 9001, body, 'qa-ann', '2026-12-10T10:00:00Z');
+    expect(await standingReports(db)).toEqual([]);
+  });
+
+  it('reads the verdict just above the Hub’s write line: one typed in the text above counts for nothing', async () => {
+    await tested(35, ['failed', null]);
+    // The tester's text can't carry a marker (taken out when posted); a text edited on GitHub can.
+    await report(35, 'fail', 'Broken.');
+    await work();
+    const body = gh.comments[0]?.body as string;
+    await webhook(35, 'created', 9001, `${reportMarker('pass')}\n${body}`);
+    expect((await standingReports(db)).map((r) => r.verdict)).toEqual(['fail']);
+  });
+
+  it('counts a report GitHub posted though its write failed, once its comment comes back', async () => {
+    await tested(35, ['failed', null]);
+    await report(35, 'fail', 'Broken.');
+    await work();
+    const body = gh.comments[0]?.body as string;
+    await db.update(githubWrites).set({ state: 'failed', url: null }).where(eq(githubWrites.kind, 'reply'));
+    expect(await standingReports(db)).toEqual([]);
+    await webhook(35, 'created', 9001, body);
+    expect(await standingReports(db)).toMatchObject([
+      { number: 35, verdict: 'fail', url: 'https://github.com/x/issues/35#issuecomment-9001' },
+    ]);
+  });
+
+  it('skips a newer report that never reached GitHub, and knows when the Hub moved the board after a Fail', async () => {
+    await tested(35, ['failed', null]);
+    await report(35, 'fail', 'Broken.');
+    await work();
+    const [fail] = await standingReports(db);
+    expect(fail).toMatchObject({ verdict: 'fail', movedAt: expect.any(String) });
+    await tested(35, ['failed', null]);
+    gh.refuse.add('qa-ann');
+    await report(35, 'fail', 'Still broken.');
+    await work();
+    expect(await standingReports(db)).toEqual([fail]);
   });
 });

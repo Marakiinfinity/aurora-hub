@@ -909,4 +909,6 @@ export interface SnapshotQaReport {
   at: string;
   /** Its comment on GitHub. */
   url: string | null;
+  /** When the Hub moved the board after it (a Fail's Todo): a later move is someone's. */
+  movedAt: string | null;
 }

@@ -1013,8 +1013,11 @@ export const qaRuns = pgTable(
     verdict: text('verdict', { enum: ['pass', 'fail'] }),
     /** A reported run's comment: the `reply` write that posts it (github_writes). */
     reportWrite: integer('report_write'),
-    /** Its comment on GitHub, once the issue_comment webhook brought it back (PR 9b). */
+    /** Its comment on GitHub, once the issue_comment webhook brought it back (PR 9b): its id and address. */
     commentId: bigint('comment_id', { mode: 'number' }),
+    commentUrl: text('comment_url'),
+    /** The comment's last update the Hub read: an older delivery, come late, is ignored. */
+    commentUpdatedAt: ts('comment_updated_at'),
     /** When its comment was deleted on GitHub, or its verdict edited out: the report no longer stands. */
     withdrawnAt: ts('withdrawn_at'),
     /** The fix PR the steps came from; null when the issue had none. */
@@ -1033,6 +1036,7 @@ export const qaRuns = pgTable(
   },
   (t) => [
     index('qa_runs_issue_idx').on(t.issueNumber),
+    index('qa_runs_comment_idx').on(t.commentId),
     uniqueIndex('qa_runs_open_idx').on(t.issueNumber, t.login).where(sql`${t.state} = 'open'`),
   ],
 );

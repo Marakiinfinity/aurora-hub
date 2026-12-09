@@ -1049,7 +1049,14 @@ describe('highlights', () => {
 
 describe("a QA's Fail (#101, PR 9b)", () => {
   const FAILED_AT = '2026-11-27T00:00:00Z';
-  const fail = { number: 38, verdict: 'fail' as const, login: 'tess', at: FAILED_AT, url: 'https://x/38#c' };
+  const fail = {
+    number: 38,
+    verdict: 'fail' as const,
+    login: 'tess',
+    at: FAILED_AT,
+    url: 'https://x/38#c',
+    movedAt: '2026-11-27T00:01:00Z',
+  };
   const withBoard = (status: string, statusSince: string | null) =>
     snap({
       qaReports: [fail],
@@ -1100,13 +1107,20 @@ describe("a QA's Fail (#101, PR 9b)", () => {
     ).toBe('qa-failed');
   });
 
+  it('back in Todo after another column counts as picked up: the Hub’s own move to Todo does not', () => {
+    // The Hub's move, as GitHub's clock has it, a few seconds off.
+    expect(pickedUp({ prs: [] }, 38, fail, 'Todo', '2026-11-27T00:01:05Z')).toBe(false);
+    // In progress, then back to Todo hours later.
+    expect(pickedUp({ prs: [] }, 38, fail, 'Todo', '2026-11-27T09:00:00Z')).toBe(true);
+    // The board not moved by the Hub (switched off): a Todo set by hand is the Fail's, not a pick-up.
+    expect(pickedUp({ prs: [] }, 38, { ...fail, movedAt: null }, 'Todo', '2026-11-27T09:00:00Z')).toBe(false);
+  });
+
   it('a push to a PR naming it counts as picking it up', () => {
     const p = snapPr(pr(20), { closes: [38] });
     const pushed = { ...p, state: { ...p.state, lastAuthoredCommitAt: '2026-11-27T08:00:00Z' } };
-    expect(pickedUp({ prs: [pushed] }, 38, FAILED_AT, 'Todo', null)).toBe(true);
-    expect(pickedUp({ prs: [{ ...pushed, closesIssues: [], refsIssues: [38] }] }, 38, FAILED_AT, 'Todo', null)).toBe(
-      true,
-    );
-    expect(pickedUp({ prs: [p] }, 38, FAILED_AT, 'Todo', null)).toBe(false);
+    expect(pickedUp({ prs: [pushed] }, 38, fail, 'Todo', null)).toBe(true);
+    expect(pickedUp({ prs: [{ ...pushed, closesIssues: [], refsIssues: [38] }] }, 38, fail, 'Todo', null)).toBe(true);
+    expect(pickedUp({ prs: [p] }, 38, fail, 'Todo', null)).toBe(false);
   });
 });

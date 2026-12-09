@@ -714,7 +714,8 @@ function itemDetail(i: WorkItem, reasonText: string, openPr: ReturnType<typeof u
   if (i.reason === 'qa-failed' && i.report)
     return (
       <>
-        {`${i.why}`}
+        {i.why}
+        {i.issue?.prs.length ? ` · ${i.issue.prs.map((n) => `PR #${n}`).join(', ')}` : ''}
         {i.report.url ? (
           <>
             {' · '}

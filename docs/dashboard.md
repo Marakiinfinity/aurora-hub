@@ -503,11 +503,14 @@ it:
 
 **Fix what failed** (`qa-failed`, #101): an issue assigned to you whose
 latest QA report, posted from the Hub's [test page](#the-test-page), is a
-Fail, in Act now in place of its Todo (the owner's choice), with who failed
-it and the report to read. It goes once you pick it up (the owner's choice):
-the issue In progress, its board Status moved since to anything but Todo
-(the Fail's own move), a PR naming it opened or pushed since, or a newer
-report; and once the report is withdrawn on GitHub (below, the [read
+Fail, in Act now (the owner's choice), with who failed it and the report to
+read. It takes the place of the issue's own item (Todo, claimed, urgent, or
+with the QA when the board was left in Waiting Review), and Focus only never
+parks it: it is your fix. It goes once you pick it up (the owner's choice):
+the issue In progress; its board Status moved since to anything but Todo,
+or back to Todo after the Hub's own move (through another column); a PR
+naming it, anyone's, opened or pushed since; or a newer report. It goes too
+once the report is withdrawn on GitHub (the [read
 back](writes.md#a-qas-report)). Settings › Notifications can announce it.
 
 A maintainer's moves are the team's runs to approve, decisions after a

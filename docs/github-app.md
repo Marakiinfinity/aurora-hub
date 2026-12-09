@@ -71,7 +71,8 @@ comes with the open issues, read again every 10 minutes (3 points per 100
 issues), and a closed issue's Status or QA set later (a QA's issue moved to
 Done) is read only once the issue itself changes again. A comment on a QA's
 issue (`qa-assigned`) has the Hub read that issue again too, for Today's To
-test.
+test; a QA's report the Hub posted is read back from it (kept, or withdrawn
+once deleted or its verdict edited out: [writes](writes.md#a-qas-report)).
 
 ## 2. Keys and IDs
 
