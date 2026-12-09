@@ -27,6 +27,10 @@ const BACKOFF_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000];
 export const NOT_ASSIGNABLE =
   'GitHub assigns only people with write access, organisation members, or someone who commented on the issue';
 
+/** GitHub left a reviewer off the PR they claimed: no claim was made. */
+export const NOT_CLAIMED =
+  "GitHub didn't assign them: an outside contributor who never commented on it, or ten assignees already";
+
 /** GitHub took the assignment without adding them, though it says they can be: the installation, not the person. */
 export const DROPPED =
   "GitHub left them off the issue though it says they can be assigned: check the App installation's Issues: Read and write";
@@ -597,7 +601,15 @@ async function reviewClaimWrite(
       : null;
   if (refusal) return cancel(refusal);
   const issue = await writer.assign(number, row.login);
-  // Two claims made at once: the earlier stays (Get-EarlierClaim), the later backs off.
+  // GitHub leaves off, without an error, someone it won't assign (an outside contributor who never
+  // commented, ten assignees already): no claim was made.
+  if (!(issue.assignees ?? []).some((a: { login: string }) => same(a.login, row.login))) {
+    await db.update(pullRequests).set({ refreshRequestedAt: now.toISOString() }).where(where);
+    return settle('failed', NOT_CLAIMED);
+  }
+  // Two claims made at once (Get-EarlierClaim's case): GitHub's answer has no times, so any other
+  // assignee makes this one back off. Two Hubs, or the Hub and the script, at once may both back off:
+  // the safe way round.
   const first = others(issue.assignees)[0];
   if (first) {
     await writer.unassign(number, row.login);
@@ -706,8 +718,8 @@ function whatOf(r: Row): string {
   if (r.kind === 'assign') return `${who} assigned to #${r.number} on GitHub`;
   if (r.kind === 'unassign') return `${who} unassigned from #${r.number} on GitHub`;
   if (r.kind === 'status') return `#${r.number} moved to ${r.value} on the board`;
-  if (r.kind === 'review-claim') return `${who} assigned to #${r.number} on GitHub: the review claimed`;
-  if (r.kind === 'review-release') return `${who} unassigned from #${r.number} on GitHub: the review claim released`;
+  if (r.kind === 'review-claim') return `${who} assigned to #${r.number} on GitHub to claim its review`;
+  if (r.kind === 'review-release') return `${who} unassigned from #${r.number} on GitHub, their review claim released`;
   if (r.kind === 'open-issue')
     return r.number === null
       ? `the issue of ${r.login}'s idea opened on GitHub`

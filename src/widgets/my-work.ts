@@ -624,15 +624,17 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
   const opened = reviewWeekOf(l, snap)?.left === 0;
   const reviews = suggested.items.map(({ item: p }) => {
     const { record } = routeOf(l, p, snap);
+    const claimed = !!p.reviewClaim && claimedBy(p.reviewClaim, l);
     return prItem(p, {
       relation: 'reviewer',
       reason: 'next-review',
-      why:
-        p.reviewClaim && claimedBy(p.reviewClaim, l)
-          ? 'you claimed its review'
-          : record?.reviewer === l
-            ? 'your contributor: next for you to review'
-            : 'next for you to review',
+      // Theirs first in Up next, before the issues too: finish what you started.
+      ...(claimed ? { first: true } : {}),
+      why: claimed
+        ? 'you claimed its review'
+        : record?.reviewer === l
+          ? 'your contributor: next for you to review'
+          : 'next for you to review',
       ...(record ? { record } : {}),
       review: true,
       flags: {

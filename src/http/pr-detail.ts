@@ -32,7 +32,7 @@ export interface PrCheck {
 export interface PrDetail {
   /** As the cards show it; null once the PR is merged or closed. */
   pr: PrView | null;
-  /** Its review claims for the signed-in reader (src/http/review-claims.ts); absent for a token's read. */
+  /** Its review claims for the signed-in reader (src/http/review-claims.ts); null for a token's read. */
   claim?: PrClaimView | null;
   state: 'open' | 'closed' | 'merged';
   summary: {

@@ -136,7 +136,7 @@ export function claimItemOf(node: ClaimNode): ClaimItem {
     state: node.state,
     claims,
     said,
-    // Stable, as PowerShell 7's Sort-Object is.
+    // Ties keep the order read (pwsh's Sort-Object may not: no parity case has two at one time).
     events: events
       .map((e, i) => ({ e, i }))
       .sort((x, y) => ms(x.e.at) - ms(y.e.at) || x.i - y.i)

@@ -1148,6 +1148,11 @@ describe('review claims on Today (#101, PR 11a)', () => {
     expect(item(mine, 'pr-5')).toMatchObject({ stage: 'next', reason: 'next-review', why: 'you claimed its review' });
     const reviews = mine.items.filter((i) => i.reason === 'next-review').map((i) => i.key);
     expect(reviews[0]).toBe('pr-5');
+    // First in Up next, before her issues too; the other reviews keep their place among them.
+    expect(stages(mine).next[0]).toBe('pr-5');
+    expect(stages(mine).next.slice(1)).toEqual(
+      stages(buildMyWork('alice', snap(), DEV)).next.filter((k) => k !== 'pr-5'),
+    );
   });
 
   it('leaves out a re-review held for its previous reviewer, and gives it to them', () => {

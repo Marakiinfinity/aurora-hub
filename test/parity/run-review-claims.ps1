@@ -13,7 +13,8 @@ $ErrorActionPreference = 'Stop'
 
 function Iso($t) { if ($null -eq $t) { $null } else { $t.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ') } }
 
-$cases = Get-Content -Raw -LiteralPath $CasesFile | ConvertFrom-Json -DateKind String
+# As review-claim.ps1 reads GitHub's JSON: ConvertFrom-Json, its times turned as it turns them.
+$cases = Get-Content -Raw -LiteralPath $CasesFile | ConvertFrom-Json
 $out = @(foreach ($c in $cases) {
     $now = ConvertTo-UtcTime $c.now
     $item = ConvertTo-ClaimItem $c.node

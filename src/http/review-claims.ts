@@ -103,7 +103,10 @@ export function reviewClaims(o: ReviewClaimsOptions) {
     const sameOrigin = async (req: FastifyRequest, reply: FastifyReply) => {
       if (req.headers.origin !== origin) return reply.code(403).send({ error: 'cross-origin request refused' });
     };
-    const changes = { preHandler: [sameOrigin, app.requireSession] };
+    const noStore = async (_req: FastifyRequest, reply: FastifyReply) => {
+      reply.header('cache-control', 'no-store');
+    };
+    const changes = { preHandler: [sameOrigin, app.requireSession, noStore] };
     /** The PR, for a reader who may act on it; null once the refusal is sent. */
     const gate = async (req: FastifyRequest, reply: FastifyReply) => {
       const number = Number((req.params as { n: string }).n);

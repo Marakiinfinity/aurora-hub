@@ -65,7 +65,7 @@ description not read yet. A PR the Hub doesn't have, a bot's, or an open
 one not yet read into the cards (just opened) is a 404.
 
 `claim`, for a signed-in reader of an open PR read with its claims (else
-null; absent for a token): `claims` (each `login`, `since`, `lastWord`,
+null, and for a token): `claims` (each `login`, `since`, `lastWord`,
 `days` and `stale`), `hold` (`{ reviewer, until }`, a re-review held for its
 previous reviewer), `mine`, `refusal` (why the reader may not claim it, or
 null), `posting` (`on`, `off` without `writes.claims`, `role` for a reader

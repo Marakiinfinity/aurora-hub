@@ -29,6 +29,8 @@ const PEOPLE = {
   maya: { id: 1, login: 'maya', roles: ['dev'] },
   tom: { id: 2, login: 'tom', roles: ['maintainer'] },
   cleo: { id: 3, login: 'cleo', roles: ['contributor'] },
+  // A planner alone: sees every PR, offered no reviews.
+  pam: { id: 4, login: 'pam', roles: ['planner'] },
 } as const;
 type Who = keyof typeof PEOPLE;
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
@@ -51,9 +53,11 @@ function claimed(n: number, author: string, assignees: [string, number][] = [], 
 class FakeGitHub implements GitHubWriter {
   calls: string[] = [];
   assignees = new Map<number, string[]>();
+  /** GitHub leaves the next one off without an error. */
+  drops = false;
   async assign(n: number, login: string): Promise<RestIssue> {
     this.calls.push(`assign #${n} ${login}`);
-    this.assignees.set(n, [...(this.assignees.get(n) ?? []), login]);
+    if (!this.drops) this.assignees.set(n, [...(this.assignees.get(n) ?? []), login]);
     return this.issue(n);
   }
   async unassign(n: number, login: string): Promise<RestIssue> {
@@ -211,7 +215,7 @@ describe('a review claim', () => {
     // A read without the claims' fields (merged history, an older recording) leaves them as stored.
     await store(pr(51));
     expect((await claimOf(51))?.claims.map((c) => c.login)).toEqual(['tom']);
-    expect((await detail('cleo', 50)).claim?.posting ?? 'role').toBe('role');
+    expect((await detail('pam', 50)).claim.posting).toBe('role');
   });
 
   it('assigns its reviewer on GitHub, shows at once, and takes them off once released', async () => {
@@ -230,6 +234,14 @@ describe('a review claim', () => {
     expect(await work()).toMatchObject({ kind: 'review-release', state: 'done' });
     expect(gh.calls).toEqual(['assign #50 maya', 'unassign #50 maya']);
     expect((await claimOf(50))?.claims).toEqual([]);
+  });
+
+  it('fails, with no claim kept, when GitHub leaves the reviewer off', async () => {
+    await post('maya', '/api/prs/50/review/claim');
+    gh.drops = true;
+    expect(await work()).toMatchObject({ kind: 'review-claim', state: 'failed' });
+    expect((await claimOf(50))?.claims).toEqual([]);
+    expect((await db.select().from(githubWrites))[0]?.error).toMatch(/^GitHub didn't assign them/);
   });
 
   it('two at once: the earlier stays, the later backs off', async () => {
@@ -279,6 +291,7 @@ describe('a review claim', () => {
   it('is the page’s, a reviewer’s, and needs the switch', async () => {
     expect((await post('maya', '/api/prs/50/review/claim', 'https://elsewhere.test')).statusCode).toBe(403);
     expect((await post('cleo', '/api/prs/50/review/claim')).statusCode).toBe(404);
+    expect((await post('pam', '/api/prs/50/review/claim')).json()).toMatchObject({ code: 'role' });
     expect((await post('maya', '/api/prs/50/review/release')).statusCode).toBe(409);
     expect((await post('maya', '/api/prs/999/review/claim')).statusCode).toBe(404);
     await build(false);

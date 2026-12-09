@@ -125,6 +125,8 @@ export function usePrDetail(number: number | null) {
     queryKey: ['pr', number],
     enabled: number != null,
     staleTime: 10_000,
+    // A claim or a release on its way to GitHub: read again until it is made.
+    refetchInterval: (q) => ((q.state.data as PrDetail | undefined)?.claim?.pending ? 3_000 : false),
     // A 4xx (missing, or not a PR number) won't change by asking again.
     retry: (n, e) => n < 2 && !/^(missing|4\d\d)$/.test((e as Error).message),
     queryFn: async () => {
@@ -411,12 +413,14 @@ function ReviewClaim({ number, claim }: { number: number; claim: NonNullable<PrD
           <>
             <dt>Re-review</dt>
             <dd>
-              for <PersonLink login={claim.hold.reviewer} />, open to anyone <Since at={claim.hold.until} />
+              for <PersonLink login={claim.hold.reviewer} />, open to anyone in{' '}
+              {Math.max(1, Math.ceil((Date.parse(claim.hold.until) - Date.now()) / 3_600_000))} h
             </dd>
           </>
         ) : null}
       </dl>
-      {claim.posting === 'on' ? (
+      {/* Never on their own PR: nothing to press. */}
+      {claim.posting === 'on' && claim.refusal !== 'it is your own PR' ? (
         <div className="review-claim-actions">
           {claim.pending ? (
             <span className="hint">

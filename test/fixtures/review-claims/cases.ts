@@ -214,6 +214,48 @@ export const cases: { name: string; node: ClaimNode; me: string }[] = [
     me: 'maya',
   },
   {
+    name: 'a comment with no author or no time, a review with no time',
+    node: {
+      ...node({ comments: [REVIEW], commits: [[10, 1]] }),
+      comments: {
+        nodes: [
+          { author: null, createdAt: at(5), authorAssociation: 'MEMBER', body: CHANGES },
+          { author: { login: 'tom' }, createdAt: null, authorAssociation: 'MEMBER', body: CHANGES },
+          { author: { login: 'tom' }, createdAt: at(100), authorAssociation: 'MEMBER', body: CHANGES },
+        ],
+      },
+      reviews: {
+        nodes: [{ author: { login: 'sam' }, submittedAt: null, authorAssociation: 'MEMBER', state: 'APPROVED' }],
+      },
+    },
+    me: 'maya',
+  },
+  {
+    name: 'the author answers under another case of their login',
+    node: node({ comments: [REVIEW, ['ALICE', 10]] }),
+    me: 'maya',
+  },
+  {
+    name: 'github-actions in capitals is no review',
+    node: node({ comments: [['GitHub-Actions', 100, 'MEMBER', CHANGES]], commits: [[10, 1]] }),
+    me: 'maya',
+  },
+  {
+    name: 'changes requested with a ✅ is no approval',
+    node: node({
+      comments: [
+        ['tom', 100, 'MEMBER', '## Changes requested\n\nVerdict: ✅'],
+        ['alice', 10],
+      ],
+    }),
+    me: 'maya',
+  },
+  {
+    name: 'a ghost author',
+    node: { ...node({ assignees: ['tom'], assigned: [['tom', 4]] }), author: null },
+    me: 'maya',
+  },
+  {
     name: 'a lower-case heading',
     node: node({ comments: [['tom', 100, 'member', '## review\n\nverdict: ✅']], commits: [[10, 1]] }),
     me: 'maya',
