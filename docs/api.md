@@ -155,7 +155,8 @@ its stage. An item has a `key` (`pr-12`, `issue-34`, `test-34`,
 `slow`, `stuck`), `rank` (what placed it), `limited` (Focus only
 parked it), `flags` (`record`: a PR to review whose reviewer of record you are; `claimable`: an issue highlighted for you nobody is on), `rank.highlight` (`{note, personal}`: highlighted for you), `record` (a PR to review whose
 author has a reviewer of record: `{reviewer, until}`), `person` (whom a planner's item is about), and the
-`pr`, `issue`, `session` or `tasks` it is about. It is for the
+`pr`, `issue`, `session` or `tasks` it is about, and for a `qa-failed` item
+`report` (`{ by, at, url }`: the QA's report it is about). It is for the
 Hub's own pages and general scripts; the reason codes may grow.
 
 The `today` widget (`GET /api/widgets/today`) is the same work by stage,
@@ -369,8 +370,9 @@ words), `next` (what to do about it, "Nothing to do: …" when it waits on
 someone else), `title`, `number` and `url` (the PR's or the issue's, null
 for a session or a task), `since`, `age`, `person` (whom a planner's item is
 about), `priority` (the board's, when it placed it), `pr` (`draft`, `ci`,
-`review` and `conflicting`, as its card says them) and `session`
-(`machine`, `task`, `waitingFor`, `pr`).
+`review` and `conflicting`, as its card says them), `session`
+(`machine`, `task`, `waitingFor`, `pr`) and `report` (`{ by, at, url }`, a
+`qa-failed` item's report; else null).
 
 - `role`: one of the reader's hats (`dev`, `maintainer`, `qa`,
   `contributor`, `planner`), as the role selector shows it: an item of a hat they don't
@@ -741,7 +743,7 @@ Act now that the person's push reasons announce (Settings ›
 Notifications; their waiting sessions left out, the app sees them itself),
 `{ id, reason }`: `id` an opaque hash that changes when the item comes back,
 `reason` the push reason (`ci-failed`, `changes-asked`, `conflict`,
-`to-test`, `decision`). No title, number or link: a report token reads the
+`to-test`, `qa-failed`, `decision`). No title, number or link: a report token reads the
 count and nothing else of the person's work (`src/work/act.ts`).
 
 ## Websocket

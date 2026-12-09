@@ -83,7 +83,8 @@ as its writer, and a planner's or maintainer's close or reopen).
 - **Today** at `/today`: only what needs you now, in the order the planners
   set (Priority, then the Team Focus and your assigned labels and epics,
   within Team Focus only): your sessions and PRs waiting on
-  you, your reviews, the issues waiting for your test as a QA, a
+  you, your reviews, the issues waiting for your test as a QA, your fixes
+  that failed the QA's test, a
   maintainer's decisions and merges, the issues you are working on, urgent
   or stalled ones flagged; the next action on top, and beside them what you
   did today, your PRs through the pipeline, your machines and `main`

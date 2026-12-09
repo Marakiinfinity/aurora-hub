@@ -19,8 +19,7 @@ runs the Hub.
 | `close`      | Closes an issue as completed, not planned or a duplicate of another, after its summary; Done on the board                                                   | the App                                                   | a planner or a maintainer, or a QA's Pass ([below](#a-qas-report))             | `writes.issues`            |
 | `reopen`     | Reopens a closed issue, after why; back to Todo on the board                                                                                                | the App                                                   | a planner or a maintainer, or a QA's Fail                                      | `writes.issues`            |
 
-Planned in #101, each in its own pull request: the QA report's verdict
-read back, and agents' drafts. Nothing
+Planned in #101, each in its own pull request: agents' drafts. Nothing
 else: never a label, a merge, a workflow run, a milestone, a Priority, a
 board field but the Status, or a pull request's content (an idea's issue
 aside, below). An idea's issue follows the repository's issue rules
@@ -289,5 +288,13 @@ them, with their leave to comment as them. Pass or Fail, as #101 decided:
   since, and with no claim or assignee check: the assignment stays.
 - **Pass needs a clean checklist** (the owner's choice): every step passed
   or skipped, checked on the run as saved.
+- **Read back** (#101, PR 9b): the `issue_comment` webhook brings a report's
+  comment back, matched to the report by the Hub's own write line under it
+  and its author, the tester the Hub wrote as (the owner's choice: the Hub's
+  own reports only; one written by hand on GitHub is never read, whatever it
+  carries). Its comment id is kept. Deleted on GitHub, or edited so that it
+  no longer carries its verdict, the report no longer stands: a Fail leaves
+  the dev's Today (`qa-failed`, [Today](dashboard.md)); edited back, it
+  stands again. The latest report on an issue decides.
 - **From the page only**, like the panel: a session and the Hub's exact
   Origin; an agent drafts, its human posts.
