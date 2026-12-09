@@ -683,6 +683,7 @@ export const APP_PAGES = [
   '/machines',
   '/releases',
   '/reviews',
+  '/my-prs',
   '/ideas',
   '/plan',
   // The Control room's steering pages: the Team page and its tabs, Offers.

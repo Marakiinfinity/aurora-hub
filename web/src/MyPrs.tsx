@@ -1,0 +1,167 @@
+// My PRs (/my-prs; src/widgets/my-prs.ts, /api/my-prs): a dev's own pull
+// requests, open ones by whose move it is, as Contribute shows a
+// contributor's (its rows, web/src/YourPrs.tsx), each with its CI and who
+// claimed its review; and, folded, the ones merged in the last 30 days, by
+// whom, with the builds that carry them. Read again whenever their Today is
+// pushed: a PR changed.
+
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { PersonLink } from './PersonLink';
+import { useOpenPr } from './PrPanel';
+import { CI_TEXT } from './Reviews';
+import { prPath, signIn } from './route';
+import { Since } from './time';
+import { setPageTitle } from './title';
+import type { MyMergedPr, MyPr, MyPrsModel, TodayModel } from './types';
+import { Tag, type Tone } from './WorkRow';
+import { useWidget } from './widgets';
+import { GROUPS, YourPr } from './YourPrs';
+
+const CI_TONE: Record<string, Tone | 'muted'> = { Fail: 'danger', Approval: 'warn', Run: 'violet', Ok: 'teal' };
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+export function MyPrsPage() {
+  setPageTitle('My PRs');
+  const { data: today } = useWidget<TodayModel>('today');
+  const path = '/api/my-prs';
+  const { data, error } = useQuery<MyPrsModel>({
+    queryKey: ['my-prs', path, today?.computedAt],
+    placeholderData: keepPreviousData,
+    retry: (n, e) => n < 2 && !/^4\d\d$/.test((e as Error).message),
+    queryFn: async ({ signal }) => {
+      const r = await fetch(path, { signal });
+      if (r.status === 401) signIn();
+      if (!r.ok) throw new Error(`${r.status}`);
+      return (await r.json()) as MyPrsModel;
+    },
+  });
+  if (!data)
+    return (
+      <div className="page my-prs-page">
+        <p className="muted">{error ? `Your PRs could not be read (${(error as Error).message}).` : 'Loading…'}</p>
+      </div>
+    );
+  const count = (g: string) => data.prs.filter((p) => p.group === g).length;
+  const s = data.slots;
+  return (
+    <div className="page my-prs-page">
+      <p className="muted my-prs-lead">
+        {data.prs.length} open
+        {GROUPS.filter((g) => g.id !== 'parked' && count(g.id)).map(
+          (g) => ` · ${count(g.id)} ${g.label.toLowerCase()}`,
+        )}
+        {s ? ` · ${s.inReview} of ${s.limit} review slots taken` : ''}. Whose move it is first; open a PR for its panel.
+      </p>
+
+      <section className="card my-prs-section" aria-labelledby="my-prs-open">
+        <h2 id="my-prs-open">Open</h2>
+        {data.prs.length ? (
+          GROUPS.filter((g) => count(g.id)).map((g) => (
+            <div key={g.id} className="your-group">
+              <h3 className={`your-group-label${g.tone ? ` tone-${g.tone}` : ''}`}>{g.label}</h3>
+              <ul className="rows">
+                {data.prs
+                  .filter((p) => p.group === g.id)
+                  .map((p) => (
+                    <YourPr key={p.pr.number} p={p} chips={<Chips p={p} me={data.login} />} />
+                  ))}
+              </ul>
+            </div>
+          ))
+        ) : (
+          <p className="muted">No open pull request.</p>
+        )}
+      </section>
+
+      <details className="card my-prs-section">
+        {/* A summary is a button to screen readers: its words, not a heading inside it. */}
+        <summary className="my-prs-summary">
+          Merged in the last {data.mergedDays} days ({data.merged.length})
+        </summary>
+        {data.merged.length ? (
+          <ul className="my-prs-merged">
+            {data.merged.map((m) => (
+              <Merged key={m.number} m={m} me={data.login} />
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">None.</p>
+        )}
+      </details>
+    </div>
+  );
+}
+
+/** Its CI, who claimed its review (stale or not), and a re-review held for its last reviewer. */
+function Chips({ p, me }: { p: MyPr; me: string }) {
+  const ci = p.pr.ci.state;
+  return (
+    <>
+      <Tag tone={CI_TONE[ci] ?? 'muted'}>{CI_TEXT[ci] ?? p.pr.ci.label}</Tag>
+      {p.pr.conflicting ? <Tag tone="danger">Conflict with main</Tag> : null}
+      {p.claims.map((c) => (
+        <Tag
+          key={c.login}
+          tone={c.stale ? 'warn' : 'violet'}
+          title={c.stale ? 'No word from them on it for a while: the claim went stale' : undefined}
+        >
+          {same(c.login, me) ? 'Your own claim' : <>Review claimed by {c.login}</>}
+          {c.since ? (
+            <>
+              {' '}
+              <Since at={c.since} />
+            </>
+          ) : null}
+          {c.stale ? ' · stale' : ''}
+        </Tag>
+      ))}
+      {p.hold && !p.claims.length ? (
+        <Tag tone="violet" title={`Held for them until ${new Date(p.hold.until).toLocaleString()}`}>
+          Re-review held for {p.hold.reviewer}
+        </Tag>
+      ) : null}
+      {!p.claims.length && !p.hold && !p.pr.draft ? <Tag>Review not claimed yet</Tag> : null}
+    </>
+  );
+}
+
+/** A merged one: when and by whom, and the first nightly and stable release that carry it. */
+function Merged({ m, me }: { m: MyMergedPr; me: string }) {
+  const openPr = useOpenPr();
+  const build = (b: MyMergedPr['nightly']) =>
+    b?.url ? (
+      <a href={b.url} target="_blank" rel="noreferrer">
+        {b.tag}
+      </a>
+    ) : (
+      b?.tag
+    );
+  return (
+    <li className="my-prs-row">
+      <a className="pr-number" href={prPath(m.number)} onClick={openPr(m.number)}>
+        #{m.number}
+      </a>{' '}
+      <span className="my-prs-title">{m.title}</span>
+      <span className="muted my-prs-meta">
+        {' '}
+        merged <Since at={m.mergedAt} />
+        {m.mergedBy && !same(m.mergedBy, me) ? (
+          <>
+            {' '}
+            by <PersonLink login={m.mergedBy} />
+          </>
+        ) : m.mergedBy ? (
+          ' by you'
+        ) : null}
+        {' · '}
+        {m.stable ? (
+          <>in {build(m.stable)}</>
+        ) : m.nightly ? (
+          <>in nightly {build(m.nightly)}, no stable release yet</>
+        ) : (
+          'not released yet'
+        )}
+      </span>
+    </li>
+  );
+}

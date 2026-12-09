@@ -69,6 +69,10 @@ as its writer, and a planner's or maintainer's close or reopen).
   `review-queue.ps1` orders it (re-reviews, crashes, fixes, the rest, the
   ones they claimed first), what waits on them to merge or decide, and the
   claims gone stale ([the dashboard](docs/dashboard.md#reviews)).
+- **My PRs**: a dev's own pull requests by whose move it is, as Contribute
+  explains a contributor's, each with its CI and who claimed its review;
+  and, folded, the ones merged in the last 30 days, by whom, with the
+  builds that carry them ([the dashboard](docs/dashboard.md#my-prs)).
 - **Releases**: what each stable release brought, the newest first, and
   what has merged since the latest: each PR, when it merged, who made it
   and who merged it ([the dashboard](docs/dashboard.md#releases)).

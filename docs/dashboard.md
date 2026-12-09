@@ -447,7 +447,7 @@ stage, each item once (`web/src/Today.tsx`):
   and the page counts its own day; a reader whose access shows only some
   PRs keeps a review only while its PR is open, and a merge only of a PR
   they see; bots' PRs, a Dependabot update you merged included, don't
-  count), **My PRs** (each open PR of yours through the pipeline's steps: draft, review,
+  count), **My PRs** (to [its page](#my-prs); each open PR of yours through the pipeline's steps: draft, review,
   decide, ready, queue; red when back with you: red CI, changes asked, a
   conflict; a held PR says why), **My machines** for a dev
   or a contributor (each PC a line: waiting, working, idle or offline; one
@@ -1137,6 +1137,28 @@ reader's access shows (bots' left out), linked by the PR's `Closes` or its
 `Refs` lines, so two readers can see a PR in different tiers; a bot is also
 one `hub.config.yaml`'s `bots` names, whatever the case (left out either
 way).
+
+## My PRs
+
+**My PRs** (`/my-prs`, under Me for the devs and the maintainers, from
+Today's My PRs strip too; `web/src/MyPrs.tsx`, the rule
+`src/widgets/my-prs.ts`) is the reader's own pull requests. A contributor's
+are on Contribute.
+
+- **Open**: by whose move it is, as Contribute explains a contributor's (the
+  owner's choice): Needs you, With the team, In line, Not in review yet;
+  each with its status in a sentence, its track, a description's missing
+  parts, and beside them its CI, a conflict with main, and who claimed its
+  review ([review claims](writes.md#review-claims); stale after 3 days with
+  no word from them), the reviewer a re-review is held for, or "Review not
+  claimed yet". The lead line counts them and the review slots taken.
+- **Merged in the last 30 days** (folded): the latest first, when, by whom
+  ("by you" for their own merge), and the first release that carries it: the
+  stable one, or the nightly with no stable release yet, or "not released
+  yet".
+
+Its PRs are those the reader's access shows; bots' are left out. Each opens
+its side panel.
 
 ## Releases
 

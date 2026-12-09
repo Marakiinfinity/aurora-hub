@@ -24,6 +24,7 @@ import {
 export const PAGE_ICONS: Record<string, TablerIcon> = {
   today: IconSunHigh,
   reviews: IconEyeCheck,
+  'my-prs': IconGitPullRequest,
   qa: IconUserCheck,
   'qa-team': IconUserCheck,
   contribute: IconHandFinger,

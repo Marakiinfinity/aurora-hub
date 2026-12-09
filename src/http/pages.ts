@@ -28,6 +28,7 @@ import { openRunsOf, reportedBy } from '../qa/runs.js';
 import { iso } from '../state/pr-state-store.js';
 import { buildBench } from '../widgets/bench.js';
 import { isEpic } from '../widgets/epics.js';
+import { buildMyPrs } from '../widgets/my-prs.js';
 import {
   buildEpic,
   buildIssueDetail,
@@ -461,6 +462,11 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
   app.get('/api/reviews', guarded, async (req) => {
     const viewer = viewerOf(req);
     return buildReviews(viewer.login, (await o.widgets.view(viewer)).snap, new Date());
+  });
+  // The My PRs page: their own PRs, from the snapshot their access shows; claims go stale with time.
+  app.get('/api/my-prs', guarded, async (req) => {
+    const viewer = viewerOf(req);
+    return buildMyPrs(viewer.login, (await o.widgets.view(viewer)).snap, new Date());
   });
   // A planner's View as: the person's Test bench, read only (src/http/viewer.ts).
   app.get('/api/plan/as/:login/qa', guarded, async (req, reply) => {

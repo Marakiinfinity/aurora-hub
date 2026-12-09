@@ -257,6 +257,8 @@ in eleven pull requests; 1 to 3 don't depend on the writes.
   - ⬜ Later: a My PRs page, its own PR (the owner's choice).
 - 🟡 A client metadata document reaches public IPv4 addresses ([#101](https://github.com/Marakiinfinity/aurora-hub/issues/101); task `oauth-public-address`): the address check of `fetchDocument` refused every IPv4 address, because Node's `BlockList` checks an IPv4 address against its IPv6 ranges too and `::ffff:0:0/96` holds them all, so Claude Code (`https://claude.ai/oauth/claude-code-client-metadata`) got "the app's metadata document could not be read". One list per family now (`isPublicAddress`), tested with real public and private addresses of both.
   - To check once deployed: `/mcp` in Claude Code reaches the Hub's Allow page instead of "This app can't sign in".
+- 🟡 My PRs page ([#101](https://github.com/Marakiinfinity/aurora-hub/issues/101), the UI overhaul's PR 14; task `my-prs`): `/my-prs`, under Me for the devs and the maintainers, linked from Today's My PRs strip (the owner's choice; a contributor's stay on Contribute). Their open PRs by whose move it is, in Contribute's rows (the owner's choice), each with its CI, a conflict and who claimed its review (stale or not) or the reviewer a re-review is held for; folded, the ones merged in the last 30 days (the owner's choice), by whom, with the first nightly and stable release that carry them (`GET /api/my-prs`).
+  - To check once deployed: a dev's My PRs against their real PRs: the groups match Contribute's sentences, a claim made from a PR's panel shows on its row after the next push, the merged ones name the builds the Releases page shows.
 
 ## Ideas
 

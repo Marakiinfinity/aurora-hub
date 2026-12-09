@@ -12,6 +12,7 @@ import { CardsFilterBar } from './lens';
 import { useLive } from './live';
 import { MachinesPage } from './Machines';
 import { MergeQueue } from './MergeQueue';
+import { MyPrsPage } from './MyPrs';
 import {
   CARD_PAGES,
   hatsOf,
@@ -239,6 +240,8 @@ function App() {
             <ReleasesPage />
           ) : route.page === 'reviews' ? (
             <ReviewsPage />
+          ) : route.page === 'my-prs' ? (
+            <MyPrsPage />
           ) : route.page === 'ideas' ? (
             <IdeasPage />
           ) : route.page === 'plan' ? (

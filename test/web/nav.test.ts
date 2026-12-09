@@ -44,7 +44,7 @@ const sidebar = (roles: string[], access: Access) =>
 describe('the pages each role is offered', () => {
   it('a dev: Today, the team pages and the project', () => {
     expect(sidebar(['dev'], all)).toEqual({
-      Me: ['Today', 'Reviews', 'My machines'],
+      Me: ['Today', 'Reviews', 'My PRs', 'My machines'],
       Team: ['Pulse', 'Pull requests', 'People', 'Builds', 'Releases', 'Ideas'],
       Project: ['Board', 'Epics and milestones', 'Crashes', 'Tasks'],
     });
@@ -59,7 +59,7 @@ describe('the pages each role is offered', () => {
   });
 
   it('a QA who is also a dev: Today and the QA page both', () => {
-    expect(sidebar(['dev', 'qa'], all).Me).toEqual(['Today', 'Reviews', 'Test bench', 'My machines']);
+    expect(sidebar(['dev', 'qa'], all).Me).toEqual(['Today', 'Reviews', 'My PRs', 'Test bench', 'My machines']);
   });
 
   it('a contributor alone: Contribute, Pulse, Builds, Releases and the project (Ideas only from a link)', () => {
@@ -86,10 +86,16 @@ describe('the pages each role is offered', () => {
 
   it("a maintainer is a dev, as the work engine has it: a QA maintainer gets a dev's pages too", () => {
     const s = sidebar(['qa', 'maintainer'], all);
-    expect(s.Me).toEqual(['Today', 'Reviews', 'Test bench', 'My machines']);
+    expect(s.Me).toEqual(['Today', 'Reviews', 'My PRs', 'Test bench', 'My machines']);
     expect(s.Project).toEqual(['Board', 'Epics and milestones', 'Crashes', 'Tasks']);
     // A contributor who is a dev too: Contribute besides.
-    expect(sidebar(['contributor', 'dev'], all).Me).toEqual(['Today', 'Reviews', 'Contribute', 'My machines']);
+    expect(sidebar(['contributor', 'dev'], all).Me).toEqual([
+      'Today',
+      'Reviews',
+      'My PRs',
+      'Contribute',
+      'My machines',
+    ]);
   });
 
   it("anyone with no known role is offered a dev's pages, as before roles", () => {
@@ -199,7 +205,7 @@ describe('the role selector', () => {
 
   it("a dev planner's Dev view: a dev's pages, no Control room, QA nor Offers", () => {
     expect(picked(['dev'], planner, 'dev')).toEqual({
-      Me: ['Today', 'Reviews', 'My machines'],
+      Me: ['Today', 'Reviews', 'My PRs', 'My machines'],
       Team: ['Pulse', 'Pull requests', 'People', 'Builds', 'Releases', 'Ideas'],
       Project: ['Board', 'Epics and milestones', 'Crashes', 'Tasks'],
     });

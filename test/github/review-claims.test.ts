@@ -339,5 +339,14 @@ describe('the review queue (PR 11b)', () => {
     // Tom's: his re-review first, then the rest; his own claim on #51 first of all.
     const tom = await page('tom');
     expect(tom.queue.map((e: { number: number }) => e.number)).toEqual([51, 54, 50, 52]);
+
+    // The My PRs page: each one's own, with its review claim.
+    const mine = async (who: Who) =>
+      (await app.inject({ url: '/api/my-prs', cookies: { [SESSION_COOKIE]: cookies[who] as string } })).json();
+    const hers = await mine('maya');
+    expect(hers.prs.map((p: { pr: { number: number } }) => p.pr.number)).toEqual([52]);
+    expect(hers.prs[0].claims).toEqual([]);
+    expect(hers.mergedDays).toBe(30);
+    expect((await mine('tom')).prs).toEqual([]);
   });
 });

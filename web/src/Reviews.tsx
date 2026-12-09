@@ -148,7 +148,7 @@ function Row({ e, tag, notes = e.notes }: { e: ReviewQueueEntry; tag?: string; n
 }
 
 /** What a PR's CI and branch say, as review-queue.ps1 prints them for what waits on you. */
-const CI_TEXT: Record<string, string> = {
+export const CI_TEXT: Record<string, string> = {
   Fail: 'CI red',
   Approval: 'CI waits for Approve and run',
   Run: 'CI running',

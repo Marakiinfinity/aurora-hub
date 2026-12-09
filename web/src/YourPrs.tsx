@@ -5,7 +5,7 @@
 // No team-only term on these.
 
 import { IconChevronDown, IconChevronRight } from '@tabler/icons-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { sessionWhy, TRACK } from '../../src/domain/plain-words';
 import { MyEpics } from './MyEpics';
 import { follow } from './route';
@@ -13,7 +13,8 @@ import { Since } from './time';
 import type { ExplainedPr, MyEpic, PrGroup, YourWork } from './types';
 import { Tag, type Tone, WorkRow } from './WorkRow';
 
-const GROUPS: { id: PrGroup; label: string; tone: Tone | null }[] = [
+/** Whose move it is, in the order they are listed: also the My PRs page's (web/src/MyPrs.tsx). */
+export const GROUPS: { id: PrGroup; label: string; tone: Tone | null }[] = [
   { id: 'you', label: 'Needs you', tone: 'amber' },
   { id: 'team', label: 'With the team', tone: 'violet' },
   { id: 'line', label: 'In line', tone: null },
@@ -75,7 +76,8 @@ export function YourPrs({ yours }: { yours: YourWork }) {
   );
 }
 
-function YourPr({ p }: { p: ExplainedPr }) {
+/** One of their PRs: its status sentence and track; `chips`, more beside its own (My PRs: CI, the review claim). */
+export function YourPr({ p, chips }: { p: ExplainedPr; chips?: ReactNode }) {
   const tone: Tone | null = p.group === 'you' ? 'amber' : p.group === 'team' ? 'violet' : null;
   const [open, setOpen] = useState(false);
   return (
@@ -102,8 +104,9 @@ function YourPr({ p }: { p: ExplainedPr }) {
       sinceTitle="Opened"
     >
       <div className="your-pr-more">
-        {p.agent || p.description ? (
+        {p.agent || p.description || chips ? (
           <div className="your-chips">
+            {chips}
             {p.agent ? <Tag tone="teal">Your agent is on it · {p.agent}</Tag> : null}
             {p.description ? (
               <button

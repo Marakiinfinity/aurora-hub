@@ -28,6 +28,7 @@ models leave out the rest.
 | `GET /api/qa/test/:number`              | A QA's test of an issue: its fix and steps, the builds, the run under way, its runs ([below](#qa-test-runs)) | read  |
 | `GET /api/releases?count=`              | The newest stable releases and the PRs merged in each ([below](#releases))                                   | read  |
 | `GET /api/reviews`                      | The reader's review queue, what waits on them, stale claims ([below](#reviews))                              | read  |
+| `GET /api/my-prs`                       | The reader's open PRs by whose move it is, and the ones merged in 30 days ([below](#my-prs))                 | read  |
 | `GET /api/contribute`                   | The issues offered to you to take, and yours; a planner: everyone's ([below](#people-epics-and-milestones))  | read  |
 | `GET /api/plan`                         | The planners' Control room ([below](#people-epics-and-milestones)); 403 for anyone else                      | read  |
 | `GET /api/plan/as/<login>`              | A planner's View as: who they are, their roles and access; 403 for anyone else, 404 for a stranger           | read  |
@@ -168,6 +169,19 @@ state, reviewer, mine, queued, skip, skipKind, notes, ci, conflict }` as the
 port of `review-queue.ps1` gives it (`kind` `re-review`, `crash`, `fix` or
 `new`; `skipKind` why it is out), `stale` (each `{ number, title, url,
 author, login, since, lastWord, days }`) and `staleDays`.
+
+### My PRs
+
+`GET /api/my-prs` is the reader's [My PRs page](dashboard.md#my-prs), at the
+request's time: `login`, `computedAt`; `prs`, their open PRs as Contribute
+gives a contributor's (`pr`, `group` `you`, `team`, `line` or `parked`,
+`reason`, `status`, `track`, `description`, `agent`, `openedAt`), each with
+`claims` (each `{ login, since, stale }`) and `hold` (`{ reviewer, until }`
+while a re-review is held for its previous reviewer, else `null`); `slots`,
+their review slots when their PRs take them; `merged`, the ones merged in
+the last `mergedDays` (30), the latest first, each `{ number, title, url,
+mergedAt, mergedBy, nightly, stable }`, a build `{ tag, name, url }` or
+`null` while none carries it. Bots' PRs are left out.
 
 ### Releases
 

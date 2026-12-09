@@ -469,6 +469,8 @@ const STEPS = [
   { id: 'queue', label: 'Queue' },
 ] as const;
 
+const MY_PRS = '/my-prs';
+
 /** Your open PRs, each through the pipeline's steps (src/domain/pipeline.ts), as Pull requests places them. */
 function MyPrs({ login }: { login: string }) {
   const { data } = useWidget<PullsModel<PrView>>('pulls');
@@ -477,10 +479,14 @@ function MyPrs({ login }: { login: string }) {
   if (!data || !mine.length) return null;
   return (
     <section className="side-panel" aria-labelledby="my-prs">
-      <h3 id="my-prs">My PRs</h3>
+      <h3 id="my-prs">
+        {/* The whole list, with the merged ones, on its page. */}
+        <a href={MY_PRS} onClick={follow(MY_PRS)}>
+          My PRs
+        </a>
+      </h3>
       <ul className="my-prs">
         {mine.map((r) => {
-          // A draft sits before review; waiting on its author (red CI, changes asked), back at review.
           // A draft sits before review; waiting on its author (red CI, changes asked), back at review;
           // held (on hold, waiting for a slot), out of the steps.
           const held = r.lane === 'held';
