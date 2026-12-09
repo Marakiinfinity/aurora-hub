@@ -113,7 +113,8 @@ describe('the My PRs page', () => {
     expect(of(41)?.claims).toEqual([{ login: 'tom', since: daysAgo(1), stale: false }]);
     // No word from river for six days: stale.
     expect(of(42)?.claims).toEqual([{ login: 'river', since: daysAgo(6), stale: true }]);
-    expect(of(44)?.claims).toEqual([]);
+    expect(of(44)).toMatchObject({ claims: [], claimRead: false });
+    expect(of(41)?.claimRead).toBe(true);
     expect(of(41)?.hold).toBeNull();
   });
 
@@ -168,5 +169,21 @@ describe('the My PRs page', () => {
     expect(n51).toMatchObject({ mergedBy: 'maya', nightly: { tag: 'nightly-2', url: 'r/nightly-2' }, stable: null });
     // The first nightly and the first stable release after it.
     expect(n50).toMatchObject({ mergedBy: 'tom', nightly: { tag: 'nightly-1' }, stable: { tag: 'v1.0.0' } });
+  });
+
+  it('finds the stable release among every stable one, past the 20 latest releases', () => {
+    const nightlies = Array.from({ length: 20 }, (_, i) => release(`nightly-${i}`, daysAgo(1 + i * 0.5), true));
+    const m = buildMyPrs(
+      'maya',
+      snap({
+        mergedRecent: [merged(60, { mergedAt: daysAgo(25) })],
+        releases: nightlies,
+        stableReleases: [
+          { tag: 'v1.2.0', name: 'v1.2.0', url: 'r/v1.2.0', prerelease: false, publishedAt: daysAgo(22) },
+          { tag: 'v1.1.0', name: 'v1.1.0', url: 'r/v1.1.0', prerelease: false, publishedAt: daysAgo(40) },
+        ],
+      }),
+    );
+    expect(m.merged[0]?.stable).toEqual({ tag: 'v1.2.0', name: 'v1.2.0', url: 'r/v1.2.0' });
   });
 });

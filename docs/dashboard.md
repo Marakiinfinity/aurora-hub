@@ -28,7 +28,8 @@ the Test bench, "In progress, no PR". The PR panel alone keeps them apart:
 ## Pages and the sidebar
 
 The sidebar (`web/src/Sidebar.tsx`) has three zones: **Me** (your home:
-the Control room, Today, QA or Contribute, then My machines), **Team** (Pulse, Pull requests, People, Builds,
+the Control room, Today, Reviews and My PRs for a dev, QA or Contribute,
+then My machines), **Team** (Pulse, Pull requests, People, Builds,
 Releases; QA and Offers for the planners) and **Project** (Board, Epics and
 milestones, Crashes, Tasks). Its footer holds Priorities and Access (planners),
 Settings, the Hub's status with the live dot, and you with Sign out.
@@ -40,6 +41,7 @@ Which pages it offers follows your roles, from one table
 | --------------------- | --- | ---------------------- | ----------- | ------------ |
 | Control room          | no  | no                     | no          | yes, home    |
 | Today                 | yes | only with another role | no          | yes          |
+| Reviews, My PRs       | yes | no                     | no          | no           |
 | QA                    | no  | yes, as home           | no          | under Team   |
 | Contribute            | no  | no                     | yes, home   | Offers, Team |
 | My machines           | yes | no                     | yes         | no           |
@@ -1150,12 +1152,12 @@ are on Contribute.
   each with its status in a sentence, its track, a description's missing
   parts, and beside them its CI, a conflict with main, and who claimed its
   review ([review claims](writes.md#review-claims); stale after 3 days with
-  no word from them), the reviewer a re-review is held for, or "Review not
-  claimed yet". The lead line counts them and the review slots taken.
+  no word from them), the reviewer a re-review is held for, or, while it
+  waits for a review, "Review not claimed yet". The lead line counts them and the review slots taken.
 - **Merged in the last 30 days** (folded): the latest first, when, by whom
   ("by you" for their own merge), and the first release that carries it: the
-  stable one, or the nightly with no stable release yet, or "not released
-  yet".
+  stable one, or, with no stable release yet, a nightly (the first one while
+  the Hub holds it among its 20 latest releases), or "not released yet".
 
 Its PRs are those the reader's access shows; bots' are left out. Each opens
 its side panel.

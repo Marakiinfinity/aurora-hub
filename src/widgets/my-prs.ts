@@ -17,6 +17,8 @@ export const MERGED_DAYS = 30;
 export interface MyPr extends ExplainedPr {
   /** Who claimed its review (src/domain/review-claims.ts), and whether each claim went stale. */
   claims: { login: string; since: string | null; stale: boolean }[];
+  /** Its claims were read: false for a PR not read with them yet, whose claims are not known. */
+  claimRead: boolean;
   /** A re-review held for its previous reviewer, and until when. */
   hold: { reviewer: string; until: string } | null;
 }
@@ -34,7 +36,11 @@ export interface MyMergedPr {
   url: string;
   mergedAt: string;
   mergedBy: string | null;
-  /** The first nightly and the first stable release published after it merged; null while none is. */
+  /**
+   * The first stable release published after it merged, and the first nightly the snapshot holds
+   * (its 20 latest releases: for an older merge, a later nightly, which carries it too); null while
+   * none is.
+   */
   nightly: CarryingBuild | null;
   stable: CarryingBuild | null;
 }
@@ -63,6 +69,7 @@ export function buildMyPrs(login: string, snap: Snapshot, now = new Date(snap.co
     const hold = claim ? reReviewHold(claim, now) : null;
     return {
       ...p,
+      claimRead: claim !== null,
       claims: claim ? claimStatus(claim, now).map((c) => ({ login: c.login, since: c.since, stale: c.stale })) : [],
       hold: hold ? { reviewer: hold.reviewer, until: hold.until } : null,
     };
@@ -72,7 +79,9 @@ export function buildMyPrs(login: string, snap: Snapshot, now = new Date(snap.co
     .filter((m) => !m.isBot && same(m.author, login) && Date.parse(m.mergedAt) >= since)
     .sort((a, b) => b.mergedAt.localeCompare(a.mergedAt) || b.number - a.number)
     .map((m) => {
+      // The stable side from every stable release: the 20 latest releases, nightlies among them, may not reach it.
       const builds = buildsOf(m.mergedAt, snap.releases);
+      const stable = snap.stableReleases ? buildsOf(m.mergedAt, snap.stableReleases).stable : builds.stable;
       return {
         number: m.number,
         title: m.title,
@@ -80,7 +89,7 @@ export function buildMyPrs(login: string, snap: Snapshot, now = new Date(snap.co
         mergedAt: m.mergedAt,
         mergedBy: m.mergedBy ?? null,
         nightly: carrying(builds.nightly),
-        stable: carrying(builds.stable),
+        stable: carrying(stable),
       };
     });
   return { login, computedAt: snap.computedAt, prs, slots: yours.slots, merged, mergedDays: MERGED_DAYS };

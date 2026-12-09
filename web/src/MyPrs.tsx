@@ -6,6 +6,7 @@
 // pushed: a PR changed.
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { same } from '../../src/domain/review-claims';
 import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
 import { CI_TEXT } from './Reviews';
@@ -17,8 +18,7 @@ import { Tag, type Tone } from './WorkRow';
 import { useWidget } from './widgets';
 import { GROUPS, YourPr } from './YourPrs';
 
-const CI_TONE: Record<string, Tone | 'muted'> = { Fail: 'danger', Approval: 'warn', Run: 'violet', Ok: 'teal' };
-const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const CI_TONE: Record<string, Tone | 'muted'> = { Fail: 'danger', Run: 'violet', Ok: 'teal' };
 
 export function MyPrsPage() {
   setPageTitle('My PRs');
@@ -63,7 +63,7 @@ export function MyPrsPage() {
                 {data.prs
                   .filter((p) => p.group === g.id)
                   .map((p) => (
-                    <YourPr key={p.pr.number} p={p} chips={<Chips p={p} me={data.login} />} />
+                    <YourPr key={p.pr.number} p={p} chips={<Chips p={p} />} />
                   ))}
               </ul>
             </div>
@@ -93,7 +93,7 @@ export function MyPrsPage() {
 }
 
 /** Its CI, who claimed its review (stale or not), and a re-review held for its last reviewer. */
-function Chips({ p, me }: { p: MyPr; me: string }) {
+function Chips({ p }: { p: MyPr }) {
   const ci = p.pr.ci.state;
   return (
     <>
@@ -105,7 +105,7 @@ function Chips({ p, me }: { p: MyPr; me: string }) {
           tone={c.stale ? 'warn' : 'violet'}
           title={c.stale ? 'No word from them on it for a while: the claim went stale' : undefined}
         >
-          {same(c.login, me) ? 'Your own claim' : <>Review claimed by {c.login}</>}
+          Review claimed by {c.login}
           {c.since ? (
             <>
               {' '}
@@ -120,7 +120,10 @@ function Chips({ p, me }: { p: MyPr; me: string }) {
           Re-review held for {p.hold.reviewer}
         </Tag>
       ) : null}
-      {!p.claims.length && !p.hold && !p.pr.draft ? <Tag>Review not claimed yet</Tag> : null}
+      {/* Only while it waits for a review: one reviewed, back with its author or parked needs no claim. */}
+      {p.claimRead && !p.claims.length && !p.hold && p.reason === 'in-review' ? (
+        <Tag>Review not claimed yet</Tag>
+      ) : null}
     </>
   );
 }
@@ -157,7 +160,7 @@ function Merged({ m, me }: { m: MyMergedPr; me: string }) {
         {m.stable ? (
           <>in {build(m.stable)}</>
         ) : m.nightly ? (
-          <>in nightly {build(m.nightly)}, no stable release yet</>
+          <>in {build(m.nightly)}, no stable release yet</>
         ) : (
           'not released yet'
         )}

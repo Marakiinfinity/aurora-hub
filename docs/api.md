@@ -176,7 +176,8 @@ author, login, since, lastWord, days }`) and `staleDays`.
 request's time: `login`, `computedAt`; `prs`, their open PRs as Contribute
 gives a contributor's (`pr`, `group` `you`, `team`, `line` or `parked`,
 `reason`, `status`, `track`, `description`, `agent`, `openedAt`), each with
-`claims` (each `{ login, since, stale }`) and `hold` (`{ reviewer, until }`
+`claims` (each `{ login, since, stale }`), `claimRead` (false for a PR not
+read with its claims yet) and `hold` (`{ reviewer, until }`
 while a re-review is held for its previous reviewer, else `null`); `slots`,
 their review slots when their PRs take them; `merged`, the ones merged in
 the last `mergedDays` (30), the latest first, each `{ number, title, url,

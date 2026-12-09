@@ -163,6 +163,8 @@ export class WidgetService {
       // A QA's Fail (Fix what failed) and an agent's draft waiting: Today's Act now (#101, PRs 9b and 10).
       snap.qaReports,
       snap.drafts,
+      // A release published: My PRs names the builds that carry a merge (./my-prs.ts).
+      snap.releases.map((r) => [r.tag, r.publishedAt]),
       snap.staleDays,
       snap.openPrDays,
       Math.floor(Date.parse(snap.computedAt) / 600_000),

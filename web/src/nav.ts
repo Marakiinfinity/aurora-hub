@@ -87,6 +87,8 @@ export const NAV: NavPage[] = [
     hint: 'your pull requests by whose move it is, their review claims; merged lately, and the builds that carry them',
     needs: 'prs',
     shows: any('dev', 'maintainer'),
+    // A contributor's are on Contribute (the owner's choice): search doesn't send them here either.
+    only: any('dev', 'maintainer'),
   },
   {
     id: 'qa',
