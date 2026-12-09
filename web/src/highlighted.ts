@@ -1,7 +1,7 @@
 // The Team page's Highlighted card and its list (web/src/Highlight.tsx
 // HighlightedCard): whom each highlight is for, as the list's tabs sort
-// them, and the days the list groups them by. Pure, for the card and the
-// tests.
+// them, and the days the list groups them by; and whom the star's popup
+// starts on under View as. Pure, for the card, the popup and the tests.
 
 /** What the list needs of a highlight. */
 export interface Highlighted {
@@ -51,4 +51,22 @@ export function byDay<T extends Highlighted>(list: T[], now: Date): { name: stri
   return DAY_GROUPS.map((name) => ({ name, items: sorted.filter((h) => dayGroup(h.setAt, now) === name) })).filter(
     (g) => g.items.length,
   );
+}
+
+/**
+ * Whom the star's popup starts on: an existing highlight, its own people;
+ * a new one starred from someone's View as, that person, since a planner
+ * starring in someone's queue means it for them; otherwise everyone (empty).
+ */
+export function startingAudience(current: { for: string[] } | undefined, viewing: string | null): string[] {
+  if (current) return current.for;
+  return viewing ? [viewing.toLowerCase()] : [];
+}
+
+/** The people the popup's picker offers, the one viewed as first, the others in their own order. */
+export function viewedFirst<T extends { login: string }>(people: T[], viewing: string | null): T[] {
+  if (!viewing) return people;
+  const v = viewing.toLowerCase();
+  const i = people.findIndex((p) => p.login.toLowerCase() === v);
+  return i <= 0 ? people : [people[i] as T, ...people.slice(0, i), ...people.slice(i + 1)];
 }

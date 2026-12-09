@@ -74,3 +74,36 @@ test('View as is the planners’, from the Control room', async ({ page, browser
   await expect(dev.page.getByText('View as is for the planners.')).toBeVisible();
   await dev.close();
 });
+
+test('a planner’s star stays under View as, to nudge the person viewed', async ({ page, browser }) => {
+  await page.goto('/auth/login?next=/plan/as/someone');
+  await expect(page.getByRole('status').filter({ hasText: 'Viewing as someone' })).toBeVisible();
+  const main = page.locator('main').last();
+  const star = main.getByRole('button', { name: /^Highlight #\d+$/ }).first();
+  await expect(star).toBeVisible();
+  const n = (await star.getAttribute('aria-label'))?.replace('Highlight #', '') ?? '';
+  await star.click();
+  // A new highlight starts on the person viewed: Some people, with them picked.
+  const popup = page.getByRole('dialog', { name: `Highlight #${n}` });
+  await expect(popup.getByRole('button', { name: 'Some people' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(popup.locator('.hp-person')).toHaveText([/someone\s*Dev/]);
+  await expect(popup.getByRole('button', { name: /^Save/ })).toBeEnabled();
+  // Taken off, they head the list of people to add.
+  await popup.getByRole('button', { name: 'Remove someone' }).click();
+  await popup.getByLabel('Add a person').click();
+  await expect(
+    page
+      .getByRole('listbox', { name: `People who can see #${n}` })
+      .getByRole('option')
+      .first(),
+  ).toContainText('someone');
+  // Left unsaved (other specs count the highlights): Escape, as the open list covers Cancel.
+  await popup.getByLabel('Add a person').press('Escape');
+  await expect(popup).toHaveCount(0);
+
+  // The person viewed gets no star on their own page.
+  const them = await own(browser, 'someone');
+  await expect(them.page.locator('main').last().locator('.row-title').first()).toBeVisible();
+  await expect(them.page.getByRole('button', { name: /^(Highlight|Edit the highlight of) #/ })).toHaveCount(0);
+  await them.close();
+});
