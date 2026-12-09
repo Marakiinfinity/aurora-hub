@@ -160,8 +160,8 @@ dashboard](dashboard.md#search-and-pages).
 
 ### Reviews
 
-`GET /api/reviews` is the reader's [Reviews page](dashboard.md#reviews)
-(`/api/plan/as/:login/reviews` for a planner's View as): `login`,
+`GET /api/reviews` is the reader's [Reviews page](dashboard.md#reviews), at
+the request's time: `login`,
 `computedAt`, `queue` (in order), `pending` (`merge`, `decision`) and
 `leftOut`, each PR `{ number, title, url, author, tier, kind, rank, since,
 state, reviewer, mine, queued, skip, skipKind, notes, ci, conflict }` as the

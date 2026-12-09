@@ -457,14 +457,10 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
   };
   app.get('/api/qa', guarded, (req, reply) => qaFor(viewerOf(req), reply));
   // The Reviews page (#101, PR 11b): their review queue, from the PRs their access shows.
-  const reviewsFor = async (viewer: Viewer) => buildReviews(viewer.login, (await o.widgets.view(viewer)).snap);
-  app.get('/api/reviews', guarded, (req) => reviewsFor(viewerOf(req)));
-  // A planner's View as: the person's queue, read only (src/http/viewer.ts).
-  app.get('/api/plan/as/:login/reviews', guarded, async (req, reply) => {
-    const as = await o.viewAs?.(req);
-    if (!as) return reply.code(404).send({ error: 'no View as here' });
-    if ('status' in as) return reply.code(as.status).send({ error: as.error });
-    return reviewsFor(as.viewer);
+  // At the request's time: stale days and holds move on between snapshots.
+  app.get('/api/reviews', guarded, async (req) => {
+    const viewer = viewerOf(req);
+    return buildReviews(viewer.login, (await o.widgets.view(viewer)).snap, new Date());
   });
   // A planner's View as: the person's Test bench, read only (src/http/viewer.ts).
   app.get('/api/plan/as/:login/qa', guarded, async (req, reply) => {

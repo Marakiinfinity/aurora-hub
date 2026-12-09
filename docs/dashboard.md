@@ -1127,8 +1127,13 @@ owner's choice: its tiers here, the planners' order on Today):
 Its PRs are those the reader's access shows; each opens its side panel,
 where its review is claimed. A PR's reviews and answers are read with its
 claims at each read of the open PRs: one not read since the Hub was updated
-counts as unreviewed until its next read. CI is the card's (`prs.ps1`'s),
-and a crash issue is one of the open issues the Hub has.
+counts as unreviewed until its next read. Where the page departs from the
+script: CI is the card's (`prs.ps1`'s, with a run waiting for its
+approval); a crash issue is one of the open issues the Hub has and the
+reader's access shows (bots' left out), linked by the PR's `Closes` or its
+`Refs` lines, so two readers can see a PR in different tiers; a bot is also
+one `hub.config.yaml`'s `bots` names, whatever the case (left out either
+way).
 
 ## Releases
 

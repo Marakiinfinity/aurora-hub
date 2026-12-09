@@ -53,8 +53,11 @@ function ciOf(p: SnapshotPr): QueueCi {
  * sync read them, the rest from the cards. A PR not read with its claims yet
  * (until its next read) has none: unreviewed, claimed by nobody.
  */
-export function queueItemFromSnapshot(p: SnapshotPr, snap: Pick<Snapshot, 'issues'>): QueueItem {
-  const titles = new Map(snap.issues.map((i) => [i.number, i]));
+export function queueItemFromSnapshot(
+  p: SnapshotPr,
+  snap: Pick<Snapshot, 'issues'>,
+  titles: ReadonlyMap<number, { title: string; labels: string[] }> = new Map(snap.issues.map((i) => [i.number, i])),
+): QueueItem {
   const crashIssues = [...new Set([...p.closesIssues, ...(p.refsIssues ?? [])])]
     .filter((n) => {
       const i = titles.get(n);
@@ -94,8 +97,9 @@ export function queueItemFromSnapshot(p: SnapshotPr, snap: Pick<Snapshot, 'issue
 /** `login`'s Reviews page, from the snapshot their access scopes. */
 export function buildReviews(login: string, snap: Snapshot, now = new Date(snap.computedAt)): ReviewsModel {
   const prs = snap.prs;
+  const titles = new Map(snap.issues.map((i) => [i.number, i]));
   const entries = reviewQueue(
-    prs.map((p) => queueItemFromSnapshot(p, snap)),
+    prs.map((p) => queueItemFromSnapshot(p, snap, titles)),
     login,
     now,
   );

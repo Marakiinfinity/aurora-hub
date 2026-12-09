@@ -71,6 +71,10 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
       ...pr(44, { rollup: 'SUCCESS', comments: [[at, WARN]], updatedAt: at }),
       title: 'feat(render): a PR needing a decision',
       author: { login: 'someone' },
+      // The tester's ⚠️, as the review queue reads it: waiting on the tester's decision (reviews.spec).
+      claimComments: {
+        nodes: [{ author: { login: 'tester' }, authorAssociation: 'MEMBER', createdAt: at, body: WARN }],
+      },
       closingIssuesReferences: { nodes: [{ number: 941 }] },
     },
     {

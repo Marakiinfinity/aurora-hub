@@ -10,10 +10,9 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
 import { prPath, signIn } from './route';
-import { Since } from './time';
+import { Ago, Since } from './time';
 import { setPageTitle } from './title';
 import type { ReviewQueueEntry, ReviewsModel, TodayModel } from './types';
-import { useViewAs, viewedPath } from './viewAs';
 import { useWidget } from './widgets';
 
 const KIND_TONE: Record<string, string> = { 're-review': 'violet', crash: 'danger', fix: 'warn', new: 'muted' };
@@ -21,7 +20,7 @@ const KIND_TONE: Record<string, string> = { 're-review': 'violet', crash: 'dange
 export function ReviewsPage() {
   setPageTitle('Reviews');
   const { data: today } = useWidget<TodayModel>('today');
-  const path = viewedPath(useViewAs(), '/api/reviews');
+  const path = '/api/reviews';
   const { data, error } = useQuery<ReviewsModel>({
     queryKey: ['reviews', path, today?.computedAt],
     placeholderData: keepPreviousData,
@@ -67,7 +66,7 @@ export function ReviewsPage() {
         {data.pending.merge.length ? (
           <ul className="reviews-list">
             {data.pending.merge.map((e) => (
-              <Row key={e.number} e={e} notes={e.mine ? [] : ['not claimed: claim it first']} />
+              <Row key={e.number} e={e} notes={[...stateOf(e), ...(e.mine ? [] : ['not claimed: claim it first'])]} />
             ))}
           </ul>
         ) : (
@@ -77,7 +76,7 @@ export function ReviewsPage() {
         {data.pending.decision.length ? (
           <ul className="reviews-list">
             {data.pending.decision.map((e) => (
-              <Row key={e.number} e={e} />
+              <Row key={e.number} e={e} notes={stateOf(e)} />
             ))}
           </ul>
         ) : (
@@ -88,13 +87,13 @@ export function ReviewsPage() {
       <section className="card reviews-section" aria-labelledby="reviews-stale">
         <h2 id="reviews-stale">Stale claims</h2>
         <p className="muted">
-          No word from their reviewer for {data.staleDays} days: still theirs, and off everyone's queue. Ask them before
-          taking one.
+          No word from their reviewer for {data.staleDays} days: still theirs, and off everyone else's queue. Ask them
+          before taking one; a word on the PR, or releasing it, makes yours fresh again.
         </p>
         {data.stale.length ? (
           <ul className="reviews-list">
             {data.stale.map((c) => (
-              <StaleRow key={`${c.number}-${c.login}`} c={c} />
+              <StaleRow key={`${c.number}-${c.login}`} c={c} me={data.login} />
             ))}
           </ul>
         ) : (
@@ -103,14 +102,17 @@ export function ReviewsPage() {
       </section>
 
       <details className="card reviews-section">
-        <summary>
-          <h2 className="reviews-inline">Left out of your queue ({data.leftOut.length})</h2>
-        </summary>
-        <ul className="reviews-list">
-          {data.leftOut.map((e) => (
-            <Row key={e.number} e={e} notes={e.skip ? [e.skip] : []} />
-          ))}
-        </ul>
+        {/* A summary is a button to screen readers: its words, not a heading inside it. */}
+        <summary className="reviews-summary">Left out of your queue ({data.leftOut.length})</summary>
+        {data.leftOut.length ? (
+          <ul className="reviews-list">
+            {data.leftOut.map((e) => (
+              <Row key={e.number} e={e} notes={e.skip ? [e.skip] : []} />
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">Nothing.</p>
+        )}
       </details>
     </div>
   );
@@ -128,14 +130,34 @@ function Row({ e, tag, notes = e.notes }: { e: ReviewQueueEntry; tag?: string; n
       {tag ? <span className={`tag reviews-kind tone-${KIND_TONE[tag] ?? 'muted'}`}>{tag}</span> : null}
       <span className="muted reviews-meta">
         {' '}
-        <PersonLink login={e.author} /> · waiting <Since at={e.since} />
+        <PersonLink login={e.author} /> ·{' '}
+        {/* Since its last review when it was reviewed and nobody answered; waiting otherwise. */}
+        {e.reviewer && e.state !== 'ReReview' ? (
+          <>
+            reviewed <Since at={e.since} />
+          </>
+        ) : (
+          <>
+            waiting <Ago at={e.since} />
+          </>
+        )}
         {notes.length ? ` · ${notes.join(' · ')}` : ''}
       </span>
     </li>
   );
 }
 
-function StaleRow({ c }: { c: ReviewsModel['stale'][number] }) {
+/** What a PR's CI and branch say, as review-queue.ps1 prints them for what waits on you. */
+const CI_TEXT: Record<string, string> = {
+  Fail: 'CI red',
+  Approval: 'CI waits for Approve and run',
+  Run: 'CI running',
+  Ok: 'CI green',
+  None: 'no CI yet',
+};
+const stateOf = (e: ReviewQueueEntry) => [CI_TEXT[e.ci] ?? e.ci, ...(e.conflict ? ['conflict with main'] : [])];
+
+function StaleRow({ c, me }: { c: ReviewsModel['stale'][number]; me: string }) {
   const openPr = useOpenPr();
   return (
     <li className="reviews-row">
@@ -145,7 +167,8 @@ function StaleRow({ c }: { c: ReviewsModel['stale'][number] }) {
       <span className="reviews-title">{c.title}</span>
       <span className="muted reviews-meta">
         {' '}
-        claimed by <PersonLink login={c.login} />
+        {c.login.toLowerCase() === me.toLowerCase() ? 'your claim' : 'claimed by '}
+        {c.login.toLowerCase() === me.toLowerCase() ? null : <PersonLink login={c.login} />}
         {c.since ? (
           <>
             {' '}

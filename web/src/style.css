@@ -5197,8 +5197,10 @@ button.hp-opt:hover {
   margin: var(--sp-2) 0 var(--sp-1);
   font-size: var(--fs-13);
 }
-.reviews-inline {
-  display: inline;
+.reviews-summary {
+  font-size: var(--fs-14);
+  font-weight: 600;
+  cursor: pointer;
 }
 .reviews-list {
   display: flex;

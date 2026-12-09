@@ -13,12 +13,17 @@ test('the Reviews page lists the queue, the stale claims and what is left out', 
   // CI red, a slot, a description: out of it.
   await expect(queue).not.toContainText('a PR with red CI');
 
+  // The tester's ⚠️ on #44, nobody having answered: theirs to decide.
+  const waiting = page.locator('section', { has: page.getByRole('heading', { name: 'Waiting on you' }) });
+  await expect(waiting.locator('.reviews-row', { hasText: 'a PR needing a decision' })).toContainText('CI green');
+  await expect(queue).not.toContainText('a PR needing a decision');
+
   const stale = page.locator('section', { has: page.getByRole('heading', { name: 'Stale claims' }) });
   await expect(stale.locator('.reviews-row', { hasText: 'a PR to review' })).toContainText('claimed by river');
   await expect(stale).toContainText('no word for 4 days');
 
   const left = page.locator('details', { hasText: 'Left out of your queue' });
-  await left.locator('summary').click();
+  await left.getByText(/^Left out of your queue/).click();
   await expect(left.locator('.reviews-row', { hasText: 'a PR with red CI' })).toContainText(
     'CI red: waiting on its author',
   );

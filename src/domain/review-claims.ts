@@ -30,7 +30,7 @@ export const same = (a: string | null | undefined, b: string | null | undefined)
 /** A maintainer's review comment: its heading opens the comment ("Relecture": before English). .NET's \s and \b. */
 export const REVIEW_HEADING = net(String.raw`^\s*## (Review|Relecture|Maintainer review|Changes requested)\b`);
 /** A ✅ verdict line. */
-export const APPROVED_VERDICT = net(String.raw`Verdict ?: ✅`);
+export const APPROVED_VERDICT = net('Verdict ?: ✅');
 
 /** A review comment's kind: Approved (a ✅ verdict), Other (anything else that hands the PR on), or null. */
 export function reviewCommentKind(body: string | null | undefined): 'Approved' | 'Other' | null {

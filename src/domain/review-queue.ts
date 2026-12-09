@@ -35,7 +35,7 @@ import {
 /** Labels that keep a PR out of the queue: on hold, waiting for a review slot, description incomplete. */
 export const QUEUE_SKIP_LABELS = ['on-hold', 'waiting-for-slot', 'needs-description'];
 
-const BLOCKED_VERDICT = net(String.raw`Verdict ?: ❌`);
+const BLOCKED_VERDICT = net('Verdict ?: ❌');
 // .NET's \b, \s and \d: an accented letter is a letter (Test-CrashTitle "précrash" is no crash).
 const CRASH = net(String.raw`\b(crash(es|ed|ing)?|panic(s|ked)?|device lost)\b`);
 const NOT_CRASH = net(String.raw`\bcrash (window|reports?|reporter|triage|handler)\b|\bpanic button`);
@@ -178,6 +178,8 @@ export function queueCiOf(rollup: string | null | undefined, waitsApproval: bool
 /**
  * A PR, from the fields review-queue.ps1 reads, to what the rules need
  * (ConvertTo-QueueItem). `issues`: the issues its body names, by number.
+ * The parity test's: the Hub builds its items from the snapshot
+ * (src/widgets/reviews.ts queueItemFromSnapshot).
  */
 export function queueItemOf(
   node: QueueNode,
