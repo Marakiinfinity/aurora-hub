@@ -9,6 +9,7 @@
 
 import type { AwaitingRun } from '../db/schema.js';
 import type { IssueClaim, IssueOffer } from '../domain/contribute.js';
+import type { DraftKind } from '../domain/drafts.js';
 import { askedForSteps, DESCRIPTION_LABEL, descriptionProblems } from '../domain/pr-description.js';
 import { byCreated, PR_SLOT_LABEL, PR_SLOT_LIMIT, type SlotItem, type SlotPlan, slotPlan } from '../domain/pr-slots.js';
 import { orderPrs, type PrState } from '../domain/pr-state.js';
@@ -228,6 +229,8 @@ export interface Snapshot extends Phase2Snapshot {
    * PR 9b; src/qa/runs.ts standingReports): a Fail is the dev's to act on.
    */
   qaReports?: SnapshotQaReport[];
+  /** Agents' drafts waiting for their person (#101, PR 10; src/issues/drafts.ts): what and where, never their text. */
+  drafts?: SnapshotDraft[];
   /** The claims counting as the assignment, already in `issues` and `board` as their assignees. */
   claims?: IssueClaim[];
   /** Days after which the Hub releases a quiet claim (./quiet-claims.ts); null or absent when it doesn't (`writes.claims` off). */
@@ -911,4 +914,14 @@ export interface SnapshotQaReport {
   url: string | null;
   /** When the Hub moved the board after it (a Fail's Todo): a later move is someone's. */
   movedAt: string | null;
+}
+
+/** An agent's draft waiting, as Today reads it. */
+export interface SnapshotDraft {
+  login: string;
+  number: number;
+  kind: DraftKind;
+  at: string;
+  title: string;
+  url: string;
 }

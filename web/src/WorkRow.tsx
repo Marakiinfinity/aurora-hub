@@ -252,6 +252,7 @@ const REASONS: Record<WorkItem['reason'], { text: string; tone?: Tone; theirs?: 
   're-review': { text: 'Review it again', tone: 'amber', theirs: 'Back for their re-review' },
   'to-test': { text: 'Test it', tone: 'teal', theirs: 'Waiting for their test' },
   'qa-failed': { text: 'Fix what failed', tone: 'danger', theirs: 'Failed QA' },
+  'agent-draft': { text: 'Read the draft', tone: 'violet', theirs: 'A draft waits for them' },
   'runs-to-approve': { text: 'Approve its runs', tone: 'amber', theirs: 'Runs for them to approve' },
   decision: { text: 'Decide', tone: 'warn', theirs: 'For them to decide' },
   'to-merge': { text: 'Merge it', tone: 'amber', theirs: 'For them to merge' },

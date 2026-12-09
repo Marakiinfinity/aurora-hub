@@ -5158,3 +5158,15 @@ button.hp-opt:hover {
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--warn) 10%, transparent);
 }
+/* An agent's draft put in a composer (#101, PR 10): read before posting. */
+.draft-from-agent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  margin: 0 0 var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 3px solid var(--violet);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--violet) 10%, transparent);
+}

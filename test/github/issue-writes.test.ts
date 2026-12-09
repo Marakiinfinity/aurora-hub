@@ -195,6 +195,7 @@ describe('a comment from the panel', () => {
       reopen: false,
       needs: null,
       noClose: null,
+      draft: null,
     });
     const res = await post('dev', '/api/issues/10/comments', { text: '  It still happens on 0.9.5.  ' });
     expect(res.statusCode).toBe(202);

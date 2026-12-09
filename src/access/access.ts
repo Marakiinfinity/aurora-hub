@@ -547,6 +547,8 @@ export function scopeSnapshot(snap: Snapshot, v: Visibility): Snapshot {
       .filter((p) => p.issues.length),
     // A QA's report on an issue they see: its verdict and the tester, as the issue's comment shows.
     qaReports: snap.qaReports?.filter((r) => issueShows(r.number)),
+    // Someone's agent's drafts are theirs alone: what and where, never their text.
+    drafts: snap.drafts?.filter((d) => same(d.login, v.access.login)),
     qaIssues: [],
     recentBugs: [],
     // Merge queue runs are PRs' runs: their branches name the PRs.

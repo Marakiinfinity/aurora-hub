@@ -1040,3 +1040,31 @@ export const qaRuns = pgTable(
     uniqueIndex('qa_runs_open_idx').on(t.issueNumber, t.login).where(sql`${t.state} = 'open'`),
   ],
 );
+
+/**
+ * A person's draft on an issue, written by their agent (#101, PR 10): a
+ * comment, a close (its summary and reason), a reopen (why) or a QA report
+ * (its verdict and text), waiting for them to read it and post it from the
+ * Hub, or discard it. One per person and issue (the owner's choice): a new
+ * one replaces it. Logins in lower case.
+ */
+export const drafts = pgTable(
+  'drafts',
+  {
+    id: serial('id').primaryKey(),
+    login: text('login').notNull(),
+    issueNumber: integer('issue_number').notNull(),
+    kind: text('kind', { enum: ['comment', 'close', 'reopen', 'report'] }).notNull(),
+    text: text('text').notNull(),
+    /** A close's reason, and the issue a duplicate repeats. */
+    reason: text('reason', { enum: ['completed', 'not_planned', 'duplicate'] }),
+    duplicateOf: integer('duplicate_of'),
+    /** A report's verdict. */
+    verdict: text('verdict', { enum: ['pass', 'fail'] }),
+    /** `agent`: written with a token or the MCP sign-in; `page`: from the Hub's own page. */
+    via: text('via', { enum: ['agent', 'page'] }).notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('drafts_person_issue_idx').on(t.login, t.issueNumber)],
+);

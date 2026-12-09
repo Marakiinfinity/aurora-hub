@@ -260,6 +260,7 @@ describe('a Pass', () => {
       },
       fixes: [52],
       noPass: null,
+      draft: null,
     });
 
     // A marker typed in the text is taken out: only the Hub's carries the verdict.

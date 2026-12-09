@@ -38,6 +38,7 @@
 import { areaOpenIn, type Hat, isMaintainer, workRoles } from '../access/access.js';
 import type { WaitingFor } from '../db/schema.js';
 import { offeredTo } from '../domain/contribute.js';
+import { DRAFT_WORDS, type DraftKind } from '../domain/drafts.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import { type Age, ageOf, maintainerWhy, placeOf } from '../domain/pipeline.js';
 import { sessionWhy } from '../domain/plain-words.js';
@@ -109,6 +110,7 @@ export const REASON_CODES = [
   're-review',
   'to-test',
   'qa-failed',
+  'agent-draft',
   // act: a maintainer's
   'runs-to-approve',
   'decision',
@@ -224,6 +226,8 @@ export interface WorkItem {
   record?: ReviewRecord;
   /** The QA's report a `qa-failed` item is about: the tester, when, and its comment (#101, PR 9b). */
   report?: { by: string; at: string; url: string | null };
+  /** An `agent-draft` item's draft: what it is, and when it was written (#101, PR 10). */
+  draft?: { kind: DraftKind; at: string };
 }
 
 export interface MyWork {
@@ -570,6 +574,28 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
       issue: issueView(b.number, b.title, b.url, b.boardStatus),
     });
     (withinLimits(input, entries) ? act : limited).push(item);
+  }
+
+  // Their agent's drafts waiting (#101, PR 10): theirs to read and post, or discard. A report on the test page,
+  // the others in the issue's panel.
+  for (const d of snap.drafts ?? []) {
+    if (!same(d.login, login)) continue;
+    const b = snap.board.find((x) => x.number === d.number);
+    const report = d.kind === 'report';
+    act.push(
+      base({
+        key: `draft-${d.number}`,
+        kind: report ? 'test' : 'issue',
+        relation: report ? 'qa' : 'author',
+        role: report ? 'qa' : d.kind === 'comment' ? hat : planner ? 'planner' : maintainer ? 'maintainer' : hat,
+        reason: 'agent-draft',
+        why: `your agent drafted ${DRAFT_WORDS[d.kind]}`,
+        since: d.at,
+        order: rank(issueInput(d.number, b?.labels ?? [], d.at), entries),
+        issue: issueView(d.number, d.title, d.url, b?.boardStatus ?? null),
+        draft: { kind: d.kind, at: d.at },
+      }),
+    );
   }
 
   // The next reviews: computed here, for a maintainer's moves keep the PRs suggested to them.

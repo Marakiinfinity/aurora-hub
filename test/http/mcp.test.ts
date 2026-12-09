@@ -115,7 +115,7 @@ describe('a 2025 client', () => {
     expect(initialized.body).toBe('');
   });
 
-  it('lists the tools, read-only but for propose_idea, and answers a ping', async () => {
+  it('lists the tools, read-only but for propose_idea and the drafts, and answers a ping', async () => {
     const list = (await legacy('tools/list')).json().result;
     expect(list.resultType).toBeUndefined();
     expect(list.tools.map((t: { name: string }) => t.name)).toEqual([
@@ -127,15 +127,23 @@ describe('a 2025 client', () => {
       'similar_ideas',
       'propose_idea',
       'contribute',
+      'draft',
+      'discard_draft',
       'test_bench',
       'releases',
       'board',
     ]);
     for (const t of list.tools) {
       // It adds an idea in the Hub for the team to vote on, nothing on GitHub.
+      // A draft too waits in the Hub for its person to post; discarding one takes it away.
       expect(t.annotations).toEqual(
-        t.name === 'propose_idea'
-          ? { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+        ['propose_idea', 'draft', 'discard_draft'].includes(t.name)
+          ? {
+              readOnlyHint: false,
+              destructiveHint: t.name === 'discard_draft',
+              idempotentHint: false,
+              openWorldHint: false,
+            }
           : { readOnlyHint: true, openWorldHint: false },
       );
       expect(t.inputSchema.type).toBe('object');

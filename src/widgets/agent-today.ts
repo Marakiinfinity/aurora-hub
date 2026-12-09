@@ -27,6 +27,7 @@ export const NEXT_STEP: Record<ReasonCode, string> = {
   're-review': 'Review it again: the author answered',
   'to-test': 'Test it, then report on the issue',
   'qa-failed': "Read the QA's report, then fix what failed",
+  'agent-draft': 'Read the draft on the Hub, then post it or discard it',
   'runs-to-approve': "Read the contributor's changes, then approve their workflow runs",
   decision: 'Read the review and decide',
   'to-merge': 'Merge it',

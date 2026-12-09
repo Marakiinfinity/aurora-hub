@@ -710,6 +710,21 @@ function itemDetail(i: WorkItem, reasonText: string, openPr: ReturnType<typeof u
       </>
     );
   if (i.kind === 'task') return `${i.tasks[0]?.machine ?? ''}${i.why === 'Open a PR?' ? '' : ` · ${i.why}`}` || null;
+  // Their agent's draft: what, and for a report the test page that posts it (the others, the issue's panel).
+  if (i.reason === 'agent-draft' && i.draft && i.issue) {
+    const testPath = `/qa/test/${i.issue.number}`;
+    return i.draft.kind === 'report' ? (
+      <>
+        {i.why}
+        {' · '}
+        <a href={testPath} onClick={follow(testPath)}>
+          Open your test
+        </a>
+      </>
+    ) : (
+      `${i.why} · open it to read, post or discard`
+    );
+  }
   // Their fix failed the QA's test: who, and the report to read.
   if (i.reason === 'qa-failed' && i.report)
     return (
