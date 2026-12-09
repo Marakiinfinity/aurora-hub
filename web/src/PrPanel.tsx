@@ -399,6 +399,7 @@ function ReviewClaim({ number, claim }: { number: number; claim: NonNullable<PrD
                       <Since at={c.since} />
                     </>
                   ) : null}
+                  {c.stale ? ' ' : null}
                   {c.stale ? (
                     <span className="tag tone-warn" title="Still theirs: ask them before taking it">
                       no word for {c.days} days

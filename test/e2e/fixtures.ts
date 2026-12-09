@@ -114,7 +114,15 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
     },
   ];
   await db.transaction(async (tx) => {
-    for (const n of nodes) await storePrNode(tx, REPO.id, { authorAssociation: 'MEMBER', ...n }, at);
+    // Read as an open PR is, with its review claims' fields: none claimed but #42 (review-claims.spec).
+    const unclaimed = {
+      assignees: { nodes: [] },
+      assignedEvents: { nodes: [] },
+      claimComments: { nodes: [] },
+      claimReviews: { nodes: [] },
+      claimCommits: { nodes: [] },
+    };
+    for (const n of nodes) await storePrNode(tx, REPO.id, { authorAssociation: 'MEMBER', ...unclaimed, ...n }, at);
   });
   await recomputePrStates(db, REPO.id, HIDDEN);
   await storeHead(db, REPO.id, {
