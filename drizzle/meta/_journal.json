@@ -330,6 +330,13 @@
       "when": 1796773025221,
       "tag": "0046_qa-report",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796776370608,
+      "tag": "0047_qa-verdict",
+      "breakpoints": true
     }
   ]
 }

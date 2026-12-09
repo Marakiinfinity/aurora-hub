@@ -108,6 +108,7 @@ export const REASON_CODES = [
   'reviewing',
   're-review',
   'to-test',
+  'qa-failed',
   // act: a maintainer's
   'runs-to-approve',
   'decision',
@@ -221,6 +222,8 @@ export interface WorkItem {
   tasks: TaskRef[];
   /** A PR to review whose author has a reviewer of record: who, and until when it is theirs alone. */
   record?: ReviewRecord;
+  /** The QA's report a `qa-failed` item is about: the tester, when, and its comment (#101, PR 9b). */
+  report?: { by: string; at: string; url: string | null };
 }
 
 export interface MyWork {
@@ -244,6 +247,29 @@ export interface MyWork {
    * "up to" reached, no more PRs suggested until Monday.
    */
   reviewWeek?: { duty: ReviewDuty; done: number; first: boolean; capped: boolean };
+}
+
+/**
+ * Whether a dev picked up an issue whose fix failed the QA's test at `at`
+ * (the owner's choice): its board Status moved since to anything but Todo
+ * (the Fail's own move), it is In progress, or a PR naming it was opened or
+ * pushed since.
+ */
+export function pickedUp(
+  snap: Pick<Snapshot, 'prs'>,
+  number: number,
+  at: string,
+  status: string | null,
+  statusSince: string | null,
+): boolean {
+  const after = (t: string | null | undefined) => !!t && Date.parse(t) > Date.parse(at);
+  if (status === 'In progress' || status === 'Done') return true;
+  if (status !== 'Todo' && after(statusSince)) return true;
+  return snap.prs.some(
+    (p) =>
+      (p.closesIssues.includes(number) || (p.refsIssues ?? []).includes(number)) &&
+      (after(p.createdAt) || after(p.state.lastAuthoredCommitAt)),
+  );
 }
 
 /** Who the work is built for, beyond their login: the roles of their sign-in teams and logins. */
@@ -589,11 +615,13 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
   const onBoard = new Map(snap.board.map((b) => [b.number, b]));
   const claimed = new Set((snap.claims ?? []).filter((c) => same(c.login, login)).map((c) => c.number));
   const issues: Draft[] = [];
+  const failed = new Map((snap.qaReports ?? []).filter((r) => r.verdict === 'fail').map((r) => [r.number, r]));
   for (const i of snap.issues) {
     const b = onBoard.get(i.number);
     if (isEpic(i) || (b && isEpic(b)) || !(b?.assignees ?? i.assignees).some((a) => same(a, login))) continue;
     const status = b?.boardStatus ?? null;
     const claim = claimed.has(i.number);
+    const fail = failed.get(i.number);
     const updated = b?.updatedAt ?? i.updatedAt;
     const linked = prsOf.get(i.number) ?? [];
     const urgent = i.priority === 'Urgent' && (status === 'Triage' || status === 'Todo');
@@ -624,6 +652,16 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
                 age: ageOf('review', since, now, { slow: snap.staleDays * 24, stuck: snap.staleDays * 48 }),
               }
             : {}),
+        }),
+      );
+    else if (fail && !pickedUp(snap, i.number, fail.at, status, b?.statusSince ?? null))
+      // Their fix failed the QA's test (#101, PR 9b): to act on, until they pick it up again (the owner's choice).
+      act.push(
+        item({
+          reason: 'qa-failed',
+          why: `${fail.login}'s test failed`,
+          since: fail.at,
+          report: { by: fail.login, at: fail.at, url: fail.url },
         }),
       );
     else if (status === TO_TEST) others.push(item({ reason: 'with-qa', why: 'with the QA' }));

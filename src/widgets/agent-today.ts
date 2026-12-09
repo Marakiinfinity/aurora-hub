@@ -26,6 +26,7 @@ export const NEXT_STEP: Record<ReasonCode, string> = {
   reviewing: 'Finish your review',
   're-review': 'Review it again: the author answered',
   'to-test': 'Test it, then report on the issue',
+  'qa-failed': "Read the QA's report, then fix what failed",
   'runs-to-approve': "Read the contributor's changes, then approve their workflow runs",
   decision: 'Read the review and decide',
   'to-merge': 'Merge it',
@@ -95,6 +96,8 @@ export interface AgentItem {
   pr: { draft: boolean; ci: string; review: string; conflicting: boolean } | null;
   /** A waiting session: where, and what it waits for. */
   session: { machine: string; task: string | null; waitingFor: string | null; pr: number | null } | null;
+  /** A `qa-failed` item's report: the tester, when, and its comment on GitHub. */
+  report: { by: string; at: string; url: string | null } | null;
 }
 
 export interface AgentToday {
@@ -148,6 +151,7 @@ function agentItem(i: WorkItem): AgentItem {
           pr: i.session.pr?.number ?? null,
         }
       : null,
+    report: i.report ?? null,
   };
 }
 
@@ -211,6 +215,7 @@ export function agentTodayMarkdown(t: AgentToday): string {
         inert(i.why),
         several ? ROLE_NAME[i.role] : null,
         i.person ? `about ${inert(i.person)}` : null,
+        i.report?.url ? `[the report](${i.report.url})` : null,
         i.since ? `since ${i.since.slice(0, 10)}${i.age !== 'fresh' ? `, ${i.age}` : ''}` : null,
       ]
         .filter(Boolean)

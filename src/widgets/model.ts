@@ -223,6 +223,11 @@ export interface Snapshot extends Phase2Snapshot {
   offers?: IssueOffer[];
   /** The merged PRs naming an open issue someone holds: still that issue's PR (Contribute, quiet claims). */
   assignedMerged?: AssignedMergedPr[];
+  /**
+   * Each issue's latest QA report posted from the Hub, when it stands (#101,
+   * PR 9b; src/qa/runs.ts standingReports): a Fail is the dev's to act on.
+   */
+  qaReports?: SnapshotQaReport[];
   /** The claims counting as the assignment, already in `issues` and `board` as their assignees. */
   claims?: IssueClaim[];
   /** Days after which the Hub releases a quiet claim (./quiet-claims.ts); null or absent when it doesn't (`writes.claims` off). */
@@ -892,4 +897,16 @@ export function meOf(work: MyWork): MeModel {
 export function allPrs(snap: Snapshot): PrView[] {
   const humans = snap.prs.filter((p) => !p.isBot);
   return [...visible(humans), ...humans.filter((p) => p.state.hidden)].map(prView);
+}
+
+/** A QA's report on an issue, as Today reads it. */
+export interface SnapshotQaReport {
+  number: number;
+  verdict: 'pass' | 'fail';
+  /** The tester. */
+  login: string;
+  /** When it was posted from the Hub. */
+  at: string;
+  /** Its comment on GitHub. */
+  url: string | null;
 }

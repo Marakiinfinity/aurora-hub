@@ -111,6 +111,7 @@ describe("an agent's Today as Markdown", () => {
         priority: null,
         pr: { draft: false, ci: 'FAIL', review: 'PENDING', conflicting: false },
         session: null,
+        report: null,
       },
       {
         key: 'test-7',
@@ -130,6 +131,7 @@ describe("an agent's Today as Markdown", () => {
         priority: 'High',
         pr: null,
         session: null,
+        report: null,
       },
     ],
     note: UNTRUSTED_NOTE,

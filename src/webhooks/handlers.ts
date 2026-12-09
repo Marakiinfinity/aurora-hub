@@ -20,6 +20,7 @@ import { refsIssues } from '../domain/issue-refs.js';
 import { hasQaLabel } from '../domain/qa.js';
 import { FOR_REPORTER } from '../domain/reporter.js';
 import { rollupState, upsertContext } from '../domain/rollup.js';
+import { readBackReport } from '../qa/runs.js';
 import {
   deleteCrash,
   deleteRelease,
@@ -130,6 +131,17 @@ const pullRequest: Handler = async (tx, p) => {
 
 const issueComment: Handler = async (tx, p) => {
   if (!p.issue?.pull_request) {
+    // A QA's report the Hub posted, back from GitHub (#101, PR 9b): its comment kept, or withdrawn
+    // once deleted or its verdict edited out. Only the Hub's own: matched to the write that posted it.
+    const c = p.comment;
+    if (c?.id && p.issue?.number && (p.action === 'deleted' || /aurora-hub/.test(c.body ?? '')))
+      await readBackReport(tx, {
+        issue: p.issue.number,
+        action: p.action ?? '',
+        id: c.id,
+        body: typeof c.body === 'string' ? c.body : null,
+        author: c.user?.login ?? null,
+      });
     // A QA's note on their issue takes it off their Today, and a reporter's
     // answer on one waiting for them is the Control room's: the refresh reads
     // its comments again. Other plain issues' comments aren't kept.

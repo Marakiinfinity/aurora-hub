@@ -710,6 +710,21 @@ function itemDetail(i: WorkItem, reasonText: string, openPr: ReturnType<typeof u
       </>
     );
   if (i.kind === 'task') return `${i.tasks[0]?.machine ?? ''}${i.why === 'Open a PR?' ? '' : ` · ${i.why}`}` || null;
+  // Their fix failed the QA's test: who, and the report to read.
+  if (i.reason === 'qa-failed' && i.report)
+    return (
+      <>
+        {`${i.why}`}
+        {i.report.url ? (
+          <>
+            {' · '}
+            <a href={i.report.url} target="_blank" rel="noreferrer">
+              Read the report
+            </a>
+          </>
+        ) : null}
+      </>
+    );
   if (i.issue)
     return (
       [

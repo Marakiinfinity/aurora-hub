@@ -21,6 +21,7 @@ import {
   type Verdict,
   withStep,
 } from '../domain/qa-runs.js';
+import { iso } from '../state/pr-state-store.js';
 
 export type RunRow = typeof qaRuns.$inferSelect;
 
@@ -284,4 +285,92 @@ export async function reportWrites(
     .from(githubWrites)
     .where(inArray(githubWrites.id, ids));
   return new Map(rows.map((r) => [r.id, { state: r.state, url: r.url, error: r.error }]));
+}
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+/** The Hub's own line under every comment it posts (src/github/write-queue.ts commentMarker): which write. */
+const WRITE_LINE = /<!-- aurora-hub write (\d+) -->\s*$/;
+/** The report's verdict line, just above it. */
+const VERDICT_LINE = /<!-- aurora-hub qa-report (pass|fail) -->/;
+
+/**
+ * A comment on an issue as the issue_comment webhook brings it back (#101,
+ * PR 9b), when it may be a report the Hub posted: matched to that report by
+ * the Hub's own write line and its author, the tester the Hub wrote as (the
+ * owner's choice: the Hub's reports only, a hand-written one is never read).
+ * Its id is kept; deleted on GitHub, or edited so that it no longer carries
+ * the report's verdict, the report no longer stands. True when it was one.
+ */
+export async function readBackReport(
+  tx: Tx | Db,
+  c: { issue: number; action: string; id: number; body: string | null; author: string | null },
+): Promise<boolean> {
+  const now = new Date().toISOString();
+  if (c.action === 'deleted') {
+    const out = await tx
+      .update(qaRuns)
+      .set({ withdrawnAt: now, updatedAt: now })
+      .where(and(eq(qaRuns.commentId, c.id), eq(qaRuns.state, 'reported')))
+      .returning({ id: qaRuns.id });
+    if (out.length) return true;
+  }
+  const write = Number(WRITE_LINE.exec(c.body ?? '')?.[1]);
+  if (!Number.isSafeInteger(write) || !c.author) return false;
+  const [run] = await tx
+    .select({ id: qaRuns.id, verdict: qaRuns.verdict })
+    .from(qaRuns)
+    .innerJoin(githubWrites, eq(githubWrites.id, qaRuns.reportWrite))
+    .where(
+      and(
+        eq(qaRuns.reportWrite, write),
+        eq(qaRuns.issueNumber, c.issue),
+        eq(qaRuns.state, 'reported'),
+        eq(githubWrites.kind, 'reply'),
+        sql`lower(${githubWrites.asLogin}) = ${c.author.toLowerCase()}`,
+      ),
+    );
+  if (!run) return false;
+  const stands = c.action !== 'deleted' && VERDICT_LINE.exec(c.body ?? '')?.[1] === run.verdict;
+  await tx
+    .update(qaRuns)
+    .set({ commentId: c.id, withdrawnAt: stands ? null : now, updatedAt: now })
+    .where(eq(qaRuns.id, run.id));
+  return true;
+}
+
+/**
+ * Each issue's latest report, when it stands (posted, and not withdrawn
+ * since), from the last `days`: what Today reads (a Fail is the dev's). The
+ * latest decides: a newer Pass on its way, or a report withdrawn, never lets
+ * an older Fail come back.
+ */
+export async function standingReports(
+  db: Db,
+  days = 120,
+  now: Date = new Date(),
+): Promise<{ number: number; verdict: 'pass' | 'fail'; login: string; at: string; url: string | null }[]> {
+  const since = new Date(now.getTime() - days * 86_400_000).toISOString();
+  const rows = await db
+    .select({
+      number: qaRuns.issueNumber,
+      verdict: qaRuns.verdict,
+      login: qaRuns.login,
+      at: qaRuns.endedAt,
+      withdrawn: qaRuns.withdrawnAt,
+      state: githubWrites.state,
+      url: githubWrites.url,
+    })
+    .from(qaRuns)
+    .innerJoin(githubWrites, eq(githubWrites.id, qaRuns.reportWrite))
+    .where(and(eq(qaRuns.state, 'reported'), sql`${qaRuns.endedAt} >= ${since}`))
+    .orderBy(desc(qaRuns.endedAt), desc(qaRuns.id));
+  const latest = new Map<number, (typeof rows)[number]>();
+  for (const r of rows) if (!latest.has(r.number)) latest.set(r.number, r);
+  return [...latest.values()].flatMap((r) =>
+    // Posted on GitHub: one on its way, refused or never sent left nothing on the issue to act on.
+    r.verdict && r.at && r.state === 'done' && !r.withdrawn
+      ? [{ number: r.number, verdict: r.verdict, login: r.login, at: iso(r.at), url: r.url }]
+      : [],
+  );
 }

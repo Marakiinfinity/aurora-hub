@@ -74,6 +74,15 @@ export const AGENT_ITEM_SCHEMA = {
         pr: { type: ['integer', 'null'] },
       },
     },
+    report: {
+      type: ['object', 'null'],
+      description: "A qa-failed item's report: the tester, when, and its comment on GitHub.",
+      properties: {
+        by: { type: 'string' },
+        at: { type: 'string', format: 'date-time' },
+        url: { type: ['string', 'null'] },
+      },
+    },
   },
 };
 

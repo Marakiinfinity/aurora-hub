@@ -27,6 +27,7 @@ import { type PostedReview, weekCounts, weekStart } from '../domain/priorities.j
 import { hasQaLabel, QA_LABEL } from '../domain/qa.js';
 import type { TasksSummary } from '../domain/tasks.js';
 import { loadTeamPriorities } from '../priorities/store.js';
+import { standingReports } from '../qa/runs.js';
 import { iso } from '../state/pr-state-store.js';
 import { loadAgentTasks } from '../work/report.js';
 import type { SnapshotCrash } from './crashes.js';
@@ -233,6 +234,7 @@ export async function loadSnapshot(
     offers: await loadOffers(db),
     claims,
     assignedMerged: await loadAssignedMerged(db, repoId, config, assigned),
+    qaReports: await standingReports(db, 120, new Date(computedAt)),
     linkedIssues: open.map((i) => ({
       number: i.number,
       priority: i.priority,

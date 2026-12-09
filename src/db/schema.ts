@@ -1013,6 +1013,10 @@ export const qaRuns = pgTable(
     verdict: text('verdict', { enum: ['pass', 'fail'] }),
     /** A reported run's comment: the `reply` write that posts it (github_writes). */
     reportWrite: integer('report_write'),
+    /** Its comment on GitHub, once the issue_comment webhook brought it back (PR 9b). */
+    commentId: bigint('comment_id', { mode: 'number' }),
+    /** When its comment was deleted on GitHub, or its verdict edited out: the report no longer stands. */
+    withdrawnAt: ts('withdrawn_at'),
     /** The fix PR the steps came from; null when the issue had none. */
     prNumber: integer('pr_number'),
     steps: jsonb('steps').$type<TestStep[]>().notNull().default([]),

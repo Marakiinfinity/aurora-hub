@@ -545,6 +545,8 @@ export function scopeSnapshot(snap: Snapshot, v: Visibility): Snapshot {
       ?.filter((p) => v.pr({ number: p.number, author: p.author, labels: p.labels, closesIssues: p.issues }))
       .map((p) => ({ ...p, issues: p.issues.filter(issueShows) }))
       .filter((p) => p.issues.length),
+    // A QA's report on an issue they see: its verdict and the tester, as the issue's comment shows.
+    qaReports: snap.qaReports?.filter((r) => issueShows(r.number)),
     qaIssues: [],
     recentBugs: [],
     // Merge queue runs are PRs' runs: their branches name the PRs.
