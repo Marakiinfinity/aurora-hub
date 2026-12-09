@@ -14,6 +14,8 @@ export const WRITE_KINDS = [
   'reply',
   'close',
   'reopen',
+  'review-claim',
+  'review-release',
 ] as const;
 export type WriteKind = (typeof WRITE_KINDS)[number];
 

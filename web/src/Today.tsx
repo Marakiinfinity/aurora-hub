@@ -66,7 +66,7 @@ export function TodayPage() {
   const { view, hats } = useRoleView();
   const data = whole && todayIn(whole, view, hats);
   const viewAs = !!useViewAs();
-  // A planner's stars: every highlight, theirs to change; not under View as, where the page is someone else's.
+  // A planner's stars: every highlight, theirs to change; under View as too, a new one starting on that person.
   const starOf = useStars();
   useEffect(() => {
     setPageTitle('Today');

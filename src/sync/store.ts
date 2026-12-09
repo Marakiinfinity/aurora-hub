@@ -7,6 +7,8 @@ import type { Db } from '../db/client.js';
 import { mergeQueueEntries, prComments, prCommits, pullRequests, repos, reviewLog } from '../db/schema.js';
 import { refsIssues } from '../domain/issue-refs.js';
 import type { GqlPullRequest } from '../domain/pr-input.js';
+import { type ClaimItem, claimItemOf } from '../domain/review-claims.js';
+import { queueEventsOf } from '../domain/review-queue.js';
 import { REVIEW_RELEVANT } from '../webhooks/handlers.js';
 import { storeGraphqlRollup } from './repo-store.js';
 import { logReviews } from './review-log.js';
@@ -70,6 +72,8 @@ export async function storePrNode(tx: Tx, repoId: number, p: GqlPullRequest, fet
     ...(p.mergeable !== undefined ? { mergeable: p.mergeable } : {}),
     additions: p.additions ?? null,
     deletions: p.deletions ?? null,
+    // Its review claims, from an open PR's read (claim-fields.graphql); absent otherwise: left as stored.
+    ...(p.assignees !== undefined ? reviewOf(p) : {}),
     createdAt: p.createdAt ?? null,
     updatedAt: p.updatedAt,
     closedAt: p.closedAt ?? null,
@@ -183,4 +187,30 @@ export async function pruneSyncData(db: Db, now: Date): Promise<{ comments: numb
   await db.delete(reviewLog).where(lt(reviewLog.postedAt, new Date(now.getTime() - REVIEW_LOG_MS).toISOString()));
   const count = (r: unknown) => (Array.isArray(r) ? r.length : ((r as { rows?: unknown[] }).rows?.length ?? 0));
   return { comments: count(comments), rollups: count(rollups) };
+}
+
+/** What the review claims read of a PR's node (src/domain/review-claims.ts). */
+export function reviewClaimOf(p: GqlPullRequest): ClaimItem {
+  return claimItemOf({
+    number: p.number,
+    title: p.title,
+    url: p.url,
+    state: p.state ?? 'OPEN',
+    author: p.author ? { login: p.author.login } : null,
+    assignees: p.assignees ?? { nodes: [] },
+    timelineItems: p.assignedEvents ?? { nodes: [] },
+    comments: p.claimComments ?? { nodes: [] },
+    reviews: p.claimReviews ?? { nodes: [] },
+    authored: p.claimCommits ?? { nodes: [] },
+  });
+}
+
+/** A PR's review claim and its review events by the queue's kinds, from an open PR's read. */
+function reviewOf(p: GqlPullRequest) {
+  const reviewClaim = reviewClaimOf(p);
+  const reviewEvents = queueEventsOf(
+    { comments: p.claimComments ?? { nodes: [] }, reviews: p.claimReviews ?? { nodes: [] } },
+    reviewClaim,
+  );
+  return { reviewClaim, reviewEvents };
 }

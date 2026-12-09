@@ -197,7 +197,11 @@ A planner **highlights** an issue or a PR the team should look at first:
 the star at the end of its row on Today, Pull requests or the Board opens a
 popup with an optional note (200 characters), and who gets it: **everyone**,
 or **some people**, picked among those whose access already shows the item
-(the others are greyed out with a lock, and the API refuses them). There is
+(the others are greyed out with a lock, and the API refuses them). The star is
+there under [View as](dashboard.md#control-room) too, so a planner can nudge someone from
+their own queue: it stays the planner's star and the planner's highlight
+(the person viewed never gets a star), and a new one starts on **some
+people** with that person picked, who also heads the list of people to add. There is
 no limit on how many: planners keep them few.
 
 A highlighted item goes to the top of its own Priority, in every stage and

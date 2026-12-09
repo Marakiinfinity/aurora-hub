@@ -1,5 +1,5 @@
 {
-  "id": "324c3120-239f-4c8e-98a8-5599ddd0547b",
+  "id": "7cc162d9-9b9d-48f6-813f-2417437dd57b",
   "prevId": "208ff907-9624-463e-95c0-a9d21b24ade1",
   "version": "7",
   "dialect": "postgresql",
@@ -785,12 +785,6 @@
         "approved_at": {
           "name": "approved_at",
           "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "approved_by": {
-          "name": "approved_by",
-          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -2156,6 +2150,12 @@
         "merged_by": {
           "name": "merged_by",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "review_claim": {
+          "name": "review_claim",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },

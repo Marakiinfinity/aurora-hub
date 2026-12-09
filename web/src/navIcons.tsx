@@ -7,6 +7,7 @@ import {
   IconBugFilled,
   IconBulb,
   IconDevices,
+  IconEyeCheck,
   IconGift,
   IconGitPullRequest,
   IconHammer,
@@ -22,6 +23,7 @@ import {
 
 export const PAGE_ICONS: Record<string, TablerIcon> = {
   today: IconSunHigh,
+  reviews: IconEyeCheck,
   qa: IconUserCheck,
   'qa-team': IconUserCheck,
   contribute: IconHandFinger,

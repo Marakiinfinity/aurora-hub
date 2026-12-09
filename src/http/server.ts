@@ -26,6 +26,7 @@ import { registerPeople } from './people.js';
 import { registerPlan } from './plan.js';
 import { registerPriorities } from './priorities.js';
 import { registerQaRuns } from './qa-runs.js';
+import { reviewClaims } from './review-claims.js';
 import { registerSearch } from './search.js';
 import { registerStatus } from './status.js';
 import { viewAsOf } from './viewer.js';
@@ -175,6 +176,13 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       bots: deps.bots ?? [],
       widgets: deps.widgets,
     });
+    const claims = reviewClaims({
+      db: deps.db,
+      repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
+      widgets: deps.widgets,
+      writes: { claims: !!deps.writes?.claims, queued: deps.writes?.queued },
+      publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
+    });
     await registerApi(app, {
       db: deps.db,
       viewAs,
@@ -184,7 +192,9 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       bus: deps.bus,
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
       sessionCheckMs: deps.sessionCheckMs,
+      prClaim: claims.claimFor,
     });
+    await claims.register(app);
     await registerAgentApi(app, {
       widgets: deps.widgets,
       bus: deps.bus,

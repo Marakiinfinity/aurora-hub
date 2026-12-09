@@ -39,6 +39,7 @@ import {
 } from '../widgets/pages.js';
 import { buildQa } from '../widgets/qa.js';
 import { buildReleases, RELEASES_SHOWN, type ReleasePr, readBackTo } from '../widgets/releases.js';
+import { buildReviews } from '../widgets/reviews.js';
 import type { Viewer, WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
 import { benchInputs, withClosedToTest } from './bench-data.js';
@@ -455,6 +456,12 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
     };
   };
   app.get('/api/qa', guarded, (req, reply) => qaFor(viewerOf(req), reply));
+  // The Reviews page (#101, PR 11b): their review queue, from the PRs their access shows.
+  // At the request's time: stale days and holds move on between snapshots.
+  app.get('/api/reviews', guarded, async (req) => {
+    const viewer = viewerOf(req);
+    return buildReviews(viewer.login, (await o.widgets.view(viewer)).snap, new Date());
+  });
   // A planner's View as: the person's Test bench, read only (src/http/viewer.ts).
   app.get('/api/plan/as/:login/qa', guarded, async (req, reply) => {
     const as = await o.viewAs?.(req);

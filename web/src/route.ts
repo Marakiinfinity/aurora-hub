@@ -23,6 +23,7 @@ export type Route =
   | { page: 'pulse' }
   | { page: 'machines' }
   | { page: 'releases' }
+  | { page: 'reviews' }
   /** The team's feature ideas, voted on (web/src/Ideas.tsx). */
   | { page: 'ideas' }
   | { page: 'plan' }
@@ -55,6 +56,7 @@ export function parseRoute(path: string): Route {
   if (path === '/pulse') return { page: 'pulse' };
   if (path === '/machines') return { page: 'machines' };
   if (path === '/releases') return { page: 'releases' };
+  if (path === '/reviews') return { page: 'reviews' };
   if (path === '/ideas') return { page: 'ideas' };
   if (path === '/plan') return { page: 'plan' };
   if (path === '/plan/team') return { page: 'team', tab: 'people' };

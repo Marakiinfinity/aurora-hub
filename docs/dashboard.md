@@ -389,6 +389,9 @@ it reads the whole snapshot, which a planner sees anyway.
   it) with their data, as their access scopes it, under a bar saying whose
   it is. It is read only: no Claim, Release, Offer or Withdraw, since a
   write would be the planner's own, never theirs (`src/http/viewer.ts`).
+  The one exception is the planner's star, which is meant as the planner's
+  own: a highlight set from someone's queue, starting on them
+  ([Highlights](priorities.md#highlights)).
   A planner sees everything already, so it reveals nothing new; it shows
   what that person sees, refreshed every minute, without the planner's own
   change marks. Whom: anyone on a sign-in team or the sign-in logins, with
@@ -987,6 +990,17 @@ on Builds.
   listed failed first, each linking to its run (`detailsUrl` / `targetUrl`,
   read with every PR). The last review shows its verdict, its reason and
   its points for a human. **Page** opens the PR page.
+- **Review claim** (side panel, an open PR; #101, PR 11a): who claimed its
+  review and since when, the claim said stale once its reviewer has said
+  nothing for 3 days (still theirs: ask them), and a re-review held for its
+  previous reviewer until when. A reviewer (a dev or a maintainer) has
+  **Claim the review** before reading someone else's PR, refused with why
+  (their own PR, another's claim, a held re-review), and **Release your
+  claim** once their review hands it on; made on GitHub as their
+  assignment with `writes.claims` on ([writes](writes.md#review-claims)).
+  On Today, a PR claimed by someone else or held for its previous reviewer
+  leaves your next reviews, and the ones you claimed come first ("you
+  claimed its review"), the planners' order kept for the rest.
 - **Description** (side panel): what an open PR's description misses, in
   the description check's own words, for PRs ready for review (the check
   skips drafts). The rules are a port of `scripts/tools/pr-description.ps1`
@@ -1084,6 +1098,45 @@ rule, gets builds, the board, milestones, crashes and the latest, and a
 contributor, whose rule shows their own PRs, the releases too. The tiles
 of the pull requests (pull requests, the merge queue, contributors) follow
 who is offered the Pull requests page: a dev and a planner.
+
+## Reviews
+
+**Reviews** (`/reviews`, under Me for the devs and the maintainers; #101,
+PR 11b; `web/src/Reviews.tsx`, the rule `src/widgets/reviews.ts`) is the
+reader's review queue, as the Aurora Viewer's `review-queue.ps1` orders it
+(the port `src/domain/review-queue.ts`, held to it by its parity test; the
+owner's choice: its tiers here, the planners' order on Today):
+
+- **Your queue**: re-reviews (a review the author answered since: a commit
+  of their own, a comment, a review reply; after a ✅ only a commit), then
+  PRs tied to a crash (a linked issue the crash triage signed, or a crash
+  in its title), then fixes (the `fix` label or a `fix(area):` title), then
+  the rest; inside a tier crash, fix, the rest, then the longest waiting.
+  The ones you claimed come before all ([review claims](writes.md#review-claims)).
+  Each says its tier, its author, how long it waits, and notes: claimed by
+  you, last reviewed by someone else, CI waiting for Approve and run or
+  running or none yet, a conflict, the crash issues.
+- **Waiting on you**: your ✅ not merged yet (no commit since, not in the
+  merge queue; one you no longer claim said so) and your ⚠️ waiting on a
+  decision, nobody having answered since.
+- **Stale claims**: the claims, anyone's, with no word from their reviewer
+  for 3 days: still theirs and off everyone's queue, for the team to ask
+  them.
+- **Left out of your queue** (folded): each PR out of it and why: claimed
+  or held for another reviewer, a draft, on hold, waiting for a slot or a
+  description, in the merge queue, approved, waiting on its author or a
+  decision, CI red. Your own PRs and the bots' aren't listed.
+
+Its PRs are those the reader's access shows; each opens its side panel,
+where its review is claimed. A PR's reviews and answers are read with its
+claims at each read of the open PRs: one not read since the Hub was updated
+counts as unreviewed until its next read. Where the page departs from the
+script: CI is the card's (`prs.ps1`'s, with a run waiting for its
+approval); a crash issue is one of the open issues the Hub has and the
+reader's access shows (bots' left out), linked by the PR's `Closes` or its
+`Refs` lines, so two readers can see a PR in different tiers; a bot is also
+one `hub.config.yaml`'s `bots` names, whatever the case (left out either
+way).
 
 ## Releases
 

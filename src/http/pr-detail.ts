@@ -18,6 +18,7 @@ import { lastReviewComment } from '../domain/pr-state.js';
 import { iso } from '../state/pr-state-store.js';
 import { humanDecisions, verdictNote } from '../widgets/findings.js';
 import type { PrView } from '../widgets/model.js';
+import type { PrClaimView } from './review-claims.js';
 
 export type CheckState = 'failure' | 'pending' | 'success' | 'neutral';
 
@@ -31,6 +32,8 @@ export interface PrCheck {
 export interface PrDetail {
   /** As the cards show it; null once the PR is merged or closed. */
   pr: PrView | null;
+  /** Its review claims for the signed-in reader (src/http/review-claims.ts); null for a token's read. */
+  claim?: PrClaimView | null;
   state: 'open' | 'closed' | 'merged';
   summary: {
     title: string;

@@ -16,6 +16,8 @@ fi
 [ -n "${PR_DESCRIPTION_PS1:-}" ] && args+=(-e PR_DESCRIPTION_PS1)
 [ -n "${CRASH_TRIAGE_PS1:-}" ] && args+=(-e CRASH_TRIAGE_PS1)
 [ -n "${PR_SLOTS_PS1:-}" ] && args+=(-e PR_SLOTS_PS1)
+[ -n "${REVIEW_CLAIM_PS1:-}" ] && args+=(-e REVIEW_CLAIM_PS1)
+[ -n "${REVIEW_QUEUE_PS1:-}" ] && args+=(-e REVIEW_QUEUE_PS1)
 # Extra docker run arguments, e.g. NPM_DOCKER_ARGS="--network host -e DATABASE_URL=..."
 # shellcheck disable=SC2206
 [ -n "${NPM_DOCKER_ARGS:-}" ] && args+=($NPM_DOCKER_ARGS)

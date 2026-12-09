@@ -53,6 +53,14 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
       title: 'feat(ui): a PR to review',
       author: { login: 'tester' },
       headRefName: 'feat/a-pr-to-review',
+      // river claimed its review four days ago and has said nothing since: stale (review-claims.spec).
+      assignees: { nodes: [{ login: 'river' }] },
+      assignedEvents: {
+        nodes: [{ createdAt: new Date(now.getTime() - 4 * 86_400_000).toISOString(), assignee: { login: 'river' } }],
+      },
+      claimComments: { nodes: [] },
+      claimReviews: { nodes: [] },
+      claimCommits: { nodes: [] },
     },
     {
       ...pr(43, { rollup: 'FAILURE', updatedAt: at }),
@@ -63,6 +71,10 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
       ...pr(44, { rollup: 'SUCCESS', comments: [[at, WARN]], updatedAt: at }),
       title: 'feat(render): a PR needing a decision',
       author: { login: 'someone' },
+      // The tester's ⚠️, as the review queue reads it: waiting on the tester's decision (reviews.spec).
+      claimComments: {
+        nodes: [{ author: { login: 'tester' }, authorAssociation: 'MEMBER', createdAt: at, body: WARN }],
+      },
       closingIssuesReferences: { nodes: [{ number: 941 }] },
     },
     {
@@ -106,7 +118,15 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
     },
   ];
   await db.transaction(async (tx) => {
-    for (const n of nodes) await storePrNode(tx, REPO.id, { authorAssociation: 'MEMBER', ...n }, at);
+    // Read as an open PR is, with its review claims' fields: none claimed but #42 (review-claims.spec).
+    const unclaimed = {
+      assignees: { nodes: [] },
+      assignedEvents: { nodes: [] },
+      claimComments: { nodes: [] },
+      claimReviews: { nodes: [] },
+      claimCommits: { nodes: [] },
+    };
+    for (const n of nodes) await storePrNode(tx, REPO.id, { authorAssociation: 'MEMBER', ...unclaimed, ...n }, at);
   });
   await recomputePrStates(db, REPO.id, HIDDEN);
   await storeHead(db, REPO.id, {

@@ -5162,3 +5162,52 @@ button.hp-opt:hover {
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--violet) 10%, transparent);
 }
+/* A PR's review claim (#101, PR 11a): who has it, and the reader's Claim or Release. */
+.review-claim {
+  margin: var(--sp-2) 0;
+}
+.review-claim-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+/* Reviews (#101, PR 11b): a reviewer's queue, what waits on them, stale claims, what is left out. */
+.reviews-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.reviews-lead {
+  margin: 0;
+}
+.reviews-section {
+  padding: var(--sp-3);
+}
+.reviews-section h2 {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-14);
+}
+.reviews-sub {
+  margin: var(--sp-2) 0 var(--sp-1);
+  font-size: var(--fs-13);
+}
+.reviews-summary {
+  font-size: var(--fs-14);
+  font-weight: 600;
+  cursor: pointer;
+}
+.reviews-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.reviews-row {
+  overflow-wrap: anywhere;
+}
+.reviews-kind {
+  margin-left: var(--sp-2);
+}

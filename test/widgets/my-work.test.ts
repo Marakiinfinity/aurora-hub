@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fromGraphQl, type GqlPullRequest } from '../../src/domain/pr-input.js';
 import { classify } from '../../src/domain/pr-state.js';
 import type { ReviewDuty, TeamPriorities } from '../../src/domain/priorities.js';
+import type { ClaimItem } from '../../src/domain/review-claims.js';
 import {
   queueEntries,
   reviewHold,
@@ -1122,5 +1123,48 @@ describe("a QA's Fail (#101, PR 9b)", () => {
     expect(pickedUp({ prs: [pushed] }, 38, fail, 'Todo', null)).toBe(true);
     expect(pickedUp({ prs: [{ ...pushed, closesIssues: [], refsIssues: [38] }] }, 38, fail, 'Todo', null)).toBe(true);
     expect(pickedUp({ prs: [p] }, 38, fail, 'Todo', null)).toBe(false);
+  });
+});
+
+describe('review claims on Today (#101, PR 11a)', () => {
+  const claim = (claims: { login: string; since: string | null }[], events: ClaimItem['events'] = []): ClaimItem => ({
+    number: 5,
+    title: 'PR 5',
+    url: 'u5',
+    author: 'bob',
+    state: 'OPEN',
+    claims,
+    said: [],
+    events,
+  });
+  const withClaim = (c: ClaimItem, n = 5) =>
+    snap({ prs: snap().prs.map((p) => (p.number === n ? { ...p, reviewClaim: c } : p)) });
+
+  it('leaves a PR another reviewer claimed out of her next reviews; one she claimed comes first, said so', () => {
+    expect(
+      item(buildMyWork('alice', withClaim(claim([{ login: 'tom', since: RECENT }])), DEV), 'pr-5'),
+    ).toBeUndefined();
+    const mine = buildMyWork('alice', withClaim(claim([{ login: 'Alice', since: RECENT }])), DEV);
+    expect(item(mine, 'pr-5')).toMatchObject({ stage: 'next', reason: 'next-review', why: 'you claimed its review' });
+    const reviews = mine.items.filter((i) => i.reason === 'next-review').map((i) => i.key);
+    expect(reviews[0]).toBe('pr-5');
+    // First in Up next, before her issues too; the other reviews keep their place among them.
+    expect(stages(mine).next[0]).toBe('pr-5');
+    expect(stages(mine).next.slice(1)).toEqual(
+      stages(buildMyWork('alice', snap(), DEV)).next.filter((k) => k !== 'pr-5'),
+    );
+  });
+
+  it('leaves out a re-review held for its previous reviewer, and gives it to them', () => {
+    // Tom asked for changes; bob answered an hour before NOW: tom's for two days.
+    const held = claim(
+      [],
+      [
+        { kind: 'Other', by: 'tom', at: '2026-11-26T10:00:00.000Z' },
+        { kind: 'Commit', by: 'bob', at: '2026-11-28T09:00:00.000Z' },
+      ],
+    );
+    expect(item(buildMyWork('alice', withClaim(held), DEV), 'pr-5')).toBeUndefined();
+    expect(item(buildMyWork('tom', withClaim(held), DEV), 'pr-5')).toMatchObject({ reason: 'next-review' });
   });
 });

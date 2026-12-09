@@ -38,6 +38,8 @@ import {
   sortRanked,
   type TeamPriorities,
 } from '../domain/priorities.js';
+import { type ClaimItem, claimedBy, claimRefusal } from '../domain/review-claims.js';
+import type { QueueEvent } from '../domain/review-queue.js';
 import { buildCrashes, type CrashesModel, type SnapshotCrash } from './crashes.js';
 import { buildEpics, type EpicsModel, isEpic } from './epics.js';
 import { humanDecisions, verdictNote } from './findings.js';
@@ -111,6 +113,10 @@ export interface SnapshotPr {
   closesIssues: number[];
   /** Issues its description refers to (`Refs #n`, src/domain/issue-refs.ts): linked as those it closes are. */
   refsIssues?: number[];
+  /** Its review claims (src/domain/review-claims.ts): who claimed it, its reviews and answers; null until read. */
+  reviewClaim?: ClaimItem | null;
+  /** Its reviews and its author's answers by the review queue's kinds (src/domain/review-queue.ts); null until read. */
+  reviewEvents?: QueueEvent[] | null;
   /** Team members reviewing it now (their reporter and Claude hook): src/widgets/work.ts reviewersByPr. */
   reviewing?: string[];
   /** MERGEABLE, CONFLICTING or UNKNOWN. */
@@ -678,8 +684,11 @@ export function reviewHold(login: string, snap: Snapshot): ReviewHold {
  * name reviewers, only those routed to them (`routed`, routeOf).
  */
 function reviewable(login: string, snap: Snapshot, exclude?: ReadonlySet<number>, routed = true): SnapshotPr[] {
-  // A PR highlighted for them by name is theirs to review, whomever the routing would give it.
+  // A PR highlighted for them by name is theirs to review, whomever the routing would give it; so is
+  // one they claimed (#101, PR 11a): nobody else is offered it.
   const named = namedFor(login, snap);
+  const now = new Date(snap.computedAt);
+  const theirs = (p: SnapshotPr) => !!login && !!p.reviewClaim && claimedBy(p.reviewClaim, login);
   const mineSince = (p: SnapshotPr) =>
     (snap.reviewsPosted ?? []).some(
       (r) => r.pr === p.number && r.author.toLowerCase() === login && r.at >= p.updatedAt,
@@ -693,8 +702,12 @@ function reviewable(login: string, snap: Snapshot, exclude?: ReadonlySet<number>
       !(p.reviewing ?? []).length &&
       p.mergeable !== 'CONFLICTING' &&
       !mineSince(p) &&
+      // Claimed by another reviewer, or a re-review held for its previous one (#101, PR 11a):
+      // never offered, as review-claim.ps1 -Claim would refuse it. Not for the planners' preview
+      // (no login): it has no reviewer to refuse.
+      !(login && p.reviewClaim && claimRefusal(p.reviewClaim, login, now)) &&
       !exclude?.has(p.number) &&
-      (!routed || named.has(p.number) || routeOf(login, p, snap).suggest),
+      (!routed || named.has(p.number) || theirs(p) || routeOf(login, p, snap).suggest),
   );
 }
 
@@ -854,21 +867,29 @@ export function nextReviews(
   const left = reviewWeekOf(login, snap)?.left ?? null;
   const named = left === null ? new Set<number>() : namedFor(login, snap);
   let room = left ?? NEXT_COUNT;
+  const claimed = (p: SnapshotPr) => !!p.reviewClaim && claimedBy(p.reviewClaim, login);
+  const mine = new Set(all.filter(claimed).map((p) => p.number));
   const fits = (n: number) => {
-    if (named.has(n)) return true;
+    // Named for them, or claimed by them: theirs whatever the week's cap.
+    if (named.has(n) || mine.has(n)) return true;
     if (room <= 0) return false;
     room--;
     return true;
   };
-  const items = rankPrs(all, snap, entries, linked, lit)
-    .items.slice(0, NEXT_COUNT)
+  // The reviews they claimed come first, the planners' order kept for the rest (the owner's choice).
+  const firstClaimed = <T extends { item: SnapshotPr }>(list: T[]) => [
+    ...list.filter(({ item }) => mine.has(item.number)),
+    ...list.filter(({ item }) => !mine.has(item.number)),
+  ];
+  const items = firstClaimed(rankPrs(all, snap, entries, linked, lit).items)
+    .slice(0, NEXT_COUNT)
     .filter(({ item }) => fits(item.number));
   const kept = new Set(items.map(({ item }) => item.number));
   // The same order with every limit made a priority: a superset, in the same keys.
   // Past the weekly cap, none: the cap leaves them out, not the limits.
   const soft = entries.map((e) => ({ ...e, hard: false }));
-  const leftOut = rankPrs(all, snap, soft, linked, lit)
-    .items.slice(0, NEXT_COUNT)
+  const leftOut = firstClaimed(rankPrs(all, snap, soft, linked, lit).items)
+    .slice(0, NEXT_COUNT)
     .flatMap(({ item }) => (kept.has(item.number) || named.has(item.number) ? [] : [item]))
     .slice(0, left === null ? NEXT_COUNT : room);
   return { items, leftOut };

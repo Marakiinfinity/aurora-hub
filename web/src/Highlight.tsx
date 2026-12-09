@@ -30,7 +30,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { MAX_HIGHLIGHT_NOTE } from '../../src/domain/priorities';
-import { byDay, forWhom, HIGHLIGHT_TABS, type HighlightTab, inTab } from './highlighted';
+import { byDay, forWhom, HIGHLIGHT_TABS, type HighlightTab, inTab, startingAudience, viewedFirst } from './highlighted';
 import { useProfiles } from './names';
 import { api, put } from './Priorities';
 import { Ago } from './time';
@@ -60,15 +60,19 @@ export function useHighlights(planner: boolean) {
 
 /**
  * The planner's star for a row, as a function of its number and title: nothing
- * for anyone else, nor under View as (the page is someone else's). Every row
- * shares the one list of highlights.
+ * for anyone else. Under View as too, so a planner can nudge someone from
+ * their queue: the star is the signed-in planner's (`me`, never the person
+ * viewed, who gets no star), the highlight is written as the planner's own
+ * (the server takes it from planners only), and a new one starts on that
+ * person. Every row shares the one list of highlights.
  */
 export function useStars(): (n: number | null | undefined, title: string) => ReactNode {
   const { data: me } = useQuery<{ roles: string[]; access: Access | null }>({ queryKey: ['me'], enabled: false });
-  const viewAs = !!useViewAs();
-  const on = !viewAs && me?.access?.from === 'planner' && me.roles.includes('planner');
+  const viewing = useViewAs()?.login ?? null;
+  const on = me?.access?.from === 'planner' && me.roles.includes('planner');
   const highlights = useHighlights(on);
-  return (n, title) => (on && n ? <HighlightButton n={n} title={title} highlights={highlights} /> : null);
+  return (n, title) =>
+    on && n ? <HighlightButton n={n} title={title} highlights={highlights} viewing={viewing} /> : null;
 }
 
 /** The planner's star on a row: filled when highlighted; it opens the popup under it. */
@@ -76,10 +80,13 @@ export function HighlightButton({
   n,
   title,
   highlights,
+  viewing = null,
 }: {
   n: number;
   title: string;
   highlights: ReadonlyMap<number, Highlight>;
+  /** The person viewed as, or null on the planner's own pages. */
+  viewing?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const star = useRef<HTMLButtonElement>(null);
@@ -105,6 +112,7 @@ export function HighlightButton({
           current={h}
           count={highlights.size}
           star={star}
+          viewing={viewing}
           onClose={() => setOpen(false)}
         />
       ) : null}
@@ -118,6 +126,7 @@ function HighlightPopup({
   current,
   count,
   star,
+  viewing,
   onClose,
 }: {
   n: number;
@@ -125,12 +134,14 @@ function HighlightPopup({
   current: Highlight | undefined;
   count: number;
   star: RefObject<HTMLButtonElement | null>;
+  viewing: string | null;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
   const [note, setNote] = useState(current?.note ?? '');
-  const [some, setSome] = useState(!!current?.for.length);
-  const [picked, setPicked] = useState<string[]>(current?.for ?? []);
+  // Starred from someone's View as, a new highlight starts on them: Some people, with them picked.
+  const [some, setSome] = useState(() => startingAudience(current, viewing).length > 0);
+  const [picked, setPicked] = useState<string[]>(() => startingAudience(current, viewing));
   const { nameOf } = useProfiles();
   const [query, setQuery] = useState('');
   const [menu, setMenu] = useState(false);
@@ -196,10 +207,14 @@ function HighlightPopup({
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canSave) save.mutate();
   };
   const q = query.trim().toLowerCase();
-  const offered = (people.data?.people ?? []).filter(
-    (p) =>
-      !picked.includes(p.login.toLowerCase()) &&
-      (!q || p.login.toLowerCase().includes(q) || nameOf(p.login).toLowerCase().includes(q)),
+  // The person viewed as heads the list, should they be taken off and picked again.
+  const offered = viewedFirst(
+    (people.data?.people ?? []).filter(
+      (p) =>
+        !picked.includes(p.login.toLowerCase()) &&
+        (!q || p.login.toLowerCase().includes(q) || nameOf(p.login).toLowerCase().includes(q)),
+    ),
+    viewing,
   );
   const add = (login: string) => {
     setPicked([...picked, login.toLowerCase()]);

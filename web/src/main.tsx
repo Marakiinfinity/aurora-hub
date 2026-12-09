@@ -35,6 +35,7 @@ import { PullsPage } from './Pulls';
 import { PulsePage } from './Pulse';
 import { Activity, Builds, Epics, Milestones } from './phase2';
 import { ReleasesPage } from './Releases';
+import { ReviewsPage } from './Reviews';
 import { actBy, RoleViewContext, saveRoleView, useSavedRoleView } from './roleView';
 import { isLensView, navigate, OFFERS_PATH, teamPath, usePath, useRoute } from './route';
 import { Search } from './Search';
@@ -236,6 +237,8 @@ function App() {
             <MachinesPage login={me?.login} />
           ) : route.page === 'releases' ? (
             <ReleasesPage />
+          ) : route.page === 'reviews' ? (
+            <ReviewsPage />
           ) : route.page === 'ideas' ? (
             <IdeasPage />
           ) : route.page === 'plan' ? (
