@@ -191,7 +191,7 @@ export async function declineIdea(db: Db, id: number, by: string, reason: string
 export async function queueApproved(db: Db): Promise<number[]> {
   return db.transaction(async (tx) => {
     const waiting = await tx
-      .select({ id: featureIdeas.id, author: featureIdeas.author })
+      .select({ id: featureIdeas.id, author: featureIdeas.author, approvedBy: featureIdeas.approvedBy })
       .from(featureIdeas)
       .where(
         and(
@@ -200,8 +200,11 @@ export async function queueApproved(db: Db): Promise<number[]> {
         ),
       )
       .for('update');
+    // Asked for by the planner who approved it; by the Hub for one the votes approved, before Approve.
     for (const i of waiting)
-      await tx.insert(githubWrites).values({ kind: 'open-issue', ideaId: i.id, login: i.author, askedBy: HUB });
+      await tx
+        .insert(githubWrites)
+        .values({ kind: 'open-issue', ideaId: i.id, login: i.author, askedBy: i.approvedBy ?? HUB });
     return waiting.map((i) => i.id);
   });
 }

@@ -281,6 +281,8 @@ describe('its issue', () => {
     expect(await ideaOf(id)).toMatchObject({ state: 'approved', write: null });
     expect(await queueApproved(db)).toEqual([id]);
     expect(await queueApproved(db)).toEqual([]);
+    // Asked for by the planner who approved it, not the Hub.
+    expect((await db.select().from(githubWrites)).map((w) => w.askedBy)).toEqual(['pm']);
     // Turned off again before it was sent: cancelled, then queued again at the next start with it on.
     await abandonQueued(db, [...SWITCHED.claims, ...SWITCHED.status], NOW);
     expect(await writes()).toEqual([['open-issue', id, null, 'cancelled']]);
