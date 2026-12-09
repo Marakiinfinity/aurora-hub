@@ -312,15 +312,21 @@ reaches GitHub until they post it, as themselves, through the kinds above.
   a reopen, why; a QA report, Pass or Fail and its text, for a test under
   way. Each checked as posting it would be: a close or a reopen only for a
   planner or a maintainer and on an issue that allows it, a report only for
-  the QA the board gives the issue to; the draft check reads it, and a
-  marker of the Hub's is taken out of it.
+  the QA the board gives the issue to, with a test under way (Pass only on a
+  checklist every step of which passed or was skipped; its verdict line put
+  first when the agent left it out); the draft check reads it, and a marker
+  of the Hub's is taken out of it.
 - **Who** (the owner's choice): the person's agent, with their read token or
   their MCP sign-in (`draft`, `discard_draft`: [API](api.md#mcp)), as
   `propose_idea` does; the page too.
 - **One per person and issue** (the owner's choice): a new one takes its
   place; posting drops it (a comment posted drops a comment's draft, not a
-  close's); discarded, or 14 days unread, it is gone. Kept in `drafts`
-  (migration 0048).
+  close's); discarded, or 14 days unread, it is gone, and a report with its
+  test dropped. Kept in `drafts` (migration 0048).
+- **Put in where it posts** only as it may be posted now: a close or a
+  reopen the issue no longer allows (closed, reopened, an open PR naming it
+  since) comes into the comment box, saying so; a Pass the checklist no
+  longer allows leaves the verdict to its person.
 - **Where** (the owner's choice): an Act now item on their Today, **Read
   the draft** (`agent-draft`), and the draft waiting, prefilled and marked
   as drafted by their agent, in the issue's panel (a comment, a close, a

@@ -289,8 +289,11 @@ Its changes, for the QA the board gives the issue to, from the Hub's page
 - `POST /api/qa/test/:number/run/draft` `{"kind":"report","verdict","text"}`:
   their agent's report drafted for their test under way (409 `none`
   without one), for the QA the board gives the issue to, with their read
-  token, MCP sign-in or the page; the draft check applies (422). The page's
-  `report.draft` gives it back; posting the report drops it.
+  token, MCP sign-in or the page; checked as posting it would be (409
+  `not-clean` for a Pass on an unclean checklist, the same length) and by
+  the draft check (422); its verdict line is put first when missing. The
+  page's `report.draft` gives it back; posting the report, or dropping the
+  test, drops it.
 
 Another reader gets 403 on the others. `run` in `GET` is the reader's own
 open run, even once the issue is no longer given to them: the page opens
