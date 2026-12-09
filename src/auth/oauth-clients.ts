@@ -158,7 +158,11 @@ export function isDocumentId(id: string): boolean {
   }
 }
 
-const PRIVATE = new BlockList();
+// One list per family: a BlockList checks an IPv4 address against its IPv6
+// ranges too, through their IPv4-mapped form, and ::ffff:0:0/96 holds every
+// IPv4 address, so one shared list refused them all.
+const PRIVATE_V4 = new BlockList();
+const PRIVATE_V6 = new BlockList();
 for (const [net, bits] of [
   ['0.0.0.0', 8],
   ['10.0.0.0', 8],
@@ -174,7 +178,7 @@ for (const [net, bits] of [
   ['203.0.113.0', 24],
   ['224.0.0.0', 3],
 ] as const)
-  PRIVATE.addSubnet(net, bits, 'ipv4');
+  PRIVATE_V4.addSubnet(net, bits, 'ipv4');
 for (const [net, bits] of [
   ['::', 127],
   ['fc00::', 7],
@@ -187,7 +191,12 @@ for (const [net, bits] of [
   ['2002::', 16],
   ['2001:db8::', 32],
 ] as const)
-  PRIVATE.addSubnet(net, bits, 'ipv6');
+  PRIVATE_V6.addSubnet(net, bits, 'ipv6');
+
+/** Whether an address is on the public internet: none of the Hub's own network, nor a reserved range. */
+export function isPublicAddress(address: string, family: number): boolean {
+  return family === 6 ? !PRIVATE_V6.check(address, 'ipv6') : !PRIVATE_V4.check(address, 'ipv4');
+}
 
 const MAX_DOCUMENT = 64 * 1024;
 const LOOKUP_MS = 3000;
@@ -217,7 +226,7 @@ async function addressesOf(host: string) {
 export const fetchDocument: FetchDocument = async (url) => {
   if (url.protocol !== 'https:' || (url.port !== '' && url.port !== '443')) throw new Error('not https on port 443');
   const addresses = await addressesOf(url.hostname.replace(/^\[|\]$/g, ''));
-  if (!addresses.length || addresses.some((a) => PRIVATE.check(a.address, a.family === 6 ? 'ipv6' : 'ipv4')))
+  if (!addresses.length || addresses.some((a) => !isPublicAddress(a.address, a.family)))
     throw new Error('not a public address');
   const abort = AbortSignal.timeout(FETCH_MS);
   const res = await fetch(url, { redirect: 'error', signal: abort, headers: { accept: 'application/json' } });

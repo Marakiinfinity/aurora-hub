@@ -238,6 +238,8 @@ in eleven pull requests; 1 to 3 don't depend on the writes.
   - ⬜ Later: allowing the Hub to comment as you from the test page goes through GitHub and comes back to the start page, not the test.
   - ⬜ Later: Today's To test leaves out the closed issues still waiting for their test, which the Test bench now has.
 - ⬜ PR 9b to 11: the QA report's verdict read back from the webhook and a Fail on the dev's Today (9b), agents' drafts, review claims ([#101](https://github.com/Marakiinfinity/aurora-hub/issues/101)).
+- 🟡 A client metadata document reaches public IPv4 addresses ([#101](https://github.com/Marakiinfinity/aurora-hub/issues/101); task `oauth-public-address`): the address check of `fetchDocument` refused every IPv4 address, because Node's `BlockList` checks an IPv4 address against its IPv6 ranges too and `::ffff:0:0/96` holds them all, so Claude Code (`https://claude.ai/oauth/claude-code-client-metadata`) got "the app's metadata document could not be read". One list per family now (`isPublicAddress`), tested with real public and private addresses of both.
+  - To check once deployed: `/mcp` in Claude Code reaches the Hub's Allow page instead of "This app can't sign in".
 
 ## Ideas
 

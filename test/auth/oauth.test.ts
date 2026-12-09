@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApiToken, MAX_TOKENS_PER_USER } from '../../src/auth/api-tokens.js';
-import { allowedRedirect, fetchDocument, redirectMatches } from '../../src/auth/oauth-clients.js';
+import { allowedRedirect, fetchDocument, isPublicAddress, redirectMatches } from '../../src/auth/oauth-clients.js';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Membership } from '../../src/auth/team.js';
@@ -537,5 +537,26 @@ describe('reading a metadata document', () => {
       await expect(fetchDocument(new URL(url)), url).rejects.toThrow('not a public address');
     await expect(fetchDocument(new URL('https://8.8.8.8:8443/c.json'))).rejects.toThrow('port 443');
     await expect(fetchDocument(new URL('http://8.8.8.8/c.json'))).rejects.toThrow('https');
+  });
+
+  it('reaches public addresses of both families', () => {
+    for (const [address, family] of [
+      ['160.79.104.10', 4],
+      ['140.82.112.3', 4],
+      ['8.8.8.8', 4],
+      ['2607:6bc0::10', 6],
+      ['2001:4860:4860::8888', 6],
+    ] as const)
+      expect(isPublicAddress(address, family), address).toBe(true);
+    for (const [address, family] of [
+      ['10.0.0.1', 4],
+      ['192.168.1.20', 4],
+      ['100.64.0.1', 4],
+      ['::1', 6],
+      ['::ffff:a00:1', 6],
+      ['::ffff:808:808', 6],
+      ['fe80::1', 6],
+    ] as const)
+      expect(isPublicAddress(address, family), address).toBe(false);
   });
 });
