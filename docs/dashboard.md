@@ -389,6 +389,9 @@ it reads the whole snapshot, which a planner sees anyway.
   it) with their data, as their access scopes it, under a bar saying whose
   it is. It is read only: no Claim, Release, Offer or Withdraw, since a
   write would be the planner's own, never theirs (`src/http/viewer.ts`).
+  The one exception is the planner's star, which is meant as the planner's
+  own: a highlight set from someone's queue, starting on them
+  ([Highlights](priorities.md#highlights)).
   A planner sees everything already, so it reveals nothing new; it shows
   what that person sees, refreshed every minute, without the planner's own
   change marks. Whom: anyone on a sign-in team or the sign-in logins, with
