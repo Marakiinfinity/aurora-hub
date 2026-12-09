@@ -545,6 +545,12 @@ export function scopeSnapshot(snap: Snapshot, v: Visibility): Snapshot {
       ?.filter((p) => v.pr({ number: p.number, author: p.author, labels: p.labels, closesIssues: p.issues }))
       .map((p) => ({ ...p, issues: p.issues.filter(issueShows) }))
       .filter((p) => p.issues.length),
+    // A QA's report on an issue they see: its verdict and the tester, as the issue's comment shows.
+    qaReports: snap.qaReports?.filter((r) => issueShows(r.number)),
+    // Agents' drafts on the issues they see: what and where, never the text. Each person's Today
+    // takes their own (./widgets/my-work.ts); this scoped snapshot is shared by everyone with the
+    // same rule, so it never keeps one person's alone. A planner's View as sees that one waits.
+    drafts: snap.drafts?.filter((d) => issueShows(d.number)),
     qaIssues: [],
     recentBugs: [],
     // Merge queue runs are PRs' runs: their branches name the PRs.

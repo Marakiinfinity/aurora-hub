@@ -195,6 +195,7 @@ describe('a comment from the panel', () => {
       reopen: false,
       needs: null,
       noClose: null,
+      draft: null,
     });
     const res = await post('dev', '/api/issues/10/comments', { text: '  It still happens on 0.9.5.  ' });
     expect(res.statusCode).toBe(202);
@@ -419,5 +420,122 @@ describe('reopening from the panel', () => {
     expect(gh.calls).toEqual(['comment #11 as mai', 'reopen #11', 'status #11 Todo']);
     expect(await issue(11)).toMatchObject({ state: 'open', stateReason: 'reopened', boardStatus: 'Todo' });
     expect((await loadWriteLog(db))[0]?.text).toBe('got #11 reopened on GitHub');
+  });
+});
+
+describe("an agent's draft (PR 10)", () => {
+  /** The person's agent: their read token, no page, no Origin. */
+  const agent = async (who: Who, path: string, body: unknown) => {
+    const { createApiToken } = await import('../../src/auth/api-tokens.js');
+    const t = await createApiToken(db, PEOPLE[who].id, 'read', new Date());
+    return app.inject({
+      method: 'POST',
+      url: path,
+      headers: { authorization: `Bearer ${t?.token}` },
+      payload: body as object,
+    });
+  };
+  const today = async (who: Who) => {
+    await widgets.refresh();
+    const res = await app.inject({ url: '/api/me/work', cookies: { [SESSION_COOKIE]: cookies[who] as string } });
+    return res.json().items as { key: string; stage: string; reason: string; why: string; draft?: object }[];
+  };
+
+  it('waits in the panel and on Today, then goes once its person posts it; nothing reaches GitHub before', async () => {
+    const res = await agent('dev', '/api/issues/10/draft', { kind: 'comment', text: 'It still happens on 0.9.5.' });
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ issue: 10, draft: { kind: 'comment', via: 'agent' } });
+    expect(await rows()).toEqual([]);
+    expect((await detail('dev', 10)).github.draft).toMatchObject({
+      kind: 'comment',
+      text: 'It still happens on 0.9.5.',
+    });
+    expect((await today('dev')).find((i) => i.key === 'draft-10')).toMatchObject({
+      stage: 'act',
+      reason: 'agent-draft',
+      why: 'your agent drafted a comment',
+      draft: { kind: 'comment' },
+    });
+    // Theirs alone.
+    expect((await detail('pm', 10)).github.draft).toBeNull();
+    expect((await today('pm')).find((i) => i.key === 'draft-10')).toBeUndefined();
+
+    expect((await post('dev', '/api/issues/10/comments', { text: 'It still happens on 0.9.5.' })).statusCode).toBe(202);
+    expect((await detail('dev', 10)).github.draft).toBeNull();
+    expect((await today('dev')).find((i) => i.key === 'draft-10')).toBeUndefined();
+  });
+
+  it('one per issue: a new one takes its place; posting another kind leaves it; discarded, it is gone', async () => {
+    await agent('pm', '/api/issues/10/draft', { kind: 'comment', text: 'First.' });
+    await agent('pm', '/api/issues/10/draft', { kind: 'close', text: 'Fixed by #20.', reason: 'completed' });
+    expect((await detail('pm', 10)).github.draft).toMatchObject({
+      kind: 'close',
+      text: 'Fixed by #20.',
+      reason: 'completed',
+    });
+    await post('pm', '/api/issues/10/comments', { text: 'A word first.' });
+    expect((await detail('pm', 10)).github.draft).toMatchObject({ kind: 'close' });
+    expect((await today('pm')).find((i) => i.key === 'draft-10')).toBeDefined();
+    expect((await post('pm', '/api/issues/10/draft/discard', {})).statusCode).toBe(200);
+    expect((await detail('pm', 10)).github.draft).toBeNull();
+    // Its Today item goes with it, without waiting for another change.
+    await new Promise((r) => setTimeout(r, 100));
+    const res = await app.inject({ url: '/api/me/work', cookies: { [SESSION_COOKIE]: cookies.pm as string } });
+    expect(res.json().items.find((i: { key: string }) => i.key === 'draft-10')).toBeUndefined();
+    expect((await post('pm', '/api/issues/10/draft/discard', {})).statusCode).toBe(404);
+  });
+
+  it('is what its person may post: a close or a reopen is a planner’s or a maintainer’s, on an issue that allows it', async () => {
+    expect((await agent('dev', '/api/issues/10/draft', { kind: 'close', text: 'Done.' })).statusCode).toBe(403);
+    expect((await agent('pm', '/api/issues/11/draft', { kind: 'close', text: 'Done.' })).json().error).toBe(
+      'already closed',
+    );
+    expect((await agent('pm', '/api/issues/12/draft', { kind: 'close', text: 'Done.' })).statusCode).toBe(409);
+    expect((await agent('pm', '/api/issues/10/draft', { kind: 'reopen', text: 'Back.' })).json().error).toBe(
+      'already open',
+    );
+    expect((await agent('mai', '/api/issues/11/draft', { kind: 'reopen', text: 'It came back.' })).statusCode).toBe(
+      201,
+    );
+    const dup = await agent('pm', '/api/issues/10/draft', { kind: 'close', text: 'Same.', reason: 'duplicate' });
+    expect(dup.json().error).toMatch(/duplicateOf/);
+    expect(
+      (
+        await agent('pm', '/api/issues/10/draft', {
+          kind: 'close',
+          text: 'Same.',
+          reason: 'duplicate',
+          duplicateOf: 999,
+        })
+      ).statusCode,
+    ).toBe(400);
+  });
+
+  it('is checked as a comment is, and refused where the Hub writes nothing, from another page, or out of sight', async () => {
+    const flagged = await agent('dev', '/api/issues/10/draft', { kind: 'comment', text: 'Claude found it.' });
+    expect(flagged.statusCode).toBe(422);
+    expect(flagged.json().problems).toEqual([{ found: 'Claude', why: 'names an AI assistant' }]);
+    // A marker of the Hub's is the Hub's alone to add.
+    await agent('dev', '/api/issues/10/draft', { kind: 'comment', text: 'Hi <!-- aurora-hub qa-report pass -->' });
+    expect((await detail('dev', 10)).github.draft.text).toBe('Hi');
+    expect(
+      (await agent('dev', '/api/issues/10/draft', { kind: 'report', text: 'x', verdict: 'pass' })).json().error,
+    ).toMatch(/test/);
+    expect(
+      (await post('dev', '/api/issues/10/draft', { kind: 'comment', text: 'Hi' }, 'https://elsewhere.test')).statusCode,
+    ).toBe(403);
+    expect((await agent('cleo', '/api/issues/10/draft', { kind: 'comment', text: 'Hi' })).statusCode).toBe(404);
+    await app.close();
+    widgets.stop();
+    await build({ issues: false, status: true });
+    expect((await agent('dev', '/api/issues/10/draft', { kind: 'comment', text: 'Hi' })).json()).toMatchObject({
+      code: 'off',
+    });
+  });
+
+  it('shows in the panel without the leave to comment, which posting it needs', async () => {
+    await agent('dev', '/api/issues/10/draft', { kind: 'comment', text: 'Hi.' });
+    granted.delete(PEOPLE.dev.id);
+    expect((await detail('dev', 10)).github).toMatchObject({ needs: 'grant', draft: { kind: 'comment' } });
   });
 });

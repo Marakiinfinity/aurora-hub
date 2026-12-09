@@ -1,0 +1,53 @@
+# What the review claims read of an open PR (src/domain/review-claims.ts, the
+# port of review-claim.ps1), with its query's limits: its assignees and when
+# each was assigned, the last 40 comments, 20 reviews and 30 commits. Apart
+# from PrFields, whose limits are prs.ps1's; open PRs only.
+fragment ClaimFields on PullRequest {
+  assignees(first: 10) {
+    nodes {
+      login
+    }
+  }
+  assignedEvents: timelineItems(itemTypes: [ASSIGNED_EVENT], last: 10) {
+    nodes {
+      ... on AssignedEvent {
+        createdAt
+        assignee {
+          ... on User {
+            login
+          }
+        }
+      }
+    }
+  }
+  claimComments: comments(last: 40) {
+    nodes {
+      author {
+        login
+      }
+      authorAssociation
+      createdAt
+      body
+    }
+  }
+  claimReviews: reviews(last: 20) {
+    nodes {
+      author {
+        login
+      }
+      authorAssociation
+      state
+      submittedAt
+    }
+  }
+  claimCommits: commits(last: 30) {
+    nodes {
+      commit {
+        committedDate
+        parents {
+          totalCount
+        }
+      }
+    }
+  }
+}

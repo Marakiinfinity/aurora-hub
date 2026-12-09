@@ -163,6 +163,7 @@ once per time it gets there. The reasons, the same for all your devices:
   #3935");
 - CI failed on your PR, changes were asked on it, or it conflicts with main;
 - an issue is given to you to test;
+- your fix failed the QA's test (a QA's Fail, posted from the Hub);
 - a PR needs your decision, as a [maintainer](access.md#the-maintainer-role).
 
 Red CI again after a fix (a new commit) is announced again; one that stays

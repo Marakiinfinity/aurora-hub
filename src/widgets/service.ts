@@ -160,6 +160,9 @@ export class WidgetService {
       snap.mergedRecent,
       // A held issue's PR merging moves its claim (./quiet-claims.ts): the planners' Check on the claim.
       snap.assignedMerged,
+      // A QA's Fail (Fix what failed) and an agent's draft waiting: Today's Act now (#101, PRs 9b and 10).
+      snap.qaReports,
+      snap.drafts,
       snap.staleDays,
       snap.openPrDays,
       Math.floor(Date.parse(snap.computedAt) / 600_000),

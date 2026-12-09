@@ -34,6 +34,7 @@ import { PROMPTS, promptList, type Read } from './mcp-prompts.js';
 import {
   boardMarkdown,
   contributeMarkdown,
+  draftedMarkdown,
   ideasMarkdown,
   issueMarkdown,
   prMarkdown,
@@ -89,6 +90,8 @@ interface Tool {
   url: (args: Record<string, unknown>) => string | { error: string };
   /** A tool that writes: POSTs `body(args)` to its address. Read-only otherwise (GET). */
   body?: (args: Record<string, unknown>) => object;
+  /** A write that takes something away (a draft discarded). */
+  destructive?: boolean;
   /** The text an agent reads; the JSON is the structured content. */
   text?: (data: unknown, args: Record<string, unknown>) => string;
 }
@@ -249,6 +252,65 @@ export const TOOLS: Tool[] = [
     text: (data) => contributeMarkdown(data as ContributeModel),
   },
   {
+    name: 'draft',
+    title: 'Draft a comment, a close, a reopen or a QA report',
+    description:
+      'Drafts, on an issue, what the reader would post on GitHub: it is kept on the Hub for them to read, edit and ' +
+      'post themselves, or discard; nothing reaches GitHub until they do. One draft per issue: a new one replaces ' +
+      'theirs. `kind`: `comment`; `close` (the summary posted first, then the issue closed: `reason` completed, ' +
+      'not_planned or duplicate with `duplicate_of`; for planners and maintainers, on an issue no open PR names and not an epic); ' +
+      '`reopen` (why, then reopened; planners and maintainers); `report` (a QA report, `verdict` pass or fail, for ' +
+      "the issue's QA with a test under way on it; Pass only with every step passed or skipped; the Hub starts it " +
+      "with its verdict line). Write as the repository's procedure asks: in English, facts " +
+      "only; name no AI assistant and don't say it was written by one; mention no one with @. A close says what " +
+      'fixed it (the PRs) and the version that has it; a report says what was tested, on which build, and what ' +
+      'failed. The answer says where the draft waits.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        issue: { type: 'integer', minimum: 1 },
+        kind: { type: 'string', enum: ['comment', 'close', 'reopen', 'report'] },
+        text: { type: 'string', minLength: 1 },
+        reason: { type: 'string', enum: ['completed', 'not_planned', 'duplicate'] },
+        duplicate_of: { type: 'integer', minimum: 1 },
+        verdict: { type: 'string', enum: ['pass', 'fail'] },
+      },
+      required: ['issue', 'kind', 'text'],
+      additionalProperties: false,
+    },
+    url: (a) => {
+      const n = positive(a.issue);
+      if (!n) return { error: 'issue is an issue number' };
+      return a.kind === 'report' ? `/api/qa/test/${n}/run/draft` : `/api/issues/${n}/draft`;
+    },
+    body: (a) => ({
+      kind: a.kind,
+      text: a.text,
+      ...(a.reason !== undefined ? { reason: a.reason } : {}),
+      ...(a.duplicate_of !== undefined ? { duplicateOf: a.duplicate_of } : {}),
+      ...(a.verdict !== undefined ? { verdict: a.verdict } : {}),
+    }),
+    text: (data) => draftedMarkdown(data as { issue: number; draft: { kind: string } }),
+  },
+  {
+    name: 'discard_draft',
+    title: 'Discard a draft',
+    description: "Drops the reader's draft waiting on an issue, whatever its kind.",
+    inputSchema: {
+      type: 'object',
+      properties: { issue: { type: 'integer', minimum: 1 } },
+      required: ['issue'],
+      additionalProperties: false,
+    },
+    url: (a) => {
+      const n = positive(a.issue);
+      return n ? `/api/issues/${n}/draft/discard` : { error: 'issue is an issue number' };
+    },
+    body: () => ({}),
+    destructive: true,
+    text: (_data, a) => `The draft on #${a.issue} is discarded.\n`,
+  },
+  {
     name: 'test_bench',
     title: 'Test bench',
     description:
@@ -311,14 +373,14 @@ export const TOOLS: Tool[] = [
 ];
 
 const toolList = () =>
-  TOOLS.map(({ name, title, description, inputSchema, outputSchema, body }) => ({
+  TOOLS.map(({ name, title, description, inputSchema, outputSchema, body, destructive }) => ({
     name,
     title,
     description,
     inputSchema,
     ...(outputSchema ? { outputSchema } : {}),
     annotations: body
-      ? { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+      ? { readOnlyHint: false, destructiveHint: !!destructive, idempotentHint: false, openWorldHint: false }
       : { readOnlyHint: true, openWorldHint: false },
   }));
 

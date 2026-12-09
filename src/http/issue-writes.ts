@@ -5,9 +5,12 @@
 //   POST /api/issues/:n/comments {text}                     anyone who sees the issue
 //   POST /api/issues/:n/close   {text, reason, duplicateOf?} planners and maintainers
 //   POST /api/issues/:n/reopen  {text}                      planners and maintainers
+//   POST /api/issues/:n/draft   {kind, text, reason?, duplicateOf?}  an agent's draft of one of these
+//   POST /api/issues/:n/draft/discard                        drops it
 //
-// The page only (a session, the Hub's exact Origin): an agent drafts, its
-// human posts (#101). A comment the draft check refuses (src/domain/
+// Posting is the page's only (a session, the Hub's exact Origin): an agent
+// drafts, with its person's read token or MCP sign-in, and its human posts
+// (#101). A comment the draft check refuses (src/domain/
 // draft-check.ts) is a 422 that says what to take out. What each person may
 // do on an issue is given with it (`github` in GET /api/issues/:n).
 
@@ -20,8 +23,10 @@ import type { Db } from '../db/client.js';
 import { issues, pullRequests } from '../db/schema.js';
 import { withClaims } from '../domain/contribute.js';
 import { draftProblems, MAX_COMMENT } from '../domain/draft-check.js';
+import { type DraftKind, draftFrom } from '../domain/drafts.js';
 import { withoutMarkers } from '../domain/qa-runs.js';
 import { CLOSE_REASONS, type CloseReason } from '../github/writes.js';
+import { draftOn, dropDraft, saveDraft } from '../issues/drafts.js';
 import { queueClose, queueReopen, queueReply } from '../issues/store.js';
 import { isEpic } from '../widgets/epics.js';
 import type { IssueActions } from '../widgets/pages.js';
@@ -45,6 +50,9 @@ type IssueRow = typeof issues.$inferSelect;
 
 const may = (roles: readonly string[]) => isPlanner(roles) || roles.includes(MAINTAINER_ROLE);
 
+/** The drafts the issue panel posts: a report is the test page's. */
+const PANEL_KINDS: readonly DraftKind[] = ['comment', 'close', 'reopen'];
+
 export function issueWrites(o: IssueWritesOptions) {
   let repoId: number | null = null;
   const repo = async () => (repoId ??= await findRepoId(o.db, o.repo.owner, o.repo.name));
@@ -67,11 +75,8 @@ export function issueWrites(o: IssueWritesOptions) {
     return pr?.n ?? null;
   }
 
-  /** What `user` may write on `issue` from the Hub; null when the Hub writes nothing on issues. */
-  async function actionsFor(user: SessionUser, issue: IssueRow): Promise<IssueActions | null> {
-    if (!o.writes.issues || !o.granted) return null;
-    if (!(await o.granted(user.id)))
-      return { comment: false, close: false, reopen: false, needs: 'grant', noClose: null };
+  /** What `user`'s role and the issue allow, their leave to comment as them aside: a draft needs no more. */
+  async function rightsOf(user: Pick<SessionUser, 'roles'>, issue: IssueRow) {
     const mayClose = may(user.roles);
     let noClose: string | null = null;
     if (mayClose && issue.state === 'open') {
@@ -84,12 +89,19 @@ export function issueWrites(o: IssueWritesOptions) {
           : null;
     }
     return {
-      comment: true,
       close: mayClose && issue.state === 'open' && noClose === null,
       reopen: mayClose && issue.state === 'closed',
-      needs: null,
       noClose,
     };
+  }
+
+  /** What `user` may write on `issue` from the Hub, and their agent's draft waiting; null when the Hub writes nothing on issues. */
+  async function actionsFor(user: SessionUser, issue: IssueRow): Promise<IssueActions | null> {
+    if (!o.writes.issues || !o.granted) return null;
+    const draft = await draftOn(o.db, user.login, issue.number, PANEL_KINDS);
+    if (!(await o.granted(user.id)))
+      return { comment: false, close: false, reopen: false, needs: 'grant', noClose: null, draft };
+    return { comment: true, needs: null, ...(await rightsOf(user, issue)), draft };
   }
 
   /** The issue `req`'s reader may see, as GET /api/issues/:n shows it; null otherwise. */
@@ -153,13 +165,79 @@ export function issueWrites(o: IssueWritesOptions) {
     };
     const done = (reply: FastifyReply) => {
       o.writes.queued?.();
+      // Their draft's Today item, gone with it.
+      o.widgets.schedule();
       return reply.code(202).send({ queued: true });
     };
+
+    // Agents' drafts (#101, PR 10): an agent drafts with its person's read token or MCP sign-in, and its
+    // person posts it from the panel, or discards it. A session's comes from the Hub's page only.
+    const sameOriginForSession = async (req: FastifyRequest, reply: FastifyReply) => {
+      if (req.authVia !== 'token' && req.headers.origin !== origin)
+        return reply.code(403).send({ error: 'cross-origin request refused' });
+    };
+    const drafting = { preHandler: [app.requireUser, sameOriginForSession] };
+    const numberOf = (req: FastifyRequest) => {
+      const n = Number((req.params as { number: string }).number);
+      return Number.isSafeInteger(n) && n > 0 && n < 1e9 ? n : null;
+    };
+
+    app.post('/api/issues/:number/draft', drafting, async (req, reply) => {
+      const number = numberOf(req);
+      if (!number) return reply.code(400).send({ error: 'not an issue number' });
+      if (!o.writes.issues || !o.granted)
+        return reply.code(403).send({ error: 'this Hub writes nothing on issues (writes.issues)', code: 'off' });
+      const issue = await visible(req, number);
+      if (!issue) return reply.code(404).send({ error: `no issue #${number}` });
+      const d = draftFrom(req.body, PANEL_KINDS);
+      if ('error' in d)
+        return reply.code(400).send({
+          error: `${d.error}${(req.body as { kind?: unknown })?.kind === 'report' ? ': a report is drafted on the test (/api/qa/test/:number/run/draft)' : ''}`,
+        });
+      const user = req.user as SessionUser;
+      // What their person may post: a close or a reopen is a planner's or a maintainer's, on an issue that allows it.
+      if (d.kind === 'close' || d.kind === 'reopen') {
+        const r = await rightsOf(user, issue);
+        if (!r[d.kind])
+          return reply.code(r.noClose && d.kind === 'close' ? 409 : 403).send({
+            error:
+              d.kind === 'close' && r.noClose
+                ? r.noClose
+                : issue.state === (d.kind === 'close' ? 'closed' : 'open')
+                  ? `already ${d.kind === 'close' ? 'closed' : 'open'}`
+                  : `planners and maintainers ${d.kind}`,
+          });
+        if (d.duplicateOf !== null) {
+          const [target] = await o.db
+            .select({ n: issues.number })
+            .from(issues)
+            .where(and(eq(issues.repoId, issue.repoId), eq(issues.number, d.duplicateOf)));
+          if (!target || d.duplicateOf === number)
+            return reply.code(400).send({ error: `no issue #${d.duplicateOf} here to be a duplicate of` });
+        }
+      }
+      const problems = draftProblems(d.text);
+      if (problems.length) return reply.code(422).send({ error: 'take out what the draft check found', problems });
+      const draft = await saveDraft(o.db, user.login, number, d, req.authVia === 'token' ? 'agent' : 'page');
+      o.widgets.schedule();
+      return reply.code(201).send({ issue: number, draft });
+    });
+
+    // Theirs, whatever its kind: the person (or their agent) takes it back.
+    app.post('/api/issues/:number/draft/discard', drafting, async (req, reply) => {
+      const number = numberOf(req);
+      if (!number) return reply.code(400).send({ error: 'not an issue number' });
+      if (!(await dropDraft(o.db, (req.user as SessionUser).login, number)))
+        return reply.code(404).send({ error: `no draft of yours on #${number}` });
+      o.widgets.schedule();
+      return { issue: number, discarded: true };
+    });
 
     app.post('/api/issues/:number/comments', { preHandler: app.requireSession }, async (req, reply) => {
       const g = await gate(req, reply);
       if (!g) return reply;
       await queueReply(o.db, g.issue.number, g.login, g.text);
+      await dropDraft(o.db, g.login, g.issue.number, ['comment']);
       return done(reply);
     });
 
@@ -188,6 +266,7 @@ export function issueWrites(o: IssueWritesOptions) {
         if (!target) return reply.code(400).send({ error: `no issue #${duplicateOf} here to be a duplicate of` });
       }
       await queueClose(o.db, g.issue.number, g.login, g.text, { reason, duplicateOf, board: o.writes.status });
+      await dropDraft(o.db, g.login, g.issue.number, ['close']);
       return done(reply);
     });
 
@@ -199,6 +278,7 @@ export function issueWrites(o: IssueWritesOptions) {
           .code(403)
           .send({ error: g.issue.state === 'open' ? 'already open' : 'planners and maintainers reopen' });
       await queueReopen(o.db, g.issue.number, g.login, g.text, o.writes.status);
+      await dropDraft(o.db, g.login, g.issue.number, ['reopen']);
       return done(reply);
     });
   }

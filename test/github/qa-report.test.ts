@@ -12,15 +12,17 @@ import { createApiToken } from '../../src/auth/api-tokens.js';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
-import { githubWrites, issues } from '../../src/db/schema.js';
+import { githubWrites, issues, qaRuns } from '../../src/db/schema.js';
 import { reportMarker } from '../../src/domain/qa-runs.js';
 import { CANCELLED, commentMarker, loadWriteLog, processWrite } from '../../src/github/write-queue.js';
 import type { BoardItem, CloseReason, GitHubWriter, RestIssue } from '../../src/github/writes.js';
 import { buildServer } from '../../src/http/server.js';
+import { standingReports } from '../../src/qa/runs.js';
 import { localBus } from '../../src/redis.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
 import { storeIssueNode } from '../../src/sync/repo-store.js';
 import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
+import { handlers } from '../../src/webhooks/handlers.js';
 import { WidgetService } from '../../src/widgets/service.js';
 import { pr } from '../fixtures/prs/cases.js';
 import { testDb } from '../helpers/db.js';
@@ -29,6 +31,7 @@ const ORIGIN = 'https://hub.example.test';
 const REPO = { id: 1000001, owner: 'Aurora-Viewer', name: 'Aurora-Viewer', defaultBranch: 'main' };
 const ANN = { id: 201, login: 'qa-ann', name: null, avatarUrl: null };
 const BEN = { id: 202, login: 'qa-ben', name: null, avatarUrl: null };
+const DEV = { id: 203, login: 'dev', name: null, avatarUrl: null };
 
 const STEPS = (n: number) => `Closes #${n}
 
@@ -204,6 +207,7 @@ beforeEach(async () => {
   await build();
   cookies.ann = await createSession(db, ANN, new Date(), ['qa']);
   cookies.ben = await createSession(db, BEN, new Date(), ['qa']);
+  cookies.dev = await createSession(db, DEV, new Date(), ['dev']);
 });
 afterEach(async () => {
   widgets.stop();
@@ -256,6 +260,7 @@ describe('a Pass', () => {
       },
       fixes: [52],
       noPass: null,
+      draft: null,
     });
 
     // A marker typed in the text is taken out: only the Hub's carries the verdict.
@@ -465,5 +470,195 @@ describe('a report', () => {
     expect(res.statusCode).toBe(409);
     expect(res.json()).toMatchObject({ code: 'steps' });
     expect(await rows()).toEqual([]);
+  });
+});
+
+describe('a report read back from GitHub (PR 9b)', () => {
+  /** The issue_comment webhook, as GitHub sends it for a comment on issue `n`. */
+  const webhook = (
+    n: number,
+    action: string,
+    id: number,
+    body: string,
+    author = 'qa-ann',
+    updatedAt = new Date().toISOString(),
+  ) =>
+    db.transaction((tx) =>
+      // biome-ignore lint/style/noNonNullAssertion: the handler is there
+      handlers.issue_comment!(tx, {
+        action,
+        issue: { number: n, node_id: `I_${n}`, labels: [{ name: 'qa-assigned' }], user: { login: 'someone' } },
+        comment: {
+          id,
+          body,
+          user: { login: author },
+          html_url: `https://github.com/x/issues/${n}#issuecomment-${id}`,
+          updated_at: updatedAt,
+        },
+        repository: { id: REPO.id, name: REPO.name, owner: { login: REPO.owner } },
+      }),
+    );
+  const todayOf = async (who = 'dev') => {
+    await widgets.refresh();
+    return (await read('/api/me/work', who)).json().items as { key: string; stage: string; reason: string }[];
+  };
+  const failedItem = async () => (await todayOf()).find((i) => i.key === 'issue-35');
+
+  it("puts a Fail on the dev's Today once posted, and keeps the comment's id when GitHub sends it back", async () => {
+    await tested(35, ['passed', 'failed']);
+    await report(35, 'fail', 'Step 2 fails.');
+    // On its way: nothing to act on yet.
+    expect((await failedItem())?.reason).not.toBe('qa-failed');
+    await work();
+    expect(await failedItem()).toMatchObject({ stage: 'act', reason: 'qa-failed' });
+    const body = gh.comments[0]?.body as string;
+    await webhook(35, 'created', 9001, body);
+    expect((await db.select().from(qaRuns))[0]).toMatchObject({ commentId: 9001, withdrawnAt: null });
+  });
+
+  it('withdraws it once its verdict is edited out or the comment deleted, and takes it back with the verdict', async () => {
+    await tested(35, ['failed', null]);
+    await report(35, 'fail', 'Broken.');
+    await work();
+    const body = gh.comments[0]?.body as string;
+    await webhook(35, 'created', 9001, body);
+    await webhook(35, 'edited', 9001, body.replace(reportMarker('fail'), ''));
+    expect(await standingReports(db)).toEqual([]);
+    expect((await failedItem())?.reason).not.toBe('qa-failed');
+    await webhook(35, 'edited', 9001, body);
+    expect((await standingReports(db)).map((r) => [r.number, r.verdict])).toEqual([[35, 'fail']]);
+    await webhook(35, 'deleted', 9001, body);
+    expect(await standingReports(db)).toEqual([]);
+  });
+
+  it('reads only its own reports: another author, or a write it never made, changes nothing', async () => {
+    await tested(35, ['failed', null]);
+    await report(35, 'fail', 'Broken.');
+    await work();
+    const body = gh.comments[0]?.body as string;
+    await webhook(35, 'edited', 9001, body.replace(reportMarker('fail'), ''), 'dev');
+    await webhook(35, 'edited', 9002, `${reportMarker('pass')}\n\n${commentMarker(999)}`);
+    expect((await db.select().from(qaRuns))[0]).toMatchObject({ commentId: null, withdrawnAt: null });
+    expect((await standingReports(db)).map((r) => r.verdict)).toEqual(['fail']);
+  });
+
+  it('takes the latest report: a Pass after the Fail ends it, even before it is posted', async () => {
+    await tested(36, []);
+    await report(36, 'fail', 'Still there.');
+    await work();
+    expect((await standingReports(db)).map((r) => [r.number, r.verdict])).toEqual([[36, 'fail']]);
+    await tested(36, []);
+    await report(36, 'pass', 'Gone now.');
+    expect(await standingReports(db)).toEqual([]);
+    await work();
+    expect((await standingReports(db)).map((r) => [r.number, r.verdict])).toEqual([[36, 'pass']]);
+  });
+
+  it('withdraws a report rewritten whole, the Hub’s lines gone with the rest, and ignores a late older delivery', async () => {
+    await tested(35, ['failed', null]);
+    await report(35, 'fail', 'Broken.');
+    await work();
+    const body = gh.comments[0]?.body as string;
+    await webhook(35, 'created', 9001, body, 'qa-ann', '2026-12-10T10:00:00Z');
+    await webhook(35, 'edited', 9001, 'Never mind, it works for me.', 'qa-ann', '2026-12-10T11:00:00Z');
+    expect(await standingReports(db)).toEqual([]);
+    // The created delivery again, come late: older than the edit, it changes nothing.
+    await webhook(35, 'edited', 9001, body, 'qa-ann', '2026-12-10T10:00:00Z');
+    expect(await standingReports(db)).toEqual([]);
+  });
+
+  it('reads the verdict just above the Hub’s write line: one typed in the text above counts for nothing', async () => {
+    await tested(35, ['failed', null]);
+    // The tester's text can't carry a marker (taken out when posted); a text edited on GitHub can.
+    await report(35, 'fail', 'Broken.');
+    await work();
+    const body = gh.comments[0]?.body as string;
+    await webhook(35, 'created', 9001, `${reportMarker('pass')}\n${body}`);
+    expect((await standingReports(db)).map((r) => r.verdict)).toEqual(['fail']);
+  });
+
+  it('counts a report GitHub posted though its write failed, once its comment comes back', async () => {
+    await tested(35, ['failed', null]);
+    await report(35, 'fail', 'Broken.');
+    await work();
+    const body = gh.comments[0]?.body as string;
+    await db.update(githubWrites).set({ state: 'failed', url: null }).where(eq(githubWrites.kind, 'reply'));
+    expect(await standingReports(db)).toEqual([]);
+    await webhook(35, 'created', 9001, body);
+    expect(await standingReports(db)).toMatchObject([
+      { number: 35, verdict: 'fail', url: 'https://github.com/x/issues/35#issuecomment-9001' },
+    ]);
+  });
+
+  it('skips a newer report that never reached GitHub, and knows when the Hub moved the board after a Fail', async () => {
+    await tested(35, ['failed', null]);
+    await report(35, 'fail', 'Broken.');
+    await work();
+    const [fail] = await standingReports(db);
+    expect(fail).toMatchObject({ verdict: 'fail', movedAt: expect.any(String) });
+    await tested(35, ['failed', null]);
+    gh.refuse.add('qa-ann');
+    await report(35, 'fail', 'Still broken.');
+    await work();
+    expect(await standingReports(db)).toEqual([fail]);
+  });
+});
+
+describe("an agent's report drafted (PR 10)", () => {
+  const agentDraft = async (n: number, body: object, person = ANN) => {
+    const t = await createApiToken(db, person.id, 'read', new Date());
+    return app.inject({
+      method: 'POST',
+      url: `/api/qa/test/${n}/run/draft`,
+      headers: { authorization: `Bearer ${t?.token}` },
+      payload: body,
+    });
+  };
+
+  it("waits on the test page and the tester's Today, and goes once they post their report", async () => {
+    // No test under way: nothing to draft a report of.
+    expect((await agentDraft(35, { kind: 'report', verdict: 'fail', text: 'Step 2 fails.' })).json()).toMatchObject({
+      code: 'none',
+    });
+    await tested(35, ['passed', 'failed']);
+    const res = await agentDraft(35, { kind: 'report', verdict: 'fail', text: 'Step 2 fails.' });
+    expect(res.statusCode).toBe(201);
+    expect((await read('/api/qa/test/35')).json().report.draft).toMatchObject({
+      kind: 'report',
+      verdict: 'fail',
+      text: '**QA: ❌ Fail**\n\nStep 2 fails.',
+      via: 'agent',
+    });
+    await widgets.refresh();
+    const items = (await read('/api/me/work')).json().items as { key: string; reason: string; kind: string }[];
+    expect(items.find((i) => i.key === 'draft-35')).toMatchObject({ reason: 'agent-draft', kind: 'test' });
+    expect(await rows()).toEqual([]);
+    await report(35, 'fail', 'Step 2 fails.');
+    expect((await db.select().from((await import('../../src/db/schema.js')).drafts)).map((d) => d.issueNumber)).toEqual(
+      [],
+    );
+  });
+
+  it('is checked as posting it: Pass on a clean checklist only; starts with its verdict; goes with the test', async () => {
+    await tested(35, ['passed', 'failed']);
+    const pass = await agentDraft(35, { kind: 'report', verdict: 'pass', text: 'Fine.' });
+    expect(pass.statusCode).toBe(409);
+    expect(pass.json()).toMatchObject({
+      code: 'not-clean',
+      error: 'Pass needs every step passed or skipped: 1 failed',
+    });
+    await agentDraft(35, { kind: 'report', verdict: 'fail', text: 'Step 2 fails.' });
+    expect((await read('/api/qa/test/35')).json().report.draft.text).toBe('**QA: ❌ Fail**\n\nStep 2 fails.');
+    // Dropped with its test: nothing left to report on.
+    await send('POST', '/api/qa/test/35/run/drop');
+    const { drafts } = await import('../../src/db/schema.js');
+    expect(await db.select().from(drafts)).toEqual([]);
+  });
+
+  it("is the issue's QA's alone, with a verdict", async () => {
+    await tested(35, ['passed', 'passed']);
+    expect((await agentDraft(35, { kind: 'report', verdict: 'pass', text: 'Fine.' }, BEN)).statusCode).toBe(404);
+    expect((await agentDraft(35, { kind: 'report', text: 'Fine.' })).json().error).toMatch(/verdict/);
+    expect((await agentDraft(35, { kind: 'comment', text: 'Fine.' })).json().error).toMatch(/kind/);
   });
 });

@@ -1,3 +1,5 @@
+# 25 a page, as review-claim.ps1 reads them: with each PR's last 40 comments for its
+# review claims (claim-fields.graphql), a page of 50 can pass GitHub's time limit.
 query OpenPrs($owner: String!, $name: String!, $endCursor: String) {
   rateLimit {
     cost
@@ -12,13 +14,14 @@ query OpenPrs($owner: String!, $name: String!, $endCursor: String) {
     defaultBranchRef {
       name
     }
-    pullRequests(states: OPEN, first: 50, after: $endCursor, orderBy: { field: UPDATED_AT, direction: DESC }) {
+    pullRequests(states: OPEN, first: 25, after: $endCursor, orderBy: { field: UPDATED_AT, direction: DESC }) {
       pageInfo {
         hasNextPage
         endCursor
       }
       nodes {
         ...PrFields
+        ...ClaimFields
       }
     }
   }

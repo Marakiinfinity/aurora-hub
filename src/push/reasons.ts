@@ -5,7 +5,15 @@
 import type { ReasonCode, WorkItem } from '../widgets/my-work.js';
 
 /** The choices, in the order Settings lists them. */
-export const PUSH_REASONS = ['session', 'ci-failed', 'changes-asked', 'conflict', 'to-test', 'decision'] as const;
+export const PUSH_REASONS = [
+  'session',
+  'ci-failed',
+  'changes-asked',
+  'conflict',
+  'to-test',
+  'qa-failed',
+  'decision',
+] as const;
 export type PushReason = (typeof PUSH_REASONS)[number];
 
 /** Someone who never chose: a waiting session only, as before the choice existed. */
@@ -18,6 +26,7 @@ const COVERS: Record<PushReason, readonly ReasonCode[]> = {
   'changes-asked': ['changes-asked'],
   conflict: ['conflict'],
   'to-test': ['to-test'],
+  'qa-failed': ['qa-failed'],
   // A maintainer's decision after a review.
   decision: ['decision'],
 };
@@ -29,6 +38,7 @@ export const PUSH_REASON_NAMES: Record<PushReason, string> = {
   'changes-asked': 'Changes were asked on your PR',
   conflict: 'Your PR conflicts with main',
   'to-test': 'An issue is given to you to test',
+  'qa-failed': "Your fix failed the QA's test",
   decision: 'A PR needs your decision, as a maintainer',
 };
 

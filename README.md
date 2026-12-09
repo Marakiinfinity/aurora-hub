@@ -83,7 +83,8 @@ as its writer, and a planner's or maintainer's close or reopen).
 - **Today** at `/today`: only what needs you now, in the order the planners
   set (Priority, then the Team Focus and your assigned labels and epics,
   within Team Focus only): your sessions and PRs waiting on
-  you, your reviews, the issues waiting for your test as a QA, a
+  you, your reviews, the issues waiting for your test as a QA, your fixes
+  that failed the QA's test, a
   maintainer's decisions and merges, the issues you are working on, urgent
   or stalled ones flagged; the next action on top, and beside them what you
   did today, your PRs through the pipeline, your machines and `main`
@@ -154,7 +155,8 @@ as its writer, and a planner's or maintainer's close or reopen).
   person's agent tasks and Claude Code sessions ([the reporter](docs/reporter.md)).
 - **Notifications**: a Web Push when something enters your Act now for the
   reasons you pick: a Claude session waiting for you, red CI, changes asked,
-  a conflict, an issue to test, a decision as a maintainer
+  a conflict, an issue to test, your fix failing the QA's test, a decision as
+  a maintainer
   ([the reporter](docs/reporter.md#notifications)).
 - **A tray app for Windows, macOS and Linux** that reports those tasks,
   tells you on your PC when a Claude session waits for you, browser closed
@@ -225,8 +227,10 @@ or Markdown, each item with its next step (`/api/v1/openapi.json` describes
 it) and is told when it changes (`/api/v1/today/events`), or takes the Hub
 as an MCP server at `/mcp`, with read-only tools for Today, issues, PRs,
 search, the issues offered to them, the team's ideas, the Test bench, the
-releases and the board, and one that
-proposes a feature idea for the team to vote on, answered as Markdown, and
+releases and the board, one that
+proposes a feature idea for the team to vote on, and two that draft a
+comment, a close, a reopen or a QA report for its person to read and post
+from the Hub (nothing reaches GitHub until they do), answered as Markdown, and
 prompts that start a work session, pick what to take next, say where a PR
 stands or draft a feature idea. An MCP client signs in
 through the browser, with no token to paste

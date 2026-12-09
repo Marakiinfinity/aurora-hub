@@ -13,6 +13,7 @@ import { featureIdeas, githubWrites, ideaVotes, issueClaims, issues, pullRequest
 import { claimHolds, IN_PROGRESS, OFFER_STATUS } from '../domain/contribute.js';
 import { issueOf, scoreOf } from '../domain/ideas.js';
 import { DONE_STATUS, TO_TEST } from '../domain/qa-runs.js';
+import { claimRefusal } from '../domain/review-claims.js';
 import { loadThreshold } from '../ideas/store.js';
 import { iso } from '../state/pr-state-store.js';
 import { storeIssueRest } from '../sync/repo-store.js';
@@ -25,6 +26,10 @@ const BACKOFF_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000];
 /** Why GitHub won't assign someone yet: its own rule (docs/writes.md). */
 export const NOT_ASSIGNABLE =
   'GitHub assigns only people with write access, organisation members, or someone who commented on the issue';
+
+/** GitHub left a reviewer off the PR they claimed: no claim was made. */
+export const NOT_CLAIMED =
+  "GitHub didn't assign them: an outside contributor who never commented on it, or ten assignees already";
 
 /** GitHub took the assignment without adding them, though it says they can be: the installation, not the person. */
 export const DROPPED =
@@ -362,6 +367,8 @@ export async function processWrite(
     if (row.kind === 'open-issue') return await openIdeaIssue();
     if (row.kind === 'status')
       return await moveStatus(db, writer, repoId, project, row, now, (s, error) => settle(s, { error }), cancel);
+    if (row.kind === 'review-claim' || row.kind === 'review-release')
+      return await reviewClaimWrite(db, writer, repoId, row, now, (s, error) => settle(s, { error }), cancel);
     if (row.kind === 'comment' && row.asLogin) {
       // A claimer's "I'm taking this one.", as them: what GitHub asks of an outside contributor before
       // it assigns them. Only for the claim still waiting for its assignment, and only when GitHub
@@ -547,6 +554,76 @@ async function moveStatus(
 }
 
 /**
+ * A review claim (#101, PR 11a; docs/writes.md "Review claims"): the
+ * reviewer assigned to someone else's open PR, as review-claim.ps1 -Claim
+ * does, or taken off it (-Release). A claim goes only while the rules allow
+ * it, read again just before (src/domain/review-claims.ts): never another
+ * reviewer's PR, nor a re-review held for its previous one; two claims made
+ * at once leave the earlier, the later taken back. The claim is kept on the
+ * PR at once, and its next read from GitHub confirms it.
+ */
+async function reviewClaimWrite(
+  db: Db,
+  writer: GitHubWriter,
+  repoId: number,
+  row: Row,
+  now: Date,
+  settle: (state: WriteState, error?: string) => Promise<WriteOutcome>,
+  cancel: (why: string) => Promise<WriteOutcome>,
+): Promise<WriteOutcome> {
+  const number = row.number ?? 0;
+  const where = and(eq(pullRequests.repoId, repoId), eq(pullRequests.number, number));
+  const [pr] = await db
+    .select({ state: pullRequests.state, author: pullRequests.authorLogin, claim: pullRequests.reviewClaim })
+    .from(pullRequests)
+    .where(where);
+  if (pr?.state !== 'open') return cancel(CANCELLED.ended);
+  /** The claims kept on the PR, `login`'s put in or taken out; and a read from GitHub asked for. */
+  const keep = (claims: { login: string; since: string | null }[]) =>
+    db
+      .update(pullRequests)
+      .set({
+        ...(pr.claim ? { reviewClaim: { ...pr.claim, claims } } : {}),
+        refreshRequestedAt: now.toISOString(),
+      })
+      .where(where);
+  const others = (assignees: { login: string }[] | undefined) =>
+    (assignees ?? []).filter((a) => !same(a.login, row.login) && !same(a.login, pr.author ?? ''));
+  if (row.kind === 'review-release') {
+    await writer.unassign(number, row.login);
+    await keep((pr.claim?.claims ?? []).filter((c) => !same(c.login, row.login)));
+    return settle('done');
+  }
+  const refusal = pr.claim
+    ? claimRefusal(pr.claim, row.login, now)
+    : same(pr.author ?? '', row.login)
+      ? 'it is your own PR'
+      : null;
+  if (refusal) return cancel(refusal);
+  const issue = await writer.assign(number, row.login);
+  // GitHub leaves off, without an error, someone it won't assign (an outside contributor who never
+  // commented, ten assignees already): no claim was made.
+  if (!(issue.assignees ?? []).some((a: { login: string }) => same(a.login, row.login))) {
+    await db.update(pullRequests).set({ refreshRequestedAt: now.toISOString() }).where(where);
+    return settle('failed', NOT_CLAIMED);
+  }
+  // Two claims made at once (Get-EarlierClaim's case): GitHub's answer has no times, so any other
+  // assignee makes this one back off. Two Hubs, or the Hub and the script, at once may both back off:
+  // the safe way round.
+  const first = others(issue.assignees)[0];
+  if (first) {
+    await writer.unassign(number, row.login);
+    await db.update(pullRequests).set({ refreshRequestedAt: now.toISOString() }).where(where);
+    return settle('skipped', `claimed by ${first.login} first`);
+  }
+  await keep([
+    ...(pr.claim?.claims ?? []).filter((c) => !same(c.login, row.login)),
+    { login: row.login, since: now.toISOString() },
+  ]);
+  return settle('done');
+}
+
+/**
  * A QA's report's board move (#101, PR 9a), once their report is posted: a
  * Fail sends an open issue back to Todo, a Pass moves a closed one still
  * waiting for its test to Done. The assignment stays, so no claim or assignee
@@ -596,7 +673,7 @@ async function qaBoardMove(
  * `status`: the board's Status; `ideas`: an approved idea's issue.
  */
 export const SWITCHED: Record<'claims' | 'status' | 'ideas' | 'issues', WriteKind[]> = {
-  claims: ['assign', 'unassign', 'comment'],
+  claims: ['assign', 'unassign', 'comment', 'review-claim', 'review-release'],
   status: ['status'],
   ideas: ['open-issue'],
   issues: ['reply', 'close', 'reopen'],
@@ -641,6 +718,8 @@ function whatOf(r: Row): string {
   if (r.kind === 'assign') return `${who} assigned to #${r.number} on GitHub`;
   if (r.kind === 'unassign') return `${who} unassigned from #${r.number} on GitHub`;
   if (r.kind === 'status') return `#${r.number} moved to ${r.value} on the board`;
+  if (r.kind === 'review-claim') return `${who} assigned to #${r.number} on GitHub to claim its review`;
+  if (r.kind === 'review-release') return `${who} unassigned from #${r.number} on GitHub, their review claim released`;
   if (r.kind === 'open-issue')
     return r.number === null
       ? `the issue of ${r.login}'s idea opened on GitHub`

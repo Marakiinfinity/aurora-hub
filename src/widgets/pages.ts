@@ -6,6 +6,7 @@
 // agents; an epic's or a milestone's issues by board column, with the PR
 // that closes or refers to each.
 
+import type { DraftView } from '../domain/drafts.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import { type Age, LANES, type LaneId, placeOf } from '../domain/pipeline.js';
 import { isEpic } from './epics.js';
@@ -129,6 +130,8 @@ export interface IssueActions {
   needs: 'grant' | null;
   /** Why it can't be closed from the Hub, for a planner or a maintainer: an epic, an open PR naming it. */
   noClose: string | null;
+  /** Their agent's draft waiting on it (#101, PR 10): a comment, a close or a reopen, for them to post or discard. */
+  draft: DraftView | null;
 }
 
 export function buildIssueDetail(

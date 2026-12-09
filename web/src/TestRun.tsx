@@ -581,6 +581,31 @@ function Report({
   const [edited, setEdited] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Their agent's drafted report put in, by when it was written: once, while they haven't started their own. */
+  const [loaded, setLoaded] = useState<string | null>(null);
+  const draft = info?.draft ?? null;
+  if (draft?.verdict && draft.at !== loaded && edited === null) {
+    setLoaded(draft.at);
+    // A Pass the checklist no longer allows (a step failed since): the text waits for their verdict.
+    setVerdict(draft.verdict === 'pass' && noPass(state.outcomes) ? null : draft.verdict);
+    setEdited(draft.text);
+  }
+  const discard = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await fetch(`/api/issues/${n}/draft/discard`, { method: 'POST' });
+      if (r.status === 401) signIn();
+      if (!r.ok && r.status !== 404) throw new Error(`${r.status}`);
+      setEdited(null);
+      setVerdict(null);
+      void qc.invalidateQueries({ queryKey });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   if (!info) return null;
   if (info.posting !== 'on')
     return (
@@ -631,6 +656,17 @@ function Report({
   return (
     <section className="test-report" aria-label="Report">
       <h3 className="test-report-title">Report</h3>
+      {draft && draft.at === loaded ? (
+        <div className="draft-from-agent" role="status">
+          <span>
+            {draft.via === 'agent' ? 'Your agent drafted' : 'You drafted'} this report <Since at={draft.at} />. Read it
+            against your checklist before you post: it goes out as you.
+          </span>
+          <button type="button" className="button" disabled={busy} onClick={() => void discard()}>
+            Discard the draft
+          </button>
+        </div>
+      ) : null}
       <fieldset className="segmented test-verdict" aria-label="Verdict">
         {(['pass', 'fail'] as const).map((v) => (
           <label

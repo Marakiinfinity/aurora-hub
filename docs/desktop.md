@@ -30,8 +30,8 @@
   a row), the count goes rather than stay old.
 - **Notifies you when something enters your Act now** for a reason you
   picked in the Hub's Settings › Notifications, the same as Web Push's: CI
-  failed or changes were asked on your PR, a conflict, an issue to test, a
-  decision as a maintainer (with none picked, nothing; the choice needs Web
+  failed or changes were asked on your PR, a conflict, an issue to test,
+  your fix failing the QA's test, a decision as a maintainer (with none picked, nothing; the choice needs Web
   Push set up on the Hub). The token reads the count and, for those, an id
   that names nothing (keyed with a secret of the Hub's) and the reason: so
   the notification says why (_CI failed on your PR_) and not which; open the

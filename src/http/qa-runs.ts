@@ -10,6 +10,7 @@
 //   POST /api/qa/test/:n/run/drop    drop your run: kept as history
 //   POST /api/qa/test/:n/run/report  post your report, Pass or Fail (PR 9a): your comment,
 //                                    then Pass closes the issue, Fail sends it back to Todo
+//   POST /api/qa/test/:n/run/draft   your agent's report drafted, for you to post (PR 10)
 //
 // Anyone whose QA access shows the issue reads it; only the QA the board's
 // QA field gives it to runs a test (the owner's choice), from the Hub's page
@@ -25,6 +26,7 @@ import type { Db } from '../db/client.js';
 import { issues, pullRequests } from '../db/schema.js';
 import { isStableRelease } from '../domain/builds.js';
 import { draftProblems, MAX_COMMENT } from '../domain/draft-check.js';
+import { type DraftView, draftFrom } from '../domain/drafts.js';
 import type { TestStep } from '../domain/pr-description.js';
 import {
   noPass,
@@ -37,8 +39,10 @@ import {
   stepsChanged,
   VERDICTS,
   type Verdict,
+  verdictHead,
   withoutMarkers,
 } from '../domain/qa-runs.js';
+import { draftOn, dropDraft, saveDraft } from '../issues/drafts.js';
 import {
   changeRun,
   dropRun,
@@ -134,6 +138,8 @@ export interface ReportInfo {
   fixes: number[];
   /** Why Pass isn't offered (a step failed, blocked or not done), or null. */
   noPass: string | null;
+  /** Their agent's report drafted for this test (#101, PR 10), for them to read, edit and post, or discard. */
+  draft: DraftView | null;
 }
 
 const viewOf = (r: RunRow, report: RunView['report'] = null): RunView => ({
@@ -248,6 +254,7 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
       }),
       fixes: prs.merged.length ? prs.merged : run.prNumber ? [run.prNumber] : [],
       noPass: noPass(run.outcomes),
+      draft: await draftOn(o.db, run.login, a.row.number, ['report']),
     };
   }
 
@@ -454,15 +461,54 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
     });
     if (out === 'none') return none(reply);
     if ('notClean' in out) return reply.code(409).send({ error: out.notClean, code: 'not-clean' });
+    if (await dropDraft(o.db, viewer.login, t.n, ['report'])) o.widgets.schedule();
     o.writes?.queued?.();
     return send(reply.code(201), await page(viewer, userOf(req), t.n, { a: t, f }));
   });
+
+  // Their agent's report, drafted for this test (#101, PR 10): Pass or Fail and its text, for them to read and post.
+  // With their read token or MCP sign-in; a session's from the Hub's page only.
+  const sameOriginForSession = async (req: FastifyRequest, reply: FastifyReply) => {
+    if (req.authVia !== 'token' && req.headers.origin !== origin)
+      return reply.code(403).send({ error: 'cross-origin request refused' });
+  };
+  app.post(
+    '/api/qa/test/:n/run/draft',
+    { preHandler: [app.requireUser, sameOriginForSession, noStore] },
+    async (req, reply) => {
+      const t = await tester(req, reply);
+      if (!t) return reply;
+      const viewer = viewerOf(req);
+      if (!o.writes?.issues || !o.granted)
+        return reply.code(403).send({ error: 'this Hub posts no reports (writes.issues)', code: 'off' });
+      const run = await openRun(o.db, t.n, viewer.login);
+      if (!run) return none(reply);
+      const d = draftFrom(req.body, ['report']);
+      if ('error' in d) return reply.code(400).send({ error: d.error });
+      const verdict = d.verdict as Verdict;
+      // As posting it would be: Pass on a clean checklist only, and room for the Hub's marker.
+      if (verdict === 'pass' && noPass(run.outcomes))
+        return reply.code(409).send({ error: noPass(run.outcomes), code: 'not-clean' });
+      // Its verdict line, as the Hub's own draft starts: the page keeps it in step with the verdict.
+      if (!d.text.includes(verdictHead('pass')) && !d.text.includes(verdictHead('fail')))
+        d.text = `${verdictHead(verdict)}\n\n${d.text}`;
+      const max = MAX_COMMENT - reportMarker(verdict).length - 2;
+      if (d.text.length > max) return reply.code(400).send({ error: `text is at most ${max} characters` });
+      const problems = draftProblems(d.text);
+      if (problems.length) return reply.code(422).send({ error: 'take out what the draft check found', problems });
+      const draft = await saveDraft(o.db, viewer.login, t.n, d, req.authVia === 'token' ? 'agent' : 'page');
+      o.widgets.schedule();
+      return reply.code(201).send({ issue: t.n, draft });
+    },
+  );
 
   // Their own run, whatever the board says now: an issue closed or given to someone else leaves it to drop.
   app.post('/api/qa/test/:n/run/drop', changes, async (req, reply) => {
     const n = numberOf(req);
     if (!n) return reply.code(400).send({ error: 'not an issue number' });
     if (!(await dropRun(o.db, n, viewerOf(req).login))) return none(reply);
+    // A report drafted for it reports nothing now.
+    if (await dropDraft(o.db, viewerOf(req).login, n, ['report'])) o.widgets.schedule();
     return reply.code(204).send();
   });
 }

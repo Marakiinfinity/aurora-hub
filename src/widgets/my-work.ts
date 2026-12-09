@@ -38,6 +38,7 @@
 import { areaOpenIn, type Hat, isMaintainer, workRoles } from '../access/access.js';
 import type { WaitingFor } from '../db/schema.js';
 import { offeredTo } from '../domain/contribute.js';
+import { DRAFT_WORDS, type DraftKind } from '../domain/drafts.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import { type Age, ageOf, maintainerWhy, placeOf } from '../domain/pipeline.js';
 import { sessionWhy } from '../domain/plain-words.js';
@@ -59,6 +60,7 @@ import {
 import { hasQaLabel } from '../domain/qa.js';
 import { TO_TEST } from '../domain/qa-runs.js';
 import { FOR_REPORTER } from '../domain/reporter.js';
+import { claimedBy } from '../domain/review-claims.js';
 import { isEpic } from './epics.js';
 import {
   focusView,
@@ -108,6 +110,8 @@ export const REASON_CODES = [
   'reviewing',
   're-review',
   'to-test',
+  'qa-failed',
+  'agent-draft',
   // act: a maintainer's
   'runs-to-approve',
   'decision',
@@ -221,6 +225,10 @@ export interface WorkItem {
   tasks: TaskRef[];
   /** A PR to review whose author has a reviewer of record: who, and until when it is theirs alone. */
   record?: ReviewRecord;
+  /** The QA's report a `qa-failed` item is about: the tester, when, and its comment (#101, PR 9b). */
+  report?: { by: string; at: string; url: string | null };
+  /** An `agent-draft` item's draft: what it is, and when it was written (#101, PR 10). */
+  draft?: { kind: DraftKind; at: string };
 }
 
 export interface MyWork {
@@ -244,6 +252,35 @@ export interface MyWork {
    * "up to" reached, no more PRs suggested until Monday.
    */
   reviewWeek?: { duty: ReviewDuty; done: number; first: boolean; capped: boolean };
+}
+
+/** GitHub's clock against the Hub's: a board change this soon after the Hub's own move is that move. */
+const MOVE_MARGIN_MS = 10 * 60_000;
+
+/**
+ * Whether a dev picked up an issue whose fix failed the QA's test (the
+ * owner's choice): In progress or Done; its board Status moved since to
+ * anything but Todo; back to Todo after the Hub's own move to Todo
+ * (`movedAt`), so through another column; or a PR naming it, anyone's,
+ * opened or pushed since: someone is on it again.
+ */
+export function pickedUp(
+  snap: Pick<Snapshot, 'prs'>,
+  number: number,
+  fail: { at: string; movedAt: string | null },
+  status: string | null,
+  statusSince: string | null,
+): boolean {
+  const after = (t: string | null | undefined, from: string, margin = 0) =>
+    !!t && Date.parse(t) > Date.parse(from) + margin;
+  if (status === 'In progress' || status === 'Done') return true;
+  if (status !== 'Todo' && after(statusSince, fail.at)) return true;
+  if (status === 'Todo' && fail.movedAt && after(statusSince, fail.movedAt, MOVE_MARGIN_MS)) return true;
+  return snap.prs.some(
+    (p) =>
+      (p.closesIssues.includes(number) || (p.refsIssues ?? []).includes(number)) &&
+      (after(p.createdAt, fail.at) || after(p.state.lastAuthoredCommitAt, fail.at)),
+  );
 }
 
 /** Who the work is built for, beyond their login: the roles of their sign-in teams and logins. */
@@ -540,6 +577,28 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
     (withinLimits(input, entries) ? act : limited).push(item);
   }
 
+  // Their agent's drafts waiting (#101, PR 10): theirs to read and post, or discard. A report on the test page,
+  // the others in the issue's panel.
+  for (const d of snap.drafts ?? []) {
+    if (!same(d.login, login)) continue;
+    const b = snap.board.find((x) => x.number === d.number);
+    const report = d.kind === 'report';
+    act.push(
+      base({
+        key: `draft-${d.number}`,
+        kind: report ? 'test' : 'issue',
+        relation: report ? 'qa' : 'author',
+        role: report ? 'qa' : d.kind === 'comment' ? hat : planner ? 'planner' : maintainer ? 'maintainer' : hat,
+        reason: 'agent-draft',
+        why: `your agent drafted ${DRAFT_WORDS[d.kind]}`,
+        since: d.at,
+        order: rank(issueInput(d.number, b?.labels ?? [], d.at), entries),
+        issue: issueView(d.number, d.title, d.url, b?.boardStatus ?? null),
+        draft: { kind: d.kind, at: d.at },
+      }),
+    );
+  }
+
   // The next reviews: computed here, for a maintainer's moves keep the PRs suggested to them.
   const suggested = nextReviews(l, snap, entries, notForNext);
   const suggestedPrs = new Set(suggested.items.map(({ item }) => item.number));
@@ -565,10 +624,17 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
   const opened = reviewWeekOf(l, snap)?.left === 0;
   const reviews = suggested.items.map(({ item: p }) => {
     const { record } = routeOf(l, p, snap);
+    const claimed = !!p.reviewClaim && claimedBy(p.reviewClaim, l);
     return prItem(p, {
       relation: 'reviewer',
       reason: 'next-review',
-      why: record?.reviewer === l ? 'your contributor: next for you to review' : 'next for you to review',
+      // Theirs first in Up next, before the issues too: finish what you started.
+      ...(claimed ? { first: true } : {}),
+      why: claimed
+        ? 'you claimed its review'
+        : record?.reviewer === l
+          ? 'your contributor: next for you to review'
+          : 'next for you to review',
       ...(record ? { record } : {}),
       review: true,
       flags: {
@@ -589,11 +655,13 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
   const onBoard = new Map(snap.board.map((b) => [b.number, b]));
   const claimed = new Set((snap.claims ?? []).filter((c) => same(c.login, login)).map((c) => c.number));
   const issues: Draft[] = [];
+  const failed = new Map((snap.qaReports ?? []).filter((r) => r.verdict === 'fail').map((r) => [r.number, r]));
   for (const i of snap.issues) {
     const b = onBoard.get(i.number);
     if (isEpic(i) || (b && isEpic(b)) || !(b?.assignees ?? i.assignees).some((a) => same(a, login))) continue;
     const status = b?.boardStatus ?? null;
     const claim = claimed.has(i.number);
+    const fail = failed.get(i.number);
     const updated = b?.updatedAt ?? i.updatedAt;
     const linked = prsOf.get(i.number) ?? [];
     const urgent = i.priority === 'Urgent' && (status === 'Triage' || status === 'Todo');
@@ -624,6 +692,16 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
                 age: ageOf('review', since, now, { slow: snap.staleDays * 24, stuck: snap.staleDays * 48 }),
               }
             : {}),
+        }),
+      );
+    else if (fail && !pickedUp(snap, i.number, fail, status, b?.statusSince ?? null))
+      // Their fix failed the QA's test (#101, PR 9b): to act on, until they pick it up again (the owner's choice).
+      act.push(
+        item({
+          reason: 'qa-failed',
+          why: `${fail.login}'s test failed`,
+          since: fail.at,
+          report: { by: fail.login, at: fail.at, url: fail.url },
         }),
       );
     else if (status === TO_TEST) others.push(item({ reason: 'with-qa', why: 'with the QA' }));

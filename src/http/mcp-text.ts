@@ -437,3 +437,12 @@ export function boardMarkdown(a: BoardAnswer, list: string): string {
     ),
   );
 }
+
+/** A draft kept for its person (#101, PR 10): where they read and post it. */
+export function draftedMarkdown(d: { issue: number; draft: { kind: string } }): string {
+  const where =
+    d.draft.kind === 'report'
+      ? `the test page of #${d.issue} (/qa/test/${d.issue})`
+      : `the panel of issue #${d.issue}, and their Today`;
+  return `Drafted ${d.draft.kind === 'report' ? 'a QA report' : `a ${d.draft.kind}`} on #${d.issue}. It waits in ${where} for your person to read, edit and post, or discard; nothing is on GitHub until they post it.\n`;
+}

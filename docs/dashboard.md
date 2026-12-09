@@ -496,13 +496,32 @@ test fails if one starts to (`test/widgets/my-work-contract.test.ts`,
 places each item of a person once, in the first of five stages that takes
 it:
 
-| Stage             | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Act now           | Your waiting Claude sessions (reporter online); your PRs with red CI, changes asked or a conflict; the reviews you are in, and those back for your re-review (your last review asked for changes and the author has committed since); your issues to test; a maintainer's moves for [maintainers](access.md#the-maintainer-role); the project's items for planners (below)                                                                                                              |
-| Up next           | The next PRs to review (the ten the queue suggests; once reviewers are named, a reviewer's alone, see [Reviewers](priorities.md#reviewers)); your Todo issues, your urgent Triage issues, your claims not started; then, with Claim, what a planner offered you and, for a dev with the devs' offers on, the first ten open issues of your assigned labels and epics nobody is on; an issue a planner [highlighted](priorities.md#highlights) for you, with Claim while nobody is on it |
-| In flight         | Your In progress issues (quiet ones first); your PRs waiting for a decision, ready or in the merge queue; a reporter's task with commits and no PR, which after `openPrDays` (hub.config.yaml, 3 days after its last commit) asks "Open a PR?"                                                                                                                                                                                                                                          |
-| Waiting on others | Your PRs waiting for a review, a review slot or runs to be approved; your issues with the QA (Waiting Review); PRs whose author has yet to answer the changes you asked for                                                                                                                                                                                                                                                                                                             |
-| Parked            | Your drafts and PRs on hold, and what Focus only left out of Act now and Up next, counted                                                                                                                                                                                                                                                                                                                                                                                               |
+| Stage             | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Act now           | Your waiting Claude sessions (reporter online); your PRs with red CI, changes asked or a conflict; the reviews you are in, and those back for your re-review (your last review asked for changes and the author has committed since); your issues to test; your fixes that failed the QA's test (**Fix what failed**, below); your agent's drafts to read and post (**Read the draft**, below); a maintainer's moves for [maintainers](access.md#the-maintainer-role); the project's items for planners (below) |
+| Up next           | The next PRs to review (the ten the queue suggests; once reviewers are named, a reviewer's alone, see [Reviewers](priorities.md#reviewers)); your Todo issues, your urgent Triage issues, your claims not started; then, with Claim, what a planner offered you and, for a dev with the devs' offers on, the first ten open issues of your assigned labels and epics nobody is on; an issue a planner [highlighted](priorities.md#highlights) for you, with Claim while nobody is on it                         |
+| In flight         | Your In progress issues (quiet ones first); your PRs waiting for a decision, ready or in the merge queue; a reporter's task with commits and no PR, which after `openPrDays` (hub.config.yaml, 3 days after its last commit) asks "Open a PR?"                                                                                                                                                                                                                                                                  |
+| Waiting on others | Your PRs waiting for a review, a review slot or runs to be approved; your issues with the QA (Waiting Review); PRs whose author has yet to answer the changes you asked for                                                                                                                                                                                                                                                                                                                                     |
+| Parked            | Your drafts and PRs on hold, and what Focus only left out of Act now and Up next, counted                                                                                                                                                                                                                                                                                                                                                                                                                       |
+
+**Fix what failed** (`qa-failed`, #101): an issue assigned to you whose
+latest QA report, posted from the Hub's [test page](#the-test-page), is a
+Fail, in Act now (the owner's choice), with who failed it and the report to
+read. It takes the place of the issue's own item (Todo, claimed, urgent, or
+with the QA when the board was left in Waiting Review), and Focus only never
+parks it: it is your fix. It goes once you pick it up (the owner's choice):
+the issue In progress; its board Status moved since to anything but Todo,
+or back to Todo after the Hub's own move (through another column); a PR
+naming it, anyone's, opened or pushed since; or a newer report. It goes too
+once the report is withdrawn on GitHub (the [read
+back](writes.md#a-qas-report)). Settings › Notifications can announce it.
+
+**Read the draft** (`agent-draft`, #101): what your agent drafted for you to
+post, one per issue ([writes](writes.md#agents-drafts)): a comment, a
+close or a reopen opens the issue's panel, the draft in its composer, marked
+as your agent's, to read, edit and post, or discard; a QA report, your test
+page, its verdict and text in the Report. It goes once posted or discarded,
+or after 14 days.
 
 A maintainer's moves are the team's runs to approve, decisions after a
 review, PRs ready to merge and a blocked or stuck merge queue, within
@@ -971,6 +990,17 @@ on Builds.
   listed failed first, each linking to its run (`detailsUrl` / `targetUrl`,
   read with every PR). The last review shows its verdict, its reason and
   its points for a human. **Page** opens the PR page.
+- **Review claim** (side panel, an open PR; #101, PR 11a): who claimed its
+  review and since when, the claim said stale once its reviewer has said
+  nothing for 3 days (still theirs: ask them), and a re-review held for its
+  previous reviewer until when. A reviewer (a dev or a maintainer) has
+  **Claim the review** before reading someone else's PR, refused with why
+  (their own PR, another's claim, a held re-review), and **Release your
+  claim** once their review hands it on; made on GitHub as their
+  assignment with `writes.claims` on ([writes](writes.md#review-claims)).
+  On Today, a PR claimed by someone else or held for its previous reviewer
+  leaves your next reviews, and the ones you claimed come first ("you
+  claimed its review"), the planners' order kept for the rest.
 - **Description** (side panel): what an open PR's description misses, in
   the description check's own words, for PRs ready for review (the check
   skips drafts). The rules are a port of `scripts/tools/pr-description.ps1`

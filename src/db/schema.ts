@@ -21,6 +21,7 @@ import type { Exceptions, Rule } from '../access/access.js';
 import type { TestStep } from '../domain/pr-description.js';
 import type { Focus } from '../domain/priorities.js';
 import type { StepOutcome } from '../domain/qa-runs.js';
+import type { ClaimItem } from '../domain/review-claims.js';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'string' });
 
@@ -104,6 +105,12 @@ export const pullRequests = pgTable(
     mergedAt: ts('merged_at'),
     /** Who merged it; null while open or closed, or for one merged before the Hub read it. */
     mergedBy: text('merged_by'),
+    /**
+     * What the review claims read of it (src/domain/review-claims.ts): its claims,
+     * who said something when, its reviews and its author's answers. Null until an
+     * open PR's read brings them.
+     */
+    reviewClaim: jsonb('review_claim').$type<ClaimItem>(),
     /** Set when a webhook changed something only a GraphQL refresh can complete. */
     refreshRequestedAt: ts('refresh_requested_at'),
     refreshedAt: ts('refreshed_at'),
@@ -884,7 +891,18 @@ export const githubWrites = pgTable(
     id: serial('id').primaryKey(),
     createdAt: ts('created_at').notNull().defaultNow(),
     kind: text('kind', {
-      enum: ['assign', 'unassign', 'status', 'comment', 'open-issue', 'reply', 'close', 'reopen'],
+      enum: [
+        'assign',
+        'unassign',
+        'status',
+        'comment',
+        'open-issue',
+        'reply',
+        'close',
+        'reopen',
+        'review-claim',
+        'review-release',
+      ],
     }).notNull(),
     /** The issue's number; an `open-issue` has one once GitHub made the issue. */
     number: integer('number'),
@@ -1013,6 +1031,13 @@ export const qaRuns = pgTable(
     verdict: text('verdict', { enum: ['pass', 'fail'] }),
     /** A reported run's comment: the `reply` write that posts it (github_writes). */
     reportWrite: integer('report_write'),
+    /** Its comment on GitHub, once the issue_comment webhook brought it back (PR 9b): its id and address. */
+    commentId: bigint('comment_id', { mode: 'number' }),
+    commentUrl: text('comment_url'),
+    /** The comment's last update the Hub read: an older delivery, come late, is ignored. */
+    commentUpdatedAt: ts('comment_updated_at'),
+    /** When its comment was deleted on GitHub, or its verdict edited out: the report no longer stands. */
+    withdrawnAt: ts('withdrawn_at'),
     /** The fix PR the steps came from; null when the issue had none. */
     prNumber: integer('pr_number'),
     steps: jsonb('steps').$type<TestStep[]>().notNull().default([]),
@@ -1029,6 +1054,35 @@ export const qaRuns = pgTable(
   },
   (t) => [
     index('qa_runs_issue_idx').on(t.issueNumber),
+    index('qa_runs_comment_idx').on(t.commentId),
     uniqueIndex('qa_runs_open_idx').on(t.issueNumber, t.login).where(sql`${t.state} = 'open'`),
   ],
+);
+
+/**
+ * A person's draft on an issue, written by their agent (#101, PR 10): a
+ * comment, a close (its summary and reason), a reopen (why) or a QA report
+ * (its verdict and text), waiting for them to read it and post it from the
+ * Hub, or discard it. One per person and issue (the owner's choice): a new
+ * one replaces it. Logins in lower case.
+ */
+export const drafts = pgTable(
+  'drafts',
+  {
+    id: serial('id').primaryKey(),
+    login: text('login').notNull(),
+    issueNumber: integer('issue_number').notNull(),
+    kind: text('kind', { enum: ['comment', 'close', 'reopen', 'report'] }).notNull(),
+    text: text('text').notNull(),
+    /** A close's reason, and the issue a duplicate repeats. */
+    reason: text('reason', { enum: ['completed', 'not_planned', 'duplicate'] }),
+    duplicateOf: integer('duplicate_of'),
+    /** A report's verdict. */
+    verdict: text('verdict', { enum: ['pass', 'fail'] }),
+    /** `agent`: written with a token or the MCP sign-in; `page`: from the Hub's own page. */
+    via: text('via', { enum: ['agent', 'page'] }).notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('drafts_person_issue_idx').on(t.login, t.issueNumber)],
 );

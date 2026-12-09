@@ -3,7 +3,7 @@
 // its run in one transaction, the row locked: two devices saving different
 // steps at once keep both.
 
-import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { githubWrites, qaRuns } from '../db/schema.js';
 import { OFFER_STATUS } from '../domain/contribute.js';
@@ -21,6 +21,7 @@ import {
   type Verdict,
   withStep,
 } from '../domain/qa-runs.js';
+import { iso } from '../state/pr-state-store.js';
 
 export type RunRow = typeof qaRuns.$inferSelect;
 
@@ -284,4 +285,157 @@ export async function reportWrites(
     .from(githubWrites)
     .where(inArray(githubWrites.id, ids));
   return new Map(rows.map((r) => [r.id, { state: r.state, url: r.url, error: r.error }]));
+}
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+/** The Hub's two lines under a report it posts: its verdict, then which write (src/github/write-queue.ts commentMarker). */
+const REPORT_LINES = /<!-- aurora-hub qa-report (pass|fail) -->\s*<!-- aurora-hub write (\d+) -->\s*$/;
+const WRITE_LINE = /<!-- aurora-hub write (\d+) -->\s*$/;
+
+/**
+ * A comment on an issue as the issue_comment webhook brings it back (#101,
+ * PR 9b), when it may be a report the Hub posted: matched to that report by
+ * the Hub's own write line and its author, the tester the Hub wrote as (the
+ * owner's choice: the Hub's reports only, a hand-written one is never read),
+ * or, once matched, by its id. Its id and address are kept; deleted on
+ * GitHub, or edited so that it no longer ends with the report's verdict, the
+ * report no longer stands. A delivery older than the last one read (GitHub
+ * doesn't promise their order) changes nothing. True when it was one.
+ */
+export async function readBackReport(
+  tx: Tx | Db,
+  c: {
+    issue: number;
+    action: string;
+    id: number;
+    body: string | null;
+    author: string | null;
+    url?: string | null;
+    updatedAt?: string | null;
+  },
+): Promise<boolean> {
+  const now = new Date().toISOString();
+  const body = c.body ?? '';
+  const columns = { id: qaRuns.id, verdict: qaRuns.verdict, seen: qaRuns.commentUpdatedAt };
+  // Known by its id once read: an edit may have taken the Hub's lines out with the rest.
+  let [run] = await tx
+    .select(columns)
+    .from(qaRuns)
+    .where(and(eq(qaRuns.commentId, c.id), eq(qaRuns.issueNumber, c.issue), eq(qaRuns.state, 'reported')));
+  if (!run) {
+    const write = Number(WRITE_LINE.exec(body)?.[1]);
+    if (!Number.isSafeInteger(write) || !c.author) return false;
+    [run] = await tx
+      .select(columns)
+      .from(qaRuns)
+      .innerJoin(githubWrites, eq(githubWrites.id, qaRuns.reportWrite))
+      .where(
+        and(
+          eq(qaRuns.reportWrite, write),
+          eq(qaRuns.issueNumber, c.issue),
+          eq(qaRuns.state, 'reported'),
+          eq(githubWrites.kind, 'reply'),
+          sql`lower(${githubWrites.asLogin}) = ${c.author.toLowerCase()}`,
+        ),
+      );
+  }
+  if (!run) return false;
+  const deleted = c.action === 'deleted';
+  if (!deleted && c.updatedAt && run.seen && Date.parse(c.updatedAt) < Date.parse(iso(run.seen))) return true;
+  const stands = !deleted && REPORT_LINES.exec(body)?.[1] === run.verdict;
+  await tx
+    .update(qaRuns)
+    .set({
+      commentId: c.id,
+      ...(c.url ? { commentUrl: c.url } : {}),
+      ...(!deleted && c.updatedAt ? { commentUpdatedAt: c.updatedAt } : {}),
+      withdrawnAt: stands ? null : now,
+      updatedAt: now,
+    })
+    .where(eq(qaRuns.id, run.id));
+  return true;
+}
+
+/** A QA's report on an issue, as Today reads it. */
+export interface StandingReport {
+  number: number;
+  verdict: 'pass' | 'fail';
+  login: string;
+  at: string;
+  url: string | null;
+  /** When the Hub moved the board after it (a Fail's Todo): a later move is someone's. */
+  movedAt: string | null;
+}
+
+/**
+ * Each issue's latest report, when it stands, from the last `days`: what
+ * Today reads (a Fail is the dev's). Reports that never reached GitHub
+ * (refused, cancelled) are left out first; then the latest decides: a newer
+ * one on its way, or one withdrawn, never lets an older Fail come back. One
+ * stands once posted (its write done, or its comment read back) and not
+ * withdrawn since.
+ */
+export async function standingReports(db: Db, days = 120, now: Date = new Date()): Promise<StandingReport[]> {
+  const since = new Date(now.getTime() - days * 86_400_000).toISOString();
+  const rows = await db
+    .select({
+      id: qaRuns.id,
+      write: qaRuns.reportWrite,
+      number: qaRuns.issueNumber,
+      verdict: qaRuns.verdict,
+      login: qaRuns.login,
+      at: qaRuns.endedAt,
+      withdrawn: qaRuns.withdrawnAt,
+      commentId: qaRuns.commentId,
+      commentUrl: qaRuns.commentUrl,
+      state: githubWrites.state,
+      url: githubWrites.url,
+    })
+    .from(qaRuns)
+    .innerJoin(githubWrites, eq(githubWrites.id, qaRuns.reportWrite))
+    .where(and(eq(qaRuns.state, 'reported'), sql`${qaRuns.endedAt} >= ${since}`))
+    .orderBy(desc(qaRuns.endedAt), desc(qaRuns.id));
+  const latest = new Map<number, (typeof rows)[number]>();
+  for (const r of rows) {
+    // Nothing on the issue: a report GitHub refused, or never sent, says nothing there.
+    const nowhere = (r.state === 'failed' || r.state === 'cancelled' || r.state === 'skipped') && !r.commentId;
+    if (!nowhere && !latest.has(r.number)) latest.set(r.number, r);
+  }
+  const standing = [...latest.values()].filter(
+    (r) => r.verdict && r.at && !r.withdrawn && (r.state === 'done' || r.commentId),
+  );
+  // The board moves the Hub made after each: a Fail's Todo (a status that follows it, or its reopen).
+  const writes = standing.map((r) => r.write as number);
+  const moves = writes.length
+    ? await db
+        .select({ follows: githubWrites.follows, value: githubWrites.value, doneAt: githubWrites.doneAt })
+        .from(githubWrites)
+        .where(
+          and(
+            eq(githubWrites.state, 'done'),
+            or(
+              inArray(githubWrites.follows, writes),
+              // Only a reopen's value is JSON: a comment's text is never cast.
+              inArray(
+                sql`case when ${githubWrites.kind} = 'reopen' then (${githubWrites.value}::jsonb ->> 'reply')::int end`,
+                writes,
+              ),
+            ),
+          ),
+        )
+    : [];
+  const movedAt = new Map<number, string>();
+  for (const m of moves) {
+    const of = m.follows ?? (JSON.parse(m.value ?? '{}') as { reply?: number }).reply;
+    if (of && m.doneAt) movedAt.set(of, iso(m.doneAt));
+  }
+  return standing.map((r) => ({
+    number: r.number,
+    verdict: r.verdict as 'pass' | 'fail',
+    login: r.login,
+    at: iso(r.at as string),
+    url: r.url ?? r.commentUrl,
+    movedAt: movedAt.get(r.write as number) ?? null,
+  }));
 }

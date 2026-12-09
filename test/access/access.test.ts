@@ -102,6 +102,25 @@ describe('resolveAccess', () => {
     // The devs' rule has no "their own": every dev shares the same models.
     expect(accessKey(resolveAccess('bob', ['dev'], rules))).toBe(accessKey(resolveAccess('dan', ['dev'], rules)));
   });
+
+  it("keeps every person's drafts on the issues shown, not the first reader's: the scoped snapshot is shared", () => {
+    // A rule that isn't everything, without "their own": bob and dan share one scoped snapshot.
+    const shared = { roles: { dev: rule(none, all, 'none') }, people: {} };
+    const bob = resolveAccess('bob', ['dev'], shared);
+    expect(accessKey(bob)).toBe(accessKey(resolveAccess('dan', ['dev'], shared)));
+    const snap = {
+      computedAt: '2026-12-06T00:00:00Z',
+      prs: [],
+      issues: [{ number: 7, assignees: [], labels: [], author: 'cy' }],
+      board: [],
+      activity: { merged: [], opened: [] },
+      drafts: [
+        { login: 'dan', number: 7, kind: 'comment', at: '2026-12-06T00:00:00Z', title: 'x', url: 'u' },
+        { login: 'bob', number: 7, kind: 'close', at: '2026-12-06T00:00:00Z', title: 'x', url: 'u' },
+      ],
+    } as unknown as Snapshot;
+    expect(scopeSnapshot(snap, visibilityFor(bob, snap)).drafts?.map((d) => d.login)).toEqual(['dan', 'bob']);
+  });
 });
 
 describe('isMaintainer', () => {

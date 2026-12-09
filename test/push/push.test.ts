@@ -393,6 +393,7 @@ describe('the push routes', () => {
       'changes-asked',
       'conflict',
       'to-test',
+      'qa-failed',
       'decision',
     ]);
     const put = (reasons: unknown, headers: Record<string, string> = page) =>

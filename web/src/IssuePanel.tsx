@@ -19,6 +19,7 @@ import {
   useState,
 } from 'react';
 import { draftProblems } from '../../src/domain/draft-check';
+import { DRAFT_WORDS } from '../../src/domain/drafts';
 import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
 import { epicPath, follow, milestonePath, prPath, signIn, useNavigations } from './route';
@@ -285,13 +286,60 @@ function IssueWrites({ d }: { d: IssueDetail }) {
   const [message, setMessage] = useState<{ tone: 'success' | 'warn'; text: string } | null>(null);
   /** The text the panel put in, followed while they haven't changed it: a summary that fits the reason. */
   const [started, setStarted] = useState('');
+  /** Their agent's draft put in, by when it was written: a newer one comes in while they haven't typed. */
+  const [drafted, setDrafted] = useState<string | null>(null);
+  /** A close or a reopen drafted that the issue no longer allows: put in as a comment, and why. */
+  const [notAs, setNotAs] = useState<string | null>(null);
+  const draft = g?.draft ?? null;
+  if (g && draft && draft.at !== drafted && text === started && draft.kind !== 'report') {
+    // Only what may be posted now: the issue closed, reopened, or named by an open PR since.
+    const allowed = draft.kind === 'comment' || (draft.kind === 'close' ? g.close : g.reopen);
+    setDrafted(draft.at);
+    setMode(allowed ? draft.kind : 'comment');
+    setNotAs(
+      allowed
+        ? null
+        : `Drafted as ${DRAFT_WORDS[draft.kind]}, which isn't possible here now${g.noClose && draft.kind === 'close' ? `: ${g.noClose}` : ''}. Its text is in the comment.`,
+    );
+    setText(draft.text);
+    // The agent's words are theirs: a mode or a reason picked doesn't replace them with the panel's start.
+    setStarted('');
+    if (draft.kind === 'close' && allowed) {
+      setReason(draft.reason ?? 'completed');
+      setDuplicateOf(draft.duplicateOf ? String(draft.duplicateOf) : '');
+    }
+  }
+  const discard = async () => {
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/issues/${d.number}/draft/discard`, { method: 'POST' });
+      if (r.status === 401) signIn();
+      if (!r.ok && r.status !== 404) {
+        const e = (await r.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(e?.error ?? `${r.status}`);
+      }
+      setText('');
+      setStarted('');
+      setMode('comment');
+      setReason('completed');
+      setDuplicateOf('');
+      setNotAs(null);
+      setMessage({ tone: 'success', text: 'Discarded: the draft is gone.' });
+      void qc.invalidateQueries({ queryKey: ['issue', d.number] });
+    } catch (err) {
+      setMessage({ tone: 'warn', text: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
   if (!g) return null;
   if (g.needs === 'grant')
     return (
       <section className="panel-content issue-writes">
         <h3>On GitHub</h3>
+        {draft ? <p className="hint">Your agent drafted {DRAFT_WORDS[draft.kind]} on this issue.</p> : null}
         <p className="hint">
-          Comment here, as you, once you let the Hub comment as you.{' '}
+          {draft ? 'Read it and post it here, as you,' : 'Comment here, as you,'} once you let the Hub comment as you.{' '}
           <button type="button" className="link-button" onClick={() => openSettingsAt('github')}>
             Allow it in Settings
           </button>
@@ -346,6 +394,9 @@ function IssueWrites({ d }: { d: IssueDetail }) {
       setMode('comment');
       setReason('completed');
       setDuplicateOf('');
+      setNotAs(null);
+      // Another draft still waiting (of another kind) comes in again once the issue is read.
+      setDrafted(null);
       setMessage({
         tone: 'success',
         text:
@@ -386,6 +437,18 @@ function IssueWrites({ d }: { d: IssueDetail }) {
             </label>
           ))}
       </div>
+      {draft && draft.at === drafted ? (
+        <div className="draft-from-agent" role="status">
+          <span>
+            {draft.via === 'agent' ? 'Your agent drafted' : 'You drafted'} this{' '}
+            {DRAFT_WORDS[draft.kind].replace(/^an? /, '')} <Since at={draft.at} />. Read it before you post: it goes out
+            as you.{notAs ? ` ${notAs}` : ''}
+          </span>
+          <button type="button" className="button" disabled={busy} onClick={() => void discard()}>
+            Discard the draft
+          </button>
+        </div>
+      ) : null}
       {g.noClose ? <p className="hint">Not closed from here: {g.noClose}.</p> : null}
       {mode === 'close' ? (
         <fieldset className="close-reason">

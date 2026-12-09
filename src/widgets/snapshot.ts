@@ -26,7 +26,9 @@ import { type CheckContext, lastAskComment, lastReviewComment, type PrState } fr
 import { type PostedReview, weekCounts, weekStart } from '../domain/priorities.js';
 import { hasQaLabel, QA_LABEL } from '../domain/qa.js';
 import type { TasksSummary } from '../domain/tasks.js';
+import { waitingDrafts } from '../issues/drafts.js';
 import { loadTeamPriorities } from '../priorities/store.js';
+import { standingReports } from '../qa/runs.js';
 import { iso } from '../state/pr-state-store.js';
 import { loadAgentTasks } from '../work/report.js';
 import type { SnapshotCrash } from './crashes.js';
@@ -121,6 +123,7 @@ export async function loadSnapshot(
     refsIssues: pr.refsIssues,
     mergeable: pr.mergeable,
     createdAt: pr.createdAt ? iso(pr.createdAt) : null,
+    reviewClaim: pr.reviewClaim ?? null,
   }));
 
   // Each open PR's last 10 comments (what prs.ps1 reads), in one query: the
@@ -233,6 +236,8 @@ export async function loadSnapshot(
     offers: await loadOffers(db),
     claims,
     assignedMerged: await loadAssignedMerged(db, repoId, config, assigned),
+    qaReports: await standingReports(db, 120, new Date(computedAt)),
+    drafts: await waitingDrafts(db, repoId, new Date(computedAt)),
     linkedIssues: open.map((i) => ({
       number: i.number,
       priority: i.priority,
