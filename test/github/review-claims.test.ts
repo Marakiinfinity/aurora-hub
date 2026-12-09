@@ -300,3 +300,44 @@ describe('a review claim', () => {
     expect(await rows()).toEqual([]);
   });
 });
+
+describe('the review queue (PR 11b)', () => {
+  it('keeps each PR’s review events from its read, and gives each reviewer their Reviews page', async () => {
+    // #54: tom asked for changes, alice pushed since: a re-review, held for tom two days.
+    await store(
+      claimed(54, 'alice', [], {
+        claimComments: {
+          nodes: [
+            {
+              author: { login: 'tom' },
+              authorAssociation: 'MEMBER',
+              createdAt: hoursAgo(30),
+              body: '## Changes requested',
+            },
+          ],
+        },
+        claimCommits: { nodes: [{ commit: { committedDate: hoursAgo(2), parents: { totalCount: 1 } } }] },
+      }),
+    );
+    const [row] = await db
+      .select({ e: pullRequests.reviewEvents })
+      .from(pullRequests)
+      .where(eq(pullRequests.number, 54));
+    expect(row?.e?.map((x) => [x.kind, x.by])).toEqual([
+      ['Changes', 'tom'],
+      ['Commit', 'alice'],
+    ]);
+    const page = async (who: Who) =>
+      (await app.inject({ url: '/api/reviews', cookies: { [SESSION_COOKIE]: cookies[who] as string } })).json();
+    const maya = await page('maya');
+    // #50 new; #51 tom's claim and #54 his held re-review, left out; #52 her own, not listed.
+    expect(maya.queue.map((e: { number: number; kind: string }) => [e.number, e.kind])).toEqual([[50, 'new']]);
+    expect(maya.leftOut.map((e: { number: number; skipKind: string }) => [e.number, e.skipKind])).toEqual([
+      [51, 'Taken'],
+      [54, 'Taken'],
+    ]);
+    // Tom's: his re-review first, then the rest; his own claim on #51 first of all.
+    const tom = await page('tom');
+    expect(tom.queue.map((e: { number: number }) => e.number)).toEqual([51, 54, 50, 52]);
+  });
+});
