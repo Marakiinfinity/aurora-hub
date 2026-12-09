@@ -5,7 +5,7 @@
 // a test pins `now`.
 
 import type { Db } from '../../src/db/client.js';
-import { featureIdeas, ideaVotes, qaRuns } from '../../src/db/schema.js';
+import { featureIdeas, githubWrites, ideaVotes, qaRuns } from '../../src/db/schema.js';
 import { TEST_STEPS_SINCE } from '../../src/domain/pr-description.js';
 import { parseTaskLines } from '../../src/domain/tasks.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
@@ -251,6 +251,8 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
     qaIssue(931, 'Cloud shadows render', 'Waiting Review', 'qa-ann'),
     // qa-cy's, fixed by #920's PR too: the test run (qa-runs.spec).
     qaIssue(936, 'Chat tabs after a relog', 'Waiting Review', 'qa-cy'),
+    // river's fix that failed qa-cy's test: back in Todo, a Failed QA on river's Today (qa-verdict.spec).
+    boardIssue(937, 'Group chat scroll jumps', 'Todo', { assignees: { nodes: [{ login: 'river' }] } }),
   ])
     await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
   // The fixes of qa-ann's issues, around the latest nightly: #920's in it, #931's after it. Both
@@ -348,6 +350,36 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
     environment: 'Windows 11, Aditi beta grid',
     startedAt: new Date(now.getTime() - 3_600_000).toISOString(),
     updatedAt: new Date(now.getTime() - 3_600_000).toISOString(),
+  });
+  // qa-cy's Fail on #937, posted from the Hub two hours ago: river's to act on (qa-verdict.spec).
+  const failedAt = new Date(now.getTime() - 2 * 3_600_000).toISOString();
+  const [reply] = await db
+    .insert(githubWrites)
+    .values({
+      kind: 'reply',
+      number: 937,
+      login: 'qa-cy',
+      askedBy: 'qa-cy',
+      asLogin: 'qa-cy',
+      value: '**QA: ❌ Fail** on `nightly-2026.11.28`\n\n<!-- aurora-hub qa-report fail -->',
+      state: 'done',
+      attempts: 1,
+      url: 'https://github.com/Aurora-Viewer/Aurora-Viewer/issues/937#issuecomment-1',
+      createdAt: failedAt,
+      doneAt: failedAt,
+    })
+    .returning({ id: githubWrites.id });
+  await db.insert(qaRuns).values({
+    issueNumber: 937,
+    login: 'qa-cy',
+    state: 'reported',
+    verdict: 'fail',
+    reportWrite: reply?.id,
+    steps: [],
+    outcomes: [],
+    startedAt: new Date(now.getTime() - 3 * 3_600_000).toISOString(),
+    updatedAt: failedAt,
+    endedAt: failedAt,
   });
 }
 

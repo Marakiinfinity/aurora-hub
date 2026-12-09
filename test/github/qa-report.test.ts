@@ -12,15 +12,17 @@ import { createApiToken } from '../../src/auth/api-tokens.js';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
-import { githubWrites, issues } from '../../src/db/schema.js';
+import { githubWrites, issues, qaRuns } from '../../src/db/schema.js';
 import { reportMarker } from '../../src/domain/qa-runs.js';
 import { CANCELLED, commentMarker, loadWriteLog, processWrite } from '../../src/github/write-queue.js';
 import type { BoardItem, CloseReason, GitHubWriter, RestIssue } from '../../src/github/writes.js';
 import { buildServer } from '../../src/http/server.js';
+import { standingReports } from '../../src/qa/runs.js';
 import { localBus } from '../../src/redis.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
 import { storeIssueNode } from '../../src/sync/repo-store.js';
 import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
+import { handlers } from '../../src/webhooks/handlers.js';
 import { WidgetService } from '../../src/widgets/service.js';
 import { pr } from '../fixtures/prs/cases.js';
 import { testDb } from '../helpers/db.js';
@@ -29,6 +31,7 @@ const ORIGIN = 'https://hub.example.test';
 const REPO = { id: 1000001, owner: 'Aurora-Viewer', name: 'Aurora-Viewer', defaultBranch: 'main' };
 const ANN = { id: 201, login: 'qa-ann', name: null, avatarUrl: null };
 const BEN = { id: 202, login: 'qa-ben', name: null, avatarUrl: null };
+const DEV = { id: 203, login: 'dev', name: null, avatarUrl: null };
 
 const STEPS = (n: number) => `Closes #${n}
 
@@ -204,6 +207,7 @@ beforeEach(async () => {
   await build();
   cookies.ann = await createSession(db, ANN, new Date(), ['qa']);
   cookies.ben = await createSession(db, BEN, new Date(), ['qa']);
+  cookies.dev = await createSession(db, DEV, new Date(), ['dev']);
 });
 afterEach(async () => {
   widgets.stop();
@@ -465,5 +469,74 @@ describe('a report', () => {
     expect(res.statusCode).toBe(409);
     expect(res.json()).toMatchObject({ code: 'steps' });
     expect(await rows()).toEqual([]);
+  });
+});
+
+describe('a report read back from GitHub (PR 9b)', () => {
+  /** The issue_comment webhook, as GitHub sends it for a comment on issue `n`. */
+  const webhook = (n: number, action: string, id: number, body: string, author = 'qa-ann') =>
+    db.transaction((tx) =>
+      // biome-ignore lint/style/noNonNullAssertion: the handler is there
+      handlers.issue_comment!(tx, {
+        action,
+        issue: { number: n, node_id: `I_${n}`, labels: [{ name: 'qa-assigned' }], user: { login: 'someone' } },
+        comment: { id, body, user: { login: author } },
+        repository: { id: REPO.id, name: REPO.name, owner: { login: REPO.owner } },
+      }),
+    );
+  const todayOf = async (who = 'dev') => {
+    await widgets.refresh();
+    return (await read('/api/me/work', who)).json().items as { key: string; stage: string; reason: string }[];
+  };
+  const failedItem = async () => (await todayOf()).find((i) => i.key === 'issue-35');
+
+  it("puts a Fail on the dev's Today once posted, and keeps the comment's id when GitHub sends it back", async () => {
+    await tested(35, ['passed', 'failed']);
+    await report(35, 'fail', 'Step 2 fails.');
+    // On its way: nothing to act on yet.
+    expect((await failedItem())?.reason).not.toBe('qa-failed');
+    await work();
+    expect(await failedItem()).toMatchObject({ stage: 'act', reason: 'qa-failed' });
+    const body = gh.comments[0]?.body as string;
+    await webhook(35, 'created', 9001, body);
+    expect((await db.select().from(qaRuns))[0]).toMatchObject({ commentId: 9001, withdrawnAt: null });
+  });
+
+  it('withdraws it once its verdict is edited out or the comment deleted, and takes it back with the verdict', async () => {
+    await tested(35, ['failed', null]);
+    await report(35, 'fail', 'Broken.');
+    await work();
+    const body = gh.comments[0]?.body as string;
+    await webhook(35, 'created', 9001, body);
+    await webhook(35, 'edited', 9001, body.replace(reportMarker('fail'), ''));
+    expect(await standingReports(db)).toEqual([]);
+    expect((await failedItem())?.reason).not.toBe('qa-failed');
+    await webhook(35, 'edited', 9001, body);
+    expect((await standingReports(db)).map((r) => [r.number, r.verdict])).toEqual([[35, 'fail']]);
+    await webhook(35, 'deleted', 9001, body);
+    expect(await standingReports(db)).toEqual([]);
+  });
+
+  it('reads only its own reports: another author, or a write it never made, changes nothing', async () => {
+    await tested(35, ['failed', null]);
+    await report(35, 'fail', 'Broken.');
+    await work();
+    const body = gh.comments[0]?.body as string;
+    await webhook(35, 'edited', 9001, body.replace(reportMarker('fail'), ''), 'dev');
+    await webhook(35, 'edited', 9002, `${reportMarker('pass')}\n\n${commentMarker(999)}`);
+    expect((await db.select().from(qaRuns))[0]).toMatchObject({ commentId: null, withdrawnAt: null });
+    expect((await standingReports(db)).map((r) => r.verdict)).toEqual(['fail']);
+  });
+
+  it('takes the latest report: a Pass after the Fail ends it, even before it is posted', async () => {
+    await tested(36, []);
+    await report(36, 'fail', 'Still there.');
+    await work();
+    expect((await standingReports(db)).map((r) => [r.number, r.verdict])).toEqual([[36, 'fail']]);
+    await tested(36, []);
+    await report(36, 'pass', 'Gone now.');
+    expect(await standingReports(db)).toEqual([]);
+    await work();
+    expect((await standingReports(db)).map((r) => [r.number, r.verdict])).toEqual([[36, 'pass']]);
   });
 });

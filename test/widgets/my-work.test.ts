@@ -10,7 +10,7 @@ import {
   type SnapshotIssue,
   type SnapshotPr,
 } from '../../src/widgets/model.js';
-import { buildMyWork, type MyWork, STAGES, type Stage, workRoles } from '../../src/widgets/my-work.js';
+import { buildMyWork, type MyWork, pickedUp, STAGES, type Stage, workRoles } from '../../src/widgets/my-work.js';
 import { EMPTY_PHASE2, type SnapshotBoardIssue } from '../../src/widgets/phase2.js';
 import type { SnapshotAgentRow } from '../../src/widgets/work.js';
 import { pr } from '../fixtures/prs/cases.js';
@@ -1044,5 +1044,69 @@ describe('highlights', () => {
       reason: 'next-review',
       rank: { highlight: { note: null, personal: true } },
     });
+  });
+});
+
+describe("a QA's Fail (#101, PR 9b)", () => {
+  const FAILED_AT = '2026-11-27T00:00:00Z';
+  const fail = { number: 38, verdict: 'fail' as const, login: 'tess', at: FAILED_AT, url: 'https://x/38#c' };
+  const withBoard = (status: string, statusSince: string | null) =>
+    snap({
+      qaReports: [fail],
+      board: snap().board.map((b) => (b.number === 38 ? board(38, status, { statusSince }) : b)),
+    });
+
+  it('is an Act now item for the dev, with the report, in place of the Todo', () => {
+    // The Fail's own move back to Todo, after the report.
+    const m = buildMyWork('alice', withBoard('Todo', '2026-11-27T00:05:00Z'), DEV);
+    expect(item(m, 'issue-38')).toMatchObject({
+      stage: 'act',
+      reason: 'qa-failed',
+      why: "tess's test failed",
+      since: FAILED_AT,
+      report: { by: 'tess', at: FAILED_AT, url: 'https://x/38#c' },
+    });
+    expect(m.items.filter((i) => i.key === 'issue-38')).toHaveLength(1);
+    // Someone else's issue: nothing for them.
+    expect(item(buildMyWork('bob', withBoard('Todo', null), DEV), 'issue-38')).toBeUndefined();
+  });
+
+  it('stays while the board was left in Waiting Review (the board switched off)', () => {
+    const m = buildMyWork('alice', withBoard('Waiting Review', '2026-11-20T00:00:00Z'), DEV);
+    expect(item(m, 'issue-38')).toMatchObject({ stage: 'act', reason: 'qa-failed' });
+  });
+
+  it('goes once they pick it up: In progress, the board moved on since, or a PR naming it opened since', () => {
+    expect(item(buildMyWork('alice', withBoard('In progress', '2026-11-27T09:00:00Z'), DEV), 'issue-38')).toMatchObject(
+      { reason: 'in-progress' },
+    );
+    expect(
+      item(buildMyWork('alice', withBoard('Waiting Review', '2026-11-27T09:00:00Z'), DEV), 'issue-38'),
+    ).toMatchObject({ reason: 'with-qa' });
+    const opened = { ...snapPr(pr(20, { rollup: 'SUCCESS' }), { author: 'alice', closes: [38] }) };
+    const s = withBoard('Todo', null);
+    expect(
+      item(
+        buildMyWork('alice', { ...s, prs: [...s.prs, { ...opened, createdAt: '2026-11-27T08:00:00Z' }] }, DEV),
+        'issue-38',
+      )?.reason,
+    ).not.toBe('qa-failed');
+    // One opened before the Fail and not pushed since: not picked up.
+    expect(
+      item(
+        buildMyWork('alice', { ...s, prs: [...s.prs, { ...opened, createdAt: '2026-11-19T00:00:00Z' }] }, DEV),
+        'issue-38',
+      )?.reason,
+    ).toBe('qa-failed');
+  });
+
+  it('a push to a PR naming it counts as picking it up', () => {
+    const p = snapPr(pr(20), { closes: [38] });
+    const pushed = { ...p, state: { ...p.state, lastAuthoredCommitAt: '2026-11-27T08:00:00Z' } };
+    expect(pickedUp({ prs: [pushed] }, 38, FAILED_AT, 'Todo', null)).toBe(true);
+    expect(pickedUp({ prs: [{ ...pushed, closesIssues: [], refsIssues: [38] }] }, 38, FAILED_AT, 'Todo', null)).toBe(
+      true,
+    );
+    expect(pickedUp({ prs: [p] }, 38, FAILED_AT, 'Todo', null)).toBe(false);
   });
 });
