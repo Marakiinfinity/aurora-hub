@@ -35,7 +35,7 @@ models leave out the rest.
 | `GET /api/v1/today?role=&stage=`        | Your Today for an agent: a shape that holds still, a next step per item, JSON or Markdown ([below](#agents)) | read  |
 | `GET /api/v1/today/events?role=&stage=` | Server-sent events: told whenever that Today changes ([below](#told-of-a-change))                            | read  |
 | `GET /api/v1/openapi.json`              | The OpenAPI description of what an agent reads                                                               | —     |
-| `POST /mcp`                             | The Hub as an MCP server: ten read-only tools and `propose_idea` ([below](#mcp))                             | read  |
+| `POST /mcp`                             | The Hub as an MCP server: ten read-only tools, `propose_idea` and the drafts ([below](#mcp))                 | read  |
 | `GET /api/me`                           | Who is signed in: roles, `access` (what they see, why), `owner` (or null), `token` and `grant`               | read  |
 | `GET /api/board?list=&q=&mine=1`        | One board list, searched                                                                                     | read  |
 | `GET /api/tasks?marker=&section=&q=`    | TASKS.md lines, by state and section, searched                                                               | read  |
@@ -79,8 +79,9 @@ see, a bot's, or one the Hub doesn't have is a 404. `github` says what the
 reader may write on it from the Hub, or null with `writes.issues` off or
 for a token's read:
 `comment`, `close` and `reopen` (booleans), `needs` (`grant` until they let
-the Hub comment as them) and `noClose` (why a planner can't close it here:
-an epic, an open PR naming it).
+the Hub comment as them), `noClose` (why a planner can't close it here:
+an epic, an open PR naming it) and `draft` (their agent's draft waiting on it,
+`{ kind, text, reason, duplicateOf, verdict, via, at }`, or null).
 
 With `writes.issues` on, the page (a session, the Hub's exact `Origin`,
 never a token) writes on it, as the reader
@@ -97,7 +98,21 @@ never a token) writes on it, as the reader
 
 A comment the draft check refuses is a 422 with `problems` (`found`,
 `why`): what to take out. 403 `{"code":"grant"}` until they let the Hub
-comment as them.
+comment as them. Posting one drops the reader's draft of that kind.
+
+**Agents' drafts** ([writes](writes.md#agents-drafts)): an agent drafts, with its
+person's read token or [MCP sign-in](#signing-in-an-agent) (or the page, from its
+`Origin`), what its person posts; one per person and issue, a new one in its
+place, kept 14 days:
+
+- `POST /api/issues/:n/draft` `{"kind","text","reason","duplicateOf"}`:
+  `kind` `comment`, `close` or `reopen`, checked as posting it would be (a
+  close or a reopen a planner's or a maintainer's, on an issue that allows
+  it: 403, 409 for an epic or an open PR naming it), the draft check (422);
+  201 `{ issue, draft }`. 403 `{"code":"off"}` with `writes.issues` off;
+  404 for an issue the reader doesn't see. A report is the test's (below).
+- `POST /api/issues/:n/draft/discard`: drops theirs, whatever its kind
+  (`{ issue, discarded }`; 404 with none).
 
 ### Search
 
@@ -271,6 +286,11 @@ Its changes, for the QA the board gives the issue to, from the Hub's page
   check's `problems`, 409 with `code` `none`, `steps` (the fix PR's steps
   changed: take them first) or `not-clean` (Pass with a step failed,
   blocked or not done, on the run as saved).
+- `POST /api/qa/test/:number/run/draft` `{"kind":"report","verdict","text"}`:
+  their agent's report drafted for their test under way (409 `none`
+  without one), for the QA the board gives the issue to, with their read
+  token, MCP sign-in or the page; the draft check applies (422). The page's
+  `report.draft` gives it back; posting the report drops it.
 
 Another reader gets 403 on the others. `run` in `GET` is the reader's own
 open run, even once the issue is no longer given to them: the page opens
@@ -438,23 +458,25 @@ curl -N -H "Authorization: Bearer hub_…" "https://hub.example.org/api/v1/today
 an agent that takes tools rather than addresses, with a read token
 (`Authorization: Bearer hub_…`), pasted or got by
 [signing in](#signing-in-an-agent). Its tools, all read-only
-(`readOnlyHint`) but `propose_idea`, each answer what the same token reads
+(`readOnlyHint`) but `propose_idea`, `draft` and `discard_draft`, each answer what the same token reads
 or does over HTTP, as each asks the API itself with the caller's
 credentials:
 
-| Tool            | Arguments                                                                                     | Answers as                                                                                                                                                                                      |
-| --------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `today`         | `role` (a hat or `all`), `stages` (a list)                                                    | `/api/v1/today` (with an output schema)                                                                                                                                                         |
-| `issue`         | `number`                                                                                      | `/api/issues/:number`                                                                                                                                                                           |
-| `pull_request`  | `number`                                                                                      | `/api/prs/:number`                                                                                                                                                                              |
-| `search`        | `query`                                                                                       | `/api/search?q=`                                                                                                                                                                                |
-| `contribute`    | none                                                                                          | `/api/contribute`                                                                                                                                                                               |
-| `ideas`         | none                                                                                          | `/api/ideas`                                                                                                                                                                                    |
-| `similar_ideas` | `title`                                                                                       | `/api/ideas/similar?q=`                                                                                                                                                                         |
-| `propose_idea`  | `title`, `body`, `areas`                                                                      | `POST /api/ideas`: an idea in the reader's name, with no vote ([Ideas](ideas.md))                                                                                                               |
-| `test_bench`    | none                                                                                          | `/api/qa`: the reader's Test bench (to test, the fix's build and its How to test steps, their test under way, the latest builds, crashes) and the QA counts; refused without QA in their access |
-| `releases`      | `count` (1–50, 3 by default)                                                                  | `/api/releases?count=`: the stable releases with their merged PRs, and what merged since the latest                                                                                             |
-| `board`         | `list` (a board Status in any case, `epics` or `all`, the default), `words` (up to 8), `mine` | `/api/board`: the repository's open issues on that list, by Priority (Triage oldest first), and every list's count and name; a list that isn't one says so                                      |
+| Tool            | Arguments                                                                                             | Answers as                                                                                                                                                                                      |
+| --------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `today`         | `role` (a hat or `all`), `stages` (a list)                                                            | `/api/v1/today` (with an output schema)                                                                                                                                                         |
+| `issue`         | `number`                                                                                              | `/api/issues/:number`                                                                                                                                                                           |
+| `pull_request`  | `number`                                                                                              | `/api/prs/:number`                                                                                                                                                                              |
+| `search`        | `query`                                                                                               | `/api/search?q=`                                                                                                                                                                                |
+| `contribute`    | none                                                                                                  | `/api/contribute`                                                                                                                                                                               |
+| `ideas`         | none                                                                                                  | `/api/ideas`                                                                                                                                                                                    |
+| `similar_ideas` | `title`                                                                                               | `/api/ideas/similar?q=`                                                                                                                                                                         |
+| `propose_idea`  | `title`, `body`, `areas`                                                                              | `POST /api/ideas`: an idea in the reader's name, with no vote ([Ideas](ideas.md))                                                                                                               |
+| `draft`         | `issue`, `kind` (`comment`, `close`, `reopen`, `report`), `text`, `reason`, `duplicate_of`, `verdict` | `POST /api/issues/:number/draft`, or `/api/qa/test/:number/run/draft` for a report: a draft for the reader to post from the Hub ([writes](writes.md#agents-drafts))                             |
+| `discard_draft` | `issue`                                                                                               | `POST /api/issues/:number/draft/discard`                                                                                                                                                        |
+| `test_bench`    | none                                                                                                  | `/api/qa`: the reader's Test bench (to test, the fix's build and its How to test steps, their test under way, the latest builds, crashes) and the QA counts; refused without QA in their access |
+| `releases`      | `count` (1–50, 3 by default)                                                                          | `/api/releases?count=`: the stable releases with their merged PRs, and what merged since the latest                                                                                             |
+| `board`         | `list` (a board Status in any case, `epics` or `all`, the default), `words` (up to 8), `mine`         | `/api/board`: the repository's open issues on that list, by Priority (Triage oldest first), and every list's count and name; a list that isn't one says so                                      |
 
 Each answers Markdown to read (`src/http/mcp-text.ts`), and the API's
 JSON as structured content. The Markdown opens with the note that titles

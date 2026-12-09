@@ -227,8 +227,10 @@ or Markdown, each item with its next step (`/api/v1/openapi.json` describes
 it) and is told when it changes (`/api/v1/today/events`), or takes the Hub
 as an MCP server at `/mcp`, with read-only tools for Today, issues, PRs,
 search, the issues offered to them, the team's ideas, the Test bench, the
-releases and the board, and one that
-proposes a feature idea for the team to vote on, answered as Markdown, and
+releases and the board, one that
+proposes a feature idea for the team to vote on, and two that draft a
+comment, a close, a reopen or a QA report for its person to read and post
+from the Hub (nothing reaches GitHub until they do), answered as Markdown, and
 prompts that start a work session, pick what to take next, say where a PR
 stands or draft a feature idea. An MCP client signs in
 through the browser, with no token to paste

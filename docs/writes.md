@@ -301,3 +301,28 @@ them, with their leave to comment as them. Pass or Fail, as #101 decided:
   refused or never sent is left out.
 - **From the page only**, like the panel: a session and the Hub's exact
   Origin; an agent drafts, its human posts.
+
+## Agents' drafts
+
+Agents only draft (#101): what an agent prepares waits on the Hub for its
+person to read, edit and post from the Hub's page, or discard; nothing
+reaches GitHub until they post it, as themselves, through the kinds above.
+
+- **What** (the owner's choice): a comment; a close, its summary and reason;
+  a reopen, why; a QA report, Pass or Fail and its text, for a test under
+  way. Each checked as posting it would be: a close or a reopen only for a
+  planner or a maintainer and on an issue that allows it, a report only for
+  the QA the board gives the issue to; the draft check reads it, and a
+  marker of the Hub's is taken out of it.
+- **Who** (the owner's choice): the person's agent, with their read token or
+  their MCP sign-in (`draft`, `discard_draft`: [API](api.md#mcp)), as
+  `propose_idea` does; the page too.
+- **One per person and issue** (the owner's choice): a new one takes its
+  place; posting drops it (a comment posted drops a comment's draft, not a
+  close's); discarded, or 14 days unread, it is gone. Kept in `drafts`
+  (migration 0048).
+- **Where** (the owner's choice): an Act now item on their Today, **Read
+  the draft** (`agent-draft`), and the draft waiting, prefilled and marked
+  as drafted by their agent, in the issue's panel (a comment, a close, a
+  reopen) or the test page's report, with Discard. Today shows what and
+  where, never the text.
