@@ -987,6 +987,17 @@ on Builds.
   listed failed first, each linking to its run (`detailsUrl` / `targetUrl`,
   read with every PR). The last review shows its verdict, its reason and
   its points for a human. **Page** opens the PR page.
+- **Review claim** (side panel, an open PR; #101, PR 11a): who claimed its
+  review and since when, the claim said stale once its reviewer has said
+  nothing for 3 days (still theirs: ask them), and a re-review held for its
+  previous reviewer until when. A reviewer (a dev or a maintainer) has
+  **Claim the review** before reading someone else's PR, refused with why
+  (their own PR, another's claim, a held re-review), and **Release your
+  claim** once their review hands it on; made on GitHub as their
+  assignment with `writes.claims` on ([writes](writes.md#review-claims)).
+  On Today, a PR claimed by someone else or held for its previous reviewer
+  leaves your next reviews, and the ones you claimed come first ("you
+  claimed its review"), the planners' order kept for the rest.
 - **Description** (side panel): what an open PR's description misses, in
   the description check's own words, for PRs ready for review (the check
   skips drafts). The rules are a port of `scripts/tools/pr-description.ps1`

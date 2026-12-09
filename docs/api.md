@@ -64,6 +64,23 @@ complete; `description` is `null` for a draft, a merged or closed PR, or a
 description not read yet. A PR the Hub doesn't have, a bot's, or an open
 one not yet read into the cards (just opened) is a 404.
 
+`claim`, for a signed-in reader of an open PR read with its claims (else
+null; absent for a token): `claims` (each `login`, `since`, `lastWord`,
+`days` and `stale`), `hold` (`{ reviewer, until }`, a re-review held for its
+previous reviewer), `mine`, `refusal` (why the reader may not claim it, or
+null), `posting` (`on`, `off` without `writes.claims`, `role` for a reader
+the Hub offers no reviews) and `pending` (`claim` or `release` on its way).
+From the page (a session, the Hub's exact `Origin`), with `writes.claims`
+on ([writes](writes.md#review-claims)):
+
+- `POST /api/prs/:n/review/claim`: 202 once queued (200 when it is theirs
+  already); 409 with why when the rules refuse it.
+- `POST /api/prs/:n/review/release`: 202 once queued; 409 with no claim of
+  theirs.
+
+403 `{"code":"off"}` or `{"code":"role"}`; 404 for a PR not open, or not
+theirs to see.
+
 ### One issue
 
 `GET /api/issues/:number` is an issue's side panel: `title`, `url`, `state`
