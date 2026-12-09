@@ -164,19 +164,21 @@ describe('MCP Markdown', () => {
           mine: 0,
           issue: { number: 9, title: 'Fog', url: 'https://github.com/o/r/issues/9', state: 'open' },
           prs: [{ number: 10, title: '', url: '', state: 'open' }],
+          approvedBy: 'pm',
           declined: null,
         },
       ],
-      threshold: 3,
       canVote: true,
       planner: false,
       areas: ['ui', 'render'],
       opensIssues: true,
     } as unknown as IdeasAnswer;
     const md = ideasMarkdown(a);
-    expect(md).toContain('Approved at a score of 3. Areas an idea picks from: `ui`, `render`.');
+    expect(md).toContain('A planner approves an idea; votes never do. Areas an idea picks from: `ui`, `render`.');
     expect(md).toContain('- idea 1: Voice · +1 (2 up, 1 down) · by ann · ui · your vote up');
-    expect(md).toContain('- idea 2: Fog · in pr · issue [#9](https://github.com/o/r/issues/9) (open) · PRs: #10 open');
+    expect(md).toContain(
+      '- idea 2: Fog · in pr · approved by pm · issue [#9](https://github.com/o/r/issues/9) (open) · PRs: #10 open',
+    );
   });
 
   it('keeps hostile review text, check names and bare addresses inert', () => {

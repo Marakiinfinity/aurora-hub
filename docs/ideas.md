@@ -1,19 +1,19 @@
 # Ideas
 
 The team's feature ideas, at `/ideas` (the sidebar's Team zone): someone
-proposes a feature, the team votes it up or down, and once enough of the
-team wants it the Hub opens its feature request issue on GitHub. From
-there the idea follows its issue to the merge.
+proposes a feature, the team votes it up or down, and once a planner
+approves it the Hub opens its feature request issue on GitHub. From there
+the idea follows its issue to the merge.
 
 ## Who does what
 
-| Who                                                                                   | Can                                                                                   |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Everyone signed in                                                                    | read every idea, its score and how its issue goes                                     |
-| The team: a planner, maintainer, dev, QA (by role: someone with no role doesn't vote) | propose an idea, vote on any idea that is voting                                      |
-| A team member's agent, with their read token                                          | propose an idea in their name, and read them: never vote, edit or decline             |
-| An idea's author                                                                      | edit or withdraw it while it is voting                                                |
-| A planner                                                                             | the same on anyone's, decline one (saying why), set the threshold, try an issue again |
+| Who                                                                                   | Can                                                                             |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Everyone signed in                                                                    | read every idea, its score and how its issue goes                               |
+| The team: a planner, maintainer, dev, QA (by role: someone with no role doesn't vote) | propose an idea, vote on any idea that is voting                                |
+| A team member's agent, with their read token                                          | propose an idea in their name, and read them: never vote, edit or decline       |
+| An idea's author                                                                      | edit or withdraw it while it is voting                                          |
+| A planner                                                                             | the same on anyone's, approve one, decline one (saying why), try an issue again |
 
 A contributor alone reads them only: an outside person can't push an issue
 onto the board (the owner's choice).
@@ -38,20 +38,22 @@ AI assistant named.
   name, marked as their agent's on the page, and starts with **no vote**:
   a person's vote is theirs to give, on the page. Votes, edits,
   withdrawals and the planners' moves need the person's own session, so
-  an issue is only ever opened by people's votes.
+  an issue is only ever opened by a planner's own Approve.
 
-## Votes and the threshold
+## Votes and approval
 
 - **One vote per person per idea**, up or down; clicking it again takes it
   back. Proposing an idea on the page comes with its author's vote up; an
   agent's comes with none.
-- **The score is up minus down.** When a vote brings it to the threshold
-  the idea is **approved**: its votes stop, it can no longer be edited or
-  withdrawn, and its issue is opened (below). Approval is automatic: no
-  planner's click (the owner's choice).
-- **The threshold** is 3 until a planner sets another (1 to 50) on the
-  page. Lowering it approves at once every voting idea whose score already
-  reaches it.
+- **The score is up minus down.** It tells the planners how much the team
+  wants the idea; it never approves it, however high.
+- **A planner approves it**, by hand: **Approve** on an idea that is
+  voting (the page asks first). The idea is then **approved**: its votes
+  stop, it can no longer be edited or withdrawn, the planner who approved
+  it is named on it ("approved by"), and its issue is opened (below). The
+  PM decides which features become issues, so an issue is never opened by
+  votes alone. Ideas approved before (when a score of 3 approved an idea)
+  name no planner: they read "approved by the team's votes".
 - **Declined**: a planner closes the vote on an idea, with a reason shown
   under it; declined ideas are listed last, folded.
 
@@ -63,8 +65,8 @@ Hub's App opens the issue on the Hub's repository, as that repository's
 issue rules want one (the Aurora Viewer's AGENTS.md, section 15):
 
 - **Title**: the idea's. **Body**: its description, then a line crediting
-  its author (`@login`) and the votes (up, down, net, threshold), and the
-  idea's address in the Hub.
+  its author (`@login`), the planner who approved it (`@login`) and the
+  votes (up, down, net), and the idea's address in the Hub.
 - **Type**: the organisation's issue type `Feature` (hub.config.yaml
   `ideas.issueType`). No type label: those are for pull requests.
 - **Labels**: its areas, only those the repository has (asked before, one
@@ -91,7 +93,7 @@ the issue itself, made from an idea the whole team read, shows to all. Its stage
 
 | Stage      | When                                                   |
 | ---------- | ------------------------------------------------------ |
-| Voting     | its score is under the threshold                       |
+| Voting     | waiting for a planner to approve or decline it         |
 | Approved   | approved, its issue on its way (or why not)            |
 | Issue open | its issue is open, no PR open for it yet               |
 | In a PR    | a PR that closes or refers to it is open               |

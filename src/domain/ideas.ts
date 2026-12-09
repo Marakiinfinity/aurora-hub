@@ -1,10 +1,7 @@
 // The rules of the team's feature ideas (docs/ideas.md), pure: who may
-// propose and vote, an idea's score, when it is approved, and the feature
-// request issue the Hub opens for it.
+// propose and vote, an idea's score, and the feature request issue the Hub
+// opens for it once a planner approves it.
 
-/** The score an idea needs when the planners set none. */
-export const DEFAULT_THRESHOLD = 3;
-export const MAX_THRESHOLD = 50;
 export const TITLE_MAX = 120;
 export const BODY_MAX = 4000;
 
@@ -22,7 +19,7 @@ export function canVote(roles: readonly string[] | undefined): boolean {
 export interface Score {
   up: number;
   down: number;
-  /** Up minus down: what the threshold is measured against. */
+  /** Up minus down: what the planners weigh before approving it. */
   net: number;
 }
 
@@ -32,16 +29,9 @@ export function scoreOf(values: readonly number[]): Score {
   return { up, down, net: up - down };
 }
 
-/** Approved once its net score reaches the threshold. */
-export const reaches = (s: Score, threshold: number) => s.net >= threshold;
-
 /** A vote as the API takes it: up, down, or 0 to take it back. */
 export function voteOf(v: unknown): 1 | -1 | 0 | null {
   return v === 1 || v === -1 || v === 0 ? v : null;
-}
-
-export function thresholdOf(v: unknown): number | null {
-  return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_THRESHOLD ? v : null;
 }
 
 export interface Draft {
@@ -121,24 +111,27 @@ export function isSimilar(a: string, b: string): boolean {
 
 /**
  * The feature request issue of an approved idea: its title as proposed, its
- * description, then who proposed it and the team's votes, with the way back
- * to the idea in the Hub; its areas as labels. As the repository's issue
- * rules want (the Aurora Viewer's AGENTS.md, section 15): area labels, the
- * Feature type (set by the writer), never a type label, an assignee, a
- * milestone or a Priority; the board's Triage is where the QA sorts it.
+ * description, then who proposed it, the planner who approved it and the
+ * team's votes, with the way back to the idea in the Hub; its areas as
+ * labels. An idea approved before the planners approved by hand (by the
+ * votes reaching a threshold) has no planner: the line says the votes did.
+ * As the repository's issue rules want (the Aurora Viewer's AGENTS.md,
+ * section 15): area labels, the Feature type (set by the writer), never a
+ * type label, an assignee, a milestone or a Priority; the board's Triage is
+ * where the QA sorts it.
  */
 export function issueOf(
-  idea: { id: number; title: string; body: string; author: string; areas: string[] },
+  idea: { id: number; title: string; body: string; author: string; areas: string[]; approvedBy: string | null },
   score: Score,
-  threshold: number,
   ideaUrl: string | null,
 ): { title: string; body: string; labels: string[] } {
-  const votes = `${score.up} up, ${score.down} down (net ${score.net}, threshold ${threshold})`;
+  const votes = `${score.up} up, ${score.down} down (net ${score.net})`;
+  const approved = idea.approvedBy ? `approved by @${idea.approvedBy}` : "approved by the team's votes";
   const lines = [
     idea.body || '_No description was given._',
     '',
     '---',
-    `Feature idea proposed by @${idea.author} and approved by the team's votes on the Aurora Hub: ${votes}.`,
+    `Feature idea proposed by @${idea.author} and ${approved} on the Aurora Hub. Votes: ${votes}.`,
   ];
   if (ideaUrl) lines.push(`Idea: ${ideaUrl}`);
   return { title: idea.title, body: lines.join('\n'), labels: idea.areas };

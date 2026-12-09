@@ -69,7 +69,7 @@ as its writer, and a planner's or maintainer's close or reopen).
   what has merged since the latest: each PR, when it merged, who made it
   and who merged it ([the dashboard](docs/dashboard.md#releases)).
 - **Ideas**: the team proposes feature ideas (their agents too) and votes
-  them up or down; one whose score reaches the planners' threshold gets its
+  them up or down; one a planner approves, named on it, gets its
   Feature issue opened on GitHub, with its area labels, as the Aurora
   Viewer's issue rules want, and is followed through its PRs to the merge
   ([Ideas](docs/ideas.md)).

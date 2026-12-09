@@ -1,18 +1,7 @@
 // The rules of the team's feature ideas (src/domain/ideas.ts).
 
 import { describe, expect, it } from 'vitest';
-import {
-  canVote,
-  draftOf,
-  isSimilar,
-  issueOf,
-  likeness,
-  reaches,
-  scoreOf,
-  stageOf,
-  thresholdOf,
-  voteOf,
-} from '../../src/domain/ideas.js';
+import { canVote, draftOf, isSimilar, issueOf, likeness, scoreOf, stageOf, voteOf } from '../../src/domain/ideas.js';
 
 describe('who votes', () => {
   it('is the team: a planner, maintainer, dev or QA; not a contributor alone', () => {
@@ -29,17 +18,13 @@ describe('who votes', () => {
 });
 
 describe('the score', () => {
-  it('is up minus down, and approves at the threshold', () => {
-    const s = scoreOf([1, 1, -1, 1]);
-    expect(s).toEqual({ up: 3, down: 1, net: 2 });
-    expect(reaches(s, 2)).toBe(true);
-    expect(reaches(s, 3)).toBe(false);
+  it('is up minus down', () => {
+    expect(scoreOf([1, 1, -1, 1])).toEqual({ up: 3, down: 1, net: 2 });
     expect(scoreOf([])).toEqual({ up: 0, down: 0, net: 0 });
   });
 
-  it('takes votes of 1, -1 and 0 only, and thresholds from 1 to 50', () => {
+  it('takes votes of 1, -1 and 0 only', () => {
     expect([1, -1, 0, 2, '1', null].map(voteOf)).toEqual([1, -1, 0, null, null, null]);
-    expect([1, 50, 0, 51, 2.5, '3'].map(thresholdOf)).toEqual([1, 50, null, null, null, null]);
   });
 });
 
@@ -91,11 +76,10 @@ describe('a duplicate', () => {
 });
 
 describe('the issue of an approved idea', () => {
-  it('credits its author and the votes, with the way back to it', () => {
+  it('credits its author, the planner who approved it and the votes, with the way back to it', () => {
     const issue = issueOf(
-      { id: 4, title: 'Dark mode', body: 'A dark theme.', author: 'carla', areas: ['ui'] },
+      { id: 4, title: 'Dark mode', body: 'A dark theme.', author: 'carla', areas: ['ui'], approvedBy: 'pm' },
       { up: 4, down: 1, net: 3 },
-      3,
       'https://hub.example.org/ideas#idea-4',
     );
     expect(issue.title).toBe('Dark mode');
@@ -105,13 +89,18 @@ describe('the issue of an approved idea', () => {
         'A dark theme.',
         '',
         '---',
-        "Feature idea proposed by @carla and approved by the team's votes on the Aurora Hub: 4 up, 1 down (net 3, threshold 3).",
+        'Feature idea proposed by @carla and approved by @pm on the Aurora Hub. Votes: 4 up, 1 down (net 3).',
         'Idea: https://hub.example.org/ideas#idea-4',
       ].join('\n'),
     );
-    expect(issueOf({ id: 1, title: 't', body: '', author: 'a', areas: ['ui'] }, scoreOf([1]), 1, null).body).toMatch(
-      /^_No description was given._\n/,
+    const old = issueOf(
+      { id: 1, title: 't', body: '', author: 'a', areas: ['ui'], approvedBy: null },
+      scoreOf([1]),
+      null,
     );
+    expect(old.body).toMatch(/^_No description was given._\n/);
+    // Approved by the votes, before the planners approved by hand: no planner to name.
+    expect(old.body).toContain("Feature idea proposed by @a and approved by the team's votes on the Aurora Hub.");
   });
 });
 

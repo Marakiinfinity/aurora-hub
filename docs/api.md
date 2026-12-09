@@ -656,15 +656,15 @@ The team's feature ideas ([Ideas](ideas.md)).
 
 | Request                       | Does                                                                                                 | Token |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------- | ----- |
-| `GET /api/ideas`              | Every idea (score, your vote, areas, stage, issue, PRs), the threshold, the areas, what you may do   | read  |
+| `GET /api/ideas`              | Every idea (score, your vote, areas, stage, who approved it, issue, PRs), the areas, what you may do | read  |
 | `GET /api/ideas/similar?q=`   | The open issues (that you may see) and ideas whose titles look like `q`                              | read  |
 | `POST /api/ideas`             | `{"title","body","areas"}`: proposes one → `{id, similar}`: the team; with a read token, their agent | read  |
 | `PATCH /api/ideas/:id`        | `{"title","body","areas"}`: edits it while it is voting: its author or a planner                     | no    |
 | `DELETE /api/ideas/:id`       | Withdraws it while it is voting: its author or a planner                                             | no    |
 | `PUT /api/ideas/:id/vote`     | `{"value":1\|-1\|0}`: votes up, down, or takes your vote back: the team                              | no    |
+| `POST /api/ideas/:id/approve` | Approves it while it is voting, naming you; queues its issue: planners                               | no    |
 | `POST /api/ideas/:id/decline` | `{"reason"}`: closes its vote, saying why: planners                                                  | no    |
 | `POST /api/ideas/:id/retry`   | Sends its issue again after a failure: planners                                                      | no    |
-| `PUT /api/ideas/threshold`    | `{"threshold":n}` (1 to 50): the score that approves an idea: planners                               | no    |
 
 `areas` are one or more of the answer's `areas` (hub.config.yaml
 `ideas.areas`). Proposed with a token (an agent), an idea starts with no

@@ -274,7 +274,7 @@ export function ideasMarkdown(a: IdeasAnswer): string {
   const rest = a.ideas.filter((i) => i.state !== 'voting');
   return doc(
     'Feature ideas',
-    `Approved at a score of ${a.threshold}. Areas an idea picks from: ${a.areas.map((x) => `\`${x}\``).join(', ') || 'none set'}.${
+    `A planner approves an idea; votes never do. Areas an idea picks from: ${a.areas.map((x) => `\`${x}\``).join(', ') || 'none set'}.${
       a.canVote ? '' : ' You read them; the team proposes and votes.'
     }`,
     section('Being voted on', open, (i) =>
@@ -290,6 +290,7 @@ export function ideasMarkdown(a: IdeasAnswer): string {
       join([
         `idea ${i.id}: ${inert(i.title)}`,
         i.stage.replace('-', ' '),
+        i.approvedBy && `approved by ${inert(i.approvedBy)}`,
         i.issue && `issue ${ref(i.issue.number, i.issue.url)} (${i.issue.state})`,
         i.prs.length ? `PRs: ${i.prs.map((p) => `#${p.number} ${p.state}`).join(', ')}` : null,
         i.declined && `declined by ${inert(i.declined.by)}: ${inert(i.declined.reason)}`,
