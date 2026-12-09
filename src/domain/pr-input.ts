@@ -3,6 +3,7 @@
 // the parity fixtures both use this shape.
 
 import type { CheckContext, PrInput } from './pr-state.js';
+import type { ClaimNode } from './review-claims.js';
 
 export interface GqlContext {
   __typename?: 'CheckRun' | 'StatusContext';
@@ -17,6 +18,12 @@ export interface GqlContext {
 }
 
 export interface GqlPullRequest {
+  /** The review claims' fields (claim-fields.graphql): open PRs only, absent from older recordings. */
+  assignees?: ClaimNode['assignees'];
+  assignedEvents?: ClaimNode['timelineItems'];
+  claimComments?: ClaimNode['comments'];
+  claimReviews?: ClaimNode['reviews'];
+  claimCommits?: ClaimNode['authored'];
   databaseId?: number;
   number: number;
   state?: 'OPEN' | 'CLOSED' | 'MERGED';

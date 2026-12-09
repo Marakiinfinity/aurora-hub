@@ -12,7 +12,7 @@ import {
   IconExternalLink,
   IconX,
 } from '@tabler/icons-react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createContext,
   Fragment,
@@ -251,6 +251,7 @@ export function Detail({ d }: { d: PrDetail }) {
           ) : null,
         )}
       </dl>
+      {d.claim && p ? <ReviewClaim number={p.number} claim={d.claim} /> : null}
 
       <h3>Checks{d.checks.length ? ` (${d.checks.length}${failed ? `, ${failed} failed` : ''})` : ''}</h3>
       {d.checks.length ? (
@@ -352,3 +353,101 @@ function CheckText({ text, link }: { text: string; link: string }) {
 }
 
 const reviewTone = (s: string) => ({ Ok: 'success', Warn: 'warn', Fail: 'danger', Done: 'violet' })[s] ?? 'muted';
+
+/**
+ * Its review claims (#101, PR 11a): who claimed it and whether it went stale,
+ * a re-review held for its previous reviewer, and the reader's Claim or
+ * Release, made on GitHub as their assignment.
+ */
+function ReviewClaim({ number, claim }: { number: number; claim: NonNullable<PrDetail['claim']> }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const act = async (what: 'claim' | 'release') => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await fetch(`/api/prs/${number}/review/${what}`, { method: 'POST' });
+      if (r.status === 401) signIn();
+      if (!r.ok) {
+        const e = (await r.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(e?.error ?? `${r.status}`);
+      }
+      await qc.invalidateQueries({ queryKey: ['pr', number] });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const mine = (claim.mine && claim.pending !== 'release') || claim.pending === 'claim';
+  return (
+    <div className="review-claim">
+      <dl className="facts">
+        {claim.claims.length ? (
+          <>
+            <dt>Claimed by</dt>
+            <dd>
+              {claim.claims.map((c) => (
+                <div key={c.login}>
+                  <PersonLink login={c.login} />
+                  {c.since ? (
+                    <>
+                      {', '}
+                      <Since at={c.since} />
+                    </>
+                  ) : null}
+                  {c.stale ? (
+                    <span className="tag tone-warn" title="Still theirs: ask them before taking it">
+                      no word for {c.days} days
+                    </span>
+                  ) : null}
+                </div>
+              ))}
+            </dd>
+          </>
+        ) : null}
+        {claim.hold ? (
+          <>
+            <dt>Re-review</dt>
+            <dd>
+              for <PersonLink login={claim.hold.reviewer} />, open to anyone <Since at={claim.hold.until} />
+            </dd>
+          </>
+        ) : null}
+      </dl>
+      {claim.posting === 'on' ? (
+        <div className="review-claim-actions">
+          {claim.pending ? (
+            <span className="hint">
+              {claim.pending === 'claim' ? 'Claiming it on GitHub…' : 'Releasing it on GitHub…'}
+            </span>
+          ) : null}
+          {mine ? (
+            <button type="button" className="button" disabled={busy} onClick={() => void act('release')}>
+              Release your claim
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="button primary"
+              disabled={busy || !!claim.refusal}
+              title={claim.refusal ?? undefined}
+              onClick={() => void act('claim')}
+            >
+              Claim the review
+            </button>
+          )}
+          <span className="hint">
+            {mine
+              ? 'Release it once your review hands it on (❌, ⚠️, changes asked), or if you stop; a ✅ keeps it.'
+              : claim.refusal
+                ? `Not yours to claim: ${claim.refusal}.`
+                : 'Before you read it: you are assigned on GitHub, so nobody else reviews it meanwhile.'}
+          </span>
+        </div>
+      ) : null}
+      {error ? <p className="hint tone-warn">{error}</p> : null}
+    </div>
+  );
+}

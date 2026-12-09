@@ -15,6 +15,7 @@
 import type { WebSocket } from '@fastify/websocket';
 import websocket from '@fastify/websocket';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { SessionUser } from '../auth/sessions.js';
 import { sameRoles } from '../auth/sessions.js';
 import type { Db } from '../db/client.js';
 import type { Bus } from '../redis.js';
@@ -22,6 +23,7 @@ import { PER_USER_WIDGETS, WIDGETS, type WidgetId } from '../widgets/model.js';
 import { ACCESS_CHANNEL, content, SCOPE_CHANNEL, type Viewer, type WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
 import { prDetail } from './pr-detail.js';
+import type { PrClaimView } from './review-claims.js';
 import { type ViewAs, viewerOf } from './viewer.js';
 
 export interface ApiOptions {
@@ -38,6 +40,8 @@ export interface ApiOptions {
   pingMs?: number;
   /** How often an open websocket's session is checked again (30 s). */
   sessionCheckMs?: number;
+  /** A PR's review claims for the signed-in reader (src/http/review-claims.ts). */
+  prClaim?: (user: SessionUser, number: number) => Promise<PrClaimView | null>;
 }
 
 /** Close code for a session that no longer holds; the page then checks /api/me and goes to sign-in. */
@@ -86,7 +90,9 @@ export async function registerApi(app: FastifyInstance, o: ApiOptions) {
     const detail = repoId != null ? await prDetail(o.db, repoId, number, view, o.bots, v) : null;
     // Not theirs to see: as if there were no such PR.
     if (!detail) return reply.code(404).send({ error: `no PR #${number}` });
-    return detail;
+    // Its review claims, and what the signed-in reader may do (the page only writes).
+    const claim = req.authVia === 'session' && o.prClaim ? await o.prClaim(req.user as SessionUser, number) : null;
+    return { ...detail, claim };
   });
   app.get('/api/me/queue', guarded, async (req) => o.widgets.get('me', viewer(req)));
   app.get('/api/me/work', guarded, async (req) => o.widgets.work(viewer(req)));

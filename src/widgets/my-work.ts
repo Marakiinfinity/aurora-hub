@@ -60,6 +60,7 @@ import {
 import { hasQaLabel } from '../domain/qa.js';
 import { TO_TEST } from '../domain/qa-runs.js';
 import { FOR_REPORTER } from '../domain/reporter.js';
+import { claimedBy } from '../domain/review-claims.js';
 import { isEpic } from './epics.js';
 import {
   focusView,
@@ -626,7 +627,12 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
     return prItem(p, {
       relation: 'reviewer',
       reason: 'next-review',
-      why: record?.reviewer === l ? 'your contributor: next for you to review' : 'next for you to review',
+      why:
+        p.reviewClaim && claimedBy(p.reviewClaim, l)
+          ? 'you claimed its review'
+          : record?.reviewer === l
+            ? 'your contributor: next for you to review'
+            : 'next for you to review',
       ...(record ? { record } : {}),
       review: true,
       flags: {

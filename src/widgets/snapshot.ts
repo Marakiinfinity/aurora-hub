@@ -123,6 +123,7 @@ export async function loadSnapshot(
     refsIssues: pr.refsIssues,
     mergeable: pr.mergeable,
     createdAt: pr.createdAt ? iso(pr.createdAt) : null,
+    reviewClaim: pr.reviewClaim ?? null,
   }));
 
   // Each open PR's last 10 comments (what prs.ps1 reads), in one query: the

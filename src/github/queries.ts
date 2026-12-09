@@ -8,7 +8,8 @@ import { queriesFolder } from '../paths.js';
 const read = (name: string) => readFileSync(join(queriesFolder, `${name}.graphql`), 'utf8');
 
 export const PR_FIELDS = read('pr-fields');
-export const OPEN_PRS = `${read('open-prs')}\n${PR_FIELDS}`;
+const CLAIM_FIELDS = read('claim-fields');
+export const OPEN_PRS = `${read('open-prs')}\n${PR_FIELDS}\n${CLAIM_FIELDS}`;
 export const MERGED_PRS = `${read('merged-prs')}\n${PR_FIELDS}`;
 export const MERGED_HISTORY = read('merged-history');
 export const RELEASE_HISTORY = read('release-history');
@@ -36,14 +37,17 @@ ${QA_FIELDS}`;
 
 /** Several PRs by number in one request, as aliases p<number>. */
 export function prsByNumber(numbers: number[]): string {
-  const fields = numbers.map((n) => `p${n}: pullRequest(number: ${Math.trunc(n)}) { ...PrFields }`).join('\n    ');
+  const fields = numbers
+    .map((n) => `p${n}: pullRequest(number: ${Math.trunc(n)}) { ...PrFields ...ClaimFields }`)
+    .join('\n    ');
   return `query PrsByNumber($owner: String!, $name: String!) {
   rateLimit { cost remaining }
   repository(owner: $owner, name: $name) {
     ${fields}
   }
 }
-${PR_FIELDS}`;
+${PR_FIELDS}
+${CLAIM_FIELDS}`;
 }
 
 /** The operation name of a document: replay files are keyed by it. */

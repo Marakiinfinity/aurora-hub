@@ -21,6 +21,7 @@ import type { Exceptions, Rule } from '../access/access.js';
 import type { TestStep } from '../domain/pr-description.js';
 import type { Focus } from '../domain/priorities.js';
 import type { StepOutcome } from '../domain/qa-runs.js';
+import type { ClaimItem } from '../domain/review-claims.js';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'string' });
 
@@ -104,6 +105,12 @@ export const pullRequests = pgTable(
     mergedAt: ts('merged_at'),
     /** Who merged it; null while open or closed, or for one merged before the Hub read it. */
     mergedBy: text('merged_by'),
+    /**
+     * What the review claims read of it (src/domain/review-claims.ts): its claims,
+     * who said something when, its reviews and its author's answers. Null until an
+     * open PR's read brings them.
+     */
+    reviewClaim: jsonb('review_claim').$type<ClaimItem>(),
     /** Set when a webhook changed something only a GraphQL refresh can complete. */
     refreshRequestedAt: ts('refresh_requested_at'),
     refreshedAt: ts('refreshed_at'),
@@ -884,7 +891,18 @@ export const githubWrites = pgTable(
     id: serial('id').primaryKey(),
     createdAt: ts('created_at').notNull().defaultNow(),
     kind: text('kind', {
-      enum: ['assign', 'unassign', 'status', 'comment', 'open-issue', 'reply', 'close', 'reopen'],
+      enum: [
+        'assign',
+        'unassign',
+        'status',
+        'comment',
+        'open-issue',
+        'reply',
+        'close',
+        'reopen',
+        'review-claim',
+        'review-release',
+      ],
     }).notNull(),
     /** The issue's number; an `open-issue` has one once GitHub made the issue. */
     number: integer('number'),

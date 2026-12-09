@@ -5170,3 +5170,13 @@ button.hp-opt:hover {
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--violet) 10%, transparent);
 }
+/* A PR's review claim (#101, PR 11a): who has it, and the reader's Claim or Release. */
+.review-claim {
+  margin: var(--sp-2) 0;
+}
+.review-claim-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}

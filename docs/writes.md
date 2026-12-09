@@ -8,16 +8,18 @@ runs the Hub.
 
 ## The kinds
 
-| Kind         | What it does on GitHub                                                                                                                                      | Made as                                                   | Asked by                                                                       | Switch (`hub.config.yaml`) |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------- |
-| `assign`     | Assigns someone to an issue: their claim                                                                                                                    | the App                                                   | the person, claiming an issue offered to them (Contribute)                     | `writes.claims`            |
-| `unassign`   | Takes them off it: the claim let go                                                                                                                         | the App                                                   | the claimer letting it go, a planner releasing it, or the Hub (a quiet claim)  | `writes.claims`            |
-| `status`     | Moves the issue's board Status: Todo to In progress on a claim, back once let go; after a QA's report, Waiting Review to Todo (Fail) or Done (Pass, closed) | the App                                                   | the claimer, a planner releasing it, the Hub (a quiet claim), or a QA's report | `writes.status`            |
-| `comment`    | A fixed line on the issue: the Hub's on a quiet claim's release, or a claimer's "I'm taking this one."                                                      | the App, or the claimer ([as the person](#as-the-person)) | the Hub, or the claimer                                                        | `writes.claims`            |
-| `open-issue` | Opens an approved idea's Feature issue, its area labels                                                                                                     | the App                                                   | the team's votes (`aurora-hub`), or a planner's Try again                      | `writes.ideas`             |
-| `reply`      | A person's own comment on an issue, from its panel; the summary before a close, why before a reopen; a QA's report                                          | the person ([as the person](#as-the-person))              | the person                                                                     | `writes.issues`            |
-| `close`      | Closes an issue as completed, not planned or a duplicate of another, after its summary; Done on the board                                                   | the App                                                   | a planner or a maintainer, or a QA's Pass ([below](#a-qas-report))             | `writes.issues`            |
-| `reopen`     | Reopens a closed issue, after why; back to Todo on the board                                                                                                | the App                                                   | a planner or a maintainer, or a QA's Fail                                      | `writes.issues`            |
+| Kind             | What it does on GitHub                                                                                                                                      | Made as                                                   | Asked by                                                                       | Switch (`hub.config.yaml`) |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------- |
+| `assign`         | Assigns someone to an issue: their claim                                                                                                                    | the App                                                   | the person, claiming an issue offered to them (Contribute)                     | `writes.claims`            |
+| `unassign`       | Takes them off it: the claim let go                                                                                                                         | the App                                                   | the claimer letting it go, a planner releasing it, or the Hub (a quiet claim)  | `writes.claims`            |
+| `status`         | Moves the issue's board Status: Todo to In progress on a claim, back once let go; after a QA's report, Waiting Review to Todo (Fail) or Done (Pass, closed) | the App                                                   | the claimer, a planner releasing it, the Hub (a quiet claim), or a QA's report | `writes.status`            |
+| `comment`        | A fixed line on the issue: the Hub's on a quiet claim's release, or a claimer's "I'm taking this one."                                                      | the App, or the claimer ([as the person](#as-the-person)) | the Hub, or the claimer                                                        | `writes.claims`            |
+| `open-issue`     | Opens an approved idea's Feature issue, its area labels                                                                                                     | the App                                                   | the team's votes (`aurora-hub`), or a planner's Try again                      | `writes.ideas`             |
+| `reply`          | A person's own comment on an issue, from its panel; the summary before a close, why before a reopen; a QA's report                                          | the person ([as the person](#as-the-person))              | the person                                                                     | `writes.issues`            |
+| `close`          | Closes an issue as completed, not planned or a duplicate of another, after its summary; Done on the board                                                   | the App                                                   | a planner or a maintainer, or a QA's Pass ([below](#a-qas-report))             | `writes.issues`            |
+| `reopen`         | Reopens a closed issue, after why; back to Todo on the board                                                                                                | the App                                                   | a planner or a maintainer, or a QA's Fail                                      | `writes.issues`            |
+| `review-claim`   | Assigns a reviewer to someone else's open PR: their review claimed ([below](#review-claims))                                                                | the App                                                   | the reviewer, from the PR's panel                                              | `writes.claims`            |
+| `review-release` | Takes them off it: the claim released                                                                                                                       | the App                                                   | the reviewer                                                                   | `writes.claims`            |
 
 Planned in #101, each in its own pull request: agents' drafts. Nothing
 else: never a label, a merge, a workflow run, a milestone, a Priority, a
@@ -332,3 +334,35 @@ reaches GitHub until they post it, as themselves, through the kinds above.
   as drafted by their agent, in the issue's panel (a comment, a close, a
   reopen) or the test page's report, with Discard. Today shows what and
   where, never the text.
+
+## Review claims
+
+A reviewer claims someone else's pull request before reading it, so that
+two don't review the same one, and releases it once their review hands it
+on (a ❌ or ⚠️ verdict, a `## Changes requested`) or when they stop without
+a review; a ✅ keeps the claim until the merge. The rules are the Aurora
+Viewer's `review-claim.ps1` (`src/domain/review-claims.ts`, held to it by
+its parity test): a claim is an assignee of the PR other than its author;
+one with no word from its reviewer for 3 days is stale, and still
+respected; once the author answers a review, the re-review is its
+reviewer's for 2 days, then anyone's (#101, PR 11a).
+
+- **From the PR's panel**: **Claim the review**, or **Release your claim**,
+  for anyone the Hub offers reviews, a dev or a maintainer (the owner's
+  choice), never on their own PR; refused while another reviewer holds it
+  or a re-review is held for its previous one, the panel saying why.
+- **On GitHub** with `writes.claims` on (the owner's choice: the switch of
+  the issue claims): the App assigns them (`review-claim`) or takes them
+  off (`review-release`). Checked again just before it is sent: an open PR,
+  not theirs, that the rules still let them claim; two claims made at once
+  leave the earlier one, the later taken back (skipped, saying who came
+  first). The claim is kept on the PR at once, and the PR's next read from
+  GitHub confirms it. Without `writes.claims`, the claims made on GitHub
+  still show.
+- **Read** from each open PR's assignees, when each was assigned, its last
+  40 comments, 20 reviews and 30 commits (`claim-fields.graphql`, the
+  script's own limits), at every read of the PR: an assignment made on
+  GitHub shows too.
+- **Today**: a PR claimed by another reviewer, or a re-review held for its
+  previous one, leaves your next reviews; the ones you claimed come first,
+  the planners' order kept for the rest (the owner's choice).

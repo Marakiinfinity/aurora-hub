@@ -38,6 +38,7 @@ import {
   sortRanked,
   type TeamPriorities,
 } from '../domain/priorities.js';
+import { type ClaimItem, claimedBy, claimRefusal } from '../domain/review-claims.js';
 import { buildCrashes, type CrashesModel, type SnapshotCrash } from './crashes.js';
 import { buildEpics, type EpicsModel, isEpic } from './epics.js';
 import { humanDecisions, verdictNote } from './findings.js';
@@ -111,6 +112,8 @@ export interface SnapshotPr {
   closesIssues: number[];
   /** Issues its description refers to (`Refs #n`, src/domain/issue-refs.ts): linked as those it closes are. */
   refsIssues?: number[];
+  /** Its review claims (src/domain/review-claims.ts): who claimed it, its reviews and answers; null until read. */
+  reviewClaim?: ClaimItem | null;
   /** Team members reviewing it now (their reporter and Claude hook): src/widgets/work.ts reviewersByPr. */
   reviewing?: string[];
   /** MERGEABLE, CONFLICTING or UNKNOWN. */
@@ -693,6 +696,9 @@ function reviewable(login: string, snap: Snapshot, exclude?: ReadonlySet<number>
       !(p.reviewing ?? []).length &&
       p.mergeable !== 'CONFLICTING' &&
       !mineSince(p) &&
+      // Claimed by another reviewer, or a re-review held for its previous one (#101, PR 11a):
+      // never offered, as review-claim.ps1 -Claim would refuse it.
+      !(p.reviewClaim && claimRefusal(p.reviewClaim, login, new Date(snap.computedAt))) &&
       !exclude?.has(p.number) &&
       (!routed || named.has(p.number) || routeOf(login, p, snap).suggest),
   );
@@ -860,8 +866,11 @@ export function nextReviews(
     room--;
     return true;
   };
-  const items = rankPrs(all, snap, entries, linked, lit)
-    .items.slice(0, NEXT_COUNT)
+  // The reviews they claimed come first, the planners' order kept for the rest (the owner's choice).
+  const ranked = rankPrs(all, snap, entries, linked, lit).items;
+  const claimed = (p: SnapshotPr) => !!p.reviewClaim && claimedBy(p.reviewClaim, login);
+  const items = [...ranked.filter(({ item }) => claimed(item)), ...ranked.filter(({ item }) => !claimed(item))]
+    .slice(0, NEXT_COUNT)
     .filter(({ item }) => fits(item.number));
   const kept = new Set(items.map(({ item }) => item.number));
   // The same order with every limit made a priority: a superset, in the same keys.

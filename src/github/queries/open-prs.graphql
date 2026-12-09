@@ -19,6 +19,7 @@ query OpenPrs($owner: String!, $name: String!, $endCursor: String) {
       }
       nodes {
         ...PrFields
+        ...ClaimFields
       }
     }
   }
