@@ -15,23 +15,28 @@
 // Pure: PowerShell compares strings, matches and sorts without regard to
 // case, and so does this port.
 
+import { net } from './dotnet-regex.js';
+
 export const STALE_DAYS = 3;
 export const HOLD_DAYS = 2;
 
 /** A team member's association: OWNER, MEMBER, COLLABORATOR (pr-slots.ps1 Test-PrSlotTeam). */
 const TEAM = ['OWNER', 'MEMBER', 'COLLABORATOR'];
-const isTeam = (association: string | null | undefined) => TEAM.includes((association ?? '').toUpperCase());
-const same = (a: string | null | undefined, b: string | null | undefined) =>
+export const isTeam = (association: string | null | undefined) => TEAM.includes((association ?? '').toUpperCase());
+/** PowerShell's -eq on strings: case aside. */
+export const same = (a: string | null | undefined, b: string | null | undefined) =>
   (a ?? '').toLowerCase() === (b ?? '').toLowerCase();
 
-/** A maintainer's review comment: its heading opens the comment ("Relecture": before English). */
-const REVIEW_HEADING = /^\s*## (Review|Relecture|Maintainer review|Changes requested)\b/i;
+/** A maintainer's review comment: its heading opens the comment ("Relecture": before English). .NET's \s and \b. */
+export const REVIEW_HEADING = net(String.raw`^\s*## (Review|Relecture|Maintainer review|Changes requested)\b`);
+/** A ✅ verdict line. */
+export const APPROVED_VERDICT = net(String.raw`Verdict ?: ✅`);
 
 /** A review comment's kind: Approved (a ✅ verdict), Other (anything else that hands the PR on), or null. */
 export function reviewCommentKind(body: string | null | undefined): 'Approved' | 'Other' | null {
   const m = REVIEW_HEADING.exec(body ?? '');
   if (!m) return null;
-  if (!same(m[1], 'Changes requested') && /Verdict ?: ✅/i.test(body ?? '')) return 'Approved';
+  if (!same(m[1], 'Changes requested') && APPROVED_VERDICT.test(body ?? '')) return 'Approved';
   return 'Other';
 }
 

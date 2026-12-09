@@ -306,4 +306,30 @@ export const cases: QueueCase[] = [
     ],
   },
   { name: 'case of the reviewer', nodes: [node(70, { comments: [['Maya', 'member', 100, APPROVED]] })], me: 'MAYA' },
+  // .NET's \b knows accented letters: no word boundary inside "précrash" nor before "é".
+  one('an accented word around crash', node(71, { title: 'Fix précrash state' })),
+  one('a crash then an accent', node(71, { title: 'Un crashé au démarrage' })),
+  one('a French crash title', node(71, { title: 'Plantage : crash à la connexion' })),
+  one('device lost', node(72, { title: 'Recover when the device lost its context' })),
+  one('crashpad is no crash', node(72, { title: 'Update crashpad' })),
+  one('the crash reporter is no crash', node(72, { title: 'fix: the crash reporter forgets the log' })),
+  one('a Relecture heading', node(73, { comments: [['tom', 'COLLABORATOR', 100, '## Relecture\n\nVerdict: ✅']] })),
+  one('a GitHub approval', node(74, { reviews: [['tom', 'MEMBER', 100, 'APPROVED']] })),
+  one('a GitHub comment review is no review', node(74, { reviews: [['tom', 'MEMBER', 100, 'COMMENTED']] })),
+  one('a [bot] login as a User', node(75, { author: 'renovate[bot]' })),
+  one('a [BOT] in capitals', node(75, { author: 'Renovate[BOT]' })),
+  one(
+    'issue lines: Fixes:, a duplicate, one also closing',
+    node(76, {
+      body: 'Fixes: #902\nrefs #902\nCloses #900',
+      closing: [[900, 'Login is slow', []]],
+    }),
+    { 902: { title: 'Viewer crashes on teleport', labels: [] } },
+  ),
+  {
+    name: 'two waiting as long: the lower number first',
+    me: 'maya',
+    nodes: [node(78, { createdHoursAgo: 200 }), node(77, { createdHoursAgo: 200 })],
+  },
+  { name: 'a ghost author', nodes: [{ ...node(79), author: null }], me: 'maya' },
 ];

@@ -256,6 +256,12 @@ export const cases: { name: string; node: ClaimNode; me: string }[] = [
     me: 'maya',
   },
   {
+    // .NET's \b knows accented letters: "## Reviewé" opens no review.
+    name: 'an accent after the heading',
+    node: node({ comments: [['tom', 100, 'MEMBER', '## Reviewé\n\nVerdict: ❌']], commits: [[10, 1]] }),
+    me: 'maya',
+  },
+  {
     name: 'a lower-case heading',
     node: node({ comments: [['tom', 100, 'member', '## review\n\nverdict: ✅']], commits: [[10, 1]] }),
     me: 'maya',

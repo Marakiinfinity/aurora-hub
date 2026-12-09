@@ -19,16 +19,31 @@
 // Pure: PowerShell compares strings, matches and sorts without regard to
 // case, and so does this port.
 
-import { type ClaimItem, type ClaimNode, claimedBy, claimItemOf, claimRefusal } from './review-claims.js';
+import { net } from './dotnet-regex.js';
+import {
+  APPROVED_VERDICT,
+  type ClaimItem,
+  type ClaimNode,
+  claimedBy,
+  claimItemOf,
+  claimRefusal,
+  isTeam,
+  REVIEW_HEADING,
+  same,
+} from './review-claims.js';
 
 /** Labels that keep a PR out of the queue: on hold, waiting for a review slot, description incomplete. */
 export const QUEUE_SKIP_LABELS = ['on-hold', 'waiting-for-slot', 'needs-description'];
 
-const TEAM = ['OWNER', 'MEMBER', 'COLLABORATOR'];
-const isTeam = (association: string | null | undefined) => TEAM.includes((association ?? '').toUpperCase());
-const same = (a: string | null | undefined, b: string | null | undefined) =>
-  (a ?? '').toLowerCase() === (b ?? '').toLowerCase();
-const REVIEW_HEADING = /^\s*## (Review|Relecture|Maintainer review|Changes requested)\b/i;
+const BLOCKED_VERDICT = net(String.raw`Verdict ?: ❌`);
+// .NET's \b, \s and \d: an accented letter is a letter (Test-CrashTitle "précrash" is no crash).
+const CRASH = net(String.raw`\b(crash(es|ed|ing)?|panic(s|ked)?|device lost)\b`);
+const NOT_CRASH = net(String.raw`\bcrash (window|reports?|reporter|triage|handler)\b|\bpanic button`);
+const FIX_TITLE = net(String.raw`^\s*fix(\([^)]*\))?!?:`);
+const ISSUE_LINE = net(String.raw`\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?)\s*:?\s+#(\d{1,9})\b`, {
+  multiline: true,
+  flags: 'g',
+});
 
 export type QueueEventKind = 'Approved' | 'Changes' | 'Decision' | 'Answer' | 'Commit';
 export interface QueueEvent {
@@ -43,23 +58,20 @@ export function queueReviewKind(body: string | null | undefined): 'Approved' | '
   if (!m) return null;
   const heading = (m[1] ?? '').toLowerCase();
   if (heading === 'changes requested') return 'Changes';
-  if (/Verdict ?: ✅/i.test(body ?? '')) return 'Approved';
-  if (heading === 'maintainer review' || /Verdict ?: ❌/i.test(body ?? '')) return 'Changes';
+  if (APPROVED_VERDICT.test(body ?? '')) return 'Approved';
+  if (heading === 'maintainer review' || BLOCKED_VERDICT.test(body ?? '')) return 'Changes';
   return 'Decision';
 }
 
 /** A crash in a title: the word, not "crashpad", the crash window, its reports and triage, nor a panic button. */
 export function isCrashTitle(title: string | null | undefined): boolean {
   const t = title ?? '';
-  return (
-    /\b(crash(es|ed|ing)?|panic(s|ked)?|device lost)\b/i.test(t) &&
-    !/\bcrash (window|reports?|reporter|triage|handler)\b|\bpanic button/i.test(t)
-  );
+  return CRASH.test(t) && !NOT_CRASH.test(t);
 }
 
 /** A fix: the fix label, or a conventional "fix(area):" title (an outside contributor can't set labels). */
 export const isFixPr = (labels: readonly string[], title: string | null | undefined) =>
-  labels.some((l) => same(l, 'fix')) || /^\s*fix(\([^)]*\))?!?:/i.test(title ?? '');
+  labels.some((l) => same(l, 'fix')) || FIX_TITLE.test(title ?? '');
 
 /** An issue tied to a crash: signed by the crash triage, or a crash title. */
 export const isCrashIssue = (issue: { title: string; labels: readonly string[] }) =>
@@ -68,8 +80,7 @@ export const isCrashIssue = (issue: { title: string; labels: readonly string[] }
 /** The issue numbers a PR body names on its issue lines (Closes #n, Refs #n, and GitHub's other closing words). */
 export function bodyIssueNumbers(body: string | null | undefined): number[] {
   const out = new Set<number>();
-  for (const m of (body ?? '').matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?)\s*:?\s+#(\d{1,9})\b/gim))
-    out.add(Number(m[1]));
+  for (const m of (body ?? '').matchAll(ISSUE_LINE)) out.add(Number(m[1]));
   return [...out].sort((a, b) => a - b);
 }
 
