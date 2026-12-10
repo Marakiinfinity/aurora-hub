@@ -123,6 +123,7 @@ describe('the pages each role is offered', () => {
     expect(tabs(['dev'], all)).toEqual(['Today', 'Board', 'Pull requests']);
     expect(tabs(['qa'], qaRule)).toEqual(['Test bench', 'Board', 'Pulse']);
     expect(tabs(['contributor'], all)).toEqual(['Contribute', 'Board', 'Pulse']);
+    expect(tabs(['community'], all)).toEqual(['Board', 'Pulse', 'Releases']);
   });
 });
 

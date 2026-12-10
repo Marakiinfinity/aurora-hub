@@ -197,6 +197,8 @@ export const NAV: NavPage[] = [
     hint: 'what each stable release brought: the PRs merged in it, when, who made and who merged each',
     needs: 'prs',
     shows: everyone,
+    // Last: on a bar with room left, a community manager's, whose home it is until the Showcase (#146).
+    tab: 5,
   },
   {
     id: 'ideas',
