@@ -50,10 +50,10 @@ describe('the pages each role is offered', () => {
     });
   });
 
-  it('a QA alone: their QA page as home, no Today nor PRs (nor Releases), Pulse and the project', () => {
+  it('a QA alone: their QA page as home, no Today nor PRs, Pulse, Releases and the project', () => {
     expect(sidebar(['qa'], qaRule)).toEqual({
       Me: ['Test bench'],
-      Team: ['Pulse', 'Builds', 'Ideas'],
+      Team: ['Pulse', 'Builds', 'Releases', 'Ideas'],
       Project: ['Board', 'Epics and milestones', 'Crashes', 'Tasks'],
     });
   });
@@ -103,10 +103,10 @@ describe('the pages each role is offered', () => {
   });
 
   it('a page their access empties is left out', () => {
-    // No PR and no issue: Pull requests, People, Releases, the board and crashes go; Ideas are no one's PRs or issues.
+    // No PR and no issue: Pull requests, People, the board and crashes go; Ideas and Releases are everyone's.
     expect(sidebar(['dev'], none)).toEqual({
       Me: ['Today', 'My machines'],
-      Team: ['Pulse', 'Builds', 'Ideas'],
+      Team: ['Pulse', 'Builds', 'Releases', 'Ideas'],
       Project: ['Epics and milestones', 'Tasks'],
     });
   });

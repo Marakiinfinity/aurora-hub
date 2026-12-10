@@ -1096,8 +1096,8 @@ nothing to arrange, fold or hide.
 A tile whose model can't be read says so. A tile's link reads as what the
 tile says, numbers included. A tile the reader's access empties is left
 out, as a card was: a QA alone or a contributor alone, under their usual
-rule, gets builds, the board, milestones, crashes and the latest, and a
-contributor, whose rule shows their own PRs, the releases too. The tiles
+rule, gets builds, the releases (everyone's), the board, milestones,
+crashes and the latest. The tiles
 of the pull requests (pull requests, the merge queue, contributors) follow
 who is offered the Pull requests page: a dev and a planner.
 
@@ -1185,9 +1185,10 @@ PR the Hub read before it kept who merged.
   its heading, one button, opens its list (the owner's choice); Not
   released yet is open. Ten releases first; **Show older** reads ten more at a time.
   A release lists 300 PRs at most, and its count says how many there are.
-- Bots' PRs are left out, and a reader sees only the PRs their access
-  shows (a contributor, their own): the page is left out of the sidebar
-  when it shows them none. It is read again when the builds widget's
+- Bots' PRs are left out. **Everyone's** (the owner's choice): every role
+  sees every merged PR, whatever their access, and the page and its Pulse
+  tile are in everyone's sidebar. A PR their access hides opens on GitHub,
+  not in the Hub's panel, which still follows their access. It is read again when the builds widget's
   merges or latest stable release change, not on its CI's every move.
 - **The history**: after the backfill, apart, the Hub reads every release
   and every merged PR (`src/sync/history.ts`: about 100 queries of a point

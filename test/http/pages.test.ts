@@ -394,7 +394,12 @@ describe('the page routes', () => {
     const one = (await get('/api/releases?count=1')).json();
     expect(one.releases.map((r: { tag: string }) => r.tag)).toEqual(['v0.9.1']);
     expect(one.older).toBe(1);
-    // Only her own PRs: bob's are as if they weren't there.
+    expect(
+      m.releases
+        .flatMap((r: { prs: { githubOnly?: true }[] }) => r.prs)
+        .some((p: { githubOnly?: true }) => p.githubOnly),
+    ).toBe(false);
+    // Every merged PR, whatever her access (the owner's choice): bob's too, marked to open on GitHub.
     await setAccessRule(
       db,
       { role: 'dev' },
@@ -404,9 +409,15 @@ describe('the page routes', () => {
     await widgets.refresh();
     const mine = (await get('/api/releases')).json();
     expect(mine.unreleased.total).toBe(2);
-    expect(mine.releases.map((r: { tag: string; total: number }) => [r.tag, r.total])).toEqual([
-      ['v0.9.1', 0],
-      ['v0.9.0', 0],
+    expect(
+      mine.releases.map((r: { tag: string; total: number; prs: { githubOnly?: true }[] }) => [
+        r.tag,
+        r.total,
+        r.prs.map((p) => !!p.githubOnly),
+      ]),
+    ).toEqual([
+      ['v0.9.1', 1, [true]],
+      ['v0.9.0', 1, [true]],
     ]);
   });
 

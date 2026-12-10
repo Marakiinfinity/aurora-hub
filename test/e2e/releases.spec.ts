@@ -49,3 +49,20 @@ test("Pulse's Releases tile opens the releases, each with its PRs", async ({ pag
   await rows.first().getByRole('link', { name: 'tester' }).click();
   await expect(page).toHaveURL(/\/person\/tester$/);
 });
+
+test('a QA alone, who sees no PR, reads every release, its PRs opening on GitHub', async ({ page, context }) => {
+  await context.addCookies([{ name: 'e2e-as', value: 'qa-ben', url: 'http://localhost:18087' }]);
+  await page.goto('/auth/login');
+  await expect(page).toHaveURL(/\/qa$/);
+  const nav = page.getByRole('navigation', { name: 'Pages' });
+  await nav.getByRole('link', { name: 'Pulse', exact: true }).click();
+  const tile = page.locator('.tile', { has: page.locator('.tile-name', { hasText: /^Releases$/ }) });
+  await expect(tile).toContainText('2 PRs merged since, not released yet');
+  await nav.getByRole('link', { name: 'Releases' }).click();
+  const first = section(page, 'Not released yet').locator('li.pr').first();
+  await expect(first).toContainText('fix(render): cloud shadows');
+  // Their access hides it from the Hub's panel: GitHub's page instead.
+  const link = first.getByRole('link', { name: 'fix(render): cloud shadows' });
+  await expect(link).toHaveAttribute('href', /^https:\/\/github\.com\/.*\/pull\/61$/);
+  await expect(link).toHaveAttribute('target', '_blank');
+});

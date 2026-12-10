@@ -214,7 +214,7 @@ What each kind holds:
 - **PRs**: Pull requests, the PR rows, the merge queue's runs (their
   branches name the PRs; shown only with every PR), merges in Activity (by
   their author only: Activity doesn't keep their labels), on a person's
-  page and on Releases (and its Pulse tile), a PR's
+  page, a PR's
   panel and page (as if there were no such PR otherwise), the PRs closing an
   issue (on the board, an epic's or milestone's page, Today).
 - **Issues**: the board, epics, crashes, the issues on a person's, epic's or
@@ -238,7 +238,10 @@ What each kind holds:
 
 Milestones (their counts), releases, CI, the runners, `TASKS.md` and the
 reporters' tasks (Work in progress: each person's task, branch and last
-commit) are none of these: everyone signed in sees them. The page
+commit) are none of these: everyone signed in sees them. Releases (and its
+Pulse tile) lists every merged PR of each release, whatever the reader's
+PRs level (the owner's choice); a row their level hides opens the PR on
+GitHub, not in the Hub's panel. The page
 also leaves out the views and cards a rule empties (Pull requests without PRs, QA
 without QA work, the cards of PRs and of issues).
 

@@ -45,7 +45,7 @@ test("a contributor's sidebar offers Pulse, Builds, Releases and the project, as
     'My machines',
     'Pulse',
     'Builds',
-    // Their own PRs, in the release each went out in.
+    // Every merged PR, whatever their rule (the owner's choice).
     'Releases',
     'Board',
     'Epics and milestones',

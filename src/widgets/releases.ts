@@ -1,7 +1,7 @@
 // What each stable release brought: the PRs merged between it and the one
 // before, and those merged since the latest, not released yet. Pure, like
 // ./model.ts: releases and merged PRs in, the Releases page's model out
-// (src/http/pages.ts reads them, the reader's access already applied).
+// (src/http/pages.ts reads them: every merged PR, whatever the reader's access).
 //
 // A PR is in the first stable release published after it merged, the rule
 // the Test bench's builds follow (src/domain/builds.ts). Nightlies are left
@@ -27,6 +27,8 @@ export interface ReleasePr {
   /** Null when GitHub didn't say, or for a PR read before the Hub kept it. */
   mergedBy: string | null;
   mergedAt: string;
+  /** The reader's access doesn't show it: the Hub's PR panel would not, so its row opens it on GitHub. */
+  githubOnly?: true;
 }
 
 export interface ReleaseGroup {
