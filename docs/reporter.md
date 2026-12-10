@@ -125,6 +125,10 @@ with the https address, which replaces it, or `-Uninstall`. Only a Hub on the
 same PC (`http://localhost`, `http://127.0.0.1`, `http://[::1]`) may use plain
 http, for local development.
 
+With Homebrew's PowerShell (macOS), a reporter installed before version 9
+may not start, and its Claude Code hook fail with _You must install or
+update .NET_: download the script and run `-Setup` again, which replaces both.
+
 `-Status` shows what it sends; `-Uninstall` stops it. Settings live in
 `%APPDATA%\aurora-hub` or `~/.config/aurora-hub` (on Linux and macOS, a
 folder only you can open, and a file only you can read), and the token never
