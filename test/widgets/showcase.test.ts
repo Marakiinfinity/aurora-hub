@@ -256,6 +256,27 @@ describe('the changelog', () => {
     );
   });
 
+  it('copies titles only, as the Viewer’s release notes read, when asked', () => {
+    const m = model([
+      entry(1, [1, 2], { title: 'A dark theme', blurb: 'Easier on the eyes at night.' }),
+      entry(2, [3], { kind: 'fixed', title: 'Cloud shadows', blurb: 'Back again.' }),
+    ]);
+    expect(showcaseMarkdown(m.releases[0], { titlesOnly: true })).toBe(
+      [
+        '## Aurora Viewer v1.1',
+        '',
+        '### ✨ New features',
+        '',
+        '- **A dark theme** by @dana',
+        '',
+        '### 🐛 Fixes',
+        '',
+        '- **Cloud shadows** by @dana',
+        '',
+      ].join('\n'),
+    );
+  });
+
   it('leaves out a held entry of the next release, and says when nothing is written', () => {
     const m = model([entry(1, [5], { held: true, kind: 'fixed' })], [[7, 'hidden']]);
     expect(showcaseMarkdown(m.next)).toBe('## Coming in the next release\n\nNothing written yet.\n');

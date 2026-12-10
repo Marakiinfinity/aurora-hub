@@ -75,3 +75,31 @@ test('a community manager edits the auto entries, folds two into one, and a dev 
   await expect(devNext.getByRole('button', { name: 'Fold together' })).toHaveCount(0);
   await dev.close();
 });
+
+test('a reader switches to titles only, kept in this browser, and copies titles only', async ({ page, context }) => {
+  await context.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/auth/login');
+  await page.goto('/showcase');
+  const view = page.getByRole('group', { name: 'What each entry shows' });
+  const next = page.locator('#showcase-next');
+  // The other test folds this release's entries meanwhile: what holds either way.
+  await expect(next.locator('.showcase-blurb').first()).toBeVisible();
+
+  await view.getByText('Titles only').click();
+  await expect(next.locator('.showcase-entry').first()).toBeVisible();
+  await expect(page.locator('.showcase-blurb')).toHaveCount(0);
+  await next.getByRole('button', { name: 'Copy as Markdown' }).click();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toMatch(/^## Coming in the next release\n/);
+  expect(copied).toMatch(/^- \*\*.+\*\* by @dana$/m);
+  expect(copied).not.toContain('**:');
+
+  // Kept across visits, until switched back.
+  await page.reload();
+  await expect(view.getByLabel('Titles only')).toBeChecked();
+  await expect(page.locator('.showcase-entry').first()).toBeVisible();
+  await expect(page.locator('.showcase-blurb')).toHaveCount(0);
+  await view.getByText('With blurbs').click();
+  await expect(next.locator('.showcase-blurb').first()).toBeVisible();
+});

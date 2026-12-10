@@ -288,9 +288,10 @@ export function buildShowcase({ releases, entries, marks, bodies, canEdit }: Inp
 /**
  * A release's changelog, ready to post: its entries by kind, a held one of
  * the next release left out (it isn't out yet). Plain Markdown, the text as
- * written.
+ * written. `titlesOnly`: a line per entry without its blurb, as the Viewer's
+ * release notes on GitHub read.
  */
-export function showcaseMarkdown(g: ShowcaseGroup): string {
+export function showcaseMarkdown(g: ShowcaseGroup, { titlesOnly = false }: { titlesOnly?: boolean } = {}): string {
   const heading = g.tag ? `## ${g.name?.trim() || g.tag}` : '## Coming in the next release';
   const entries = g.entries.filter((e) => g.tag || !e.held);
   const parts = [heading];
@@ -301,7 +302,7 @@ export function showcaseMarkdown(g: ShowcaseGroup): string {
       `### ${KIND_TITLES[kind]}`,
       of
         .map((e) => {
-          const blurb = e.blurb.trim().replace(/\s*\n\s*/g, ' ');
+          const blurb = titlesOnly ? '' : e.blurb.trim().replace(/\s*\n\s*/g, ' ');
           // Its authors credited, as the Viewer's release notes do: every one of the PRs folded into it.
           const authors = [...new Set(e.prs.map((p) => p.author).filter((a): a is string => !!a))];
           const by = authors.length ? ` by ${authors.map((a) => `@${a}`).join(', ')}` : '';

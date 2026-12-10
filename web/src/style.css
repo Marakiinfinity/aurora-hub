@@ -2560,6 +2560,9 @@ fieldset.segmented {
     display: none;
   }
 }
+.showcase-view {
+  margin-bottom: var(--sp-3);
+}
 .showcase-entry-actions {
   display: inline-flex;
   margin-left: auto;

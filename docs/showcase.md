@@ -94,6 +94,13 @@ entry a user wouldn't notice. **Left out**, folded, lists them all;
 **Show** gives one its auto entry back. Bots' PRs are never there, as on
 Releases.
 
+## Titles only
+
+**With blurbs** or **Titles only**, on top of the page, is each reader's
+choice, kept in their browser: titles only, the entries show their title
+and their PRs, no blurb, as the Viewer's release notes on GitHub read.
+Copy as Markdown follows it.
+
 ## Copy as Markdown
 
 Each release with entries copies as a changelog, ready to post, its
@@ -112,7 +119,9 @@ folded into an entry, once each):
 - **Cloud shadows** by @dana, @erin
 ```
 
-The next release's heading is "Coming in the next release".
+The next release's heading is "Coming in the next release". With
+**Titles only**, each line is its title and its authors: `- **Cloud
+shadows** by @dana, @erin`.
 
 ## Later
 
