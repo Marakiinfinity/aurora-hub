@@ -45,7 +45,7 @@ describe('the pages each role is offered', () => {
   it('a dev: Today, the team pages and the project', () => {
     expect(sidebar(['dev'], all)).toEqual({
       Me: ['Today', 'Reviews', 'My PRs', 'My machines'],
-      Team: ['Pulse', 'Pull requests', 'People', 'Builds', 'Releases', 'Ideas'],
+      Team: ['Pulse', 'Pull requests', 'People', 'Builds', 'Releases', 'Showcase', 'Ideas'],
       Project: ['Board', 'Epics and milestones', 'Crashes', 'Tasks'],
     });
   });
@@ -53,7 +53,7 @@ describe('the pages each role is offered', () => {
   it('a QA alone: their QA page as home, no Today nor PRs, Pulse, Releases and the project', () => {
     expect(sidebar(['qa'], qaRule)).toEqual({
       Me: ['Test bench'],
-      Team: ['Pulse', 'Builds', 'Releases', 'Ideas'],
+      Team: ['Pulse', 'Builds', 'Releases', 'Showcase', 'Ideas'],
       Project: ['Board', 'Epics and milestones', 'Crashes', 'Tasks'],
     });
   });
@@ -65,14 +65,14 @@ describe('the pages each role is offered', () => {
   it('a contributor alone: Contribute, Pulse, Builds, Releases and the project (Ideas only from a link)', () => {
     expect(sidebar(['contributor'], all)).toEqual({
       Me: ['Contribute', 'My machines'],
-      Team: ['Pulse', 'Builds', 'Releases'],
+      Team: ['Pulse', 'Builds', 'Releases', 'Showcase'],
       Project: ['Board', 'Epics and milestones', 'Crashes', 'Tasks'],
     });
   });
 
-  it('a community manager alone: Releases, Ideas and the project, no Today nor Reviews', () => {
+  it('a community manager alone: the Showcase, Ideas and the project, no Today nor Reviews', () => {
     expect(sidebar(['community'], all)).toEqual({
-      Team: ['Pulse', 'Builds', 'Releases', 'Ideas'],
+      Team: ['Pulse', 'Builds', 'Releases', 'Showcase', 'Ideas'],
       Project: ['Board', 'Epics and milestones', 'Crashes', 'Tasks'],
     });
   });
@@ -80,7 +80,7 @@ describe('the pages each role is offered', () => {
   it('a planner: the Control room and Today, and QA and Offers under Team', () => {
     expect(sidebar([], planner)).toEqual({
       Me: ['Control room', 'Today'],
-      Team: ['Pulse', 'Pull requests', 'People', 'QA', 'Offers', 'Builds', 'Releases', 'Ideas'],
+      Team: ['Pulse', 'Pull requests', 'People', 'QA', 'Offers', 'Builds', 'Releases', 'Showcase', 'Ideas'],
       Project: ['Board', 'Epics and milestones', 'Crashes', 'Tasks'],
     });
   });
@@ -113,7 +113,7 @@ describe('the pages each role is offered', () => {
     // No PR and no issue: Pull requests, People, the board and crashes go; Ideas and Releases are everyone's.
     expect(sidebar(['dev'], none)).toEqual({
       Me: ['Today', 'My machines'],
-      Team: ['Pulse', 'Builds', 'Releases', 'Ideas'],
+      Team: ['Pulse', 'Builds', 'Releases', 'Showcase', 'Ideas'],
       Project: ['Epics and milestones', 'Tasks'],
     });
   });
@@ -123,7 +123,7 @@ describe('the pages each role is offered', () => {
     expect(tabs(['dev'], all)).toEqual(['Today', 'Board', 'Pull requests']);
     expect(tabs(['qa'], qaRule)).toEqual(['Test bench', 'Board', 'Pulse']);
     expect(tabs(['contributor'], all)).toEqual(['Contribute', 'Board', 'Pulse']);
-    expect(tabs(['community'], all)).toEqual(['Board', 'Pulse', 'Releases']);
+    expect(tabs(['community'], all)).toEqual(['Board', 'Pulse', 'Showcase']);
   });
 });
 
@@ -146,8 +146,8 @@ describe('each role has a home', () => {
     expect(home(['dev'])).toBe('/today');
   });
 
-  it('a community manager alone: Releases, until the Showcase (#146)', () => {
-    expect(home(['community'])).toBe('/releases');
+  it('a community manager alone: the Showcase (#146)', () => {
+    expect(home(['community'])).toBe('/showcase');
     expect(home(['dev', 'community'])).toBe('/today');
   });
 
@@ -212,7 +212,7 @@ describe('the role selector', () => {
   it("a dev planner's Planner view: the planner's pages, no My machines", () => {
     expect(picked(['dev'], planner, 'planner')).toEqual({
       Me: ['Control room', 'Today'],
-      Team: ['Pulse', 'Pull requests', 'People', 'QA', 'Offers', 'Builds', 'Releases', 'Ideas'],
+      Team: ['Pulse', 'Pull requests', 'People', 'QA', 'Offers', 'Builds', 'Releases', 'Showcase', 'Ideas'],
       Project: ['Board', 'Epics and milestones', 'Crashes', 'Tasks'],
     });
   });
@@ -220,7 +220,7 @@ describe('the role selector', () => {
   it("a dev planner's Dev view: a dev's pages, no Control room, QA nor Offers", () => {
     expect(picked(['dev'], planner, 'dev')).toEqual({
       Me: ['Today', 'Reviews', 'My PRs', 'My machines'],
-      Team: ['Pulse', 'Pull requests', 'People', 'Builds', 'Releases', 'Ideas'],
+      Team: ['Pulse', 'Pull requests', 'People', 'Builds', 'Releases', 'Showcase', 'Ideas'],
       Project: ['Board', 'Epics and milestones', 'Crashes', 'Tasks'],
     });
   });

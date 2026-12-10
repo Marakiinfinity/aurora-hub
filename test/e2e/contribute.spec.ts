@@ -47,6 +47,8 @@ test("a contributor's sidebar offers Pulse, Builds, Releases and the project, as
     'Builds',
     // Every merged PR, whatever their rule (the owner's choice).
     'Releases',
+    // What is coming, in a user's words (#146): everyone reads it.
+    'Showcase',
     'Board',
     'Epics and milestones',
     'Crashes',

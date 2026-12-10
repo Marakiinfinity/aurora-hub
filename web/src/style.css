@@ -2475,6 +2475,159 @@ fieldset.segmented {
   display: block;
   margin: 0 auto;
 }
+/* The Showcase (web/src/Showcase.tsx): entries by kind, what waits to be written, the form. */
+.showcase-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4) var(--sp-4);
+}
+.showcase .card-head .showcase-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-12);
+}
+.showcase-kind-title {
+  margin: 0 0 var(--sp-1);
+  font-size: var(--fs-12);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.showcase-kind-title.kind-new {
+  color: var(--hl-green);
+}
+.showcase-kind-title.kind-improved {
+  color: var(--violet-light);
+}
+.showcase-kind-title.kind-fixed {
+  color: var(--teal);
+}
+.showcase-entries {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.showcase-entry {
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 2px solid var(--surface-2);
+  background: var(--surface-0);
+  border-radius: var(--radius);
+}
+.showcase-entry-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.showcase .showcase-entry-head .tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.showcase-entry-head > b {
+  font-weight: 600;
+}
+/* A phone's card head has no room for the words: the icon says it. */
+@media (max-width: 600px) {
+  .showcase .card-head .showcase-copy span {
+    display: none;
+  }
+}
+.showcase-entry-actions {
+  display: inline-flex;
+  margin-left: auto;
+}
+.showcase-blurb {
+  margin: var(--sp-1) 0 0;
+  white-space: pre-line;
+}
+.showcase-prs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-1);
+  font-size: var(--fs-12);
+}
+.showcase-pr {
+  color: var(--muted);
+}
+.showcase-untold {
+  margin: 0;
+  font-size: var(--fs-12);
+}
+.showcase-towrite-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-1);
+}
+.showcase-towrite-head h3 {
+  margin: 0;
+  font-size: var(--fs-13);
+}
+.showcase-towrite .pr,
+.showcase-leftout .pr {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.showcase .showcase-towrite li .pr-title,
+.showcase .showcase-leftout li .pr-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.showcase-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  cursor: pointer;
+}
+.showcase-hide {
+  font-size: var(--fs-12);
+}
+.showcase-leftout summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: var(--fs-13);
+}
+.showcase-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.showcase-form-title {
+  flex: 1;
+  min-width: 14em;
+}
+.showcase-form-prs {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-12);
+}
+.showcase-form-prs legend {
+  float: left;
+  margin-right: var(--sp-2);
+  padding: 0;
+}
+.showcase-held {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-13);
+}
 /* The QA page's table of QAs (web/src/Pages.tsx QaPage) */
 .qa-people {
   width: 100%;

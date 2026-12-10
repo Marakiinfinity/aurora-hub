@@ -41,6 +41,7 @@ import { actBy, RoleViewContext, saveRoleView, useSavedRoleView } from './roleVi
 import { isLensView, navigate, OFFERS_PATH, teamPath, usePath, useRoute } from './route';
 import { Search } from './Search';
 import { Settings, type SettingsAt } from './Settings';
+import { ShowcasePage } from './Showcase';
 import { liveText, Sidebar, TabBar } from './Sidebar';
 import { savedStart, startOf } from './startPage';
 import { TeamPage } from './Team';
@@ -238,6 +239,8 @@ function App() {
             <MachinesPage login={me?.login} />
           ) : route.page === 'releases' ? (
             <ReleasesPage />
+          ) : route.page === 'showcase' ? (
+            <ShowcasePage />
           ) : route.page === 'reviews' ? (
             <ReviewsPage />
           ) : route.page === 'my-prs' ? (

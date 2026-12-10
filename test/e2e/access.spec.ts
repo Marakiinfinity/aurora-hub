@@ -110,6 +110,7 @@ test('a QA sees their QA work and the issues their rule lists, and nothing else'
     'Pulse',
     'Builds',
     'Releases',
+    'Showcase',
     'Ideas',
     'Board',
     'Epics and milestones',

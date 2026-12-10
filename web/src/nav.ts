@@ -198,7 +198,17 @@ export const NAV: NavPage[] = [
     // Every merged PR, whatever the reader's access (the owner's choice): everyone's.
     needs: null,
     shows: everyone,
-    // Last: on a bar with room left, a community manager's, whose home it is until the Showcase (#146).
+  },
+  {
+    // In words a user reads (#146): everyone reads it; the planners and the community managers write it.
+    id: 'showcase',
+    label: 'Showcase',
+    path: '/showcase',
+    zone: 'team',
+    hint: 'what is coming in the next release and what each one brought, in words a user reads; a changelog to copy',
+    needs: null,
+    shows: everyone,
+    // Last: on a bar with room left, a community manager's, whose home it is.
     tab: 5,
   },
   {
@@ -351,8 +361,8 @@ export const HOMES: Record<NavRole, string> = {
   // A maintainer's moves are in Today, as a dev's work is.
   maintainer: '/today',
   qa: '/qa',
-  // What the releases brought, until the Showcase is theirs (#146).
-  community: '/releases',
+  // What is coming, in their words (#146).
+  community: '/showcase',
   contributor: '/contribute',
   planner: '/plan',
 };
