@@ -26,7 +26,7 @@ import { withClaims } from '../domain/contribute.js';
 import { QA_LABEL } from '../domain/qa.js';
 import { progressOf } from '../domain/qa-runs.js';
 import { openRunsOf, reportedBy } from '../qa/runs.js';
-import { loadEntries, loadMarks } from '../showcase/store.js';
+import { loadEntries, loadMarks, loadRoadmap } from '../showcase/store.js';
 import { iso } from '../state/pr-state-store.js';
 import { buildBench } from '../widgets/bench.js';
 import { isEpic } from '../widgets/epics.js';
@@ -245,25 +245,72 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
   app.get('/api/showcase', guarded, async (req) => {
     const viewer = viewerOf(req);
     const q = req.query as { count?: string };
-    const [rels, entries, marks] = await Promise.all([
+    const [rels, entries, marks, roadmap] = await Promise.all([
       releasesFor(viewer, { count: q.count }),
       loadEntries(o.db),
       loadMarks(o.db),
+      loadRoadmap(o.db),
     ]);
-    // The auto entries' blurbs: their PRs' descriptions, read for those PRs alone.
-    const numbers = [...rels.unreleased.prs, ...rels.releases.flatMap((r) => r.prs)].map((p) => p.number);
     const id = await repo();
-    const bodies = new Map(
+    // The PRs read: their descriptions (the auto entries' blurbs) and the issues they name (the roadmap's).
+    const numbers = [...rels.unreleased.prs, ...rels.releases.flatMap((r) => r.prs)].map((p) => p.number);
+    const read =
       id == null || !numbers.length
         ? []
-        : (
-            await o.db
-              .select({ number: pullRequests.number, body: pullRequests.body })
+        : await o.db
+            .select({
+              number: pullRequests.number,
+              body: pullRequests.body,
+              closes: pullRequests.closesIssues,
+              refs: pullRequests.refsIssues,
+            })
+            .from(pullRequests)
+            .where(and(eq(pullRequests.repoId, id), inArray(pullRequests.number, numbers)));
+    const onIt = roadmap.map((r) => r.issue);
+    // The roadmap's issues, and those a merged PR names, whenever it merged: shipped.
+    const [issueRows, naming] =
+      id == null || !onIt.length
+        ? [[], []]
+        : await Promise.all([
+            o.db
+              .select()
+              .from(issues)
+              .where(and(eq(issues.repoId, id), inArray(issues.number, onIt))),
+            o.db
+              .select({ closes: pullRequests.closesIssues, refs: pullRequests.refsIssues })
               .from(pullRequests)
-              .where(and(eq(pullRequests.repoId, id), inArray(pullRequests.number, numbers)))
-          ).map((r) => [r.number, r.body] as const),
-    );
-    return buildShowcase({ releases: rels, entries, marks, bodies, canEdit: canEditShowcase(viewer.roles) });
+              .where(
+                and(
+                  eq(pullRequests.repoId, id),
+                  eq(pullRequests.state, 'merged'),
+                  or(
+                    ...onIt.flatMap((n) => [
+                      sql`${pullRequests.closesIssues} @> ${JSON.stringify([n])}::jsonb`,
+                      sql`${pullRequests.refsIssues} @> ${JSON.stringify([n])}::jsonb`,
+                    ]),
+                  ),
+                ),
+              ),
+          ]);
+    const { v } = await o.widgets.view(viewer);
+    const shipped = new Set(naming.flatMap((p) => [...p.closes, ...p.refs]).filter((n) => onIt.includes(n)));
+    return buildShowcase({
+      releases: rels,
+      entries,
+      marks,
+      bodies: new Map(read.map((r) => [r.number, r.body] as const)),
+      canEdit: canEditShowcase(viewer.roles),
+      roadmap,
+      // An issue the reader's access hides keeps its words on the roadmap, not its address.
+      issues: new Map(
+        issueRows.map((i) => [
+          i.number,
+          { state: i.state, boardStatus: i.boardStatus, url: human(i) && v.issue(i) ? i.url : null },
+        ]),
+      ),
+      shipped,
+      names: new Map(read.map((r) => [r.number, [...r.closes, ...r.refs]] as const)),
+    });
   });
   // A planner's View as: the releases as the person's access shows them (src/http/viewer.ts).
   app.get('/api/plan/as/:login/releases', guarded, async (req, reply) => {

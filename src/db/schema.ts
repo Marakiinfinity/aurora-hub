@@ -1135,3 +1135,21 @@ export const showcasePrMarks = pgTable('showcase_pr_marks', {
   by: text('by').notNull(),
   at: ts('at').notNull().defaultNow(),
 });
+
+/**
+ * The Showcase's roadmap (#146, docs/showcase.md): open issues a community
+ * manager or a planner picked, in words a user reads. An item leaves the
+ * roadmap once a PR naming its issue merges: that PR's entry takes its
+ * words. Logins in lower case.
+ */
+export const showcaseRoadmap = pgTable('showcase_roadmap', {
+  issueNumber: integer('issue_number').primaryKey(),
+  /** The release notes' section it will be in (src/widgets/showcase.ts KINDS). */
+  kind: text('kind', { enum: ['breaking', 'new', 'fixed', 'performance', 'other'] }).notNull(),
+  title: text('title').notNull(),
+  blurb: text('blurb').notNull().default(''),
+  addedBy: text('added_by').notNull(),
+  addedAt: ts('added_at').notNull().defaultNow(),
+  updatedBy: text('updated_by').notNull(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});

@@ -6,6 +6,8 @@
 //   PATCH  /api/showcase/entries/:id   the same, changed
 //   DELETE /api/showcase/entries/:id   its PRs go back to To write
 //   PUT    /api/showcase/prs/:number   {mark: 'hidden' | 'shown' | null}: left out, shown, or as its type says
+//   PUT    /api/showcase/roadmap/:issue {kind, title, blurb}: an open issue on the roadmap, or its words changed
+//   DELETE /api/showcase/roadmap/:issue  off the roadmap
 //
 // The planners and the community managers write, from the Hub's own page
 // (a session, the same origin): no agent's token. Kept in the Hub's
@@ -15,8 +17,16 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type {} from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
 import type { Db } from '../db/client.js';
-import { createEntry, deleteEntry, type EntryResult, editEntry, markPr } from '../showcase/store.js';
-import { canEditShowcase, entryDraftOf } from '../widgets/showcase.js';
+import {
+  createEntry,
+  deleteEntry,
+  deleteRoadmap,
+  type EntryResult,
+  editEntry,
+  markPr,
+  putRoadmap,
+} from '../showcase/store.js';
+import { canEditShowcase, entryDraftOf, roadmapDraftOf } from '../widgets/showcase.js';
 import { findRepoId } from '../widgets/snapshot.js';
 
 export interface ShowcaseOptions {
@@ -41,7 +51,7 @@ export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions)
   const writes = { preHandler: [sameOrigin, app.requireSession, noStore, editors] };
   let repoId: number | null = null;
   const repo = async () => (repoId ??= await findRepoId(o.db, o.repo.owner, o.repo.name));
-  const idOf = (req: FastifyRequest, key: 'id' | 'number') => {
+  const idOf = (req: FastifyRequest, key: 'id' | 'number' | 'issue') => {
     const n = Number((req.params as Record<string, string>)[key]);
     return Number.isSafeInteger(n) && n > 0 ? n : null;
   };
@@ -96,6 +106,27 @@ export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions)
     const got = await markPr(o.db, id, number, mark, user(req).login);
     if (got === 'missing') return reply.code(404).send({ error: `#${number} is not a merged PR` });
     if (got === 'told') return reply.code(409).send({ error: `an entry tells of #${number}: take it out first` });
+    return reply.code(204).send();
+  });
+
+  app.put('/api/showcase/roadmap/:issue', writes, async (req, reply) => {
+    const issue = idOf(req, 'issue');
+    if (!issue) return reply.code(400).send({ error: 'not an issue number' });
+    const draft = roadmapDraftOf(req.body);
+    if (typeof draft === 'string') return reply.code(400).send({ error: draft });
+    const id = await repo();
+    if (id == null) return reply.code(404).send({ error: 'no repository read yet' });
+    const got = await putRoadmap(o.db, id, issue, draft, user(req).login);
+    if (got === 'missing') return reply.code(404).send({ error: `no issue #${issue}` });
+    if (got === 'closed')
+      return reply.code(409).send({ error: `#${issue} is closed: only an open issue joins the roadmap` });
+    return reply.code(got === 'added' ? 201 : 204).send();
+  });
+
+  app.delete('/api/showcase/roadmap/:issue', writes, async (req, reply) => {
+    const issue = idOf(req, 'issue');
+    if (!issue) return reply.code(400).send({ error: 'not an issue number' });
+    if (!(await deleteRoadmap(o.db, issue))) return reply.code(404).send({ error: `#${issue} is not on the roadmap` });
     return reply.code(204).send();
   });
 }
