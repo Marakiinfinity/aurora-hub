@@ -87,8 +87,11 @@ auto entry, with Claude Haiku 5.5 (the owner's choice):
   **hint** of 200 characters at most ("shorter", "mention the keybind"),
   sent after the PR's text as the editors' own: a few seconds, then the
   new words, and "Redrafted by sky: “shorter”" under them for the other
-  editors. A failed redraft keeps the draft before. The timer leaves a
-  redraft as it is until the PR's words change; a redraft counts no
+  editors. A failed redraft keeps the draft before and says why in the
+  form; it waits half a minute at most, and the page's other buttons stay
+  free meanwhile. Any auto entry the page shows can be redrafted, an older
+  release's too. The timer leaves a redraft as it is until the PR's words
+  change, even one saved while a round was under way; a redraft counts no
   attempt, and one person asks 10 a minute at most, each a paid call.
 
 Without the key, nothing is drafted, the drafts kept aren't shown, and

@@ -242,6 +242,8 @@ describe('the Showcase routes', () => {
     const codes: number[] = [];
     for (let i = 0; i < 11; i++) codes.push((await send('sky', 'POST', '/api/showcase/drafts/2', {})).statusCode);
     expect(codes).toEqual([...Array(10).fill(200), 429]);
+    // Counted per person: another editor, from the same address, still can.
+    expect((await send('pm', 'POST', '/api/showcase/drafts/2', {})).statusCode).toBe(200);
   });
 
   it('let a community manager write an entry everyone reads, and a dev only read', async () => {

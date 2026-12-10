@@ -734,7 +734,7 @@ What is coming and what each release brought, in words a user reads
 | `PATCH /api/showcase/entries/:id`   | The same, changed: a PR taken out goes back to To write: editors                                                                                   | no    |
 | `DELETE /api/showcase/entries/:id`  | Deletes it, its PRs back to To write: editors                                                                                                      | no    |
 | `PUT /api/showcase/prs/:number`     | `{"mark":"hidden"\|"shown"\|null}`: leaves a merged PR out, shows it, or as its type says: editors                                                 | no    |
-| `POST /api/showcase/drafts/:number` | `{"hint"?}`: drafts an auto entry again with the editor's hint → `{title, blurb, hint, by}`: editors, while the Hub drafts, 10 a minute            | no    |
+| `POST /api/showcase/drafts/:number` | `{"hint"?}`: drafts an auto entry again with the editor's hint → `{title, blurb, hint, by}`: editors, while the Hub drafts, 10 a minute each       | no    |
 
 The editors are the planners and the community managers; the writes need
 their session, from the Hub's own page. The answer has `canEdit`, `next`
@@ -749,8 +749,8 @@ entry's drafted `{title, blurb, hint, by}` (`hint` and `by` of a redraft,
 else `null`; [Drafted entries](showcase.md#drafted-entries)), else `null`;
 the answer's `drafting` says whether the Hub drafts, for an editor. A
 redraft without drafting (no key) answers 503; of a PR with no auto entry
-(written, hidden, internal), 409; of one not merged in the releases
-shown, 404; a hint over 200 characters, 400; a failed draft, 502 and the
+(written, hidden, internal), 409; of one not merged, 404; an 11th in a
+minute, 429; a hint over 200 characters, 400; a failed draft, 502 and the
 draft before kept. A held entry of the next release,
 and the auto entries of its PRs, are the editors' alone. Another `kind`,
 an empty title, one over 120 characters, a blurb over 1000 or no PR

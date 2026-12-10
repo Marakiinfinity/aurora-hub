@@ -71,7 +71,7 @@ test('a community manager edits the auto entries, folds two into one, and a dev 
   await expect(drafted).toContainText('Its buttons no longer fall off the edge of a small window.');
 
   // Redrafted with a hint: the new words, and who asked with what.
-  await drafted.getByRole('button', { name: 'Redraft' }).click();
+  await drafted.getByRole('button', { name: 'Redraft with a hint' }).click();
   const hint = drafted.getByRole('form', { name: 'Redraft with a hint' });
   await hint.getByLabel('Hint').fill('shorter');
   await hint.getByRole('button', { name: 'Redraft' }).click();
@@ -97,7 +97,7 @@ test('a community manager edits the auto entries, folds two into one, and a dev 
   const devV090 = devPage.locator('#showcase-v0\\.9\\.0');
   await devV090.getByRole('button', { name: 'v0.9.0' }).click();
   await expect(devV090.locator('.showcase-entry-title')).toHaveText(['The sign-in screen fits small windows']);
-  await expect(devV090.getByRole('button', { name: 'Redraft' })).toHaveCount(0);
+  await expect(devV090.getByRole('button', { name: 'Redraft with a hint' })).toHaveCount(0);
   await expect(devV090).not.toContainText('Drafted');
   await dev.close();
 });

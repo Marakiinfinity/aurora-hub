@@ -270,6 +270,7 @@ function Group({
   startOpen?: boolean;
 }) {
   const [open, setOpen] = useState(startOpen);
+  const qc = useQueryClient();
   const [opened, setDraft] = useState<Draft | null>(null);
   const [ticked, setPicked] = useState<string[]>([]);
   // Another editor's change can take an entry away (deleted, written, folded): its form and its tick go with it.
@@ -366,14 +367,11 @@ function Group({
             }}
             busy={busy}
             drafting={drafting}
-            onRedraft={(e, hint) =>
-              run(() =>
-                api(`/api/showcase/drafts/${e.prs[0]?.number}`, {
-                  method: 'POST',
-                  body: JSON.stringify({ hint }),
-                }),
-              )
-            }
+            onRedraft={async (e, hint) => {
+              // Its own wait, up to half a minute: the other entries' buttons stay free meanwhile.
+              await api(`/api/showcase/drafts/${e.prs[0]?.number}`, { method: 'POST', body: JSON.stringify({ hint }) });
+              await qc.invalidateQueries({ queryKey: ['showcase'] });
+            }}
             onHide={(e) => {
               setPicked((p) => p.filter((k) => k !== keyOf(e)));
               void run(() => put(`/api/showcase/prs/${e.prs[0]?.number}`, { mark: 'hidden' }));
@@ -452,8 +450,8 @@ function Entries({
   onAccept: (e: ShowcaseEntry) => void;
   busy: boolean;
   drafting: boolean;
-  /** Drafts an auto entry again with a hint; whether it was. */
-  onRedraft: (e: ShowcaseEntry, hint: string) => Promise<boolean>;
+  /** Drafts an auto entry again with a hint; throws, saying why, when it couldn't. */
+  onRedraft: (e: ShowcaseEntry, hint: string) => Promise<void>;
   onHide: (e: ShowcaseEntry) => void;
   onDelete: (e: ShowcaseEntry) => void;
 }) {
@@ -522,10 +520,12 @@ function Entries({
                               type="button"
                               className="icon-button"
                               title="Redraft, with a hint"
+                              aria-label="Redraft with a hint"
                               aria-expanded={hinting === key}
+                              aria-controls={hinting === key ? `hint-${key}` : undefined}
                               onClick={() => setHinting(hinting === key ? null : key)}
                             >
-                              <IconRefresh size={14} aria-label="Redraft" />
+                              <IconRefresh size={14} aria-hidden />
                             </button>
                           ) : null}
                           <button type="button" className="icon-button" title="Edit" onClick={() => onEdit(e)}>
@@ -562,9 +562,11 @@ function Entries({
                     ) : null}
                     {hinting === key ? (
                       <HintForm
+                        id={`hint-${key}`}
                         onCancel={() => setHinting(null)}
                         onRedraft={async (hint) => {
-                          if (await onRedraft(e, hint)) setHinting(null);
+                          await onRedraft(e, hint);
+                          setHinting(null);
                         }}
                       />
                     ) : null}
@@ -616,19 +618,35 @@ function LeftOut({ prs, onShow }: { prs: LeftOutPr[]; onShow: (p: LeftOutPr) => 
   );
 }
 
-/** A hint to draft an auto entry again with: sent, it waits for the new draft (a few seconds). */
-function HintForm({ onRedraft, onCancel }: { onRedraft: (hint: string) => Promise<void>; onCancel: () => void }) {
+/**
+ * A hint to draft an auto entry again with: sent, it waits for the new
+ * draft (a few seconds), and says here why when there is none.
+ */
+function HintForm({
+  id,
+  onRedraft,
+  onCancel,
+}: {
+  id: string;
+  onRedraft: (hint: string) => Promise<void>;
+  onCancel: () => void;
+}) {
   const [hint, setHint] = useState('');
   const [drafting, setDrafting] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   return (
     <form
+      id={id}
       className="showcase-hint"
       aria-label="Redraft with a hint"
       onSubmit={async (ev) => {
         ev.preventDefault();
         setDrafting(true);
+        setFailed(null);
         try {
           await onRedraft(hint);
+        } catch (err) {
+          setFailed((err as Error).message);
         } finally {
           setDrafting(false);
         }
@@ -650,6 +668,11 @@ function HintForm({ onRedraft, onCancel }: { onRedraft: (hint: string) => Promis
       <button className="button" type="button" onClick={onCancel} disabled={drafting}>
         Cancel
       </button>
+      {failed ? (
+        <p className="showcase-hint-failed tone-danger" role="alert">
+          {failed}
+        </p>
+      ) : null}
     </form>
   );
 }

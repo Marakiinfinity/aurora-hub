@@ -32,7 +32,7 @@ export interface ShowcaseOptions {
 }
 
 /** Redrafts one person asks at most a minute: each is a paid call. */
-const REDRAFTS_PER_MINUTE = 10;
+export const REDRAFTS_PER_MINUTE = 10;
 
 export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions) {
   const origin = new URL(o.publicUrl).origin;
@@ -108,25 +108,29 @@ export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions)
     return reply.code(204).send();
   });
 
-  app.post(
-    '/api/showcase/drafts/:number',
-    { ...writes, config: { rateLimit: { max: REDRAFTS_PER_MINUTE, timeWindow: 60_000 } } },
-    async (req, reply) => {
-      if (!o.drafter) return reply.code(503).send({ error: 'the Hub drafts no entries: no Claude API key' });
-      const number = idOf(req, 'number');
-      if (!number) return reply.code(400).send({ error: 'not a PR number' });
-      const hint = (req.body as { hint?: unknown } | undefined)?.hint ?? null;
-      if (hint !== null && typeof hint !== 'string') return reply.code(400).send({ error: 'the hint is text' });
-      const text = hint?.replace(/\s+/g, ' ').trim() || null;
-      if (text && text.length > HINT_MAX)
-        return reply.code(400).send({ error: `the hint is longer than ${HINT_MAX} characters` });
-      const got = await o.drafter.redraft(number, text, user(req).login);
-      if (got === 'missing')
-        return reply.code(404).send({ error: `#${number} is not a merged PR of the releases shown` });
-      if (got === 'not auto')
-        return reply.code(409).send({ error: `#${number} has no auto entry: written, hidden or internal` });
-      if ('error' in got) return reply.code(502).send({ error: `no draft: ${got.error}` });
-      return got;
-    },
-  );
+  // Each person's redrafts of the last minute, counted by login: not by address, which a team shares.
+  const redrafts = new Map<string, number[]>();
+  app.post('/api/showcase/drafts/:number', writes, async (req, reply) => {
+    if (!o.drafter) return reply.code(503).send({ error: 'the Hub drafts no entries: no Claude API key' });
+    const number = idOf(req, 'number');
+    if (!number) return reply.code(400).send({ error: 'not a PR number' });
+    const hint = (req.body as { hint?: unknown } | undefined)?.hint ?? null;
+    if (hint !== null && typeof hint !== 'string') return reply.code(400).send({ error: 'the hint is text' });
+    const text = hint?.replace(/\s+/g, ' ').trim() || null;
+    if (text && text.length > HINT_MAX)
+      return reply.code(400).send({ error: `the hint is longer than ${HINT_MAX} characters` });
+    const login = user(req).login.toLowerCase();
+    const now = Date.now();
+    const recent = (redrafts.get(login) ?? []).filter((t) => now - t < 60_000);
+    if (recent.length >= REDRAFTS_PER_MINUTE)
+      return reply.code(429).send({ error: `${REDRAFTS_PER_MINUTE} redrafts a minute at most: try again in a minute` });
+    redrafts.set(login, [...recent, now]);
+    const got = await o.drafter.redraft(number, text, user(req).login);
+    if (got === 'missing')
+      return reply.code(404).send({ error: `#${number} is not a merged PR of the releases shown` });
+    if (got === 'not auto')
+      return reply.code(409).send({ error: `#${number} has no auto entry: written, hidden or internal` });
+    if ('error' in got) return reply.code(502).send({ error: `no draft: ${got.error}` });
+    return got;
+  });
 }

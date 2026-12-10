@@ -191,6 +191,54 @@ describe('the Showcase drafter', () => {
     expect(await drafter().redraft(6, null, 'pm', NOW)).toBe('missing');
   });
 
+  it('keeps a redraft saved while a round waited on the API, whether the round’s draft is good or failed', async () => {
+    for (const late of [{ title: 'Late', blurb: 'From the round.' }, { error: 'the model declined' }] as Drafted[]) {
+      await db.delete(showcaseDrafts);
+      // The round's call for #2 takes a while: an editor redrafts #2 meanwhile.
+      answer = (p) => {
+        if (p.number !== 2 || p.hint) return { title: `Redraft ${p.number}`, blurb: `With ${p.hint}.` };
+        return late;
+      };
+      const round = new ShowcaseDrafter({
+        db,
+        repo: REPO,
+        bots: ['release-bot'],
+        complete: async (p) => {
+          if (p.number === 2) await drafter().redraft(2, 'shorter', 'sky', NOW);
+          return answer(p);
+        },
+      });
+      await round.round(NOW);
+      expect((await loadDrafts(db)).get(2)).toEqual({
+        title: 'Redraft 2',
+        blurb: 'With shorter.',
+        hint: 'shorter',
+        by: 'sky',
+      });
+    }
+  });
+
+  it('redrafts an older release’s entry, and drops that draft once the PR’s words change', async () => {
+    // Six releases after #1 merged: #1 is past the releases the timer drafts.
+    await db.insert(releases).values(
+      [1, 2, 3, 4, 5, 6].map((n) => ({
+        id: 1 + n,
+        repoId: REPO.id,
+        tag: `v1.${n}`,
+        name: `v1.${n}`,
+        url: `https://github.com/x/releases/tag/v1.${n}`,
+        publishedAt: `2026-11-2${n}T12:00:00.000Z`,
+      })),
+    );
+    await drafter().round(NOW);
+    expect(sent.map((p) => p.number)).not.toContain(1);
+    expect(await drafter().redraft(1, 'shorter', 'sky', NOW)).toMatchObject({ by: 'sky' });
+    await db.update(pullRequests).set({ body: 'Rewritten.' }).where(eq(pullRequests.number, 1));
+    answer = () => ({ error: 'the API answered 529', outage: true });
+    await drafter().round(NOW);
+    expect((await loadDrafts(db)).has(1)).toBe(false);
+  });
+
   it('keeps a failure, tries it again after a while, and gives up after a few', async () => {
     answer = (p) => (p.number === 1 ? { error: 'the model declined' } : { title: 'T', blurb: 'B.' });
     expect(await drafter().round(NOW)).toBe(1);
@@ -236,7 +284,7 @@ describe('the Claude API drafts', () => {
 
   it('asks Haiku for the two fields at low effort, and cleans its answer', async () => {
     const { requests, fetch } = api(200, message({}));
-    expect(await claudeComplete('test-key', fetch)(input)).toEqual({
+    expect(await claudeComplete('test-key', { fetch })(input)).toEqual({
       title: 'Cloud shadows',
       blurb: 'Clouds cast shadows.',
     });
@@ -250,7 +298,7 @@ describe('the Claude API drafts', () => {
 
   it('says why when the model declines, its answer is no JSON, or the API fails', async () => {
     const declined = api(200, message({ content: [], stop_reason: 'refusal' }));
-    expect(await claudeComplete('test-key', declined.fetch)(input)).toEqual({ error: 'the model declined' });
+    expect(await claudeComplete('test-key', { fetch: declined.fetch })(input)).toEqual({ error: 'the model declined' });
     // A refusal in prose, or an answer cut short: the SDK can't parse it, and says so by throwing.
     for (const over of [
       { content: [{ type: 'text', text: 'I can’t help with that.' }], stop_reason: 'refusal' },
@@ -258,10 +306,15 @@ describe('the Claude API drafts', () => {
       { content: [{ type: 'text', text: '{"title": 3}' }] },
     ]) {
       const unread = api(200, message(over));
-      expect(await claudeComplete('test-key', unread.fetch)(input)).toEqual({ error: 'the answer could not be read' });
+      expect(await claudeComplete('test-key', { fetch: unread.fetch })(input)).toEqual({
+        error: 'the answer could not be read',
+      });
     }
     // The API's errors are an outage, not the answer's fault.
     const bad = api(400, { type: 'error', error: { type: 'invalid_request_error', message: 'no' } });
-    expect(await claudeComplete('test-key', bad.fetch)(input)).toEqual({ error: 'the API answered 400', outage: true });
+    expect(await claudeComplete('test-key', { fetch: bad.fetch })(input)).toEqual({
+      error: 'the API answered 400',
+      outage: true,
+    });
   });
 });
