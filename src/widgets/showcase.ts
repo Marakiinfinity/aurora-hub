@@ -118,26 +118,41 @@ export function autoBlurb(body: string | null | undefined): string {
   const sections = prSections(body);
   const key = findSection(sections, 'What it is for');
   if (key === null) return '';
-  const text = ownLines(sections.get(key) ?? '')
-    .map((l) =>
-      l
-        .trim()
-        .replace(/^(?:>\s*)+/, '')
-        .replace(/^(?:[-*+]|\d+\.)\s+/, ''),
-    )
-    .join(' ')
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    // HTML goes, and any angle bracket left (`<<b>script>`): no tag survives into a changelog posted elsewhere.
-    .replace(/<[^>]*>/g, '')
-    .replace(/[<>]/g, '')
-    .replace(/(\*\*|__|`)/g, '')
+  const text = withoutHtml(
+    ownLines(sections.get(key) ?? '')
+      .map((l) =>
+        l
+          .trim()
+          .replace(/^(?:>\s*)+/, '')
+          .replace(/^(?:[-*+]|\d+\.)\s+/, ''),
+      )
+      .join(' ')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/(\*\*|__|`)/g, ''),
+  )
     .replace(/\s+/g, ' ')
     .trim();
   if (text.length <= AUTO_BLURB_MAX) return text;
   const cut = text.slice(0, AUTO_BLURB_MAX);
   const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
   return end > 0 ? cut.slice(0, end + 1) : `${cut.replace(/\s+\S*$/, '')}…`;
+}
+
+/**
+ * Text without HTML: tags removed until none is left (one pass leaves
+ * `<<b>script>` a tag), then any angle bracket. No tag survives into a
+ * changelog posted elsewhere.
+ */
+export function withoutHtml(text: string): string {
+  let out = text;
+  let before: string;
+  do {
+    before = out;
+    // A tag starts with a letter, `/` or `!`: "1 < 2 and 3 > 2" is prose.
+    out = out.replace(/<[a-z/!][^<>]*>/gi, '');
+  } while (out !== before);
+  return out.replace(/[<>]/g, '');
 }
 
 /** An entry as kept (src/showcase/store.ts). */

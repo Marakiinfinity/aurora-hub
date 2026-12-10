@@ -19,6 +19,7 @@ import {
   showcaseMarkdown,
   suggestedKind,
   typeOf,
+  withoutHtml,
 } from '../../src/widgets/showcase.js';
 
 const rel = (tag: string, publishedAt: string): ReleaseRow => ({
@@ -189,9 +190,7 @@ describe('an auto entry', () => {
       ),
     ).toBe('Chat tabs keep their order. And more.');
     // A tag split to slip through one pass leaves no tag either.
-    expect(autoBlurb('## What it is for\n\nA <<script>script>alert(1)<</script>/script> fix.')).toBe(
-      'A scriptalert(1)/script fix.',
-    );
+    expect(autoBlurb('## What it is for\n\nA <<script>script>alert(1)<</script>/script> fix.')).toBe('A alert(1) fix.');
     const long = `## What it is for\n\n${'A sentence that goes on. '.repeat(30)}`;
     const cut = autoBlurb(long);
     expect(cut.length).toBeLessThanOrEqual(AUTO_BLURB_MAX);
@@ -224,6 +223,14 @@ describe('a PR title', () => {
     expect(suggestedKind(['feat(ui)!: a', 'feat(ui): b'])).toBe('breaking');
     expect(suggestedKind(['Update the clouds'])).toBe('other');
     expect(suggestedKind([])).toBe('other');
+  });
+});
+
+describe('text without HTML', () => {
+  it('removes tags until none is left, then any angle bracket', () => {
+    expect(withoutHtml('a <b>bold</b> word')).toBe('a bold word');
+    expect(withoutHtml('<<b>script>x<</b>/script>')).toBe('x');
+    expect(withoutHtml('1 < 2 and 3 > 2')).toBe('1  2 and 3  2');
   });
 });
 
