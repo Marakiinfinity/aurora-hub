@@ -474,8 +474,7 @@ function Tokens() {
         it as <code>Authorization: Bearer hub_…</code> to <code>/api/v1/today</code> (your Today, for an agent),{' '}
         <code>/api/prs</code> or <code>/api/widgets/&lt;id&gt;</code>. A <b>report</b> token is for the agent-task
         reporter below: it only sends your tasks, and reads your Act now count for the tray and your tasks' briefing for
-        Claude, nothing else. A token stops
-        working when it expires, or if you leave the team.
+        Claude, nothing else. A token stops working when it expires, or if you leave the team.
       </p>
 
       {made ? <NewToken made={made} /> : null}

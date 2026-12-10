@@ -840,12 +840,12 @@ already listed changes its role without asking GitHub. Who sees what:
 
 ## Reporter
 
-| Request                | Returns                                         | Token  |
-| ---------------------- | ----------------------------------------------- | ------ |
-| `GET /api/work/repo`   | The repository a reporter may report a clone of | report |
-| `PUT /api/work/report` | A reporter's tasks for one PC                   | report |
-| `GET /api/work/act`    | The Act now count, and ids to notify of         | report |
-| `GET /api/work/briefing?machine=` | Where each task of that PC stands, in lines | report |
+| Request                           | Returns                                         | Token  |
+| --------------------------------- | ----------------------------------------------- | ------ |
+| `GET /api/work/repo`              | The repository a reporter may report a clone of | report |
+| `PUT /api/work/report`            | A reporter's tasks for one PC                   | report |
+| `GET /api/work/act`               | The Act now count, and ids to notify of         | report |
+| `GET /api/work/briefing?machine=` | Where each task of that PC stands, in lines     | report |
 
 What a reporter sends: [the agent task reporter](reporter.md).
 
