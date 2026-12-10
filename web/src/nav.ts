@@ -41,7 +41,7 @@ const any =
   (r: ReadonlySet<NavRole>) =>
     roles.some((x) => r.has(x));
 
-/** Pulse, Builds and the Project zone are everyone's, whatever their roles: their access decides what each shows. */
+/** Pulse, Builds, Releases and the Project zone are everyone's, whatever their roles: their access decides what each shows (Releases, every merged PR whatever it). */
 const everyone = () => true;
 
 export const NAV: NavPage[] = [
@@ -195,7 +195,8 @@ export const NAV: NavPage[] = [
     path: '/releases',
     zone: 'team',
     hint: 'what each stable release brought: the PRs merged in it, when, who made and who merged each',
-    needs: 'prs',
+    // Every merged PR, whatever the reader's access (the owner's choice): everyone's.
+    needs: null,
     shows: everyone,
     // Last: on a bar with room left, a community manager's, whose home it is until the Showcase (#146).
     tab: 5,

@@ -26,8 +26,8 @@ const MORE = 10;
 const MAX = 200;
 
 /**
- * The `count` newest stable releases, as the reader's access (or the person's,
- * under View as) shows them; `brief`: their counts only. Not on every push of
+ * The `count` newest stable releases with every PR merged in each, whatever
+ * the reader's access; `brief`: their counts only. Not on every push of
  * the builds widget (CI and the runners change it all the time): only when
  * its merges or its latest stable release do.
  */
@@ -185,13 +185,17 @@ function Prs({ prs, total, empty }: { prs: ReleasePr[]; total: number; empty: st
 
 function Merged({ p }: { p: ReleasePr }) {
   const open = useOpenPr()(p.number);
+  // One the reader's access hides opens on GitHub: the Hub's panel would say there is no such PR.
+  const link = p.githubOnly
+    ? { href: p.url, target: '_blank', rel: 'noreferrer' }
+    : { href: prPath(p.number), onClick: open };
   return (
     <li className="pr status-success">
       <div className="pr-head">
-        <a className="pr-number" href={prPath(p.number)} onClick={open}>
+        <a className="pr-number" {...link}>
           #{p.number}
         </a>
-        <a className="pr-title" href={prPath(p.number)} onClick={open} title={p.title}>
+        <a className="pr-title" {...link} title={p.title}>
           {p.title}
         </a>
       </div>

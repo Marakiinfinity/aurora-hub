@@ -213,7 +213,9 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       );
     const { v } = await o.widgets.view(viewer);
     const merged = rows
-      .filter((p) => !isBot({ bots: o.bots }, p.author, p.authorType) && v.pr(p))
+      // Every merged PR, whatever the reader's access (the owner's choice): what a release brought is
+      // everyone's to read. The Hub's PR panel still follows it: the rest open on GitHub.
+      .filter((p) => !isBot({ bots: o.bots }, p.author, p.authorType))
       .map(
         (p): ReleasePr => ({
           number: p.number,
@@ -222,6 +224,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
           author: p.author,
           mergedBy: p.mergedBy,
           mergedAt: iso(p.mergedAt as string),
+          ...(v.pr(p) ? {} : { githubOnly: true as const }),
         }),
       );
     const model = buildReleases(rels, merged, count);

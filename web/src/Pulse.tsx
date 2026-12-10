@@ -60,7 +60,7 @@ export function PulsePage({ roles, home }: { roles: ReadonlySet<NavRole>; home: 
       <YouTile login={viewed?.login ?? me?.login} home={home} />
       <div className="tiles">
         <BuildsTile />
-        {shows('prs') ? <ReleasesTile /> : null}
+        <ReleasesTile />
         {shows('prs', true) ? <PullsTile /> : null}
         {shows('prs', true) ? <QueueTile /> : null}
         {shows('issues') ? <BoardTile /> : null}

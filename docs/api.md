@@ -187,12 +187,13 @@ mergedAt, mergedBy, nightly, stable }`, a build `{ tag, name, url }` or
 ### Releases
 
 `GET /api/releases?count=5` gives the `count` newest stable releases (5
-when not given, 200 at most), with the merged PRs the reader's access
-shows, bots' left out; each `tag`, `name`, `url`, `publishedAt`,
+when not given, 200 at most), with every merged PR, whatever the reader's
+access, bots' left out; each `tag`, `name`, `url`, `publishedAt`,
 its `prs` and their `total`; `unreleased`, the `prs` merged since the
 latest and their `total`; and `older`, how many stable releases are left
 out. Each PR has `number`, `title`, `url`, `author`, `mergedBy` (`null`
-when not known) and `mergedAt`, the newest merge first, 300 at most a
+when not known), `mergedAt` and, for one the reader's access hides,
+`githubOnly: true` (the Hub's PR panel would not show it), the newest merge first, 300 at most a
 release. A stable release is one not marked as a prerelease whose tag is a
 plain version (`v0.9.14`); a PR is in the first one published after it
 merged ([the dashboard](dashboard.md#releases)). With `brief=1`, the same
