@@ -138,14 +138,15 @@ pub fn run(paths: Paths) {
 }
 
 /// An update or a move (NSIS to MSI, another folder) changes where the app
-/// is: the hook in Claude's settings follows it.
+/// is: the hook in Claude's settings follows it. An update that listens to
+/// more events adds them to a hook an older version installed.
 fn repoint_hook() {
     let file = hook::claude_settings_file();
     let (Some(current), Ok(exe)) = (hook::installed_command(&file), hook::installed_exe()) else {
         return;
     };
     let wanted = hook::command_for(&exe);
-    if current != wanted {
+    if current != wanted || hook::state(&file) == "partial" {
         let _ = hook::set(&file, Some(&wanted));
     }
 }
