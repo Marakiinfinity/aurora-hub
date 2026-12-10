@@ -68,7 +68,7 @@ export function taskTargets(
   open: SnapshotPr[],
   issueNumbers: ReadonlySet<number>,
   held?: ReadonlyMap<number, ReadonlySet<string>>,
-): { pr: number | null; issues: number[] } {
+): { pr: number | null; issues: number[]; hub?: { issue: number; at: string } } {
   const l = login.toLowerCase();
   // Their own PR: by its branch, or by its head commit when checked out under another name.
   const pr = open.find(
@@ -80,11 +80,16 @@ export function taskTargets(
   const issues = new Set(pr ? linkedIssues(pr) : []);
   const n = branchIssue(t.branch);
   if (n != null && issueNumbers.has(n)) issues.add(n);
-  // One they hold that a session of the task read or drafted on: looking another issue up names nothing.
-  for (const x of t.sessions ?? [])
-    for (const c of x.hub ?? [])
-      if (c.number != null && ON_ISSUE.has(c.tool) && held?.get(c.number)?.has(l)) issues.add(c.number);
-  return { pr: pr?.number ?? null, issues: [...issues] };
+  if (pr || issues.size) return { pr: pr?.number ?? null, issues: [...issues] };
+  // Nothing else names its issue: the one they hold its sessions read or drafted on last. An
+  // issue looked up on the way (someone else's, or before the last) names nothing.
+  const last = (t.sessions ?? [])
+    .flatMap((x) => x.hub ?? [])
+    .filter((c) => c.number != null && ON_ISSUE.has(c.tool) && held?.get(c.number)?.has(l))
+    .sort((a, b) => b.at.localeCompare(a.at))[0];
+  return last?.number != null
+    ? { pr: null, issues: [last.number], hub: { issue: last.number, at: last.at } }
+    : { pr: null, issues: [] };
 }
 
 /** Every open PR's and issue's live agents, the most sessions first. */

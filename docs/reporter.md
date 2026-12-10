@@ -181,9 +181,9 @@ A task is on its PR (the open PR from its branch by the same person) and the
 issues that PR closes or refers to. Before any PR, it is on the open issue
 its branch's name ends with (`fix/screen-sleep-5698` is #5698), a habit of
 the Viewer's agents, not a rule; and on an open issue its person holds
-(assigned or claimed) that one of its sessions read or drafted on through
-the Hub's MCP tools ([Hub calls](#hub-calls)), whatever the branch is
-named. Looking up an issue someone else holds, or nobody, links nothing. Sessions working or waiting count, on a PC that reported in
+(assigned or claimed) that its sessions last read or drafted on through
+the Hub's MCP tools, when nothing else names one ([Hub calls](#hub-calls)).
+Looking up an issue someone else holds, or nobody, links nothing. Sessions working or waiting count, on a PC that reported in
 the last 20 minutes; idle ones don't, nor a review checkout (someone else's
 PR: that is **being reviewed by**), nor a session that last ran `gh pr` on
 another PR. A PR checked out under another branch name is still its
@@ -237,16 +237,28 @@ Hub's tools is kept with the session: the tool's name, the issue or PR
 number it named (`number`, or a draft's `issue`), and when; the latest 20.
 Never what else it was asked: a search's words, a draft's text, an idea.
 
-My machines shows a task's latest three on its line (_on the Hub: read
-#904, drafted on #904_), and a main checkout session's on its own. An issue
-its person holds that a session read (`issue`) or drafted on (`draft`) is
-the task's, as its branch's number would make it: for its [live
-agents](#live-agents), its [briefing](#briefing) and a [quiet
-claim](writes.md#a-quiet-claim).
+Calls run in parallel and in the background, so each adds a line to a
+file of its own per session (`sessions/<id>.hub`) and never touches the
+session's state: a call that lands after Claude asked for an approval
+doesn't hide the wait.
+
+My machines shows a task's latest three on its line, newest first (_on the
+Hub: drafted on #904, read #904_), and a main checkout session's on its
+own. Whoever sees the Work in progress model sees a call's number only
+where they may see that issue or PR.
+
+A task that nothing else ties to an issue (no PR of its own, no number at
+the end of its branch) is on the issue its person holds (assigned or
+claimed) that its sessions read (`issue`) or drafted on (`draft`) last: for
+its [live agents](#live-agents), its [briefing](#briefing) and a [quiet
+claim](writes.md#a-quiet-claim). Issues looked up on the way name nothing.
+A session idle for 12 hours is no longer reported, with its calls: an old
+read ties nothing for long.
 
 A server added under another name isn't seen. A hook an older version set
 lacks the entry: it reads as partly set, and the app sets it again when it
-starts.
+starts (an entry taken out by hand comes back too; turn the hook off in the
+app to keep it out).
 
 ## Reviews
 

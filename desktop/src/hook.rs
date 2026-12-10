@@ -48,7 +48,6 @@ const HUB_TOOLS: [&str; 13] = [
     "releases",
     "board",
 ];
-pub const MAX_HUB_CALLS: usize = 20;
 
 /// A call to one of the Hub's tools: its name, and the issue or PR it names
 /// (`number`, or a draft's `issue`); nothing else of what it was asked.
@@ -133,6 +132,19 @@ pub fn record(
         return Ok(());
     }
     let id = session_id(sid);
+    // A call to the Hub's tools runs in the background, maybe beside the session's other events:
+    // it adds a line to its own file and leaves the session's state as it is.
+    let hub_tool = data["tool_name"]
+        .as_str()
+        .is_some_and(|t| t.starts_with(&format!("mcp__{HUB_SERVER}__")));
+    if event == PR_EVENT && hub_tool {
+        return match (place, hub_call(data, now)) {
+            (Some(_), Some(call)) => {
+                crate::sessions::append_hub_call(&paths.session_dir(), &id, &call)
+            }
+            _ => Ok(()),
+        };
+    }
     let file = paths.session_dir().join(format!("{id}.json"));
     let Some(place) = place.filter(|_| event != "SessionEnd") else {
         let _ = fs::remove_file(&file);
@@ -166,15 +178,6 @@ pub fn record(
         .and_then(parse_time)
         .map(iso)
         .unwrap_or_else(|| iso(now));
-    // Its calls to the Hub, the latest kept.
-    let mut hub = old.as_ref().map(|o| o.hub.clone()).unwrap_or_default();
-    if event == PR_EVENT
-        && let Some(call) = hub_call(data, now)
-    {
-        hub.push(call);
-        let cut = hub.len().saturating_sub(MAX_HUB_CALLS);
-        hub.drain(..cut);
-    }
     // The PR it works on: from a `gh pr` command, else the one it had.
     let mut pr = old.as_ref().and_then(|o| o.pr);
     if event == PR_EVENT
@@ -193,7 +196,6 @@ pub fn record(
         at: iso(now),
         pr,
         transcript: data["transcript_path"].as_str().map(String::from),
-        hub,
     };
     fs::create_dir_all(paths.session_dir())?;
     // Whole or not at all: the tray reads these files every few seconds.
@@ -879,6 +881,8 @@ mod tests {
         set(&file, Some(&cmd)).unwrap();
         let v: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
         assert_eq!(v["hooks"]["Stop"].as_array().unwrap().len(), 2);
+        // Our two PostToolUse entries, `gh pr` and the Hub's tools, once each.
+        assert_eq!(v["hooks"]["PostToolUse"].as_array().unwrap().len(), 2);
 
         set(&file, None).unwrap();
         let v: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
@@ -930,11 +934,29 @@ mod tests {
         let (dir, paths, config) = setup();
         let cwd = dir.path().join("work/avatar-gaze");
         let now = Utc::now();
-        let call = |tool: &str, input: Value| json!({ "hook_event_name": "PostToolUse", "session_id": "s1", "cwd": cwd, "tool_name": tool, "tool_input": input });
-        let file = paths
-            .session_dir()
-            .join(format!("{}.json", session_id("s1")));
-        let read = || serde_json::from_str::<Record>(&fs::read_to_string(&file).unwrap()).unwrap();
+        let ev = |name: &str| json!({ "hook_event_name": name, "session_id": "s1", "cwd": cwd });
+        let call = |tool: &str, input: Value| {
+            let mut e = ev("PostToolUse");
+            e["tool_name"] = json!(tool);
+            e["tool_input"] = input;
+            e
+        };
+        let state = || {
+            let file = paths
+                .session_dir()
+                .join(format!("{}.json", session_id("s1")));
+            serde_json::from_str::<Record>(&fs::read_to_string(file).unwrap())
+                .unwrap()
+                .state
+        };
+        let hub = || {
+            crate::sessions::read(&paths.session_dir(), now)
+                .into_iter()
+                .flat_map(|s| s.session.hub)
+                .map(|c| (c.tool, c.number))
+                .collect::<Vec<_>>()
+        };
+        record(&paths, &config, &ev("Stop"), now).unwrap();
         record(
             &paths,
             &config,
@@ -962,14 +984,7 @@ mod tests {
             now,
         )
         .unwrap();
-        // Another server's tools, a tool the Hub doesn't have, a Bash command: not the Hub's.
-        record(
-            &paths,
-            &config,
-            &call("mcp__github__issue", json!({ "number": 1 })),
-            now,
-        )
-        .unwrap();
+        // A tool the Hub doesn't have: not kept.
         record(
             &paths,
             &config,
@@ -977,44 +992,58 @@ mod tests {
             now,
         )
         .unwrap();
+        // A call landing after the turn ended (it runs in the background) leaves the state as it is.
+        assert_eq!(state(), "idle");
+        // Another server's tool (the entry never runs for one; were it to): not the Hub's.
         record(
             &paths,
             &config,
-            &call("Bash", json!({ "command": "ls" })),
+            &call("mcp__github__issue", json!({ "number": 1 })),
             now,
         )
         .unwrap();
-        let hub = read().hub;
-        let calls: Vec<(&str, Option<u64>)> =
-            hub.iter().map(|c| (c.tool.as_str(), c.number)).collect();
         assert_eq!(
-            calls,
-            vec![("issue", Some(904)), ("draft", Some(904)), ("search", None)]
+            hub(),
+            vec![
+                ("issue".to_string(), Some(904)),
+                ("draft".to_string(), Some(904)),
+                ("search".to_string(), None),
+            ]
         );
-        let saved = fs::read_to_string(&file).unwrap();
-        assert!(!saved.contains("secret") && !saved.contains("Fixed in"));
-        // The latest MAX_HUB_CALLS only.
-        for n in 1..=30 {
-            record(
-                &paths,
-                &config,
-                &call("mcp__aurora-hub__issue", json!({ "number": n })),
-                now,
-            )
-            .unwrap();
-        }
-        let hub = read().hub;
-        assert_eq!(hub.len(), MAX_HUB_CALLS);
-        assert_eq!(hub.last().unwrap().number, Some(30));
-        // Kept through the session's other events.
-        record(
-            &paths,
-            &config,
-            &json!({ "hook_event_name": "Stop", "session_id": "s1", "cwd": cwd }),
-            now,
-        )
+        let saved = fs::read_to_string(crate::sessions::hub_file(
+            &paths.session_dir(),
+            &session_id("s1"),
+        ))
         .unwrap();
-        assert_eq!(read().hub.len(), MAX_HUB_CALLS);
+        assert!(!saved.contains("secret") && !saved.contains("Fixed in"));
+        // Calls at the same moment each add their line; the latest MAX_HUB_CALLS are read, a long file cut back.
+        std::thread::scope(|s| {
+            for n in 1..=150u64 {
+                let (paths, config, call) = (&paths, &config, &call);
+                s.spawn(move || {
+                    record(
+                        paths,
+                        config,
+                        &call("mcp__aurora-hub__issue", json!({ "number": n })),
+                        now,
+                    )
+                    .unwrap()
+                });
+            }
+        });
+        assert_eq!(hub().len(), crate::sessions::MAX_HUB_CALLS);
+        let lines = fs::read_to_string(crate::sessions::hub_file(
+            &paths.session_dir(),
+            &session_id("s1"),
+        ))
+        .unwrap()
+        .lines()
+        .count();
+        assert_eq!(lines, crate::sessions::MAX_HUB_CALLS);
+        // The session ending takes its calls with it.
+        record(&paths, &config, &ev("SessionEnd"), now).unwrap();
+        crate::sessions::read(&paths.session_dir(), now + chrono::Duration::minutes(2));
+        assert!(!crate::sessions::hub_file(&paths.session_dir(), &session_id("s1")).exists());
     }
 
     #[test]

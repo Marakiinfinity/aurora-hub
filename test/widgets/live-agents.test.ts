@@ -128,10 +128,10 @@ describe('live agents', () => {
     expect([...live.issues.keys()]).toEqual([]);
   });
 
-  it('puts a task on an issue its person holds that one of its sessions read or drafted on through the Hub', () => {
-    const reading = (tool: string, number: number) => ({
+  it('puts a task with nothing else naming its issue on the held issue its sessions read or drafted on last', () => {
+    const reading = (tool: string, number: number, at: string) => ({
       ...session('working'),
-      hub: [{ tool, number, at: NOW }],
+      hub: [{ tool, number, at }],
     });
     const held = heldIssues(
       [
@@ -142,22 +142,26 @@ describe('live agents', () => {
     );
     const live = liveAgents({
       computedAt: NOW,
-      prs: [],
-      issueNumbers: new Set([5, 6, 7, 8]),
+      prs: [pr(10, 'ann', 'feat/with-pr', { closesIssues: [6] })],
+      issueNumbers: new Set([5, 6, 7, 8, 9]),
       held,
       agents: [
-        // Read #5 (hers), drafted on #7 (her claim), read #6 (bo's), read #8 (nobody's), searched.
+        // Read #5 (hers), then drafted on #7 (her claim), then read #6 (bo's) and #8 (nobody's): #7, the last of hers.
         row('ann', 'desk', 'feat/gaze', [
-          reading('issue', 5),
-          reading('draft', 7),
-          reading('issue', 6),
-          reading('issue', 8),
+          reading('issue', 5, '2026-12-09T11:00:00Z'),
+          reading('draft', 7, '2026-12-09T11:10:00Z'),
+          reading('issue', 6, '2026-12-09T11:20:00Z'),
+          reading('issue', 8, '2026-12-09T11:30:00Z'),
         ]),
-        row('ann', 'laptop', 'feat/wind', [reading('search', 5)]),
+        // A search names nothing.
+        row('ann', 'laptop', 'feat/wind', [reading('search', 5, NOW)]),
+        // A task with its PR, or a branch naming its issue: a lookup changes nothing.
+        row('ann', 'pc', 'feat/with-pr', [reading('issue', 5, NOW)]),
+        row('ann', 'pc2', 'fix/fog-9', [reading('issue', 5, NOW)]),
       ],
     });
-    expect([...live.issues.keys()].sort()).toEqual([5, 7]);
-    expect(live.issues.get(5)).toEqual([{ login: 'ann', machine: 'desk', working: 4, waiting: 0 }]);
+    expect([...live.issues.keys()].sort()).toEqual([6, 7, 9]);
+    expect(live.issues.get(7)).toEqual([{ login: 'ann', machine: 'desk', working: 4, waiting: 0 }]);
   });
 
   it("tells when each person's task on an issue last moved, live or not", () => {

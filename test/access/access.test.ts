@@ -121,6 +121,49 @@ describe('resolveAccess', () => {
     } as unknown as Snapshot;
     expect(scopeSnapshot(snap, visibilityFor(bob, snap)).drafts?.map((d) => d.login)).toEqual(['dan', 'bob']);
   });
+
+  it("keeps a session's Hub calls, each naming an issue or a PR only where the reader sees it", () => {
+    // Issues of the mac label only, and no PR.
+    const qa = resolveAccess('qa-ann', ['qa'], { roles: { qa: QA_MAC }, people: {} });
+    const at = '2026-12-10T00:00:00Z';
+    const session = {
+      id: 'aaaa1111',
+      state: 'working',
+      startedAt: at,
+      lastAt: at,
+      hub: [
+        { tool: 'issue', number: 7, at },
+        { tool: 'issue', number: 8, at },
+        { tool: 'pull_request', number: 9, at },
+        { tool: 'search', number: null, at },
+      ],
+    };
+    const snap = {
+      computedAt: at,
+      prs: [],
+      issues: [
+        { number: 7, assignees: [], labels: ['mac'], author: 'cy' },
+        { number: 8, assignees: [], labels: [], author: 'cy' },
+      ],
+      board: [],
+      activity: { merged: [], opened: [] },
+      agents: [
+        {
+          login: 'bob',
+          machine: 'desk',
+          reportedAt: at,
+          sessions: [session],
+          task: { name: 't', sessions: [session] },
+        },
+      ],
+    } as unknown as Snapshot;
+    const scoped = scopeSnapshot(snap, visibilityFor(qa, snap));
+    const numbers = (list?: { hub?: { number?: number | null }[] }[]) => list?.[0]?.hub?.map((c) => c.number ?? null);
+    expect(numbers(scoped.agents[0]?.task?.sessions)).toEqual([7, null, null, null]);
+    expect(numbers(scoped.agents[0]?.sessions)).toEqual([7, null, null, null]);
+    // The full snapshot keeps them, for the rules computed on it.
+    expect(numbers(snap.agents[0]?.sessions)).toEqual([7, 8, 9, null]);
+  });
 });
 
 describe('isMaintainer', () => {
