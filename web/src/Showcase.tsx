@@ -311,7 +311,14 @@ function Group({
             editing={draft?.at ?? null}
             editor={draft && draft.at !== null ? form(draft) : null}
             onEdit={(e) => setDraft(draftOf(e))}
-            onAccept={(e) => void save(draftOf(e))}
+            onAccept={(e) => {
+              // Its own write: another entry's form open meanwhile stays, with what was typed in it.
+              setPicked((p) => p.filter((k) => k !== keyOf(e)));
+              void run(() =>
+                api('/api/showcase/entries', { method: 'POST', body: JSON.stringify(payload(draftOf(e))) }),
+              );
+            }}
+            busy={busy}
             onHide={(e) => {
               setPicked((p) => p.filter((k) => k !== keyOf(e)));
               void run(() => put(`/api/showcase/prs/${e.prs[0]?.number}`, { mark: 'hidden' }));
@@ -370,6 +377,7 @@ function Entries({
   onAccept,
   onHide,
   onDelete,
+  busy,
 }: {
   entries: ShowcaseEntry[];
   canEdit: boolean;
@@ -379,6 +387,7 @@ function Entries({
   editor: React.ReactNode;
   onEdit: (e: ShowcaseEntry) => void;
   onAccept: (e: ShowcaseEntry) => void;
+  busy: boolean;
   onHide: (e: ShowcaseEntry) => void;
   onDelete: (e: ShowcaseEntry) => void;
 }) {
@@ -413,7 +422,7 @@ function Entries({
                       {e.draft ? (
                         <span
                           className="tag tone-teal"
-                          title={`Drafted from its PR. Readers see its own words until you accept it: “${e.title}”`}
+                          title="Drafted from its PR: readers see its own words until you accept it"
                         >
                           Drafted
                         </span>
@@ -434,6 +443,7 @@ function Entries({
                               type="button"
                               className="button showcase-accept"
                               title="Accept the drafted words: readers see them"
+                              disabled={busy}
                               onClick={() => onAccept(e)}
                             >
                               <IconCheck size={14} aria-hidden /> Accept
@@ -465,6 +475,9 @@ function Entries({
                       ) : null}
                     </div>
                     {blurb ? <p className="showcase-blurb">{blurb}</p> : null}
+                    {e.draft ? (
+                      <p className="showcase-draft-of muted">Readers see “{e.title}” until you accept it.</p>
+                    ) : null}
                     <div className="showcase-prs">
                       {e.prs.map((p) => (
                         <PrLink key={p.number} p={p} />

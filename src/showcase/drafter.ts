@@ -32,8 +32,12 @@ import {
 } from './draft.js';
 import { loadMarks } from './store.js';
 
-/** A draft's answer, or why there is none. */
-export type Drafted = { title: string; blurb: string } | { error: string };
+/**
+ * A draft's answer, or why there is none. `outage`: the API couldn't be
+ * reached or answered an error (a bad key, overloaded): no attempt is
+ * counted, and the round stops; else the answer itself was unusable.
+ */
+export type Drafted = { title: string; blurb: string } | { error: string; outage?: boolean };
 
 /** Writes one draft: the Claude API in the Hub, a fake in the tests. */
 export type Complete = (input: DraftInput) => Promise<Drafted>;
@@ -63,7 +67,11 @@ export function claudeComplete(apiKey: string, fetch?: typeof globalThis.fetch):
       const clean = cleanDraft(res.parsed_output);
       return typeof clean === 'string' ? { error: clean } : clean;
     } catch (err) {
-      if (err instanceof Anthropic.APIError) return { error: `the API answered ${err.status ?? 'nothing'}` };
+      if (err instanceof Anthropic.APIConnectionError) return { error: 'the API could not be reached', outage: true };
+      if (err instanceof Anthropic.APIError)
+        return { error: `the API answered ${err.status ?? 'nothing'}`, outage: true };
+      // The SDK's own: the answer isn't the JSON asked for (a refusal in prose, an answer cut short).
+      if (err instanceof Anthropic.AnthropicError) return { error: 'the answer could not be read' };
       throw err;
     }
   };
@@ -81,21 +89,22 @@ export interface DrafterOptions {
 }
 
 export class ShowcaseDrafter {
-  private timer: NodeJS.Timeout | null = null;
+  private timers: NodeJS.Timeout[] = [];
   private running: Promise<number> | null = null;
 
   constructor(private readonly o: DrafterOptions) {}
 
   start() {
     const tick = () => void this.round().catch((err) => this.o.onError?.('showcase drafts failed', err));
-    this.timer = setInterval(tick, EVERY_MS);
-    this.timer.unref();
-    setTimeout(tick, 5_000).unref();
+    this.timers = [setInterval(tick, EVERY_MS), setTimeout(tick, 5_000)];
+    for (const t of this.timers) t.unref();
   }
 
-  stop() {
-    if (this.timer) clearInterval(this.timer);
-    this.timer = null;
+  /** Stops the timer, and waits for a round under way: the database is closed after. */
+  async stop() {
+    for (const t of this.timers) clearTimeout(t);
+    this.timers = [];
+    await this.running?.catch(() => undefined);
   }
 
   /** One round: drafts the PRs waiting, PER_ROUND at most; the number drafted. One round at a time. */
@@ -112,8 +121,16 @@ export class ShowcaseDrafter {
     let drafted = 0;
     for (const p of waiting) {
       const hash = draftHash(p, model);
-      const answer = await this.o.complete(p);
+      let answer: Drafted;
+      try {
+        answer = await this.o.complete(p);
+      } catch (err) {
+        // Not the API's answer: kept as an outage, so this PR doesn't come first again at once.
+        this.o.onError?.(`no draft for #${p.number}`, err);
+        answer = { error: 'drafting failed', outage: true };
+      }
       if ('error' in answer) {
+        const counted = !answer.outage;
         await this.o.db
           .insert(showcaseDrafts)
           .values({
@@ -122,21 +139,27 @@ export class ShowcaseDrafter {
             state: 'failed',
             model,
             error: answer.error,
-            attempts: 1,
+            attempts: counted ? 1 : 0,
             at: now.toISOString(),
           })
           .onConflictDoUpdate({
             target: showcaseDrafts.prNumber,
             set: {
               state: 'failed',
+              title: '',
+              blurb: '',
               error: answer.error,
               model,
               at: now.toISOString(),
-              // Counted for one input: a new one starts again.
-              attempts: sqlAttempts(hash),
+              attempts: sqlAttempts(hash, counted),
               inputHash: hash,
             },
           });
+        if (answer.outage) {
+          // The API is down or the key is wrong: the next PRs would fail the same way.
+          this.o.onError?.(`showcase drafts paused for a round: ${answer.error}`, null);
+          break;
+        }
         this.o.onError?.(`no draft for #${p.number}: ${answer.error}`, null);
         continue;
       }
@@ -228,13 +251,25 @@ export class ShowcaseDrafter {
           ] as const,
       ),
     );
+    // A draft of words the PR no longer has is never offered: gone until drafted again.
+    const stale = candidates
+      .filter((p) => {
+        const d = drafts.get(p.number);
+        return d?.state === 'drafted' && d.inputHash !== draftHash(p, model);
+      })
+      .map((p) => p.number);
+    if (stale.length) await db.delete(showcaseDrafts).where(inArray(showcaseDrafts.prNumber, stale));
     return waitingForDraft(candidates, told, await loadMarks(db), drafts, now, model);
   }
 }
 
-/** A failure's count: one more for the same input, one for a new input. */
-function sqlAttempts(hash: string) {
-  return sql`case when ${showcaseDrafts.inputHash} = ${hash} then ${showcaseDrafts.attempts} + 1 else 1 end`;
+/**
+ * The attempts after a failure, counted for one input: a new input starts
+ * again. An outage isn't the answer's fault: not counted.
+ */
+function sqlAttempts(hash: string, counted: boolean) {
+  const add = counted ? 1 : 0;
+  return sql`case when ${showcaseDrafts.inputHash} = ${hash} then ${showcaseDrafts.attempts} + ${add} else ${add} end`;
 }
 
 /** The drafts written, by PR: the editors' to accept. */

@@ -61,6 +61,11 @@ export interface PagesOptions {
   viewAs?: ViewAs;
   /** What the reader may write on an issue from the Hub (src/http/issue-writes.ts). */
   issueActions?: (user: SessionUser, issue: IssueRow) => Promise<IssueActions | null>;
+  /**
+   * Whether the Showcase drafts its entries: off (no key), the drafts kept
+   * aren't shown, as nothing keeps them up to date with their PRs.
+   */
+  showcaseDrafts?: boolean;
 }
 
 /** A GitHub login: letters, digits and single hyphens, at most 39. */
@@ -252,7 +257,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       loadEntries(o.db),
       loadMarks(o.db),
       // The drafts are the editors' to accept: never read for anyone else.
-      canEdit ? loadDrafts(o.db) : undefined,
+      canEdit && o.showcaseDrafts ? loadDrafts(o.db) : undefined,
     ]);
     // The auto entries' blurbs: their PRs' descriptions, read for those PRs alone.
     const numbers = [...rels.unreleased.prs, ...rels.releases.flatMap((r) => r.prs)].map((p) => p.number);

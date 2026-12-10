@@ -28,6 +28,7 @@ let db: Db;
 let close: () => Promise<void>;
 let app: FastifyInstance;
 let widgets: WidgetService;
+let serverOptions: Parameters<typeof buildServer>[0];
 const cookies: Record<string, string> = {};
 
 const pr = (number: number, title: string, state: 'open' | 'merged', mergedAt: string | null, body?: string) => ({
@@ -70,8 +71,9 @@ beforeEach(async () => {
   const bus = localBus();
   widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] } });
   await ownersOf(db, ['pm']).pin('pm', 1);
-  app = await buildServer({
+  serverOptions = {
     db,
+    showcaseDrafts: true,
     bus,
     widgets,
     webhookSecret: 'x',
@@ -88,7 +90,8 @@ beforeEach(async () => {
         roles: Object.values(PEOPLE).find((p) => p.login === login)?.roles ?? ['dev'],
       }),
     },
-  });
+  };
+  app = await buildServer(serverOptions);
   for (const [k, p] of Object.entries(PEOPLE))
     cookies[k] = await createSession(
       db,
@@ -154,6 +157,16 @@ describe('the Showcase routes', () => {
       [2, null],
       [1, null],
     ]);
+    // Drafting off (no key): the drafts kept aren't kept up to date, so not shown.
+    const off = await buildServer({ ...serverOptions, showcaseDrafts: false });
+    expect(
+      (
+        (
+          await off.inject({ url: '/api/showcase', cookies: { [SESSION_COOKIE]: cookies.sky as string } })
+        ).json() as ShowcaseModel
+      ).next.entries.map((e) => e.draft),
+    ).toEqual([null]);
+    await off.close();
     // Accepted from the page: a written entry of the drafted words.
     const made = await send('sky', 'POST', '/api/showcase/entries', {
       kind: 'fixed',

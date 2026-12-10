@@ -2569,6 +2569,10 @@ fieldset.segmented {
 .showcase-accept {
   font-size: var(--fs-12);
 }
+.showcase-draft-of {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-12);
+}
 .showcase-blurb {
   margin: var(--sp-1) 0 0;
   white-space: pre-line;
