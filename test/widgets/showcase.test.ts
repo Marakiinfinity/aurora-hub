@@ -92,9 +92,36 @@ describe('the Showcase', () => {
       olderPrs: [],
       updatedBy: null,
       updatedAt: null,
+      draft: null,
     });
     // No description read: no blurb.
     expect(m.next.entries[1]).toMatchObject({ kind: 'performance', title: 'Faster water', blurb: '' });
+  });
+
+  it("gives an auto entry's draft to the editors alone, never to a written entry", () => {
+    const drafts = new Map([
+      [5, { title: 'Safe teleports', blurb: 'Teleporting home no longer crashes.' }],
+      [7, { title: 'Faster water', blurb: 'Water draws faster.' }],
+    ]);
+    const of = (canEdit: boolean, entries: EntryRow[] = []) =>
+      buildShowcase({
+        releases: buildReleases(RELEASES, MERGED, 5),
+        entries,
+        marks: new Map(),
+        bodies: BODIES,
+        drafts,
+        canEdit,
+      });
+    const editor = of(true);
+    expect(editor.next.entries.map((e) => e.draft?.title ?? null)).toEqual(['Safe teleports', 'Faster water']);
+    // The PR's own words stay the entry's: what the readers, and Copy as Markdown, read.
+    expect(editor.next.entries[0]).toMatchObject({ title: 'A crash on teleport', auto: true });
+    expect(of(false).next.entries.map((e) => e.draft)).toEqual([null, null]);
+    // Written: the draft goes.
+    expect(of(true, [entry(1, [5])]).next.entries.map((e) => [e.auto, e.draft])).toEqual([
+      [false, null],
+      [true, { title: 'Faster water', blurb: 'Water draws faster.' }],
+    ]);
   });
 
   it('puts a written entry under the release of its newest PR, its PRs no longer auto', () => {

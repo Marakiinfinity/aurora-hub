@@ -25,6 +25,7 @@ import { webRoot } from './paths.js';
 import { Pusher } from './push/pusher.js';
 import { loadVapid } from './push/vapid.js';
 import { openRedis } from './redis.js';
+import { claudeComplete, ShowcaseDrafter } from './showcase/drafter.js';
 import { recomputePrStates } from './state/pr-state-store.js';
 import { readHistory } from './sync/history.js';
 import { pruneSyncData } from './sync/store.js';
@@ -350,13 +351,28 @@ void purge();
 const purgeTimer = setInterval(purge, 86_400_000);
 purgeTimer.unref();
 
+// The Showcase's drafts (docs/showcase.md): only with a Claude API key.
+const drafter = config.anthropicApiKey
+  ? new ShowcaseDrafter({
+      db,
+      repo: config.repo,
+      bots: config.bots,
+      complete: claudeComplete(config.anthropicApiKey),
+      onError: (msg, err) => (err ? log.error({ err }, msg) : log.warn(msg)),
+      onDrafted: (n) => log.info({ drafts: n }, 'showcase entries drafted'),
+    })
+  : null;
+if (!drafter) log.info('no secrets/anthropic_api_key: the Showcase drafts no entries');
+
 worker.start();
 writer?.start();
+drafter?.start();
 await app.listen({ host: '0.0.0.0', port: config.port });
 
 async function shutdown(signal: string) {
   log.info(`${signal}: shutting down`);
   jobs?.stop();
+  drafter?.stop();
   widgets.stop();
   await notifier?.idle();
   clearInterval(purgeTimer);

@@ -8,7 +8,7 @@ import { ownersOf } from '../../src/auth/roster.js';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
-import { pullRequests, releases } from '../../src/db/schema.js';
+import { pullRequests, releases, showcaseDrafts } from '../../src/db/schema.js';
 import { buildServer } from '../../src/http/server.js';
 import { localBus } from '../../src/redis.js';
 import { upsertRepoInfo } from '../../src/sync/store.js';
@@ -137,6 +137,34 @@ describe('the Showcase routes', () => {
     const pm = await read('pm');
     expect(pm.canEdit).toBe(true);
     expect(pm.next.leftOut.map((p) => [p.number, p.why])).toEqual([[3, 'internal']]);
+  });
+
+  it("give an auto entry's draft to the editors alone, readers seeing it once accepted", async () => {
+    await db.insert(showcaseDrafts).values([
+      { prNumber: 2, inputHash: 'h', state: 'drafted', title: 'Safe teleports', blurb: 'No more crash.', model: 'm' },
+      { prNumber: 1, inputHash: 'h', state: 'failed', error: 'the model declined', model: 'm', attempts: 1 },
+    ]);
+    const drafts = (m: ShowcaseModel) =>
+      [...m.next.entries, ...m.releases.flatMap((r) => r.entries)].map((e) => [e.prs[0]?.number, e.draft]);
+    expect(drafts(await read('sky'))).toEqual([
+      [2, { title: 'Safe teleports', blurb: 'No more crash.' }],
+      [1, null],
+    ]);
+    expect(drafts(await read('bob'))).toEqual([
+      [2, null],
+      [1, null],
+    ]);
+    // Accepted from the page: a written entry of the drafted words.
+    const made = await send('sky', 'POST', '/api/showcase/entries', {
+      kind: 'fixed',
+      title: 'Safe teleports',
+      blurb: 'No more crash.',
+      prs: [2],
+    });
+    expect(made.statusCode).toBe(201);
+    expect((await read('bob')).next.entries).toEqual([
+      expect.objectContaining({ auto: false, title: 'Safe teleports', blurb: 'No more crash.', draft: null }),
+    ]);
   });
 
   it('let a community manager write an entry everyone reads, and a dev only read', async () => {
