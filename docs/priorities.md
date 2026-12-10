@@ -204,7 +204,7 @@ their own queue: it stays the planner's star and the planner's highlight
 people** with that person picked, who also heads the list of people to add. There is
 no limit on how many: planners keep them few.
 
-The issue and PR side panels and the PR page have the same highlight as a
+The issue and PR side panels and pages have the same highlight as a
 **highlight bar** under the title, for planners on an open item: one line
 that reads as a sentence, ★ Highlighted · for these people · the note · by
 whom, edited in place without a popup. Not highlighted, it is a dashed bar;

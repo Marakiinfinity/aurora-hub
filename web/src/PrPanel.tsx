@@ -28,7 +28,7 @@ import { HighlightBar } from './HighlightBar';
 import { useOpenIssue } from './IssuePanel';
 import { PersonLink } from './PersonLink';
 import { PrTags } from './PrRow';
-import { follow, prPath, signIn, useNavigations } from './route';
+import { follow, issuePath, prPath, signIn, useNavigations } from './route';
 import { Ago, Since } from './time';
 import type { PrCheck, PrDetail } from './types';
 import { WhoSeesIt } from './WhoSeesIt';
@@ -245,14 +245,8 @@ export function Detail({ number, d }: { number: number; d: PrDetail }) {
               <dd>
                 {list.map((i) => (
                   <div key={i.number}>
-                    {/* Its own panel; a modified click, GitHub. */}
-                    <a
-                      className="pr-number"
-                      href={i.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      onClick={openIssue(i.number)}
-                    >
+                    {/* Its own panel; a modified click, its page, as a PR's link does. */}
+                    <a className="pr-number" href={issuePath(i.number)} onClick={openIssue(i.number)}>
                       #{i.number}
                     </a>{' '}
                     {i.title}

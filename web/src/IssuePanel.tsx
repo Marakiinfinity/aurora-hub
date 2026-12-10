@@ -6,7 +6,7 @@
 // planner or a maintainer (src/http/issue-writes.ts); anything else is
 // GitHub's, a link away.
 
-import { IconBrandGithubFilled, IconX } from '@tabler/icons-react';
+import { IconBrandGithubFilled, IconExternalLink, IconX } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createContext,
@@ -24,7 +24,7 @@ import { agentsText } from './agents';
 import { HighlightBar } from './HighlightBar';
 import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
-import { epicPath, follow, milestonePath, prPath, signIn, useNavigations } from './route';
+import { epicPath, follow, issuePath, milestonePath, prPath, signIn, useNavigations } from './route';
 import { openSettingsAt } from './Settings';
 import { Since } from './time';
 import type { IssueDetail } from './types';
@@ -84,7 +84,48 @@ function IssuePanel({ number, onClose }: { number: number | null; onClose: () =>
     d?.addEventListener('click', outside);
     return () => d?.removeEventListener('click', outside);
   }, [onClose]);
-  const { data, error } = useQuery({
+  const { data, error } = useIssueDetail(number);
+
+  return (
+    <dialog ref={ref} className="pr-panel" aria-label={number ? `Issue #${number}` : 'Issue'} onClose={onClose}>
+      {number != null ? (
+        <div className="dialog-body">
+          <header className="dialog-head">
+            <h2>Issue #{number}</h2>
+            <a
+              className="button"
+              href={issuePath(number)}
+              title="Open it as a page, with its own address"
+              onClick={(e) => {
+                follow(issuePath(number))(e);
+                if (e.defaultPrevented) onClose();
+              }}
+            >
+              <IconExternalLink size={16} />
+              Page
+            </a>
+            {data ? (
+              <a className="button" href={data.url} target="_blank" rel="noreferrer">
+                <IconBrandGithubFilled size={16} />
+                GitHub
+              </a>
+            ) : null}
+            <button type="button" className="icon-button" title="Close" onClick={onClose}>
+              <IconX size={18} />
+            </button>
+          </header>
+          {error ? <p className="empty">{issueError(error, number)}</p> : null}
+          {!data && !error ? <p className="empty">Loading…</p> : null}
+          {data ? <IssueView d={data} /> : null}
+        </div>
+      ) : null}
+    </dialog>
+  );
+}
+
+/** One issue in full, from GET /api/issues/:number; a 404 says the Hub doesn't have it, or it isn't theirs to see. */
+export function useIssueDetail(number: number | null) {
+  return useQuery({
     queryKey: ['issue', number],
     enabled: number != null,
     staleTime: 10_000,
@@ -98,37 +139,22 @@ function IssuePanel({ number, onClose }: { number: number | null; onClose: () =>
       return (await r.json()) as IssueDetail;
     },
   });
+}
 
+export function issueError(e: unknown, number: number) {
+  return (e as Error).message === 'missing'
+    ? `The Hub doesn't have issue #${number}, or it isn't yours to see.`
+    : `Issue #${number} could not be read (${(e as Error).message}).`;
+}
+
+/** What the panel and the issue page show: its facts, then On GitHub. */
+export function IssueView({ d }: { d: IssueDetail }) {
   return (
-    <dialog ref={ref} className="pr-panel" aria-label={number ? `Issue #${number}` : 'Issue'} onClose={onClose}>
-      {number != null ? (
-        <div className="dialog-body">
-          <header className="dialog-head">
-            <h2>Issue #{number}</h2>
-            {data ? (
-              <a className="button" href={data.url} target="_blank" rel="noreferrer">
-                <IconBrandGithubFilled size={16} />
-                GitHub
-              </a>
-            ) : null}
-            <button type="button" className="icon-button" title="Close" onClick={onClose}>
-              <IconX size={18} />
-            </button>
-          </header>
-          {error ? (
-            <p className="empty">
-              {(error as Error).message === 'missing'
-                ? `The Hub doesn't have issue #${number}, or it isn't yours to see.`
-                : `Issue #${number} could not be read (${(error as Error).message}).`}
-            </p>
-          ) : null}
-          {!data && !error ? <p className="empty">Loading…</p> : null}
-          {data ? <IssueFacts d={data} /> : null}
-          {/* Its own draft per issue: one typed here never goes on another the panel opens next. */}
-          {data?.github ? <IssueWrites key={data.number} d={data} /> : null}
-        </div>
-      ) : null}
-    </dialog>
+    <>
+      <IssueFacts d={d} />
+      {/* Its own draft per issue: one typed here never goes on another the panel opens next. */}
+      {d.github ? <IssueWrites key={d.number} d={d} /> : null}
+    </>
   );
 }
 

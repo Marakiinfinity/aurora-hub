@@ -302,6 +302,14 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
   through sign-in and comes back to the PR. The browser's Back returns to
   where you were, and the logo at the top left to your home, or the Start
   page chosen in Settings.
+- **Issue page** (`/issue/<number>`): the same for an issue, what its side
+  panel shows (the highlight bar and Who sees it for a planner, On GitHub
+  with `writes.issues` on), closed issues too. The issue panel's **Page**
+  button opens it; signed out, the address goes through sign-in and comes
+  back to it. As with a PR, the links that open an issue's panel (Today's
+  **Open #n**, a PR's Closes and Refs, Your epics' next issues) open this
+  page on a Ctrl, Cmd or middle click; a row still goes to GitHub, as a PR's
+  row does.
 
 ## Control room
 
@@ -985,7 +993,8 @@ on Builds.
   the same way (`GET /api/issues/:number`): its column, Priority, type,
   people (a claim, the QA), the Claude sessions on it now (**Claude now**,
   [live agents](reporter.md#live-agents)), epic, milestone and the PRs that
-  close it; its text and comments are on GitHub. A PR's row carries a
+  close it; its text and comments are on GitHub; **Page** opens the issue
+  page. A PR's row carries a
   **Claude working** (or **Claude waiting**) tag while its author's sessions
   are on it, among its two tags at most. With `writes.issues` on, its **On
   GitHub** part comments as the reader, and closes or reopens it for a
@@ -1009,7 +1018,7 @@ on Builds.
   On Today, a PR claimed by someone else or held for its previous reviewer
   leaves your next reviews, and the ones you claimed come first ("you
   claimed its review"), the planners' order kept for the rest.
-- **Highlight bar** (side panels and the PR page, an open issue or PR,
+- **Highlight bar** (side panels, the PR and issue pages, an open issue or PR,
   planners only): the planner's highlight under the title, set and edited
   in place, with Undo once removed
   ([Highlights](priorities.md#highlights)).
