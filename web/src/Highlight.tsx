@@ -44,6 +44,7 @@ const ROLE_TITLES: Record<string, string> = {
   dev: 'Dev',
   planner: 'Planner',
   qa: 'QA',
+  community: 'Community',
   contributor: 'Contributor',
   maintainer: 'Maintainer',
 };

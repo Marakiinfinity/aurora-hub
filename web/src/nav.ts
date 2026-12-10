@@ -206,7 +206,7 @@ export const NAV: NavPage[] = [
     hint: 'feature ideas the team proposes and votes on; the approved ones become issues, followed to their merge',
     needs: null,
     // The team votes; a contributor still opens it from a link or search, read only.
-    shows: any('dev', 'qa', 'planner'),
+    shows: any('dev', 'qa', 'community', 'planner'),
   },
   {
     id: 'board',
@@ -348,6 +348,8 @@ export const HOMES: Record<NavRole, string> = {
   // A maintainer's moves are in Today, as a dev's work is.
   maintainer: '/today',
   qa: '/qa',
+  // What the releases brought, until the Showcase is theirs (#146).
+  community: '/releases',
   contributor: '/contribute',
   planner: '/plan',
 };
@@ -355,6 +357,7 @@ export const HAT_NAME: Record<NavRole, string> = {
   dev: 'Dev',
   maintainer: 'Maintainer',
   qa: 'QA',
+  community: 'Community',
   contributor: 'Contributor',
   planner: 'Planner',
 };
@@ -365,7 +368,8 @@ const shows = (path: string, access: Access | null | undefined) =>
 
 /**
  * Where `/` leads someone: a planner's home first; a contributor alone,
- * Contribute; a QA alone, the QA page; anyone else, Today. A home their
+ * Contribute; a QA alone, the QA page; a community manager alone, theirs;
+ * anyone else, Today. A home their
  * access empties (a QA whose rule shows no QA work) gives way to Pulse. A
  * Start page chosen in Settings comes before it (web/src/main.tsx).
  */
@@ -376,7 +380,9 @@ export function homeOf(roles: ReadonlySet<NavRole>, access?: Access | null): str
       ? HOMES.contributor
       : roles.size === 1 && roles.has('qa')
         ? HOMES.qa
-        : HOMES.dev;
+        : roles.size === 1 && roles.has('community')
+          ? HOMES.community
+          : HOMES.dev;
   return shows(home, access) ? home : '/pulse';
 }
 
@@ -385,12 +391,12 @@ export type RoleView = NavRole | 'all';
 
 /**
  * The role selector's roles: those whose home their access leaves something
- * in, their home's first, then dev, QA, contributor and planner; a planner's
+ * in, their home's first, then dev, QA, community, contributor and planner; a planner's
  * contributor role is left out (Contribute is their Offers page). None with
  * fewer than two: one role has nothing to choose.
  */
 export function hatsOf(roles: ReadonlySet<NavRole>, access?: Access | null): NavRole[] {
-  const order: NavRole[] = ['dev', 'maintainer', 'qa', 'contributor', 'planner'];
+  const order: NavRole[] = ['dev', 'maintainer', 'qa', 'community', 'contributor', 'planner'];
   const home = homeOf(roles, access);
   const out = order.filter(
     (r) => roles.has(r) && !(r === 'contributor' && roles.has('planner')) && shows(HOMES[r], access),
@@ -415,7 +421,7 @@ export function viewRoles(roles: ReadonlySet<NavRole>, view: RoleView): Readonly
 }
 
 /** Every role: a page none of them is offered in the sidebar is reached by a link or search only. */
-const EVERY_ROLE: ReadonlySet<NavRole> = new Set(['dev', 'maintainer', 'qa', 'contributor', 'planner']);
+const EVERY_ROLE: ReadonlySet<NavRole> = new Set(['dev', 'maintainer', 'qa', 'community', 'contributor', 'planner']);
 
 /**
  * Where picking a role leads from `path`: a page of another role's (the

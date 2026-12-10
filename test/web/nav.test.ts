@@ -70,6 +70,13 @@ describe('the pages each role is offered', () => {
     });
   });
 
+  it('a community manager alone: Releases, Ideas and the project, no Today nor Reviews', () => {
+    expect(sidebar(['community'], all)).toEqual({
+      Team: ['Pulse', 'Builds', 'Releases', 'Ideas'],
+      Project: ['Board', 'Epics and milestones', 'Crashes', 'Tasks'],
+    });
+  });
+
   it('a planner: the Control room and Today, and QA and Offers under Team', () => {
     expect(sidebar([], planner)).toEqual({
       Me: ['Control room', 'Today'],
@@ -138,6 +145,11 @@ describe('each role has a home', () => {
     expect(home(['dev'])).toBe('/today');
   });
 
+  it('a community manager alone: Releases, until the Showcase (#146)', () => {
+    expect(home(['community'])).toBe('/releases');
+    expect(home(['dev', 'community'])).toBe('/today');
+  });
+
   it('a planner: the Control room, whatever else they are', () => {
     expect(home([], planner)).toBe('/plan');
     expect(home(['qa'], planner)).toBe('/plan');
@@ -157,6 +169,7 @@ describe('the role selector', () => {
     expect(hats(['dev'])).toEqual([]);
     expect(hats(['dev', 'qa'])).toEqual(['dev', 'qa']);
     expect(hats(['qa', 'contributor'])).toEqual(['qa', 'contributor']);
+    expect(hats(['dev', 'community'])).toEqual(['dev', 'community']);
   });
 
   it('a planner who is a dev or a QA too: Planner first, their home', () => {

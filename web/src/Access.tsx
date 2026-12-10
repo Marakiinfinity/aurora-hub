@@ -81,6 +81,7 @@ export const ROLE_TITLES: Record<Role, string> = {
   maintainer: 'Maintainer',
   dev: 'Dev',
   qa: 'QA',
+  community: 'Community',
   contributor: 'Contributor',
 };
 
@@ -605,6 +606,7 @@ const ROLE_HINTS: Record<Role, string> = {
   maintainer: 'a dev who also decides after reviews and merges',
   dev: 'writes and reviews the PRs',
   qa: 'tests the fixes: the Test bench is their home',
+  community: 'tells the users what is coming: reads the PRs, issues and releases',
   contributor: 'takes the issues offered to them',
 };
 

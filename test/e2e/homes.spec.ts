@@ -1,5 +1,5 @@
 // A home for each role: `/` leads a dev to Today, a planner to the Control room, a QA alone to
-// the QA page (a contributor alone to Contribute: access.spec.ts), and a
+// the QA page, a community manager alone to Releases (a contributor alone to Contribute: access.spec.ts), and a
 // Start page chosen in Settings comes before it, in this browser.
 
 import { expect, test } from '@playwright/test';
@@ -17,6 +17,15 @@ test('a QA alone lands on the QA page', async ({ page, context }) => {
   await context.addCookies([{ name: 'e2e-as', value: 'qa-ben', url: 'http://localhost:18087' }]);
   await page.goto('/auth/login');
   await expect(page).toHaveURL(/\/qa$/);
+});
+
+test('a community manager alone lands on Releases, with Ideas and no Today', async ({ page, context }) => {
+  await context.addCookies([{ name: 'e2e-as', value: 'sky', url: 'http://localhost:18087' }]);
+  await page.goto('/auth/login');
+  await expect(page).toHaveURL(/\/releases$/);
+  const nav = page.getByRole('navigation').first();
+  await expect(nav.getByRole('link', { name: 'Ideas' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Today' })).toHaveCount(0);
 });
 
 test('a planner lands on the Control room, and a Start page comes before it', async ({ page }) => {

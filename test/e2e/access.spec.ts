@@ -34,13 +34,17 @@ test('a planner sets what the QAs see', async ({ page }) => {
   await expect(page).toHaveURL(/\/plan\/team\/access$/);
   // The fixed roles, in order, the planner's locked.
   const rows = pane.locator('.access-table tbody tr');
-  await expect(rows.locator('b')).toHaveText(['Planner', 'Maintainer', 'Dev', 'QA', 'Contributor']);
+  await expect(rows.locator('b')).toHaveText(['Planner', 'Maintainer', 'Dev', 'QA', 'Community', 'Contributor']);
   await expect(rows.first()).toContainText('Everything, always');
   // Devs see their own work and their areas', maintainers everything.
   await expect(pane.getByLabel('Dev: PRs')).toHaveValue('focus');
   await expect(pane.getByLabel('Dev: issues')).toHaveValue('areas');
   await expect(pane.getByLabel('Dev: QA')).toHaveValue('none');
   await expect(pane.getByLabel('Maintainer: PRs')).toHaveValue('all');
+  // Community managers read every PR and issue, with no QA work (#146).
+  await expect(pane.getByLabel('Community: PRs')).toHaveValue('all');
+  await expect(pane.getByLabel('Community: issues')).toHaveValue('all');
+  await expect(pane.getByLabel('Community: QA')).toHaveValue('none');
   // QA work has no areas or Focus.
   await expect(pane.getByLabel('Dev: QA').locator('option')).toHaveText(['All', 'Their own', 'None']);
   // No rule yet: their own.
@@ -170,6 +174,7 @@ test('a planner adds a sign-in team, changes its role and removes it', async ({ 
     'Maintainer',
     'Dev',
     'QA',
+    'Community',
     'Contributor',
   ]);
   await pane.getByLabel('Role', { exact: true }).selectOption({ label: 'QA' });

@@ -48,10 +48,13 @@ const userOf = (code: string): GitHubUser =>
         : // A dev of their own for nicknames.spec.ts: the names it gives show nowhere else.
           code === 'river'
           ? { id: 22, login: 'river', name: null, avatarUrl: null }
-          : // An outside contributor with PRs of their own (#47, #48), for Contribute.
-            code === VISITOR
-            ? { id: 21, login: VISITOR, name: null, avatarUrl: null }
-            : { id: 1, login: 'tester', name: 'Tester', avatarUrl: null };
+          : // A community manager and nothing else (#146), for their home and sidebar.
+            code === 'sky'
+            ? { id: 23, login: 'sky', name: null, avatarUrl: null }
+            : // An outside contributor with PRs of their own (#47, #48), for Contribute.
+              code === VISITOR
+              ? { id: 21, login: VISITOR, name: null, avatarUrl: null }
+              : { id: 1, login: 'tester', name: 'Tester', avatarUrl: null };
 
 const grants = new UserGrants(db, grantOAuth, randomBytes(32));
 
@@ -110,7 +113,16 @@ const app = await buildServer({
     isMember: async (login) =>
       login === CONTRIBUTOR.login
         ? { state: 'none' }
-        : { state: 'active', roles: QAS.includes(login) ? ['qa'] : login === VISITOR ? ['contributor'] : ['dev'] },
+        : {
+            state: 'active',
+            roles: QAS.includes(login)
+              ? ['qa']
+              : login === VISITOR
+                ? ['contributor']
+                : login === 'sky'
+                  ? ['community']
+                  : ['dev'],
+          },
   },
 });
 app.get('/e2e/authorize', async (req, reply) => {

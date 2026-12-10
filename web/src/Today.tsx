@@ -59,6 +59,7 @@ const ROLE_NAME: Record<WorkItem['role'], string> = {
   dev: 'Dev',
   maintainer: 'Maintainer',
   qa: 'QA',
+  community: 'Community',
   contributor: 'Contributor',
   planner: 'Planner',
 };

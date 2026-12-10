@@ -8,6 +8,7 @@ export const ROSTER_GROUPS = [
   { key: 'maintainer', name: 'Maintainers' },
   { key: 'dev', name: 'Devs' },
   { key: 'qa', name: 'QA' },
+  { key: 'community', name: 'Community' },
   { key: 'contributor', name: 'Contributors' },
   { key: 'none', name: 'No Role' },
 ] as const;
