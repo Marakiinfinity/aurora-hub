@@ -1091,3 +1091,46 @@ export const drafts = pgTable(
   },
   (t) => [uniqueIndex('drafts_person_issue_idx').on(t.login, t.issueNumber)],
 );
+
+/**
+ * The Showcase's entries (#146, docs/showcase.md): what a release brings, in
+ * words a user reads, written in the Hub by a community manager or a
+ * planner. One entry tells of one or more merged PRs (showcaseEntryPrs) and
+ * shows under the release of its newest. `held`: kept from the readers until
+ * that release is out (a security fix). Logins in lower case.
+ */
+export const showcaseEntries = pgTable('showcase_entries', {
+  id: serial('id').primaryKey(),
+  kind: text('kind', { enum: ['new', 'improved', 'fixed'] }).notNull(),
+  title: text('title').notNull(),
+  blurb: text('blurb').notNull().default(''),
+  held: boolean('held').notNull().default(false),
+  createdBy: text('created_by').notNull(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedBy: text('updated_by').notNull(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+/** The PRs an entry tells of: a PR is in one entry at most. */
+export const showcaseEntryPrs = pgTable(
+  'showcase_entry_prs',
+  {
+    prNumber: integer('pr_number').primaryKey(),
+    entryId: integer('entry_id')
+      .notNull()
+      .references(() => showcaseEntries.id, { onDelete: 'cascade' }),
+  },
+  (t) => [index('showcase_entry_prs_entry_idx').on(t.entryId)],
+);
+
+/**
+ * A merged PR the Showcase leaves out (`hidden`) or keeps though its type is
+ * internal (`shown`: a `chore` a user notices). With no mark, its title's
+ * type decides (src/widgets/showcase.ts). Logins in lower case.
+ */
+export const showcasePrMarks = pgTable('showcase_pr_marks', {
+  prNumber: integer('pr_number').primaryKey(),
+  mark: text('mark', { enum: ['hidden', 'shown'] }).notNull(),
+  by: text('by').notNull(),
+  at: ts('at').notNull().defaultNow(),
+});
