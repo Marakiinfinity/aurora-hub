@@ -1,6 +1,6 @@
 [package]
 name = "aurora-hub-desktop"
-version = "0.1.0"
+version = "0.2.0"
 description = "Aurora Hub in the tray: the agent task reporter and its notifications"
 license = "GPL-3.0-or-later"
 edition = "2024"
