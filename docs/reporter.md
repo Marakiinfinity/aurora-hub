@@ -167,6 +167,33 @@ below.
 Never a prompt, a question, the transcript or the session id itself (the
 reporter only reads the transcript's time).
 
+## Live agents
+
+A PR row shows **Claude working** (or **Claude waiting**, when none works)
+while its author's Claude sessions are on it, the tag's title naming who, on
+which PC and how many; the PR's and the issue's side panels say it on a
+**Claude now** line, and the MCP server's `issue` and `pull_request` answers
+on a "Claude on it now" line, so another agent can see the work is taken.
+Whoever may see the PR or the issue sees it (the owner's choice), as **being
+reviewed by**.
+
+A task is on its PR (the open PR from its branch by the same person) and the
+issues that PR closes or refers to. Before any PR, it is on the open issue
+its branch's name ends with (`fix/screen-sleep-5698` is #5698): a habit of
+the Viewer's agents, not a rule, so a task named otherwise shows only once
+its PR is open. Sessions working or waiting count, on a PC that reported in
+the last 20 minutes; idle ones don't, nor a review checkout (someone else's
+PR: that is **being reviewed by**), nor a session that last ran `gh pr` on
+another PR. A PR checked out under another branch name is still its
+author's, by its head commit. The number must follow a word: `bump-rust-1-100`
+names no issue. It is computed with each snapshot (every report makes one):
+a PC that stops reporting keeps its marker until the next one.
+
+The same link keeps a claim from going quiet: the claimer's own task on the
+issue moving (a change, a commit, a Claude event) counts as the issue
+moving ([a quiet claim](writes.md#a-quiet-claim)), whether the PC is on or
+not.
+
 ## Reviews
 
 A task shows **Reviewing #n** when its worktree holds someone else's PR: a

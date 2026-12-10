@@ -983,13 +983,17 @@ on Builds.
 - **Side panel** (`GET /api/prs/:number`): any PR row opens it; Ctrl, Cmd or
   a middle click still goes to GitHub. An issue's row opens an issue panel
   the same way (`GET /api/issues/:number`): its column, Priority, type,
-  people (a claim, the QA), epic, milestone and the PRs that close it; its
-  text and comments are on GitHub. With `writes.issues` on, its **On
+  people (a claim, the QA), the Claude sessions on it now (**Claude now**,
+  [live agents](reporter.md#live-agents)), epic, milestone and the PRs that
+  close it; its text and comments are on GitHub. A PR's row carries a
+  **Claude working** (or **Claude waiting**) tag while its author's sessions
+  are on it, among its two tags at most. With `writes.issues` on, its **On
   GitHub** part comments as the reader, and closes or reopens it for a
   planner or a maintainer, each after a comment (the summary, or why),
   with the draft check holding back what a comment may not say
   ([writes](writes.md#from-the-issue-panel)). It shows the PR's branch, dates,
-  labels, who is reviewing it, the issues it closes (**Closes**) and those its
+  labels, who is reviewing it, its author's Claude sessions on it now
+  (**Claude now**: who, on which PC, how many working and waiting), the issues it closes (**Closes**) and those its
   description refers to (**Refs**). Its checks are
   listed failed first, each linking to its run (`detailsUrl` / `targetUrl`,
   read with every PR). The last review shows its verdict, its reason and

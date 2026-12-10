@@ -75,6 +75,33 @@ describe('a quiet claim', () => {
     expect(claimsToRelease(s, NOW).map((c) => c.number)).toContain(5);
   });
 
+  it("moved when the claimer's own task on its issue moved on their reporter, not someone else's", () => {
+    const s = snap({ updated: [20, 20], claimedDaysAgo: 30 });
+    const task = (login: string, branch: string, at: string) => ({
+      login,
+      machine: 'desk',
+      reportedAt: at,
+      task: {
+        name: branch,
+        branch,
+        lastCommitAt: at,
+        lastCommit: 'Work',
+        lastChangeAt: null,
+        agentAt: null,
+        changedFiles: 0,
+        ahead: 1,
+        firstSeenAt: ago(25),
+      },
+    });
+    // carla's worktree for #1 (its branch ends with the number) had a commit 3 days ago; someone else's on #2.
+    s.agents = [task('Carla', 'fix/fog-1', ago(3)), task('dee', 'fix/wind-2', ago(1))];
+    expect(claimActivity(s).map((a) => [a.claim.number, a.since])).toEqual([
+      [1, ago(3)],
+      [2, ago(20)],
+    ]);
+    expect(claimsToRelease(s, NOW).map((c) => c.number)).toEqual([2]);
+  });
+
   it('moved when a PR naming its issue merged (a `Refs #n` PR leaves it open)', () => {
     const s = snap({ updated: [20, 20], claimedDaysAgo: 30 });
     s.assignedMerged = [

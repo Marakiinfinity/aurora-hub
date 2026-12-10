@@ -46,6 +46,7 @@ export type {
 } from '../../src/widgets/control-room.js';
 export type { CrashesModel, CrashGroupView, CrashIssueView } from '../../src/widgets/crashes.js';
 export type { EpicsModel, EpicView } from '../../src/widgets/epics.js';
+export type { LiveAgent } from '../../src/widgets/live-agents.js';
 export type { MergeQueueModel } from '../../src/widgets/merge-queue.js';
 export type {
   DecisionsModel,

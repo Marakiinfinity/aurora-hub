@@ -10,6 +10,7 @@ import type { DraftView } from '../domain/drafts.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import { type Age, LANES, type LaneId, placeOf } from '../domain/pipeline.js';
 import { isEpic } from './epics.js';
+import type { LiveAgent } from './live-agents.js';
 import { type PrView, prView, type Snapshot, type SnapshotPr } from './model.js';
 import { buildMyWork, type MyWork } from './my-work.js';
 import { BOARD_STATUSES, isOverdue } from './phase2.js';
@@ -119,6 +120,8 @@ export interface IssueDetail {
   merged: { number: number; title: string; url: string; at: string }[];
   /** What the reader may write on it from the Hub (src/http/issue-writes.ts): null when the Hub writes nothing on issues. */
   github?: IssueActions | null;
+  /** The Claude sessions on it now, per PC (./live-agents.ts): open issues only. */
+  agents: LiveAgent[];
 }
 
 /** What someone may write on an issue from the Hub; `needs` says why they can't when the Hub could. */
@@ -135,7 +138,7 @@ export interface IssueActions {
 }
 
 export function buildIssueDetail(
-  i: Omit<IssueDetail, 'prs' | 'merged' | 'epic' | 'milestone' | 'sub'> & {
+  i: Omit<IssueDetail, 'prs' | 'merged' | 'epic' | 'milestone' | 'sub' | 'agents'> & {
     parentNumber: number | null;
     milestoneNumber: number | null;
     subTotal: number | null;
@@ -161,6 +164,7 @@ export function buildIssueDetail(
     sub: subTotal ? { total: subTotal, done: subDone ?? 0 } : null,
     prs,
     merged: [...merged].sort((a, b) => b.at.localeCompare(a.at)),
+    agents: rest.state === 'open' ? (snap.issueAgents?.[rest.number] ?? []) : [],
   };
 }
 
