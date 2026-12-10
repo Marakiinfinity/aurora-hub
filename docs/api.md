@@ -668,8 +668,9 @@ curl -H "Authorization: Bearer hub_…" https://hub.example.org/api/prs
 
 A token is one of two kinds. A **read** token reads as its owner and nothing
 else. A **report** token sends its owner's agent tasks and reads, of their work,
-only their Act now count and the reasons of what to notify them of
-(`GET /api/work/act`, below). Either way it can't open the page, the websocket or manage tokens,
+only their Act now count, the reasons of what to notify them of
+(`GET /api/work/act`, below) and their tasks' briefing
+(`GET /api/work/briefing`). Either way it can't open the page, the websocket or manage tokens,
 so a leaked one mints no others. Only its SHA-256 is stored.
 
 A token lasts `lifetime` days, 30, 90 or 365, or `null` for never: 90 days
@@ -844,6 +845,7 @@ already listed changes its role without asking GitHub. Who sees what:
 | `GET /api/work/repo`   | The repository a reporter may report a clone of | report |
 | `PUT /api/work/report` | A reporter's tasks for one PC                   | report |
 | `GET /api/work/act`    | The Act now count, and ids to notify of         | report |
+| `GET /api/work/briefing?machine=` | Where each task of that PC stands, in lines | report |
 
 What a reporter sends: [the agent task reporter](reporter.md).
 
@@ -854,7 +856,15 @@ Notifications; their waiting sessions left out, the app sees them itself),
 `{ id, reason }`: `id` an opaque hash that changes when the item comes back,
 `reason` the push reason (`ci-failed`, `changes-asked`, `conflict`,
 `to-test`, `qa-failed`, `decision`). No title, number or link: a report token reads the
-count and nothing else of the person's work (`src/work/act.ts`).
+count and nothing else of the person's work (`src/work/act.ts`), but the briefing.
+
+`GET /api/work/briefing?machine=<PC>` is the desktop app's Claude hook
+([the briefing](reporter.md#briefing)): `{ at, tasks: [{ name, lines }] }`,
+each of the person's tasks on that PC with up to 10 lines such as
+`PR #43: Fix the failing checks`: a PR's or an issue's number and the next
+step of their work item on it, from what their access lets them see
+(`src/work/briefing.ts`). Never a title or any other text from GitHub: the
+lines go into Claude's context.
 
 ## Websocket
 

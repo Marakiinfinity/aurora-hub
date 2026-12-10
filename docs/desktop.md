@@ -46,6 +46,13 @@
   tells nothing again, and anything that came while the app was off is told
   when it starts. Your waiting sessions stay the app's own notifications
   (above).
+- **Briefs Claude when a session starts** in one of your tasks (Settings ›
+  Brief Claude, on by default): where the task's PR and issues stand on the
+  Hub, as lines the hook adds to the session's context, and at each prompt
+  the lines that are new. It reads them after each report
+  (`GET /api/work/briefing`) and keeps one small file per task; one older
+  than 10 minutes (the app stopped, the Hub not answering) is not printed
+  ([the briefing](reporter.md#briefing)).
 - **Sits in the tray**: the last report, your Act now count, the sessions
   waiting for you, Open the Hub, Report now, Settings. The pages themselves
   stay the web app.
@@ -53,8 +60,9 @@
 
 It sends names, times and counts, and the names of the agent rule files
 behind main: no other path, no file name, no code. **What it sends** in its settings shows the report.
-What it reads back is your Act now count and the reasons of its notices,
-nothing else of your work: a report token reads no other part of the API.
+What it reads back is your Act now count, the reasons of its notices, and
+the briefing of this PC's tasks (below): a report token reads no other part
+of the API.
 
 ## Installing
 
@@ -74,7 +82,7 @@ Then, in the window that opens:
    one of its worktrees, works).
 3. **Report token**: in the Hub, Settings › Agent task reporter › **Create a
    report token**, and paste it. It sends your tasks and reads your Act now
-   count, nothing else.
+   count and your tasks' briefing, nothing else.
 4. **Check and save**. The app sends one report and keeps the settings only
    if the Hub took it, as `-Setup` does.
 
