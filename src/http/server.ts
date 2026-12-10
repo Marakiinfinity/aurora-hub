@@ -10,6 +10,7 @@ import type { Db } from '../db/client.js';
 import { registerPush } from '../push/routes.js';
 import type { Vapid } from '../push/vapid.js';
 import type { Bus } from '../redis.js';
+import type { ShowcaseDrafter } from '../showcase/drafter.js';
 import { webhookRoute } from '../webhooks/route.js';
 import type { WidgetService } from '../widgets/service.js';
 import { registerWork } from '../work/route.js';
@@ -49,6 +50,11 @@ export interface ServerDeps {
   logger?: FastifyBaseLogger;
   /** The area labels an idea picks from (hub.config.yaml `ideas.areas`); the Aurora Viewer's when not given. */
   ideaAreas?: readonly string[];
+  /**
+   * The Showcase's drafter, when it drafts (a Claude API key): its drafts
+   * shown to the editors only then, and redrafted with their hint.
+   */
+  drafter?: Pick<ShowcaseDrafter, 'redraft' | 'planRelease'>;
   /** The write path (docs/writes.md): its switches, and the worker to wake when a write is queued. */
   writes?: {
     claims: boolean;
@@ -144,6 +150,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     onReport: () => deps.widgets?.schedule(),
     now: deps.auth?.now,
     workOf: deps.widgets ? (viewer) => (deps.widgets as WidgetService).work(viewer) : undefined,
+    snapshotOf: deps.widgets ? async (viewer) => (await (deps.widgets as WidgetService).view(viewer)).snap : undefined,
     // The ids the tray reads are keyed with it: a secret only the server holds.
     idSecret: deps.auth?.sessionSecret ? `tray-ids:${deps.auth.sessionSecret}` : undefined,
   });
@@ -217,7 +224,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
     });
     await panelWrites.register(app);
-    await registerPages(app, {
+    const pages = await registerPages(app, {
       db: deps.db,
       viewAs,
       repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
@@ -225,6 +232,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       widgets: deps.widgets,
       teamMembers: members,
       issueActions: panelWrites.actionsFor,
+      showcaseDrafts: !!deps.drafter,
     });
     await registerQaRuns(app, {
       db: deps.db,
@@ -255,6 +263,8 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       db: deps.db,
       repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
+      drafter: deps.drafter,
+      showcase: pages.showcase,
     });
     await registerPlan(app, { widgets: deps.widgets, teamMembers: members, viewAs });
     await registerPriorities(app, {

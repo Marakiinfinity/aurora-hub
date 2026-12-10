@@ -15,6 +15,7 @@ async function load() {
   $('token').placeholder = s.tokenHint ? `Saved (${s.tokenHint}): leave empty to keep it` : 'hub_…';
   $('token').required = !hasToken;
   $('hook').checked = s.hookInstalled || s.scriptHook || !s.hub;
+  $('brief').checked = s.brief;
   $('claude-file').textContent = s.claudeSettingsFile;
   const notify = $('notify');
   notify.value = String(s.notifyAfterSeconds);
@@ -54,6 +55,7 @@ $('setup').addEventListener('submit', async (e) => {
         hook: $('hook').checked,
         autostart: $('autostart').checked,
         notifyAfterSeconds: Number($('notify').value),
+        brief: $('brief').checked,
       },
     });
     $('token').value = '';

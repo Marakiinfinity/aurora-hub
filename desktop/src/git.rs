@@ -112,11 +112,73 @@ pub struct TaskInfo {
     pub last_change_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent_at: Option<String>,
+    /// Its branch's remote branch: `set`, `gone` (deleted there, as after a
+    /// merge) or `none` (never pushed).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upstream: Option<&'static str>,
+    /// Commits not on its remote branch, when it has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unpushed: Option<u64>,
+    /// The agent rule files main changed since this worktree left it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rules_behind: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sessions: Option<Vec<crate::sessions::Session>>,
 }
 
-/// One task: names, times and counts only; no paths, no file names, no code.
+/// The files that tell an agent how to work in the Aurora checkout: what the
+/// reporter compares with main, by path only.
+pub const RULE_PATHS: [&str; 4] = ["AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", ".claude"];
+/// At most this many of them are named.
+pub const MAX_RULES: usize = 10;
+
+/// The rule files `base` changed since the checkout at `dir` left it (their
+/// merge base): what its agent doesn't follow yet. None when `base` is unknown.
+pub fn rules_behind(dir: &Path, base: &str) -> Option<Vec<String>> {
+    let range = format!("HEAD...{base}");
+    let mut args = vec!["diff", "--name-only", "-z", &range, "--"];
+    args.extend(RULE_PATHS);
+    let out = run(dir, &args)?;
+    Some(
+        out.split('\0')
+            .filter(|p| !p.is_empty())
+            .take(MAX_RULES)
+            .map(limit)
+            .collect(),
+    )
+}
+
+/// Its remote branch's state, and the commits that are on no remote.
+///
+/// A task's branch made from `origin/main` follows it (git's default) until
+/// its first `git push -u`: following the branch `base` names is not having
+/// a remote branch of its own, so `none`. A followed branch that no longer
+/// resolves was deleted there (after a merge, and a fetch that pruned it):
+/// `gone`, whose commits are not counted. Otherwise `set`. Commits are counted
+/// against every remote-tracking branch, so a branch pushed without `-u`
+/// holds none.
+pub fn upstream(dir: &Path, branch: &str, base: &str) -> (&'static str, Option<u64>) {
+    let key = format!("branch.{branch}.merge");
+    let merge = run(dir, &["config", "--get", &key]).map(|m| m.trim().to_string());
+    let base_branch = base.rsplit('/').next().unwrap_or(base);
+    let state = match merge.as_deref() {
+        None => "none",
+        Some(m) if m.strip_prefix("refs/heads/") == Some(base_branch) => "none",
+        Some(_) if run(dir, &["rev-parse", "--verify", "--quiet", "@{upstream}"]).is_some() => {
+            "set"
+        }
+        Some(_) => "gone",
+    };
+    if state == "gone" {
+        return (state, None);
+    }
+    let count = run(dir, &["rev-list", "--count", "HEAD", "--not", "--remotes"])
+        .and_then(|s| s.trim().parse().ok());
+    (state, count)
+}
+
+/// One task: names, times and counts, and the agent rule files behind main;
+/// no other path, no file name, no code.
 pub fn task_info(w: &Worktree, base: &str, agent_dir: &Path) -> TaskInfo {
     let path = &w.path;
     let name = path
@@ -153,6 +215,12 @@ pub fn task_info(w: &Worktree, base: &str, agent_dir: &Path) -> TaskInfo {
 
     let range = format!("{base}..HEAD");
     task.ahead = run(path, &["rev-list", "--count", &range]).and_then(|s| s.trim().parse().ok());
+    if let Some(branch) = &w.branch {
+        let (state, unpushed) = upstream(path, branch, base);
+        task.upstream = Some(state);
+        task.unpushed = unpushed;
+    }
+    task.rules_behind = rules_behind(path, base);
 
     let files = changed_files(
         &run(
@@ -316,5 +384,106 @@ mod tests {
         assert_eq!(t.head.as_ref().map(String::len), Some(40));
         assert_eq!(t.parents.as_ref().map(Vec::len), Some(1));
         assert!(t.agent_at.is_none());
+        assert_eq!(t.upstream, Some("none"));
+        // No remote at all: every commit is on this PC alone.
+        assert_eq!(t.unpushed, Some(2));
+        assert_eq!(t.rules_behind, Some(vec![]));
+    }
+
+    #[test]
+    fn tells_unpushed_work_and_rules_main_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let git = |d: &Path, args: &[&str]| {
+            let ok = Command::new("git")
+                .arg("-C")
+                .arg(d)
+                .args(args)
+                .output()
+                .unwrap()
+                .status
+                .success();
+            assert!(ok, "git {args:?}");
+        };
+        let remote = dir.path().join("remote.git");
+        let repo = dir.path().join("aurora");
+        std::fs::create_dir(&repo).unwrap();
+        git(
+            dir.path(),
+            &["init", "-q", "--bare", remote.to_str().unwrap()],
+        );
+        git(&repo, &["init", "-q", "-b", "main"]);
+        git(&repo, &["config", "user.email", "dev@example.org"]);
+        git(&repo, &["config", "user.name", "Dev"]);
+        std::fs::write(repo.join("AGENTS.md"), "v1").unwrap();
+        git(&repo, &["add", "."]);
+        git(&repo, &["commit", "-q", "-m", "Start"]);
+        git(
+            &repo,
+            &["remote", "add", "origin", remote.to_str().unwrap()],
+        );
+        git(&repo, &["push", "-q", "-u", "origin", "main"]);
+        let wt = dir.path().join("work").join("chat-fix");
+        let path = wt.to_str().unwrap();
+        git(&repo, &["worktree", "add", "-q", "-b", "fix/chat", path]);
+        git(&wt, &["push", "-q", "-u", "origin", "HEAD"]);
+        git(&wt, &["commit", "-q", "--allow-empty", "-m", "One"]);
+        git(&wt, &["commit", "-q", "--allow-empty", "-m", "Two"]);
+        assert_eq!(upstream(&wt, "fix/chat", "origin/main"), ("set", Some(2)));
+
+        // Made from origin/main as new-task.ps1 does: it follows main, which is no remote branch of its own.
+        git(&repo, &["fetch", "-q", "origin"]);
+        let fresh = dir.path().join("work").join("fresh");
+        let fresh_path = fresh.to_str().unwrap();
+        git(
+            &repo,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "--track",
+                "-b",
+                "feat/fresh",
+                fresh_path,
+                "origin/main",
+            ],
+        );
+        git(
+            &fresh,
+            &["commit", "-q", "--allow-empty", "-m", "Local only"],
+        );
+        assert_eq!(
+            upstream(&fresh, "feat/fresh", "origin/main"),
+            ("none", Some(1))
+        );
+        // Pushed without -u: still following main, but nothing is on this PC alone.
+        git(&fresh, &["push", "-q", "origin", "HEAD:feat/fresh"]);
+        git(&repo, &["fetch", "-q", "origin"]);
+        assert_eq!(
+            upstream(&fresh, "feat/fresh", "origin/main"),
+            ("none", Some(0))
+        );
+
+        // main's rules change after the task left it, as does a file that isn't one.
+        std::fs::write(repo.join("AGENTS.md"), "v2").unwrap();
+        std::fs::create_dir_all(repo.join(".claude/hooks")).unwrap();
+        std::fs::write(repo.join(".claude/hooks/rules.sh"), "x").unwrap();
+        std::fs::write(repo.join("README.md"), "x").unwrap();
+        git(&repo, &["add", "."]);
+        git(&repo, &["commit", "-q", "-m", "New rules"]);
+        assert_eq!(
+            rules_behind(&wt, "main"),
+            Some(vec![
+                ".claude/hooks/rules.sh".to_string(),
+                "AGENTS.md".to_string()
+            ])
+        );
+        // The task's own change to a rule file is not main's.
+        assert_eq!(rules_behind(&repo, "main"), Some(vec![]));
+        assert_eq!(rules_behind(&wt, "no-such-branch"), None);
+
+        // Its remote branch deleted, as after a merge: gone, not "never pushed".
+        git(&repo, &["push", "-q", "origin", "--delete", "fix/chat"]);
+        git(&repo, &["fetch", "-q", "--prune"]);
+        assert_eq!(upstream(&wt, "fix/chat", "origin/main"), ("gone", None));
     }
 }

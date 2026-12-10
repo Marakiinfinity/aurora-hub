@@ -12,6 +12,7 @@ test('a PC that reports shows its reporter, its tasks and the session that waits
   await page.keyboard.press('Escape');
 
   const now = new Date().toISOString();
+  const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
   const res = await request.put('/api/work/report', {
     headers: { authorization: `Bearer ${token}` },
     data: {
@@ -35,8 +36,22 @@ test('a PC that reports shows its reporter, its tasks and the session that waits
           changedFiles: 1,
           sessions: [{ id: 'bbbb2222', state: 'waiting', startedAt: now, lastAt: now, waitingFor: 'question' }],
         },
+        {
+          // Two commits only this PC holds, the last two days ago; main changed the rules since.
+          name: 'risky-task',
+          branch: 'feat/risky',
+          lastCommitAt: daysAgo(2),
+          lastCommit: 'Half done',
+          changedFiles: 0,
+          ahead: 2,
+          upstream: 'none',
+          unpushed: 2,
+          rulesBehind: ['AGENTS.md'],
+        },
       ],
       sessions: [],
+      hook: 'partial',
+      rulesBehind: ['CLAUDE.md'],
     },
   });
   expect(res.status()).toBe(200);
@@ -51,6 +66,18 @@ test('a PC that reports shows its reporter, its tasks and the session that waits
   await expect(pc.locator('.row').first()).toContainText('Answer Claude: a question');
   await expect(pc.locator('.row', { hasText: 'quiet-task' })).toContainText('No PR yet');
   await expect(pc.locator('.row', { hasText: 'quiet-task' })).toContainText('1 commit ahead');
+  // Work only this PC holds, and what the desktop app tells of its setup.
+  const risky = pc.locator('.row', { hasText: 'risky-task' });
+  await expect(risky).toContainText('Never pushed: 2 commits only on this PC');
+  await expect(risky).toContainText('agent rules behind main: merge main');
+  await expect(pc.locator('.machine-setup')).toContainText("Claude's hook is only partly set");
+  await expect(pc.locator('.machine-setup')).toContainText(
+    "The main checkout's agent rules are behind main (CLAUDE.md)",
+  );
+
+  // Today's side panel counts it.
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Today' }).click();
+  await expect(page.locator('.machine-line', { hasText: 'e2e-laptop' })).toContainText('1 at risk');
 });
 
 test('with no reporter, the page says how to set one up', async ({ page, context }) => {

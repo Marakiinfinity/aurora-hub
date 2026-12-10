@@ -26,6 +26,8 @@ import { withClaims } from '../domain/contribute.js';
 import { QA_LABEL } from '../domain/qa.js';
 import { progressOf } from '../domain/qa-runs.js';
 import { openRunsOf, reportedBy } from '../qa/runs.js';
+import { loadDrafts } from '../showcase/drafter.js';
+import { loadPlans } from '../showcase/plans.js';
 import { loadEntries, loadMarks, loadRoadmap } from '../showcase/store.js';
 import { iso } from '../state/pr-state-store.js';
 import { buildBench } from '../widgets/bench.js';
@@ -60,6 +62,11 @@ export interface PagesOptions {
   viewAs?: ViewAs;
   /** What the reader may write on an issue from the Hub (src/http/issue-writes.ts). */
   issueActions?: (user: SessionUser, issue: IssueRow) => Promise<IssueActions | null>;
+  /**
+   * Whether the Showcase drafts its entries: off (no key), the drafts kept
+   * aren't shown, as nothing keeps them up to date with their PRs.
+   */
+  showcaseDrafts?: boolean;
 }
 
 /** A GitHub login: letters, digits and single hyphens, at most 39. */
@@ -242,13 +249,15 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
   app.get('/api/releases', guarded, (req) => releasesFor(viewerOf(req), req.query));
   // The Showcase (#146): everyone reads it; the planners and the community managers get what
   // waits to be written and what is left out too, and write it (src/http/showcase.ts).
-  app.get('/api/showcase', guarded, async (req) => {
-    const viewer = viewerOf(req);
-    const q = req.query as { count?: string };
-    const [rels, entries, marks, roadmap] = await Promise.all([
-      releasesFor(viewer, { count: q.count }),
+  const showcaseFor = async (viewer: Viewer, count: string | undefined) => {
+    const canEdit = canEditShowcase(viewer.roles);
+    const [rels, entries, marks, drafts, plans, roadmap] = await Promise.all([
+      releasesFor(viewer, { count }),
       loadEntries(o.db),
       loadMarks(o.db),
+      // The drafts are the editors' to accept: never read for anyone else.
+      canEdit && o.showcaseDrafts ? loadDrafts(o.db) : undefined,
+      loadPlans(o.db),
       loadRoadmap(o.db),
     ]);
     const id = await repo();
@@ -299,7 +308,10 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       entries,
       marks,
       bodies: new Map(read.map((r) => [r.number, r.body] as const)),
-      canEdit: canEditShowcase(viewer.roles),
+      drafts,
+      plans,
+      canEdit,
+      drafting: !!o.showcaseDrafts,
       roadmap,
       // An issue the reader's access hides keeps its words on the roadmap, not its address.
       issues: new Map(
@@ -311,7 +323,8 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       shipped,
       names: new Map(read.map((r) => [r.number, [...r.closes, ...r.refs]] as const)),
     });
-  });
+  };
+  app.get('/api/showcase', guarded, (req) => showcaseFor(viewerOf(req), (req.query as { count?: string }).count));
   // A planner's View as: the releases as the person's access shows them (src/http/viewer.ts).
   app.get('/api/plan/as/:login/releases', guarded, async (req, reply) => {
     const as = await o.viewAs?.(req);
@@ -553,4 +566,5 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
     if ('status' in as) return reply.code(as.status).send({ error: as.error });
     return qaFor(as.viewer, reply);
   });
+  return { showcase: (req: FastifyRequest, count?: string) => showcaseFor(viewerOf(req), count) };
 }

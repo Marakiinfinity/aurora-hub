@@ -9,6 +9,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect } from 'react';
+import { agentsTag, agentsText } from './agents';
 import { FilterBar } from './FilterBar';
 import { useStars } from './Highlight';
 import { lensNote, useLens, useLensDraft } from './lens';
@@ -195,7 +196,14 @@ function PullItem({
         {pr.reviewing.join(', ')} reviewing
       </Tag>,
     );
-  // At most two show: the Priority, who reviews it, then Contributor.
+  const agents = agentsTag(pr.agents ?? []);
+  if (agents)
+    tags.push(
+      <Tag key="a" tone="teal" title={`Claude sessions on it now: ${agentsText(pr.agents)}`}>
+        {agents}
+      </Tag>,
+    );
+  // At most two show: the Priority, who reviews it, Claude on it, then Contributor.
   if (pr.outside) tags.push(<Tag key="o">Contributor</Tag>);
   // The lane, unless its heading or the reason says it; a conflict under another reason.
   const detail = [

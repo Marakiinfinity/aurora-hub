@@ -23,6 +23,7 @@ import type { Focus } from '../domain/priorities.js';
 import type { StepOutcome } from '../domain/qa-runs.js';
 import type { ClaimItem } from '../domain/review-claims.js';
 import type { QueueEvent } from '../domain/review-queue.js';
+import type { ReleasePlan } from '../widgets/showcase.js';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'string' });
 
@@ -557,6 +558,10 @@ export const agentReporters = pgTable(
     version: text('version'),
     /** Claude Code sessions in the main checkout (not in a task's worktree). */
     sessions: jsonb('sessions').$type<AgentSession[]>().notNull().default([]),
+    /** Claude Code's hook on that PC (the desktop app's report; null: not told). */
+    hook: text('hook', { enum: ['on', 'partial', 'off'] }),
+    /** The agent rule files main changed since the main checkout left it (null: not told). */
+    rulesBehind: jsonb('rules_behind').$type<string[]>(),
     firstSeenAt: ts('first_seen_at').notNull(),
     reportedAt: ts('reported_at').notNull(),
   },
@@ -566,7 +571,8 @@ export const agentReporters = pgTable(
 /**
  * The tasks a reporter last saw: the Aurora worktrees on that PC, each
  * replaced by the next report, gone with its worktree. Only names, branches,
- * times, counts and the last commit's subject: no paths, no code.
+ * times, counts, the last commit's subject and the agent rule files behind
+ * main: no other path, no code.
  */
 export const agentTasks = pgTable(
   'agent_tasks',
@@ -590,6 +596,12 @@ export const agentTasks = pgTable(
     parents: jsonb('parents').$type<string[]>().notNull().default([]),
     /** Claude Code sessions working in this worktree, from the person's hook. */
     sessions: jsonb('sessions').$type<AgentSession[]>().notNull().default([]),
+    /** Its remote branch: set, gone (deleted there) or none (never pushed); null: not told. */
+    upstream: text('upstream', { enum: ['set', 'gone', 'none'] }),
+    /** Commits on no remote-tracking branch, unless its remote branch is gone. */
+    unpushed: integer('unpushed'),
+    /** The agent rule files main changed since the worktree left it (null: not told). */
+    rulesBehind: jsonb('rules_behind').$type<string[]>(),
     firstSeenAt: ts('first_seen_at').notNull(),
   },
   (t) => [
@@ -1134,6 +1146,45 @@ export const showcasePrMarks = pgTable('showcase_pr_marks', {
   mark: text('mark', { enum: ['hidden', 'shown'] }).notNull(),
   by: text('by').notNull(),
   at: ts('at').notNull().defaultNow(),
+});
+
+/**
+ * A short title and blurb drafted for a merged PR's auto entry
+ * (src/showcase/drafter.ts): the editors' to accept, never shown to the
+ * readers as it is. `inputHash`: what it was drafted from (the PR's title,
+ * description and issues, the model, the prompt): a change drafts it again.
+ * `failed`: refused or unusable, tried again after a while, `attempts` times
+ * at most for one input.
+ */
+export const showcaseDrafts = pgTable('showcase_drafts', {
+  prNumber: integer('pr_number').primaryKey(),
+  inputHash: text('input_hash').notNull(),
+  state: text('state', { enum: ['drafted', 'failed'] }).notNull(),
+  title: text('title').notNull().default(''),
+  blurb: text('blurb').notNull().default(''),
+  model: text('model').notNull(),
+  error: text('error'),
+  attempts: integer('attempts').notNull().default(0),
+  /** The hint an editor redrafted it with, and who (lower case); null for the timer's. */
+  hint: text('hint'),
+  by: text('by'),
+  at: ts('at').notNull().defaultNow(),
+});
+
+/**
+ * A release's plan (src/showcase/plan.ts), by its tag ('' for the next
+ * release): the model's suggestion an editor asked for, and the plan an
+ * editor accepted, whose headline, highlights and order everyone sees.
+ * Logins in lower case.
+ */
+export const showcaseReleasePlans = pgTable('showcase_release_plans', {
+  release: text('release').primaryKey(),
+  suggestion: jsonb('suggestion').$type<ReleasePlan>(),
+  suggestedBy: text('suggested_by'),
+  suggestedAt: ts('suggested_at'),
+  accepted: jsonb('accepted').$type<Pick<ReleasePlan, 'headline' | 'highlights' | 'order'>>(),
+  acceptedBy: text('accepted_by'),
+  acceptedAt: ts('accepted_at'),
 });
 
 /**

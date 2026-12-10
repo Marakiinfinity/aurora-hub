@@ -9,7 +9,7 @@ It stays inside the Hub, behind sign-in (the owner's choice): to post it,
 copy it.
 
 The page is `web/src/Showcase.tsx`, its rule `src/widgets/showcase.ts`,
-its entries `src/showcase/store.ts`.
+its entries `src/showcase/store.ts`, its drafts `src/showcase/drafter.ts`.
 
 ## Who does what
 
@@ -56,6 +56,91 @@ nowhere, made from the PR:
 Everyone reads them; the editors see them marked **Auto**. A new merge
 shows at once, with nothing to do.
 
+## Drafted entries
+
+A "What it is for" runs to several sentences: too long for a changelog
+line. With a Claude API key (`secrets/anthropic_api_key`,
+[deploy](deploy.md)), the Hub drafts a shorter title and blurb for each
+auto entry, with Claude Haiku 5.5 (the owner's choice):
+
+- a **title** of 60 characters at most, what a user notices, and a
+  **blurb** of one sentence, 160 characters at most, why it matters to
+  them;
+- written from the PR's title, description, labels and the titles of the
+  issues it closes or refers to. The PR's text is sent escaped, between
+  tags, as material to sum up, never as instructions; the answer comes
+  back in a fixed shape, is cleaned as an auto blurb is (plain text, one
+  line) and cut to its length, and is refused when it holds a web address
+  or a domain;
+- the PRs of the releases the page shows first and of the next one, the
+  newest merge first, 10 every 2 minutes at most; one drafted again when
+  its title, description or issues change, its old draft dropped first. A
+  refused or unusable answer is tried again an hour later, 3 times at most
+  for the same words; when the API is down or the key is wrong, the round
+  stops and tries again an hour later, counting no attempt;
+- **the editors' alone** (the owner's choice): they see the drafted words
+  in place of the PR's, marked **Drafted**, with the PR's own title the
+  readers see under them, and **Accept** them, or **Edit** them, the form starting from
+  them. Either way the entry is written, and the readers see it then;
+  until, they read the auto entry, and Copy as Markdown copies it;
+- **Redraft**, on an auto entry, drafts it again at once with the editor's
+  **hint** of 200 characters at most ("shorter", "mention the keybind"),
+  sent after the PR's text as the editors' own: a few seconds, then the
+  new words, and "Redrafted by sky: “shorter”" under them for the other
+  editors. A failed redraft keeps the draft before and says why in the
+  form; it waits half a minute at most, and the page's other buttons stay
+  free meanwhile. Any auto entry the page shows can be redrafted, an older
+  release's too. The timer leaves a redraft as it is until the PR's words
+  change, even one saved while a round was under way; a redraft counts no
+  attempt, and one person asks 10 a minute at most, each a paid call.
+
+Without the key, nothing is drafted, the drafts kept aren't shown, and
+the Showcase is as above. The
+drafts are kept in the Hub's database (`showcase_drafts`); the PRs' text
+goes to Anthropic's API (the repository is public: the owner agreed).
+
+## Release plans
+
+With the key, an editor clicks **Plan this release** on a release (the
+next one too) and the Hub asks Claude Haiku 5.5, in one call, for its plan
+(the owner's choices): a **headline**, one sentence of 120 characters at
+most, of what the release brings a user; its **highlights**, the three
+entries at most a user would most want to know of; an **order** of its
+entries by what users notice; and **folds**, entries that are one feature
+to a user, each with the title and blurb of the entry they would make.
+
+- It reads the release's entries as the editor sees them (drafted words
+  when there are some), the first 150 in the page's order, never a held
+  one: a security fix stays out of a headline. Their words are sent escaped, as material; the answer comes
+  back in a fixed shape, and anything naming no entry of the release is
+  dropped, its words cleaned as a draft's.
+- It is a **suggestion**, the editors' alone: the headline to edit, the
+  highlights and the order to read, and each fold with **Fold these**,
+  which opens the fold form filled with its words (nothing folds until it
+  is saved). **Use this plan** makes it everyone's (the suggestion read:
+  one asked for meanwhile, by another editor, is refused until read);
+  **Dismiss** drops the suggestion, the plan in use kept; **Plan again**
+  asks for a new one. Once used, only its folds still to do stay offered,
+  with **Dismiss these folds**.
+- A plan in use: its **headline** opens the release, for everyone; its
+  highlights are marked **Highlight**; in each section, its entries come
+  in its order, then those it doesn't name (merged since), the newest
+  first. An entry is named by one of its PRs: folded or written since, it
+  keeps its place. **Stop using it** drops the plan: back to the newest
+  first. A plan applies only to a release it names entries of.
+- The next release's plan is kept by the release it follows
+  (`next@v1.0`): once v1.1 is published, v1.1 keeps it, and the new next
+  release starts with none.
+- An entry held until released after the plan was used: the headline may
+  tell of it, so readers don't see the headline either until the release
+  is out; the editors are told.
+- Copy as Markdown opens with the headline and a **⭐ Highlights** list of
+  their titles, the most first, then the sections in the plan's order.
+- One person asks 5 plans a minute at most, each a paid call; it waits a
+  minute at most, with no retry, on its own (the page's other buttons stay
+  free). Kept in `showcase_release_plans`, by tag (`next@<the latest
+  release's tag>` for the next release).
+
 ## Written entries
 
 An editor **edits** an auto entry (its section, title of 120 characters at
@@ -94,6 +179,13 @@ entry a user wouldn't notice. **Left out**, folded, lists them all;
 **Show** gives one its auto entry back. Bots' PRs are never there, as on
 Releases.
 
+## Titles only
+
+**With blurbs** or **Titles only**, on top of the page, is each reader's
+choice, kept in their browser: titles only, the entries show their title
+and their PRs, no blurb, as the Viewer's release notes on GitHub read.
+Copy as Markdown follows it.
+
 ## Copy as Markdown
 
 Each release with entries copies as a changelog, ready to post, its
@@ -112,7 +204,17 @@ folded into an entry, once each):
 - **Cloud shadows** by @dana, @erin
 ```
 
-The next release's heading is "Coming in the next release".
+With a plan in use, the headline follows the heading, then:
+
+```markdown
+### ⭐ Highlights
+
+- **A dark theme**
+```
+
+The next release's heading is "Coming in the next release". With
+**Titles only**, each line is its title and its authors: `- **Cloud
+shadows** by @dana, @erin`.
 
 ## The roadmap
 
@@ -126,8 +228,8 @@ starts as the issue's own, and a blurb), changes them, or takes it off.
   the item leaves the roadmap, and that PR's entry, under its release,
   takes the item's words, marked **From the roadmap**: written once. Every
   PR naming the issue that no written entry tells of is folded into it
-  (whatever its type; one an editor hid stays hidden). Editing it makes it
-  a written entry, as any other.
+  (whatever its type; one an editor hid stays hidden). Its words win over
+  a draft; editing it makes it a written entry, as any other.
 - **Closed without a merge**: an issue closed (or gone) with no PR merged
   for it leaves the roadmap for the readers; the editors see it so marked,
   to take off, or keep while they decide.
@@ -138,5 +240,6 @@ starts as the issue's own, and a blurb), changes them, or takes it off.
 
 ## Later
 
-The open PRs, blurbs an agent drafts, and the Feature ideas linked
-(TASKS.md).
+The open PRs, and the Feature ideas linked (TASKS.md). For the drafts: a hint to draft again with, the editors' own
+entries as examples of their voice, and a release's headline, highlights
+and suggested folds.

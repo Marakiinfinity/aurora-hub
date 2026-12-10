@@ -43,6 +43,7 @@ import type { QueueEvent } from '../domain/review-queue.js';
 import { buildCrashes, type CrashesModel, type SnapshotCrash } from './crashes.js';
 import { buildEpics, type EpicsModel, isEpic } from './epics.js';
 import { humanDecisions, verdictNote } from './findings.js';
+import type { LiveAgent } from './live-agents.js';
 import { buildMergeQueue, type MergeQueueModel } from './merge-queue.js';
 import { buildMyWork, type MyWork, type Stage, type WorkFor, type WorkItem } from './my-work.js';
 import {
@@ -119,6 +120,8 @@ export interface SnapshotPr {
   reviewEvents?: QueueEvent[] | null;
   /** Team members reviewing it now (their reporter and Claude hook): src/widgets/work.ts reviewersByPr. */
   reviewing?: string[];
+  /** Its author's Claude sessions on it now, per PC (./live-agents.ts). */
+  agents?: LiveAgent[];
   /** MERGEABLE, CONFLICTING or UNKNOWN. */
   mergeable?: string | null;
   createdAt?: string | null;
@@ -239,6 +242,8 @@ export interface Snapshot extends Phase2Snapshot {
   drafts?: SnapshotDraft[];
   /** The claims counting as the assignment, already in `issues` and `board` as their assignees. */
   claims?: IssueClaim[];
+  /** Each open issue's Claude sessions on it now, per PC (./live-agents.ts); an issue with none is absent. */
+  issueAgents?: Record<number, LiveAgent[]>;
   /** Days after which the Hub releases a quiet claim (./quiet-claims.ts); null or absent when it doesn't (`writes.claims` off). */
   releaseDays?: number | null;
   /** The PRs merged in the last 60 days, or since the latest stable release if that is longer ago (snapshot.ts loadHistory). */
@@ -271,6 +276,8 @@ export interface PrView {
   hidden: boolean;
   /** Team members reviewing it now. */
   reviewing: string[];
+  /** Its author's Claude sessions working or waiting on it now, per PC. */
+  agents: LiveAgent[];
   /** Its branch conflicts with the base: it needs a rebase. */
   conflicting: boolean;
 }
@@ -384,6 +391,7 @@ export function prView(p: SnapshotPr): PrView {
     waiting: s.waiting,
     hidden: s.hidden,
     reviewing: p.reviewing ?? [],
+    agents: p.agents ?? [],
     conflicting: p.mergeable === 'CONFLICTING',
   };
 }

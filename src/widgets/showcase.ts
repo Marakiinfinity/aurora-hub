@@ -33,6 +33,12 @@ export const KIND_TITLES: Record<Kind, string> = {
 };
 
 export const TITLE_MAX = 120;
+/** An editor's hint to redraft an auto entry with, at most (src/showcase/drafter.ts). */
+export const HINT_MAX = 200;
+/** A release plan's headline, at most: a line. */
+export const HEADLINE_MAX = 120;
+/** A release plan's highlights, at most. */
+export const HIGHLIGHTS_MAX = 3;
 export const BLURB_MAX = 1000;
 /** The PRs one entry tells of, at most. */
 export const PRS_MAX = 30;
@@ -133,8 +139,13 @@ export function autoBlurb(body: string | null | undefined): string {
   )
     .replace(/\s+/g, ' ')
     .trim();
-  if (text.length <= AUTO_BLURB_MAX) return text;
-  const cut = text.slice(0, AUTO_BLURB_MAX);
+  return cutAtSentence(text, AUTO_BLURB_MAX);
+}
+
+/** Text cut at the last sentence that ends within `max` characters, else at a word, with `…`. */
+export function cutAtSentence(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
   const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
   return end > 0 ? cut.slice(0, end + 1) : `${cut.replace(/\s+\S*$/, '')}…`;
 }
@@ -190,6 +201,22 @@ export interface ShowcaseEntry {
   /** Who last wrote it, and when; null for an auto entry. */
   updatedBy: string | null;
   updatedAt: string | null;
+  /**
+   * The editors': a shorter title and blurb drafted for an auto entry
+   * (src/showcase/drafter.ts), to accept or edit. Null for the readers, a
+   * written entry, or none drafted yet.
+   */
+  draft: AutoDraft | null;
+  /** One of its release's highlights, as its accepted plan says (src/showcase/plan.ts). */
+  highlight: boolean;
+}
+
+export interface AutoDraft {
+  title: string;
+  blurb: string;
+  /** The hint an editor redrafted it with, and who; null for the timer's draft. */
+  hint: string | null;
+  by: string | null;
 }
 
 /** A PR an editor left out, or that its type leaves out. */
@@ -203,11 +230,61 @@ export interface ShowcaseGroup {
   name: string | null;
   url: string | null;
   publishedAt: string | null;
-  /** New, then Improved, then Fixed; in each, the newest merge first. Written and auto alike. */
+  /**
+   * By section; in each, the accepted plan's order, then the newest merge
+   * first. Written and auto alike.
+   */
   entries: ShowcaseEntry[];
   /** The editors': the PRs left out. */
   leftOut: LeftOutPr[];
+  /**
+   * Its plan's key in showcase_release_plans: its tag, or for the next
+   * release `next@<the latest release's tag>`. A release published keeps
+   * the plan made while it was the next one (`next@<the release before>`).
+   */
+  planKey: string;
+  /** Its plan in use's headline: everyone's; none while it names an entry held since. */
+  headline: string | null;
+  /** Its plan in use's highlights, by one of their PRs, the most first. */
+  highlights: number[];
+  /** The editors': its plan, suggested and in use; null for the readers, or none. */
+  plan: GroupPlan | null;
 }
+
+/** A release's plan as its editors read it. */
+export interface GroupPlan extends StoredPlan {
+  /** Its headline is kept from the readers: it names an entry held until released since it was used. */
+  headlineHeld: boolean;
+}
+
+/**
+ * A release plan (src/showcase/plan.ts): a headline, the entries a reader
+ * should see first, an order by what users notice, and entries that are
+ * one feature. An entry is named by one of its PRs: folded or written
+ * meanwhile, it is still found.
+ */
+export interface ReleasePlan {
+  headline: string;
+  /** Entries by one of their PRs, HIGHLIGHTS_MAX at most. */
+  highlights: number[];
+  /** Entries by one of their PRs, the one users notice most first. */
+  order: number[];
+  /** Entries that are one feature, by one of their PRs, with the words of the entry they'd make. */
+  folds: { entries: number[]; title: string; blurb: string }[];
+}
+
+/** What is kept of a release's plan (showcase_release_plans). */
+export interface StoredPlan {
+  suggestion: ReleasePlan | null;
+  suggestedBy: string | null;
+  suggestedAt: string | null;
+  accepted: Pick<ReleasePlan, 'headline' | 'highlights' | 'order'> | null;
+  acceptedBy: string | null;
+  acceptedAt: string | null;
+}
+
+/** The next release's plan key, after this release (none yet: ''). */
+export const nextPlanKey = (after: string | null) => `next@${after ?? ''}`;
 
 /** A roadmap item as kept (src/showcase/store.ts). */
 export interface RoadmapRow {
@@ -240,6 +317,8 @@ export interface RoadmapItem extends Omit<RoadmapRow, 'addedAt'> {
 export interface ShowcaseModel {
   /** Whether the reader writes entries: a planner or a community manager. */
   canEdit: boolean;
+  /** The editors': whether the Hub drafts entries, and so redrafts one with a hint. */
+  drafting: boolean;
   /** What is planned, not promised: by section, then the first picked first. */
   roadmap: RoadmapItem[];
   next: ShowcaseGroup;
@@ -254,7 +333,13 @@ interface Input {
   marks: ReadonlyMap<number, Mark>;
   /** The PRs' descriptions, for the auto entries' blurbs; one not read gives none. */
   bodies: ReadonlyMap<number, string | null>;
+  /** The drafts of the auto entries, by PR: shown to the editors alone. */
+  drafts?: ReadonlyMap<number, AutoDraft>;
   canEdit: boolean;
+  /** Whether the Hub drafts entries (a Claude API key). */
+  drafting?: boolean;
+  /** The releases' plans, by their key (ShowcaseGroup.planKey). */
+  plans?: ReadonlyMap<string, StoredPlan>;
   /** The roadmap as kept; none by default. */
   roadmap?: readonly RoadmapRow[];
   /** Its issues, by number; one missing is gone. */
@@ -273,7 +358,10 @@ export function buildShowcase({
   entries,
   marks,
   bodies,
+  drafts,
   canEdit,
+  drafting = false,
+  plans,
   roadmap = [],
   issues = new Map(),
   shipped = new Set(),
@@ -289,6 +377,8 @@ export function buildShowcase({
   const groupOf = new Map(groups.flatMap((g, i) => g.prs.map((p) => [p.number, i] as const)));
   const told = new Set<number>();
   const entriesIn = groups.map((): ShowcaseEntry[] => []);
+  // The PRs of each group's held entries, the readers' too, though they don't see them.
+  const heldIn = groups.map(() => new Set<number>());
   for (const e of entries) {
     const prs = e.prs
       .map((n) => byNumber.get(n))
@@ -299,9 +389,18 @@ export function buildShowcase({
     if (!prs.length) continue;
     const at = groupOf.get(prs[0].number) as number;
     // Held until its release is out: the next one's is the editors' alone.
+    if (e.held) for (const n of e.prs) heldIn[at]?.add(n);
     if (e.held && at === 0 && !canEdit) continue;
     const read = new Set(prs.map((p) => p.number));
-    entriesIn[at].push({ ...e, auto: false, prs, roadmap: null, olderPrs: e.prs.filter((n) => !read.has(n)) });
+    entriesIn[at].push({
+      ...e,
+      auto: false,
+      prs,
+      roadmap: null,
+      olderPrs: e.prs.filter((n) => !read.has(n)),
+      draft: null,
+      highlight: false,
+    });
   }
   // A roadmap item shipped: the PRs naming its issue, no entry telling of them, read as one entry in its
   // words, under the release of the newest. Its type doesn't leave a PR out (it was picked); a hide does.
@@ -328,6 +427,8 @@ export function buildShowcase({
       olderPrs: [],
       updatedBy: r.updatedBy,
       updatedAt: r.updatedAt,
+      draft: null,
+      highlight: false,
     });
   }
   const shown = groups.map((g, i): ShowcaseGroup => {
@@ -350,15 +451,48 @@ export function buildShowcase({
           olderPrs: [],
           updatedBy: null,
           updatedAt: null,
+          draft: (canEdit && drafts?.get(p.number)) || null,
+          highlight: false,
         });
     }
+    // The next release's plan is kept by the release it follows: published, the release takes it.
+    const own = g.tag ?? nextPlanKey(groups[1]?.tag ?? null);
+    const before = i > 0 ? (groups[i + 1]?.tag ?? (releases.older === 0 ? null : undefined)) : undefined;
+    const taken = before !== undefined ? nextPlanKey(before) : null;
+    const key = plans?.has(own) || !taken || !plans?.has(taken) ? own : taken;
+    const stored = plans?.get(key) ?? null;
+    // Where a plan names an entry, by any of its PRs: -1 when it doesn't.
+    const named = (e: ShowcaseEntry, list: readonly number[]) => {
+      const at = e.prs.map((p) => list.indexOf(p.number)).filter((x) => x >= 0);
+      return at.length ? Math.min(...at) : -1;
+    };
+    // A plan in use applies only to the release it names entries of.
+    const accepted =
+      stored?.accepted && entriesIn[i].some((e) => named(e, stored.accepted?.order ?? []) >= 0)
+        ? stored.accepted
+        : null;
+    // An entry held since the plan was used: its headline may tell of it, so it waits for the release too.
+    const headlineHeld = !!accepted && g.tag === null && accepted.order.some((n) => heldIn[i]?.has(n));
+    // The accepted order first, then what it doesn't name (merged since), the newest first.
+    const rank = (e: ShowcaseEntry) => {
+      const at = accepted ? named(e, accepted.order) : -1;
+      return at < 0 ? Number.MAX_SAFE_INTEGER : at;
+    };
+    const section = (e: ShowcaseEntry) => KINDS.indexOf(e.kind);
+    const shownEntries = entriesIn[i]
+      .map((e) => ({ ...e, highlight: !!accepted && named(e, accepted.highlights) >= 0 }))
+      .sort((a, b) => section(a) - section(b) || rank(a) - rank(b) || newest(b).localeCompare(newest(a)));
     return {
       tag: g.tag,
       name: g.name,
       url: g.url,
       publishedAt: g.publishedAt,
-      entries: entriesIn[i].sort((a, b) => order(a.kind) - order(b.kind) || newest(b).localeCompare(newest(a))),
+      entries: shownEntries,
       leftOut: canEdit ? leftOut : [],
+      planKey: key,
+      headline: headlineHeld ? null : accepted?.headline || null,
+      highlights: accepted?.highlights ?? [],
+      plan: canEdit && stored ? { ...stored, headlineHeld } : null,
     };
   });
   const onRoadmap = picked.flatMap((r): RoadmapItem[] => {
@@ -374,18 +508,34 @@ export function buildShowcase({
     const { addedAt: _, ...item } = r;
     return [{ ...item, status, url: issue?.url ?? null }];
   });
-  return { canEdit, roadmap: onRoadmap, next: shown[0], releases: shown.slice(1), older: releases.older };
+  return {
+    canEdit,
+    drafting: canEdit && drafting,
+    roadmap: onRoadmap,
+    next: shown[0],
+    releases: shown.slice(1),
+    older: releases.older,
+  };
 }
 
 /**
  * A release's changelog, ready to post: its entries by kind, a held one of
  * the next release left out (it isn't out yet). Plain Markdown, the text as
- * written.
+ * written. `titlesOnly`: a line per entry without its blurb, as the Viewer's
+ * release notes on GitHub read.
  */
-export function showcaseMarkdown(g: ShowcaseGroup): string {
+export function showcaseMarkdown(g: ShowcaseGroup, { titlesOnly = false }: { titlesOnly?: boolean } = {}): string {
   const heading = g.tag ? `## ${g.name?.trim() || g.tag}` : '## Coming in the next release';
   const entries = g.entries.filter((e) => g.tag || !e.held);
   const parts = [heading];
+  // The accepted plan's headline, and its highlights first, as the page shows them.
+  if (g.headline) parts.push(g.headline);
+  // The most first, as the plan says.
+  const rankOf = (e: ShowcaseEntry) =>
+    Math.min(...e.prs.map((p) => g.highlights.indexOf(p.number)).filter((x) => x >= 0));
+  const highlights = entries.filter((e) => e.highlight).sort((a, b) => rankOf(a) - rankOf(b));
+  if (g.headline && highlights.length)
+    parts.push('### ⭐ Highlights', highlights.map((e) => `- **${e.title.trim()}**`).join('\n'));
   for (const kind of KINDS) {
     const of = entries.filter((e) => e.kind === kind);
     if (!of.length) continue;
@@ -393,7 +543,7 @@ export function showcaseMarkdown(g: ShowcaseGroup): string {
       `### ${KIND_TITLES[kind]}`,
       of
         .map((e) => {
-          const blurb = e.blurb.trim().replace(/\s*\n\s*/g, ' ');
+          const blurb = titlesOnly ? '' : e.blurb.trim().replace(/\s*\n\s*/g, ' ');
           // Its authors credited, as the Viewer's release notes do: every one of the PRs folded into it.
           const authors = [...new Set(e.prs.map((p) => p.author).filter((a): a is string => !!a))];
           const by = authors.length ? ` by ${authors.map((a) => `@${a}`).join(', ')}` : '';

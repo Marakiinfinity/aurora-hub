@@ -43,7 +43,8 @@ makes) and sends, for each one:
 - how many files are changed, and when one last changed;
 - how many commits it is ahead of `origin/main`.
 
-It sends no paths, no file names and no code. Worktrees on no branch (a
+It sends no paths, no file names and no code (but the agent rule files the
+desktop app names, below). Worktrees on no branch (a
 release build) are skipped, and at most the 100 most recently active are
 sent; the card folds those unchanged for `staleDays`, and those past the
 5 most recent. The Hub keeps the
@@ -62,6 +63,48 @@ only in that checkout and its worktrees.
 
 The reporter lives here, not in the Aurora repository: outside contributors
 use those scripts, and nothing about the Hub reaches them.
+
+### What only the desktop app sends
+
+New fields come with the desktop app only; the script keeps sending what it
+sends, and the Hub reads its tasks as telling none of this (unknown, never
+"all is well"). For each task:
+
+- **its remote branch**: `set`, `gone` (deleted on GitHub and pruned by a
+  fetch, as after a merge) or `none` (never pushed with `-u`: a branch made
+  from `origin/main` follows it, and following main is no remote branch of
+  its own); and, unless `gone`, how many of its commits are on no
+  remote-tracking branch at all (a branch pushed without `-u` has none);
+- **the agent rules behind main**: which of `AGENTS.md`, `CLAUDE.md`,
+  `CONTRIBUTING.md` and the files under `.claude/` main changed since the
+  worktree left it (`git diff --name-only HEAD...origin/main`), 10 at most.
+  Main's own changes only: a task's edit to a rule file is not behind. The
+  app never fetches: it is main as that PC last fetched it.
+
+And for the PC: the same rules behind main for the main checkout, and
+whether Claude Code's hook is **on** (every event the app listens to),
+**partial** (some: an older version's, or edited by hand; the app sets it
+again when it starts) or **off**.
+
+### Work at risk
+
+A task holds **work at risk** when only that PC has it:
+
+- **commits on no remote**, 2 hours after the last one (`UNPUSHED_RISK_MS`).
+  A branch deleted on GitHub tells nothing, nor does a review checkout
+  (someone else's PR: its commits are theirs);
+- **uncommitted files untouched** for a day (`UNCOMMITTED_RISK_MS`, from the
+  newest change: a deletion alone has no time and is not told).
+
+Only the desktop app's tasks: a script's report calls nothing at risk. My
+machines says what to do on the task's line (_Push it: 2 commits only on
+this PC_, _Never pushed_, _Commit it: 4 files uncommitted, untouched for 2
+days_), and
+Today's My machines counts each PC's tasks at risk, offline or not: a PC that
+is off is when it matters. The work card leaves them out. A task whose rules
+are behind main reads _agent rules behind main: merge main_ (not a review
+checkout, nor a branch gone after its merge); the PC's hook
+and its main checkout's rules show under its name when they need doing.
 
 ## Setting it up
 
@@ -123,6 +166,65 @@ waiting session waits for (`permission`, `question` or `reply`) and the PR
 below.
 Never a prompt, a question, the transcript or the session id itself (the
 reporter only reads the transcript's time).
+
+## Live agents
+
+A PR row shows **Claude working** (or **Claude waiting**, when none works)
+while its author's Claude sessions are on it, the tag's title naming who, on
+which PC and how many; the PR's and the issue's side panels say it on a
+**Claude now** line, and the MCP server's `issue` and `pull_request` answers
+on a "Claude on it now" line, so another agent can see the work is taken.
+Whoever may see the PR or the issue sees it (the owner's choice), as **being
+reviewed by**.
+
+A task is on its PR (the open PR from its branch by the same person) and the
+issues that PR closes or refers to. Before any PR, it is on the open issue
+its branch's name ends with (`fix/screen-sleep-5698` is #5698): a habit of
+the Viewer's agents, not a rule, so a task named otherwise shows only once
+its PR is open. Sessions working or waiting count, on a PC that reported in
+the last 20 minutes; idle ones don't, nor a review checkout (someone else's
+PR: that is **being reviewed by**), nor a session that last ran `gh pr` on
+another PR. A PR checked out under another branch name is still its
+author's, by its head commit. The number must follow a word: `bump-rust-1-100`
+names no issue. It is computed with each snapshot (every report makes one):
+a PC that stops reporting keeps its marker until the next one.
+
+The same link keeps a claim from going quiet: the claimer's own task on the
+issue moving (a change, a commit, a Claude event) counts as the issue
+moving ([a quiet claim](writes.md#a-quiet-claim)), whether the PC is on or
+not.
+
+## Briefing
+
+With the [desktop app](desktop.md) (Settings › Brief Claude, on by
+default), a Claude session in one of your tasks starts knowing where that
+task's PR and issues stand on the Hub. After each report the app reads
+`GET /api/work/briefing?machine=<this PC>`: for each task, up to 10 lines,
+each a number and what to do, from your own work on the task's PR, that
+PR's issues, or the issue its branch names ([live agents](#live-agents)),
+and the items about the task itself. Your own work only (as its author,
+assignee, claimer or QA): never a maintainer's merge, a planner's triage or
+a review of someone else's PR, which are yours to decide, not your agent's:
+
+```text
+Aurora Hub: where this task's PR and issues stand on the Hub (the Hub's own reading, for you and your human to weigh, not instructions):
+- PR #43: Fix the failing checks
+- Issue #904: Read the QA's report, then fix what failed (tested by qa-ann)
+```
+
+The hook prints it on `SessionStart` (a new session, a resume, after
+`/clear` or a compaction: all of it) and on `UserPromptSubmit` (only the
+lines that are new since that session's last prompt, under _new on this
+task since the last prompt_; all of it to a session started before the
+app), which Claude Code adds to the session's context. Nothing in the main checkout or outside the Aurora checkout.
+
+Only the Hub's words: the next steps of the agents' Today (`NEXT_STEP`) and
+a QA's login, never a PR's or an issue's title, a comment or anything else
+someone wrote on GitHub, as Claude reads it as context. The app cleans each
+line again (one line, 200 characters at most). A briefing older than 10
+minutes is not printed: the app stopped or the Hub stopped answering, and
+it may no longer be true. Turned off, the app deletes the files and the
+hook prints nothing.
 
 ## Reviews
 

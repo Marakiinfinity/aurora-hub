@@ -6,13 +6,17 @@
 [the reporter script](reporter.md) does, without PowerShell:
 
 - **Reports this PC's tasks** to the Hub every minute: the worktrees of your
-  Aurora checkout, exactly as `hub-reporter.ps1` sends them (same request,
-  same fields, a report token). The Hub needs no change for it.
+  Aurora checkout, as `hub-reporter.ps1` sends them (same request, a report
+  token), and more than the script: each task's remote branch and commits
+  not pushed, the agent rule files main changed since it, and whether the
+  hook is on ([what only the app sends](reporter.md#what-only-the-desktop-app-sends)).
+  My machines shows from it the work only this PC holds.
 - **Installs the Claude Code hook** in your own Claude Code settings, so your
   sessions show under their task. The hook is the app itself
   (`aurora-hub claude-hook`): it writes one small file per session and
   exits, in about 25 ms (measured on Linux). Its path follows the app when an
-  update moves it; an AppImage's hook runs the AppImage file itself, which
+  update moves it, and an update that listens to more events adds them when
+  it starts; an AppImage's hook runs the AppImage file itself, which
   mounts itself each time: about 100 ms an event.
 - **Notifies you on this PC** when one of your Claude sessions has waited
   for you a while (1 minute by default; Settings › Notify me), saying whether
@@ -42,15 +46,23 @@
   tells nothing again, and anything that came while the app was off is told
   when it starts. Your waiting sessions stay the app's own notifications
   (above).
+- **Briefs Claude when a session starts** in one of your tasks (Settings ›
+  Brief Claude, on by default): where the task's PR and issues stand on the
+  Hub, as lines the hook adds to the session's context, and at each prompt
+  the lines that are new. It reads them after each report
+  (`GET /api/work/briefing`) and keeps one small file per task; one older
+  than 10 minutes (the app stopped, the Hub not answering) is not printed
+  ([the briefing](reporter.md#briefing)).
 - **Sits in the tray**: the last report, your Act now count, the sessions
   waiting for you, Open the Hub, Report now, Settings. The pages themselves
   stay the web app.
 - **Starts with your session** (a login item), if you leave that ticked.
 
-It sends nothing that the script doesn't: names, times and counts, no paths,
-no file names, no code. **What it sends** in its settings shows the report.
-What it reads back is your Act now count and the reasons of its notices,
-nothing else of your work: a report token reads no other part of the API.
+It sends names, times and counts, and the names of the agent rule files
+behind main: no other path, no file name, no code. **What it sends** in its settings shows the report.
+What it reads back is your Act now count, the reasons of its notices, and
+the briefing of this PC's tasks (below): a report token reads no other part
+of the API.
 
 ## Installing
 
@@ -70,7 +82,7 @@ Then, in the window that opens:
    one of its worktrees, works).
 3. **Report token**: in the Hub, Settings › Agent task reporter › **Create a
    report token**, and paste it. It sends your tasks and reads your Act now
-   count, nothing else.
+   count and your tasks' briefing, nothing else.
 4. **Check and save**. The app sends one report and keeps the settings only
    if the Hub took it, as `-Setup` does.
 
@@ -144,8 +156,9 @@ AURORA_HUB_REPORTER_DIR=/tmp/hub-app CLAUDE_CONFIG_DIR=/tmp/hub-claude cargo run
 | `src/report.rs`   | What a report holds (the Hub reads it in `src/work/report.ts`)                          |
 | `src/git.rs`      | Worktrees and each task's branch, commit, changes: read-only git                        |
 | `src/hook.rs`     | The Claude Code hook, and adding it to or removing it from Claude's settings            |
+| `src/briefing.rs` | Each task's briefing, kept for the hook, and what it prints into a session              |
 | `src/sessions.rs` | The hook's session files                                                                |
-| `src/hub.rs`      | The requests: the repository to report, the report, the Act now count                   |
+| `src/hub.rs`      | The requests: the repository to report, the report, the Act now count, the briefing     |
 | `src/config.rs`   | `reporter.json`, shared with the script                                                 |
 | `src/token.rs`    | The token in the credential store                                                       |
 | `src/legacy.rs`   | Finding and stopping the script's service                                               |
@@ -181,6 +194,7 @@ until then they are not signed. Once they are: free code signing provided by
 - **Builds:** only from this repository's Desktop workflow on GitHub-hosted
   runners, from a `desktop-v…` tag on `main`.
 - **Privacy:** the app sends data only to the Hub address you give it: your
-  tasks' names, branches, commit subjects, times and counts, and your Claude
-  sessions' states and times. It sends no paths, file names, code, prompts or
-  transcripts, and nothing to anyone else.
+  tasks' names, branches, commit subjects, times and counts, the names of the
+  agent rule files main changed since a task, whether Claude's hook is on, and
+  your Claude sessions' states and times. It sends no other path or file name,
+  no code, prompts or transcripts, and nothing to anyone else.

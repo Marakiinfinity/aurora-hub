@@ -211,6 +211,44 @@ describe('the report route', () => {
     expect((await db.select().from(agentTasks)).map((t) => t.name)).toEqual(['y']);
   });
 
+  it("keeps what the desktop app tells: each task's remote branch, the rules behind main, the hook", async () => {
+    const { report } = await tokens();
+    const res = await send(report, {
+      machine: 'desk',
+      hook: 'partial',
+      rulesBehind: ['AGENTS.md'],
+      tasks: [
+        task('gaze', { upstream: 'set', unpushed: 2, rulesBehind: ['.claude/hooks/rules.sh', 'AGENTS.md'] }),
+        // Never pushed: its commits on no remote are counted too.
+        task('wind', { upstream: 'none', unpushed: 9, rulesBehind: [] }),
+        // Deleted on the remote: its squashed commits are on no remote, and not counted.
+        task('gone', { upstream: 'gone', unpushed: 4 }),
+        // A newer reporter's state the Hub doesn't know reads as unknown, never a refusal.
+        task('fog', { upstream: 'mirrored', rulesBehind: 'AGENTS.md' }),
+      ],
+    });
+    expect(res.statusCode).toBe(200);
+    const [pc] = await db.select().from(agentReporters);
+    expect([pc?.hook, pc?.rulesBehind]).toEqual(['partial', ['AGENTS.md']]);
+    const rows = await db.select().from(agentTasks);
+    const by = (n: string) => rows.find((r) => r.name === n);
+    expect([by('gaze')?.upstream, by('gaze')?.unpushed, by('gaze')?.rulesBehind]).toEqual([
+      'set',
+      2,
+      ['.claude/hooks/rules.sh', 'AGENTS.md'],
+    ]);
+    expect([by('wind')?.upstream, by('wind')?.unpushed, by('wind')?.rulesBehind]).toEqual(['none', 9, []]);
+    expect([by('gone')?.upstream, by('gone')?.unpushed]).toEqual(['gone', null]);
+    expect([by('fog')?.upstream, by('fog')?.rulesBehind]).toEqual([null, null]);
+
+    // The script tells none of it: unknown, not "all is well".
+    await send(report, { machine: 'desk', tasks: [task('gaze')] });
+    const [again] = await db.select().from(agentReporters);
+    expect([again?.hook, again?.rulesBehind]).toEqual([null, null]);
+    const [gaze] = await db.select().from(agentTasks);
+    expect([gaze?.upstream, gaze?.unpushed, gaze?.rulesBehind]).toEqual([null, null, null]);
+  });
+
   it('reach the snapshot with the owner login', async () => {
     const { report } = await tokens();
     await send(report, { machine: 'desk', tasks: [task('gaze')] });
@@ -309,7 +347,9 @@ describe('the Work in progress model', () => {
     // PR 500 is shown with its task, not again; Bob's PR is his.
     expect(alice?.prs).toEqual([]);
     expect(model.people.find((p) => p.login === 'bob')?.prs.map((p) => p.number)).toEqual([501]);
-    expect(alice?.machines).toEqual([{ machine: 'desk', reportedAt: '2026-11-26T09:59:00Z' }]);
+    expect(alice?.machines).toEqual([
+      { machine: 'desk', reportedAt: '2026-11-26T09:59:00Z', hook: null, rulesBehind: null },
+    ]);
   });
 
   it("lists the team's open PRs by author, without outside contributors' or those on hold", () => {
@@ -474,6 +514,70 @@ describe('the Work in progress model', () => {
     expect(model.unassigned.oldest.map((i) => [i.number, i.stale, i.epic?.number ?? null])).toEqual([
       [2, false, 8],
       [3, true, null],
+    ]);
+  });
+
+  it('marks work only a PC holds, or left uncommitted, as at risk; and tells the setup', () => {
+    const at = (name: string, extra: Partial<NonNullable<SnapshotAgentRow['task']>>): SnapshotAgentRow => {
+      const row = agent('alice', 'desk', name);
+      return {
+        ...row,
+        hook: 'off',
+        rulesBehind: ['CLAUDE.md'],
+        task: { ...(row.task as NonNullable<SnapshotAgentRow['task']>), ...extra },
+      };
+    };
+    const model = buildWork({
+      computedAt: NOW,
+      staleDays: 7,
+      prs: [snapPr(9, { author: 'bob', headRef: 'feat/theirs', headSha: 'c'.repeat(40) })],
+      board: [],
+      agents: [
+        // Pushed, then two commits more, the last 2 hours ago.
+        at('pushed-then', { upstream: 'set', unpushed: 2, lastCommitAt: '2026-11-26T08:00:00Z', rulesBehind: [] }),
+        // Never pushed: its commits are on this PC alone.
+        at('never', { upstream: 'none', ahead: 3, unpushed: 3, lastCommitAt: '2026-11-26T07:00:00Z' }),
+        // Pushed without -u, so still following main: its commits are on the remote.
+        at('no-u', { upstream: 'none', ahead: 3, unpushed: 0, lastCommitAt: '2026-11-26T07:00:00Z' }),
+        // Just committed: about to be pushed, not at risk yet.
+        at('fresh', { upstream: 'none', ahead: 1, unpushed: 1, lastCommitAt: '2026-11-26T09:30:00Z' }),
+        // Deleted on the remote, as after a merge: nothing is told at risk.
+        at('merged', { upstream: 'gone', ahead: 4, unpushed: null }),
+        // Files changed a day ago and never committed.
+        at('stale-files', {
+          upstream: 'set',
+          unpushed: 0,
+          changedFiles: 4,
+          lastChangeAt: '2026-11-25T09:00:00Z',
+          rulesBehind: ['AGENTS.md'],
+        }),
+        // Someone else's PR checked out to review: its commits are theirs.
+        at('review-9', { branch: 'review/9', upstream: 'none', ahead: 5, lastCommitAt: '2026-11-20T00:00:00Z' }),
+        // The script's: it tells no remote branch, so nothing is at risk, old files included.
+        at('script', {
+          ahead: 6,
+          lastCommitAt: '2026-11-20T00:00:00Z',
+          changedFiles: 3,
+          lastChangeAt: '2026-11-20T00:00:00Z',
+        }),
+      ],
+    });
+    const me = model.people.find((p) => p.login === 'alice');
+    const risks = Object.fromEntries((me?.tasks ?? []).map((t) => [t.name, t.risks]));
+    expect(risks['pushed-then']).toEqual([{ kind: 'unpushed', commits: 2, since: '2026-11-26T08:00:00Z' }]);
+    expect(risks.never).toEqual([{ kind: 'unpushed', commits: 3, since: '2026-11-26T07:00:00Z' }]);
+    expect(risks.fresh).toEqual([]);
+    expect(risks['no-u']).toEqual([]);
+    expect(risks.merged).toEqual([]);
+    expect(risks['stale-files']).toEqual([{ kind: 'uncommitted', files: 4, since: '2026-11-25T09:00:00Z' }]);
+    expect(risks['review-9']).toEqual([]);
+    expect(risks.script).toEqual([]);
+    const t = (n: string) => me?.tasks.find((x) => x.name === n);
+    expect([t('never')?.unpushed, t('merged')?.unpushed, t('script')?.unpushed]).toEqual([3, null, null]);
+    expect(t('stale-files')?.rulesBehind).toEqual(['AGENTS.md']);
+    expect(t('script')?.upstream).toBeNull();
+    expect(me?.machines).toEqual([
+      { machine: 'desk', reportedAt: '2026-11-26T09:59:00Z', hook: 'off', rulesBehind: ['CLAUDE.md'] },
     ]);
   });
 });

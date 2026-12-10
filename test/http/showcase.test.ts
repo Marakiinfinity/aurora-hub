@@ -8,9 +8,13 @@ import { ownersOf } from '../../src/auth/roster.js';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
-import { issues, pullRequests, releases } from '../../src/db/schema.js';
+
+import { issues, pullRequests, releases, showcaseDrafts } from '../../src/db/schema.js';
+
 import { buildServer } from '../../src/http/server.js';
 import { localBus } from '../../src/redis.js';
+import type { DraftInput } from '../../src/showcase/draft.js';
+import { ShowcaseDrafter } from '../../src/showcase/drafter.js';
 import { upsertRepoInfo } from '../../src/sync/store.js';
 import { WidgetService } from '../../src/widgets/service.js';
 import type { ShowcaseGroup, ShowcaseModel } from '../../src/widgets/showcase.js';
@@ -28,6 +32,7 @@ let db: Db;
 let close: () => Promise<void>;
 let app: FastifyInstance;
 let widgets: WidgetService;
+let serverOptions: Parameters<typeof buildServer>[0];
 const cookies: Record<string, string> = {};
 
 const pr = (number: number, title: string, state: 'open' | 'merged', mergedAt: string | null, body?: string) => ({
@@ -70,8 +75,26 @@ beforeEach(async () => {
   const bus = localBus();
   widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] } });
   await ownersOf(db, ['pm']).pin('pm', 1);
-  app = await buildServer({
+  serverOptions = {
     db,
+    drafter: new ShowcaseDrafter({
+      db,
+      repo: REPO,
+      bots: [],
+      complete: async (p: DraftInput) =>
+        p.hint === 'fail'
+          ? { error: 'the model declined' }
+          : { title: `Draft ${p.number}`, blurb: `Hint: ${p.hint ?? 'none'}.` },
+      planWith: async (name, entries) =>
+        name.includes('fail')
+          ? { error: 'the model declined' }
+          : {
+              headline: `Plan of ${name}`,
+              highlights: [entries[0]?.id ?? 0],
+              order: entries.map((e) => e.id),
+              folds: [],
+            },
+    }),
     bus,
     widgets,
     webhookSecret: 'x',
@@ -88,7 +111,8 @@ beforeEach(async () => {
         roles: Object.values(PEOPLE).find((p) => p.login === login)?.roles ?? ['dev'],
       }),
     },
-  });
+  };
+  app = await buildServer(serverOptions);
   for (const [k, p] of Object.entries(PEOPLE))
     cookies[k] = await createSession(
       db,
@@ -137,6 +161,175 @@ describe('the Showcase routes', () => {
     const pm = await read('pm');
     expect(pm.canEdit).toBe(true);
     expect(pm.next.leftOut.map((p) => [p.number, p.why])).toEqual([[3, 'internal']]);
+  });
+
+  it("give an auto entry's draft to the editors alone, readers seeing it once accepted", async () => {
+    await db.insert(showcaseDrafts).values([
+      { prNumber: 2, inputHash: 'h', state: 'drafted', title: 'Safe teleports', blurb: 'No more crash.', model: 'm' },
+      { prNumber: 1, inputHash: 'h', state: 'failed', error: 'the model declined', model: 'm', attempts: 1 },
+    ]);
+    const drafts = (m: ShowcaseModel) =>
+      [...m.next.entries, ...m.releases.flatMap((r) => r.entries)].map((e) => [e.prs[0]?.number, e.draft]);
+    expect(drafts(await read('sky'))).toEqual([
+      [2, { title: 'Safe teleports', blurb: 'No more crash.', hint: null, by: null }],
+      [1, null],
+    ]);
+    expect(drafts(await read('bob'))).toEqual([
+      [2, null],
+      [1, null],
+    ]);
+    // Drafting off (no key): the drafts kept aren't kept up to date, so not shown.
+    const off = await buildServer({ ...serverOptions, drafter: undefined });
+    expect(
+      (
+        (
+          await off.inject({ url: '/api/showcase', cookies: { [SESSION_COOKIE]: cookies.sky as string } })
+        ).json() as ShowcaseModel
+      ).next.entries.map((e) => e.draft),
+    ).toEqual([null]);
+    await off.close();
+    // Accepted from the page: a written entry of the drafted words.
+    const made = await send('sky', 'POST', '/api/showcase/entries', {
+      kind: 'fixed',
+      title: 'Safe teleports',
+      blurb: 'No more crash.',
+      prs: [2],
+    });
+    expect(made.statusCode).toBe(201);
+    expect((await read('bob')).next.entries).toEqual([
+      expect.objectContaining({ auto: false, title: 'Safe teleports', blurb: 'No more crash.', draft: null }),
+    ]);
+  });
+
+  it('redraft an auto entry with an editor’s hint, while the Hub drafts', async () => {
+    const sky = await read('sky');
+    expect([sky.drafting, (await read('bob')).drafting]).toEqual([true, false]);
+    const made = await send('sky', 'POST', '/api/showcase/drafts/2', { hint: '  shorter,\n please ' });
+    expect(made.statusCode).toBe(200);
+    expect(made.json()).toEqual({
+      title: 'Draft 2',
+      blurb: 'Hint: shorter, please.',
+      hint: 'shorter, please',
+      by: 'sky',
+    });
+    expect((await read('pm')).next.entries[0]?.draft).toEqual({
+      title: 'Draft 2',
+      blurb: 'Hint: shorter, please.',
+      hint: 'shorter, please',
+      by: 'sky',
+    });
+    // No hint: drafted again as the timer would.
+    expect((await send('pm', 'POST', '/api/showcase/drafts/2', {})).json()).toMatchObject({ hint: null, by: 'pm' });
+    // A failed redraft keeps the draft before.
+    const failed = await send('sky', 'POST', '/api/showcase/drafts/2', { hint: 'fail' });
+    expect([failed.statusCode, failed.json()]).toEqual([502, { error: 'no draft: the model declined' }]);
+    expect((await read('sky')).next.entries[0]?.draft).toMatchObject({ title: 'Draft 2', by: 'pm' });
+  });
+
+  it('refuse a redraft to a dev, of no auto entry, with a bad hint, or with no drafting', async () => {
+    const code = async (who: string, n: number, body: object = {}) =>
+      (await send(who, 'POST', `/api/showcase/drafts/${n}`, body)).statusCode;
+    expect(await code('bob', 2)).toBe(403);
+    expect(await code('sky', 2, { hint: 'x'.repeat(201) })).toBe(400);
+    expect(await code('sky', 2, { hint: 3 })).toBe(400);
+    // #3 internal, #4 open, #999 none.
+    expect(await code('sky', 3)).toBe(409);
+    expect(await code('sky', 4)).toBe(404);
+    expect(await code('sky', 999)).toBe(404);
+    expect((await send('sky', 'POST', '/api/showcase/drafts/2', {}, 'https://elsewhere.test')).statusCode).toBe(403);
+    const off = await buildServer({ ...serverOptions, drafter: undefined });
+    const res = await off.inject({
+      method: 'POST',
+      url: '/api/showcase/drafts/2',
+      payload: {},
+      headers: { origin: ORIGIN },
+      cookies: { [SESSION_COOKIE]: cookies.sky as string },
+    });
+    expect(res.statusCode).toBe(503);
+    await off.close();
+  });
+
+  it('limit the redrafts one asks a minute: each is a paid call', async () => {
+    const codes: number[] = [];
+    for (let i = 0; i < 11; i++) codes.push((await send('sky', 'POST', '/api/showcase/drafts/2', {})).statusCode);
+    expect(codes).toEqual([...Array(10).fill(200), 429]);
+    // Counted per person: another editor, from the same address, still can.
+    expect((await send('pm', 'POST', '/api/showcase/drafts/2', {})).statusCode).toBe(200);
+  });
+
+  it('plan a release, use the plan with an edited headline, dismiss a new one, and drop it', async () => {
+    const asked = await send('sky', 'POST', '/api/showcase/plans/v1.0');
+    expect([asked.statusCode, asked.json()]).toEqual([
+      200,
+      { headline: 'Plan of Aurora Viewer v1.0', highlights: [1], order: [1], folds: [] },
+    ]);
+    // Suggested: the editors', nothing for the readers yet.
+    expect((await read('pm')).releases[0]?.plan?.suggestion?.headline).toBe('Plan of Aurora Viewer v1.0');
+    expect((await read('bob')).releases[0]).toMatchObject({ headline: null, plan: null });
+    const suggestedAt = (await read('sky')).releases[0]?.plan?.suggestedAt;
+    expect(
+      (
+        await send('sky', 'PUT', '/api/showcase/plans/v1.0/accepted', {
+          headline: '  A dark theme,\n at last ',
+          suggestedAt,
+        })
+      ).statusCode,
+    ).toBe(204);
+    const bob = (await read('bob')).releases[0];
+    expect(bob?.headline).toBe('A dark theme, at last');
+    expect(bob?.entries.map((e) => e.highlight)).toEqual([true]);
+    // Planned again: a new suggestion, dismissed, the plan in use kept.
+    await send('pm', 'POST', '/api/showcase/plans/v1.0');
+    expect((await send('pm', 'DELETE', '/api/showcase/plans/v1.0/suggestion')).statusCode).toBe(204);
+    expect((await read('sky')).releases[0]?.plan).toMatchObject({ suggestion: null, acceptedBy: 'sky' });
+    expect((await read('bob')).releases[0]?.headline).toBe('A dark theme, at last');
+    // Dropped: as before.
+    expect((await send('sky', 'DELETE', '/api/showcase/plans/v1.0')).statusCode).toBe(204);
+    expect((await read('bob')).releases[0]).toMatchObject({ headline: null });
+    expect((await send('sky', 'DELETE', '/api/showcase/plans/v1.0')).statusCode).toBe(404);
+    // The next release, by the key it has after the latest release.
+    expect((await read('sky')).next.planKey).toBe('next@v1.0');
+    expect((await send('sky', 'POST', '/api/showcase/plans/next%40v1.0')).json()).toMatchObject({ highlights: [2] });
+  });
+
+  it('refuse to use a plan other than the one read: another asked for meanwhile', async () => {
+    await send('sky', 'POST', '/api/showcase/plans/v1.0');
+    const read1 = (await read('sky')).releases[0]?.plan?.suggestedAt;
+    // Asked again a moment later, by someone else.
+    await new Promise((r) => setTimeout(r, 5));
+    await send('pm', 'POST', '/api/showcase/plans/v1.0');
+    const stale = await send('sky', 'PUT', '/api/showcase/plans/v1.0/accepted', { headline: 'x', suggestedAt: read1 });
+    expect(stale.statusCode).toBe(409);
+    expect((await send('sky', 'PUT', '/api/showcase/plans/v1.0/accepted', { headline: 'x' })).statusCode).toBe(400);
+  });
+
+  it('refuse a plan to a dev, of no release, with no headline or suggestion, with no drafting, past 5 a minute', async () => {
+    expect((await send('bob', 'POST', '/api/showcase/plans/v1.0')).statusCode).toBe(403);
+    expect((await send('sky', 'POST', '/api/showcase/plans/v9.9')).statusCode).toBe(404);
+    expect(
+      (await send('sky', 'PUT', '/api/showcase/plans/v1.0/accepted', { headline: 'x', suggestedAt: 'y' })).statusCode,
+    ).toBe(409);
+    await send('sky', 'POST', '/api/showcase/plans/v1.0');
+    const suggestedAt = (await read('sky')).releases[0]?.plan?.suggestedAt;
+    expect(
+      (await send('sky', 'PUT', '/api/showcase/plans/v1.0/accepted', { headline: ' ', suggestedAt })).statusCode,
+    ).toBe(400);
+    expect(
+      (await send('sky', 'PUT', '/api/showcase/plans/v1.0/accepted', { headline: 'x'.repeat(121), suggestedAt }))
+        .statusCode,
+    ).toBe(400);
+    const codes: number[] = [];
+    for (let i = 0; i < 5; i++) codes.push((await send('sky', 'POST', '/api/showcase/plans/v1.0')).statusCode);
+    expect(codes).toEqual([200, 200, 200, 200, 429]);
+    const off = await buildServer({ ...serverOptions, drafter: undefined });
+    const res = await off.inject({
+      method: 'POST',
+      url: '/api/showcase/plans/v1.0',
+      headers: { origin: ORIGIN },
+      cookies: { [SESSION_COOKIE]: cookies.sky as string },
+    });
+    expect(res.statusCode).toBe(503);
+    await off.close();
   });
 
   it('let a community manager write an entry everyone reads, and a dev only read', async () => {

@@ -97,9 +97,37 @@ describe('the Showcase', () => {
       olderPrs: [],
       updatedBy: null,
       updatedAt: null,
+      draft: null,
+      highlight: false,
     });
     // No description read: no blurb.
     expect(m.next.entries[1]).toMatchObject({ kind: 'performance', title: 'Faster water', blurb: '' });
+  });
+
+  it("gives an auto entry's draft to the editors alone, never to a written entry", () => {
+    const drafts = new Map([
+      [5, { title: 'Safe teleports', blurb: 'Teleporting home no longer crashes.', hint: null, by: null }],
+      [7, { title: 'Faster water', blurb: 'Water draws faster.', hint: 'short', by: 'cm' }],
+    ]);
+    const of = (canEdit: boolean, entries: EntryRow[] = []) =>
+      buildShowcase({
+        releases: buildReleases(RELEASES, MERGED, 5),
+        entries,
+        marks: new Map(),
+        bodies: BODIES,
+        drafts,
+        canEdit,
+      });
+    const editor = of(true);
+    expect(editor.next.entries.map((e) => e.draft?.title ?? null)).toEqual(['Safe teleports', 'Faster water']);
+    // The PR's own words stay the entry's: what the readers, and Copy as Markdown, read.
+    expect(editor.next.entries[0]).toMatchObject({ title: 'A crash on teleport', auto: true });
+    expect(of(false).next.entries.map((e) => e.draft)).toEqual([null, null]);
+    // Written: the draft goes.
+    expect(of(true, [entry(1, [5])]).next.entries.map((e) => [e.auto, e.draft])).toEqual([
+      [false, null],
+      [true, { title: 'Faster water', blurb: 'Water draws faster.', hint: 'short', by: 'cm' }],
+    ]);
   });
 
   it('puts a written entry under the release of its newest PR, its PRs no longer auto', () => {
@@ -380,6 +408,128 @@ describe('the changelog', () => {
         '### ✨ New features',
         '',
         '- **A dark theme**: Easier on the eyes at night. by @dana',
+        '',
+        '### 🐛 Fixes',
+        '',
+        '- **Cloud shadows** by @dana',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('follows a release’s accepted plan: its order in each section, its highlights and headline, for everyone', () => {
+    const plans = new Map([
+      [
+        'next@v1.1',
+        {
+          suggestion: { headline: 'Not used yet', highlights: [5], order: [5, 7], folds: [] },
+          suggestedBy: 'cm',
+          suggestedAt: '2026-12-01T00:00:00.000Z',
+          // #7 first, then #5; a newer #8 the plan doesn't name, after them.
+          accepted: { headline: 'Faster and steadier', highlights: [7], order: [7, 5] },
+          acceptedBy: 'cm',
+          acceptedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+    ]);
+    const merged = [
+      ...MERGED,
+      pr(8, 'fix(net): another fix', '2026-11-28T00:00:00.000Z'),
+      pr(9, 'perf(render): faster sky', '2026-11-29T00:00:00.000Z'),
+    ];
+    const of = (canEdit: boolean) =>
+      buildShowcase({
+        releases: buildReleases(RELEASES, merged, 5),
+        entries: [entry(1, [5], { kind: 'performance', title: 'Teleports' })],
+        marks: new Map(),
+        bodies: BODIES,
+        plans,
+        canEdit,
+      });
+    const reader = of(false);
+    // Performance: #5 (written, moved there) and #7 in the plan's order, then #9 it doesn't name.
+    expect(keys(reader.next)).toEqual(['#8', '#7', 1, '#9']);
+    expect(reader.next.headline).toBe('Faster and steadier');
+    expect(reader.next.entries.filter((e) => e.highlight).map((e) => e.title)).toEqual(['Faster water']);
+    expect(reader.next.plan).toBeNull();
+    expect(of(true).next.plan?.suggestion?.headline).toBe('Not used yet');
+    // A release with no plan: as before.
+    expect(reader.releases[0]).toMatchObject({ headline: null });
+    expect(showcaseMarkdown(reader.next)).toMatch(
+      /^## Coming in the next release\n\nFaster and steadier\n\n### ⭐ Highlights\n\n- \*\*Faster water\*\*\n\n### 🐛 Fixes/,
+    );
+  });
+
+  it('gives a release published the plan made while it was the next one, and the new next release none', () => {
+    const plan = {
+      suggestion: null,
+      suggestedBy: null,
+      suggestedAt: null,
+      accepted: { headline: 'Dark menus', highlights: [2], order: [2] },
+      acceptedBy: 'cm',
+      acceptedAt: '2026-11-11T00:00:00.000Z',
+    };
+    // Made after v1.0, as the next release: v1.1 now.
+    const m = buildShowcase({
+      releases: buildReleases(RELEASES, MERGED, 5),
+      entries: [],
+      marks: new Map(),
+      bodies: BODIES,
+      plans: new Map([['next@v1.0', plan]]),
+      canEdit: true,
+    });
+    expect([m.next.planKey, m.next.headline]).toEqual(['next@v1.1', null]);
+    expect(m.releases[0]).toMatchObject({ tag: 'v1.1', planKey: 'next@v1.0', headline: 'Dark menus' });
+    // A plan naming none of a release's entries doesn't apply to it.
+    const stray = buildShowcase({
+      releases: buildReleases(RELEASES, MERGED, 5),
+      entries: [],
+      marks: new Map(),
+      bodies: BODIES,
+      plans: new Map([['next@v1.1', { ...plan, accepted: { ...plan.accepted, order: [99] } }]]),
+      canEdit: false,
+    });
+    expect(stray.next.headline).toBeNull();
+  });
+
+  it('keeps a plan’s headline from the readers once an entry it names is held, and lists highlights the most first', () => {
+    const plan = {
+      suggestion: null,
+      suggestedBy: null,
+      suggestedAt: null,
+      accepted: { headline: 'A login fix', highlights: [7, 5], order: [5, 7] },
+      acceptedBy: 'cm',
+      acceptedAt: '2026-12-01T00:00:00.000Z',
+    };
+    const of = (held: boolean, canEdit: boolean) =>
+      buildShowcase({
+        releases: buildReleases(RELEASES, MERGED, 5),
+        entries: [entry(1, [5], { kind: 'fixed', title: 'Teleports', held })],
+        marks: new Map(),
+        bodies: BODIES,
+        plans: new Map([['next@v1.1', plan]]),
+        canEdit,
+      });
+    expect(of(false, false).next.headline).toBe('A login fix');
+    expect(of(true, false).next.headline).toBeNull();
+    expect(of(true, true).next).toMatchObject({ headline: null, plan: { headlineHeld: true } });
+    expect(showcaseMarkdown(of(false, false).next)).toContain(
+      '### ⭐ Highlights\n\n- **Faster water**\n- **Teleports**',
+    );
+  });
+
+  it('copies titles only, as the Viewer’s release notes read, when asked', () => {
+    const m = model([
+      entry(1, [1, 2], { title: 'A dark theme', blurb: 'Easier on the eyes at night.' }),
+      entry(2, [3], { kind: 'fixed', title: 'Cloud shadows', blurb: 'Back again.' }),
+    ]);
+    expect(showcaseMarkdown(m.releases[0], { titlesOnly: true })).toBe(
+      [
+        '## Aurora Viewer v1.1',
+        '',
+        '### ✨ New features',
+        '',
+        '- **A dark theme** by @dana',
         '',
         '### 🐛 Fixes',
         '',

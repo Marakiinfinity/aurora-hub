@@ -1,6 +1,8 @@
 // My machines (/machines): your PCs that run a reporter (opt-in, for devs and
 // contributors: docs/reporter.md), each with its reporter and version, when
-// it last reported, and its tasks and Claude sessions, waiting ones first.
+// it last reported, and its tasks and Claude sessions, waiting ones first;
+// work at risk (commits on no remote, files left uncommitted) and what the
+// desktop app tells of its setup (Claude's hook, agent rules behind main).
 // Drawn from the Work in progress model (src/widgets/work.ts: you, as the
 // card has you) and the Hub status' reporters (their versions); no rule of
 // its own. With no reporter, how to set one up: nothing else needs one.
@@ -11,7 +13,7 @@ import { reporterKind } from './format';
 import { Reporter } from './Settings';
 import { Since } from './time';
 import { setPageTitle } from './title';
-import type { PrView, WorkModel, WorkPerson, WorkSession, WorkTask } from './types';
+import type { PrView, TaskRisk, WorkMachine, WorkModel, WorkPerson, WorkSession, WorkTask } from './types';
 import { prReason, type RowProps, WorkRow } from './WorkRow';
 import { useWidget } from './widgets';
 
@@ -67,8 +69,7 @@ export function MachinesPage({ login }: { login?: string }) {
             <Machine
               key={m.machine}
               person={me}
-              machine={m.machine}
-              reportedAt={m.reportedAt}
+              m={m}
               version={version(m.machine)}
               offline={Date.now() - Date.parse(m.reportedAt) > data.offlineMs}
             />
@@ -85,17 +86,16 @@ export function MachinesPage({ login }: { login?: string }) {
 
 function Machine({
   person,
-  machine,
-  reportedAt,
+  m,
   version,
   offline,
 }: {
   person: WorkPerson;
-  machine: string;
-  reportedAt: string;
+  m: WorkMachine;
   version: string | null;
   offline: boolean;
 }) {
+  const { machine, reportedAt } = m;
   const id = useId();
   const tasks = person.tasks.filter((t) => t.machine === machine);
   const main = person.mainSessions.find((s) => s.machine === machine)?.sessions ?? [];
@@ -127,6 +127,7 @@ function Machine({
           </span>
         ) : null}
       </header>
+      <Setup m={m} />
       {tasks.length || main.length ? (
         <ul className="rows">
           {ordered.map((t) => (
@@ -143,6 +144,44 @@ function Machine({
   );
 }
 
+/** What the desktop app tells of the PC's setup, when something needs doing; nothing from the script. */
+function Setup({ m }: { m: WorkMachine }) {
+  const notes: string[] = [];
+  if (m.hook === 'off')
+    notes.push("Claude's hook is off: its sessions don't show here. Turn it on in the desktop app's settings.");
+  if (m.hook === 'partial')
+    notes.push("Claude's hook is only partly set (an older version's): restart the desktop app to set it again.");
+  if (m.rulesBehind?.length)
+    notes.push(
+      `The main checkout's agent rules are behind main (${m.rulesBehind.join(', ')}): agents started there follow the old ones until it is up to date with main.`,
+    );
+  if (!notes.length) return null;
+  return (
+    <ul className="machine-setup">
+      {notes.map((n) => (
+        <li key={n} className="tone-amber">
+          {n}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** " for 30 hours", " for 2 days": how long since, for a sentence. */
+function since(at: string | null): string {
+  if (!at) return '';
+  const h = Math.max(1, Math.floor((Date.now() - Date.parse(at)) / 3600_000));
+  return h < 48 ? ` for ${h} hours` : ` for ${Math.floor(h / 24)} days`;
+}
+
+/** A task's work at risk, in words: what to do, and how much only this PC holds. */
+export function riskText(r: TaskRisk, t: Pick<WorkTask, 'upstream'>): string {
+  const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`;
+  if (r.kind === 'unpushed')
+    return `${t.upstream === 'none' ? 'Never pushed' : 'Push it'}: ${n(r.commits, 'commit')} only on this PC`;
+  return `Commit it: ${n(r.files, 'file')} uncommitted, untouched${since(r.since)}`;
+}
+
 /** A session's state, in words: what to do when it waits, quiet otherwise; an offline PC's, as last known. */
 function sessionReason(s: WorkSession, offline: boolean): RowProps['reason'] {
   if (offline)
@@ -157,17 +196,29 @@ function sessionReason(s: WorkSession, offline: boolean): RowProps['reason'] {
 function TaskRow({ t, offline }: { t: WorkTask; offline: boolean }) {
   const waiting = offline ? undefined : t.sessions.find((s) => s.state === 'waiting');
   const pr: PrView | null = t.pr ?? null;
+  const risk = t.risks[0];
   const reason: RowProps['reason'] = waiting
     ? sessionReason(waiting, offline)
-    : pr
-      ? (prReason(pr) ?? { text: `PR #${pr.number}` })
-      : t.review
-        ? { text: `Reviewing #${t.review.number}` }
-        : { text: 'No PR yet', tone: 'amber' };
+    : risk
+      ? { text: riskText(risk, t), tone: 'amber' }
+      : pr
+        ? (prReason(pr) ?? { text: `PR #${pr.number}` })
+        : t.review
+          ? { text: `Reviewing #${t.review.number}` }
+          : { text: 'No PR yet', tone: 'amber' };
   const detail: ReactNode[] = [
     t.branch,
-    t.ahead ? `${t.ahead} commit${t.ahead === 1 ? '' : 's'} ahead` : null,
-    t.changedFiles ? `${t.changedFiles} file${t.changedFiles === 1 ? '' : 's'} changed` : null,
+    // A risk already counts them: "Never pushed: 3 commits", "4 files uncommitted".
+    t.ahead && !t.risks.some((r) => r.kind === 'unpushed')
+      ? `${t.ahead} commit${t.ahead === 1 ? '' : 's'} ahead`
+      : null,
+    t.changedFiles && !t.risks.some((r) => r.kind === 'uncommitted')
+      ? `${t.changedFiles} file${t.changedFiles === 1 ? '' : 's'} changed`
+      : null,
+    // A second risk, or the one a waiting session's reason hides.
+    ...t.risks.filter((r) => r !== (waiting ? undefined : risk)).map((r) => riskText(r, t)),
+    // Not for a review checkout (someone else's branch) nor a merged one (gone on the remote).
+    t.rulesBehind?.length && !t.review && t.upstream !== 'gone' ? 'agent rules behind main: merge main' : null,
     !waiting && !offline && t.sessions.some((s) => s.state === 'working') ? 'Claude is working' : null,
   ].filter(Boolean);
   return (

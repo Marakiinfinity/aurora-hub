@@ -983,13 +983,17 @@ on Builds.
 - **Side panel** (`GET /api/prs/:number`): any PR row opens it; Ctrl, Cmd or
   a middle click still goes to GitHub. An issue's row opens an issue panel
   the same way (`GET /api/issues/:number`): its column, Priority, type,
-  people (a claim, the QA), epic, milestone and the PRs that close it; its
-  text and comments are on GitHub. With `writes.issues` on, its **On
+  people (a claim, the QA), the Claude sessions on it now (**Claude now**,
+  [live agents](reporter.md#live-agents)), epic, milestone and the PRs that
+  close it; its text and comments are on GitHub. A PR's row carries a
+  **Claude working** (or **Claude waiting**) tag while its author's sessions
+  are on it, among its two tags at most. With `writes.issues` on, its **On
   GitHub** part comments as the reader, and closes or reopens it for a
   planner or a maintainer, each after a comment (the summary, or why),
   with the draft check holding back what a comment may not say
   ([writes](writes.md#from-the-issue-panel)). It shows the PR's branch, dates,
-  labels, who is reviewing it, the issues it closes (**Closes**) and those its
+  labels, who is reviewing it, its author's Claude sessions on it now
+  (**Claude now**: who, on which PC, how many working and waiting), the issues it closes (**Closes**) and those its
   description refers to (**Refs**). Its checks are
   listed failed first, each linking to its run (`detailsUrl` / `targetUrl`,
   read with every PR). The last review shows its verdict, its reason and
@@ -1214,7 +1218,11 @@ minutes, its sessions then shown as last known, none waiting), how many
 Claude sessions wait for you, then its tasks, waiting
 ones first (what each waits on: an answer to Claude, its PR's state, a
 review, or no PR yet, with its branch, commits ahead and files changed) and
-the sessions in the main checkout. It is drawn from Work in progress's model
+the sessions in the main checkout. From the desktop app, also: a task's
+[work at risk](reporter.md#work-at-risk) first on its line (commits on no
+remote, files left uncommitted), its agent rules behind main, and under the
+PC's name its Claude hook when off or partial and its main checkout's rules
+behind main. Today's My machines counts each PC's tasks at risk. It is drawn from Work in progress's model
 (you, as the card has you) and the Hub status' reporters (their versions).
 With no reporter, it says what one adds and how to set one up (the same as
 Settings); with one, **Another PC** offers it again.

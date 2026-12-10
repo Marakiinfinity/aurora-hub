@@ -63,6 +63,10 @@ test('a report token sends tasks that show in Work in progress, and only reports
   await expect(card(page).locator('.main-sessions')).toContainText('on #43');
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Pull requests' }).click();
   await expect(page.locator('.pulls .row', { hasText: '#43' })).toContainText('tester reviewing');
+  // Its own PR shows the session on it, waiting for tester.
+  const own = page.locator('.pulls .row', { hasText: '#42' });
+  await expect(own).toContainText('Claude waiting');
+  await expect(own.getByText('Claude waiting')).toHaveAttribute('title', /tester on e2e-pc: 1 waiting/);
 
   const read = await request.get('/api/prs', { headers: { authorization: `Bearer ${token}` } });
   expect(read.status()).toBe(403);

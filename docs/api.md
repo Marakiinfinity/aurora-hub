@@ -93,7 +93,10 @@ counts, and `claimedBy` names it then), `qa` (the board's QA field, when the
 reader sees QA work), `milestone`, `epic`, `sub` (an epic's sub-issues: all
 and closed), `createdAt`, `updatedAt`, `closedAt`, `prs` (the open PRs that
 close it or refer to it on a `Refs #n` line, each with its lane in the pipeline, as on a person's page) and `merged` (the
-merged ones the reader may see, latest first; both kinds too). The Hub keeps no issue's
+merged ones the reader may see, latest first; both kinds too) and, for an open
+issue, `agents` (the Claude sessions on it now, per PC: `login`, `machine`,
+`working`, `waiting`; [live agents](reporter.md#live-agents)). A PR's view
+carries its author's the same way, as `agents`. The Hub keeps no issue's
 text or comments: GitHub has them, a link away. An issue the reader may not
 see, a bot's, or one the Hub doesn't have is a 404. `github` says what the
 reader may write on it from the Hub, or null with `writes.issues` off or
@@ -665,8 +668,9 @@ curl -H "Authorization: Bearer hub_…" https://hub.example.org/api/prs
 
 A token is one of two kinds. A **read** token reads as its owner and nothing
 else. A **report** token sends its owner's agent tasks and reads, of their work,
-only their Act now count and the reasons of what to notify them of
-(`GET /api/work/act`, below). Either way it can't open the page, the websocket or manage tokens,
+only their Act now count, the reasons of what to notify them of
+(`GET /api/work/act`, below) and their tasks' briefing
+(`GET /api/work/briefing`). Either way it can't open the page, the websocket or manage tokens,
 so a leaked one mints no others. Only its SHA-256 is stored.
 
 A token lasts `lifetime` days, 30, 90 or 365, or `null` for never: 90 days
@@ -727,36 +731,60 @@ its issue stands while there is none (`queued`, `sending`, `failed` with
 What is coming and what each release brought, in words a user reads
 ([Showcase](showcase.md)).
 
-| Request                               | Does                                                                                                                                               | Token |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `GET /api/showcase?count=`            | The next release and the `count` newest stable releases (5 by default), their entries                                                              | read  |
-| `POST /api/showcase/entries`          | `{"kind","title","blurb","held","prs","replaces"}`: a written entry of merged PRs, folding together the entries `replaces` names → `{id}`: editors | no    |
-| `PATCH /api/showcase/entries/:id`     | The same, changed: a PR taken out goes back to To write: editors                                                                                   | no    |
-| `DELETE /api/showcase/entries/:id`    | Deletes it, its PRs back to To write: editors                                                                                                      | no    |
-| `PUT /api/showcase/prs/:number`       | `{"mark":"hidden"\|"shown"\|null}`: leaves a merged PR out, shows it, or as its type says: editors                                                 | no    |
-| `PUT /api/showcase/roadmap/:issue`    | `{"kind","title","blurb"}`: puts an open issue on the roadmap (201), or changes its words (204): editors                                           | no    |
-| `DELETE /api/showcase/roadmap/:issue` | Takes it off the roadmap: editors                                                                                                                  | no    |
+| Request                                          | Does                                                                                                                                                             | Token |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `GET /api/showcase?count=`                       | The next release and the `count` newest stable releases (5 by default), their entries                                                                            | read  |
+| `POST /api/showcase/entries`                     | `{"kind","title","blurb","held","prs","replaces"}`: a written entry of merged PRs, folding together the entries `replaces` names → `{id}`: editors               | no    |
+| `PATCH /api/showcase/entries/:id`                | The same, changed: a PR taken out goes back to To write: editors                                                                                                 | no    |
+| `DELETE /api/showcase/entries/:id`               | Deletes it, its PRs back to To write: editors                                                                                                                    | no    |
+| `PUT /api/showcase/prs/:number`                  | `{"mark":"hidden"\|"shown"\|null}`: leaves a merged PR out, shows it, or as its type says: editors                                                               | no    |
+| `PUT /api/showcase/roadmap/:issue`               | `{"kind","title","blurb"}`: puts an open issue on the roadmap (201), or changes its words (204): editors                                                         | no    |
+| `DELETE /api/showcase/roadmap/:issue`            | Takes it off the roadmap: editors                                                                                                                                | no    |
+| `POST /api/showcase/plans/:release?count=`       | A release's plan suggested (by its group's `planKey`), from its entries → `{headline, highlights, order, folds}`: editors, while the Hub drafts, 5 a minute each | no    |
+| `PUT /api/showcase/plans/:release/accepted`      | `{"headline","suggestedAt"}`: the suggestion read used, with this headline: everyone's: editors                                                                  | no    |
+| `DELETE /api/showcase/plans/:release/suggestion` | The suggestion dismissed, the plan in use kept: editors                                                                                                          | no    |
+| `DELETE /api/showcase/plans/:release`            | The plan dropped, suggested and in use: editors                                                                                                                  | no    |
+| `POST /api/showcase/drafts/:number`              | `{"hint"?}`: drafts an auto entry again with the editor's hint → `{title, blurb, hint, by}`: editors, while the Hub drafts, 10 a minute each                     | no    |
 
 The editors are the planners and the community managers; the writes need
 their session, from the Hub's own page. The answer has `canEdit`,
 `roadmap` (each item's `issue`, `kind`, `title`, `blurb`, `updatedBy`,
 `updatedAt`, `status`: `planned`, `in-progress`, or for an editor
-`dropped`, and `url`, `null` when the reader's access hides the issue),
-`next`
+`dropped`, and `url`, `null` when the reader's access hides the issue), `next`
 (the next release), `releases` and `older`; each group has its `tag`
 (`null` for the next), `name`, `url`, `publishedAt`, its `entries` and,
 for an editor, `leftOut` (each PR with `why`: `hidden` or `internal`).
 Each entry has `id` (`null` for an auto one), `auto`, `kind`
 (`breaking`, `new`, `fixed`, `performance` or `other`), `title`, `blurb`,
 `held`, `updatedBy` and `updatedAt` (`null` for an auto one), `roadmap`
-(the issue whose roadmap words it takes, else `null`), `olderPrs` and its
-`prs`, as `/api/releases` gives them. A held entry of the next release,
+(the issue whose roadmap words it takes, else `null`), `olderPrs`, its
+`prs`, as `/api/releases` gives them, and `draft`: for an editor, an auto
+entry's drafted `{title, blurb, hint, by}` (`hint` and `by` of a redraft,
+else `null`; [Drafted entries](showcase.md#drafted-entries)), else `null`;
+and `highlight` (one of its release's highlights, as its plan in use
+says). Each group also has `planKey` (its tag, or `next@<the latest
+release's tag>`; a release published keeps the plan it had as the next
+one), `headline` (its plan in use's, or `null`, also while it names an
+entry held since), `highlights` (PR numbers, the most first) and, for an
+editor, `plan` (`suggestion`, `suggestedBy`, `suggestedAt`, `accepted`,
+`acceptedBy`, `acceptedAt`, `headlineHeld`, or `null`); its entries follow
+the plan's order in each section. A plan's entries are named by one of
+their PRs. The answer's `drafting` says whether the Hub drafts, for an
+editor. A plan of a release not on the page answers 404; one with no
+entry, 409; without drafting, 503; a sixth in a minute, 429; a failed
+one, 502; using one with no suggestion, or another than `suggestedAt`
+names, 409; with no `suggestedAt`, 400; a headline empty or over 120
+characters, 400; dropping or dismissing none, 404. A
+redraft without drafting (no key) answers 503; of a PR with no auto entry
+(written, hidden, internal), 409; of one not merged, 404; an 11th in a
+minute, 429; a hint over 200 characters, 400; a failed draft, 502 and the
+draft before kept. A held entry of the next release,
 and the auto entries of its PRs, are the editors' alone. Another `kind`,
 an empty title, one over 120 characters, a blurb over 1000 or no PR
 answer 400; a PR not merged, 400 naming it; a PR another entry tells of,
 409 with `taken`; an entry `replaces` names that is gone, 409 and nothing
-changed; a mark on a PR a written entry tells of, 409. A closed issue answers 409
-to joining the roadmap, one the Hub doesn't know 404.
+changed; a mark on a PR a written entry tells of, 409. A closed issue
+answers 409 to joining the roadmap, one the Hub doesn't know 404.
 
 ## Priorities
 
@@ -836,11 +864,12 @@ already listed changes its role without asking GitHub. Who sees what:
 
 ## Reporter
 
-| Request                | Returns                                         | Token  |
-| ---------------------- | ----------------------------------------------- | ------ |
-| `GET /api/work/repo`   | The repository a reporter may report a clone of | report |
-| `PUT /api/work/report` | A reporter's tasks for one PC                   | report |
-| `GET /api/work/act`    | The Act now count, and ids to notify of         | report |
+| Request                           | Returns                                         | Token  |
+| --------------------------------- | ----------------------------------------------- | ------ |
+| `GET /api/work/repo`              | The repository a reporter may report a clone of | report |
+| `PUT /api/work/report`            | A reporter's tasks for one PC                   | report |
+| `GET /api/work/act`               | The Act now count, and ids to notify of         | report |
+| `GET /api/work/briefing?machine=` | Where each task of that PC stands, in lines     | report |
 
 What a reporter sends: [the agent task reporter](reporter.md).
 
@@ -851,7 +880,16 @@ Notifications; their waiting sessions left out, the app sees them itself),
 `{ id, reason }`: `id` an opaque hash that changes when the item comes back,
 `reason` the push reason (`ci-failed`, `changes-asked`, `conflict`,
 `to-test`, `qa-failed`, `decision`). No title, number or link: a report token reads the
-count and nothing else of the person's work (`src/work/act.ts`).
+count and nothing else of the person's work (`src/work/act.ts`); the briefing
+below is the one read that gives numbers.
+
+`GET /api/work/briefing?machine=<PC>` is the desktop app's Claude hook
+([the briefing](reporter.md#briefing)): `{ at, tasks: [{ name, lines }] }`,
+each of the person's tasks on that PC with up to 10 lines such as
+`PR #43: Fix the failing checks`: a PR's or an issue's number and the next
+step of their work item on it, from what their access lets them see
+(`src/work/briefing.ts`). Never a title or any other text from GitHub: the
+lines go into Claude's context.
 
 ## Websocket
 

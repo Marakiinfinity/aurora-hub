@@ -10,6 +10,7 @@ import { UserGrants } from '../../src/auth/user-grants.js';
 import { buildServer } from '../../src/http/server.js';
 import { loadVapid } from '../../src/push/vapid.js';
 import { localBus } from '../../src/redis.js';
+import { ShowcaseDrafter } from '../../src/showcase/drafter.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
 import { WidgetService } from '../../src/widgets/service.js';
 import { QueueWorker } from '../../src/worker/queue.js';
@@ -66,6 +67,32 @@ const worker = new QueueWorker(db, async (p) => {
 });
 const app = await buildServer({
   db,
+  // Drafts with a stand-in for the Claude API: a hint shows in its blurb (showcase.spec.ts).
+  drafter: new ShowcaseDrafter({
+    db,
+    repo: REPO,
+    bots: [],
+    complete: async (p) => ({
+      title: 'The sign-in screen fits small windows',
+      blurb: p.hint ? `Redrafted: ${p.hint}.` : 'Its buttons no longer fall off the edge.',
+    }),
+    // A plan: the first entry highlighted, and the first two folded (showcase.spec.ts).
+    planWith: async (_name, entries) => ({
+      headline: 'Steadier chat and sharper skies',
+      highlights: entries.slice(0, 1).map((e) => e.id),
+      order: entries.map((e) => e.id),
+      folds:
+        entries.length >= 2
+          ? [
+              {
+                entries: [entries[0]?.id ?? 0, entries[1]?.id ?? 0],
+                title: 'Steadier and sharper',
+                blurb: 'Both at once.',
+              },
+            ]
+          : [],
+    }),
+  }),
   bus,
   widgets,
   webhookSecret: E2E_SECRET,

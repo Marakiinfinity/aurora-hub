@@ -46,6 +46,7 @@ export type {
 } from '../../src/widgets/control-room.js';
 export type { CrashesModel, CrashGroupView, CrashIssueView } from '../../src/widgets/crashes.js';
 export type { EpicsModel, EpicView } from '../../src/widgets/epics.js';
+export type { LiveAgent } from '../../src/widgets/live-agents.js';
 export type { MergeQueueModel } from '../../src/widgets/merge-queue.js';
 export type {
   DecisionsModel,
@@ -85,9 +86,11 @@ export type { ReleaseGroup, ReleasePr, ReleasesModel } from '../../src/widgets/r
 export type { ReviewsModel } from '../../src/widgets/reviews.js';
 export type { TodayGroup, TodayItem, TodayModel, TodaySession } from '../../src/widgets/today.js';
 export type {
+  TaskRisk,
   WaitingSession,
   WorkGithubItem,
   WorkIssue,
+  WorkMachine,
   WorkModel,
   WorkPerson,
   WorkSession,

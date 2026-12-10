@@ -1,5 +1,7 @@
 // What a report holds: the tasks (worktrees) of one PC, as hub-reporter.ps1
-// built it (src/work/report.ts on the Hub reads it).
+// built it (src/work/report.ts on the Hub reads it), and what only the app
+// sends: each task's remote branch and the agent rules main changed since it,
+// the main checkout's too, and whether Claude's hook is on.
 
 use std::path::Path;
 
@@ -17,11 +19,18 @@ pub const MAX_TASKS: usize = 100;
 pub const VERSION: &str = concat!("app-", env!("CARGO_PKG_VERSION"));
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct Report {
     pub machine: String,
     pub version: String,
     pub tasks: Vec<TaskInfo>,
     pub sessions: Vec<Session>,
+    /// Claude Code's hook: `on`, `partial` or `off` (crate::hook::state).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hook: Option<&'static str>,
+    /// The agent rules main changed since the main checkout left it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rules_behind: Option<Vec<String>>,
 }
 
 impl Report {
@@ -31,6 +40,8 @@ impl Report {
             version: VERSION.to_string(),
             tasks: Vec::new(),
             sessions: Vec::new(),
+            hook: None,
+            rules_behind: None,
         }
     }
 }
@@ -62,6 +73,8 @@ pub fn build(config: &Config, paths: &Paths, slug: &str, now: DateTime<Utc>) -> 
         version: VERSION.to_string(),
         tasks,
         sessions: by_place.remove("").unwrap_or_default(),
+        hook: crate::hook::state(&crate::hook::claude_settings_file()),
+        rules_behind: git::rules_behind(repo, config.base()),
     }
 }
 
@@ -181,6 +194,15 @@ mod tests {
         assert_eq!(json["tasks"][0]["branch"], "feat/chat-fix");
         assert_eq!(json["tasks"][1]["changedFiles"], 0);
         assert!(json["tasks"][1].get("sessions").is_none());
+        // Never pushed, and main's rules are its own: nothing behind.
+        assert_eq!(json["tasks"][0]["upstream"], "none");
+        assert_eq!(json["tasks"][0]["rulesBehind"], serde_json::json!([]));
+        assert_eq!(json["rulesBehind"], serde_json::json!([]));
+        assert!(
+            json["hook"]
+                .as_str()
+                .is_none_or(|h| ["on", "partial", "off"].contains(&h))
+        );
         // No paths: the PC's folders stay on it.
         assert!(!json.to_string().contains(dir.path().to_str().unwrap()));
 

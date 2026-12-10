@@ -1,7 +1,8 @@
 // The Showcase (#146, docs/showcase.md): every merged PR starts as an auto
 // entry, from its title and its "What it is for"; a community manager edits
 // one, folds two into one, hides one and shows it again, and copies the
-// changelog, its author credited; a dev reads it, with nothing to change.
+// changelog, its author credited, and accepts a drafted entry; a dev reads
+// it, with nothing to change, and no draft until it is accepted.
 
 import { expect, test } from '@playwright/test';
 
@@ -53,6 +54,16 @@ test('a community manager edits the auto entries, folds two into one, and a dev 
     '## Coming in the next release\n\n### 🐛 Fixes\n\n- **Sharper skies and steadier chat**: Shadows under clouds are back on every graphics setting. by @dana\n',
   );
 
+  // The next release planned: its headline edited, the plan used, its entry a highlight.
+  await next.getByRole('button', { name: 'Plan this release' }).click();
+  const plan = next.getByRole('region', { name: 'Release plan' });
+  await expect(plan.getByLabel('Headline')).toHaveValue('Steadier chat and sharper skies');
+  await plan.getByLabel('Headline').fill('Sharper skies, steadier chat');
+  await plan.getByRole('button', { name: 'Use this plan' }).click();
+  await expect(next.locator('.showcase-headline')).toHaveText('Sharper skies, steadier chat');
+  await expect(entry('Sharper skies and steadier chat')).toContainText('Highlight');
+  await expect(plan).toContainText('Plan in use, by sky');
+
   // v0.9.0's auto entry hidden, then shown again.
   const v090 = page.locator('#showcase-v0\\.9\\.0');
   await v090.getByRole('button', { name: 'v0.9.0' }).click();
@@ -60,7 +71,27 @@ test('a community manager edits the auto entries, folds two into one, and a dev 
   await expect(v090.getByText('Nothing merged to tell of yet.')).toBeVisible();
   await v090.locator('details.showcase-leftout summary').click();
   await v090.locator('details.showcase-leftout li', { hasText: '#59' }).getByRole('button', { name: 'Show' }).click();
-  await expect(v090.locator('.showcase-entry', { hasText: 'Screen layout' })).toBeVisible();
+  // By its PR: a redraft and an accept change its words.
+  const drafted = v090.locator('.showcase-entry', { has: page.getByRole('link', { name: '#59', exact: true }) });
+  await expect(drafted).toBeVisible();
+
+  // Its drafted words, the editors' to accept: readers see them then.
+  await expect(drafted).toContainText('Drafted');
+  await expect(drafted.locator('.showcase-entry-title')).toHaveText('The sign-in screen layout fits small windows');
+  await expect(drafted).toContainText('Its buttons no longer fall off the edge of a small window.');
+
+  // Redrafted with a hint: the new words, and who asked with what.
+  await drafted.getByRole('button', { name: 'Redraft with a hint' }).click();
+  const hint = drafted.getByRole('form', { name: 'Redraft with a hint' });
+  await hint.getByLabel('Hint').fill('shorter');
+  await hint.getByRole('button', { name: 'Redraft' }).click();
+  await expect(hint).toHaveCount(0);
+  await expect(drafted.locator('.showcase-entry-title')).toHaveText('The sign-in screen fits small windows');
+  await expect(drafted).toContainText('Redrafted: shorter.');
+  await expect(drafted).toContainText('Redrafted by sky: “shorter”.');
+  await drafted.getByRole('button', { name: 'Accept' }).click();
+  await expect(drafted).not.toContainText('Drafted');
+  await expect(drafted).not.toContainText('Auto');
 
   // A dev reads it, with nothing to pick, edit or hide.
   const dev = await browser.newContext();
@@ -69,11 +100,46 @@ test('a community manager edits the auto entries, folds two into one, and a dev 
   await devPage.goto('/auth/login');
   await devPage.goto('/showcase');
   const devNext = devPage.locator('#showcase-next');
+  await expect(devNext.locator('.showcase-headline')).toHaveText('Sharper skies, steadier chat');
+  await expect(devNext.getByRole('region', { name: 'Release plan' })).toHaveCount(0);
   await expect(devNext.locator('.showcase-entry')).toContainText('Sharper skies and steadier chat');
   await expect(devNext.getByRole('checkbox')).toHaveCount(0);
   await expect(devNext.getByRole('button', { name: 'Edit' })).toHaveCount(0);
   await expect(devNext.getByRole('button', { name: 'Fold together' })).toHaveCount(0);
+  const devV090 = devPage.locator('#showcase-v0\\.9\\.0');
+  await devV090.getByRole('button', { name: 'v0.9.0' }).click();
+  await expect(devV090.locator('.showcase-entry-title')).toHaveText(['The sign-in screen fits small windows']);
+  await expect(devV090.getByRole('button', { name: 'Redraft with a hint' })).toHaveCount(0);
+  await expect(devV090).not.toContainText('Drafted');
   await dev.close();
+});
+
+test('a reader switches to titles only, kept in this browser, and copies titles only', async ({ page, context }) => {
+  await context.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/auth/login');
+  await page.goto('/showcase');
+  const view = page.getByRole('group', { name: 'What each entry shows' });
+  const next = page.locator('#showcase-next');
+  // The other test folds this release's entries meanwhile: what holds either way.
+  await expect(next.locator('.showcase-blurb').first()).toBeVisible();
+
+  await view.getByText('Titles only').click();
+  await expect(next.locator('.showcase-entry').first()).toBeVisible();
+  await expect(page.locator('.showcase-blurb')).toHaveCount(0);
+  await next.getByRole('button', { name: 'Copy as Markdown' }).click();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toMatch(/^## Coming in the next release\n/);
+  expect(copied).toMatch(/^- \*\*.+\*\* by @dana$/m);
+  expect(copied).not.toContain('**:');
+
+  // Kept across visits, until switched back.
+  await page.reload();
+  await expect(view.getByLabel('Titles only')).toBeChecked();
+  await expect(page.locator('.showcase-entry').first()).toBeVisible();
+  await expect(page.locator('.showcase-blurb')).toHaveCount(0);
+  await view.getByText('With blurbs').click();
+  await expect(next.locator('.showcase-blurb').first()).toBeVisible();
 });
 
 test('a community manager puts an issue on the roadmap in their words, a dev reads it, and it comes off', async ({

@@ -142,7 +142,10 @@ the issue In progress all the same.
 
 A claim goes quiet when nothing moves on its issue (no change to it, no
 comment, no open PR naming it), counted from its last update, the claim,
-or a PR naming it merging (a `Refs #n` PR leaves it open), the latest; an epic, or an issue waiting for its test or Done, never does.
+a PR naming it merging (a `Refs #n` PR leaves it open), or the claimer's own
+task on it moving on their [reporter](reporter.md#live-agents) (a change, a
+commit, a Claude event, in a worktree whose branch ends with its number),
+the latest; an epic, or an issue waiting for its test or Done, never does.
 Once quiet for `staleDays` (7), the planners see it in their work (**Check
 on the claim**) and the claimer on Contribute (**quiet: released in N
 days**). With `writes.claims` on, the Hub releases it once quiet for 14

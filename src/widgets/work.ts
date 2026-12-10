@@ -25,6 +25,20 @@ export const TASKS_SHOWN = 5;
 /** Their most recent PRs and issues after the tasks: twice as many for someone with no reporter, who has no tasks. */
 export const GITHUB_SHOWN = 5;
 export const GITHUB_SHOWN_NO_REPORTER = 10;
+/** Commits on no remote this long after the last one are work at risk: the PC is all that holds them. */
+export const UNPUSHED_RISK_MS = 2 * 3600_000;
+/** Files left uncommitted this long are work at risk. */
+export const UNCOMMITTED_RISK_MS = 24 * 3600_000;
+
+/** Claude Code's hook on a PC, as the desktop app tells it. */
+export type HookState = 'on' | 'partial' | 'off';
+/** A task's branch on the remote: set, deleted there (as after a merge), never pushed. */
+export type Upstream = 'set' | 'gone' | 'none';
+
+/** Work that only one PC holds, or that waits too long to be committed. */
+export type TaskRisk =
+  | { kind: 'unpushed'; commits: number; since: string | null }
+  | { kind: 'uncommitted'; files: number; since: string | null };
 
 export interface SnapshotAgentRow {
   login: string;
@@ -32,6 +46,10 @@ export interface SnapshotAgentRow {
   reportedAt: string;
   /** Claude Code sessions in the main checkout. */
   sessions?: AgentSession[];
+  /** The desktop app's: Claude Code's hook on that PC; null or absent from the script. */
+  hook?: HookState | null;
+  /** The desktop app's: the agent rule files main changed since the main checkout left it. */
+  rulesBehind?: string[] | null;
   task: {
     name: string;
     branch: string | null;
@@ -45,6 +63,9 @@ export interface SnapshotAgentRow {
     sessions?: AgentSession[];
     head?: string | null;
     parents?: string[];
+    upstream?: Upstream | null;
+    unpushed?: number | null;
+    rulesBehind?: string[] | null;
   } | null;
 }
 
@@ -123,6 +144,23 @@ export interface WorkTask {
   pr: PrView | null;
   /** Issues its PR closes or refers to (`Refs #n`). */
   issues: WorkIssue[];
+  /** Its branch on the remote; null from a reporter that doesn't tell (the script). */
+  upstream: Upstream | null;
+  /** Commits on no remote-tracking branch at all; null when unknown or its remote branch is gone. */
+  unpushed: number | null;
+  /** The agent rule files main changed since it left main: merge main. Null when unknown. */
+  rulesBehind: string[] | null;
+  /** Work at risk on it (./work.ts taskRisks). */
+  risks: TaskRisk[];
+}
+
+/** A PC that reports, with what the desktop app tells of its setup (null: not told). */
+export interface WorkMachine {
+  machine: string;
+  reportedAt: string;
+  hook: HookState | null;
+  /** The agent rule files main changed since the main checkout left it. */
+  rulesBehind: string[] | null;
 }
 
 /** One of a person's open PRs or In progress issues, in one list newest first. */
@@ -136,7 +174,7 @@ export interface WorkPerson {
   /** In progress issues assigned to them that none of their tasks' PRs closes or refers to. */
   issues: WorkIssue[];
   /** Their reporters, one per PC; none when they don't run one. */
-  machines: { machine: string; reportedAt: string }[];
+  machines: WorkMachine[];
   /** Claude Code sessions in their main checkout, by PC (not in a task's worktree). */
   mainSessions: { machine: string; reportedAt: string; sessions: WorkSession[] }[];
   /** `prs` and `issues` together, the latest update first. */
@@ -299,6 +337,25 @@ export function reviewersByPr(s: WorkSnapshot): Map<number, string[]> {
   return out;
 }
 
+/**
+ * A task's work at risk: commits on no remote `UNPUSHED_RISK_MS` after the
+ * last one (a PC that dies takes them), uncommitted files untouched for
+ * `UNCOMMITTED_RISK_MS`. `unpushed` is the task's, as buildWork counts it;
+ * buildWork asks only for the desktop app's tasks.
+ */
+export function taskRisks(
+  t: { unpushed: number | null; lastCommitAt: string | null; changedFiles: number | null; lastChangeAt: string | null },
+  now: number,
+): TaskRisk[] {
+  const older = (at: string | null, ms: number) => !at || now - Date.parse(at) >= ms;
+  const risks: TaskRisk[] = [];
+  if (t.unpushed && older(t.lastCommitAt, UNPUSHED_RISK_MS))
+    risks.push({ kind: 'unpushed', commits: t.unpushed, since: t.lastCommitAt });
+  if (t.changedFiles && t.lastChangeAt && older(t.lastChangeAt, UNCOMMITTED_RISK_MS))
+    risks.push({ kind: 'uncommitted', files: t.changedFiles, since: t.lastChangeAt });
+  return risks;
+}
+
 export function buildWork(s: WorkSnapshot): WorkModel {
   const now = Date.parse(s.computedAt);
   const staleBefore = now - s.staleDays * 86_400_000;
@@ -345,7 +402,12 @@ export function buildWork(s: WorkSnapshot): WorkModel {
   for (const row of s.agents) {
     const p = person(row.login);
     if (!p.machines.some((m) => m.machine === row.machine)) {
-      p.machines.push({ machine: row.machine, reportedAt: row.reportedAt });
+      p.machines.push({
+        machine: row.machine,
+        reportedAt: row.reportedAt,
+        hook: row.hook ?? null,
+        rulesBehind: row.rulesBehind ?? null,
+      });
       if (row.sessions?.length)
         p.mainSessions.push({
           machine: row.machine,
@@ -357,6 +419,12 @@ export function buildWork(s: WorkSnapshot): WorkModel {
     if (!t) continue;
     const login = row.login.toLowerCase();
     const pr = t.branch ? open.find((x) => x.headRef === t.branch && x.author?.toLowerCase() === login) : undefined;
+    const review = (() => {
+      const r = pr ? undefined : reviewedPr(t, row.login, open);
+      return r ? { ...prView(r), postedAt: postedSince(s.reviewsPosted, r.number, row.login, t.firstSeenAt) } : null;
+    })();
+    const upstream = t.upstream ?? null;
+    const unpushed = upstream === 'set' || upstream === 'none' ? (t.unpushed ?? null) : null;
     p.tasks.push({
       name: t.name,
       branch: t.branch,
@@ -369,16 +437,19 @@ export function buildWork(s: WorkSnapshot): WorkModel {
       changedFiles: t.changedFiles,
       ahead: t.ahead,
       sessions: bySession(t.sessions ?? []).map((x) => sessionView(x, row.login, s)),
-      review: (() => {
-        const r = pr ? undefined : reviewedPr(t, row.login, open);
-        return r ? { ...prView(r), postedAt: postedSince(s.reviewsPosted, r.number, row.login, t.firstSeenAt) } : null;
-      })(),
+      review,
       reportedAt: row.reportedAt,
       pr: pr ? prView(pr) : null,
       issues: (pr ? linkedIssues(pr) : []).flatMap((n) => {
         const i = byNumber.get(n);
         return i && !isEpic(i) ? [issueView(i)] : [];
       }),
+      upstream,
+      unpushed,
+      rulesBehind: t.rulesBehind ?? null,
+      // A review checkout holds someone else's commits: none of them is this person's to push. And
+      // only the desktop app tells a task's remote branch: a script's report calls nothing at risk.
+      risks: review || !upstream ? [] : taskRisks({ ...t, unpushed }, now),
     });
   }
 

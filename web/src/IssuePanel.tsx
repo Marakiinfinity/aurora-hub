@@ -20,6 +20,7 @@ import {
 } from 'react';
 import { draftProblems } from '../../src/domain/draft-check';
 import { DRAFT_WORDS } from '../../src/domain/drafts';
+import { agentsText } from './agents';
 import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
 import { epicPath, follow, milestonePath, prPath, signIn, useNavigations } from './route';
@@ -165,6 +166,14 @@ function IssueFacts({ d }: { d: IssueDetail }) {
             : 'nobody'}
           {d.claimedBy ? <span className="muted"> (claimed in the Hub)</span> : null}
         </dd>
+        {d.agents?.length ? (
+          <>
+            <dt>Claude now</dt>
+            <dd className="tone-teal" title="Claude sessions on it now, from their reporters">
+              {agentsText(d.agents)}
+            </dd>
+          </>
+        ) : null}
         {d.qa ? (
           <>
             <dt>QA</dt>

@@ -5,10 +5,19 @@
 // manager or a planner edits it, or folds several into one (a project of
 // several PRs). Internal PRs are left out (src/widgets/showcase.ts).
 // Everyone else reads the entries. Each release copies as a Markdown
-// changelog, its authors credited.
+// changelog, its authors credited. An auto entry the Hub drafted shorter
+// words for (src/showcase/drafter.ts) shows them to the editors, marked
+// Drafted, to accept or edit, or to redraft with a hint ("shorter",
+// "mention the keybind"); the readers see them once accepted. An editor
+// plans a release in one call (src/showcase/plan.ts): a headline, its
+// highlights and an order everyone sees once accepted, and the entries that
+// are one feature, each folded from here as by hand. Titles
+// only, a reader's choice kept in this browser, leaves the blurbs out, on
+// the page and in the copy, as the Viewer's release notes on GitHub read.
 
 import {
   IconBrandGithubFilled,
+  IconCheck,
   IconChevronDown,
   IconChevronRight,
   IconCopy,
@@ -17,15 +26,21 @@ import {
   IconMapRoute,
   IconPencil,
   IconPlus,
+  IconRefresh,
   IconStack2,
+  IconStarFilled,
   IconTag,
   IconTrash,
+  IconWand,
   IconX,
 } from '@tabler/icons-react';
+
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useState } from 'react';
 import {
   BLURB_MAX,
+  HEADLINE_MAX,
+  HINT_MAX,
   KIND_TITLES,
   KINDS,
   type Kind,
@@ -74,6 +89,29 @@ interface Draft {
 
 type Run = (call: () => Promise<unknown>) => Promise<boolean>;
 
+const TITLES_ONLY_KEY = 'hub-showcase-titles-only';
+
+/** Whether this browser reads the Showcase titles only: kept across visits. */
+function useTitlesOnly(): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(() => {
+    try {
+      return localStorage.getItem(TITLES_ONLY_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const keep = (next: boolean) => {
+    setOn(next);
+    try {
+      if (next) localStorage.setItem(TITLES_ONLY_KEY, '1');
+      else localStorage.removeItem(TITLES_ONLY_KEY);
+    } catch {
+      // storage blocked: kept until the page closes
+    }
+  };
+  return [on, keep];
+}
+
 export function ShowcasePage() {
   useEffect(() => {
     setPageTitle('Showcase');
@@ -89,6 +127,7 @@ export function ShowcasePage() {
     placeholderData: keepPreviousData,
   });
   const [failed, setFailed] = useState<string | null>(null);
+  const [titlesOnly, setTitlesOnly] = useTitlesOnly();
   const change = useMutation({
     mutationFn: (call: () => Promise<unknown>) => call(),
     onSuccess: () => setFailed(null),
@@ -115,6 +154,14 @@ export function ShowcasePage() {
           ? ' Each merged PR starts as an auto entry, from its title and its “What it is for”: edit it, or tick several and fold them into one. Internal ones (CI, tests, docs, tooling…) are left out until you show them.'
           : ''}
       </p>
+      <fieldset className="segmented small showcase-view" aria-label="What each entry shows">
+        {([false, true] as const).map((v) => (
+          <label key={String(v)} className={titlesOnly === v ? 'active' : ''}>
+            <input type="radio" name="showcase-view" checked={titlesOnly === v} onChange={() => setTitlesOnly(v)} />
+            {v ? 'Titles only' : 'With blurbs'}
+          </label>
+        ))}
+      </fieldset>
       {failed ? (
         <p className="empty tone-danger" role="alert">
           {failed}
@@ -124,8 +171,11 @@ export function ShowcasePage() {
       <Group
         g={data.next}
         canEdit={data.canEdit}
+        drafting={data.drafting}
+        count={count}
         run={run}
         busy={change.isPending}
+        titlesOnly={titlesOnly}
         heading={<h2>Coming in the next release</h2>}
         when={
           latest ? (
@@ -141,8 +191,11 @@ export function ShowcasePage() {
           key={g.tag}
           g={g}
           canEdit={data.canEdit}
+          drafting={data.drafting}
+          count={count}
           run={run}
           busy={change.isPending}
+          titlesOnly={titlesOnly}
           when={
             <time className="muted release-when" dateTime={g.publishedAt ?? undefined}>
               released {new Date(g.publishedAt as string).toLocaleDateString()}
@@ -163,6 +216,19 @@ export function ShowcasePage() {
     </main>
   );
 }
+
+/** An entry opened to write: its drafted words when it has some, else its own. */
+const draftOf = (e: ShowcaseEntry): Draft => ({
+  id: e.id,
+  at: keyOf(e),
+  kind: e.kind,
+  title: e.draft?.title ?? e.title,
+  blurb: e.draft?.blurb ?? e.blurb,
+  held: e.held,
+  prs: e.prs,
+  olderPrs: e.olderPrs,
+  replaces: [],
+});
 
 const payload = (d: Draft) => ({
   kind: d.kind,
@@ -199,21 +265,29 @@ function foldOf(picked: ShowcaseEntry[]): Draft {
 function Group({
   g,
   canEdit,
+  drafting,
+  count,
   run,
   busy,
+  titlesOnly,
   heading,
   when,
   startOpen = false,
 }: {
   g: ShowcaseGroup;
   canEdit: boolean;
+  drafting: boolean;
+  /** The releases the page read: a plan is asked of the same. */
+  count: number;
   run: Run;
   busy: boolean;
+  titlesOnly: boolean;
   heading?: React.ReactNode;
   when: React.ReactNode;
   startOpen?: boolean;
 }) {
   const [open, setOpen] = useState(startOpen);
+  const qc = useQueryClient();
   const [opened, setDraft] = useState<Draft | null>(null);
   const [ticked, setPicked] = useState<string[]>([]);
   // Another editor's change can take an entry away (deleted, written, folded): its form and its tick go with it.
@@ -223,6 +297,7 @@ function Group({
   const body = useId();
   const title = g.tag && g.name && g.name !== g.tag && !g.name.endsWith(g.tag) ? `${g.tag} · ${g.name}` : g.tag;
   const auto = g.entries.filter((e) => e.auto).length;
+  const drafted = g.entries.filter((e) => e.draft).length;
   const save = async (d: Draft) => {
     const call =
       d.id === null
@@ -262,8 +337,9 @@ function Group({
         <span className="count">
           {plural(g.entries.length, 'entry', 'entries')}
           {canEdit && auto ? `, ${auto} auto` : ''}
+          {canEdit && drafted ? `, ${drafted} drafted` : ''}
         </span>
-        <CopyMarkdown g={g} />
+        <CopyMarkdown g={g} titlesOnly={titlesOnly} />
         {g.url ? (
           <a className="icon-button" href={g.url} target="_blank" rel="noreferrer" title={`${g.tag} on GitHub`}>
             <IconBrandGithubFilled size={16} />
@@ -272,6 +348,16 @@ function Group({
       </header>
       {open ? (
         <div className="card-body showcase-body" id={body}>
+          {g.headline ? <p className="showcase-headline">{g.headline}</p> : null}
+          {canEdit && (drafting || g.plan) ? (
+            <PlanPanel
+              g={g}
+              drafting={drafting}
+              count={count}
+              folding={!!draft}
+              onFold={(of, title, blurb) => setDraft({ ...foldOf(of), title, blurb })}
+            />
+          ) : null}
           {canEdit && g.entries.length > 1 ? (
             <div className="showcase-fold-bar">
               <span className="muted">
@@ -293,23 +379,26 @@ function Group({
           <Entries
             entries={g.entries}
             canEdit={canEdit}
+            titlesOnly={titlesOnly}
             picked={picked}
             onPick={(k, on) => setPicked((p) => (on ? [...p, k] : p.filter((x) => x !== k)))}
             editing={draft?.at ?? null}
             editor={draft && draft.at !== null ? form(draft) : null}
-            onEdit={(e) =>
-              setDraft({
-                id: e.id,
-                at: keyOf(e),
-                kind: e.kind,
-                title: e.title,
-                blurb: e.blurb,
-                held: e.held,
-                prs: e.prs,
-                olderPrs: e.olderPrs,
-                replaces: [],
-              })
-            }
+            onEdit={(e) => setDraft(draftOf(e))}
+            onAccept={(e) => {
+              // Its own write: another entry's form open meanwhile stays, with what was typed in it.
+              setPicked((p) => p.filter((k) => k !== keyOf(e)));
+              void run(() =>
+                api('/api/showcase/entries', { method: 'POST', body: JSON.stringify(payload(draftOf(e))) }),
+              );
+            }}
+            busy={busy}
+            drafting={drafting}
+            onRedraft={async (e, hint) => {
+              // Its own wait, up to half a minute: the other entries' buttons stay free meanwhile.
+              await api(`/api/showcase/drafts/${e.prs[0]?.number}`, { method: 'POST', body: JSON.stringify({ hint }) });
+              await qc.invalidateQueries({ queryKey: ['showcase'] });
+            }}
             onHide={(e) => {
               setPicked((p) => p.filter((k) => k !== keyOf(e)));
               void run(() => put(`/api/showcase/prs/${e.prs[0]?.number}`, { mark: 'hidden' }));
@@ -337,19 +426,28 @@ function Group({
   );
 }
 
-function CopyMarkdown({ g }: { g: ShowcaseGroup }) {
+function CopyMarkdown({ g, titlesOnly }: { g: ShowcaseGroup; titlesOnly: boolean }) {
   if (!g.entries.length) return null;
-  return <CopyText text={() => showcaseMarkdown(g)} />;
+  return (
+    <CopyText
+      text={() => showcaseMarkdown(g, { titlesOnly })}
+      title={
+        titlesOnly
+          ? 'Copy its entries’ titles as a Markdown changelog, ready to post'
+          : 'Copy its entries as a Markdown changelog, ready to post'
+      }
+    />
+  );
 }
 
 /** Copy as Markdown: what `text` gives, ready to post. */
-function CopyText({ text }: { text: () => string }) {
+function CopyText({ text, title }: { text: () => string; title: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <button
       type="button"
       className="button showcase-copy"
-      title="Copy its entries as a Markdown changelog, ready to post"
+      title={title}
       aria-label={copied ? 'Copied' : 'Copy as Markdown'}
       onClick={async () => {
         await navigator.clipboard.writeText(text());
@@ -365,24 +463,37 @@ function CopyText({ text }: { text: () => string }) {
 function Entries({
   entries,
   canEdit,
+  titlesOnly,
   picked,
   onPick,
   editing,
   editor,
   onEdit,
+  onAccept,
   onHide,
   onDelete,
+  busy,
+  drafting,
+  onRedraft,
 }: {
   entries: ShowcaseEntry[];
   canEdit: boolean;
+  titlesOnly: boolean;
   picked: string[];
   onPick: (key: string, on: boolean) => void;
   editing: string | null;
   editor: React.ReactNode;
   onEdit: (e: ShowcaseEntry) => void;
+  onAccept: (e: ShowcaseEntry) => void;
+  busy: boolean;
+  drafting: boolean;
+  /** Drafts an auto entry again with a hint; throws, saying why, when it couldn't. */
+  onRedraft: (e: ShowcaseEntry, hint: string) => Promise<void>;
   onHide: (e: ShowcaseEntry) => void;
   onDelete: (e: ShowcaseEntry) => void;
 }) {
+  // The auto entry whose hint is being written: one at a time.
+  const [hinting, setHinting] = useState<string | null>(null);
   if (!entries.length) return <p className="empty">Nothing merged to tell of yet.</p>;
   return (
     <>
@@ -396,18 +507,21 @@ function Entries({
               {of.map((e) => {
                 const key = keyOf(e);
                 if (key === editing) return <li key={key}>{editor}</li>;
+                // An editor reads the drafted words; the readers, the PR's own until they are accepted.
+                const title = e.draft?.title ?? e.title;
+                const blurb = e.draft?.blurb ?? e.blurb;
                 return (
-                  <li key={key} className={`showcase-entry${e.auto ? ' auto' : ''}`}>
+                  <li key={key} className={`showcase-entry${e.auto ? ' auto' : ''}${e.draft ? ' drafted' : ''}`}>
                     <div className="showcase-entry-head">
                       {canEdit ? (
                         <input
                           type="checkbox"
                           checked={picked.includes(key)}
                           onChange={(ev) => onPick(key, ev.target.checked)}
-                          aria-label={`Pick “${e.title}”`}
+                          aria-label={`Pick “${title}”`}
                         />
                       ) : null}
-                      <b className="showcase-entry-title">{e.title}</b>
+                      <b className="showcase-entry-title">{title}</b>
                       {e.roadmap !== null ? (
                         <span
                           className="tag tone-teal"
@@ -415,9 +529,21 @@ function Entries({
                         >
                           <IconMapRoute size={12} aria-hidden /> From the roadmap
                         </span>
+                      ) : e.draft ? (
+                        <span
+                          className="tag tone-teal"
+                          title="Drafted from its PR: readers see its own words until you accept it"
+                        >
+                          Drafted
+                        </span>
                       ) : canEdit && e.auto ? (
                         <span className="tag tone-muted" title="Made from its PR: edit it to write it in your words">
                           Auto
+                        </span>
+                      ) : null}
+                      {e.highlight ? (
+                        <span className="tag tone-violet" title="One of this release's highlights">
+                          <IconStarFilled size={12} aria-hidden /> Highlight
                         </span>
                       ) : null}
                       {e.held ? (
@@ -427,6 +553,30 @@ function Entries({
                       ) : null}
                       {canEdit ? (
                         <span className="showcase-entry-actions">
+                          {e.draft ? (
+                            <button
+                              type="button"
+                              className="button showcase-accept"
+                              title="Accept the drafted words: readers see them"
+                              disabled={busy}
+                              onClick={() => onAccept(e)}
+                            >
+                              <IconCheck size={14} aria-hidden /> Accept
+                            </button>
+                          ) : null}
+                          {drafting && e.auto ? (
+                            <button
+                              type="button"
+                              className="icon-button"
+                              title="Redraft, with a hint"
+                              aria-label="Redraft with a hint"
+                              aria-expanded={hinting === key}
+                              aria-controls={hinting === key ? `hint-${key}` : undefined}
+                              onClick={() => setHinting(hinting === key ? null : key)}
+                            >
+                              <IconRefresh size={14} aria-hidden />
+                            </button>
+                          ) : null}
                           <button type="button" className="icon-button" title="Edit" onClick={() => onEdit(e)}>
                             <IconPencil size={14} aria-label="Edit" />
                           </button>
@@ -452,7 +602,23 @@ function Entries({
                         </span>
                       ) : null}
                     </div>
-                    {e.blurb ? <p className="showcase-blurb">{e.blurb}</p> : null}
+                    {blurb && !titlesOnly ? <p className="showcase-blurb">{blurb}</p> : null}
+                    {e.draft ? (
+                      <p className="showcase-draft-of muted">
+                        Readers see “{e.title}” until you accept it.
+                        {e.draft.by ? ` Redrafted by ${e.draft.by}${e.draft.hint ? `: “${e.draft.hint}”` : ''}.` : ''}
+                      </p>
+                    ) : null}
+                    {hinting === key ? (
+                      <HintForm
+                        id={`hint-${key}`}
+                        onCancel={() => setHinting(null)}
+                        onRedraft={async (hint) => {
+                          await onRedraft(e, hint);
+                          setHinting(null);
+                        }}
+                      />
+                    ) : null}
                     <div className="showcase-prs">
                       {e.prs.map((p) => (
                         <PrLink key={p.number} p={p} />
@@ -498,6 +664,255 @@ function LeftOut({ prs, onShow }: { prs: LeftOutPr[]; onShow: (p: LeftOutPr) => 
         ))}
       </ul>
     </details>
+  );
+}
+
+/** The entry a plan names by one of its PRs, as the release reads now. */
+const entryOf = (g: ShowcaseGroup, n: number) => g.entries.find((e) => e.prs.some((p) => p.number === n));
+const named = (g: ShowcaseGroup, ns: readonly number[]) =>
+  ns.map((n) => entryOf(g, n)).filter((e): e is ShowcaseEntry => !!e);
+
+/**
+ * A release's plan, the editors': ask for one, then use it (its headline as
+ * edited here, its highlights and order everyone's), fold what it says is
+ * one feature, or dismiss it. Each call waits on its own: the page's other
+ * buttons stay free.
+ */
+function PlanPanel({
+  g,
+  drafting,
+  count,
+  folding,
+  onFold,
+}: {
+  g: ShowcaseGroup;
+  drafting: boolean;
+  count: number;
+  folding: boolean;
+  onFold: (entries: ShowcaseEntry[], title: string, blurb: string) => void;
+}) {
+  const qc = useQueryClient();
+  const release = encodeURIComponent(g.planKey);
+  const plan = g.plan;
+  const suggestion = plan?.suggestion ?? null;
+  // A suggestion asked since the plan in use was: to read and use. Once used, only its folds still to do stay.
+  const fresh = !!suggestion && (!plan?.acceptedAt || (plan.suggestedAt ?? '').localeCompare(plan.acceptedAt) > 0);
+  const [headline, setHeadline] = useState(suggestion?.headline ?? '');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  // A new suggestion brings its headline.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new suggestion resets what was typed.
+  useEffect(() => setHeadline(suggestion?.headline ?? ''), [plan?.suggestedAt]);
+  const act = async (what: string, call: () => Promise<unknown>) => {
+    setBusy(what);
+    setFailed(null);
+    try {
+      await call();
+      await qc.invalidateQueries({ queryKey: ['showcase'] });
+    } catch (err) {
+      setFailed((err as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const ask = () =>
+    act('plan', () => api(`/api/showcase/plans/${release}?count=${count}`, { method: 'POST', body: '{}' }));
+  // A fold still to do: its entries still apart.
+  const folds = (suggestion?.folds ?? [])
+    .map((f) => ({ ...f, of: [...new Set(named(g, f.entries))] }))
+    .filter((f) => f.of.length >= 2);
+  const foldsList = folds.length ? (
+    <div>
+      <span className="muted">One feature, in several entries</span>
+      <ul className="showcase-plan-folds">
+        {folds.map((f) => (
+          <li key={f.entries.join('-')}>
+            <b>{f.title}</b>
+            <span className="muted"> from {f.of.map((e) => `“${e.draft?.title ?? e.title}”`).join(', ')}</span>
+            <button
+              type="button"
+              className="button showcase-plan-small"
+              disabled={folding}
+              onClick={() => onFold(f.of, f.title, f.blurb)}
+            >
+              <IconStack2 size={14} aria-hidden /> Fold these
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  ) : null;
+  return (
+    <section className="showcase-plan" aria-label="Release plan">
+      {plan?.accepted ? (
+        <p className="showcase-plan-in-use muted">
+          Plan in use{plan.acceptedBy ? `, by ${plan.acceptedBy}` : ''}: its headline, highlights and order are
+          everyone's.
+          {plan.headlineHeld
+            ? ' Its headline is kept from the readers: an entry it was planned with is held until released.'
+            : ''}{' '}
+          <button
+            type="button"
+            className="button showcase-plan-small"
+            disabled={!!busy}
+            onClick={() => act('drop', () => api(`/api/showcase/plans/${release}`, { method: 'DELETE' }))}
+          >
+            Stop using it
+          </button>
+        </p>
+      ) : null}
+      {drafting ? (
+        <button type="button" className="button" disabled={!!busy} onClick={ask}>
+          <IconWand size={14} aria-hidden />{' '}
+          {busy === 'plan' ? 'Planning…' : suggestion || plan?.accepted ? 'Plan again' : 'Plan this release'}
+        </button>
+      ) : null}
+      {fresh && suggestion ? (
+        <div className="card showcase-plan-suggestion">
+          <p className="muted">
+            Suggested{plan?.suggestedBy ? `, asked by ${plan.suggestedBy}` : ''}: readers see nothing of it until it is
+            used.
+          </p>
+          <label className="idea-field">
+            <span>Headline</span>
+            <input
+              className="field"
+              value={headline}
+              maxLength={HEADLINE_MAX}
+              onChange={(ev) => setHeadline(ev.target.value)}
+            />
+          </label>
+          {suggestion.highlights.length ? (
+            <div>
+              <span className="muted">Highlights</span>
+              <ol className="showcase-plan-list">
+                {named(g, suggestion.highlights).map((e) => (
+                  <li key={e.prs[0]?.number}>{e.draft?.title ?? e.title}</li>
+                ))}
+              </ol>
+            </div>
+          ) : null}
+          <details>
+            <summary className="muted">Order, what users notice most first</summary>
+            <ol className="showcase-plan-list">
+              {named(g, suggestion.order).map((e) => (
+                <li key={e.prs[0]?.number}>{e.draft?.title ?? e.title}</li>
+              ))}
+            </ol>
+          </details>
+          {foldsList}
+          <div className="idea-actions">
+            <button
+              type="button"
+              className="button primary"
+              disabled={!!busy || !headline.trim()}
+              onClick={() =>
+                act('use', () =>
+                  api(`/api/showcase/plans/${release}/accepted`, {
+                    method: 'PUT',
+                    // The suggestion read here: another asked for meanwhile is refused, to be read first.
+                    body: JSON.stringify({ headline, suggestedAt: plan?.suggestedAt }),
+                  }),
+                )
+              }
+            >
+              Use this plan
+            </button>
+            <button
+              type="button"
+              className="button"
+              disabled={!!busy}
+              onClick={() =>
+                act('dismiss', () => api(`/api/showcase/plans/${release}/suggestion`, { method: 'DELETE' }))
+              }
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {!fresh && foldsList ? (
+        <div className="card showcase-plan-suggestion">
+          {foldsList}
+          <div className="idea-actions">
+            <button
+              type="button"
+              className="button showcase-plan-small"
+              disabled={!!busy}
+              onClick={() =>
+                act('dismiss', () => api(`/api/showcase/plans/${release}/suggestion`, { method: 'DELETE' }))
+              }
+            >
+              Dismiss these folds
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {failed ? (
+        <p className="tone-danger showcase-plan-failed" role="alert">
+          {failed}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+/**
+ * A hint to draft an auto entry again with: sent, it waits for the new
+ * draft (a few seconds), and says here why when there is none.
+ */
+function HintForm({
+  id,
+  onRedraft,
+  onCancel,
+}: {
+  id: string;
+  onRedraft: (hint: string) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [hint, setHint] = useState('');
+  const [drafting, setDrafting] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  return (
+    <form
+      id={id}
+      className="showcase-hint"
+      aria-label="Redraft with a hint"
+      onSubmit={async (ev) => {
+        ev.preventDefault();
+        setDrafting(true);
+        setFailed(null);
+        try {
+          await onRedraft(hint);
+        } catch (err) {
+          setFailed((err as Error).message);
+        } finally {
+          setDrafting(false);
+        }
+      }}
+    >
+      <input
+        className="field"
+        aria-label="Hint"
+        value={hint}
+        maxLength={HINT_MAX}
+        placeholder="A hint (optional): shorter, mention the keybind…"
+        onChange={(ev) => setHint(ev.target.value)}
+        // biome-ignore lint/a11y/noAutofocus: opened by the reader's own click, to type at once.
+        autoFocus
+      />
+      <button className="button primary" type="submit" disabled={drafting}>
+        {drafting ? 'Drafting…' : 'Redraft'}
+      </button>
+      <button className="button" type="button" onClick={onCancel} disabled={drafting}>
+        Cancel
+      </button>
+      {failed ? (
+        <p className="showcase-hint-failed tone-danger" role="alert">
+          {failed}
+        </p>
+      ) : null}
+    </form>
   );
 }
 
@@ -633,7 +1048,9 @@ function Roadmap({ items, canEdit, run, busy }: { items: RoadmapItem[]; canEdit:
         </h2>
         <span className="muted release-when">planned, not promised</span>
         <span className="count">{plural(items.filter((i) => i.status !== 'dropped').length, 'item')}</span>
-        {items.length ? <CopyText text={() => roadmapMarkdown(items)} /> : null}
+        {items.length ? (
+          <CopyText text={() => roadmapMarkdown(items)} title="Copy the roadmap as Markdown, ready to post" />
+        ) : null}
       </header>
       <div className="card-body showcase-body">
         {canEdit && !draft ? (

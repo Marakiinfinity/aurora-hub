@@ -6,8 +6,10 @@
 //   {"machine":"desk","version":"1","tasks":[{"name":"avatar-gaze",
 //    "branch":"feat/avatar-gaze","lastCommitAt":"…","lastCommit":"Add …",
 //    "lastChangeAt":"…","agentAt":"…","changedFiles":3,"ahead":2,
+//    "upstream":"set","unpushed":1,"rulesBehind":["AGENTS.md"],
 //    "sessions":[{"id":"3f9a1c2e","state":"working","startedAt":"…","lastAt":"…"}]}],
-//    "sessions":[…]}   ← Claude Code sessions in the main checkout
+//    "sessions":[…],   ← Claude Code sessions in the main checkout
+//    "hook":"on","rulesBehind":[]}   ← the main checkout's; the desktop app's only
 
 import { and, eq, lt, notInArray } from 'drizzle-orm';
 import { z } from 'zod';
@@ -34,6 +36,9 @@ const text = (max: number) =>
     .string()
     .transform((s) => printable(s).trim())
     .transform((s) => (s.length > max ? `${s.slice(0, max - 1)}…` : s));
+
+/** A PC's name as reports store it: the briefing's `machine` is read the same way. */
+export const machineName = text(40).pipe(z.string().min(1));
 
 const time = z
   .string()
@@ -63,6 +68,12 @@ const session = z.object({
   // An unknown kind (a newer reporter) is no reason to refuse the report: it reads as unknown.
   waitingFor: z.enum(['permission', 'question', 'reply']).nullish().catch(null),
 });
+/** The agent rule files main changed since a checkout left it (src/widgets/work.ts). */
+export const MAX_RULES = 10;
+const rulesBehind = firstOf(text(200).pipe(z.string().min(1)), MAX_RULES)
+  .nullish()
+  .catch(null);
+
 /** A commit id (SHA-1, or SHA-256 for such repositories). */
 const sha = z.string().regex(/^([0-9a-f]{40}|[0-9a-f]{64})$/);
 const sessions = firstOf(session, MAX_SESSIONS).nullish();
@@ -78,14 +89,20 @@ const task = z.object({
   ahead: count,
   head: sha.nullish(),
   parents: z.array(sha).max(4).nullish(),
+  // The desktop app's, not the script's: unknown when absent.
+  upstream: z.enum(['set', 'gone', 'none']).nullish().catch(null),
+  unpushed: count,
+  rulesBehind,
   sessions,
 });
 
 export const reportSchema = z.object({
-  machine: text(40).pipe(z.string().min(1)),
+  machine: machineName,
   version: text(20).nullish(),
   tasks: firstOf(task, MAX_TASKS),
   sessions,
+  hook: z.enum(['on', 'partial', 'off']).nullish().catch(null),
+  rulesBehind,
 });
 
 export type Report = z.infer<typeof reportSchema>;
@@ -114,21 +131,23 @@ export async function storeReport(db: Db, userId: number, report: Report, now: D
   // Two worktrees can't share a folder name; a duplicate in the list keeps the first.
   const seen = new Set<string>();
   const tasks = report.tasks.filter((t) => !seen.has(t.name) && seen.add(t.name));
+  const reporter = {
+    version: report.version ?? null,
+    sessions: sessionRows(report.sessions, now),
+    hook: report.hook ?? null,
+    rulesBehind: report.rulesBehind ?? null,
+    reportedAt: at,
+  };
   await db.transaction(async (tx) => {
     await tx
       .insert(agentReporters)
       .values({
         userId,
         machine: report.machine,
-        version: report.version ?? null,
-        sessions: sessionRows(report.sessions, now),
         firstSeenAt: at,
-        reportedAt: at,
+        ...reporter,
       })
-      .onConflictDoUpdate({
-        target: [agentReporters.userId, agentReporters.machine],
-        set: { version: report.version ?? null, sessions: sessionRows(report.sessions, now), reportedAt: at },
-      });
+      .onConflictDoUpdate({ target: [agentReporters.userId, agentReporters.machine], set: reporter });
     const mine = and(eq(agentTasks.userId, userId), eq(agentTasks.machine, report.machine));
     await tx.delete(agentTasks).where(
       tasks.length
@@ -153,6 +172,10 @@ export async function storeReport(db: Db, userId: number, report: Report, now: D
         sessions: sessionRows(t.sessions, now),
         head: t.head ?? null,
         parents: t.parents ?? [],
+        upstream: t.upstream ?? null,
+        // A branch deleted on the remote has its squashed commits on no remote: not counted.
+        unpushed: t.upstream === 'set' || t.upstream === 'none' ? (t.unpushed ?? null) : null,
+        rulesBehind: t.rulesBehind ?? null,
       };
       await tx
         .insert(agentTasks)
@@ -181,6 +204,8 @@ export async function loadAgentTasks(db: Db) {
       machine: agentReporters.machine,
       reportedAt: agentReporters.reportedAt,
       sessions: agentReporters.sessions,
+      hook: agentReporters.hook,
+      rulesBehind: agentReporters.rulesBehind,
       task: agentTasks,
     })
     .from(agentReporters)

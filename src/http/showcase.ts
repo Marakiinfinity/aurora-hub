@@ -8,15 +8,24 @@
 //   PUT    /api/showcase/prs/:number   {mark: 'hidden' | 'shown' | null}: left out, shown, or as its type says
 //   PUT    /api/showcase/roadmap/:issue {kind, title, blurb}: an open issue on the roadmap, or its words changed
 //   DELETE /api/showcase/roadmap/:issue  off the roadmap
+//   POST   /api/showcase/drafts/:number {hint?}: an auto entry drafted again, with an editor's hint
+//                                      → {title, blurb, hint, by}; only while the Hub drafts (a Claude API key)
+//   POST   /api/showcase/plans/:release?count=  a release's plan suggested (by its planKey) → the plan
+//   PUT    /api/showcase/plans/:release/accepted {headline, suggestedAt}: the suggestion read, accepted: everyone's
+//   DELETE /api/showcase/plans/:release   the plan dropped, suggested and accepted
+//   DELETE /api/showcase/plans/:release/suggestion  the suggestion dismissed, the plan accepted kept
 //
 // The planners and the community managers write, from the Hub's own page
 // (a session, the same origin): no agent's token. Kept in the Hub's
-// database: nothing reaches GitHub.
+// database: nothing reaches GitHub; a redraft sends the PR's text and the
+// hint to the Claude API (src/showcase/drafter.ts).
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type {} from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
 import type { Db } from '../db/client.js';
+import type { ShowcaseDrafter } from '../showcase/drafter.js';
+import { acceptPlan, dismissSuggestion, dropPlan } from '../showcase/plans.js';
 import {
   createEntry,
   deleteEntry,
@@ -26,14 +35,31 @@ import {
   markPr,
   putRoadmap,
 } from '../showcase/store.js';
-import { canEditShowcase, entryDraftOf, roadmapDraftOf } from '../widgets/showcase.js';
+import {
+  canEditShowcase,
+  entryDraftOf,
+  HEADLINE_MAX,
+  HINT_MAX,
+  roadmapDraftOf,
+  type ShowcaseModel,
+} from '../widgets/showcase.js';
 import { findRepoId } from '../widgets/snapshot.js';
 
 export interface ShowcaseOptions {
   db: Db;
   publicUrl: string;
   repo: { owner: string; name: string };
+  /** The Hub's drafter, when it drafts (a Claude API key): none, no redraft. */
+  drafter?: Pick<ShowcaseDrafter, 'redraft' | 'planRelease'>;
+  /** The Showcase as the asking editor reads it (src/http/pages.ts): the release a plan is asked for. */
+  showcase?: (req: FastifyRequest, count?: string) => Promise<ShowcaseModel>;
 }
+
+/** Release plans one person asks at most a minute: each is a paid call, of a whole release. */
+export const PLANS_PER_MINUTE = 5;
+
+/** Redrafts one person asks at most a minute: each is a paid call. */
+export const REDRAFTS_PER_MINUTE = 10;
 
 export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions) {
   const origin = new URL(o.publicUrl).origin;
@@ -127,6 +153,82 @@ export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions)
     const issue = idOf(req, 'issue');
     if (!issue) return reply.code(400).send({ error: 'not an issue number' });
     if (!(await deleteRoadmap(o.db, issue))) return reply.code(404).send({ error: `#${issue} is not on the roadmap` });
+    return reply.code(204).send();
+  });
+
+  // Each person's redrafts of the last minute, counted by login: not by address, which a team shares.
+  const redrafts = new Map<string, number[]>();
+  const planned = new Map<string, number[]>();
+  /** Whether a person may ask one more of these this minute: counted when they may. */
+  const allowed = (asked: Map<string, number[]>, login: string, max: number) => {
+    const now = Date.now();
+    const recent = (asked.get(login) ?? []).filter((t) => now - t < 60_000);
+    if (recent.length >= max) return false;
+    asked.set(login, [...recent, now]);
+    return true;
+  };
+  /** A release's plan key from the URL (ShowcaseGroup.planKey). */
+  const releaseOf = (req: FastifyRequest) => (req.params as { release: string }).release;
+  app.post('/api/showcase/drafts/:number', writes, async (req, reply) => {
+    if (!o.drafter) return reply.code(503).send({ error: 'the Hub drafts no entries: no Claude API key' });
+    const number = idOf(req, 'number');
+    if (!number) return reply.code(400).send({ error: 'not a PR number' });
+    const hint = (req.body as { hint?: unknown } | undefined)?.hint ?? null;
+    if (hint !== null && typeof hint !== 'string') return reply.code(400).send({ error: 'the hint is text' });
+    const text = hint?.replace(/\s+/g, ' ').trim() || null;
+    if (text && text.length > HINT_MAX)
+      return reply.code(400).send({ error: `the hint is longer than ${HINT_MAX} characters` });
+    if (!allowed(redrafts, user(req).login.toLowerCase(), REDRAFTS_PER_MINUTE))
+      return reply.code(429).send({ error: `${REDRAFTS_PER_MINUTE} redrafts a minute at most: try again in a minute` });
+    const got = await o.drafter.redraft(number, text, user(req).login);
+    if (got === 'missing')
+      return reply.code(404).send({ error: `#${number} is not a merged PR of the releases shown` });
+    if (got === 'not auto')
+      return reply.code(409).send({ error: `#${number} has no auto entry: written, hidden or internal` });
+    if ('error' in got) return reply.code(502).send({ error: `no draft: ${got.error}` });
+    return got;
+  });
+
+  app.post('/api/showcase/plans/:release', writes, async (req, reply) => {
+    if (!o.drafter || !o.showcase)
+      return reply.code(503).send({ error: 'the Hub plans no release: no Claude API key' });
+    const release = releaseOf(req);
+    const model = await o.showcase(req, (req.query as { count?: string }).count);
+    const g = [model.next, ...model.releases].find((x) => x.planKey === release);
+    if (!g) return reply.code(404).send({ error: 'no such release on the Showcase' });
+    if (!allowed(planned, user(req).login.toLowerCase(), PLANS_PER_MINUTE))
+      return reply.code(429).send({ error: `${PLANS_PER_MINUTE} plans a minute at most: try again in a minute` });
+    const got = await o.drafter.planRelease(g, user(req).login);
+    if (got === 'off') return reply.code(503).send({ error: 'the Hub plans no release: no Claude API key' });
+    if (got === 'empty') return reply.code(409).send({ error: 'nothing to plan: the release has no entry' });
+    if ('error' in got) return reply.code(502).send({ error: `no plan: ${got.error}` });
+    return got;
+  });
+
+  app.put('/api/showcase/plans/:release/accepted', writes, async (req, reply) => {
+    const body = req.body as { headline?: unknown; suggestedAt?: unknown } | undefined;
+    const raw = body?.headline;
+    if (typeof body?.suggestedAt !== 'string') return reply.code(400).send({ error: 'which suggestion: suggestedAt' });
+    // One line: it opens the release's changelog.
+    const headline = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
+    if (!headline) return reply.code(400).send({ error: 'a plan has a headline' });
+    if (headline.length > HEADLINE_MAX)
+      return reply.code(400).send({ error: `the headline is longer than ${HEADLINE_MAX} characters` });
+    const got = await acceptPlan(o.db, releaseOf(req), headline, body.suggestedAt, user(req).login);
+    if (got === 'none') return reply.code(409).send({ error: 'no plan suggested for this release: plan it first' });
+    if (got === 'changed')
+      return reply.code(409).send({ error: 'another plan was asked for meanwhile: read it before using it' });
+    return reply.code(204).send();
+  });
+
+  app.delete('/api/showcase/plans/:release/suggestion', writes, async (req, reply) => {
+    if (!(await dismissSuggestion(o.db, releaseOf(req))))
+      return reply.code(404).send({ error: 'no plan suggested for this release' });
+    return reply.code(204).send();
+  });
+
+  app.delete('/api/showcase/plans/:release', writes, async (req, reply) => {
+    if (!(await dropPlan(o.db, releaseOf(req)))) return reply.code(404).send({ error: 'no plan for this release' });
     return reply.code(204).send();
   });
 }

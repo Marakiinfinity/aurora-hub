@@ -473,8 +473,8 @@ function Tokens() {
         A <b>read</b> token is for your own scripts, tools and agents: it reads the Hub's API as you, nothing else. Send
         it as <code>Authorization: Bearer hub_…</code> to <code>/api/v1/today</code> (your Today, for an agent),{' '}
         <code>/api/prs</code> or <code>/api/widgets/&lt;id&gt;</code>. A <b>report</b> token is for the agent-task
-        reporter below: it only sends your tasks, and reads your Act now count for the tray, nothing else. A token stops
-        working when it expires, or if you leave the team.
+        reporter below: it only sends your tasks, and reads your Act now count for the tray and your tasks' briefing for
+        Claude, nothing else. A token stops working when it expires, or if you leave the team.
       </p>
 
       {made ? <NewToken made={made} /> : null}
@@ -646,7 +646,8 @@ export function Reporter() {
       <p className="hint">
         Shows your agents' tasks in <b>Work in progress</b>: every Aurora worktree on your PC (the ones{' '}
         <code>new-task.ps1</code> makes), with its branch, last commit and when it last changed. It sends names, times
-        and counts only: no paths, no code.
+        and counts (the desktop app also the agent rule files main changed since a task, by name): no other path, no
+        code.
       </p>
       <p className="hint">
         <b>1.</b> Make a token for it (a <b>report</b> one: it can only send your tasks):
