@@ -165,11 +165,12 @@ describe('the highlights routes', () => {
     // The picker: who sees #11. No role has a rule here: each sees their own work, and bob his Areas'.
     await setAreas(db, 'bob', ['good first issue'], 'pm');
     await widgets.refresh();
+    // Who sees it: bob would come across it through his Areas; pm sees it, a planner, but has it in no queue.
     expect((await read('pm', '/api/highlights/11/people')).json().people).toEqual([
-      { login: 'bob', roles: ['dev'], sees: true },
-      { login: 'Carla', roles: ['contributor'], sees: false },
-      { login: 'Dana', roles: ['contributor'], sees: false },
-      { login: 'pm', roles: ['dev', 'planner'], sees: true },
+      { login: 'bob', roles: ['dev'], sees: true, queue: null, area: 'good first issue' },
+      { login: 'Carla', roles: ['contributor'], sees: false, queue: null, area: null },
+      { login: 'Dana', roles: ['contributor'], sees: false, queue: null, area: null },
+      { login: 'pm', roles: ['dev', 'planner'], sees: true, queue: null, area: null },
     ]);
     // Never a way round someone's access.
     expect((await send('pm', 'PUT', '/api/highlights/10', { for: ['carla'] })).json()).toEqual({
@@ -225,6 +226,33 @@ describe('the highlights routes', () => {
     await widgets.refresh();
     expect(await today('bob')).toContainEqual([16, 'highlighted', false, { note: null, personal: true }]);
     expect((await send('bob', 'PUT', '/api/contribute/claims/16')).statusCode).toBe(404);
+  });
+
+  it('say who sees an item: where it stands in each queue, as Who sees it shows', async () => {
+    await setAreas(db, 'bob', ['good first issue'], 'pm');
+    expect((await send('pm', 'PUT', '/api/highlights/11', { for: ['bob'] })).statusCode).toBe(204);
+    await widgets.refresh();
+    const people = async (n: number) =>
+      (await read('pm', `/api/highlights/${n}/people`)).json() as {
+        people: { login: string; queue: unknown; area: string | null }[];
+        author: unknown;
+        priority: string | null;
+      };
+    // Highlighted for him, after his own #12: second of two, on his My queue card.
+    const eleven = await people(11);
+    expect(eleven.people.find((p) => p.login === 'bob')).toMatchObject({
+      queue: { stage: 'next', place: 2, of: 2, top: true, highlighted: true },
+      area: null,
+    });
+    expect(eleven).toMatchObject({ author: null, priority: null });
+    // Carla's issue in progress: In flight, after her Todo #16, so off the card.
+    expect((await people(13)).people.find((p) => p.login === 'Carla')).toMatchObject({
+      queue: { stage: 'flight', place: 2, of: 2, top: false, highlighted: false },
+    });
+    // His own Todo issue comes first.
+    expect((await people(12)).people.find((p) => p.login === 'bob')).toMatchObject({
+      queue: { stage: 'next', place: 1, top: true },
+    });
   });
 
   it('go by themselves when their issue closes, with a line in the history', async () => {

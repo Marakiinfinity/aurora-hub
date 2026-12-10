@@ -218,6 +218,27 @@ removes the highlight at once, with **Undo** for 8 seconds instead of a
 confirm (Undo sets it again, as the planner's, with the same people and
 note).
 
+Under the highlight bar, **Who sees it** tells the planner, by name, where
+the item stands for the team, in up to four lines: **Near the top** (among
+the first five of someone's Act now and Up next, their My queue card),
+**Further down** (in their queue, only on Today), each with its place in
+their Today ("2nd") and a green star when it is highlighted for them;
+**Author** (a PR's, and where it stands for them); and **Can see it** (not
+in their queue, but a label or an epic of their Areas, or the Team Focus,
+brings it to them; what matched after their name; devs only, a maintainer
+included). Each queue is the person's own Today, every role counted: a PR
+ready to merge names the maintainers who have it in Act now, an issue
+nobody is on the planners who have it as theirs to staff (the reason shows
+on hover). Seeing an item is never enough: wide access alone puts nothing
+in a queue and matches no Area. The planner reading the card isn't listed,
+but as the author: their own Today says where it stands. An item with no
+Priority says so: even highlighted, it comes after their prioritized work.
+The editor's suggestions say the same of each person ("In their queue · Up
+next, 14th of 16", or "Can see it · not in their queue"). Both read
+`GET /api/highlights/:number/people` (`src/widgets/reach.ts`), asked again
+with each new snapshot, so a highlight just saved shows in the queues once
+the Hub has recomputed them.
+
 A highlighted item goes to the top of its own Priority, in every stage and
 list built on that order (Today's stages, the PRs suggested for review,
 Contribute's offers, Your epics): a highlighted Medium comes after every

@@ -31,6 +31,7 @@ import { PrTags } from './PrRow';
 import { follow, prPath, signIn, useNavigations } from './route';
 import { Ago, Since } from './time';
 import type { PrCheck, PrDetail } from './types';
+import { WhoSeesIt } from './WhoSeesIt';
 import { InlineCode } from './widgets';
 
 const OpenPr = createContext<(n: number) => void>(() => {});
@@ -263,6 +264,7 @@ export function Detail({ number, d }: { number: number; d: PrDetail }) {
         )}
       </dl>
       {d.claim && p ? <ReviewClaim number={p.number} claim={d.claim} /> : null}
+      <WhoSeesIt n={number} open={d.state === 'open'} />
 
       <h3>Checks{d.checks.length ? ` (${d.checks.length}${failed ? `, ${failed} failed` : ''})` : ''}</h3>
       {d.checks.length ? (

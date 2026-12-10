@@ -28,6 +28,7 @@ import { epicPath, follow, milestonePath, prPath, signIn, useNavigations } from 
 import { openSettingsAt } from './Settings';
 import { Since } from './time';
 import type { IssueDetail } from './types';
+import { WhoSeesIt } from './WhoSeesIt';
 
 const OpenIssue = createContext<(n: number) => void>(() => {});
 const ShownIssue = createContext<{ number: number | null; close: () => void }>({ number: null, close: () => {} });
@@ -244,6 +245,7 @@ function IssueFacts({ d }: { d: IssueDetail }) {
           </>
         ) : null}
       </dl>
+      <WhoSeesIt n={d.number} open={!closed} />
 
       <h3>Pull requests</h3>
       {d.prs.length || d.merged.length ? (

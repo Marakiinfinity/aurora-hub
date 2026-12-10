@@ -1013,6 +1013,10 @@ on Builds.
   planners only): the planner's highlight under the title, set and edited
   in place, with Undo once removed
   ([Highlights](priorities.md#highlights)).
+- **Who sees it** (the same places, under it): who has the item near the
+  top of their queue, further down, its author, and who could come across
+  it through their Areas or the Team Focus, by name, from each person's
+  own Today ([Highlights](priorities.md#highlights)).
 - **Description** (side panel): what an open PR's description misses, in
   the description check's own words, for PRs ready for review (the check
   skips drafts). The rules are a port of `scripts/tools/pr-description.ps1`
