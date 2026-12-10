@@ -306,10 +306,17 @@ export interface RoadmapIssue {
   url: string | null;
 }
 
-export type RoadmapStatus = 'planned' | 'in-progress' | 'dropped';
+export type RoadmapStatus = 'planned' | 'in-progress' | 'dropped' | 'shared';
 
-export interface RoadmapItem extends Omit<RoadmapRow, 'addedAt'> {
-  /** `dropped`: its issue closed (or is gone) with no PR merged for it: the editors' alone, to take off or keep. */
+export interface RoadmapItem extends Omit<RoadmapRow, 'addedAt' | 'issue'> {
+  /** Its issue; null for a reader whose access doesn't show the issue: its words, not its number. */
+  issue: number | null;
+  /**
+   * `dropped`: its issue closed (or is gone) with no PR merged for it;
+   * `shared`: shipped by PRs another item's entry took (a PR naming both):
+   * both the editors' alone, to take off or keep. A reader the issue is
+   * hidden from reads `planned`: the board's Status is the issue's.
+   */
   status: RoadmapStatus;
   url: string | null;
 }
@@ -403,19 +410,29 @@ export function buildShowcase({
     });
   }
   // A roadmap item shipped: the PRs naming its issue, no entry telling of them, read as one entry in its
-  // words, under the release of the newest. Its type doesn't leave a PR out (it was picked); a hide does.
-  const fromRoadmap = new Map<number, ReleasePr[]>();
+  // words in each release they merged in (a release's notes stay as they were). Its type doesn't leave a
+  // PR out (it was picked); a hide does. A PR naming two items goes to the first picked.
+  const fromRoadmap = new Map<string, { item: RoadmapRow; at: number; prs: ReleasePr[] }>();
+  const sharedOut = new Set<number>();
   for (const p of byNumber.values()) {
     if (told.has(p.number) || marks.get(p.number) === 'hidden') continue;
     const named = names.get(p.number) ?? [];
-    const item = picked.find((r) => named.includes(r.issue));
-    if (item) fromRoadmap.set(item.issue, [...(fromRoadmap.get(item.issue) ?? []), p]);
+    const items = picked.filter((r) => named.includes(r.issue));
+    if (!items.length) continue;
+    const [item, ...others] = items;
+    for (const o of others) sharedOut.add(o.issue);
+    const at = groupOf.get(p.number) as number;
+    const key = `${item.issue}@${at}`;
+    const got = fromRoadmap.get(key) ?? { item, at, prs: [] };
+    got.prs.push(p);
+    fromRoadmap.set(key, got);
   }
-  for (const r of picked) {
-    const prs = (fromRoadmap.get(r.issue) ?? []).sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
-    if (!prs.length) continue;
+  const gotEntry = new Set<number>();
+  for (const { item: r, at, prs: all } of fromRoadmap.values()) {
+    const prs = all.sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
+    gotEntry.add(r.issue);
     for (const p of prs) told.add(p.number);
-    entriesIn[groupOf.get(prs[0].number) as number].push({
+    entriesIn[at].push({
       id: null,
       auto: true,
       kind: r.kind,
@@ -496,17 +513,28 @@ export function buildShowcase({
     };
   });
   const onRoadmap = picked.flatMap((r): RoadmapItem[] => {
-    if (shipped.has(r.issue)) return [];
     const issue = issues.get(r.issue);
-    const status: RoadmapStatus =
-      !issue || issue.state === 'closed'
+    // Shipped: off the roadmap, unless its PRs went to another item's entry, which the editors see.
+    if (shipped.has(r.issue) && (gotEntry.has(r.issue) || !sharedOut.has(r.issue))) return [];
+    const status: RoadmapStatus = shipped.has(r.issue)
+      ? 'shared'
+      : !issue || issue.state === 'closed'
         ? 'dropped'
         : issue.boardStatus?.toLowerCase() === 'in progress'
           ? 'in-progress'
           : 'planned';
-    if (status === 'dropped' && !canEdit) return [];
+    if ((status === 'dropped' || status === 'shared') && !canEdit) return [];
     const { addedAt: _, ...item } = r;
-    return [{ ...item, status, url: issue?.url ?? null }];
+    // An issue the reader's access hides: its words, not its number nor its board column.
+    const hidden = !canEdit && !issue?.url;
+    return [
+      {
+        ...item,
+        issue: hidden ? null : r.issue,
+        status: hidden && status === 'in-progress' ? 'planned' : status,
+        url: issue?.url ?? null,
+      },
+    ];
   });
   return {
     canEdit,

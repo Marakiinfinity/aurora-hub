@@ -226,15 +226,22 @@ starts as the issue's own, and a blurb), changes them, or takes it off.
   progress** says so.
 - **Shipped**: once a PR naming its issue (`Closes` or `Refs`) merges,
   the item leaves the roadmap, and that PR's entry, under its release,
-  takes the item's words, marked **From the roadmap**: written once. Every
-  PR naming the issue that no written entry tells of is folded into it
-  (whatever its type; one an editor hid stays hidden). Its words win over
-  a draft; editing it makes it a written entry, as any other.
+  takes the item's words, marked **From the roadmap**: written once. The
+  PRs naming the issue that no written entry tells of are folded into it,
+  one entry in each release they merged in, so a published release's
+  notes stay as they were (whatever its type; one an editor hid stays
+  hidden). Its words win over a draft, and the Hub drafts none for those
+  PRs; editing it makes it a written entry, as any other.
+- **Shipped with another item**: a PR naming two items' issues goes to the
+  first picked; the other leaves the roadmap for the readers, and the
+  editors see it so marked, to take off, or to fold its words into that
+  entry.
 - **Closed without a merge**: an issue closed (or gone) with no PR merged
   for it leaves the roadmap for the readers; the editors see it so marked,
   to take off, or keep while they decide.
 - A reader whose access doesn't show the issue reads its words, without
-  its number.
+  its number nor its board column: the answer leaves them out too.
+- Adding an issue already on it is refused: its words change with Edit.
 - **Copy as Markdown** gives it under "On the roadmap", "_Planned, not
   promised._", by section, an item in progress said so.
 

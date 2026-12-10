@@ -1018,6 +1018,12 @@ interface RoadmapDraft {
 const STATUS_TAG: Record<RoadmapItem['status'], { label: string; tone: string; title: string } | null> = {
   planned: null,
   'in-progress': { label: 'In progress', tone: 'tone-success', title: 'Its issue is in progress on the board' },
+  shared: {
+    label: 'Shipped with another item',
+    tone: 'tone-warn',
+    title:
+      'A PR naming its issue also names another item, whose entry took it: readers no longer see this one. Take it off, or edit that entry.',
+  },
   dropped: {
     label: 'Closed without a merge',
     tone: 'tone-warn',
@@ -1035,8 +1041,11 @@ function Roadmap({ items, canEdit, run, busy }: { items: RoadmapItem[]; canEdit:
   const [draft, setDraft] = useState<RoadmapDraft | null>(null);
   if (!items.length && !canEdit) return null;
   const save = async (d: RoadmapDraft) => {
+    const words = { kind: d.kind, title: d.title, blurb: d.blurb };
+    const path = `/api/showcase/roadmap/${Number(d.issue)}`;
+    // A new item is added (refused when it is there already); one on it has its words changed.
     const ok = await run(() =>
-      put(`/api/showcase/roadmap/${Number(d.issue)}`, { kind: d.kind, title: d.title, blurb: d.blurb }),
+      d.isNew ? api(path, { method: 'POST', body: JSON.stringify(words) }) : put(path, words),
     );
     if (ok) setDraft(null);
   };
@@ -1076,16 +1085,18 @@ function Roadmap({ items, canEdit, run, busy }: { items: RoadmapItem[]; canEdit:
             <section key={kind} className="showcase-kind" aria-label={KIND_TITLES[kind]}>
               <h3 className={`showcase-kind-title kind-${kind}`}>{KIND_TITLES[kind]}</h3>
               <ul className="showcase-entries">
-                {of.map((r) => {
+                {of.map((r, i) => {
+                  // A reader the issue is hidden from has its words, not its number.
+                  const key = r.issue ?? `hidden-${i}`;
                   if (draft && !draft.isNew && Number(draft.issue) === r.issue)
                     return (
-                      <li key={r.issue}>
+                      <li key={key}>
                         <RoadmapForm draft={draft} onSave={save} onCancel={() => setDraft(null)} busy={busy} />
                       </li>
                     );
                   const tag = STATUS_TAG[r.status];
                   return (
-                    <li key={r.issue} className="showcase-entry">
+                    <li key={key} className="showcase-entry">
                       <div className="showcase-entry-head">
                         <b className="showcase-entry-title">{r.title}</b>
                         {tag ? (
@@ -1158,12 +1169,16 @@ function RoadmapForm({
 }) {
   const [d, setD] = useState(draft);
   // The issue's own title, as a start, once its number is typed.
+  const [filled, setFilled] = useState<string | null>(null);
   const prefill = async () => {
     const n = Number(d.issue);
-    if (!Number.isSafeInteger(n) || n <= 0 || d.title.trim()) return;
+    // The title is the editor's once they wrote one; one prefilled follows the number typed.
+    if (!Number.isSafeInteger(n) || n <= 0 || (d.title.trim() && d.title !== filled)) return;
     const got = await api<{ title?: string }>(`/api/issues/${n}`).catch(() => null);
     const title = got?.title;
-    if (title) setD((x) => (x.title.trim() ? x : { ...x, title }));
+    if (!title) return;
+    setD((x) => (x.title.trim() && x.title !== filled ? x : { ...x, title }));
+    setFilled(title);
   };
   const valid = /^[1-9]\d{0,8}$/.test(d.issue) && !!d.title.trim();
   return (

@@ -738,7 +738,8 @@ What is coming and what each release brought, in words a user reads
 | `PATCH /api/showcase/entries/:id`                | The same, changed: a PR taken out goes back to To write: editors                                                                                                 | no    |
 | `DELETE /api/showcase/entries/:id`               | Deletes it, its PRs back to To write: editors                                                                                                                    | no    |
 | `PUT /api/showcase/prs/:number`                  | `{"mark":"hidden"\|"shown"\|null}`: leaves a merged PR out, shows it, or as its type says: editors                                                               | no    |
-| `PUT /api/showcase/roadmap/:issue`               | `{"kind","title","blurb"}`: puts an open issue on the roadmap (201), or changes its words (204): editors                                                         | no    |
+| `POST /api/showcase/roadmap/:issue`              | `{"kind","title","blurb"}`: puts an open issue on the roadmap (201); one on it already, 409: editors                                                             | no    |
+| `PUT /api/showcase/roadmap/:issue`               | `{"kind","title","blurb"}`: changes an item's words (204); one not on it, 404: editors                                                                           | no    |
 | `DELETE /api/showcase/roadmap/:issue`            | Takes it off the roadmap: editors                                                                                                                                | no    |
 | `POST /api/showcase/plans/:release?count=`       | A release's plan suggested (by its group's `planKey`), from its entries → `{headline, highlights, order, folds}`: editors, while the Hub drafts, 5 a minute each | no    |
 | `PUT /api/showcase/plans/:release/accepted`      | `{"headline","suggestedAt"}`: the suggestion read used, with this headline: everyone's: editors                                                                  | no    |
@@ -750,7 +751,8 @@ The editors are the planners and the community managers; the writes need
 their session, from the Hub's own page. The answer has `canEdit`,
 `roadmap` (each item's `issue`, `kind`, `title`, `blurb`, `updatedBy`,
 `updatedAt`, `status`: `planned`, `in-progress`, or for an editor
-`dropped`, and `url`, `null` when the reader's access hides the issue), `next`
+`dropped` or `shared`, and `url`; for a reader whose access hides the
+issue, `issue` and `url` are `null` and `status` is `planned`), `next`
 (the next release), `releases` and `older`; each group has its `tag`
 (`null` for the next), `name`, `url`, `publishedAt`, its `entries` and,
 for an editor, `leftOut` (each PR with `why`: `hidden` or `internal`).
@@ -784,7 +786,8 @@ an empty title, one over 120 characters, a blurb over 1000 or no PR
 answer 400; a PR not merged, 400 naming it; a PR another entry tells of,
 409 with `taken`; an entry `replaces` names that is gone, 409 and nothing
 changed; a mark on a PR a written entry tells of, 409. A closed issue
-answers 409 to joining the roadmap, one the Hub doesn't know 404.
+answers 409 to joining the roadmap, one already on it 409 (its words
+unchanged: `PUT` changes them), one the Hub doesn't know 404.
 
 ## Priorities
 

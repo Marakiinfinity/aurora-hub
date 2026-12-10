@@ -268,6 +268,47 @@ describe('the roadmap', () => {
     expect(m.next.entries.filter((e) => e.prs.some((p) => p.number === 5))).toHaveLength(1);
   });
 
+  it('gives a PR naming two items to the first picked, the other shown to the editors as shared', () => {
+    const o = {
+      roadmap: [road(900, { title: 'First' }), road(901, { title: 'Second' })],
+      issues: new Map([
+        [900, open()],
+        [901, open()],
+      ]),
+      shipped: new Set([900, 901]),
+      names: new Map([[5, [901, 900]]]),
+    };
+    const editor = withRoadmap(o, true);
+    expect(editor.next.entries.filter((e) => e.roadmap !== null).map((e) => [e.roadmap, e.title])).toEqual([
+      [900, 'First'],
+    ]);
+    expect(editor.roadmap.map((r) => [r.issue, r.status])).toEqual([[901, 'shared']]);
+    expect(withRoadmap(o).roadmap).toEqual([]);
+  });
+
+  it("keeps an item's PRs in the release each merged in: a published release's notes stay", () => {
+    // #3 shipped it in v1.1, #5 merged since: one entry in its words in each.
+    const m = withRoadmap({
+      roadmap: [road(900, { title: 'Steadier teleports', kind: 'fixed' })],
+      issues: new Map([[900, open()]]),
+      shipped: new Set([900]),
+      names: new Map([
+        [3, [900]],
+        [5, [900]],
+      ]),
+    });
+    const words = (g: ShowcaseGroup) =>
+      g.entries.filter((e) => e.roadmap === 900).map((e) => e.prs.map((p) => p.number));
+    expect(words(m.releases[0])).toEqual([[3]]);
+    expect(words(m.next)).toEqual([[5]]);
+  });
+
+  it("gives a reader the issue's words alone when their access hides it", () => {
+    const o = { roadmap: [road(900)], issues: new Map([[900, { ...open('In progress'), url: null }]]) };
+    expect(withRoadmap(o).roadmap).toEqual([expect.objectContaining({ issue: null, status: 'planned', url: null })]);
+    expect(withRoadmap(o, true).roadmap).toEqual([expect.objectContaining({ issue: 900, status: 'in-progress' })]);
+  });
+
   it('lets a written entry, and a hide, win over the roadmap', () => {
     const m = withRoadmap(
       {

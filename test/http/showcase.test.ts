@@ -439,15 +439,22 @@ describe('the roadmap routes', () => {
   });
 
   it('let an editor put an open issue on it, change its words and take it off; a dev reads it', async () => {
-    expect((await send('sky', 'PUT', '/api/showcase/roadmap/900', PLAN)).statusCode).toBe(201);
+    expect((await send('sky', 'POST', '/api/showcase/roadmap/900', PLAN)).statusCode).toBe(201);
     expect(
       (await send('pm', 'PUT', '/api/showcase/roadmap/900', { ...PLAN, title: 'Regions on a map' })).statusCode,
     ).toBe(204);
-    const bob = await read('bob');
-    expect(bob.roadmap).toEqual([
+    expect((await read('pm')).roadmap).toEqual([
       expect.objectContaining({ issue: 900, title: 'Regions on a map', status: 'in-progress', updatedBy: 'pm' }),
     ]);
-    expect((await send('bob', 'PUT', '/api/showcase/roadmap/902', PLAN)).statusCode).toBe(403);
+    // A dev whose rule doesn't show the issue reads its words: not its number, nor its board column.
+    expect((await read('bob')).roadmap).toEqual([
+      expect.objectContaining({ issue: null, title: 'Regions on a map', status: 'planned', url: null }),
+    ]);
+    // Added again, by someone else: it is there, its words unchanged.
+    const again = await send('sky', 'POST', '/api/showcase/roadmap/900', { ...PLAN, title: 'Overwritten' });
+    expect(again.statusCode).toBe(409);
+    expect((await read('pm')).roadmap[0]?.title).toBe('Regions on a map');
+    expect((await send('bob', 'POST', '/api/showcase/roadmap/902', PLAN)).statusCode).toBe(403);
     expect((await send('bob', 'DELETE', '/api/showcase/roadmap/900')).statusCode).toBe(403);
     expect((await send('sky', 'DELETE', '/api/showcase/roadmap/900')).statusCode).toBe(204);
     expect((await read('bob')).roadmap).toEqual([]);
@@ -455,14 +462,16 @@ describe('the roadmap routes', () => {
   });
 
   it('refuse a closed issue, one that does not exist, bad words and another origin', async () => {
-    expect((await send('sky', 'PUT', '/api/showcase/roadmap/901', PLAN)).statusCode).toBe(409);
-    expect((await send('sky', 'PUT', '/api/showcase/roadmap/999', PLAN)).statusCode).toBe(404);
-    expect((await send('sky', 'PUT', '/api/showcase/roadmap/902', { ...PLAN, kind: 'soon' })).statusCode).toBe(400);
-    expect((await send('sky', 'PUT', '/api/showcase/roadmap/902', PLAN, 'https://evil.example')).statusCode).toBe(403);
+    expect((await send('sky', 'POST', '/api/showcase/roadmap/901', PLAN)).statusCode).toBe(409);
+    expect((await send('sky', 'POST', '/api/showcase/roadmap/999', PLAN)).statusCode).toBe(404);
+    // Words change only on an item there.
+    expect((await send('sky', 'PUT', '/api/showcase/roadmap/902', PLAN)).statusCode).toBe(404);
+    expect((await send('sky', 'POST', '/api/showcase/roadmap/902', { ...PLAN, kind: 'soon' })).statusCode).toBe(400);
+    expect((await send('sky', 'POST', '/api/showcase/roadmap/902', PLAN, 'https://evil.example')).statusCode).toBe(403);
   });
 
   it('move an item into its release, in its words, once a PR naming its issue merges', async () => {
-    expect((await send('sky', 'PUT', '/api/showcase/roadmap/902', PLAN)).statusCode).toBe(201);
+    expect((await send('sky', 'POST', '/api/showcase/roadmap/902', PLAN)).statusCode).toBe(201);
     await db.insert(pullRequests).values({
       ...pr(5, 'feat(ui): the region map', 'merged', '2026-11-27T00:00:00.000Z'),
       closesIssues: [902],
@@ -477,7 +486,7 @@ describe('the roadmap routes', () => {
   });
 
   it('show an item whose issue closed with no merge to the editors alone', async () => {
-    expect((await send('sky', 'PUT', '/api/showcase/roadmap/902', PLAN)).statusCode).toBe(201);
+    expect((await send('sky', 'POST', '/api/showcase/roadmap/902', PLAN)).statusCode).toBe(201);
     await db.update(issues).set({ state: 'closed' });
     expect((await read('pm')).roadmap.map((r) => [r.issue, r.status])).toEqual([[902, 'dropped']]);
     expect((await read('bob')).roadmap).toEqual([]);

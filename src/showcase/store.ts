@@ -231,43 +231,47 @@ export async function loadRoadmap(db: Db): Promise<RoadmapRow[]> {
 }
 
 /**
- * Puts an issue on the roadmap in these words, or changes them. Only an
- * open issue of the repository joins it; one already on it can be changed
- * whatever its state (its words, while an editor decides).
+ * Puts an open issue of the repository on the roadmap, in these words.
+ * One already on it (shipped too) is `exists`: its words change by
+ * changeRoadmap, never by a second add.
  */
-export async function putRoadmap(
+export async function addRoadmap(
   db: Db,
   repoId: number,
   issue: number,
   d: RoadmapDraft,
   by: string,
-): Promise<'added' | 'changed' | 'missing' | 'closed'> {
+): Promise<'added' | 'exists' | 'missing' | 'closed'> {
   const who = by.toLowerCase();
-  return db.transaction(async (tx) => {
-    const [had] = await tx
-      .select({ issue: showcaseRoadmap.issueNumber })
-      .from(showcaseRoadmap)
-      .where(eq(showcaseRoadmap.issueNumber, issue))
-      .for('update');
-    if (had) {
-      await tx
-        .update(showcaseRoadmap)
-        .set({ kind: d.kind, title: d.title, blurb: d.blurb, updatedBy: who, updatedAt: new Date().toISOString() })
-        .where(eq(showcaseRoadmap.issueNumber, issue));
-      return 'changed';
-    }
-    const [row] = await tx
-      .select({ state: issues.state })
-      .from(issues)
-      .where(and(eq(issues.repoId, repoId), eq(issues.number, issue)));
-    if (!row) return 'missing';
-    if (row.state !== 'open') return 'closed';
-    await tx
-      .insert(showcaseRoadmap)
-      .values({ issueNumber: issue, kind: d.kind, title: d.title, blurb: d.blurb, addedBy: who, updatedBy: who })
-      .onConflictDoNothing();
-    return 'added';
-  });
+  const [row] = await db
+    .select({ state: issues.state })
+    .from(issues)
+    .where(and(eq(issues.repoId, repoId), eq(issues.number, issue)));
+  if (!row) return 'missing';
+  if (row.state !== 'open') return 'closed';
+  // Two editors adding it at once: the second is told it is there, its words not saved.
+  const added = await db
+    .insert(showcaseRoadmap)
+    .values({ issueNumber: issue, kind: d.kind, title: d.title, blurb: d.blurb, addedBy: who, updatedBy: who })
+    .onConflictDoNothing()
+    .returning({ issue: showcaseRoadmap.issueNumber });
+  return added.length ? 'added' : 'exists';
+}
+
+/** Changes the words of an item on the roadmap, whatever its issue's state. */
+export async function changeRoadmap(db: Db, issue: number, d: RoadmapDraft, by: string): Promise<boolean> {
+  const changed = await db
+    .update(showcaseRoadmap)
+    .set({
+      kind: d.kind,
+      title: d.title,
+      blurb: d.blurb,
+      updatedBy: by.toLowerCase(),
+      updatedAt: new Date().toISOString(),
+    })
+    .where(eq(showcaseRoadmap.issueNumber, issue))
+    .returning({ issue: showcaseRoadmap.issueNumber });
+  return changed.length > 0;
 }
 
 /** Takes an issue off the roadmap. A shipped item's entry goes back to its PRs' auto words. */

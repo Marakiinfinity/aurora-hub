@@ -6,7 +6,8 @@
 //   PATCH  /api/showcase/entries/:id   the same, changed
 //   DELETE /api/showcase/entries/:id   its PRs go back to To write
 //   PUT    /api/showcase/prs/:number   {mark: 'hidden' | 'shown' | null}: left out, shown, or as its type says
-//   PUT    /api/showcase/roadmap/:issue {kind, title, blurb}: an open issue on the roadmap, or its words changed
+//   POST   /api/showcase/roadmap/:issue {kind, title, blurb}: an open issue on the roadmap (409 if it is)
+//   PUT    /api/showcase/roadmap/:issue {kind, title, blurb}: its words changed
 //   DELETE /api/showcase/roadmap/:issue  off the roadmap
 //   POST   /api/showcase/drafts/:number {hint?}: an auto entry drafted again, with an editor's hint
 //                                      → {title, blurb, hint, by}; only while the Hub drafts (a Claude API key)
@@ -27,13 +28,14 @@ import type { Db } from '../db/client.js';
 import type { ShowcaseDrafter } from '../showcase/drafter.js';
 import { acceptPlan, dismissSuggestion, dropPlan } from '../showcase/plans.js';
 import {
+  addRoadmap,
+  changeRoadmap,
   createEntry,
   deleteEntry,
   deleteRoadmap,
   type EntryResult,
   editEntry,
   markPr,
-  putRoadmap,
 } from '../showcase/store.js';
 import {
   canEditShowcase,
@@ -135,18 +137,35 @@ export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions)
     return reply.code(204).send();
   });
 
-  app.put('/api/showcase/roadmap/:issue', writes, async (req, reply) => {
+  /** The issue and the words of a roadmap request, or the answer that refused it. */
+  const roadmapAsk = (req: FastifyRequest, reply: FastifyReply) => {
     const issue = idOf(req, 'issue');
     if (!issue) return reply.code(400).send({ error: 'not an issue number' });
     const draft = roadmapDraftOf(req.body);
     if (typeof draft === 'string') return reply.code(400).send({ error: draft });
+    return { issue, draft };
+  };
+
+  app.post('/api/showcase/roadmap/:issue', writes, async (req, reply) => {
+    const ask = roadmapAsk(req, reply);
+    if (!('issue' in ask)) return ask;
     const id = await repo();
     if (id == null) return reply.code(404).send({ error: 'no repository read yet' });
-    const got = await putRoadmap(o.db, id, issue, draft, user(req).login);
-    if (got === 'missing') return reply.code(404).send({ error: `no issue #${issue}` });
+    const got = await addRoadmap(o.db, id, ask.issue, ask.draft, user(req).login);
+    if (got === 'missing') return reply.code(404).send({ error: `no issue #${ask.issue}` });
     if (got === 'closed')
-      return reply.code(409).send({ error: `#${issue} is closed: only an open issue joins the roadmap` });
-    return reply.code(got === 'added' ? 201 : 204).send();
+      return reply.code(409).send({ error: `#${ask.issue} is closed: only an open issue joins the roadmap` });
+    if (got === 'exists')
+      return reply.code(409).send({ error: `#${ask.issue} is on the roadmap already: edit its words there` });
+    return reply.code(201).send();
+  });
+
+  app.put('/api/showcase/roadmap/:issue', writes, async (req, reply) => {
+    const ask = roadmapAsk(req, reply);
+    if (!('issue' in ask)) return ask;
+    if (!(await changeRoadmap(o.db, ask.issue, ask.draft, user(req).login)))
+      return reply.code(404).send({ error: `#${ask.issue} is not on the roadmap` });
+    return reply.code(204).send();
   });
 
   app.delete('/api/showcase/roadmap/:issue', writes, async (req, reply) => {
