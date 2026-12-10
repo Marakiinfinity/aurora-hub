@@ -7,13 +7,13 @@ the idea follows its issue to the merge.
 
 ## Who does what
 
-| Who                                                                                   | Can                                                                             |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Everyone signed in                                                                    | read every idea, its score and how its issue goes                               |
-| The team: a planner, maintainer, dev, QA (by role: someone with no role doesn't vote) | propose an idea, vote on any idea that is voting                                |
-| A team member's agent, with their read token                                          | propose an idea in their name, and read them: never vote, edit or decline       |
-| An idea's author                                                                      | edit or withdraw it while it is voting                                          |
-| A planner                                                                             | the same on anyone's, approve one, decline one (saying why), try an issue again |
+| Who                                                                                                      | Can                                                                             |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Everyone signed in                                                                                       | read every idea, its score and how its issue goes                               |
+| The team: a planner, maintainer, dev, QA, community manager (by role: someone with no role doesn't vote) | propose an idea, vote on any idea that is voting                                |
+| A team member's agent, with their read token                                                             | propose an idea in their name, and read them: never vote, edit or decline       |
+| An idea's author                                                                                         | edit or withdraw it while it is voting                                          |
+| A planner                                                                                                | the same on anyone's, approve one, decline one (saying why), try an issue again |
 
 A contributor alone reads them only: an outside person can't push an issue
 onto the board (the owner's choice).

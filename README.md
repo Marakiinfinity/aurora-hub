@@ -133,8 +133,8 @@ as its writer, and a planner's or maintainer's close or reopen).
   a first-time guide. The planners offer issues there
   ([the dashboard](docs/dashboard.md#contribute)).
 - **The Team page** at `/plan/team`, the planners': one roster of everyone
-  who may sign in, from the sign-in teams (each giving one of five roles:
-  Planner, Maintainer, Dev, QA, Contributor), the people let in by their
+  who may sign in, from the sign-in teams (each giving one of six roles:
+  Planner, Maintainer, Dev, QA, Community, Contributor), the people let in by their
   GitHub login (contributors), and the config's owners, grouped by role; a
   row opens a sheet for that person's nickname (shown in place of their
   login across the Hub; they can set their own in Settings), access,

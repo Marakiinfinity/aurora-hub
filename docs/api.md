@@ -203,7 +203,7 @@ counts with every `prs` empty, for Pulse's tile.
 `GET /api/me/work` is the engine behind Today, Pulse's You tile and the person page
 ([dashboard](dashboard.md#your-work-one-engine)), as JSON, for the reader
 (a token reads as its owner): `login`, `planner`, `maintainer`, `roles`
-(their hats: `dev`, `maintainer`, `qa`, `contributor`, `planner`), `focus` (the Focus
+(their hats: `dev`, `maintainer`, `qa`, `community`, `contributor`, `planner`), `focus` (the Focus
 in force and whether their areas order it), `mainRed` (main's CI when red), `counts` (by stage: `act`,
 `next`, `flight`, `others`, `parked`) and `items`, each once, ordered within
 its stage. An item has a `key` (`pr-12`, `issue-34`, `test-34`,
@@ -441,7 +441,7 @@ about), `priority` (the board's, when it placed it), `pr` (`draft`, `ci`,
 (`machine`, `task`, `waitingFor`, `pr`) and `report` (`{ by, at, url }`, a
 `qa-failed` item's report; else null).
 
-- `role`: one of the reader's hats (`dev`, `maintainer`, `qa`,
+- `role`: one of the reader's hats (`dev`, `maintainer`, `qa`, `community`,
   `contributor`, `planner`), as the role selector shows it: an item of a hat they don't
   wear goes to Dev, else their first. `all` or none: every item. A role
   the API doesn't know, or not theirs, is a 400.
@@ -769,7 +769,7 @@ What they are for: [Access](access.md#nicknames-and-custom-roles).
 | Request                            | Returns                                                                                                                     | Token |
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ----- |
 | `GET /api/access`                  | The sign-in teams, the roles and their rules, the people, the labels, history, the writes to GitHub: planners               | no    |
-| `PUT /api/access/roles/:role`      | `{"rule":{…}\|null}`: a role's rule (`maintainer`, `dev`, `qa`, `contributor`); null removes it: planners                   | no    |
+| `PUT /api/access/roles/:role`      | `{"rule":{…}\|null}`: a role's rule (`maintainer`, `dev`, `qa`, `community`, `contributor`); null removes it: planners      | no    |
 | `PUT /api/access/people/:login`    | `{"exceptions":{…}\|null}`: someone's exceptions to their roles' rule; null removes them: planners                          | no    |
 | `GET /api/access/org-teams`        | The organisation's teams (`slug`, `name`), to add one: planners                                                             | no    |
 | `PUT /api/access/teams/:team`      | `{"role":"qa"}`: adds a sign-in team (its slug), or changes its role (one of the fixed roles): planners                     | no    |
@@ -785,7 +785,7 @@ each level `all`, `focus`, `areas`, `mine` or `none` for PRs and issues
 ([Rules](access.md#rules)), `all`, `mine` or `none` for QA. Exceptions are the same with every
 part optional: a level left out (or null) keeps their roles', labels add to
 theirs; exceptions that change nothing remove theirs. A role is one of
-`planner`, `maintainer`, `dev`, `qa`, `contributor`; another answers 400, and
+`planner`, `maintainer`, `dev`, `qa`, `community`, `contributor`; another answers 400, and
 so does a rule for `planner`, as a planner sees everything. A team the organisation doesn't have (or a secret one)
 answers 404 to `PUT /api/access/teams`. `GET
 /api/access/org-teams` and that `PUT` answer 502 when GitHub can't list the

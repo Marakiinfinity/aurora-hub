@@ -24,7 +24,7 @@ Someone in several ways has the roles of all of them. Every page that names
 the team's people (Access, Priorities, the Control room's team load, View
 as) lists the roster.
 
-The roles are fixed, five of them; two teams can give the same one:
+The roles are fixed, six of them; two teams can give the same one:
 
 | Role          | Who                     | What it gives                                                                          |
 | ------------- | ----------------------- | -------------------------------------------------------------------------------------- |
@@ -32,6 +32,7 @@ The roles are fixed, five of them; two teams can give the same one:
 | `maintainer`  | devs with write access  | a dev who also decides after reviews and merges ([below](#the-maintainer-role))        |
 | `dev`         | the developers          | writes and reviews the PRs                                                             |
 | `qa`          | the testers             | the Test bench is their home                                                           |
+| `community`   | the community managers  | every PR and issue to read, Releases as their home; no review, QA or claim (#146)      |
 | `contributor` | outside the team, often | takes the issues offered to them ([Contribute](dashboard.md#contribute))               |
 
 A role is given by a team or a login like any other, `planner` too.
@@ -116,8 +117,9 @@ the maintainer's moves on the team's PRs into their own work
 role) are the project managers: they see everything, but a maintainer's
 moves are theirs only if they have the role too.
 
-The Hub reads the roles as five hats, for the homes, the role selector and
-the tags of the pages: `qa` is a QA, `contributor` a contributor, `planner`
+The Hub reads the roles as six hats, for the homes, the role selector and
+the tags of the pages: `qa` is a QA, `community` a community manager,
+`contributor` a contributor, `planner`
 a planner, `dev` a dev (and someone with no role, too), and `maintainer` a
 dev who also wears the maintainer's hat: their moves on the team's PRs
 carry it, and the role selector gives them a **Maintainer** button.

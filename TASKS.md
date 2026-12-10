@@ -135,6 +135,13 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
   - ⬜ Later: a merged PR whose area label is only on the issue it closed is left out of a dev's search, person page and merged lists: those read the labels of open issues only (as label exceptions already did).
   - ⬜ Later: a dev's Up next offers to review only the PRs their rule shows: the PRs ready for a review outside their areas and the Focus go to the maintainers and the PR's own reviewers.
 
+- 🔧 A Community Manager role and a Showcase of what is coming ([#146](https://github.com/Marakiinfinity/aurora-hub/issues/146); task `community-manager-role`): the owner's plan (2026-12-09): a `community` role, then a Showcase page inside the Hub, behind sign-in, of what merged since the latest stable release and each release before, and a roadmap of issues the community manager picks, in words a user reads (title, blurb, New/Improved/Fixed, written in the Hub: no GitHub write).
+  - 🟡 The `community` role: a sixth fixed role and hat (`ROLES`, `HATS`, `workRoles`), every PR and issue to read and no QA work (migration 0052 seeds the rule, one a planner set stays), Releases as home until the Showcase, Ideas in the sidebar and a vote there; Access, the Team roster, the role selector, the agents' `role=community`.
+    - To check once deployed: migration 0052 ran (Access › Rules shows Community: PRs all, issues all, QA none); give someone the role by a team or login: their sidebar, their home (Releases), their Team roster group; a dev who is one too picks Dev or Community.
+  - ⬜ The Showcase page: the next release and the past ones, entries in plain words, one for several PRs, internal types hidden, security fixes held back, Copy as Markdown; planners and community managers edit, the rest read.
+  - ⬜ The roadmap: issues picked by hand, moved to the next release when a PR naming them merges, flagged when closed with no merge.
+  - ⬜ Later: a Me zone for a community manager alone (the Showcase), the open PRs ("in the works"), blurbs an agent drafts, a `## Release note` section in the PR template, the Feature ideas linked.
+
 ## Team page
 
 One Team page in place of Access and Priorities: one roster of who signs in,
