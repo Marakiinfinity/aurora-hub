@@ -4,19 +4,33 @@
 // entries the community managers wrote and the PRs they hid or showed in,
 // the page's model out (src/http/pages.ts reads them).
 //
-// An entry tells of one or more merged PRs and shows under the release of
-// its newest: a feature that took three PRs reads as one line, in the
-// release that finished it. A PR in no entry waits under To write, for the
-// editors; one whose title's type is internal (CI, tests, docs…) is left
-// out unless an editor shows it, and an editor can hide any other. A held
-// entry (a security fix) shows to the readers only once its release is out.
+// Every merged PR has an entry: an auto one, made from its title and its
+// description's "What it is for", until an editor writes it. A written entry
+// tells of one or more PRs and shows under the release of its newest: a
+// feature that took three PRs is folded into one line, in the release that
+// finished it. A PR whose title's type is internal (CI, tests, docs…) is
+// left out unless an editor shows it, and an editor can hide any other. A
+// held entry (a security fix) shows to the readers only once its release is
+// out.
 
 import { COMMUNITY_ROLE, isPlanner } from '../access/access.js';
+import { findSection, ownLines, prSections } from '../domain/pr-description.js';
 import type { ReleasePr, ReleasesModel } from './releases.js';
 
-export const KINDS = ['new', 'improved', 'fixed'] as const;
+/**
+ * The sections of the Viewer's own release notes (its .github/release.yml,
+ * by type label), in their order, with their titles: the Showcase reads as
+ * they do (the owner's choice). Maintenance and docs are left out (below).
+ */
+export const KINDS = ['breaking', 'new', 'fixed', 'performance', 'other'] as const;
 export type Kind = (typeof KINDS)[number];
-export const KIND_TITLES: Record<Kind, string> = { new: 'New', improved: 'Improved', fixed: 'Fixed' };
+export const KIND_TITLES: Record<Kind, string> = {
+  breaking: '⚠️ Breaking changes',
+  new: '✨ New features',
+  fixed: '🐛 Fixes',
+  performance: '⚡ Performance',
+  other: 'Other changes',
+};
 
 export const TITLE_MAX = 120;
 export const BLURB_MAX = 1000;
@@ -38,21 +52,85 @@ export const INTERNAL_TYPES: readonly string[] = [
   'style',
 ];
 
+/**
+ * The areas whose PRs only the developers notice, whatever their type
+ * (`feat(tooling): …`: the scripts, the checks): left out unless shown (the
+ * owner's choice).
+ */
+export const INTERNAL_AREAS: readonly string[] = ['tooling'];
+
+const TITLE = /^\s*([a-z]+)(?:\(([^)]*)\))?(!)?:/i;
+
 /** A PR title's type: `fix(render): …` → `fix`; none when it doesn't follow `type(area): summary`. */
 export function typeOf(title: string): string | null {
-  const m = /^\s*([a-z]+)(?:\([^)]*\))?!?:/i.exec(title);
+  const m = TITLE.exec(title);
   return m ? m[1].toLowerCase() : null;
 }
 
-/** Whether a PR's title says it is internal: no user notices it. */
-export const isInternal = (title: string) => INTERNAL_TYPES.includes(typeOf(title) ?? '');
+/** A PR title's areas: `feat(ui, chat): …` → `ui`, `chat`. */
+export function areasOf(title: string): string[] {
+  const m = TITLE.exec(title);
+  return (m?.[2] ?? '')
+    .split(',')
+    .map((a) => a.trim().toLowerCase())
+    .filter(Boolean);
+}
 
-/** The kind an entry of these PRs starts with: a feature is New, a fix Fixed, the rest Improved. */
+/** Whether a PR's title says it is internal, by its type or its area: no user notices it. */
+export const isInternal = (title: string) =>
+  INTERNAL_TYPES.includes(typeOf(title) ?? '') || areasOf(title).some((a) => INTERNAL_AREAS.includes(a));
+
+/** The kind a PR's title gives, as the Viewer's type labels sort it into its release notes. */
+function kindOfTitle(title: string): Kind {
+  if (TITLE.exec(title)?.[3]) return 'breaking';
+  const t = typeOf(title);
+  return t === 'feat' ? 'new' : t === 'fix' ? 'fixed' : t === 'perf' ? 'performance' : 'other';
+}
+
+/** The kind an entry of these PRs starts with: the first section, in the release notes' order, one of them is in. */
 export function suggestedKind(titles: readonly string[]): Kind {
-  const types = titles.map(typeOf);
-  if (types.includes('feat')) return 'new';
-  if (types.length && types.every((t) => t === 'fix')) return 'fixed';
-  return 'improved';
+  const kinds = new Set(titles.map(kindOfTitle));
+  return KINDS.find((k) => kinds.has(k)) ?? 'other';
+}
+
+/** An auto entry's title: the PR's, without its `type(area):`, its first letter a capital. */
+export function autoTitle(prTitle: string): string {
+  const t = prTitle.replace(/^\s*[a-z]+(?:\([^)]*\))?!?:\s*/i, '').trim() || prTitle.trim();
+  return (t.charAt(0).toUpperCase() + t.slice(1)).slice(0, TITLE_MAX);
+}
+
+/** The most an auto entry's blurb takes from its PR: a few sentences. */
+export const AUTO_BLURB_MAX = 400;
+
+/**
+ * An auto entry's blurb: its PR description's "What it is for", which the
+ * Viewer's template asks to be written from the user's point of view
+ * (src/domain/pr-description.ts). Plain text: links keep their words,
+ * images, HTML and the Markdown marks go; cut at a sentence past
+ * AUTO_BLURB_MAX. Empty when the PR has no such section.
+ */
+export function autoBlurb(body: string | null | undefined): string {
+  const sections = prSections(body);
+  const key = findSection(sections, 'What it is for');
+  if (key === null) return '';
+  const text = ownLines(sections.get(key) ?? '')
+    .map((l) =>
+      l
+        .trim()
+        .replace(/^(?:>\s*)+/, '')
+        .replace(/^(?:[-*+]|\d+\.)\s+/, ''),
+    )
+    .join(' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/<[^>]+>/g, '')
+    .replace(/(\*\*|__|`)/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (text.length <= AUTO_BLURB_MAX) return text;
+  const cut = text.slice(0, AUTO_BLURB_MAX);
+  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
+  return end > 0 ? cut.slice(0, end + 1) : `${cut.replace(/\s+\S*$/, '')}…`;
 }
 
 /** An entry as kept (src/showcase/store.ts). */
@@ -69,9 +147,20 @@ export interface EntryRow {
 
 export type Mark = 'hidden' | 'shown';
 
-export interface ShowcaseEntry extends Omit<EntryRow, 'prs'> {
+export interface ShowcaseEntry {
+  /** Null for an auto entry: made from its PR, kept nowhere until an editor saves it. */
+  id: number | null;
+  /** Made from its PR (its title and "What it is for"), not written. */
+  auto: boolean;
+  kind: Kind;
+  title: string;
+  blurb: string;
+  held: boolean;
   /** Its PRs merged in what the page read, the newest first. */
   prs: ReleasePr[];
+  /** Who last wrote it, and when; null for an auto entry. */
+  updatedBy: string | null;
+  updatedAt: string | null;
 }
 
 /** A PR an editor left out, or that its type leaves out. */
@@ -85,14 +174,10 @@ export interface ShowcaseGroup {
   name: string | null;
   url: string | null;
   publishedAt: string | null;
-  /** New, then Improved, then Fixed; in each, the newest merge first. */
+  /** New, then Improved, then Fixed; in each, the newest merge first. Written and auto alike. */
   entries: ShowcaseEntry[];
-  /** The editors': the PRs no entry tells of yet, the newest first. */
-  toWrite: ReleasePr[];
   /** The editors': the PRs left out. */
   leftOut: LeftOutPr[];
-  /** For a reader: how many PRs of it no entry tells of yet (none left out or held). */
-  untold: number;
 }
 
 export interface ShowcaseModel {
@@ -108,13 +193,15 @@ interface Input {
   releases: ReleasesModel;
   entries: readonly EntryRow[];
   marks: ReadonlyMap<number, Mark>;
+  /** The PRs' descriptions, for the auto entries' blurbs; one not read gives none. */
+  bodies: ReadonlyMap<number, string | null>;
   canEdit: boolean;
 }
 
 // An entry's PRs come the newest first.
 const newest = (e: ShowcaseEntry) => e.prs[0]?.mergedAt ?? '';
 
-export function buildShowcase({ releases, entries, marks, canEdit }: Input): ShowcaseModel {
+export function buildShowcase({ releases, entries, marks, bodies, canEdit }: Input): ShowcaseModel {
   const groups = [
     { tag: null, name: null, url: null, publishedAt: null, prs: releases.unreleased.prs },
     ...releases.releases.map((r) => ({ tag: r.tag, name: r.name, url: r.url, publishedAt: r.publishedAt, prs: r.prs })),
@@ -134,17 +221,27 @@ export function buildShowcase({ releases, entries, marks, canEdit }: Input): Sho
     const at = groupOf.get(prs[0].number) as number;
     // Held until its release is out: the next one's is the editors' alone.
     if (e.held && at === 0 && !canEdit) continue;
-    entriesIn[at].push({ ...e, prs });
+    entriesIn[at].push({ ...e, auto: false, prs });
   }
   const shown = groups.map((g, i): ShowcaseGroup => {
-    const toWrite: ReleasePr[] = [];
     const leftOut: LeftOutPr[] = [];
     for (const p of g.prs) {
       if (told.has(p.number)) continue;
       const mark = marks.get(p.number);
       if (mark === 'hidden') leftOut.push({ ...p, why: 'hidden' });
       else if (mark !== 'shown' && isInternal(p.title)) leftOut.push({ ...p, why: 'internal' });
-      else toWrite.push(p);
+      else
+        entriesIn[i].push({
+          id: null,
+          auto: true,
+          kind: suggestedKind([p.title]),
+          title: autoTitle(p.title),
+          blurb: autoBlurb(bodies.get(p.number)),
+          held: false,
+          prs: [p],
+          updatedBy: null,
+          updatedAt: null,
+        });
     }
     const order = (e: ShowcaseEntry) => KINDS.indexOf(e.kind);
     return {
@@ -153,9 +250,7 @@ export function buildShowcase({ releases, entries, marks, canEdit }: Input): Sho
       url: g.url,
       publishedAt: g.publishedAt,
       entries: entriesIn[i].sort((a, b) => order(a) - order(b) || newest(b).localeCompare(newest(a))),
-      toWrite: canEdit ? toWrite : [],
       leftOut: canEdit ? leftOut : [],
-      untold: toWrite.length,
     };
   });
   return { canEdit, next: shown[0], releases: shown.slice(1), older: releases.older };
@@ -178,7 +273,10 @@ export function showcaseMarkdown(g: ShowcaseGroup): string {
       of
         .map((e) => {
           const blurb = e.blurb.trim().replace(/\s*\n\s*/g, ' ');
-          return `- **${e.title.trim()}**${blurb ? `: ${blurb}` : ''}`;
+          // Its authors credited, as the Viewer's release notes do: every one of the PRs folded into it.
+          const authors = [...new Set(e.prs.map((p) => p.author).filter((a): a is string => !!a))];
+          const by = authors.length ? ` by ${authors.map((a) => `@${a}`).join(', ')}` : '';
+          return `- **${e.title.trim()}**${blurb ? `: ${blurb}` : ''}${by}`;
         })
         .join('\n'),
     );
@@ -193,6 +291,8 @@ export interface EntryDraft {
   blurb: string;
   held: boolean;
   prs: number[];
+  /** Written entries it folds together: deleted as it is saved, their PRs in it. */
+  replaces: number[];
 }
 
 /** An entry from a request's body, checked; a string says what is wrong. */
@@ -208,12 +308,16 @@ export function entryDraftOf(body: unknown): EntryDraft | string {
   if (!Array.isArray(b.prs) || !b.prs.length) return 'an entry tells of at least one PR';
   if (b.prs.length > PRS_MAX) return `an entry tells of ${PRS_MAX} PRs at most`;
   if (!b.prs.every((n) => Number.isSafeInteger(n) && (n as number) > 0)) return 'prs are PR numbers';
+  const replaces = b.replaces ?? [];
+  if (!Array.isArray(replaces) || replaces.length > PRS_MAX || !replaces.every((n) => Number.isSafeInteger(n) && n > 0))
+    return 'replaces are entry ids';
   return {
     kind: b.kind as Kind,
     title: b.title.trim(),
     blurb: blurb.trim(),
     held: b.held === true,
     prs: [...new Set(b.prs as number[])],
+    replaces: [...new Set(replaces as number[])],
   };
 }
 

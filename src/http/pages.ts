@@ -14,7 +14,7 @@
 // (src/access/): the snapshot as it scopes it, and the rows read here
 // checked one by one.
 
-import { and, desc, eq, gte, isNotNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type {} from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
@@ -250,7 +250,20 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       loadEntries(o.db),
       loadMarks(o.db),
     ]);
-    return buildShowcase({ releases: rels, entries, marks, canEdit: canEditShowcase(viewer.roles) });
+    // The auto entries' blurbs: their PRs' descriptions, read for those PRs alone.
+    const numbers = [...rels.unreleased.prs, ...rels.releases.flatMap((r) => r.prs)].map((p) => p.number);
+    const id = await repo();
+    const bodies = new Map(
+      id == null || !numbers.length
+        ? []
+        : (
+            await o.db
+              .select({ number: pullRequests.number, body: pullRequests.body })
+              .from(pullRequests)
+              .where(and(eq(pullRequests.repoId, id), inArray(pullRequests.number, numbers)))
+          ).map((r) => [r.number, r.body] as const),
+    );
+    return buildShowcase({ releases: rels, entries, marks, bodies, canEdit: canEditShowcase(viewer.roles) });
   });
   // A planner's View as: the releases as the person's access shows them (src/http/viewer.ts).
   app.get('/api/plan/as/:login/releases', guarded, async (req, reply) => {

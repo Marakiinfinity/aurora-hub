@@ -1101,7 +1101,8 @@ export const drafts = pgTable(
  */
 export const showcaseEntries = pgTable('showcase_entries', {
   id: serial('id').primaryKey(),
-  kind: text('kind', { enum: ['new', 'improved', 'fixed'] }).notNull(),
+  /** The release notes' section (src/widgets/showcase.ts KINDS). */
+  kind: text('kind', { enum: ['breaking', 'new', 'fixed', 'performance', 'other'] }).notNull(),
   title: text('title').notNull(),
   blurb: text('blurb').notNull().default(''),
   held: boolean('held').notNull().default(false),

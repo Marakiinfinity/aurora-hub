@@ -1,7 +1,8 @@
 // The Showcase's writes (#146, docs/showcase.md); GET /api/showcase is in
 // ./pages.ts, beside the releases it builds on:
 //
-//   POST   /api/showcase/entries       {kind, title, blurb, held, prs}: an entry of merged PRs
+//   POST   /api/showcase/entries       {kind, title, blurb, held, prs, replaces}: an entry of merged PRs,
+//                                      folding together the written entries `replaces` names
 //   PATCH  /api/showcase/entries/:id   the same, changed
 //   DELETE /api/showcase/entries/:id   its PRs go back to To write
 //   PUT    /api/showcase/prs/:number   {mark: 'hidden' | 'shown' | null}: left out, shown, or as its type says
@@ -48,6 +49,10 @@ export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions)
     if (r === 'missing') return reply.code(404).send({ error: 'no such entry' });
     if ('notMerged' in r)
       return reply.code(400).send({ error: `not merged PRs: ${r.notMerged.map((n) => `#${n}`).join(', ')}` });
+    if ('gone' in r)
+      return reply
+        .code(409)
+        .send({ error: `entries changed meanwhile: ${r.gone.join(', ')} no longer there; read the Showcase again` });
     if ('taken' in r)
       return reply
         .code(409)

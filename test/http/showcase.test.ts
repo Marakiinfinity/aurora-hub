@@ -13,7 +13,7 @@ import { buildServer } from '../../src/http/server.js';
 import { localBus } from '../../src/redis.js';
 import { upsertRepoInfo } from '../../src/sync/store.js';
 import { WidgetService } from '../../src/widgets/service.js';
-import type { ShowcaseModel } from '../../src/widgets/showcase.js';
+import type { ShowcaseGroup, ShowcaseModel } from '../../src/widgets/showcase.js';
 import { testDb } from '../helpers/db.js';
 
 const ORIGIN = 'https://hub.example.test';
@@ -30,10 +30,11 @@ let app: FastifyInstance;
 let widgets: WidgetService;
 const cookies: Record<string, string> = {};
 
-const pr = (number: number, title: string, state: 'open' | 'merged', mergedAt: string | null) => ({
+const pr = (number: number, title: string, state: 'open' | 'merged', mergedAt: string | null, body?: string) => ({
   repoId: REPO.id,
   number,
   title,
+  body: body ?? null,
   url: `https://github.com/x/pull/${number}`,
   state,
   authorLogin: 'dana',
@@ -55,7 +56,13 @@ beforeEach(async () => {
   await db
     .insert(pullRequests)
     .values([
-      pr(1, 'feat(ui): a dark theme', 'merged', '2026-11-10T00:00:00.000Z'),
+      pr(
+        1,
+        'feat(ui): a dark theme',
+        'merged',
+        '2026-11-10T00:00:00.000Z',
+        '## What it is for\n\nEasier on the eyes at night.',
+      ),
       pr(2, 'fix(net): a crash on teleport', 'merged', '2026-11-25T00:00:00.000Z'),
       pr(3, 'ci: cache the build', 'merged', '2026-11-26T00:00:00.000Z'),
       pr(4, 'feat(ui): not merged yet', 'open', null),
@@ -109,34 +116,64 @@ const read = async (who: string) =>
   ).json() as ShowcaseModel;
 const ENTRY = { kind: 'fixed', title: 'No more crash on teleport', blurb: 'Teleporting home is safe again.', prs: [2] };
 
+/** A group's entries: a written one by its id, an auto one by its PR. */
+const keys = (g: ShowcaseGroup) => g.entries.map((e) => (e.auto ? `#${e.prs[0]?.number}` : e.id));
+
 describe('the Showcase routes', () => {
+  it('give everyone an auto entry of each PR, its blurb from the description', async () => {
+    const bob = await read('bob');
+    expect(bob.canEdit).toBe(false);
+    // #3 is internal: left out, and only the editors see it.
+    expect(keys(bob.next)).toEqual(['#2']);
+    expect(bob.next.leftOut).toEqual([]);
+    expect(bob.releases[0].entries).toEqual([
+      expect.objectContaining({
+        auto: true,
+        kind: 'new',
+        title: 'A dark theme',
+        blurb: 'Easier on the eyes at night.',
+      }),
+    ]);
+    const pm = await read('pm');
+    expect(pm.canEdit).toBe(true);
+    expect(pm.next.leftOut.map((p) => [p.number, p.why])).toEqual([[3, 'internal']]);
+  });
+
   it('let a community manager write an entry everyone reads, and a dev only read', async () => {
     const made = await send('sky', 'POST', '/api/showcase/entries', ENTRY);
     expect(made.statusCode).toBe(201);
     const { id } = made.json() as { id: number };
     expect((await send('bob', 'POST', '/api/showcase/entries', { ...ENTRY, prs: [1] })).statusCode).toBe(403);
     expect((await send('bob', 'DELETE', `/api/showcase/entries/${id}`)).statusCode).toBe(403);
-
-    const bob = await read('bob');
-    expect(bob.canEdit).toBe(false);
-    expect(bob.next.entries).toEqual([
+    expect((await read('bob')).next.entries).toEqual([
       expect.objectContaining({
         id,
-        kind: 'fixed',
+        auto: false,
         title: ENTRY.title,
         updatedBy: 'sky',
         prs: [expect.objectContaining({ number: 2 })],
       }),
     ]);
-    // A dev gets no list to write; #3 is internal.
-    expect(bob.next.toWrite).toEqual([]);
-    expect(bob.next.untold).toBe(0);
-    expect(bob.releases.map((g) => [g.tag, g.untold])).toEqual([['v1.0', 1]]);
+  });
 
+  it('fold entries together into one, and refuse a fold of an entry gone meanwhile', async () => {
+    const { id } = (await send('sky', 'POST', '/api/showcase/entries', ENTRY)).json() as { id: number };
+    // The written entry of #2 and the auto one of #1 folded into one.
+    const folded = await send('sky', 'POST', '/api/showcase/entries', {
+      kind: 'new',
+      title: 'A calmer viewer at night',
+      prs: [1, 2],
+      replaces: [id],
+    });
+    expect(folded.statusCode).toBe(201);
     const pm = await read('pm');
-    expect(pm.canEdit).toBe(true);
-    expect(pm.releases[0].toWrite.map((p) => p.number)).toEqual([1]);
-    expect(pm.next.leftOut.map((p) => [p.number, p.why])).toEqual([[3, 'internal']]);
+    expect(keys(pm.next)).toEqual([(folded.json() as { id: number }).id]);
+    expect(pm.next.entries[0].prs.map((p) => p.number)).toEqual([2, 1]);
+    expect(pm.releases[0].entries).toEqual([]);
+    // Folded again by someone else meanwhile: nothing changes.
+    const stale = await send('pm', 'POST', '/api/showcase/entries', { ...ENTRY, prs: [2], replaces: [id] });
+    expect(stale.statusCode).toBe(409);
+    expect(keys((await read('pm')).next)).toEqual([(folded.json() as { id: number }).id]);
   });
 
   it('refuse an open PR, one another entry tells of, a bad draft and another origin', async () => {
@@ -151,7 +188,7 @@ describe('the Showcase routes', () => {
     expect((await send('pm', 'POST', '/api/showcase/entries', ENTRY, 'https://evil.example')).statusCode).toBe(403);
   });
 
-  it('edit an entry, its PRs taken out going back to To write, and delete it', async () => {
+  it('edit an entry, a PR taken out going back to its auto entry, and delete it', async () => {
     const { id } = (await send('sky', 'POST', '/api/showcase/entries', { ...ENTRY, prs: [1, 2] })).json() as {
       id: number;
     };
@@ -160,15 +197,14 @@ describe('the Showcase routes', () => {
     ).toBe(204);
     let pm = await read('pm');
     expect(pm.next.entries).toEqual([expect.objectContaining({ id, held: true, updatedBy: 'pm' })]);
-    expect(pm.releases[0].toWrite.map((p) => p.number)).toEqual([1]);
-    // Held: the readers don't see it before its release is out.
+    expect(keys(pm.releases[0])).toEqual(['#1']);
+    // Held: the readers see neither it nor an auto entry of its PR before its release is out.
     expect((await read('bob')).next.entries).toEqual([]);
     expect((await send('pm', 'PATCH', '/api/showcase/entries/999', ENTRY)).statusCode).toBe(404);
 
     expect((await send('sky', 'DELETE', `/api/showcase/entries/${id}`)).statusCode).toBe(204);
     pm = await read('pm');
-    expect(pm.next.entries).toEqual([]);
-    expect(pm.next.toWrite.map((p) => p.number)).toEqual([2]);
+    expect(keys(pm.next)).toEqual(['#2']);
     expect((await send('sky', 'DELETE', `/api/showcase/entries/${id}`)).statusCode).toBe(404);
   });
 
@@ -176,16 +212,16 @@ describe('the Showcase routes', () => {
     expect((await send('sky', 'PUT', '/api/showcase/prs/2', { mark: 'hidden' })).statusCode).toBe(204);
     expect((await send('sky', 'PUT', '/api/showcase/prs/3', { mark: 'shown' })).statusCode).toBe(204);
     let pm = await read('pm');
-    expect(pm.next.toWrite.map((p) => p.number)).toEqual([3]);
+    expect(keys(pm.next)).toEqual(['#3']);
     expect(pm.next.leftOut.map((p) => [p.number, p.why])).toEqual([[2, 'hidden']]);
     expect((await send('sky', 'PUT', '/api/showcase/prs/3', { mark: null })).statusCode).toBe(204);
     pm = await read('pm');
-    expect(pm.next.toWrite).toEqual([]);
+    expect(keys(pm.next)).toEqual([]);
 
     expect((await send('sky', 'PUT', '/api/showcase/prs/4', { mark: 'hidden' })).statusCode).toBe(404);
     expect((await send('sky', 'PUT', '/api/showcase/prs/2', { mark: 'maybe' })).statusCode).toBe(400);
     expect((await send('bob', 'PUT', '/api/showcase/prs/2', { mark: 'shown' })).statusCode).toBe(403);
-    // Told of by an entry: no mark until it is taken out.
+    // Told of by a written entry: no mark until it is taken out.
     expect((await send('sky', 'POST', '/api/showcase/entries', { ...ENTRY, prs: [1] })).statusCode).toBe(201);
     expect((await send('sky', 'PUT', '/api/showcase/prs/1', { mark: 'hidden' })).statusCode).toBe(409);
   });

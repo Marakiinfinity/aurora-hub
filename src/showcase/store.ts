@@ -8,7 +8,13 @@ import type { Db } from '../db/client.js';
 import { pullRequests, showcaseEntries, showcaseEntryPrs, showcasePrMarks } from '../db/schema.js';
 import type { EntryDraft, EntryRow, Mark } from '../widgets/showcase.js';
 
-export type EntryResult = { id: number } | 'missing' | { notMerged: number[] } | { taken: number[] };
+export type EntryResult =
+  | { id: number }
+  | 'missing'
+  | { notMerged: number[] }
+  | { taken: number[] }
+  /** Entries it was to fold together that are gone (deleted or folded meanwhile). */
+  | { gone: number[] };
 
 export async function loadEntries(db: Db): Promise<EntryRow[]> {
   const rows = await db.select().from(showcaseEntries).orderBy(asc(showcaseEntries.id));
@@ -69,9 +75,47 @@ async function check(tx: Tx, repoId: number, d: EntryDraft, self: number | null)
   return null;
 }
 
+/**
+ * Folds the entries `d.replaces` names into this one: they are deleted in
+ * the same transaction, so their PRs are free for it. Throws to roll back
+ * when one of them is gone: a fold is all or nothing.
+ */
+async function fold(tx: Tx, ids: number[]): Promise<{ gone: number[] } | null> {
+  if (!ids.length) return null;
+  const deleted = await tx
+    .delete(showcaseEntries)
+    .where(inArray(showcaseEntries.id, ids))
+    .returning({ id: showcaseEntries.id });
+  const there = new Set(deleted.map((r) => r.id));
+  const gone = ids.filter((id) => !there.has(id));
+  return gone.length ? { gone } : null;
+}
+
+class Rollback extends Error {
+  constructor(readonly result: EntryResult) {
+    super('rolled back');
+  }
+}
+
+/** Runs `work` in a transaction that a result other than `{id}` rolls back: a fold undone with it. */
+async function inTx(db: Db, work: (tx: Tx) => Promise<EntryResult>): Promise<EntryResult> {
+  try {
+    return await db.transaction(async (tx) => {
+      const r = await work(tx);
+      if (typeof r === 'object' && 'id' in r) return r;
+      throw new Rollback(r);
+    });
+  } catch (e) {
+    if (e instanceof Rollback) return e.result;
+    throw e;
+  }
+}
+
 export async function createEntry(db: Db, repoId: number, d: EntryDraft, by: string): Promise<EntryResult> {
   const who = by.toLowerCase();
-  return db.transaction(async (tx) => {
+  return inTx(db, async (tx) => {
+    const gone = await fold(tx, d.replaces);
+    if (gone) return gone;
     const bad = await check(tx, repoId, d, null);
     if (bad) return bad;
     const [row] = await tx
@@ -86,9 +130,14 @@ export async function createEntry(db: Db, repoId: number, d: EntryDraft, by: str
 }
 
 export async function editEntry(db: Db, repoId: number, id: number, d: EntryDraft, by: string): Promise<EntryResult> {
-  return db.transaction(async (tx) => {
+  return inTx(db, async (tx) => {
     const [had] = await tx.select({ id: showcaseEntries.id }).from(showcaseEntries).where(eq(showcaseEntries.id, id));
     if (!had) return 'missing';
+    const gone = await fold(
+      tx,
+      d.replaces.filter((r) => r !== id),
+    );
+    if (gone) return gone;
     const bad = await check(tx, repoId, d, id);
     if (bad) return bad;
     await tx
