@@ -43,7 +43,8 @@ makes) and sends, for each one:
 - how many files are changed, and when one last changed;
 - how many commits it is ahead of `origin/main`.
 
-It sends no paths, no file names and no code. Worktrees on no branch (a
+It sends no paths, no file names and no code (but the agent rule files the
+desktop app names, below). Worktrees on no branch (a
 release build) are skipped, and at most the 100 most recently active are
 sent; the card folds those unchanged for `staleDays`, and those past the
 5 most recent. The Hub keeps the
@@ -62,6 +63,42 @@ only in that checkout and its worktrees.
 
 The reporter lives here, not in the Aurora repository: outside contributors
 use those scripts, and nothing about the Hub reaches them.
+
+### What only the desktop app sends
+
+New fields come with the desktop app only; the script keeps sending what it
+sends, and the Hub reads its tasks as telling none of this (unknown, never
+"all is well"). For each task:
+
+- **its remote branch**: `set` (with how many commits are not on it), `gone`
+  (deleted on GitHub, as after a merge) or `none` (never pushed);
+- **the agent rules behind main**: which of `AGENTS.md`, `CLAUDE.md`,
+  `CONTRIBUTING.md` and the files under `.claude/` main changed since the
+  worktree left it (`git diff --name-only HEAD...origin/main`), 10 at most.
+  Main's own changes only: a task's edit to a rule file is not behind. The
+  app never fetches: it is main as that PC last fetched it.
+
+And for the PC: the same rules behind main for the main checkout, and
+whether Claude Code's hook is **on** (every event the app listens to),
+**partial** (some: an older version's, or edited by hand; the app sets it
+again when it starts) or **off**.
+
+### Work at risk
+
+A task holds **work at risk** when only that PC has it:
+
+- **commits on no remote**, 2 hours after the last one (`UNPUSHED_RISK_MS`):
+  past its remote branch, or all its commits ahead of main when it was never
+  pushed. A branch deleted on GitHub tells nothing, nor does a review
+  checkout (someone else's PR: its commits are theirs);
+- **files left uncommitted** for a day (`UNCOMMITTED_RISK_MS`).
+
+My machines says what to do on the task's line (_Push it: 2 commits only on
+this PC_, _Never pushed_, _Commit it: 4 files uncommitted for 2 days_), and
+Today's My machines counts each PC's tasks at risk, offline or not: a PC that
+is off is when it matters. The work card leaves them out. A task whose rules
+are behind main reads _agent rules behind main: merge main_; the PC's hook
+and its main checkout's rules show under its name when they need doing.
 
 ## Setting it up
 

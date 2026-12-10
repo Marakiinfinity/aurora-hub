@@ -6,13 +6,17 @@
 [the reporter script](reporter.md) does, without PowerShell:
 
 - **Reports this PC's tasks** to the Hub every minute: the worktrees of your
-  Aurora checkout, exactly as `hub-reporter.ps1` sends them (same request,
-  same fields, a report token). The Hub needs no change for it.
+  Aurora checkout, as `hub-reporter.ps1` sends them (same request, a report
+  token), and more than the script: each task's remote branch and commits
+  not pushed, the agent rule files main changed since it, and whether the
+  hook is on ([what only the app sends](reporter.md#what-only-the-desktop-app-sends)).
+  My machines shows from it the work only this PC holds.
 - **Installs the Claude Code hook** in your own Claude Code settings, so your
   sessions show under their task. The hook is the app itself
   (`aurora-hub claude-hook`): it writes one small file per session and
   exits, in about 25 ms (measured on Linux). Its path follows the app when an
-  update moves it; an AppImage's hook runs the AppImage file itself, which
+  update moves it, and an update that listens to more events adds them when
+  it starts; an AppImage's hook runs the AppImage file itself, which
   mounts itself each time: about 100 ms an event.
 - **Notifies you on this PC** when one of your Claude sessions has waited
   for you a while (1 minute by default; Settings › Notify me), saying whether
@@ -47,8 +51,8 @@
   stay the web app.
 - **Starts with your session** (a login item), if you leave that ticked.
 
-It sends nothing that the script doesn't: names, times and counts, no paths,
-no file names, no code. **What it sends** in its settings shows the report.
+It sends names, times and counts, and the names of the agent rule files
+behind main: no other path, no file name, no code. **What it sends** in its settings shows the report.
 What it reads back is your Act now count and the reasons of its notices,
 nothing else of your work: a report token reads no other part of the API.
 
