@@ -170,7 +170,8 @@ export async function storeReport(db: Db, userId: number, report: Report, now: D
         head: t.head ?? null,
         parents: t.parents ?? [],
         upstream: t.upstream ?? null,
-        unpushed: t.upstream === 'set' ? (t.unpushed ?? null) : null,
+        // A branch deleted on the remote has its squashed commits on no remote: not counted.
+        unpushed: t.upstream === 'set' || t.upstream === 'none' ? (t.unpushed ?? null) : null,
         rulesBehind: t.rulesBehind ?? null,
       };
       await tx

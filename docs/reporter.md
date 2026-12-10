@@ -70,8 +70,11 @@ New fields come with the desktop app only; the script keeps sending what it
 sends, and the Hub reads its tasks as telling none of this (unknown, never
 "all is well"). For each task:
 
-- **its remote branch**: `set` (with how many commits are not on it), `gone`
-  (deleted on GitHub, as after a merge) or `none` (never pushed);
+- **its remote branch**: `set`, `gone` (deleted on GitHub and pruned by a
+  fetch, as after a merge) or `none` (never pushed with `-u`: a branch made
+  from `origin/main` follows it, and following main is no remote branch of
+  its own); and, unless `gone`, how many of its commits are on no
+  remote-tracking branch at all (a branch pushed without `-u` has none);
 - **the agent rules behind main**: which of `AGENTS.md`, `CLAUDE.md`,
   `CONTRIBUTING.md` and the files under `.claude/` main changed since the
   worktree left it (`git diff --name-only HEAD...origin/main`), 10 at most.
@@ -87,17 +90,20 @@ again when it starts) or **off**.
 
 A task holds **work at risk** when only that PC has it:
 
-- **commits on no remote**, 2 hours after the last one (`UNPUSHED_RISK_MS`):
-  past its remote branch, or all its commits ahead of main when it was never
-  pushed. A branch deleted on GitHub tells nothing, nor does a review
-  checkout (someone else's PR: its commits are theirs);
-- **files left uncommitted** for a day (`UNCOMMITTED_RISK_MS`).
+- **commits on no remote**, 2 hours after the last one (`UNPUSHED_RISK_MS`).
+  A branch deleted on GitHub tells nothing, nor does a review checkout
+  (someone else's PR: its commits are theirs);
+- **uncommitted files untouched** for a day (`UNCOMMITTED_RISK_MS`, from the
+  newest change: a deletion alone has no time and is not told).
 
-My machines says what to do on the task's line (_Push it: 2 commits only on
-this PC_, _Never pushed_, _Commit it: 4 files uncommitted for 2 days_), and
+Only the desktop app's tasks: a script's report calls nothing at risk. My
+machines says what to do on the task's line (_Push it: 2 commits only on
+this PC_, _Never pushed_, _Commit it: 4 files uncommitted, untouched for 2
+days_), and
 Today's My machines counts each PC's tasks at risk, offline or not: a PC that
 is off is when it matters. The work card leaves them out. A task whose rules
-are behind main reads _agent rules behind main: merge main_; the PC's hook
+are behind main reads _agent rules behind main: merge main_ (not a review
+checkout, nor a branch gone after its merge); the PC's hook
 and its main checkout's rules show under its name when they need doing.
 
 ## Setting it up

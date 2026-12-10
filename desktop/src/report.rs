@@ -73,7 +73,7 @@ pub fn build(config: &Config, paths: &Paths, slug: &str, now: DateTime<Utc>) -> 
         version: VERSION.to_string(),
         tasks,
         sessions: by_place.remove("").unwrap_or_default(),
-        hook: Some(crate::hook::state(&crate::hook::claude_settings_file())),
+        hook: crate::hook::state(&crate::hook::claude_settings_file()),
         rules_behind: git::rules_behind(repo, config.base()),
     }
 }
@@ -198,7 +198,11 @@ mod tests {
         assert_eq!(json["tasks"][0]["upstream"], "none");
         assert_eq!(json["tasks"][0]["rulesBehind"], serde_json::json!([]));
         assert_eq!(json["rulesBehind"], serde_json::json!([]));
-        assert!(["on", "partial", "off"].contains(&json["hook"].as_str().unwrap()));
+        assert!(
+            json["hook"]
+                .as_str()
+                .is_none_or(|h| ["on", "partial", "off"].contains(&h))
+        );
         // No paths: the PC's folders stay on it.
         assert!(!json.to_string().contains(dir.path().to_str().unwrap()));
 

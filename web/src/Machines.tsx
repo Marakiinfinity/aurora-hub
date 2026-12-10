@@ -153,7 +153,7 @@ function Setup({ m }: { m: WorkMachine }) {
     notes.push("Claude's hook is only partly set (an older version's): restart the desktop app to set it again.");
   if (m.rulesBehind?.length)
     notes.push(
-      `The main checkout's agent rules are behind main (${m.rulesBehind.join(', ')}): agents there follow the old ones until you pull main.`,
+      `The main checkout's agent rules are behind main (${m.rulesBehind.join(', ')}): agents started there follow the old ones until it is up to date with main.`,
     );
   if (!notes.length) return null;
   return (
@@ -179,7 +179,7 @@ export function riskText(r: TaskRisk, t: Pick<WorkTask, 'upstream'>): string {
   const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`;
   if (r.kind === 'unpushed')
     return `${t.upstream === 'none' ? 'Never pushed' : 'Push it'}: ${n(r.commits, 'commit')} only on this PC`;
-  return `Commit it: ${n(r.files, 'file')} uncommitted${since(r.since)}`;
+  return `Commit it: ${n(r.files, 'file')} uncommitted, untouched${since(r.since)}`;
 }
 
 /** A session's state, in words: what to do when it waits, quiet otherwise; an offline PC's, as last known. */
@@ -209,7 +209,7 @@ function TaskRow({ t, offline }: { t: WorkTask; offline: boolean }) {
   const detail: ReactNode[] = [
     t.branch,
     // A risk already counts them: "Never pushed: 3 commits", "4 files uncommitted".
-    t.ahead && !(t.upstream === 'none' && t.risks.some((r) => r.kind === 'unpushed'))
+    t.ahead && !t.risks.some((r) => r.kind === 'unpushed')
       ? `${t.ahead} commit${t.ahead === 1 ? '' : 's'} ahead`
       : null,
     t.changedFiles && !t.risks.some((r) => r.kind === 'uncommitted')
@@ -217,7 +217,8 @@ function TaskRow({ t, offline }: { t: WorkTask; offline: boolean }) {
       : null,
     // A second risk, or the one a waiting session's reason hides.
     ...t.risks.filter((r) => r !== (waiting ? undefined : risk)).map((r) => riskText(r, t)),
-    t.rulesBehind?.length ? 'agent rules behind main: merge main' : null,
+    // Not for a review checkout (someone else's branch) nor a merged one (gone on the remote).
+    t.rulesBehind?.length && !t.review && t.upstream !== 'gone' ? 'agent rules behind main: merge main' : null,
     !waiting && !offline && t.sessions.some((s) => s.state === 'working') ? 'Claude is working' : null,
   ].filter(Boolean);
   return (

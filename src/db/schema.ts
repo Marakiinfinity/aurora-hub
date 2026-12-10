@@ -597,7 +597,7 @@ export const agentTasks = pgTable(
     sessions: jsonb('sessions').$type<AgentSession[]>().notNull().default([]),
     /** Its remote branch: set, gone (deleted there) or none (never pushed); null: not told. */
     upstream: text('upstream', { enum: ['set', 'gone', 'none'] }),
-    /** Commits not on its remote branch, when it has one. */
+    /** Commits on no remote-tracking branch, unless its remote branch is gone. */
     unpushed: integer('unpushed'),
     /** The agent rule files main changed since the worktree left it (null: not told). */
     rulesBehind: jsonb('rules_behind').$type<string[]>(),

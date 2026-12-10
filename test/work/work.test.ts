@@ -219,8 +219,10 @@ describe('the report route', () => {
       rulesBehind: ['AGENTS.md'],
       tasks: [
         task('gaze', { upstream: 'set', unpushed: 2, rulesBehind: ['.claude/hooks/rules.sh', 'AGENTS.md'] }),
-        // Never pushed: its count is `ahead`, not `unpushed`.
+        // Never pushed: its commits on no remote are counted too.
         task('wind', { upstream: 'none', unpushed: 9, rulesBehind: [] }),
+        // Deleted on the remote: its squashed commits are on no remote, and not counted.
+        task('gone', { upstream: 'gone', unpushed: 4 }),
         // A newer reporter's state the Hub doesn't know reads as unknown, never a refusal.
         task('fog', { upstream: 'mirrored', rulesBehind: 'AGENTS.md' }),
       ],
@@ -235,7 +237,8 @@ describe('the report route', () => {
       2,
       ['.claude/hooks/rules.sh', 'AGENTS.md'],
     ]);
-    expect([by('wind')?.upstream, by('wind')?.unpushed, by('wind')?.rulesBehind]).toEqual(['none', null, []]);
+    expect([by('wind')?.upstream, by('wind')?.unpushed, by('wind')?.rulesBehind]).toEqual(['none', 9, []]);
+    expect([by('gone')?.upstream, by('gone')?.unpushed]).toEqual(['gone', null]);
     expect([by('fog')?.upstream, by('fog')?.rulesBehind]).toEqual([null, null]);
 
     // The script tells none of it: unknown, not "all is well".
@@ -532,10 +535,12 @@ describe('the Work in progress model', () => {
       agents: [
         // Pushed, then two commits more, the last 2 hours ago.
         at('pushed-then', { upstream: 'set', unpushed: 2, lastCommitAt: '2026-11-26T08:00:00Z', rulesBehind: [] }),
-        // Never pushed: all of `ahead` is on this PC alone.
-        at('never', { upstream: 'none', ahead: 3, lastCommitAt: '2026-11-26T07:00:00Z' }),
+        // Never pushed: its commits are on this PC alone.
+        at('never', { upstream: 'none', ahead: 3, unpushed: 3, lastCommitAt: '2026-11-26T07:00:00Z' }),
+        // Pushed without -u, so still following main: its commits are on the remote.
+        at('no-u', { upstream: 'none', ahead: 3, unpushed: 0, lastCommitAt: '2026-11-26T07:00:00Z' }),
         // Just committed: about to be pushed, not at risk yet.
-        at('fresh', { upstream: 'none', ahead: 1, lastCommitAt: '2026-11-26T09:30:00Z' }),
+        at('fresh', { upstream: 'none', ahead: 1, unpushed: 1, lastCommitAt: '2026-11-26T09:30:00Z' }),
         // Deleted on the remote, as after a merge: nothing is told at risk.
         at('merged', { upstream: 'gone', ahead: 4, unpushed: null }),
         // Files changed a day ago and never committed.
@@ -548,8 +553,13 @@ describe('the Work in progress model', () => {
         }),
         // Someone else's PR checked out to review: its commits are theirs.
         at('review-9', { branch: 'review/9', upstream: 'none', ahead: 5, lastCommitAt: '2026-11-20T00:00:00Z' }),
-        // The script's: it tells no remote branch, so no commit is called unpushed.
-        at('script', { ahead: 6, lastCommitAt: '2026-11-20T00:00:00Z' }),
+        // The script's: it tells no remote branch, so nothing is at risk, old files included.
+        at('script', {
+          ahead: 6,
+          lastCommitAt: '2026-11-20T00:00:00Z',
+          changedFiles: 3,
+          lastChangeAt: '2026-11-20T00:00:00Z',
+        }),
       ],
     });
     const me = model.people.find((p) => p.login === 'alice');
@@ -557,6 +567,7 @@ describe('the Work in progress model', () => {
     expect(risks['pushed-then']).toEqual([{ kind: 'unpushed', commits: 2, since: '2026-11-26T08:00:00Z' }]);
     expect(risks.never).toEqual([{ kind: 'unpushed', commits: 3, since: '2026-11-26T07:00:00Z' }]);
     expect(risks.fresh).toEqual([]);
+    expect(risks['no-u']).toEqual([]);
     expect(risks.merged).toEqual([]);
     expect(risks['stale-files']).toEqual([{ kind: 'uncommitted', files: 4, since: '2026-11-25T09:00:00Z' }]);
     expect(risks['review-9']).toEqual([]);

@@ -185,6 +185,7 @@ until then they are not signed. Once they are: free code signing provided by
 - **Builds:** only from this repository's Desktop workflow on GitHub-hosted
   runners, from a `desktop-v…` tag on `main`.
 - **Privacy:** the app sends data only to the Hub address you give it: your
-  tasks' names, branches, commit subjects, times and counts, and your Claude
-  sessions' states and times. It sends no paths, file names, code, prompts or
-  transcripts, and nothing to anyone else.
+  tasks' names, branches, commit subjects, times and counts, the names of the
+  agent rule files main changed since a task, whether Claude's hook is on, and
+  your Claude sessions' states and times. It sends no other path or file name,
+  no code, prompts or transcripts, and nothing to anyone else.

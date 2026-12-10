@@ -146,7 +146,7 @@ fn repoint_hook() {
         return;
     };
     let wanted = hook::command_for(&exe);
-    if current != wanted || hook::state(&file) == "partial" {
+    if current != wanted || hook::state(&file) == Some("partial") {
         let _ = hook::set(&file, Some(&wanted));
     }
 }

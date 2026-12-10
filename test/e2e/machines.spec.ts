@@ -45,6 +45,7 @@ test('a PC that reports shows its reporter, its tasks and the session that waits
           changedFiles: 0,
           ahead: 2,
           upstream: 'none',
+          unpushed: 2,
           rulesBehind: ['AGENTS.md'],
         },
       ],

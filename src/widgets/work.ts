@@ -146,7 +146,7 @@ export interface WorkTask {
   issues: WorkIssue[];
   /** Its branch on the remote; null from a reporter that doesn't tell (the script). */
   upstream: Upstream | null;
-  /** Commits on no remote: past its remote branch, or all of `ahead` when never pushed; null when unknown. */
+  /** Commits on no remote-tracking branch at all; null when unknown or its remote branch is gone. */
   unpushed: number | null;
   /** The agent rule files main changed since it left main: merge main. Null when unknown. */
   rulesBehind: string[] | null;
@@ -339,8 +339,9 @@ export function reviewersByPr(s: WorkSnapshot): Map<number, string[]> {
 
 /**
  * A task's work at risk: commits on no remote `UNPUSHED_RISK_MS` after the
- * last one (a PC that dies takes them), files uncommitted for
- * `UNCOMMITTED_RISK_MS`. `unpushed` is the task's, as buildWork counts it.
+ * last one (a PC that dies takes them), uncommitted files untouched for
+ * `UNCOMMITTED_RISK_MS`. `unpushed` is the task's, as buildWork counts it;
+ * buildWork asks only for the desktop app's tasks.
  */
 export function taskRisks(
   t: { unpushed: number | null; lastCommitAt: string | null; changedFiles: number | null; lastChangeAt: string | null },
@@ -423,7 +424,7 @@ export function buildWork(s: WorkSnapshot): WorkModel {
       return r ? { ...prView(r), postedAt: postedSince(s.reviewsPosted, r.number, row.login, t.firstSeenAt) } : null;
     })();
     const upstream = t.upstream ?? null;
-    const unpushed = upstream === 'set' ? (t.unpushed ?? null) : upstream === 'none' ? (t.ahead ?? null) : null;
+    const unpushed = upstream === 'set' || upstream === 'none' ? (t.unpushed ?? null) : null;
     p.tasks.push({
       name: t.name,
       branch: t.branch,
@@ -446,8 +447,9 @@ export function buildWork(s: WorkSnapshot): WorkModel {
       upstream,
       unpushed,
       rulesBehind: t.rulesBehind ?? null,
-      // A review checkout holds someone else's commits: none of them is this person's to push.
-      risks: review ? [] : taskRisks({ ...t, unpushed }, now),
+      // A review checkout holds someone else's commits: none of them is this person's to push. And
+      // only the desktop app tells a task's remote branch: a script's report calls nothing at risk.
+      risks: review || !upstream ? [] : taskRisks({ ...t, unpushed }, now),
     });
   }
 

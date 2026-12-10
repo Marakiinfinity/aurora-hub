@@ -646,7 +646,8 @@ export function Reporter() {
       <p className="hint">
         Shows your agents' tasks in <b>Work in progress</b>: every Aurora worktree on your PC (the ones{' '}
         <code>new-task.ps1</code> makes), with its branch, last commit and when it last changed. It sends names, times
-        and counts only: no paths, no code.
+        and counts (the desktop app also the agent rule files main changed since a task, by name): no other path, no
+        code.
       </p>
       <p className="hint">
         <b>1.</b> Make a token for it (a <b>report</b> one: it can only send your tasks):

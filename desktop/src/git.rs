@@ -148,23 +148,37 @@ pub fn rules_behind(dir: &Path, base: &str) -> Option<Vec<String>> {
     )
 }
 
-/// Its remote branch's state, and the commits not on it.
-pub fn upstream(dir: &Path, branch: &str) -> (&'static str, Option<u64>) {
-    if run(dir, &["rev-parse", "--verify", "--quiet", "@{upstream}"]).is_some() {
-        let count = run(dir, &["rev-list", "--count", "@{upstream}..HEAD"])
-            .and_then(|s| s.trim().parse().ok());
-        return ("set", count);
-    }
-    // A branch still set to follow a remote branch that is no longer there.
+/// Its remote branch's state, and the commits that are on no remote.
+///
+/// A task's branch made from `origin/main` follows it (git's default) until
+/// its first `git push -u`: following the branch `base` names is not having
+/// a remote branch of its own, so `none`. A followed branch that no longer
+/// resolves was deleted there (after a merge, and a fetch that pruned it):
+/// `gone`, whose commits are not counted. Otherwise `set`. Commits are counted
+/// against every remote-tracking branch, so a branch pushed without `-u`
+/// holds none.
+pub fn upstream(dir: &Path, branch: &str, base: &str) -> (&'static str, Option<u64>) {
     let key = format!("branch.{branch}.merge");
-    if run(dir, &["config", "--get", &key]).is_some() {
-        ("gone", None)
-    } else {
-        ("none", None)
+    let merge = run(dir, &["config", "--get", &key]).map(|m| m.trim().to_string());
+    let base_branch = base.rsplit('/').next().unwrap_or(base);
+    let state = match merge.as_deref() {
+        None => "none",
+        Some(m) if m.strip_prefix("refs/heads/") == Some(base_branch) => "none",
+        Some(_) if run(dir, &["rev-parse", "--verify", "--quiet", "@{upstream}"]).is_some() => {
+            "set"
+        }
+        Some(_) => "gone",
+    };
+    if state == "gone" {
+        return (state, None);
     }
+    let count = run(dir, &["rev-list", "--count", "HEAD", "--not", "--remotes"])
+        .and_then(|s| s.trim().parse().ok());
+    (state, count)
 }
 
-/// One task: names, times and counts only; no paths, no file names, no code.
+/// One task: names, times and counts, and the agent rule files behind main;
+/// no other path, no file name, no code.
 pub fn task_info(w: &Worktree, base: &str, agent_dir: &Path) -> TaskInfo {
     let path = &w.path;
     let name = path
@@ -202,7 +216,7 @@ pub fn task_info(w: &Worktree, base: &str, agent_dir: &Path) -> TaskInfo {
     let range = format!("{base}..HEAD");
     task.ahead = run(path, &["rev-list", "--count", &range]).and_then(|s| s.trim().parse().ok());
     if let Some(branch) = &w.branch {
-        let (state, unpushed) = upstream(path, branch);
+        let (state, unpushed) = upstream(path, branch, base);
         task.upstream = Some(state);
         task.unpushed = unpushed;
     }
@@ -371,7 +385,8 @@ mod tests {
         assert_eq!(t.parents.as_ref().map(Vec::len), Some(1));
         assert!(t.agent_at.is_none());
         assert_eq!(t.upstream, Some("none"));
-        assert_eq!(t.unpushed, None);
+        // No remote at all: every commit is on this PC alone.
+        assert_eq!(t.unpushed, Some(2));
         assert_eq!(t.rules_behind, Some(vec![]));
     }
 
@@ -413,7 +428,40 @@ mod tests {
         git(&wt, &["push", "-q", "-u", "origin", "HEAD"]);
         git(&wt, &["commit", "-q", "--allow-empty", "-m", "One"]);
         git(&wt, &["commit", "-q", "--allow-empty", "-m", "Two"]);
-        assert_eq!(upstream(&wt, "fix/chat"), ("set", Some(2)));
+        assert_eq!(upstream(&wt, "fix/chat", "origin/main"), ("set", Some(2)));
+
+        // Made from origin/main as new-task.ps1 does: it follows main, which is no remote branch of its own.
+        git(&repo, &["fetch", "-q", "origin"]);
+        let fresh = dir.path().join("work").join("fresh");
+        let fresh_path = fresh.to_str().unwrap();
+        git(
+            &repo,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "--track",
+                "-b",
+                "feat/fresh",
+                fresh_path,
+                "origin/main",
+            ],
+        );
+        git(
+            &fresh,
+            &["commit", "-q", "--allow-empty", "-m", "Local only"],
+        );
+        assert_eq!(
+            upstream(&fresh, "feat/fresh", "origin/main"),
+            ("none", Some(1))
+        );
+        // Pushed without -u: still following main, but nothing is on this PC alone.
+        git(&fresh, &["push", "-q", "origin", "HEAD:feat/fresh"]);
+        git(&repo, &["fetch", "-q", "origin"]);
+        assert_eq!(
+            upstream(&fresh, "feat/fresh", "origin/main"),
+            ("none", Some(0))
+        );
 
         // main's rules change after the task left it, as does a file that isn't one.
         std::fs::write(repo.join("AGENTS.md"), "v2").unwrap();
@@ -436,6 +484,6 @@ mod tests {
         // Its remote branch deleted, as after a merge: gone, not "never pushed".
         git(&repo, &["push", "-q", "origin", "--delete", "fix/chat"]);
         git(&repo, &["fetch", "-q", "--prune"]);
-        assert_eq!(upstream(&wt, "fix/chat"), ("gone", None));
+        assert_eq!(upstream(&wt, "fix/chat", "origin/main"), ("gone", None));
     }
 }
