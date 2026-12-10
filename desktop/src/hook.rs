@@ -1,6 +1,8 @@
 // The Claude Code hook: Claude runs `aurora-hub claude-hook` on a session's
 // events, and it records the session's state in a small local file. Fast, no
-// network, never fails. The tray app and the report read those files.
+// network, never fails. The tray app and the report read those files. At a
+// session's start and at each prompt it also prints the task's briefing
+// (crate::briefing), which Claude Code adds to the session's context.
 
 use std::fs;
 use std::io::Read;
@@ -37,7 +39,34 @@ pub fn run(paths: &Paths) {
     let Ok(data) = serde_json::from_str::<Value>(&input) else {
         return;
     };
-    let _ = record(paths, &config::load(paths), &data, chrono::Utc::now());
+    let config = config::load(paths);
+    let _ = record(paths, &config, &data, chrono::Utc::now());
+    // What Claude Code adds to the session's context: a briefing, on two events only.
+    if let Some(text) = brief_text(paths, &config, &data, std::time::SystemTime::now()) {
+        // A closed stdout is no reason to fail the session's hook.
+        use std::io::Write;
+        let _ = std::io::stdout().write_all(text.as_bytes());
+    }
+}
+
+/// The briefing to print into a session's context (crate::briefing): at its
+/// start and at each prompt, in a task's worktree only, while turned on.
+pub fn brief_text(
+    paths: &Paths,
+    config: &Config,
+    data: &Value,
+    now: std::time::SystemTime,
+) -> Option<String> {
+    if !config.brief() {
+        return None;
+    }
+    let event = data["hook_event_name"].as_str()?;
+    let sid = data["session_id"].as_str().filter(|s| !s.is_empty())?;
+    let place = data["cwd"]
+        .as_str()
+        .and_then(|cwd| find_place(Path::new(cwd), config))
+        .filter(|p| !p.is_empty())?;
+    crate::briefing::for_event(&paths.briefing_dir(), event, &place, &session_id(sid), now)
 }
 
 pub fn record(
@@ -590,6 +619,50 @@ mod tests {
         let id = session_id("4b1c6f0e-1111-2222-3333-444455556666");
         assert_eq!(id.len(), 8);
         assert!(id.bytes().all(|b| b.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn briefs_a_session_in_a_task_only_while_turned_on() {
+        let (dir, paths, mut config) = setup();
+        let ev = |name: &str, cwd: &Path| json!({ "hook_event_name": name, "session_id": "s1", "cwd": cwd });
+        let wt = dir.path().join("work/avatar-gaze/src");
+        let now = std::time::SystemTime::now();
+        crate::briefing::store(
+            &paths.briefing_dir(),
+            &crate::briefing::Briefing {
+                tasks: vec![crate::briefing::Task {
+                    name: "avatar-gaze".into(),
+                    lines: vec!["PR #43: Fix the failing checks".into()],
+                }],
+            },
+        )
+        .unwrap();
+        let start = brief_text(&paths, &config, &ev("SessionStart", &wt), now).unwrap();
+        assert!(start.contains("- PR #43: Fix the failing checks"));
+        assert_eq!(
+            brief_text(&paths, &config, &ev("UserPromptSubmit", &wt), now),
+            None
+        );
+        // The main checkout, or a folder elsewhere: nothing.
+        let main = dir.path().join("aurora");
+        assert_eq!(
+            brief_text(&paths, &config, &ev("SessionStart", &main), now),
+            None
+        );
+        assert_eq!(
+            brief_text(
+                &paths,
+                &config,
+                &ev("SessionStart", &dir.path().join("other")),
+                now
+            ),
+            None
+        );
+        config.brief = Some(false);
+        assert_eq!(
+            brief_text(&paths, &config, &ev("SessionStart", &wt), now),
+            None
+        );
     }
 
     #[test]

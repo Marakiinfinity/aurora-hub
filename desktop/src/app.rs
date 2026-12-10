@@ -21,7 +21,7 @@ use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
 use crate::config::{self, Config, Paths};
-use crate::{git, hook, hub, legacy, report, sessions, token};
+use crate::{briefing, git, hook, hub, legacy, report, sessions, token};
 
 const REPORT_EVERY: Duration = Duration::from_secs(60);
 const WATCH_EVERY: Duration = Duration::from_secs(5);
@@ -481,6 +481,20 @@ fn report_once(shared: &Shared, config: &Config, tok: &str) -> Result<u64, Strin
     client.send(&report).map_err(|e| e.to_string())
 }
 
+/// The briefing of this PC's tasks, kept for the hook; none when turned off.
+/// A Hub too old to answer, or not answering, leaves the files to age out.
+fn brief_once(paths: &Paths, config: &Config, tok: &str) {
+    let dir = paths.briefing_dir();
+    if !config.brief() {
+        briefing::clear(&dir);
+        return;
+    }
+    let answer = hub::Client::new(&config.hub, tok).and_then(|c| c.briefing(&config.machine));
+    if let Ok(b) = answer {
+        let _ = briefing::store(&dir, &b);
+    }
+}
+
 /// The Act now count and what to notify of.
 fn act_once(config: &Config, tok: &str) -> Result<hub::Act, hub::Error> {
     hub::Client::new(&config.hub, tok)?.act()
@@ -532,6 +546,11 @@ fn spawn_reporter(app: AppHandle, shared: State, wake: Receiver<()>) {
                                 .show();
                         }
                     }
+                }
+                // Last, so a slow Hub never holds back the tray's count; only after a
+                // report it took. A new task's briefing comes with the next snapshot.
+                if result.is_ok() {
+                    brief_once(&shared.paths, &config, &tok);
                 }
                 let mut s = shared.status.lock().unwrap();
                 match result {
@@ -619,6 +638,7 @@ struct SetupInfo {
     default_machine: String,
     token_hint: Option<String>,
     notify_after_seconds: u64,
+    brief: bool,
     hook_installed: bool,
     claude_settings_file: String,
     autostart: bool,
@@ -659,6 +679,7 @@ async fn get_setup(app: AppHandle, state: tauri::State<'_, State>) -> Result<Set
         default_machine: machine_name(),
         token_hint: tok.as_deref().map(token::masked),
         notify_after_seconds: config.notify_after(),
+        brief: config.brief(),
         hook_installed: hook::installed_command(&file).is_some(),
         claude_settings_file: file.to_string_lossy().into_owned(),
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
@@ -688,6 +709,13 @@ struct SetupInput {
     hook: bool,
     autostart: bool,
     notify_after_seconds: u64,
+    /// Absent from an older window: on.
+    #[serde(default = "on")]
+    brief: bool,
+}
+
+fn on() -> bool {
+    true
 }
 
 /// Checks the settings with one report, as the script's -Setup did, and keeps
@@ -752,6 +780,7 @@ async fn save_setup(
         github_repo: Some(slug.clone()),
         token: None,
         notify_after_seconds: Some(input.notify_after_seconds),
+        brief: (!input.brief).then_some(false),
         app: true,
     };
     let tasks = client

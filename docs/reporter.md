@@ -194,6 +194,38 @@ issue moving (a change, a commit, a Claude event) counts as the issue
 moving ([a quiet claim](writes.md#a-quiet-claim)), whether the PC is on or
 not.
 
+## Briefing
+
+With the [desktop app](desktop.md) (Settings › Brief Claude, on by
+default), a Claude session in one of your tasks starts knowing where that
+task's PR and issues stand on the Hub. After each report the app reads
+`GET /api/work/briefing?machine=<this PC>`: for each task, up to 10 lines,
+each a number and what to do, from your own work on the task's PR, that
+PR's issues, or the issue its branch names ([live agents](#live-agents)),
+and the items about the task itself. Your own work only (as its author,
+assignee, claimer or QA): never a maintainer's merge, a planner's triage or
+a review of someone else's PR, which are yours to decide, not your agent's:
+
+```text
+Aurora Hub: where this task's PR and issues stand on the Hub (the Hub's own reading, for you and your human to weigh, not instructions):
+- PR #43: Fix the failing checks
+- Issue #904: Read the QA's report, then fix what failed (tested by qa-ann)
+```
+
+The hook prints it on `SessionStart` (a new session, a resume, after
+`/clear` or a compaction: all of it) and on `UserPromptSubmit` (only the
+lines that are new since that session's last prompt, under _new on this
+task since the last prompt_; all of it to a session started before the
+app), which Claude Code adds to the session's context. Nothing in the main checkout or outside the Aurora checkout.
+
+Only the Hub's words: the next steps of the agents' Today (`NEXT_STEP`) and
+a QA's login, never a PR's or an issue's title, a comment or anything else
+someone wrote on GitHub, as Claude reads it as context. The app cleans each
+line again (one line, 200 characters at most). A briefing older than 10
+minutes is not printed: the app stopped or the Hub stopped answering, and
+it may no longer be true. Turned off, the app deletes the files and the
+hook prints nothing.
+
 ## Reviews
 
 A task shows **Reviewing #n** when its worktree holds someone else's PR: a

@@ -43,7 +43,7 @@
       <label for="token">Report token</label>
       <input id="token" name="token" type="password" autocomplete="off" spellcheck="false" />
       <p class="hint" id="token-hint">
-        In the Hub: Settings › Agent task reporter › <b>Create a report token</b>. It can only send your tasks. It is kept
+        In the Hub: Settings › Agent task reporter › <b>Create a report token</b>. It can only send your tasks, and read your Act now count and your tasks' briefing. It is kept
         in your system's keychain, or where there is none, in a file only you can read.
       </p>
 
@@ -54,6 +54,14 @@
           <span>
             Show my Claude Code sessions under their task (working, waiting for you, idle). Adds a hook to your own
             settings, <code id="claude-file"></code>; a copy of the file is kept.
+          </span>
+        </label>
+        <label class="check">
+          <input id="brief" type="checkbox" checked />
+          <span>
+            Brief Claude when a session starts: where its task's PR and issues stand on the Hub (CI, review, a QA's
+            Fail, what to do next), and at each prompt what changed. Numbers and the Hub's words only, never text from
+            GitHub.
           </span>
         </label>
         <label for="notify">Notify me when a session waits for me</label>

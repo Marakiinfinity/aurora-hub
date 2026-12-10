@@ -37,6 +37,9 @@ const text = (max: number) =>
     .transform((s) => printable(s).trim())
     .transform((s) => (s.length > max ? `${s.slice(0, max - 1)}…` : s));
 
+/** A PC's name as reports store it: the briefing's `machine` is read the same way. */
+export const machineName = text(40).pipe(z.string().min(1));
+
 const time = z
   .string()
   .max(40)
@@ -94,7 +97,7 @@ const task = z.object({
 });
 
 export const reportSchema = z.object({
-  machine: text(40).pipe(z.string().min(1)),
+  machine: machineName,
   version: text(20).nullish(),
   tasks: firstOf(task, MAX_TASKS),
   sessions,
