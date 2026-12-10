@@ -134,7 +134,7 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
   - To check once deployed: the history names the two rules; a dev's Pull requests, Board and Today show their own and their areas' (and the Focus's PRs), another dev's not; a maintainer still sees every PR; give each dev their areas on the Team page.
   - ⬜ Later: a merged PR whose area label is only on the issue it closed is left out of a dev's search, person page and merged lists: those read the labels of open issues only (as label exceptions already did).
   - ⬜ Later: a dev's Up next offers to review only the PRs their rule shows: the PRs ready for a review outside their areas and the Focus go to the maintainers and the PR's own reviewers.
-- 🟡 Releases for everyone (task `releases-for-everyone`): every role sees the Releases page and its Pulse tile with every merged PR of each release, whatever their PRs level (the owner's choice); a PR their level hides opens on GitHub (`githubOnly` in `/api/releases`), as the Hub's PR panel still follows their access.
+- 🟡 Releases for everyone ([PR #148](https://github.com/Marakiinfinity/aurora-hub/pull/148), 2026-12-09; task `releases-for-everyone`): every role sees the Releases page and its Pulse tile with every merged PR of each release, whatever their PRs level (the owner's choice); a PR their level hides opens on GitHub (`githubOnly` in `/api/releases`), as the Hub's PR panel still follows their access.
   - To check once deployed: a QA alone's sidebar offers Releases, their Pulse shows its tile, and each release lists every PR; a contributor sees others' PRs there too, and one of them opens on GitHub.
 
 ## Team page
