@@ -52,7 +52,8 @@ export function MachinesPage({ login }: { login?: string }) {
   return (
     <main className="page machines">
       <p className="muted">
-        Optional. Your PCs report their tasks and Claude sessions: names, times and counts, never paths, files or code.
+        Optional. Your PCs report their tasks and Claude sessions: names, times and counts, the agent rule files main
+        changed and the issues your agents read on the Hub, never other paths, files or code.
       </p>
       {!me || !machines.length ? (
         <section className="machine none">
