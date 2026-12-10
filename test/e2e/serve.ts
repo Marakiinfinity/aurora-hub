@@ -66,6 +66,7 @@ const worker = new QueueWorker(db, async (p) => {
 });
 const app = await buildServer({
   db,
+  showcaseDrafts: true,
   bus,
   widgets,
   webhookSecret: E2E_SECRET,

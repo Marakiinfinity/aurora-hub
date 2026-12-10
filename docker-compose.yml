@@ -18,6 +18,7 @@ services:
       CALENDAR_TOKEN_FILE: /run/secrets/calendar_token
       USER_TOKEN_KEY_FILE: /run/secrets/user_token_key
       NOTIFY_WEBHOOK_URLS_FILE: /run/secrets/notify_webhook_urls
+      ANTHROPIC_API_KEY_FILE: /run/secrets/anthropic_api_key
     secrets:
       - database_url
       - github_webhook_secret
@@ -28,6 +29,7 @@ services:
       - calendar_token
       - user_token_key
       - notify_webhook_urls
+      - anthropic_api_key
     volumes:
       - ./hub.config.yaml:/config/hub.config.yaml:ro
     ports:
@@ -73,6 +75,7 @@ secrets:
   calendar_token: { file: ./secrets/calendar_token }
   user_token_key: { file: ./secrets/user_token_key }
   notify_webhook_urls: { file: ./secrets/notify_webhook_urls }
+  anthropic_api_key: { file: ./secrets/anthropic_api_key }
 
 volumes:
   pgdata:

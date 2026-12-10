@@ -49,6 +49,8 @@ export interface ServerDeps {
   logger?: FastifyBaseLogger;
   /** The area labels an idea picks from (hub.config.yaml `ideas.areas`); the Aurora Viewer's when not given. */
   ideaAreas?: readonly string[];
+  /** Whether the Showcase drafts its entries (a Claude API key): its drafts shown to the editors only then. */
+  showcaseDrafts?: boolean;
   /** The write path (docs/writes.md): its switches, and the worker to wake when a write is queued. */
   writes?: {
     claims: boolean;
@@ -225,6 +227,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       widgets: deps.widgets,
       teamMembers: members,
       issueActions: panelWrites.actionsFor,
+      showcaseDrafts: deps.showcaseDrafts ?? false,
     });
     await registerQaRuns(app, {
       db: deps.db,

@@ -133,8 +133,13 @@ export function autoBlurb(body: string | null | undefined): string {
   )
     .replace(/\s+/g, ' ')
     .trim();
-  if (text.length <= AUTO_BLURB_MAX) return text;
-  const cut = text.slice(0, AUTO_BLURB_MAX);
+  return cutAtSentence(text, AUTO_BLURB_MAX);
+}
+
+/** Text cut at the last sentence that ends within `max` characters, else at a word, with `…`. */
+export function cutAtSentence(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
   const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
   return end > 0 ? cut.slice(0, end + 1) : `${cut.replace(/\s+\S*$/, '')}…`;
 }
@@ -188,6 +193,17 @@ export interface ShowcaseEntry {
   /** Who last wrote it, and when; null for an auto entry. */
   updatedBy: string | null;
   updatedAt: string | null;
+  /**
+   * The editors': a shorter title and blurb drafted for an auto entry
+   * (src/showcase/drafter.ts), to accept or edit. Null for the readers, a
+   * written entry, or none drafted yet.
+   */
+  draft: AutoDraft | null;
+}
+
+export interface AutoDraft {
+  title: string;
+  blurb: string;
 }
 
 /** A PR an editor left out, or that its type leaves out. */
@@ -222,13 +238,15 @@ interface Input {
   marks: ReadonlyMap<number, Mark>;
   /** The PRs' descriptions, for the auto entries' blurbs; one not read gives none. */
   bodies: ReadonlyMap<number, string | null>;
+  /** The drafts of the auto entries, by PR: shown to the editors alone. */
+  drafts?: ReadonlyMap<number, AutoDraft>;
   canEdit: boolean;
 }
 
 // An entry's PRs come the newest first.
 const newest = (e: ShowcaseEntry) => e.prs[0]?.mergedAt ?? '';
 
-export function buildShowcase({ releases, entries, marks, bodies, canEdit }: Input): ShowcaseModel {
+export function buildShowcase({ releases, entries, marks, bodies, drafts, canEdit }: Input): ShowcaseModel {
   const groups = [
     { tag: null, name: null, url: null, publishedAt: null, prs: releases.unreleased.prs },
     ...releases.releases.map((r) => ({ tag: r.tag, name: r.name, url: r.url, publishedAt: r.publishedAt, prs: r.prs })),
@@ -249,7 +267,7 @@ export function buildShowcase({ releases, entries, marks, bodies, canEdit }: Inp
     // Held until its release is out: the next one's is the editors' alone.
     if (e.held && at === 0 && !canEdit) continue;
     const read = new Set(prs.map((p) => p.number));
-    entriesIn[at].push({ ...e, auto: false, prs, olderPrs: e.prs.filter((n) => !read.has(n)) });
+    entriesIn[at].push({ ...e, auto: false, prs, olderPrs: e.prs.filter((n) => !read.has(n)), draft: null });
   }
   const shown = groups.map((g, i): ShowcaseGroup => {
     const leftOut: LeftOutPr[] = [];
@@ -270,6 +288,7 @@ export function buildShowcase({ releases, entries, marks, bodies, canEdit }: Inp
           olderPrs: [],
           updatedBy: null,
           updatedAt: null,
+          draft: (canEdit && drafts?.get(p.number)) || null,
         });
     }
     const order = (e: ShowcaseEntry) => KINDS.indexOf(e.kind);

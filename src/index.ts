@@ -25,6 +25,7 @@ import { webRoot } from './paths.js';
 import { Pusher } from './push/pusher.js';
 import { loadVapid } from './push/vapid.js';
 import { openRedis } from './redis.js';
+import { claudeComplete, ShowcaseDrafter } from './showcase/drafter.js';
 import { recomputePrStates } from './state/pr-state-store.js';
 import { readHistory } from './sync/history.js';
 import { pruneSyncData } from './sync/store.js';
@@ -269,6 +270,19 @@ if (switches.ideas) {
 // A claim goes quiet with the clock alone: the snapshot is taken again at least hourly to see it.
 const releaseTimer = switches.claims ? setInterval(() => widgets.schedule(), 3_600_000) : null;
 releaseTimer?.unref();
+// The Showcase's drafts (docs/showcase.md): only with a Claude API key.
+const drafter = config.anthropicApiKey
+  ? new ShowcaseDrafter({
+      db,
+      repo: config.repo,
+      bots: config.bots,
+      complete: claudeComplete(config.anthropicApiKey),
+      onError: (msg, err) => (err ? log.error({ err }, msg) : log.warn(msg)),
+      onDrafted: (n) => log.info({ drafts: n }, 'showcase entries drafted'),
+    })
+  : null;
+if (!drafter) log.info('no secrets/anthropic_api_key: the Showcase drafts no entries');
+
 const app = await buildServer({
   granted: grants ? async (id) => (await (grants as UserGrants).info(id)) !== null : undefined,
   db,
@@ -294,6 +308,7 @@ const app = await buildServer({
     queued: () => writer?.wake(),
   },
   ideaAreas: config.ideas.areas,
+  showcaseDrafts: !!drafter,
   logger: log,
   widgets,
   webRoot,
@@ -352,11 +367,13 @@ purgeTimer.unref();
 
 worker.start();
 writer?.start();
+drafter?.start();
 await app.listen({ host: '0.0.0.0', port: config.port });
 
 async function shutdown(signal: string) {
   log.info(`${signal}: shutting down`);
   jobs?.stop();
+  await drafter?.stop();
   widgets.stop();
   await notifier?.idle();
   clearInterval(purgeTimer);

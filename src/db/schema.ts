@@ -1135,3 +1135,23 @@ export const showcasePrMarks = pgTable('showcase_pr_marks', {
   by: text('by').notNull(),
   at: ts('at').notNull().defaultNow(),
 });
+
+/**
+ * A short title and blurb drafted for a merged PR's auto entry
+ * (src/showcase/drafter.ts): the editors' to accept, never shown to the
+ * readers as it is. `inputHash`: what it was drafted from (the PR's title,
+ * description and issues, the model, the prompt): a change drafts it again.
+ * `failed`: refused or unusable, tried again after a while, `attempts` times
+ * at most for one input.
+ */
+export const showcaseDrafts = pgTable('showcase_drafts', {
+  prNumber: integer('pr_number').primaryKey(),
+  inputHash: text('input_hash').notNull(),
+  state: text('state', { enum: ['drafted', 'failed'] }).notNull(),
+  title: text('title').notNull().default(''),
+  blurb: text('blurb').notNull().default(''),
+  model: text('model').notNull(),
+  error: text('error'),
+  attempts: integer('attempts').notNull().default(0),
+  at: ts('at').notNull().defaultNow(),
+});
