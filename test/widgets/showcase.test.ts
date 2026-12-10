@@ -188,6 +188,10 @@ describe('an auto entry', () => {
         '<!-- guidance -->\n## What it is for\n\n> Chat tabs keep `their` order.\n- And ![img](x.png)<br>more.\n\n## Tests\nx',
       ),
     ).toBe('Chat tabs keep their order. And more.');
+    // A tag split to slip through one pass leaves no tag either.
+    expect(autoBlurb('## What it is for\n\nA <<script>script>alert(1)<</script>/script> fix.')).toBe(
+      'A scriptalert(1)/script fix.',
+    );
     const long = `## What it is for\n\n${'A sentence that goes on. '.repeat(30)}`;
     const cut = autoBlurb(long);
     expect(cut.length).toBeLessThanOrEqual(AUTO_BLURB_MAX);

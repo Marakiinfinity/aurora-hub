@@ -111,7 +111,7 @@ export const AUTO_BLURB_MAX = 400;
  * An auto entry's blurb: its PR description's "What it is for", which the
  * Viewer's template asks to be written from the user's point of view
  * (src/domain/pr-description.ts). Plain text: links keep their words,
- * images, HTML and the Markdown marks go; cut at a sentence past
+ * images, HTML (every angle bracket) and the Markdown marks go; cut at a sentence past
  * AUTO_BLURB_MAX. Empty when the PR has no such section.
  */
 export function autoBlurb(body: string | null | undefined): string {
@@ -128,7 +128,9 @@ export function autoBlurb(body: string | null | undefined): string {
     .join(' ')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/<[^>]+>/g, '')
+    // HTML goes, and any angle bracket left (`<<b>script>`): no tag survives into a changelog posted elsewhere.
+    .replace(/<[^>]*>/g, '')
+    .replace(/[<>]/g, '')
     .replace(/(\*\*|__|`)/g, '')
     .replace(/\s+/g, ' ')
     .trim();
