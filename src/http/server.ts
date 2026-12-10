@@ -28,6 +28,7 @@ import { registerPriorities } from './priorities.js';
 import { registerQaRuns } from './qa-runs.js';
 import { reviewClaims } from './review-claims.js';
 import { registerSearch } from './search.js';
+import { registerShowcase } from './showcase.js';
 import { registerStatus } from './status.js';
 import { viewAsOf } from './viewer.js';
 import { registerWeb } from './web.js';
@@ -247,6 +248,11 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       areas: deps.ideaAreas ?? IDEA_AREAS,
       widgets: deps.widgets,
       writes: deps.writes,
+      repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
+      publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
+    });
+    await registerShowcase(app, {
+      db: deps.db,
       repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
     });

@@ -6,6 +6,7 @@
 //   GET /api/milestones/:number  a milestone's issues the same way, and its epics
 //   GET /api/qa                  the issues given to a QA, and what each QA has done
 //   GET /api/releases?count=     the newest stable releases and the PRs merged in each (&brief=1: counts only)
+//   GET /api/showcase?count=     the same releases told in words a user reads (src/widgets/showcase.ts)
 //
 // The latest snapshot holds the open PRs and issues; these read what it
 // doesn't: an epic's or a milestone's closed issues, someone's merges, and
@@ -25,6 +26,7 @@ import { withClaims } from '../domain/contribute.js';
 import { QA_LABEL } from '../domain/qa.js';
 import { progressOf } from '../domain/qa-runs.js';
 import { openRunsOf, reportedBy } from '../qa/runs.js';
+import { loadEntries, loadMarks } from '../showcase/store.js';
 import { iso } from '../state/pr-state-store.js';
 import { buildBench } from '../widgets/bench.js';
 import { isEpic } from '../widgets/epics.js';
@@ -42,6 +44,7 @@ import { buildQa } from '../widgets/qa.js';
 import { buildReleases, RELEASES_SHOWN, type ReleasePr, readBackTo } from '../widgets/releases.js';
 import { buildReviews } from '../widgets/reviews.js';
 import type { Viewer, WidgetService } from '../widgets/service.js';
+import { buildShowcase, canEditShowcase } from '../widgets/showcase.js';
 import { findRepoId } from '../widgets/snapshot.js';
 import { benchInputs, withClosedToTest } from './bench-data.js';
 import { type ViewAs, viewerOf } from './viewer.js';
@@ -237,6 +240,18 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       : model;
   };
   app.get('/api/releases', guarded, (req) => releasesFor(viewerOf(req), req.query));
+  // The Showcase (#146): everyone reads it; the planners and the community managers get what
+  // waits to be written and what is left out too, and write it (src/http/showcase.ts).
+  app.get('/api/showcase', guarded, async (req) => {
+    const viewer = viewerOf(req);
+    const q = req.query as { count?: string };
+    const [rels, entries, marks] = await Promise.all([
+      releasesFor(viewer, { count: q.count }),
+      loadEntries(o.db),
+      loadMarks(o.db),
+    ]);
+    return buildShowcase({ releases: rels, entries, marks, canEdit: canEditShowcase(viewer.roles) });
+  });
   // A planner's View as: the releases as the person's access shows them (src/http/viewer.ts).
   app.get('/api/plan/as/:login/releases', guarded, async (req, reply) => {
     const as = await o.viewAs?.(req);
