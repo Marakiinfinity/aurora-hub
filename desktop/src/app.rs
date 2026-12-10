@@ -920,6 +920,7 @@ mod tests {
                 started_at: None,
                 last_at: crate::text::iso(at),
                 pr,
+                hub: vec![],
             },
         }
     }

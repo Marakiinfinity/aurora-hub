@@ -16,6 +16,16 @@ pub const HIDE_AFTER_HOURS: i64 = 12;
 /// The Hub takes at most this many sessions per task (and in the main checkout).
 pub const MAX_SESSIONS: usize = 20;
 
+/// A call the session made to the Hub's MCP server: the tool, and the issue
+/// or PR it was about. Never its other arguments (a search, a draft's text).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct HubCall {
+    pub tool: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<u64>,
+    pub at: String,
+}
+
 /// What the hook writes.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -36,6 +46,9 @@ pub struct Record {
     /// Kept here only: its time is read, never its content.
     #[serde(default)]
     pub transcript: Option<String>,
+    /// Its latest calls to the Hub's MCP server, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hub: Vec<HubCall>,
 }
 
 /// What the report sends.
@@ -49,6 +62,9 @@ pub struct Session {
     pub started_at: Option<String>,
     pub last_at: String,
     pub pr: Option<u64>,
+    /// Its latest calls to the Hub's MCP server.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hub: Vec<HubCall>,
 }
 
 /// A session as read now, with where it runs and since when it waits.
@@ -127,6 +143,7 @@ fn seen(r: Record, at: DateTime<Utc>, now: DateTime<Utc>) -> Option<Result<Seen,
             started_at: r.started_at.as_deref().and_then(parse_time).map(iso),
             last_at: iso(last),
             pr: r.pr,
+            hub: r.hub,
         },
     }))
 }
