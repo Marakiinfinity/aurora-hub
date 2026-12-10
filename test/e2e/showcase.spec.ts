@@ -61,13 +61,24 @@ test('a community manager edits the auto entries, folds two into one, and a dev 
   await expect(v090.getByText('Nothing merged to tell of yet.')).toBeVisible();
   await v090.locator('details.showcase-leftout summary').click();
   await v090.locator('details.showcase-leftout li', { hasText: '#59' }).getByRole('button', { name: 'Show' }).click();
-  const drafted = v090.locator('.showcase-entry', { hasText: 'Screen layout' });
+  // By its PR: a redraft and an accept change its words.
+  const drafted = v090.locator('.showcase-entry', { has: page.getByRole('link', { name: '#59', exact: true }) });
   await expect(drafted).toBeVisible();
 
   // Its drafted words, the editors' to accept: readers see them then.
   await expect(drafted).toContainText('Drafted');
   await expect(drafted.locator('.showcase-entry-title')).toHaveText('The sign-in screen layout fits small windows');
   await expect(drafted).toContainText('Its buttons no longer fall off the edge of a small window.');
+
+  // Redrafted with a hint: the new words, and who asked with what.
+  await drafted.getByRole('button', { name: 'Redraft with a hint' }).click();
+  const hint = drafted.getByRole('form', { name: 'Redraft with a hint' });
+  await hint.getByLabel('Hint').fill('shorter');
+  await hint.getByRole('button', { name: 'Redraft' }).click();
+  await expect(hint).toHaveCount(0);
+  await expect(drafted.locator('.showcase-entry-title')).toHaveText('The sign-in screen fits small windows');
+  await expect(drafted).toContainText('Redrafted: shorter.');
+  await expect(drafted).toContainText('Redrafted by sky: “shorter”.');
   await drafted.getByRole('button', { name: 'Accept' }).click();
   await expect(drafted).not.toContainText('Drafted');
   await expect(drafted).not.toContainText('Auto');
@@ -85,7 +96,8 @@ test('a community manager edits the auto entries, folds two into one, and a dev 
   await expect(devNext.getByRole('button', { name: 'Fold together' })).toHaveCount(0);
   const devV090 = devPage.locator('#showcase-v0\\.9\\.0');
   await devV090.getByRole('button', { name: 'v0.9.0' }).click();
-  await expect(devV090.locator('.showcase-entry-title')).toHaveText(['The sign-in screen layout fits small windows']);
+  await expect(devV090.locator('.showcase-entry-title')).toHaveText(['The sign-in screen fits small windows']);
+  await expect(devV090.getByRole('button', { name: 'Redraft with a hint' })).toHaveCount(0);
   await expect(devV090).not.toContainText('Drafted');
   await dev.close();
 });

@@ -6,24 +6,33 @@
 //   PATCH  /api/showcase/entries/:id   the same, changed
 //   DELETE /api/showcase/entries/:id   its PRs go back to To write
 //   PUT    /api/showcase/prs/:number   {mark: 'hidden' | 'shown' | null}: left out, shown, or as its type says
+//   POST   /api/showcase/drafts/:number {hint?}: an auto entry drafted again, with an editor's hint
+//                                      → {title, blurb, hint, by}; only while the Hub drafts (a Claude API key)
 //
 // The planners and the community managers write, from the Hub's own page
 // (a session, the same origin): no agent's token. Kept in the Hub's
-// database: nothing reaches GitHub.
+// database: nothing reaches GitHub; a redraft sends the PR's text and the
+// hint to the Claude API (src/showcase/drafter.ts).
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type {} from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
 import type { Db } from '../db/client.js';
+import type { ShowcaseDrafter } from '../showcase/drafter.js';
 import { createEntry, deleteEntry, type EntryResult, editEntry, markPr } from '../showcase/store.js';
-import { canEditShowcase, entryDraftOf } from '../widgets/showcase.js';
+import { canEditShowcase, entryDraftOf, HINT_MAX } from '../widgets/showcase.js';
 import { findRepoId } from '../widgets/snapshot.js';
 
 export interface ShowcaseOptions {
   db: Db;
   publicUrl: string;
   repo: { owner: string; name: string };
+  /** The Hub's drafter, when it drafts (a Claude API key): none, no redraft. */
+  drafter?: Pick<ShowcaseDrafter, 'redraft'>;
 }
+
+/** Redrafts one person asks at most a minute: each is a paid call. */
+export const REDRAFTS_PER_MINUTE = 10;
 
 export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions) {
   const origin = new URL(o.publicUrl).origin;
@@ -97,5 +106,31 @@ export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions)
     if (got === 'missing') return reply.code(404).send({ error: `#${number} is not a merged PR` });
     if (got === 'told') return reply.code(409).send({ error: `an entry tells of #${number}: take it out first` });
     return reply.code(204).send();
+  });
+
+  // Each person's redrafts of the last minute, counted by login: not by address, which a team shares.
+  const redrafts = new Map<string, number[]>();
+  app.post('/api/showcase/drafts/:number', writes, async (req, reply) => {
+    if (!o.drafter) return reply.code(503).send({ error: 'the Hub drafts no entries: no Claude API key' });
+    const number = idOf(req, 'number');
+    if (!number) return reply.code(400).send({ error: 'not a PR number' });
+    const hint = (req.body as { hint?: unknown } | undefined)?.hint ?? null;
+    if (hint !== null && typeof hint !== 'string') return reply.code(400).send({ error: 'the hint is text' });
+    const text = hint?.replace(/\s+/g, ' ').trim() || null;
+    if (text && text.length > HINT_MAX)
+      return reply.code(400).send({ error: `the hint is longer than ${HINT_MAX} characters` });
+    const login = user(req).login.toLowerCase();
+    const now = Date.now();
+    const recent = (redrafts.get(login) ?? []).filter((t) => now - t < 60_000);
+    if (recent.length >= REDRAFTS_PER_MINUTE)
+      return reply.code(429).send({ error: `${REDRAFTS_PER_MINUTE} redrafts a minute at most: try again in a minute` });
+    redrafts.set(login, [...recent, now]);
+    const got = await o.drafter.redraft(number, text, user(req).login);
+    if (got === 'missing')
+      return reply.code(404).send({ error: `#${number} is not a merged PR of the releases shown` });
+    if (got === 'not auto')
+      return reply.code(409).send({ error: `#${number} has no auto entry: written, hidden or internal` });
+    if ('error' in got) return reply.code(502).send({ error: `no draft: ${got.error}` });
+    return got;
   });
 }

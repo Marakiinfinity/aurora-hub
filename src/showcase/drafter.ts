@@ -11,13 +11,14 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
-import { and, eq, gte, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import { issues, pullRequests, releases, showcaseDrafts, showcaseEntryPrs } from '../db/schema.js';
 import { iso } from '../state/pr-state-store.js';
 import { RELEASES_SHOWN, readBackTo } from '../widgets/releases.js';
+import type { AutoDraft } from '../widgets/showcase.js';
 import { findRepoId } from '../widgets/snapshot.js';
 import {
   cleanDraft,
@@ -25,6 +26,7 @@ import {
   type DraftCandidate,
   type DraftInput,
   type DraftState,
+  draftable,
   draftHash,
   draftPrompt,
   SYSTEM_PROMPT,
@@ -49,9 +51,20 @@ const EVERY_MS = 120_000;
 
 const Answer = z.object({ title: z.string(), blurb: z.string() });
 
-/** The Claude API, with the deployment's key; `fetch` for the tests. */
-export function claudeComplete(apiKey: string, fetch?: typeof globalThis.fetch): Complete {
-  const client = new Anthropic({ apiKey, timeout: 60_000, maxRetries: 2, fetch });
+/**
+ * The Claude API, with the deployment's key. The timer's waits long and
+ * retries; an editor's redraft waits on the page, so it gives up sooner.
+ * `fetch` for the tests.
+ */
+export function claudeComplete(
+  apiKey: string,
+  {
+    fetch,
+    timeout = 60_000,
+    maxRetries = 2,
+  }: { fetch?: typeof globalThis.fetch; timeout?: number; maxRetries?: number } = {},
+): Complete {
+  const client = new Anthropic({ apiKey, timeout, maxRetries, fetch });
   return async (input) => {
     try {
       const res = await client.messages.parse({
@@ -82,6 +95,8 @@ export interface DrafterOptions {
   repo: { owner: string; name: string };
   bots: string[];
   complete: Complete;
+  /** An editor's redraft, waited on in the page: `complete` when not given. */
+  redraftWith?: Complete;
   /** The model the drafts are written with, kept with each. */
   model?: string;
   onError?: (msg: string, err: unknown) => void;
@@ -113,6 +128,45 @@ export class ShowcaseDrafter {
       this.running = null;
     });
     return this.running;
+  }
+
+  /**
+   * Drafts one PR again at an editor's ask, with their hint: kept as its
+   * draft once it is good, the one before kept otherwise. Not counted as an
+   * attempt, and the timer leaves it as it is until the PR's words change.
+   */
+  async redraft(number: number, hint: string | null, by: string, now = new Date()): Promise<Redrafted> {
+    const model = this.o.model ?? DRAFT_MODEL;
+    // Any merged PR the page shows, the older releases' too: not only the timer's.
+    const { candidates, told, marks } = await this.load(number);
+    const p = candidates.find((c) => c.number === number);
+    if (!p) return 'missing';
+    if (!draftable(p, told, marks)) return 'not auto';
+    let answer: Drafted;
+    try {
+      answer = await (this.o.redraftWith ?? this.o.complete)({ ...p, hint });
+    } catch (err) {
+      this.o.onError?.(`no draft for #${number}`, err);
+      answer = { error: 'drafting failed', outage: true };
+    }
+    if ('error' in answer) return { error: answer.error };
+    const row = {
+      state: 'drafted' as const,
+      title: answer.title,
+      blurb: answer.blurb,
+      model,
+      error: null,
+      attempts: 0,
+      hint: hint?.trim() || null,
+      by: by.toLowerCase(),
+      inputHash: draftHash(p, model),
+      at: now.toISOString(),
+    };
+    await this.o.db
+      .insert(showcaseDrafts)
+      .values({ prNumber: number, ...row })
+      .onConflictDoUpdate({ target: showcaseDrafts.prNumber, set: row });
+    return { title: row.title, blurb: row.blurb, hint: row.hint, by: row.by };
   }
 
   private async draftWaiting(now: Date): Promise<number> {
@@ -153,7 +207,11 @@ export class ShowcaseDrafter {
               at: now.toISOString(),
               attempts: sqlAttempts(hash, counted),
               inputHash: hash,
+              hint: null,
+              by: null,
             },
+            // An editor's redraft saved while this round waited on the API stays.
+            setWhere: isNull(showcaseDrafts.by),
           });
         if (answer.outage) {
           // The API is down or the key is wrong: the next PRs would fail the same way.
@@ -163,13 +221,22 @@ export class ShowcaseDrafter {
         this.o.onError?.(`no draft for #${p.number}: ${answer.error}`, null);
         continue;
       }
-      const row = { state: 'drafted' as const, title: answer.title, blurb: answer.blurb, model, error: null };
+      const row = {
+        state: 'drafted' as const,
+        title: answer.title,
+        blurb: answer.blurb,
+        model,
+        error: null,
+        hint: null,
+        by: null,
+      };
       await this.o.db
         .insert(showcaseDrafts)
         .values({ prNumber: p.number, inputHash: hash, attempts: 0, at: now.toISOString(), ...row })
         .onConflictDoUpdate({
           target: showcaseDrafts.prNumber,
           set: { ...row, inputHash: hash, attempts: 0, at: now.toISOString() },
+          setWhere: isNull(showcaseDrafts.by),
         });
       drafted++;
     }
@@ -180,8 +247,30 @@ export class ShowcaseDrafter {
   /** The PRs of the Showcase's releases waiting for a draft. */
   private async waiting(now: Date, model: string): Promise<DraftCandidate[]> {
     const { db } = this.o;
+    const { candidates, told, marks, drafts } = await this.load();
+    // A draft of words the PR no longer has is never offered: gone until drafted again.
+    const stale = candidates.flatMap((p) => {
+      const d = drafts.get(p.number);
+      return d?.state === 'drafted' && d.inputHash !== draftHash(p, model) ? [{ n: p.number, hash: d.inputHash }] : [];
+    });
+    // Only the row as read: a redraft saved meanwhile is of the PR's words now.
+    if (stale.length)
+      await db
+        .delete(showcaseDrafts)
+        .where(or(...stale.map((s) => and(eq(showcaseDrafts.prNumber, s.n), eq(showcaseDrafts.inputHash, s.hash)))));
+    return waitingForDraft(candidates, told, marks, drafts, now, model);
+  }
+
+  /**
+   * The merged PRs of the releases the Showcase shows first and those with
+   * a draft kept (a redraft of an older release's: kept up to date too), or
+   * the PR `only`; with what they need, and what is kept of them.
+   */
+  private async load(only?: number) {
+    const { db } = this.o;
     const repoId = await findRepoId(db, this.o.repo.owner, this.o.repo.name);
-    if (repoId == null) return [];
+    if (repoId == null)
+      return { candidates: [], told: new Set<number>(), marks: new Map(), drafts: new Map<number, DraftState>() };
     const rels = (
       await db
         .select({
@@ -196,6 +285,23 @@ export class ShowcaseDrafter {
     ).map((r) => ({ ...r, publishedAt: r.publishedAt ? iso(r.publishedAt) : null }));
     // The releases the Showcase shows first, and what merged since.
     const back = readBackTo(rels, RELEASES_SHOWN);
+    const drafts = new Map(
+      (await db.select().from(showcaseDrafts)).map(
+        (d) =>
+          [
+            d.prNumber,
+            { inputHash: d.inputHash, state: d.state, attempts: d.attempts, at: iso(d.at) } satisfies DraftState,
+          ] as const,
+      ),
+    );
+    const which =
+      only !== undefined
+        ? eq(pullRequests.number, only)
+        : back
+          ? drafts.size
+            ? or(gte(pullRequests.mergedAt, back), inArray(pullRequests.number, [...drafts.keys()]))
+            : gte(pullRequests.mergedAt, back)
+          : undefined;
     const rows = await db
       .select({
         number: pullRequests.number,
@@ -210,12 +316,7 @@ export class ShowcaseDrafter {
       })
       .from(pullRequests)
       .where(
-        and(
-          eq(pullRequests.repoId, repoId),
-          eq(pullRequests.state, 'merged'),
-          isNotNull(pullRequests.mergedAt),
-          back ? gte(pullRequests.mergedAt, back) : undefined,
-        ),
+        and(eq(pullRequests.repoId, repoId), eq(pullRequests.state, 'merged'), isNotNull(pullRequests.mergedAt), which),
       );
     const merged = rows.filter((p) => !isBot({ bots: this.o.bots }, p.author, p.authorType));
     const issueNumbers = [...new Set(merged.flatMap((p) => [...p.closesIssues, ...p.refsIssues]))];
@@ -242,26 +343,18 @@ export class ShowcaseDrafter {
       }),
     );
     const told = new Set((await db.select({ n: showcaseEntryPrs.prNumber }).from(showcaseEntryPrs)).map((r) => r.n));
-    const drafts = new Map(
-      (await db.select().from(showcaseDrafts)).map(
-        (d) =>
-          [
-            d.prNumber,
-            { inputHash: d.inputHash, state: d.state, attempts: d.attempts, at: iso(d.at) } satisfies DraftState,
-          ] as const,
-      ),
-    );
-    // A draft of words the PR no longer has is never offered: gone until drafted again.
-    const stale = candidates
-      .filter((p) => {
-        const d = drafts.get(p.number);
-        return d?.state === 'drafted' && d.inputHash !== draftHash(p, model);
-      })
-      .map((p) => p.number);
-    if (stale.length) await db.delete(showcaseDrafts).where(inArray(showcaseDrafts.prNumber, stale));
-    return waitingForDraft(candidates, told, await loadMarks(db), drafts, now, model);
+    return { candidates, told, marks: await loadMarks(db), drafts };
   }
 }
+
+/** A redraft: the new draft, or why there is none. */
+export type Redrafted =
+  | { title: string; blurb: string; hint: string | null; by: string }
+  /** Not a merged PR of the releases the Showcase shows first. */
+  | 'missing'
+  /** Told by a written entry, hidden, or internal: no auto entry. */
+  | 'not auto'
+  | { error: string };
 
 /**
  * The attempts after a failure, counted for one input: a new input starts
@@ -273,10 +366,16 @@ function sqlAttempts(hash: string, counted: boolean) {
 }
 
 /** The drafts written, by PR: the editors' to accept. */
-export async function loadDrafts(db: Db): Promise<Map<number, { title: string; blurb: string }>> {
+export async function loadDrafts(db: Db): Promise<Map<number, AutoDraft>> {
   const rows = await db
-    .select({ prNumber: showcaseDrafts.prNumber, title: showcaseDrafts.title, blurb: showcaseDrafts.blurb })
+    .select({
+      prNumber: showcaseDrafts.prNumber,
+      title: showcaseDrafts.title,
+      blurb: showcaseDrafts.blurb,
+      hint: showcaseDrafts.hint,
+      by: showcaseDrafts.by,
+    })
     .from(showcaseDrafts)
     .where(eq(showcaseDrafts.state, 'drafted'));
-  return new Map(rows.map((r) => [r.prNumber, { title: r.title, blurb: r.blurb }]));
+  return new Map(rows.map((r) => [r.prNumber, { title: r.title, blurb: r.blurb, hint: r.hint, by: r.by }]));
 }

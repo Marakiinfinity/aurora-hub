@@ -2578,6 +2578,20 @@ fieldset.segmented {
 .showcase-accept {
   font-size: var(--fs-12);
 }
+.showcase-hint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+.showcase-hint .field {
+  flex: 1 1 16rem;
+}
+.showcase-hint-failed {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--fs-12);
+}
 .showcase-draft-of {
   margin: var(--sp-1) 0 0;
   font-size: var(--fs-12);

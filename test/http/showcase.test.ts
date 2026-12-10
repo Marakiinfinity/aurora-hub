@@ -11,6 +11,8 @@ import type { Db } from '../../src/db/client.js';
 import { pullRequests, releases, showcaseDrafts } from '../../src/db/schema.js';
 import { buildServer } from '../../src/http/server.js';
 import { localBus } from '../../src/redis.js';
+import type { DraftInput } from '../../src/showcase/draft.js';
+import { ShowcaseDrafter } from '../../src/showcase/drafter.js';
 import { upsertRepoInfo } from '../../src/sync/store.js';
 import { WidgetService } from '../../src/widgets/service.js';
 import type { ShowcaseGroup, ShowcaseModel } from '../../src/widgets/showcase.js';
@@ -73,7 +75,15 @@ beforeEach(async () => {
   await ownersOf(db, ['pm']).pin('pm', 1);
   serverOptions = {
     db,
-    showcaseDrafts: true,
+    drafter: new ShowcaseDrafter({
+      db,
+      repo: REPO,
+      bots: [],
+      complete: async (p: DraftInput) =>
+        p.hint === 'fail'
+          ? { error: 'the model declined' }
+          : { title: `Draft ${p.number}`, blurb: `Hint: ${p.hint ?? 'none'}.` },
+    }),
     bus,
     widgets,
     webhookSecret: 'x',
@@ -150,7 +160,7 @@ describe('the Showcase routes', () => {
     const drafts = (m: ShowcaseModel) =>
       [...m.next.entries, ...m.releases.flatMap((r) => r.entries)].map((e) => [e.prs[0]?.number, e.draft]);
     expect(drafts(await read('sky'))).toEqual([
-      [2, { title: 'Safe teleports', blurb: 'No more crash.' }],
+      [2, { title: 'Safe teleports', blurb: 'No more crash.', hint: null, by: null }],
       [1, null],
     ]);
     expect(drafts(await read('bob'))).toEqual([
@@ -158,7 +168,7 @@ describe('the Showcase routes', () => {
       [1, null],
     ]);
     // Drafting off (no key): the drafts kept aren't kept up to date, so not shown.
-    const off = await buildServer({ ...serverOptions, showcaseDrafts: false });
+    const off = await buildServer({ ...serverOptions, drafter: undefined });
     expect(
       (
         (
@@ -178,6 +188,62 @@ describe('the Showcase routes', () => {
     expect((await read('bob')).next.entries).toEqual([
       expect.objectContaining({ auto: false, title: 'Safe teleports', blurb: 'No more crash.', draft: null }),
     ]);
+  });
+
+  it('redraft an auto entry with an editor’s hint, while the Hub drafts', async () => {
+    const sky = await read('sky');
+    expect([sky.drafting, (await read('bob')).drafting]).toEqual([true, false]);
+    const made = await send('sky', 'POST', '/api/showcase/drafts/2', { hint: '  shorter,\n please ' });
+    expect(made.statusCode).toBe(200);
+    expect(made.json()).toEqual({
+      title: 'Draft 2',
+      blurb: 'Hint: shorter, please.',
+      hint: 'shorter, please',
+      by: 'sky',
+    });
+    expect((await read('pm')).next.entries[0]?.draft).toEqual({
+      title: 'Draft 2',
+      blurb: 'Hint: shorter, please.',
+      hint: 'shorter, please',
+      by: 'sky',
+    });
+    // No hint: drafted again as the timer would.
+    expect((await send('pm', 'POST', '/api/showcase/drafts/2', {})).json()).toMatchObject({ hint: null, by: 'pm' });
+    // A failed redraft keeps the draft before.
+    const failed = await send('sky', 'POST', '/api/showcase/drafts/2', { hint: 'fail' });
+    expect([failed.statusCode, failed.json()]).toEqual([502, { error: 'no draft: the model declined' }]);
+    expect((await read('sky')).next.entries[0]?.draft).toMatchObject({ title: 'Draft 2', by: 'pm' });
+  });
+
+  it('refuse a redraft to a dev, of no auto entry, with a bad hint, or with no drafting', async () => {
+    const code = async (who: string, n: number, body: object = {}) =>
+      (await send(who, 'POST', `/api/showcase/drafts/${n}`, body)).statusCode;
+    expect(await code('bob', 2)).toBe(403);
+    expect(await code('sky', 2, { hint: 'x'.repeat(201) })).toBe(400);
+    expect(await code('sky', 2, { hint: 3 })).toBe(400);
+    // #3 internal, #4 open, #999 none.
+    expect(await code('sky', 3)).toBe(409);
+    expect(await code('sky', 4)).toBe(404);
+    expect(await code('sky', 999)).toBe(404);
+    expect((await send('sky', 'POST', '/api/showcase/drafts/2', {}, 'https://elsewhere.test')).statusCode).toBe(403);
+    const off = await buildServer({ ...serverOptions, drafter: undefined });
+    const res = await off.inject({
+      method: 'POST',
+      url: '/api/showcase/drafts/2',
+      payload: {},
+      headers: { origin: ORIGIN },
+      cookies: { [SESSION_COOKIE]: cookies.sky as string },
+    });
+    expect(res.statusCode).toBe(503);
+    await off.close();
+  });
+
+  it('limit the redrafts one asks a minute: each is a paid call', async () => {
+    const codes: number[] = [];
+    for (let i = 0; i < 11; i++) codes.push((await send('sky', 'POST', '/api/showcase/drafts/2', {})).statusCode);
+    expect(codes).toEqual([...Array(10).fill(200), 429]);
+    // Counted per person: another editor, from the same address, still can.
+    expect((await send('pm', 'POST', '/api/showcase/drafts/2', {})).statusCode).toBe(200);
   });
 
   it('let a community manager write an entry everyone reads, and a dev only read', async () => {

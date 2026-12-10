@@ -730,13 +730,14 @@ its issue stands while there is none (`queued`, `sending`, `failed` with
 What is coming and what each release brought, in words a user reads
 ([Showcase](showcase.md)).
 
-| Request                            | Does                                                                                                                                               | Token |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `GET /api/showcase?count=`         | The next release and the `count` newest stable releases (5 by default), their entries                                                              | read  |
-| `POST /api/showcase/entries`       | `{"kind","title","blurb","held","prs","replaces"}`: a written entry of merged PRs, folding together the entries `replaces` names → `{id}`: editors | no    |
-| `PATCH /api/showcase/entries/:id`  | The same, changed: a PR taken out goes back to To write: editors                                                                                   | no    |
-| `DELETE /api/showcase/entries/:id` | Deletes it, its PRs back to To write: editors                                                                                                      | no    |
-| `PUT /api/showcase/prs/:number`    | `{"mark":"hidden"\|"shown"\|null}`: leaves a merged PR out, shows it, or as its type says: editors                                                 | no    |
+| Request                             | Does                                                                                                                                               | Token |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `GET /api/showcase?count=`          | The next release and the `count` newest stable releases (5 by default), their entries                                                              | read  |
+| `POST /api/showcase/entries`        | `{"kind","title","blurb","held","prs","replaces"}`: a written entry of merged PRs, folding together the entries `replaces` names → `{id}`: editors | no    |
+| `PATCH /api/showcase/entries/:id`   | The same, changed: a PR taken out goes back to To write: editors                                                                                   | no    |
+| `DELETE /api/showcase/entries/:id`  | Deletes it, its PRs back to To write: editors                                                                                                      | no    |
+| `PUT /api/showcase/prs/:number`     | `{"mark":"hidden"\|"shown"\|null}`: leaves a merged PR out, shows it, or as its type says: editors                                                 | no    |
+| `POST /api/showcase/drafts/:number` | `{"hint"?}`: drafts an auto entry again with the editor's hint → `{title, blurb, hint, by}`: editors, while the Hub drafts, 10 a minute each       | no    |
 
 The editors are the planners and the community managers; the writes need
 their session, from the Hub's own page. The answer has `canEdit`, `next`
@@ -747,8 +748,13 @@ Each entry has `id` (`null` for an auto one), `auto`, `kind`
 (`breaking`, `new`, `fixed`, `performance` or `other`), `title`, `blurb`,
 `held`, `updatedBy` and `updatedAt` (`null` for an auto one), its
 `prs`, as `/api/releases` gives them, and `draft`: for an editor, an auto
-entry's drafted `{title, blurb}` ([Drafted entries](showcase.md#drafted-entries)),
-else `null`. A held entry of the next release,
+entry's drafted `{title, blurb, hint, by}` (`hint` and `by` of a redraft,
+else `null`; [Drafted entries](showcase.md#drafted-entries)), else `null`;
+the answer's `drafting` says whether the Hub drafts, for an editor. A
+redraft without drafting (no key) answers 503; of a PR with no auto entry
+(written, hidden, internal), 409; of one not merged, 404; an 11th in a
+minute, 429; a hint over 200 characters, 400; a failed draft, 502 and the
+draft before kept. A held entry of the next release,
 and the auto entries of its PRs, are the editors' alone. Another `kind`,
 an empty title, one over 120 characters, a blurb over 1000 or no PR
 answer 400; a PR not merged, 400 naming it; a PR another entry tells of,

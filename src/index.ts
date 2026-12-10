@@ -277,6 +277,8 @@ const drafter = config.anthropicApiKey
       repo: config.repo,
       bots: config.bots,
       complete: claudeComplete(config.anthropicApiKey),
+      // An editor waits on it in the page: half a minute, no retry.
+      redraftWith: claudeComplete(config.anthropicApiKey, { timeout: 30_000, maxRetries: 0 }),
       onError: (msg, err) => (err ? log.error({ err }, msg) : log.warn(msg)),
       onDrafted: (n) => log.info({ drafts: n }, 'showcase entries drafted'),
     })
@@ -308,7 +310,7 @@ const app = await buildServer({
     queued: () => writer?.wake(),
   },
   ideaAreas: config.ideas.areas,
-  showcaseDrafts: !!drafter,
+  drafter: drafter ?? undefined,
   logger: log,
   widgets,
   webRoot,
