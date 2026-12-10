@@ -182,6 +182,29 @@ export function riskText(r: TaskRisk, t: Pick<WorkTask, 'upstream'>): string {
   return `Commit it: ${n(r.files, 'file')} uncommitted, untouched${since(r.since)}`;
 }
 
+/** What a Hub tool call did, in a few words; null for one that names no issue or PR. */
+const HUB_WORDS: Record<string, (n: number) => string> = {
+  issue: (n) => `read #${n}`,
+  pull_request: (n) => `read PR #${n}`,
+  draft: (n) => `drafted on #${n}`,
+  discard_draft: (n) => `discarded a draft on #${n}`,
+};
+
+/** A task's latest calls to the Hub's MCP tools (its sessions'), newest first, each once: "read #904, drafted on #904". */
+export function hubCalls(sessions: WorkSession[], max = 3): string | null {
+  const calls = sessions
+    .flatMap((s) => s.hub ?? [])
+    .filter((c) => c.number != null && HUB_WORDS[c.tool])
+    .sort((a, b) => b.at.localeCompare(a.at));
+  const words: string[] = [];
+  for (const c of calls) {
+    const w = HUB_WORDS[c.tool]?.(c.number as number);
+    if (w && !words.includes(w)) words.push(w);
+    if (words.length >= max) break;
+  }
+  return words.length ? `on the Hub: ${words.join(', ')}` : null;
+}
+
 /** A session's state, in words: what to do when it waits, quiet otherwise; an offline PC's, as last known. */
 function sessionReason(s: WorkSession, offline: boolean): RowProps['reason'] {
   if (offline)
@@ -219,6 +242,7 @@ function TaskRow({ t, offline }: { t: WorkTask; offline: boolean }) {
     ...t.risks.filter((r) => r !== (waiting ? undefined : risk)).map((r) => riskText(r, t)),
     // Not for a review checkout (someone else's branch) nor a merged one (gone on the remote).
     t.rulesBehind?.length && !t.review && t.upstream !== 'gone' ? 'agent rules behind main: merge main' : null,
+    hubCalls(t.sessions),
     !waiting && !offline && t.sessions.some((s) => s.state === 'working') ? 'Claude is working' : null,
   ].filter(Boolean);
   return (
@@ -244,7 +268,11 @@ function SessionRow({ s, offline }: { s: WorkSession; offline: boolean }) {
       title="main checkout"
       rail={reason?.tone ?? null}
       reason={reason ?? { text: 'Idle' }}
-      detail={s.reviewing ? `on #${s.reviewing.number} ${s.reviewing.title}` : s.pr ? `on #${s.pr}` : null}
+      detail={
+        [s.reviewing ? `on #${s.reviewing.number} ${s.reviewing.title}` : s.pr ? `on #${s.pr}` : null, hubCalls([s])]
+          .filter(Boolean)
+          .join(' · ') || null
+      }
       since={s.lastAt}
       sinceTitle="Last event"
     />

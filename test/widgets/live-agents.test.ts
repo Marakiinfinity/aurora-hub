@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { AgentSession } from '../../src/db/schema.js';
-import { branchIssue, liveAgents, taskActivityByIssue } from '../../src/widgets/live-agents.js';
+import { branchIssue, heldIssues, liveAgents, taskActivityByIssue } from '../../src/widgets/live-agents.js';
 import type { SnapshotPr } from '../../src/widgets/model.js';
 import type { SnapshotAgentRow } from '../../src/widgets/work.js';
 
@@ -126,6 +126,38 @@ describe('live agents', () => {
     expect(mixed.prs.has(11)).toBe(false);
     expect([...live.prs.keys()]).toEqual([]);
     expect([...live.issues.keys()]).toEqual([]);
+  });
+
+  it('puts a task on an issue its person holds that one of its sessions read or drafted on through the Hub', () => {
+    const reading = (tool: string, number: number) => ({
+      ...session('working'),
+      hub: [{ tool, number, at: NOW }],
+    });
+    const held = heldIssues(
+      [
+        { number: 5, assignees: ['Ann'] },
+        { number: 6, assignees: ['bo'] },
+      ],
+      [{ number: 7, login: 'ann' }],
+    );
+    const live = liveAgents({
+      computedAt: NOW,
+      prs: [],
+      issueNumbers: new Set([5, 6, 7, 8]),
+      held,
+      agents: [
+        // Read #5 (hers), drafted on #7 (her claim), read #6 (bo's), read #8 (nobody's), searched.
+        row('ann', 'desk', 'feat/gaze', [
+          reading('issue', 5),
+          reading('draft', 7),
+          reading('issue', 6),
+          reading('issue', 8),
+        ]),
+        row('ann', 'laptop', 'feat/wind', [reading('search', 5)]),
+      ],
+    });
+    expect([...live.issues.keys()].sort()).toEqual([5, 7]);
+    expect(live.issues.get(5)).toEqual([{ login: 'ann', machine: 'desk', working: 4, waiting: 0 }]);
   });
 
   it("tells when each person's task on an issue last moved, live or not", () => {

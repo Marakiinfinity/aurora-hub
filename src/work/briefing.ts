@@ -7,7 +7,7 @@
 // anyone may write and Claude would read. Pure.
 
 import { NEXT_STEP } from '../widgets/agent-today.js';
-import { taskTargets } from '../widgets/live-agents.js';
+import { heldIssues, taskTargets } from '../widgets/live-agents.js';
 import type { Snapshot } from '../widgets/model.js';
 import type { MyWork, WorkItem } from '../widgets/my-work.js';
 
@@ -52,12 +52,13 @@ export function buildBriefing(work: MyWork, snap: Snapshot, login: string, machi
   const l = login.toLowerCase();
   const open = snap.prs.filter((p) => !p.isBot);
   const issueNumbers = new Set(snap.issues.map((i) => i.number));
+  const held = heldIssues(snap.issues, snap.claims);
   const tasks: BriefingTask[] = [];
   for (const row of snap.agents) {
     const t = row.task;
     if (!t || row.login.toLowerCase() !== l || row.machine !== machine) continue;
-    // Its PR, that PR's issues, or the issue its branch names.
-    const { pr, issues } = taskTargets(t, row.login, open, issueNumbers);
+    // Its PR, that PR's issues, the issue its branch names, or one they hold its sessions read on the Hub.
+    const { pr, issues } = taskTargets(t, row.login, open, issueNumbers, held);
     const on = (i: WorkItem) =>
       (pr != null && i.pr?.number === pr) ||
       (!!i.issue && issues.includes(i.issue.number)) ||

@@ -10,7 +10,7 @@ import type { IssueClaim } from '../domain/contribute.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import { TO_TEST } from '../domain/qa-runs.js';
 import { isEpic } from './epics.js';
-import { taskActivityByIssue } from './live-agents.js';
+import { heldIssues, taskActivityByIssue } from './live-agents.js';
 import type { Snapshot } from './model.js';
 
 const DAY_MS = 86_400_000;
@@ -32,7 +32,11 @@ export function claimActivity(snap: Snapshot): ClaimActivity[] {
   const mergedAt = new Map<number, string>();
   for (const p of snap.assignedMerged ?? [])
     for (const n of p.issues) if ((mergedAt.get(n) ?? '') < p.mergedAt) mergedAt.set(n, p.mergedAt);
-  const tasks = taskActivityByIssue({ ...snap, issueNumbers: new Set(snap.issues.map((i) => i.number)) });
+  const tasks = taskActivityByIssue({
+    ...snap,
+    issueNumbers: new Set(snap.issues.map((i) => i.number)),
+    held: heldIssues(snap.issues, snap.claims),
+  });
   const out: ClaimActivity[] = [];
   for (const c of snap.claims ?? []) {
     const b = boardOf.get(c.number);
