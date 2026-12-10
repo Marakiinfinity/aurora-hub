@@ -18,6 +18,7 @@ import {
   IconTestPipe,
 } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
+import { agentsTag, agentsText } from './agents';
 import { ChangeMark } from './changes';
 import { useOpenIssue } from './IssuePanel';
 import { useLens } from './lens';
@@ -217,6 +218,13 @@ export function PrRow({ pr, children, dim }: { pr: PrView; children?: ReactNode;
     tags.push(
       <Tag key="reviewing" tone="teal" title="Reviewing it now: a Claude session or a review checkout">
         {pr.reviewing.join(', ')} reviewing
+      </Tag>,
+    );
+  const agents = agentsTag(pr.agents ?? []);
+  if (agents)
+    tags.push(
+      <Tag key="agents" tone="teal" title={`Claude sessions on it now: ${agentsText(pr.agents)}`}>
+        {agents}
       </Tag>,
     );
   if (pr.outside) tags.push(<Tag key="outside">Contributor</Tag>);

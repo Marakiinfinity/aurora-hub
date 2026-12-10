@@ -23,6 +23,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { agentsText } from './agents';
 import { useOpenIssue } from './IssuePanel';
 import { PersonLink } from './PersonLink';
 import { PrTags } from './PrRow';
@@ -215,6 +216,12 @@ export function Detail({ d }: { d: PrDetail }) {
           <>
             <dt>Reviewing</dt>
             <dd className="tone-teal">{p.reviewing.join(', ')}, now</dd>
+          </>
+        ) : null}
+        {p?.agents?.length ? (
+          <>
+            <dt>Claude now</dt>
+            <dd className="tone-teal">{agentsText(p.agents)}</dd>
           </>
         ) : null}
         {d.autoMerge ? (
