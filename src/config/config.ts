@@ -144,6 +144,8 @@ export interface Config extends FileConfig {
   /** Encrypts the GitHub authorizations people let the Hub keep, to comment as them (src/auth/user-grants.ts). */
   userTokenKey: string | null;
   calendarToken: string | null;
+  /** The Claude API key the Showcase's drafts are written with (src/showcase/drafter.ts); none: no drafts. */
+  anthropicApiKey: string | null;
   /** Discord (or Slack-compatible) incoming webhook URLs. */
   notifyWebhookUrls: string[];
 }
@@ -190,6 +192,7 @@ export function loadConfig(env: Env = process.env): Config {
     sessionSecret: secret(env, 'SESSION_SECRET'),
     userTokenKey: secret(env, 'USER_TOKEN_KEY'),
     calendarToken: secret(env, 'CALENDAR_TOKEN'),
+    anthropicApiKey: secret(env, 'ANTHROPIC_API_KEY') || null,
     notifyWebhookUrls: (secret(env, 'NOTIFY_WEBHOOK_URLS') ?? '').split(/[\s,]+/).filter(Boolean),
   };
 }

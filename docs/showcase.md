@@ -9,7 +9,7 @@ It stays inside the Hub, behind sign-in (the owner's choice): to post it,
 copy it.
 
 The page is `web/src/Showcase.tsx`, its rule `src/widgets/showcase.ts`,
-its entries `src/showcase/store.ts`.
+its entries `src/showcase/store.ts`, its drafts `src/showcase/drafter.ts`.
 
 ## Who does what
 
@@ -55,6 +55,39 @@ nowhere, made from the PR:
 
 Everyone reads them; the editors see them marked **Auto**. A new merge
 shows at once, with nothing to do.
+
+## Drafted entries
+
+A "What it is for" runs to several sentences: too long for a changelog
+line. With a Claude API key (`secrets/anthropic_api_key`,
+[deploy](deploy.md)), the Hub drafts a shorter title and blurb for each
+auto entry, with Claude Haiku 5.5 (the owner's choice):
+
+- a **title** of 60 characters at most, what a user notices, and a
+  **blurb** of one sentence, 160 characters at most, why it matters to
+  them;
+- written from the PR's title, description, labels and the titles of the
+  issues it closes or refers to. The PR's text is sent escaped, between
+  tags, as material to sum up, never as instructions; the answer comes
+  back in a fixed shape, is cleaned as an auto blurb is (plain text, one
+  line) and cut to its length, and is refused when it holds a web address
+  or a domain;
+- the PRs of the releases the page shows first and of the next one, the
+  newest merge first, 10 every 2 minutes at most; one drafted again when
+  its title, description or issues change, its old draft dropped first. A
+  refused or unusable answer is tried again an hour later, 3 times at most
+  for the same words; when the API is down or the key is wrong, the round
+  stops and tries again an hour later, counting no attempt;
+- **the editors' alone** (the owner's choice): they see the drafted words
+  in place of the PR's, marked **Drafted**, with the PR's own title the
+  readers see under them, and **Accept** them, or **Edit** them, the form starting from
+  them. Either way the entry is written, and the readers see it then;
+  until, they read the auto entry, and Copy as Markdown copies it.
+
+Without the key, nothing is drafted, the drafts kept aren't shown, and
+the Showcase is as above. The
+drafts are kept in the Hub's database (`showcase_drafts`); the PRs' text
+goes to Anthropic's API (the repository is public: the owner agreed).
 
 ## Written entries
 
@@ -117,5 +150,7 @@ The next release's heading is "Coming in the next release".
 ## Later
 
 The roadmap (issues a community manager picks, moved to the next release
-when a PR naming them merges), the open PRs, blurbs an agent drafts, and
-the Feature ideas linked (TASKS.md).
+when a PR naming them merges), the open PRs, and the Feature ideas linked
+(TASKS.md). For the drafts: a hint to draft again with, the editors' own
+entries as examples of their voice, and a release's headline, highlights
+and suggested folds.

@@ -5,10 +5,13 @@
 // manager or a planner edits it, or folds several into one (a project of
 // several PRs). Internal PRs are left out (src/widgets/showcase.ts).
 // Everyone else reads the entries. Each release copies as a Markdown
-// changelog, its authors credited.
+// changelog, its authors credited. An auto entry the Hub drafted shorter
+// words for (src/showcase/drafter.ts) shows them to the editors, marked
+// Drafted, to accept or edit; the readers see them once accepted.
 
 import {
   IconBrandGithubFilled,
+  IconCheck,
   IconChevronDown,
   IconChevronRight,
   IconCopy,
@@ -159,6 +162,19 @@ export function ShowcasePage() {
   );
 }
 
+/** An entry opened to write: its drafted words when it has some, else its own. */
+const draftOf = (e: ShowcaseEntry): Draft => ({
+  id: e.id,
+  at: keyOf(e),
+  kind: e.kind,
+  title: e.draft?.title ?? e.title,
+  blurb: e.draft?.blurb ?? e.blurb,
+  held: e.held,
+  prs: e.prs,
+  olderPrs: e.olderPrs,
+  replaces: [],
+});
+
 const payload = (d: Draft) => ({
   kind: d.kind,
   title: d.title,
@@ -218,6 +234,7 @@ function Group({
   const body = useId();
   const title = g.tag && g.name && g.name !== g.tag && !g.name.endsWith(g.tag) ? `${g.tag} · ${g.name}` : g.tag;
   const auto = g.entries.filter((e) => e.auto).length;
+  const drafted = g.entries.filter((e) => e.draft).length;
   const save = async (d: Draft) => {
     const call =
       d.id === null
@@ -257,6 +274,7 @@ function Group({
         <span className="count">
           {plural(g.entries.length, 'entry', 'entries')}
           {canEdit && auto ? `, ${auto} auto` : ''}
+          {canEdit && drafted ? `, ${drafted} drafted` : ''}
         </span>
         <CopyMarkdown g={g} />
         {g.url ? (
@@ -292,19 +310,15 @@ function Group({
             onPick={(k, on) => setPicked((p) => (on ? [...p, k] : p.filter((x) => x !== k)))}
             editing={draft?.at ?? null}
             editor={draft && draft.at !== null ? form(draft) : null}
-            onEdit={(e) =>
-              setDraft({
-                id: e.id,
-                at: keyOf(e),
-                kind: e.kind,
-                title: e.title,
-                blurb: e.blurb,
-                held: e.held,
-                prs: e.prs,
-                olderPrs: e.olderPrs,
-                replaces: [],
-              })
-            }
+            onEdit={(e) => setDraft(draftOf(e))}
+            onAccept={(e) => {
+              // Its own write: another entry's form open meanwhile stays, with what was typed in it.
+              setPicked((p) => p.filter((k) => k !== keyOf(e)));
+              void run(() =>
+                api('/api/showcase/entries', { method: 'POST', body: JSON.stringify(payload(draftOf(e))) }),
+              );
+            }}
+            busy={busy}
             onHide={(e) => {
               setPicked((p) => p.filter((k) => k !== keyOf(e)));
               void run(() => put(`/api/showcase/prs/${e.prs[0]?.number}`, { mark: 'hidden' }));
@@ -360,8 +374,10 @@ function Entries({
   editing,
   editor,
   onEdit,
+  onAccept,
   onHide,
   onDelete,
+  busy,
 }: {
   entries: ShowcaseEntry[];
   canEdit: boolean;
@@ -370,6 +386,8 @@ function Entries({
   editing: string | null;
   editor: React.ReactNode;
   onEdit: (e: ShowcaseEntry) => void;
+  onAccept: (e: ShowcaseEntry) => void;
+  busy: boolean;
   onHide: (e: ShowcaseEntry) => void;
   onDelete: (e: ShowcaseEntry) => void;
 }) {
@@ -386,19 +404,29 @@ function Entries({
               {of.map((e) => {
                 const key = keyOf(e);
                 if (key === editing) return <li key={key}>{editor}</li>;
+                // An editor reads the drafted words; the readers, the PR's own until they are accepted.
+                const title = e.draft?.title ?? e.title;
+                const blurb = e.draft?.blurb ?? e.blurb;
                 return (
-                  <li key={key} className={`showcase-entry${e.auto ? ' auto' : ''}`}>
+                  <li key={key} className={`showcase-entry${e.auto ? ' auto' : ''}${e.draft ? ' drafted' : ''}`}>
                     <div className="showcase-entry-head">
                       {canEdit ? (
                         <input
                           type="checkbox"
                           checked={picked.includes(key)}
                           onChange={(ev) => onPick(key, ev.target.checked)}
-                          aria-label={`Pick “${e.title}”`}
+                          aria-label={`Pick “${title}”`}
                         />
                       ) : null}
-                      <b className="showcase-entry-title">{e.title}</b>
-                      {canEdit && e.auto ? (
+                      <b className="showcase-entry-title">{title}</b>
+                      {e.draft ? (
+                        <span
+                          className="tag tone-teal"
+                          title="Drafted from its PR: readers see its own words until you accept it"
+                        >
+                          Drafted
+                        </span>
+                      ) : canEdit && e.auto ? (
                         <span className="tag tone-muted" title="Made from its PR: edit it to write it in your words">
                           Auto
                         </span>
@@ -410,6 +438,17 @@ function Entries({
                       ) : null}
                       {canEdit ? (
                         <span className="showcase-entry-actions">
+                          {e.draft ? (
+                            <button
+                              type="button"
+                              className="button showcase-accept"
+                              title="Accept the drafted words: readers see them"
+                              disabled={busy}
+                              onClick={() => onAccept(e)}
+                            >
+                              <IconCheck size={14} aria-hidden /> Accept
+                            </button>
+                          ) : null}
                           <button type="button" className="icon-button" title="Edit" onClick={() => onEdit(e)}>
                             <IconPencil size={14} aria-label="Edit" />
                           </button>
@@ -435,7 +474,10 @@ function Entries({
                         </span>
                       ) : null}
                     </div>
-                    {e.blurb ? <p className="showcase-blurb">{e.blurb}</p> : null}
+                    {blurb ? <p className="showcase-blurb">{blurb}</p> : null}
+                    {e.draft ? (
+                      <p className="showcase-draft-of muted">Readers see “{e.title}” until you accept it.</p>
+                    ) : null}
                     <div className="showcase-prs">
                       {e.prs.map((p) => (
                         <PrLink key={p.number} p={p} />

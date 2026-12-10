@@ -47,6 +47,7 @@ Then fill in `secrets/` (each a file, never in git):
 | `github_client_secret`       | the App's (or OAuth App's) client secret, for sign-in                   |
 | `notify_webhook_urls`        | the Discord webhook URL(s), one per line (section 5)                    |
 | `user_token_key`             | a random key, made below: keeps the authorizations people give the Hub  |
+| `anthropic_api_key`          | a Claude API key, for the Showcase's drafts; empty: none (below)        |
 
 `session_secret`, `calendar_token`, `github_webhook_secret` and the
 database password are random values `init-secrets.sh` made: keep them.
@@ -59,6 +60,15 @@ an existing deployment makes it before updating:
 
 ```bash
 (umask 022; openssl rand -base64 32 > secrets/user_token_key)
+```
+
+`anthropic_api_key` lets the Showcase draft short entries for its editors
+([Showcase](showcase.md#drafted-entries)); an empty file turns it off.
+Compose won't start without the file: an existing deployment makes it
+before updating, then puts the key in with `nano` if it wants drafts:
+
+```bash
+(umask 022; touch secrets/anthropic_api_key)
 ```
 
 The hub container runs as uid 65532, not as your user: each file in
@@ -192,6 +202,13 @@ Hub comments as the person (#101, PR 5), compose needs
 
 ```bash
 (umask 022; openssl rand -base64 32 > secrets/user_token_key)
+```
+
+Since the Showcase drafts its entries (#146), compose needs
+`secrets/anthropic_api_key`, empty or holding a Claude API key (section 2):
+
+```bash
+(umask 022; touch secrets/anthropic_api_key)
 ```
 
 ## 8. Backups

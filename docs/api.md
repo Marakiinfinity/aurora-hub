@@ -742,8 +742,10 @@ their session, from the Hub's own page. The answer has `canEdit`, `next`
 for an editor, `leftOut` (each PR with `why`: `hidden` or `internal`).
 Each entry has `id` (`null` for an auto one), `auto`, `kind`
 (`breaking`, `new`, `fixed`, `performance` or `other`), `title`, `blurb`,
-`held`, `updatedBy` and `updatedAt` (`null` for an auto one) and its
-`prs`, as `/api/releases` gives them. A held entry of the next release,
+`held`, `updatedBy` and `updatedAt` (`null` for an auto one), its
+`prs`, as `/api/releases` gives them, and `draft`: for an editor, an auto
+entry's drafted `{title, blurb}` ([Drafted entries](showcase.md#drafted-entries)),
+else `null`. A held entry of the next release,
 and the auto entries of its PRs, are the editors' alone. Another `kind`,
 an empty title, one over 120 characters, a blurb over 1000 or no PR
 answer 400; a PR not merged, 400 naming it; a PR another entry tells of,
