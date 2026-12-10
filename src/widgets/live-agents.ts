@@ -27,9 +27,13 @@ export interface LiveAgentsSnapshot {
   issueNumbers: ReadonlySet<number>;
 }
 
-/** The issue a task's branch ends with: `fix/screen-sleep-5698` is #5698. */
+/**
+ * The issue a task's branch ends with: `fix/screen-sleep-5698` is #5698.
+ * After a word, not a number: `bump-rust-1-100` and `hud-v2-2` name none.
+ */
 export function branchIssue(branch: string | null | undefined): number | null {
-  const m = /-(\d{1,7})$/.exec(branch ?? '');
+  // A word that starts and ends with a letter, then the number.
+  const m = /(?:^|[/-])(?:[a-z]|[a-z][a-z0-9]*[a-z])-(\d{1,7})$/i.exec(branch ?? '');
   return m ? Number(m[1]) : null;
 }
 
@@ -43,7 +47,12 @@ export function taskTargets(
   issueNumbers: ReadonlySet<number>,
 ): { pr: number | null; issues: number[] } {
   const l = login.toLowerCase();
-  const pr = t.branch ? open.find((p) => p.headRef === t.branch && p.author?.toLowerCase() === l) : undefined;
+  // Their own PR: by its branch, or by its head commit when checked out under another name.
+  const pr = open.find(
+    (p) =>
+      p.author?.toLowerCase() === l &&
+      ((!!t.branch && p.headRef === t.branch) || (!!t.head && !!p.headSha && p.headSha === t.head)),
+  );
   if (!pr && reviewedPr(t, login, open)) return { pr: null, issues: [] };
   const issues = new Set(pr ? linkedIssues(pr) : []);
   const n = branchIssue(t.branch);
@@ -76,11 +85,12 @@ export function liveAgents(s: LiveAgentsSnapshot): { prs: Map<number, LiveAgent[
   for (const row of s.agents ?? []) {
     // An offline PC's sessions are their last known state, not live.
     if (!row.task || now - Date.parse(row.reportedAt) >= OFFLINE_MS) continue;
-    const sessions = row.task.sessions ?? [];
+    const { pr, issues: on } = taskTargets(row.task, row.login, open, s.issueNumbers);
+    // A session that last ran `gh pr` on another PR is reviewing that one (reviewersByPr), not working on this.
+    const sessions = (row.task.sessions ?? []).filter((x) => !x.pr || x.pr === pr);
     const working = sessions.filter((x) => x.state === 'working').length;
     const waiting = sessions.filter((x) => x.state === 'waiting').length;
     if (!working && !waiting) continue;
-    const { pr, issues: on } = taskTargets(row.task, row.login, open, s.issueNumbers);
     if (pr != null) add(prs, pr, row.login, row.machine, working, waiting);
     for (const n of on) add(issues, n, row.login, row.machine, working, waiting);
   }

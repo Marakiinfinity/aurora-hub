@@ -58,6 +58,10 @@ describe('live agents', () => {
     expect(branchIssue('fix/screen-sleep-5698')).toBe(5698);
     expect(branchIssue('feat/avatar-gaze')).toBeNull();
     expect(branchIssue('fix/v2-shader')).toBeNull();
+    // A version, not an issue.
+    expect(branchIssue('chore/bump-rust-1-100')).toBeNull();
+    expect(branchIssue('feat/hud-v2-2')).toBeNull();
+    expect(branchIssue('fix/hud-904')).toBe(904);
     expect(branchIssue(null)).toBeNull();
   });
 
@@ -72,7 +76,7 @@ describe('live agents', () => {
         // No PR yet: the issue its branch ends with.
         row('bo', 'pc', 'fix/fog-7', [session('working')]),
         // A number that is no open issue names nothing.
-        row('bo', 'pc', 'fix/rust-1-100', [session('working')]),
+        row('bo', 'pc', 'fix/rust-100', [session('working')]),
       ],
     });
     expect(live.prs.get(10)).toEqual([
@@ -83,6 +87,16 @@ describe('live agents', () => {
     expect(live.issues.get(6)).toEqual(live.prs.get(10));
     expect(live.issues.get(7)).toEqual([{ login: 'bo', machine: 'pc', working: 1, waiting: 0 }]);
     expect(live.issues.has(100)).toBe(false);
+  });
+
+  it('finds their own PR checked out under another branch name, by its head commit', () => {
+    const live = liveAgents({
+      computedAt: NOW,
+      prs: [pr(10, 'ann', 'feat/gaze')],
+      issueNumbers: new Set(),
+      agents: [row('ann', 'desk', 'pr-10-local', [session('working')], { head: `${10}`.padStart(40, 'a') })],
+    });
+    expect(live.prs.get(10)).toEqual([{ login: 'ann', machine: 'desk', working: 1, waiting: 0 }]);
   });
 
   it('leaves out idle sessions, an offline PC, someone else’s PR on a branch, and a review checkout', () => {
@@ -99,6 +113,17 @@ describe('live agents', () => {
         row('ann', 'desk', 'review/11', [session('working')]),
       ],
     });
+    expect([...live.prs.keys()]).toEqual([]);
+    // From ann's own worktree, a session that ran `gh pr view 11`: reviewing #11, not working on #10.
+    const reviewing = { ...session('working'), pr: 11 };
+    const mixed = liveAgents({
+      computedAt: NOW,
+      prs: [pr(10, 'ann', 'feat/gaze'), pr(11, 'cy', 'fix/wind')],
+      issueNumbers: new Set(),
+      agents: [row('ann', 'desk', 'feat/gaze', [reviewing, { ...session('working'), pr: 10 }])],
+    });
+    expect(mixed.prs.get(10)).toEqual([{ login: 'ann', machine: 'desk', working: 1, waiting: 0 }]);
+    expect(mixed.prs.has(11)).toBe(false);
     expect([...live.prs.keys()]).toEqual([]);
     expect([...live.issues.keys()]).toEqual([]);
   });

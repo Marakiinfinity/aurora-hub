@@ -298,6 +298,8 @@ The plan of 2026-12-09 to join the reporter's sessions and the agents' API in on
   - To check once deployed: a Claude session working in a worktree whose PR is open puts **Claude working** on the PR's row and a **Claude now** line in its panel and its issue's; a worktree named after an issue (`…-1234`) with no PR shows on that issue; an agent asking the MCP server about the issue reads "Claude on it now"; a claimed issue with a worktree that commits keeps its claim past 14 days without a GitHub change.
   - ⬜ Later: a task named without its issue's number shows on the issue only once its PR is open; B1 (the Hub tools a session called) would link it sooner.
   - ⬜ Later: the Board's and Today's issue rows don't show it, only the panel.
+  - ⬜ Later: a row shows two tags at most: on Pull requests, a PR with a Priority and a reviewer hides its Claude tag (its panel still says it).
+  - ⬜ Later: computed with each snapshot: a PC that stops reporting keeps its marker until the next snapshot (any report or GitHub event makes one), as "being reviewed by" does.
 - ⬜ A3: a briefing for each session: `GET /api/work/briefing` reads the report token's own tasks (CI, the review's verdict, a QA Fail, changes asked); the desktop app writes it per task and the hook prints it, whole on `SessionStart`, what is new on `UserPromptSubmit` (10,000 characters at most).
 - ⬜ B1: each session sends the Hub tools it called and on which issue, PR or draft (a `PostToolUse` hook on the Hub's MCP tools, which see the tool's input and answer); a timeline per task on My machines.
 - ⬜ B2: an agent's status line, `set_status` on the MCP server, recorded by the hook and shown on the work card and the issue panel.
