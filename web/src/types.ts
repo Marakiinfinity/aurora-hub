@@ -85,9 +85,11 @@ export type { ReleaseGroup, ReleasePr, ReleasesModel } from '../../src/widgets/r
 export type { ReviewsModel } from '../../src/widgets/reviews.js';
 export type { TodayGroup, TodayItem, TodayModel, TodaySession } from '../../src/widgets/today.js';
 export type {
+  TaskRisk,
   WaitingSession,
   WorkGithubItem,
   WorkIssue,
+  WorkMachine,
   WorkModel,
   WorkPerson,
   WorkSession,

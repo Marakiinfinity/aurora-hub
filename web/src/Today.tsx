@@ -572,8 +572,11 @@ function MyMachines({ login }: { login: string }) {
         <ul className="machine-lines">
           {machines.map((m) => {
             const offline = Date.now() - Date.parse(m.reportedAt) > data.offlineMs;
+            const tasks = me.tasks.filter((t) => t.machine === m.machine);
+            // Work only this PC holds: said even when it is off, as that is when it matters.
+            const atRisk = tasks.filter((t) => t.risks.length).length;
             const sessions = [
-              ...me.tasks.filter((t) => t.machine === m.machine).flatMap((t) => t.sessions),
+              ...tasks.flatMap((t) => t.sessions),
               ...(me.mainSessions.find((s) => s.machine === m.machine)?.sessions ?? []),
             ];
             const waiting = sessions.filter((x) => x.state === 'waiting').length;
@@ -591,6 +594,11 @@ function MyMachines({ login }: { login: string }) {
                         ? `${working} agent${working === 1 ? '' : 's'} working`
                         : 'idle'}
                 </span>
+                {atRisk ? (
+                  <span className="tone-amber" title="Commits on no remote, or files left uncommitted">
+                    {atRisk} at risk
+                  </span>
+                ) : null}
               </li>
             );
           })}

@@ -547,6 +547,8 @@ export async function loadAgentRows(db: Db): Promise<SnapshotAgentRow[]> {
     machine: r.machine,
     reportedAt: iso(r.reportedAt),
     sessions: r.sessions,
+    hook: r.hook,
+    rulesBehind: r.rulesBehind,
     task: r.task
       ? {
           name: r.task.name,
@@ -561,6 +563,9 @@ export async function loadAgentRows(db: Db): Promise<SnapshotAgentRow[]> {
           sessions: r.task.sessions,
           head: r.task.head,
           parents: r.task.parents,
+          upstream: r.task.upstream,
+          unpushed: r.task.unpushed,
+          rulesBehind: r.task.rulesBehind,
         }
       : null,
   }));

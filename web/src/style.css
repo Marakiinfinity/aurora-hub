@@ -2305,6 +2305,12 @@ fieldset.segmented {
 .machine.offline .machine-dot {
   background: var(--amber);
 }
+.machine-setup {
+  margin: 0 0 var(--sp-2);
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-13);
+}
 .machine-title.none {
   margin: 0 0 var(--sp-2);
   font-size: var(--fs-16);

@@ -557,6 +557,10 @@ export const agentReporters = pgTable(
     version: text('version'),
     /** Claude Code sessions in the main checkout (not in a task's worktree). */
     sessions: jsonb('sessions').$type<AgentSession[]>().notNull().default([]),
+    /** Claude Code's hook on that PC (the desktop app's report; null: not told). */
+    hook: text('hook', { enum: ['on', 'partial', 'off'] }),
+    /** The agent rule files main changed since the main checkout left it (null: not told). */
+    rulesBehind: jsonb('rules_behind').$type<string[]>(),
     firstSeenAt: ts('first_seen_at').notNull(),
     reportedAt: ts('reported_at').notNull(),
   },
@@ -566,7 +570,8 @@ export const agentReporters = pgTable(
 /**
  * The tasks a reporter last saw: the Aurora worktrees on that PC, each
  * replaced by the next report, gone with its worktree. Only names, branches,
- * times, counts and the last commit's subject: no paths, no code.
+ * times, counts, the last commit's subject and the agent rule files behind
+ * main: no other path, no code.
  */
 export const agentTasks = pgTable(
   'agent_tasks',
@@ -590,6 +595,12 @@ export const agentTasks = pgTable(
     parents: jsonb('parents').$type<string[]>().notNull().default([]),
     /** Claude Code sessions working in this worktree, from the person's hook. */
     sessions: jsonb('sessions').$type<AgentSession[]>().notNull().default([]),
+    /** Its remote branch: set, gone (deleted there) or none (never pushed); null: not told. */
+    upstream: text('upstream', { enum: ['set', 'gone', 'none'] }),
+    /** Commits not on its remote branch, when it has one. */
+    unpushed: integer('unpushed'),
+    /** The agent rule files main changed since the worktree left it (null: not told). */
+    rulesBehind: jsonb('rules_behind').$type<string[]>(),
     firstSeenAt: ts('first_seen_at').notNull(),
   },
   (t) => [
