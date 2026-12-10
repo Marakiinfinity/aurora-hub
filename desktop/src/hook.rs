@@ -1,6 +1,8 @@
 // The Claude Code hook: Claude runs `aurora-hub claude-hook` on a session's
 // events, and it records the session's state in a small local file. Fast, no
-// network, never fails. The tray app and the report read those files.
+// network, never fails. The tray app and the report read those files. At a
+// session's start and at each prompt it also prints the task's briefing
+// (crate::briefing), which Claude Code adds to the session's context.
 
 use std::fs;
 use std::io::Read;
@@ -41,7 +43,9 @@ pub fn run(paths: &Paths) {
     let _ = record(paths, &config, &data, chrono::Utc::now());
     // What Claude Code adds to the session's context: a briefing, on two events only.
     if let Some(text) = brief_text(paths, &config, &data, std::time::SystemTime::now()) {
-        print!("{text}");
+        // A closed stdout is no reason to fail the session's hook.
+        use std::io::Write;
+        let _ = std::io::stdout().write_all(text.as_bytes());
     }
 }
 

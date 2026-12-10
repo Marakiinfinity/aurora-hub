@@ -856,7 +856,8 @@ Notifications; their waiting sessions left out, the app sees them itself),
 `{ id, reason }`: `id` an opaque hash that changes when the item comes back,
 `reason` the push reason (`ci-failed`, `changes-asked`, `conflict`,
 `to-test`, `qa-failed`, `decision`). No title, number or link: a report token reads the
-count and nothing else of the person's work (`src/work/act.ts`), but the briefing.
+count and nothing else of the person's work (`src/work/act.ts`); the briefing
+below is the one read that gives numbers.
 
 `GET /api/work/briefing?machine=<PC>` is the desktop app's Claude hook
 ([the briefing](reporter.md#briefing)): `{ at, tasks: [{ name, lines }] }`,

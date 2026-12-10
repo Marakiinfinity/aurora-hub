@@ -18,7 +18,16 @@ import { pr } from '../fixtures/prs/cases.js';
 import { testDb } from '../helpers/db.js';
 
 const item = (o: Partial<WorkItem>): WorkItem =>
-  ({ kind: 'pr', reason: 'ci-failed', stage: 'act', pr: null, issue: null, tasks: [], ...o }) as WorkItem;
+  ({
+    kind: 'pr',
+    relation: 'author',
+    reason: 'ci-failed',
+    stage: 'act',
+    pr: null,
+    issue: null,
+    tasks: [],
+    ...o,
+  }) as WorkItem;
 const prRef = (number: number) => ({ number }) as WorkItem['pr'];
 const issueRef = (number: number) => ({ number }) as WorkItem['issue'];
 
@@ -80,6 +89,19 @@ describe('a briefing', () => {
         },
       ],
     });
+  });
+
+  it("leaves out what is not their own work on it: a maintainer's merge, a planner's triage, a review", () => {
+    const work = {
+      items: [
+        item({ pr: prRef(43), relation: 'maintainer', reason: 'to-merge' }),
+        item({ kind: 'issue', issue: issueRef(900), relation: 'planner', reason: 'triage' }),
+        item({ pr: prRef(43), relation: 'reviewer', reason: 'next-review' }),
+        item({ pr: prRef(43), relation: 'author', reason: 'ready' }),
+      ],
+    } as unknown as MyWork;
+    const red = buildBriefing(work, snap, 'alice', 'desk').tasks.find((t) => t.name === 'red-ci');
+    expect(red?.lines).toEqual(['PR #43: Nothing to do: it waits for a merge']);
   });
 
   it('names only a login, and stops at MAX_LINES', () => {
@@ -190,6 +212,8 @@ describe('GET /api/work/briefing', () => {
 
     // Another PC of hers has none; no PC named, or a read token: refused.
     expect((await get('/api/work/briefing?machine=laptop')).json().tasks).toEqual([]);
+    // Read as reports store it: the same PC, spaces around it or not.
+    expect((await get('/api/work/briefing?machine=%20desk%20')).json().tasks).toHaveLength(2);
     expect((await get('/api/work/briefing')).statusCode).toBe(400);
     expect((await get('/api/work/briefing?machine=desk', read)).statusCode).toBe(403);
   });

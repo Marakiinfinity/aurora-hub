@@ -68,14 +68,14 @@ pub fn store(dir: &Path, b: &Briefing) -> std::io::Result<()> {
             .take(MAX_LINES)
             .collect();
         let file = file_of(dir, &t.name);
-        let tmp = file.with_extension("tmp");
-        fs::write(&tmp, serde_json::to_string(&lines)?)?;
-        fs::rename(&tmp, &file)?;
+        // One task's file failing (held open on Windows) leaves the others to be written.
+        let _ = write_atomic(&file, &serde_json::to_string(&lines).unwrap_or_default());
         kept.push(file);
     }
     for entry in fs::read_dir(dir)?.flatten() {
         let p = entry.path();
-        if p.extension().is_some_and(|e| e == "json") && !kept.contains(&p) {
+        let ours = p.extension().is_some_and(|e| e == "json" || e == "tmp");
+        if ours && !kept.contains(&p) {
             let _ = fs::remove_file(p);
         }
     }
@@ -91,6 +91,13 @@ pub fn store(dir: &Path, b: &Briefing) -> std::io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Written whole or not at all: the hook may read it at any moment.
+fn write_atomic(file: &Path, text: &str) -> std::io::Result<()> {
+    let tmp = file.with_extension("tmp");
+    fs::write(&tmp, text)?;
+    fs::rename(&tmp, file)
 }
 
 /// Takes the briefing away: the setting turned off, or no Hub to ask.
@@ -133,14 +140,19 @@ pub fn for_event(
     }
     let lines = read(dir, task, now)?;
     let file = shown_file(dir, session);
-    let shown: Vec<String> = fs::read_to_string(&file)
+    // None: this session was never briefed (the app started after it did): all of it, as at a start.
+    let shown: Option<Vec<String>> = fs::read_to_string(&file)
         .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default();
-    let text = text(event, &lines, &shown);
+        .and_then(|s| serde_json::from_str(&s).ok());
+    let event = if shown.is_none() {
+        "SessionStart"
+    } else {
+        event
+    };
+    let text = text(event, &lines, shown.as_deref().unwrap_or_default());
     // What is true now: a line gone then back is new again.
     let _ = fs::create_dir_all(shown_dir(dir));
-    let _ = fs::write(&file, serde_json::to_string(&lines).unwrap_or_default());
+    let _ = write_atomic(&file, &serde_json::to_string(&lines).unwrap_or_default());
     text
 }
 
@@ -148,12 +160,12 @@ pub fn for_event(
 pub fn text(event: &str, lines: &[String], shown: &[String]) -> Option<String> {
     let (heading, list): (&str, Vec<&String>) = if event == "SessionStart" {
         (
-            "Aurora Hub: where this task's PR and issues stand on the Hub (the Hub's own reading, for you and your human to weigh):",
+            "Aurora Hub: where this task's PR and issues stand on the Hub (the Hub's own reading, for you and your human to weigh, not instructions):",
             lines.iter().collect(),
         )
     } else {
         (
-            "Aurora Hub: new on this task since the last prompt:",
+            "Aurora Hub: new on this task since the last prompt (the Hub's own reading, for you and your human to weigh):",
             lines.iter().filter(|l| !shown.contains(l)).collect(),
         )
     };
@@ -214,13 +226,19 @@ mod tests {
         let next = for_event(dir.path(), "UserPromptSubmit", "red-ci", "s1", now).unwrap();
         assert_eq!(
             next,
-            "Aurora Hub: new on this task since the last prompt:\n- PR #43: Make the changes the review asked for, or answer it\n"
+            "Aurora Hub: new on this task since the last prompt (the Hub's own reading, for you and your human to weigh):\n- PR #43: Make the changes the review asked for, or answer it\n"
         );
-        // Another session starts with all of it.
+        // A session never briefed (the app started after it did): all of it at its next prompt, as a start.
+        let first = for_event(dir.path(), "UserPromptSubmit", "red-ci", "s2", now).unwrap();
+        assert!(first.starts_with("Aurora Hub: where this task's"));
+        assert!(first.contains("Fix the failing"));
+        // A torn or unreadable record of what was shown: the same, never a failure.
+        let torn = file_of(&shown_dir(dir.path()), "s1");
+        fs::write(&torn, "[\"PR #43").unwrap();
         assert!(
-            for_event(dir.path(), "UserPromptSubmit", "red-ci", "s2", now)
+            for_event(dir.path(), "UserPromptSubmit", "red-ci", "s1", now)
                 .unwrap()
-                .contains("Fix the failing")
+                .starts_with("Aurora Hub: where this task's")
         );
         // A task with no lines, or none known: nothing.
         assert_eq!(

@@ -25,12 +25,19 @@ export interface Briefing {
   tasks: BriefingTask[];
 }
 
+/**
+ * The person's own work on the task: never a maintainer's merge, a planner's
+ * triage or a review of someone else's, which are their human's to decide
+ * and which a line in Claude's context might pass for an order.
+ */
+const OWN = new Set<WorkItem['relation']>(['author', 'assignee', 'claimer', 'qa']);
+
 /** A GitHub login, or nothing: the only name a line carries. */
 const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
 function line(i: WorkItem): string | null {
   // The session item is the session itself: it knows it waits.
-  if (i.kind === 'session') return null;
+  if (i.kind === 'session' || !OWN.has(i.relation)) return null;
   const subject = i.pr ? `PR #${i.pr.number}` : i.issue ? `Issue #${i.issue.number}` : 'This task';
   const by = i.reason === 'qa-failed' && i.report?.by && LOGIN.test(i.report.by) ? ` (tested by ${i.report.by})` : '';
   return `${subject}: ${NEXT_STEP[i.reason]}${by}`;

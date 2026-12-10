@@ -513,8 +513,6 @@ fn spawn_reporter(app: AppHandle, shared: State, wake: Receiver<()>) {
             // Only once saved from the app: the script may still report with these settings.
             if let (true, Some(tok)) = (config.is_the_apps(), tok) {
                 let result = report_once(&shared, &config, &tok);
-                // After the report: the Hub's tasks are this one's.
-                brief_once(&shared.paths, &config, &tok);
                 // The tray's count and notices, after the report.
                 let answer = act_once(&config, &tok);
                 if let Err(e) = &answer {
@@ -548,6 +546,11 @@ fn spawn_reporter(app: AppHandle, shared: State, wake: Receiver<()>) {
                                 .show();
                         }
                     }
+                }
+                // Last, so a slow Hub never holds back the tray's count; only after a
+                // report it took. A new task's briefing comes with the next snapshot.
+                if result.is_ok() {
+                    brief_once(&shared.paths, &config, &tok);
                 }
                 let mut s = shared.status.lock().unwrap();
                 match result {

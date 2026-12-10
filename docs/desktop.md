@@ -156,8 +156,9 @@ AURORA_HUB_REPORTER_DIR=/tmp/hub-app CLAUDE_CONFIG_DIR=/tmp/hub-claude cargo run
 | `src/report.rs`   | What a report holds (the Hub reads it in `src/work/report.ts`)                          |
 | `src/git.rs`      | Worktrees and each task's branch, commit, changes: read-only git                        |
 | `src/hook.rs`     | The Claude Code hook, and adding it to or removing it from Claude's settings            |
+| `src/briefing.rs` | Each task's briefing, kept for the hook, and what it prints into a session              |
 | `src/sessions.rs` | The hook's session files                                                                |
-| `src/hub.rs`      | The requests: the repository to report, the report, the Act now count                   |
+| `src/hub.rs`      | The requests: the repository to report, the report, the Act now count, the briefing     |
 | `src/config.rs`   | `reporter.json`, shared with the script                                                 |
 | `src/token.rs`    | The token in the credential store                                                       |
 | `src/legacy.rs`   | Finding and stopping the script's service                                               |

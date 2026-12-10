@@ -20,7 +20,7 @@ import type { Snapshot } from '../widgets/model.js';
 import type { MyWork } from '../widgets/my-work.js';
 import { actAnswer } from './act.js';
 import { buildBriefing } from './briefing.js';
-import { reportSchema, storeReport } from './report.js';
+import { machineName, reportSchema, storeReport } from './report.js';
 
 export interface WorkRouteOptions {
   db: Db;
@@ -71,13 +71,13 @@ export async function registerWork(app: FastifyInstance, o: WorkRouteOptions) {
   });
   app.get('/api/work/briefing', { preHandler: app.requireReporter, logLevel: 'warn' }, async (req, reply) => {
     if (!o.workOf || !o.snapshotOf) return reply.code(404).send({ error: 'no work here' });
-    const machine = (req.query as { machine?: unknown }).machine;
-    if (typeof machine !== 'string' || !machine || machine.length > 40)
-      return reply.code(400).send({ error: 'machine: the PC name the reports use' });
+    // Cleaned as the report's: a name cut or with a control character matches its tasks.
+    const machine = machineName.safeParse((req.query as { machine?: unknown }).machine);
+    if (!machine.success) return reply.code(400).send({ error: 'machine: the PC name the reports use' });
     reply.header('cache-control', 'no-store');
     const user = req.user as SessionUser;
     const viewer = { login: user.login, roles: user.roles };
     const [work, snap] = await Promise.all([o.workOf(viewer), o.snapshotOf(viewer)]);
-    return buildBriefing(work, snap, user.login, machine);
+    return buildBriefing(work, snap, user.login, machine.data);
   });
 }

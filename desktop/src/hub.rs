@@ -1,6 +1,7 @@
 // The requests a report token may make: which repository to report, the
-// report itself, and the tray's Act now count with what to notify of (ids
-// and reasons only: no title, number or link). Nothing else is asked of the Hub.
+// report itself, the tray's Act now count with what to notify of (ids and
+// reasons only: no title, number or link), and the briefing of this PC's
+// tasks for the Claude hook. Nothing else is asked of the Hub.
 
 use std::time::Duration;
 
