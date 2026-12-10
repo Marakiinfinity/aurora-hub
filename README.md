@@ -80,7 +80,8 @@ as its writer, and a planner's or maintainer's close or reopen).
   brought, in words a user reads, in the sections of the Viewer's release
   notes: every merged PR starts as an auto entry (its title and its "What
   it is for"), with a shorter title and blurb drafted for its editors to
-  accept (with a Claude API key); the community managers edit them, fold a
+  accept, and each release planned on a click (a headline, its highlights,
+  an order, folds); the community managers edit them, fold a
   project's PRs into one, leave the internal ones out, hold a security fix
   back until it is released, and copy a release as a Markdown changelog
   with its authors credited; everyone signed in reads it, with the blurbs

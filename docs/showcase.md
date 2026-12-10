@@ -99,6 +99,39 @@ the Showcase is as above. The
 drafts are kept in the Hub's database (`showcase_drafts`); the PRs' text
 goes to Anthropic's API (the repository is public: the owner agreed).
 
+## Release plans
+
+With the key, an editor clicks **Plan this release** on a release (the
+next one too) and the Hub asks Claude Haiku 5.5, in one call, for its plan
+(the owner's choices): a **headline**, one sentence of 120 characters at
+most, of what the release brings a user; its **highlights**, the three
+entries at most a user would most want to know of; an **order** of its
+entries by what users notice; and **folds**, entries that are one feature
+to a user, each with the title and blurb of the entry they would make.
+
+- It reads the release's entries as the editor sees them (drafted words
+  when there are some), never a held one: a security fix stays out of a
+  headline. Their words are sent escaped, as material; the answer comes
+  back in a fixed shape, and anything naming no entry of the release is
+  dropped, its words cleaned as a draft's.
+- It is a **suggestion**, the editors' alone: the headline to edit, the
+  highlights and the order to read, and each fold with **Fold these**,
+  which opens the fold form filled with its words (nothing folds until it
+  is saved). **Use this plan** makes it everyone's; **Dismiss** drops the
+  suggestion, the plan in use kept; **Plan again** asks for a new one.
+- A plan in use: its **headline** opens the release, for everyone; its
+  highlights are marked **Highlight**; in each section, its entries come
+  in its order, then those it doesn't name (merged since), the newest
+  first. An entry is named by one of its PRs: folded or written since, it
+  keeps its place. **Stop using it** drops the plan: back to the newest
+  first.
+- Copy as Markdown opens with the headline and a **⭐ Highlights** list of
+  their titles, then the sections in the plan's order.
+- One person asks 5 plans a minute at most, each a paid call; it waits a
+  minute at most, with no retry, on its own (the page's other buttons stay
+  free). Kept in `showcase_release_plans`, by tag (`''` for the next
+  release).
+
 ## Written entries
 
 An editor **edits** an auto entry (its section, title of 120 characters at
@@ -160,6 +193,14 @@ folded into an entry, once each):
 ### 🐛 Fixes
 
 - **Cloud shadows** by @dana, @erin
+```
+
+With a plan in use, the headline follows the heading, then:
+
+```markdown
+### ⭐ Highlights
+
+- **A dark theme**
 ```
 
 The next release's heading is "Coming in the next release". With
