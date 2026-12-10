@@ -72,11 +72,14 @@ auto entry, with Claude Haiku 5.5 (the owner's choice):
   back in a fixed shape, is cleaned as an auto blurb is (plain text, one
   line) and cut to its length, and is refused when it holds a web address
   or a domain;
-- in **the editors' voice**: each draft and redraft is shown the 8 newest
-  written entries with a blurb (and the titles of their PRs), to write as
-  the editors do, never taking a fact from them. A held entry is never one
-  of them: a security fix's words stay out of every other draft. A new
-  written entry drafts nothing again: the next drafts read it;
+- in **the editors' voice**: each draft and redraft is shown the 8
+  written entries with a blurb last written or edited (and the titles of
+  their PRs), to write as the editors do, never taking a fact from them,
+  as material and never instructions. Not a held entry: a security fix's
+  words stay out of every other draft; nor one accepted word for word as
+  drafted, or the drafts would learn from themselves. A new written entry
+  drafts nothing again: the next drafts read it. It adds some 2,000 tokens
+  to each draft (a few hundredths of a cent with Haiku);
 - the PRs of the releases the page shows first and of the next one, the
   newest merge first, 10 every 2 minutes at most; one drafted again when
   its title, description or issues change, its old draft dropped first. A

@@ -61,16 +61,22 @@ describe('a draft’s prompt', () => {
 
   it('shows the editors’ own entries first, escaped, and drafts again from the PR’s words alone', () => {
     const p = pr(1, 'fix: a');
+    const long = `${'Shadows fall again. '.repeat(20)}Last.`;
     const example = {
       prs: ['fix(render): cloud shadows', 'b', 'c', 'd'],
       title: 'Clouds <cast>',
-      blurb: 'x'.repeat(500),
+      blurb: long,
     };
     const text = draftPrompt({ ...p, examples: Array(10).fill(example) });
     expect(
       text.startsWith('<examples>\n<example>\n<pull_requests>fix(render): cloud shadows | b | c</pull_requests>'),
     ).toBe(true);
-    expect(text).toContain(`<title>Clouds &lt;cast&gt;</title>\n<blurb>${'x'.repeat(400)}</blurb>`);
+    // Cut at a sentence.
+    expect(text).toContain(
+      `<title>Clouds &lt;cast&gt;</title>\n<blurb>${'Shadows fall again. '.repeat(16).trim()}</blurb>`,
+    );
+    // No PR known: no empty tag.
+    expect(draftPrompt({ ...p, examples: [{ ...example, prs: [] }] })).toMatch(/<example>\n<title>/);
     expect(text.match(/<example>/g)).toHaveLength(8);
     expect(text.indexOf('</examples>')).toBeLessThan(text.indexOf('<pull_request>'));
     expect(draftPrompt(p)).not.toContain('<examples>');
@@ -224,5 +230,13 @@ describe('the editors’ voice', () => {
         titles,
       ),
     ).toHaveLength(8);
+  });
+
+  it('leaves out an entry still in the words drafted for its PR: the drafts would learn from themselves', () => {
+    const drafted = new Map([
+      [3, { title: 'Entry 3', blurb: 'Blurb 3.' }],
+      [1, { title: 'Entry 1', blurb: 'Drafted, then edited.' }],
+    ]);
+    expect(voiceExamples([entry(1), entry(3)], new Map(), drafted).map((e) => e.title)).toEqual(['Entry 1']);
   });
 });

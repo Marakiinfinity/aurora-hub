@@ -190,10 +190,10 @@ export class ShowcaseDrafter {
     const model = this.o.model ?? DRAFT_MODEL;
     // Any merged PR the page shows, the older releases' too: not only the timer's.
     const { candidates, told, marks } = await this.load(number);
-    const examples = await this.examples();
     const p = candidates.find((c) => c.number === number);
     if (!p) return 'missing';
     if (!draftable(p, told, marks)) return 'not auto';
+    const examples = await this.examples();
     let answer: Drafted;
     try {
       answer = await (this.o.redraftWith ?? this.o.complete)({ ...p, hint, examples });
@@ -325,14 +325,13 @@ export class ShowcaseDrafter {
     return drafted;
   }
 
-  /** The PRs of the Showcase's releases waiting for a draft. */
-  /** The editors' voice (voiceExamples): their newest written entries, with their PRs' titles. */
+  /** The editors' voice (voiceExamples): their last written entries, with their PRs' titles. */
   private async examples(): Promise<VoiceExample[]> {
     const { db } = this.o;
     const repoId = await findRepoId(db, this.o.repo.owner, this.o.repo.name);
     if (repoId == null) return [];
-    const entries = await loadEntries(db);
-    const recent = voiceExamplesFrom(entries);
+    const [entries, drafted] = await Promise.all([loadEntries(db), loadDrafts(db)]);
+    const recent = voiceExamplesFrom(entries, drafted);
     const numbers = [...new Set(recent.flatMap((e) => e.prs))];
     const titles = new Map(
       numbers.length
@@ -347,6 +346,7 @@ export class ShowcaseDrafter {
     return voiceExamples(recent, titles);
   }
 
+  /** The PRs of the Showcase's releases waiting for a draft. */
   private async waiting(now: Date, model: string): Promise<DraftCandidate[]> {
     const { db } = this.o;
     const { candidates, told, marks, drafts } = await this.load();
