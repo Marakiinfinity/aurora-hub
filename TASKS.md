@@ -275,6 +275,8 @@ in eleven pull requests; 1 to 3 don't depend on the writes.
 - ⬜ Run the tray app on Windows and macOS: only the Linux AppImage was tried ([PR #34](https://github.com/Marakiinfinity/aurora-hub/pull/34)).
 - ⬜ Sign the Windows installer, once SignPath accepts the project.
 - ⬜ The updater.
+- 🟡 Desktop 0.2.0 (No issue, 2026-12-09; task `desktop-0-2-0`): the version in `desktop/Cargo.toml` for the `desktop-v0.2.0` tag; it ships what was merged since 0.1.0: the Act now count and notifications in the tray (#87), what a waiting session waits for (#54), and a title of its own for the notice of a fix that failed QA (#138).
+  - To check once released: the draft release has the three installers; on Linux, the tray's count against the Hub's badge, and a waiting session's question shown on the Hub.
 
 ## Tooling
 
