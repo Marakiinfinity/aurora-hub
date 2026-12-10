@@ -41,7 +41,7 @@ const any =
   (r: ReadonlySet<NavRole>) =>
     roles.some((x) => r.has(x));
 
-/** Pulse, Builds, Releases and the Project zone are everyone's, whatever their roles: their access decides what each shows. */
+/** Pulse, Builds, Releases and the Project zone are everyone's, whatever their roles: their access decides what each shows (Releases, every merged PR whatever it). */
 const everyone = () => true;
 
 export const NAV: NavPage[] = [
