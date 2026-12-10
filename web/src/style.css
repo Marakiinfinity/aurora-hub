@@ -2497,11 +2497,34 @@ fieldset.segmented {
 .showcase-kind-title.kind-new {
   color: var(--hl-green);
 }
-.showcase-kind-title.kind-improved {
-  color: var(--violet-light);
+.showcase-kind-title.kind-breaking {
+  color: var(--warn);
 }
 .showcase-kind-title.kind-fixed {
   color: var(--teal);
+}
+.showcase-kind-title.kind-performance {
+  color: var(--amber);
+}
+.showcase-kind-title.kind-other {
+  color: var(--muted);
+}
+/* An auto entry: made from its PR, not written yet. */
+.showcase-entry.auto {
+  border-left-style: dashed;
+}
+.showcase-fold-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  font-size: var(--fs-13);
+}
+.showcase .showcase-fold-bar .button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
 }
 .showcase-entries {
   display: flex;
@@ -2528,7 +2551,7 @@ fieldset.segmented {
   align-items: center;
   gap: var(--sp-1);
 }
-.showcase-entry-head > b {
+.showcase-entry-title {
   font-weight: 600;
 }
 /* A phone's card head has no room for the words: the icon says it. */
@@ -2555,40 +2578,17 @@ fieldset.segmented {
 .showcase-pr {
   color: var(--muted);
 }
-.showcase-untold {
-  margin: 0;
-  font-size: var(--fs-12);
-}
-.showcase-towrite-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  margin-bottom: var(--sp-1);
-}
-.showcase-towrite-head h3 {
-  margin: 0;
-  font-size: var(--fs-13);
-}
-.showcase-towrite .pr,
 .showcase-leftout .pr {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
 }
-.showcase .showcase-towrite li .pr-title,
 .showcase .showcase-leftout li .pr-title {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.showcase-pick {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  cursor: pointer;
 }
 .showcase-hide {
   font-size: var(--fs-12);

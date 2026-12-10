@@ -307,7 +307,8 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
           // #920's fix gives its testers their steps (the Test bench shows them).
           ...(n === 60
             ? {
-                body: 'Closes #920\nCloses #936\n\n## How to test\n\n1. Open three chat tabs: local, a group and an IM.\n   Expect: they show in the order you opened them.\n2. Drag the IM tab first, then close and reopen the chat window.\n   Expect: the IM tab is still first.\n',
+                // Its What it is for is the Showcase's auto blurb (showcase.spec.ts).
+                body: 'Closes #920\nCloses #936\n\n## What it is for\n\nChat tabs you reorder stay in that order when the chat window opens again.\n\n## How to test\n\n1. Open three chat tabs: local, a group and an IM.\n   Expect: they show in the order you opened them.\n2. Drag the IM tab first, then close and reopen the chat window.\n   Expect: the IM tab is still first.\n',
               }
             : {}),
         },

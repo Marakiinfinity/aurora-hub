@@ -1,10 +1,11 @@
-// The Showcase (#146, docs/showcase.md): a community manager writes an entry
-// of the PRs merged since the last release, hides one and shows it again,
-// and copies the changelog; a dev reads the entry, with no list to write.
+// The Showcase (#146, docs/showcase.md): every merged PR starts as an auto
+// entry, from its title and its "What it is for"; a community manager edits
+// one, folds two into one, hides one and shows it again, and copies the
+// changelog, its author credited; a dev reads it, with nothing to change.
 
 import { expect, test } from '@playwright/test';
 
-test('a community manager writes the next release in words a user reads, and a dev reads it', async ({
+test('a community manager edits the auto entries, folds two into one, and a dev reads it', async ({
   page,
   context,
   browser,
@@ -14,47 +15,63 @@ test('a community manager writes the next release in words a user reads, and a d
   await page.goto('/auth/login');
   await expect(page).toHaveURL(/\/showcase$/);
   const next = page.locator('#showcase-next');
-  await expect(next.getByText('Nothing written yet.')).toBeVisible();
-  const toWrite = next.getByRole('region', { name: 'To write' });
-  await expect(toWrite.locator('li')).toHaveCount(2);
+  const fixes = next.getByRole('region', { name: '🐛 Fixes' });
+  const entry = (title: string) => fixes.locator('.showcase-entry', { hasText: title });
 
-  // #61 picked, written as one entry: its fix type suggests Fixed.
-  await toWrite.getByLabel('Pick #61').check();
-  await toWrite.getByRole('button', { name: 'Write an entry (1 PR)' }).click();
-  const form = next.getByRole('form', { name: 'New entry' });
-  await expect(form.getByLabel('Kind')).toHaveValue('fixed');
-  await form.getByLabel('Title').fill('Clouds cast their shadows again');
-  await form.getByLabel('Blurb').fill('Shadows under clouds are back on every graphics setting.');
-  await form.getByRole('button', { name: 'Save' }).click();
-  const fixed = next.getByRole('region', { name: 'Fixed' });
-  await expect(fixed.locator('.showcase-entry')).toContainText('Clouds cast their shadows again');
-  await expect(fixed.getByRole('link', { name: '#61' })).toBeVisible();
-  await expect(toWrite.locator('li')).toHaveCount(1);
+  // Both PRs merged since v0.9.0 have their auto entry, the fix type under Fixes.
+  await expect(fixes.locator('.showcase-entry.auto')).toHaveCount(2);
+  await expect(entry('Cloud shadows')).toContainText('Auto');
+  await expect(entry('Tabs keep their order')).toContainText(
+    'Chat tabs you reorder stay in that order when the chat window opens again.',
+  );
 
-  // #60 hidden, then shown again.
-  await toWrite.locator('li', { hasText: '#60' }).getByRole('button', { name: 'Hide' }).click();
-  await expect(toWrite.getByText('Every PR is told of or left out.')).toBeVisible();
-  await next.locator('details.showcase-leftout summary').click();
-  await next.locator('details.showcase-leftout li', { hasText: '#60' }).getByRole('button', { name: 'Show' }).click();
-  await expect(toWrite.locator('li', { hasText: '#60' })).toBeVisible();
+  // #61's, edited: written now.
+  await entry('Cloud shadows').getByRole('button', { name: 'Edit' }).click();
+  const edit = next.getByRole('form', { name: 'Write the entry' });
+  await expect(edit.getByLabel('Section')).toHaveValue('fixed');
+  await edit.getByLabel('Title').fill('Clouds cast their shadows again');
+  await edit.getByLabel('Blurb').fill('Shadows under clouds are back on every graphics setting.');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(entry('Clouds cast their shadows again')).not.toContainText('Auto');
 
-  // The changelog, ready to post.
+  // Both folded into one: its words from the written one, both PRs in it.
+  await entry('Clouds cast their shadows again').getByRole('checkbox').check();
+  await entry('Tabs keep their order').getByRole('checkbox').check();
+  await next.getByRole('button', { name: 'Fold together' }).click();
+  const fold = next.getByRole('form', { name: 'Fold into one entry' });
+  await expect(fold.getByLabel('Title')).toHaveValue('Clouds cast their shadows again');
+  await expect(fold.locator('.chip')).toHaveText(['#61', '#60']);
+  await fold.getByLabel('Title').fill('Sharper skies and steadier chat');
+  await fold.getByRole('button', { name: 'Save' }).click();
+  await expect(fixes.locator('.showcase-entry')).toHaveCount(1);
+  await expect(entry('Sharper skies and steadier chat').getByRole('link')).toHaveText(['#61', '#60']);
+
+  // The changelog, ready to post, its author credited.
   await next.getByRole('button', { name: 'Copy as Markdown' }).click();
   await expect(next.getByRole('button', { name: 'Copied' })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    '## Coming in the next release\n\n### Fixed\n\n- **Clouds cast their shadows again**: Shadows under clouds are back on every graphics setting.\n',
+    '## Coming in the next release\n\n### 🐛 Fixes\n\n- **Sharper skies and steadier chat**: Shadows under clouds are back on every graphics setting. by @dana\n',
   );
 
-  // A dev reads it: the entry, how much is left to tell, and nothing to write.
+  // v0.9.0's auto entry hidden, then shown again.
+  const v090 = page.locator('#showcase-v0\\.9\\.0');
+  await v090.getByRole('button', { name: 'v0.9.0' }).click();
+  await v090.locator('.showcase-entry', { hasText: 'Screen layout' }).getByRole('button', { name: 'Hide' }).click();
+  await expect(v090.getByText('Nothing merged to tell of yet.')).toBeVisible();
+  await v090.locator('details.showcase-leftout summary').click();
+  await v090.locator('details.showcase-leftout li', { hasText: '#59' }).getByRole('button', { name: 'Show' }).click();
+  await expect(v090.locator('.showcase-entry', { hasText: 'Screen layout' })).toBeVisible();
+
+  // A dev reads it, with nothing to pick, edit or hide.
   const dev = await browser.newContext();
   await dev.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
   const devPage = await dev.newPage();
   await devPage.goto('/auth/login');
   await devPage.goto('/showcase');
   const devNext = devPage.locator('#showcase-next');
-  await expect(devNext.locator('.showcase-entry')).toContainText('Clouds cast their shadows again');
-  await expect(devNext.getByText('1 more change not written up yet.')).toBeVisible();
-  await expect(devNext.getByRole('region', { name: 'To write' })).toHaveCount(0);
+  await expect(devNext.locator('.showcase-entry')).toContainText('Sharper skies and steadier chat');
+  await expect(devNext.getByRole('checkbox')).toHaveCount(0);
   await expect(devNext.getByRole('button', { name: 'Edit' })).toHaveCount(0);
+  await expect(devNext.getByRole('button', { name: 'Fold together' })).toHaveCount(0);
   await dev.close();
 });

@@ -1,17 +1,21 @@
 // The Showcase (/showcase, #146): what is coming in the next release and
-// what each release brought, in words a user reads. The community managers
-// and the planners write it here: an entry tells of one or more merged PRs,
-// under the release of the newest; what no entry tells of waits under To
-// write, and internal PRs are left out (src/widgets/showcase.ts). Everyone
-// else reads the entries. Each release copies as a Markdown changelog.
+// what each release brought, in words a user reads, in the sections of the
+// Viewer's own release notes. Every merged PR has an entry: an auto one,
+// from its title and its description's "What it is for", until a community
+// manager or a planner edits it, or folds several into one (a project of
+// several PRs). Internal PRs are left out (src/widgets/showcase.ts).
+// Everyone else reads the entries. Each release copies as a Markdown
+// changelog, its authors credited.
 
 import {
   IconBrandGithubFilled,
   IconChevronDown,
   IconChevronRight,
   IconCopy,
+  IconEyeOff,
   IconLock,
   IconPencil,
+  IconStack2,
   IconTag,
   IconTrash,
   IconX,
@@ -44,14 +48,22 @@ const FIRST = 10;
 const MORE = 10;
 const MAX = 200;
 
-/** An entry being written: new (its PRs picked under To write) or one changed. */
+/** An entry and the key it is picked and edited by: a written one's id, an auto one's PR. */
+const keyOf = (e: ShowcaseEntry) => (e.id !== null ? `entry-${e.id}` : `pr-${e.prs[0]?.number}`);
+
+/** An entry being written: an auto one edited, a written one changed, or several folded together. */
 interface Draft {
+  /** The entry it changes; null for a new one (an auto entry saved, or a fold). */
   id: number | null;
+  /** The entry it was opened from, where the form shows; null for a fold, shown on top. */
+  at: string | null;
   kind: Kind;
   title: string;
   blurb: string;
   held: boolean;
   prs: ReleasePr[];
+  /** The written entries it folds together, deleted as it is saved. */
+  replaces: number[];
 }
 
 type Run = (call: () => Promise<unknown>) => Promise<boolean>;
@@ -94,7 +106,7 @@ export function ShowcasePage() {
       <p className="muted">
         What is coming in the next release and what each one brought, in words a user reads.
         {data.canEdit
-          ? ' Pick PRs under To write to tell of them in one entry; internal ones (CI, tests, docs…) are left out until you show them.'
+          ? ' Each merged PR starts as an auto entry, from its title and its “What it is for”: edit it, or tick several and fold them into one. Internal ones (CI, tests, docs, tooling…) are left out until you show them.'
           : ''}
       </p>
       {failed ? (
@@ -145,7 +157,37 @@ export function ShowcasePage() {
   );
 }
 
-/** A release, or the next one: its entries, and for an editor what waits and what is left out. */
+const payload = (d: Draft) => ({
+  kind: d.kind,
+  title: d.title,
+  blurb: d.blurb,
+  held: d.held,
+  prs: d.prs.map((p) => p.number),
+  replaces: d.replaces,
+});
+
+/**
+ * Several entries folded into one: its words start from the first written
+ * one picked (else the first picked), its kind from them all, its PRs all
+ * theirs.
+ */
+function foldOf(picked: ShowcaseEntry[]): Draft {
+  const base = picked.find((e) => !e.auto) ?? (picked[0] as ShowcaseEntry);
+  const prs = picked.flatMap((e) => e.prs).sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
+  const kinds = new Set(picked.map((e) => e.kind));
+  return {
+    id: null,
+    at: null,
+    kind: KINDS.find((k) => kinds.has(k)) ?? suggestedKind(prs.map((p) => p.title)),
+    title: base.title,
+    blurb: base.blurb,
+    held: picked.some((e) => e.held),
+    prs,
+    replaces: picked.flatMap((e) => (e.id !== null ? [e.id] : [])),
+  };
+}
+
+/** A release, or the next one: its entries, and for an editor what is left out. */
 function Group({
   g,
   canEdit,
@@ -165,14 +207,24 @@ function Group({
 }) {
   const [open, setOpen] = useState(startOpen);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [picked, setPicked] = useState<number[]>([]);
+  const [picked, setPicked] = useState<string[]>([]);
   const body = useId();
   const title = g.tag && g.name && g.name !== g.tag && !g.name.endsWith(g.tag) ? `${g.tag} · ${g.name}` : g.tag;
-  const counted = g.entries.length;
-  // A reader can't write: their count is the entries', what is left is said in the body.
-  const waiting = canEdit ? g.toWrite.length : 0;
-  const write = (prs: ReleasePr[]) =>
-    setDraft({ id: null, kind: suggestedKind(prs.map((p) => p.title)), title: '', blurb: '', held: false, prs });
+  const auto = g.entries.filter((e) => e.auto).length;
+  const save = async (d: Draft) => {
+    const call =
+      d.id === null
+        ? () => api('/api/showcase/entries', { method: 'POST', body: JSON.stringify(payload(d)) })
+        : () => api(`/api/showcase/entries/${d.id}`, { method: 'PATCH', body: JSON.stringify(payload(d)) });
+    if (await run(call)) {
+      setDraft(null);
+      setPicked([]);
+    }
+  };
+  const form = (d: Draft) => (
+    <EntryForm key={d.at ?? 'fold'} draft={d} onCancel={() => setDraft(null)} onSave={save} busy={busy} />
+  );
+  const pickedEntries = g.entries.filter((e) => picked.includes(keyOf(e)));
   return (
     <section
       className={`card page-section release${open ? '' : ' folded'}`}
@@ -196,8 +248,8 @@ function Group({
         )}
         {when}
         <span className="count">
-          {plural(counted, 'entry', 'entries')}
-          {waiting ? `, ${waiting} to write` : ''}
+          {plural(g.entries.length, 'entry', 'entries')}
+          {canEdit && auto ? `, ${auto} auto` : ''}
         </span>
         <CopyMarkdown g={g} />
         {g.url ? (
@@ -208,59 +260,51 @@ function Group({
       </header>
       {open ? (
         <div className="card-body showcase-body" id={body}>
-          {draft && draft.id === null ? (
-            <EntryForm
-              draft={draft}
-              onCancel={() => setDraft(null)}
-              onSave={async (d) => {
-                if (
-                  await run(() => api('/api/showcase/entries', { method: 'POST', body: JSON.stringify(payload(d)) }))
-                ) {
-                  setDraft(null);
-                  setPicked([]);
-                }
-              }}
-              busy={busy}
-            />
+          {canEdit && g.entries.length > 1 ? (
+            <div className="showcase-fold-bar">
+              <span className="muted">
+                {picked.length
+                  ? `${plural(picked.length, 'entry', 'entries')} picked`
+                  : 'Tick entries to fold them into one'}
+              </span>
+              <button
+                type="button"
+                className="button primary"
+                disabled={pickedEntries.length < 2 || !!draft}
+                onClick={() => setDraft(foldOf(pickedEntries))}
+              >
+                <IconStack2 size={14} aria-hidden /> Fold together
+              </button>
+            </div>
           ) : null}
+          {draft && draft.at === null ? form(draft) : null}
           <Entries
             entries={g.entries}
             canEdit={canEdit}
-            editing={draft?.id ?? null}
-            onEdit={(e) => setDraft({ ...e })}
-            editor={
-              draft && draft.id !== null ? (
-                <EntryForm
-                  draft={draft}
-                  onCancel={() => setDraft(null)}
-                  onSave={async (d) => {
-                    const ok = await run(() =>
-                      api(`/api/showcase/entries/${d.id}`, { method: 'PATCH', body: JSON.stringify(payload(d)) }),
-                    );
-                    if (ok) setDraft(null);
-                  }}
-                  busy={busy}
-                />
-              ) : null
+            picked={picked}
+            onPick={(k, on) => setPicked((p) => (on ? [...p, k] : p.filter((x) => x !== k)))}
+            editing={draft?.at ?? null}
+            editor={draft && draft.at !== null ? form(draft) : null}
+            onEdit={(e) =>
+              setDraft({
+                id: e.id,
+                at: keyOf(e),
+                kind: e.kind,
+                title: e.title,
+                blurb: e.blurb,
+                held: e.held,
+                prs: e.prs,
+                replaces: [],
+              })
             }
+            onHide={(e) => void run(() => put(`/api/showcase/prs/${e.prs[0]?.number}`, { mark: 'hidden' }))}
             onDelete={(e) => {
-              if (window.confirm(`Delete “${e.title}”? Its PRs go back to To write.`))
+              const back =
+                e.prs.length > 1 ? 'Its PRs get their auto entries back.' : 'Its PR gets its auto entry back.';
+              if (window.confirm(`Delete “${e.title}”? ${back}`))
                 void run(() => api(`/api/showcase/entries/${e.id}`, { method: 'DELETE' }));
             }}
           />
-          {!canEdit && g.untold ? (
-            <p className="muted showcase-untold">{plural(g.untold, 'more change')} not written up yet.</p>
-          ) : null}
-          {canEdit ? (
-            <ToWrite
-              prs={g.toWrite}
-              picked={picked}
-              onPick={setPicked}
-              onWrite={() => write(g.toWrite.filter((p) => picked.includes(p.number)))}
-              onHide={(n) => void run(() => put(`/api/showcase/prs/${n}`, { mark: 'hidden' }))}
-              writing={!!draft}
-            />
-          ) : null}
           {canEdit && g.leftOut.length ? (
             <LeftOut
               prs={g.leftOut}
@@ -274,14 +318,6 @@ function Group({
     </section>
   );
 }
-
-const payload = (d: Draft) => ({
-  kind: d.kind,
-  title: d.title,
-  blurb: d.blurb,
-  held: d.held,
-  prs: d.prs.map((p) => p.number),
-});
 
 function CopyMarkdown({ g }: { g: ShowcaseGroup }) {
   const [copied, setCopied] = useState(false);
@@ -306,19 +342,25 @@ function CopyMarkdown({ g }: { g: ShowcaseGroup }) {
 function Entries({
   entries,
   canEdit,
+  picked,
+  onPick,
   editing,
   editor,
   onEdit,
+  onHide,
   onDelete,
 }: {
   entries: ShowcaseEntry[];
   canEdit: boolean;
-  editing: number | null;
+  picked: string[];
+  onPick: (key: string, on: boolean) => void;
+  editing: string | null;
   editor: React.ReactNode;
   onEdit: (e: ShowcaseEntry) => void;
+  onHide: (e: ShowcaseEntry) => void;
   onDelete: (e: ShowcaseEntry) => void;
 }) {
-  if (!entries.length) return <p className="empty">Nothing written yet.</p>;
+  if (!entries.length) return <p className="empty">Nothing merged to tell of yet.</p>;
   return (
     <>
       {KINDS.map((kind) => {
@@ -328,13 +370,26 @@ function Entries({
           <section key={kind} className="showcase-kind" aria-label={KIND_TITLES[kind]}>
             <h3 className={`showcase-kind-title kind-${kind}`}>{KIND_TITLES[kind]}</h3>
             <ul className="showcase-entries">
-              {of.map((e) =>
-                e.id === editing ? (
-                  <li key={e.id}>{editor}</li>
-                ) : (
-                  <li key={e.id} className="showcase-entry">
+              {of.map((e) => {
+                const key = keyOf(e);
+                if (key === editing) return <li key={key}>{editor}</li>;
+                return (
+                  <li key={key} className={`showcase-entry${e.auto ? ' auto' : ''}`}>
                     <div className="showcase-entry-head">
-                      <b>{e.title}</b>
+                      {canEdit ? (
+                        <input
+                          type="checkbox"
+                          checked={picked.includes(key)}
+                          onChange={(ev) => onPick(key, ev.target.checked)}
+                          aria-label={`Pick “${e.title}”`}
+                        />
+                      ) : null}
+                      <b className="showcase-entry-title">{e.title}</b>
+                      {canEdit && e.auto ? (
+                        <span className="tag tone-muted" title="Made from its PR: edit it to write it in your words">
+                          Auto
+                        </span>
+                      ) : null}
                       {e.held ? (
                         <span className="tag tone-warn" title="Readers see it once its release is out">
                           <IconLock size={12} aria-hidden /> Held until released
@@ -345,9 +400,25 @@ function Entries({
                           <button type="button" className="icon-button" title="Edit" onClick={() => onEdit(e)}>
                             <IconPencil size={14} aria-label="Edit" />
                           </button>
-                          <button type="button" className="icon-button" title="Delete" onClick={() => onDelete(e)}>
-                            <IconTrash size={14} aria-label="Delete" />
-                          </button>
+                          {e.auto ? (
+                            <button
+                              type="button"
+                              className="icon-button"
+                              title="Hide: a user wouldn't notice it"
+                              onClick={() => onHide(e)}
+                            >
+                              <IconEyeOff size={14} aria-label="Hide" />
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="icon-button"
+                              title="Delete: its PRs get their auto entries back"
+                              onClick={() => onDelete(e)}
+                            >
+                              <IconTrash size={14} aria-label="Delete" />
+                            </button>
+                          )}
                         </span>
                       ) : null}
                     </div>
@@ -358,8 +429,8 @@ function Entries({
                       ))}
                     </div>
                   </li>
-                ),
-              )}
+                );
+              })}
             </ul>
           </section>
         );
@@ -377,58 +448,6 @@ function PrLink({ p, withTitle = false }: { p: ReleasePr; withTitle?: boolean })
     <a className={withTitle ? 'pr-title' : 'showcase-pr'} {...link} title={p.title}>
       {withTitle ? p.title : `#${p.number}`}
     </a>
-  );
-}
-
-function ToWrite({
-  prs,
-  picked,
-  onPick,
-  onWrite,
-  onHide,
-  writing,
-}: {
-  prs: ReleasePr[];
-  picked: number[];
-  onPick: (n: number[]) => void;
-  onWrite: () => void;
-  onHide: (n: number) => void;
-  writing: boolean;
-}) {
-  return (
-    <section className="showcase-towrite" aria-label="To write">
-      <div className="showcase-towrite-head">
-        <h3>To write</h3>
-        <button type="button" className="button primary" disabled={!picked.length || writing} onClick={onWrite}>
-          Write an entry{picked.length ? ` (${plural(picked.length, 'PR')})` : ''}
-        </button>
-      </div>
-      {prs.length ? (
-        <ul className="prs showcase-towrite-list">
-          {prs.map((p) => (
-            <li key={p.number} className="pr">
-              <label className="showcase-pick">
-                <input
-                  type="checkbox"
-                  checked={picked.includes(p.number)}
-                  onChange={(e) =>
-                    onPick(e.target.checked ? [...picked, p.number] : picked.filter((n) => n !== p.number))
-                  }
-                  aria-label={`Pick #${p.number}`}
-                />
-                <span className="pr-number">#{p.number}</span>
-              </label>
-              <PrLink p={p} withTitle />
-              <button type="button" className="button showcase-hide" onClick={() => onHide(p.number)}>
-                Hide
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="empty">Every PR is told of or left out.</p>
-      )}
-    </section>
   );
 }
 
@@ -464,10 +483,11 @@ function EntryForm({
   busy: boolean;
 }) {
   const [d, setD] = useState(draft);
+  const name = draft.at === null ? 'Fold into one entry' : draft.id === null ? 'Write the entry' : 'Edit the entry';
   return (
     <form
       className="card idea-form showcase-form"
-      aria-label={d.id === null ? 'New entry' : 'Edit the entry'}
+      aria-label={name}
       onSubmit={(e) => {
         e.preventDefault();
         onSave(d);
@@ -475,7 +495,7 @@ function EntryForm({
     >
       <div className="showcase-form-row">
         <label className="idea-field">
-          <span>Kind</span>
+          <span>Section</span>
           <select className="field" value={d.kind} onChange={(e) => setD({ ...d, kind: e.target.value as Kind })}>
             {KINDS.map((k) => (
               <option key={k} value={k}>
