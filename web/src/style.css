@@ -2578,6 +2578,51 @@ fieldset.segmented {
 .showcase-accept {
   font-size: var(--fs-12);
 }
+.showcase-headline {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--fs-16);
+  font-weight: 600;
+}
+.showcase-plan {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+}
+.showcase-plan-suggestion {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  align-self: stretch;
+  padding: var(--sp-3);
+}
+.showcase-plan-suggestion p {
+  margin: 0;
+}
+.showcase-plan-list {
+  margin: var(--sp-1) 0 0;
+  padding-left: var(--sp-5);
+}
+.showcase-plan-folds {
+  margin: var(--sp-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.showcase-plan-folds li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-1);
+}
+.showcase-plan-small {
+  font-size: var(--fs-12);
+}
+.showcase-plan-in-use,
+.showcase-plan-failed {
+  margin: 0;
+}
 .showcase-hint {
   display: flex;
   flex-wrap: wrap;

@@ -8,7 +8,10 @@
 // changelog, its authors credited. An auto entry the Hub drafted shorter
 // words for (src/showcase/drafter.ts) shows them to the editors, marked
 // Drafted, to accept or edit, or to redraft with a hint ("shorter",
-// "mention the keybind"); the readers see them once accepted. Titles
+// "mention the keybind"); the readers see them once accepted. An editor
+// plans a release in one call (src/showcase/plan.ts): a headline, its
+// highlights and an order everyone sees once accepted, and the entries that
+// are one feature, each folded from here as by hand. Titles
 // only, a reader's choice kept in this browser, leaves the blurbs out, on
 // the page and in the copy, as the Viewer's release notes on GitHub read.
 
@@ -23,19 +26,23 @@ import {
   IconPencil,
   IconRefresh,
   IconStack2,
+  IconStarFilled,
   IconTag,
   IconTrash,
+  IconWand,
   IconX,
 } from '@tabler/icons-react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useState } from 'react';
 import {
   BLURB_MAX,
+  HEADLINE_MAX,
   HINT_MAX,
   KIND_TITLES,
   KINDS,
   type Kind,
   type LeftOutPr,
+  planKey,
   type ShowcaseEntry,
   type ShowcaseGroup,
   type ShowcaseModel,
@@ -160,6 +167,7 @@ export function ShowcasePage() {
         g={data.next}
         canEdit={data.canEdit}
         drafting={data.drafting}
+        count={count}
         run={run}
         busy={change.isPending}
         titlesOnly={titlesOnly}
@@ -179,6 +187,7 @@ export function ShowcasePage() {
           g={g}
           canEdit={data.canEdit}
           drafting={data.drafting}
+          count={count}
           run={run}
           busy={change.isPending}
           titlesOnly={titlesOnly}
@@ -252,6 +261,7 @@ function Group({
   g,
   canEdit,
   drafting,
+  count,
   run,
   busy,
   titlesOnly,
@@ -262,6 +272,8 @@ function Group({
   g: ShowcaseGroup;
   canEdit: boolean;
   drafting: boolean;
+  /** The releases the page read: a plan is asked of the same. */
+  count: number;
   run: Run;
   busy: boolean;
   titlesOnly: boolean;
@@ -331,6 +343,16 @@ function Group({
       </header>
       {open ? (
         <div className="card-body showcase-body" id={body}>
+          {g.headline ? <p className="showcase-headline">{g.headline}</p> : null}
+          {canEdit && (drafting || g.plan) ? (
+            <PlanPanel
+              g={g}
+              drafting={drafting}
+              count={count}
+              folding={!!draft}
+              onFold={(of, title, blurb) => setDraft({ ...foldOf(of), title, blurb })}
+            />
+          ) : null}
           {canEdit && g.entries.length > 1 ? (
             <div className="showcase-fold-bar">
               <span className="muted">
@@ -497,6 +519,11 @@ function Entries({
                           Auto
                         </span>
                       ) : null}
+                      {e.highlight ? (
+                        <span className="tag tone-violet" title="One of this release's highlights">
+                          <IconStarFilled size={12} aria-hidden /> Highlight
+                        </span>
+                      ) : null}
                       {e.held ? (
                         <span className="tag tone-warn" title="Readers see it once its release is out">
                           <IconLock size={12} aria-hidden /> Held until released
@@ -615,6 +642,176 @@ function LeftOut({ prs, onShow }: { prs: LeftOutPr[]; onShow: (p: LeftOutPr) => 
         ))}
       </ul>
     </details>
+  );
+}
+
+/** The entry a plan names by one of its PRs, as the release reads now. */
+const entryOf = (g: ShowcaseGroup, n: number) => g.entries.find((e) => e.prs.some((p) => p.number === n));
+const named = (g: ShowcaseGroup, ns: readonly number[]) =>
+  ns.map((n) => entryOf(g, n)).filter((e): e is ShowcaseEntry => !!e);
+
+/**
+ * A release's plan, the editors': ask for one, then use it (its headline as
+ * edited here, its highlights and order everyone's), fold what it says is
+ * one feature, or dismiss it. Each call waits on its own: the page's other
+ * buttons stay free.
+ */
+function PlanPanel({
+  g,
+  drafting,
+  count,
+  folding,
+  onFold,
+}: {
+  g: ShowcaseGroup;
+  drafting: boolean;
+  count: number;
+  folding: boolean;
+  onFold: (entries: ShowcaseEntry[], title: string, blurb: string) => void;
+}) {
+  const qc = useQueryClient();
+  const release = encodeURIComponent(planKey(g) || 'next');
+  const plan = g.plan;
+  const suggestion = plan?.suggestion ?? null;
+  // A suggestion asked since the plan in use was: to read and use. Once used, only its folds still to do stay.
+  const fresh = !!suggestion && (!plan?.acceptedAt || (plan.suggestedAt ?? '').localeCompare(plan.acceptedAt) > 0);
+  const [headline, setHeadline] = useState(suggestion?.headline ?? '');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  // A new suggestion brings its headline.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new suggestion resets what was typed.
+  useEffect(() => setHeadline(suggestion?.headline ?? ''), [plan?.suggestedAt]);
+  const act = async (what: string, call: () => Promise<unknown>) => {
+    setBusy(what);
+    setFailed(null);
+    try {
+      await call();
+      await qc.invalidateQueries({ queryKey: ['showcase'] });
+    } catch (err) {
+      setFailed((err as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const ask = () =>
+    act('plan', () => api(`/api/showcase/plans/${release}?count=${count}`, { method: 'POST', body: '{}' }));
+  // A fold still to do: its entries still apart.
+  const folds = (suggestion?.folds ?? [])
+    .map((f) => ({ ...f, of: [...new Set(named(g, f.entries))] }))
+    .filter((f) => f.of.length >= 2);
+  const foldsList = folds.length ? (
+    <div>
+      <span className="muted">One feature, in several entries</span>
+      <ul className="showcase-plan-folds">
+        {folds.map((f) => (
+          <li key={f.entries.join('-')}>
+            <b>{f.title}</b>
+            <span className="muted"> from {f.of.map((e) => `“${e.draft?.title ?? e.title}”`).join(', ')}</span>
+            <button
+              type="button"
+              className="button showcase-plan-small"
+              disabled={folding}
+              onClick={() => onFold(f.of, f.title, f.blurb)}
+            >
+              <IconStack2 size={14} aria-hidden /> Fold these
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  ) : null;
+  return (
+    <section className="showcase-plan" aria-label="Release plan">
+      {plan?.accepted ? (
+        <p className="showcase-plan-in-use muted">
+          Plan in use{plan.acceptedBy ? `, by ${plan.acceptedBy}` : ''}: its headline, highlights and order are
+          everyone's.{' '}
+          <button
+            type="button"
+            className="button showcase-plan-small"
+            disabled={!!busy}
+            onClick={() => act('drop', () => api(`/api/showcase/plans/${release}`, { method: 'DELETE' }))}
+          >
+            Stop using it
+          </button>
+        </p>
+      ) : null}
+      {drafting ? (
+        <button type="button" className="button" disabled={!!busy} onClick={ask}>
+          <IconWand size={14} aria-hidden />{' '}
+          {busy === 'plan' ? 'Planning…' : suggestion || plan?.accepted ? 'Plan again' : 'Plan this release'}
+        </button>
+      ) : null}
+      {fresh && suggestion ? (
+        <div className="card showcase-plan-suggestion">
+          <p className="muted">
+            Suggested{plan?.suggestedBy ? `, asked by ${plan.suggestedBy}` : ''}: readers see nothing of it until it is
+            used.
+          </p>
+          <label className="idea-field">
+            <span>Headline</span>
+            <input
+              className="field"
+              value={headline}
+              maxLength={HEADLINE_MAX}
+              onChange={(ev) => setHeadline(ev.target.value)}
+            />
+          </label>
+          {suggestion.highlights.length ? (
+            <div>
+              <span className="muted">Highlights</span>
+              <ol className="showcase-plan-list">
+                {named(g, suggestion.highlights).map((e) => (
+                  <li key={e.prs[0]?.number}>{e.draft?.title ?? e.title}</li>
+                ))}
+              </ol>
+            </div>
+          ) : null}
+          <details>
+            <summary className="muted">Order, what users notice most first</summary>
+            <ol className="showcase-plan-list">
+              {named(g, suggestion.order).map((e) => (
+                <li key={e.prs[0]?.number}>{e.draft?.title ?? e.title}</li>
+              ))}
+            </ol>
+          </details>
+          {foldsList}
+          <div className="idea-actions">
+            <button
+              type="button"
+              className="button primary"
+              disabled={!!busy || !headline.trim()}
+              onClick={() =>
+                act('use', () =>
+                  api(`/api/showcase/plans/${release}/accepted`, {
+                    method: 'PUT',
+                    body: JSON.stringify({ headline }),
+                  }),
+                )
+              }
+            >
+              Use this plan
+            </button>
+            <button
+              type="button"
+              className="button"
+              disabled={!!busy}
+              onClick={() =>
+                act('dismiss', () => api(`/api/showcase/plans/${release}/suggestion`, { method: 'DELETE' }))
+              }
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {!fresh && foldsList ? <div className="card showcase-plan-suggestion">{foldsList}</div> : null}
+      {failed ? (
+        <p className="tone-danger showcase-plan-failed" role="alert">
+          {failed}
+        </p>
+      ) : null}
+    </section>
   );
 }
 
