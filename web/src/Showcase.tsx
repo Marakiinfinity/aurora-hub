@@ -564,7 +564,7 @@ function Entries({
                               <IconCheck size={14} aria-hidden /> Accept
                             </button>
                           ) : null}
-                          {drafting && e.auto ? (
+                          {drafting && e.auto && e.roadmap === null ? (
                             <button
                               type="button"
                               className="icon-button"
