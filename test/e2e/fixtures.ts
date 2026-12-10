@@ -5,7 +5,7 @@
 // a test pins `now`.
 
 import type { Db } from '../../src/db/client.js';
-import { featureIdeas, githubWrites, ideaVotes, qaRuns } from '../../src/db/schema.js';
+import { featureIdeas, githubWrites, ideaVotes, qaRuns, showcaseDrafts } from '../../src/db/schema.js';
 import { TEST_STEPS_SINCE } from '../../src/domain/pr-description.js';
 import { parseTaskLines } from '../../src/domain/tasks.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
@@ -349,6 +349,15 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
     parseTaskLines('## Priority\n- ⬜ Volumetric fog\n- 🔧 Wind debris\n## Rendering\n- ✅ Water\n- ⬜ Fog colour\n'),
   );
   await seedIdeas(db);
+  // #59's Showcase entry, drafted shorter for its editors (showcase.spec.ts).
+  await db.insert(showcaseDrafts).values({
+    prNumber: 59,
+    inputHash: 'e2e',
+    state: 'drafted',
+    title: 'The sign-in screen layout fits small windows',
+    blurb: 'Its buttons no longer fall off the edge of a small window.',
+    model: 'claude-haiku-5-5',
+  });
   // qa-cy's test of #936 under way, started before its PR's author reworded step 2: the page
   // offers the new steps, step 1's result kept.
   await db.insert(qaRuns).values({

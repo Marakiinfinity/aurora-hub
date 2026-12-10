@@ -2562,7 +2562,12 @@ fieldset.segmented {
 }
 .showcase-entry-actions {
   display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
   margin-left: auto;
+}
+.showcase-accept {
+  font-size: var(--fs-12);
 }
 .showcase-blurb {
   margin: var(--sp-1) 0 0;

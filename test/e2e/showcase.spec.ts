@@ -1,7 +1,8 @@
 // The Showcase (#146, docs/showcase.md): every merged PR starts as an auto
 // entry, from its title and its "What it is for"; a community manager edits
 // one, folds two into one, hides one and shows it again, and copies the
-// changelog, its author credited; a dev reads it, with nothing to change.
+// changelog, its author credited, and accepts a drafted entry; a dev reads
+// it, with nothing to change, and no draft until it is accepted.
 
 import { expect, test } from '@playwright/test';
 
@@ -60,7 +61,16 @@ test('a community manager edits the auto entries, folds two into one, and a dev 
   await expect(v090.getByText('Nothing merged to tell of yet.')).toBeVisible();
   await v090.locator('details.showcase-leftout summary').click();
   await v090.locator('details.showcase-leftout li', { hasText: '#59' }).getByRole('button', { name: 'Show' }).click();
-  await expect(v090.locator('.showcase-entry', { hasText: 'Screen layout' })).toBeVisible();
+  const drafted = v090.locator('.showcase-entry', { hasText: 'Screen layout' });
+  await expect(drafted).toBeVisible();
+
+  // Its drafted words, the editors' to accept: readers see them then.
+  await expect(drafted).toContainText('Drafted');
+  await expect(drafted.locator('.showcase-entry-title')).toHaveText('The sign-in screen layout fits small windows');
+  await expect(drafted).toContainText('Its buttons no longer fall off the edge of a small window.');
+  await drafted.getByRole('button', { name: 'Accept' }).click();
+  await expect(drafted).not.toContainText('Drafted');
+  await expect(drafted).not.toContainText('Auto');
 
   // A dev reads it, with nothing to pick, edit or hide.
   const dev = await browser.newContext();
@@ -73,5 +83,9 @@ test('a community manager edits the auto entries, folds two into one, and a dev 
   await expect(devNext.getByRole('checkbox')).toHaveCount(0);
   await expect(devNext.getByRole('button', { name: 'Edit' })).toHaveCount(0);
   await expect(devNext.getByRole('button', { name: 'Fold together' })).toHaveCount(0);
+  const devV090 = devPage.locator('#showcase-v0\\.9\\.0');
+  await devV090.getByRole('button', { name: 'v0.9.0' }).click();
+  await expect(devV090.locator('.showcase-entry-title')).toHaveText(['The sign-in screen layout fits small windows']);
+  await expect(devV090).not.toContainText('Drafted');
   await dev.close();
 });
