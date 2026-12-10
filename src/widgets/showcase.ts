@@ -76,9 +76,14 @@ export function areasOf(title: string): string[] {
     .filter(Boolean);
 }
 
+/** GitHub's own revert title, `Revert "feat: …"`: a revert, as `revert:` is. */
+const GITHUB_REVERT = /^\s*Revert\s+"/i;
+
 /** Whether a PR's title says it is internal, by its type or its area: no user notices it. */
 export const isInternal = (title: string) =>
-  INTERNAL_TYPES.includes(typeOf(title) ?? '') || areasOf(title).some((a) => INTERNAL_AREAS.includes(a));
+  GITHUB_REVERT.test(title) ||
+  INTERNAL_TYPES.includes(typeOf(title) ?? '') ||
+  areasOf(title).some((a) => INTERNAL_AREAS.includes(a));
 
 /** The kind a PR's title gives, as the Viewer's type labels sort it into its release notes. */
 function kindOfTitle(title: string): Kind {
@@ -158,6 +163,11 @@ export interface ShowcaseEntry {
   held: boolean;
   /** Its PRs merged in what the page read, the newest first. */
   prs: ReleasePr[];
+  /**
+   * Its PRs merged before what the page read (an older release's): kept
+   * when it is edited or folded, as the page can't show them.
+   */
+  olderPrs: number[];
   /** Who last wrote it, and when; null for an auto entry. */
   updatedBy: string | null;
   updatedAt: string | null;
@@ -221,7 +231,8 @@ export function buildShowcase({ releases, entries, marks, bodies, canEdit }: Inp
     const at = groupOf.get(prs[0].number) as number;
     // Held until its release is out: the next one's is the editors' alone.
     if (e.held && at === 0 && !canEdit) continue;
-    entriesIn[at].push({ ...e, auto: false, prs });
+    const read = new Set(prs.map((p) => p.number));
+    entriesIn[at].push({ ...e, auto: false, prs, olderPrs: e.prs.filter((n) => !read.has(n)) });
   }
   const shown = groups.map((g, i): ShowcaseGroup => {
     const leftOut: LeftOutPr[] = [];
@@ -239,6 +250,7 @@ export function buildShowcase({ releases, entries, marks, bodies, canEdit }: Inp
           blurb: autoBlurb(bodies.get(p.number)),
           held: false,
           prs: [p],
+          olderPrs: [],
           updatedBy: null,
           updatedAt: null,
         });
@@ -299,8 +311,10 @@ export interface EntryDraft {
 export function entryDraftOf(body: unknown): EntryDraft | string {
   const b = (body ?? {}) as Record<string, unknown>;
   if (!KINDS.includes(b.kind as Kind)) return `kind is one of ${KINDS.join(', ')}`;
-  if (typeof b.title !== 'string' || !b.title.trim()) return 'an entry has a title';
-  if (b.title.trim().length > TITLE_MAX) return `the title is longer than ${TITLE_MAX} characters`;
+  // One line: a title breaks no Markdown heading or list it is copied into.
+  const title = typeof b.title === 'string' ? b.title.replace(/\s+/g, ' ').trim() : '';
+  if (!title) return 'an entry has a title';
+  if (title.length > TITLE_MAX) return `the title is longer than ${TITLE_MAX} characters`;
   const blurb = b.blurb ?? '';
   if (typeof blurb !== 'string') return 'the blurb is text';
   if (blurb.trim().length > BLURB_MAX) return `the blurb is longer than ${BLURB_MAX} characters`;
@@ -313,7 +327,7 @@ export function entryDraftOf(body: unknown): EntryDraft | string {
     return 'replaces are entry ids';
   return {
     kind: b.kind as Kind,
-    title: b.title.trim(),
+    title,
     blurb: blurb.trim(),
     held: b.held === true,
     prs: [...new Set(b.prs as number[])],

@@ -62,6 +62,8 @@ interface Draft {
   blurb: string;
   held: boolean;
   prs: ReleasePr[];
+  /** Its PRs of a release older than the page read: kept, as the form can't show them. */
+  olderPrs: number[];
   /** The written entries it folds together, deleted as it is saved. */
   replaces: number[];
 }
@@ -162,7 +164,7 @@ const payload = (d: Draft) => ({
   title: d.title,
   blurb: d.blurb,
   held: d.held,
-  prs: d.prs.map((p) => p.number),
+  prs: [...d.prs.map((p) => p.number), ...d.olderPrs],
   replaces: d.replaces,
 });
 
@@ -183,6 +185,7 @@ function foldOf(picked: ShowcaseEntry[]): Draft {
     blurb: base.blurb,
     held: picked.some((e) => e.held),
     prs,
+    olderPrs: picked.flatMap((e) => e.olderPrs),
     replaces: picked.flatMap((e) => (e.id !== null ? [e.id] : [])),
   };
 }
@@ -206,8 +209,12 @@ function Group({
   startOpen?: boolean;
 }) {
   const [open, setOpen] = useState(startOpen);
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [picked, setPicked] = useState<string[]>([]);
+  const [opened, setDraft] = useState<Draft | null>(null);
+  const [ticked, setPicked] = useState<string[]>([]);
+  // Another editor's change can take an entry away (deleted, written, folded): its form and its tick go with it.
+  const live = new Set(g.entries.map(keyOf));
+  const draft = opened && (opened.at === null || live.has(opened.at)) ? opened : null;
+  const picked = ticked.filter((k) => live.has(k));
   const body = useId();
   const title = g.tag && g.name && g.name !== g.tag && !g.name.endsWith(g.tag) ? `${g.tag} · ${g.name}` : g.tag;
   const auto = g.entries.filter((e) => e.auto).length;
@@ -294,15 +301,21 @@ function Group({
                 blurb: e.blurb,
                 held: e.held,
                 prs: e.prs,
+                olderPrs: e.olderPrs,
                 replaces: [],
               })
             }
-            onHide={(e) => void run(() => put(`/api/showcase/prs/${e.prs[0]?.number}`, { mark: 'hidden' }))}
+            onHide={(e) => {
+              setPicked((p) => p.filter((k) => k !== keyOf(e)));
+              void run(() => put(`/api/showcase/prs/${e.prs[0]?.number}`, { mark: 'hidden' }));
+            }}
             onDelete={(e) => {
               const back =
                 e.prs.length > 1 ? 'Its PRs get their auto entries back.' : 'Its PR gets its auto entry back.';
-              if (window.confirm(`Delete “${e.title}”? ${back}`))
+              if (window.confirm(`Delete “${e.title}”? ${back}`)) {
+                setPicked((p) => p.filter((k) => k !== keyOf(e)));
                 void run(() => api(`/api/showcase/entries/${e.id}`, { method: 'DELETE' }));
+              }
             }}
           />
           {canEdit && g.leftOut.length ? (
@@ -547,7 +560,7 @@ function EntryForm({
       </fieldset>
       <label className="showcase-held">
         <input type="checkbox" checked={d.held} onChange={(e) => setD({ ...d, held: e.target.checked })} />
-        Held until released: readers see it once its release is out (a security fix)
+        Held until released: readers see it here once its release is out (a security fix; Releases still lists its PRs)
       </label>
       <div className="idea-actions">
         <button className="button primary" type="submit" disabled={busy || !d.title.trim()}>

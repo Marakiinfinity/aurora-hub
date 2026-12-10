@@ -67,7 +67,10 @@ written entry:
 - can be **held until released**: an entry of the next release a reader
   doesn't see (a security fix), nor any auto entry of its PRs, until its
   release is out. The editors see it marked; Copy as Markdown leaves it
-  out of the next release;
+  out of the next release. It holds the Showcase only: Releases and Builds
+  still list every merged PR by its title (the owner's choice for them);
+- an edit or a fold keeps the entry's PRs of a release older than the
+  page read, which it can't show;
 - can be changed to take a PR out (it gets its auto entry back), or
   deleted (all its PRs get theirs back).
 

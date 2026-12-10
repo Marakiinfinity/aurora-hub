@@ -201,6 +201,8 @@ describe('the Showcase routes', () => {
     // Held: the readers see neither it nor an auto entry of its PR before its release is out.
     expect((await read('bob')).next.entries).toEqual([]);
     expect((await send('pm', 'PATCH', '/api/showcase/entries/999', ENTRY)).statusCode).toBe(404);
+    // Another editor's entry already tells of #2: taken, not a broken insert.
+    expect((await send('sky', 'POST', '/api/showcase/entries', ENTRY)).statusCode).toBe(409);
 
     expect((await send('sky', 'DELETE', `/api/showcase/entries/${id}`)).statusCode).toBe(204);
     pm = await read('pm');

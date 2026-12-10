@@ -55,7 +55,7 @@ async function notMerged(tx: Tx, repoId: number, numbers: number[]): Promise<num
 }
 
 /** The PRs another entry tells of already. */
-async function takenBy(tx: Tx, numbers: number[], self: number | null): Promise<number[]> {
+async function takenBy(tx: Tx | Db, numbers: number[], self: number | null): Promise<number[]> {
   const rows = await tx
     .select({ prNumber: showcaseEntryPrs.prNumber })
     .from(showcaseEntryPrs)
@@ -97,8 +97,19 @@ class Rollback extends Error {
   }
 }
 
-/** Runs `work` in a transaction that a result other than `{id}` rolls back: a fold undone with it. */
-async function inTx(db: Db, work: (tx: Tx) => Promise<EntryResult>): Promise<EntryResult> {
+/** Postgres's unique violation: another editor saved one of these PRs between the check and the insert. */
+const UNIQUE_VIOLATION = '23505';
+const codeOf = (e: unknown): unknown => {
+  const err = e as { code?: unknown; cause?: { code?: unknown } } | null;
+  return err?.code ?? err?.cause?.code;
+};
+
+/**
+ * Runs `work` in a transaction that a result other than `{id}` rolls back: a
+ * fold undone with it. Two editors saving the same PR at once both pass the
+ * check; the second's insert breaks the key, and is answered as taken.
+ */
+async function inTx(db: Db, prs: number[], work: (tx: Tx) => Promise<EntryResult>): Promise<EntryResult> {
   try {
     return await db.transaction(async (tx) => {
       const r = await work(tx);
@@ -107,13 +118,14 @@ async function inTx(db: Db, work: (tx: Tx) => Promise<EntryResult>): Promise<Ent
     });
   } catch (e) {
     if (e instanceof Rollback) return e.result;
+    if (codeOf(e) === UNIQUE_VIOLATION) return { taken: (await takenBy(db, prs, null)).filter(Boolean) };
     throw e;
   }
 }
 
 export async function createEntry(db: Db, repoId: number, d: EntryDraft, by: string): Promise<EntryResult> {
   const who = by.toLowerCase();
-  return inTx(db, async (tx) => {
+  return inTx(db, d.prs, async (tx) => {
     const gone = await fold(tx, d.replaces);
     if (gone) return gone;
     const bad = await check(tx, repoId, d, null);
@@ -130,8 +142,13 @@ export async function createEntry(db: Db, repoId: number, d: EntryDraft, by: str
 }
 
 export async function editEntry(db: Db, repoId: number, id: number, d: EntryDraft, by: string): Promise<EntryResult> {
-  return inTx(db, async (tx) => {
-    const [had] = await tx.select({ id: showcaseEntries.id }).from(showcaseEntries).where(eq(showcaseEntries.id, id));
+  return inTx(db, d.prs, async (tx) => {
+    // Locked: deleted meanwhile, it is missing, not a broken insert.
+    const [had] = await tx
+      .select({ id: showcaseEntries.id })
+      .from(showcaseEntries)
+      .where(eq(showcaseEntries.id, id))
+      .for('update');
     if (!had) return 'missing';
     const gone = await fold(
       tx,
@@ -151,7 +168,7 @@ export async function editEntry(db: Db, repoId: number, id: number, d: EntryDraf
         updatedAt: new Date().toISOString(),
       })
       .where(eq(showcaseEntries.id, id));
-    // A PR taken out goes back to To write.
+    // A PR taken out gets its auto entry back.
     await tx.delete(showcaseEntryPrs).where(eq(showcaseEntryPrs.entryId, id));
     await tx.insert(showcaseEntryPrs).values(d.prs.map((n) => ({ prNumber: n, entryId: id })));
     await tx.delete(showcasePrMarks).where(inArray(showcasePrMarks.prNumber, d.prs));

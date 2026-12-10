@@ -88,6 +88,7 @@ describe('the Showcase', () => {
       blurb: 'Teleporting home no longer crashes the viewer. See the report.',
       held: false,
       prs: [MERGED[4]],
+      olderPrs: [],
       updatedBy: null,
       updatedAt: null,
     });
@@ -156,6 +157,19 @@ describe('the Showcase', () => {
     });
     expect([m.next, ...m.releases].flatMap((g) => g.entries).filter((e) => !e.auto)).toEqual([]);
   });
+
+  it("keeps an entry's PRs of an older release than was read, for its edit to send back", () => {
+    // v1.1 alone read: #1 merged in v1.0.
+    const m = buildShowcase({
+      releases: buildReleases(RELEASES, MERGED, 1),
+      entries: [entry(1, [1, 2])],
+      marks: new Map(),
+      bodies: new Map(),
+      canEdit: true,
+    });
+    expect(m.releases[0].entries[0]).toMatchObject({ id: 1, olderPrs: [1] });
+    expect(m.releases[0].entries[0].prs.map((p) => p.number)).toEqual([2]);
+  });
 });
 
 describe('an auto entry', () => {
@@ -192,6 +206,8 @@ describe('a PR title', () => {
     // The tooling area is the developers', whatever the type.
     expect(isInternal('feat(tooling): a new check')).toBe(true);
     expect(isInternal('fix(ui, tooling): a script')).toBe(true);
+    // GitHub's own revert button names it so.
+    expect(isInternal('Revert "feat(ui): a dark theme"')).toBe(true);
     expect(areasOf('feat(ui, chat): emoji')).toEqual(['ui', 'chat']);
     // No type: a user may notice it.
     expect(isInternal('Update the clouds')).toBe(false);
@@ -272,6 +288,8 @@ describe('an entry from a request', () => {
     expect(entryDraftOf({ kind: 'new', title: 'x', prs: [1], replaces: ['a'] })).toMatch(/entry ids/);
     expect(entryDraftOf({ kind: 'better', title: 'x', prs: [1] })).toMatch(/kind/);
     expect(entryDraftOf({ kind: 'new', title: ' ', prs: [1] })).toMatch(/title/);
+    // One line, whatever was sent: it breaks no Markdown it is copied into.
+    expect(entryDraftOf({ kind: 'new', title: 'A\n## B', prs: [1] })).toMatchObject({ title: 'A ## B' });
     expect(entryDraftOf({ kind: 'new', title: 'x'.repeat(121), prs: [1] })).toMatch(/longer/);
     expect(entryDraftOf({ kind: 'new', title: 'x', prs: [] })).toMatch(/at least one/);
     expect(entryDraftOf({ kind: 'new', title: 'x', prs: [1.5] })).toMatch(/PR numbers/);
