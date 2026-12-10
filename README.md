@@ -77,10 +77,12 @@ as its writer, and a planner's or maintainer's close or reopen).
   what has merged since the latest: each PR, when it merged, who made it
   and who merged it ([the dashboard](docs/dashboard.md#releases)).
 - **Showcase**: what is coming in the next release and what each one
-  brought, in words a user reads: the community managers write entries of
-  the merged PRs (New, Improved, Fixed), leave out the internal ones, hold
-  a security fix back until it is released, and copy a release as a
-  Markdown changelog; everyone signed in reads it ([Showcase](docs/showcase.md)).
+  brought, in words a user reads, in the sections of the Viewer's release
+  notes: every merged PR starts as an auto entry (its title and its "What
+  it is for"); the community managers edit them, fold a project's PRs into
+  one, leave the internal ones out, hold a security fix back until it is
+  released, and copy a release as a Markdown changelog with its authors
+  credited; everyone signed in reads it ([Showcase](docs/showcase.md)).
 - **Ideas**: the team proposes feature ideas (their agents too) and votes
   them up or down; one a planner approves, named on it, gets its
   Feature issue opened on GitHub, with its area labels, as the Aurora
