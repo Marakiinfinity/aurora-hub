@@ -27,6 +27,7 @@ models leave out the rest.
 | `GET /api/qa`                           | The issues given to a QA, and what each QA has done ([below](#people-epics-and-milestones))                  | read  |
 | `GET /api/qa/test/:number`              | A QA's test of an issue: its fix and steps, the builds, the run under way, its runs ([below](#qa-test-runs)) | read  |
 | `GET /api/releases?count=`              | The newest stable releases and the PRs merged in each ([below](#releases))                                   | read  |
+| `GET /api/showcase?count=`              | The same releases told in words a user reads ([Showcase](#showcase))                                         | read  |
 | `GET /api/reviews`                      | The reader's review queue, what waits on them, stale claims ([below](#reviews))                              | read  |
 | `GET /api/my-prs`                       | The reader's open PRs by whose move it is, and the ones merged in 30 days ([below](#my-prs))                 | read  |
 | `GET /api/contribute`                   | The issues offered to you to take, and yours; a planner: everyone's ([below](#people-epics-and-milestones))  | read  |
@@ -720,6 +721,33 @@ description 4000. Writes come from the Hub's own page only. `opensIssues`
 says whether `writes.ideas` is on; an approved idea's `write` says where
 its issue stands while there is none (`queued`, `sending`, `failed` with
 `error`, `cancelled`).
+
+## Showcase
+
+What is coming and what each release brought, in words a user reads
+([Showcase](showcase.md)).
+
+| Request                            | Does                                                                                               | Token |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------- | ----- |
+| `GET /api/showcase?count=`         | The next release and the `count` newest stable releases (5 by default), their entries              | read  |
+| `POST /api/showcase/entries`       | `{"kind","title","blurb","held","prs"}`: an entry of merged PRs → `{id}`: editors                  | no    |
+| `PATCH /api/showcase/entries/:id`  | The same, changed: a PR taken out goes back to To write: editors                                   | no    |
+| `DELETE /api/showcase/entries/:id` | Deletes it, its PRs back to To write: editors                                                      | no    |
+| `PUT /api/showcase/prs/:number`    | `{"mark":"hidden"\|"shown"\|null}`: leaves a merged PR out, shows it, or as its type says: editors | no    |
+
+The editors are the planners and the community managers; the writes need
+their session, from the Hub's own page. The answer has `canEdit`, `next`
+(the next release), `releases` and `older`; each group has its `tag`
+(`null` for the next), `name`, `url`, `publishedAt`, its `entries` (each
+`id`, `kind` `new`/`improved`/`fixed`, `title`, `blurb`, `held`,
+`updatedBy`, `updatedAt` and its `prs`, as `/api/releases` gives them),
+`untold` (its PRs no entry tells of, none left out) and, for an editor,
+`toWrite` (those PRs) and `leftOut` (each with `why`: `hidden` or
+`internal`). A held entry of the next release is the editors' alone. A
+`kind` other than those three, an empty title, one over 120 characters, a
+blurb over 1000 or no PR answer 400; a PR not merged, 400 naming it; a PR
+another entry tells of, 409 with `taken`; a mark on a PR an entry tells
+of, 409.
 
 ## Priorities
 

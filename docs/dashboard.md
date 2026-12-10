@@ -30,29 +30,31 @@ the Test bench, "In progress, no PR". The PR panel alone keeps them apart:
 The sidebar (`web/src/Sidebar.tsx`) has three zones: **Me** (your home:
 the Control room, Today, Reviews and My PRs for a dev, QA or Contribute,
 then My machines), **Team** (Pulse, Pull requests, People, Builds,
-Releases; QA and Offers for the planners) and **Project** (Board, Epics and
+Releases, the [Showcase](showcase.md), Ideas; QA and Offers for the planners) and **Project** (Board, Epics and
 milestones, Crashes, Tasks). Its footer holds Priorities and Access (planners),
 Settings, the Hub's status with the live dot, and you with Sign out.
 
 Which pages it offers follows your roles, from one table
 (`web/src/nav.ts`, tested in `test/web/nav.test.ts`):
 
-| Page                  | Dev | QA                     | Contributor | Planner      |
-| --------------------- | --- | ---------------------- | ----------- | ------------ |
-| Control room          | no  | no                     | no          | yes, home    |
-| Today                 | yes | only with another role | no          | yes          |
-| Reviews, My PRs       | yes | no                     | no          | no           |
-| QA                    | no  | yes, as home           | no          | under Team   |
-| Contribute            | no  | no                     | yes, home   | Offers, Team |
-| My machines           | yes | no                     | yes         | no           |
-| Pulse, Builds         | yes | yes                    | yes         | yes          |
-| Releases              | yes | if it shows them PRs   | yes         | yes          |
-| Pull requests, People | yes | no                     | no          | yes          |
-| Board, Tasks          | yes | yes                    | yes         | yes          |
-| Epics and milestones  | yes | yes                    | yes         | yes          |
-| Crashes               | yes | yes                    | yes         | yes          |
+| Page                  | Dev | QA                     | Contributor | Community | Planner      |
+| --------------------- | --- | ---------------------- | ----------- | --------- | ------------ |
+| Control room          | no  | no                     | no          | no        | yes, home    |
+| Today                 | yes | only with another role | no          | no        | yes          |
+| Reviews, My PRs       | yes | no                     | no          | no        | no           |
+| QA                    | no  | yes, as home           | no          | no        | under Team   |
+| Contribute            | no  | no                     | yes, home   | no        | Offers, Team |
+| My machines           | yes | no                     | yes         | no        | no           |
+| Pulse, Builds         | yes | yes                    | yes         | yes       | yes          |
+| Releases              | yes | yes                    | yes         | yes       | yes          |
+| Showcase              | yes | yes                    | yes         | yes, home | yes          |
+| Ideas                 | yes | yes                    | no          | yes       | yes          |
+| Pull requests, People | yes | no                     | no          | no        | yes          |
+| Board, Tasks          | yes | yes                    | yes         | yes       | yes          |
+| Epics and milestones  | yes | yes                    | yes         | yes       | yes          |
+| Crashes               | yes | yes                    | yes         | yes       | yes          |
 
-Planner is the `planner` role ([Access](access.md#the-roster)); with several roles
+Planner is the `planner` role, Community the `community` role ([Access](access.md#the-roster)); with several roles
 you get the pages of each. Someone with none of these roles gets a dev's.
 Roles only decide what is offered: a page left out still opens from a link
 or search, with what your access shows. A page your access empties (Pull

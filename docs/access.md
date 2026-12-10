@@ -26,14 +26,14 @@ as) lists the roster.
 
 The roles are fixed, six of them; two teams can give the same one:
 
-| Role          | Who                     | What it gives                                                                          |
-| ------------- | ----------------------- | -------------------------------------------------------------------------------------- |
-| `planner`     | the project managers    | sees everything, steers the Hub (the Control room, Access, Priorities); no rule to set |
-| `maintainer`  | devs with write access  | a dev who also decides after reviews and merges ([below](#the-maintainer-role))        |
-| `dev`         | the developers          | writes and reviews the PRs                                                             |
-| `qa`          | the testers             | the Test bench is their home                                                           |
-| `community`   | the community managers  | every PR and issue to read, Releases as their home; no review, QA or claim (#146)      |
-| `contributor` | outside the team, often | takes the issues offered to them ([Contribute](dashboard.md#contribute))               |
+| Role          | Who                     | What it gives                                                                                      |
+| ------------- | ----------------------- | -------------------------------------------------------------------------------------------------- |
+| `planner`     | the project managers    | sees everything, steers the Hub (the Control room, Access, Priorities); no rule to set             |
+| `maintainer`  | devs with write access  | a dev who also decides after reviews and merges ([below](#the-maintainer-role))                    |
+| `dev`         | the developers          | writes and reviews the PRs                                                                         |
+| `qa`          | the testers             | the Test bench is their home                                                                       |
+| `community`   | the community managers  | every PR and issue to read, writes the [Showcase](showcase.md), their home; no review, QA or claim |
+| `contributor` | outside the team, often | takes the issues offered to them ([Contribute](dashboard.md#contribute))                           |
 
 A role is given by a team or a login like any other, `planner` too.
 
