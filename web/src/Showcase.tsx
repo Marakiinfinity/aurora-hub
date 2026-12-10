@@ -7,7 +7,8 @@
 // Everyone else reads the entries. Each release copies as a Markdown
 // changelog, its authors credited. An auto entry the Hub drafted shorter
 // words for (src/showcase/drafter.ts) shows them to the editors, marked
-// Drafted, to accept or edit; the readers see them once accepted. Titles
+// Drafted, to accept or edit, or to redraft with a hint ("shorter",
+// "mention the keybind"); the readers see them once accepted. Titles
 // only, a reader's choice kept in this browser, leaves the blurbs out, on
 // the page and in the copy, as the Viewer's release notes on GitHub read.
 
@@ -20,6 +21,7 @@ import {
   IconEyeOff,
   IconLock,
   IconPencil,
+  IconRefresh,
   IconStack2,
   IconTag,
   IconTrash,
@@ -29,6 +31,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useEffect, useId, useState } from 'react';
 import {
   BLURB_MAX,
+  HINT_MAX,
   KIND_TITLES,
   KINDS,
   type Kind,
@@ -156,6 +159,7 @@ export function ShowcasePage() {
       <Group
         g={data.next}
         canEdit={data.canEdit}
+        drafting={data.drafting}
         run={run}
         busy={change.isPending}
         titlesOnly={titlesOnly}
@@ -174,6 +178,7 @@ export function ShowcasePage() {
           key={g.tag}
           g={g}
           canEdit={data.canEdit}
+          drafting={data.drafting}
           run={run}
           busy={change.isPending}
           titlesOnly={titlesOnly}
@@ -246,6 +251,7 @@ function foldOf(picked: ShowcaseEntry[]): Draft {
 function Group({
   g,
   canEdit,
+  drafting,
   run,
   busy,
   titlesOnly,
@@ -255,6 +261,7 @@ function Group({
 }: {
   g: ShowcaseGroup;
   canEdit: boolean;
+  drafting: boolean;
   run: Run;
   busy: boolean;
   titlesOnly: boolean;
@@ -358,6 +365,15 @@ function Group({
               );
             }}
             busy={busy}
+            drafting={drafting}
+            onRedraft={(e, hint) =>
+              run(() =>
+                api(`/api/showcase/drafts/${e.prs[0]?.number}`, {
+                  method: 'POST',
+                  body: JSON.stringify({ hint }),
+                }),
+              )
+            }
             onHide={(e) => {
               setPicked((p) => p.filter((k) => k !== keyOf(e)));
               void run(() => put(`/api/showcase/prs/${e.prs[0]?.number}`, { mark: 'hidden' }));
@@ -422,6 +438,8 @@ function Entries({
   onHide,
   onDelete,
   busy,
+  drafting,
+  onRedraft,
 }: {
   entries: ShowcaseEntry[];
   canEdit: boolean;
@@ -433,9 +451,14 @@ function Entries({
   onEdit: (e: ShowcaseEntry) => void;
   onAccept: (e: ShowcaseEntry) => void;
   busy: boolean;
+  drafting: boolean;
+  /** Drafts an auto entry again with a hint; whether it was. */
+  onRedraft: (e: ShowcaseEntry, hint: string) => Promise<boolean>;
   onHide: (e: ShowcaseEntry) => void;
   onDelete: (e: ShowcaseEntry) => void;
 }) {
+  // The auto entry whose hint is being written: one at a time.
+  const [hinting, setHinting] = useState<string | null>(null);
   if (!entries.length) return <p className="empty">Nothing merged to tell of yet.</p>;
   return (
     <>
@@ -494,6 +517,17 @@ function Entries({
                               <IconCheck size={14} aria-hidden /> Accept
                             </button>
                           ) : null}
+                          {drafting && e.auto ? (
+                            <button
+                              type="button"
+                              className="icon-button"
+                              title="Redraft, with a hint"
+                              aria-expanded={hinting === key}
+                              onClick={() => setHinting(hinting === key ? null : key)}
+                            >
+                              <IconRefresh size={14} aria-label="Redraft" />
+                            </button>
+                          ) : null}
                           <button type="button" className="icon-button" title="Edit" onClick={() => onEdit(e)}>
                             <IconPencil size={14} aria-label="Edit" />
                           </button>
@@ -521,7 +555,18 @@ function Entries({
                     </div>
                     {blurb && !titlesOnly ? <p className="showcase-blurb">{blurb}</p> : null}
                     {e.draft ? (
-                      <p className="showcase-draft-of muted">Readers see “{e.title}” until you accept it.</p>
+                      <p className="showcase-draft-of muted">
+                        Readers see “{e.title}” until you accept it.
+                        {e.draft.by ? ` Redrafted by ${e.draft.by}${e.draft.hint ? `: “${e.draft.hint}”` : ''}.` : ''}
+                      </p>
+                    ) : null}
+                    {hinting === key ? (
+                      <HintForm
+                        onCancel={() => setHinting(null)}
+                        onRedraft={async (hint) => {
+                          if (await onRedraft(e, hint)) setHinting(null);
+                        }}
+                      />
                     ) : null}
                     <div className="showcase-prs">
                       {e.prs.map((p) => (
@@ -568,6 +613,44 @@ function LeftOut({ prs, onShow }: { prs: LeftOutPr[]; onShow: (p: LeftOutPr) => 
         ))}
       </ul>
     </details>
+  );
+}
+
+/** A hint to draft an auto entry again with: sent, it waits for the new draft (a few seconds). */
+function HintForm({ onRedraft, onCancel }: { onRedraft: (hint: string) => Promise<void>; onCancel: () => void }) {
+  const [hint, setHint] = useState('');
+  const [drafting, setDrafting] = useState(false);
+  return (
+    <form
+      className="showcase-hint"
+      aria-label="Redraft with a hint"
+      onSubmit={async (ev) => {
+        ev.preventDefault();
+        setDrafting(true);
+        try {
+          await onRedraft(hint);
+        } finally {
+          setDrafting(false);
+        }
+      }}
+    >
+      <input
+        className="field"
+        aria-label="Hint"
+        value={hint}
+        maxLength={HINT_MAX}
+        placeholder="A hint (optional): shorter, mention the keybind…"
+        onChange={(ev) => setHint(ev.target.value)}
+        // biome-ignore lint/a11y/noAutofocus: opened by the reader's own click, to type at once.
+        autoFocus
+      />
+      <button className="button primary" type="submit" disabled={drafting}>
+        {drafting ? 'Drafting…' : 'Redraft'}
+      </button>
+      <button className="button" type="button" onClick={onCancel} disabled={drafting}>
+        Cancel
+      </button>
+    </form>
   );
 }
 
