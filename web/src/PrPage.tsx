@@ -34,7 +34,7 @@ export function PrPage({ number }: { number: number }) {
         <div className="page-body">
           {error ? <p className="empty">{prError(error, number)}</p> : null}
           {!data && !error ? <p className="empty">Loading…</p> : null}
-          {data ? <Detail d={data} /> : null}
+          {data ? <Detail number={number} d={data} /> : null}
         </div>
       </section>
     </main>

@@ -5057,6 +5057,284 @@ button.hp-opt:hover {
     monospace;
 }
 
+/* The highlight bar of the issue and PR pages and side panels (web/src/HighlightBar.tsx):
+   one line that reads as a sentence, ★ Highlighted · for these people · the note.
+   Stacked in a narrow panel, with the star on its own row. */
+.hlb-wrap {
+  container: hlb / inline-size;
+  margin: var(--sp-3) 0;
+}
+.hlb {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+.hlb-tog {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-4);
+  border: 0;
+  border-right: 1px solid var(--surface-2);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hlb-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3);
+}
+.hlb-row {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.hlb-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.hlb-none {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--muted-dim) 55%, transparent);
+  cursor: pointer;
+}
+.hlb-none .hlb-tog {
+  border-right: 1px dashed color-mix(in srgb, var(--muted-dim) 55%, transparent);
+}
+.hlb-none .hlb-tog svg,
+.hlb-removed .hlb-tog svg {
+  color: var(--muted-dim);
+}
+.hlb-none:hover {
+  border-color: var(--violet-light);
+}
+.hlb-hint {
+  justify-content: center;
+  color: var(--muted-dim);
+}
+.hlb-none:focus-visible,
+.hlb-tog:focus-visible,
+.hlb-note:focus-visible {
+  outline: 2px solid var(--violet-light);
+  outline-offset: 1px;
+}
+.hlb-on {
+  border-color: color-mix(in srgb, var(--hl-green) 35%, var(--surface-2));
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--hl-green) 10%, transparent), transparent 46%), var(--surface-1);
+  box-shadow: inset 3px 0 0 var(--hl-green);
+}
+.hlb-on .hlb-tog {
+  border-right-color: color-mix(in srgb, var(--hl-green) 35%, var(--surface-2));
+  background: color-mix(in srgb, var(--hl-green) 8%, transparent);
+  color: var(--hl-green);
+  cursor: pointer;
+}
+.hlb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: 26px;
+  padding: 0 var(--sp-half) 0 var(--sp-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-13);
+}
+.hlb-chip button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.hlb-chip button:hover {
+  color: var(--ink);
+}
+.hlb-chip.hlb-add {
+  padding: 0 var(--sp-2);
+  border: 1px dashed color-mix(in srgb, var(--violet-light) 45%, transparent);
+  background: none;
+  color: var(--violet-light);
+  cursor: pointer;
+}
+.hlb-everyone {
+  font-weight: 600;
+}
+.hlb-meta {
+  margin-left: auto;
+  color: var(--muted-dim);
+  font-size: var(--fs-12);
+  white-space: nowrap;
+}
+.hlb-note {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-style: italic;
+  text-align: left;
+  cursor: pointer;
+}
+.hlb-pencil {
+  flex: none;
+  color: var(--muted-dim);
+}
+.hlb-note.empty {
+  color: var(--muted-dim);
+  font-style: normal;
+}
+.hlb-edit {
+  flex-direction: column;
+  border-color: color-mix(in srgb, var(--violet) 55%, var(--surface-2));
+  box-shadow: inset 3px 0 0 var(--violet);
+}
+.hlb-top {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--surface-2);
+}
+.hlb-edit .hlb-tog svg {
+  color: var(--violet-light);
+}
+.hlb-search,
+.hlb-note-field {
+  height: 28px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius);
+  background: var(--surface-0);
+  color: var(--ink);
+  font: inherit;
+}
+.hlb-search {
+  flex: 1;
+  min-width: 140px;
+}
+.hlb-note-field {
+  flex: 1;
+  min-width: 200px;
+}
+.hlb-search:focus,
+.hlb-note-field:focus {
+  border-color: var(--violet);
+  outline: 0;
+}
+.hlb-menu {
+  max-height: 240px;
+  padding: var(--sp-1);
+  overflow-y: auto;
+  border-bottom: 1px solid var(--surface-2);
+}
+.hlb-opt {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: var(--sp-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.hlb-opt small {
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+.hlb-opt.active,
+.hlb-opt:hover {
+  background: var(--surface-3);
+}
+.hlb-opt kbd {
+  margin-left: auto;
+  padding: 0 var(--sp-1);
+  border-radius: var(--radius);
+  background: var(--surface-0);
+  color: var(--muted);
+  font:
+    var(--fs-12) ui-monospace,
+    monospace;
+}
+.hlb-menu-h {
+  padding: var(--sp-1) var(--sp-2);
+  color: var(--muted-dim);
+  font-size: var(--fs-12);
+}
+.hlb-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+}
+.hlb-error {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-13);
+}
+.hlb-edit .hlb-error {
+  margin: 0;
+  padding: 0 var(--sp-3) var(--sp-2);
+}
+@container hlb (max-width: 520px) {
+  .hlb:not(.hlb-edit),
+  .hlb-top {
+    flex-direction: column;
+  }
+  .hlb .hlb-tog {
+    padding: var(--sp-2) var(--sp-3);
+    border-right: 0;
+    border-bottom: 1px solid var(--surface-2);
+  }
+  .hlb-none .hlb-tog {
+    border-right: 0;
+    border-bottom: 1px dashed color-mix(in srgb, var(--muted-dim) 55%, transparent);
+  }
+  .hlb-on .hlb-tog {
+    border-bottom-color: color-mix(in srgb, var(--hl-green) 35%, var(--surface-2));
+  }
+  .hlb-on {
+    background:
+      linear-gradient(180deg, color-mix(in srgb, var(--hl-green) 10%, transparent), transparent 60%), var(--surface-1);
+    box-shadow: inset 0 3px 0 var(--hl-green);
+  }
+  .hlb-edit {
+    box-shadow: inset 0 3px 0 var(--violet);
+  }
+  .hlb-hint {
+    justify-content: flex-start;
+  }
+}
+
 .highlighted-list {
   display: flex;
   flex-direction: column;
