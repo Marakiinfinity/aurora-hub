@@ -110,27 +110,36 @@ entries by what users notice; and **folds**, entries that are one feature
 to a user, each with the title and blurb of the entry they would make.
 
 - It reads the release's entries as the editor sees them (drafted words
-  when there are some), never a held one: a security fix stays out of a
-  headline. Their words are sent escaped, as material; the answer comes
+  when there are some), the first 150 in the page's order, never a held
+  one: a security fix stays out of a headline. Their words are sent escaped, as material; the answer comes
   back in a fixed shape, and anything naming no entry of the release is
   dropped, its words cleaned as a draft's.
 - It is a **suggestion**, the editors' alone: the headline to edit, the
   highlights and the order to read, and each fold with **Fold these**,
   which opens the fold form filled with its words (nothing folds until it
-  is saved). **Use this plan** makes it everyone's; **Dismiss** drops the
-  suggestion, the plan in use kept; **Plan again** asks for a new one.
+  is saved). **Use this plan** makes it everyone's (the suggestion read:
+  one asked for meanwhile, by another editor, is refused until read);
+  **Dismiss** drops the suggestion, the plan in use kept; **Plan again**
+  asks for a new one. Once used, only its folds still to do stay offered,
+  with **Dismiss these folds**.
 - A plan in use: its **headline** opens the release, for everyone; its
   highlights are marked **Highlight**; in each section, its entries come
   in its order, then those it doesn't name (merged since), the newest
   first. An entry is named by one of its PRs: folded or written since, it
   keeps its place. **Stop using it** drops the plan: back to the newest
-  first.
+  first. A plan applies only to a release it names entries of.
+- The next release's plan is kept by the release it follows
+  (`next@v1.0`): once v1.1 is published, v1.1 keeps it, and the new next
+  release starts with none.
+- An entry held until released after the plan was used: the headline may
+  tell of it, so readers don't see the headline either until the release
+  is out; the editors are told.
 - Copy as Markdown opens with the headline and a **⭐ Highlights** list of
-  their titles, then the sections in the plan's order.
+  their titles, the most first, then the sections in the plan's order.
 - One person asks 5 plans a minute at most, each a paid call; it waits a
   minute at most, with no retry, on its own (the page's other buttons stay
-  free). Kept in `showcase_release_plans`, by tag (`''` for the next
-  release).
+  free). Kept in `showcase_release_plans`, by tag (`next@<the latest
+  release's tag>` for the next release).
 
 ## Written entries
 

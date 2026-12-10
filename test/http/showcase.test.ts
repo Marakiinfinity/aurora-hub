@@ -264,9 +264,14 @@ describe('the Showcase routes', () => {
     // Suggested: the editors', nothing for the readers yet.
     expect((await read('pm')).releases[0]?.plan?.suggestion?.headline).toBe('Plan of Aurora Viewer v1.0');
     expect((await read('bob')).releases[0]).toMatchObject({ headline: null, plan: null });
+    const suggestedAt = (await read('sky')).releases[0]?.plan?.suggestedAt;
     expect(
-      (await send('sky', 'PUT', '/api/showcase/plans/v1.0/accepted', { headline: '  A dark theme,\n at last ' }))
-        .statusCode,
+      (
+        await send('sky', 'PUT', '/api/showcase/plans/v1.0/accepted', {
+          headline: '  A dark theme,\n at last ',
+          suggestedAt,
+        })
+      ).statusCode,
     ).toBe(204);
     const bob = (await read('bob')).releases[0];
     expect(bob?.headline).toBe('A dark theme, at last');
@@ -280,18 +285,36 @@ describe('the Showcase routes', () => {
     expect((await send('sky', 'DELETE', '/api/showcase/plans/v1.0')).statusCode).toBe(204);
     expect((await read('bob')).releases[0]).toMatchObject({ headline: null });
     expect((await send('sky', 'DELETE', '/api/showcase/plans/v1.0')).statusCode).toBe(404);
-    // The next release, by `next`.
-    expect((await send('sky', 'POST', '/api/showcase/plans/next')).json()).toMatchObject({ highlights: [2] });
+    // The next release, by the key it has after the latest release.
+    expect((await read('sky')).next.planKey).toBe('next@v1.0');
+    expect((await send('sky', 'POST', '/api/showcase/plans/next%40v1.0')).json()).toMatchObject({ highlights: [2] });
+  });
+
+  it('refuse to use a plan other than the one read: another asked for meanwhile', async () => {
+    await send('sky', 'POST', '/api/showcase/plans/v1.0');
+    const read1 = (await read('sky')).releases[0]?.plan?.suggestedAt;
+    // Asked again a moment later, by someone else.
+    await new Promise((r) => setTimeout(r, 5));
+    await send('pm', 'POST', '/api/showcase/plans/v1.0');
+    const stale = await send('sky', 'PUT', '/api/showcase/plans/v1.0/accepted', { headline: 'x', suggestedAt: read1 });
+    expect(stale.statusCode).toBe(409);
+    expect((await send('sky', 'PUT', '/api/showcase/plans/v1.0/accepted', { headline: 'x' })).statusCode).toBe(400);
   });
 
   it('refuse a plan to a dev, of no release, with no headline or suggestion, with no drafting, past 5 a minute', async () => {
     expect((await send('bob', 'POST', '/api/showcase/plans/v1.0')).statusCode).toBe(403);
     expect((await send('sky', 'POST', '/api/showcase/plans/v9.9')).statusCode).toBe(404);
-    expect((await send('sky', 'PUT', '/api/showcase/plans/v1.0/accepted', { headline: 'x' })).statusCode).toBe(409);
-    await send('sky', 'POST', '/api/showcase/plans/v1.0');
-    expect((await send('sky', 'PUT', '/api/showcase/plans/v1.0/accepted', { headline: ' ' })).statusCode).toBe(400);
     expect(
-      (await send('sky', 'PUT', '/api/showcase/plans/v1.0/accepted', { headline: 'x'.repeat(121) })).statusCode,
+      (await send('sky', 'PUT', '/api/showcase/plans/v1.0/accepted', { headline: 'x', suggestedAt: 'y' })).statusCode,
+    ).toBe(409);
+    await send('sky', 'POST', '/api/showcase/plans/v1.0');
+    const suggestedAt = (await read('sky')).releases[0]?.plan?.suggestedAt;
+    expect(
+      (await send('sky', 'PUT', '/api/showcase/plans/v1.0/accepted', { headline: ' ', suggestedAt })).statusCode,
+    ).toBe(400);
+    expect(
+      (await send('sky', 'PUT', '/api/showcase/plans/v1.0/accepted', { headline: 'x'.repeat(121), suggestedAt }))
+        .statusCode,
     ).toBe(400);
     const codes: number[] = [];
     for (let i = 0; i < 5; i++) codes.push((await send('sky', 'POST', '/api/showcase/plans/v1.0')).statusCode);

@@ -35,12 +35,22 @@ export async function saveSuggestion(db: Db, release: string, plan: ReleasePlan,
 }
 
 /**
- * Accepts a release's suggestion, with the headline as the editor wrote
- * it: its highlights and order become everyone's. False with none.
+ * Accepts a release's suggestion, the one the editor read (`suggestedAt`),
+ * with the headline as they wrote it: its highlights and order become
+ * everyone's. 'none' with no suggestion; 'changed' when another was asked
+ * for meanwhile.
  */
-export async function acceptPlan(db: Db, release: string, headline: string, by: string, now = new Date()) {
+export async function acceptPlan(
+  db: Db,
+  release: string,
+  headline: string,
+  suggestedAt: string,
+  by: string,
+  now = new Date(),
+): Promise<true | 'none' | 'changed'> {
   const [row] = await db.select().from(showcaseReleasePlans).where(eq(showcaseReleasePlans.release, release));
-  if (!row?.suggestion) return false;
+  if (!row?.suggestion || !row.suggestedAt) return 'none';
+  if (iso(row.suggestedAt) !== suggestedAt) return 'changed';
   await db
     .update(showcaseReleasePlans)
     .set({

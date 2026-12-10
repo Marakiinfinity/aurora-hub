@@ -42,7 +42,6 @@ import {
   KINDS,
   type Kind,
   type LeftOutPr,
-  planKey,
   type ShowcaseEntry,
   type ShowcaseGroup,
   type ShowcaseModel,
@@ -670,7 +669,7 @@ function PlanPanel({
   onFold: (entries: ShowcaseEntry[], title: string, blurb: string) => void;
 }) {
   const qc = useQueryClient();
-  const release = encodeURIComponent(planKey(g) || 'next');
+  const release = encodeURIComponent(g.planKey);
   const plan = g.plan;
   const suggestion = plan?.suggestion ?? null;
   // A suggestion asked since the plan in use was: to read and use. Once used, only its folds still to do stay.
@@ -725,7 +724,10 @@ function PlanPanel({
       {plan?.accepted ? (
         <p className="showcase-plan-in-use muted">
           Plan in use{plan.acceptedBy ? `, by ${plan.acceptedBy}` : ''}: its headline, highlights and order are
-          everyone's.{' '}
+          everyone's.
+          {plan.headlineHeld
+            ? ' Its headline is kept from the readers: an entry it was planned with is held until released.'
+            : ''}{' '}
           <button
             type="button"
             className="button showcase-plan-small"
@@ -785,7 +787,8 @@ function PlanPanel({
                 act('use', () =>
                   api(`/api/showcase/plans/${release}/accepted`, {
                     method: 'PUT',
-                    body: JSON.stringify({ headline }),
+                    // The suggestion read here: another asked for meanwhile is refused, to be read first.
+                    body: JSON.stringify({ headline, suggestedAt: plan?.suggestedAt }),
                   }),
                 )
               }
@@ -805,7 +808,23 @@ function PlanPanel({
           </div>
         </div>
       ) : null}
-      {!fresh && foldsList ? <div className="card showcase-plan-suggestion">{foldsList}</div> : null}
+      {!fresh && foldsList ? (
+        <div className="card showcase-plan-suggestion">
+          {foldsList}
+          <div className="idea-actions">
+            <button
+              type="button"
+              className="button showcase-plan-small"
+              disabled={!!busy}
+              onClick={() =>
+                act('dismiss', () => api(`/api/showcase/plans/${release}/suggestion`, { method: 'DELETE' }))
+              }
+            >
+              Dismiss these folds
+            </button>
+          </div>
+        </div>
+      ) : null}
       {failed ? (
         <p className="tone-danger showcase-plan-failed" role="alert">
           {failed}

@@ -36,7 +36,9 @@ const group = (entries: ShowcaseEntry[]): ShowcaseGroup => ({
   publishedAt: null,
   entries,
   leftOut: [],
+  planKey: 'v1.1',
   headline: null,
+  highlights: [],
   plan: null,
 });
 const ENTRIES: PlanEntry[] = [1, 2, 3, 4].map((n) => ({

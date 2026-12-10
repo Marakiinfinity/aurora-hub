@@ -360,7 +360,9 @@ describe('a release’s plan', () => {
         highlight: false,
       })),
       leftOut: [],
+      planKey: 'v1.1',
       headline: null,
+      highlights: [],
       plan: null,
     }) as ShowcaseGroup;
   const planner = (planWith?: (name: string, entries: readonly PlanEntry[]) => Promise<Planned>) =>

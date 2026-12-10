@@ -8,8 +8,8 @@
 //   PUT    /api/showcase/prs/:number   {mark: 'hidden' | 'shown' | null}: left out, shown, or as its type says
 //   POST   /api/showcase/drafts/:number {hint?}: an auto entry drafted again, with an editor's hint
 //                                      → {title, blurb, hint, by}; only while the Hub drafts (a Claude API key)
-//   POST   /api/showcase/plans/:release?count=  a release's plan suggested (its tag, or `next`) → the plan
-//   PUT    /api/showcase/plans/:release/accepted {headline}: the suggestion accepted, everyone's
+//   POST   /api/showcase/plans/:release?count=  a release's plan suggested (by its planKey) → the plan
+//   PUT    /api/showcase/plans/:release/accepted {headline, suggestedAt}: the suggestion read, accepted: everyone's
 //   DELETE /api/showcase/plans/:release   the plan dropped, suggested and accepted
 //   DELETE /api/showcase/plans/:release/suggestion  the suggestion dismissed, the plan accepted kept
 //
@@ -25,14 +25,7 @@ import type { Db } from '../db/client.js';
 import type { ShowcaseDrafter } from '../showcase/drafter.js';
 import { acceptPlan, dismissSuggestion, dropPlan } from '../showcase/plans.js';
 import { createEntry, deleteEntry, type EntryResult, editEntry, markPr } from '../showcase/store.js';
-import {
-  canEditShowcase,
-  entryDraftOf,
-  HEADLINE_MAX,
-  HINT_MAX,
-  planKey,
-  type ShowcaseModel,
-} from '../widgets/showcase.js';
+import { canEditShowcase, entryDraftOf, HEADLINE_MAX, HINT_MAX, type ShowcaseModel } from '../widgets/showcase.js';
 import { findRepoId } from '../widgets/snapshot.js';
 
 export interface ShowcaseOptions {
@@ -136,11 +129,8 @@ export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions)
     asked.set(login, [...recent, now]);
     return true;
   };
-  /** A release's key from the URL: its tag, or `next`. */
-  const releaseOf = (req: FastifyRequest) => {
-    const r = (req.params as { release: string }).release;
-    return r === 'next' ? '' : r;
-  };
+  /** A release's plan key from the URL (ShowcaseGroup.planKey). */
+  const releaseOf = (req: FastifyRequest) => (req.params as { release: string }).release;
   app.post('/api/showcase/drafts/:number', writes, async (req, reply) => {
     if (!o.drafter) return reply.code(503).send({ error: 'the Hub drafts no entries: no Claude API key' });
     const number = idOf(req, 'number');
@@ -166,7 +156,7 @@ export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions)
       return reply.code(503).send({ error: 'the Hub plans no release: no Claude API key' });
     const release = releaseOf(req);
     const model = await o.showcase(req, (req.query as { count?: string }).count);
-    const g = [model.next, ...model.releases].find((x) => planKey(x) === release);
+    const g = [model.next, ...model.releases].find((x) => x.planKey === release);
     if (!g) return reply.code(404).send({ error: 'no such release on the Showcase' });
     if (!allowed(planned, user(req).login.toLowerCase(), PLANS_PER_MINUTE))
       return reply.code(429).send({ error: `${PLANS_PER_MINUTE} plans a minute at most: try again in a minute` });
@@ -178,14 +168,18 @@ export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions)
   });
 
   app.put('/api/showcase/plans/:release/accepted', writes, async (req, reply) => {
-    const raw = (req.body as { headline?: unknown } | undefined)?.headline;
+    const body = req.body as { headline?: unknown; suggestedAt?: unknown } | undefined;
+    const raw = body?.headline;
+    if (typeof body?.suggestedAt !== 'string') return reply.code(400).send({ error: 'which suggestion: suggestedAt' });
     // One line: it opens the release's changelog.
     const headline = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
     if (!headline) return reply.code(400).send({ error: 'a plan has a headline' });
     if (headline.length > HEADLINE_MAX)
       return reply.code(400).send({ error: `the headline is longer than ${HEADLINE_MAX} characters` });
-    if (!(await acceptPlan(o.db, releaseOf(req), headline, user(req).login)))
-      return reply.code(409).send({ error: 'no plan suggested for this release: plan it first' });
+    const got = await acceptPlan(o.db, releaseOf(req), headline, body.suggestedAt, user(req).login);
+    if (got === 'none') return reply.code(409).send({ error: 'no plan suggested for this release: plan it first' });
+    if (got === 'changed')
+      return reply.code(409).send({ error: 'another plan was asked for meanwhile: read it before using it' });
     return reply.code(204).send();
   });
 

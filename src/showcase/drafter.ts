@@ -18,7 +18,7 @@ import type { Db } from '../db/client.js';
 import { issues, pullRequests, releases, showcaseDrafts, showcaseEntryPrs } from '../db/schema.js';
 import { iso } from '../state/pr-state-store.js';
 import { RELEASES_SHOWN, readBackTo } from '../widgets/releases.js';
-import { type AutoDraft, planKey, type ReleasePlan, type ShowcaseGroup } from '../widgets/showcase.js';
+import type { AutoDraft, ReleasePlan, ShowcaseGroup } from '../widgets/showcase.js';
 import { findRepoId } from '../widgets/snapshot.js';
 import {
   cleanDraft,
@@ -224,7 +224,7 @@ export class ShowcaseDrafter {
   async planRelease(
     g: ShowcaseGroup,
     by: string,
-    now = new Date(),
+    now?: Date,
   ): Promise<ReleasePlan | 'empty' | 'off' | { error: string }> {
     if (!this.o.planWith) return 'off';
     const entries = planEntries(g);
@@ -239,7 +239,8 @@ export class ShowcaseDrafter {
     if ('error' in answer && typeof answer.error === 'string') return { error: answer.error };
     const plan = cleanPlan(answer as RawPlan, entries);
     if (typeof plan === 'string') return { error: plan };
-    await saveSuggestion(this.o.db, planKey(g), plan, by, now);
+    // Stamped as it is kept, not as it was asked: a plan used meanwhile is older than it.
+    await saveSuggestion(this.o.db, g.planKey, plan, by, now ?? new Date());
     return plan;
   }
 

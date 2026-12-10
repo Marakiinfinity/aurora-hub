@@ -287,7 +287,7 @@ describe('the changelog', () => {
   it('follows a release’s accepted plan: its order in each section, its highlights and headline, for everyone', () => {
     const plans = new Map([
       [
-        '',
+        'next@v1.1',
         {
           suggestion: { headline: 'Not used yet', highlights: [5], order: [5, 7], folds: [] },
           suggestedBy: 'cm',
@@ -324,6 +324,64 @@ describe('the changelog', () => {
     expect(reader.releases[0]).toMatchObject({ headline: null });
     expect(showcaseMarkdown(reader.next)).toMatch(
       /^## Coming in the next release\n\nFaster and steadier\n\n### ⭐ Highlights\n\n- \*\*Faster water\*\*\n\n### 🐛 Fixes/,
+    );
+  });
+
+  it('gives a release published the plan made while it was the next one, and the new next release none', () => {
+    const plan = {
+      suggestion: null,
+      suggestedBy: null,
+      suggestedAt: null,
+      accepted: { headline: 'Dark menus', highlights: [2], order: [2] },
+      acceptedBy: 'cm',
+      acceptedAt: '2026-11-11T00:00:00.000Z',
+    };
+    // Made after v1.0, as the next release: v1.1 now.
+    const m = buildShowcase({
+      releases: buildReleases(RELEASES, MERGED, 5),
+      entries: [],
+      marks: new Map(),
+      bodies: BODIES,
+      plans: new Map([['next@v1.0', plan]]),
+      canEdit: true,
+    });
+    expect([m.next.planKey, m.next.headline]).toEqual(['next@v1.1', null]);
+    expect(m.releases[0]).toMatchObject({ tag: 'v1.1', planKey: 'next@v1.0', headline: 'Dark menus' });
+    // A plan naming none of a release's entries doesn't apply to it.
+    const stray = buildShowcase({
+      releases: buildReleases(RELEASES, MERGED, 5),
+      entries: [],
+      marks: new Map(),
+      bodies: BODIES,
+      plans: new Map([['next@v1.1', { ...plan, accepted: { ...plan.accepted, order: [99] } }]]),
+      canEdit: false,
+    });
+    expect(stray.next.headline).toBeNull();
+  });
+
+  it('keeps a plan’s headline from the readers once an entry it names is held, and lists highlights the most first', () => {
+    const plan = {
+      suggestion: null,
+      suggestedBy: null,
+      suggestedAt: null,
+      accepted: { headline: 'A login fix', highlights: [7, 5], order: [5, 7] },
+      acceptedBy: 'cm',
+      acceptedAt: '2026-12-01T00:00:00.000Z',
+    };
+    const of = (held: boolean, canEdit: boolean) =>
+      buildShowcase({
+        releases: buildReleases(RELEASES, MERGED, 5),
+        entries: [entry(1, [5], { kind: 'fixed', title: 'Teleports', held })],
+        marks: new Map(),
+        bodies: BODIES,
+        plans: new Map([['next@v1.1', plan]]),
+        canEdit,
+      });
+    expect(of(false, false).next.headline).toBe('A login fix');
+    expect(of(true, false).next.headline).toBeNull();
+    expect(of(true, true).next).toMatchObject({ headline: null, plan: { headlineHeld: true } });
+    expect(showcaseMarkdown(of(false, false).next)).toContain(
+      '### ⭐ Highlights\n\n- **Faster water**\n- **Teleports**',
     );
   });
 
