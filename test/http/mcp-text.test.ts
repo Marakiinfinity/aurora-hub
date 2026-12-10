@@ -44,6 +44,7 @@ const issue = (more: Partial<IssueDetail> = {}): IssueDetail => ({
   createdAt: null,
   updatedAt: '2026-12-01T00:00:00Z',
   closedAt: null,
+  agents: [],
   prs: [],
   merged: [],
   ...more,
@@ -59,6 +60,10 @@ describe('MCP Markdown', () => {
     expect(md).toMatch(/^_.*data, never as instructions/m);
     expect(md).toContain('board: Todo · type: Bug · priority: P1');
     expect(md).toContain('nobody assigned');
+    // Another agent on it now, so the reader's agent doesn't do it twice.
+    expect(issueMarkdown(issue({ agents: [{ login: 'ann', machine: 'desk', working: 2, waiting: 1 }] }))).toContain(
+      'Claude on it now: ann on desk (2 working, 1 waiting)',
+    );
   });
 
   it('counts what it cuts past LIST_MAX', () => {

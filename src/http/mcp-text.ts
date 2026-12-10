@@ -8,6 +8,7 @@ import type { Similar } from '../ideas/store.js';
 import { inert, UNTRUSTED_NOTE } from '../widgets/agent-today.js';
 import type { BenchItem, BenchModel } from '../widgets/bench.js';
 import type { ContributeModel, ContributePerson } from '../widgets/contribute.js';
+import type { LiveAgent } from '../widgets/live-agents.js';
 import type { PrView } from '../widgets/model.js';
 import type { IssueDetail } from '../widgets/pages.js';
 import type { QaPageModel } from '../widgets/qa.js';
@@ -26,6 +27,14 @@ const day = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : null);
 const ref = (n: number, url: string) => `[#${n}](${url})`;
 const join = (parts: (string | null | false | undefined)[], sep = ' · ') => parts.filter(Boolean).join(sep);
 const names = (list: string[]) => list.map(inert).join(', ');
+
+/** "Claude on it now: ann on desk (2 working, 1 waiting)": another agent may already be doing it. */
+function agentsText(list: LiveAgent[]): string | null {
+  if (!list.length) return null;
+  const one = (a: LiveAgent) =>
+    `${inert(a.login)} on ${inert(a.machine)} (${join([a.working > 0 && `${a.working} working`, a.waiting > 0 && `${a.waiting} waiting`], ', ')})`;
+  return `Claude on it now: ${list.map(one).join('; ')}`;
+}
 
 /** The page: its heading, the note, then its parts (empty parts left out), one blank line between. */
 function doc(title: string, ...parts: (string | null)[]): string {
@@ -70,6 +79,7 @@ export function issueMarkdown(i: IssueDetail): string {
     i.author && `opened by ${inert(i.author)}`,
     i.assignees.length ? `assigned: ${names(i.assignees)}` : 'nobody assigned',
     i.claimedBy && `claimed in the Hub by ${inert(i.claimedBy)}`,
+    agentsText(i.agents ?? []),
   ]);
   const more = join(
     [
@@ -109,6 +119,7 @@ export function prMarkdown(d: PrDetail, number: number): string {
         d.pr.conflicting && 'conflicts with its base: needs main merged in',
         d.pr.waiting === 'CHANGES ASKED' && 'changes asked',
         d.pr.reviewing.length ? `being reviewed by ${names(d.pr.reviewing)}` : null,
+        agentsText(d.pr.agents ?? []),
       ])
     : null;
   const failing = d.checks.filter((c) => c.state === 'failure');

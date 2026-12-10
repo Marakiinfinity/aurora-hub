@@ -544,6 +544,10 @@ export function scopeSnapshot(snap: Snapshot, v: Visibility): Snapshot {
     linkedIssues: snap.linkedIssues?.filter((l) => issueShows(l.number)),
     crashes: snap.crashes?.filter((c) => issueShows(c.number)),
     claims: snap.claims?.filter((c) => seenIssues.has(c.number)),
+    // An issue's live agents with the issue; a PR's travel with the PR.
+    issueAgents: snap.issueAgents
+      ? Object.fromEntries(Object.entries(snap.issueAgents).filter(([n]) => issueShows(Number(n))))
+      : undefined,
     reviewsPosted: snap.reviewsPosted?.filter((r) => seenPrs.has(r.pr)),
     // A contributor's next issue reads the merges (./widgets/my-work.ts): those they see, with
     // the issues they see. The rest of the history is the Control room's, on the full snapshot.

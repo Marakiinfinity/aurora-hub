@@ -32,6 +32,7 @@ import { standingReports } from '../qa/runs.js';
 import { iso } from '../state/pr-state-store.js';
 import { loadAgentTasks } from '../work/report.js';
 import type { SnapshotCrash } from './crashes.js';
+import { liveAgents } from './live-agents.js';
 import {
   type AssignedMergedPr,
   isOutside,
@@ -257,6 +258,10 @@ export async function loadSnapshot(
   // Who is reviewing each PR now, for the PR cards.
   const reviewers = reviewersByPr(snapshot);
   for (const p of snapshot.prs) p.reviewing = reviewers.get(p.number) ?? [];
+  // The Claude sessions on each PR and issue now, for its cards and panel.
+  const live = liveAgents({ ...snapshot, issueNumbers: new Set(snapshot.issues.map((i) => i.number)) });
+  for (const p of snapshot.prs) p.agents = live.prs.get(p.number) ?? [];
+  snapshot.issueAgents = Object.fromEntries(live.issues);
   return snapshot;
 }
 
