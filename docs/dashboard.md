@@ -1222,7 +1222,8 @@ the sessions in the main checkout. From the desktop app, also: a task's
 [work at risk](reporter.md#work-at-risk) first on its line (commits on no
 remote, files left uncommitted), its agent rules behind main, and under the
 PC's name its Claude hook when off or partial and its main checkout's rules
-behind main. Today's My machines counts each PC's tasks at risk. It is drawn from Work in progress's model
+behind main, and its latest calls to the Hub's MCP tools (_on the Hub: read
+#904, drafted on #904_). Today's My machines counts each PC's tasks at risk. It is drawn from Work in progress's model
 (you, as the card has you) and the Hub status' reporters (their versions).
 With no reporter, it says what one adds and how to set one up (the same as
 Settings); with one, **Another PC** offers it again.
