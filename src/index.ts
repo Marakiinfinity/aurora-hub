@@ -25,7 +25,7 @@ import { webRoot } from './paths.js';
 import { Pusher } from './push/pusher.js';
 import { loadVapid } from './push/vapid.js';
 import { openRedis } from './redis.js';
-import { claudeComplete, ShowcaseDrafter } from './showcase/drafter.js';
+import { claudeComplete, claudePlan, ShowcaseDrafter } from './showcase/drafter.js';
 import { recomputePrStates } from './state/pr-state-store.js';
 import { readHistory } from './sync/history.js';
 import { pruneSyncData } from './sync/store.js';
@@ -279,6 +279,7 @@ const drafter = config.anthropicApiKey
       complete: claudeComplete(config.anthropicApiKey),
       // An editor waits on it in the page: half a minute, no retry.
       redraftWith: claudeComplete(config.anthropicApiKey, { timeout: 30_000, maxRetries: 0 }),
+      planWith: claudePlan(config.anthropicApiKey),
       onError: (msg, err) => (err ? log.error({ err }, msg) : log.warn(msg)),
       onDrafted: (n) => log.info({ drafts: n }, 'showcase entries drafted'),
     })

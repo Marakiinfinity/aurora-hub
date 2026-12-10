@@ -23,6 +23,7 @@ import type { Focus } from '../domain/priorities.js';
 import type { StepOutcome } from '../domain/qa-runs.js';
 import type { ClaimItem } from '../domain/review-claims.js';
 import type { QueueEvent } from '../domain/review-queue.js';
+import type { ReleasePlan } from '../widgets/showcase.js';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'string' });
 
@@ -1168,4 +1169,20 @@ export const showcaseDrafts = pgTable('showcase_drafts', {
   hint: text('hint'),
   by: text('by'),
   at: ts('at').notNull().defaultNow(),
+});
+
+/**
+ * A release's plan (src/showcase/plan.ts), by its tag ('' for the next
+ * release): the model's suggestion an editor asked for, and the plan an
+ * editor accepted, whose headline, highlights and order everyone sees.
+ * Logins in lower case.
+ */
+export const showcaseReleasePlans = pgTable('showcase_release_plans', {
+  release: text('release').primaryKey(),
+  suggestion: jsonb('suggestion').$type<ReleasePlan>(),
+  suggestedBy: text('suggested_by'),
+  suggestedAt: ts('suggested_at'),
+  accepted: jsonb('accepted').$type<Pick<ReleasePlan, 'headline' | 'highlights' | 'order'>>(),
+  acceptedBy: text('accepted_by'),
+  acceptedAt: ts('accepted_at'),
 });

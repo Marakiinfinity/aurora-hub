@@ -8,6 +8,10 @@
 //   PUT    /api/showcase/prs/:number   {mark: 'hidden' | 'shown' | null}: left out, shown, or as its type says
 //   POST   /api/showcase/drafts/:number {hint?}: an auto entry drafted again, with an editor's hint
 //                                      → {title, blurb, hint, by}; only while the Hub drafts (a Claude API key)
+//   POST   /api/showcase/plans/:release?count=  a release's plan suggested (its tag, or `next`) → the plan
+//   PUT    /api/showcase/plans/:release/accepted {headline}: the suggestion accepted, everyone's
+//   DELETE /api/showcase/plans/:release   the plan dropped, suggested and accepted
+//   DELETE /api/showcase/plans/:release/suggestion  the suggestion dismissed, the plan accepted kept
 //
 // The planners and the community managers write, from the Hub's own page
 // (a session, the same origin): no agent's token. Kept in the Hub's
@@ -19,8 +23,16 @@ import type {} from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
 import type { Db } from '../db/client.js';
 import type { ShowcaseDrafter } from '../showcase/drafter.js';
+import { acceptPlan, dismissSuggestion, dropPlan } from '../showcase/plans.js';
 import { createEntry, deleteEntry, type EntryResult, editEntry, markPr } from '../showcase/store.js';
-import { canEditShowcase, entryDraftOf, HINT_MAX } from '../widgets/showcase.js';
+import {
+  canEditShowcase,
+  entryDraftOf,
+  HEADLINE_MAX,
+  HINT_MAX,
+  planKey,
+  type ShowcaseModel,
+} from '../widgets/showcase.js';
 import { findRepoId } from '../widgets/snapshot.js';
 
 export interface ShowcaseOptions {
@@ -28,8 +40,13 @@ export interface ShowcaseOptions {
   publicUrl: string;
   repo: { owner: string; name: string };
   /** The Hub's drafter, when it drafts (a Claude API key): none, no redraft. */
-  drafter?: Pick<ShowcaseDrafter, 'redraft'>;
+  drafter?: Pick<ShowcaseDrafter, 'redraft' | 'planRelease'>;
+  /** The Showcase as the asking editor reads it (src/http/pages.ts): the release a plan is asked for. */
+  showcase?: (req: FastifyRequest, count?: string) => Promise<ShowcaseModel>;
 }
+
+/** Release plans one person asks at most a minute: each is a paid call, of a whole release. */
+export const PLANS_PER_MINUTE = 5;
 
 /** Redrafts one person asks at most a minute: each is a paid call. */
 export const REDRAFTS_PER_MINUTE = 10;
@@ -110,6 +127,20 @@ export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions)
 
   // Each person's redrafts of the last minute, counted by login: not by address, which a team shares.
   const redrafts = new Map<string, number[]>();
+  const planned = new Map<string, number[]>();
+  /** Whether a person may ask one more of these this minute: counted when they may. */
+  const allowed = (asked: Map<string, number[]>, login: string, max: number) => {
+    const now = Date.now();
+    const recent = (asked.get(login) ?? []).filter((t) => now - t < 60_000);
+    if (recent.length >= max) return false;
+    asked.set(login, [...recent, now]);
+    return true;
+  };
+  /** A release's key from the URL: its tag, or `next`. */
+  const releaseOf = (req: FastifyRequest) => {
+    const r = (req.params as { release: string }).release;
+    return r === 'next' ? '' : r;
+  };
   app.post('/api/showcase/drafts/:number', writes, async (req, reply) => {
     if (!o.drafter) return reply.code(503).send({ error: 'the Hub drafts no entries: no Claude API key' });
     const number = idOf(req, 'number');
@@ -119,12 +150,8 @@ export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions)
     const text = hint?.replace(/\s+/g, ' ').trim() || null;
     if (text && text.length > HINT_MAX)
       return reply.code(400).send({ error: `the hint is longer than ${HINT_MAX} characters` });
-    const login = user(req).login.toLowerCase();
-    const now = Date.now();
-    const recent = (redrafts.get(login) ?? []).filter((t) => now - t < 60_000);
-    if (recent.length >= REDRAFTS_PER_MINUTE)
+    if (!allowed(redrafts, user(req).login.toLowerCase(), REDRAFTS_PER_MINUTE))
       return reply.code(429).send({ error: `${REDRAFTS_PER_MINUTE} redrafts a minute at most: try again in a minute` });
-    redrafts.set(login, [...recent, now]);
     const got = await o.drafter.redraft(number, text, user(req).login);
     if (got === 'missing')
       return reply.code(404).send({ error: `#${number} is not a merged PR of the releases shown` });
@@ -132,5 +159,44 @@ export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions)
       return reply.code(409).send({ error: `#${number} has no auto entry: written, hidden or internal` });
     if ('error' in got) return reply.code(502).send({ error: `no draft: ${got.error}` });
     return got;
+  });
+
+  app.post('/api/showcase/plans/:release', writes, async (req, reply) => {
+    if (!o.drafter || !o.showcase)
+      return reply.code(503).send({ error: 'the Hub plans no release: no Claude API key' });
+    const release = releaseOf(req);
+    const model = await o.showcase(req, (req.query as { count?: string }).count);
+    const g = [model.next, ...model.releases].find((x) => planKey(x) === release);
+    if (!g) return reply.code(404).send({ error: 'no such release on the Showcase' });
+    if (!allowed(planned, user(req).login.toLowerCase(), PLANS_PER_MINUTE))
+      return reply.code(429).send({ error: `${PLANS_PER_MINUTE} plans a minute at most: try again in a minute` });
+    const got = await o.drafter.planRelease(g, user(req).login);
+    if (got === 'off') return reply.code(503).send({ error: 'the Hub plans no release: no Claude API key' });
+    if (got === 'empty') return reply.code(409).send({ error: 'nothing to plan: the release has no entry' });
+    if ('error' in got) return reply.code(502).send({ error: `no plan: ${got.error}` });
+    return got;
+  });
+
+  app.put('/api/showcase/plans/:release/accepted', writes, async (req, reply) => {
+    const raw = (req.body as { headline?: unknown } | undefined)?.headline;
+    // One line: it opens the release's changelog.
+    const headline = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
+    if (!headline) return reply.code(400).send({ error: 'a plan has a headline' });
+    if (headline.length > HEADLINE_MAX)
+      return reply.code(400).send({ error: `the headline is longer than ${HEADLINE_MAX} characters` });
+    if (!(await acceptPlan(o.db, releaseOf(req), headline, user(req).login)))
+      return reply.code(409).send({ error: 'no plan suggested for this release: plan it first' });
+    return reply.code(204).send();
+  });
+
+  app.delete('/api/showcase/plans/:release/suggestion', writes, async (req, reply) => {
+    if (!(await dismissSuggestion(o.db, releaseOf(req))))
+      return reply.code(404).send({ error: 'no plan suggested for this release' });
+    return reply.code(204).send();
+  });
+
+  app.delete('/api/showcase/plans/:release', writes, async (req, reply) => {
+    if (!(await dropPlan(o.db, releaseOf(req)))) return reply.code(404).send({ error: 'no plan for this release' });
+    return reply.code(204).send();
   });
 }

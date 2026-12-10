@@ -76,6 +76,22 @@ const app = await buildServer({
       title: 'The sign-in screen fits small windows',
       blurb: p.hint ? `Redrafted: ${p.hint}.` : 'Its buttons no longer fall off the edge.',
     }),
+    // A plan: the first entry highlighted, and the first two folded (showcase.spec.ts).
+    planWith: async (_name, entries) => ({
+      headline: 'Steadier chat and sharper skies',
+      highlights: entries.slice(0, 1).map((e) => e.id),
+      order: entries.map((e) => e.id),
+      folds:
+        entries.length >= 2
+          ? [
+              {
+                entries: [entries[0]?.id ?? 0, entries[1]?.id ?? 0],
+                title: 'Steadier and sharper',
+                blurb: 'Both at once.',
+              },
+            ]
+          : [],
+    }),
   }),
   bus,
   widgets,

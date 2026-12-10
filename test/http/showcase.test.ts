@@ -83,6 +83,15 @@ beforeEach(async () => {
         p.hint === 'fail'
           ? { error: 'the model declined' }
           : { title: `Draft ${p.number}`, blurb: `Hint: ${p.hint ?? 'none'}.` },
+      planWith: async (name, entries) =>
+        name.includes('fail')
+          ? { error: 'the model declined' }
+          : {
+              headline: `Plan of ${name}`,
+              highlights: [entries[0]?.id ?? 0],
+              order: entries.map((e) => e.id),
+              folds: [],
+            },
     }),
     bus,
     widgets,
@@ -244,6 +253,58 @@ describe('the Showcase routes', () => {
     expect(codes).toEqual([...Array(10).fill(200), 429]);
     // Counted per person: another editor, from the same address, still can.
     expect((await send('pm', 'POST', '/api/showcase/drafts/2', {})).statusCode).toBe(200);
+  });
+
+  it('plan a release, use the plan with an edited headline, dismiss a new one, and drop it', async () => {
+    const asked = await send('sky', 'POST', '/api/showcase/plans/v1.0');
+    expect([asked.statusCode, asked.json()]).toEqual([
+      200,
+      { headline: 'Plan of Aurora Viewer v1.0', highlights: [1], order: [1], folds: [] },
+    ]);
+    // Suggested: the editors', nothing for the readers yet.
+    expect((await read('pm')).releases[0]?.plan?.suggestion?.headline).toBe('Plan of Aurora Viewer v1.0');
+    expect((await read('bob')).releases[0]).toMatchObject({ headline: null, plan: null });
+    expect(
+      (await send('sky', 'PUT', '/api/showcase/plans/v1.0/accepted', { headline: '  A dark theme,\n at last ' }))
+        .statusCode,
+    ).toBe(204);
+    const bob = (await read('bob')).releases[0];
+    expect(bob?.headline).toBe('A dark theme, at last');
+    expect(bob?.entries.map((e) => e.highlight)).toEqual([true]);
+    // Planned again: a new suggestion, dismissed, the plan in use kept.
+    await send('pm', 'POST', '/api/showcase/plans/v1.0');
+    expect((await send('pm', 'DELETE', '/api/showcase/plans/v1.0/suggestion')).statusCode).toBe(204);
+    expect((await read('sky')).releases[0]?.plan).toMatchObject({ suggestion: null, acceptedBy: 'sky' });
+    expect((await read('bob')).releases[0]?.headline).toBe('A dark theme, at last');
+    // Dropped: as before.
+    expect((await send('sky', 'DELETE', '/api/showcase/plans/v1.0')).statusCode).toBe(204);
+    expect((await read('bob')).releases[0]).toMatchObject({ headline: null });
+    expect((await send('sky', 'DELETE', '/api/showcase/plans/v1.0')).statusCode).toBe(404);
+    // The next release, by `next`.
+    expect((await send('sky', 'POST', '/api/showcase/plans/next')).json()).toMatchObject({ highlights: [2] });
+  });
+
+  it('refuse a plan to a dev, of no release, with no headline or suggestion, with no drafting, past 5 a minute', async () => {
+    expect((await send('bob', 'POST', '/api/showcase/plans/v1.0')).statusCode).toBe(403);
+    expect((await send('sky', 'POST', '/api/showcase/plans/v9.9')).statusCode).toBe(404);
+    expect((await send('sky', 'PUT', '/api/showcase/plans/v1.0/accepted', { headline: 'x' })).statusCode).toBe(409);
+    await send('sky', 'POST', '/api/showcase/plans/v1.0');
+    expect((await send('sky', 'PUT', '/api/showcase/plans/v1.0/accepted', { headline: ' ' })).statusCode).toBe(400);
+    expect(
+      (await send('sky', 'PUT', '/api/showcase/plans/v1.0/accepted', { headline: 'x'.repeat(121) })).statusCode,
+    ).toBe(400);
+    const codes: number[] = [];
+    for (let i = 0; i < 5; i++) codes.push((await send('sky', 'POST', '/api/showcase/plans/v1.0')).statusCode);
+    expect(codes).toEqual([200, 200, 200, 200, 429]);
+    const off = await buildServer({ ...serverOptions, drafter: undefined });
+    const res = await off.inject({
+      method: 'POST',
+      url: '/api/showcase/plans/v1.0',
+      headers: { origin: ORIGIN },
+      cookies: { [SESSION_COOKIE]: cookies.sky as string },
+    });
+    expect(res.statusCode).toBe(503);
+    await off.close();
   });
 
   it('let a community manager write an entry everyone reads, and a dev only read', async () => {

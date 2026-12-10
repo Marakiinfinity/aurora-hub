@@ -54,6 +54,16 @@ test('a community manager edits the auto entries, folds two into one, and a dev 
     '## Coming in the next release\n\n### 🐛 Fixes\n\n- **Sharper skies and steadier chat**: Shadows under clouds are back on every graphics setting. by @dana\n',
   );
 
+  // The next release planned: its headline edited, the plan used, its entry a highlight.
+  await next.getByRole('button', { name: 'Plan this release' }).click();
+  const plan = next.getByRole('region', { name: 'Release plan' });
+  await expect(plan.getByLabel('Headline')).toHaveValue('Steadier chat and sharper skies');
+  await plan.getByLabel('Headline').fill('Sharper skies, steadier chat');
+  await plan.getByRole('button', { name: 'Use this plan' }).click();
+  await expect(next.locator('.showcase-headline')).toHaveText('Sharper skies, steadier chat');
+  await expect(entry('Sharper skies and steadier chat')).toContainText('Highlight');
+  await expect(plan).toContainText('Plan in use, by sky');
+
   // v0.9.0's auto entry hidden, then shown again.
   const v090 = page.locator('#showcase-v0\\.9\\.0');
   await v090.getByRole('button', { name: 'v0.9.0' }).click();
@@ -90,6 +100,8 @@ test('a community manager edits the auto entries, folds two into one, and a dev 
   await devPage.goto('/auth/login');
   await devPage.goto('/showcase');
   const devNext = devPage.locator('#showcase-next');
+  await expect(devNext.locator('.showcase-headline')).toHaveText('Sharper skies, steadier chat');
+  await expect(devNext.getByRole('region', { name: 'Release plan' })).toHaveCount(0);
   await expect(devNext.locator('.showcase-entry')).toContainText('Sharper skies and steadier chat');
   await expect(devNext.getByRole('checkbox')).toHaveCount(0);
   await expect(devNext.getByRole('button', { name: 'Edit' })).toHaveCount(0);

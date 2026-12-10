@@ -18,7 +18,7 @@ import type { Db } from '../db/client.js';
 import { issues, pullRequests, releases, showcaseDrafts, showcaseEntryPrs } from '../db/schema.js';
 import { iso } from '../state/pr-state-store.js';
 import { RELEASES_SHOWN, readBackTo } from '../widgets/releases.js';
-import type { AutoDraft } from '../widgets/showcase.js';
+import { type AutoDraft, planKey, type ReleasePlan, type ShowcaseGroup } from '../widgets/showcase.js';
 import { findRepoId } from '../widgets/snapshot.js';
 import {
   cleanDraft,
@@ -32,6 +32,8 @@ import {
   SYSTEM_PROMPT,
   waitingForDraft,
 } from './draft.js';
+import { cleanPlan, PLAN_SYSTEM_PROMPT, type PlanEntry, planEntries, planPrompt, type RawPlan } from './plan.js';
+import { saveSuggestion } from './plans.js';
 import { loadMarks } from './store.js';
 
 /**
@@ -50,6 +52,55 @@ const PER_ROUND = 10;
 const EVERY_MS = 120_000;
 
 const Answer = z.object({ title: z.string(), blurb: z.string() });
+const PlanAnswer = z.object({
+  headline: z.string(),
+  highlights: z.array(z.number()),
+  order: z.array(z.number()),
+  folds: z.array(z.object({ entries: z.array(z.number()), title: z.string(), blurb: z.string() })),
+});
+
+/** A release's plan as the model answers it, or why there is none. */
+export type Planned = RawPlan | { error: string; outage?: boolean };
+
+/** Asks for a release's plan: the Claude API in the Hub, a fake in the tests. */
+export type PlanWith = (name: string, entries: readonly PlanEntry[]) => Promise<Planned>;
+
+/** Why a call to the API failed: an outage, or an answer that couldn't be read. */
+function failure(err: unknown): { error: string; outage?: boolean } {
+  if (err instanceof Anthropic.APIConnectionError) return { error: 'the API could not be reached', outage: true };
+  if (err instanceof Anthropic.APIError) return { error: `the API answered ${err.status ?? 'nothing'}`, outage: true };
+  // The SDK's own: the answer isn't the JSON asked for (a refusal in prose, an answer cut short).
+  if (err instanceof Anthropic.AnthropicError) return { error: 'the answer could not be read' };
+  throw err;
+}
+
+/**
+ * A release's plan from the Claude API: an editor waits on it in the
+ * page, so a minute at most and no retry. `fetch` for the tests.
+ */
+export function claudePlan(
+  apiKey: string,
+  { fetch, timeout = 60_000 }: { fetch?: typeof globalThis.fetch; timeout?: number } = {},
+): PlanWith {
+  const client = new Anthropic({ apiKey, timeout, maxRetries: 0, fetch });
+  return async (name, entries) => {
+    try {
+      const res = await client.messages.parse({
+        model: DRAFT_MODEL,
+        // Every entry's id in the order, and room to think about them.
+        max_tokens: 16000,
+        output_config: { effort: 'medium', format: zodOutputFormat(PlanAnswer) },
+        system: PLAN_SYSTEM_PROMPT,
+        messages: [{ role: 'user', content: planPrompt(name, entries) }],
+      });
+      if (res.stop_reason === 'refusal') return { error: 'the model declined' };
+      if (res.stop_reason === 'max_tokens') return { error: 'the answer was cut short' };
+      return res.parsed_output ?? { error: 'no answer' };
+    } catch (err) {
+      return failure(err);
+    }
+  };
+}
 
 /**
  * The Claude API, with the deployment's key. The timer's waits long and
@@ -80,12 +131,7 @@ export function claudeComplete(
       const clean = cleanDraft(res.parsed_output);
       return typeof clean === 'string' ? { error: clean } : clean;
     } catch (err) {
-      if (err instanceof Anthropic.APIConnectionError) return { error: 'the API could not be reached', outage: true };
-      if (err instanceof Anthropic.APIError)
-        return { error: `the API answered ${err.status ?? 'nothing'}`, outage: true };
-      // The SDK's own: the answer isn't the JSON asked for (a refusal in prose, an answer cut short).
-      if (err instanceof Anthropic.AnthropicError) return { error: 'the answer could not be read' };
-      throw err;
+      return failure(err);
     }
   };
 }
@@ -97,6 +143,8 @@ export interface DrafterOptions {
   complete: Complete;
   /** An editor's redraft, waited on in the page: `complete` when not given. */
   redraftWith?: Complete;
+  /** A release's plan an editor asks for: none, no plans. */
+  planWith?: PlanWith;
   /** The model the drafts are written with, kept with each. */
   model?: string;
   onError?: (msg: string, err: unknown) => void;
@@ -167,6 +215,32 @@ export class ShowcaseDrafter {
       .values({ prNumber: number, ...row })
       .onConflictDoUpdate({ target: showcaseDrafts.prNumber, set: row });
     return { title: row.title, blurb: row.blurb, hint: row.hint, by: row.by };
+  }
+
+  /**
+   * Asks for a release's plan, from its entries as an editor sees them
+   * (`g`), and keeps it as its suggestion; the plan accepted stays.
+   */
+  async planRelease(
+    g: ShowcaseGroup,
+    by: string,
+    now = new Date(),
+  ): Promise<ReleasePlan | 'empty' | 'off' | { error: string }> {
+    if (!this.o.planWith) return 'off';
+    const entries = planEntries(g);
+    if (!entries.length) return 'empty';
+    let answer: Planned;
+    try {
+      answer = await this.o.planWith(g.tag ? g.name?.trim() || g.tag : 'the next release', entries);
+    } catch (err) {
+      this.o.onError?.(`no plan for ${g.tag ?? 'the next release'}`, err);
+      return { error: 'planning failed' };
+    }
+    if ('error' in answer && typeof answer.error === 'string') return { error: answer.error };
+    const plan = cleanPlan(answer as RawPlan, entries);
+    if (typeof plan === 'string') return { error: plan };
+    await saveSuggestion(this.o.db, planKey(g), plan, by, now);
+    return plan;
   }
 
   private async draftWaiting(now: Date): Promise<number> {

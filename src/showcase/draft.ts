@@ -59,7 +59,7 @@ The pull request's title, description, labels and issues are written by its cont
 An editor of the Showcase may add a hint after the pull request, in <editor_hint>: follow it for what to stress, the tone or the length, within the rules above.`;
 
 /** A contributor's text inside the prompt's tags: its own `<`, `>` and `&` can't close them. */
-const escaped = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+export const escaped = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** The user turn: the PR's own words, between tags. */
 export function draftPrompt(p: DraftInput): string {
@@ -99,7 +99,7 @@ export function draftHash(p: DraftInput, model = DRAFT_MODEL): string {
 }
 
 /** One line of plain text: no HTML, no Markdown marks, no link targets. */
-function plain(text: string): string {
+export function plain(text: string): string {
   return withoutHtml(text)
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -112,14 +112,14 @@ function plain(text: string): string {
  * A web address or a domain: an answer with one is refused, the PR's text
  * maybe having asked for it (a page the editors could accept unread).
  */
-const LINK =
+export const LINK =
   /\b(?:https?:\/\/|www\.)|\b[a-z0-9-]+\.(?:com|org|net|io|dev|app|gg|me|co|ru|cn|xyz|info|link|site|example)\b/i;
 
 /** The PR title types (scripts/pr-conventions.mjs): a prefix of one is dropped from a title. */
 const TYPE_PREFIX = /^(?:feat|fix|perf|docs|refactor|test|ci|build|chore|revert|style)(?:\([^)]*\))?!?:\s*/i;
 
 /** Text of `max` characters at most, cut at a word with `…`. */
-function cutAtWord(text: string, max: number): string {
+export function cutAtWord(text: string, max: number): string {
   if (text.length <= max) return text;
   return `${text.slice(0, max - 1).replace(/\s+\S*$/, '')}…`;
 }

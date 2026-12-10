@@ -35,6 +35,10 @@ export const KIND_TITLES: Record<Kind, string> = {
 export const TITLE_MAX = 120;
 /** An editor's hint to redraft an auto entry with, at most (src/showcase/drafter.ts). */
 export const HINT_MAX = 200;
+/** A release plan's headline, at most: a line. */
+export const HEADLINE_MAX = 120;
+/** A release plan's highlights, at most. */
+export const HIGHLIGHTS_MAX = 3;
 export const BLURB_MAX = 1000;
 /** The PRs one entry tells of, at most. */
 export const PRS_MAX = 30;
@@ -201,6 +205,8 @@ export interface ShowcaseEntry {
    * written entry, or none drafted yet.
    */
   draft: AutoDraft | null;
+  /** One of its release's highlights, as its accepted plan says (src/showcase/plan.ts). */
+  highlight: boolean;
 }
 
 export interface AutoDraft {
@@ -222,11 +228,47 @@ export interface ShowcaseGroup {
   name: string | null;
   url: string | null;
   publishedAt: string | null;
-  /** New, then Improved, then Fixed; in each, the newest merge first. Written and auto alike. */
+  /**
+   * By section; in each, the accepted plan's order, then the newest merge
+   * first. Written and auto alike.
+   */
   entries: ShowcaseEntry[];
   /** The editors': the PRs left out. */
   leftOut: LeftOutPr[];
+  /** Its accepted plan's headline: everyone's. */
+  headline: string | null;
+  /** The editors': its plan, suggested and accepted; null for the readers, or none. */
+  plan: StoredPlan | null;
 }
+
+/**
+ * A release plan (src/showcase/plan.ts): a headline, the entries a reader
+ * should see first, an order by what users notice, and entries that are
+ * one feature. An entry is named by one of its PRs: folded or written
+ * meanwhile, it is still found.
+ */
+export interface ReleasePlan {
+  headline: string;
+  /** Entries by one of their PRs, HIGHLIGHTS_MAX at most. */
+  highlights: number[];
+  /** Entries by one of their PRs, the one users notice most first. */
+  order: number[];
+  /** Entries that are one feature, by one of their PRs, with the words of the entry they'd make. */
+  folds: { entries: number[]; title: string; blurb: string }[];
+}
+
+/** What is kept of a release's plan (showcase_release_plans). */
+export interface StoredPlan {
+  suggestion: ReleasePlan | null;
+  suggestedBy: string | null;
+  suggestedAt: string | null;
+  accepted: Pick<ReleasePlan, 'headline' | 'highlights' | 'order'> | null;
+  acceptedBy: string | null;
+  acceptedAt: string | null;
+}
+
+/** A release's key for its plan: its tag; the next release's, ''. */
+export const planKey = (g: { tag: string | null }) => g.tag ?? '';
 
 export interface ShowcaseModel {
   /** Whether the reader writes entries: a planner or a community manager. */
@@ -250,6 +292,8 @@ interface Input {
   canEdit: boolean;
   /** Whether the Hub drafts entries (a Claude API key). */
   drafting?: boolean;
+  /** The releases' plans, by planKey. */
+  plans?: ReadonlyMap<string, StoredPlan>;
 }
 
 // An entry's PRs come the newest first.
@@ -263,6 +307,7 @@ export function buildShowcase({
   drafts,
   canEdit,
   drafting = false,
+  plans,
 }: Input): ShowcaseModel {
   const groups = [
     { tag: null, name: null, url: null, publishedAt: null, prs: releases.unreleased.prs },
@@ -284,7 +329,14 @@ export function buildShowcase({
     // Held until its release is out: the next one's is the editors' alone.
     if (e.held && at === 0 && !canEdit) continue;
     const read = new Set(prs.map((p) => p.number));
-    entriesIn[at].push({ ...e, auto: false, prs, olderPrs: e.prs.filter((n) => !read.has(n)), draft: null });
+    entriesIn[at].push({
+      ...e,
+      auto: false,
+      prs,
+      olderPrs: e.prs.filter((n) => !read.has(n)),
+      draft: null,
+      highlight: false,
+    });
   }
   const shown = groups.map((g, i): ShowcaseGroup => {
     const leftOut: LeftOutPr[] = [];
@@ -306,16 +358,34 @@ export function buildShowcase({
           updatedBy: null,
           updatedAt: null,
           draft: (canEdit && drafts?.get(p.number)) || null,
+          highlight: false,
         });
     }
-    const order = (e: ShowcaseEntry) => KINDS.indexOf(e.kind);
+    const stored = plans?.get(planKey(g)) ?? null;
+    const accepted = stored?.accepted ?? null;
+    // Where a plan names an entry, by any of its PRs: -1 when it doesn't.
+    const named = (e: ShowcaseEntry, list: readonly number[]) => {
+      const at = e.prs.map((p) => list.indexOf(p.number)).filter((x) => x >= 0);
+      return at.length ? Math.min(...at) : -1;
+    };
+    // The accepted order first, then what it doesn't name (merged since), the newest first.
+    const rank = (e: ShowcaseEntry) => {
+      const at = accepted ? named(e, accepted.order) : -1;
+      return at < 0 ? Number.MAX_SAFE_INTEGER : at;
+    };
+    const section = (e: ShowcaseEntry) => KINDS.indexOf(e.kind);
+    const shownEntries = entriesIn[i]
+      .map((e) => ({ ...e, highlight: !!accepted && named(e, accepted.highlights) >= 0 }))
+      .sort((a, b) => section(a) - section(b) || rank(a) - rank(b) || newest(b).localeCompare(newest(a)));
     return {
       tag: g.tag,
       name: g.name,
       url: g.url,
       publishedAt: g.publishedAt,
-      entries: entriesIn[i].sort((a, b) => order(a) - order(b) || newest(b).localeCompare(newest(a))),
+      entries: shownEntries,
       leftOut: canEdit ? leftOut : [],
+      headline: accepted?.headline || null,
+      plan: canEdit ? stored : null,
     };
   });
   return { canEdit, drafting: canEdit && drafting, next: shown[0], releases: shown.slice(1), older: releases.older };
@@ -331,6 +401,11 @@ export function showcaseMarkdown(g: ShowcaseGroup, { titlesOnly = false }: { tit
   const heading = g.tag ? `## ${g.name?.trim() || g.tag}` : '## Coming in the next release';
   const entries = g.entries.filter((e) => g.tag || !e.held);
   const parts = [heading];
+  // The accepted plan's headline, and its highlights first, as the page shows them.
+  if (g.headline) parts.push(g.headline);
+  const highlights = entries.filter((e) => e.highlight);
+  if (g.headline && highlights.length)
+    parts.push('### ⭐ Highlights', highlights.map((e) => `- **${e.title.trim()}**`).join('\n'));
   for (const kind of KINDS) {
     const of = entries.filter((e) => e.kind === kind);
     if (!of.length) continue;

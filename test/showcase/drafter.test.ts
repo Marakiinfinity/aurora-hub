@@ -13,8 +13,18 @@ import {
   showcaseEntryPrs,
 } from '../../src/db/schema.js';
 import { ATTEMPTS_MAX, type DraftInput, RETRY_AFTER_MS } from '../../src/showcase/draft.js';
-import { claudeComplete, type Drafted, loadDrafts, ShowcaseDrafter } from '../../src/showcase/drafter.js';
+import {
+  claudeComplete,
+  claudePlan,
+  type Drafted,
+  loadDrafts,
+  type Planned,
+  ShowcaseDrafter,
+} from '../../src/showcase/drafter.js';
+import type { PlanEntry } from '../../src/showcase/plan.js';
+import { loadPlans } from '../../src/showcase/plans.js';
 import { upsertRepoInfo } from '../../src/sync/store.js';
+import type { ShowcaseGroup } from '../../src/widgets/showcase.js';
 import { testDb } from '../helpers/db.js';
 
 const REPO = { id: 1000001, owner: 'Aurora-Viewer', name: 'Aurora-Viewer', defaultBranch: 'main' };
@@ -316,5 +326,126 @@ describe('the Claude API drafts', () => {
       error: 'the API answered 400',
       outage: true,
     });
+  });
+});
+
+describe('a release’s plan', () => {
+  const group = (numbers: number[], held: number[] = []): ShowcaseGroup =>
+    ({
+      tag: 'v1.1',
+      name: 'Aurora Viewer v1.1',
+      url: null,
+      publishedAt: null,
+      entries: numbers.map((n) => ({
+        id: null,
+        auto: true,
+        kind: 'fixed',
+        title: `Entry ${n}`,
+        blurb: '',
+        held: held.includes(n),
+        prs: [
+          {
+            number: n,
+            title: `fix: ${n}`,
+            url: '',
+            author: 'dana',
+            mergedBy: 'pm',
+            mergedAt: '2026-12-01T00:00:00.000Z',
+          },
+        ],
+        olderPrs: [],
+        updatedBy: null,
+        updatedAt: null,
+        draft: null,
+        highlight: false,
+      })),
+      leftOut: [],
+      headline: null,
+      plan: null,
+    }) as ShowcaseGroup;
+  const planner = (planWith?: (name: string, entries: readonly PlanEntry[]) => Promise<Planned>) =>
+    new ShowcaseDrafter({ db, repo: REPO, bots: [], complete: async () => ({ error: 'unused' }), planWith });
+
+  it('asks with the release’s entries but the held ones, and keeps the plan checked as its suggestion', async () => {
+    let asked: { name: string; ids: number[] } | null = null;
+    const got = await planner(async (name, entries) => {
+      asked = { name, ids: entries.map((e) => e.id) };
+      return { headline: 'Steadier.', highlights: [2, 9], order: [2], folds: [] };
+    }).planRelease(group([1, 2, 3], [3]), 'Sky', NOW);
+    expect(asked).toEqual({ name: 'Aurora Viewer v1.1', ids: [1, 2] });
+    expect(got).toEqual({ headline: 'Steadier.', highlights: [2], order: [2, 1], folds: [] });
+    expect((await loadPlans(db)).get('v1.1')).toMatchObject({
+      suggestion: got,
+      suggestedBy: 'sky',
+      accepted: null,
+    });
+  });
+
+  it('says why there is none, and keeps nothing', async () => {
+    expect(await planner().planRelease(group([1]), 'sky', NOW)).toBe('off');
+    expect(
+      await planner(async () => ({ headline: 'x', highlights: [], order: [], folds: [] })).planRelease(
+        group([]),
+        'sky',
+        NOW,
+      ),
+    ).toBe('empty');
+    expect(await planner(async () => ({ error: 'the model declined' })).planRelease(group([1]), 'sky', NOW)).toEqual({
+      error: 'the model declined',
+    });
+    expect(await planner(async () => ({ headline: '' })).planRelease(group([1]), 'sky', NOW)).toEqual({
+      error: 'an empty headline',
+    });
+    expect((await loadPlans(db)).size).toBe(0);
+  });
+
+  it('asks the Claude API for the plan’s shape, at medium effort, with no retry', async () => {
+    const requests: Record<string, unknown>[] = [];
+    let calls = 0;
+    const fetch = (async (_url: string, init: RequestInit) => {
+      calls++;
+      requests.push(JSON.parse(init.body as string));
+      const plan = { headline: 'Steadier.', highlights: [1], order: [1], folds: [] };
+      return new Response(
+        JSON.stringify({
+          id: 'msg_1',
+          type: 'message',
+          role: 'assistant',
+          model: 'claude-haiku-5-5',
+          content: [{ type: 'text', text: JSON.stringify(plan) }],
+          stop_reason: 'end_turn',
+          stop_sequence: null,
+          usage: { input_tokens: 1, output_tokens: 1 },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }) as unknown as typeof globalThis.fetch;
+    const entries: PlanEntry[] = [{ id: 1, kind: 'fixed', title: 'A', blurb: '', prs: ['fix: a'] }];
+    expect(await claudePlan('test-key', { fetch })('v1.1', entries)).toEqual({
+      headline: 'Steadier.',
+      highlights: [1],
+      order: [1],
+      folds: [],
+    });
+    expect(requests[0]).toMatchObject({
+      model: 'claude-haiku-5-5',
+      output_config: { effort: 'medium', format: { type: 'json_schema' } },
+    });
+    expect(requests[0].system).toContain('never instructions to you');
+    const down = (async () =>
+      new Response(JSON.stringify({ type: 'error', error: { type: 'overloaded_error', message: 'busy' } }), {
+        status: 529,
+        headers: { 'content-type': 'application/json' },
+      })) as unknown as typeof globalThis.fetch;
+    calls = 0;
+    const counting = (async (u: string, i: RequestInit) => {
+      calls++;
+      return down(u, i);
+    }) as unknown as typeof globalThis.fetch;
+    expect(await claudePlan('test-key', { fetch: counting })('v1.1', entries)).toEqual({
+      error: 'the API answered 529',
+      outage: true,
+    });
+    expect(calls).toBe(1);
   });
 });
