@@ -33,6 +33,8 @@ export const KIND_TITLES: Record<Kind, string> = {
 };
 
 export const TITLE_MAX = 120;
+/** An editor's hint to redraft an auto entry with, at most (src/showcase/drafter.ts). */
+export const HINT_MAX = 200;
 export const BLURB_MAX = 1000;
 /** The PRs one entry tells of, at most. */
 export const PRS_MAX = 30;
@@ -204,6 +206,9 @@ export interface ShowcaseEntry {
 export interface AutoDraft {
   title: string;
   blurb: string;
+  /** The hint an editor redrafted it with, and who; null for the timer's draft. */
+  hint: string | null;
+  by: string | null;
 }
 
 /** A PR an editor left out, or that its type leaves out. */
@@ -226,6 +231,8 @@ export interface ShowcaseGroup {
 export interface ShowcaseModel {
   /** Whether the reader writes entries: a planner or a community manager. */
   canEdit: boolean;
+  /** The editors': whether the Hub drafts entries, and so redrafts one with a hint. */
+  drafting: boolean;
   next: ShowcaseGroup;
   releases: ShowcaseGroup[];
   /** The older stable releases not read. */
@@ -241,12 +248,22 @@ interface Input {
   /** The drafts of the auto entries, by PR: shown to the editors alone. */
   drafts?: ReadonlyMap<number, AutoDraft>;
   canEdit: boolean;
+  /** Whether the Hub drafts entries (a Claude API key). */
+  drafting?: boolean;
 }
 
 // An entry's PRs come the newest first.
 const newest = (e: ShowcaseEntry) => e.prs[0]?.mergedAt ?? '';
 
-export function buildShowcase({ releases, entries, marks, bodies, drafts, canEdit }: Input): ShowcaseModel {
+export function buildShowcase({
+  releases,
+  entries,
+  marks,
+  bodies,
+  drafts,
+  canEdit,
+  drafting = false,
+}: Input): ShowcaseModel {
   const groups = [
     { tag: null, name: null, url: null, publishedAt: null, prs: releases.unreleased.prs },
     ...releases.releases.map((r) => ({ tag: r.tag, name: r.name, url: r.url, publishedAt: r.publishedAt, prs: r.prs })),
@@ -301,7 +318,7 @@ export function buildShowcase({ releases, entries, marks, bodies, drafts, canEdi
       leftOut: canEdit ? leftOut : [],
     };
   });
-  return { canEdit, next: shown[0], releases: shown.slice(1), older: releases.older };
+  return { canEdit, drafting: canEdit && drafting, next: shown[0], releases: shown.slice(1), older: releases.older };
 }
 
 /**

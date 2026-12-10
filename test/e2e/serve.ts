@@ -10,6 +10,7 @@ import { UserGrants } from '../../src/auth/user-grants.js';
 import { buildServer } from '../../src/http/server.js';
 import { loadVapid } from '../../src/push/vapid.js';
 import { localBus } from '../../src/redis.js';
+import { ShowcaseDrafter } from '../../src/showcase/drafter.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
 import { WidgetService } from '../../src/widgets/service.js';
 import { QueueWorker } from '../../src/worker/queue.js';
@@ -66,7 +67,16 @@ const worker = new QueueWorker(db, async (p) => {
 });
 const app = await buildServer({
   db,
-  showcaseDrafts: true,
+  // Drafts with a stand-in for the Claude API: a hint shows in its blurb (showcase.spec.ts).
+  drafter: new ShowcaseDrafter({
+    db,
+    repo: REPO,
+    bots: [],
+    complete: async (p) => ({
+      title: 'The sign-in screen fits small windows',
+      blurb: p.hint ? `Redrafted: ${p.hint}.` : 'Its buttons no longer fall off the edge.',
+    }),
+  }),
   bus,
   widgets,
   webhookSecret: E2E_SECRET,

@@ -10,6 +10,7 @@ import type { Db } from '../db/client.js';
 import { registerPush } from '../push/routes.js';
 import type { Vapid } from '../push/vapid.js';
 import type { Bus } from '../redis.js';
+import type { ShowcaseDrafter } from '../showcase/drafter.js';
 import { webhookRoute } from '../webhooks/route.js';
 import type { WidgetService } from '../widgets/service.js';
 import { registerWork } from '../work/route.js';
@@ -49,8 +50,11 @@ export interface ServerDeps {
   logger?: FastifyBaseLogger;
   /** The area labels an idea picks from (hub.config.yaml `ideas.areas`); the Aurora Viewer's when not given. */
   ideaAreas?: readonly string[];
-  /** Whether the Showcase drafts its entries (a Claude API key): its drafts shown to the editors only then. */
-  showcaseDrafts?: boolean;
+  /**
+   * The Showcase's drafter, when it drafts (a Claude API key): its drafts
+   * shown to the editors only then, and redrafted with their hint.
+   */
+  drafter?: Pick<ShowcaseDrafter, 'redraft'>;
   /** The write path (docs/writes.md): its switches, and the worker to wake when a write is queued. */
   writes?: {
     claims: boolean;
@@ -227,7 +231,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       widgets: deps.widgets,
       teamMembers: members,
       issueActions: panelWrites.actionsFor,
-      showcaseDrafts: deps.showcaseDrafts ?? false,
+      showcaseDrafts: !!deps.drafter,
     });
     await registerQaRuns(app, {
       db: deps.db,
@@ -258,6 +262,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       db: deps.db,
       repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
+      drafter: deps.drafter,
     });
     await registerPlan(app, { widgets: deps.widgets, teamMembers: members, viewAs });
     await registerPriorities(app, {

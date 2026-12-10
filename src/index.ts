@@ -308,7 +308,7 @@ const app = await buildServer({
     queued: () => writer?.wake(),
   },
   ideaAreas: config.ideas.areas,
-  showcaseDrafts: !!drafter,
+  drafter: drafter ?? undefined,
   logger: log,
   widgets,
   webRoot,

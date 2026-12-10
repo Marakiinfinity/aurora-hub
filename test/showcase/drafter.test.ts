@@ -98,8 +98,8 @@ describe('the Showcase drafter', () => {
     expect(sent[0]).toMatchObject({ title: 'fix(net): a crash on teleport', issues: ['Teleporting home crashes'] });
     expect(await loadDrafts(db)).toEqual(
       new Map([
-        [1, { title: 'Title 1', blurb: 'Blurb 1.' }],
-        [2, { title: 'Title 2', blurb: 'Blurb 2.' }],
+        [1, { title: 'Title 1', blurb: 'Blurb 1.', hint: null, by: null }],
+        [2, { title: 'Title 2', blurb: 'Blurb 2.', hint: null, by: null }],
       ]),
     );
     // Drafted: not sent again.
@@ -112,7 +112,12 @@ describe('the Showcase drafter', () => {
     await db.update(pullRequests).set({ body: 'Rewritten.' }).where(eq(pullRequests.number, 1));
     answer = () => ({ title: 'Dark theme', blurb: 'Easier on the eyes.' });
     expect(await drafter().round(NOW)).toBe(1);
-    expect((await loadDrafts(db)).get(1)).toEqual({ title: 'Dark theme', blurb: 'Easier on the eyes.' });
+    expect((await loadDrafts(db)).get(1)).toEqual({
+      title: 'Dark theme',
+      blurb: 'Easier on the eyes.',
+      hint: null,
+      by: null,
+    });
   });
 
   it('counts no attempt for an outage, and stops the round at it', async () => {
@@ -155,6 +160,35 @@ describe('the Showcase drafter', () => {
     await drafter().round(NOW);
     // #1's old draft is gone, though nothing new was written; #2's stays.
     expect([...(await loadDrafts(db)).keys()]).toEqual([2]);
+  });
+
+  it('redrafts one PR with an editor’s hint, kept until the PR’s words change', async () => {
+    await drafter().round(NOW);
+    answer = (p) => ({ title: `Short ${p.number}`, blurb: `With ${p.hint}.` });
+    expect(await drafter().redraft(1, 'shorter', 'Sky', NOW)).toEqual({
+      title: 'Short 1',
+      blurb: 'With shorter.',
+      hint: 'shorter',
+      by: 'sky',
+    });
+    expect(sent.at(-1)).toMatchObject({ number: 1, hint: 'shorter' });
+    // The timer leaves it: drafted from the same words.
+    await drafter().round(NOW);
+    expect((await loadDrafts(db)).get(1)).toEqual({
+      title: 'Short 1',
+      blurb: 'With shorter.',
+      hint: 'shorter',
+      by: 'sky',
+    });
+    // A failure keeps it.
+    answer = () => ({ error: 'the model declined' });
+    expect(await drafter().redraft(1, 'again', 'pm', NOW)).toEqual({ error: 'the model declined' });
+    expect((await loadDrafts(db)).get(1)).toMatchObject({ title: 'Short 1', by: 'sky' });
+    // No auto entry: written (#5), internal (#3), a bot's (#4) or open (#6) PR.
+    expect(await drafter().redraft(5, null, 'pm', NOW)).toBe('not auto');
+    expect(await drafter().redraft(3, null, 'pm', NOW)).toBe('not auto');
+    expect(await drafter().redraft(4, null, 'pm', NOW)).toBe('missing');
+    expect(await drafter().redraft(6, null, 'pm', NOW)).toBe('missing');
   });
 
   it('keeps a failure, tries it again after a while, and gives up after a few', async () => {

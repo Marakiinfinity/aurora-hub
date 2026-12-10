@@ -1164,5 +1164,8 @@ export const showcaseDrafts = pgTable('showcase_drafts', {
   model: text('model').notNull(),
   error: text('error'),
   attempts: integer('attempts').notNull().default(0),
+  /** The hint an editor redrafted it with, and who (lower case); null for the timer's. */
+  hint: text('hint'),
+  by: text('by'),
   at: ts('at').notNull().defaultNow(),
 });

@@ -272,7 +272,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
               .where(and(eq(pullRequests.repoId, id), inArray(pullRequests.number, numbers)))
           ).map((r) => [r.number, r.body] as const),
     );
-    return buildShowcase({ releases: rels, entries, marks, bodies, drafts, canEdit });
+    return buildShowcase({ releases: rels, entries, marks, bodies, drafts, canEdit, drafting: !!o.showcaseDrafts });
   });
   // A planner's View as: the releases as the person's access shows them (src/http/viewer.ts).
   app.get('/api/plan/as/:login/releases', guarded, async (req, reply) => {

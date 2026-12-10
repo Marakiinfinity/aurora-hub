@@ -100,8 +100,8 @@ describe('the Showcase', () => {
 
   it("gives an auto entry's draft to the editors alone, never to a written entry", () => {
     const drafts = new Map([
-      [5, { title: 'Safe teleports', blurb: 'Teleporting home no longer crashes.' }],
-      [7, { title: 'Faster water', blurb: 'Water draws faster.' }],
+      [5, { title: 'Safe teleports', blurb: 'Teleporting home no longer crashes.', hint: null, by: null }],
+      [7, { title: 'Faster water', blurb: 'Water draws faster.', hint: 'short', by: 'cm' }],
     ]);
     const of = (canEdit: boolean, entries: EntryRow[] = []) =>
       buildShowcase({
@@ -120,7 +120,7 @@ describe('the Showcase', () => {
     // Written: the draft goes.
     expect(of(true, [entry(1, [5])]).next.entries.map((e) => [e.auto, e.draft])).toEqual([
       [false, null],
-      [true, { title: 'Faster water', blurb: 'Water draws faster.' }],
+      [true, { title: 'Faster water', blurb: 'Water draws faster.', hint: 'short', by: 'cm' }],
     ]);
   });
 

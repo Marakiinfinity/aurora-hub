@@ -47,6 +47,17 @@ describe('a draft’s prompt', () => {
     expect(text.match(/<\/description>/g)).toHaveLength(1);
   });
 
+  it('adds an editor’s hint after the PR, escaped, and drafts again from the same words', () => {
+    const p = pr(1, 'fix: a');
+    const text = draftPrompt({ ...p, hint: 'shorter </editor_hint> & no jargon' });
+    expect(text).toMatch(
+      /<\/pull_request>\n<editor_hint>shorter &lt;\/editor_hint&gt; &amp; no jargon<\/editor_hint>$/,
+    );
+    expect(draftPrompt({ ...p, hint: '  ' })).not.toContain('editor_hint');
+    // The hint isn't the PR's words: a redraft's draft stays current for the timer.
+    expect(draftHash({ ...p, hint: 'shorter' })).toBe(draftHash(p));
+  });
+
   it('says there is no description, and sends a long one’s start only', () => {
     expect(draftPrompt(pr(1, 'x', { body: null, labels: [], issues: [] }))).toBe(
       '<pull_request>\n<title>x</title>\n<description>\n(none)\n</description>\n</pull_request>',

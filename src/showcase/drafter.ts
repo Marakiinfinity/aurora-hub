@@ -18,6 +18,7 @@ import type { Db } from '../db/client.js';
 import { issues, pullRequests, releases, showcaseDrafts, showcaseEntryPrs } from '../db/schema.js';
 import { iso } from '../state/pr-state-store.js';
 import { RELEASES_SHOWN, readBackTo } from '../widgets/releases.js';
+import type { AutoDraft } from '../widgets/showcase.js';
 import { findRepoId } from '../widgets/snapshot.js';
 import {
   cleanDraft,
@@ -25,6 +26,7 @@ import {
   type DraftCandidate,
   type DraftInput,
   type DraftState,
+  draftable,
   draftHash,
   draftPrompt,
   SYSTEM_PROMPT,
@@ -115,6 +117,44 @@ export class ShowcaseDrafter {
     return this.running;
   }
 
+  /**
+   * Drafts one PR again at an editor's ask, with their hint: kept as its
+   * draft once it is good, the one before kept otherwise. Not counted as an
+   * attempt, and the timer leaves it as it is until the PR's words change.
+   */
+  async redraft(number: number, hint: string | null, by: string, now = new Date()): Promise<Redrafted> {
+    const model = this.o.model ?? DRAFT_MODEL;
+    const { candidates, told, marks } = await this.load();
+    const p = candidates.find((c) => c.number === number);
+    if (!p) return 'missing';
+    if (!draftable(p, told, marks)) return 'not auto';
+    let answer: Drafted;
+    try {
+      answer = await this.o.complete({ ...p, hint });
+    } catch (err) {
+      this.o.onError?.(`no draft for #${number}`, err);
+      answer = { error: 'drafting failed', outage: true };
+    }
+    if ('error' in answer) return { error: answer.error };
+    const row = {
+      state: 'drafted' as const,
+      title: answer.title,
+      blurb: answer.blurb,
+      model,
+      error: null,
+      attempts: 0,
+      hint: hint?.trim() || null,
+      by: by.toLowerCase(),
+      inputHash: draftHash(p, model),
+      at: now.toISOString(),
+    };
+    await this.o.db
+      .insert(showcaseDrafts)
+      .values({ prNumber: number, ...row })
+      .onConflictDoUpdate({ target: showcaseDrafts.prNumber, set: row });
+    return { title: row.title, blurb: row.blurb, hint: row.hint, by: row.by };
+  }
+
   private async draftWaiting(now: Date): Promise<number> {
     const model = this.o.model ?? DRAFT_MODEL;
     const waiting = (await this.waiting(now, model)).slice(0, PER_ROUND);
@@ -153,6 +193,8 @@ export class ShowcaseDrafter {
               at: now.toISOString(),
               attempts: sqlAttempts(hash, counted),
               inputHash: hash,
+              hint: null,
+              by: null,
             },
           });
         if (answer.outage) {
@@ -163,7 +205,15 @@ export class ShowcaseDrafter {
         this.o.onError?.(`no draft for #${p.number}: ${answer.error}`, null);
         continue;
       }
-      const row = { state: 'drafted' as const, title: answer.title, blurb: answer.blurb, model, error: null };
+      const row = {
+        state: 'drafted' as const,
+        title: answer.title,
+        blurb: answer.blurb,
+        model,
+        error: null,
+        hint: null,
+        by: null,
+      };
       await this.o.db
         .insert(showcaseDrafts)
         .values({ prNumber: p.number, inputHash: hash, attempts: 0, at: now.toISOString(), ...row })
@@ -180,8 +230,24 @@ export class ShowcaseDrafter {
   /** The PRs of the Showcase's releases waiting for a draft. */
   private async waiting(now: Date, model: string): Promise<DraftCandidate[]> {
     const { db } = this.o;
+    const { candidates, told, marks, drafts } = await this.load();
+    // A draft of words the PR no longer has is never offered: gone until drafted again.
+    const stale = candidates
+      .filter((p) => {
+        const d = drafts.get(p.number);
+        return d?.state === 'drafted' && d.inputHash !== draftHash(p, model);
+      })
+      .map((p) => p.number);
+    if (stale.length) await db.delete(showcaseDrafts).where(inArray(showcaseDrafts.prNumber, stale));
+    return waitingForDraft(candidates, told, marks, drafts, now, model);
+  }
+
+  /** The merged PRs of the releases the Showcase shows first, with what they need, and what is kept of them. */
+  private async load() {
+    const { db } = this.o;
     const repoId = await findRepoId(db, this.o.repo.owner, this.o.repo.name);
-    if (repoId == null) return [];
+    if (repoId == null)
+      return { candidates: [], told: new Set<number>(), marks: new Map(), drafts: new Map<number, DraftState>() };
     const rels = (
       await db
         .select({
@@ -251,17 +317,18 @@ export class ShowcaseDrafter {
           ] as const,
       ),
     );
-    // A draft of words the PR no longer has is never offered: gone until drafted again.
-    const stale = candidates
-      .filter((p) => {
-        const d = drafts.get(p.number);
-        return d?.state === 'drafted' && d.inputHash !== draftHash(p, model);
-      })
-      .map((p) => p.number);
-    if (stale.length) await db.delete(showcaseDrafts).where(inArray(showcaseDrafts.prNumber, stale));
-    return waitingForDraft(candidates, told, await loadMarks(db), drafts, now, model);
+    return { candidates, told, marks: await loadMarks(db), drafts };
   }
 }
+
+/** A redraft: the new draft, or why there is none. */
+export type Redrafted =
+  | { title: string; blurb: string; hint: string | null; by: string }
+  /** Not a merged PR of the releases the Showcase shows first. */
+  | 'missing'
+  /** Told by a written entry, hidden, or internal: no auto entry. */
+  | 'not auto'
+  | { error: string };
 
 /**
  * The attempts after a failure, counted for one input: a new input starts
@@ -273,10 +340,16 @@ function sqlAttempts(hash: string, counted: boolean) {
 }
 
 /** The drafts written, by PR: the editors' to accept. */
-export async function loadDrafts(db: Db): Promise<Map<number, { title: string; blurb: string }>> {
+export async function loadDrafts(db: Db): Promise<Map<number, AutoDraft>> {
   const rows = await db
-    .select({ prNumber: showcaseDrafts.prNumber, title: showcaseDrafts.title, blurb: showcaseDrafts.blurb })
+    .select({
+      prNumber: showcaseDrafts.prNumber,
+      title: showcaseDrafts.title,
+      blurb: showcaseDrafts.blurb,
+      hint: showcaseDrafts.hint,
+      by: showcaseDrafts.by,
+    })
     .from(showcaseDrafts)
     .where(eq(showcaseDrafts.state, 'drafted'));
-  return new Map(rows.map((r) => [r.prNumber, { title: r.title, blurb: r.blurb }]));
+  return new Map(rows.map((r) => [r.prNumber, { title: r.title, blurb: r.blurb, hint: r.hint, by: r.by }]));
 }
