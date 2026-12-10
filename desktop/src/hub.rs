@@ -157,6 +157,21 @@ impl Client {
 }
 
 impl Client {
+    /// Where each task of `machine` stands (GET /api/work/briefing).
+    pub fn briefing(&self, machine: &str) -> Result<crate::briefing::Briefing, Error> {
+        let mut res = self
+            .agent
+            .get(format!("{}/api/work/briefing", self.base))
+            .query("machine", machine)
+            .header("Authorization", format!("Bearer {}", self.token))
+            .call()
+            .map_err(|e| Error::Network(e.to_string()))?;
+        check(&mut res)?;
+        res.body_mut()
+            .read_json()
+            .map_err(|e| Error::Network(e.to_string()))
+    }
+
     /// The Act now count and the notices (GET /api/work/act).
     pub fn act(&self) -> Result<Act, Error> {
         let mut res = self
@@ -298,6 +313,20 @@ mod tests {
             }]
         );
         assert!(server.join().unwrap()[0].starts_with("GET /api/work/act "));
+    }
+
+    #[test]
+    fn reads_its_tasks_briefing_for_this_pc() {
+        let (address, server) = stand_in(vec![(
+            200,
+            r#"{"at":"2026-12-09T12:00:00Z","tasks":[{"name":"red-ci","lines":["PR #43: Fix the failing checks"]}]}"#,
+        )]);
+        let client = Client::new(&address, "test-token").unwrap();
+        let b = client.briefing("my desk").unwrap();
+        assert_eq!(b.tasks[0].name, "red-ci");
+        assert_eq!(b.tasks[0].lines, vec!["PR #43: Fix the failing checks"]);
+        // The PC's name, encoded.
+        assert!(server.join().unwrap()[0].starts_with("GET /api/work/briefing?machine=my%20desk "));
     }
 
     #[test]

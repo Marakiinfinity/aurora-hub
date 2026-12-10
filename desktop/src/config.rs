@@ -35,6 +35,9 @@ pub struct Config {
     /// Seconds a session waits before a notification; 0 turns them off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notify_after_seconds: Option<u64>,
+    /// Brief Claude at a session's start (crate::briefing); absent: on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brief: Option<bool>,
     /// Saved from the app's settings window: until then the settings are the
     /// script's, and the app does not report (both would send for this PC).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -54,6 +57,10 @@ impl Config {
             .as_deref()
             .filter(|s| !s.is_empty())
             .unwrap_or("Aurora-Viewer/Aurora-Viewer")
+    }
+
+    pub fn brief(&self) -> bool {
+        self.brief != Some(false)
     }
 
     pub fn notify_after(&self) -> u64 {
@@ -114,6 +121,10 @@ impl Paths {
     /// The hook's record per Claude Code session.
     pub fn session_dir(&self) -> PathBuf {
         self.dir.join("sessions")
+    }
+    /// Each task's briefing, and what each session was shown of it.
+    pub fn briefing_dir(&self) -> PathBuf {
+        self.dir.join("briefing")
     }
     /// The token, where no credential store answers (a Linux session without a Secret Service).
     pub fn token_file(&self) -> PathBuf {
