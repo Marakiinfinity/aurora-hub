@@ -93,7 +93,10 @@ counts, and `claimedBy` names it then), `qa` (the board's QA field, when the
 reader sees QA work), `milestone`, `epic`, `sub` (an epic's sub-issues: all
 and closed), `createdAt`, `updatedAt`, `closedAt`, `prs` (the open PRs that
 close it or refer to it on a `Refs #n` line, each with its lane in the pipeline, as on a person's page) and `merged` (the
-merged ones the reader may see, latest first; both kinds too). The Hub keeps no issue's
+merged ones the reader may see, latest first; both kinds too) and, for an open
+issue, `agents` (the Claude sessions on it now, per PC: `login`, `machine`,
+`working`, `waiting`; [live agents](reporter.md#live-agents)). A PR's view
+carries its author's the same way, as `agents`. The Hub keeps no issue's
 text or comments: GitHub has them, a link away. An issue the reader may not
 see, a bot's, or one the Hub doesn't have is a 404. `github` says what the
 reader may write on it from the Hub, or null with `writes.issues` off or

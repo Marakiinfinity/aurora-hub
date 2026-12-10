@@ -989,7 +989,8 @@ on Builds.
   planner or a maintainer, each after a comment (the summary, or why),
   with the draft check holding back what a comment may not say
   ([writes](writes.md#from-the-issue-panel)). It shows the PR's branch, dates,
-  labels, who is reviewing it, the issues it closes (**Closes**) and those its
+  labels, who is reviewing it, its author's Claude sessions on it now
+  (**Claude now**: who, on which PC, how many working and waiting), the issues it closes (**Closes**) and those its
   description refers to (**Refs**). Its checks are
   listed failed first, each linking to its run (`detailsUrl` / `targetUrl`,
   read with every PR). The last review shows its verdict, its reason and
