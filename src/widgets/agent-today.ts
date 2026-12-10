@@ -179,6 +179,7 @@ const ROLE_NAME: Record<Hat, string> = {
   dev: 'Dev',
   maintainer: 'Maintainer',
   qa: 'QA',
+  community: 'Community',
   contributor: 'Contributor',
   planner: 'Planner',
 };

@@ -667,6 +667,9 @@ describe('a person’s work', () => {
     expect(workRoles(['maintainer'])).toEqual(['dev', 'maintainer']);
     expect(workRoles(['contributor'])).toEqual(['contributor']);
     expect(workRoles(['qa'])).toEqual(['qa']);
+    // A community manager alone has no dev hat: Today isn't theirs.
+    expect(workRoles(['community'])).toEqual(['community']);
+    expect(workRoles(['dev', 'community'])).toEqual(['dev', 'community']);
     expect(workRoles(['team'])).toEqual(['dev']);
     expect(workRoles([])).toEqual(['dev']);
     expect(workRoles(['planner'])).toEqual(['planner']);

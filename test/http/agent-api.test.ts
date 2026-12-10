@@ -85,7 +85,7 @@ describe('GET /api/v1/today', () => {
 
   it('refuses a role, stage or format it does not know, or a role that is not theirs', async () => {
     for (const [q, error] of [
-      ['role=boss', /role is one of dev, maintainer, qa, contributor, planner, or all/],
+      ['role=boss', /role is one of dev, maintainer, qa, community, contributor, planner, or all/],
       ['role=qa', /not one of your roles: dev, planner/],
       ['stage=act,later', /stage is a list of act, next, flight, others/],
       ['stage=parked', /stage is a list/],

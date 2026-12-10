@@ -352,7 +352,7 @@ describe('the Access window', () => {
   it('lists the roles, the people and the history', async () => {
     const a = (await get('pm', '/api/access')).json();
     // Every fixed role, in order, whoever has it; the planner's locked.
-    expect(a.roleNames).toEqual(['planner', 'maintainer', 'dev', 'qa', 'contributor']);
+    expect(a.roleNames).toEqual(['planner', 'maintainer', 'dev', 'qa', 'community', 'contributor']);
     expect(a.roles).toEqual([
       { role: 'planner', teams: [], logins: [], rule: expect.objectContaining({ qa: 'all' }), locked: true },
       {
@@ -364,6 +364,14 @@ describe('the Access window', () => {
       },
       { role: 'dev', teams: ['Devs'], logins: [], rule: expect.objectContaining({ qa: 'none' }), locked: false },
       { role: 'qa', teams: ['QA'], logins: [], rule: null, locked: false },
+      // Seeded by its migration: every PR and issue, no QA work.
+      {
+        role: 'community',
+        teams: [],
+        logins: [],
+        rule: { prs: { level: 'all', labels: [] }, issues: { level: 'all', labels: [] }, qa: 'none' },
+        locked: false,
+      },
       // Seeded for the people listed by login, before any is.
       { role: 'contributor', teams: [], logins: [], rule: expect.objectContaining({ qa: 'none' }), locked: false },
     ]);
@@ -389,6 +397,7 @@ describe('the Access window', () => {
     expect(a.log.map((l: { by: string; text: string }) => `${l.by} ${l.text}`)).toEqual([
       'hub added the sign-in team QA, as qa, from hub.config.yaml',
       'hub added the sign-in team Devs, as dev, from hub.config.yaml',
+      "hub set the community role's rule: PRs all, issues all, QA none",
       "hub set the maintainer role's rule: PRs all, issues all, QA none",
       "hub set the dev role's rule: PRs their own, areas and Focus, issues their own and areas, QA none",
       "hub set the contributor role's rule: PRs their own, issues their own, QA none",
@@ -478,6 +487,7 @@ describe('the sign-in teams', () => {
       'maintainer: ',
       'dev: Devs',
       'qa: QA',
+      'community: ',
       'contributor: QA Mac',
     ]);
     // The same role again changes nothing.

@@ -343,6 +343,33 @@ describe('the dev areas migration', () => {
   });
 });
 
+describe('the community role migration', () => {
+  it('gives the community role every PR and issue and no QA work, the first time only', async () => {
+    const { testDbBefore } = await import('../helpers/db.js');
+    const { client, migrateRest } = await testDbBefore('0052_community-role');
+    await migrateRest();
+    const rules = await client.query(`SELECT rule, set_by FROM access_rules WHERE scope = 'role:community'`);
+    expect(rules.rows).toEqual([{ rule: rule(all, all, 'none'), set_by: 'hub' }]);
+    const log = await client.query(`SELECT 1 FROM access_log WHERE text LIKE '%community role%'`);
+    expect(log.rows).toHaveLength(1);
+    await client.close();
+  });
+
+  it('keeps a rule a planner set for the role before', async () => {
+    const { testDbBefore } = await import('../helpers/db.js');
+    const { client, migrateRest } = await testDbBefore('0052_community-role');
+    await client.query(
+      `INSERT INTO access_rules (scope, rule, set_by) VALUES ('role:community', '{"prs":{"level":"mine","labels":[]},"issues":{"level":"all","labels":[]},"qa":"none"}'::jsonb, 'pat')`,
+    );
+    await migrateRest();
+    const rules = await client.query(`SELECT rule, set_by FROM access_rules WHERE scope = 'role:community'`);
+    expect(rules.rows).toEqual([{ rule: rule(mine, all, 'none'), set_by: 'pat' }]);
+    const log = await client.query(`SELECT 1 FROM access_log WHERE text LIKE '%community role%'`);
+    expect(log.rows).toHaveLength(0);
+    await client.close();
+  });
+});
+
 describe('scopeSnapshot', () => {
   const snap = {
     computedAt: '2026-11-27T12:00:00Z',
@@ -509,15 +536,16 @@ describe('the access migration', () => {
       { login: 'bob', roles: ['dev'] },
     ]);
     const rules = await client.query<{ scope: string; rule: unknown }>('SELECT scope, rule FROM access_rules');
-    // 0034 moves the seeded dev rule to their own work and their areas', and gives maintainers everything.
+    // 0034 moves the seeded dev rule to their own work and their areas', and gives maintainers everything; 0052 seeds the community managers'.
     expect(rules.rows).toEqual(
       expect.arrayContaining([
         { scope: 'role:dev', rule: rule(focus, areas, 'none') },
         { scope: 'role:contributor', rule: rule(mine, mine, 'none') },
         { scope: 'role:maintainer', rule: rule(all, all, 'none') },
+        { scope: 'role:community', rule: rule(all, all, 'none') },
       ]),
     );
-    expect(rules.rows).toHaveLength(3);
+    expect(rules.rows).toHaveLength(4);
     await client.close();
   });
 });
@@ -551,8 +579,8 @@ describe('the fixed roles migration', () => {
     // A person's rule stays: it reads as exceptions now.
     expect(
       (await rows('SELECT scope FROM access_rules ORDER BY scope')).map((r) => (r as { scope: string }).scope),
-      // role:maintainer comes with 0034.
-    ).toEqual(['carla', 'role:dev', 'role:maintainer']);
+      // role:maintainer comes with 0034, role:community with 0052.
+    ).toEqual(['carla', 'role:community', 'role:dev', 'role:maintainer']);
     expect(await rows('SELECT login, roles FROM users ORDER BY login')).toEqual([
       { login: 'ann', roles: ['contributor', 'dev'] },
       { login: 'bob', roles: ['contributor'] },

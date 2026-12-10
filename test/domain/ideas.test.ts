@@ -4,11 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { canVote, draftOf, isSimilar, issueOf, likeness, scoreOf, stageOf, voteOf } from '../../src/domain/ideas.js';
 
 describe('who votes', () => {
-  it('is the team: a planner, maintainer, dev or QA; not a contributor alone', () => {
+  it('is the team: a planner, maintainer, dev, QA or community manager; not a contributor alone', () => {
     expect(canVote(['planner'])).toBe(true);
     expect(canVote(['maintainer'])).toBe(true);
     expect(canVote(['dev'])).toBe(true);
     expect(canVote(['qa'])).toBe(true);
+    expect(canVote(['community'])).toBe(true);
     expect(canVote(['contributor', 'qa'])).toBe(true);
     expect(canVote(['contributor'])).toBe(false);
     // No role: the work engine takes them for a dev, but the votes open issues.

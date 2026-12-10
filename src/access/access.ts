@@ -16,11 +16,12 @@ import type { Snapshot } from '../widgets/model.js';
 /**
  * The Hub's roles, fixed: a sign-in team or a sign-in login gives one of
  * them. Planners see everything and steer; maintainers are devs who also
- * merge; QA test; contributors (outside the team, often) take the issues
- * offered to them. Any other name, from before they were fixed, became
- * `contributor` (drizzle/0030).
+ * merge; QA test; community managers tell the users what is coming
+ * (#146); contributors (outside the team, often) take the issues offered to
+ * them. Any other name, from before they were fixed, became `contributor`
+ * (drizzle/0030).
  */
-export const ROLES = ['planner', 'maintainer', 'dev', 'qa', 'contributor'] as const;
+export const ROLES = ['planner', 'maintainer', 'dev', 'qa', 'community', 'contributor'] as const;
 export type Role = (typeof ROLES)[number];
 export const isRole = (r: unknown): r is Role => (ROLES as readonly unknown[]).includes(r);
 
@@ -374,11 +375,19 @@ export const QA_ROLE = 'qa';
  */
 export const MAINTAINER_ROLE = 'maintainer';
 
-/** The Hub's five hats, for the homes, the sidebar, the role selector and the tags of a person's work. */
-export type Hat = 'dev' | 'maintainer' | 'qa' | 'planner' | 'contributor';
+/**
+ * The role of a community manager: they read the board, the PRs and the
+ * releases to tell the users what is coming (#146), with no review, QA or
+ * claim of their own.
+ */
+export const COMMUNITY_ROLE = 'community';
+
+/** The Hub's six hats, for the homes, the sidebar, the role selector and the tags of a person's work. */
+export type Hat = 'dev' | 'maintainer' | 'qa' | 'community' | 'planner' | 'contributor';
 
 /**
- * The hats `roles` give: `qa` a QA, `contributor` a contributor, `planner` a
+ * The hats `roles` give: `qa` a QA, `community` a community manager,
+ * `contributor` a contributor, `planner` a
  * planner, `dev` a dev, and `maintainer` a dev who is a maintainer too
  * (their moves on the team's PRs have a hat of their own); with no role, a
  * dev. The server's work engine and the web app's sidebar both read it.
@@ -389,13 +398,14 @@ export function workRoles(roles: readonly string[] | undefined): Hat[] {
   if (r.includes('dev') || r.includes(MAINTAINER_ROLE)) out.push('dev');
   if (r.includes(MAINTAINER_ROLE)) out.push('maintainer');
   if (r.includes(QA_ROLE)) out.push('qa');
+  if (r.includes(COMMUNITY_ROLE)) out.push('community');
   if (r.includes(LOGIN_ROLE)) out.push('contributor');
   if (r.includes(PLANNER_ROLE)) out.push('planner');
   return out.length ? out : ['dev'];
 }
 
 /** Every hat, in the role selector's order. */
-export const HATS: readonly Hat[] = ['dev', 'maintainer', 'qa', 'contributor', 'planner'];
+export const HATS: readonly Hat[] = ['dev', 'maintainer', 'qa', 'community', 'contributor', 'planner'];
 
 /**
  * Which role view an item of `role` shows in, for someone wearing `hats`:

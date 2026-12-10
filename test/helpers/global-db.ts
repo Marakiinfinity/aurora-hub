@@ -26,6 +26,7 @@ const BEFORE = [
   '0031_focus-and-areas',
   '0034_dev-areas-access',
   '0038_area-epics',
+  '0052_community-role',
 ];
 
 declare module 'vitest' {

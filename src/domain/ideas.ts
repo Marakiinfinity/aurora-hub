@@ -5,10 +5,11 @@
 export const TITLE_MAX = 120;
 export const BODY_MAX = 4000;
 
-const TEAM_ROLES = ['planner', 'maintainer', 'dev', 'qa'];
+const TEAM_ROLES = ['planner', 'maintainer', 'dev', 'qa', 'community'];
 
 /**
- * The team proposes and votes: a planner, maintainer, dev or QA, named so.
+ * The team proposes and votes: a planner, maintainer, dev, QA or community
+ * manager, named so.
  * A contributor alone doesn't, nor anyone with no role (whom the work
  * engine takes for a dev): the votes open issues on GitHub.
  */
