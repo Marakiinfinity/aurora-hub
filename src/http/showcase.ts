@@ -223,11 +223,9 @@ export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions)
     if (!owner && !canEditShowcase(user(req).roles))
       return reply.code(403).send({ error: 'only an owner, a planner or a community manager reads the drafts’ usage' });
     if (!o.drafter) return { drafting: false } satisfies ShowcaseUsage;
-    const [months, overview, last] = await Promise.all([
-      loadUsage(o.db, new Date()),
-      o.drafter.backfillOverview(),
-      o.drafter.lastBackfill(),
-    ]);
+    const [months, last] = await Promise.all([loadUsage(o.db, new Date()), o.drafter.lastBackfill()]);
+    // One under way: nothing to start, and the page asks every minute meanwhile.
+    const overview = last?.state === 'running' ? null : await o.drafter.backfillOverview();
     return {
       drafting: true,
       months,

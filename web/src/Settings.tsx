@@ -368,6 +368,9 @@ const count = (n: number) => n.toLocaleString('en');
 const monthName = (month: string) =>
   new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const entries = (n: number) => (n === 1 ? 'entry' : 'entries');
+/** A batch's cost said first: roughly, and never "about < $0.01". */
+const estimated = (n: number | null) =>
+  n === null ? 'a cost the Hub has no price for' : n < 0.01 ? 'under a cent' : `about ${dollars(n)}`;
 
 /**
  * What the Showcase's drafts cost on the Claude API (docs/showcase.md,
@@ -469,11 +472,18 @@ function ShowcaseDrafts() {
                 type="button"
                 className="button primary"
                 disabled={start.isPending}
-                onClick={() => start.mutate()}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      `Draft ${count(backfill.waiting)} older ${entries(backfill.waiting)} with the Claude API, for ${estimated(backfill.estimate)}? They are sent at once, and billed.`,
+                    )
+                  )
+                    start.mutate();
+                }}
               >
                 Draft {count(backfill.waiting)} older {entries(backfill.waiting)}
               </button>
-              <span className="muted">about {dollars(backfill.estimate)}</span>
+              <span className="muted">{estimated(backfill.estimate)}</span>
             </div>
           ) : null}
         </>

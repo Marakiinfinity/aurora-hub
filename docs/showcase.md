@@ -130,9 +130,11 @@ goes to Anthropic's API (the repository is public: the owner agreed).
 
 The timer drafts the releases the page shows first. The older ones, behind
 **Show older**, are drafted when an owner asks, in Settings (the owner's
-choice): **Draft N older entries** sends every auto entry of a release
-older than those with no draft of its words now, in one batch of
-Anthropic's Batch API, at half price, with its cost said first, roughly.
+choice). **Draft N older entries** sends, in one batch of Anthropic's
+Batch API at half price, every auto entry of those older releases that has
+no draft of its PR's words now, once the owner confirms its cost, said
+roughly: from the tokens the timer's own drafts used once it has written a
+few, else from the prompts' length.
 
 - One batch at a time: the button shows again once it has ended. A batch
   ends within a day, most within an hour; the timer looks at it every two
@@ -143,10 +145,12 @@ Anthropic's Batch API, at half price, with its cost said first, roughly.
   is dropped. An editor's redraft, or the timer's draft of the same words,
   is never written over.
 - A refused, unusable, errored or expired draft is counted, not tried
-  again: another batch sends it again. A batch that couldn't be sent, or
-  that Anthropic no longer knows, frees the slot.
-- Once kept, the timer keeps an older draft up to date as any other: a
-  PR's words changed, its draft is dropped and drafted again.
+  again: another batch sends it again. A batch that couldn't be sent, that
+  Anthropic no longer knows, or whose drafts can't be read three days after
+  it started, frees the slot. Sending is never retried on its own: a
+  batch is paid for, and a retry could send it twice.
+- Once kept, the timer checks an older draft every hour, not every round:
+  a PR's words changed, its draft is dropped and drafted again.
 
 ### Usage and cost
 

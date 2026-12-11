@@ -2,6 +2,7 @@
 // and the community managers write entries and mark PRs, from the Hub's own
 // page; an entry tells only of merged PRs, each in one entry.
 
+import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ownersOf } from '../../src/auth/roster.js';
@@ -575,6 +576,29 @@ describe('the drafts’ usage and backfill routes', () => {
     expect((await start('pm', 'https://elsewhere.example.test')).statusCode).toBe(403);
     // One release: no older one to backfill.
     expect((await start('pm')).json()).toEqual({ error: 'every older entry has a draft' });
+    // Five more, older: #1 is of a release older than the five shown.
+    await db.insert(releases).values(
+      [2, 3, 4, 5, 6].map((n) => ({
+        id: n,
+        repoId: REPO.id,
+        tag: `v0.${n}`,
+        name: `v0.${n}`,
+        url: `https://github.com/x/releases/tag/v0.${n}`,
+        publishedAt: `2026-0${n + 2}-01T00:00:00.000Z`,
+      })),
+    );
+    await db.update(pullRequests).set({ mergedAt: '2026-01-10T00:00:00.000Z' }).where(eq(pullRequests.number, 1));
+    // An owner who turned their planner access off still starts it.
+    await ownersOf(db, ['pm']).setPlanner('pm', 1, false);
+    const started = await start('pm');
+    expect(started.statusCode).toBe(202);
+    expect(started.json()).toEqual({ prs: 1 });
+    expect((await start('pm')).json()).toEqual({ error: 'a backfill is under way' });
+    // Under way: the estimate isn't asked for, and nothing is offered to start.
+    expect(((await usage('pm', batched)).json() as ShowcaseUsage & { drafting: true }).backfill).toMatchObject({
+      canStart: false,
+      last: { state: 'running', prs: 1, by: 'pm' },
+    });
     await batched.close();
     expect((await send('pm', 'POST', '/api/showcase/backfill')).json()).toEqual({ error: 'the Hub has no Batch API' });
   });

@@ -2,6 +2,7 @@
 // the older releases' auto entries drafted in one batch at an owner's ask,
 // read once it has ended; and every call's tokens kept for Settings.
 
+import Anthropic from '@anthropic-ai/sdk';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '../../src/db/client.js';
@@ -40,6 +41,7 @@ let sent: BatchRequest[][];
 let state: 'running' | 'ended' | 'gone';
 let results: (requests: BatchRequest[]) => BatchResult[];
 let submitFails: boolean;
+let unreadable: unknown;
 
 const pr = (number: number, title: string, mergedAt: string, over: object = {}) => ({
   repoId: REPO.id,
@@ -64,6 +66,7 @@ const batches: Batches = {
     return state;
   },
   async *results(id) {
+    if (unreadable) throw unreadable;
     const requests = sent[Number(id.slice('batch-'.length)) - 1] ?? [];
     yield* results(requests);
   },
@@ -89,6 +92,7 @@ beforeEach(async () => {
   state = 'running';
   results = (requests) => requests.map(drafted);
   submitFails = false;
+  unreadable = undefined;
   await upsertRepoInfo(db, REPO);
   // Six stable releases: the timer drafts what merged since the oldest, v1.0; the backfill what came before.
   await db.insert(releases).values(
@@ -223,7 +227,8 @@ describe('the Showcase backfill', () => {
     expect(drafts.has(1)).toBe(false);
     expect(drafts.has(2)).toBe(false);
     expect(drafts.get(9)).toEqual({ title: 'An editor’s', blurb: 'Kept.', hint: 'shorter', by: 'sky' });
-    expect(await backfills()).toEqual([expect.objectContaining({ state: 'ended', drafted: 0, failed: 3 })]);
+    // The one declined is counted; the three dropped are neither drafted nor failed.
+    expect(await backfills()).toEqual([expect.objectContaining({ state: 'ended', drafted: 0, failed: 1 })]);
   });
 
   it('frees the slot when the batch isn’t sent, is gone, or was never sent', async () => {
@@ -237,14 +242,59 @@ describe('the Showcase backfill', () => {
     state = 'gone';
     await drafter().round(NOW);
     expect((await backfills()).map((b) => b.state)).toEqual(['failed', 'failed']);
-    // A start the Hub stopped before it sent its batch: freed after ten minutes.
+    // A start the Hub stopped before it sent its batch: freed after half an hour.
     await db
       .insert(showcaseBackfills)
       .values({ batchId: '', state: 'running', prs: 2, by: 'pm', startedAt: NOW.toISOString() });
-    await drafter().round(new Date(NOW.getTime() + 60_000));
-    expect((await backfills()).at(-1)?.state).toBe('running');
     await drafter().round(new Date(NOW.getTime() + 10 * 60_000));
+    expect((await backfills()).at(-1)?.state).toBe('running');
+    await drafter().round(new Date(NOW.getTime() + 30 * 60_000));
     expect((await backfills()).at(-1)).toMatchObject({ state: 'failed', error: 'never sent' });
+  });
+
+  it('gives up a batch whose drafts are gone, or can’t be read for three days', async () => {
+    await drafter().startBackfill('pm', NOW);
+    state = 'ended';
+    unreadable = new Error('a decode error');
+    const errors: string[] = [];
+    const logging = new ShowcaseDrafter({
+      db,
+      repo: REPO,
+      bots: [],
+      complete: async () => ({ error: 'not here', outage: true }),
+      batches,
+      onError: (msg) => errors.push(msg),
+    });
+    // Tried again each round meanwhile, the timer's drafts still written.
+    await logging.round(new Date(NOW.getTime() + 3_600_000));
+    expect(errors).toContain('the showcase backfill could not be read');
+    expect((await backfills())[0]?.state).toBe('running');
+    await logging.round(new Date(NOW.getTime() + 3 * 24 * 3_600_000));
+    expect((await backfills())[0]).toMatchObject({ state: 'failed', error: 'its drafts could not be read' });
+    // Results the API no longer keeps: given up at once.
+    unreadable = new Anthropic.NotFoundError(404, { type: 'error' }, 'not found', new Headers());
+    await drafter().startBackfill('pm', NOW);
+    await drafter().round(NOW);
+    expect((await backfills())[1]).toMatchObject({ state: 'failed', error: 'the API no longer has its drafts' });
+  });
+
+  it('estimates the cost from the timer’s drafts once it has written a few', async () => {
+    const before = (await drafter().backfillOverview())?.estimate;
+    // Five drafts of 10,000 tokens in and 1,000 out each: 2 waiting cost twice that, at half price.
+    await recordUsage(
+      db,
+      'draft',
+      'claude-haiku-5-5',
+      { input: 50_000, output: 5_000, cacheRead: 0, cacheWrite: 0 },
+      NOW,
+      5,
+    );
+    const after = (await drafter().backfillOverview())?.estimate;
+    expect(after).toBeCloseTo(
+      costOf('claude-haiku-5-5', { input: 20_000, output: 2_000, cacheRead: 0, cacheWrite: 0 }, true) ?? 0,
+      10,
+    );
+    expect(after).not.toBe(before);
   });
 });
 
@@ -362,6 +412,17 @@ describe('the Batch API', () => {
       ],
     });
     expect(await api.state('msgbatch_1')).toBe('ended');
+    // Its upload is paid: an error is never sent again on its own.
+    let creates = 0;
+    const failing = (async (url: string, init: RequestInit) => {
+      if (url.endsWith('/v1/messages/batches') && init.method === 'POST') creates++;
+      return new Response(JSON.stringify({ type: 'error', error: { type: 'api_error', message: 'x' } }), {
+        status: 500,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof globalThis.fetch;
+    await expect(claudeBatches('test-key', { fetch: failing }).submit([{ id: 'pr-1-a', input }])).rejects.toThrow();
+    expect(creates).toBe(1);
     expect(await api.state('msgbatch_gone')).toBe('gone');
     const got: BatchResult[] = [];
     for await (const r of api.results('msgbatch_1')) got.push(r);

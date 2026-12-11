@@ -353,15 +353,17 @@ describe('the Claude API drafts', () => {
       error: 'the model declined',
       usage: { input: 10, output: 10, cacheRead: 0, cacheWrite: 0 },
     });
-    // A refusal in prose, or an answer cut short: the SDK can't parse it, and says so by throwing.
-    for (const over of [
-      { content: [{ type: 'text', text: 'I can’t help with that.' }], stop_reason: 'refusal' },
-      { content: [{ type: 'text', text: '{"title": "Cl' }], stop_reason: 'max_tokens' },
-      { content: [{ type: 'text', text: '{"title": 3}' }] },
-    ]) {
+    // A refusal in prose, an answer cut short, or the wrong shape: answered, so their tokens are billed and kept.
+    for (const [over, error] of [
+      [{ content: [{ type: 'text', text: 'I can’t help with that.' }], stop_reason: 'refusal' }, 'the model declined'],
+      [{ content: [{ type: 'text', text: '{"title": "Cl' }], stop_reason: 'max_tokens' }, 'the answer was cut short'],
+      [{ content: [{ type: 'text', text: '{"title": 3}' }] }, 'the answer could not be read'],
+      [{ content: [{ type: 'text', text: 'Sure! Here it is.' }] }, 'the answer could not be read'],
+    ] as const) {
       const unread = api(200, message(over));
       expect(await claudeComplete('test-key', { fetch: unread.fetch })(input)).toEqual({
-        error: 'the answer could not be read',
+        error,
+        usage: { input: 10, output: 10, cacheRead: 0, cacheWrite: 0 },
       });
     }
     // The API's errors are an outage, not the answer's fault.
