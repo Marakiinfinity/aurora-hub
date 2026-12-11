@@ -6,6 +6,38 @@
 
 import { expect, test } from '@playwright/test';
 
+// First in the file: the next release as the fixture has it, before the test below writes it.
+test("a community manager's to-do leads to what waits on them, counted in the sidebar; a dev has none", async ({
+  page,
+  context,
+}) => {
+  await context.addCookies([{ name: 'e2e-as', value: 'sky', url: 'http://localhost:18087' }]);
+  await page.goto('/auth/login');
+  await page.goto('/showcase');
+  const todo = page.getByRole('region', { name: /To do/ });
+  // #61 has no What it is for: nothing a user reads but its title (drafted meanwhile, its draft to accept).
+  const line = todo.getByRole('link', { name: /\(#61\)$/ });
+  await expect(line).toBeVisible();
+  // #60 reads its What it is for: nothing to do.
+  await expect(todo.getByRole('link', { name: /\(#60\)$/ })).toHaveCount(0);
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Pages' })
+      .getByRole('link', { name: /^Showcase\s*, \d+ to do on the Showcase$/ }),
+  ).toBeVisible();
+  await line.click();
+  const entry = page.locator('#showcase-pr-61');
+  await expect(entry).toBeFocused();
+  await expect(entry).toBeInViewport();
+
+  await context.clearCookies();
+  await context.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
+  await page.goto('/auth/login');
+  await page.goto('/showcase');
+  await expect(page.locator('#showcase-next')).toBeVisible();
+  await expect(page.getByRole('region', { name: /To do/ })).toHaveCount(0);
+});
+
 test('a community manager edits the auto entries, folds two into one, and a dev reads it', async ({
   page,
   context,
@@ -140,4 +172,46 @@ test('a reader switches to titles only, kept in this browser, and copies titles 
   await expect(page.locator('.showcase-blurb')).toHaveCount(0);
   await view.getByText('With blurbs').click();
   await expect(next.locator('.showcase-blurb').first()).toBeVisible();
+});
+
+test('a community manager puts an issue on the roadmap in their words, a dev reads it, and it comes off', async ({
+  page,
+  context,
+  browser,
+}) => {
+  await context.addCookies([{ name: 'e2e-as', value: 'sky', url: 'http://localhost:18087' }]);
+  await page.goto('/auth/login');
+  await expect(page).toHaveURL(/\/showcase$/);
+  const roadmap = page.locator('#showcase-roadmap');
+  await expect(roadmap).toContainText('planned, not promised');
+
+  // #930 added: its own title to start from, changed to a user's words.
+  await roadmap.getByRole('button', { name: 'Add an issue' }).click();
+  const add = roadmap.getByRole('form', { name: 'Add an issue to the roadmap' });
+  await add.getByLabel('Issue').fill('930');
+  await add.getByLabel('Section').selectOption('fixed');
+  await add.getByLabel('Title').click();
+  await expect(add.getByLabel('Title')).toHaveValue('Tooltip typo in the map');
+  await add.getByLabel('Title').fill('A clearer map tooltip');
+  await add.getByLabel('Blurb').fill('The map says what it means.');
+  await add.getByRole('button', { name: 'Save' }).click();
+  const item = roadmap.getByRole('region', { name: '🐛 Fixes' }).locator('.showcase-entry');
+  await expect(item).toContainText('A clearer map tooltip');
+  await expect(item.getByRole('link', { name: '#930' })).toBeVisible();
+
+  // A dev reads it, with nothing to change.
+  const dev = await browser.newContext();
+  await dev.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
+  const devPage = await dev.newPage();
+  await devPage.goto('/auth/login');
+  await devPage.goto('/showcase');
+  const devRoadmap = devPage.locator('#showcase-roadmap');
+  await expect(devRoadmap.locator('.showcase-entry')).toContainText('A clearer map tooltip');
+  await expect(devRoadmap.getByRole('button', { name: 'Add an issue' })).toHaveCount(0);
+  await dev.close();
+
+  // Taken off.
+  page.once('dialog', (d) => void d.accept());
+  await item.getByRole('button', { name: 'Take it off' }).click();
+  await expect(roadmap.getByText('Nothing on it yet.')).toBeVisible();
 });

@@ -11,7 +11,7 @@ import {
   IconSettingsFilled,
   IconUsersGroup,
 } from '@tabler/icons-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { HAT_NAME, type NavPage, type NavRole, type navFor, type RoleView } from './nav';
 import { PAGE_ICONS } from './navIcons';
 import { follow, useNavigations } from './route';
@@ -28,6 +28,8 @@ export interface ShellProps {
   /** Your Act now count, on your home's entry. */
   act: number;
   actOn?: string;
+  /** A community manager's Showcase to-do count, on the Showcase's entry (src/widgets/showcase.ts). */
+  todo: number;
   live: 'live' | 'connecting' | 'offline';
   login?: string;
   /** A planner, with the planner role in view: the Team page at the foot. */
@@ -48,17 +50,26 @@ export interface ShellProps {
   start: string;
 }
 
-function Count({ n }: { n: number }) {
+function Count({ n, what = 'to act on now' }: { n: number; what?: string }) {
   return n ? (
-    <span className="nav-count" title={`${n} to act on now`}>
+    <span className="nav-count" title={`${n} ${what}`}>
       <span className="visually-hidden">, </span>
       {n}
-      <span className="visually-hidden"> to act on now</span>
+      <span className="visually-hidden"> {what}</span>
     </span>
   ) : null;
 }
 
-function Entry({ p, on, count }: { p: NavPage; on: boolean; count: number }) {
+const SHOWCASE_ID = 'showcase';
+
+/** An entry's count: Act now on the home's, the to-do on the Showcase's. */
+function CountOf({ id, p }: { id: string; p: Pick<ShellProps, 'act' | 'actOn' | 'todo'> }) {
+  if (id === p.actOn) return <Count n={p.act} />;
+  if (id === SHOWCASE_ID) return <Count n={p.todo} what="to do on the Showcase" />;
+  return null;
+}
+
+function Entry({ p, on, count }: { p: NavPage; on: boolean; count: ReactNode }) {
   const Icon = PAGE_ICONS[p.id] ?? IconLayoutGrid;
   return (
     <a
@@ -71,7 +82,7 @@ function Entry({ p, on, count }: { p: NavPage; on: boolean; count: number }) {
     >
       <Icon size={18} className="nav-icon" aria-hidden />
       <span className="nav-label">{p.label}</span>
-      <Count n={count} />
+      {count}
     </a>
   );
 }
@@ -142,7 +153,7 @@ export function Sidebar(p: ShellProps) {
             <ul aria-labelledby={`${id}-${z.id}`}>
               {z.pages.map((pg) => (
                 <li key={pg.id}>
-                  <Entry p={pg} on={pg.id === p.current} count={pg.id === p.actOn ? p.act : 0} />
+                  <Entry p={pg} on={pg.id === p.current} count={<CountOf id={pg.id} p={p} />} />
                 </li>
               ))}
             </ul>
@@ -226,7 +237,7 @@ export function TabBar(p: ShellProps) {
             >
               <Icon size={22} className="nav-icon" aria-hidden />
               {pg.short ?? pg.label}
-              <Count n={pg.id === p.actOn ? p.act : 0} />
+              <CountOf id={pg.id} p={p} />
             </a>
           );
         })}

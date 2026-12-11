@@ -246,8 +246,8 @@ describe('the role selector', () => {
     expect(viewPath('/plan/team/access', dev, planner)).toBe('/today');
     expect(viewPath('/plan/as/someone', dev, planner)).toBe('/today');
     expect(viewPath('/plan/team/access', viewRoles(roles, 'planner'), planner)).toBe('/plan/team/access');
-    // Nobody's role in particular: a PR's, a person's, an epic's page, Activity. They stay.
-    for (const path of ['/pr/12', '/person/someone', '/epic/3', '/milestone/2', '/activity'])
+    // Nobody's role in particular: a PR's, an issue's, a person's, an epic's page, Activity. They stay.
+    for (const path of ['/pr/12', '/issue/7', '/person/someone', '/epic/3', '/milestone/2', '/activity'])
       expect(viewPath(path, viewRoles(roles, 'planner'), planner)).toBe(path);
   });
 });

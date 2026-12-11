@@ -166,8 +166,9 @@ itself shows as "main checkout". Sessions elsewhere are ignored. Ended
 sessions go at once, and idle ones after 12 hours.
 
 Sent per session: a short hash of its id, the state, two times, what a
-waiting session waits for (`permission`, `question` or `reply`) and the PR
-below.
+waiting session waits for (`permission`, `question` or `reply`), the PR
+below and, from the desktop app, its [Hub calls](#hub-calls) and its
+agent's [status](#status).
 Never a prompt, a question, the transcript or the session id itself (the
 reporter only reads the transcript's time).
 
@@ -179,13 +180,16 @@ which PC and how many; the PR's and the issue's side panels say it on a
 **Claude now** line, and the MCP server's `issue` and `pull_request` answers
 on a "Claude on it now" line, so another agent can see the work is taken.
 Whoever may see the PR or the issue sees it (the owner's choice), as **being
-reviewed by**.
+reviewed by**, with the newest [status](#status) its working or waiting
+sessions' agents set: _ann on desk: 1 working, “measuring the HUD at 4K”_.
 
 A task is on its PR (the open PR from its branch by the same person) and the
 issues that PR closes or refers to. Before any PR, it is on the open issue
-its branch's name ends with (`fix/screen-sleep-5698` is #5698): a habit of
-the Viewer's agents, not a rule, so a task named otherwise shows only once
-its PR is open. Sessions working or waiting count, on a PC that reported in
+its branch's name ends with (`fix/screen-sleep-5698` is #5698), a habit of
+the Viewer's agents, not a rule; and on an open issue its person holds
+(assigned or claimed) that its sessions last read or drafted on through
+the Hub's MCP tools, when nothing else names one ([Hub calls](#hub-calls)).
+Looking up an issue someone else holds, or nobody, links nothing. Sessions working or waiting count, on a PC that reported in
 the last 20 minutes; idle ones don't, nor a review checkout (someone else's
 PR: that is **being reviewed by**), nor a session that last ran `gh pr` on
 another PR. A PR checked out under another branch name is still its
@@ -229,6 +233,77 @@ line again (one line, 200 characters at most). A briefing older than 10
 minutes is not printed: the app stopped or the Hub stopped answering, and
 it may no longer be true. Turned off, the app deletes the files and the
 hook prints nothing.
+
+## Hub calls
+
+The desktop app's hook has an entry of its own for the Hub's MCP tools,
+`mcp__aurora-hub__*` (the name Settings › Your agents gives the server, in the
+background like the `gh pr` one). Each call a session makes to one of the
+Hub's tools is kept with the session: the tool's name, the issue or PR
+number it named (`number`, or a draft's `issue`), and when; the latest 20.
+Never what else it was asked: a search's words, a draft's text, an idea.
+
+Calls run in parallel and in the background, so each adds a line to a
+file of its own per session (`sessions/<id>.hub`) and never touches the
+session's state: a call that lands after Claude asked for an approval
+doesn't hide the wait.
+
+My machines shows a task's latest three on its line, newest first (_on the
+Hub: drafted on #904, read #904_), and a main checkout session's on its
+own. Whoever sees the Work in progress model sees a call's number only
+where they may see that issue or PR.
+
+A task that nothing else ties to an issue (no PR of its own, no number at
+the end of its branch) is on the issue its person holds (assigned or
+claimed) that its sessions read (`issue`) or drafted on (`draft`) last: for
+its [live agents](#live-agents), its [briefing](#briefing) and a [quiet
+claim](writes.md#a-quiet-claim). Issues looked up on the way name nothing.
+A session idle for 12 hours is no longer reported, with its calls: an old
+read ties nothing for long.
+
+A server added under another name isn't seen. A hook an older version set
+lacks the entry: it reads as partly set, and the app sets it again when it
+starts (an entry taken out by hand comes back too; turn the hook off in the
+app to keep it out).
+
+## Status
+
+An agent says what its session is doing with the Hub's MCP tool
+`set_status`: one line, 80 characters at most (_writing the HUD scaling
+tests_, _waiting for CI on PR #43_); an empty text clears it. The Hub can't
+tell which of a person's sessions called it, so the tool only cleans the
+text and answers; the desktop app's hook, on the `mcp__aurora-hub__*` entry
+of [Hub calls](#hub-calls), keeps it as that session's status in a file of
+its own (`sessions/<id>.status`, written whole, its time to the
+millisecond: a call that lands after a newer one changes nothing), apart
+from its state and its calls, and the report sends it. Without the desktop
+app, nothing shows. Claude Code asks before a tool's first call: allowing
+`mcp__aurora-hub__set_status` for good keeps it from stopping the work.
+
+The text is cleaned the same way three times (the tool, the app, the Hub):
+control characters as spaces; bidirectional marks and controls, zero-width
+spaces, the soft hyphen and tag characters out (the joiners emoji need
+stay); spaces collapsed; cut at 80. It goes with its session.
+
+Where it shows:
+
+- **My machines**: on its task's line, a working or waiting session's
+  first, else the newest (_“writing the gaze tests”_); on a main checkout
+  session's line.
+- **Work in progress**: on each session.
+- Beside the [live agents](#live-agents) marker: a PR's tag title, a PR's
+  and an issue's **Claude now** line. Only a working or waiting session's:
+  an idle one's is about work that stopped.
+
+Seen where the marker is (the owner's choice): whoever sees one of the
+task's cards, its PR or an issue it is on. With a narrower access, the Work
+in progress model keeps a session's status only on a task one of whose
+cards the reader sees, and never a main checkout session's.
+
+Never in what the Hub tells agents: the MCP tools take it out of their
+answers, text and structured content, and the [briefing](#briefing) never
+reads it, as it is another agent's free text. The JSON API keeps it, for
+the web app.
 
 ## Reviews
 

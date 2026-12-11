@@ -9,7 +9,8 @@
 //   PUT  /api/priorities/reviews {first}      the PRs to review before new work, or among it                    (planners)
 //   PUT  /api/priorities/dev-offers {on}      devs offered the open issues of their Areas, or not               (planners)
 //   GET  /api/highlights                  the issues and PRs highlighted, with their titles               (planners)
-//   GET  /api/highlights/:number/people   the team, and whether each can see #number (the picker)          (planners)
+//   GET  /api/highlights/:number/people   the team, whether each can see #number (the picker), and where it
+//                                         stands in their queue (Who sees it)                               (planners)
 //   PUT  /api/highlights/:number {note?, for?}  highlights an open issue or PR, for everyone or the people
 //                                         named (each must see it)                                          (planners)
 //   DELETE /api/highlights/:number        removes a highlight                                               (planners)
@@ -58,6 +59,8 @@ import {
 } from '../priorities/store.js';
 import { isEpic } from '../widgets/epics.js';
 import { focusInForce, focusNames, previewQueue, type Snapshot, weekDone } from '../widgets/model.js';
+import { buildMyWork, type MyWork, type ReasonCode } from '../widgets/my-work.js';
+import { areaMatch, authorOf, itemInput, picksUp, type QueuePlace, queuePlace } from '../widgets/reach.js';
 import type { WidgetService } from '../widgets/service.js';
 import { viewerOf } from './viewer.js';
 
@@ -78,9 +81,27 @@ export interface HighlightsAnswer {
   highlights: (Highlight & { item: { kind: 'issue' | 'pr'; title: string; url: string } | null })[];
 }
 
-/** `GET /api/highlights/:number/people`: the team, each with their roles and whether they see the item. */
+/**
+ * `GET /api/highlights/:number/people`: the team, each with their roles and
+ * whether they see the item (who may be picked), and for Who sees it
+ * (src/widgets/reach.ts): where it stands in their own queue, or, for a dev,
+ * the Area or Team Focus item that lets them come across it. With the PR's
+ * author and the item's Priority.
+ */
 export interface HighlightPeopleAnswer {
-  people: { login: string; roles: string[]; sees: boolean }[];
+  people: {
+    login: string;
+    roles: string[];
+    sees: boolean;
+    /** Where it stands in their own queue, every role of theirs counted; null: not in it. */
+    queue: QueuePlace | null;
+    /** A dev without it in their queue, whose Areas or the Team Focus bring it to them: the match. */
+    area: string | null;
+  }[];
+  /** The PR's author and where it stands for them; null for an issue. */
+  author: { login: string; reason: ReasonCode } | null;
+  /** The item's board Priority (a PR's: the best of its issues'); null for none. */
+  priority: string | null;
 }
 
 export interface PrioritiesAnswer {
@@ -333,17 +354,46 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     };
   });
 
-  // Builds every team member's own view to say who sees the item: fine for the picker of
-  // one item, too slow to call for a list.
+  // Each member's queue (Who sees it), built once a snapshot: the card asks again for every item
+  // a planner opens, and with every new snapshot. By the scoped snapshot itself: a new one each
+  // recompute, and each access its own.
+  const queues = new WeakMap<Snapshot, Map<string, MyWork>>();
+  const queueOf = (login: string, roles: string[], theirs: Snapshot): MyWork => {
+    let built = queues.get(theirs);
+    if (!built) {
+      built = new Map();
+      queues.set(theirs, built);
+    }
+    const key = `${login} ${roles.join(',')}`;
+    let work = built.get(key);
+    if (!work) {
+      work = buildMyWork(login, theirs, { roles });
+      built.set(key, work);
+    }
+    return work;
+  };
+
+  // Builds every team member's own view and reads their queue: fine for one item, too slow to
+  // call for a list.
   app.get('/api/highlights/:number/people', plannerRead, async (req, reply) => {
     const n = numberOf(req);
     if (!n) return reply.code(400).send({ error: 'not an issue or PR number' });
+    const { snap } = await o.widgets.view(viewerOf(req));
     const roster = (await o.teamMembers?.()) ?? [];
     const people = await Promise.all(
-      roster.map(async (m) => ({ login: m.login, roles: m.roles, sees: await sees(m.login, m.roles, n) })),
+      roster.map(async (m) => {
+        const login = m.login.toLowerCase();
+        const theirs = (await o.widgets.view({ login, roles: m.roles })).snap;
+        const input = itemInput(theirs, n);
+        const queue = input ? queuePlace(queueOf(login, m.roles, theirs), n) : null;
+        const area = input && !queue && picksUp(m.roles) ? areaMatch(login, theirs, input) : null;
+        return { login: m.login, roles: m.roles, sees: !!input, queue, area };
+      }),
     );
     const answer: HighlightPeopleAnswer = {
       people: people.sort((a, b) => a.login.localeCompare(b.login, 'en', { sensitivity: 'base' })),
+      author: authorOf(snap, n),
+      priority: itemInput(snap, n)?.priority ?? null,
     };
     return answer;
   });

@@ -115,7 +115,7 @@ describe('a 2025 client', () => {
     expect(initialized.body).toBe('');
   });
 
-  it('lists the tools, read-only but for propose_idea and the drafts, and answers a ping', async () => {
+  it('lists the tools, read-only but for propose_idea, the drafts and set_status, and answers a ping', async () => {
     const list = (await legacy('tools/list')).json().result;
     expect(list.resultType).toBeUndefined();
     expect(list.tools.map((t: { name: string }) => t.name)).toEqual([
@@ -132,8 +132,19 @@ describe('a 2025 client', () => {
       'test_bench',
       'releases',
       'board',
+      'set_status',
     ]);
     for (const t of list.tools) {
+      // A status line, answered here and recorded on the PC: set again, the same.
+      if (t.name === 'set_status') {
+        expect(t.annotations).toEqual({
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+        });
+        continue;
+      }
       // It adds an idea in the Hub for the team to vote on, nothing on GitHub.
       // A draft too waits in the Hub for its person to post; discarding one takes it away.
       expect(t.annotations).toEqual(
@@ -236,6 +247,23 @@ describe('the tools', () => {
     const pr = (await callTool('pull_request', { number: 43 })).json().result.content[0].text;
     expect(pr).toMatch(/^Checks: /m);
     expect(pr).toMatch(/^## Review$/m);
+  });
+
+  it('set_status answers the status as the Hub will show it: one line, cut; empty clears it', async () => {
+    const set = (await callTool('set_status', { text: '  writing\nthe \u202eHUD   tests ' })).json().result;
+    expect(set.isError).toBeUndefined();
+    expect(set.structuredContent).toEqual({ status: 'writing the HUD tests' });
+    expect(set.content[0].text).toMatch(
+      /^Your status is "writing the HUD tests"\. The Hub shows it once your PC's desktop app/,
+    );
+    const long = (await callTool('set_status', { text: 'x'.repeat(200) })).json().result;
+    expect([...long.structuredContent.status]).toHaveLength(80);
+    expect(long.structuredContent.status.endsWith('…')).toBe(true);
+    const cleared = (await callTool('set_status', { text: ' ' })).json().result;
+    expect(cleared.structuredContent).toEqual({ status: null });
+    expect(cleared.content[0].text).toMatch(/cleared/);
+    const wrong = (await callTool('set_status', { text: 3 })).json().result;
+    expect(wrong.isError).toBe(true);
   });
 
   it('ideas and similar_ideas read what the API gives; propose_idea adds one in their name, with no vote', async () => {

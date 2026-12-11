@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { AgentSession } from '../../src/db/schema.js';
-import { branchIssue, liveAgents, taskActivityByIssue } from '../../src/widgets/live-agents.js';
+import { branchIssue, heldIssues, liveAgents, taskActivityByIssue } from '../../src/widgets/live-agents.js';
 import type { SnapshotPr } from '../../src/widgets/model.js';
 import type { SnapshotAgentRow } from '../../src/widgets/work.js';
 
@@ -89,6 +89,32 @@ describe('live agents', () => {
     expect(live.issues.has(100)).toBe(false);
   });
 
+  it("shows the newest status its live sessions' agents set, never an idle one's", () => {
+    const said = (state: AgentSession['state'], text: string, at: string): AgentSession => ({
+      ...session(state),
+      status: { text, at },
+    });
+    const live = liveAgents({
+      computedAt: NOW,
+      prs: [pr(10, 'ann', 'feat/gaze', { closesIssues: [5] }), pr(11, 'bo', 'feat/fog')],
+      issueNumbers: new Set([5]),
+      agents: [
+        row('ann', 'desk', 'feat/gaze', [
+          said('working', 'writing the gaze tests', '2026-12-09T11:50:00Z'),
+          said('waiting', 'asking about the easing', '2026-12-09T11:55:00Z'),
+          // Newer, but its turn ended: about work that stopped.
+          said('idle', 'done for now', '2026-12-09T11:58:00Z'),
+        ]),
+        // Live, with no status said: none shown.
+        row('bo', 'pc', 'feat/fog', [session('working'), said('idle', 'old news', '2026-12-09T11:00:00Z')]),
+      ],
+    });
+    const status = { text: 'asking about the easing', at: '2026-12-09T11:55:00Z' };
+    expect(live.prs.get(10)).toEqual([{ login: 'ann', machine: 'desk', working: 1, waiting: 1, status }]);
+    expect(live.issues.get(5)).toEqual(live.prs.get(10));
+    expect(live.prs.get(11)).toEqual([{ login: 'bo', machine: 'pc', working: 1, waiting: 0 }]);
+  });
+
   it('finds their own PR checked out under another branch name, by its head commit', () => {
     const live = liveAgents({
       computedAt: NOW,
@@ -126,6 +152,42 @@ describe('live agents', () => {
     expect(mixed.prs.has(11)).toBe(false);
     expect([...live.prs.keys()]).toEqual([]);
     expect([...live.issues.keys()]).toEqual([]);
+  });
+
+  it('puts a task with nothing else naming its issue on the held issue its sessions read or drafted on last', () => {
+    const reading = (tool: string, number: number, at: string) => ({
+      ...session('working'),
+      hub: [{ tool, number, at }],
+    });
+    const held = heldIssues(
+      [
+        { number: 5, assignees: ['Ann'] },
+        { number: 6, assignees: ['bo'] },
+      ],
+      [{ number: 7, login: 'ann' }],
+    );
+    const live = liveAgents({
+      computedAt: NOW,
+      prs: [pr(10, 'ann', 'feat/with-pr', { closesIssues: [6] })],
+      issueNumbers: new Set([5, 6, 7, 8, 9]),
+      held,
+      agents: [
+        // Read #5 (hers), then drafted on #7 (her claim), then read #6 (bo's) and #8 (nobody's): #7, the last of hers.
+        row('ann', 'desk', 'feat/gaze', [
+          reading('issue', 5, '2026-12-09T11:00:00Z'),
+          reading('draft', 7, '2026-12-09T11:10:00Z'),
+          reading('issue', 6, '2026-12-09T11:20:00Z'),
+          reading('issue', 8, '2026-12-09T11:30:00Z'),
+        ]),
+        // A search names nothing.
+        row('ann', 'laptop', 'feat/wind', [reading('search', 5, NOW)]),
+        // A task with its PR, or a branch naming its issue: a lookup changes nothing.
+        row('ann', 'pc', 'feat/with-pr', [reading('issue', 5, NOW)]),
+        row('ann', 'pc2', 'fix/fog-9', [reading('issue', 5, NOW)]),
+      ],
+    });
+    expect([...live.issues.keys()].sort()).toEqual([6, 7, 9]);
+    expect(live.issues.get(7)).toEqual([{ login: 'ann', machine: 'desk', working: 4, waiting: 0 }]);
   });
 
   it("tells when each person's task on an issue last moved, live or not", () => {

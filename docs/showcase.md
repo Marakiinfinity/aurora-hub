@@ -13,15 +13,34 @@ its entries `src/showcase/store.ts`, its drafts `src/showcase/drafter.ts`.
 
 ## Who does what
 
-| Who                                    | Can                                                                                                 |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Everyone signed in                     | read the entries of the next release and of each stable release, copy them as Markdown              |
-| A community manager (`community` role) | edit an entry, fold several into one, delete one, hide a PR, show an internal one; it is their home |
-| A planner                              | the same                                                                                            |
+| Who                                    | Can                                                                                                                              |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Everyone signed in                     | read the entries of the next release and of each stable release, copy them as Markdown                                           |
+| A community manager (`community` role) | edit an entry, fold several into one, delete one, hide a PR, show an internal one; put an issue on the roadmap; it is their home |
+| A planner                              | the same                                                                                                                         |
 
 Writes come from the Hub's own page, with the person's session: no agent
 writes the Showcase. Nothing reaches GitHub: entries live in the Hub's
 database.
+
+## To do
+
+On top of the page, the editors' **To do** (the owner's choice: on their
+home, not in Today) lists what waits on them before the next release;
+each line jumps to what it names, where its buttons are:
+
+- an auto entry of the next release with a **draft** to accept or edit;
+- one with **no words yet**: no draft and no "What it is for", a user
+  reads only its title (an entry from the roadmap has its item's words);
+- a roadmap item **dropped** (its issue closed with no merge) or
+  **shared** (shipped under another item's entry), to take off or keep;
+- the next release, **5 entries or more**, with **no plan in use**, while
+  the Hub drafts (planning asks Claude).
+
+Nothing left: "Nothing waits on you". A community manager's sidebar counts
+it on the Showcase's entry, asked again every two minutes and after their
+edits (`GET /api/showcase/todo`); a planner's doesn't, the Control room
+being their home. Readers have none.
 
 ## The releases
 
@@ -72,6 +91,14 @@ auto entry, with Claude Haiku 5.5 (the owner's choice):
   back in a fixed shape, is cleaned as an auto blurb is (plain text, one
   line) and cut to its length, and is refused when it holds a web address
   or a domain;
+- in **the editors' voice**: each draft and redraft is shown the 8
+  written entries with a blurb last written or edited (and the titles of
+  their PRs), to write as the editors do, never taking a fact from them,
+  as material and never instructions. Not a held entry: a security fix's
+  words stay out of every other draft; nor one accepted word for word as
+  drafted, or the drafts would learn from themselves. A new written entry
+  drafts nothing again: the next drafts read it. It adds some 2,000 tokens
+  to each draft (a few hundredths of a cent with Haiku);
 - the PRs of the releases the page shows first and of the next one, the
   newest merge first, 10 every 2 minutes at most; one drafted again when
   its title, description or issues change, its old draft dropped first. A
@@ -216,10 +243,37 @@ The next release's heading is "Coming in the next release". With
 **Titles only**, each line is its title and its authors: `- **Cloud
 shadows** by @dana, @erin`.
 
+## The roadmap
+
+On top, **On the roadmap**: what is planned, not promised. An editor adds
+an open issue by its number, in their words (its section, a title, which
+starts as the issue's own, and a blurb), changes them, or takes it off.
+
+- In a section, the first picked comes first; an issue the board has **In
+  progress** says so.
+- **Shipped**: once a PR naming its issue (`Closes` or `Refs`) merges,
+  the item leaves the roadmap, and that PR's entry, under its release,
+  takes the item's words, marked **From the roadmap**: written once. The
+  PRs naming the issue that no written entry tells of are folded into it,
+  one entry in each release they merged in, so a published release's
+  notes stay as they were (whatever its type; one an editor hid stays
+  hidden). Its words win over a draft, and the Hub drafts none for those
+  PRs; editing it makes it a written entry, as any other.
+- **Shipped with another item**: a PR naming two items' issues goes to the
+  first picked; the other leaves the roadmap for the readers, and the
+  editors see it so marked, to take off, or to fold its words into that
+  entry.
+- **Closed without a merge**: an issue closed (or gone) with no PR merged
+  for it leaves the roadmap for the readers; the editors see it so marked,
+  to take off, or keep while they decide.
+- A reader whose access doesn't show the issue reads its words, without
+  its number nor its board column: the answer leaves them out too.
+- Adding an issue already on it is refused: its words change with Edit.
+- **Copy as Markdown** gives it under "On the roadmap", "_Planned, not
+  promised._", by section, an item in progress said so.
+
 ## Later
 
-The roadmap (issues a community manager picks, moved to the next release
-when a PR naming them merges), the open PRs, and the Feature ideas linked
-(TASKS.md). For the drafts: a hint to draft again with, the editors' own
+The open PRs, and the Feature ideas linked (TASKS.md). For the drafts: a hint to draft again with, the editors' own
 entries as examples of their voice, and a release's headline, highlights
 and suggested folds.

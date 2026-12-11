@@ -9,7 +9,7 @@
 import { IconArrowRight, IconBrandGithubFilled, IconChevronRight } from '@tabler/icons-react';
 import { useState } from 'react';
 import { useOpenIssue } from './IssuePanel';
-import { epicPath, follow } from './route';
+import { epicPath, follow, issuePath } from './route';
 import { Ago } from './time';
 import type { MyEpic } from './types';
 
@@ -128,7 +128,7 @@ function EpicRow({
               <ol className="my-epic-next" aria-label={`Next to take in ${e.title}`}>
                 {e.next.map((i) => (
                   <li key={i.number}>
-                    <a className="my-epic-issue" href={i.url} onClick={openIssue(i.number)}>
+                    <a className="my-epic-issue" href={issuePath(i.number)} onClick={openIssue(i.number)}>
                       <span className="my-epic-issue-text">
                         <span className="my-epic-issue-title">
                           <span className="pr-number">#{i.number}</span> {i.title}
