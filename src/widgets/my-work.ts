@@ -61,6 +61,7 @@ import { hasQaLabel } from '../domain/qa.js';
 import { TO_TEST } from '../domain/qa-runs.js';
 import { FOR_REPORTER } from '../domain/reporter.js';
 import { claimedBy } from '../domain/review-claims.js';
+import { type Collision, collisionKey, collisionWords, forReader, stillSeen } from './collisions.js';
 import { isEpic } from './epics.js';
 import {
   focusView,
@@ -81,7 +82,7 @@ import {
 } from './model.js';
 import { type BuildsModel, buildBuilds } from './phase2.js';
 import { claimActivity } from './quiet-claims.js';
-import { OFFLINE_MS, reviewedPr, waitingSessions } from './work.js';
+import { OFFLINE_MS, reviewedPr, type SnapshotAgentRow, waitingSessions } from './work.js';
 
 /** A Claude session waiting for its human, as a person's work shows it. */
 export interface TodaySession {
@@ -111,6 +112,7 @@ export const REASON_CODES = [
   're-review',
   'to-test',
   'qa-failed',
+  'collision',
   'agent-draft',
   // act: a maintainer's
   'runs-to-approve',
@@ -206,6 +208,7 @@ export interface WorkItem {
   limited: boolean;
   /** `record`: a PR to review whose reviewer of record they are. */
   /** `claimable`: an issue highlighted for them nobody is assigned to or claiming, theirs to claim. */
+  /** `seen`: a collision they marked seen, in In flight until it grows. */
   flags: {
     urgent?: true;
     quiet?: true;
@@ -214,6 +217,7 @@ export interface WorkItem {
     firstPr?: true;
     record?: true;
     claimable?: true;
+    seen?: true;
   };
   /** Someone else the item is about: a planner's items name whom it blocks. */
   person: string | null;
@@ -229,6 +233,8 @@ export interface WorkItem {
   report?: { by: string; at: string; url: string | null };
   /** An `agent-draft` item's draft: what it is, and when it was written (#101, PR 10). */
   draft?: { kind: DraftKind; at: string };
+  /** A `collision` item's: whose work runs into their task, on which issues and files (./collisions.ts). */
+  collision?: Collision;
 }
 
 export interface MyWork {
@@ -284,8 +290,16 @@ export function pickedUp(
 }
 
 /** Who the work is built for, beyond their login: the roles of their sign-in teams and logins. */
+/** The roles that see the whole board: a collision's shared files are theirs to see. */
+const TEAM_ROLES = new Set(['dev', 'maintainer', 'planner']);
+
 export interface WorkFor {
   roles?: readonly string[];
+  /**
+   * Someone else reads it (their person page, a planner's View as, the
+   * Priorities page): their collisions stay theirs (./collisions.ts).
+   */
+  others?: boolean;
 }
 
 /** The board column where an issue waits for its QA's test (src/domain/qa-runs.ts). */
@@ -404,17 +418,18 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
   const tasksOn = new Map<number, TaskRef[]>();
   const noPrTasks: TaskRef[] = [];
   const defaultBranch = snap.repo?.defaultBranch ?? 'main';
+  const refOf = (row: SnapshotAgentRow, t: NonNullable<SnapshotAgentRow['task']>): TaskRef => ({
+    machine: row.machine,
+    name: t.name,
+    branch: t.branch,
+    ahead: t.ahead,
+    lastCommitAt: t.lastCommitAt,
+    reportedAt: row.reportedAt,
+  });
   for (const row of snap.agents) {
     const t = row.task;
     if (!t || !same(row.login, login)) continue;
-    const ref: TaskRef = {
-      machine: row.machine,
-      name: t.name,
-      branch: t.branch,
-      ahead: t.ahead,
-      lastCommitAt: t.lastCommitAt,
-      reportedAt: row.reportedAt,
-    };
+    const ref = refOf(row, t);
     const pr = t.branch ? mine.find((p) => p.headRef === t.branch) : undefined;
     if (pr) tasksOn.set(pr.number, [...(tasksOn.get(pr.number) ?? []), ref]);
     // A review checkout holds someone else's commits: not work waiting for a PR of theirs.
@@ -819,6 +834,38 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
         order: rank({ priority: null, priorityRank: null, labels: [], since: since ?? NO_TIME }, []),
         rank: null,
         tasks: [t],
+      }),
+    );
+  }
+
+  // Someone else's work running into a task of theirs (./collisions.ts): to talk over before a conflict does.
+  // The shared files for the team alone: a report token anyone may hold could name made-up files to learn
+  // which others change (the owner's choice). Marked seen, In flight until it grows.
+  const filesShown = roles.some((r) => TEAM_ROLES.has(r));
+  for (const found of who.others ? [] : (snap.collisions ?? [])) {
+    if (!same(found.login, login)) continue;
+    const c = forReader(found, filesShown);
+    if (!c) continue;
+    const row = snap.agents.find((r) => same(r.login, login) && r.machine === c.machine && r.task?.name === c.task);
+    if (!row?.task) continue;
+    const key = collisionKey(c);
+    const mark = snap.collisionsSeen?.find((x) => same(x.login, login) && x.key === key);
+    // Seen with what the reader may see of it: every shared file, for the team.
+    const seen = stillSeen(filesShown ? found : c, mark);
+    (seen ? flight : act).push(
+      base({
+        key,
+        kind: 'task',
+        relation: 'author',
+        reason: 'collision',
+        why: collisionWords(c),
+        order: rank({ priority: null, priorityRank: null, labels: [], since: NO_TIME }, []),
+        rank: null,
+        // Grown since it was seen: news again (a notice's key reads it).
+        since: mark && !seen ? mark.seenAt : null,
+        tasks: [refOf(row, row.task)],
+        collision: c,
+        ...(seen ? { flags: { seen: true as const } } : {}),
       }),
     );
   }

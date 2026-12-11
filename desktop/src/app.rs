@@ -224,6 +224,7 @@ fn notice_title(reason: &str) -> &'static str {
         "to-test" => "An issue is given to you to test",
         "qa-failed" => "Your fix failed the QA's test",
         "decision" => "A PR needs your decision",
+        "collision" => "A task of yours runs into someone else's work",
         _ => "Something needs you in Aurora Hub",
     }
 }
@@ -1034,6 +1035,10 @@ mod tests {
         assert_eq!(notice_title("ci-failed"), "CI failed on your PR");
         assert_eq!(notice_title("to-test"), "An issue is given to you to test");
         assert_eq!(notice_title("qa-failed"), "Your fix failed the QA's test");
+        assert_eq!(
+            notice_title("collision"),
+            "A task of yours runs into someone else's work"
+        );
         assert_eq!(
             notice_title("whatever"),
             "Something needs you in Aurora Hub"

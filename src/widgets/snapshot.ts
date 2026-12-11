@@ -6,6 +6,7 @@ import { loadClaims, loadOffers } from '../contribute/store.js';
 import type { Db } from '../db/client.js';
 import {
   checkRollups,
+  collisionsSeen,
   crashReports,
   issues,
   milestones,
@@ -30,7 +31,8 @@ import { waitingDrafts } from '../issues/drafts.js';
 import { loadTeamPriorities } from '../priorities/store.js';
 import { standingReports } from '../qa/runs.js';
 import { iso } from '../state/pr-state-store.js';
-import { loadAgentTasks } from '../work/report.js';
+import { loadAgentTasks, loadTaskPaths } from '../work/report.js';
+import { findCollisions, pathKey } from './collisions.js';
 import type { SnapshotCrash } from './crashes.js';
 import { heldIssues, liveAgents } from './live-agents.js';
 import {
@@ -78,7 +80,7 @@ const SLOT_REVIEW = net(String.raw`^\s*## (Review|Relecture|Maintainer review|Ch
 export async function loadSnapshot(
   db: Db,
   repoId: number | null,
-  config: Pick<FileConfig, 'bots'> & Partial<Pick<FileConfig, 'staleDays' | 'openPrDays'>>,
+  config: Pick<FileConfig, 'bots'> & Partial<Pick<FileConfig, 'staleDays' | 'openPrDays' | 'collisions'>>,
   now = new Date(),
 ): Promise<Snapshot> {
   const computedAt = now.toISOString();
@@ -266,6 +268,30 @@ export async function loadSnapshot(
   });
   for (const p of snapshot.prs) p.agents = live.prs.get(p.number) ?? [];
   snapshot.issueAgents = Object.fromEntries(live.issues);
+  // Two people's work running into each other: from the paths their PCs sent, which stay here.
+  const paths = new Map(
+    (await loadTaskPaths(db))
+      .filter((r) => r.paths?.length)
+      .map((r) => [pathKey(r.login, r.machine, r.name), r.paths ?? []]),
+  );
+  const prFiles = new Map(
+    (
+      await db
+        .select({ number: pullRequests.number, files: pullRequests.files })
+        .from(pullRequests)
+        .where(and(eq(pullRequests.repoId, repoId), eq(pullRequests.state, 'open')))
+    ).flatMap((r) => (r.files?.length ? [[r.number, r.files] as const] : [])),
+  );
+  snapshot.collisions = findCollisions(snapshot, paths, { prFiles, ignore: config.collisions?.ignore });
+  snapshot.collisionsSeen = (await db.select().from(collisionsSeen)).map((r) => ({
+    login: r.login,
+    key: r.key,
+    issues: r.issues,
+    prs: r.prs,
+    paths: r.paths,
+    pathCount: r.pathCount,
+    seenAt: iso(r.seenAt),
+  }));
   return snapshot;
 }
 

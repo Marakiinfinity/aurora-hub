@@ -180,7 +180,7 @@ as its writer, and a planner's or maintainer's close or reopen).
 - **Notifications**: a Web Push when something enters your Act now for the
   reasons you pick: a Claude session waiting for you, red CI, changes asked,
   a conflict, an issue to test, your fix failing the QA's test, a decision as
-  a maintainer
+  a maintainer, a task of yours running into someone else's work
   ([the reporter](docs/reporter.md#notifications)).
 - **A tray app for Windows, macOS and Linux** that reports those tasks,
   tells you on your PC when a Claude session waits for you, browser closed

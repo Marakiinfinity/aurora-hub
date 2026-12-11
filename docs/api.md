@@ -218,10 +218,12 @@ its stage. An item has a `key` (`pr-12`, `issue-34`, `test-34`,
 `kind`, `stage`, `reason` (a code: `ci-failed`, `next-review`, `to-test`…),
 `why` (the reason in words), `relation` (`area`: open in a dev's areas, theirs to claim; `highlight`: highlighted for them by name), `role`, `since`, `age` (`fresh`,
 `slow`, `stuck`), `rank` (what placed it), `limited` (Focus only
-parked it), `flags` (`record`: a PR to review whose reviewer of record you are; `claimable`: an issue highlighted for you nobody is on), `rank.highlight` (`{note, personal}`: highlighted for you), `record` (a PR to review whose
+parked it), `flags` (`record`: a PR to review whose reviewer of record you are; `claimable`: an issue highlighted for you nobody is on; `seen`: a collision you marked seen), `rank.highlight` (`{note, personal}`: highlighted for you), `record` (a PR to review whose
 author has a reviewer of record: `{reviewer, until}`), `person` (whom a planner's item is about), and the
 `pr`, `issue`, `session` or `tasks` it is about, and for a `qa-failed` item
-`report` (`{ by, at, url }`: the QA's report it is about). It is for the
+`report` (`{ by, at, url }`: the QA's report it is about), for a `collision`
+item `collision` (`login`, `machine`, `task`, `with`, `tasks`, `prs`,
+`issues`, `paths`, `pathCount`: [collisions](reporter.md#collisions)). It is for the
 Hub's own pages and general scripts; the reason codes may grow.
 
 The `today` widget (`GET /api/widgets/today`) is the same work by stage,
@@ -877,14 +879,21 @@ already listed changes its role without asking GitHub. Who sees what:
 
 ## Reporter
 
-| Request                           | Returns                                         | Token  |
-| --------------------------------- | ----------------------------------------------- | ------ |
-| `GET /api/work/repo`              | The repository a reporter may report a clone of | report |
-| `PUT /api/work/report`            | A reporter's tasks for one PC                   | report |
-| `GET /api/work/act`               | The Act now count, and ids to notify of         | report |
-| `GET /api/work/briefing?machine=` | Where each task of that PC stands, in lines     | report |
+| Request                           | Returns                                         | Token   |
+| --------------------------------- | ----------------------------------------------- | ------- |
+| `GET /api/work/repo`              | The repository a reporter may report a clone of | report  |
+| `PUT /api/work/report`            | A reporter's tasks for one PC                   | report  |
+| `GET /api/work/act`               | The Act now count, and ids to notify of         | report  |
+| `GET /api/work/briefing?machine=` | Where each task of that PC stands, in lines     | report  |
+| `PUT /api/work/collisions/seen`   | Marks a collision of yours seen (`{ key }`)     | session |
 
 What a reporter sends: [the agent task reporter](reporter.md).
+
+`PUT /api/work/collisions/seen` takes a `collision` item's `key` from your
+own work, from the Hub's page (a session, same origin): it keeps what the
+collision holds then, and the item stays In flight until it grows
+([collisions](reporter.md#collisions)); 404 for a key that isn't one of
+yours now.
 
 `GET /api/work/act` is the desktop app's tray ([desktop](desktop.md)): `act`
 (the Act now count, the sidebar badge's) and `notices`, for each item in
@@ -892,7 +901,7 @@ Act now that the person's push reasons announce (Settings ›
 Notifications; their waiting sessions left out, the app sees them itself),
 `{ id, reason }`: `id` an opaque hash that changes when the item comes back,
 `reason` the push reason (`ci-failed`, `changes-asked`, `conflict`,
-`to-test`, `qa-failed`, `decision`). No title, number or link: a report token reads the
+`to-test`, `qa-failed`, `decision`, `collision`). No title, number or link: a report token reads the
 count and nothing else of the person's work (`src/work/act.ts`); the briefing
 below is the one read that gives numbers.
 

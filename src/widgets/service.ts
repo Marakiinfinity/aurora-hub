@@ -53,7 +53,7 @@ import { findRepoId, loadSnapshot } from './snapshot.js';
 export interface WidgetServiceOptions {
   db: Db;
   bus: Bus;
-  config: Pick<FileConfig, 'repo' | 'bots'> & Partial<Pick<FileConfig, 'staleDays' | 'openPrDays'>>;
+  config: Pick<FileConfig, 'repo' | 'bots'> & Partial<Pick<FileConfig, 'staleDays' | 'openPrDays' | 'collisions'>>;
   debounceMs?: number;
   log?: (msg: string, err?: unknown) => void;
   onSnapshot?: (snap: Snapshot) => Promise<void> | void;
@@ -65,6 +65,8 @@ export interface WidgetServiceOptions {
 export interface Viewer {
   login: string;
   roles: string[];
+  /** A planner viewing as them (src/http/viewer.ts): what is theirs alone stays out. */
+  others?: boolean;
 }
 
 /** The channel a change of the access rules is published on. */
@@ -163,6 +165,9 @@ export class WidgetService {
       // A QA's Fail (Fix what failed) and an agent's draft waiting: Today's Act now (#101, PRs 9b and 10).
       snap.qaReports,
       snap.drafts,
+      // Collisions, and those marked seen (./collisions.ts): Today's Act now, My machines and the briefing.
+      snap.collisions,
+      snap.collisionsSeen,
       // A release published: My PRs names the builds that carry a merge (./my-prs.ts).
       snap.releases.map((r) => [r.tag, r.publishedAt]),
       snap.staleDays,

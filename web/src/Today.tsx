@@ -124,14 +124,16 @@ export function TodayPage() {
     (i.reason === 'area-open' || i.reason === 'offered' || i.flags.claimable) && i.issue && !viewAs ? (
       <ClaimButton n={i.issue.number} />
     ) : null;
-  // At a row's end: its Claim, then a planner's star.
+  // At a row's end: its Claim, then a planner's star; a collision's Seen it (not under View as, which leaves them out).
   const endOf = (i: WorkItem) => {
     const n = itemNumber(i);
     const star = i.pr || i.issue ? starOf(n, itemTitle(i)) : null;
     const claim = claimOf(i);
-    return claim || star ? (
+    const seen = i.reason === 'collision' && !i.flags.seen && !viewAs ? <SeenButton itemKey={i.key} /> : null;
+    return claim || star || seen ? (
       <>
         {claim}
+        {seen}
         {star}
       </>
     ) : null;
@@ -309,6 +311,26 @@ function DutyLists({
   );
 }
 
+/** Marks a collision seen: it moves to In flight until it grows (src/widgets/collisions.ts). */
+function SeenButton({ itemKey }: { itemKey: string }) {
+  const seen = useMutation({ mutationFn: () => put('/api/work/collisions/seen', { key: itemKey }) });
+  return (
+    <>
+      {seen.error ? <span className="tone-danger">{seen.error.message}</span> : null}
+      <button
+        type="button"
+        className="button"
+        title="Leaves Act now for In flight; back if they run into more of your work"
+        data-writes=""
+        disabled={seen.isPending || seen.isSuccess}
+        onClick={() => seen.mutate()}
+      >
+        Seen it
+      </button>
+    </>
+  );
+}
+
 /**
  * Claims an issue open in a dev's areas, offered to them, or free under an epic (its page), as Contribute
  * does: theirs at the next push.
@@ -402,6 +424,7 @@ function glimpse(items: WorkItem[]): string {
 /** Act now's first item, big: what to do, on what, since when, and the way to it. */
 function NextAction({ item: i, roles }: { item: WorkItem; roles: boolean }) {
   const reason = reasonOf(i);
+  const viewAs = !!useViewAs();
   const openPr = useOpenPr();
   const openIssue = useOpenIssue();
   const n = itemNumber(i);
@@ -416,6 +439,8 @@ function NextAction({ item: i, roles }: { item: WorkItem; roles: boolean }) {
       <a className="button primary" href={issuePath(n)} onClick={openIssue(n)}>
         Open #{n}
       </a>
+    ) : i.reason === 'collision' && !i.flags.seen && !viewAs ? (
+      <SeenButton itemKey={i.key} />
     ) : null;
   const detail = itemDetail(i, reason.text, openPr);
   return (

@@ -37,7 +37,7 @@ export function viewAsOf(o: { teamMembers?: () => Promise<{ login: string; roles
       return { status: 503, error: "who signs in can't be read from GitHub now: try again in a minute" };
     }
     const member = members.find((m) => m.login.toLowerCase() === login.toLowerCase());
-    if (member) return { viewer: { login: member.login, roles: member.roles } };
+    if (member) return { viewer: { login: member.login, roles: member.roles, others: true } };
     return { status: 404, error: `${login} doesn't sign in to the Hub` };
   };
 }

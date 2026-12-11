@@ -13,7 +13,17 @@ import { reporterKind } from './format';
 import { Reporter } from './Settings';
 import { Since } from './time';
 import { setPageTitle } from './title';
-import type { PrView, TaskRisk, WorkMachine, WorkModel, WorkPerson, WorkSession, WorkTask } from './types';
+import type {
+  Collision,
+  PrView,
+  TaskRisk,
+  TodayModel,
+  WorkMachine,
+  WorkModel,
+  WorkPerson,
+  WorkSession,
+  WorkTask,
+} from './types';
 import { prReason, type RowProps, WorkRow } from './WorkRow';
 import { useWidget } from './widgets';
 
@@ -23,6 +33,11 @@ interface StatusReporters {
 
 export function MachinesPage({ login }: { login?: string }) {
   const { data, error } = useWidget<WorkModel>('work');
+  // Your tasks' collisions come with your Today, yours alone (src/widgets/collisions.ts).
+  const { data: today } = useWidget<TodayModel>('today');
+  const collisions = (today?.groups ?? [])
+    .flatMap((g) => g.items)
+    .flatMap((i) => (i.reason === 'collision' && i.collision ? [i.collision] : []));
   // The same query as the status button: the reporters' versions.
   const { data: status } = useQuery<StatusReporters>({
     queryKey: ['status'],
@@ -52,8 +67,9 @@ export function MachinesPage({ login }: { login?: string }) {
   return (
     <main className="page machines">
       <p className="muted">
-        Optional. Your PCs report their tasks and Claude sessions: names, times and counts, the agent rule files main
-        changed, the issues your agents read on the Hub and the status they set, never other paths, files or code.
+        Optional. Your PCs report their tasks and Claude sessions: names, times and counts, the files they change that
+        main has (to tell you when someone else changes them too), the agent rule files main changed, the issues your
+        agents read on the Hub and the status they set, never code.
       </p>
       {!me || !machines.length ? (
         <section className="machine none">
@@ -72,6 +88,7 @@ export function MachinesPage({ login }: { login?: string }) {
               person={me}
               m={m}
               version={version(m.machine)}
+              collisions={collisions.filter((c) => c.machine === m.machine)}
               offline={Date.now() - Date.parse(m.reportedAt) > data.offlineMs}
             />
           ))}
@@ -90,11 +107,13 @@ function Machine({
   m,
   version,
   offline,
+  collisions,
 }: {
   person: WorkPerson;
   m: WorkMachine;
   version: string | null;
   offline: boolean;
+  collisions: Collision[];
 }) {
   const { machine, reportedAt } = m;
   const id = useId();
@@ -132,7 +151,7 @@ function Machine({
       {tasks.length || main.length ? (
         <ul className="rows">
           {ordered.map((t) => (
-            <TaskRow key={t.name} t={t} offline={offline} />
+            <TaskRow key={t.name} t={t} offline={offline} collisions={collisions.filter((c) => c.task === t.name)} />
           ))}
           {main.map((s) => (
             <SessionRow key={s.id} s={s} offline={offline} />
@@ -229,7 +248,21 @@ function sessionReason(s: WorkSession, offline: boolean): RowProps['reason'] {
   return s.state === 'working' ? { text: 'Claude is working' } : null;
 }
 
-function TaskRow({ t, offline }: { t: WorkTask; offline: boolean }) {
+/**
+ * "bo (fix/hud-904, PR #45) is on #904 too, and changes src/hud.rs +1 too":
+ * someone else's work this task runs into.
+ */
+function collisionText(c: Collision): string {
+  const where = [...c.tasks.map((t) => t.branch ?? t.name), ...c.prs.map((n) => `PR #${n}`)];
+  const on = c.issues.length ? `is on ${c.issues.map((n) => `#${n}`).join(', ')} too` : null;
+  const shown = c.paths.slice(0, 3);
+  const more = c.pathCount - shown.length;
+  const files = c.pathCount ? `changes ${shown.join(', ')}${more > 0 ? ` +${more}` : ''} too` : null;
+  const what = [on, files].filter(Boolean).join(', and ') || 'is on the same work';
+  return `${c.with}${where.length ? ` (${[...new Set(where)].join(', ')})` : ''} ${what}`;
+}
+
+function TaskRow({ t, offline, collisions }: { t: WorkTask; offline: boolean; collisions: Collision[] }) {
   const waiting = offline ? undefined : t.sessions.find((s) => s.state === 'waiting');
   const pr: PrView | null = t.pr ?? null;
   const risk = t.risks[0];
@@ -237,13 +270,16 @@ function TaskRow({ t, offline }: { t: WorkTask; offline: boolean }) {
     ? sessionReason(waiting, offline)
     : risk
       ? { text: riskText(risk, t), tone: 'amber' }
-      : pr
-        ? (prReason(pr) ?? { text: `PR #${pr.number}` })
-        : t.review
-          ? { text: `Reviewing #${t.review.number}` }
-          : { text: 'No PR yet', tone: 'amber' };
+      : collisions[0]
+        ? { text: `Running into ${collisions[0].with}`, tone: 'amber' }
+        : pr
+          ? (prReason(pr) ?? { text: `PR #${pr.number}` })
+          : t.review
+            ? { text: `Reviewing #${t.review.number}` }
+            : { text: 'No PR yet', tone: 'amber' };
   const detail: ReactNode[] = [
     t.branch,
+    ...collisions.map(collisionText),
     // A risk already counts them: "Never pushed: 3 commits", "4 files uncommitted".
     t.ahead && !t.risks.some((r) => r.kind === 'unpushed')
       ? `${t.ahead} commit${t.ahead === 1 ? '' : 's'} ahead`

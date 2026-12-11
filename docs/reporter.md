@@ -44,7 +44,8 @@ makes) and sends, for each one:
 - how many commits it is ahead of `origin/main`.
 
 It sends no paths, no file names and no code (but the agent rule files the
-desktop app names, below). Worktrees on no branch (a
+desktop app names, and the files a task changes that main has, for
+[collisions](#collisions), below). Worktrees on no branch (a
 release build) are skipped, and at most the 100 most recently active are
 sent; the card folds those unchanged for `staleDays`, and those past the
 5 most recent. The Hub keeps the
@@ -305,6 +306,67 @@ answers, text and structured content, and the [briefing](#briefing) never
 reads it, as it is another agent's free text. The JSON API keeps it, for
 the web app.
 
+## Collisions
+
+Two people's work running into each other, told before a merge conflict
+does. The desktop app sends, per task, the files it changes that main had
+when the task left it (their merge base): changed, deleted or renamed away
+(as the old name), committed or not, read with one `git diff` from the
+merge base; a new file, or one outside the repository, is never named. 300
+a task, 3,000 a report at most (the most recently active tasks first). The Hub
+keeps them for this alone: they never reach the snapshot's rows, the Work
+in progress model or anyone's page but where two people change the same
+file (the owner's decision: paths, nothing outside the Viewer repository).
+A path that isn't plain (letters, digits, `._-+@/`, spaces, brackets; no
+`..`) is dropped.
+
+A task collides with (`src/widgets/collisions.ts`):
+
+- someone else's task on one of its issues ([live agents](#live-agents):
+  its PR's, its branch's number, the held issue its sessions read on the
+  Hub), or someone else's open PR naming one;
+- someone else's task changing a file it changes too, or someone else's
+  open PR changing one (GitHub's list of its files, the first 100, read
+  with its claims; a file it adds is none of main's).
+
+Files nearly every task edits collide with nothing: `TASKS.md` and
+`CHANGELOG.md` by default, `collisions.ignore` in `hub.config.yaml` (a name
+alone is that file anywhere; a path from the repository's root, that one
+file; case counts).
+
+Never one person's own tasks (a follow-up or a stacked PR is theirs to
+organize: the owner's choice), an epic (it gathers many people's work by
+design), a review checkout, a task whose branch is gone on the remote
+(merged), one that hasn't moved in 7 days (a commit, a change, a Claude
+event: when the Hub first saw it counts only with none of those), or a PR
+untouched for 7 days.
+
+Each of the two is told, and only what they share: the other's login,
+branch and PRs, the shared issues and files (the first 20, counted), never
+the other's other files. The shared files are for the team alone (devs,
+maintainers, planners: the owner's choice), as anyone with a report token
+could otherwise report made-up tasks naming many files and learn which of
+them others change; another role is told of the shared issues only, with
+the tasks and PRs on them, and a collision on files alone isn't theirs. A shared issue or PR the reader may
+not see is left out; a collision left with nothing goes. Nobody else sees
+it: their person page, a planner's View as and the Priorities page leave it
+out. Where:
+
+- **Today**: an Act now item, **Talk it over**: _bo is on #904 too, and
+  changes src/hud.rs too_, until one of the tasks ends, moves off it, or
+  goes quiet. **Seen it** (`PUT /api/work/collisions/seen`) moves it to In
+  flight (_Seen: still running into them_) until it grows: a new shared
+  issue, PR or file (every shared file counts, not only the 20 named)
+  brings it back to Act now (the owner's choice); one that shrinks stays
+  seen. Marks of collisions gone are dropped at the next **Seen it**.
+  Settings › Notifications can announce one, and one that grows back is
+  announced again.
+- **My machines**: on the task's line, **Running into bo**, with the other's
+  branch and PRs.
+- The task's [briefing](#briefing): _This task: bo is on #904 too, and
+  changes src/hud.rs too: agree with your human on who changes what before
+  going on_. Only a login, numbers and plain paths (no space), five at most.
+
 ## Reviews
 
 A task shows **Reviewing #n** when its worktree holds someone else's PR: a
@@ -345,7 +407,8 @@ once per time it gets there. The reasons, the same for all your devices:
 - CI failed on your PR, changes were asked on it, or it conflicts with main;
 - an issue is given to you to test;
 - your fix failed the QA's test (a QA's Fail, posted from the Hub);
-- a PR needs your decision, as a [maintainer](access.md#the-maintainer-role).
+- a PR needs your decision, as a [maintainer](access.md#the-maintainer-role);
+- a task of yours runs into someone else's work ([collisions](#collisions)).
 
 Red CI again after a fix (a new commit) is announced again; one that stays
 red is not, however long it lasts. What was already there when you pick a

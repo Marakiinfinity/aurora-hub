@@ -203,6 +203,36 @@ describe('resolveAccess', () => {
     expect(scoped.agents.map((r) => r.sessions?.[0]?.status ?? null)).toEqual([null, null, null]);
     expect(texts(snap)).toEqual(['on seven', 'on eight', 'on nothing']);
   });
+
+  it("keeps a collision's other PRs and shared issues the reader sees; its login and files always", () => {
+    const qa = resolveAccess('qa-ann', ['qa'], { roles: { qa: QA_MAC }, people: {} });
+    const at = '2026-12-10T00:00:00Z';
+    const c = (issues: number[], prs: number[], pathCount: number) => ({
+      login: 'qa-ann',
+      machine: 'desk',
+      task: 't',
+      with: 'bo',
+      tasks: [],
+      prs,
+      issuePrs: prs,
+      issues,
+      paths: pathCount ? ['src/hud.rs'] : [],
+      pathCount,
+    });
+    const snap = {
+      computedAt: at,
+      prs: [],
+      issues: [
+        { number: 7, assignees: [], labels: ['mac'], author: 'cy' },
+        { number: 8, assignees: [], labels: [], author: 'cy' },
+      ],
+      board: [],
+      activity: { merged: [], opened: [] },
+      agents: [],
+      collisions: [c([7, 8], [45], 0), c([8], [45], 1), c([8], [45], 0)],
+    } as unknown as Snapshot;
+    expect(scopeSnapshot(snap, visibilityFor(qa, snap)).collisions).toEqual([c([7], [], 0), c([], [], 1)]);
+  });
 });
 
 describe('isMaintainer', () => {

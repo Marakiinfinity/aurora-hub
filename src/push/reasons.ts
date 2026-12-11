@@ -13,6 +13,7 @@ export const PUSH_REASONS = [
   'to-test',
   'qa-failed',
   'decision',
+  'collision',
 ] as const;
 export type PushReason = (typeof PUSH_REASONS)[number];
 
@@ -29,6 +30,8 @@ const COVERS: Record<PushReason, readonly ReasonCode[]> = {
   'qa-failed': ['qa-failed'],
   // A maintainer's decision after a review.
   decision: ['decision'],
+  // A task of theirs running into someone else's work (src/widgets/collisions.ts); a seen one isn't in Act now.
+  collision: ['collision'],
 };
 
 /** What Settings calls each choice. */
@@ -40,6 +43,7 @@ export const PUSH_REASON_NAMES: Record<PushReason, string> = {
   'to-test': 'An issue is given to you to test',
   'qa-failed': "Your fix failed the QA's test",
   decision: 'A PR needs your decision, as a maintainer',
+  collision: "A task of yours runs into someone else's work (the same issue or file)",
 };
 
 /** The choice that covers an Act now reason, if any. */

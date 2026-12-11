@@ -10,12 +10,14 @@
 //                           task of that PC stands (./briefing.ts), for the
 //                           desktop app's Claude hook.
 
-import { eq } from 'drizzle-orm';
+import { and, eq, notInArray } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 import type { SessionUser } from '../auth/sessions.js';
 import type { Db } from '../db/client.js';
-import { users } from '../db/schema.js';
+import { collisionsSeen, users } from '../db/schema.js';
 import { reasonsOf } from '../push/reasons.js';
+import { collisionKey } from '../widgets/collisions.js';
 import type { Snapshot } from '../widgets/model.js';
 import type { MyWork } from '../widgets/my-work.js';
 import { actAnswer } from './act.js';
@@ -35,6 +37,8 @@ export interface WorkRouteOptions {
   idSecret?: string;
   /** The snapshot as the person's access scopes it: their tasks and the PRs they see (GET /api/work/briefing). */
   snapshotOf?: (viewer: { login: string; roles: string[] }) => Promise<Snapshot>;
+  /** The Hub's address: a write from a page elsewhere is refused. */
+  publicUrl?: string;
 }
 
 export async function registerWork(app: FastifyInstance, o: WorkRouteOptions) {
@@ -43,10 +47,11 @@ export async function registerWork(app: FastifyInstance, o: WorkRouteOptions) {
     owner: o.repo.owner,
     name: o.repo.name,
   }));
-  // The body limit holds 100 tasks at their longest, each with 20 sessions (~360 KB).
+  // The body limit holds 100 tasks at their longest, each with 20 sessions (~360 KB), and the
+  // desktop app's 3,000 changed paths a report at their longest (~1 MB).
   app.put(
     '/api/work/report',
-    { preHandler: app.requireReporter, bodyLimit: 512 * 1024, logLevel: 'warn' },
+    { preHandler: app.requireReporter, bodyLimit: 2 * 1024 * 1024, logLevel: 'warn' },
     async (req, reply) => {
       const parsed = reportSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -69,6 +74,64 @@ export async function registerWork(app: FastifyInstance, o: WorkRouteOptions) {
     ]);
     return actAnswer(user.login, work, reasonsOf(row?.r), o.idSecret);
   });
+  // A collision marked seen (src/widgets/collisions.ts): what it holds now, as their Today shows it, so
+  // that it leaves Act now until it grows. The person's own, from the page: never a report token's.
+  const origin = new URL(o.publicUrl ?? 'http://localhost:8080').origin;
+  const seenBody = z.object({ key: z.string().min(1).max(300) });
+  app.put(
+    '/api/work/collisions/seen',
+    {
+      preHandler: [
+        async (req, reply) => {
+          if (req.headers.origin !== origin) return reply.code(403).send({ error: 'cross-origin request refused' });
+        },
+        app.requireSession,
+      ],
+    },
+    async (req, reply) => {
+      reply.header('cache-control', 'no-store');
+      if (!o.workOf) return reply.code(404).send({ error: 'no work here' });
+      const body = seenBody.safeParse(req.body);
+      if (!body.success) return reply.code(400).send({ error: 'key: a collision item of yours' });
+      const user = req.user as SessionUser;
+      const viewer = { login: user.login, roles: user.roles };
+      const work = await o.workOf(viewer);
+      const theirs = work.items.filter((i) => i.reason === 'collision' && i.collision);
+      const c = theirs.find((i) => i.key === body.data.key)?.collision;
+      if (!c) return reply.code(404).send({ error: 'no such collision in your work' });
+      // Every shared file, as the server has them, for someone who is shown files: the first 20 alone
+      // would make one dropped call it grown, and a new one past them go unseen.
+      const full = c.pathCount
+        ? (await o.snapshotOf?.(viewer))?.collisions?.find(
+            (x) => x.login.toLowerCase() === user.login.toLowerCase() && collisionKey(x) === body.data.key,
+          )
+        : undefined;
+      const seen = {
+        issues: c.issues,
+        prs: c.prs,
+        paths: full?.allPaths ?? c.paths,
+        pathCount: c.pathCount,
+        seenAt: now().toISOString(),
+      };
+      const login = user.login.toLowerCase();
+      await o.db
+        .insert(collisionsSeen)
+        .values({ login, key: body.data.key, ...seen })
+        .onConflictDoUpdate({ target: [collisionsSeen.login, collisionsSeen.key], set: seen });
+      // Their marks of collisions gone since: a later one under the same key is news.
+      await o.db.delete(collisionsSeen).where(
+        and(
+          eq(collisionsSeen.login, login),
+          notInArray(
+            collisionsSeen.key,
+            theirs.map((i) => i.key),
+          ),
+        ),
+      );
+      o.onReport?.();
+      return reply.code(204).send();
+    },
+  );
   app.get('/api/work/briefing', { preHandler: app.requireReporter, logLevel: 'warn' }, async (req, reply) => {
     if (!o.workOf || !o.snapshotOf) return reply.code(404).send({ error: 'no work here' });
     // Cleaned as the report's: a name cut or with a control character matches its tasks.

@@ -367,7 +367,7 @@ export async function registerPriorities(app: FastifyInstance, o: PrioritiesOpti
     const key = `${login} ${roles.join(',')}`;
     let work = built.get(key);
     if (!work) {
-      work = buildMyWork(login, theirs, { roles });
+      work = buildMyWork(login, theirs, { roles, others: true });
       built.set(key, work);
     }
     return work;

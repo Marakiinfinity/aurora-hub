@@ -101,6 +101,13 @@ export const pullRequests = pgTable(
     mergeable: text('mergeable'),
     additions: integer('additions'),
     deletions: integer('deletions'),
+    /**
+     * A PR's changed files that were there before it (not added or copied
+     * ones), the first 100 GitHub lists, read with its claims: a task
+     * changing one collides with it while it is open
+     * (src/widgets/collisions.ts). Null until read; a closed PR keeps its last.
+     */
+    files: jsonb('files').$type<string[]>(),
     createdAt: ts('created_at'),
     updatedAt: ts('updated_at').notNull(),
     closedAt: ts('closed_at'),
@@ -619,6 +626,12 @@ export const agentTasks = pgTable(
     unpushed: integer('unpushed'),
     /** The agent rule files main changed since the worktree left it (null: not told). */
     rulesBehind: jsonb('rules_behind').$type<string[]>(),
+    /**
+     * The files it changes that exist on main (the desktop app's; null: not
+     * told), for collisions only (src/widgets/collisions.ts): never in the
+     * snapshot's rows, never shown but where two people change the same one.
+     */
+    paths: jsonb('paths').$type<string[]>(),
     firstSeenAt: ts('first_seen_at').notNull(),
   },
   (t) => [
@@ -737,6 +750,25 @@ export const highlights = pgTable('highlights', {
   setBy: text('set_by').notNull(),
   setAt: ts('set_at').notNull().defaultNow(),
 });
+
+/**
+ * A collision someone marked seen (src/widgets/collisions.ts), by their login
+ * in lower case and the item's key: what it held then, so that it comes back
+ * to Act now once it grows (a new shared issue, PR or file). Hub only.
+ */
+export const collisionsSeen = pgTable(
+  'collisions_seen',
+  {
+    login: text('login').notNull(),
+    key: text('key').notNull(),
+    issues: jsonb('issues').$type<number[]>().notNull().default([]),
+    prs: jsonb('prs').$type<number[]>().notNull().default([]),
+    paths: jsonb('paths').$type<string[]>().notNull().default([]),
+    pathCount: integer('path_count').notNull().default(0),
+    seenAt: ts('seen_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.login, t.key] })],
+);
 
 /**
  * Someone's Hub name and custom role (src/domain/people.ts), by their login

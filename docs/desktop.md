@@ -37,7 +37,8 @@
 - **Notifies you when something enters your Act now** for a reason you
   picked in the Hub's Settings › Notifications, the same as Web Push's: CI
   failed or changes were asked on your PR, a conflict, an issue to test,
-  your fix failing the QA's test, a decision as a maintainer (with none picked, nothing; the choice needs Web
+  your fix failing the QA's test, a decision as a maintainer, a task of yours running into someone else's
+  work ([collisions](reporter.md#collisions); an app older than 0.3.0 says _Something needs you_) (with none picked, nothing; the choice needs Web
   Push set up on the Hub). The token reads the count and, for those, an id
   that names nothing (keyed with a secret of the Hub's) and the reason: so
   the notification says why (_CI failed on your PR_) and not which; open the
@@ -60,8 +61,9 @@
   stay the web app.
 - **Starts with your session** (a login item), if you leave that ticked.
 
-It sends names, times and counts, and the names of the agent rule files
-behind main: no other path, no file name, no code. **What it sends** in its settings shows the report.
+It sends names, times and counts, the names of the agent rule files
+behind main, and the files each task changes that main has (for
+[collisions](reporter.md#collisions)): no other path, no new file's name, no code. **What it sends** in its settings shows the report.
 What it reads back is your Act now count, the reasons of its notices, and
 the briefing of this PC's tasks (below): a report token reads no other part
 of the API.
@@ -197,6 +199,7 @@ until then they are not signed. Once they are: free code signing provided by
   runners, from a `desktop-v…` tag on `main`.
 - **Privacy:** the app sends data only to the Hub address you give it: your
   tasks' names, branches, commit subjects, times and counts, the names of the
-  agent rule files main changed since a task, whether Claude's hook is on, and
-  your Claude sessions' states and times. It sends no other path or file name,
+  agent rule files main changed since a task, the files a task changes that
+  main has, whether Claude's hook is on, and your Claude sessions' states and
+  times. It sends no other path or file name,
   no code, prompts or transcripts, and nothing to anyone else.

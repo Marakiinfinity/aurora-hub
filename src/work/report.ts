@@ -6,14 +6,14 @@
 //   {"machine":"desk","version":"1","tasks":[{"name":"avatar-gaze",
 //    "branch":"feat/avatar-gaze","lastCommitAt":"…","lastCommit":"Add …",
 //    "lastChangeAt":"…","agentAt":"…","changedFiles":3,"ahead":2,
-//    "upstream":"set","unpushed":1,"rulesBehind":["AGENTS.md"],
+//    "upstream":"set","unpushed":1,"rulesBehind":["AGENTS.md"],"paths":["src/hud.rs"],
 //    "sessions":[{"id":"3f9a1c2e","state":"working","startedAt":"…","lastAt":"…",
 //      "hub":[{"tool":"issue","number":904,"at":"…"}],   ← the desktop app's only
 //      "status":{"text":"writing the tests","at":"…"}}]}],
 //    "sessions":[…],   ← Claude Code sessions in the main checkout
 //    "hook":"on","rulesBehind":[]}   ← the main checkout's; the desktop app's only
 
-import { and, eq, lt, notInArray } from 'drizzle-orm';
+import { and, eq, getTableColumns, lt, notInArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '../db/client.js';
 import { type AgentSession, agentReporters, agentTasks, users } from '../db/schema.js';
@@ -104,6 +104,22 @@ const rulesBehind = firstOf(text(200).pipe(z.string().min(1)), MAX_RULES)
   .nullish()
   .catch(null);
 
+/** A task's changed paths kept: the desktop app's MAX_PATHS. */
+export const MAX_PATHS = 300;
+/**
+ * A repository path as collisions compare it: relative, no `..`, printable
+ * and plain (letters, digits, `._-+@/`, spaces, brackets). Another reads as
+ * no path: it collides with nothing.
+ */
+export const PATH = /^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._+@\-/ ()[\]]{1,300}$/;
+const paths = z
+  .preprocess(
+    (v) => (Array.isArray(v) ? v.filter((p) => typeof p === 'string' && PATH.test(p)).slice(0, MAX_PATHS) : v),
+    z.array(z.string()),
+  )
+  .nullish()
+  .catch(null);
+
 /** A commit id (SHA-1, or SHA-256 for such repositories). */
 const sha = z.string().regex(/^([0-9a-f]{40}|[0-9a-f]{64})$/);
 const sessions = firstOf(session, MAX_SESSIONS).nullish();
@@ -123,6 +139,7 @@ const task = z.object({
   upstream: z.enum(['set', 'gone', 'none']).nullish().catch(null),
   unpushed: count,
   rulesBehind,
+  paths,
   sessions,
 });
 
@@ -216,6 +233,7 @@ export async function storeReport(db: Db, userId: number, report: Report, now: D
         // A branch deleted on the remote has its squashed commits on no remote: not counted.
         unpushed: t.upstream === 'set' || t.upstream === 'none' ? (t.unpushed ?? null) : null,
         rulesBehind: t.rulesBehind ?? null,
+        paths: t.paths ?? null,
       };
       await tx
         .insert(agentTasks)
@@ -236,6 +254,17 @@ export async function forgetSilentReporters(db: Db, now: Date) {
   return gone.length;
 }
 
+const { paths: _paths, ...taskColumns } = getTableColumns(agentTasks);
+
+/** The tasks' changed paths, by person, PC and task: collisions read them, nothing else (src/widgets/collisions.ts). */
+export async function loadTaskPaths(db: Db) {
+  return db
+    .select({ login: users.login, machine: agentTasks.machine, name: agentTasks.name, paths: agentTasks.paths })
+    .from(agentTasks)
+    .innerJoin(users, eq(users.githubId, agentTasks.userId))
+    .where(sql`jsonb_array_length(coalesce(${agentTasks.paths}, '[]'::jsonb)) > 0`);
+}
+
 /** For the snapshot: each reporter with its owner's login, and its tasks (none: a row with `task` null). */
 export async function loadAgentTasks(db: Db) {
   return db
@@ -246,7 +275,8 @@ export async function loadAgentTasks(db: Db) {
       sessions: agentReporters.sessions,
       hook: agentReporters.hook,
       rulesBehind: agentReporters.rulesBehind,
-      task: agentTasks,
+      // Its changed paths never: collisions alone read them (loadTaskPaths).
+      task: taskColumns,
     })
     .from(agentReporters)
     .innerJoin(users, eq(users.githubId, agentReporters.userId))

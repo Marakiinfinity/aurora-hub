@@ -269,6 +269,130 @@ describe('a person’s work', () => {
     expect(item(m, 'pr-23')?.flags).toEqual({ contributor: true });
   });
 
+  it('puts a collision of one of their tasks in Act now, for them alone, with whom and what', () => {
+    const agents: SnapshotAgentRow[] = [
+      {
+        login: 'alice',
+        machine: 'desk',
+        reportedAt: NOW,
+        task: {
+          name: 'hud-904',
+          branch: 'fix/hud-904',
+          lastCommitAt: NOW,
+          lastCommit: 'x',
+          lastChangeAt: null,
+          agentAt: null,
+          changedFiles: 1,
+          ahead: 1,
+          firstSeenAt: NOW,
+        },
+      },
+    ];
+    const collision = {
+      login: 'Alice',
+      machine: 'desk',
+      task: 'hud-904',
+      with: 'Bo',
+      tasks: [{ machine: 'pc', name: 'hud', branch: 'feat/hud-904', issue: true }],
+      prs: [],
+      issuePrs: [],
+      issues: [904],
+      paths: ['src/hud.rs'],
+      pathCount: 1,
+      allPaths: ['src/hud.rs'],
+    };
+    const { allPaths: _, ...shown } = collision;
+    const s = snap({ agents, collisions: [collision, { ...collision, login: 'bo', with: 'alice' }] });
+    const m = buildMyWork('alice', s, DEV);
+    expect(item(m, 'collision-desk-hud-904-bo')).toMatchObject({
+      stage: 'act',
+      kind: 'task',
+      relation: 'author',
+      reason: 'collision',
+      why: 'Bo is on #904 too, and changes src/hud.rs too',
+      since: null,
+      // Never every shared file in what the page gets.
+      collision: shown,
+    });
+    expect(item(m, 'collision-desk-hud-904-bo')?.collision).not.toHaveProperty('allPaths');
+    expect(item(m, 'collision-desk-hud-904-bo')?.tasks.map((t) => t.name)).toEqual(['hud-904']);
+    // Bo's side is Bo's.
+    expect(m.items.filter((i) => i.reason === 'collision')).toHaveLength(1);
+    expect(buildMyWork('cy', s, DEV).items.some((i) => i.reason === 'collision')).toBe(false);
+    // Read by someone else (their person page, View as, Priorities): theirs alone, left out.
+    expect(buildMyWork('alice', s, { ...DEV, others: true }).items.some((i) => i.reason === 'collision')).toBe(false);
+    // Marked seen: In flight, until it grows.
+    const seen = {
+      login: 'alice',
+      key: 'collision-desk-hud-904-bo',
+      issues: [904],
+      prs: [],
+      paths: ['src/hud.rs'],
+      pathCount: 1,
+      seenAt: '2026-11-27T11:00:00.000Z',
+    };
+    const quiet = buildMyWork('alice', snap({ agents, collisions: [collision], collisionsSeen: [seen] }), DEV);
+    expect(item(quiet, 'collision-desk-hud-904-bo')).toMatchObject({ stage: 'flight', flags: { seen: true } });
+    const grown = {
+      ...collision,
+      paths: ['src/hud.rs', 'src/ui.rs'],
+      pathCount: 2,
+      allPaths: ['src/hud.rs', 'src/ui.rs'],
+    };
+    const back = buildMyWork('alice', snap({ agents, collisions: [grown], collisionsSeen: [seen] }), DEV);
+    // Back in Act now, news again: its time is the mark's, which a notice's key reads.
+    expect(item(back, 'collision-desk-hud-904-bo')).toMatchObject({ stage: 'act', flags: {}, since: seen.seenAt });
+    // Shrunk: still seen.
+    const shrunk = { ...collision, paths: [], pathCount: 0, allPaths: [] };
+    expect(
+      item(
+        buildMyWork('alice', snap({ agents, collisions: [shrunk], collisionsSeen: [seen] }), DEV),
+        'collision-desk-hud-904-bo',
+      )?.stage,
+    ).toBe('flight');
+    // Files for the team alone: a contributor sees the issue, never the files; one on files alone goes.
+    const asContributor = buildMyWork('alice', s, { roles: ['contributor'] });
+    expect(item(asContributor, 'collision-desk-hud-904-bo')).toMatchObject({
+      why: 'Bo is on #904 too',
+      collision: { paths: [], pathCount: 0, issues: [904] },
+    });
+    const filesOnly = snap({ agents, collisions: [{ ...collision, issues: [] }] });
+    expect(
+      buildMyWork('alice', filesOnly, { roles: ['contributor'] }).items.some((i) => i.reason === 'collision'),
+    ).toBe(false);
+    // A PR on the same files alone, and a task on them alone, aren't a contributor's either, nor named to them.
+    const viaPr = {
+      ...collision,
+      issues: [],
+      tasks: [{ ...collision.tasks[0], issue: false }],
+      prs: [47],
+      issuePrs: [],
+    };
+    expect(
+      buildMyWork('alice', snap({ agents, collisions: [viaPr] }), { roles: ['contributor'] }).items.some(
+        (i) => i.reason === 'collision',
+      ),
+    ).toBe(false);
+    const mixed = { ...collision, tasks: [{ ...collision.tasks[0], issue: false }], prs: [47, 48], issuePrs: [48] };
+    expect(
+      item(
+        buildMyWork('alice', snap({ agents, collisions: [mixed] }), { roles: ['contributor'] }),
+        'collision-desk-hud-904-bo',
+      )?.collision,
+    ).toMatchObject({
+      tasks: [],
+      prs: [48],
+      paths: [],
+    });
+    // No role at all reads as a dev, here too: the files shown.
+    expect(item(buildMyWork('alice', s, { roles: [] }), 'collision-desk-hud-904-bo')?.collision?.pathCount).toBe(1);
+    // What they share they may not see (the issue hidden, the PR shown): said all the same.
+    const prOnly = { ...collision, issues: [], paths: [], pathCount: 0, allPaths: [], prs: [47], issuePrs: [47] };
+    expect(
+      item(buildMyWork('alice', snap({ agents, collisions: [prOnly] }), DEV), 'collision-desk-hud-904-bo')?.why,
+    ).toBe('Bo has PR #47 on the same work');
+  });
+
   it('reads the reporter when there is one, and does without', () => {
     const at = (min: number) => new Date(Date.parse(NOW) - min * 60_000).toISOString();
     const task = (name: string, o: Partial<NonNullable<SnapshotAgentRow['task']>> = {}) => ({
