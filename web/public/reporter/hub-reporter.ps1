@@ -58,7 +58,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Version = '8'
+$Version = '9'
 $TaskName = 'Aurora Hub reporter'
 $ServiceName = 'aurora-hub-reporter'
 
@@ -384,9 +384,21 @@ function Get-Error($Err) {
   return $msg
 }
 
+# The program the hook and the service start PowerShell with. Homebrew's own
+# is started by a launcher that says where its .NET is: the path of the running
+# program is the one behind it, which fails without the launcher ("You must
+# install or update .NET") and goes with the version number at the next upgrade.
+function Get-PwshPath([string]$Running = (Get-Process -Id $PID).Path) {
+  if ($Running -match '^(.+)/Cellar/([^/]+)/[^/]+/libexec/pwsh[^/]*$') {
+    $launcher = "$($Matches[1])/opt/$($Matches[2])/bin/pwsh"
+    if (Test-Path -LiteralPath $launcher) { return $launcher }
+  }
+  return $Running
+}
+
 function Get-HookCommand {
   if ($OnWindows) { return "powershell -NoProfile -ExecutionPolicy Bypass -File `"$Installed`" -Hook" }
-  return "`"$((Get-Process -Id $PID).Path)`" -NoProfile -File `"$Installed`" -Hook"
+  return "`"$(Get-PwshPath)`" -NoProfile -File `"$Installed`" -Hook"
 }
 
 function Get-ClaudeSettingsFile {
@@ -540,14 +552,14 @@ function Install-Service {
     $agents = Join-Path $HOME 'Library/LaunchAgents'
     New-Item -ItemType Directory -Force -Path $agents | Out-Null
     $plist = Join-Path $agents "org.aurora-hub.reporter.plist"
-    Get-LaunchAgentPlist (Get-Process -Id $PID).Path $Installed | Set-Content -Path $plist -Encoding UTF8
+    Get-LaunchAgentPlist (Get-PwshPath) $Installed | Set-Content -Path $plist -Encoding UTF8
     & launchctl unload $plist 2>$null
     & launchctl load $plist
     Write-Host "Started, and starts at each login (launch agent org.aurora-hub.reporter)."
   } else {
     $units = Join-Path $HOME '.config/systemd/user'
     New-Item -ItemType Directory -Force -Path $units | Out-Null
-    Get-SystemdUnit (Get-Process -Id $PID).Path $Installed | Set-Content -Path (Join-Path $units "$ServiceName.service") -Encoding UTF8
+    Get-SystemdUnit (Get-PwshPath) $Installed | Set-Content -Path (Join-Path $units "$ServiceName.service") -Encoding UTF8
     & systemctl --user daemon-reload
     & systemctl --user enable --now "$ServiceName.service"
     & systemctl --user restart "$ServiceName.service"

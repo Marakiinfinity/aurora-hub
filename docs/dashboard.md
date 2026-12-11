@@ -444,8 +444,12 @@ stage, each item once (`web/src/Today.tsx`):
   hold, what the limits left out) a line under them.
 - Beside them (under them on a narrower screen): first **Your epics**, only
   for someone with [assigned epics](priorities.md#assigned-labels-and-epics): every one of
-  them, most issues to take first, those sharing a title's prefix ("1.0
-  Crashes: …") under it with their names read without it. A row gives the
+  them, most issues to take first. Epics sharing a title's prefix ("1.0
+  Crashes: …") sit under it, once, with what they have left to take
+  together, their names read without the prefix; families with the most to
+  take come first, and the other epics follow under **Other epics**. Without
+  a prefix two epics share, the card is one list with no heading. A row gives
+  the
   epic's name, how many of its sub-issues are closed (GitHub's count, as on
   the Epics card), a thin progress line and how many are **to take** (open,
   in Todo, nobody assigned or claiming them, those your access shows). A row

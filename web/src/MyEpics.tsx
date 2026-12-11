@@ -3,45 +3,25 @@
 // One row each: its name, how much is closed, a thin progress line and how
 // many issues are left to take. A row opens in place, one at a time: what
 // else moves in it, the first issues to take (each opens its panel) and the
-// epic's page. Epics sharing a title's prefix ("1.0 Crashes: …") sit under
-// it, their names read without it.
+// epic's page. Epics sharing a title's prefix ("1.0 Crashes: …") sit under it,
+// once, with what they have left to take together, their names read without
+// it; the other epics follow under "Other epics" (web/src/epicGroups.ts).
 
 import { IconArrowRight, IconBrandGithubFilled, IconChevronRight } from '@tabler/icons-react';
 import { useState } from 'react';
+import { sectionsOf } from './epicGroups';
 import { useOpenIssue } from './IssuePanel';
 import { epicPath, follow, issuePath } from './route';
 import { Ago } from './time';
 import type { MyEpic } from './types';
 
-/** A title's prefix before ": ", and the rest; no prefix without one. */
-const split = (title: string): { group: string | null; name: string } => {
-  const at = title.indexOf(': ');
-  return at > 0 ? { group: title.slice(0, at), name: title.slice(at + 2) } : { group: null, name: title };
-};
-
-/** The epics in order, under the prefixes two or more of them share. */
-function groupsOf(epics: MyEpic[]): { group: string | null; items: { epic: MyEpic; name: string }[] }[] {
-  const count = new Map<string, number>();
-  for (const e of epics) {
-    const g = split(e.title).group;
-    if (g) count.set(g, (count.get(g) ?? 0) + 1);
-  }
-  const out: { group: string | null; items: { epic: MyEpic; name: string }[] }[] = [];
-  for (const e of epics) {
-    const { group, name } = split(e.title);
-    const shared = group && (count.get(group) ?? 0) > 1 ? group : null;
-    const last = out[out.length - 1];
-    const item = { epic: e, name: shared ? name : e.title };
-    if (last && last.group === shared) last.items.push(item);
-    else out.push({ group: shared, items: [item] });
-  }
-  return out;
-}
-
 export function MyEpics({ epics }: { epics: MyEpic[] | undefined }) {
   const [open, setOpen] = useState<number | null>(null);
   if (!epics?.length) return null;
   const toTake = epics.reduce((n, e) => n + e.toTake, 0);
+  const sections = sectionsOf(epics);
+  // One section with no prefix is the plain list: no heading over it.
+  const headed = sections.some((s) => s.group);
   return (
     <section className="side-panel my-epics" aria-labelledby="my-epics">
       <header className="my-epics-head">
@@ -50,22 +30,33 @@ export function MyEpics({ epics }: { epics: MyEpic[] | undefined }) {
         </h3>
         <span className="my-epics-total">{toTake} to take</span>
       </header>
-      {groupsOf(epics).map((g) => (
-        <div key={`${g.group ?? ''}-${g.items[0]?.epic.number}`} className="my-epics-group">
-          {g.group ? <p className="my-epics-label">{g.group}</p> : null}
-          <ul className="my-epics-list">
-            {g.items.map(({ epic, name }) => (
-              <EpicRow
-                key={epic.number}
-                epic={epic}
-                name={name}
-                open={open === epic.number}
-                onToggle={() => setOpen(open === epic.number ? null : epic.number)}
-              />
-            ))}
-          </ul>
-        </div>
-      ))}
+      {sections.map((s) => {
+        const label = s.group ?? 'Other epics';
+        const id = `my-epics-${label.replace(/[^A-Za-z0-9]+/g, '-')}`;
+        return (
+          <div key={label} className="my-epics-section">
+            {headed ? (
+              <h4 id={id} className="my-epics-section-head">
+                <span className="my-epics-label">{label}</span>
+                <span className="my-epics-section-n" title={`${s.toTake} to take`}>
+                  {s.toTake}
+                </span>
+              </h4>
+            ) : null}
+            <ul className="my-epics-list" aria-labelledby={headed ? id : undefined}>
+              {s.items.map(({ epic, name }) => (
+                <EpicRow
+                  key={epic.number}
+                  epic={epic}
+                  name={name}
+                  open={open === epic.number}
+                  onToggle={() => setOpen(open === epic.number ? null : epic.number)}
+                />
+              ))}
+            </ul>
+          </div>
+        );
+      })}
     </section>
   );
 }

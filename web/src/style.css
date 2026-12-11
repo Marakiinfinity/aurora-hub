@@ -3009,11 +3009,6 @@ a.person-link:hover {
 .side-panel .my-epics-label {
   color: var(--muted-dim);
 }
-.my-epics-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-}
 .my-epics-list,
 .my-epic-next {
   list-style: none;
@@ -3093,6 +3088,24 @@ a.person-link:hover {
   display: block;
   height: 100%;
   background: linear-gradient(90deg, var(--violet), var(--teal));
+}
+/* A family (epics sharing a title's prefix) or the other epics: its label once, what it has left to take. */
+.my-epics-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.my-epics-section-head {
+  display: flex;
+  align-items: baseline;
+  margin: 0;
+}
+.my-epics-section-n {
+  margin-left: auto;
+  color: var(--amber);
+  font-size: var(--fs-12);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .my-epic-body {
   display: flex;
