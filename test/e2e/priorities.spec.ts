@@ -10,6 +10,8 @@
 // Last, a planner highlights an issue for one person and a PR for themselves: the issue joins the named person's Up
 // next with Claim and moves there; the PR only gets its star, under the Urgent issue that pulses; both are listed on
 // the Team page's Highlighted card until removed.
+// And the highlight bar of the PR page and the side panels: set, narrowed, widened only when asked, removed with
+// Undo; nothing for anyone but a planner.
 
 import { createHmac } from 'node:crypto';
 import { expect, type Page, type Request, test } from '@playwright/test';
@@ -529,4 +531,70 @@ test('a planner highlights an issue for someone and a PR for themselves, and Tod
   await expect(listing).toContainText('Nothing highlighted.');
   await listing.getByRole('button', { name: 'Done' }).click();
   await expect(card).toContainText('Nothing highlighted');
+});
+
+test('the highlight bar on the PR page and the side panels: set, edited in place, removed with Undo', async ({
+  page,
+  browser,
+}) => {
+  await page.goto('/auth/login?next=/pr/45');
+  const bar = page.locator('.hlb-wrap');
+  // Not highlighted: a quiet dashed bar; a click opens the editor in place, the people listed as you type.
+  await page.getByRole('button', { name: 'Highlight #45' }).click();
+  const people = page.getByRole('listbox', { name: 'People who can see #45' });
+  await expect(people.getByRole('option', { name: /^tester/ })).toBeVisible();
+  await expect(bar.getByRole('button', { name: 'Save for everyone' })).toBeVisible();
+  await bar.getByLabel('Add a person').fill('test');
+  await bar.getByLabel('Add a person').press('Enter');
+  await bar.getByLabel('Note').fill('Needs a review this week');
+  await bar.getByLabel('Note').press('Control+Enter');
+  const on = page.getByRole('region', { name: 'Highlight of #45' });
+  await expect(on).toContainText('Highlighted');
+  await expect(on.locator('.hlb-chip:not(.hlb-add)')).toHaveText(['tester']);
+  await expect(on).toContainText('“Needs a review this week”');
+  await expect(on).toContainText('by you');
+
+  // + Add opens the editor on the same people; Escape leaves it as it was.
+  await on.getByRole('button', { name: 'Add' }).click();
+  await expect(bar.getByLabel('Add a person')).toBeFocused();
+  await bar.getByLabel('Add a person').press('Escape');
+  await expect(on.locator('.hlb-chip:not(.hlb-add)')).toHaveText(['tester']);
+
+  // Taking off the last person never makes it everyone's on its own: the editor asks.
+  await on.getByRole('button', { name: 'Take tester off the highlight' }).click();
+  await expect(bar.getByLabel('Note')).toHaveValue('Needs a review this week');
+  await bar.getByRole('button', { name: 'Save for everyone' }).click();
+  await expect(on.locator('.hlb-everyone')).toHaveText('everyone');
+  const listed = await (await page.request.get('/api/highlights')).json();
+  expect(listed.highlights).toMatchObject([{ number: 45, for: [], note: 'Needs a review this week' }]);
+
+  // The star removes it at once, with Undo instead of a confirm.
+  await on.getByRole('button', { name: 'Remove the highlight of #45' }).click();
+  await expect(bar.getByRole('status')).toContainText('Highlight removed.');
+  await bar.getByRole('button', { name: 'Undo' }).click();
+  await expect(on).toContainText('“Needs a review this week”');
+
+  // The side panel has the same bar; Escape in its editor leaves the panel open.
+  await page.goto('/pulls');
+  await page.locator('.pulls').getByRole('link', { name: 'a PR nobody reviews yet' }).first().click();
+  const panel = page.getByRole('dialog', { name: 'PR #45' });
+  await panel.getByRole('button', { name: 'Edit the note' }).click();
+  await expect(panel.getByLabel('Note')).toBeFocused();
+  await panel.getByLabel('Note').press('Escape');
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole('region', { name: 'Highlight of #45' })).toBeVisible();
+
+  // Nobody but a planner gets it.
+  const dev = await browser.newContext();
+  await dev.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
+  const them = await dev.newPage();
+  await them.goto('/auth/login?next=/pr/45');
+  await expect(them.getByRole('heading', { name: 'PR #45' })).toBeVisible();
+  await expect(them.locator('.hlb-wrap')).toHaveCount(0);
+  await dev.close();
+
+  // Left as it was found: other tests count the highlights.
+  await panel.getByRole('button', { name: 'Remove the highlight of #45' }).click();
+  await expect(panel.getByRole('status')).toContainText('Highlight removed.');
+  expect((await (await page.request.get('/api/highlights')).json()).highlights).toEqual([]);
 });

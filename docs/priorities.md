@@ -204,6 +204,20 @@ their own queue: it stays the planner's star and the planner's highlight
 people** with that person picked, who also heads the list of people to add. There is
 no limit on how many: planners keep them few.
 
+The issue and PR side panels and the PR page have the same highlight as a
+**highlight bar** under the title, for planners on an open item: one line
+that reads as a sentence, ★ Highlighted · for these people · the note · by
+whom, edited in place without a popup. Not highlighted, it is a dashed bar;
+a click opens the editor: people picked as you type (only those who can see
+it; none picked means everyone, and Save says **Save for everyone**), the
+note, Cancel and Save (Escape and Ctrl+Enter). Highlighted, each person is
+a chip with ×, + Add opens the editor, the pencil edits the note. Taking off
+the last person never widens it to everyone by itself: the editor opens
+instead, for the planner to save it for everyone or pick someone. The star
+removes the highlight at once, with **Undo** for 8 seconds instead of a
+confirm (Undo sets it again, as the planner's, with the same people and
+note).
+
 A highlighted item goes to the top of its own Priority, in every stage and
 list built on that order (Today's stages, the PRs suggested for review,
 Contribute's offers, Your epics): a highlighted Medium comes after every

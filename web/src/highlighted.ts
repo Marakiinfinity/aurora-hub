@@ -1,7 +1,8 @@
 // The Team page's Highlighted card and its list (web/src/Highlight.tsx
 // HighlightedCard): whom each highlight is for, as the list's tabs sort
 // them, and the days the list groups them by; and whom the star's popup
-// starts on under View as. Pure, for the card, the popup and the tests.
+// starts on under View as; and the rules of the highlight bar on the issue
+// and PR pages (web/src/HighlightBar.tsx). Pure, for them and the tests.
 
 /** What the list needs of a highlight. */
 export interface Highlighted {
@@ -69,4 +70,43 @@ export function viewedFirst<T extends { login: string }>(people: T[], viewing: s
   const v = viewing.toLowerCase();
   const i = people.findIndex((p) => p.login.toLowerCase() === v);
   return i <= 0 ? people : [people[i] as T, ...people.slice(0, i), ...people.slice(i + 1)];
+}
+
+/** How long the highlight bar offers Undo once a highlight is removed. */
+export const UNDO_SECONDS = 8;
+
+/**
+ * The highlight bar's × on one person: the people left. Taking off the last
+ * one would turn it into a highlight for everyone, which is a wider audience
+ * than the planner chose: 'edit' instead, so they say so themselves (Save
+ * for everyone, or pick someone).
+ */
+export function withoutPerson(people: string[], login: string): string[] | 'edit' {
+  const rest = people.filter((l) => l.toLowerCase() !== login.toLowerCase());
+  return rest.length ? rest : 'edit';
+}
+
+/**
+ * The people the bar's editor suggests: only those who can see the item (the
+ * server refuses anyone else), not picked yet, whose login or Hub name holds
+ * what was typed; the person viewed as first.
+ */
+export function suggested<T extends { login: string; sees: boolean }>(
+  people: T[],
+  picked: string[],
+  query: string,
+  nameOf: (login: string) => string,
+  viewing: string | null,
+): T[] {
+  const q = query.trim().toLowerCase();
+  const taken = new Set(picked.map((l) => l.toLowerCase()));
+  return viewedFirst(
+    people.filter(
+      (p) =>
+        p.sees &&
+        !taken.has(p.login.toLowerCase()) &&
+        (!q || p.login.toLowerCase().includes(q) || nameOf(p.login).toLowerCase().includes(q)),
+    ),
+    viewing,
+  );
 }

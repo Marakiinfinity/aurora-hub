@@ -11,6 +11,7 @@ import {
   showcaseDrafts,
   showcaseEntries,
   showcaseEntryPrs,
+  showcaseRoadmap,
 } from '../../src/db/schema.js';
 import { ATTEMPTS_MAX, type DraftInput, RETRY_AFTER_MS } from '../../src/showcase/draft.js';
 import {
@@ -144,6 +145,16 @@ describe('the Showcase drafter', () => {
     expect(sent.map((p) => p.examples)).toEqual([voice, voice]);
     await drafter().redraft(1, 'shorter', 'sky', NOW);
     expect(sent.at(-1)?.examples).toEqual(voice);
+  });
+
+  it("drafts no PR naming a roadmap issue: the roadmap's words are its entry's", async () => {
+    // #2 closes #50, on the roadmap.
+    await db
+      .insert(showcaseRoadmap)
+      .values({ issueNumber: 50, kind: 'fixed', title: 'Steadier teleports', addedBy: 'cm', updatedBy: 'cm' });
+    expect(await drafter().round(NOW)).toBe(1);
+    expect(sent.map((p) => p.number)).toEqual([1]);
+    expect(await drafter().redraft(2, 'shorter', 'cm', NOW)).toBe('not auto');
   });
 
   it('drafts a PR again once its description changes', async () => {
@@ -382,6 +393,7 @@ describe('a release’s plan', () => {
             mergedAt: '2026-12-01T00:00:00.000Z',
           },
         ],
+        roadmap: null,
         olderPrs: [],
         updatedBy: null,
         updatedAt: null,

@@ -1009,6 +1009,10 @@ on Builds.
   On Today, a PR claimed by someone else or held for its previous reviewer
   leaves your next reviews, and the ones you claimed come first ("you
   claimed its review"), the planners' order kept for the rest.
+- **Highlight bar** (side panels and the PR page, an open issue or PR,
+  planners only): the planner's highlight under the title, set and edited
+  in place, with Undo once removed
+  ([Highlights](priorities.md#highlights)).
 - **Description** (side panel): what an open PR's description misses, in
   the description check's own words, for PRs ready for review (the check
   skips drafts). The rules are a port of `scripts/tools/pr-description.ps1`
