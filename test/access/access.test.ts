@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   accessKey,
+  EPIC_CLAIM_STATUSES,
   EVERYTHING,
+  epicOpenIn,
   fixesGiven,
   givenToTest,
   isMaintainer,
@@ -447,6 +449,46 @@ describe('the community role migration', () => {
     const log = await client.query(`SELECT 1 FROM access_log WHERE text LIKE '%community role%'`);
     expect(log.rows).toHaveLength(0);
     await client.close();
+  });
+});
+
+describe('epicOpenIn', () => {
+  const at = (number: number, o: Partial<Snapshot['board'][number]> = {}) => ({
+    number,
+    title: `Issue ${number}`,
+    url: '',
+    assignees: [],
+    labels: [],
+    createdAt: null,
+    boardStatus: 'Todo',
+    ...o,
+  });
+  const snap = {
+    board: [
+      at(1, { issueType: 'Epic', boardStatus: 'In progress' }),
+      at(2, { parentNumber: 1 }),
+      at(3, { parentNumber: 1, boardStatus: 'In progress' }),
+      at(4, { parentNumber: 1, boardStatus: 'Triage' }),
+      at(5, { parentNumber: 1, boardStatus: 'Waiting Review' }),
+      at(6, { parentNumber: 1, assignees: ['bob'] }),
+      // Under an issue that isn't an epic, under an epic the reader doesn't see, under none.
+      at(7, { parentNumber: 2 }),
+      at(8, { parentNumber: 99 }),
+      at(9),
+      // An epic under an epic is a landmark, not work.
+      at(10, { parentNumber: 1, issueType: 'Epic' }),
+    ],
+  };
+
+  it('gives a dev, a maintainer or a contributor the free sub-issues of an epic in Todo or In progress', () => {
+    expect(EPIC_CLAIM_STATUSES).toEqual(['Todo', 'In progress']);
+    for (const roles of [['dev'], ['maintainer'], ['contributor'], ['qa', 'contributor']])
+      expect([...epicOpenIn(roles, snap)]).toEqual([2, 3]);
+  });
+
+  it('gives nothing to a QA, a community manager or a planner alone', () => {
+    for (const roles of [['qa'], ['community'], ['planner'], [], undefined])
+      expect(epicOpenIn(roles, snap).size).toBe(0);
   });
 });
 

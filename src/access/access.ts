@@ -12,6 +12,7 @@ import { type Offered, offeredTo } from '../domain/contribute.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import { areaEpicsOf, areasOf, type FocusItem, focusItems, NO_PRIORITIES } from '../domain/priorities.js';
 import { hasQaLabel } from '../domain/qa.js';
+import { isEpic } from '../widgets/epics.js';
 import { heldIssues, taskTargets } from '../widgets/live-agents.js';
 import type { Snapshot } from '../widgets/model.js';
 
@@ -460,6 +461,33 @@ export function areaOpenIn(
   // A maintainer wears the Dev hat too (workRoles), whatever else their teams give them.
   if (!p.devOffers || !roles?.some((r) => r === 'dev' || r === MAINTAINER_ROLE)) return new Map<number, Offered>();
   return offeredTo(login, snap.board, [], areasOf(p, login), areaEpicsOf(p, login));
+}
+
+/** The board Statuses an epic's sub-issue nobody holds can be claimed in from the epic's page (the owner's choice). */
+export const EPIC_CLAIM_STATUSES: readonly string[] = ['Todo', 'In progress'];
+
+/**
+ * The open sub-issues someone with `roles` may claim from their epic's page:
+ * for a dev, a maintainer or a contributor (the owner's choice), each issue
+ * under an epic, in Todo or In progress, with nobody assigned or claiming
+ * it. Like `areaOpenIn`, it grants no access: pass the snapshot as their
+ * rule scopes it, so the epic and the issue are both theirs to see.
+ */
+export function epicOpenIn(roles: readonly string[] | undefined, snap: Pick<Snapshot, 'board'>): Set<number> {
+  const out = new Set<number>();
+  if (!roles?.some((r) => r === 'dev' || r === MAINTAINER_ROLE || r === LOGIN_ROLE)) return out;
+  const epics = new Set(snap.board.filter(isEpic).map((e) => e.number));
+  for (const i of snap.board)
+    if (
+      i.parentNumber != null &&
+      epics.has(i.parentNumber) &&
+      !isEpic(i) &&
+      !i.assignees.length &&
+      i.boardStatus != null &&
+      EPIC_CLAIM_STATUSES.includes(i.boardStatus)
+    )
+      out.add(i.number);
+  return out;
 }
 
 /** The issues `login` claimed: theirs whatever their rule, as what is offered is. */

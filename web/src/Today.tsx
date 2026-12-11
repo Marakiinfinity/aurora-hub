@@ -309,8 +309,11 @@ function DutyLists({
   );
 }
 
-/** Claims an issue open in a dev's areas or offered to them, as Contribute does: theirs at the next push. */
-function ClaimButton({ n }: { n: number }) {
+/**
+ * Claims an issue open in a dev's areas, offered to them, or free under an epic (its page), as Contribute
+ * does: theirs at the next push.
+ */
+export function ClaimButton({ n }: { n: number }) {
   const claim = useMutation({ mutationFn: () => put(`/api/contribute/claims/${n}`, {}) });
   return (
     <>

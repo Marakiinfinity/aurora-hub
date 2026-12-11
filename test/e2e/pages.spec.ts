@@ -36,6 +36,22 @@ test("an epic's and a milestone's pages: their issues by board column", async ({
   await expect(page.locator('.page-summary')).toContainText('5 closed of 8');
 });
 
+test("an epic's free issue is claimed from its page, then let go", async ({ page }) => {
+  await page.goto('/auth/login?next=%2Fepic%2F903');
+  const hud = section(page, 'Open').locator('li', { hasText: 'HUD scaling' });
+  const claim = hud.getByRole('button', { name: 'Claim #904' });
+  await expect(claim).toBeVisible();
+  try {
+    await claim.click();
+    // Theirs at the next push: the row names the claimer, with no Claim left.
+    await expect(hud.getByRole('link', { name: 'tester' })).toBeVisible();
+    await expect(claim).toHaveCount(0);
+  } finally {
+    // The fixture's #904 stays free for the other specs.
+    await page.request.delete('/api/contribute/claims/904', { headers: { origin: 'http://localhost:18087' } });
+  }
+});
+
 test('search finds a person, and an epic opens its page', async ({ page }) => {
   await page.goto('/auth/login');
   await page.keyboard.press('Control+k');

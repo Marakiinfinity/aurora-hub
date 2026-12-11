@@ -3,7 +3,8 @@
 //   GET    /api/contribute                        your offered and own issues; a planner: everyone's
 //   PUT    /api/contribute/offers/:number/:login  a planner offers an issue to someone
 //   DELETE /api/contribute/offers/:number/:login  and withdraws it
-//   PUT    /api/contribute/claims/:number         claim an issue offered to you, or open in a dev's Areas (devOffers)
+//   PUT    /api/contribute/claims/:number         claim an issue offered to you, open in a dev's Areas (devOffers),
+//                                                 or free under an epic (a dev, a maintainer or a contributor)
 //   DELETE /api/contribute/claims/:number         let your claim go; a planner: anyone's
 //
 // A claim counts as the assignment in the Hub, and takes the issue from
@@ -16,7 +17,7 @@
 
 import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { areaOpenIn, GITHUB_LOGIN, isContributor, isPlanner, offeredIn } from '../access/access.js';
+import { areaOpenIn, epicOpenIn, GITHUB_LOGIN, isContributor, isPlanner, offeredIn } from '../access/access.js';
 import type {} from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
 import type { TeamMember } from '../auth/team.js';
@@ -168,7 +169,8 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
     if (snap.claims?.some((c) => c.number === n && c.login.toLowerCase() === me.toLowerCase()))
       return reply.code(204).send();
     // Offered to them, or open in a dev's Areas with the team's switch on, or
-    // highlighted for them by name with nobody on it, among what their rule shows.
+    // highlighted for them by name with nobody on it, or free under an epic
+    // (its page's Claim), among what their rule shows.
     const roles = user(req).roles;
     const seen = (await o.widgets.view({ login: me, roles })).snap;
     const highlightedFree = (own: Snapshot) => {
@@ -176,7 +178,10 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
       return !!b && !isEpic(b) && !b.assignees.length && namedFor(me, own).has(n);
     };
     const takes = (s: Snapshot, own: Snapshot) =>
-      offeredIn(me, roles, s).has(n) || areaOpenIn(me, roles, own).has(n) || highlightedFree(own);
+      offeredIn(me, roles, s).has(n) ||
+      areaOpenIn(me, roles, own).has(n) ||
+      epicOpenIn(roles, own).has(n) ||
+      highlightedFree(own);
     if (!takes(snap, seen)) {
       // Someone else's claim took it from their offers: told so, but only if it would be offered to them.
       const unclaim = (s: Snapshot) => ({

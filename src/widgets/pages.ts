@@ -176,6 +176,8 @@ export interface EpicPageModel {
   closed: PageIssue[];
   /** Who has its open sub-issues. */
   people: { login: string; open: number }[];
+  /** Its open sub-issues the reader may claim here (src/access/access.ts `epicOpenIn`). */
+  claimable: number[];
 }
 
 export interface MilestonePageModel {
@@ -319,7 +321,14 @@ export function buildPerson(
   };
 }
 
-export function buildEpic(epic: PageIssueRow, subs: PageIssueRow[], snap: Snapshot, now: Date): EpicPageModel {
+/** `claimable`: the open issues the reader may claim from the page (src/access/access.ts `epicOpenIn`). */
+export function buildEpic(
+  epic: PageIssueRow,
+  subs: PageIssueRow[],
+  snap: Snapshot,
+  now: Date,
+  claimable: ReadonlySet<number> = new Set(),
+): EpicPageModel {
   const prs = closers(snap, now);
   const items = subs.map((i) => issueView(i, prs));
   const open = items.filter((i) => i.state === 'open');
@@ -331,6 +340,7 @@ export function buildEpic(epic: PageIssueRow, subs: PageIssueRow[], snap: Snapsh
       .sort(closedFirst)
       .slice(0, CLOSED_LIMIT),
     people: people(open),
+    claimable: open.filter((i) => claimable.has(i.number)).map((i) => i.number),
   };
 }
 
