@@ -100,6 +100,9 @@ const pageRow = (i: IssueRow): PageIssueRow => ({
   closedAt: i.closedAt ? iso(i.closedAt) : null,
 });
 
+/** The releases the Showcase page reads first (web/src/Showcase.tsx `FIRST`). */
+const SHOWCASE_FIRST = 10;
+
 export async function registerPages(app: FastifyInstance, o: PagesOptions) {
   const noStore = async (_req: FastifyRequest, reply: FastifyReply) => {
     reply.header('cache-control', 'no-store');
@@ -326,11 +329,12 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
     });
   };
   app.get('/api/showcase', guarded, (req) => showcaseFor(viewerOf(req), (req.query as { count?: string }).count));
-  // The sidebar's count on the Showcase: what its to-do lists, the next release and the roadmap (one release read).
+  // The sidebar's count on the Showcase: what its to-do lists. The releases the page reads first: a roadmap
+  // item is shared by a PR in what is read, so the count and the page's To do agree.
   app.get('/api/showcase/todo', guarded, async (req) => {
     const viewer = viewerOf(req);
     if (!canEditShowcase(viewer.roles)) return { count: 0 };
-    return { count: (await showcaseFor(viewer, '1')).todo.length };
+    return { count: (await showcaseFor(viewer, String(SHOWCASE_FIRST))).todo.length };
   });
   // A planner's View as: the releases as the person's access shows them (src/http/viewer.ts).
   app.get('/api/plan/as/:login/releases', guarded, async (req, reply) => {

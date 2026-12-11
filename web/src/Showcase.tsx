@@ -65,6 +65,7 @@ import { setPageTitle } from './title';
 import type { BuildsModel, ReleasePr } from './types';
 import { useWidget } from './widgets';
 
+/** The releases read first: the sidebar's To do count reads as many (src/http/pages.ts `SHOWCASE_FIRST`). */
 const FIRST = 10;
 const MORE = 10;
 const MAX = 200;
