@@ -17,7 +17,7 @@ its entries `src/showcase/store.ts`, its drafts `src/showcase/drafter.ts`.
 | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | Everyone signed in                     | read the entries of the next release and of each stable release, copy them as Markdown                                           |
 | A community manager (`community` role) | edit an entry, fold several into one, delete one, hide a PR, show an internal one; put an issue on the roadmap; it is their home |
-| A planner                              | the same                                                                                                                         |
+| A planner                              | the same, and highlight an entry or a roadmap item manually, for the community managers                                          |
 
 Writes come from the Hub's own page, with the person's session: no agent
 writes the Showcase. Nothing reaches GitHub: entries live in the Hub's
@@ -29,6 +29,8 @@ On top of the page, the editors' **To do** (the owner's choice: on their
 home, not in Today) lists what waits on them before the next release;
 each line jumps to what it names, where its buttons are:
 
+- first, what a planner **highlighted manually**, the newest
+  first, with their note (below);
 - an auto entry of the next release with a **draft** to accept or edit;
 - one with **no words yet**: no draft and no "What it is for", a user
   reads only its title (an entry from the roadmap has its item's words);
@@ -286,6 +288,35 @@ With a plan in use, the headline follows the heading, then:
 The next release's heading is "Coming in the next release". With
 **Titles only**, each line is its title and its authors: `- **Cloud
 shadows** by @dana, @erin`.
+
+## Manually Highlighted
+
+A planner tells the community managers what to write about, by hand:
+the star among the buttons of an entry of the next release, or of a
+roadmap item, opens a line under its title for a note (optional, 200
+characters at most). Unlike a plan's **Highlight** marks, which Claude
+suggests for the release notes, it is the team's own pick (the owner's
+wish: manual picks over automated ones), for the community managers' posts.
+
+- It is worked into the card, in the issue and PR pages' highlight green:
+  the card's edge and a wash, a **★ Manually Highlighted** tag beside the
+  title (where a plan's violet Highlight would be), and the note under
+  the description, with who set it and when. The star turns green.
+- It is for every community manager, so nobody to pick; it comes first in
+  their To do, and in their sidebar's count.
+- The editors alone see it: the planners change its note (click it) or
+  remove it with the green star (Undo for a few seconds), the community
+  managers read it. Readers never get it.
+- It lasts until its release is out: once the release of its entry is
+  published, it is no longer shown (kept, unshown). A roadmap item's goes
+  with it to the entry it ships as.
+- It is kept by one number, one of the entry's PRs or the roadmap issue,
+  so folding the entry, writing it or redrafting it keeps it; set again
+  by another of its numbers, it stays one highlight. Kept in
+  `showcase_highlights` (`PUT`/`DELETE /api/showcase/highlights/:number`,
+  a planner's).
+
+An entry's PRs (a roadmap item's issue) are linked before its title.
 
 ## The roadmap
 

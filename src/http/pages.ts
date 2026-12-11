@@ -30,7 +30,7 @@ import { progressOf } from '../domain/qa-runs.js';
 import { openRunsOf, reportedBy } from '../qa/runs.js';
 import { loadDrafts } from '../showcase/drafter.js';
 import { loadPlans } from '../showcase/plans.js';
-import { loadEntries, loadMarks, loadRoadmap } from '../showcase/store.js';
+import { loadCommunityHighlights, loadEntries, loadMarks, loadRoadmap } from '../showcase/store.js';
 import { iso } from '../state/pr-state-store.js';
 import { buildBench } from '../widgets/bench.js';
 import { isEpic } from '../widgets/epics.js';
@@ -48,7 +48,7 @@ import { buildQa } from '../widgets/qa.js';
 import { buildReleases, RELEASES_SHOWN, type ReleasePr, readBackTo } from '../widgets/releases.js';
 import { buildReviews } from '../widgets/reviews.js';
 import type { Viewer, WidgetService } from '../widgets/service.js';
-import { buildShowcase, canEditShowcase } from '../widgets/showcase.js';
+import { buildShowcase, canEditShowcase, canHighlightShowcase } from '../widgets/showcase.js';
 import { findRepoId } from '../widgets/snapshot.js';
 import { benchInputs, withClosedToTest } from './bench-data.js';
 import { type ViewAs, viewerOf } from './viewer.js';
@@ -256,7 +256,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
   // waits to be written and what is left out too, and write it (src/http/showcase.ts).
   const showcaseFor = async (viewer: Viewer, count: string | undefined) => {
     const canEdit = canEditShowcase(viewer.roles);
-    const [rels, entries, marks, drafts, plans, roadmap] = await Promise.all([
+    const [rels, entries, marks, drafts, plans, roadmap, forCommunity] = await Promise.all([
       releasesFor(viewer, { count }),
       loadEntries(o.db),
       loadMarks(o.db),
@@ -264,6 +264,8 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       canEdit && o.showcaseDrafts ? loadDrafts(o.db) : undefined,
       loadPlans(o.db),
       loadRoadmap(o.db),
+      // The planners' highlights are the editors' to read: never for anyone else.
+      canEdit ? loadCommunityHighlights(o.db) : undefined,
     ]);
     const id = await repo();
     // The PRs read: their descriptions (the auto entries' blurbs) and the issues they name (the roadmap's).
@@ -327,6 +329,8 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       ),
       shipped,
       names: new Map(read.map((r) => [r.number, [...r.closes, ...r.refs]] as const)),
+      forCommunity,
+      canHighlight: canHighlightShowcase(viewer.roles),
     });
   };
   app.get('/api/showcase', guarded, (req) => showcaseFor(viewerOf(req), (req.query as { count?: string }).count));

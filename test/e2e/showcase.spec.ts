@@ -244,3 +244,64 @@ test('an editor reads what the drafts cost in Settings, a dev nothing', async ({
   await expect(dev.getByRole('heading', { name: 'Showcase drafts' })).toHaveCount(0);
   await theirs.close();
 });
+
+// Last in the file: it reads the next release as the tests above left it, and takes its highlight off again.
+test('a planner highlights an entry manually, first in the community managers’ to-do; a dev sees nothing of it', async ({
+  page,
+  browser,
+}) => {
+  // The stand-in user: a planner.
+  await page.goto('/auth/login');
+  await page.goto('/showcase');
+  const next = page.locator('#showcase-next');
+  const first = next.locator('.showcase-entry').first();
+  const title = (await first.locator('.showcase-entry-title').textContent()) as string;
+  const entry = next.locator('.showcase-entry', { hasText: title });
+  await entry.getByRole('button', { name: 'Highlight manually', exact: true }).click();
+  const form = entry.getByRole('form', { name: 'Highlight manually' });
+  await form.getByLabel('Note').fill('Worth a post before the release');
+  await form.getByLabel('Note').press('Enter');
+  await expect(entry.locator('.tag.tone-hl')).toHaveText('Manually Highlighted');
+  const note = entry.locator('.showcase-hl-line');
+  await expect(note).toContainText('“Worth a post before the release”');
+  await expect(note).toContainText('you ·');
+  await expect(entry).toHaveClass(/lit-community/);
+  await expect(entry.getByRole('button', { name: 'Highlight manually', exact: true })).toHaveCount(0);
+
+  // A community manager: first in their to-do, the note to read, nothing to change.
+  const cm = await browser.newContext();
+  await cm.addCookies([{ name: 'e2e-as', value: 'sky', url: 'http://localhost:18087' }]);
+  const cmPage = await cm.newPage();
+  await cmPage.goto('/auth/login');
+  await cmPage.goto('/showcase');
+  const todo = cmPage.getByRole('region', { name: /To do/ });
+  const line = todo.locator('.showcase-todo-item').first();
+  await expect(line).toContainText(title);
+  await expect(line).toContainText(/Manually highlighted by .+: “Worth a post before the release”/);
+  const cmEntry = cmPage.locator('#showcase-next .showcase-entry', { hasText: title });
+  await expect(cmEntry.locator('.tag.tone-hl')).toHaveText('Manually Highlighted');
+  await expect(cmEntry.locator('.showcase-hl-line')).toContainText('“Worth a post before the release”');
+  await expect(cmEntry.locator('.showcase-hl-line').getByRole('button')).toHaveCount(0);
+  await expect(cmEntry.getByRole('button', { name: 'Remove the manual highlight' })).toHaveCount(0);
+  await cm.close();
+
+  // A dev reads the Showcase without it.
+  const dev = await browser.newContext();
+  await dev.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
+  const devPage = await dev.newPage();
+  await devPage.goto('/auth/login');
+  await devPage.goto('/showcase');
+  await expect(devPage.locator('#showcase-next .showcase-entry').first()).toBeVisible();
+  await expect(devPage.getByText('Manually Highlighted')).toHaveCount(0);
+  await dev.close();
+
+  // Removed, undone, removed again: the page as it was.
+  const remove = entry.getByRole('button', { name: 'Remove the manual highlight' });
+  await remove.click();
+  await expect(entry).toContainText('Manual highlight removed.');
+  await entry.getByRole('button', { name: 'Undo' }).click();
+  await expect(note).toContainText('“Worth a post before the release”');
+  await remove.click();
+  await expect(entry).toContainText('Manual highlight removed.');
+  await expect(entry).not.toHaveClass(/lit-community/);
+});

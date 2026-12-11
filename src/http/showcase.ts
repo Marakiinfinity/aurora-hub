@@ -9,6 +9,10 @@
 //   POST   /api/showcase/roadmap/:issue {kind, title, blurb}: an open issue on the roadmap (409 if it is)
 //   PUT    /api/showcase/roadmap/:issue {kind, title, blurb}: its words changed
 //   DELETE /api/showcase/roadmap/:issue  off the roadmap
+//   PUT    /api/showcase/highlights/:number {note?}: an entry of the next release (by one of its PRs, or its
+//                                      roadmap issue) or a roadmap item highlighted for the community managers
+//                                      ("Manually Highlighted"): a planner's, until its release is out
+//   DELETE /api/showcase/highlights/:number  its highlight removed: a planner's
 //   POST   /api/showcase/drafts/:number {hint?}: an auto entry drafted again, with an editor's hint
 //                                      → {title, blurb, hint, by}; only while the Hub drafts (a Claude API key)
 //   POST   /api/showcase/plans/:release?count=  a release's plan suggested (by its planKey) → the plan
@@ -29,6 +33,7 @@ import { NO_OWNERS, type Owners } from '../auth/roster.js';
 import type {} from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
 import type { Db } from '../db/client.js';
+import { MAX_HIGHLIGHT_NOTE } from '../domain/priorities.js';
 import type { ShowcaseDrafter } from '../showcase/drafter.js';
 import { acceptPlan, dismissSuggestion, dropPlan } from '../showcase/plans.js';
 import {
@@ -40,13 +45,17 @@ import {
   type EntryResult,
   editEntry,
   markPr,
+  removeCommunityHighlight,
+  setCommunityHighlight,
 } from '../showcase/store.js';
 import { loadUsage } from '../showcase/usage.js';
 import {
   canEditShowcase,
+  canHighlightShowcase,
   entryDraftOf,
   HEADLINE_MAX,
   HINT_MAX,
+  highlightTargets,
   roadmapDraftOf,
   type ShowcaseModel,
 } from '../widgets/showcase.js';
@@ -180,6 +189,43 @@ export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions)
     const issue = idOf(req, 'issue');
     if (!issue) return reply.code(400).send({ error: 'not an issue number' });
     if (!(await deleteRoadmap(o.db, issue))) return reply.code(404).send({ error: `#${issue} is not on the roadmap` });
+    return reply.code(204).send();
+  });
+
+  // The planners' highlights for the community managers: what to write about, set by hand.
+  const planners = async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!canHighlightShowcase(user(req).roles))
+      return reply.code(403).send({ error: 'only a planner highlights for the community managers' });
+  };
+  const highlights = { preHandler: [sameOrigin, app.requireSession, noStore, planners] };
+  /** Every number the highlight of `number` may be kept by, as the planner's Showcase shows it; null: not there. */
+  const targetsOf = async (req: FastifyRequest, number: number) =>
+    o.showcase ? highlightTargets(await o.showcase(req), number) : null;
+
+  app.put('/api/showcase/highlights/:number', highlights, async (req, reply) => {
+    const number = idOf(req, 'number');
+    if (!number) return reply.code(400).send({ error: 'not a PR or issue number' });
+    const raw = (req.body as { note?: unknown } | undefined)?.note ?? '';
+    if (typeof raw !== 'string') return reply.code(400).send({ error: 'note is text' });
+    const note = raw.trim();
+    if (note.length > MAX_HIGHLIGHT_NOTE)
+      return reply.code(400).send({ error: `the note is ${MAX_HIGHLIGHT_NOTE} characters at most` });
+    const targets = await targetsOf(req, number);
+    if (!targets)
+      return reply
+        .code(404)
+        .send({ error: `#${number} is in no entry of the next release, nor on the roadmap: nothing to highlight` });
+    await setCommunityHighlight(o.db, number, targets, note, user(req).login);
+    return reply.code(204).send();
+  });
+
+  app.delete('/api/showcase/highlights/:number', highlights, async (req, reply) => {
+    const number = idOf(req, 'number');
+    if (!number) return reply.code(400).send({ error: 'not a PR or issue number' });
+    // Its entry's other numbers too; one gone from the page meanwhile, its own.
+    const targets = (await targetsOf(req, number)) ?? [number];
+    if (!(await removeCommunityHighlight(o.db, targets)))
+      return reply.code(404).send({ error: `#${number} is not highlighted` });
     return reply.code(204).send();
   });
 
