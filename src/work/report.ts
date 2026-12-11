@@ -7,7 +7,9 @@
 //    "branch":"feat/avatar-gaze","lastCommitAt":"…","lastCommit":"Add …",
 //    "lastChangeAt":"…","agentAt":"…","changedFiles":3,"ahead":2,
 //    "upstream":"set","unpushed":1,"rulesBehind":["AGENTS.md"],
-//    "sessions":[{"id":"3f9a1c2e","state":"working","startedAt":"…","lastAt":"…"}]}],
+//    "sessions":[{"id":"3f9a1c2e","state":"working","startedAt":"…","lastAt":"…",
+//      "hub":[{"tool":"issue","number":904,"at":"…"}],   ← the desktop app's only
+//      "status":{"text":"writing the tests","at":"…"}}]}],
 //    "sessions":[…],   ← Claude Code sessions in the main checkout
 //    "hook":"on","rulesBehind":[]}   ← the main checkout's; the desktop app's only
 
@@ -15,6 +17,7 @@ import { and, eq, lt, notInArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '../db/client.js';
 import { type AgentSession, agentReporters, agentTasks, users } from '../db/schema.js';
+import { statusText } from './status.js';
 
 export const MAX_TASKS = 100;
 /** A reporter silent this long is forgotten with its tasks (the PC was retired, the reporter removed). */
@@ -58,6 +61,30 @@ const firstOf = <T extends z.ZodType>(item: T, max: number) =>
   z.preprocess((v) => (Array.isArray(v) ? v.slice(0, max) : v), z.array(item));
 
 export const MAX_SESSIONS = 20;
+/** A session's Hub calls kept: the desktop app's MAX_HUB_CALLS. */
+export const MAX_HUB_CALLS = 20;
+
+/** A call to one of the Hub's MCP tools: a tool's name and the issue or PR it named. */
+const hubCall = z.object({
+  tool: z.string().regex(/^[a-z_]{1,30}$/),
+  number: z.number().int().min(1).max(10_000_000).nullish(),
+  at: z
+    .string()
+    .max(40)
+    .refine((s) => !Number.isNaN(Date.parse(s)), 'not a time'),
+});
+
+/** A session's status, as its agent set it; an empty or unreadable one is none. */
+const status = z
+  .object({
+    text: z.string().max(1000).transform(statusText).pipe(z.string().min(1)),
+    at: z
+      .string()
+      .max(40)
+      .refine((s) => !Number.isNaN(Date.parse(s)), 'not a time'),
+  })
+  .nullish()
+  .catch(null);
 
 const session = z.object({
   id: z.string().regex(/^[0-9a-f]{4,16}$/),
@@ -67,6 +94,9 @@ const session = z.object({
   pr: z.number().int().min(1).max(10_000_000).nullish(),
   // An unknown kind (a newer reporter) is no reason to refuse the report: it reads as unknown.
   waitingFor: z.enum(['permission', 'question', 'reply']).nullish().catch(null),
+  // The desktop app's: one call it can't read costs the list, never the report.
+  hub: firstOf(hubCall, MAX_HUB_CALLS).nullish().catch(null),
+  status,
 });
 /** The agent rule files main changed since a checkout left it (src/widgets/work.ts). */
 export const MAX_RULES = 10;
@@ -122,6 +152,16 @@ function sessionRows(list: z.infer<typeof sessions>, now: Date): AgentSession[] 
     pr: x.pr ?? null,
     // Only a waiting session waits for something.
     waitingFor: x.state === 'waiting' ? (x.waitingFor ?? null) : null,
+    ...(x.hub?.length
+      ? {
+          hub: x.hub.map((c) => ({
+            tool: c.tool,
+            number: c.number ?? null,
+            at: clamp(c.at, now) as string,
+          })),
+        }
+      : {}),
+    ...(x.status ? { status: { text: x.status.text, at: clamp(x.status.at, now) as string } } : {}),
   }));
 }
 

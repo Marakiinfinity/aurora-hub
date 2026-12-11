@@ -439,9 +439,19 @@ describe('sign-in', () => {
       '/person/some-one',
       '/epic/20',
       '/milestone/3',
+      '/issue/930',
     ])
       expect((await app.inject({ method: 'GET', url, cookies: { [SESSION_COOKIE]: token } })).statusCode).toBe(200);
-    for (const url of ['/pr/abc', '/pr/0', '/pr/42/x', '/person/a%20b', '/epic/0', '/milestone/x'])
+    for (const url of [
+      '/pr/abc',
+      '/pr/0',
+      '/pr/42/x',
+      '/person/a%20b',
+      '/epic/0',
+      '/milestone/x',
+      '/issue/0',
+      '/issue/x',
+    ])
       expect((await app.inject({ method: 'GET', url, cookies: { [SESSION_COOKIE]: token } })).statusCode).toBe(404);
   });
 

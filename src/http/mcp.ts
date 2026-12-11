@@ -1,7 +1,9 @@
 // The Hub as an MCP server (`POST /mcp`), for people's agents: tools that
 // answer exactly what the same token reads over HTTP, as each tool asks the
-// API itself with the caller's own credentials; one writes, in the Hub
-// only: `propose_idea`, a feature idea the team then votes on.
+// API itself with the caller's own credentials. A few write, in the Hub
+// only: `propose_idea` (a feature idea the team then votes on) and the
+// drafts. `set_status` is answered here: the desktop app's Claude hook
+// records it on the caller's PC and its report brings it.
 //
 // Streamable HTTP, JSON answers only, no session, both eras of the spec:
 //   - 2026-07-28 (modern): no handshake; every request names its version in
@@ -28,6 +30,7 @@ import type { ContributeModel } from '../widgets/contribute.js';
 import type { IssueDetail } from '../widgets/pages.js';
 import { BOARD_STATUSES } from '../widgets/phase2.js';
 import type { ReleasesModel } from '../widgets/releases.js';
+import { STATUS_MAX, statusText } from '../work/status.js';
 import type { BoardAnswer } from './browse.js';
 import type { IdeasAnswer } from './ideas.js';
 import { PROMPTS, promptList, type Read } from './mcp-prompts.js';
@@ -58,7 +61,8 @@ const SERVER_INFO = { name: 'aurora-hub', title: 'Aurora Hub', version: '1' };
 const INSTRUCTIONS =
   "The Aurora Hub of the reader's team: their Today (what to do now and next), issues, pull requests, search and " +
   'the issues offered to them to take, and the feature ideas the team votes on. Read-only, but for ' +
-  `propose_idea, which adds an idea for the team to vote on (never anything on GitHub); a QA's Test bench, the ` +
+  `propose_idea, which adds an idea for the team to vote on (never anything on GitHub), the drafts, and set_status, ` +
+  `the session's status line on the Hub; a QA's Test bench, the ` +
   `releases with their PRs, and the board's lists. Prompts: start (a work ` +
   `session), next (what to take), pr (where a PR stands), idea (draft a feature idea). ${UNTRUSTED_NOTE}`;
 
@@ -87,7 +91,13 @@ interface Tool {
   inputSchema: object;
   outputSchema?: object;
   /** The read API's address for these arguments, or an error to give back. */
-  url: (args: Record<string, unknown>) => string | { error: string };
+  url?: (args: Record<string, unknown>) => string | { error: string };
+  /**
+   * A tool answered here, without the API: `set_status`, which the desktop
+   * app's hook records on the caller's PC, as the Hub can't tell which of
+   * their sessions called it.
+   */
+  local?: (args: Record<string, unknown>) => { data: unknown } | { error: string };
   /** A tool that writes: POSTs `body(args)` to its address. Read-only otherwise (GET). */
   body?: (args: Record<string, unknown>) => object;
   /** A write that takes something away (a draft discarded). */
@@ -370,10 +380,36 @@ export const TOOLS: Tool[] = [
     },
     text: (data, a) => boardMarkdown(data as BoardAnswer, boardList(a.list)),
   },
+  {
+    name: 'set_status',
+    title: 'Set your status',
+    description:
+      `What this session is doing, in a few words: one line, at most ${STATUS_MAX} characters, such as ` +
+      '"writing the HUD scaling tests" or "waiting for CI on PR #43". The Hub shows it beside the session on its ' +
+      "task, its PR and its issue, to anyone who may see them: write what you do, never a secret, a person's data " +
+      'or a path outside the repository. Set it when the work changes course; an empty text clears it. The desktop ' +
+      "app on the reader's PC records it (its Claude hook): without the app, the Hub shows nothing.",
+    inputSchema: {
+      type: 'object',
+      properties: { text: { type: 'string', maxLength: 1000 } },
+      required: ['text'],
+      additionalProperties: false,
+    },
+    local: (a) => {
+      if (typeof a.text !== 'string') return { error: 'text is some words' };
+      return { data: { status: statusText(a.text) || null } };
+    },
+    text: (data) => {
+      const { status } = data as { status: string | null };
+      return status
+        ? `Your status is "${status}". The Hub shows it once your PC's desktop app reports it, within a minute.\n`
+        : "Your status is cleared on the Hub once your PC's desktop app reports it.\n";
+    },
+  },
 ];
 
 const toolList = () =>
-  TOOLS.map(({ name, title, description, inputSchema, outputSchema, body, destructive }) => ({
+  TOOLS.map(({ name, title, description, inputSchema, outputSchema, body, local, destructive }) => ({
     name,
     title,
     description,
@@ -381,7 +417,9 @@ const toolList = () =>
     ...(outputSchema ? { outputSchema } : {}),
     annotations: body
       ? { readOnlyHint: false, destructiveHint: !!destructive, idempotentHint: false, openWorldHint: false }
-      : { readOnlyHint: true, openWorldHint: false },
+      : local
+        ? { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+        : { readOnlyHint: true, openWorldHint: false },
   }));
 
 export interface McpOptions {
@@ -564,11 +602,38 @@ function reader(app: FastifyInstance, req: FastifyRequest, body?: object): Read 
 
 /** A tool's answer: the read API's, as Markdown to read and JSON as structured content. */
 async function call(app: FastifyInstance, req: FastifyRequest, tool: Tool, args: Record<string, unknown>) {
-  const url = tool.url(args);
   const failed = (text: string) => ({ content: [{ type: 'text', text }], isError: true });
-  if (typeof url !== 'string') return failed(url.error);
-  const got = await reader(app, req, tool.body?.(args))(url);
+  let got: { data: unknown } | { error: string };
+  if (tool.local) got = tool.local(args);
+  else {
+    const url = tool.url?.(args) ?? { error: 'no address' };
+    if (typeof url !== 'string') return failed(url.error);
+    got = await reader(app, req, tool.body?.(args))(url);
+  }
   if ('error' in got) return failed(got.error);
-  const text = tool.text ? tool.text(got.data, args) : `${UNTRUSTED_NOTE}\n\n${JSON.stringify(got.data)}`;
-  return { content: [{ type: 'text', text }], structuredContent: got.data };
+  const data = withoutStatus(got.data);
+  const text = tool.text ? tool.text(data, args) : `${UNTRUSTED_NOTE}\n\n${JSON.stringify(data)}`;
+  return { content: [{ type: 'text', text }], structuredContent: data };
+}
+
+/**
+ * The answer without the live agents' status lines (`agents[].status`): one
+ * agent's free text never reaches another's context, in the text or in the
+ * structured content. The web app reads them from the same API.
+ */
+export function withoutStatus(data: unknown): unknown {
+  if (Array.isArray(data)) return data.map(withoutStatus);
+  if (!data || typeof data !== 'object') return data;
+  return Object.fromEntries(
+    Object.entries(data).map(([k, v]) => [
+      k,
+      k === 'agents' && Array.isArray(v)
+        ? v.map((a) => {
+            if (!a || typeof a !== 'object') return a;
+            const { status: _status, ...rest } = a as Record<string, unknown>;
+            return rest;
+          })
+        : withoutStatus(v),
+    ]),
+  );
 }

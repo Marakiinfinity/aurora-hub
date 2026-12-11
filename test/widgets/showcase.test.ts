@@ -15,6 +15,11 @@ import {
   entryDraftOf,
   isInternal,
   type Mark,
+  PLAN_AFTER,
+  type RoadmapIssue,
+  type RoadmapRow,
+  roadmapDraftOf,
+  roadmapMarkdown,
   type ShowcaseGroup,
   showcaseMarkdown,
   suggestedKind,
@@ -89,6 +94,7 @@ describe('the Showcase', () => {
       blurb: 'Teleporting home no longer crashes the viewer. See the report.',
       held: false,
       prs: [MERGED[4]],
+      roadmap: null,
       olderPrs: [],
       updatedBy: null,
       updatedAt: null,
@@ -198,6 +204,278 @@ describe('the Showcase', () => {
     });
     expect(m.releases[0].entries[0]).toMatchObject({ id: 1, olderPrs: [1] });
     expect(m.releases[0].entries[0].prs.map((p) => p.number)).toEqual([2]);
+  });
+});
+
+describe('the roadmap', () => {
+  const road = (issue: number, over: Partial<RoadmapRow> = {}): RoadmapRow => ({
+    issue,
+    kind: 'new',
+    title: `Plan ${issue}`,
+    blurb: '',
+    addedAt: `2026-11-0${issue % 9}T00:00:00.000Z`,
+    updatedBy: 'cm',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    ...over,
+  });
+  const open = (boardStatus: string | null = null): RoadmapIssue => ({ state: 'open', boardStatus, url: 'u' });
+  const withRoadmap = (o: Partial<Parameters<typeof buildShowcase>[0]>, canEdit = false) =>
+    buildShowcase({
+      releases: buildReleases(RELEASES, MERGED, 5),
+      entries: [],
+      marks: new Map(),
+      bodies: new Map(),
+      canEdit,
+      ...o,
+    });
+
+  it('lists the picked issues by section, the first picked first, in progress said', () => {
+    const m = withRoadmap({
+      roadmap: [road(902, { kind: 'fixed' }), road(903), road(901)],
+      issues: new Map([
+        [901, open('In progress')],
+        [902, open()],
+        [903, open('Todo')],
+      ]),
+    });
+    expect(m.roadmap.map((r) => [r.issue, r.kind, r.status])).toEqual([
+      [901, 'new', 'in-progress'],
+      [903, 'new', 'planned'],
+      [902, 'fixed', 'planned'],
+    ]);
+  });
+
+  it('moves an item whose issue a merged PR names into that release, in its words, every PR of it folded', () => {
+    const m = withRoadmap({
+      roadmap: [road(900, { title: 'Steadier teleports', blurb: 'Home without a crash.', kind: 'fixed' })],
+      issues: new Map([[900, open()]]),
+      shipped: new Set([900]),
+      // #5 closes it, #6 (a chore, internal by its type) refers to it: both in the entry.
+      names: new Map([
+        [5, [900]],
+        [6, [900, 12]],
+      ]),
+    });
+    expect(m.roadmap).toEqual([]);
+    expect(m.next.entries.find((e) => e.roadmap === 900)).toMatchObject({
+      id: null,
+      auto: true,
+      kind: 'fixed',
+      title: 'Steadier teleports',
+      blurb: 'Home without a crash.',
+      prs: [expect.objectContaining({ number: 6 }), expect.objectContaining({ number: 5 })],
+    });
+    // Its PRs have no auto entry of their own.
+    expect(m.next.entries.filter((e) => e.prs.some((p) => p.number === 5))).toHaveLength(1);
+  });
+
+  it('gives a PR naming two items to the first picked, the other shown to the editors as shared', () => {
+    const o = {
+      roadmap: [road(900, { title: 'First' }), road(901, { title: 'Second' })],
+      issues: new Map([
+        [900, open()],
+        [901, open()],
+      ]),
+      shipped: new Set([900, 901]),
+      names: new Map([[5, [901, 900]]]),
+    };
+    const editor = withRoadmap(o, true);
+    expect(editor.next.entries.filter((e) => e.roadmap !== null).map((e) => [e.roadmap, e.title])).toEqual([
+      [900, 'First'],
+    ]);
+    expect(editor.roadmap.map((r) => [r.issue, r.status])).toEqual([[901, 'shared']]);
+    expect(withRoadmap(o).roadmap).toEqual([]);
+  });
+
+  it("keeps an item's PRs in the release each merged in: a published release's notes stay", () => {
+    // #3 shipped it in v1.1, #5 merged since: one entry in its words in each.
+    const m = withRoadmap({
+      roadmap: [road(900, { title: 'Steadier teleports', kind: 'fixed' })],
+      issues: new Map([[900, open()]]),
+      shipped: new Set([900]),
+      names: new Map([
+        [3, [900]],
+        [5, [900]],
+      ]),
+    });
+    const words = (g: ShowcaseGroup) =>
+      g.entries.filter((e) => e.roadmap === 900).map((e) => e.prs.map((p) => p.number));
+    expect(words(m.releases[0])).toEqual([[3]]);
+    expect(words(m.next)).toEqual([[5]]);
+  });
+
+  it("gives a reader the issue's words alone when their access hides it", () => {
+    const o = { roadmap: [road(900)], issues: new Map([[900, { ...open('In progress'), url: null }]]) };
+    expect(withRoadmap(o).roadmap).toEqual([expect.objectContaining({ issue: null, status: 'planned', url: null })]);
+    expect(withRoadmap(o, true).roadmap).toEqual([expect.objectContaining({ issue: 900, status: 'in-progress' })]);
+  });
+
+  it('lets a written entry, and a hide, win over the roadmap', () => {
+    const m = withRoadmap(
+      {
+        entries: [entry(1, [5], { title: 'Written' })],
+        marks: new Map([[7, 'hidden']]),
+        roadmap: [road(900)],
+        issues: new Map([[900, open()]]),
+        shipped: new Set([900]),
+        names: new Map([
+          [5, [900]],
+          [7, [900]],
+        ]),
+      },
+      true,
+    );
+    expect(m.next.entries.map((e) => [e.title, e.roadmap])).toEqual([['Written', null]]);
+    expect(m.next.leftOut.map((p) => p.number)).toEqual([7, 6]);
+  });
+
+  it('shows an item whose issue closed with no merge to the editors alone, as dropped', () => {
+    const o = { roadmap: [road(900), road(901)], issues: new Map([[900, { ...open(), state: 'closed' as const }]]) };
+    expect(withRoadmap(o, true).roadmap.map((r) => [r.issue, r.status])).toEqual([
+      [900, 'dropped'],
+      [901, 'dropped'],
+    ]);
+    expect(withRoadmap(o).roadmap).toEqual([]);
+  });
+
+  it('copies as Markdown, planned, not promised', () => {
+    const m = withRoadmap({
+      roadmap: [road(901, { title: 'A map of regions', blurb: 'Find\nyour way.' }), road(902, { kind: 'fixed' })],
+      issues: new Map([
+        [901, open('In progress')],
+        [902, open()],
+      ]),
+    });
+    expect(roadmapMarkdown(m.roadmap)).toBe(
+      [
+        '## On the roadmap',
+        '',
+        '_Planned, not promised._',
+        '',
+        '### ✨ New features',
+        '',
+        '- **A map of regions**: Find your way. (in progress)',
+        '',
+        '### 🐛 Fixes',
+        '',
+        '- **Plan 902**',
+        '',
+      ].join('\n'),
+    );
+    expect(roadmapMarkdown([])).toBe('## On the roadmap\n\n_Planned, not promised._\n\nNothing on it yet.\n');
+  });
+
+  it("takes an item's words as an entry's", () => {
+    expect(roadmapDraftOf({ kind: 'new', title: ' A map ', blurb: 'x' })).toEqual({
+      kind: 'new',
+      title: 'A map',
+      blurb: 'x',
+    });
+    expect(roadmapDraftOf({ kind: 'new', title: '' })).toMatch(/title/);
+    expect(roadmapDraftOf(null)).toMatch(/kind/);
+  });
+});
+
+describe("the editors' to-do", () => {
+  const LATE = [
+    pr(8, 'feat(ui): a new menu', '2026-11-28T00:00:00.000Z'),
+    pr(9, 'feat(ui): a quick bar', '2026-11-29T00:00:00.000Z'),
+    pr(10, 'fix(chat): tabs keep order', '2026-11-30T00:00:00.000Z'),
+  ];
+  const draft = { title: 'Water renders faster', blurb: 'Lakes are smoother.', hint: null, by: null };
+  const build = (o: Partial<Parameters<typeof buildShowcase>[0]> = {}, merged = MERGED) =>
+    buildShowcase({
+      releases: buildReleases(RELEASES, merged, 5),
+      entries: [],
+      marks: new Map(),
+      bodies: BODIES,
+      canEdit: true,
+      drafting: true,
+      ...o,
+    });
+
+  it("lists the next release's auto entries with a draft to accept, or with no words at all", () => {
+    // #5 reads its What it is for; #6 is internal, left out; #7 has nothing; #8's draft waits.
+    const m = build({ drafts: new Map([[8, draft]]) }, [...MERGED, LATE[0]]);
+    expect(m.todo).toEqual([
+      { kind: 'draft', pr: 8, title: 'Water renders faster' },
+      { kind: 'words', pr: 7, title: 'Faster water' },
+    ]);
+  });
+
+  it('leaves out written entries, roadmap entries, and the releases out already', () => {
+    const m = build(
+      {
+        entries: [entry(1, [7])],
+        roadmap: [
+          {
+            issue: 50,
+            kind: 'new',
+            title: 'A menu',
+            blurb: '',
+            addedAt: '2026-11-01T00:00:00.000Z',
+            updatedBy: 'cm',
+            updatedAt: '2026-11-01T00:00:00.000Z',
+          },
+        ],
+        issues: new Map([[50, { state: 'open', boardStatus: null, url: 'u' }]]),
+        shipped: new Set([50]),
+        names: new Map([[8, [50]]]),
+      },
+      [...MERGED, LATE[0]],
+    );
+    // #3, out in v1.1, has no words either: its release is done.
+    expect(m.todo).toEqual([]);
+  });
+
+  it('lists the roadmap items dropped or shared, to take off or keep', () => {
+    const row = (issue: number) => ({
+      issue,
+      kind: 'new' as const,
+      title: `Plan ${issue}`,
+      blurb: '',
+      addedAt: `2026-11-0${issue % 9}T00:00:00.000Z`,
+      updatedBy: 'cm',
+      updatedAt: '2026-11-01T00:00:00.000Z',
+    });
+    const m = build({
+      entries: [entry(1, [7])],
+      roadmap: [row(900), row(901)],
+      issues: new Map([
+        [900, { state: 'closed', boardStatus: null, url: 'u' }],
+        [901, { state: 'open', boardStatus: null, url: 'u' }],
+      ]),
+    });
+    expect(m.todo).toEqual([{ kind: 'roadmap', issue: 900, title: 'Plan 900', status: 'dropped' }]);
+  });
+
+  it(`asks for a plan once the next release has ${PLAN_AFTER} entries and none in use, while the Hub drafts`, () => {
+    const merged = [...MERGED, ...LATE];
+    const written = [entry(1, [7]), entry(2, [8]), entry(3, [9]), entry(4, [10])];
+    // #5 and four written: five entries.
+    expect(build({ entries: written }, merged).todo).toEqual([{ kind: 'plan', entries: 5 }]);
+    expect(build({ entries: written, drafting: false }, merged).todo).toEqual([]);
+    // #10 hidden: four entries.
+    expect(build({ entries: written.slice(0, 3), marks: new Map([[10, 'hidden']]) }, merged).todo).toEqual([]);
+    const accepted = { headline: 'h', highlights: [], order: [5] };
+    const plans = new Map([
+      [
+        'next@v1.1',
+        {
+          suggestion: null,
+          suggestedBy: null,
+          suggestedAt: null,
+          accepted,
+          acceptedBy: 'cm',
+          acceptedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+    ]);
+    expect(build({ entries: written, plans }, merged).todo).toEqual([]);
+  });
+
+  it('is nobody else’s', () => {
+    expect(build({ canEdit: false, drafts: new Map([[7, draft]]) }).todo).toEqual([]);
   });
 });
 

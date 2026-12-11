@@ -540,6 +540,23 @@ export interface AgentSession {
   pr?: number | null;
   /** While waiting: a tool use to approve, a question, or a reply (its turn ended); null when the reporter can't tell. */
   waitingFor?: WaitingFor | null;
+  /** Its latest calls to the Hub's MCP tools (the desktop app's hook): the tool, and the issue or PR it named. */
+  hub?: HubCall[];
+  /** The status line its agent last set with the Hub's `set_status` tool (the desktop app's hook). */
+  status?: AgentStatus | null;
+}
+
+/** What an agent says it is doing, in its own words: one line, STATUS_MAX characters at most. */
+export interface AgentStatus {
+  text: string;
+  at: string;
+}
+
+/** A session's call to one of the Hub's MCP tools; never what else it was asked. */
+export interface HubCall {
+  tool: string;
+  number?: number | null;
+  at: string;
 }
 
 export type WaitingFor = 'permission' | 'question' | 'reply';
@@ -1185,4 +1202,22 @@ export const showcaseReleasePlans = pgTable('showcase_release_plans', {
   accepted: jsonb('accepted').$type<Pick<ReleasePlan, 'headline' | 'highlights' | 'order'>>(),
   acceptedBy: text('accepted_by'),
   acceptedAt: ts('accepted_at'),
+});
+
+/**
+ * The Showcase's roadmap (#146, docs/showcase.md): open issues a community
+ * manager or a planner picked, in words a user reads. An item leaves the
+ * roadmap once a PR naming its issue merges: that PR's entry takes its
+ * words. Logins in lower case.
+ */
+export const showcaseRoadmap = pgTable('showcase_roadmap', {
+  issueNumber: integer('issue_number').primaryKey(),
+  /** The release notes' section it will be in (src/widgets/showcase.ts KINDS). */
+  kind: text('kind', { enum: ['breaking', 'new', 'fixed', 'performance', 'other'] }).notNull(),
+  title: text('title').notNull(),
+  blurb: text('blurb').notNull().default(''),
+  addedBy: text('added_by').notNull(),
+  addedAt: ts('added_at').notNull().defaultNow(),
+  updatedBy: text('updated_by').notNull(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
 });

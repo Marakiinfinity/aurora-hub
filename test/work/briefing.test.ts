@@ -104,6 +104,34 @@ describe('a briefing', () => {
     expect(red?.lines).toEqual(['PR #43: Nothing to do: it waits for a merge']);
   });
 
+  it('briefs a task with no PR on the held issue its session read on the Hub', () => {
+    const at = '2026-12-09T11:50:00Z';
+    const hubSnap = {
+      ...snap,
+      issues: [{ number: 912, assignees: ['alice'] }],
+      agents: [
+        {
+          login: 'alice',
+          machine: 'desk',
+          reportedAt: '2026-12-09T11:59:00Z',
+          task: {
+            name: 'wind',
+            branch: 'feat/wind',
+            sessions: [
+              { id: 'a1', state: 'working', startedAt: at, lastAt: at, hub: [{ tool: 'issue', number: 912, at }] },
+            ],
+          },
+        },
+      ],
+    } as unknown as Snapshot;
+    const work = {
+      items: [item({ kind: 'issue', issue: issueRef(912), relation: 'assignee', reason: 'in-progress' })],
+    } as unknown as MyWork;
+    expect(buildBriefing(work, hubSnap, 'alice', 'desk').tasks).toEqual([
+      { name: 'wind', lines: ['Issue #912: Carry on with it'] },
+    ]);
+  });
+
   it('names only a login, and stops at MAX_LINES', () => {
     const work = {
       items: [

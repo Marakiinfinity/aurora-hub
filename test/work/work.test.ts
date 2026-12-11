@@ -249,6 +249,77 @@ describe('the report route', () => {
     expect([gaze?.upstream, gaze?.unpushed, gaze?.rulesBehind]).toEqual([null, null, null]);
   });
 
+  it("keeps a session's Hub calls, a tool and a number each; one it can't read costs the list, not the report", async () => {
+    const { report } = await tokens();
+    const call = (tool: string, number: number | null, at = '2026-11-26T09:50:00Z') => ({ tool, number, at });
+    const res = await send(report, {
+      machine: 'desk',
+      tasks: [
+        task('gaze', {
+          sessions: [
+            {
+              id: 'aaaa1111',
+              state: 'working',
+              startedAt: '2026-11-26T09:00:00Z',
+              lastAt: '2026-11-26T09:58:00Z',
+              // A PC clock ahead is brought back to the Hub's.
+              hub: [call('issue', 904), call('draft', 904, '2026-11-26T11:00:00Z'), call('search', null)],
+            },
+            {
+              id: 'bbbb2222',
+              state: 'idle',
+              startedAt: null,
+              lastAt: null,
+              hub: [call('Not A Tool', 1)],
+            },
+          ],
+        }),
+      ],
+    });
+    expect(res.statusCode).toBe(200);
+    const [row] = await db.select().from(agentTasks);
+    const [a, b] = row?.sessions ?? [];
+    // Times as the Hub writes them, none later than its clock.
+    expect(a?.hub).toEqual([
+      call('issue', 904, '2026-11-26T09:50:00.000Z'),
+      call('draft', 904, '2026-11-26T10:00:00.000Z'),
+      call('search', null, '2026-11-26T09:50:00.000Z'),
+    ]);
+    expect(b?.hub).toBeUndefined();
+  });
+
+  it("keeps a session's status line as the Hub shows it; an empty or unreadable one is none", async () => {
+    const { report } = await tokens();
+    const s = (id: string, status: unknown) => ({
+      id,
+      state: 'working',
+      startedAt: '2026-11-26T09:00:00Z',
+      lastAt: '2026-11-26T09:58:00Z',
+      status,
+    });
+    const res = await send(report, {
+      machine: 'desk',
+      tasks: [
+        task('gaze', {
+          sessions: [
+            // A PC clock ahead is brought back to the Hub's; the text on one line, cut.
+            s('aaaa1111', { text: ' writing\tthe\n gaze  tests ', at: '2026-11-26T11:00:00Z' }),
+            s('bbbb2222', { text: `${'é'.repeat(100)}`, at: '2026-11-26T09:50:00Z' }),
+            s('cccc3333', { text: '\u200b ', at: '2026-11-26T09:50:00Z' }),
+            s('dddd4444', { text: 'no time' }),
+          ],
+        }),
+      ],
+    });
+    expect(res.statusCode).toBe(200);
+    const [row] = await db.select().from(agentTasks);
+    const [a, b, c, d] = row?.sessions ?? [];
+    expect(a?.status).toEqual({ text: 'writing the gaze tests', at: '2026-11-26T10:00:00.000Z' });
+    expect(b?.status?.text).toBe(`${'é'.repeat(79)}…`);
+    expect(c?.status).toBeUndefined();
+    expect(d?.status).toBeUndefined();
+  });
+
   it('reach the snapshot with the owner login', async () => {
     const { report } = await tokens();
     await send(report, { machine: 'desk', tasks: [task('gaze')] });

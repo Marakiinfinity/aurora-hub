@@ -22,7 +22,7 @@ import { isUrgent, movingOf } from './moving';
 import { put } from './Priorities';
 import { useOpenPr } from './PrPanel';
 import { todayIn, useRoleView, viewOfRole } from './roleView';
-import { follow, prPath, teamPath } from './route';
+import { follow, issuePath, prPath, teamPath } from './route';
 import { Ago } from './time';
 import { setPageTitle } from './title';
 import type {
@@ -410,7 +410,7 @@ function NextAction({ item: i, roles }: { item: WorkItem; roles: boolean }) {
         Open #{n}
       </a>
     ) : i.issue && n ? (
-      <a className="button primary" href={i.issue.url} onClick={openIssue(n)}>
+      <a className="button primary" href={issuePath(n)} onClick={openIssue(n)}>
         Open #{n}
       </a>
     ) : null;

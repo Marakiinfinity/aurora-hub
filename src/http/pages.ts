@@ -7,6 +7,7 @@
 //   GET /api/qa                  the issues given to a QA, and what each QA has done
 //   GET /api/releases?count=     the newest stable releases and the PRs merged in each (&brief=1: counts only)
 //   GET /api/showcase?count=     the same releases told in words a user reads (src/widgets/showcase.ts)
+//   GET /api/showcase/todo       the editors' to-do count, for the sidebar (none for a reader)
 //
 // The latest snapshot holds the open PRs and issues; these read what it
 // doesn't: an epic's or a milestone's closed issues, someone's merges, and
@@ -28,7 +29,7 @@ import { progressOf } from '../domain/qa-runs.js';
 import { openRunsOf, reportedBy } from '../qa/runs.js';
 import { loadDrafts } from '../showcase/drafter.js';
 import { loadPlans } from '../showcase/plans.js';
-import { loadEntries, loadMarks } from '../showcase/store.js';
+import { loadEntries, loadMarks, loadRoadmap } from '../showcase/store.js';
 import { iso } from '../state/pr-state-store.js';
 import { buildBench } from '../widgets/bench.js';
 import { isEpic } from '../widgets/epics.js';
@@ -98,6 +99,9 @@ const pageRow = (i: IssueRow): PageIssueRow => ({
   updatedAt: iso(i.updatedAt),
   closedAt: i.closedAt ? iso(i.closedAt) : null,
 });
+
+/** The releases the Showcase page reads first (web/src/Showcase.tsx `FIRST`). */
+const SHOWCASE_FIRST = 10;
 
 export async function registerPages(app: FastifyInstance, o: PagesOptions) {
   const noStore = async (_req: FastifyRequest, reply: FastifyReply) => {
@@ -251,39 +255,87 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
   // waits to be written and what is left out too, and write it (src/http/showcase.ts).
   const showcaseFor = async (viewer: Viewer, count: string | undefined) => {
     const canEdit = canEditShowcase(viewer.roles);
-    const [rels, entries, marks, drafts, plans] = await Promise.all([
+    const [rels, entries, marks, drafts, plans, roadmap] = await Promise.all([
       releasesFor(viewer, { count }),
       loadEntries(o.db),
       loadMarks(o.db),
       // The drafts are the editors' to accept: never read for anyone else.
       canEdit && o.showcaseDrafts ? loadDrafts(o.db) : undefined,
       loadPlans(o.db),
+      loadRoadmap(o.db),
     ]);
-    // The auto entries' blurbs: their PRs' descriptions, read for those PRs alone.
-    const numbers = [...rels.unreleased.prs, ...rels.releases.flatMap((r) => r.prs)].map((p) => p.number);
     const id = await repo();
-    const bodies = new Map(
+    // The PRs read: their descriptions (the auto entries' blurbs) and the issues they name (the roadmap's).
+    const numbers = [...rels.unreleased.prs, ...rels.releases.flatMap((r) => r.prs)].map((p) => p.number);
+    const read =
       id == null || !numbers.length
         ? []
-        : (
-            await o.db
-              .select({ number: pullRequests.number, body: pullRequests.body })
+        : await o.db
+            .select({
+              number: pullRequests.number,
+              body: pullRequests.body,
+              closes: pullRequests.closesIssues,
+              refs: pullRequests.refsIssues,
+            })
+            .from(pullRequests)
+            .where(and(eq(pullRequests.repoId, id), inArray(pullRequests.number, numbers)));
+    const onIt = roadmap.map((r) => r.issue);
+    // The roadmap's issues, and those a merged PR names, whenever it merged: shipped.
+    const [issueRows, naming] =
+      id == null || !onIt.length
+        ? [[], []]
+        : await Promise.all([
+            o.db
+              .select()
+              .from(issues)
+              .where(and(eq(issues.repoId, id), inArray(issues.number, onIt))),
+            o.db
+              .select({ closes: pullRequests.closesIssues, refs: pullRequests.refsIssues })
               .from(pullRequests)
-              .where(and(eq(pullRequests.repoId, id), inArray(pullRequests.number, numbers)))
-          ).map((r) => [r.number, r.body] as const),
-    );
+              .where(
+                and(
+                  eq(pullRequests.repoId, id),
+                  eq(pullRequests.state, 'merged'),
+                  or(
+                    ...onIt.flatMap((n) => [
+                      sql`${pullRequests.closesIssues} @> ${JSON.stringify([n])}::jsonb`,
+                      sql`${pullRequests.refsIssues} @> ${JSON.stringify([n])}::jsonb`,
+                    ]),
+                  ),
+                ),
+              ),
+          ]);
+    const { v } = await o.widgets.view(viewer);
+    const shipped = new Set(naming.flatMap((p) => [...p.closes, ...p.refs]).filter((n) => onIt.includes(n)));
     return buildShowcase({
       releases: rels,
       entries,
       marks,
-      bodies,
+      bodies: new Map(read.map((r) => [r.number, r.body] as const)),
       drafts,
       plans,
       canEdit,
       drafting: !!o.showcaseDrafts,
+      roadmap,
+      // An issue the reader's access hides keeps its words on the roadmap, not its address.
+      issues: new Map(
+        issueRows.map((i) => [
+          i.number,
+          { state: i.state, boardStatus: i.boardStatus, url: human(i) && v.issue(i) ? i.url : null },
+        ]),
+      ),
+      shipped,
+      names: new Map(read.map((r) => [r.number, [...r.closes, ...r.refs]] as const)),
     });
   };
   app.get('/api/showcase', guarded, (req) => showcaseFor(viewerOf(req), (req.query as { count?: string }).count));
+  // The sidebar's count on the Showcase: what its to-do lists. The releases the page reads first: a roadmap
+  // item is shared by a PR in what is read, so the count and the page's To do agree.
+  app.get('/api/showcase/todo', guarded, async (req) => {
+    const viewer = viewerOf(req);
+    if (!canEditShowcase(viewer.roles)) return { count: 0 };
+    return { count: (await showcaseFor(viewer, String(SHOWCASE_FIRST))).todo.length };
+  });
   // A planner's View as: the releases as the person's access shows them (src/http/viewer.ts).
   app.get('/api/plan/as/:login/releases', guarded, async (req, reply) => {
     const as = await o.viewAs?.(req);

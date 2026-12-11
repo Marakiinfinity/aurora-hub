@@ -38,7 +38,7 @@ models leave out the rest.
 | `GET /api/v1/today?role=&stage=`        | Your Today for an agent: a shape that holds still, a next step per item, JSON or Markdown ([below](#agents)) | read  |
 | `GET /api/v1/today/events?role=&stage=` | Server-sent events: told whenever that Today changes ([below](#told-of-a-change))                            | read  |
 | `GET /api/v1/openapi.json`              | The OpenAPI description of what an agent reads                                                               | —     |
-| `POST /mcp`                             | The Hub as an MCP server: ten read-only tools, `propose_idea` and the drafts ([below](#mcp))                 | read  |
+| `POST /mcp`                             | The Hub as an MCP server: ten read-only tools, `propose_idea`, the drafts and `set_status` ([below](#mcp))   | read  |
 | `GET /api/me`                           | Who is signed in: roles, `access` (what they see, why), `owner` (or null), `token` and `grant`               | read  |
 | `GET /api/board?list=&q=&mine=1`        | One board list, searched                                                                                     | read  |
 | `GET /api/tasks?marker=&section=&q=`    | TASKS.md lines, by state and section, searched                                                               | read  |
@@ -95,7 +95,8 @@ and closed), `createdAt`, `updatedAt`, `closedAt`, `prs` (the open PRs that
 close it or refer to it on a `Refs #n` line, each with its lane in the pipeline, as on a person's page) and `merged` (the
 merged ones the reader may see, latest first; both kinds too) and, for an open
 issue, `agents` (the Claude sessions on it now, per PC: `login`, `machine`,
-`working`, `waiting`; [live agents](reporter.md#live-agents)). A PR's view
+`working`, `waiting`, and `status`, the newest line their agents set,
+`text` and `at`, when one did; [live agents](reporter.md#live-agents)). A PR's view
 carries its author's the same way, as `agents`. The Hub keeps no issue's
 text or comments: GitHub has them, a link away. An issue the reader may not
 see, a bot's, or one the Hub doesn't have is a 404. `github` says what the
@@ -510,9 +511,11 @@ curl -N -H "Authorization: Bearer hub_…" "https://hub.example.org/api/v1/today
 an agent that takes tools rather than addresses, with a read token
 (`Authorization: Bearer hub_…`), pasted or got by
 [signing in](#signing-in-an-agent). Its tools, all read-only
-(`readOnlyHint`) but `propose_idea`, `draft` and `discard_draft`, each answer what the same token reads
+(`readOnlyHint`) but `propose_idea`, `draft`, `discard_draft` and `set_status`, each answer what the same token reads
 or does over HTTP, as each asks the API itself with the caller's
-credentials:
+credentials; `set_status` alone answers without the API. No answer carries
+an agent's status line (`agents[].status`), in its text or its structured
+content: another agent's free text ([Status](reporter.md#status)):
 
 | Tool            | Arguments                                                                                             | Answers as                                                                                                                                                                                      |
 | --------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -529,6 +532,7 @@ credentials:
 | `test_bench`    | none                                                                                                  | `/api/qa`: the reader's Test bench (to test, the fix's build and its How to test steps, their test under way, the latest builds, crashes) and the QA counts; refused without QA in their access |
 | `releases`      | `count` (1–50, 3 by default)                                                                          | `/api/releases?count=`: the stable releases with their merged PRs, and what merged since the latest                                                                                             |
 | `board`         | `list` (a board Status in any case, `epics` or `all`, the default), `words` (up to 8), `mine`         | `/api/board`: the repository's open issues on that list, by Priority (Triage oldest first), and every list's count and name; a list that isn't one says so                                      |
+| `set_status`    | `text` (one line, 80 characters; empty clears it)                                                     | The status as the Hub will show it, cleaned and cut: the desktop app's hook records it on the session that called ([Status](reporter.md#status)); nothing shows without the app                 |
 
 Each answers Markdown to read (`src/http/mcp-text.ts`), and the API's
 JSON as structured content. The Markdown opens with the note that titles
@@ -734,10 +738,14 @@ What is coming and what each release brought, in words a user reads
 | Request                                          | Does                                                                                                                                                             | Token |
 | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
 | `GET /api/showcase?count=`                       | The next release and the `count` newest stable releases (5 by default), their entries                                                                            | read  |
+| `GET /api/showcase/todo`                         | `{count}`: the editors' To do on the Showcase, for the sidebar; 0 for a reader                                                                                   | read  |
 | `POST /api/showcase/entries`                     | `{"kind","title","blurb","held","prs","replaces"}`: a written entry of merged PRs, folding together the entries `replaces` names → `{id}`: editors               | no    |
 | `PATCH /api/showcase/entries/:id`                | The same, changed: a PR taken out goes back to To write: editors                                                                                                 | no    |
 | `DELETE /api/showcase/entries/:id`               | Deletes it, its PRs back to To write: editors                                                                                                                    | no    |
 | `PUT /api/showcase/prs/:number`                  | `{"mark":"hidden"\|"shown"\|null}`: leaves a merged PR out, shows it, or as its type says: editors                                                               | no    |
+| `POST /api/showcase/roadmap/:issue`              | `{"kind","title","blurb"}`: puts an open issue on the roadmap (201); one on it already, 409: editors                                                             | no    |
+| `PUT /api/showcase/roadmap/:issue`               | `{"kind","title","blurb"}`: changes an item's words (204); one not on it, 404: editors                                                                           | no    |
+| `DELETE /api/showcase/roadmap/:issue`            | Takes it off the roadmap: editors                                                                                                                                | no    |
 | `POST /api/showcase/plans/:release?count=`       | A release's plan suggested (by its group's `planKey`), from its entries → `{headline, highlights, order, folds}`: editors, while the Hub drafts, 5 a minute each | no    |
 | `PUT /api/showcase/plans/:release/accepted`      | `{"headline","suggestedAt"}`: the suggestion read used, with this headline: everyone's: editors                                                                  | no    |
 | `DELETE /api/showcase/plans/:release/suggestion` | The suggestion dismissed, the plan in use kept: editors                                                                                                          | no    |
@@ -745,13 +753,20 @@ What is coming and what each release brought, in words a user reads
 | `POST /api/showcase/drafts/:number`              | `{"hint"?}`: drafts an auto entry again with the editor's hint → `{title, blurb, hint, by}`: editors, while the Hub drafts, 10 a minute each                     | no    |
 
 The editors are the planners and the community managers; the writes need
-their session, from the Hub's own page. The answer has `canEdit`, `next`
+their session, from the Hub's own page. The answer has `canEdit`,
+`todo` (the editors' To do, none for a reader: `{kind: "draft"|"words", pr,
+title}`, `{kind: "roadmap", issue, title, status: "dropped"|"shared"}`,
+`{kind: "plan", entries}`; [To do](showcase.md#to-do)), `roadmap` (each item's `issue`, `kind`, `title`, `blurb`, `updatedBy`,
+`updatedAt`, `status`: `planned`, `in-progress`, or for an editor
+`dropped` or `shared`, and `url`; for a reader whose access hides the
+issue, `issue` and `url` are `null` and `status` is `planned`), `next`
 (the next release), `releases` and `older`; each group has its `tag`
 (`null` for the next), `name`, `url`, `publishedAt`, its `entries` and,
 for an editor, `leftOut` (each PR with `why`: `hidden` or `internal`).
 Each entry has `id` (`null` for an auto one), `auto`, `kind`
 (`breaking`, `new`, `fixed`, `performance` or `other`), `title`, `blurb`,
-`held`, `updatedBy` and `updatedAt` (`null` for an auto one), its
+`held`, `updatedBy` and `updatedAt` (`null` for an auto one), `roadmap`
+(the issue whose roadmap words it takes, else `null`), `olderPrs`, its
 `prs`, as `/api/releases` gives them, and `draft`: for an editor, an auto
 entry's drafted `{title, blurb, hint, by}` (`hint` and `by` of a redraft,
 else `null`; [Drafted entries](showcase.md#drafted-entries)), else `null`;
@@ -777,23 +792,25 @@ and the auto entries of its PRs, are the editors' alone. Another `kind`,
 an empty title, one over 120 characters, a blurb over 1000 or no PR
 answer 400; a PR not merged, 400 naming it; a PR another entry tells of,
 409 with `taken`; an entry `replaces` names that is gone, 409 and nothing
-changed; a mark on a PR a written entry tells of, 409.
+changed; a mark on a PR a written entry tells of, 409. A closed issue
+answers 409 to joining the roadmap, one already on it 409 (its words
+unchanged: `PUT` changes them), one the Hub doesn't know 404.
 
 ## Priorities
 
-| Request                                | Returns                                                                                                                                                                                                                           | Token |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `GET /api/priorities`                  | The Focus (as set, its items by name, why it ended), reviews first, the devs' offers, the reviewers (duty, this week's count), the people and their areas, history: planners                                                      | read  |
-| `POST /api/priorities/preview`         | `{"focus"?,"reviewsFirst"?,"areas"?,"areaEpics"?}` → `{up, limited}`, the order they give: planners                                                                                                                               | read  |
-| `PUT /api/priorities/focus`            | `{"focus":{…}\|null}`: sets or clears the Focus: planners                                                                                                                                                                         | no    |
-| `PUT /api/priorities/reviews`          | `{"first":true\|false}`: the PRs to review before new work: planners                                                                                                                                                              | no    |
-| `GET /api/highlights`                  | Every highlight, newest first, with its issue or PR (`item`: kind, title, url; null once closed): planners                                                                                                                        | read  |
-| `GET /api/highlights/:number/people`   | The team, each with their roles and whether their access shows the item (`sees`): planners                                                                                                                                        | read  |
-| `PUT /api/highlights/:number`          | `{"note"?:"…","for"?:[…]}`: highlights an open issue or PR, for everyone (`for` empty) or the people named, each of whom must see it; replaces the whole highlight (no `note`: none): planners                                    | no    |
-| `DELETE /api/highlights/:number`       | Removes a highlight: planners                                                                                                                                                                                                     | no    |
-| `PUT /api/priorities/dev-offers`       | `{"on":true\|false}`: devs offered the open issues of their areas in Up next, to claim: planners                                                                                                                                  | no    |
-| `PUT /api/priorities/reviewers/:login` | `{"reviews":true\|false,"contributors"?:[…],"duty"?:{…}\|null}`: names a reviewer, the contributors they are reviewer of record for (one taken: 409), their [duty](priorities.md#review-duty) (no `duty`: kept), or not: planners | no    |
-| `PUT /api/priorities/areas/:login`     | `{"labels":[…],"epics"?:[…]}`: someone's areas (none removes them; no `epics`: theirs kept) → `{overlaps}`, and `epicOverlaps` with epics: planners                                                                               | no    |
+| Request                                | Returns                                                                                                                                                                                                                                                                                                                                                                                                      | Token |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
+| `GET /api/priorities`                  | The Focus (as set, its items by name, why it ended), reviews first, the devs' offers, the reviewers (duty, this week's count), the people and their areas, history: planners                                                                                                                                                                                                                                 | read  |
+| `POST /api/priorities/preview`         | `{"focus"?,"reviewsFirst"?,"areas"?,"areaEpics"?}` → `{up, limited}`, the order they give: planners                                                                                                                                                                                                                                                                                                          | read  |
+| `PUT /api/priorities/focus`            | `{"focus":{…}\|null}`: sets or clears the Focus: planners                                                                                                                                                                                                                                                                                                                                                    | no    |
+| `PUT /api/priorities/reviews`          | `{"first":true\|false}`: the PRs to review before new work: planners                                                                                                                                                                                                                                                                                                                                         | no    |
+| `GET /api/highlights`                  | Every highlight, newest first, with its issue or PR (`item`: kind, title, url; null once closed): planners                                                                                                                                                                                                                                                                                                   | read  |
+| `GET /api/highlights/:number/people`   | The team, each with their roles and whether their access shows the item (`sees`); for [Who sees it](priorities.md#highlights), where it stands in their own queue (`queue`: stage, place of how many, on the My queue card, highlighted for them, reason) or, for a dev, the Area or Team Focus item that brings it to them (`area`); the PR's `author` with its reason, and the item's `priority`: planners | read  |
+| `PUT /api/highlights/:number`          | `{"note"?:"…","for"?:[…]}`: highlights an open issue or PR, for everyone (`for` empty) or the people named, each of whom must see it; replaces the whole highlight (no `note`: none): planners                                                                                                                                                                                                               | no    |
+| `DELETE /api/highlights/:number`       | Removes a highlight: planners                                                                                                                                                                                                                                                                                                                                                                                | no    |
+| `PUT /api/priorities/dev-offers`       | `{"on":true\|false}`: devs offered the open issues of their areas in Up next, to claim: planners                                                                                                                                                                                                                                                                                                             | no    |
+| `PUT /api/priorities/reviewers/:login` | `{"reviews":true\|false,"contributors"?:[…],"duty"?:{…}\|null}`: names a reviewer, the contributors they are reviewer of record for (one taken: 409), their [duty](priorities.md#review-duty) (no `duty`: kept), or not: planners                                                                                                                                                                            | no    |
+| `PUT /api/priorities/areas/:login`     | `{"labels":[…],"epics"?:[…]}`: someone's areas (none removes them; no `epics`: theirs kept) → `{overlaps}`, and `epicOverlaps` with epics: planners                                                                                                                                                                                                                                                          | no    |
 
 On `PUT /api/priorities/reviewers/:login`, a `contributors` or `duty` left
 out keeps theirs, and `"duty":null` clears it; a duty is `{"kind":"most"}`

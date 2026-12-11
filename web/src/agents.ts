@@ -12,7 +12,10 @@ export function agentsTag(list: LiveAgent[]): string | null {
   return list.some((a) => a.working) ? 'Claude working' : 'Claude waiting';
 }
 
-/** "ann on desk: 2 working; bo on laptop: 1 waiting": a tag's title, a panel's line. */
+/**
+ * "ann on desk: 2 working, “writing the gaze tests”; bo on laptop: 1 waiting":
+ * a tag's title, a panel's line. The status is the agent's own words (set_status).
+ */
 export function agentsText(list: LiveAgent[]): string {
-  return list.map((a) => `${a.login} on ${a.machine}: ${count(a)}`).join('; ');
+  return list.map((a) => `${a.login} on ${a.machine}: ${count(a)}${a.status ? `, “${a.status.text}”` : ''}`).join('; ');
 }

@@ -24,12 +24,14 @@ import {
   useState,
 } from 'react';
 import { agentsText } from './agents';
+import { HighlightBar } from './HighlightBar';
 import { useOpenIssue } from './IssuePanel';
 import { PersonLink } from './PersonLink';
 import { PrTags } from './PrRow';
-import { follow, prPath, signIn, useNavigations } from './route';
+import { follow, issuePath, prPath, signIn, useNavigations } from './route';
 import { Ago, Since } from './time';
 import type { PrCheck, PrDetail } from './types';
+import { WhoSeesIt } from './WhoSeesIt';
 import { InlineCode } from './widgets';
 
 const OpenPr = createContext<(n: number) => void>(() => {});
@@ -113,7 +115,7 @@ function PrPanel({ number, onClose }: { number: number | null; onClose: () => vo
           </header>
           {error ? <p className="empty">{prError(error, number)}</p> : null}
           {!data && !error ? <p className="empty">Loading…</p> : null}
-          {data ? <Detail d={data} /> : null}
+          {data ? <Detail number={number} d={data} /> : null}
         </div>
       ) : null}
     </dialog>
@@ -147,7 +149,7 @@ export function prError(e: unknown, number: number) {
     : `PR #${number} could not be read (${(e as Error).message}).`;
 }
 
-export function Detail({ d }: { d: PrDetail }) {
+export function Detail({ number, d }: { number: number; d: PrDetail }) {
   const openIssue = useOpenIssue();
   // `p`, the card view, only while it is open.
   const p = d.pr;
@@ -174,6 +176,7 @@ export function Detail({ d }: { d: PrDetail }) {
           </span>
         ) : null}
       </div>
+      <HighlightBar n={number} open={d.state === 'open'} />
       <dl className="facts">
         <dt>Branch</dt>
         <dd>
@@ -242,14 +245,8 @@ export function Detail({ d }: { d: PrDetail }) {
               <dd>
                 {list.map((i) => (
                   <div key={i.number}>
-                    {/* Its own panel; a modified click, GitHub. */}
-                    <a
-                      className="pr-number"
-                      href={i.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      onClick={openIssue(i.number)}
-                    >
+                    {/* Its own panel; a modified click, its page, as a PR's link does. */}
+                    <a className="pr-number" href={issuePath(i.number)} onClick={openIssue(i.number)}>
                       #{i.number}
                     </a>{' '}
                     {i.title}
@@ -261,6 +258,7 @@ export function Detail({ d }: { d: PrDetail }) {
         )}
       </dl>
       {d.claim && p ? <ReviewClaim number={p.number} claim={d.claim} /> : null}
+      <WhoSeesIt n={number} open={d.state === 'open'} />
 
       <h3>Checks{d.checks.length ? ` (${d.checks.length}${failed ? `, ${failed} failed` : ''})` : ''}</h3>
       {d.checks.length ? (

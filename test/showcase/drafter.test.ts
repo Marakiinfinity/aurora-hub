@@ -11,6 +11,7 @@ import {
   showcaseDrafts,
   showcaseEntries,
   showcaseEntryPrs,
+  showcaseRoadmap,
 } from '../../src/db/schema.js';
 import { ATTEMPTS_MAX, type DraftInput, RETRY_AFTER_MS } from '../../src/showcase/draft.js';
 import {
@@ -115,6 +116,45 @@ describe('the Showcase drafter', () => {
     // Drafted: not sent again.
     expect(await drafter().round(NOW)).toBe(0);
     expect(sent).toHaveLength(2);
+  });
+
+  it('shows each draft and redraft the editors’ newest written entries, never a held one', async () => {
+    const write = async (title: string, blurb: string, pr: number, held = false, at = '2026-12-01T00:00:00.000Z') => {
+      const [e] = await db
+        .insert(showcaseEntries)
+        .values({ kind: 'fixed', title, blurb, held, createdBy: 'cm', updatedBy: 'cm', updatedAt: at })
+        .returning();
+      await db.insert(showcaseEntryPrs).values({ prNumber: pr, entryId: e.id });
+    };
+    await db
+      .insert(pullRequests)
+      .values([
+        pr(7, 'fix(chat): tabs keep their order', '2026-11-20T00:00:00.000Z'),
+        pr(8, 'fix(login): a token leak', '2026-11-21T00:00:00.000Z'),
+      ]);
+    await write('Tabs stay put', 'Reordered chat tabs stay in order.', 7);
+    await write('A security fix', 'Keeps a token from leaking.', 8, true, '2026-12-02T00:00:00.000Z');
+    await drafter().round(NOW);
+    const voice = [
+      {
+        prs: ['fix(chat): tabs keep their order'],
+        title: 'Tabs stay put',
+        blurb: 'Reordered chat tabs stay in order.',
+      },
+    ];
+    expect(sent.map((p) => p.examples)).toEqual([voice, voice]);
+    await drafter().redraft(1, 'shorter', 'sky', NOW);
+    expect(sent.at(-1)?.examples).toEqual(voice);
+  });
+
+  it("drafts no PR naming a roadmap issue: the roadmap's words are its entry's", async () => {
+    // #2 closes #50, on the roadmap.
+    await db
+      .insert(showcaseRoadmap)
+      .values({ issueNumber: 50, kind: 'fixed', title: 'Steadier teleports', addedBy: 'cm', updatedBy: 'cm' });
+    expect(await drafter().round(NOW)).toBe(1);
+    expect(sent.map((p) => p.number)).toEqual([1]);
+    expect(await drafter().redraft(2, 'shorter', 'cm', NOW)).toBe('not auto');
   });
 
   it('drafts a PR again once its description changes', async () => {
@@ -353,6 +393,7 @@ describe('a release’s plan', () => {
             mergedAt: '2026-12-01T00:00:00.000Z',
           },
         ],
+        roadmap: null,
         olderPrs: [],
         updatedBy: null,
         updatedAt: null,

@@ -8,6 +8,7 @@ import type { ShowcaseEntry, ShowcaseGroup } from '../../src/widgets/showcase.js
 const entry = (n: number, over: Partial<ShowcaseEntry> = {}): ShowcaseEntry => ({
   id: null,
   auto: true,
+  roadmap: null,
   kind: 'fixed',
   title: `Entry ${n}`,
   blurb: `Blurb ${n}.`,
