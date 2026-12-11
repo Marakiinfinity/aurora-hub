@@ -577,6 +577,11 @@ export function scopeSnapshot(snap: Snapshot, v: Visibility): Snapshot {
     linkedIssues: snap.linkedIssues?.filter((l) => issueShows(l.number)),
     crashes: snap.crashes?.filter((c) => issueShows(c.number)),
     claims: snap.claims?.filter((c) => seenIssues.has(c.number)),
+    // A collision names the other's PRs and the shared issues they see; their login, branch and the
+    // shared files always (the owner's choice): one with nothing left goes.
+    collisions: snap.collisions
+      ?.map((c) => ({ ...c, prs: c.prs.filter((n) => seenPrs.has(n)), issues: c.issues.filter(issueShows) }))
+      .filter((c) => c.prs.length || c.issues.length || c.pathCount),
     // An issue's live agents with the issue; a PR's travel with the PR.
     issueAgents: snap.issueAgents
       ? Object.fromEntries(Object.entries(snap.issueAgents).filter(([n]) => issueShows(Number(n))))

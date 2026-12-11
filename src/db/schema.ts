@@ -619,6 +619,12 @@ export const agentTasks = pgTable(
     unpushed: integer('unpushed'),
     /** The agent rule files main changed since the worktree left it (null: not told). */
     rulesBehind: jsonb('rules_behind').$type<string[]>(),
+    /**
+     * The files it changes that exist on main (the desktop app's; null: not
+     * told), for collisions only (src/widgets/collisions.ts): never in the
+     * snapshot's rows, never shown but where two people change the same one.
+     */
+    paths: jsonb('paths').$type<string[]>(),
     firstSeenAt: ts('first_seen_at').notNull(),
   },
   (t) => [

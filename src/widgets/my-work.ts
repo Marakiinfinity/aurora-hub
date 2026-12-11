@@ -61,6 +61,7 @@ import { hasQaLabel } from '../domain/qa.js';
 import { TO_TEST } from '../domain/qa-runs.js';
 import { FOR_REPORTER } from '../domain/reporter.js';
 import { claimedBy } from '../domain/review-claims.js';
+import { type Collision, collisionWords } from './collisions.js';
 import { isEpic } from './epics.js';
 import {
   focusView,
@@ -81,7 +82,7 @@ import {
 } from './model.js';
 import { type BuildsModel, buildBuilds } from './phase2.js';
 import { claimActivity } from './quiet-claims.js';
-import { OFFLINE_MS, reviewedPr, waitingSessions } from './work.js';
+import { OFFLINE_MS, reviewedPr, type SnapshotAgentRow, waitingSessions } from './work.js';
 
 /** A Claude session waiting for its human, as a person's work shows it. */
 export interface TodaySession {
@@ -111,6 +112,7 @@ export const REASON_CODES = [
   're-review',
   'to-test',
   'qa-failed',
+  'collision',
   'agent-draft',
   // act: a maintainer's
   'runs-to-approve',
@@ -229,6 +231,8 @@ export interface WorkItem {
   report?: { by: string; at: string; url: string | null };
   /** An `agent-draft` item's draft: what it is, and when it was written (#101, PR 10). */
   draft?: { kind: DraftKind; at: string };
+  /** A `collision` item's: whose work runs into their task, on which issues and files (./collisions.ts). */
+  collision?: Collision;
 }
 
 export interface MyWork {
@@ -404,17 +408,18 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
   const tasksOn = new Map<number, TaskRef[]>();
   const noPrTasks: TaskRef[] = [];
   const defaultBranch = snap.repo?.defaultBranch ?? 'main';
+  const refOf = (row: SnapshotAgentRow, t: NonNullable<SnapshotAgentRow['task']>): TaskRef => ({
+    machine: row.machine,
+    name: t.name,
+    branch: t.branch,
+    ahead: t.ahead,
+    lastCommitAt: t.lastCommitAt,
+    reportedAt: row.reportedAt,
+  });
   for (const row of snap.agents) {
     const t = row.task;
     if (!t || !same(row.login, login)) continue;
-    const ref: TaskRef = {
-      machine: row.machine,
-      name: t.name,
-      branch: t.branch,
-      ahead: t.ahead,
-      lastCommitAt: t.lastCommitAt,
-      reportedAt: row.reportedAt,
-    };
+    const ref = refOf(row, t);
     const pr = t.branch ? mine.find((p) => p.headRef === t.branch) : undefined;
     if (pr) tasksOn.set(pr.number, [...(tasksOn.get(pr.number) ?? []), ref]);
     // A review checkout holds someone else's commits: not work waiting for a PR of theirs.
@@ -819,6 +824,25 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
         order: rank({ priority: null, priorityRank: null, labels: [], since: since ?? NO_TIME }, []),
         rank: null,
         tasks: [t],
+      }),
+    );
+  }
+
+  // Someone else's work running into a task of theirs (./collisions.ts): to talk over before a conflict does.
+  for (const c of snap.collisions ?? []) {
+    if (!same(c.login, login)) continue;
+    const row = snap.agents.find((r) => same(r.login, login) && r.machine === c.machine && r.task?.name === c.task);
+    act.push(
+      base({
+        key: `collision-${c.machine}-${c.task}-${c.with.toLowerCase()}`,
+        kind: 'task',
+        relation: 'author',
+        reason: 'collision',
+        why: collisionWords(c),
+        order: rank({ priority: null, priorityRank: null, labels: [], since: NO_TIME }, []),
+        rank: null,
+        tasks: row?.task ? [refOf(row, row.task)] : [],
+        collision: c,
       }),
     );
   }

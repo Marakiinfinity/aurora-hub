@@ -221,7 +221,9 @@ its stage. An item has a `key` (`pr-12`, `issue-34`, `test-34`,
 parked it), `flags` (`record`: a PR to review whose reviewer of record you are; `claimable`: an issue highlighted for you nobody is on), `rank.highlight` (`{note, personal}`: highlighted for you), `record` (a PR to review whose
 author has a reviewer of record: `{reviewer, until}`), `person` (whom a planner's item is about), and the
 `pr`, `issue`, `session` or `tasks` it is about, and for a `qa-failed` item
-`report` (`{ by, at, url }`: the QA's report it is about). It is for the
+`report` (`{ by, at, url }`: the QA's report it is about), for a `collision`
+item `collision` (`login`, `machine`, `task`, `with`, `tasks`, `prs`,
+`issues`, `paths`, `pathCount`: [collisions](reporter.md#collisions)). It is for the
 Hub's own pages and general scripts; the reason codes may grow.
 
 The `today` widget (`GET /api/widgets/today`) is the same work by stage,

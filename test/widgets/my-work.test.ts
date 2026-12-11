@@ -269,6 +269,52 @@ describe('a person’s work', () => {
     expect(item(m, 'pr-23')?.flags).toEqual({ contributor: true });
   });
 
+  it('puts a collision of one of their tasks in Act now, for them alone, with whom and what', () => {
+    const agents: SnapshotAgentRow[] = [
+      {
+        login: 'alice',
+        machine: 'desk',
+        reportedAt: NOW,
+        task: {
+          name: 'hud-904',
+          branch: 'fix/hud-904',
+          lastCommitAt: NOW,
+          lastCommit: 'x',
+          lastChangeAt: null,
+          agentAt: null,
+          changedFiles: 1,
+          ahead: 1,
+          firstSeenAt: NOW,
+        },
+      },
+    ];
+    const collision = {
+      login: 'Alice',
+      machine: 'desk',
+      task: 'hud-904',
+      with: 'Bo',
+      tasks: [{ machine: 'pc', name: 'hud', branch: 'feat/hud-904' }],
+      prs: [],
+      issues: [904],
+      paths: ['src/hud.rs'],
+      pathCount: 1,
+    };
+    const s = snap({ agents, collisions: [collision, { ...collision, login: 'bo', with: 'alice' }] });
+    const m = buildMyWork('alice', s, DEV);
+    expect(item(m, 'collision-desk-hud-904-bo')).toMatchObject({
+      stage: 'act',
+      kind: 'task',
+      relation: 'author',
+      reason: 'collision',
+      why: 'Bo is on #904 too, and changes src/hud.rs too',
+      collision,
+    });
+    expect(item(m, 'collision-desk-hud-904-bo')?.tasks.map((t) => t.name)).toEqual(['hud-904']);
+    // Bo's side is Bo's.
+    expect(m.items.filter((i) => i.reason === 'collision')).toHaveLength(1);
+    expect(buildMyWork('cy', s, DEV).items.some((i) => i.reason === 'collision')).toBe(false);
+  });
+
   it('reads the reporter when there is one, and does without', () => {
     const at = (min: number) => new Date(Date.parse(NOW) - min * 60_000).toISOString();
     const task = (name: string, o: Partial<NonNullable<SnapshotAgentRow['task']>> = {}) => ({

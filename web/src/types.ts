@@ -28,6 +28,7 @@ export type { SearchAnswer } from '../../src/http/search.js';
 export type { HubStatus } from '../../src/http/status.js';
 export type { IdeaPr, IdeaView, Similar } from '../../src/ideas/store.js';
 export type { BenchItem, BenchModel } from '../../src/widgets/bench.js';
+export type { Collision } from '../../src/widgets/collisions.js';
 export type {
   ClaimedIssue,
   ContributeModel,

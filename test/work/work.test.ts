@@ -320,6 +320,28 @@ describe('the report route', () => {
     expect(d?.status).toBeUndefined();
   });
 
+  it("keeps a task's changed paths, plain ones only, for collisions: never in the snapshot's rows", async () => {
+    const { report } = await tokens();
+    const res = await send(report, {
+      machine: 'desk',
+      tasks: [
+        task('gaze', {
+          paths: ['src/hud.rs', 'assets/ui (old)/a b.png', '../etc/passwd', '/abs', 'a/../b', 7, 'bad\nname'],
+        }),
+        task('fog', { paths: Array.from({ length: 400 }, (_, k) => `src/f${k}.rs`) }),
+        task('old'),
+      ],
+    });
+    expect(res.statusCode).toBe(200);
+    const rows = await db.select().from(agentTasks);
+    const of = (name: string) => rows.find((r) => r.name === name)?.paths;
+    expect(of('gaze')).toEqual(['src/hud.rs', 'assets/ui (old)/a b.png']);
+    expect(of('fog')).toHaveLength(300);
+    expect(of('old')).toBeNull();
+    const snap = await loadSnapshot(db, null, { bots: [] });
+    expect(JSON.stringify(snap.agents)).not.toContain('src/hud.rs');
+  });
+
   it('reach the snapshot with the owner login', async () => {
     const { report } = await tokens();
     await send(report, { machine: 'desk', tasks: [task('gaze')] });

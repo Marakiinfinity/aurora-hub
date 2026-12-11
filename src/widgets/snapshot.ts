@@ -30,7 +30,8 @@ import { waitingDrafts } from '../issues/drafts.js';
 import { loadTeamPriorities } from '../priorities/store.js';
 import { standingReports } from '../qa/runs.js';
 import { iso } from '../state/pr-state-store.js';
-import { loadAgentTasks } from '../work/report.js';
+import { loadAgentTasks, loadTaskPaths } from '../work/report.js';
+import { findCollisions, pathKey } from './collisions.js';
 import type { SnapshotCrash } from './crashes.js';
 import { heldIssues, liveAgents } from './live-agents.js';
 import {
@@ -266,6 +267,13 @@ export async function loadSnapshot(
   });
   for (const p of snapshot.prs) p.agents = live.prs.get(p.number) ?? [];
   snapshot.issueAgents = Object.fromEntries(live.issues);
+  // Two people's work running into each other: from the paths their PCs sent, which stay here.
+  const paths = new Map(
+    (await loadTaskPaths(db))
+      .filter((r) => r.paths?.length)
+      .map((r) => [pathKey(r.login, r.machine, r.name), r.paths ?? []]),
+  );
+  snapshot.collisions = findCollisions(snapshot, paths);
   return snapshot;
 }
 

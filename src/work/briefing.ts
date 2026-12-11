@@ -2,9 +2,10 @@
 // PC, where its PR and issues stand on the Hub, in lines the desktop app's
 // hook adds to Claude's context when a session starts (and the new ones at
 // each prompt). Only the Hub's own words: a number, a subject and the next
-// step of the person's work item (./widgets/agent-today.ts NEXT_STEP), and a
-// login; never a title, a comment or any other text from GitHub, which
-// anyone may write and Claude would read. Pure.
+// step of the person's work item (./widgets/agent-today.ts NEXT_STEP), a
+// login, and the plain paths of files a collision shares (./widgets/collisions.ts);
+// never a title, a comment or any other text from GitHub, which anyone may
+// write and Claude would read. Pure.
 
 import { NEXT_STEP } from '../widgets/agent-today.js';
 import { heldIssues, taskTargets } from '../widgets/live-agents.js';
@@ -35,9 +36,31 @@ const OWN = new Set<WorkItem['relation']>(['author', 'assignee', 'claimer', 'qa'
 /** A GitHub login, or nothing: the only name a line carries. */
 const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
+/** A path a line may name: plain, no space (another person's PC sent it). */
+const PLAIN_PATH = /^[A-Za-z0-9._+@\-/]{1,200}$/;
+/** The shared files a line names, at most. */
+const LINE_PATHS = 5;
+
+/** "This task: bo is on #904 too, and changes src/hud.rs too: agree …": whom the task runs into. */
+function collisionLine(i: WorkItem): string | null {
+  const c = i.collision;
+  if (!c || !LOGIN.test(c.with)) return null;
+  const named = c.paths.filter((p) => PLAIN_PATH.test(p)).slice(0, LINE_PATHS);
+  const more = c.pathCount - named.length;
+  const on = c.issues.length ? `is on ${c.issues.map((n) => `#${n}`).join(', ')} too` : null;
+  const files = named.length
+    ? `changes ${named.join(', ')}${more > 0 ? ` and ${more} more` : ''} too`
+    : c.pathCount
+      ? `changes ${c.pathCount} of the same files`
+      : null;
+  if (!on && !files) return null;
+  return `This task: ${c.with} ${[on, files].filter(Boolean).join(', and ')}: agree with your human on who changes what before going on`;
+}
+
 function line(i: WorkItem): string | null {
   // The session item is the session itself: it knows it waits.
   if (i.kind === 'session' || !OWN.has(i.relation)) return null;
+  if (i.reason === 'collision') return collisionLine(i);
   const subject = i.pr ? `PR #${i.pr.number}` : i.issue ? `Issue #${i.issue.number}` : 'This task';
   const by = i.reason === 'qa-failed' && i.report?.by && LOGIN.test(i.report.by) ? ` (tested by ${i.report.by})` : '';
   return `${subject}: ${NEXT_STEP[i.reason]}${by}`;

@@ -1,0 +1,177 @@
+// Collisions (docs/reporter.md, "Collisions"): two people's work running
+// into each other before a merge conflict tells them. A person's task
+// collides with someone else's task on the same issue (./live-agents.ts
+// taskTargets) or someone else's open PR naming it, and with someone else's
+// task changing a file it changes too (the paths the desktop app reports,
+// files that exist on main). One person's own tasks never collide: a
+// follow-up or a stacked PR is theirs to organize (the owner's choice).
+//
+// Both people see it, whatever their role, and only what they share: the
+// other's login, branch and PR, the shared issues and files; never the
+// other's other files. The paths stay on the server: the snapshot's rows
+// never carry them, only these collisions. Pure.
+
+import { linkedIssues } from '../domain/issue-refs.js';
+import { heldIssues, taskTargets } from './live-agents.js';
+import type { Snapshot, SnapshotPr } from './model.js';
+import { reviewedPr, type SnapshotAgentRow } from './work.js';
+
+/** A task idle this long (no commit, change or Claude event) collides with nothing: set aside, not in flight. */
+export const IDLE_DAYS = 7;
+/** The shared files named, at most; `pathCount` counts them all. */
+export const MAX_SHARED = 20;
+
+/** One person's task and someone else's work it runs into. */
+export interface Collision {
+  /** The task: its person, PC and worktree folder. */
+  login: string;
+  machine: string;
+  task: string;
+  /** The other person. */
+  with: string;
+  /** Their tasks in it: PC, folder and branch. */
+  tasks: { machine: string; name: string; branch: string | null }[];
+  /** Their open PRs naming a shared issue. */
+  prs: number[];
+  /** The issues both are on. */
+  issues: number[];
+  /** The files both change, sorted, the first MAX_SHARED. */
+  paths: string[];
+  pathCount: number;
+}
+
+/** A task's changed paths, by `login\nmachine\nname` (lower-case login). */
+export type TaskPaths = ReadonlyMap<string, readonly string[]>;
+
+export const pathKey = (login: string, machine: string, name: string) => `${login.toLowerCase()}\n${machine}\n${name}`;
+
+interface Active {
+  login: string;
+  machine: string;
+  name: string;
+  branch: string | null;
+  pr: number | null;
+  issues: Set<number>;
+  paths: Set<string>;
+}
+
+const latest = (times: (string | null | undefined)[]) =>
+  Math.max(...times.map((t) => (t ? Date.parse(t) : Number.NaN)).filter((t) => !Number.isNaN(t)), 0);
+
+/** The tasks still in flight: not a review checkout, not merged (branch gone), moved in the last IDLE_DAYS. */
+function activeTasks(
+  agents: readonly SnapshotAgentRow[],
+  open: SnapshotPr[],
+  issueNumbers: ReadonlySet<number>,
+  held: ReadonlyMap<number, ReadonlySet<string>>,
+  paths: TaskPaths,
+  now: number,
+): Active[] {
+  const out: Active[] = [];
+  for (const row of agents) {
+    const t = row.task;
+    if (!t || t.upstream === 'gone' || reviewedPr(t, row.login, open)) continue;
+    const moved = latest([
+      t.lastCommitAt,
+      t.lastChangeAt,
+      t.agentAt,
+      t.firstSeenAt,
+      ...(t.sessions ?? []).map((s) => s.lastAt),
+    ]);
+    if (now - moved > IDLE_DAYS * 86_400_000) continue;
+    const on = taskTargets(t, row.login, open, issueNumbers, held);
+    out.push({
+      login: row.login,
+      machine: row.machine,
+      name: t.name,
+      branch: t.branch,
+      pr: on.pr,
+      issues: new Set(on.issues),
+      paths: new Set(paths.get(pathKey(row.login, row.machine, t.name)) ?? []),
+    });
+  }
+  return out;
+}
+
+/** Every task's collisions, each task's by the other person's login, then by task. */
+export function findCollisions(
+  snap: Pick<Snapshot, 'computedAt' | 'prs' | 'issues' | 'claims' | 'agents'>,
+  paths: TaskPaths,
+): Collision[] {
+  const open = snap.prs.filter((p) => !p.isBot);
+  const issueNumbers = new Set(snap.issues.map((i) => i.number));
+  const held = heldIssues(snap.issues, snap.claims);
+  const tasks = activeTasks(snap.agents ?? [], open, issueNumbers, held, paths, Date.parse(snap.computedAt));
+  const found = new Map<string, Collision & { shared: Set<string> }>();
+  const entry = (a: Active, other: string) => {
+    const key = `${pathKey(a.login, a.machine, a.name)}\n${other.toLowerCase()}`;
+    let c = found.get(key);
+    if (!c) {
+      c = {
+        login: a.login,
+        machine: a.machine,
+        task: a.name,
+        with: other,
+        tasks: [],
+        prs: [],
+        issues: [],
+        paths: [],
+        pathCount: 0,
+        shared: new Set(),
+      };
+      found.set(key, c);
+    }
+    return c;
+  };
+  const addIssues = (c: Collision, list: number[]) => {
+    for (const n of list) if (!c.issues.includes(n)) c.issues.push(n);
+  };
+  for (const a of tasks) {
+    for (const b of tasks) {
+      if (a.login.toLowerCase() === b.login.toLowerCase()) continue;
+      const issues = [...a.issues].filter((n) => b.issues.has(n));
+      const shared = [...a.paths].filter((p) => b.paths.has(p));
+      if (!issues.length && !shared.length) continue;
+      const c = entry(a, b.login);
+      c.tasks.push({ machine: b.machine, name: b.name, branch: b.branch });
+      addIssues(c, issues);
+      for (const p of shared) c.shared.add(p);
+    }
+    // Someone else's open PR on one of its issues, whether or not a task of theirs is reported.
+    for (const p of open) {
+      if (!p.author || p.author.toLowerCase() === a.login.toLowerCase()) continue;
+      const issues = linkedIssues(p).filter((n) => a.issues.has(n));
+      if (!issues.length) continue;
+      const c = entry(a, p.author);
+      if (!c.prs.includes(p.number)) c.prs.push(p.number);
+      addIssues(c, issues);
+    }
+  }
+  return [...found.values()]
+    .map(({ shared, ...c }) => {
+      const all = [...shared].sort();
+      return {
+        ...c,
+        issues: c.issues.sort((x, y) => x - y),
+        prs: c.prs.sort((x, y) => x - y),
+        paths: all.slice(0, MAX_SHARED),
+        pathCount: all.length,
+      };
+    })
+    .sort(
+      (x, y) =>
+        x.login.localeCompare(y.login) ||
+        x.machine.localeCompare(y.machine) ||
+        x.task.localeCompare(y.task) ||
+        x.with.localeCompare(y.with),
+    );
+}
+
+/** "bo is on #904 too, and changes src/hud.rs, src/ui.rs +1 too": a collision in a few words. */
+export function collisionWords(c: Collision): string {
+  const on = c.issues.length ? `is on ${c.issues.map((n) => `#${n}`).join(', ')} too` : null;
+  const shown = c.paths.slice(0, 2);
+  const more = c.pathCount - shown.length;
+  const files = c.pathCount ? `changes ${shown.join(', ')}${more > 0 ? ` +${more}` : ''} too` : null;
+  return `${c.with} ${[on, files].filter(Boolean).join(', and ')}`;
+}

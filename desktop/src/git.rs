@@ -122,6 +122,10 @@ pub struct TaskInfo {
     /// The agent rule files main changed since this worktree left it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rules_behind: Option<Vec<String>>,
+    /// The files it changes that exist on main: the Hub tells two people
+    /// changing the same file (docs/reporter.md, "Collisions").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paths: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sessions: Option<Vec<crate::sessions::Session>>,
 }
@@ -146,6 +150,42 @@ pub fn rules_behind(dir: &Path, base: &str) -> Option<Vec<String>> {
             .map(limit)
             .collect(),
     )
+}
+
+/// At most this many changed paths are sent (the Hub's MAX_PATHS).
+pub const MAX_PATHS: usize = 300;
+
+/// The files a task changes that exist on `base`: in its commits since it
+/// left `base`, and uncommitted. A file `base` doesn't have (new, or outside
+/// the repository) is left out: only the repository's own files are named.
+/// None when `base` is unknown.
+pub fn changed_paths(dir: &Path, base: &str, uncommitted: &[String]) -> Option<Vec<String>> {
+    let range = format!("{base}...HEAD");
+    let committed = run(dir, &["diff", "--name-only", "-z", &range])?;
+    let mut wanted: Vec<&str> = committed
+        .split('\0')
+        .chain(uncommitted.iter().map(String::as_str))
+        .filter(|p| !p.is_empty())
+        .collect();
+    wanted.sort_unstable();
+    wanted.dedup();
+    let mut kept = Vec::new();
+    // In batches: a command line has its limits (about 32,000 characters on Windows).
+    for batch in wanted.chunks(100) {
+        let mut args = vec!["ls-tree", "-r", "--name-only", "-z", base, "--"];
+        args.extend(batch);
+        let out = run(dir, &args)?;
+        kept.extend(
+            out.split('\0')
+                .filter(|p| !p.is_empty() && batch.binary_search(p).is_ok())
+                .map(String::from),
+        );
+        if kept.len() >= MAX_PATHS {
+            break;
+        }
+    }
+    kept.truncate(MAX_PATHS);
+    Some(kept)
 }
 
 /// Its remote branch's state, and the commits that are on no remote.
@@ -177,8 +217,8 @@ pub fn upstream(dir: &Path, branch: &str, base: &str) -> (&'static str, Option<u
     (state, count)
 }
 
-/// One task: names, times and counts, and the agent rule files behind main;
-/// no other path, no file name, no code.
+/// One task: names, times and counts, the agent rule files behind main, and
+/// the files it changes that main has; no other path, no code.
 pub fn task_info(w: &Worktree, base: &str, agent_dir: &Path) -> TaskInfo {
     let path = &w.path;
     let name = path
@@ -230,6 +270,7 @@ pub fn task_info(w: &Worktree, base: &str, agent_dir: &Path) -> TaskInfo {
         .unwrap_or_default(),
     );
     task.changed_files = files.len() as u64;
+    task.paths = changed_paths(path, base, &files);
     task.last_change_at = files
         .iter()
         .take(500)
@@ -388,6 +429,73 @@ mod tests {
         // No remote at all: every commit is on this PC alone.
         assert_eq!(t.unpushed, Some(2));
         assert_eq!(t.rules_behind, Some(vec![]));
+        // notes.md is new: main doesn't have it.
+        assert_eq!(t.paths, Some(vec![]));
+    }
+
+    #[test]
+    fn names_the_files_a_task_changes_that_main_has() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path().join("aurora");
+        let git = |d: &Path, args: &[&str]| {
+            let ok = Command::new("git")
+                .arg("-C")
+                .arg(d)
+                .args(args)
+                .output()
+                .unwrap()
+                .status
+                .success();
+            assert!(ok, "git {args:?}");
+        };
+        std::fs::create_dir_all(repo.join("src")).unwrap();
+        git(&repo, &["init", "-q", "-b", "main"]);
+        git(&repo, &["config", "user.email", "dev@example.org"]);
+        git(&repo, &["config", "user.name", "Dev"]);
+        for f in ["src/hud.rs", "src/ui.rs", "src/net.rs", "README.md"] {
+            std::fs::write(repo.join(f), "a").unwrap();
+        }
+        git(&repo, &["add", "-A"]);
+        git(&repo, &["commit", "-q", "-m", "Start"]);
+        let wt = dir.path().join("work").join("hud");
+        git(
+            &repo,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                "fix/hud",
+                wt.to_str().unwrap(),
+            ],
+        );
+        // Committed: one changed, one new; uncommitted: one changed, one deleted, one new.
+        std::fs::write(wt.join("src/hud.rs"), "b").unwrap();
+        std::fs::write(wt.join("src/new.rs"), "b").unwrap();
+        git(&wt, &["add", "-A"]);
+        git(&wt, &["commit", "-q", "-m", "Scale"]);
+        std::fs::write(wt.join("src/ui.rs"), "b").unwrap();
+        std::fs::remove_file(wt.join("README.md")).unwrap();
+        std::fs::write(wt.join("scratch.txt"), "b").unwrap();
+        // main moves on: its own changes are not the task's.
+        std::fs::write(repo.join("src/net.rs"), "b").unwrap();
+        git(&repo, &["commit", "-q", "-am", "Net"]);
+
+        let list = worktrees(&repo);
+        let t = task_info(
+            list.iter().find(|w| w.path.ends_with("hud")).unwrap(),
+            "main",
+            &dir.path().join("agent"),
+        );
+        assert_eq!(
+            t.paths,
+            Some(vec![
+                "README.md".to_string(),
+                "src/hud.rs".to_string(),
+                "src/ui.rs".to_string()
+            ])
+        );
+        assert!(changed_paths(&wt, "no-such-branch", &[]).is_none());
     }
 
     #[test]

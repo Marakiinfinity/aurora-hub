@@ -44,7 +44,8 @@ makes) and sends, for each one:
 - how many commits it is ahead of `origin/main`.
 
 It sends no paths, no file names and no code (but the agent rule files the
-desktop app names, below). Worktrees on no branch (a
+desktop app names, and the files a task changes that main has, for
+[collisions](#collisions), below). Worktrees on no branch (a
 release build) are skipped, and at most the 100 most recently active are
 sent; the card folds those unchanged for `staleDays`, and those past the
 5 most recent. The Hub keeps the
@@ -300,6 +301,47 @@ Never in what the Hub tells agents: the MCP tools take it out of their
 answers, text and structured content, and the [briefing](#briefing) never
 reads it, as it is another agent's free text. The JSON API keeps it, for
 the web app.
+
+## Collisions
+
+Two people's work running into each other, told before a merge conflict
+does. The desktop app sends, per task, the files it changes that exist on
+`origin/main`: in its commits since it left main, and uncommitted (300 at
+most; a new file, or one outside the repository, is never named). The Hub
+keeps them for this alone: they never reach the snapshot's rows, the Work
+in progress model or anyone's page but where two people change the same
+file (the owner's decision: paths, nothing outside the Viewer repository).
+A path that isn't plain (letters, digits, `._-+@/`, spaces, brackets; no
+`..`) is dropped.
+
+A task collides with (`src/widgets/collisions.ts`):
+
+- someone else's task on one of its issues ([live agents](#live-agents):
+  its PR's, its branch's number, the held issue its sessions read on the
+  Hub), or someone else's open PR naming one;
+- someone else's task changing a file it changes too.
+
+Never one person's own tasks (a follow-up or a stacked PR is theirs to
+organize: the owner's choice), a review checkout, a task whose branch is
+gone on the remote (merged), or one that hasn't moved in 7 days.
+
+Each of the two is told, whatever their role, and only what they share: the
+other's login, branch and PRs, the shared issues and files (the first 20,
+counted), never the other's other files (the owner's choice). A shared issue
+or PR the reader may not see is left out; a collision left with nothing
+goes. Where:
+
+- **Today**: an Act now item, **Talk it over**: _bo is on #904 too, and
+  changes src/hud.rs too_, until one of the tasks ends, moves off it, or
+  goes quiet.
+- **My machines**: on the task's line, **Running into bo**, with the other's
+  branch and PRs.
+- The task's [briefing](#briefing): _This task: bo is on #904 too, and
+  changes src/hud.rs too: agree with your human on who changes what before
+  going on_. Only a login, numbers and plain paths (no space), five at most.
+
+The Hub doesn't know a PR's files: a PR whose author runs no desktop app
+collides on its issues only.
 
 ## Reviews
 

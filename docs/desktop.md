@@ -60,8 +60,9 @@
   stay the web app.
 - **Starts with your session** (a login item), if you leave that ticked.
 
-It sends names, times and counts, and the names of the agent rule files
-behind main: no other path, no file name, no code. **What it sends** in its settings shows the report.
+It sends names, times and counts, the names of the agent rule files
+behind main, and the files each task changes that main has (for
+[collisions](reporter.md#collisions)): no other path, no new file's name, no code. **What it sends** in its settings shows the report.
 What it reads back is your Act now count, the reasons of its notices, and
 the briefing of this PC's tasks (below): a report token reads no other part
 of the API.
@@ -197,6 +198,7 @@ until then they are not signed. Once they are: free code signing provided by
   runners, from a `desktop-v…` tag on `main`.
 - **Privacy:** the app sends data only to the Hub address you give it: your
   tasks' names, branches, commit subjects, times and counts, the names of the
-  agent rule files main changed since a task, whether Claude's hook is on, and
-  your Claude sessions' states and times. It sends no other path or file name,
+  agent rule files main changed since a task, the files a task changes that
+  main has, whether Claude's hook is on, and your Claude sessions' states and
+  times. It sends no other path or file name,
   no code, prompts or transcripts, and nothing to anyone else.
