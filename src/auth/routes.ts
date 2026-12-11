@@ -710,6 +710,7 @@ export const APP_PAGES = [
   '/tasks',
   '/activity',
   '/pr/:number(^[1-9]\\d{0,8}$)',
+  '/issue/:number(^[1-9]\\d{0,8}$)',
   '/epic/:number(^[1-9]\\d{0,8}$)',
   '/milestone/:number(^[1-9]\\d{0,8}$)',
   // A GitHub login (src/http/pages.ts LOGIN checks it in full).

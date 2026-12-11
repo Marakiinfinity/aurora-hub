@@ -7,6 +7,7 @@ import { ControlRoomPage } from './ControlRoom';
 import { Crashes } from './Crashes';
 import { ChangesChip, ChangesProvider } from './changes';
 import { IdeasPage } from './Ideas';
+import { IssuePage } from './IssuePage';
 import { IssuePanelHost, IssuePanelProvider } from './IssuePanel';
 import { CardsFilterBar } from './lens';
 import { useLive } from './live';
@@ -288,6 +289,8 @@ function App() {
             <MilestonePage number={route.number} />
           ) : route.page === 'pr' ? (
             <PrPage number={route.number} />
+          ) : route.page === 'issue' ? (
+            <IssuePage number={route.number} />
           ) : (
             <MissingPage path={route.path} />
           )}

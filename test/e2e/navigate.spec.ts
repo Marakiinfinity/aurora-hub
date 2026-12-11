@@ -72,6 +72,34 @@ test('the side panel opens the PR page', async ({ page }) => {
   await expect(panel).toBeHidden();
 });
 
+test('the issue panel opens the issue page, which shows what the panel does', async ({ page }) => {
+  await page.goto('/auth/login?next=/board');
+  const board = page.locator('section.card', { has: page.locator('h2', { hasText: /^Board$/ }) });
+  await board.getByRole('button', { name: /^Todo/ }).click();
+  await board.locator('.row', { hasText: '#902' }).getByRole('link').first().click();
+  const panel = page.getByRole('dialog', { name: 'Issue #902' });
+  await panel.getByRole('link', { name: 'Page' }).click();
+  await expect(page).toHaveURL(/\/issue\/902$/);
+  await expect(panel).toBeHidden();
+  const card = page.locator('section.page-card');
+  await expect(card.locator('h2')).toHaveText('Issue #902');
+  await expect(card.locator('.panel-title')).toHaveText('Weather menu');
+  await expect(card.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', /\/issues\/902$/);
+  // The planner's tools come with it: the highlight bar and Who sees it.
+  await expect(card.getByRole('button', { name: 'Highlight #902' })).toBeVisible();
+  await expect(card.getByRole('region', { name: 'Who sees #902' })).toBeVisible();
+  await expect(page).toHaveTitle(/#902 Weather menu/);
+
+  // At its address straight away, and one the Hub doesn't have.
+  await page.goto('/issue/901');
+  await expect(card.locator('.panel-title')).toHaveText('Fog in busy regions');
+  // As a PR's link does: a PR's Closes link opens the issue's panel, and its page on a modified click.
+  await page.goto('/pr/45');
+  await expect(card.getByRole('link', { name: '#940' })).toHaveAttribute('href', '/issue/940');
+  await page.goto('/issue/99999');
+  await expect(card).toContainText("The Hub doesn't have issue #99999, or it isn't yours to see.");
+});
+
 test('filters stack, show as chips, and the box suggests them and their values', async ({ page }) => {
   await page.goto('/auth/login');
   await page.keyboard.press('Control+k');
