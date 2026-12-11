@@ -5,8 +5,15 @@
 
 import { and, asc, eq, inArray, ne } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { pullRequests, showcaseEntries, showcaseEntryPrs, showcasePrMarks } from '../db/schema.js';
-import type { EntryDraft, EntryRow, Mark } from '../widgets/showcase.js';
+import {
+  issues,
+  pullRequests,
+  showcaseEntries,
+  showcaseEntryPrs,
+  showcasePrMarks,
+  showcaseRoadmap,
+} from '../db/schema.js';
+import type { EntryDraft, EntryRow, Mark, RoadmapDraft, RoadmapRow } from '../widgets/showcase.js';
 
 export type EntryResult =
   | { id: number }
@@ -207,4 +214,71 @@ export async function markPr(
         });
     return 'done';
   });
+}
+
+/** The roadmap as kept. */
+export async function loadRoadmap(db: Db): Promise<RoadmapRow[]> {
+  const rows = await db.select().from(showcaseRoadmap).orderBy(asc(showcaseRoadmap.addedAt));
+  return rows.map((r) => ({
+    issue: r.issueNumber,
+    kind: r.kind,
+    title: r.title,
+    blurb: r.blurb,
+    addedAt: new Date(r.addedAt).toISOString(),
+    updatedBy: r.updatedBy,
+    updatedAt: new Date(r.updatedAt).toISOString(),
+  }));
+}
+
+/**
+ * Puts an open issue of the repository on the roadmap, in these words.
+ * One already on it (shipped too) is `exists`: its words change by
+ * changeRoadmap, never by a second add.
+ */
+export async function addRoadmap(
+  db: Db,
+  repoId: number,
+  issue: number,
+  d: RoadmapDraft,
+  by: string,
+): Promise<'added' | 'exists' | 'missing' | 'closed'> {
+  const who = by.toLowerCase();
+  const [row] = await db
+    .select({ state: issues.state })
+    .from(issues)
+    .where(and(eq(issues.repoId, repoId), eq(issues.number, issue)));
+  if (!row) return 'missing';
+  if (row.state !== 'open') return 'closed';
+  // Two editors adding it at once: the second is told it is there, its words not saved.
+  const added = await db
+    .insert(showcaseRoadmap)
+    .values({ issueNumber: issue, kind: d.kind, title: d.title, blurb: d.blurb, addedBy: who, updatedBy: who })
+    .onConflictDoNothing()
+    .returning({ issue: showcaseRoadmap.issueNumber });
+  return added.length ? 'added' : 'exists';
+}
+
+/** Changes the words of an item on the roadmap, whatever its issue's state. */
+export async function changeRoadmap(db: Db, issue: number, d: RoadmapDraft, by: string): Promise<boolean> {
+  const changed = await db
+    .update(showcaseRoadmap)
+    .set({
+      kind: d.kind,
+      title: d.title,
+      blurb: d.blurb,
+      updatedBy: by.toLowerCase(),
+      updatedAt: new Date().toISOString(),
+    })
+    .where(eq(showcaseRoadmap.issueNumber, issue))
+    .returning({ issue: showcaseRoadmap.issueNumber });
+  return changed.length > 0;
+}
+
+/** Takes an issue off the roadmap. A shipped item's entry goes back to its PRs' auto words. */
+export async function deleteRoadmap(db: Db, issue: number): Promise<boolean> {
+  const gone = await db
+    .delete(showcaseRoadmap)
+    .where(eq(showcaseRoadmap.issueNumber, issue))
+    .returning({ issue: showcaseRoadmap.issueNumber });
+  return gone.length > 0;
 }

@@ -2680,6 +2680,14 @@ fieldset.segmented {
   flex-wrap: wrap;
   gap: var(--sp-2);
 }
+.showcase-form-issue {
+  width: 6em;
+}
+.showcase-roadmap-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
 .showcase-form-title {
   flex: 1;
   min-width: 14em;
