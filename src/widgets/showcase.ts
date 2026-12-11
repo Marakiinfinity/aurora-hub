@@ -191,6 +191,8 @@ export interface ShowcaseEntry {
   held: boolean;
   /** Its PRs merged in what the page read, the newest first. */
   prs: ReleasePr[];
+  /** The roadmap issue it shipped, whose words it takes until an editor writes it; else null. */
+  roadmap: number | null;
   /**
    * Its PRs merged before what the page read (an older release's): kept
    * when it is edited or folded, as the page can't show them.
@@ -284,11 +286,48 @@ export interface StoredPlan {
 /** The next release's plan key, after this release (none yet: ''). */
 export const nextPlanKey = (after: string | null) => `next@${after ?? ''}`;
 
+/** A roadmap item as kept (src/showcase/store.ts). */
+export interface RoadmapRow {
+  issue: number;
+  kind: Kind;
+  title: string;
+  blurb: string;
+  addedAt: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+/** What the roadmap needs of an issue. */
+export interface RoadmapIssue {
+  state: 'open' | 'closed';
+  /** Its board column: `In progress` says so on the roadmap. */
+  boardStatus: string | null;
+  /** Its address, when the reader's access shows the issue; else null (its words still show). */
+  url: string | null;
+}
+
+export type RoadmapStatus = 'planned' | 'in-progress' | 'dropped' | 'shared';
+
+export interface RoadmapItem extends Omit<RoadmapRow, 'addedAt' | 'issue'> {
+  /** Its issue; null for a reader whose access doesn't show the issue: its words, not its number. */
+  issue: number | null;
+  /**
+   * `dropped`: its issue closed (or is gone) with no PR merged for it;
+   * `shared`: shipped by PRs another item's entry took (a PR naming both):
+   * both the editors' alone, to take off or keep. A reader the issue is
+   * hidden from reads `planned`: the board's Status is the issue's.
+   */
+  status: RoadmapStatus;
+  url: string | null;
+}
+
 export interface ShowcaseModel {
   /** Whether the reader writes entries: a planner or a community manager. */
   canEdit: boolean;
   /** The editors': whether the Hub drafts entries, and so redrafts one with a hint. */
   drafting: boolean;
+  /** What is planned, not promised: by section, then the first picked first. */
+  roadmap: RoadmapItem[];
   next: ShowcaseGroup;
   releases: ShowcaseGroup[];
   /** The older stable releases not read. */
@@ -308,6 +347,14 @@ interface Input {
   drafting?: boolean;
   /** The releases' plans, by their key (ShowcaseGroup.planKey). */
   plans?: ReadonlyMap<string, StoredPlan>;
+  /** The roadmap as kept; none by default. */
+  roadmap?: readonly RoadmapRow[];
+  /** Its issues, by number; one missing is gone. */
+  issues?: ReadonlyMap<number, RoadmapIssue>;
+  /** The roadmap issues a merged PR names (`Closes` or `Refs`), whenever it merged: shipped, off the roadmap. */
+  shipped?: ReadonlySet<number>;
+  /** The issues each PR read names (`Closes` or `Refs`). */
+  names?: ReadonlyMap<number, readonly number[]>;
 }
 
 // An entry's PRs come the newest first.
@@ -322,7 +369,13 @@ export function buildShowcase({
   canEdit,
   drafting = false,
   plans,
+  roadmap = [],
+  issues = new Map(),
+  shipped = new Set(),
+  names = new Map(),
 }: Input): ShowcaseModel {
+  const order = (k: Kind) => KINDS.indexOf(k);
+  const picked = [...roadmap].sort((a, b) => order(a.kind) - order(b.kind) || a.addedAt.localeCompare(b.addedAt));
   const groups = [
     { tag: null, name: null, url: null, publishedAt: null, prs: releases.unreleased.prs },
     ...releases.releases.map((r) => ({ tag: r.tag, name: r.name, url: r.url, publishedAt: r.publishedAt, prs: r.prs })),
@@ -350,7 +403,47 @@ export function buildShowcase({
       ...e,
       auto: false,
       prs,
+      roadmap: null,
       olderPrs: e.prs.filter((n) => !read.has(n)),
+      draft: null,
+      highlight: false,
+    });
+  }
+  // A roadmap item shipped: the PRs naming its issue, no entry telling of them, read as one entry in its
+  // words in each release they merged in (a release's notes stay as they were). Its type doesn't leave a
+  // PR out (it was picked); a hide does. A PR naming two items goes to the first picked.
+  const fromRoadmap = new Map<string, { item: RoadmapRow; at: number; prs: ReleasePr[] }>();
+  const sharedOut = new Set<number>();
+  for (const p of byNumber.values()) {
+    if (told.has(p.number) || marks.get(p.number) === 'hidden') continue;
+    const named = names.get(p.number) ?? [];
+    const items = picked.filter((r) => named.includes(r.issue));
+    if (!items.length) continue;
+    const [item, ...others] = items;
+    for (const o of others) sharedOut.add(o.issue);
+    const at = groupOf.get(p.number) as number;
+    const key = `${item.issue}@${at}`;
+    const got = fromRoadmap.get(key) ?? { item, at, prs: [] };
+    got.prs.push(p);
+    fromRoadmap.set(key, got);
+  }
+  const gotEntry = new Set<number>();
+  for (const { item: r, at, prs: all } of fromRoadmap.values()) {
+    const prs = all.sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
+    gotEntry.add(r.issue);
+    for (const p of prs) told.add(p.number);
+    entriesIn[at].push({
+      id: null,
+      auto: true,
+      kind: r.kind,
+      title: r.title,
+      blurb: r.blurb,
+      held: false,
+      prs,
+      roadmap: r.issue,
+      olderPrs: [],
+      updatedBy: r.updatedBy,
+      updatedAt: r.updatedAt,
       draft: null,
       highlight: false,
     });
@@ -371,6 +464,7 @@ export function buildShowcase({
           blurb: autoBlurb(bodies.get(p.number)),
           held: false,
           prs: [p],
+          roadmap: null,
           olderPrs: [],
           updatedBy: null,
           updatedAt: null,
@@ -418,7 +512,38 @@ export function buildShowcase({
       plan: canEdit && stored ? { ...stored, headlineHeld } : null,
     };
   });
-  return { canEdit, drafting: canEdit && drafting, next: shown[0], releases: shown.slice(1), older: releases.older };
+  const onRoadmap = picked.flatMap((r): RoadmapItem[] => {
+    const issue = issues.get(r.issue);
+    // Shipped: off the roadmap, unless its PRs went to another item's entry, which the editors see.
+    if (shipped.has(r.issue) && (gotEntry.has(r.issue) || !sharedOut.has(r.issue))) return [];
+    const status: RoadmapStatus = shipped.has(r.issue)
+      ? 'shared'
+      : !issue || issue.state === 'closed'
+        ? 'dropped'
+        : issue.boardStatus?.toLowerCase() === 'in progress'
+          ? 'in-progress'
+          : 'planned';
+    if ((status === 'dropped' || status === 'shared') && !canEdit) return [];
+    const { addedAt: _, ...item } = r;
+    // An issue the reader's access hides: its words, not its number nor its board column.
+    const hidden = !canEdit && !issue?.url;
+    return [
+      {
+        ...item,
+        issue: hidden ? null : r.issue,
+        status: hidden && status === 'in-progress' ? 'planned' : status,
+        url: issue?.url ?? null,
+      },
+    ];
+  });
+  return {
+    canEdit,
+    drafting: canEdit && drafting,
+    roadmap: onRoadmap,
+    next: shown[0],
+    releases: shown.slice(1),
+    older: releases.older,
+  };
 }
 
 /**
@@ -459,6 +584,27 @@ export function showcaseMarkdown(g: ShowcaseGroup, { titlesOnly = false }: { tit
   return `${parts.join('\n\n')}\n`;
 }
 
+/** The roadmap as Markdown, ready to post: by section, planned, not promised; a dropped item left out. */
+export function roadmapMarkdown(items: readonly RoadmapItem[]): string {
+  const live = items.filter((r) => r.status !== 'dropped');
+  const parts = ['## On the roadmap', '_Planned, not promised._'];
+  for (const kind of KINDS) {
+    const of = live.filter((r) => r.kind === kind);
+    if (!of.length) continue;
+    parts.push(
+      `### ${KIND_TITLES[kind]}`,
+      of
+        .map((r) => {
+          const blurb = r.blurb.trim().replace(/\s*\n\s*/g, ' ');
+          return `- **${r.title.trim()}**${blurb ? `: ${blurb}` : ''}${r.status === 'in-progress' ? ' (in progress)' : ''}`;
+        })
+        .join('\n'),
+    );
+  }
+  if (!live.length) parts.push('Nothing on it yet.');
+  return `${parts.join('\n\n')}\n`;
+}
+
 export interface EntryDraft {
   kind: Kind;
   title: string;
@@ -495,6 +641,14 @@ export function entryDraftOf(body: unknown): EntryDraft | string {
     prs: [...new Set(b.prs as number[])],
     replaces: [...new Set(replaces as number[])],
   };
+}
+
+export type RoadmapDraft = Pick<EntryDraft, 'kind' | 'title' | 'blurb'>;
+
+/** A roadmap item from a request's body, checked: its words, as an entry's; a string says what is wrong. */
+export function roadmapDraftOf(body: unknown): RoadmapDraft | string {
+  const d = entryDraftOf({ ...((body ?? {}) as object), prs: [1], held: false, replaces: [] });
+  return typeof d === 'string' ? d : { kind: d.kind, title: d.title, blurb: d.blurb };
 }
 
 /** Whether these roles write the Showcase: a planner or a community manager. */

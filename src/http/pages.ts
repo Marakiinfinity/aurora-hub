@@ -28,7 +28,7 @@ import { progressOf } from '../domain/qa-runs.js';
 import { openRunsOf, reportedBy } from '../qa/runs.js';
 import { loadDrafts } from '../showcase/drafter.js';
 import { loadPlans } from '../showcase/plans.js';
-import { loadEntries, loadMarks } from '../showcase/store.js';
+import { loadEntries, loadMarks, loadRoadmap } from '../showcase/store.js';
 import { iso } from '../state/pr-state-store.js';
 import { buildBench } from '../widgets/bench.js';
 import { isEpic } from '../widgets/epics.js';
@@ -251,36 +251,77 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
   // waits to be written and what is left out too, and write it (src/http/showcase.ts).
   const showcaseFor = async (viewer: Viewer, count: string | undefined) => {
     const canEdit = canEditShowcase(viewer.roles);
-    const [rels, entries, marks, drafts, plans] = await Promise.all([
+    const [rels, entries, marks, drafts, plans, roadmap] = await Promise.all([
       releasesFor(viewer, { count }),
       loadEntries(o.db),
       loadMarks(o.db),
       // The drafts are the editors' to accept: never read for anyone else.
       canEdit && o.showcaseDrafts ? loadDrafts(o.db) : undefined,
       loadPlans(o.db),
+      loadRoadmap(o.db),
     ]);
-    // The auto entries' blurbs: their PRs' descriptions, read for those PRs alone.
-    const numbers = [...rels.unreleased.prs, ...rels.releases.flatMap((r) => r.prs)].map((p) => p.number);
     const id = await repo();
-    const bodies = new Map(
+    // The PRs read: their descriptions (the auto entries' blurbs) and the issues they name (the roadmap's).
+    const numbers = [...rels.unreleased.prs, ...rels.releases.flatMap((r) => r.prs)].map((p) => p.number);
+    const read =
       id == null || !numbers.length
         ? []
-        : (
-            await o.db
-              .select({ number: pullRequests.number, body: pullRequests.body })
+        : await o.db
+            .select({
+              number: pullRequests.number,
+              body: pullRequests.body,
+              closes: pullRequests.closesIssues,
+              refs: pullRequests.refsIssues,
+            })
+            .from(pullRequests)
+            .where(and(eq(pullRequests.repoId, id), inArray(pullRequests.number, numbers)));
+    const onIt = roadmap.map((r) => r.issue);
+    // The roadmap's issues, and those a merged PR names, whenever it merged: shipped.
+    const [issueRows, naming] =
+      id == null || !onIt.length
+        ? [[], []]
+        : await Promise.all([
+            o.db
+              .select()
+              .from(issues)
+              .where(and(eq(issues.repoId, id), inArray(issues.number, onIt))),
+            o.db
+              .select({ closes: pullRequests.closesIssues, refs: pullRequests.refsIssues })
               .from(pullRequests)
-              .where(and(eq(pullRequests.repoId, id), inArray(pullRequests.number, numbers)))
-          ).map((r) => [r.number, r.body] as const),
-    );
+              .where(
+                and(
+                  eq(pullRequests.repoId, id),
+                  eq(pullRequests.state, 'merged'),
+                  or(
+                    ...onIt.flatMap((n) => [
+                      sql`${pullRequests.closesIssues} @> ${JSON.stringify([n])}::jsonb`,
+                      sql`${pullRequests.refsIssues} @> ${JSON.stringify([n])}::jsonb`,
+                    ]),
+                  ),
+                ),
+              ),
+          ]);
+    const { v } = await o.widgets.view(viewer);
+    const shipped = new Set(naming.flatMap((p) => [...p.closes, ...p.refs]).filter((n) => onIt.includes(n)));
     return buildShowcase({
       releases: rels,
       entries,
       marks,
-      bodies,
+      bodies: new Map(read.map((r) => [r.number, r.body] as const)),
       drafts,
       plans,
       canEdit,
       drafting: !!o.showcaseDrafts,
+      roadmap,
+      // An issue the reader's access hides keeps its words on the roadmap, not its address.
+      issues: new Map(
+        issueRows.map((i) => [
+          i.number,
+          { state: i.state, boardStatus: i.boardStatus, url: human(i) && v.issue(i) ? i.url : null },
+        ]),
+      ),
+      shipped,
+      names: new Map(read.map((r) => [r.number, [...r.closes, ...r.refs]] as const)),
     });
   };
   app.get('/api/showcase', guarded, (req) => showcaseFor(viewerOf(req), (req.query as { count?: string }).count));
