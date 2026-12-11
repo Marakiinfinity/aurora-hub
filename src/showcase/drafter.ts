@@ -97,7 +97,7 @@ export type PlanWith = (name: string, entries: readonly PlanEntry[]) => Promise<
 function failure(err: unknown): { error: string; outage?: boolean } {
   if (err instanceof Anthropic.APIConnectionError) return { error: 'the API could not be reached', outage: true };
   if (err instanceof Anthropic.APIError) return { error: `the API answered ${err.status ?? 'nothing'}`, outage: true };
-  // The SDK's own: the answer isn't the JSON asked for (a refusal in prose, an answer cut short).
+  // The SDK's own, not the API's: an answer it couldn't read.
   if (err instanceof Anthropic.AnthropicError) return { error: 'the answer could not be read' };
   throw err;
 }
@@ -267,6 +267,9 @@ export function claudeBatches(apiKey: string, { fetch }: { fetch?: typeof global
  */
 const CHARS_PER_TOKEN = 3.5;
 const OUTPUT_PER_DRAFT = 400;
+
+/** A batch whose sending can't be known to have failed: the owner checks before paying for another. */
+const MAYBE = "check Anthropic's console before starting another";
 
 /** A start that stopped before its batch was sent (the Hub restarted): its slot freed after this. */
 const UNSENT_MS = 30 * 60_000;
@@ -514,7 +517,13 @@ export class ShowcaseDrafter {
       );
     } catch (err) {
       this.o.onError?.('the showcase backfill was not sent', err);
-      const error = err instanceof Anthropic.AnthropicError ? failure(err).error : 'the batch could not be sent';
+      // The API's answer lost on the way (a cut connection, the timeout): the batch may exist, and be billed.
+      const error =
+        err instanceof Anthropic.APIConnectionError
+          ? `no answer: the batch may have been sent, ${MAYBE}`
+          : err instanceof Anthropic.AnthropicError
+            ? failure(err).error
+            : 'the batch could not be sent';
       await db.update(showcaseBackfills).set({ state: 'failed', error, endedAt: new Date().toISOString() }).where(slot);
       return { error };
     }
@@ -558,7 +567,8 @@ export class ShowcaseDrafter {
         );
     if (!row.batchId) {
       // A start that stopped before its batch was sent (the Hub restarted): the slot freed.
-      if (age >= UNSENT_MS) await end(db, { state: 'failed', error: 'never sent' }, true);
+      if (age >= UNSENT_MS)
+        await end(db, { state: 'failed', error: `stopped while sending: it may have been sent, ${MAYBE}` }, true);
       return;
     }
     const results: { number: number; prefix: string; answer: Drafted }[] = [];
@@ -583,9 +593,6 @@ export class ShowcaseDrafter {
       await end(db, { state: 'failed', error: 'its drafts could not be read' });
       return;
     }
-    const model = this.o.model ?? DRAFT_MODEL;
-    const { candidates, told, marks } = await this.load({ only: results.map((r) => r.number) });
-    const byNumber = new Map(candidates.map((p) => [p.number, p] as const));
     let usage: Tokens = NO_TOKENS;
     let calls = 0;
     let failed = Math.max(0, row.prs - results.length);
@@ -596,7 +603,37 @@ export class ShowcaseDrafter {
       }
       if ('error' in answer) failed++;
     }
-    const drafted = await db.transaction(async (tx) => {
+    let drafted: number;
+    try {
+      drafted = await this.keepBackfill(row, results, failed, usage, calls, now);
+    } catch (err) {
+      // Kept for days and still failing: given up, so the slot isn't held for ever.
+      if (age < UNREADABLE_MS) throw err;
+      this.o.onError?.('the showcase backfill could not be kept: given up', err);
+      await end(db, { state: 'failed', error: 'its drafts could not be kept' });
+      return;
+    }
+    if (drafted) this.o.onDrafted?.(drafted);
+  }
+
+  /**
+   * A backfill's drafts kept, with its tokens and its end, all at once:
+   * of words the PRs still have, of entries still auto, never over a draft
+   * written since. The number kept.
+   */
+  private async keepBackfill(
+    row: { id: number },
+    results: readonly { number: number; prefix: string; answer: Drafted }[],
+    failed: number,
+    usage: Tokens,
+    calls: number,
+    now: Date,
+  ): Promise<number> {
+    const { db } = this.o;
+    const model = this.o.model ?? DRAFT_MODEL;
+    const { candidates, told, marks } = await this.load({ only: results.map((r) => r.number) });
+    const byNumber = new Map(candidates.map((p) => [p.number, p] as const));
+    return db.transaction(async (tx) => {
       let kept = 0;
       for (const { number, prefix, answer } of results) {
         if ('error' in answer) continue;
@@ -633,10 +670,12 @@ export class ShowcaseDrafter {
         kept += rows.length;
       }
       if (calls) await recordUsage(tx, 'backfill', model, usage, now, calls);
-      await end(tx, { state: 'ended', drafted: kept, failed });
+      await tx
+        .update(showcaseBackfills)
+        .set({ state: 'ended', drafted: kept, failed, endedAt: now.toISOString() })
+        .where(and(eq(showcaseBackfills.id, row.id), eq(showcaseBackfills.state, 'running')));
       return kept;
     });
-    if (drafted) this.o.onDrafted?.(drafted);
   }
 
   private async draftWaiting(now: Date): Promise<number> {

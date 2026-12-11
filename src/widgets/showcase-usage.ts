@@ -87,7 +87,7 @@ export type ShowcaseUsage =
       /** This month and the last, the newest first. */
       months: UsageMonth[];
       backfill: {
-        /** The auto entries of the older releases with no draft of their words now. */
+        /** The auto entries of the older releases with no draft of their words now; 0 while a batch runs (not read). */
         waiting: number;
         /** Its cost through the Batch API, roughly, in dollars; null with no price listed. */
         estimate: number | null;

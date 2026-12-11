@@ -149,8 +149,15 @@ few, else from the prompts' length.
   Anthropic no longer knows, or whose drafts can't be read three days after
   it started, frees the slot. Sending is never retried on its own: a
   batch is paid for, and a retry could send it twice.
-- Once kept, the timer checks an older draft every hour, not every round:
-  a PR's words changed, its draft is dropped and drafted again.
+- Once kept, the timer checks an older draft every hour, not every round,
+  so an editor may see a draft of words its PR no longer has for up to an
+  hour. A PR's words changed, its draft is dropped; the timer drafts it
+  again only if it gets to it that round (10 at most, the newest first),
+  else it waits for the next batch, as a new model or prompt would make
+  them all wait.
+- An answer lost on the way, or a Hub stopped while sending, may still
+  have sent the batch, and Anthropic bills it: Settings says so, and to
+  check Anthropic's console before starting another.
 
 ### Usage and cost
 

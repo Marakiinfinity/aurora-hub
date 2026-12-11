@@ -1255,7 +1255,11 @@ export const showcaseBackfills = pgTable(
     id: serial('id').primaryKey(),
     batchId: text('batch_id').notNull(),
     state: text('state', { enum: ['running', 'ended', 'failed'] }).notNull(),
-    /** The PRs sent, the drafts kept, and those with none (refused, unusable, errored, expired, changed since). */
+    /**
+     * The PRs sent, the drafts kept, and those the batch answered with none
+     * (refused, unusable, errored, expired); the rest were dropped, written
+     * or drafted otherwise since it was sent.
+     */
     prs: integer('prs').notNull(),
     drafted: integer('drafted').notNull().default(0),
     failed: integer('failed').notNull().default(0),

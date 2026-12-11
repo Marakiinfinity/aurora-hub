@@ -249,7 +249,10 @@ describe('the Showcase backfill', () => {
     await drafter().round(new Date(NOW.getTime() + 10 * 60_000));
     expect((await backfills()).at(-1)?.state).toBe('running');
     await drafter().round(new Date(NOW.getTime() + 30 * 60_000));
-    expect((await backfills()).at(-1)).toMatchObject({ state: 'failed', error: 'never sent' });
+    expect((await backfills()).at(-1)).toMatchObject({
+      state: 'failed',
+      error: "stopped while sending: it may have been sent, check Anthropic's console before starting another",
+    });
   });
 
   it('gives up a batch whose drafts are gone, or can’t be read for three days', async () => {
@@ -276,6 +279,30 @@ describe('the Showcase backfill', () => {
     await drafter().startBackfill('pm', NOW);
     await drafter().round(NOW);
     expect((await backfills())[1]).toMatchObject({ state: 'failed', error: 'the API no longer has its drafts' });
+  });
+
+  it('checks the older drafts kept once an hour, not every round', async () => {
+    const d = drafter();
+    await d.round(NOW);
+    await db.update(pullRequests).set({ title: 'fix(ui): its words changed' }).where(eq(pullRequests.number, 7));
+    // Rounds 1 to 29: #7's draft of its old words is still there.
+    for (let n = 1; n < 30; n++) await d.round(NOW);
+    expect((await loadDrafts(db)).get(7)?.title).toBe('Drafted before');
+    // Round 30, an hour on: dropped.
+    await d.round(NOW);
+    expect((await loadDrafts(db)).has(7)).toBe(false);
+  });
+
+  it('says a batch whose answer was lost may have been sent', async () => {
+    const lost: Batches = {
+      ...batches,
+      submit: async () => {
+        throw new Anthropic.APIConnectionError({ message: 'socket hang up' });
+      },
+    };
+    expect(await drafter({ batches: lost }).startBackfill('pm', NOW)).toEqual({
+      error: "no answer: the batch may have been sent, check Anthropic's console before starting another",
+    });
   });
 
   it('estimates the cost from the timer’s drafts once it has written a few', async () => {
