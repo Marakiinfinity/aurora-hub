@@ -118,6 +118,35 @@ describe('the Showcase drafter', () => {
     expect(sent).toHaveLength(2);
   });
 
+  it('shows each draft and redraft the editors’ newest written entries, never a held one', async () => {
+    const write = async (title: string, blurb: string, pr: number, held = false, at = '2026-12-01T00:00:00.000Z') => {
+      const [e] = await db
+        .insert(showcaseEntries)
+        .values({ kind: 'fixed', title, blurb, held, createdBy: 'cm', updatedBy: 'cm', updatedAt: at })
+        .returning();
+      await db.insert(showcaseEntryPrs).values({ prNumber: pr, entryId: e.id });
+    };
+    await db
+      .insert(pullRequests)
+      .values([
+        pr(7, 'fix(chat): tabs keep their order', '2026-11-20T00:00:00.000Z'),
+        pr(8, 'fix(login): a token leak', '2026-11-21T00:00:00.000Z'),
+      ]);
+    await write('Tabs stay put', 'Reordered chat tabs stay in order.', 7);
+    await write('A security fix', 'Keeps a token from leaking.', 8, true, '2026-12-02T00:00:00.000Z');
+    await drafter().round(NOW);
+    const voice = [
+      {
+        prs: ['fix(chat): tabs keep their order'],
+        title: 'Tabs stay put',
+        blurb: 'Reordered chat tabs stay in order.',
+      },
+    ];
+    expect(sent.map((p) => p.examples)).toEqual([voice, voice]);
+    await drafter().redraft(1, 'shorter', 'sky', NOW);
+    expect(sent.at(-1)?.examples).toEqual(voice);
+  });
+
   it("drafts no PR naming a roadmap issue: the roadmap's words are its entry's", async () => {
     // #2 closes #50, on the roadmap.
     await db

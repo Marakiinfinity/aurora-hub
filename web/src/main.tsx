@@ -103,6 +103,9 @@ function cardsFor(access: Access | null | undefined): string[] {
     .map(([id]) => id);
 }
 
+/** How often the sidebar asks the Showcase's to-do again: a merge adds to it. */
+const TODO_EVERY_MS = 2 * 60_000;
+
 /** /api/me: the user, what they see, and an owner's planner switch (null for anyone else). */
 type MeAnswer = SessionUser & { access: Access | null; owner: { planner: boolean } | null };
 
@@ -176,6 +179,14 @@ function App() {
   const shown = view === 'all' ? act : (actByRole[view] ?? 0);
   // On Today's entry, where it is counted (else the first of Me: a QA's bench, a contributor's Contribute).
   const actOn = (offered.find((p) => p.id === 'today') ?? offered.find((p) => p.zone === 'me'))?.id;
+  // A community manager's Showcase to-do, counted on its entry; their edits there ask again (its ['showcase'] key).
+  const community = roles.has('community');
+  const { data: todo } = useQuery<{ count: number }>({
+    queryKey: ['showcase', 'todo'],
+    queryFn: () => fetch('/api/showcase/todo').then((r) => (r.ok ? r.json() : { count: 0 })),
+    enabled: community,
+    refetchInterval: TODO_EVERY_MS,
+  });
   const lensView = isLensView(path);
   // The home of the roles shown (web/src/nav.ts): where `/` leads unless a Start page is chosen in Settings,
   // and what Pulse's You tile opens.
@@ -195,6 +206,7 @@ function App() {
     current: here?.id,
     act: shown,
     actOn,
+    todo: community ? (todo?.count ?? 0) : 0,
     live,
     login: me?.login,
     planner: access?.from === 'planner' && roles.has('planner'),

@@ -13,6 +13,7 @@ import {
   draftHash,
   draftPrompt,
   RETRY_AFTER_MS,
+  voiceExamples,
   waitingForDraft,
 } from '../../src/showcase/draft.js';
 import type { Mark } from '../../src/widgets/showcase.js';
@@ -56,6 +57,31 @@ describe('a draft’s prompt', () => {
     expect(draftPrompt({ ...p, hint: '  ' })).not.toContain('editor_hint');
     // The hint isn't the PR's words: a redraft's draft stays current for the timer.
     expect(draftHash({ ...p, hint: 'shorter' })).toBe(draftHash(p));
+  });
+
+  it('shows the editors’ own entries first, escaped, and drafts again from the PR’s words alone', () => {
+    const p = pr(1, 'fix: a');
+    const long = `${'Shadows fall again. '.repeat(20)}Last.`;
+    const example = {
+      prs: ['fix(render): cloud shadows', 'b', 'c', 'd'],
+      title: 'Clouds <cast>',
+      blurb: long,
+    };
+    const text = draftPrompt({ ...p, examples: Array(10).fill(example) });
+    expect(
+      text.startsWith('<examples>\n<example>\n<pull_requests>fix(render): cloud shadows | b | c</pull_requests>'),
+    ).toBe(true);
+    // Cut at a sentence.
+    expect(text).toContain(
+      `<title>Clouds &lt;cast&gt;</title>\n<blurb>${'Shadows fall again. '.repeat(16).trim()}</blurb>`,
+    );
+    // No PR known: no empty tag.
+    expect(draftPrompt({ ...p, examples: [{ ...example, prs: [] }] })).toMatch(/<example>\n<title>/);
+    expect(text.match(/<example>/g)).toHaveLength(8);
+    expect(text.indexOf('</examples>')).toBeLessThan(text.indexOf('<pull_request>'));
+    expect(draftPrompt(p)).not.toContain('<examples>');
+    // A new entry of the editors' isn't the PR's words: nothing is drafted again for it.
+    expect(draftHash({ ...p, examples: [example] })).toBe(draftHash(p));
   });
 
   it('says there is no description, and sends a long one’s start only', () => {
@@ -164,5 +190,53 @@ describe('the PRs waiting for a draft', () => {
     expect(waiting([...others, failed(ATTEMPTS_MAX, 10 * RETRY_AFTER_MS)])).toEqual([]);
     // New words: tried again at once.
     expect(waiting([...others, [1, { ...failed(ATTEMPTS_MAX, 0)[1], inputHash: 'older words' }]])).toEqual([1]);
+  });
+});
+
+describe('the editors’ voice', () => {
+  const entry = (n: number, over: object = {}) => ({
+    title: `Entry ${n}`,
+    blurb: `Blurb ${n}.`,
+    held: false,
+    prs: [n],
+    updatedAt: `2026-12-0${n}T00:00:00.000Z`,
+    ...over,
+  });
+  it('is their newest written entries with a blurb, never a held one, with their PRs’ titles', () => {
+    const titles = new Map([
+      [1, 'fix: one'],
+      [3, 'feat: three'],
+      [4, 'fix: four'],
+    ]);
+    expect(
+      voiceExamples(
+        [
+          entry(1, { blurb: 'Line one\n  line two.' }),
+          entry(2, { held: true }),
+          entry(3),
+          entry(4, { blurb: ' ' }),
+          entry(5, { prs: [9] }),
+        ],
+        titles,
+      ),
+    ).toEqual([
+      { prs: [], title: 'Entry 5', blurb: 'Blurb 5.' },
+      { prs: ['feat: three'], title: 'Entry 3', blurb: 'Blurb 3.' },
+      { prs: ['fix: one'], title: 'Entry 1', blurb: 'Line one line two.' },
+    ]);
+    expect(
+      voiceExamples(
+        Array.from({ length: 12 }, (_, i) => entry(1, { title: `E${i}` })),
+        titles,
+      ),
+    ).toHaveLength(8);
+  });
+
+  it('leaves out an entry still in the words drafted for its PR: the drafts would learn from themselves', () => {
+    const drafted = new Map([
+      [3, { title: 'Entry 3', blurb: 'Blurb 3.' }],
+      [1, { title: 'Entry 1', blurb: 'Drafted, then edited.' }],
+    ]);
+    expect(voiceExamples([entry(1), entry(3)], new Map(), drafted).map((e) => e.title)).toEqual(['Entry 1']);
   });
 });

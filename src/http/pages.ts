@@ -7,6 +7,7 @@
 //   GET /api/qa                  the issues given to a QA, and what each QA has done
 //   GET /api/releases?count=     the newest stable releases and the PRs merged in each (&brief=1: counts only)
 //   GET /api/showcase?count=     the same releases told in words a user reads (src/widgets/showcase.ts)
+//   GET /api/showcase/todo       the editors' to-do count, for the sidebar (none for a reader)
 //
 // The latest snapshot holds the open PRs and issues; these read what it
 // doesn't: an epic's or a milestone's closed issues, someone's merges, and
@@ -98,6 +99,9 @@ const pageRow = (i: IssueRow): PageIssueRow => ({
   updatedAt: iso(i.updatedAt),
   closedAt: i.closedAt ? iso(i.closedAt) : null,
 });
+
+/** The releases the Showcase page reads first (web/src/Showcase.tsx `FIRST`). */
+const SHOWCASE_FIRST = 10;
 
 export async function registerPages(app: FastifyInstance, o: PagesOptions) {
   const noStore = async (_req: FastifyRequest, reply: FastifyReply) => {
@@ -325,6 +329,13 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
     });
   };
   app.get('/api/showcase', guarded, (req) => showcaseFor(viewerOf(req), (req.query as { count?: string }).count));
+  // The sidebar's count on the Showcase: what its to-do lists. The releases the page reads first: a roadmap
+  // item is shared by a PR in what is read, so the count and the page's To do agree.
+  app.get('/api/showcase/todo', guarded, async (req) => {
+    const viewer = viewerOf(req);
+    if (!canEditShowcase(viewer.roles)) return { count: 0 };
+    return { count: (await showcaseFor(viewer, String(SHOWCASE_FIRST))).todo.length };
+  });
   // A planner's View as: the releases as the person's access shows them (src/http/viewer.ts).
   app.get('/api/plan/as/:login/releases', guarded, async (req, reply) => {
     const as = await o.viewAs?.(req);

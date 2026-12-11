@@ -18,6 +18,7 @@
 import {
   IconBrandGithubFilled,
   IconCheck,
+  IconChecklist,
   IconChevronDown,
   IconChevronRight,
   IconCopy,
@@ -53,6 +54,7 @@ import {
   showcaseMarkdown,
   suggestedKind,
   TITLE_MAX,
+  type TodoItem,
 } from '../../src/widgets/showcase';
 import { api, put } from './Priorities';
 import { useOpenPr } from './PrPanel';
@@ -63,6 +65,7 @@ import { setPageTitle } from './title';
 import type { BuildsModel, ReleasePr } from './types';
 import { useWidget } from './widgets';
 
+/** The releases read first: the sidebar's To do count reads as many (src/http/pages.ts `SHOWCASE_FIRST`). */
 const FIRST = 10;
 const MORE = 10;
 const MAX = 200;
@@ -167,6 +170,7 @@ export function ShowcasePage() {
           {failed}
         </p>
       ) : null}
+      {data.canEdit ? <Todo items={data.todo} /> : null}
       <Roadmap items={data.roadmap} canEdit={data.canEdit} run={run} busy={change.isPending} />
       <Group
         g={data.next}
@@ -262,6 +266,96 @@ function foldOf(picked: ShowcaseEntry[]): Draft {
 }
 
 /** A release, or the next one: its entries, and for an editor what is left out. */
+/** Brings what a to-do line names into view, and focus to it, so the keyboard carries on from there. */
+function jumpTo(id: string) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  el.focus({ preventScroll: true });
+}
+
+const TODO_TEXT: Record<TodoItem['kind'], string> = {
+  draft: 'Drafted, to accept or edit',
+  words: 'No words yet: a user reads only its title',
+  roadmap: '',
+  plan: '',
+};
+
+/**
+ * The editors' to-do, on top of their home (src/widgets/showcase.ts
+ * `showcaseTodo`): each line jumps to what it names, where its buttons are.
+ */
+function Todo({ items }: { items: TodoItem[] }) {
+  if (!items.length)
+    return (
+      <p className="showcase-todo-done muted">
+        <IconCheck size={14} aria-hidden /> Nothing waits on you: the next release reads in words, the roadmap is
+        settled.
+      </p>
+    );
+  const line = (t: TodoItem): { key: string; to: string; title: string; why: string } => {
+    switch (t.kind) {
+      case 'draft':
+      case 'words':
+        return {
+          key: `${t.kind}-${t.pr}`,
+          to: `showcase-pr-${t.pr}`,
+          title: `${t.title} (#${t.pr})`,
+          why: TODO_TEXT[t.kind],
+        };
+      case 'roadmap':
+        return {
+          key: `roadmap-${t.issue}`,
+          to: `showcase-roadmap-${t.issue}`,
+          title: `${t.title} (#${t.issue})`,
+          why:
+            t.status === 'dropped'
+              ? 'On the roadmap, its issue closed with no merge: take it off, or keep it'
+              : 'On the roadmap, shipped under another item’s entry: take it off, or keep it',
+        };
+      case 'plan':
+        return {
+          key: 'plan',
+          to: 'showcase-next',
+          title: 'The next release',
+          why: `${plural(t.entries, 'entry', 'entries')} and no plan in use: plan it`,
+        };
+    }
+  };
+  return (
+    <section className="card page-section release showcase-todo" aria-labelledby="showcase-todo-title">
+      <header className="card-head">
+        <h2 className="showcase-roadmap-title" id="showcase-todo-title">
+          <IconChecklist size={16} className="tone-violet" aria-hidden /> To do
+        </h2>
+        <span className="muted release-when">what waits on you before the next release</span>
+        <span className="count">{plural(items.length, 'item')}</span>
+      </header>
+      <div className="card-body showcase-body">
+        <ul className="showcase-todo-list">
+          {items.map((t) => {
+            const l = line(t);
+            return (
+              <li key={l.key} className={`showcase-todo-item showcase-todo-${t.kind}`}>
+                <a
+                  href={`#${l.to}`}
+                  onClick={(ev) => {
+                    ev.preventDefault();
+                    jumpTo(l.to);
+                  }}
+                >
+                  {l.title}
+                </a>
+                <span className="muted">{l.why}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 function Group({
   g,
   canEdit,
@@ -316,6 +410,7 @@ function Group({
     <section
       className={`card page-section release${open ? '' : ' folded'}`}
       id={g.tag ? `showcase-${g.tag}` : 'showcase-next'}
+      tabIndex={-1}
     >
       <header className="card-head">
         {heading ?? (
@@ -511,7 +606,12 @@ function Entries({
                 const title = e.draft?.title ?? e.title;
                 const blurb = e.draft?.blurb ?? e.blurb;
                 return (
-                  <li key={key} className={`showcase-entry${e.auto ? ' auto' : ''}${e.draft ? ' drafted' : ''}`}>
+                  <li
+                    key={key}
+                    id={`showcase-${key}`}
+                    tabIndex={-1}
+                    className={`showcase-entry${e.auto ? ' auto' : ''}${e.draft ? ' drafted' : ''}`}
+                  >
                     <div className="showcase-entry-head">
                       {canEdit ? (
                         <input
@@ -1096,7 +1196,12 @@ function Roadmap({ items, canEdit, run, busy }: { items: RoadmapItem[]; canEdit:
                     );
                   const tag = STATUS_TAG[r.status];
                   return (
-                    <li key={key} className="showcase-entry">
+                    <li
+                      key={key}
+                      id={r.issue !== null ? `showcase-roadmap-${r.issue}` : undefined}
+                      tabIndex={-1}
+                      className="showcase-entry"
+                    >
                       <div className="showcase-entry-head">
                         <b className="showcase-entry-title">{r.title}</b>
                         {tag ? (

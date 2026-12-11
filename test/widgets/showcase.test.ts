@@ -15,6 +15,7 @@ import {
   entryDraftOf,
   isInternal,
   type Mark,
+  PLAN_AFTER,
   type RoadmapIssue,
   type RoadmapRow,
   roadmapDraftOf,
@@ -372,6 +373,109 @@ describe('the roadmap', () => {
     });
     expect(roadmapDraftOf({ kind: 'new', title: '' })).toMatch(/title/);
     expect(roadmapDraftOf(null)).toMatch(/kind/);
+  });
+});
+
+describe("the editors' to-do", () => {
+  const LATE = [
+    pr(8, 'feat(ui): a new menu', '2026-11-28T00:00:00.000Z'),
+    pr(9, 'feat(ui): a quick bar', '2026-11-29T00:00:00.000Z'),
+    pr(10, 'fix(chat): tabs keep order', '2026-11-30T00:00:00.000Z'),
+  ];
+  const draft = { title: 'Water renders faster', blurb: 'Lakes are smoother.', hint: null, by: null };
+  const build = (o: Partial<Parameters<typeof buildShowcase>[0]> = {}, merged = MERGED) =>
+    buildShowcase({
+      releases: buildReleases(RELEASES, merged, 5),
+      entries: [],
+      marks: new Map(),
+      bodies: BODIES,
+      canEdit: true,
+      drafting: true,
+      ...o,
+    });
+
+  it("lists the next release's auto entries with a draft to accept, or with no words at all", () => {
+    // #5 reads its What it is for; #6 is internal, left out; #7 has nothing; #8's draft waits.
+    const m = build({ drafts: new Map([[8, draft]]) }, [...MERGED, LATE[0]]);
+    expect(m.todo).toEqual([
+      { kind: 'draft', pr: 8, title: 'Water renders faster' },
+      { kind: 'words', pr: 7, title: 'Faster water' },
+    ]);
+  });
+
+  it('leaves out written entries, roadmap entries, and the releases out already', () => {
+    const m = build(
+      {
+        entries: [entry(1, [7])],
+        roadmap: [
+          {
+            issue: 50,
+            kind: 'new',
+            title: 'A menu',
+            blurb: '',
+            addedAt: '2026-11-01T00:00:00.000Z',
+            updatedBy: 'cm',
+            updatedAt: '2026-11-01T00:00:00.000Z',
+          },
+        ],
+        issues: new Map([[50, { state: 'open', boardStatus: null, url: 'u' }]]),
+        shipped: new Set([50]),
+        names: new Map([[8, [50]]]),
+      },
+      [...MERGED, LATE[0]],
+    );
+    // #3, out in v1.1, has no words either: its release is done.
+    expect(m.todo).toEqual([]);
+  });
+
+  it('lists the roadmap items dropped or shared, to take off or keep', () => {
+    const row = (issue: number) => ({
+      issue,
+      kind: 'new' as const,
+      title: `Plan ${issue}`,
+      blurb: '',
+      addedAt: `2026-11-0${issue % 9}T00:00:00.000Z`,
+      updatedBy: 'cm',
+      updatedAt: '2026-11-01T00:00:00.000Z',
+    });
+    const m = build({
+      entries: [entry(1, [7])],
+      roadmap: [row(900), row(901)],
+      issues: new Map([
+        [900, { state: 'closed', boardStatus: null, url: 'u' }],
+        [901, { state: 'open', boardStatus: null, url: 'u' }],
+      ]),
+    });
+    expect(m.todo).toEqual([{ kind: 'roadmap', issue: 900, title: 'Plan 900', status: 'dropped' }]);
+  });
+
+  it(`asks for a plan once the next release has ${PLAN_AFTER} entries and none in use, while the Hub drafts`, () => {
+    const merged = [...MERGED, ...LATE];
+    const written = [entry(1, [7]), entry(2, [8]), entry(3, [9]), entry(4, [10])];
+    // #5 and four written: five entries.
+    expect(build({ entries: written }, merged).todo).toEqual([{ kind: 'plan', entries: 5 }]);
+    expect(build({ entries: written, drafting: false }, merged).todo).toEqual([]);
+    // #10 hidden: four entries.
+    expect(build({ entries: written.slice(0, 3), marks: new Map([[10, 'hidden']]) }, merged).todo).toEqual([]);
+    const accepted = { headline: 'h', highlights: [], order: [5] };
+    const plans = new Map([
+      [
+        'next@v1.1',
+        {
+          suggestion: null,
+          suggestedBy: null,
+          suggestedAt: null,
+          accepted,
+          acceptedBy: 'cm',
+          acceptedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+    ]);
+    expect(build({ entries: written, plans }, merged).todo).toEqual([]);
+  });
+
+  it('is nobody else’s', () => {
+    expect(build({ canEdit: false, drafts: new Map([[7, draft]]) }).todo).toEqual([]);
   });
 });
 
