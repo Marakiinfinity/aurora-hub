@@ -313,6 +313,8 @@ describe('a person’s work', () => {
     // Bo's side is Bo's.
     expect(m.items.filter((i) => i.reason === 'collision')).toHaveLength(1);
     expect(buildMyWork('cy', s, DEV).items.some((i) => i.reason === 'collision')).toBe(false);
+    // Read by someone else (their person page, View as, Priorities): theirs alone, left out.
+    expect(buildMyWork('alice', s, { ...DEV, others: true }).items.some((i) => i.reason === 'collision')).toBe(false);
   });
 
   it('reads the reporter when there is one, and does without', () => {

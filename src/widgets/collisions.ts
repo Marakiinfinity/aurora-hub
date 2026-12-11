@@ -3,8 +3,9 @@
 // collides with someone else's task on the same issue (./live-agents.ts
 // taskTargets) or someone else's open PR naming it, and with someone else's
 // task changing a file it changes too (the paths the desktop app reports,
-// files that exist on main). One person's own tasks never collide: a
-// follow-up or a stacked PR is theirs to organize (the owner's choice).
+// files main had when it left main). One person's own tasks never collide: a
+// follow-up or a stacked PR is theirs to organize (the owner's choice); nor
+// does being on the same epic, nor a PR untouched for IDLE_DAYS.
 //
 // Both people see it, whatever their role, and only what they share: the
 // other's login, branch and PR, the shared issues and files; never the
@@ -12,6 +13,7 @@
 // never carry them, only these collisions. Pure.
 
 import { linkedIssues } from '../domain/issue-refs.js';
+import { isEpic } from './epics.js';
 import { heldIssues, taskTargets } from './live-agents.js';
 import type { Snapshot, SnapshotPr } from './model.js';
 import { reviewedPr, type SnapshotAgentRow } from './work.js';
@@ -65,28 +67,28 @@ function activeTasks(
   issueNumbers: ReadonlySet<number>,
   held: ReadonlyMap<number, ReadonlySet<string>>,
   paths: TaskPaths,
+  epics: ReadonlySet<number>,
   now: number,
 ): Active[] {
   const out: Active[] = [];
   for (const row of agents) {
     const t = row.task;
     if (!t || t.upstream === 'gone' || reviewedPr(t, row.login, open)) continue;
-    const moved = latest([
-      t.lastCommitAt,
-      t.lastChangeAt,
-      t.agentAt,
-      t.firstSeenAt,
-      ...(t.sessions ?? []).map((s) => s.lastAt),
-    ]);
+    // When it was first seen only when nothing else is known: a PC reporting anew would make every old worktree new.
+    const moved =
+      latest([t.lastCommitAt, t.lastChangeAt, t.agentAt, ...(t.sessions ?? []).map((s) => s.lastAt)]) ||
+      latest([t.firstSeenAt]);
     if (now - moved > IDLE_DAYS * 86_400_000) continue;
     const on = taskTargets(t, row.login, open, issueNumbers, held);
+    // An epic gathers many people's work by design: being on one is no collision.
+    const issues = on.issues.filter((n) => !epics.has(n));
     out.push({
       login: row.login,
       machine: row.machine,
       name: t.name,
       branch: t.branch,
       pr: on.pr,
-      issues: new Set(on.issues),
+      issues: new Set(issues),
       paths: new Set(paths.get(pathKey(row.login, row.machine, t.name)) ?? []),
     });
   }
@@ -101,7 +103,11 @@ export function findCollisions(
   const open = snap.prs.filter((p) => !p.isBot);
   const issueNumbers = new Set(snap.issues.map((i) => i.number));
   const held = heldIssues(snap.issues, snap.claims);
-  const tasks = activeTasks(snap.agents ?? [], open, issueNumbers, held, paths, Date.parse(snap.computedAt));
+  const now = Date.parse(snap.computedAt);
+  const epics = new Set(snap.issues.filter(isEpic).map((i) => i.number));
+  const tasks = activeTasks(snap.agents ?? [], open, issueNumbers, held, paths, epics, now);
+  // Someone else's PR counts while it moves, as a task does: one left open for months names an issue, nothing more.
+  const livePrs = open.filter((p) => now - Date.parse(p.updatedAt) <= IDLE_DAYS * 86_400_000);
   const found = new Map<string, Collision & { shared: Set<string> }>();
   const entry = (a: Active, other: string) => {
     const key = `${pathKey(a.login, a.machine, a.name)}\n${other.toLowerCase()}`;
@@ -138,7 +144,7 @@ export function findCollisions(
       for (const p of shared) c.shared.add(p);
     }
     // Someone else's open PR on one of its issues, whether or not a task of theirs is reported.
-    for (const p of open) {
+    for (const p of livePrs) {
       if (!p.author || p.author.toLowerCase() === a.login.toLowerCase()) continue;
       const issues = linkedIssues(p).filter((n) => a.issues.has(n));
       if (!issues.length) continue;

@@ -13,7 +13,7 @@
 //    "sessions":[…],   ← Claude Code sessions in the main checkout
 //    "hook":"on","rulesBehind":[]}   ← the main checkout's; the desktop app's only
 
-import { and, eq, lt, notInArray } from 'drizzle-orm';
+import { and, eq, getTableColumns, lt, notInArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '../db/client.js';
 import { type AgentSession, agentReporters, agentTasks, users } from '../db/schema.js';
@@ -254,12 +254,15 @@ export async function forgetSilentReporters(db: Db, now: Date) {
   return gone.length;
 }
 
+const { paths: _paths, ...taskColumns } = getTableColumns(agentTasks);
+
 /** The tasks' changed paths, by person, PC and task: collisions read them, nothing else (src/widgets/collisions.ts). */
 export async function loadTaskPaths(db: Db) {
   return db
     .select({ login: users.login, machine: agentTasks.machine, name: agentTasks.name, paths: agentTasks.paths })
     .from(agentTasks)
-    .innerJoin(users, eq(users.githubId, agentTasks.userId));
+    .innerJoin(users, eq(users.githubId, agentTasks.userId))
+    .where(sql`jsonb_array_length(coalesce(${agentTasks.paths}, '[]'::jsonb)) > 0`);
 }
 
 /** For the snapshot: each reporter with its owner's login, and its tasks (none: a row with `task` null). */
@@ -272,7 +275,8 @@ export async function loadAgentTasks(db: Db) {
       sessions: agentReporters.sessions,
       hook: agentReporters.hook,
       rulesBehind: agentReporters.rulesBehind,
-      task: agentTasks,
+      // Its changed paths never: collisions alone read them (loadTaskPaths).
+      task: taskColumns,
     })
     .from(agentReporters)
     .innerJoin(users, eq(users.githubId, agentReporters.userId))

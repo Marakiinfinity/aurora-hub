@@ -290,6 +290,11 @@ export function pickedUp(
 /** Who the work is built for, beyond their login: the roles of their sign-in teams and logins. */
 export interface WorkFor {
   roles?: readonly string[];
+  /**
+   * Someone else reads it (their person page, a planner's View as, the
+   * Priorities page): their collisions stay theirs (./collisions.ts).
+   */
+  others?: boolean;
 }
 
 /** The board column where an issue waits for its QA's test (src/domain/qa-runs.ts). */
@@ -829,9 +834,10 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
   }
 
   // Someone else's work running into a task of theirs (./collisions.ts): to talk over before a conflict does.
-  for (const c of snap.collisions ?? []) {
+  for (const c of who.others ? [] : (snap.collisions ?? [])) {
     if (!same(c.login, login)) continue;
     const row = snap.agents.find((r) => same(r.login, login) && r.machine === c.machine && r.task?.name === c.task);
+    if (!row?.task) continue;
     act.push(
       base({
         key: `collision-${c.machine}-${c.task}-${c.with.toLowerCase()}`,
@@ -841,7 +847,7 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
         why: collisionWords(c),
         order: rank({ priority: null, priorityRank: null, labels: [], since: NO_TIME }, []),
         rank: null,
-        tasks: row?.task ? [refOf(row, row.task)] : [],
+        tasks: [refOf(row, row.task)],
         collision: c,
       }),
     );

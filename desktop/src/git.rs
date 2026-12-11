@@ -155,37 +155,33 @@ pub fn rules_behind(dir: &Path, base: &str) -> Option<Vec<String>> {
 /// At most this many changed paths are sent (the Hub's MAX_PATHS).
 pub const MAX_PATHS: usize = 300;
 
-/// The files a task changes that exist on `base`: in its commits since it
-/// left `base`, and uncommitted. A file `base` doesn't have (new, or outside
-/// the repository) is left out: only the repository's own files are named.
-/// None when `base` is unknown.
-pub fn changed_paths(dir: &Path, base: &str, uncommitted: &[String]) -> Option<Vec<String>> {
-    let range = format!("{base}...HEAD");
-    let committed = run(dir, &["diff", "--name-only", "-z", &range])?;
-    let mut wanted: Vec<&str> = committed
-        .split('\0')
-        .chain(uncommitted.iter().map(String::as_str))
-        .filter(|p| !p.is_empty())
-        .collect();
-    wanted.sort_unstable();
-    wanted.dedup();
-    let mut kept = Vec::new();
-    // In batches: a command line has its limits (about 32,000 characters on Windows).
-    for batch in wanted.chunks(100) {
-        let mut args = vec!["ls-tree", "-r", "--name-only", "-z", base, "--"];
-        args.extend(batch);
-        let out = run(dir, &args)?;
-        kept.extend(
-            out.split('\0')
-                .filter(|p| !p.is_empty() && batch.binary_search(p).is_ok())
-                .map(String::from),
-        );
-        if kept.len() >= MAX_PATHS {
-            break;
-        }
-    }
-    kept.truncate(MAX_PATHS);
-    Some(kept)
+/// The files a task changes that main had when it left main (their merge
+/// base): changed, deleted or renamed away, committed or not. A new file, or
+/// one outside the repository, is never named. One `git diff` against the
+/// merge base, which reads the working tree too; renames count as their old
+/// path (`--no-renames`: the file someone else may be editing). At most
+/// MAX_PATHS. None when `base` is unknown.
+pub fn changed_paths(dir: &Path, base: &str) -> Option<Vec<String>> {
+    let fork = run(dir, &["merge-base", base, "HEAD"])?;
+    let out = run(
+        dir,
+        &[
+            "diff",
+            "--name-only",
+            "-z",
+            "--no-renames",
+            "--no-ext-diff",
+            "--diff-filter=MDT",
+            fork.trim(),
+        ],
+    )?;
+    Some(
+        out.split('\0')
+            .filter(|p| !p.is_empty())
+            .take(MAX_PATHS)
+            .map(String::from)
+            .collect(),
+    )
 }
 
 /// Its remote branch's state, and the commits that are on no remote.
@@ -270,7 +266,7 @@ pub fn task_info(w: &Worktree, base: &str, agent_dir: &Path) -> TaskInfo {
         .unwrap_or_default(),
     );
     task.changed_files = files.len() as u64;
-    task.paths = changed_paths(path, base, &files);
+    task.paths = changed_paths(path, base);
     task.last_change_at = files
         .iter()
         .take(500)
@@ -452,7 +448,15 @@ mod tests {
         git(&repo, &["init", "-q", "-b", "main"]);
         git(&repo, &["config", "user.email", "dev@example.org"]);
         git(&repo, &["config", "user.name", "Dev"]);
-        for f in ["src/hud.rs", "src/ui.rs", "src/net.rs", "README.md"] {
+        for f in [
+            "src/hud.rs",
+            "src/ui.rs",
+            "src/net.rs",
+            "src/old.rs",
+            "src/staged.rs",
+            ":!odd",
+            "README.md",
+        ] {
             std::fs::write(repo.join(f), "a").unwrap();
         }
         git(&repo, &["add", "-A"]);
@@ -469,12 +473,17 @@ mod tests {
                 wt.to_str().unwrap(),
             ],
         );
-        // Committed: one changed, one new; uncommitted: one changed, one deleted, one new.
+        // Committed: one changed, one new, one renamed; uncommitted: one changed, one staged,
+        // one deleted, one new, and one whose name looks like pathspec magic.
         std::fs::write(wt.join("src/hud.rs"), "b").unwrap();
         std::fs::write(wt.join("src/new.rs"), "b").unwrap();
+        git(&wt, &["mv", "src/old.rs", "src/renamed.rs"]);
         git(&wt, &["add", "-A"]);
         git(&wt, &["commit", "-q", "-m", "Scale"]);
         std::fs::write(wt.join("src/ui.rs"), "b").unwrap();
+        std::fs::write(wt.join("src/staged.rs"), "b").unwrap();
+        git(&wt, &["add", "src/staged.rs"]);
+        std::fs::write(wt.join(":!odd"), "b").unwrap();
         std::fs::remove_file(wt.join("README.md")).unwrap();
         std::fs::write(wt.join("scratch.txt"), "b").unwrap();
         // main moves on: its own changes are not the task's.
@@ -489,13 +498,20 @@ mod tests {
         );
         assert_eq!(
             t.paths,
-            Some(vec![
-                "README.md".to_string(),
-                "src/hud.rs".to_string(),
-                "src/ui.rs".to_string()
-            ])
+            Some(
+                [
+                    ":!odd",
+                    "README.md",
+                    "src/hud.rs",
+                    "src/old.rs",
+                    "src/staged.rs",
+                    "src/ui.rs"
+                ]
+                .map(String::from)
+                .to_vec()
+            )
         );
-        assert!(changed_paths(&wt, "no-such-branch", &[]).is_none());
+        assert!(changed_paths(&wt, "no-such-branch").is_none());
     }
 
     #[test]

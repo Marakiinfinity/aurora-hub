@@ -43,10 +43,11 @@ export async function registerWork(app: FastifyInstance, o: WorkRouteOptions) {
     owner: o.repo.owner,
     name: o.repo.name,
   }));
-  // The body limit holds 100 tasks at their longest, each with 20 sessions (~360 KB).
+  // The body limit holds 100 tasks at their longest, each with 20 sessions (~360 KB), and the
+  // desktop app's 3,000 changed paths a report at their longest (~1 MB).
   app.put(
     '/api/work/report',
-    { preHandler: app.requireReporter, bodyLimit: 512 * 1024, logLevel: 'warn' },
+    { preHandler: app.requireReporter, bodyLimit: 2 * 1024 * 1024, logLevel: 'warn' },
     async (req, reply) => {
       const parsed = reportSchema.safeParse(req.body);
       if (!parsed.success) {

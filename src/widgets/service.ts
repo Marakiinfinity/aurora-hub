@@ -65,6 +65,8 @@ export interface WidgetServiceOptions {
 export interface Viewer {
   login: string;
   roles: string[];
+  /** A planner viewing as them (src/http/viewer.ts): what is theirs alone stays out. */
+  others?: boolean;
 }
 
 /** The channel a change of the access rules is published on. */

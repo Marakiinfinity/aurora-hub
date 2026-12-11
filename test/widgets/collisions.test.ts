@@ -103,7 +103,10 @@ describe('collisions', () => {
     const found = findCollisions(
       snap(
         [row('ann', 'desk', 'fix/hud-904'), row('bo', 'pc', 'feat/hud-904')],
-        [pr(45, 'bo', 'feat/hud-904', { closesIssues: [904] }), pr(46, 'cy', 'fix/other', { refsIssues: [904] })],
+        [
+          pr(45, 'bo', 'feat/hud-904', { closesIssues: [904], updatedAt: NOW }),
+          pr(46, 'cy', 'fix/other', { refsIssues: [904], updatedAt: NOW }),
+        ],
       ),
       paths(['ann', 'desk', 'hud-904', ['src/hud.rs']], ['bo', 'pc', 'hud-904', ['src/hud.rs']]),
     );
@@ -128,10 +131,10 @@ describe('collisions', () => {
           row('bo', 'pc', 'review/pr-50'),
           // Merged: its branch is gone on the remote.
           row('cy', 'pc', 'fix/old-904', { upstream: 'gone' }),
-          // Nothing moved for eight days.
+          // Nothing moved for eight days, though the Hub first saw it today (a PC reporting anew).
           row('dee', 'pc', 'fix/stale-904', {
             lastCommitAt: '2026-12-02T00:00:00Z',
-            firstSeenAt: '2026-12-01T00:00:00Z',
+            firstSeenAt: '2026-12-10T11:00:00Z',
           }),
         ],
         [pr(50, 'ann', 'fix/hud-904', { closesIssues: [904] })],
@@ -143,6 +146,29 @@ describe('collisions', () => {
         ['cy', 'pc', 'old-904', shared],
         ['dee', 'pc', 'stale-904', shared],
       ),
+    );
+    expect(found).toEqual([]);
+  });
+
+  it('never on an epic, nor through a PR untouched for a week', () => {
+    const issues = [
+      { number: 900, assignees: [], issueType: 'Epic' },
+      { number: 904, assignees: [] },
+    ];
+    const found = findCollisions(
+      {
+        ...snap(
+          [row('ann', 'desk', 'fix/hud-904'), row('bo', 'pc', 'feat/epic-900')],
+          [
+            // Ann's PR refers to the epic; bo's branch names it.
+            pr(50, 'ann', 'fix/hud-904', { closesIssues: [904], refsIssues: [900], updatedAt: NOW }),
+            // Cy's PR on #904, left alone since November.
+            pr(46, 'cy', 'fix/old', { closesIssues: [904], updatedAt: '2026-11-20T00:00:00Z' }),
+          ],
+        ),
+        issues,
+      } as unknown as Snapshot,
+      paths(),
     );
     expect(found).toEqual([]);
   });

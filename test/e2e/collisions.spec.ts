@@ -63,6 +63,17 @@ test("two people's tasks on the same issue and file are each told, with whom and
     { timeout: 10_000 },
   );
   await expect(river.page.locator('main')).not.toContainText('mine-only');
+  // Theirs alone: not on someone's person page as river reads it, nor in a planner's View as.
+  const page2 = await river.page.request.get('/api/people/someone');
+  expect(page2.status()).toBe(200);
+  expect(await page2.text()).not.toContain('src/hud.rs');
+  const planner = await browser.newContext();
+  const asPage = await planner.newPage();
+  await asPage.goto('/auth/login');
+  const viewAs = await asPage.request.get('/api/plan/as/someone/widgets/today');
+  expect(viewAs.status()).toBe(200);
+  expect(await viewAs.text()).not.toContain('src/hud.rs');
+  await planner.close();
   await river.context.close();
   await someone.context.close();
 });

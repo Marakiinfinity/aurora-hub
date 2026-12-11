@@ -14,6 +14,8 @@ use crate::sessions::{self, Session};
 
 /// The Hub takes at most this many tasks per PC: the most recently active ones go.
 pub const MAX_TASKS: usize = 100;
+/// The changed paths a report sends at most, all its tasks together (collisions).
+pub const MAX_REPORT_PATHS: usize = 3000;
 
 /// Sent as the report's version: the Hub shows which reporter a PC runs.
 pub const VERSION: &str = concat!("app-", env!("CARGO_PKG_VERSION"));
@@ -68,6 +70,14 @@ pub fn build(config: &Config, paths: &Paths, slug: &str, now: DateTime<Utc>) -> 
     // Newest activity first, then cut to what the Hub takes.
     tasks.sort_by_cached_key(|t| std::cmp::Reverse(last_activity(t)));
     tasks.truncate(MAX_TASKS);
+    // The changed paths of the most recently active first, MAX_REPORT_PATHS in all: a report stays well within the Hub's body limit.
+    let mut left = MAX_REPORT_PATHS;
+    for t in &mut tasks {
+        if let Some(p) = &mut t.paths {
+            p.truncate(left);
+            left -= p.len();
+        }
+    }
     Report {
         machine: config.machine.clone(),
         version: VERSION.to_string(),

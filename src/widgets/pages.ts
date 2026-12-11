@@ -311,7 +311,8 @@ export function buildPerson(
   const shown = work?.login ?? named ?? login;
   return {
     login: shown,
-    myWork: buildMyWork(shown, snap, { roles }),
+    // Read by anyone: their collisions stay theirs.
+    myWork: buildMyWork(shown, snap, { roles, others: true }),
     epics,
     work,
     merged,
