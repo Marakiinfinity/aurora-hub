@@ -258,7 +258,8 @@ function collisionText(c: Collision): string {
   const shown = c.paths.slice(0, 3);
   const more = c.pathCount - shown.length;
   const files = c.pathCount ? `changes ${shown.join(', ')}${more > 0 ? ` +${more}` : ''} too` : null;
-  return `${c.with}${where.length ? ` (${[...new Set(where)].join(', ')})` : ''} ${[on, files].filter(Boolean).join(', and ')}`;
+  const what = [on, files].filter(Boolean).join(', and ') || 'is on the same work';
+  return `${c.with}${where.length ? ` (${[...new Set(where)].join(', ')})` : ''} ${what}`;
 }
 
 function TaskRow({ t, offline, collisions }: { t: WorkTask; offline: boolean; collisions: Collision[] }) {

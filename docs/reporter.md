@@ -331,7 +331,8 @@ A task collides with (`src/widgets/collisions.ts`):
 
 Files nearly every task edits collide with nothing: `TASKS.md` and
 `CHANGELOG.md` by default, `collisions.ignore` in `hub.config.yaml` (a name
-alone is that file anywhere; a path, that one file).
+alone is that file anywhere; a path from the repository's root, that one
+file; case counts).
 
 Never one person's own tasks (a follow-up or a stacked PR is theirs to
 organize: the owner's choice), an epic (it gathers many people's work by
@@ -345,8 +346,8 @@ branch and PRs, the shared issues and files (the first 20, counted), never
 the other's other files. The shared files are for the team alone (devs,
 maintainers, planners: the owner's choice), as anyone with a report token
 could otherwise report made-up tasks naming many files and learn which of
-them others change; another role is told of the shared issues only, and a
-collision on files alone isn't theirs. A shared issue or PR the reader may
+them others change; another role is told of the shared issues only, with
+the tasks and PRs on them, and a collision on files alone isn't theirs. A shared issue or PR the reader may
 not see is left out; a collision left with nothing goes. Nobody else sees
 it: their person page, a planner's View as and the Priorities page leave it
 out. Where:
@@ -355,8 +356,11 @@ out. Where:
   changes src/hud.rs too_, until one of the tasks ends, moves off it, or
   goes quiet. **Seen it** (`PUT /api/work/collisions/seen`) moves it to In
   flight (_Seen: still running into them_) until it grows: a new shared
-  issue, PR or file brings it back to Act now (the owner's choice). Settings
-  › Notifications can announce one.
+  issue, PR or file (every shared file counts, not only the 20 named)
+  brings it back to Act now (the owner's choice); one that shrinks stays
+  seen. Marks of collisions gone are dropped at the next **Seen it**.
+  Settings › Notifications can announce one, and one that grows back is
+  announced again.
 - **My machines**: on the task's line, **Running into bo**, with the other's
   branch and PRs.
 - The task's [briefing](#briefing): _This task: bo is on #904 too, and

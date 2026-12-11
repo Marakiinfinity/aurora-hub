@@ -90,7 +90,18 @@ const FileConfigShape = z.object({
    * anywhere, a path (`docs/index.md`) that one file.
    */
   collisions: z
-    .object({ ignore: z.array(z.string().min(1)).default([...COLLISION_IGNORE]) })
+    .object({
+      ignore: z
+        .array(
+          z
+            .string()
+            .regex(
+              /^(?!\.?\/)[^/].*[^/]$|^[^/]$/,
+              'a file name or a repository path, with no leading ./ or / and no trailing /',
+            ),
+        )
+        .default([...COLLISION_IGNORE]),
+    })
     .default({ ignore: [...COLLISION_IGNORE] }),
   calendar: z.object({ includeNightlies: z.boolean().default(false) }).default({ includeNightlies: false }),
   notifications: z

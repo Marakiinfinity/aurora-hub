@@ -36,18 +36,22 @@ export interface Collision {
   task: string;
   /** The other person. */
   with: string;
-  /** Their tasks in it: PC, folder and branch. */
-  tasks: { machine: string; name: string; branch: string | null }[];
-  /** Their open PRs naming a shared issue. */
+  /** Their tasks in it: PC, folder and branch; `issue`: on a shared issue (else on shared files alone). */
+  tasks: { machine: string; name: string; branch: string | null; issue: boolean }[];
+  /** Their open PRs on a shared issue or changing a shared file. */
   prs: number[];
+  /** Those of `prs` on a shared issue. */
+  issuePrs: number[];
   /** The issues both are on. */
   issues: number[];
   /** The files both change, sorted, the first MAX_SHARED. */
   paths: string[];
   pathCount: number;
+  /** Every shared file: the server's only (what Seen it keeps), never in a reader's item. */
+  allPaths?: string[];
 }
 
-/** A collision someone marked seen: what it held then (`key`: its Today item's). */
+/** A collision someone marked seen: what it held then, every shared file (`key`: its Today item's). */
 export interface CollisionSeen {
   login: string;
   key: string;
@@ -55,17 +59,44 @@ export interface CollisionSeen {
   prs: number[];
   paths: string[];
   pathCount: number;
+  seenAt: string;
 }
 
-/** Whether a collision holds nothing more than when it was seen: a new shared issue, PR or file brings it back. */
+/** A collision's Today item key: its task, and the other person. */
+export const collisionKey = (c: Pick<Collision, 'machine' | 'task' | 'with'>) =>
+  `collision-${c.machine}-${c.task}-${c.with.toLowerCase()}`;
+
+/**
+ * Whether a collision holds nothing more than when it was seen: a new shared
+ * issue, PR or file brings it back; one that shrinks stays seen.
+ */
 export function stillSeen(c: Collision, seen: CollisionSeen | undefined): boolean {
   if (!seen) return false;
   return (
     c.issues.every((n) => seen.issues.includes(n)) &&
     c.prs.every((n) => seen.prs.includes(n)) &&
-    c.paths.every((p) => seen.paths.includes(p)) &&
-    c.pathCount <= seen.pathCount
+    (c.allPaths ?? c.paths).every((p) => seen.paths.includes(p))
   );
+}
+
+/**
+ * A collision as its person may read it: never every shared file; and for
+ * someone outside the team (files: false), the shared issues alone, with
+ * the tasks and PRs on them: a report token anyone may hold could name
+ * made-up files to learn which others change (the owner's choice). Null when
+ * nothing is left for them.
+ */
+export function forReader(c: Collision, files: boolean): Collision | null {
+  const { allPaths: _, ...shown } = c;
+  if (files) return shown.issues.length || shown.prs.length || shown.pathCount ? shown : null;
+  if (!shown.issues.length) return null;
+  return {
+    ...shown,
+    tasks: shown.tasks.filter((t) => t.issue),
+    prs: shown.issuePrs,
+    paths: [],
+    pathCount: 0,
+  };
 }
 
 /** A task's changed paths, by `login\nmachine\nname` (lower-case login). */
@@ -171,6 +202,7 @@ export function findCollisions(
         with: other,
         tasks: [],
         prs: [],
+        issuePrs: [],
         issues: [],
         paths: [],
         pathCount: 0,
@@ -190,7 +222,7 @@ export function findCollisions(
       const shared = [...a.paths].filter((p) => b.paths.has(p));
       if (!issues.length && !shared.length) continue;
       const c = entry(a, b.login);
-      c.tasks.push({ machine: b.machine, name: b.name, branch: b.branch });
+      c.tasks.push({ machine: b.machine, name: b.name, branch: b.branch, issue: issues.length > 0 });
       addIssues(c, issues);
       for (const p of shared) c.shared.add(p);
     }
@@ -202,6 +234,7 @@ export function findCollisions(
       if (!issues.length && !shared.length) continue;
       const c = entry(a, p.author);
       if (!c.prs.includes(p.number)) c.prs.push(p.number);
+      if (issues.length && !c.issuePrs.includes(p.number)) c.issuePrs.push(p.number);
       addIssues(c, issues);
       for (const f of shared) c.shared.add(f);
     }
@@ -213,8 +246,10 @@ export function findCollisions(
         ...c,
         issues: c.issues.sort((x, y) => x - y),
         prs: c.prs.sort((x, y) => x - y),
+        issuePrs: c.issuePrs.sort((x, y) => x - y),
         paths: all.slice(0, MAX_SHARED),
         pathCount: all.length,
+        allPaths: all,
       };
     })
     .sort(
@@ -226,11 +261,16 @@ export function findCollisions(
     );
 }
 
-/** "bo is on #904 too, and changes src/hud.rs, src/ui.rs +1 too": a collision in a few words. */
+/**
+ * "bo is on #904 too, and changes src/hud.rs, src/ui.rs +1 too": a collision
+ * in a few words; "bo has PR #47 on the same work" when what they share is
+ * one the reader may not see.
+ */
 export function collisionWords(c: Collision): string {
   const on = c.issues.length ? `is on ${c.issues.map((n) => `#${n}`).join(', ')} too` : null;
   const shown = c.paths.slice(0, 2);
   const more = c.pathCount - shown.length;
   const files = c.pathCount ? `changes ${shown.join(', ')}${more > 0 ? ` +${more}` : ''} too` : null;
+  if (!on && !files) return `${c.with} has ${c.prs.map((n) => `PR #${n}`).join(', ')} on the same work`;
   return `${c.with} ${[on, files].filter(Boolean).join(', and ')}`;
 }

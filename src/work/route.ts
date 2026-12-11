@@ -10,13 +10,14 @@
 //                           task of that PC stands (./briefing.ts), for the
 //                           desktop app's Claude hook.
 
-import { eq, lt } from 'drizzle-orm';
+import { and, eq, notInArray } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { SessionUser } from '../auth/sessions.js';
 import type { Db } from '../db/client.js';
 import { collisionsSeen, users } from '../db/schema.js';
 import { reasonsOf } from '../push/reasons.js';
+import { collisionKey } from '../widgets/collisions.js';
 import type { Snapshot } from '../widgets/model.js';
 import type { MyWork } from '../widgets/my-work.js';
 import { actAnswer } from './act.js';
@@ -93,24 +94,40 @@ export async function registerWork(app: FastifyInstance, o: WorkRouteOptions) {
       const body = seenBody.safeParse(req.body);
       if (!body.success) return reply.code(400).send({ error: 'key: a collision item of yours' });
       const user = req.user as SessionUser;
-      const work = await o.workOf({ login: user.login, roles: user.roles });
-      const c = work.items.find((i) => i.key === body.data.key && i.reason === 'collision')?.collision;
+      const viewer = { login: user.login, roles: user.roles };
+      const work = await o.workOf(viewer);
+      const theirs = work.items.filter((i) => i.reason === 'collision' && i.collision);
+      const c = theirs.find((i) => i.key === body.data.key)?.collision;
       if (!c) return reply.code(404).send({ error: 'no such collision in your work' });
+      // Every shared file, as the server has them, for someone who is shown files: the first 20 alone
+      // would make one dropped call it grown, and a new one past them go unseen.
+      const full = c.pathCount
+        ? (await o.snapshotOf?.(viewer))?.collisions?.find(
+            (x) => x.login.toLowerCase() === user.login.toLowerCase() && collisionKey(x) === body.data.key,
+          )
+        : undefined;
       const seen = {
         issues: c.issues,
         prs: c.prs,
-        paths: c.paths,
+        paths: full?.allPaths ?? c.paths,
         pathCount: c.pathCount,
         seenAt: now().toISOString(),
       };
+      const login = user.login.toLowerCase();
       await o.db
         .insert(collisionsSeen)
-        .values({ login: user.login.toLowerCase(), key: body.data.key, ...seen })
+        .values({ login, key: body.data.key, ...seen })
         .onConflictDoUpdate({ target: [collisionsSeen.login, collisionsSeen.key], set: seen });
-      // What the seen ones were once their collision is gone: forgotten after a month.
-      await o.db
-        .delete(collisionsSeen)
-        .where(lt(collisionsSeen.seenAt, new Date(now().getTime() - 30 * 86_400_000).toISOString()));
+      // Their marks of collisions gone since: a later one under the same key is news.
+      await o.db.delete(collisionsSeen).where(
+        and(
+          eq(collisionsSeen.login, login),
+          notInArray(
+            collisionsSeen.key,
+            theirs.map((i) => i.key),
+          ),
+        ),
+      );
       o.onReport?.();
       return reply.code(204).send();
     },

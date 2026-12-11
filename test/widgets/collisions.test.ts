@@ -2,6 +2,7 @@
 // other, on an issue or a file, before a merge conflict tells them.
 
 import { describe, expect, it } from 'vitest';
+import { FileConfig } from '../../src/config/config.js';
 import {
   collisionWords,
   findCollisions,
@@ -70,22 +71,26 @@ describe('collisions', () => {
         machine: 'desk',
         task: 'hud-904',
         with: 'bo',
-        tasks: [{ machine: 'pc', name: 'hud-scale-904', branch: 'feat/hud-scale-904' }],
+        tasks: [{ machine: 'pc', name: 'hud-scale-904', branch: 'feat/hud-scale-904', issue: true }],
         prs: [],
+        issuePrs: [],
         issues: [904],
         paths: [],
         pathCount: 0,
+        allPaths: [],
       },
       {
         login: 'bo',
         machine: 'pc',
         task: 'hud-scale-904',
         with: 'ann',
-        tasks: [{ machine: 'desk', name: 'hud-904', branch: 'fix/hud-904' }],
+        tasks: [{ machine: 'desk', name: 'hud-904', branch: 'fix/hud-904', issue: true }],
         prs: [],
+        issuePrs: [],
         issues: [904],
         paths: [],
         pathCount: 0,
+        allPaths: [],
       },
     ]);
     expect(collisionWords(found[0] as (typeof found)[number])).toBe('bo is on #904 too');
@@ -198,6 +203,17 @@ describe('collisions', () => {
     ]);
   });
 
+  it('reads collisions.ignore from hub.config.yaml: TASKS.md and CHANGELOG.md when absent, names and paths only', () => {
+    const base = { repo: { owner: 'o', name: 'n' }, signIn: { org: 'o', teams: [] } };
+    expect(FileConfig.parse(base).collisions.ignore).toEqual(['TASKS.md', 'CHANGELOG.md']);
+    expect(FileConfig.parse({ ...base, collisions: { ignore: ['docs/index.md', 'a'] } }).collisions.ignore).toEqual([
+      'docs/index.md',
+      'a',
+    ]);
+    for (const bad of ['./TASKS.md', '/TASKS.md', 'docs/', ''])
+      expect(FileConfig.safeParse({ ...base, collisions: { ignore: [bad] } }).success).toBe(false);
+  });
+
   it("tells someone else's open PR changing a file the task changes, from GitHub's list of its files", () => {
     const found = findCollisions(
       snap(
@@ -219,14 +235,34 @@ describe('collisions', () => {
     const c = {
       ...findCollisions(snap([row('ann', 'desk', 'fix/hud-904'), row('bo', 'pc', 'fix/x-904')]), paths())[0],
     };
-    const seen = { login: 'ann', key: 'k', issues: [904], prs: [], paths: ['src/a.rs'], pathCount: 1 };
+    const seen = { login: 'ann', key: 'k', issues: [904], prs: [], paths: ['src/a.rs'], pathCount: 1, seenAt: NOW };
     const at = c as Parameters<typeof stillSeen>[0];
     expect(stillSeen(at, undefined)).toBe(false);
     expect(stillSeen(at, seen)).toBe(true);
     expect(stillSeen({ ...at, issues: [904, 905] }, seen)).toBe(false);
     expect(stillSeen({ ...at, prs: [45] }, seen)).toBe(false);
-    expect(stillSeen({ ...at, paths: ['src/b.rs'], pathCount: 1 }, seen)).toBe(false);
-    expect(stillSeen({ ...at, paths: ['src/a.rs'], pathCount: 2 }, seen)).toBe(false);
+    expect(stillSeen({ ...at, paths: ['src/b.rs'], pathCount: 1, allPaths: ['src/b.rs'] }, seen)).toBe(false);
+    expect(stillSeen({ ...at, paths: ['src/a.rs'], pathCount: 2, allPaths: ['src/a.rs', 'src/c.rs'] }, seen)).toBe(
+      false,
+    );
+  });
+
+  it('keeps a seen collision on every shared file, past the 20 named', () => {
+    const files = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, k) => `src/f${String(from + k).padStart(2, '0')}.rs`);
+    const at = (all: string[]) =>
+      ({
+        issues: [],
+        prs: [],
+        paths: all.slice(0, MAX_SHARED),
+        pathCount: all.length,
+        allPaths: all,
+      }) as unknown as Parameters<typeof stillSeen>[0];
+    const seen = { login: 'ann', key: 'k', issues: [], prs: [], paths: files(1, 22), pathCount: 22, seenAt: NOW };
+    // One gone from the named: f21 slides in, seen all the same.
+    expect(stillSeen(at([...files(1, 4), ...files(6, 22)]), seen)).toBe(true);
+    // A new one past the named, the count the same: grown.
+    expect(stillSeen(at([...files(1, 21), 'src/z.rs']), seen)).toBe(false);
   });
 
   it(`names at most ${MAX_SHARED} shared files, and counts them all`, () => {

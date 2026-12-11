@@ -290,6 +290,7 @@ export async function loadSnapshot(
     prs: r.prs,
     paths: r.paths,
     pathCount: r.pathCount,
+    seenAt: iso(r.seenAt),
   }));
   return snapshot;
 }

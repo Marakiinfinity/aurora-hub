@@ -61,7 +61,7 @@ import { hasQaLabel } from '../domain/qa.js';
 import { TO_TEST } from '../domain/qa-runs.js';
 import { FOR_REPORTER } from '../domain/reporter.js';
 import { claimedBy } from '../domain/review-claims.js';
-import { type Collision, collisionWords, stillSeen } from './collisions.js';
+import { type Collision, collisionKey, collisionWords, forReader, stillSeen } from './collisions.js';
 import { isEpic } from './epics.js';
 import {
   focusView,
@@ -841,18 +841,17 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
   // Someone else's work running into a task of theirs (./collisions.ts): to talk over before a conflict does.
   // The shared files for the team alone: a report token anyone may hold could name made-up files to learn
   // which others change (the owner's choice). Marked seen, In flight until it grows.
-  const filesShown = (who.roles ?? []).some((r) => TEAM_ROLES.has(r));
+  const filesShown = roles.some((r) => TEAM_ROLES.has(r));
   for (const found of who.others ? [] : (snap.collisions ?? [])) {
     if (!same(found.login, login)) continue;
-    const c = filesShown ? found : { ...found, paths: [], pathCount: 0 };
-    if (!c.issues.length && !c.prs.length && !c.pathCount) continue;
+    const c = forReader(found, filesShown);
+    if (!c) continue;
     const row = snap.agents.find((r) => same(r.login, login) && r.machine === c.machine && r.task?.name === c.task);
     if (!row?.task) continue;
-    const key = `collision-${c.machine}-${c.task}-${c.with.toLowerCase()}`;
-    const seen = stillSeen(
-      c,
-      snap.collisionsSeen?.find((x) => same(x.login, login) && x.key === key),
-    );
+    const key = collisionKey(c);
+    const mark = snap.collisionsSeen?.find((x) => same(x.login, login) && x.key === key);
+    // Seen with what the reader may see of it: every shared file, for the team.
+    const seen = stillSeen(filesShown ? found : c, mark);
     (seen ? flight : act).push(
       base({
         key,
@@ -862,6 +861,8 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
         why: collisionWords(c),
         order: rank({ priority: null, priorityRank: null, labels: [], since: NO_TIME }, []),
         rank: null,
+        // Grown since it was seen: news again (a notice's key reads it).
+        since: mark && !seen ? mark.seenAt : null,
         tasks: [refOf(row, row.task)],
         collision: c,
         ...(seen ? { flags: { seen: true as const } } : {}),

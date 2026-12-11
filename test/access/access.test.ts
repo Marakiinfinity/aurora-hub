@@ -212,6 +212,7 @@ describe('resolveAccess', () => {
       with: 'bo',
       tasks: [],
       prs,
+      issuePrs: prs,
       issues,
       paths: pathCount ? ['src/hud.rs'] : [],
       pathCount,

@@ -102,9 +102,10 @@ export const pullRequests = pgTable(
     additions: integer('additions'),
     deletions: integer('deletions'),
     /**
-     * An open PR's changed files that main has (not added ones), the first
-     * 100 GitHub lists: a task changing one collides with it
-     * (src/widgets/collisions.ts). Null until read, or for a closed PR.
+     * A PR's changed files that were there before it (not added or copied
+     * ones), the first 100 GitHub lists, read with its claims: a task
+     * changing one collides with it while it is open
+     * (src/widgets/collisions.ts). Null until read; a closed PR keeps its last.
      */
     files: jsonb('files').$type<string[]>(),
     createdAt: ts('created_at'),

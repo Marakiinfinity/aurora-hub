@@ -146,6 +146,7 @@ describe('a briefing', () => {
           with: 'bo',
           tasks: [],
           prs: [],
+          issuePrs: [],
           issues: [],
           paths: [],
           pathCount: 0,
