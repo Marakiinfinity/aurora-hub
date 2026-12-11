@@ -15,7 +15,7 @@ import { and, eq, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
-import { issues, pullRequests, releases, showcaseDrafts, showcaseEntryPrs } from '../db/schema.js';
+import { issues, pullRequests, releases, showcaseDrafts, showcaseEntryPrs, showcaseRoadmap } from '../db/schema.js';
 import { iso } from '../state/pr-state-store.js';
 import { RELEASES_SHOWN, readBackTo } from '../widgets/releases.js';
 import type { AutoDraft, ReleasePlan, ShowcaseGroup } from '../widgets/showcase.js';
@@ -418,6 +418,11 @@ export class ShowcaseDrafter {
       }),
     );
     const told = new Set((await db.select({ n: showcaseEntryPrs.prNumber }).from(showcaseEntryPrs)).map((r) => r.n));
+    // A PR naming a roadmap issue reads in the roadmap's words: no draft would show.
+    const onRoadmap = new Set(
+      (await db.select({ n: showcaseRoadmap.issueNumber }).from(showcaseRoadmap)).map((r) => r.n),
+    );
+    for (const p of merged) if ([...p.closesIssues, ...p.refsIssues].some((n) => onRoadmap.has(n))) told.add(p.number);
     return { candidates, told, marks: await loadMarks(db), drafts };
   }
 }

@@ -23,7 +23,9 @@ import {
   IconCopy,
   IconEyeOff,
   IconLock,
+  IconMapRoute,
   IconPencil,
+  IconPlus,
   IconRefresh,
   IconStack2,
   IconStarFilled,
@@ -32,6 +34,7 @@ import {
   IconWand,
   IconX,
 } from '@tabler/icons-react';
+
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useState } from 'react';
 import {
@@ -42,6 +45,8 @@ import {
   KINDS,
   type Kind,
   type LeftOutPr,
+  type RoadmapItem,
+  roadmapMarkdown,
   type ShowcaseEntry,
   type ShowcaseGroup,
   type ShowcaseModel,
@@ -162,6 +167,7 @@ export function ShowcasePage() {
           {failed}
         </p>
       ) : null}
+      <Roadmap items={data.roadmap} canEdit={data.canEdit} run={run} busy={change.isPending} />
       <Group
         g={data.next}
         canEdit={data.canEdit}
@@ -421,20 +427,30 @@ function Group({
 }
 
 function CopyMarkdown({ g, titlesOnly }: { g: ShowcaseGroup; titlesOnly: boolean }) {
-  const [copied, setCopied] = useState(false);
   if (!g.entries.length) return null;
   return (
-    <button
-      type="button"
-      className="button showcase-copy"
+    <CopyText
+      text={() => showcaseMarkdown(g, { titlesOnly })}
       title={
         titlesOnly
           ? 'Copy its entries’ titles as a Markdown changelog, ready to post'
           : 'Copy its entries as a Markdown changelog, ready to post'
       }
+    />
+  );
+}
+
+/** Copy as Markdown: what `text` gives, ready to post. */
+function CopyText({ text, title }: { text: () => string; title: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className="button showcase-copy"
+      title={title}
       aria-label={copied ? 'Copied' : 'Copy as Markdown'}
       onClick={async () => {
-        await navigator.clipboard.writeText(showcaseMarkdown(g, { titlesOnly }));
+        await navigator.clipboard.writeText(text());
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
       }}
@@ -506,7 +522,14 @@ function Entries({
                         />
                       ) : null}
                       <b className="showcase-entry-title">{title}</b>
-                      {e.draft ? (
+                      {e.roadmap !== null ? (
+                        <span
+                          className="tag tone-teal"
+                          title={`On the roadmap as #${e.roadmap} until it shipped: its words`}
+                        >
+                          <IconMapRoute size={12} aria-hidden /> From the roadmap
+                        </span>
+                      ) : e.draft ? (
                         <span
                           className="tag tone-teal"
                           title="Drafted from its PR: readers see its own words until you accept it"
@@ -541,7 +564,7 @@ function Entries({
                               <IconCheck size={14} aria-hidden /> Accept
                             </button>
                           ) : null}
-                          {drafting && e.auto ? (
+                          {drafting && e.auto && e.roadmap === null ? (
                             <button
                               type="button"
                               className="icon-button"
@@ -557,7 +580,7 @@ function Entries({
                           <button type="button" className="icon-button" title="Edit" onClick={() => onEdit(e)}>
                             <IconPencil size={14} aria-label="Edit" />
                           </button>
-                          {e.auto ? (
+                          {e.roadmap !== null ? null : e.auto ? (
                             <button
                               type="button"
                               className="icon-button"
@@ -973,6 +996,249 @@ function EntryForm({
       </label>
       <div className="idea-actions">
         <button className="button primary" type="submit" disabled={busy || !d.title.trim()}>
+          Save
+        </button>
+        <button className="button" type="button" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** A roadmap item being written: a new one (its issue typed) or one changed. */
+interface RoadmapDraft {
+  issue: string;
+  isNew: boolean;
+  kind: Kind;
+  title: string;
+  blurb: string;
+}
+
+const STATUS_TAG: Record<RoadmapItem['status'], { label: string; tone: string; title: string } | null> = {
+  planned: null,
+  'in-progress': { label: 'In progress', tone: 'tone-success', title: 'Its issue is in progress on the board' },
+  shared: {
+    label: 'Shipped with another item',
+    tone: 'tone-warn',
+    title:
+      'A PR naming its issue also names another item, whose entry took it: readers no longer see this one. Take it off, or edit that entry.',
+  },
+  dropped: {
+    label: 'Closed without a merge',
+    tone: 'tone-warn',
+    title:
+      'Its issue closed with no PR merged for it: readers no longer see it. Take it off, or keep it while you decide.',
+  },
+};
+
+/**
+ * What is planned, not promised: open issues an editor picked, in their
+ * words. An item leaves once a PR naming its issue merges: that PR's entry
+ * takes its words (src/widgets/showcase.ts).
+ */
+function Roadmap({ items, canEdit, run, busy }: { items: RoadmapItem[]; canEdit: boolean; run: Run; busy: boolean }) {
+  const [draft, setDraft] = useState<RoadmapDraft | null>(null);
+  if (!items.length && !canEdit) return null;
+  const save = async (d: RoadmapDraft) => {
+    const words = { kind: d.kind, title: d.title, blurb: d.blurb };
+    const path = `/api/showcase/roadmap/${Number(d.issue)}`;
+    // A new item is added (refused when it is there already); one on it has its words changed.
+    const ok = await run(() =>
+      d.isNew ? api(path, { method: 'POST', body: JSON.stringify(words) }) : put(path, words),
+    );
+    if (ok) setDraft(null);
+  };
+  return (
+    <section className="card page-section release showcase-roadmap" id="showcase-roadmap">
+      <header className="card-head">
+        <h2 className="showcase-roadmap-title">
+          <IconMapRoute size={16} className="tone-teal" aria-hidden /> On the roadmap
+        </h2>
+        <span className="muted release-when">planned, not promised</span>
+        <span className="count">{plural(items.filter((i) => i.status !== 'dropped').length, 'item')}</span>
+        {items.length ? (
+          <CopyText text={() => roadmapMarkdown(items)} title="Copy the roadmap as Markdown, ready to post" />
+        ) : null}
+      </header>
+      <div className="card-body showcase-body">
+        {canEdit && !draft ? (
+          <div className="showcase-fold-bar">
+            <span className="muted">
+              Open issues you pick, in your words: each moves to its release once a PR for it merges.
+            </span>
+            <button
+              type="button"
+              className="button primary"
+              onClick={() => setDraft({ issue: '', isNew: true, kind: 'new', title: '', blurb: '' })}
+            >
+              <IconPlus size={14} aria-hidden /> Add an issue
+            </button>
+          </div>
+        ) : null}
+        {draft?.isNew ? <RoadmapForm draft={draft} onSave={save} onCancel={() => setDraft(null)} busy={busy} /> : null}
+        {!items.length ? <p className="empty">Nothing on it yet.</p> : null}
+        {KINDS.map((kind) => {
+          const of = items.filter((r) => r.kind === kind);
+          if (!of.length) return null;
+          return (
+            <section key={kind} className="showcase-kind" aria-label={KIND_TITLES[kind]}>
+              <h3 className={`showcase-kind-title kind-${kind}`}>{KIND_TITLES[kind]}</h3>
+              <ul className="showcase-entries">
+                {of.map((r, i) => {
+                  // A reader the issue is hidden from has its words, not its number.
+                  const key = r.issue ?? `hidden-${i}`;
+                  if (draft && !draft.isNew && Number(draft.issue) === r.issue)
+                    return (
+                      <li key={key}>
+                        <RoadmapForm draft={draft} onSave={save} onCancel={() => setDraft(null)} busy={busy} />
+                      </li>
+                    );
+                  const tag = STATUS_TAG[r.status];
+                  return (
+                    <li key={key} className="showcase-entry">
+                      <div className="showcase-entry-head">
+                        <b className="showcase-entry-title">{r.title}</b>
+                        {tag ? (
+                          <span className={`tag ${tag.tone}`} title={tag.title}>
+                            {tag.label}
+                          </span>
+                        ) : null}
+                        {canEdit ? (
+                          <span className="showcase-entry-actions">
+                            <button
+                              type="button"
+                              className="icon-button"
+                              title="Edit"
+                              onClick={() =>
+                                setDraft({
+                                  issue: String(r.issue),
+                                  isNew: false,
+                                  kind: r.kind,
+                                  title: r.title,
+                                  blurb: r.blurb,
+                                })
+                              }
+                            >
+                              <IconPencil size={14} aria-label="Edit" />
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-button"
+                              title="Take it off the roadmap"
+                              onClick={() => {
+                                if (window.confirm(`Take “${r.title}” off the roadmap?`))
+                                  void run(() => api(`/api/showcase/roadmap/${r.issue}`, { method: 'DELETE' }));
+                              }}
+                            >
+                              <IconTrash size={14} aria-label="Take it off" />
+                            </button>
+                          </span>
+                        ) : null}
+                      </div>
+                      {r.blurb ? <p className="showcase-blurb">{r.blurb}</p> : null}
+                      {r.url ? (
+                        <div className="showcase-prs">
+                          <a className="showcase-pr" href={r.url} target="_blank" rel="noreferrer">
+                            #{r.issue}
+                          </a>
+                        </div>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function RoadmapForm({
+  draft,
+  onSave,
+  onCancel,
+  busy,
+}: {
+  draft: RoadmapDraft;
+  onSave: (d: RoadmapDraft) => void;
+  onCancel: () => void;
+  busy: boolean;
+}) {
+  const [d, setD] = useState(draft);
+  // The issue's own title, as a start, once its number is typed.
+  const [filled, setFilled] = useState<string | null>(null);
+  const prefill = async () => {
+    const n = Number(d.issue);
+    // The title is the editor's once they wrote one; one prefilled follows the number typed.
+    if (!Number.isSafeInteger(n) || n <= 0 || (d.title.trim() && d.title !== filled)) return;
+    const got = await api<{ title?: string }>(`/api/issues/${n}`).catch(() => null);
+    const title = got?.title;
+    if (!title) return;
+    setD((x) => (x.title.trim() && x.title !== filled ? x : { ...x, title }));
+    setFilled(title);
+  };
+  const valid = /^[1-9]\d{0,8}$/.test(d.issue) && !!d.title.trim();
+  return (
+    <form
+      className="card idea-form showcase-form"
+      aria-label={d.isNew ? 'Add an issue to the roadmap' : 'Edit the roadmap item'}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valid) onSave(d);
+      }}
+    >
+      <div className="showcase-form-row">
+        <label className="idea-field showcase-form-issue">
+          <span>Issue</span>
+          <input
+            className="field"
+            inputMode="numeric"
+            value={d.issue}
+            readOnly={!d.isNew}
+            required
+            placeholder="#"
+            onChange={(e) => setD({ ...d, issue: e.target.value.replace(/^#/, '').trim() })}
+            onBlur={() => void prefill()}
+          />
+        </label>
+        <label className="idea-field">
+          <span>Section</span>
+          <select className="field" value={d.kind} onChange={(e) => setD({ ...d, kind: e.target.value as Kind })}>
+            {KINDS.map((k) => (
+              <option key={k} value={k}>
+                {KIND_TITLES[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="idea-field showcase-form-title">
+          <span>Title</span>
+          <input
+            className="field"
+            value={d.title}
+            maxLength={TITLE_MAX}
+            required
+            placeholder="What a user will notice, in a line"
+            onChange={(e) => setD({ ...d, title: e.target.value })}
+          />
+        </label>
+      </div>
+      <label className="idea-field">
+        <span>Blurb</span>
+        <textarea
+          className="field"
+          rows={3}
+          value={d.blurb}
+          maxLength={BLURB_MAX}
+          placeholder="Why it will matter to them (optional)"
+          onChange={(e) => setD({ ...d, blurb: e.target.value })}
+        />
+      </label>
+      <div className="idea-actions">
+        <button className="button primary" type="submit" disabled={busy || !valid}>
           Save
         </button>
         <button className="button" type="button" onClick={onCancel}>

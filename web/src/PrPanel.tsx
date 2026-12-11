@@ -24,6 +24,7 @@ import {
   useState,
 } from 'react';
 import { agentsText } from './agents';
+import { HighlightBar } from './HighlightBar';
 import { useOpenIssue } from './IssuePanel';
 import { PersonLink } from './PersonLink';
 import { PrTags } from './PrRow';
@@ -113,7 +114,7 @@ function PrPanel({ number, onClose }: { number: number | null; onClose: () => vo
           </header>
           {error ? <p className="empty">{prError(error, number)}</p> : null}
           {!data && !error ? <p className="empty">Loading…</p> : null}
-          {data ? <Detail d={data} /> : null}
+          {data ? <Detail number={number} d={data} /> : null}
         </div>
       ) : null}
     </dialog>
@@ -147,7 +148,7 @@ export function prError(e: unknown, number: number) {
     : `PR #${number} could not be read (${(e as Error).message}).`;
 }
 
-export function Detail({ d }: { d: PrDetail }) {
+export function Detail({ number, d }: { number: number; d: PrDetail }) {
   const openIssue = useOpenIssue();
   // `p`, the card view, only while it is open.
   const p = d.pr;
@@ -174,6 +175,7 @@ export function Detail({ d }: { d: PrDetail }) {
           </span>
         ) : null}
       </div>
+      <HighlightBar n={number} open={d.state === 'open'} />
       <dl className="facts">
         <dt>Branch</dt>
         <dd>

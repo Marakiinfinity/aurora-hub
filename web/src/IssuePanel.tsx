@@ -21,6 +21,7 @@ import {
 import { draftProblems } from '../../src/domain/draft-check';
 import { DRAFT_WORDS } from '../../src/domain/drafts';
 import { agentsText } from './agents';
+import { HighlightBar } from './HighlightBar';
 import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
 import { epicPath, follow, milestonePath, prPath, signIn, useNavigations } from './route';
@@ -153,6 +154,7 @@ function IssueFacts({ d }: { d: IssueDetail }) {
           <span className="muted">Not on the board</span>
         )}
       </div>
+      <HighlightBar n={d.number} open={!closed} />
       <dl className="facts">
         <dt>Assigned</dt>
         <dd>

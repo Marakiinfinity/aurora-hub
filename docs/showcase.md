@@ -13,11 +13,11 @@ its entries `src/showcase/store.ts`, its drafts `src/showcase/drafter.ts`.
 
 ## Who does what
 
-| Who                                    | Can                                                                                                 |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Everyone signed in                     | read the entries of the next release and of each stable release, copy them as Markdown              |
-| A community manager (`community` role) | edit an entry, fold several into one, delete one, hide a PR, show an internal one; it is their home |
-| A planner                              | the same                                                                                            |
+| Who                                    | Can                                                                                                                              |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Everyone signed in                     | read the entries of the next release and of each stable release, copy them as Markdown                                           |
+| A community manager (`community` role) | edit an entry, fold several into one, delete one, hide a PR, show an internal one; put an issue on the roadmap; it is their home |
+| A planner                              | the same                                                                                                                         |
 
 Writes come from the Hub's own page, with the person's session: no agent
 writes the Showcase. Nothing reaches GitHub: entries live in the Hub's
@@ -216,10 +216,37 @@ The next release's heading is "Coming in the next release". With
 **Titles only**, each line is its title and its authors: `- **Cloud
 shadows** by @dana, @erin`.
 
+## The roadmap
+
+On top, **On the roadmap**: what is planned, not promised. An editor adds
+an open issue by its number, in their words (its section, a title, which
+starts as the issue's own, and a blurb), changes them, or takes it off.
+
+- In a section, the first picked comes first; an issue the board has **In
+  progress** says so.
+- **Shipped**: once a PR naming its issue (`Closes` or `Refs`) merges,
+  the item leaves the roadmap, and that PR's entry, under its release,
+  takes the item's words, marked **From the roadmap**: written once. The
+  PRs naming the issue that no written entry tells of are folded into it,
+  one entry in each release they merged in, so a published release's
+  notes stay as they were (whatever its type; one an editor hid stays
+  hidden). Its words win over a draft, and the Hub drafts none for those
+  PRs; editing it makes it a written entry, as any other.
+- **Shipped with another item**: a PR naming two items' issues goes to the
+  first picked; the other leaves the roadmap for the readers, and the
+  editors see it so marked, to take off, or to fold its words into that
+  entry.
+- **Closed without a merge**: an issue closed (or gone) with no PR merged
+  for it leaves the roadmap for the readers; the editors see it so marked,
+  to take off, or keep while they decide.
+- A reader whose access doesn't show the issue reads its words, without
+  its number nor its board column: the answer leaves them out too.
+- Adding an issue already on it is refused: its words change with Edit.
+- **Copy as Markdown** gives it under "On the roadmap", "_Planned, not
+  promised._", by section, an item in progress said so.
+
 ## Later
 
-The roadmap (issues a community manager picks, moved to the next release
-when a PR naming them merges), the open PRs, and the Feature ideas linked
-(TASKS.md). For the drafts: a hint to draft again with, the editors' own
+The open PRs, and the Feature ideas linked (TASKS.md). For the drafts: a hint to draft again with, the editors' own
 entries as examples of their voice, and a release's headline, highlights
 and suggested folds.
