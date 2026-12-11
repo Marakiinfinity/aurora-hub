@@ -113,7 +113,8 @@ as its writer, and a planner's or maintainer's close or reopen).
   ([the dashboard](docs/dashboard.md#today)).
 - **A page for each person, epic and milestone**: someone's PRs and where
   each stands, their reviews, issues and agents; an epic's or a milestone's
-  issues by board column, with the PRs closing them
+  issues by board column, with the PRs closing them; on an epic's page a
+  dev, a maintainer or a contributor claims a sub-issue nobody holds
   ([the dashboard](docs/dashboard.md#people-epics-and-milestones)).
 - **The Test bench** at `/qa`: a QA's issues ready to test, each with the
   PR that fixes it and the nightly and release that carry it (by time), those
