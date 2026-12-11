@@ -2,16 +2,21 @@
 // into each other before a merge conflict tells them. A person's task
 // collides with someone else's task on the same issue (./live-agents.ts
 // taskTargets) or someone else's open PR naming it, and with someone else's
-// task changing a file it changes too (the paths the desktop app reports,
+// task or open PR changing a file it changes too (the paths the desktop app
+// reports and GitHub's list of a PR's files, but those every task edits,
+// such as TASKS.md: IGNORED_FILES; the paths the desktop app reports are
 // files main had when it left main). One person's own tasks never collide: a
 // follow-up or a stacked PR is theirs to organize (the owner's choice); nor
 // does being on the same epic, nor a PR untouched for IDLE_DAYS.
 //
-// Both people see it, whatever their role, and only what they share: the
-// other's login, branch and PR, the shared issues and files; never the
-// other's other files. The paths stay on the server: the snapshot's rows
-// never carry them, only these collisions. Pure.
+// Both people see it, and only what they share: the other's login, branch
+// and PR, the shared issues and files; never the other's other files, and
+// the files only for the team (./my-work.ts: a report token anyone may hold
+// could name made-up files to learn which others change). The paths stay on
+// the server: the snapshot's rows never carry them, only these collisions.
+// Pure.
 
+import { COLLISION_IGNORE } from '../config/config.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import { isEpic } from './epics.js';
 import { heldIssues, taskTargets } from './live-agents.js';
@@ -40,6 +45,27 @@ export interface Collision {
   /** The files both change, sorted, the first MAX_SHARED. */
   paths: string[];
   pathCount: number;
+}
+
+/** A collision someone marked seen: what it held then (`key`: its Today item's). */
+export interface CollisionSeen {
+  login: string;
+  key: string;
+  issues: number[];
+  prs: number[];
+  paths: string[];
+  pathCount: number;
+}
+
+/** Whether a collision holds nothing more than when it was seen: a new shared issue, PR or file brings it back. */
+export function stillSeen(c: Collision, seen: CollisionSeen | undefined): boolean {
+  if (!seen) return false;
+  return (
+    c.issues.every((n) => seen.issues.includes(n)) &&
+    c.prs.every((n) => seen.prs.includes(n)) &&
+    c.paths.every((p) => seen.paths.includes(p)) &&
+    c.pathCount <= seen.pathCount
+  );
 }
 
 /** A task's changed paths, by `login\nmachine\nname` (lower-case login). */
@@ -95,17 +121,42 @@ function activeTasks(
   return out;
 }
 
+/** Files nearly every task edits (hub.config.yaml `collisions.ignore`): sharing one is no collision. */
+export const IGNORED_FILES: readonly string[] = COLLISION_IGNORE;
+
+/**
+ * Whether a file is one the team edits in every task: an entry with no `/`
+ * names a file of that name anywhere (`TASKS.md`), one with a `/` that path.
+ */
+export function ignoredFile(path: string, ignore: readonly string[]): boolean {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  return ignore.some((i) => (i.includes('/') ? i === path : i === name));
+}
+
+export interface CollisionSources {
+  /** The open PRs' changed files, by number (GitHub's: src/sync/store.ts). */
+  prFiles?: ReadonlyMap<number, readonly string[]>;
+  /** Files that never collide (IGNORED_FILES by default). */
+  ignore?: readonly string[];
+}
+
 /** Every task's collisions, each task's by the other person's login, then by task. */
 export function findCollisions(
   snap: Pick<Snapshot, 'computedAt' | 'prs' | 'issues' | 'claims' | 'agents'>,
   paths: TaskPaths,
+  sources: CollisionSources = {},
 ): Collision[] {
+  const ignore = sources.ignore ?? IGNORED_FILES;
+  const kept = (list: readonly string[] | undefined) => (list ?? []).filter((p) => !ignoredFile(p, ignore));
   const open = snap.prs.filter((p) => !p.isBot);
   const issueNumbers = new Set(snap.issues.map((i) => i.number));
   const held = heldIssues(snap.issues, snap.claims);
   const now = Date.parse(snap.computedAt);
   const epics = new Set(snap.issues.filter(isEpic).map((i) => i.number));
-  const tasks = activeTasks(snap.agents ?? [], open, issueNumbers, held, paths, epics, now);
+  const tasks = activeTasks(snap.agents ?? [], open, issueNumbers, held, paths, epics, now).map((t) => ({
+    ...t,
+    paths: new Set(kept([...t.paths])),
+  }));
   // Someone else's PR counts while it moves, as a task does: one left open for months names an issue, nothing more.
   const livePrs = open.filter((p) => now - Date.parse(p.updatedAt) <= IDLE_DAYS * 86_400_000);
   const found = new Map<string, Collision & { shared: Set<string> }>();
@@ -143,14 +194,16 @@ export function findCollisions(
       addIssues(c, issues);
       for (const p of shared) c.shared.add(p);
     }
-    // Someone else's open PR on one of its issues, whether or not a task of theirs is reported.
+    // Someone else's open PR on one of its issues or changing one of its files, whether or not a task of theirs is reported.
     for (const p of livePrs) {
       if (!p.author || p.author.toLowerCase() === a.login.toLowerCase()) continue;
       const issues = linkedIssues(p).filter((n) => a.issues.has(n));
-      if (!issues.length) continue;
+      const shared = kept(sources.prFiles?.get(p.number)).filter((f) => a.paths.has(f));
+      if (!issues.length && !shared.length) continue;
       const c = entry(a, p.author);
       if (!c.prs.includes(p.number)) c.prs.push(p.number);
       addIssues(c, issues);
+      for (const f of shared) c.shared.add(f);
     }
   }
   return [...found.values()]

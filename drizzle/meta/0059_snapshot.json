@@ -1,5 +1,5 @@
 {
-  "id": "2a403e2c-3870-4db1-824c-fc0456a3732e",
+  "id": "0087c3ca-725e-4ae3-8eda-4181958ef993",
   "prevId": "32d16178-8a7c-496f-97fd-9a9becef82b9",
   "version": "7",
   "dialect": "postgresql",
@@ -537,6 +537,74 @@
           "columns": [
             "repo_id",
             "sha"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.collisions_seen": {
+      "name": "collisions_seen",
+      "schema": "",
+      "columns": {
+        "login": {
+          "name": "login",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "issues": {
+          "name": "issues",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "prs": {
+          "name": "prs",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "paths": {
+          "name": "paths",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "path_count": {
+          "name": "path_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "seen_at": {
+          "name": "seen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "collisions_seen_login_key_pk": {
+          "name": "collisions_seen_login_key_pk",
+          "columns": [
+            "login",
+            "key"
           ]
         }
       },
@@ -2162,6 +2230,12 @@
         "deletions": {
           "name": "deletions",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "files": {
+          "name": "files",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },

@@ -24,6 +24,8 @@ export interface GqlPullRequest {
   claimComments?: ClaimNode['comments'];
   claimReviews?: ClaimNode['reviews'];
   claimCommits?: ClaimNode['authored'];
+  /** An open PR's changed files (claim-fields.graphql): collisions read them. */
+  files?: { nodes: { path: string; changeType: string }[] } | null;
   databaseId?: number;
   number: number;
   state?: 'OPEN' | 'CLOSED' | 'MERGED';

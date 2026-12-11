@@ -27,6 +27,12 @@ staleDays: 7
 # Days after its last commit before a reporter's task with commits and no PR
 # says "Open a PR?" (a person's work: docs/dashboard.md).
 openPrDays: 3
+# Collisions (docs/reporter.md): files nearly every task edits, which
+# collide with nothing. A name alone is that file anywhere; a path, that file.
+collisions:
+  ignore:
+    - TASKS.md
+    - CHANGELOG.md
 calendar:
   includeNightlies: false
 # The team's feature ideas (docs/ideas.md): the area labels an idea picks

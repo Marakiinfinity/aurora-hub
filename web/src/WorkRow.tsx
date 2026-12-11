@@ -312,6 +312,9 @@ export function reasonOf(i: WorkItem, theirs = false): NonNullable<RowProps['rea
     return { text: theirs ? 'Gone quiet' : 'Quiet: push it or hand it over', tone: 'amber' };
   // Highlighted for them by name with nobody on it: theirs to claim, as an open issue of their areas.
   if (i.reason === 'highlighted' && i.flags.claimable) return { text: 'Unassigned', tone: null };
+  // A collision they saw: In flight until it grows.
+  if (i.reason === 'collision' && i.flags.seen)
+    return { text: theirs ? 'Running into someone' : 'Seen: still running into them', tone: null };
   // Their contributor's PR: they are its reviewer of record.
   if (i.reason === 'next-review' && i.flags.record)
     return { text: theirs ? 'Their contributor' : 'Review it: your contributor', tone: null };

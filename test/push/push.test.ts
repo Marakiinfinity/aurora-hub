@@ -395,6 +395,7 @@ describe('the push routes', () => {
       'to-test',
       'qa-failed',
       'decision',
+      'collision',
     ]);
     const put = (reasons: unknown, headers: Record<string, string> = page) =>
       app.inject({ method: 'PUT', url: '/api/push/reasons', headers: { cookie, ...headers }, payload: { reasons } });

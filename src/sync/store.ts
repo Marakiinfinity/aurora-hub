@@ -72,6 +72,10 @@ export async function storePrNode(tx: Tx, repoId: number, p: GqlPullRequest, fet
     ...(p.mergeable !== undefined ? { mergeable: p.mergeable } : {}),
     additions: p.additions ?? null,
     deletions: p.deletions ?? null,
+    // An open PR's files that main has (an added one isn't); absent from a closed PR's read: left as stored.
+    ...(p.files !== undefined
+      ? { files: (p.files?.nodes ?? []).filter((f) => f.changeType !== 'ADDED').map((f) => f.path) }
+      : {}),
     // Its review claims, from an open PR's read (claim-fields.graphql); absent otherwise: left as stored.
     ...(p.assignees !== undefined ? reviewOf(p) : {}),
     createdAt: p.createdAt ?? null,

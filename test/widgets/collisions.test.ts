@@ -2,7 +2,14 @@
 // other, on an issue or a file, before a merge conflict tells them.
 
 import { describe, expect, it } from 'vitest';
-import { collisionWords, findCollisions, MAX_SHARED, pathKey } from '../../src/widgets/collisions.js';
+import {
+  collisionWords,
+  findCollisions,
+  ignoredFile,
+  MAX_SHARED,
+  pathKey,
+  stillSeen,
+} from '../../src/widgets/collisions.js';
 import type { Snapshot, SnapshotPr } from '../../src/widgets/model.js';
 import type { SnapshotAgentRow } from '../../src/widgets/work.js';
 
@@ -171,6 +178,55 @@ describe('collisions', () => {
       paths(),
     );
     expect(found).toEqual([]);
+  });
+
+  it('leaves out the files every task edits: TASKS.md anywhere by default, or the list given', () => {
+    expect(ignoredFile('TASKS.md', ['TASKS.md'])).toBe(true);
+    expect(ignoredFile('docs/TASKS.md', ['TASKS.md'])).toBe(true);
+    expect(ignoredFile('docs/index.md', ['docs/index.md'])).toBe(true);
+    expect(ignoredFile('web/docs/index.md', ['docs/index.md'])).toBe(false);
+    expect(ignoredFile('MYTASKS.md', ['TASKS.md'])).toBe(false);
+    const agents = [row('ann', 'desk', 'feat/a'), row('bo', 'pc', 'feat/b')];
+    const both = paths(
+      ['ann', 'desk', 'a', ['TASKS.md', 'CHANGELOG.md', 'docs/index.md']],
+      ['bo', 'pc', 'b', ['TASKS.md', 'CHANGELOG.md', 'docs/index.md']],
+    );
+    expect(findCollisions(snap(agents), both).map((c) => c.paths)).toEqual([['docs/index.md'], ['docs/index.md']]);
+    expect(findCollisions(snap(agents), both, { ignore: ['docs/index.md'] }).map((c) => c.paths)).toEqual([
+      ['CHANGELOG.md', 'TASKS.md'],
+      ['CHANGELOG.md', 'TASKS.md'],
+    ]);
+  });
+
+  it("tells someone else's open PR changing a file the task changes, from GitHub's list of its files", () => {
+    const found = findCollisions(
+      snap(
+        [row('ann', 'desk', 'feat/gaze')],
+        [pr(47, 'cy', 'fix/hud', { updatedAt: NOW }), pr(48, 'dee', 'fix/net', { updatedAt: NOW })],
+      ),
+      paths(['ann', 'desk', 'gaze', ['src/hud.rs', 'TASKS.md']]),
+      {
+        prFiles: new Map([
+          [47, ['src/hud.rs', 'src/x.rs', 'TASKS.md']],
+          [48, ['src/net.rs']],
+        ]),
+      },
+    );
+    expect(found.map((c) => [c.with, c.prs, c.paths, c.issues])).toEqual([['cy', [47], ['src/hud.rs'], []]]);
+  });
+
+  it('keeps a seen collision seen until it holds something new', () => {
+    const c = {
+      ...findCollisions(snap([row('ann', 'desk', 'fix/hud-904'), row('bo', 'pc', 'fix/x-904')]), paths())[0],
+    };
+    const seen = { login: 'ann', key: 'k', issues: [904], prs: [], paths: ['src/a.rs'], pathCount: 1 };
+    const at = c as Parameters<typeof stillSeen>[0];
+    expect(stillSeen(at, undefined)).toBe(false);
+    expect(stillSeen(at, seen)).toBe(true);
+    expect(stillSeen({ ...at, issues: [904, 905] }, seen)).toBe(false);
+    expect(stillSeen({ ...at, prs: [45] }, seen)).toBe(false);
+    expect(stillSeen({ ...at, paths: ['src/b.rs'], pathCount: 1 }, seen)).toBe(false);
+    expect(stillSeen({ ...at, paths: ['src/a.rs'], pathCount: 2 }, seen)).toBe(false);
   });
 
   it(`names at most ${MAX_SHARED} shared files, and counts them all`, () => {

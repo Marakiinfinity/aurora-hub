@@ -325,7 +325,13 @@ A task collides with (`src/widgets/collisions.ts`):
 - someone else's task on one of its issues ([live agents](#live-agents):
   its PR's, its branch's number, the held issue its sessions read on the
   Hub), or someone else's open PR naming one;
-- someone else's task changing a file it changes too.
+- someone else's task changing a file it changes too, or someone else's
+  open PR changing one (GitHub's list of its files, the first 100, read
+  with its claims; a file it adds is none of main's).
+
+Files nearly every task edits collide with nothing: `TASKS.md` and
+`CHANGELOG.md` by default, `collisions.ignore` in `hub.config.yaml` (a name
+alone is that file anywhere; a path, that one file).
 
 Never one person's own tasks (a follow-up or a stacked PR is theirs to
 organize: the owner's choice), an epic (it gathers many people's work by
@@ -334,24 +340,28 @@ design), a review checkout, a task whose branch is gone on the remote
 event: when the Hub first saw it counts only with none of those), or a PR
 untouched for 7 days.
 
-Each of the two is told, whatever their role, and only what they share: the
-other's login, branch and PRs, the shared issues and files (the first 20,
-counted), never the other's other files (the owner's choice). A shared issue
-or PR the reader may not see is left out; a collision left with nothing
-goes. Nobody else sees it: their person page, a planner's View as and the
-Priorities page leave it out. Where:
+Each of the two is told, and only what they share: the other's login,
+branch and PRs, the shared issues and files (the first 20, counted), never
+the other's other files. The shared files are for the team alone (devs,
+maintainers, planners: the owner's choice), as anyone with a report token
+could otherwise report made-up tasks naming many files and learn which of
+them others change; another role is told of the shared issues only, and a
+collision on files alone isn't theirs. A shared issue or PR the reader may
+not see is left out; a collision left with nothing goes. Nobody else sees
+it: their person page, a planner's View as and the Priorities page leave it
+out. Where:
 
 - **Today**: an Act now item, **Talk it over**: _bo is on #904 too, and
   changes src/hud.rs too_, until one of the tasks ends, moves off it, or
-  goes quiet.
+  goes quiet. **Seen it** (`PUT /api/work/collisions/seen`) moves it to In
+  flight (_Seen: still running into them_) until it grows: a new shared
+  issue, PR or file brings it back to Act now (the owner's choice). Settings
+  › Notifications can announce one.
 - **My machines**: on the task's line, **Running into bo**, with the other's
   branch and PRs.
 - The task's [briefing](#briefing): _This task: bo is on #904 too, and
   changes src/hud.rs too: agree with your human on who changes what before
   going on_. Only a login, numbers and plain paths (no space), five at most.
-
-The Hub doesn't know a PR's files: a PR whose author runs no desktop app
-collides on its issues only.
 
 ## Reviews
 
@@ -393,7 +403,8 @@ once per time it gets there. The reasons, the same for all your devices:
 - CI failed on your PR, changes were asked on it, or it conflicts with main;
 - an issue is given to you to test;
 - your fix failed the QA's test (a QA's Fail, posted from the Hub);
-- a PR needs your decision, as a [maintainer](access.md#the-maintainer-role).
+- a PR needs your decision, as a [maintainer](access.md#the-maintainer-role);
+- a task of yours runs into someone else's work ([collisions](#collisions)).
 
 Red CI again after a fix (a new commit) is announced again; one that stays
 red is not, however long it lasts. What was already there when you pick a

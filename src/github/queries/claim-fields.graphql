@@ -1,8 +1,15 @@
 # What the review claims read of an open PR (src/domain/review-claims.ts, the
 # port of review-claim.ps1), with its query's limits: its assignees and when
 # each was assigned, the last 40 comments, 20 reviews and 30 commits. Apart
-# from PrFields, whose limits are prs.ps1's; open PRs only.
+# from PrFields, whose limits are prs.ps1's; open PRs only. And its changed
+# files, the first 100, for collisions (src/widgets/collisions.ts).
 fragment ClaimFields on PullRequest {
+  files(first: 100) {
+    nodes {
+      path
+      changeType
+    }
+  }
   assignees(first: 10) {
     nodes {
       login

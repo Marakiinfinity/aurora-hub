@@ -101,6 +101,12 @@ export const pullRequests = pgTable(
     mergeable: text('mergeable'),
     additions: integer('additions'),
     deletions: integer('deletions'),
+    /**
+     * An open PR's changed files that main has (not added ones), the first
+     * 100 GitHub lists: a task changing one collides with it
+     * (src/widgets/collisions.ts). Null until read, or for a closed PR.
+     */
+    files: jsonb('files').$type<string[]>(),
     createdAt: ts('created_at'),
     updatedAt: ts('updated_at').notNull(),
     closedAt: ts('closed_at'),
@@ -743,6 +749,25 @@ export const highlights = pgTable('highlights', {
   setBy: text('set_by').notNull(),
   setAt: ts('set_at').notNull().defaultNow(),
 });
+
+/**
+ * A collision someone marked seen (src/widgets/collisions.ts), by their login
+ * in lower case and the item's key: what it held then, so that it comes back
+ * to Act now once it grows (a new shared issue, PR or file). Hub only.
+ */
+export const collisionsSeen = pgTable(
+  'collisions_seen',
+  {
+    login: text('login').notNull(),
+    key: text('key').notNull(),
+    issues: jsonb('issues').$type<number[]>().notNull().default([]),
+    prs: jsonb('prs').$type<number[]>().notNull().default([]),
+    paths: jsonb('paths').$type<string[]>().notNull().default([]),
+    pathCount: integer('path_count').notNull().default(0),
+    seenAt: ts('seen_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.login, t.key] })],
+);
 
 /**
  * Someone's Hub name and custom role (src/domain/people.ts), by their login

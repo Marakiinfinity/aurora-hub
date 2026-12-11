@@ -315,6 +315,30 @@ describe('a person’s work', () => {
     expect(buildMyWork('cy', s, DEV).items.some((i) => i.reason === 'collision')).toBe(false);
     // Read by someone else (their person page, View as, Priorities): theirs alone, left out.
     expect(buildMyWork('alice', s, { ...DEV, others: true }).items.some((i) => i.reason === 'collision')).toBe(false);
+    // Marked seen: In flight, until it grows.
+    const seen = {
+      login: 'alice',
+      key: 'collision-desk-hud-904-bo',
+      issues: [904],
+      prs: [],
+      paths: ['src/hud.rs'],
+      pathCount: 1,
+    };
+    const quiet = buildMyWork('alice', snap({ agents, collisions: [collision], collisionsSeen: [seen] }), DEV);
+    expect(item(quiet, 'collision-desk-hud-904-bo')).toMatchObject({ stage: 'flight', flags: { seen: true } });
+    const grown = { ...collision, paths: ['src/hud.rs', 'src/ui.rs'], pathCount: 2 };
+    const back = buildMyWork('alice', snap({ agents, collisions: [grown], collisionsSeen: [seen] }), DEV);
+    expect(item(back, 'collision-desk-hud-904-bo')).toMatchObject({ stage: 'act', flags: {} });
+    // Files for the team alone: a contributor sees the issue, never the files; one on files alone goes.
+    const asContributor = buildMyWork('alice', s, { roles: ['contributor'] });
+    expect(item(asContributor, 'collision-desk-hud-904-bo')).toMatchObject({
+      why: 'Bo is on #904 too',
+      collision: { paths: [], pathCount: 0, issues: [904] },
+    });
+    const filesOnly = snap({ agents, collisions: [{ ...collision, issues: [] }] });
+    expect(
+      buildMyWork('alice', filesOnly, { roles: ['contributor'] }).items.some((i) => i.reason === 'collision'),
+    ).toBe(false);
   });
 
   it('reads the reporter when there is one, and does without', () => {

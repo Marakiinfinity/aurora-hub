@@ -40,7 +40,7 @@ import {
 } from '../domain/priorities.js';
 import { type ClaimItem, claimedBy, claimRefusal } from '../domain/review-claims.js';
 import type { QueueEvent } from '../domain/review-queue.js';
-import type { Collision } from './collisions.js';
+import type { Collision, CollisionSeen } from './collisions.js';
 import { buildCrashes, type CrashesModel, type SnapshotCrash } from './crashes.js';
 import { buildEpics, type EpicsModel, isEpic } from './epics.js';
 import { humanDecisions, verdictNote } from './findings.js';
@@ -250,6 +250,8 @@ export interface Snapshot extends Phase2Snapshot {
    * only for the reader's own tasks (their Today, My machines, the briefing).
    */
   collisions?: Collision[];
+  /** The collisions people marked seen (./collisions.ts): server only, as the collisions. */
+  collisionsSeen?: CollisionSeen[];
   /** Days after which the Hub releases a quiet claim (./quiet-claims.ts); null or absent when it doesn't (`writes.claims` off). */
   releaseDays?: number | null;
   /** The PRs merged in the last 60 days, or since the latest stable release if that is longer ago (snapshot.ts loadHistory). */

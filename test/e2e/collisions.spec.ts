@@ -59,9 +59,22 @@ test("two people's tasks on the same issue and file are each told, with whom and
     await expect(row).toContainText('river (feat/hud-scale-932) is on #932 too, and changes src/hud.rs too');
     await expect(page.locator('main')).not.toContainText('river-only');
 
-    // Their Today: an item to talk it over.
+    // Their Today: an item to talk it over; seen, it moves to In flight until it grows.
     await page.goto('/today');
-    await expect(page.getByText('Talk it over').first()).toBeVisible();
+    const item = page.locator('.row', { hasText: 'Talk it over' }).filter({ hasText: 'fix/hud-932' });
+    await expect(item).toContainText('Talk it over');
+    await item.getByRole('button', { name: 'Seen it' }).click();
+    // Gone from Act now; In flight (folded) holds it, marked seen.
+    await expect(item).toHaveCount(0, { timeout: 10_000 });
+    const today = (await (await page.request.get('/api/widgets/today')).json()) as {
+      groups: { items: { reason: string; stage: string; flags: { seen?: boolean } }[] }[];
+    };
+    expect(
+      today.groups
+        .flatMap((g) => g.items)
+        .filter((i) => i.reason === 'collision')
+        .map((i) => [i.stage, !!i.flags.seen]),
+    ).toEqual([['flight', true]]);
 
     // River's side says it the other way round (river's access may not show #932: the file at least).
     await river.page.goto('/machines');

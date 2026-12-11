@@ -7,6 +7,9 @@ import { parse } from 'yaml';
 import { z } from 'zod';
 
 /** The Aurora Viewer's area labels (its AGENTS.md, section 9): what an idea picks from by default. */
+/** Files nearly every task edits: sharing one is no collision (src/widgets/collisions.ts). */
+export const COLLISION_IGNORE = ['TASKS.md', 'CHANGELOG.md'];
+
 export const IDEA_AREAS = [
   'render',
   'avatar',
@@ -81,6 +84,14 @@ const FileConfigShape = z.object({
   staleDays: z.number().int().positive().default(7),
   /** Days after its last commit before a task with commits and no PR asks "Open a PR?" (a person's work). */
   openPrDays: z.number().int().positive().default(3),
+  /**
+   * Collisions (docs/reporter.md): `ignore`, files nearly every task edits,
+   * which collide with nothing: a name alone (`TASKS.md`) is that file
+   * anywhere, a path (`docs/index.md`) that one file.
+   */
+  collisions: z
+    .object({ ignore: z.array(z.string().min(1)).default([...COLLISION_IGNORE]) })
+    .default({ ignore: [...COLLISION_IGNORE] }),
   calendar: z.object({ includeNightlies: z.boolean().default(false) }).default({ includeNightlies: false }),
   notifications: z
     .object({ rules: z.array(NotificationRule).default(NotificationRule.options) })
