@@ -681,6 +681,7 @@ export const APP_PAGES = [
   '/pulls',
   '/pulse',
   '/machines',
+  '/agents',
   '/releases',
   '/showcase',
   '/reviews',

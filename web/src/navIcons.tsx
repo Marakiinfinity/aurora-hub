@@ -18,6 +18,7 @@ import {
   IconSparkles,
   IconSunHigh,
   IconTag,
+  IconTimeline,
   IconUserCheck,
   type TablerIcon,
 } from '@tabler/icons-react';
@@ -32,6 +33,8 @@ export const PAGE_ICONS: Record<string, TablerIcon> = {
   offers: IconGift,
   pulse: IconActivityHeartbeat,
   machines: IconDevices,
+  agents: IconTimeline,
+  'my-agents': IconTimeline,
   pulls: IconGitPullRequest,
   people: IconBriefcaseFilled,
   builds: IconHammer,

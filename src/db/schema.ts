@@ -643,6 +643,38 @@ export const agentTasks = pgTable(
   ],
 );
 
+/** Where a PC's Claude sessions ran during a span: a task (its folder name), or "" for the main checkout. */
+export interface SpanPlace {
+  name: string;
+  branch: string | null;
+  /** The most urgent of its sessions' states. */
+  state: 'working' | 'waiting' | 'idle';
+  sessions: number;
+}
+
+/**
+ * Each PC's Claude sessions over time, for the Agents page's lanes
+ * (src/work/lanes.ts): one row per stretch the PC stayed in one state, its
+ * sessions in the same places, from its reports. Kept 14 days.
+ */
+export const agentSpans = pgTable(
+  'agent_spans',
+  {
+    id: serial('id').primaryKey(),
+    userId: bigint('user_id', { mode: 'number' })
+      .notNull()
+      .references(() => users.githubId, { onDelete: 'cascade' }),
+    machine: text('machine').notNull(),
+    /** The most urgent of its sessions' states; none: the PC reported, with no session shown. */
+    state: text('state', { enum: ['working', 'waiting', 'idle', 'none'] }).notNull(),
+    places: jsonb('places').$type<SpanPlace[]>().notNull().default([]),
+    fromAt: ts('from_at').notNull(),
+    /** Its last report in that state. */
+    untilAt: ts('until_at').notNull(),
+  },
+  (t) => [index('agent_spans_pc_idx').on(t.userId, t.machine, t.untilAt), index('agent_spans_until_idx').on(t.untilAt)],
+);
+
 /**
  * TASKS.md's task lines (⬜ 🔧 🟡 ✅), replaced whenever the file changes,
  * for the Tasks widget's search. The file is megabytes: kept here rather

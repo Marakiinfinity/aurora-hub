@@ -886,6 +886,7 @@ already listed changes its role without asking GitHub. Who sees what:
 | `GET /api/work/act`               | The Act now count, and ids to notify of         | report  |
 | `GET /api/work/briefing?machine=` | Where each task of that PC stands, in lines     | report  |
 | `PUT /api/work/collisions/seen`   | Marks a collision of yours seen (`{ key }`)     | session |
+| `GET /api/agents/lanes?days=`     | The Agents page's lanes, over 1, 7 or 14 days   | session |
 
 What a reporter sends: [the agent task reporter](reporter.md).
 
@@ -894,6 +895,17 @@ own work, from the Hub's page (a session, same origin): it keeps what the
 collision holds then, and the item stays In flight until it grows
 ([collisions](reporter.md#collisions)); 404 for a key that isn't one of
 yours now.
+
+`GET /api/agents/lanes?days=1|7|14` is the [Agents page](dashboard.md#agents)
+(1 when left out, 400 for another): `{ since, now, days, team, people:
+[{ login, lanes: [{ machine, segments: [{ from, until, state, places }],
+prs: [{ number, title, kind, at }], lastAt, live }] }] }`. `state` is
+`working`, `waiting`, `idle` or `none`; `places` are `{ name, branch, state,
+sessions }` (name `""` for the main checkout); `kind` is `opened` or
+`merged`; `live` means the PC reported in the last 3 minutes, its last
+segment running on to now. `team` is true for devs, maintainers and
+planners, who get everyone's PCs; anyone else gets their own
+([lanes](reporter.md#lanes)).
 
 `GET /api/work/act` is the desktop app's tray ([desktop](desktop.md)): `act`
 (the Act now count, the sidebar badge's) and `notices`, for each item in

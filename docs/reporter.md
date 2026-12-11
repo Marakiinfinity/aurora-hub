@@ -367,6 +367,25 @@ out. Where:
   changes src/hud.rs too: agree with your human on who changes what before
   going on_. Only a login, numbers and plain paths (no space), five at most.
 
+## Lanes
+
+The [Agents page](dashboard.md#agents) keeps each PC's Claude sessions over
+time (`src/work/lanes.ts`, table `agent_spans`). Each report from the desktop
+app (every minute) samples the PC's state: the most urgent of its sessions'
+(waiting, then working, then idle; none when it shows no session), and where
+they ran (each task's folder name and branch, or the main checkout, with its
+state and session count). The same sample as the PC's last span extends it;
+a different one starts a span where the last one ended. A PC silent for more
+than 3 minutes was off in between. Spans are kept 14 days.
+
+Nothing of what a session was asked or wrote is kept: its state, its task's
+name and branch, and counts. Devs, maintainers and planners see the team's
+lanes (the owner's choice), anyone else their own
+(`GET /api/agents/lanes`, [API](api.md#reporter)).
+
+A change between two reports is seen at the next one: a wait shorter than a
+minute may not show, and a stretch starts at the report before it.
+
 ## Reviews
 
 A task shows **Reviewing #n** when its worktree holds someone else's PR: a

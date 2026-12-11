@@ -5,7 +5,7 @@ export type { Access, Exceptions, Level, Rule, Scope, ScopeException } from '../
 export type { ApiTokenInfo } from '../../src/auth/api-tokens.js';
 export type { SessionUser } from '../../src/auth/sessions.js';
 export type { OrgTeam } from '../../src/auth/team.js';
-export type { AgentSession } from '../../src/db/schema.js';
+export type { AgentSession, SpanPlace } from '../../src/db/schema.js';
 export type { IdeaStage } from '../../src/domain/ideas.js';
 export type { Age, LaneId } from '../../src/domain/pipeline.js';
 export type { ProfileEntry, RankWhy } from '../../src/domain/priorities.js';
@@ -98,3 +98,4 @@ export type {
   WorkTask,
 } from '../../src/widgets/work.js';
 export type { ExplainedPr, PrGroup, YourMachine, YourWork } from '../../src/widgets/your-prs.js';
+export type { Lane, LanePr, LaneSegment, LaneState, LanesModel } from '../../src/work/lanes.js';

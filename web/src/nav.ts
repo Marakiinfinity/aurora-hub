@@ -124,6 +124,17 @@ export const NAV: NavPage[] = [
     shows: any('dev', 'contributor'),
   },
   {
+    // A contributor's own lanes, under their PCs: the team's page shows them only theirs.
+    id: 'my-agents',
+    label: 'My agents',
+    path: '/agents',
+    zone: 'me',
+    hint: 'your PCs over a day or two weeks: Claude sessions working, waiting, idle; your PRs opened and merged',
+    needs: null,
+    shows: (r) => r.has('contributor') && !r.has('dev') && !r.has('maintainer') && !r.has('planner'),
+    only: (r) => r.has('contributor') && !r.has('dev') && !r.has('maintainer') && !r.has('planner'),
+  },
+  {
     id: 'pulse',
     label: 'Pulse',
     path: '/pulse',
@@ -157,6 +168,17 @@ export const NAV: NavPage[] = [
     shows: any('dev', 'planner'),
     cards: ['work'],
     lens: true,
+  },
+  {
+    // The PCs' Claude sessions over time (src/work/lanes.ts): the team's to the team (the owner's choice).
+    id: 'agents',
+    label: 'Agents',
+    path: '/agents',
+    zone: 'team',
+    hint: "the team's PCs over a day or two weeks: Claude sessions working, waiting, idle; the PRs opened and merged",
+    needs: null,
+    shows: any('dev', 'maintainer', 'planner'),
+    only: any('dev', 'maintainer', 'planner'),
   },
   {
     id: 'qa-team',

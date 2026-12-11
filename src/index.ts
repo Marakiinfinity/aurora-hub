@@ -33,6 +33,7 @@ import { backfill, getMeta, reconcile, redeliverFailed, type SyncContext, SyncJo
 import type { Snapshot } from './widgets/model.js';
 import { WidgetService } from './widgets/service.js';
 import { findRepoId } from './widgets/snapshot.js';
+import { pruneSpans } from './work/lanes.js';
 import { forgetSilentReporters } from './work/report.js';
 import { pruneDeliveries, QueueWorker } from './worker/queue.js';
 
@@ -355,6 +356,7 @@ const purge = () =>
     Object.entries({
       sessions: () => purgeExpiredSessions(db, new Date()),
       reporters: () => forgetSilentReporters(db, new Date()),
+      'agent lanes': () => pruneSpans(db, new Date()),
       'webhook deliveries': async () => {
         const n = await pruneDeliveries(db, new Date());
         if (n) log.info({ deliveries: n }, 'old webhook deliveries pruned');

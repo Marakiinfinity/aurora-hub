@@ -29,7 +29,7 @@ the Test bench, "In progress, no PR". The PR panel alone keeps them apart:
 
 The sidebar (`web/src/Sidebar.tsx`) has three zones: **Me** (your home:
 the Control room, Today, Reviews and My PRs for a dev, QA or Contribute,
-then My machines), **Team** (Pulse, Pull requests, People, Builds,
+then My machines; My agents for a contributor), **Team** (Pulse, Pull requests, People, Agents, Builds,
 Releases, the [Showcase](showcase.md), Ideas; QA and Offers for the planners) and **Project** (Board, Epics and
 milestones, Crashes, Tasks). Its footer holds Priorities and Access (planners),
 Settings, the Hub's status with the live dot, and you with Sign out.
@@ -45,6 +45,7 @@ Which pages it offers follows your roles, from one table
 | QA                    | no  | yes, as home           | no          | no        | under Team   |
 | Contribute            | no  | no                     | yes, home   | no        | Offers, Team |
 | My machines           | yes | no                     | yes         | no        | no           |
+| Agents                | yes | no                     | My agents   | no        | yes          |
 | Pulse, Builds         | yes | yes                    | yes         | yes       | yes          |
 | Releases              | yes | yes                    | yes         | yes       | yes          |
 | Showcase              | yes | yes                    | yes         | yes, home | yes          |
@@ -1255,6 +1256,24 @@ the Hub: drafted on #904, read #904_). Today's My machines counts each PC's task
 (you, as the card has you) and the Hub status' reporters (their versions).
 With no reporter, it says what one adds and how to set one up (the same as
 Settings); with one, **Another PC** offers it again.
+
+## Agents
+
+**Agents** (`/agents`, under Team for devs, maintainers and planners; **My
+agents** under Me for a contributor; `web/src/Agents.tsx`) draws a lane per
+PC that runs the desktop app, the people with the latest activity first:
+its Claude sessions over the last 24 hours, 7 days or 14 days (24 hours
+first), the right end now. A lane takes the most urgent state of its PC's
+sessions: amber waiting for its human, teal working, grey idle, a faint bar
+on with no session shown, and nothing where it didn't report. Hovering a
+stretch gives its times and where its sessions ran (each task, its branch,
+its state and how many sessions). Beside each PC, its state now and its time
+working and waiting over the span. The PRs its person opened and merged in
+the span are marks on the lane: on the PC whose task had the PR's branch, or
+else on their PC last active. The team sees everyone's PCs, anyone else only
+their own; the PRs are those they see. The lanes are read again whenever a
+report comes (Work in progress is pushed) and every minute. Their rules:
+[the reporter](reporter.md#lanes).
 
 ## Updates reach open pages
 

@@ -5910,3 +5910,150 @@ button.hp-opt:hover {
   outline-offset: 2px;
   border-radius: var(--radius);
 }
+
+/* The Agents page (web/src/Agents.tsx): a lane per PC, its Claude sessions
+   over time. The session colours of Work in progress: teal working, amber
+   waiting for its human, muted idle; a faint bar on with no session, and
+   nothing where it didn't report. */
+.agents-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.agents-lead {
+  margin: 0;
+}
+.lane-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  margin: var(--sp-3) 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-12);
+  color: var(--muted);
+}
+.lane-key {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.lane-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  border-radius: 2px;
+}
+.lane-swatch.lane-off {
+  border: 1px dashed var(--muted-dim);
+}
+.lane-swatch.lane-pr-opened,
+.lane-swatch.lane-pr-merged {
+  width: 3px;
+  height: 14px;
+}
+.lanes {
+  padding: var(--sp-3);
+}
+.lane-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 13rem) 1fr minmax(90px, 15rem);
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-1) 0;
+}
+.lane-row.lane-first:not(:nth-child(2)) {
+  border-top: 1px solid var(--surface-2);
+  padding-top: var(--sp-2);
+}
+.lane-label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: var(--fs-13);
+}
+.lane-machine {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lane-total {
+  font-size: var(--fs-12);
+}
+.lane-track {
+  position: relative;
+  height: 18px;
+  background: repeating-linear-gradient(90deg, transparent 0 6px, var(--surface-2) 6px 7px);
+  border-radius: 2px;
+}
+.lane-seg {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  min-width: 1px;
+}
+.lane-working {
+  background: var(--teal);
+}
+.lane-waiting {
+  background: var(--amber);
+  top: 0;
+  bottom: 0;
+}
+.lane-idle {
+  background: var(--muted-dim);
+  opacity: 0.55;
+}
+.lane-none {
+  background: var(--surface-2);
+}
+.lane-seg.lane-none {
+  top: 7px;
+  bottom: 7px;
+}
+.lane-pr {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 3px;
+  transform: translateX(-1px);
+  border-radius: 1px;
+}
+.lane-pr-opened {
+  background: var(--violet-light);
+}
+.lane-pr-merged {
+  background: var(--ink);
+}
+.lane-pr:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+.lane-axis {
+  position: relative;
+  height: 16px;
+  font-size: var(--fs-12);
+  color: var(--muted);
+}
+.lane-tick {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.lane-axis-now {
+  position: absolute;
+  right: 0;
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .lane-row {
+    grid-template-columns: 1fr;
+    gap: var(--sp-1);
+  }
+  .lane-row-axis > span:first-child,
+  .lane-row-axis > span:last-child {
+    display: none;
+  }
+}
