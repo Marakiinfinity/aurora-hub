@@ -126,6 +126,50 @@ the Showcase is as above. The
 drafts are kept in the Hub's database (`showcase_drafts`); the PRs' text
 goes to Anthropic's API (the repository is public: the owner agreed).
 
+### Older releases
+
+The timer drafts the releases the page shows first. The older ones, behind
+**Show older**, are drafted when an owner asks, in Settings (the owner's
+choice). **Draft N older entries** sends, in one batch of Anthropic's
+Batch API at half price, every auto entry of those older releases that has
+no draft of its PR's words now, once the owner confirms its cost, said
+roughly: from the tokens the timer's own drafts used once it has written a
+few, else from the prompts' length.
+
+- One batch at a time: the button shows again once it has ended. A batch
+  ends within a day, most within an hour; the timer looks at it every two
+  minutes, and once it has ended, keeps its drafts, read as the timer's
+  are (the same prompt, the editors' voice as it was when it was sent).
+- A draft is kept only of the words its PR still has and of an entry still
+  auto: one written, folded or hidden since, or whose PR's words changed,
+  is dropped. An editor's redraft, or the timer's draft of the same words,
+  is never written over.
+- A refused, unusable, errored or expired draft is counted, not tried
+  again: another batch sends it again. A batch that couldn't be sent, that
+  Anthropic no longer knows, or whose drafts can't be read three days after
+  it started, frees the slot. Sending is never retried on its own: a
+  batch is paid for, and a retry could send it twice.
+- Once kept, the timer checks an older draft every hour, not every round,
+  so an editor may see a draft of words its PR no longer has for up to an
+  hour. A PR's words changed, its draft is dropped; the timer drafts it
+  again only if it gets to it that round (10 at most, the newest first),
+  else it waits for the next batch, as a new model or prompt would make
+  them all wait.
+- An answer lost on the way, or a Hub stopped while sending, may still
+  have sent the batch, and Anthropic bills it: Settings says so, and to
+  check Anthropic's console before starting another.
+
+### Usage and cost
+
+Settings shows the owners and the editors what the drafts used on the
+Claude API this month and the last (UTC): calls and tokens for the
+timer's drafts, the redrafts, the release plans and the batches, and their
+cost at Anthropic's list prices (a batch's at half). It is an estimate:
+the bill is Anthropic's, and a call that failed before the API answered
+counts nothing. The tokens are kept by day, kind and model
+(`showcase_usage`); a model with no price listed in the Hub shows its
+tokens with no cost.
+
 ## Release plans
 
 With the key, an editor clicks **Plan this release** on a release (the
@@ -274,6 +318,4 @@ starts as the issue's own, and a blurb), changes them, or takes it off.
 
 ## Later
 
-The open PRs, and the Feature ideas linked (TASKS.md). For the drafts: a hint to draft again with, the editors' own
-entries as examples of their voice, and a release's headline, highlights
-and suggested folds.
+The open PRs, and the Feature ideas linked (TASKS.md).

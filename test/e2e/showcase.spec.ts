@@ -215,3 +215,32 @@ test('a community manager puts an issue on the roadmap in their words, a dev rea
   await item.getByRole('button', { name: 'Take it off' }).click();
   await expect(roadmap.getByText('Nothing on it yet.')).toBeVisible();
 });
+
+test('an editor reads what the drafts cost in Settings, a dev nothing', async ({ page, browser }) => {
+  await page.context().addCookies([{ name: 'e2e-as', value: 'sky', url: 'http://localhost:18087' }]);
+  await page.goto('/auth/login');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  const drafts = settings.locator('#showcase-drafts');
+  await expect(drafts.getByRole('heading', { name: 'Showcase drafts' })).toBeVisible();
+  // This month's drafts, redrafts and plans, and last month's backfill at half price.
+  const months = drafts.getByRole('table');
+  await expect(months).toHaveCount(2);
+  await expect(months.first().getByRole('row')).toHaveCount(4);
+  await expect(months.nth(1).getByRole('cell', { name: 'Older releases (batch)' })).toBeVisible();
+  await expect(drafts.getByText('Every auto entry of the older releases has a draft.')).toBeVisible();
+  await expect(drafts.getByText(/drafted 412 of 415; 3 had no usable draft/)).toBeVisible();
+  // An editor, not an owner: no batch to start.
+  await expect(drafts.getByRole('button', { name: /Draft .* older/ })).toHaveCount(0);
+
+  const theirs = await browser.newContext();
+  await theirs.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
+  const dev = await theirs.newPage();
+  await dev.goto('/auth/login');
+  await dev.getByRole('button', { name: 'Settings' }).click();
+  await expect(
+    dev.getByRole('dialog', { name: 'Settings' }).getByRole('heading', { name: 'API tokens' }),
+  ).toBeVisible();
+  await expect(dev.getByRole('heading', { name: 'Showcase drafts' })).toHaveCount(0);
+  await theirs.close();
+});
