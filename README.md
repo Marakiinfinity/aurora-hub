@@ -86,8 +86,10 @@ as its writer, and a planner's or maintainer's close or reopen).
   back until it is released, and copy a release as a Markdown changelog
   with its authors credited; a roadmap of the issues they pick, planned,
   not promised, whose words move to their release once a PR for them
-  merges; everyone signed in reads it, with the blurbs or titles only
-  ([Showcase](docs/showcase.md)).
+  merges; a To do on top of their page lists what waits on them (drafts to
+  accept, entries with no words, roadmap items to settle, a release to
+  plan), counted in their sidebar; everyone signed in reads it, with the
+  blurbs or titles only ([Showcase](docs/showcase.md)).
 - **Ideas**: the team proposes feature ideas (their agents too) and votes
   them up or down; one a planner approves, named on it, gets its
   Feature issue opened on GitHub, with its area labels, as the Aurora

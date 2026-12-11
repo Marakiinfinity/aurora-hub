@@ -23,6 +23,25 @@ Writes come from the Hub's own page, with the person's session: no agent
 writes the Showcase. Nothing reaches GitHub: entries live in the Hub's
 database.
 
+## To do
+
+On top of the page, the editors' **To do** (the owner's choice: on their
+home, not in Today) lists what waits on them before the next release;
+each line jumps to what it names, where its buttons are:
+
+- an auto entry of the next release with a **draft** to accept or edit;
+- one with **no words yet**: no draft and no "What it is for", a user
+  reads only its title (an entry from the roadmap has its item's words);
+- a roadmap item **dropped** (its issue closed with no merge) or
+  **shared** (shipped under another item's entry), to take off or keep;
+- the next release, **5 entries or more**, with **no plan in use**, while
+  the Hub drafts (planning asks Claude).
+
+Nothing left: "Nothing waits on you". A community manager's sidebar counts
+it on the Showcase's entry, asked again every two minutes and after their
+edits (`GET /api/showcase/todo`); a planner's doesn't, the Control room
+being their home. Readers have none.
+
 ## The releases
 
 The same as [Releases](dashboard.md#releases): stable releases only, a PR

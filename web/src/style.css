@@ -5760,3 +5760,34 @@ button.hp-opt:hover {
 .my-prs-row {
   overflow-wrap: anywhere;
 }
+
+/* The editors' to-do on top of the Showcase (#146): each line jumps to what it names. */
+.showcase-todo-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.showcase-todo-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-2);
+}
+.showcase-todo-done {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin: 0 0 var(--sp-3);
+}
+/* Where a to-do line jumped to: outlined until the focus moves on. */
+.showcase .release:focus {
+  outline: none;
+}
+.showcase-entry:focus {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+  border-radius: var(--radius);
+}

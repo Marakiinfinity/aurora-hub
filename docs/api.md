@@ -734,6 +734,7 @@ What is coming and what each release brought, in words a user reads
 | Request                                          | Does                                                                                                                                                             | Token |
 | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
 | `GET /api/showcase?count=`                       | The next release and the `count` newest stable releases (5 by default), their entries                                                                            | read  |
+| `GET /api/showcase/todo`                         | `{count}`: the editors' To do on the Showcase, for the sidebar; 0 for a reader                                                                                   | read  |
 | `POST /api/showcase/entries`                     | `{"kind","title","blurb","held","prs","replaces"}`: a written entry of merged PRs, folding together the entries `replaces` names → `{id}`: editors               | no    |
 | `PATCH /api/showcase/entries/:id`                | The same, changed: a PR taken out goes back to To write: editors                                                                                                 | no    |
 | `DELETE /api/showcase/entries/:id`               | Deletes it, its PRs back to To write: editors                                                                                                                    | no    |
@@ -749,7 +750,9 @@ What is coming and what each release brought, in words a user reads
 
 The editors are the planners and the community managers; the writes need
 their session, from the Hub's own page. The answer has `canEdit`,
-`roadmap` (each item's `issue`, `kind`, `title`, `blurb`, `updatedBy`,
+`todo` (the editors' To do, none for a reader: `{kind: "draft"|"words", pr,
+title}`, `{kind: "roadmap", issue, title, status: "dropped"|"shared"}`,
+`{kind: "plan", entries}`; [To do](showcase.md#to-do)), `roadmap` (each item's `issue`, `kind`, `title`, `blurb`, `updatedBy`,
 `updatedAt`, `status`: `planned`, `in-progress`, or for an editor
 `dropped` or `shared`, and `url`; for a reader whose access hides the
 issue, `issue` and `url` are `null` and `status` is `planned`), `next`

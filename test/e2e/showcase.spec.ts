@@ -6,6 +6,38 @@
 
 import { expect, test } from '@playwright/test';
 
+// First in the file: the next release as the fixture has it, before the test below writes it.
+test("a community manager's to-do leads to what waits on them, counted in the sidebar; a dev has none", async ({
+  page,
+  context,
+}) => {
+  await context.addCookies([{ name: 'e2e-as', value: 'sky', url: 'http://localhost:18087' }]);
+  await page.goto('/auth/login');
+  await page.goto('/showcase');
+  const todo = page.getByRole('region', { name: /To do/ });
+  // #61 has no What it is for: nothing a user reads but its title (drafted meanwhile, its draft to accept).
+  const line = todo.getByRole('link', { name: /\(#61\)$/ });
+  await expect(line).toBeVisible();
+  // #60 reads its What it is for: nothing to do.
+  await expect(todo.getByRole('link', { name: /\(#60\)$/ })).toHaveCount(0);
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Pages' })
+      .getByRole('link', { name: /^Showcase\s*, \d+ to do on the Showcase$/ }),
+  ).toBeVisible();
+  await line.click();
+  const entry = page.locator('#showcase-pr-61');
+  await expect(entry).toBeFocused();
+  await expect(entry).toBeInViewport();
+
+  await context.clearCookies();
+  await context.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
+  await page.goto('/auth/login');
+  await page.goto('/showcase');
+  await expect(page.locator('#showcase-next')).toBeVisible();
+  await expect(page.getByRole('region', { name: /To do/ })).toHaveCount(0);
+});
+
 test('a community manager edits the auto entries, folds two into one, and a dev reads it', async ({
   page,
   context,

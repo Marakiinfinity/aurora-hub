@@ -493,4 +493,25 @@ describe('the roadmap routes', () => {
     // Its words can still change while an editor decides.
     expect((await send('sky', 'PUT', '/api/showcase/roadmap/902', PLAN)).statusCode).toBe(204);
   });
+
+  it("count the editors' to-do for the sidebar, and nothing for a reader", async () => {
+    const todo = async (who: string) =>
+      (
+        await app.inject({ url: '/api/showcase/todo', cookies: { [SESSION_COOKIE]: cookies[who] as string } })
+      ).json() as { count: number };
+    const before = (await read('sky')).todo.length;
+    expect(await todo('sky')).toEqual({ count: before });
+    expect((await send('sky', 'POST', '/api/showcase/roadmap/902', PLAN)).statusCode).toBe(201);
+    await db.update(issues).set({ state: 'closed' });
+    expect((await read('sky')).todo).toContainEqual({
+      kind: 'roadmap',
+      issue: 902,
+      title: PLAN.title,
+      status: 'dropped',
+    });
+    expect(await todo('sky')).toEqual({ count: before + 1 });
+    expect((await read('bob')).todo).toEqual([]);
+    expect(await todo('bob')).toEqual({ count: 0 });
+    expect((await app.inject({ url: '/api/showcase/todo' })).statusCode).toBe(401);
+  });
 });
