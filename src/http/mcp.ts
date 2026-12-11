@@ -30,7 +30,7 @@ import type { ContributeModel } from '../widgets/contribute.js';
 import type { IssueDetail } from '../widgets/pages.js';
 import { BOARD_STATUSES } from '../widgets/phase2.js';
 import type { ReleasesModel } from '../widgets/releases.js';
-import { STATUS_MAX, statusText } from '../work/report.js';
+import { STATUS_MAX, statusText } from '../work/status.js';
 import type { BoardAnswer } from './browse.js';
 import type { IdeasAnswer } from './ideas.js';
 import { PROMPTS, promptList, type Read } from './mcp-prompts.js';
@@ -611,6 +611,29 @@ async function call(app: FastifyInstance, req: FastifyRequest, tool: Tool, args:
     got = await reader(app, req, tool.body?.(args))(url);
   }
   if ('error' in got) return failed(got.error);
-  const text = tool.text ? tool.text(got.data, args) : `${UNTRUSTED_NOTE}\n\n${JSON.stringify(got.data)}`;
-  return { content: [{ type: 'text', text }], structuredContent: got.data };
+  const data = withoutStatus(got.data);
+  const text = tool.text ? tool.text(data, args) : `${UNTRUSTED_NOTE}\n\n${JSON.stringify(data)}`;
+  return { content: [{ type: 'text', text }], structuredContent: data };
+}
+
+/**
+ * The answer without the live agents' status lines (`agents[].status`): one
+ * agent's free text never reaches another's context, in the text or in the
+ * structured content. The web app reads them from the same API.
+ */
+export function withoutStatus(data: unknown): unknown {
+  if (Array.isArray(data)) return data.map(withoutStatus);
+  if (!data || typeof data !== 'object') return data;
+  return Object.fromEntries(
+    Object.entries(data).map(([k, v]) => [
+      k,
+      k === 'agents' && Array.isArray(v)
+        ? v.map((a) => {
+            if (!a || typeof a !== 'object') return a;
+            const { status: _status, ...rest } = a as Record<string, unknown>;
+            return rest;
+          })
+        : withoutStatus(v),
+    ]),
+  );
 }

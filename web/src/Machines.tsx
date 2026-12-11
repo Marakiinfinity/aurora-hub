@@ -206,11 +206,15 @@ export function hubCalls(sessions: WorkSession[], max = 3): string | null {
   return words.length ? `on the Hub: ${words.join(', ')}` : null;
 }
 
-/** The newest status line a task's agents set (set_status), in their words: “writing the gaze tests”. */
-export function statusLine(sessions: WorkSession[]): string | null {
+/**
+ * The status line a task's agents set (set_status), in their words: “writing
+ * the gaze tests”. A working or waiting session's first, the newest.
+ */
+function statusLine(sessions: WorkSession[]): string | null {
+  const live = (x: WorkSession) => (x.state === 'idle' ? 0 : 1);
   const s = sessions
     .filter((x) => x.status)
-    .sort((a, b) => (b.status?.at ?? '').localeCompare(a.status?.at ?? ''))[0]?.status;
+    .sort((a, b) => live(b) - live(a) || (b.status?.at ?? '').localeCompare(a.status?.at ?? ''))[0]?.status;
   return s ? `“${s.text}”` : null;
 }
 

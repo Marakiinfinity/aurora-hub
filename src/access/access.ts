@@ -12,6 +12,7 @@ import { type Offered, offeredTo } from '../domain/contribute.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import { areaEpicsOf, areasOf, type FocusItem, focusItems, NO_PRIORITIES } from '../domain/priorities.js';
 import { hasQaLabel } from '../domain/qa.js';
+import { heldIssues, taskTargets } from '../widgets/live-agents.js';
 import type { Snapshot } from '../widgets/model.js';
 
 /**
@@ -537,26 +538,38 @@ export function scopeSnapshot(snap: Snapshot, v: Visibility): Snapshot {
       ...(p.refsIssues ? { refsIssues: p.refsIssues.filter(issueShows) } : {}),
     }));
   const seenPrs = new Set(prs.map((p) => p.number));
-  // A session's Hub calls name an issue or a PR only where the reader sees it.
-  const calls = (list: AgentSession[] | undefined) =>
-    list?.map((x) =>
-      x.hub
+  // A session's Hub calls name an issue or a PR only where the reader sees it; its status
+  // shows only where its live marker would (on a PR or an issue of the task that they see).
+  const calls = (list: AgentSession[] | undefined, statusShows: boolean) =>
+    list?.map((x) => {
+      const { status, ...rest } = x;
+      const kept: AgentSession = statusShows && status ? { ...rest, status } : rest;
+      return x.hub
         ? {
-            ...x,
+            ...kept,
             hub: x.hub.map((c) =>
               c.number == null || (c.tool === 'pull_request' ? seenPrs.has(c.number) : issueShows(c.number))
                 ? c
                 : { ...c, number: null },
             ),
           }
-        : x,
-    );
+        : kept;
+    });
+  const open = snap.prs.filter((p) => !p.isBot);
+  const issueNumbers = new Set(snap.issues.map((i) => i.number));
+  const held = heldIssues(snap.issues, snap.claims);
+  const taskShows = (r: NonNullable<Snapshot['agents']>[number]) => {
+    if (!r.task) return false;
+    const on = taskTargets(r.task, r.login, open, issueNumbers, held);
+    return (on.pr != null && seenPrs.has(on.pr)) || on.issues.some(issueShows);
+  };
   return {
     ...snap,
     agents: snap.agents?.map((r) => ({
       ...r,
-      sessions: calls(r.sessions),
-      task: r.task ? { ...r.task, sessions: calls(r.task.sessions) } : null,
+      // A main checkout session is on no card: its status is for full access only.
+      sessions: calls(r.sessions, false),
+      task: r.task ? { ...r.task, sessions: calls(r.task.sessions, taskShows(r)) } : null,
     })),
     prs,
     issues,

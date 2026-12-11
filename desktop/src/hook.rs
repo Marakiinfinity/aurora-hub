@@ -149,9 +149,12 @@ pub fn record(
                 return Ok(());
             };
             // The status its agent set, in its words, cleaned as the Hub shows it; empty clears it.
-            let status = crate::sessions::status_text(text)
-                .map(|text| crate::sessions::Status { text, at: iso(now) });
-            return crate::sessions::set_status(&dir, &id, status.as_ref());
+            // To the millisecond: calls a moment apart keep their order.
+            let status = crate::sessions::Status {
+                text: crate::sessions::status_text(text).unwrap_or_default(),
+                at: now.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+            };
+            return crate::sessions::set_status(&dir, &id, &status);
         }
         return match (place, hub_call(data, now)) {
             (Some(_), Some(call)) => crate::sessions::append_hub_call(&dir, &id, &call),
@@ -995,6 +998,29 @@ mod tests {
         let long = status().unwrap();
         assert_eq!(long.chars().count(), crate::sessions::STATUS_MAX);
         assert!(long.ends_with('…'));
+        // A call landing late, behind a newer one, changes nothing.
+        record(
+            &paths,
+            &config,
+            &set(json!({ "text": "late" })),
+            now - chrono::Duration::seconds(1),
+        )
+        .unwrap();
+        assert_eq!(status(), Some(long));
+        // Cleaned as the Hub cleans it (src/work/status.ts).
+        let clean = crate::sessions::status_text;
+        assert_eq!(
+            clean("fix\u{202e} the\u{61c} HUD\u{ad}\u{e0068}\u{85}now\u{a0}"),
+            Some("fix the HUD now".to_string())
+        );
+        assert_eq!(
+            clean("team 👩\u{200d}💻 at work"),
+            Some("team 👩\u{200d}💻 at work".to_string())
+        );
+        assert_eq!(
+            clean(&format!("{} b c", "a".repeat(78))),
+            Some(format!("{}…", "a".repeat(78)))
+        );
         // Empty clears it.
         record(&paths, &config, &set(json!({ "text": " " })), now).unwrap();
         assert_eq!(status(), None);

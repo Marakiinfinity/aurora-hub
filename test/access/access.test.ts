@@ -164,6 +164,43 @@ describe('resolveAccess', () => {
     // The full snapshot keeps them, for the rules computed on it.
     expect(numbers(snap.agents[0]?.sessions)).toEqual([7, 8, 9, null]);
   });
+
+  it("keeps a session's status only where its live marker shows: on a task whose PR or issue the reader sees", () => {
+    const qa = resolveAccess('qa-ann', ['qa'], { roles: { qa: QA_MAC }, people: {} });
+    const at = '2026-12-10T00:00:00Z';
+    const said = (text: string) => ({
+      id: 'aaaa1111',
+      state: 'working',
+      startedAt: at,
+      lastAt: at,
+      status: { text, at },
+    });
+    const row = (branch: string, text: string) => ({
+      login: 'bob',
+      machine: 'desk',
+      reportedAt: at,
+      sessions: [said(`main: ${text}`)],
+      task: { name: branch, branch, sessions: [said(text)] },
+    });
+    const snap = {
+      computedAt: at,
+      prs: [],
+      issues: [
+        { number: 7, assignees: [], labels: ['mac'], author: 'cy' },
+        { number: 8, assignees: [], labels: [], author: 'cy' },
+      ],
+      board: [],
+      activity: { merged: [], opened: [] },
+      // On #7, which they see; on #8, which they don't; on nothing.
+      agents: [row('fix/dock-7', 'on seven'), row('fix/fog-8', 'on eight'), row('feat/gaze', 'on nothing')],
+    } as unknown as Snapshot;
+    const scoped = scopeSnapshot(snap, visibilityFor(qa, snap));
+    const texts = (s: Snapshot) => s.agents.map((r) => r.task?.sessions?.[0]?.status?.text ?? null);
+    expect(texts(scoped)).toEqual(['on seven', null, null]);
+    // A main checkout session is on no card.
+    expect(scoped.agents.map((r) => r.sessions?.[0]?.status ?? null)).toEqual([null, null, null]);
+    expect(texts(snap)).toEqual(['on seven', 'on eight', 'on nothing']);
+  });
 });
 
 describe('isMaintainer', () => {

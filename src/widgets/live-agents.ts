@@ -5,7 +5,8 @@
 // ends with (`fix/screen-sleep-5698`, a habit of the Viewer's agents, no
 // rule), and on an issue its person holds (assigned or claimed) that one of
 // its sessions read or drafted on through the Hub's MCP tools. A review checkout is someone reviewing, which `reviewing` already
-// says. Pure: the snapshot computes it once, for every reader.
+// says. Each PC's newest status line its agents set (`set_status`) goes with
+// it. Pure: the snapshot computes it once, for every reader.
 
 import type { AgentStatus } from '../db/schema.js';
 import { linkedIssues } from '../domain/issue-refs.js';
@@ -22,7 +23,8 @@ export interface LiveAgent {
   /**
    * The newest status line one of those sessions' agents set (`set_status`),
    * in the agent's words: shown to whoever sees the marker (the owner's
-   * choice), never to another agent through the MCP tools or the briefing.
+   * choice), never to another agent (the MCP tools take it out, src/http/mcp.ts
+   * `withoutStatus`; the briefing never reads it).
    */
   status?: AgentStatus;
 }

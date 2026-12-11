@@ -98,7 +98,7 @@ fn hub_calls(dir: &Path, id: &str) -> Vec<HubCall> {
 }
 
 /// The status line a session's agent set with the Hub's `set_status` tool.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Status {
     pub text: String,
     pub at: String,
@@ -110,8 +110,13 @@ pub const STATUS_MAX: usize = 80;
 /// A status as the Hub shows it: printable, on one line, spaces collapsed,
 /// cut to STATUS_MAX; None when nothing is left.
 pub fn status_text(text: &str) -> Option<String> {
-    // Bidirectional controls and zero-width characters go: they could make the line read otherwise.
-    let hidden = |c: char| matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}');
+    // What shows nothing or turns the line around (src/work/status.ts HIDDEN): bidirectional
+    // marks and controls, zero-width spaces, the soft hyphen, tag characters. The joiners stay.
+    let hidden = |c: char| {
+        matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}' | '\u{200e}' | '\u{200f}'
+            | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}'
+            | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
+    };
     let plain: String = text
         .chars()
         .filter(|c| !hidden(*c))
@@ -125,6 +130,7 @@ pub fn status_text(text: &str) -> Option<String> {
         return Some(line);
     }
     let mut cut: String = line.chars().take(STATUS_MAX - 1).collect();
+    cut.truncate(cut.trim_end().len());
     cut.push('…');
     Some(cut)
 }
@@ -134,21 +140,25 @@ pub fn status_file(dir: &Path, id: &str) -> std::path::PathBuf {
     dir.join(format!("{id}.status"))
 }
 
-/// Sets the session's status, or clears it.
-pub fn set_status(dir: &Path, id: &str, status: Option<&Status>) -> std::io::Result<()> {
+/// Sets the session's status, or clears it (an empty text, kept with its
+/// time). Calls run in the background: one that lands after a newer one
+/// changes nothing.
+pub fn set_status(dir: &Path, id: &str, status: &Status) -> std::io::Result<()> {
     let file = status_file(dir, id);
-    match status {
-        Some(s) => {
-            fs::create_dir_all(dir)?;
-            crate::config::write_atomic(&file, serde_json::to_string(s)?.as_bytes())
-        }
-        None => match fs::remove_file(&file) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-            _ => Ok(()),
-        },
+    let newer = fs::read_to_string(&file)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Status>(&t).ok())
+        .and_then(|old| parse_time(&old.at))
+        .zip(parse_time(&status.at))
+        .is_some_and(|(old, new)| old > new);
+    if newer {
+        return Ok(());
     }
+    fs::create_dir_all(dir)?;
+    crate::config::write_atomic(&file, serde_json::to_string(status)?.as_bytes())
 }
 
+/// The session's status; None once cleared.
 fn status(dir: &Path, id: &str) -> Option<Status> {
     let s: Status = serde_json::from_str(&fs::read_to_string(status_file(dir, id)).ok()?).ok()?;
     parse_time(&s.at)?;

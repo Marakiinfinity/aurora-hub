@@ -95,7 +95,8 @@ and closed), `createdAt`, `updatedAt`, `closedAt`, `prs` (the open PRs that
 close it or refer to it on a `Refs #n` line, each with its lane in the pipeline, as on a person's page) and `merged` (the
 merged ones the reader may see, latest first; both kinds too) and, for an open
 issue, `agents` (the Claude sessions on it now, per PC: `login`, `machine`,
-`working`, `waiting`; [live agents](reporter.md#live-agents)). A PR's view
+`working`, `waiting`, and `status`, the newest line their agents set,
+`text` and `at`, when one did; [live agents](reporter.md#live-agents)). A PR's view
 carries its author's the same way, as `agents`. The Hub keeps no issue's
 text or comments: GitHub has them, a link away. An issue the reader may not
 see, a bot's, or one the Hub doesn't have is a 404. `github` says what the
@@ -512,7 +513,9 @@ an agent that takes tools rather than addresses, with a read token
 [signing in](#signing-in-an-agent). Its tools, all read-only
 (`readOnlyHint`) but `propose_idea`, `draft`, `discard_draft` and `set_status`, each answer what the same token reads
 or does over HTTP, as each asks the API itself with the caller's
-credentials; `set_status` alone answers without the API:
+credentials; `set_status` alone answers without the API. No answer carries
+an agent's status line (`agents[].status`), in its text or its structured
+content: another agent's free text ([Status](reporter.md#status)):
 
 | Tool            | Arguments                                                                                             | Answers as                                                                                                                                                                                      |
 | --------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
