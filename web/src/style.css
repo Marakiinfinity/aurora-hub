@@ -631,6 +631,15 @@ a:hover {
 .hint.tone-success {
   color: var(--success);
 }
+/* Settings' Showcase drafts: a month's usage, its total as the caption. */
+.usage-month {
+  margin-bottom: var(--sp-3);
+}
+.usage-month caption {
+  padding-bottom: var(--sp-1);
+  text-align: left;
+  font-weight: 600;
+}
 .segmented {
   display: inline-flex;
   gap: var(--sp-half);

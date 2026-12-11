@@ -5,9 +5,17 @@
 // a test pins `now`.
 
 import type { Db } from '../../src/db/client.js';
-import { featureIdeas, githubWrites, ideaVotes, qaRuns, showcaseDrafts } from '../../src/db/schema.js';
+import {
+  featureIdeas,
+  githubWrites,
+  ideaVotes,
+  qaRuns,
+  showcaseBackfills,
+  showcaseDrafts,
+} from '../../src/db/schema.js';
 import { TEST_STEPS_SINCE } from '../../src/domain/pr-description.js';
 import { parseTaskLines } from '../../src/domain/tasks.js';
+import { recordUsage } from '../../src/showcase/usage.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
 import {
   storeCrashRest,
@@ -357,6 +365,24 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
     title: 'The sign-in screen layout fits small windows',
     blurb: 'Its buttons no longer fall off the edge of a small window.',
     model: 'claude-haiku-5-5',
+  });
+  // What the drafts used, this month and the last, and a backfill done (Settings, showcase.spec.ts).
+  const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 15));
+  const used = (input: number, output: number) => ({ input, output, cacheRead: 0, cacheWrite: 0 });
+  await recordUsage(db, 'draft', 'claude-haiku-5-5', used(84_000, 9_100), now, 31);
+  await recordUsage(db, 'redraft', 'claude-haiku-5-5', used(8_200, 700), now, 3);
+  await recordUsage(db, 'plan', 'claude-haiku-5-5', used(12_500, 4_800), now, 2);
+  await recordUsage(db, 'draft', 'claude-haiku-5-5', used(140_000, 15_000), lastMonth, 52);
+  await recordUsage(db, 'backfill', 'claude-haiku-5-5', used(1_150_000, 128_000), lastMonth, 412);
+  await db.insert(showcaseBackfills).values({
+    batchId: 'msgbatch_e2e',
+    state: 'ended',
+    prs: 415,
+    drafted: 412,
+    failed: 3,
+    by: 'tester',
+    startedAt: lastMonth.toISOString(),
+    endedAt: new Date(lastMonth.getTime() + 40 * 60_000).toISOString(),
   });
   // qa-cy's test of #936 under way, started before its PR's author reworded step 2: the page
   // offers the new steps, step 1's result kept.

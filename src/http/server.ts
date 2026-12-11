@@ -54,7 +54,7 @@ export interface ServerDeps {
    * The Showcase's drafter, when it drafts (a Claude API key): its drafts
    * shown to the editors only then, and redrafted with their hint.
    */
-  drafter?: Pick<ShowcaseDrafter, 'redraft' | 'planRelease'>;
+  drafter?: Pick<ShowcaseDrafter, 'redraft' | 'planRelease' | 'backfillOverview' | 'lastBackfill' | 'startBackfill'>;
   /** The write path (docs/writes.md): its switches, and the worker to wake when a write is queued. */
   writes?: {
     claims: boolean;
@@ -265,6 +265,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
       drafter: deps.drafter,
+      owners,
       showcase: pages.showcase,
     });
     await registerPlan(app, { widgets: deps.widgets, teamMembers: members, viewAs });

@@ -92,6 +92,8 @@ const app = await buildServer({
             ]
           : [],
     }),
+    // A Batch API that sends nothing: the fixtures have no release older than the drafted ones.
+    batches: { submit: async () => 'msgbatch_e2e', state: async () => 'ended', results: async function* () {} },
   }),
   bus,
   widgets,
