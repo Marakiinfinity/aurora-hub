@@ -3,7 +3,8 @@
 
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { recentAccessLog } from '../../src/access/store.js';
+import { EVERYTHING } from '../../src/access/access.js';
+import { recentAccessLog, setAccessRule } from '../../src/access/store.js';
 import { createApiToken } from '../../src/auth/api-tokens.js';
 import { ownersOf } from '../../src/auth/roster.js';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
@@ -32,7 +33,14 @@ const DANA = { id: 8, login: 'Dana', name: null, avatarUrl: null };
 
 function issue(
   n: number,
-  o: { status?: string; assignees?: string[]; labels?: string[]; type?: string; priority?: string } = {},
+  o: {
+    status?: string;
+    assignees?: string[];
+    labels?: string[];
+    type?: string;
+    priority?: string;
+    parent?: number;
+  } = {},
 ) {
   return {
     id: `I_${n}`,
@@ -49,7 +57,7 @@ function issue(
     labels: { nodes: (o.labels ?? []).map((name) => ({ name })) },
     milestone: null,
     issueType: o.type ? { name: o.type } : null,
-    parent: null,
+    parent: o.parent ? { number: o.parent } : null,
     subIssuesSummary: { total: 0, completed: 0 },
     issueFieldValues: { nodes: [] },
     projectItems: {
@@ -367,6 +375,42 @@ describe('the contributor view', () => {
     expect((await recentLog(db)).map((l) => `${l.by} ${l.text}`)).toContain(
       'pm offered devs the open issues of their assigned labels and epics',
     );
+  });
+
+  it("lets a dev, a maintainer or a contributor claim an epic's free issue in Todo or In progress, among what they see", async () => {
+    for (const i of [
+      issue(40, { type: 'Epic' }),
+      issue(41, { parent: 40 }),
+      issue(42, { parent: 40, status: 'In progress' }),
+      issue(43, { parent: 40, status: 'Triage' }),
+      issue(44, { parent: 40, assignees: ['pm'] }),
+    ])
+      await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
+    cookies.quinn = await createSession(db, { id: 9, login: 'quinn', name: null, avatarUrl: null }, NOW, ['qa']);
+    await widgets.refresh();
+    // His rule shows him only his own: the epic's issues aren't his to see, nor to claim.
+    expect((await send('bob', 'PUT', '/api/contribute/claims/41')).statusCode).toBe(404);
+    await setAccessRule(db, { role: 'dev' }, EVERYTHING, 'pm');
+    await widgets.refresh();
+    // Neither offered to him nor in his areas: under an epic, his to take.
+    expect((await send('bob', 'PUT', '/api/contribute/claims/41')).statusCode).toBe(204);
+    expect(claimed(await get('pm'), 'bob')).toEqual([41]);
+    // Triage isn't ready to take; #44 is pm's.
+    expect((await send('bob', 'PUT', '/api/contribute/claims/43')).statusCode).toBe(404);
+    expect((await send('bob', 'PUT', '/api/contribute/claims/44')).json()).toEqual({
+      error: '#44 is not offered to you',
+    });
+    // A QA has no claim of their own.
+    expect((await send('quinn', 'PUT', '/api/contribute/claims/42')).statusCode).toBe(404);
+    // The same for a contributor.
+    expect((await send('carla', 'PUT', '/api/contribute/claims/42')).statusCode).toBe(404);
+    await setAccessRule(db, { role: 'contributor' }, EVERYTHING, 'pm');
+    await widgets.refresh();
+    expect((await send('carla', 'PUT', '/api/contribute/claims/42')).statusCode).toBe(204);
+    // Taken: the next is told so.
+    expect((await send('dana', 'PUT', '/api/contribute/claims/41')).json()).toEqual({
+      error: '#41 is claimed already',
+    });
   });
 
   it("keeps the offers of a contributor's Areas under exceptions showing them nothing", async () => {

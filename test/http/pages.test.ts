@@ -239,9 +239,26 @@ describe('the page routes', () => {
     expect(m.epic).toMatchObject({ number: 20, type: 'Epic', sub: { total: 3, done: 1 } });
     expect(m.open).toMatchObject([{ status: 'In progress', items: [{ number: 21 }] }]);
     expect(m.closed.map((i: { number: number }) => i.number)).toEqual([22]);
+    // #21 is alice's: nothing to claim.
+    expect(m.claimable).toEqual([]);
     expect((await get('/api/epics/24')).statusCode).toBe(404); // not an epic
     expect((await get('/api/epics/999')).statusCode).toBe(404);
     expect((await get('/api/epics/0')).statusCode).toBe(400);
+  });
+
+  it("say which of an epic's issues the reader may claim: free, in Todo or In progress", async () => {
+    for (const i of [
+      issue(25, { parent: 20, status: 'Todo' }),
+      issue(26, { parent: 20, status: 'In progress' }),
+      issue(27, { parent: 20, status: 'Triage' }),
+    ])
+      await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
+    await widgets.refresh();
+    expect([...(await get('/api/epics/20')).json().claimable].sort()).toEqual([25, 26]);
+    // Claimed: hers now, no longer free.
+    await claimIssue(db, 25, 'alice');
+    await widgets.refresh();
+    expect((await get('/api/epics/20')).json().claimable).toEqual([26]);
   });
 
   it('give a milestone: its issues by column, its epics apart', async () => {

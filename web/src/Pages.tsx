@@ -25,7 +25,7 @@ import { useOpenPr } from './PrPanel';
 import { PrList } from './PrRow';
 import { epicPath, follow, navigate, prPath, setLens, signIn, teamPath } from './route';
 import { type GrantAnswer, openSettingsAt } from './Settings';
-import { WorkList } from './Today';
+import { ClaimButton, WorkList } from './Today';
 import { Ago, Since } from './time';
 import { setPageTitle } from './title';
 import type {
@@ -218,7 +218,8 @@ function Meter({ done, total }: { done: number; total: number }) {
   );
 }
 
-function IssueRow({ i }: { i: PageIssue }) {
+/** `end`: what the row ends with, as an epic's Claim. */
+function IssueRow({ i, end }: { i: PageIssue; end?: ReactNode }) {
   const epic = i.type === 'Epic';
   return (
     <li className="pr">
@@ -252,6 +253,7 @@ function IssueRow({ i }: { i: PageIssue }) {
         )}
         {i.pr ? <IssuePr p={i.pr} /> : null}
         <span className="ago">{i.state === 'closed' ? <Ago at={i.closedAt} /> : <Ago at={i.updatedAt} />}</span>
+        {end}
       </div>
     </li>
   );
@@ -266,7 +268,7 @@ function IssuePr({ p }: { p: PlacedPr }) {
   );
 }
 
-function Groups({ groups, empty }: { groups: IssueGroup[]; empty: string }) {
+function Groups({ groups, empty, end }: { groups: IssueGroup[]; empty: string; end?: (i: PageIssue) => ReactNode }) {
   if (!groups.length) return <p className="empty">{empty}</p>;
   return (
     <>
@@ -277,7 +279,7 @@ function Groups({ groups, empty }: { groups: IssueGroup[]; empty: string }) {
           </h3>
           <ul className="prs">
             {g.items.map((i) => (
-              <IssueRow key={i.number} i={i} />
+              <IssueRow key={i.number} i={i} end={end?.(i)} />
             ))}
           </ul>
         </div>
@@ -442,6 +444,9 @@ function MergedLine({ m }: { m: PersonModel['merged'][number] }) {
 
 export function EpicPage({ number }: { number: number }) {
   const { data, error } = usePage<EpicPageModel>(`/api/epics/${number}`);
+  // A free one is claimed from its row; not under View as, where the claim would be the planner's.
+  const viewAs = !!useViewAs();
+  const claimable = new Set(viewAs ? [] : (data?.claimable ?? []));
   useTitle(data ? `${data.epic.title}` : `Epic #${number}`);
   return (
     <Shell title={data ? `Epic #${number} · ${data.epic.title}` : `Epic #${number}`} github={data?.epic.url}>
@@ -471,7 +476,11 @@ export function EpicPage({ number }: { number: number }) {
             </div>
           </section>
           <Section title="Open" count={countOf(data.open)}>
-            <Groups groups={data.open} empty="No open sub-issue." />
+            <Groups
+              groups={data.open}
+              empty="No open sub-issue."
+              end={(i) => (claimable.has(i.number) ? <ClaimButton n={i.number} /> : null)}
+            />
           </Section>
           <Section title="Closed lately" count={data.closed.length}>
             <Issues items={data.closed} empty="None closed yet." />

@@ -586,7 +586,12 @@ milestone opens its page from its card's title; all three from search.
 - **An epic** (`/epic/<n>`): how many of its sub-issues are closed (GitHub's
   count), who has its open ones, the open ones by board column with the PR
   closing each (an active one before one on hold, then the furthest along),
-  and the latest 20 closed.
+  and the latest 20 closed. A dev, a maintainer or a contributor gets
+  **Claim** at the end of each open sub-issue in Todo or In progress that
+  nobody is assigned or claiming, among what their access shows: a claim
+  as on Contribute ([writes](writes.md#claims)), theirs at once, taken from
+  everyone else. Not under View as. QA, community managers and planners
+  without one of those roles claim nothing here.
 - **A milestone** (`/milestone/<n>`): its progress (GitHub's counts, which
   take in every issue in it), due date (overdue once that day has passed,
   as on the Milestones card), who has its open issues, its epics, then its

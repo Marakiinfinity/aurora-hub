@@ -247,8 +247,9 @@ the latest snapshot and the rows it doesn't hold:
   someone with nothing open gets empty lists. A login GitHub wouldn't allow
   is a 400.
 - `GET /api/epics/:number`: `epic`, `open` (its open sub-issues by board
-  column), `closed` (the latest 20) and `people` (who has its open ones). Not
-  an epic, or unknown: a 404.
+  column), `closed` (the latest 20), `people` (who has its open ones) and
+  `claimable` (the numbers of its open ones the reader may claim:
+  `PUT /api/contribute/claims/:number`). Not an epic, or unknown: a 404.
 - `GET /api/milestones/:number`: `milestone` (with `overdue`), `open`,
   `closed`, `epics` and `people`. Unknown: a 404.
 
@@ -402,12 +403,12 @@ and whose the next one is: `you`, `team`, `line` or null), `description`
 `merged` (they have contributed: GitHub's association on a PR of theirs,
 or a merged PR of theirs the Hub has) and `repo` (`{ url, defaultBranch }`).
 
-| Request                                        | Does                                                                                                                                | Token |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `PUT /api/contribute/offers/:number/:login`    | Offers an open issue nobody is assigned to someone: planners                                                                        | no    |
-| `DELETE /api/contribute/offers/:number/:login` | Withdraws it (a claim of it stays): planners                                                                                        | no    |
-| `PUT /api/contribute/claims/:number`           | Claims an issue offered to you, or an unassigned one of your areas as a dev with the devs' offers on: yours, offered to no one else | no    |
-| `DELETE /api/contribute/claims/:number`        | Lets your claim go; a planner: anyone's                                                                                             | no    |
+| Request                                        | Does                                                                                                                                                                                                                         | Token |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `PUT /api/contribute/offers/:number/:login`    | Offers an open issue nobody is assigned to someone: planners                                                                                                                                                                 | no    |
+| `DELETE /api/contribute/offers/:number/:login` | Withdraws it (a claim of it stays): planners                                                                                                                                                                                 | no    |
+| `PUT /api/contribute/claims/:number`           | Claims an issue offered to you, an unassigned one of your areas as a dev with the devs' offers on, or a free one in Todo or In progress under an epic as a dev, a maintainer or a contributor: yours, offered to no one else | no    |
+| `DELETE /api/contribute/claims/:number`        | Lets your claim go; a planner: anyone's                                                                                                                                                                                      | no    |
 
 An issue assigned, claimed, an epic or not open answers 409 to the offer; a
 claim of an issue not offered to you, 404, and of one someone claimed

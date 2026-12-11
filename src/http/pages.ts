@@ -2,7 +2,7 @@
 //
 //   GET /api/people/:login       their work by stage, epics, agents, merges
 //   GET /api/issues/:number      one issue: its column, Priority, people, epic and its PRs (closing or Refs)
-//   GET /api/epics/:number       an epic's sub-issues by board column, with their PRs
+//   GET /api/epics/:number       an epic's sub-issues by board column, with their PRs, and which the reader may claim
 //   GET /api/milestones/:number  a milestone's issues the same way, and its epics
 //   GET /api/qa                  the issues given to a QA, and what each QA has done
 //   GET /api/releases?count=     the newest stable releases and the PRs merged in each (&brief=1: counts only)
@@ -17,6 +17,7 @@
 
 import { and, desc, eq, gte, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { epicOpenIn } from '../access/access.js';
 import type {} from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
 import type { TeamMember } from '../auth/team.js';
@@ -355,7 +356,8 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
             .select()
             .from(issues)
             .where(and(eq(issues.repoId, id), eq(issues.number, n)));
-    const { snap, v } = await o.widgets.view(viewerOf(req));
+    const viewer = viewerOf(req);
+    const { snap, v } = await o.widgets.view(viewer);
     if (!epic || !isEpic(epic) || !human(epic) || !v.issue(epic))
       return reply.code(404).send({ error: `no epic #${n}` });
     const subs = await o.db
@@ -365,7 +367,14 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       .limit(ISSUES_LIMIT);
     const shown = subs.filter((i) => human(i) && v.issue(i));
     // A claim counts as the assignment, as in the widgets (src/domain/contribute.ts); an epic is never offered.
-    return buildEpic(pageRow(epic), withClaims(shown, snap.claims ?? []).map(pageRow), snap, new Date(snap.computedAt));
+    // Claim on a free one, as PUT /api/contribute/claims takes it (src/http/contribute.ts).
+    return buildEpic(
+      pageRow(epic),
+      withClaims(shown, snap.claims ?? []).map(pageRow),
+      snap,
+      new Date(snap.computedAt),
+      epicOpenIn(viewer.roles, snap),
+    );
   });
 
   app.get('/api/issues/:number', guarded, async (req, reply) => {

@@ -91,7 +91,10 @@ QA sorts it.
 ## Claims
 
 A contributor claims an issue offered to them on Contribute (the
-[dashboard](dashboard.md#contribute)). With `writes.claims` on:
+[dashboard](dashboard.md#contribute)); a dev, a maintainer or a contributor
+claims a free sub-issue from its epic's page too
+([dashboard](dashboard.md#people-epics-and-milestones)). With
+`writes.claims` on:
 
 - The claim is made in the Hub at once, as before, then the Hub assigns
   them on GitHub. While it is queued, Contribute says so; once done, the
