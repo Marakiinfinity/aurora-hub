@@ -43,6 +43,8 @@ test("a contributor's sidebar offers Pulse, Builds, Releases and the project, as
   await expect(nav.getByRole('link')).toHaveText([
     /^Contribute/,
     'My machines',
+    // Their own PCs' lanes (src/work/lanes.ts).
+    'My agents',
     'Pulse',
     'Builds',
     // Every merged PR, whatever their rule (the owner's choice).

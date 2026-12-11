@@ -18,8 +18,11 @@ import { iso } from '../state/pr-state-store.js';
 export const KEEP_DAYS = 14;
 /** The spans the page offers, in days. */
 export const LANE_DAYS = [1, 7, 14] as const;
-/** Reports come every minute: two missed, and the PC was off in between. */
-export const GAP_MS = 3 * 60_000;
+/**
+ * Reports come a minute after the last one ended: past four missed (a slow
+ * report, a restart of the Hub), the PC was off in between.
+ */
+export const GAP_MS = 5 * 60_000;
 
 export type LaneState = 'working' | 'waiting' | 'idle' | 'none';
 const RANK: Record<LaneState, number> = { waiting: 3, working: 2, idle: 1, none: 0 };
@@ -118,6 +121,7 @@ export interface LaneSegment {
   from: string;
   until: string;
   state: LaneState;
+  /** Where its sessions ran, the most urgent first: MAX_PLACES at most. */
   places: SpanPlace[];
 }
 
@@ -130,12 +134,17 @@ export interface LanePr {
 
 export interface Lane {
   machine: string;
+  /** Its stretches, at most SLOTS: each the most urgent state of its time. */
   segments: LaneSegment[];
   prs: LanePr[];
   /** Its last report in the span. */
   lastAt: string;
-  /** It reported within GAP_MS: its last segment runs on to now. */
+  /** It reported within GAP_MS: its last stretch runs to now. */
   live: boolean;
+  /** Its state at its last report; off when it isn't live. */
+  current: LaneState | 'off';
+  /** Its time in each state over the span, in milliseconds, from the spans themselves. */
+  totals: Record<LaneState, number>;
 }
 
 export interface LanesModel {
@@ -158,6 +167,86 @@ export interface LanePrInput {
 }
 
 /**
+ * A lane's stretches at most: the span cut in as many slots, each taking the
+ * most urgent state of its time (a short wait still shows), like ones next
+ * to each other joined. 24 hours: a slot of 86 seconds, about a report.
+ */
+export const SLOTS = 1000;
+export const MAX_PLACES = 8;
+
+function joinPlaces(into: Map<string, SpanPlace>, places: SpanPlace[]) {
+  for (const p of places) {
+    const had = into.get(p.name);
+    if (!had) into.set(p.name, p);
+    else
+      into.set(p.name, {
+        ...had,
+        branch: had.branch ?? p.branch,
+        state: RANK[p.state] > RANK[had.state] ? p.state : had.state,
+        sessions: Math.max(had.sessions, p.sessions),
+      });
+  }
+}
+
+const placesOf = (m: Map<string, SpanPlace>) =>
+  [...m.values()].sort((a, b) => RANK[b.state] - RANK[a.state] || a.name.localeCompare(b.name)).slice(0, MAX_PLACES);
+
+/** One PC's spans, the oldest first, as a lane over [since, now]. */
+function laneOf(machine: string, spans: SpanRow[], since: number, now: number): Lane {
+  const lastAt = spans.reduce(
+    (m, r) => (Date.parse(r.untilAt) > Date.parse(m) ? r.untilAt : m),
+    spans[0]?.untilAt ?? '',
+  );
+  const live = now - Date.parse(lastAt) <= GAP_MS;
+  const last = spans[spans.length - 1];
+  const totals: Record<LaneState, number> = { working: 0, waiting: 0, idle: 0, none: 0 };
+  const width = (now - since) / SLOTS;
+  const slots: { rank: number; state: LaneState; places: Map<string, SpanPlace> }[] = [];
+  spans.forEach((r, i) => {
+    const from = Math.max(Date.parse(r.fromAt), since);
+    // A live PC's last stretch runs to now, as its next report will say.
+    const until = Math.min(live && i === spans.length - 1 ? now : Date.parse(r.untilAt), now);
+    if (until < from) return;
+    totals[r.state] += until - from;
+    const first = Math.min(Math.floor((from - since) / width), SLOTS - 1);
+    const end = Math.min(Math.max(Math.ceil((until - since) / width), first + 1), SLOTS);
+    for (let k = first; k < end; k++) {
+      const slot = slots[k];
+      if (!slot) slots[k] = { rank: RANK[r.state], state: r.state, places: new Map() };
+      else if (RANK[r.state] > slot.rank) Object.assign(slot, { rank: RANK[r.state], state: r.state });
+      joinPlaces((slots[k] as (typeof slots)[number]).places, r.places);
+    }
+  });
+  // Slots next to each other in one state make one stretch.
+  const runs: { from: number; until: number; state: LaneState; places: Map<string, SpanPlace> }[] = [];
+  for (let k = 0; k < SLOTS; k++) {
+    const slot = slots[k];
+    if (!slot) continue;
+    const start = since + k * width;
+    const prev = runs[runs.length - 1];
+    if (prev && prev.state === slot.state && slots[k - 1]) {
+      prev.until = start + width;
+      joinPlaces(prev.places, [...slot.places.values()]);
+    } else runs.push({ from: start, until: start + width, state: slot.state, places: new Map(slot.places) });
+  }
+  const segments: LaneSegment[] = runs.map((r) => ({
+    from: new Date(r.from).toISOString(),
+    until: new Date(r.until).toISOString(),
+    state: r.state,
+    places: placesOf(r.places),
+  }));
+  return {
+    machine,
+    segments,
+    prs: [],
+    lastAt,
+    live,
+    current: live && last ? last.state : 'off',
+    totals,
+  };
+}
+
+/**
  * The lanes from the spans: a lane per PC, its people with the latest
  * activity first. Each PR goes on its author's PC whose task had its branch
  * in the span, or else on their PC last active; someone with no PC in the
@@ -169,51 +258,35 @@ export function buildLanes(
   o: { since: Date; now: Date; days: number; team: boolean },
 ): LanesModel {
   const since = o.since.getTime();
-  const byPerson = new Map<string, { login: string; lanes: Map<string, Lane> }>();
+  const now = o.now.getTime();
+  const byPerson = new Map<string, { login: string; pcs: Map<string, SpanRow[]> }>();
   for (const r of rows) {
     const key = r.login.toLowerCase();
-    const person = byPerson.get(key) ?? { login: r.login, lanes: new Map<string, Lane>() };
+    const person = byPerson.get(key) ?? { login: r.login, pcs: new Map<string, SpanRow[]>() };
     byPerson.set(key, person);
-    const lane = person.lanes.get(r.machine) ?? {
-      machine: r.machine,
-      segments: [],
-      prs: [],
-      lastAt: r.untilAt,
-      live: false,
-    };
-    person.lanes.set(r.machine, lane);
-    lane.segments.push({
-      from: new Date(Math.max(Date.parse(r.fromAt), since)).toISOString(),
-      until: r.untilAt,
-      state: r.state,
-      places: r.places,
-    });
-    if (Date.parse(r.untilAt) > Date.parse(lane.lastAt)) lane.lastAt = r.untilAt;
+    person.pcs.set(r.machine, [...(person.pcs.get(r.machine) ?? []), r]);
   }
-  for (const p of byPerson.values())
-    for (const lane of p.lanes.values()) lane.live = o.now.getTime() - Date.parse(lane.lastAt) <= GAP_MS;
-
-  const inSpan = (t: string | null): t is string =>
-    t != null && Date.parse(t) >= since && Date.parse(t) <= o.now.getTime();
-  for (const pr of prs) {
-    const person = pr.author ? byPerson.get(pr.author.toLowerCase()) : undefined;
-    if (!person) continue;
-    const lanes = [...person.lanes.values()].sort((a, b) => Date.parse(b.lastAt) - Date.parse(a.lastAt));
-    const branch = pr.headRef;
-    const lane =
-      (branch ? lanes.find((l) => l.segments.some((s) => s.places.some((x) => x.branch === branch))) : undefined) ??
-      lanes[0];
-    if (!lane) continue;
-    if (inSpan(pr.createdAt)) lane.prs.push({ number: pr.number, title: pr.title, kind: 'opened', at: pr.createdAt });
-    if (inSpan(pr.mergedAt)) lane.prs.push({ number: pr.number, title: pr.title, kind: 'merged', at: pr.mergedAt });
-  }
-
-  const people = [...byPerson.values()].map((p) => ({
-    login: p.login,
-    lanes: [...p.lanes.values()]
-      .map((l) => ({ ...l, prs: l.prs.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)) }))
-      .sort((a, b) => Date.parse(b.lastAt) - Date.parse(a.lastAt) || a.machine.localeCompare(b.machine)),
-  }));
+  const people = [...byPerson.entries()].map(([key, p]) => {
+    const lanes = [...p.pcs.entries()]
+      .map(([machine, spans]) => ({
+        lane: laneOf(machine, spans, since, now),
+        branches: new Set(spans.flatMap((r) => r.places.flatMap((x) => (x.branch ? [x.branch] : [])))),
+      }))
+      .sort(
+        (a, b) => Date.parse(b.lane.lastAt) - Date.parse(a.lane.lastAt) || a.lane.machine.localeCompare(b.lane.machine),
+      );
+    const inSpan = (t: string | null): t is string => t != null && Date.parse(t) >= since && Date.parse(t) <= now;
+    for (const pr of prs) {
+      if (pr.author?.toLowerCase() !== key) continue;
+      const branch = pr.headRef;
+      const lane = ((branch ? lanes.find((l) => l.branches.has(branch)) : undefined) ?? lanes[0])?.lane;
+      if (!lane) continue;
+      if (inSpan(pr.createdAt)) lane.prs.push({ number: pr.number, title: pr.title, kind: 'opened', at: pr.createdAt });
+      if (inSpan(pr.mergedAt)) lane.prs.push({ number: pr.number, title: pr.title, kind: 'merged', at: pr.mergedAt });
+    }
+    for (const l of lanes) l.lane.prs.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    return { login: p.login, lanes: lanes.map((l) => l.lane) };
+  });
   people.sort(
     (a, b) =>
       Date.parse(b.lanes[0]?.lastAt ?? '') - Date.parse(a.lanes[0]?.lastAt ?? '') || a.login.localeCompare(b.login),

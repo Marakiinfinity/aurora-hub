@@ -56,7 +56,7 @@ afterEach(async () => {
   await close();
 });
 
-async function reportAs(user: typeof ALICE, roles: string[], machine: string, state: 'working' | 'waiting') {
+async function reportAs(user: typeof ALICE, roles: string[], machine: string, state: 'working' | 'waiting' | null) {
   await createSession(db, user, new Date(), roles);
   const token = (await createApiToken(db, user.id, machine, new Date(), 'report'))?.token as string;
   const res = await app.inject({
@@ -69,7 +69,9 @@ async function reportAs(user: typeof ALICE, roles: string[], machine: string, st
         {
           name: 'gaze',
           branch: 'feat/gaze',
-          sessions: [{ id: 'abcd', state, startedAt: new Date().toISOString(), lastAt: new Date().toISOString() }],
+          sessions: state
+            ? [{ id: 'abcd', state, startedAt: new Date().toISOString(), lastAt: new Date().toISOString() }]
+            : [],
         },
       ],
     },
@@ -94,16 +96,28 @@ describe('GET /api/agents/lanes', () => {
     const lanes = Object.fromEntries(
       team.people.flatMap((p) => p.lanes.map((l) => [`${p.login}/${l.machine}`, l.segments.map((s) => s.state)])),
     );
-    expect(lanes).toEqual({ 'alice/desk': ['working', 'waiting'], 'cy/cy-pc': ['working'] });
+    // Both of alice's reports fall in one slot of the day's 1,000: the wait shows.
+    expect(lanes).toEqual({ 'alice/desk': ['waiting'], 'cy/cy-pc': ['working'] });
     const desk = team.people.find((p) => p.login === 'alice')?.lanes[0];
     expect(desk?.live).toBe(true);
     expect(desk?.prs.map((p) => [p.number, p.kind])).toEqual([[44, 'opened']]);
-    expect(desk?.segments[1]?.places).toEqual([{ name: 'gaze', branch: 'feat/gaze', state: 'waiting', sessions: 1 }]);
+    expect(desk?.segments[0]?.places).toEqual([{ name: 'gaze', branch: 'feat/gaze', state: 'waiting', sessions: 1 }]);
+    expect(desk?.current).toBe('waiting');
 
     const own = (await read(CY, ['contributor'], '?days=7')).json() as LanesModel;
     expect(own.team).toBe(false);
     expect(own.days).toBe(7);
     expect(own.people.map((p) => p.login)).toEqual(['cy']);
+
+    // A QA or a community manager alone: their own, as a contributor.
+    for (const roles of [['qa'], ['community']])
+      expect(((await read(CY, roles)).json() as LanesModel).team).toBe(false);
+
+    // A report with no session: the PC was on, with none.
+    await reportAs(ALICE, ['dev'], 'desk', null);
+    const after = (await read(ALICE, ['dev'])).json() as LanesModel;
+    const lane = after.people.find((p) => p.login === 'alice')?.lanes[0];
+    expect(lane?.current).toBe('none');
 
     expect((await read(ALICE, ['dev'], '?days=3')).statusCode).toBe(400);
     expect((await app.inject({ url: '/api/agents/lanes' })).statusCode).toBe(401);

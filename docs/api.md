@@ -899,13 +899,15 @@ yours now.
 `GET /api/agents/lanes?days=1|7|14` is the [Agents page](dashboard.md#agents)
 (1 when left out, 400 for another): `{ since, now, days, team, people:
 [{ login, lanes: [{ machine, segments: [{ from, until, state, places }],
-prs: [{ number, title, kind, at }], lastAt, live }] }] }`. `state` is
-`working`, `waiting`, `idle` or `none`; `places` are `{ name, branch, state,
-sessions }` (name `""` for the main checkout); `kind` is `opened` or
-`merged`; `live` means the PC reported in the last 3 minutes, its last
-segment running on to now. `team` is true for devs, maintainers and
-planners, who get everyone's PCs; anyone else gets their own
-([lanes](reporter.md#lanes)).
+prs: [{ number, title, kind, at }], lastAt, live, current, totals }] }] }`.
+`state` is `working`, `waiting`, `idle` or `none`; `segments` are at most
+1,000, each slot the most urgent state of its time; `places` are `{ name,
+branch, state, sessions }` (name `""` for the main checkout, 8 at most);
+`kind` is `opened` or `merged`; `live` means the PC reported in the last 5
+minutes, its last segment then ending now; `current` is its state at its
+last report, `off` when not live; `totals` its milliseconds in each state
+over the span. `team` is true for devs, maintainers and planners, who get
+everyone's PCs; anyone else gets their own ([lanes](reporter.md#lanes)).
 
 `GET /api/work/act` is the desktop app's tray ([desktop](desktop.md)): `act`
 (the Act now count, the sidebar badge's) and `notices`, for each item in

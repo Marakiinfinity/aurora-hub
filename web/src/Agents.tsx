@@ -1,10 +1,10 @@
 // The Agents page (/agents; src/work/lanes.ts, GET /api/agents/lanes): a lane
-// per PC that runs the desktop app, its Claude sessions over the last day,
+// per PC that runs a reporter, its Claude sessions over the last day,
 // week or two: working, waiting for its human, idle, on with no session, or
 // blank where it didn't report; the PRs its person opened and merged on it.
 // The team's for devs, maintainers and planners, one's own for anyone else
-// (the owner's choice). Read again whenever Work in progress is pushed (a
-// report came) and every minute, so the right edge is now.
+// (the owner's choice). Read again every minute, as reports come, so the
+// right edge is now.
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -12,8 +12,7 @@ import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
 import { prPath, signIn } from './route';
 import { setPageTitle } from './title';
-import type { Lane, LaneSegment, LaneState, LanesModel, SpanPlace, WorkModel } from './types';
-import { useWidget } from './widgets';
+import type { Lane, LaneSegment, LaneState, LanesModel, SpanPlace } from './types';
 
 const SPANS = [
   { days: 1, label: '24 hours' },
@@ -45,28 +44,15 @@ export function duration(ms: number): string {
 const placeText = (p: SpanPlace) =>
   `${p.name || 'main checkout'}${p.branch ? ` (${p.branch})` : ''}: ${p.state}${p.sessions > 1 ? `, ${p.sessions} sessions` : ''}`;
 
-/** A lane's time in each state over the span, a live lane's last stretch running to now. */
-function totals(lane: Lane, now: number): Record<LaneState, number> {
-  const out: Record<LaneState, number> = { working: 0, waiting: 0, idle: 0, none: 0 };
-  lane.segments.forEach((s, i) => {
-    const end = lane.live && i === lane.segments.length - 1 ? now : Date.parse(s.until);
-    out[s.state] += Math.max(0, end - Date.parse(s.from));
-  });
-  return out;
-}
-
-function summary(lane: Lane, now: number): string {
-  const t = totals(lane, now);
+/** Its time working and waiting over the span, from the server's totals. */
+function summary(lane: Lane): string {
+  const t = lane.totals;
   const parts = (['working', 'waiting'] as const).filter((s) => t[s] >= 60_000).map((s) => `${duration(t[s])} ${s}`);
   return parts.length ? parts.join(' · ') : 'no work';
 }
 
 /** Its state now, in a word: beside the PC's name. */
-function nowText(lane: Lane): string {
-  const last = lane.segments[lane.segments.length - 1];
-  if (!lane.live || !last) return 'off';
-  return last.state === 'none' ? 'on, no session' : last.state;
-}
+const nowText = (lane: Lane) => (lane.current === 'none' ? 'on, no session' : lane.current);
 
 function Track({ lane, since, now, days }: { lane: Lane; since: number; now: number; days: number }) {
   const openPr = useOpenPr();
@@ -75,7 +61,7 @@ function Track({ lane, since, now, days }: { lane: Lane; since: number; now: num
   const width = (a: number, b: number) => `${(Math.max(b - a, 0) / span) * 100}%`;
   const seg = (s: LaneSegment, i: number) => {
     const from = Date.parse(s.from);
-    const until = lane.live && i === lane.segments.length - 1 ? now : Date.parse(s.until);
+    const until = Date.parse(s.until);
     const title = [`${STATE[s.state]} · ${when(from, days)} – ${when(until, days)}`, ...s.places.map(placeText)].join(
       '\n',
     );
@@ -83,13 +69,15 @@ function Track({ lane, since, now, days }: { lane: Lane; since: number; now: num
       <span
         key={`${s.from}-${i}`}
         className={`lane-seg lane-${s.state}`}
+        aria-hidden="true"
         style={{ left: pct(from), width: width(from, until) }}
         title={title}
       />
     );
   };
   return (
-    <div className="lane-track" role="img" aria-label={`${lane.machine}: now ${nowText(lane)}; ${summary(lane, now)}`}>
+    // Its name, state now and totals are the row's text beside it; its stretches are drawn only, its PR marks links.
+    <div className="lane-track">
       {lane.segments.map(seg)}
       {lane.prs.map((p) => (
         <a
@@ -122,8 +110,8 @@ export function ticksOf(since: number, now: number, days: number): number[] {
     if (t.getTime() < since) t.setDate(t.getDate() + 1);
     for (; t.getTime() <= now; t.setDate(t.getDate() + (days > 7 ? 2 : 1))) out.push(t.getTime());
   }
-  // None under the "now" at the right end.
-  return out.filter((x) => (now - x) / (now - since) > 0.06);
+  // None under the "now" at the right end, nor spilling out at the left.
+  return out.filter((x) => (now - x) / (now - since) > 0.06 && (x - since) / (now - since) > 0.03);
 }
 
 function Axis({ since, now, days }: { since: number; now: number; days: number }) {
@@ -145,11 +133,10 @@ export function AgentsPage() {
     return () => setPageTitle(null);
   }, []);
   const [days, setDays] = useState<number>(1);
-  // Work in progress is pushed after every report: the lanes are read again then.
-  const { data: work } = useWidget<WorkModel>('work');
+  // Reports come every minute: so are the lanes read again, whatever the number of PCs.
   const path = `/api/agents/lanes?days=${days}`;
   const { data, error } = useQuery<LanesModel>({
-    queryKey: ['lanes', path, work?.computedAt],
+    queryKey: ['lanes', path],
     placeholderData: keepPreviousData,
     refetchInterval: 60_000,
     retry: (n, e) => n < 2 && !/^4\d\d$/.test((e as Error).message),
@@ -179,13 +166,13 @@ export function AgentsPage() {
   const since = Date.parse(data.since);
   const now = Date.parse(data.now);
   const lanes = data.people.flatMap((p) => p.lanes);
-  const count = (s: LaneState) => lanes.filter((l) => l.live && l.segments[l.segments.length - 1]?.state === s).length;
+  const count = (s: LaneState) => lanes.filter((l) => l.current === s).length;
   const spanText = SPANS.find((s) => s.days === data.days)?.label ?? `${data.days} days`;
   return (
     <div className="page agents-page">
       <div className="agents-head">
         <p className="muted agents-lead">
-          {data.team ? "The team's PCs" : 'Your PCs'} that run the desktop app, their Claude sessions over the last{' '}
+          {data.team ? "The team's PCs" : 'Your PCs'} that run a reporter, their Claude sessions over the last{' '}
           {spanText}
           {lanes.length
             ? `: ${lanes.length} PC${lanes.length === 1 ? '' : 's'}, ${count('working')} working and ${count('waiting')} waiting now`
@@ -227,15 +214,15 @@ export function AgentsPage() {
                   </span>
                 </div>
                 <Track lane={lane} since={since} now={now} days={data.days} />
-                <span className="muted lane-total">{summary(lane, now)}</span>
+                <span className="muted lane-total">{summary(lane)}</span>
               </div>
             )),
           )}
         </section>
       ) : (
         <p className="empty">
-          {data.team ? 'No PC' : 'None of your PCs'} reported over the last {spanText}. The lanes come from the desktop
-          app: <a href="/machines">My machines</a> tells how to set it up.
+          {data.team ? 'No PC' : 'None of your PCs'} reported over the last {spanText}. The lanes come from a PC's
+          reporter: <a href="/machines">My machines</a> tells how to set one up.
         </p>
       )}
     </div>

@@ -6021,6 +6021,12 @@ button.hp-opt:hover {
   transform: translateX(-1px);
   border-radius: 1px;
 }
+/* A 3px mark, clicked over 11px. */
+.lane-pr::before {
+  content: "";
+  position: absolute;
+  inset: 0 -4px;
+}
 .lane-pr-opened {
   background: var(--violet-light);
 }

@@ -11,6 +11,7 @@ import {
   loadSpans,
   pruneSpans,
   recordSpan,
+  SLOTS,
   type SpanRow,
   sampleOf,
 } from '../../src/work/lanes.js';
@@ -75,7 +76,7 @@ describe('recordSpan', () => {
     expect(await spans()).toEqual([
       ['working', '10:00', '10:02'],
       ['waiting', '10:02', '10:03'],
-      ['waiting', '10:07', '10:07'],
+      ['waiting', '10:09', '10:09'],
     ]);
   });
 
@@ -155,6 +156,37 @@ describe('buildLanes', () => {
       ],
     ]);
     expect(m.people[1]?.lanes[1]?.segments[0]?.from).toBe(SINCE.toISOString());
+  });
+
+  it('keeps at most SLOTS stretches, a short wait among them, and counts the time from the spans', () => {
+    // A turn a minute for a day: working 50 s, idle 10 s, one wait of 20 s at noon yesterday.
+    const rows: SpanRow[] = [];
+    for (let t = SINCE.getTime(); t < NOW.getTime(); t += 60_000) {
+      const at = (ms: number) => new Date(t + ms).toISOString();
+      rows.push({ ...row('alice', 'desk', at(0), at(50_000)), state: 'working' });
+      rows.push({ ...row('alice', 'desk', at(50_000), at(60_000)), state: 'idle' });
+    }
+    rows.push({ ...row('alice', 'desk', '2026-12-10T12:30:00.000Z', '2026-12-10T12:30:20.000Z'), state: 'waiting' });
+    rows.sort((a, b) => Date.parse(a.fromAt) - Date.parse(b.fromAt));
+    const lane = buildLanes(rows, [], { since: SINCE, now: NOW, days: 1, team: true }).people[0]?.lanes[0];
+    expect(lane?.segments.length).toBeLessThanOrEqual(SLOTS);
+    expect(lane?.segments.filter((x) => x.state === 'waiting')).toHaveLength(1);
+    expect(lane?.totals.waiting).toBe(20_000);
+    expect(Math.round((lane?.totals.working ?? 0) / 3_600_000)).toBe(20);
+    expect(lane?.current).toBe('idle');
+    expect(lane?.live).toBe(true);
+  });
+
+  it('a PC not heard from for GAP_MS is off now, its last stretch ending at its last report', () => {
+    const until = new Date(NOW.getTime() - GAP_MS - 60_000).toISOString();
+    const lane = buildLanes([row('alice', 'desk', '2026-12-11T10:00:00.000Z', until)], [], {
+      since: SINCE,
+      now: NOW,
+      days: 1,
+      team: true,
+    }).people[0]?.lanes[0];
+    expect([lane?.current, lane?.live]).toEqual(['off', false]);
+    expect(Date.parse(lane?.segments[0]?.until ?? '')).toBeLessThan(NOW.getTime() - GAP_MS);
   });
 
   it("puts a PR on the PC whose task had its branch, or else on its author's PC last active; none outside the span", () => {
