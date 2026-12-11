@@ -966,6 +966,14 @@ fieldset.segmented {
 .session time {
   color: var(--muted-dim);
 }
+/* The agent's own words (set_status): one line, cut when the card is narrow. */
+.session-status {
+  color: var(--ink);
+  max-width: 40ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .main-sessions {
   display: flex;
   flex-wrap: wrap;

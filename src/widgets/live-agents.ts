@@ -7,6 +7,7 @@
 // its sessions read or drafted on through the Hub's MCP tools. A review checkout is someone reviewing, which `reviewing` already
 // says. Pure: the snapshot computes it once, for every reader.
 
+import type { AgentStatus } from '../db/schema.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import type { SnapshotPr } from './model.js';
 import { OFFLINE_MS, reviewedPr, type SnapshotAgentRow } from './work.js';
@@ -18,6 +19,12 @@ export interface LiveAgent {
   /** Its sessions working, and waiting for their person. */
   working: number;
   waiting: number;
+  /**
+   * The newest status line one of those sessions' agents set (`set_status`),
+   * in the agent's words: shown to whoever sees the marker (the owner's
+   * choice), never to another agent through the MCP tools or the briefing.
+   */
+  status?: AgentStatus;
 }
 
 export interface LiveAgentsSnapshot {
@@ -105,13 +112,15 @@ export function liveAgents(s: LiveAgentsSnapshot): { prs: Map<number, LiveAgent[
     machine: string,
     working: number,
     waiting: number,
+    status: AgentStatus | undefined,
   ) => {
     const list = into.get(n) ?? [];
     const same = list.find((a) => a.login.toLowerCase() === login.toLowerCase() && a.machine === machine);
     if (same) {
       same.working += working;
       same.waiting += waiting;
-    } else list.push({ login, machine, working, waiting });
+      if (status && (!same.status || status.at > same.status.at)) same.status = status;
+    } else list.push({ login, machine, working, waiting, ...(status ? { status } : {}) });
     into.set(n, list);
   };
   for (const row of s.agents ?? []) {
@@ -123,8 +132,13 @@ export function liveAgents(s: LiveAgentsSnapshot): { prs: Map<number, LiveAgent[
     const working = sessions.filter((x) => x.state === 'working').length;
     const waiting = sessions.filter((x) => x.state === 'waiting').length;
     if (!working && !waiting) continue;
-    if (pr != null) add(prs, pr, row.login, row.machine, working, waiting);
-    for (const n of on) add(issues, n, row.login, row.machine, working, waiting);
+    // An idle session's status is about work that stopped.
+    const status = sessions
+      .filter((x) => x.state !== 'idle' && x.status)
+      .map((x) => x.status as AgentStatus)
+      .sort((a, b) => b.at.localeCompare(a.at))[0];
+    if (pr != null) add(prs, pr, row.login, row.machine, working, waiting, status);
+    for (const n of on) add(issues, n, row.login, row.machine, working, waiting, status);
   }
   const order = (a: LiveAgent, b: LiveAgent) =>
     b.working + b.waiting - (a.working + a.waiting) || a.login.localeCompare(b.login);

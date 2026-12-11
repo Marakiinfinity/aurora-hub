@@ -921,6 +921,7 @@ mod tests {
                 last_at: crate::text::iso(at),
                 pr,
                 hub: vec![],
+                status: None,
             },
         }
     }

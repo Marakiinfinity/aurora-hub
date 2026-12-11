@@ -38,6 +38,24 @@ test('a PC that reports shows its reporter, its tasks and the session that waits
                 { tool: 'draft', number: 904, at: now },
                 { tool: 'search', at: now },
               ],
+              status: { text: 'writing the gaze tests', at: now },
+            },
+          ],
+        },
+        {
+          // Before any PR, on the issue its branch names: the status shows beside the live marker.
+          name: 'hud-904',
+          branch: 'fix/hud-904',
+          lastCommitAt: now,
+          lastCommit: 'Scale it',
+          changedFiles: 1,
+          sessions: [
+            {
+              id: 'cccc3333',
+              state: 'working',
+              startedAt: now,
+              lastAt: now,
+              status: { text: 'measuring the HUD at 4K', at: now },
             },
           ],
         },
@@ -81,6 +99,8 @@ test('a PC that reports shows its reporter, its tasks and the session that waits
   await expect(pc.locator('.row', { hasText: 'quiet-task' })).toContainText('1 commit ahead');
   // Its session's calls to the Hub's tools, each once, newest first.
   await expect(pc.locator('.row', { hasText: 'quiet-task' })).toContainText('on the Hub: drafted on #904, read #904');
+  // And the status its agent set, in its words.
+  await expect(pc.locator('.row', { hasText: 'quiet-task' })).toContainText('“writing the gaze tests”');
   // Work only this PC holds, and what the desktop app tells of its setup.
   const risky = pc.locator('.row', { hasText: 'risky-task' });
   await expect(risky).toContainText('Never pushed: 2 commits only on this PC');
@@ -93,6 +113,11 @@ test('a PC that reports shows its reporter, its tasks and the session that waits
   // Today's side panel counts it.
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Today' }).click();
   await expect(page.locator('.machine-line', { hasText: 'e2e-laptop' })).toContainText('1 at risk');
+
+  // The issue its task is on says who is on it now, and what their agent says it does.
+  await page.goto('/issue/904');
+  await expect(page.getByText('Claude now')).toBeVisible();
+  await expect(page.locator('dd', { hasText: 'on e2e-laptop' })).toContainText('1 working, “measuring the HUD at 4K”');
 });
 
 test('with no reporter, the page says how to set one up', async ({ page, context }) => {

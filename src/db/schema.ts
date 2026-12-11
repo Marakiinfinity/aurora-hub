@@ -542,6 +542,14 @@ export interface AgentSession {
   waitingFor?: WaitingFor | null;
   /** Its latest calls to the Hub's MCP tools (the desktop app's hook): the tool, and the issue or PR it named. */
   hub?: HubCall[];
+  /** The status line its agent last set with the Hub's `set_status` tool (the desktop app's hook). */
+  status?: AgentStatus | null;
+}
+
+/** What an agent says it is doing, in its own words: one line, STATUS_MAX characters at most. */
+export interface AgentStatus {
+  text: string;
+  at: string;
 }
 
 /** A session's call to one of the Hub's MCP tools; never what else it was asked. */

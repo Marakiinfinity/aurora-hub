@@ -97,6 +97,67 @@ fn hub_calls(dir: &Path, id: &str) -> Vec<HubCall> {
     keep
 }
 
+/// The status line a session's agent set with the Hub's `set_status` tool.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Status {
+    pub text: String,
+    pub at: String,
+}
+
+/// As the Hub cuts it (STATUS_MAX in src/work/report.ts).
+pub const STATUS_MAX: usize = 80;
+
+/// A status as the Hub shows it: printable, on one line, spaces collapsed,
+/// cut to STATUS_MAX; None when nothing is left.
+pub fn status_text(text: &str) -> Option<String> {
+    // Bidirectional controls and zero-width characters go: they could make the line read otherwise.
+    let hidden = |c: char| matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}');
+    let plain: String = text
+        .chars()
+        .filter(|c| !hidden(*c))
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    let line = plain.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.is_empty() {
+        return None;
+    }
+    if line.chars().count() <= STATUS_MAX {
+        return Some(line);
+    }
+    let mut cut: String = line.chars().take(STATUS_MAX - 1).collect();
+    cut.push('…');
+    Some(cut)
+}
+
+/// Where a session's status goes: written whole, apart from its state file.
+pub fn status_file(dir: &Path, id: &str) -> std::path::PathBuf {
+    dir.join(format!("{id}.status"))
+}
+
+/// Sets the session's status, or clears it.
+pub fn set_status(dir: &Path, id: &str, status: Option<&Status>) -> std::io::Result<()> {
+    let file = status_file(dir, id);
+    match status {
+        Some(s) => {
+            fs::create_dir_all(dir)?;
+            crate::config::write_atomic(&file, serde_json::to_string(s)?.as_bytes())
+        }
+        None => match fs::remove_file(&file) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        },
+    }
+}
+
+fn status(dir: &Path, id: &str) -> Option<Status> {
+    let s: Status = serde_json::from_str(&fs::read_to_string(status_file(dir, id)).ok()?).ok()?;
+    parse_time(&s.at)?;
+    Some(Status {
+        text: status_text(&s.text)?,
+        at: s.at,
+    })
+}
+
 /// What the report sends.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -111,6 +172,9 @@ pub struct Session {
     /// Its latest calls to the Hub's MCP server.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hub: Vec<HubCall>,
+    /// The status its agent set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<Status>,
 }
 
 /// A session as read now, with where it runs and since when it waits.
@@ -149,20 +213,24 @@ pub fn read(dir: &Path, now: DateTime<Utc>) -> Vec<Seen> {
         match seen(record, at, now) {
             Some(Ok(mut s)) => {
                 s.session.hub = hub_calls(dir, &id);
+                s.session.status = status(dir, &id);
                 out.push(s)
             }
             Some(Err(())) => {
                 let _ = fs::remove_file(&path);
                 let _ = fs::remove_file(hub_file(dir, &id));
+                let _ = fs::remove_file(status_file(dir, &id));
             }
             None => {}
         }
     }
-    // Calls of a session whose file went (ended, or a week old).
+    // Calls and status of a session whose file went (ended, or a week old).
     for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = entry.path();
-        let orphan =
-            path.extension().is_some_and(|e| e == "hub") && !path.with_extension("json").exists();
+        let orphan = path
+            .extension()
+            .is_some_and(|e| e == "hub" || e == "status")
+            && !path.with_extension("json").exists();
         if orphan && modified(&path).is_none_or(|m| now - m > Duration::minutes(1)) {
             let _ = fs::remove_file(&path);
         }
@@ -204,6 +272,7 @@ fn seen(r: Record, at: DateTime<Utc>, now: DateTime<Utc>) -> Option<Result<Seen,
             last_at: iso(last),
             pr: r.pr,
             hub: Vec::new(),
+            status: None,
         },
     }))
 }

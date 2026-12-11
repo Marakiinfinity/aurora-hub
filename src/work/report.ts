@@ -7,7 +7,9 @@
 //    "branch":"feat/avatar-gaze","lastCommitAt":"…","lastCommit":"Add …",
 //    "lastChangeAt":"…","agentAt":"…","changedFiles":3,"ahead":2,
 //    "upstream":"set","unpushed":1,"rulesBehind":["AGENTS.md"],
-//    "sessions":[{"id":"3f9a1c2e","state":"working","startedAt":"…","lastAt":"…"}]}],
+//    "sessions":[{"id":"3f9a1c2e","state":"working","startedAt":"…","lastAt":"…",
+//      "hub":[{"tool":"issue","number":904,"at":"…"}],   ← the desktop app's only
+//      "status":{"text":"writing the tests","at":"…"}}]}],
 //    "sessions":[…],   ← Claude Code sessions in the main checkout
 //    "hook":"on","rulesBehind":[]}   ← the main checkout's; the desktop app's only
 
@@ -36,6 +38,23 @@ const text = (max: number) =>
     .string()
     .transform((s) => printable(s).trim())
     .transform((s) => (s.length > max ? `${s.slice(0, max - 1)}…` : s));
+
+/** An agent's status line (`set_status`): one line, this long at most. */
+export const STATUS_MAX = 80;
+
+/**
+ * A status line as the Hub keeps and shows it: printable, on one line, its
+ * spaces collapsed, cut to STATUS_MAX. Empty when nothing is left.
+ */
+export function statusText(s: string): string {
+  // Bidirectional controls and zero-width characters too: they could make the line read otherwise.
+  const plain = printable(s)
+    .replace(/[\u0080-\u009f]/g, ' ')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return [...plain].length > STATUS_MAX ? `${[...plain].slice(0, STATUS_MAX - 1).join('')}…` : plain;
+}
 
 /** A PC's name as reports store it: the briefing's `machine` is read the same way. */
 export const machineName = text(40).pipe(z.string().min(1));
@@ -71,6 +90,18 @@ const hubCall = z.object({
     .refine((s) => !Number.isNaN(Date.parse(s)), 'not a time'),
 });
 
+/** A session's status, as its agent set it; an empty or unreadable one is none. */
+const status = z
+  .object({
+    text: z.string().max(1000).transform(statusText).pipe(z.string().min(1)),
+    at: z
+      .string()
+      .max(40)
+      .refine((s) => !Number.isNaN(Date.parse(s)), 'not a time'),
+  })
+  .nullish()
+  .catch(null);
+
 const session = z.object({
   id: z.string().regex(/^[0-9a-f]{4,16}$/),
   state: z.enum(['working', 'waiting', 'idle']),
@@ -81,6 +112,7 @@ const session = z.object({
   waitingFor: z.enum(['permission', 'question', 'reply']).nullish().catch(null),
   // The desktop app's: one call it can't read costs the list, never the report.
   hub: firstOf(hubCall, MAX_HUB_CALLS).nullish().catch(null),
+  status,
 });
 /** The agent rule files main changed since a checkout left it (src/widgets/work.ts). */
 export const MAX_RULES = 10;
@@ -145,6 +177,7 @@ function sessionRows(list: z.infer<typeof sessions>, now: Date): AgentSession[] 
           })),
         }
       : {}),
+    ...(x.status ? { status: { text: x.status.text, at: clamp(x.status.at, now) as string } } : {}),
   }));
 }
 

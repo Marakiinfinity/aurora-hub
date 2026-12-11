@@ -38,7 +38,7 @@ models leave out the rest.
 | `GET /api/v1/today?role=&stage=`        | Your Today for an agent: a shape that holds still, a next step per item, JSON or Markdown ([below](#agents)) | read  |
 | `GET /api/v1/today/events?role=&stage=` | Server-sent events: told whenever that Today changes ([below](#told-of-a-change))                            | read  |
 | `GET /api/v1/openapi.json`              | The OpenAPI description of what an agent reads                                                               | —     |
-| `POST /mcp`                             | The Hub as an MCP server: ten read-only tools, `propose_idea` and the drafts ([below](#mcp))                 | read  |
+| `POST /mcp`                             | The Hub as an MCP server: ten read-only tools, `propose_idea`, the drafts and `set_status` ([below](#mcp))   | read  |
 | `GET /api/me`                           | Who is signed in: roles, `access` (what they see, why), `owner` (or null), `token` and `grant`               | read  |
 | `GET /api/board?list=&q=&mine=1`        | One board list, searched                                                                                     | read  |
 | `GET /api/tasks?marker=&section=&q=`    | TASKS.md lines, by state and section, searched                                                               | read  |
@@ -510,9 +510,9 @@ curl -N -H "Authorization: Bearer hub_…" "https://hub.example.org/api/v1/today
 an agent that takes tools rather than addresses, with a read token
 (`Authorization: Bearer hub_…`), pasted or got by
 [signing in](#signing-in-an-agent). Its tools, all read-only
-(`readOnlyHint`) but `propose_idea`, `draft` and `discard_draft`, each answer what the same token reads
+(`readOnlyHint`) but `propose_idea`, `draft`, `discard_draft` and `set_status`, each answer what the same token reads
 or does over HTTP, as each asks the API itself with the caller's
-credentials:
+credentials; `set_status` alone answers without the API:
 
 | Tool            | Arguments                                                                                             | Answers as                                                                                                                                                                                      |
 | --------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -529,6 +529,7 @@ credentials:
 | `test_bench`    | none                                                                                                  | `/api/qa`: the reader's Test bench (to test, the fix's build and its How to test steps, their test under way, the latest builds, crashes) and the QA counts; refused without QA in their access |
 | `releases`      | `count` (1–50, 3 by default)                                                                          | `/api/releases?count=`: the stable releases with their merged PRs, and what merged since the latest                                                                                             |
 | `board`         | `list` (a board Status in any case, `epics` or `all`, the default), `words` (up to 8), `mine`         | `/api/board`: the repository's open issues on that list, by Priority (Triage oldest first), and every list's count and name; a list that isn't one says so                                      |
+| `set_status`    | `text` (one line, 80 characters; empty clears it)                                                     | The status as the Hub will show it, cleaned and cut: the desktop app's hook records it on the session that called ([Status](reporter.md#status)); nothing shows without the app                 |
 
 Each answers Markdown to read (`src/http/mcp-text.ts`), and the API's
 JSON as structured content. The Markdown opens with the note that titles

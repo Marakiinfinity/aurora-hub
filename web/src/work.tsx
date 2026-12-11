@@ -380,6 +380,7 @@ function Sessions({ items, login, offline }: { items: WorkSession[]; login: stri
           >
             <span className="dot" />
             {s.label(login)} <Ago at={x.lastAt} />
+            {x.status ? <span className="session-status">“{x.status.text}”</span> : null}
             {x.reviewing ? (
               <a
                 href={x.reviewing.url}

@@ -89,6 +89,32 @@ describe('live agents', () => {
     expect(live.issues.has(100)).toBe(false);
   });
 
+  it("shows the newest status its live sessions' agents set, never an idle one's", () => {
+    const said = (state: AgentSession['state'], text: string, at: string): AgentSession => ({
+      ...session(state),
+      status: { text, at },
+    });
+    const live = liveAgents({
+      computedAt: NOW,
+      prs: [pr(10, 'ann', 'feat/gaze', { closesIssues: [5] }), pr(11, 'bo', 'feat/fog')],
+      issueNumbers: new Set([5]),
+      agents: [
+        row('ann', 'desk', 'feat/gaze', [
+          said('working', 'writing the gaze tests', '2026-12-09T11:50:00Z'),
+          said('waiting', 'asking about the easing', '2026-12-09T11:55:00Z'),
+          // Newer, but its turn ended: about work that stopped.
+          said('idle', 'done for now', '2026-12-09T11:58:00Z'),
+        ]),
+        // Live, with no status said: none shown.
+        row('bo', 'pc', 'feat/fog', [session('working'), said('idle', 'old news', '2026-12-09T11:00:00Z')]),
+      ],
+    });
+    const status = { text: 'asking about the easing', at: '2026-12-09T11:55:00Z' };
+    expect(live.prs.get(10)).toEqual([{ login: 'ann', machine: 'desk', working: 1, waiting: 1, status }]);
+    expect(live.issues.get(5)).toEqual(live.prs.get(10));
+    expect(live.prs.get(11)).toEqual([{ login: 'bo', machine: 'pc', working: 1, waiting: 0 }]);
+  });
+
   it('finds their own PR checked out under another branch name, by its head commit', () => {
     const live = liveAgents({
       computedAt: NOW,

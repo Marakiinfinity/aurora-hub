@@ -32,6 +32,8 @@ pub const PR_EVENT: &str = "PostToolUse";
 /// its tools are `mcp__aurora-hub__<tool>`, which a PostToolUse entry of their own records.
 pub const HUB_SERVER: &str = "aurora-hub";
 const HUB_MATCHER: &str = "mcp__aurora-hub__.*";
+/// The Hub's tool by which an agent says what it is doing: kept as the session's status, not as a call.
+const STATUS_TOOL: &str = "set_status";
 /// The Hub's tools a call is kept of, and how many calls a session keeps.
 const HUB_TOOLS: [&str; 13] = [
     "today",
@@ -136,12 +138,23 @@ pub fn record(
     // it adds a line to its own file and leaves the session's state as it is.
     let hub_tool = data["tool_name"]
         .as_str()
-        .is_some_and(|t| t.starts_with(&format!("mcp__{HUB_SERVER}__")));
-    if event == PR_EVENT && hub_tool {
+        .and_then(|t| t.strip_prefix(&format!("mcp__{HUB_SERVER}__")));
+    if event == PR_EVENT
+        && let Some(tool) = hub_tool
+    {
+        let dir = paths.session_dir();
+        if tool == STATUS_TOOL {
+            // A call the tool refused (no text) changes nothing.
+            let (Some(_), Some(text)) = (place, data["tool_input"]["text"].as_str()) else {
+                return Ok(());
+            };
+            // The status its agent set, in its words, cleaned as the Hub shows it; empty clears it.
+            let status = crate::sessions::status_text(text)
+                .map(|text| crate::sessions::Status { text, at: iso(now) });
+            return crate::sessions::set_status(&dir, &id, status.as_ref());
+        }
         return match (place, hub_call(data, now)) {
-            (Some(_), Some(call)) => {
-                crate::sessions::append_hub_call(&paths.session_dir(), &id, &call)
-            }
+            (Some(_), Some(call)) => crate::sessions::append_hub_call(&dir, &id, &call),
             _ => Ok(()),
         };
     }
@@ -927,6 +940,74 @@ mod tests {
         assert_eq!(state(&file), Some("partial"));
         set(&file, None).unwrap();
         assert_eq!(state(&file), Some("off"));
+    }
+
+    #[test]
+    fn records_the_status_its_agent_sets_and_clears() {
+        let (dir, paths, config) = setup();
+        let cwd = dir.path().join("work/avatar-gaze");
+        let now = Utc::now();
+        let ev = |name: &str| json!({ "hook_event_name": name, "session_id": "s1", "cwd": cwd });
+        let set = |input: Value| {
+            let mut e = ev("PostToolUse");
+            e["tool_name"] = json!("mcp__aurora-hub__set_status");
+            e["tool_input"] = input;
+            e
+        };
+        let status = || {
+            crate::sessions::read(&paths.session_dir(), now)
+                .into_iter()
+                .find_map(|s| s.session.status)
+                .map(|s| s.text)
+        };
+        let state = || {
+            crate::sessions::read(&paths.session_dir(), now)
+                .into_iter()
+                .map(|s| s.session.state)
+                .collect::<Vec<_>>()
+        };
+        record(&paths, &config, &ev("Stop"), now).unwrap();
+        record(
+            &paths,
+            &config,
+            &set(json!({ "text": " writing\nthe \u{202e}gaze   tests " })),
+            now,
+        )
+        .unwrap();
+        // In one line, as the Hub shows it; the state as it was, and no Hub call kept of it.
+        assert_eq!(status().as_deref(), Some("writing the gaze tests"));
+        assert_eq!(state(), vec!["idle".to_string()]);
+        assert!(
+            crate::sessions::read(&paths.session_dir(), now)
+                .iter()
+                .all(|s| s.session.hub.is_empty())
+        );
+        // A refused call (no text) changes nothing; a long one is cut.
+        record(&paths, &config, &set(json!({ "text": 3 })), now).unwrap();
+        assert_eq!(status().as_deref(), Some("writing the gaze tests"));
+        record(
+            &paths,
+            &config,
+            &set(json!({ "text": "é".repeat(100) })),
+            now,
+        )
+        .unwrap();
+        let long = status().unwrap();
+        assert_eq!(long.chars().count(), crate::sessions::STATUS_MAX);
+        assert!(long.ends_with('…'));
+        // Empty clears it.
+        record(&paths, &config, &set(json!({ "text": " " })), now).unwrap();
+        assert_eq!(status(), None);
+        // Outside the repository's checkouts: not kept.
+        let mut away = set(json!({ "text": "elsewhere" }));
+        away["cwd"] = json!(dir.path().join("elsewhere"));
+        record(&paths, &config, &away, now).unwrap();
+        assert_eq!(status(), None);
+        // It goes with its session.
+        record(&paths, &config, &set(json!({ "text": "again" })), now).unwrap();
+        record(&paths, &config, &ev("SessionEnd"), now).unwrap();
+        crate::sessions::read(&paths.session_dir(), now + chrono::Duration::minutes(2));
+        assert!(!crate::sessions::status_file(&paths.session_dir(), &session_id("s1")).exists());
     }
 
     #[test]
