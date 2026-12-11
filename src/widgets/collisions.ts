@@ -16,7 +16,7 @@
 // the server: the snapshot's rows never carry them, only these collisions.
 // Pure.
 
-import { COLLISION_IGNORE } from '../config/config.js';
+import { COLLISION_IGNORE } from '../domain/collision-ignore.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import { isEpic } from './epics.js';
 import { heldIssues, taskTargets } from './live-agents.js';

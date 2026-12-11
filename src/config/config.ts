@@ -5,11 +5,9 @@
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import { z } from 'zod';
+import { COLLISION_IGNORE } from '../domain/collision-ignore.js';
 
 /** The Aurora Viewer's area labels (its AGENTS.md, section 9): what an idea picks from by default. */
-/** Files nearly every task edits: sharing one is no collision (src/widgets/collisions.ts). */
-export const COLLISION_IGNORE = ['TASKS.md', 'CHANGELOG.md'];
-
 export const IDEA_AREAS = [
   'render',
   'avatar',
