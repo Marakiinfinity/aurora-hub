@@ -15,13 +15,17 @@
 //   PUT    /api/showcase/plans/:release/accepted {headline, suggestedAt}: the suggestion read, accepted: everyone's
 //   DELETE /api/showcase/plans/:release   the plan dropped, suggested and accepted
 //   DELETE /api/showcase/plans/:release/suggestion  the suggestion dismissed, the plan accepted kept
+//   GET    /api/showcase/usage          the drafts' tokens and cost, this month and the last, and the
+//                                      backfill: the owners' and the editors' (Settings)
+//   POST   /api/showcase/backfill       the older releases' auto entries drafted in one batch: an owner's
 //
 // The planners and the community managers write, from the Hub's own page
 // (a session, the same origin): no agent's token. Kept in the Hub's
 // database: nothing reaches GitHub; a redraft sends the PR's text and the
-// hint to the Claude API (src/showcase/drafter.ts).
+// hint to the Claude API, a backfill the older PRs' (src/showcase/drafter.ts).
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { NO_OWNERS, type Owners } from '../auth/roster.js';
 import type {} from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
 import type { Db } from '../db/client.js';
@@ -37,6 +41,7 @@ import {
   editEntry,
   markPr,
 } from '../showcase/store.js';
+import { loadUsage } from '../showcase/usage.js';
 import {
   canEditShowcase,
   entryDraftOf,
@@ -45,6 +50,7 @@ import {
   roadmapDraftOf,
   type ShowcaseModel,
 } from '../widgets/showcase.js';
+import type { ShowcaseUsage } from '../widgets/showcase-usage.js';
 import { findRepoId } from '../widgets/snapshot.js';
 
 export interface ShowcaseOptions {
@@ -52,7 +58,9 @@ export interface ShowcaseOptions {
   publicUrl: string;
   repo: { owner: string; name: string };
   /** The Hub's drafter, when it drafts (a Claude API key): none, no redraft. */
-  drafter?: Pick<ShowcaseDrafter, 'redraft' | 'planRelease'>;
+  drafter?: Pick<ShowcaseDrafter, 'redraft' | 'planRelease' | 'backfillOverview' | 'lastBackfill' | 'startBackfill'>;
+  /** hub.config.yaml `owners`: the ones who start a backfill (a paid batch). */
+  owners?: Owners;
   /** The Showcase as the asking editor reads it (src/http/pages.ts): the release a plan is asked for. */
   showcase?: (req: FastifyRequest, count?: string) => Promise<ShowcaseModel>;
 }
@@ -206,6 +214,41 @@ export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions)
       return reply.code(409).send({ error: `#${number} has no auto entry: written, hidden or internal` });
     if ('error' in got) return reply.code(502).send({ error: `no draft: ${got.error}` });
     return got;
+  });
+
+  const owners = o.owners ?? NO_OWNERS;
+  const isOwner = (req: FastifyRequest) => owners.has(user(req).login, user(req).id);
+  app.get('/api/showcase/usage', { preHandler: [app.requireSession, noStore] }, async (req, reply) => {
+    const owner = await isOwner(req);
+    if (!owner && !canEditShowcase(user(req).roles))
+      return reply.code(403).send({ error: 'only an owner, a planner or a community manager reads the drafts’ usage' });
+    if (!o.drafter) return { drafting: false } satisfies ShowcaseUsage;
+    const [months, overview, last] = await Promise.all([
+      loadUsage(o.db, new Date()),
+      o.drafter.backfillOverview(),
+      o.drafter.lastBackfill(),
+    ]);
+    return {
+      drafting: true,
+      months,
+      backfill: {
+        waiting: overview?.waiting ?? 0,
+        estimate: overview?.estimate ?? null,
+        last,
+        canStart: owner && !!overview,
+      },
+    } satisfies ShowcaseUsage;
+  });
+
+  app.post('/api/showcase/backfill', { preHandler: [sameOrigin, app.requireSession, noStore] }, async (req, reply) => {
+    if (!(await isOwner(req))) return reply.code(403).send({ error: 'only an owner starts a backfill' });
+    if (!o.drafter) return reply.code(503).send({ error: 'the Hub drafts no entries: no Claude API key' });
+    const got = await o.drafter.startBackfill(user(req).login);
+    if (got === 'off') return reply.code(503).send({ error: 'the Hub has no Batch API' });
+    if (got === 'running') return reply.code(409).send({ error: 'a backfill is under way' });
+    if (got === 'none') return reply.code(409).send({ error: 'every older entry has a draft' });
+    if ('error' in got) return reply.code(502).send({ error: `not sent: ${got.error}` });
+    return reply.code(202).send(got);
   });
 
   app.post('/api/showcase/plans/:release', writes, async (req, reply) => {

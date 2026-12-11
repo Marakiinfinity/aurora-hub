@@ -15,9 +15,11 @@ import { buildServer } from '../../src/http/server.js';
 import { localBus } from '../../src/redis.js';
 import type { DraftInput } from '../../src/showcase/draft.js';
 import { ShowcaseDrafter } from '../../src/showcase/drafter.js';
+import { recordUsage } from '../../src/showcase/usage.js';
 import { upsertRepoInfo } from '../../src/sync/store.js';
 import { WidgetService } from '../../src/widgets/service.js';
 import type { ShowcaseGroup, ShowcaseModel } from '../../src/widgets/showcase.js';
+import type { ShowcaseUsage } from '../../src/widgets/showcase-usage.js';
 import { testDb } from '../helpers/db.js';
 
 const ORIGIN = 'https://hub.example.test';
@@ -513,5 +515,67 @@ describe('the roadmap routes', () => {
     expect((await read('bob')).todo).toEqual([]);
     expect(await todo('bob')).toEqual({ count: 0 });
     expect((await app.inject({ url: '/api/showcase/todo' })).statusCode).toBe(401);
+  });
+});
+
+describe('the drafts’ usage and backfill routes', () => {
+  const usage = async (who: string, on = app) =>
+    on.inject({ url: '/api/showcase/usage', cookies: { [SESSION_COOKIE]: cookies[who] as string } });
+  const withBatches = () =>
+    buildServer({
+      ...serverOptions,
+      drafter: new ShowcaseDrafter({
+        db,
+        repo: REPO,
+        bots: [],
+        complete: async () => ({ error: 'not here', outage: true }),
+        batches: {
+          submit: async () => 'batch-1',
+          state: async () => 'running',
+          results: async function* () {},
+        },
+      }),
+    });
+
+  it('show the owners and the editors the usage, a reader nothing', async () => {
+    await recordUsage(
+      db,
+      'draft',
+      'claude-haiku-5-5',
+      { input: 1000, output: 100, cacheRead: 0, cacheWrite: 0 },
+      new Date(),
+    );
+    const sky = (await usage('sky')).json() as ShowcaseUsage;
+    expect(sky).toMatchObject({ drafting: true, backfill: { waiting: 0, last: null, canStart: false } });
+    if (!sky.drafting) throw new Error('drafting');
+    expect(sky.months[0]?.lines).toEqual([expect.objectContaining({ kind: 'draft', calls: 1 })]);
+    expect((await usage('bob')).statusCode).toBe(403);
+    expect((await app.inject({ url: '/api/showcase/usage' })).statusCode).toBe(401);
+    // No Batch API: no backfill, even for an owner.
+    expect(((await usage('pm')).json() as ShowcaseUsage & { drafting: true }).backfill.canStart).toBe(false);
+    const batched = await withBatches();
+    expect(((await usage('pm', batched)).json() as ShowcaseUsage & { drafting: true }).backfill.canStart).toBe(true);
+    expect(((await usage('sky', batched)).json() as ShowcaseUsage & { drafting: true }).backfill.canStart).toBe(false);
+    await batched.close();
+    const off = await buildServer({ ...serverOptions, drafter: undefined });
+    expect((await usage('sky', off)).json()).toEqual({ drafting: false });
+    await off.close();
+  });
+
+  it('let an owner alone start a backfill, from the Hub’s own page', async () => {
+    const batched = await withBatches();
+    const start = (who: string, origin = ORIGIN) =>
+      batched.inject({
+        method: 'POST',
+        url: '/api/showcase/backfill',
+        headers: { origin },
+        cookies: { [SESSION_COOKIE]: cookies[who] as string },
+      });
+    expect((await start('sky')).statusCode).toBe(403);
+    expect((await start('pm', 'https://elsewhere.example.test')).statusCode).toBe(403);
+    // One release: no older one to backfill.
+    expect((await start('pm')).json()).toEqual({ error: 'every older entry has a draft' });
+    await batched.close();
+    expect((await send('pm', 'POST', '/api/showcase/backfill')).json()).toEqual({ error: 'the Hub has no Batch API' });
   });
 });

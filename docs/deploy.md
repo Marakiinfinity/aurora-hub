@@ -63,7 +63,9 @@ an existing deployment makes it before updating:
 ```
 
 `anthropic_api_key` lets the Showcase draft short entries for its editors
-([Showcase](showcase.md#drafted-entries)); an empty file turns it off.
+([Showcase](showcase.md#drafted-entries)), and an owner draft the older
+releases' in one batch from Settings; an empty file turns it off.
+Settings shows the owners and the editors what the drafts cost.
 Compose won't start without the file: an existing deployment makes it
 before updating, then puts the key in with `nano` if it wants drafts:
 

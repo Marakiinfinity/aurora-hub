@@ -1221,3 +1221,49 @@ export const showcaseRoadmap = pgTable('showcase_roadmap', {
   updatedBy: text('updated_by').notNull(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
+
+/**
+ * The Claude API's tokens the Showcase used (docs/showcase.md, "Usage and
+ * cost"), summed by day (UTC), kind and model: what Settings shows the
+ * owners and the editors. The kinds: the timer's drafts, an editor's
+ * redrafts, release plans, and the backfill's batches (half price).
+ */
+export const showcaseUsage = pgTable(
+  'showcase_usage',
+  {
+    day: text('day').notNull(),
+    kind: text('kind', { enum: ['draft', 'redraft', 'plan', 'backfill'] }).notNull(),
+    model: text('model').notNull(),
+    calls: integer('calls').notNull().default(0),
+    inputTokens: bigint('input_tokens', { mode: 'number' }).notNull().default(0),
+    outputTokens: bigint('output_tokens', { mode: 'number' }).notNull().default(0),
+    cacheReadTokens: bigint('cache_read_tokens', { mode: 'number' }).notNull().default(0),
+    cacheWriteTokens: bigint('cache_write_tokens', { mode: 'number' }).notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.kind, t.model] })],
+);
+
+/**
+ * The backfills an owner started (docs/showcase.md, "Older releases"): one
+ * Batch API batch each, drafting the auto entries of the releases older
+ * than the timer's. One runs at a time; the drafter's timer reads its
+ * results once it has ended.
+ */
+export const showcaseBackfills = pgTable(
+  'showcase_backfills',
+  {
+    id: serial('id').primaryKey(),
+    batchId: text('batch_id').notNull(),
+    state: text('state', { enum: ['running', 'ended', 'failed'] }).notNull(),
+    /** The PRs sent, the drafts kept, and those with none (refused, unusable, errored, expired, changed since). */
+    prs: integer('prs').notNull(),
+    drafted: integer('drafted').notNull().default(0),
+    failed: integer('failed').notNull().default(0),
+    error: text('error'),
+    /** The owner who started it, lower case. */
+    by: text('by').notNull(),
+    startedAt: ts('started_at').notNull().defaultNow(),
+    endedAt: ts('ended_at'),
+  },
+  (t) => [uniqueIndex('showcase_backfills_one_running').on(t.state).where(sql`state = 'running'`)],
+);

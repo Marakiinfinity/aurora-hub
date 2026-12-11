@@ -126,6 +126,39 @@ the Showcase is as above. The
 drafts are kept in the Hub's database (`showcase_drafts`); the PRs' text
 goes to Anthropic's API (the repository is public: the owner agreed).
 
+### Older releases
+
+The timer drafts the releases the page shows first. The older ones, behind
+**Show older**, are drafted when an owner asks, in Settings (the owner's
+choice): **Draft N older entries** sends every auto entry of a release
+older than those with no draft of its words now, in one batch of
+Anthropic's Batch API, at half price, with its cost said first, roughly.
+
+- One batch at a time: the button shows again once it has ended. A batch
+  ends within a day, most within an hour; the timer looks at it every two
+  minutes, and once it has ended, keeps its drafts, read as the timer's
+  are (the same prompt, the editors' voice as it was when it was sent).
+- A draft is kept only of the words its PR still has and of an entry still
+  auto: one written, folded or hidden since, or whose PR's words changed,
+  is dropped. An editor's redraft, or the timer's draft of the same words,
+  is never written over.
+- A refused, unusable, errored or expired draft is counted, not tried
+  again: another batch sends it again. A batch that couldn't be sent, or
+  that Anthropic no longer knows, frees the slot.
+- Once kept, the timer keeps an older draft up to date as any other: a
+  PR's words changed, its draft is dropped and drafted again.
+
+### Usage and cost
+
+Settings shows the owners and the editors what the drafts used on the
+Claude API this month and the last (UTC): calls and tokens for the
+timer's drafts, the redrafts, the release plans and the batches, and their
+cost at Anthropic's list prices (a batch's at half). It is an estimate:
+the bill is Anthropic's, and a call that failed before the API answered
+counts nothing. The tokens are kept by day, kind and model
+(`showcase_usage`); a model with no price listed in the Hub shows its
+tokens with no cost.
+
 ## Release plans
 
 With the key, an editor clicks **Plan this release** on a release (the
@@ -274,6 +307,4 @@ starts as the issue's own, and a blurb), changes them, or takes it off.
 
 ## Later
 
-The open PRs, and the Feature ideas linked (TASKS.md). For the drafts: a hint to draft again with, the editors' own
-entries as examples of their voice, and a release's headline, highlights
-and suggested folds.
+The open PRs, and the Feature ideas linked (TASKS.md).

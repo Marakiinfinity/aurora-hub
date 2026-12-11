@@ -1,4 +1,5 @@
-// Settings: the theme, and the personal API tokens for scripts, tools and agents.
+// Settings: the theme, the personal API tokens for scripts, tools and agents,
+// and what the Showcase's drafts cost (the owners' and the editors').
 
 import {
   IconCopyFilled,
@@ -13,7 +14,10 @@ import {
 } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { canEditShowcase } from '../../src/widgets/showcase';
+import type { ShowcaseUsage, UsageKind } from '../../src/widgets/showcase-usage';
 import { Shortcuts } from './keys';
+import { useProfiles } from './names';
 import { NicknameField } from './Profile';
 import { signIn } from './route';
 import { savedStart, saveStart } from './startPage';
@@ -157,6 +161,7 @@ export function Settings({
           <DensityPicker />
           <StartPagePicker pages={pages} home={home} />
           <OwnerPlanner />
+          <ShowcaseDrafts />
           <CommentAsYou focus={at === 'github'} />
           <Notifications />
           <Tokens />
@@ -346,6 +351,146 @@ function OwnerPlanner() {
         <p className="hint">You are still a planner through a sign-in team or your login on the Team page.</p>
       ) : null}
       {message ? <p className="hint tone-warn">{message}</p> : null}
+    </section>
+  );
+}
+
+const KIND_WORDS: Record<UsageKind, string> = {
+  draft: 'Drafts',
+  redraft: 'Redrafts',
+  plan: 'Release plans',
+  backfill: 'Older releases (batch)',
+};
+
+/** Dollars, to the cent, or under one; a dash with no price listed. */
+const dollars = (n: number | null) => (n === null ? '–' : n > 0 && n < 0.01 ? '< $0.01' : `$${n.toFixed(2)}`);
+const count = (n: number) => n.toLocaleString('en');
+const monthName = (month: string) =>
+  new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const entries = (n: number) => (n === 1 ? 'entry' : 'entries');
+
+/**
+ * What the Showcase's drafts cost on the Claude API (docs/showcase.md,
+ * "Usage and cost"): the owners' and the editors'. An owner drafts the
+ * older releases' entries here, in one batch at half price.
+ */
+function ShowcaseDrafts() {
+  const qc = useQueryClient();
+  const { nameOf } = useProfiles();
+  const { data: me } = useQuery<SessionUser & { owner: { planner: boolean } | null }>({
+    queryKey: ['me'],
+    enabled: false,
+  });
+  const shown = !!me && (!!me.owner || canEditShowcase(me.roles));
+  const { data, error } = useQuery<ShowcaseUsage>({
+    queryKey: ['showcase-usage'],
+    queryFn: () => api<ShowcaseUsage>('/api/showcase/usage'),
+    enabled: shown,
+    // A backfill under way: its end shows within a minute.
+    refetchInterval: (q) => {
+      const d = q.state.data;
+      return d?.drafting && d.backfill.last?.state === 'running' ? 60_000 : false;
+    },
+  });
+  const start = useMutation({
+    mutationFn: () => api<{ prs: number }>('/api/showcase/backfill', { method: 'POST' }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['showcase-usage'] }),
+  });
+  if (!shown) return null;
+  if (!data?.drafting)
+    return error ? (
+      <section className="setting">
+        <h3>Showcase drafts</h3>
+        <p className="hint tone-danger">Could not load the drafts' usage.</p>
+      </section>
+    ) : null;
+  const { months, backfill } = data;
+  const last = backfill.last;
+  const by = last ? nameOf(last.by) : '';
+  return (
+    <section className="setting" id="showcase-drafts">
+      <h3>Showcase drafts</h3>
+      <p className="hint">
+        What the Hub's drafts of Showcase entries used on the Claude API, and what that comes to at Anthropic's list
+        prices: an estimate, the bill is Anthropic's.
+      </p>
+      {months.map((m) => (
+        <div key={m.month} className="plan-table-wrap usage-month">
+          <table className="plan-table">
+            <caption>
+              {monthName(m.month)}: {m.lines.length ? dollars(m.cost) : 'nothing'}
+            </caption>
+            {m.lines.length ? (
+              <>
+                <thead>
+                  <tr>
+                    <th className="plan-cell">For</th>
+                    <th className="plan-cell">Calls</th>
+                    <th className="plan-cell">Tokens in</th>
+                    <th className="plan-cell">Tokens out</th>
+                    <th className="plan-cell">Cost</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {m.lines.map((l) => (
+                    <tr key={l.kind}>
+                      <td className="plan-cell plan-who">{KIND_WORDS[l.kind]}</td>
+                      <td className="plan-cell">{count(l.calls)}</td>
+                      <td className="plan-cell">{count(l.tokens.input + l.tokens.cacheRead + l.tokens.cacheWrite)}</td>
+                      <td className="plan-cell">{count(l.tokens.output)}</td>
+                      <td className="plan-cell">{dollars(l.cost)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </>
+            ) : null}
+          </table>
+        </div>
+      ))}
+
+      <h3>Older releases</h3>
+      {last?.state === 'running' ? (
+        <p className="hint">
+          Drafting {count(last.prs)} older {entries(last.prs)}, started by {by} <Ago at={last.startedAt} />: the drafts
+          show on the Showcase once the batch ends, within a day.
+        </p>
+      ) : backfill.waiting ? (
+        <>
+          <p className="hint">
+            {count(backfill.waiting)} auto {entries(backfill.waiting)} of the releases older than the ones the Hub
+            drafts on its own {backfill.waiting === 1 ? 'has' : 'have'} no draft.{' '}
+            {backfill.canStart
+              ? 'Draft them in one batch, at half price: the drafts show within a day.'
+              : 'An owner can draft them here.'}
+          </p>
+          {backfill.canStart ? (
+            <div className="token-form">
+              <button
+                type="button"
+                className="button primary"
+                disabled={start.isPending}
+                onClick={() => start.mutate()}
+              >
+                Draft {count(backfill.waiting)} older {entries(backfill.waiting)}
+              </button>
+              <span className="muted">about {dollars(backfill.estimate)}</span>
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <p className="hint">Every auto entry of the older releases has a draft.</p>
+      )}
+      {start.error ? <p className="hint tone-danger">{(start.error as Error).message}</p> : null}
+      {last && last.state !== 'running' ? (
+        <p className={last.state === 'failed' ? 'hint tone-warn' : 'hint'}>
+          {last.state === 'failed'
+            ? `The last batch, started by ${by}, failed: ${last.error ?? 'no reason given'}.`
+            : `The last batch, started by ${by}, drafted ${count(last.drafted)} of ${count(last.prs)}${
+                last.failed ? `; ${count(last.failed)} had no usable draft` : ''
+              }.`}{' '}
+          <Ago at={last.endedAt ?? last.startedAt} />
+        </p>
+      ) : null}
     </section>
   );
 }

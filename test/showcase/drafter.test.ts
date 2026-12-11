@@ -337,6 +337,7 @@ describe('the Claude API drafts', () => {
     expect(await claudeComplete('test-key', { fetch })(input)).toEqual({
       title: 'Cloud shadows',
       blurb: 'Clouds cast shadows.',
+      usage: { input: 10, output: 10, cacheRead: 0, cacheWrite: 0 },
     });
     expect(requests[0]).toMatchObject({
       model: 'claude-haiku-5-5',
@@ -348,7 +349,10 @@ describe('the Claude API drafts', () => {
 
   it('says why when the model declines, its answer is no JSON, or the API fails', async () => {
     const declined = api(200, message({ content: [], stop_reason: 'refusal' }));
-    expect(await claudeComplete('test-key', { fetch: declined.fetch })(input)).toEqual({ error: 'the model declined' });
+    expect(await claudeComplete('test-key', { fetch: declined.fetch })(input)).toEqual({
+      error: 'the model declined',
+      usage: { input: 10, output: 10, cacheRead: 0, cacheWrite: 0 },
+    });
     // A refusal in prose, or an answer cut short: the SDK can't parse it, and says so by throwing.
     for (const over of [
       { content: [{ type: 'text', text: 'I can’t help with that.' }], stop_reason: 'refusal' },
@@ -469,6 +473,7 @@ describe('a release’s plan', () => {
       highlights: [1],
       order: [1],
       folds: [],
+      usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
     });
     expect(requests[0]).toMatchObject({
       model: 'claude-haiku-5-5',

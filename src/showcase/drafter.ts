@@ -8,17 +8,37 @@
 // after it, a PR shown again, or a draft that failed are all picked up the
 // same way, a few at a time, the newest merge first. On only with
 // `secrets/anthropic_api_key`.
+//
+// The older releases are drafted when an owner asks (a backfill): one
+// Batch API batch, at half price, its results read by the timer once it
+// has ended. Every call's tokens are kept (src/showcase/usage.ts).
 
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
-import { and, eq, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
-import { issues, pullRequests, releases, showcaseDrafts, showcaseEntryPrs, showcaseRoadmap } from '../db/schema.js';
+import {
+  issues,
+  pullRequests,
+  releases,
+  showcaseBackfills,
+  showcaseDrafts,
+  showcaseEntryPrs,
+  showcaseRoadmap,
+} from '../db/schema.js';
 import { iso } from '../state/pr-state-store.js';
 import { RELEASES_SHOWN, readBackTo } from '../widgets/releases.js';
 import type { AutoDraft, ReleasePlan, ShowcaseGroup } from '../widgets/showcase.js';
+import {
+  addTokens,
+  type BackfillRun,
+  costOf,
+  NO_TOKENS,
+  type Tokens,
+  type UsageKind,
+} from '../widgets/showcase-usage.js';
 import { findRepoId } from '../widgets/snapshot.js';
 import {
   cleanDraft,
@@ -38,13 +58,17 @@ import {
 import { cleanPlan, PLAN_SYSTEM_PROMPT, type PlanEntry, planEntries, planPrompt, type RawPlan } from './plan.js';
 import { saveSuggestion } from './plans.js';
 import { loadEntries, loadMarks } from './store.js';
+import { recordUsage, tokensOf } from './usage.js';
 
 /**
  * A draft's answer, or why there is none. `outage`: the API couldn't be
  * reached or answered an error (a bad key, overloaded): no attempt is
  * counted, and the round stops; else the answer itself was unusable.
  */
-export type Drafted = { title: string; blurb: string } | { error: string; outage?: boolean };
+export type Drafted = ({ title: string; blurb: string } | { error: string; outage?: boolean }) & {
+  /** The tokens the API counted, for Settings: none when it didn't answer. */
+  usage?: Tokens;
+};
 
 /** Writes one draft: the Claude API in the Hub, a fake in the tests. */
 export type Complete = (input: DraftInput) => Promise<Drafted>;
@@ -63,7 +87,7 @@ const PlanAnswer = z.object({
 });
 
 /** A release's plan as the model answers it, or why there is none. */
-export type Planned = RawPlan | { error: string; outage?: boolean };
+export type Planned = (RawPlan | { error: string; outage?: boolean }) & { usage?: Tokens };
 
 /** Asks for a release's plan: the Claude API in the Hub, a fake in the tests. */
 export type PlanWith = (name: string, entries: readonly PlanEntry[]) => Promise<Planned>;
@@ -96,12 +120,27 @@ export function claudePlan(
         system: PLAN_SYSTEM_PROMPT,
         messages: [{ role: 'user', content: planPrompt(name, entries) }],
       });
-      if (res.stop_reason === 'refusal') return { error: 'the model declined' };
-      if (res.stop_reason === 'max_tokens') return { error: 'the answer was cut short' };
-      return res.parsed_output ?? { error: 'no answer' };
+      const usage = tokensOf(res.usage);
+      if (res.stop_reason === 'refusal') return { error: 'the model declined', usage };
+      if (res.stop_reason === 'max_tokens') return { error: 'the answer was cut short', usage };
+      return res.parsed_output ? { ...res.parsed_output, usage } : { error: 'no answer', usage };
     } catch (err) {
       return failure(err);
     }
+  };
+}
+
+const answerFormat = zodOutputFormat(Answer);
+
+/** A draft's request: the same for a call and in a batch. */
+function draftParams(input: DraftInput) {
+  return {
+    model: DRAFT_MODEL,
+    // Thinking counts in it: room for a little, and the two short fields.
+    max_tokens: 4000,
+    output_config: { effort: 'low' as const, format: { type: answerFormat.type, schema: answerFormat.schema } },
+    system: SYSTEM_PROMPT,
+    messages: [{ role: 'user' as const, content: draftPrompt(input) }],
   };
 }
 
@@ -122,22 +161,112 @@ export function claudeComplete(
   return async (input) => {
     try {
       const res = await client.messages.parse({
-        model: DRAFT_MODEL,
-        // Thinking counts in it: room for a little, and the two short fields.
-        max_tokens: 4000,
-        output_config: { effort: 'low', format: zodOutputFormat(Answer) },
-        system: SYSTEM_PROMPT,
-        messages: [{ role: 'user', content: draftPrompt(input) }],
+        ...draftParams(input),
+        output_config: { effort: 'low', format: answerFormat },
       });
-      if (res.stop_reason === 'refusal') return { error: 'the model declined' };
-      if (res.stop_reason === 'max_tokens') return { error: 'the answer was cut short' };
+      const usage = tokensOf(res.usage);
+      if (res.stop_reason === 'refusal') return { error: 'the model declined', usage };
+      if (res.stop_reason === 'max_tokens') return { error: 'the answer was cut short', usage };
       const clean = cleanDraft(res.parsed_output);
-      return typeof clean === 'string' ? { error: clean } : clean;
+      return typeof clean === 'string' ? { error: clean, usage } : { ...clean, usage };
     } catch (err) {
       return failure(err);
     }
   };
 }
+
+/** One draft of a batch: `id` names its PR and the words it was asked for (batchId). */
+export interface BatchRequest {
+  id: string;
+  input: DraftInput;
+}
+
+/** A batch's draft, by its request's id. */
+export interface BatchResult {
+  id: string;
+  answer: Drafted;
+}
+
+/** The Batch API: the Claude API's in the Hub, a fake in the tests. */
+export interface Batches {
+  /** Sends the drafts; the batch's id. */
+  submit(requests: readonly BatchRequest[]): Promise<string>;
+  /** Whether it has ended; `gone` once the API no longer knows it. */
+  state(id: string): Promise<'running' | 'ended' | 'gone'>;
+  /** Its drafts, once ended, in any order. */
+  results(id: string): AsyncIterable<BatchResult>;
+}
+
+/** A request's id: the PR, and the start of the hash of the words it was asked for (64 characters at most). */
+export const batchId = (number: number, hash: string) => `pr-${number}-${hash.slice(0, 16)}`;
+const BATCH_ID = /^pr-(\d+)-([0-9a-f]{16})$/;
+
+/** The Batch API, with the deployment's key. `fetch` for the tests. */
+export function claudeBatches(apiKey: string, { fetch }: { fetch?: typeof globalThis.fetch } = {}): Batches {
+  const client = new Anthropic({ apiKey, timeout: 120_000, maxRetries: 2, fetch });
+  return {
+    async submit(requests) {
+      const batch = await client.messages.batches.create({
+        requests: requests.map((r) => ({ custom_id: r.id, params: draftParams(r.input) })),
+      });
+      return batch.id;
+    },
+    async state(id) {
+      try {
+        const batch = await client.messages.batches.retrieve(id);
+        return batch.processing_status === 'ended' ? 'ended' : 'running';
+      } catch (err) {
+        if (err instanceof Anthropic.NotFoundError) return 'gone';
+        throw err;
+      }
+    },
+    async *results(id) {
+      for await (const r of await client.messages.batches.results(id)) {
+        if (r.result.type !== 'succeeded') {
+          const error =
+            r.result.type === 'errored'
+              ? 'the API answered an error'
+              : r.result.type === 'expired'
+                ? 'not drafted within a day'
+                : 'canceled';
+          yield { id: r.custom_id, answer: { error } };
+          continue;
+        }
+        const m = r.result.message;
+        const usage = tokensOf(m.usage);
+        if (m.stop_reason === 'refusal') {
+          yield { id: r.custom_id, answer: { error: 'the model declined', usage } };
+          continue;
+        }
+        if (m.stop_reason === 'max_tokens') {
+          yield { id: r.custom_id, answer: { error: 'the answer was cut short', usage } };
+          continue;
+        }
+        const text = m.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
+        let parsed: unknown;
+        try {
+          parsed = answerFormat.parse(text);
+        } catch {
+          yield { id: r.custom_id, answer: { error: 'the answer could not be read', usage } };
+          continue;
+        }
+        const clean = cleanDraft(parsed as { title: string; blurb: string });
+        yield { id: r.custom_id, answer: typeof clean === 'string' ? { error: clean, usage } : { ...clean, usage } };
+      }
+    },
+  };
+}
+
+/**
+ * A backfill's draft, roughly: its prompt's characters over 3.5 (English
+ * and Markdown run near 4 a token: a little over, not under), and what a
+ * draft's answer and its little thinking come to.
+ */
+const CHARS_PER_TOKEN = 3.5;
+const OUTPUT_PER_DRAFT = 400;
+
+/** A backfill started at once by two owners, or a start that never sent its batch: the slot taken. */
+const UNSENT_MS = 10 * 60_000;
 
 export interface DrafterOptions {
   db: Db;
@@ -148,6 +277,8 @@ export interface DrafterOptions {
   redraftWith?: Complete;
   /** A release's plan an editor asks for: none, no plans. */
   planWith?: PlanWith;
+  /** The Batch API, for an owner's backfill of the older releases: none, no backfill. */
+  batches?: Batches;
   /** The model the drafts are written with, kept with each. */
   model?: string;
   onError?: (msg: string, err: unknown) => void;
@@ -173,12 +304,27 @@ export class ShowcaseDrafter {
     await this.running?.catch(() => undefined);
   }
 
-  /** One round: drafts the PRs waiting, PER_ROUND at most; the number drafted. One round at a time. */
+  /**
+   * One round: reads a backfill's drafts once its batch has ended, then
+   * drafts the PRs waiting, PER_ROUND at most; the number the timer drafted.
+   * One round at a time.
+   */
   round(now = new Date()): Promise<number> {
-    this.running ??= this.draftWaiting(now).finally(() => {
-      this.running = null;
-    });
+    this.running ??= this.pollBackfill(now)
+      .catch((err) => this.o.onError?.('the showcase backfill could not be read', err))
+      .then(() => this.draftWaiting(now))
+      .finally(() => {
+        this.running = null;
+      });
     return this.running;
+  }
+
+  /** Keeps a call's tokens for Settings; a failure to keep them never fails the draft. */
+  private async used(kind: UsageKind, usage: Tokens | undefined, now: Date, calls = 1) {
+    if (!usage) return;
+    await recordUsage(this.o.db, kind, this.o.model ?? DRAFT_MODEL, usage, now, calls).catch((err) =>
+      this.o.onError?.('showcase usage not kept', err),
+    );
   }
 
   /**
@@ -189,7 +335,7 @@ export class ShowcaseDrafter {
   async redraft(number: number, hint: string | null, by: string, now = new Date()): Promise<Redrafted> {
     const model = this.o.model ?? DRAFT_MODEL;
     // Any merged PR the page shows, the older releases' too: not only the timer's.
-    const { candidates, told, marks } = await this.load(number);
+    const { candidates, told, marks } = await this.load({ only: [number] });
     const p = candidates.find((c) => c.number === number);
     if (!p) return 'missing';
     if (!draftable(p, told, marks)) return 'not auto';
@@ -201,6 +347,7 @@ export class ShowcaseDrafter {
       this.o.onError?.(`no draft for #${number}`, err);
       answer = { error: 'drafting failed', outage: true };
     }
+    await this.used('redraft', answer.usage, now);
     if ('error' in answer) return { error: answer.error };
     const row = {
       state: 'drafted' as const,
@@ -240,12 +387,191 @@ export class ShowcaseDrafter {
       this.o.onError?.(`no plan for ${g.tag ?? 'the next release'}`, err);
       return { error: 'planning failed' };
     }
+    await this.used('plan', answer.usage, now ?? new Date());
     if ('error' in answer && typeof answer.error === 'string') return { error: answer.error };
     const plan = cleanPlan(answer as RawPlan, entries);
     if (typeof plan === 'string') return { error: plan };
     // Stamped as it is kept, not as it was asked: a plan used meanwhile is older than it.
     await saveSuggestion(this.o.db, g.planKey, plan, by, now ?? new Date());
     return plan;
+  }
+
+  /**
+   * The auto entries of the releases older than those the timer drafts,
+   * with no draft of their words now: a backfill's, the newest merge first.
+   */
+  private async older(): Promise<DraftCandidate[]> {
+    const model = this.o.model ?? DRAFT_MODEL;
+    const { candidates, told, marks, drafts } = await this.load({ older: true });
+    return candidates
+      .filter((p) => {
+        if (!draftable(p, told, marks)) return false;
+        const d = drafts.get(p.number);
+        return d?.state !== 'drafted' || d.inputHash !== draftHash(p, model);
+      })
+      .sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
+  }
+
+  /** The backfill under way, or the last one. */
+  async lastBackfill(): Promise<BackfillRun | null> {
+    const [row] = await this.o.db.select().from(showcaseBackfills).orderBy(sql`${showcaseBackfills.id} desc`).limit(1);
+    if (!row) return null;
+    return {
+      state: row.state,
+      prs: row.prs,
+      drafted: row.drafted,
+      failed: row.failed,
+      error: row.error,
+      by: row.by,
+      startedAt: iso(row.startedAt),
+      endedAt: row.endedAt ? iso(row.endedAt) : null,
+    };
+  }
+
+  /**
+   * What a backfill would draft, and its cost through the Batch API,
+   * roughly (null with no price listed); null when the Hub has no Batch API.
+   */
+  async backfillOverview(): Promise<{ waiting: number; estimate: number | null } | null> {
+    if (!this.o.batches) return null;
+    const waiting = await this.older();
+    if (!waiting.length) return { waiting: 0, estimate: 0 };
+    const examples = await this.examples();
+    let chars = 0;
+    for (const p of waiting) chars += SYSTEM_PROMPT.length + draftPrompt({ ...p, examples }).length;
+    const tokens = {
+      input: Math.ceil(chars / CHARS_PER_TOKEN),
+      output: waiting.length * OUTPUT_PER_DRAFT,
+      cacheRead: 0,
+      cacheWrite: 0,
+    };
+    return { waiting: waiting.length, estimate: costOf(this.o.model ?? DRAFT_MODEL, tokens, true) };
+  }
+
+  /**
+   * Sends the older releases' auto entries with no draft in one batch, at
+   * an owner's ask: one at a time. Its drafts are read by a later round.
+   */
+  async startBackfill(
+    by: string,
+    now = new Date(),
+  ): Promise<{ prs: number } | 'off' | 'running' | 'none' | { error: string }> {
+    const { db, batches } = this.o;
+    if (!batches) return 'off';
+    const model = this.o.model ?? DRAFT_MODEL;
+    const waiting = await this.older();
+    if (!waiting.length) return 'none';
+    // The slot first (one running at most, a unique index), the batch after: two owners at once send one.
+    const [row] = await db
+      .insert(showcaseBackfills)
+      .values({
+        batchId: '',
+        state: 'running',
+        prs: waiting.length,
+        by: by.toLowerCase(),
+        startedAt: now.toISOString(),
+      })
+      .onConflictDoNothing()
+      .returning({ id: showcaseBackfills.id });
+    if (!row) return 'running';
+    const examples = await this.examples();
+    let id: string;
+    try {
+      id = await batches.submit(
+        waiting.map((p) => ({ id: batchId(p.number, draftHash(p, model)), input: { ...p, examples } })),
+      );
+    } catch (err) {
+      this.o.onError?.('the showcase backfill was not sent', err);
+      const error = err instanceof Anthropic.AnthropicError ? failure(err).error : 'the batch could not be sent';
+      await db
+        .update(showcaseBackfills)
+        .set({ state: 'failed', error, endedAt: new Date().toISOString() })
+        .where(eq(showcaseBackfills.id, row.id));
+      return { error };
+    }
+    await db.update(showcaseBackfills).set({ batchId: id }).where(eq(showcaseBackfills.id, row.id));
+    return { prs: waiting.length };
+  }
+
+  /**
+   * The backfill under way: once its batch has ended, keeps its drafts of
+   * words the PRs still have, of entries still auto, never over a draft
+   * written since. All its results are read before any is kept: a failure
+   * midway leaves it for the next round.
+   */
+  private async pollBackfill(now: Date) {
+    const { db, batches } = this.o;
+    const [row] = await db.select().from(showcaseBackfills).where(eq(showcaseBackfills.state, 'running'));
+    if (!row || !batches) return;
+    const end = (set: { state: 'ended' | 'failed'; drafted?: number; failed?: number; error?: string }) =>
+      db
+        .update(showcaseBackfills)
+        .set({ ...set, endedAt: now.toISOString() })
+        .where(eq(showcaseBackfills.id, row.id));
+    if (!row.batchId) {
+      // A start that stopped before its batch was sent (the Hub restarted): the slot freed.
+      if (now.getTime() - new Date(iso(row.startedAt)).getTime() >= UNSENT_MS)
+        await end({ state: 'failed', error: 'never sent' });
+      return;
+    }
+    const state = await batches.state(row.batchId);
+    if (state === 'running') return;
+    if (state === 'gone') {
+      await end({ state: 'failed', error: 'the API no longer knows the batch' });
+      return;
+    }
+    const results: { number: number; prefix: string; answer: Drafted }[] = [];
+    for await (const r of batches.results(row.batchId)) {
+      const m = BATCH_ID.exec(r.id);
+      if (m) results.push({ number: Number(m[1]), prefix: m[2] as string, answer: r.answer });
+    }
+    const model = this.o.model ?? DRAFT_MODEL;
+    const { candidates, told, marks } = await this.load({ only: results.map((r) => r.number) });
+    const byNumber = new Map(candidates.map((p) => [p.number, p] as const));
+    let drafted = 0;
+    let usage: Tokens = NO_TOKENS;
+    let calls = 0;
+    for (const { number, prefix, answer } of results) {
+      if (answer.usage) {
+        calls++;
+        usage = addTokens(usage, answer.usage);
+      }
+      if ('error' in answer) continue;
+      const p = byNumber.get(number);
+      // Its words changed, or it was written, folded or hidden since: this draft is of nothing shown.
+      if (!p || !draftable(p, told, marks)) continue;
+      const hash = draftHash(p, model);
+      if (hash.slice(0, 16) !== prefix) continue;
+      const set = {
+        state: 'drafted' as const,
+        title: answer.title,
+        blurb: answer.blurb,
+        model,
+        error: null,
+        attempts: 0,
+        hint: null,
+        by: null,
+        inputHash: hash,
+        at: now.toISOString(),
+      };
+      const kept = await db
+        .insert(showcaseDrafts)
+        .values({ prNumber: number, ...set })
+        .onConflictDoUpdate({
+          target: showcaseDrafts.prNumber,
+          set,
+          // An editor's redraft stays, and so does a draft of these words the timer wrote meanwhile.
+          setWhere: and(
+            isNull(showcaseDrafts.by),
+            or(ne(showcaseDrafts.state, 'drafted'), ne(showcaseDrafts.inputHash, hash)),
+          ),
+        })
+        .returning({ n: showcaseDrafts.prNumber });
+      drafted += kept.length;
+    }
+    await this.used('backfill', calls ? usage : undefined, now, calls);
+    await end({ state: 'ended', drafted, failed: row.prs - drafted });
+    if (drafted) this.o.onDrafted?.(drafted);
   }
 
   private async draftWaiting(now: Date): Promise<number> {
@@ -264,6 +590,7 @@ export class ShowcaseDrafter {
         this.o.onError?.(`no draft for #${p.number}`, err);
         answer = { error: 'drafting failed', outage: true };
       }
+      await this.used('draft', answer.usage, now);
       if ('error' in answer) {
         const counted = !answer.outage;
         await this.o.db
@@ -365,10 +692,11 @@ export class ShowcaseDrafter {
 
   /**
    * The merged PRs of the releases the Showcase shows first and those with
-   * a draft kept (a redraft of an older release's: kept up to date too), or
-   * the PR `only`; with what they need, and what is kept of them.
+   * a draft kept (an older release's, redrafted or backfilled: kept up to
+   * date too); or the PRs `only`; or those of the releases `older` than
+   * the ones it shows first. With what they need, and what is kept of them.
    */
-  private async load(only?: number) {
+  private async load({ only, older }: { only?: number[]; older?: boolean } = {}) {
     const { db } = this.o;
     const repoId = await findRepoId(db, this.o.repo.owner, this.o.repo.name);
     if (repoId == null)
@@ -396,14 +724,16 @@ export class ShowcaseDrafter {
           ] as const,
       ),
     );
+    if (older && !back) return { candidates: [], told: new Set<number>(), marks: new Map(), drafts };
+    const kept = db.select({ n: showcaseDrafts.prNumber }).from(showcaseDrafts);
     const which =
       only !== undefined
-        ? eq(pullRequests.number, only)
-        : back
-          ? drafts.size
-            ? or(gte(pullRequests.mergedAt, back), inArray(pullRequests.number, [...drafts.keys()]))
-            : gte(pullRequests.mergedAt, back)
-          : undefined;
+        ? inArray(pullRequests.number, only)
+        : older && back
+          ? lt(pullRequests.mergedAt, back)
+          : back
+            ? or(gte(pullRequests.mergedAt, back), inArray(pullRequests.number, kept))
+            : undefined;
     const rows = await db
       .select({
         number: pullRequests.number,
