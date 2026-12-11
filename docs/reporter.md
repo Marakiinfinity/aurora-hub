@@ -309,9 +309,11 @@ the web app.
 ## Collisions
 
 Two people's work running into each other, told before a merge conflict
-does. The desktop app sends, per task, the files it changes that exist on
-`origin/main`: in its commits since it left main, and uncommitted (300 at
-most; a new file, or one outside the repository, is never named). The Hub
+does. The desktop app sends, per task, the files it changes that main had
+when the task left it (their merge base): changed, deleted or renamed away
+(as the old name), committed or not, read with one `git diff` from the
+merge base; a new file, or one outside the repository, is never named. 300
+a task, 3,000 a report at most (the most recently active tasks first). The Hub
 keeps them for this alone: they never reach the snapshot's rows, the Work
 in progress model or anyone's page but where two people change the same
 file (the owner's decision: paths, nothing outside the Viewer repository).
@@ -326,14 +328,18 @@ A task collides with (`src/widgets/collisions.ts`):
 - someone else's task changing a file it changes too.
 
 Never one person's own tasks (a follow-up or a stacked PR is theirs to
-organize: the owner's choice), a review checkout, a task whose branch is
-gone on the remote (merged), or one that hasn't moved in 7 days.
+organize: the owner's choice), an epic (it gathers many people's work by
+design), a review checkout, a task whose branch is gone on the remote
+(merged), one that hasn't moved in 7 days (a commit, a change, a Claude
+event: when the Hub first saw it counts only with none of those), or a PR
+untouched for 7 days.
 
 Each of the two is told, whatever their role, and only what they share: the
 other's login, branch and PRs, the shared issues and files (the first 20,
 counted), never the other's other files (the owner's choice). A shared issue
 or PR the reader may not see is left out; a collision left with nothing
-goes. Where:
+goes. Nobody else sees it: their person page, a planner's View as and the
+Priorities page leave it out. Where:
 
 - **Today**: an Act now item, **Talk it over**: _bo is on #904 too, and
   changes src/hud.rs too_, until one of the tasks ends, moves off it, or
