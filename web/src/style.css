@@ -5770,7 +5770,7 @@ button.hp-opt:hover {
   flex-direction: column;
   gap: var(--sp-2);
 }
-.showcase-todo-list li {
+.showcase-todo-item {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;

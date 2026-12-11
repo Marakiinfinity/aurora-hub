@@ -335,7 +335,7 @@ function Todo({ items }: { items: TodoItem[] }) {
           {items.map((t) => {
             const l = line(t);
             return (
-              <li key={l.key} className={`showcase-todo-${t.kind}`}>
+              <li key={l.key} className={`showcase-todo-item showcase-todo-${t.kind}`}>
                 <a
                   href={`#${l.to}`}
                   onClick={(ev) => {
