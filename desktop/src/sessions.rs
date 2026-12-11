@@ -16,6 +16,16 @@ pub const HIDE_AFTER_HOURS: i64 = 12;
 /// The Hub takes at most this many sessions per task (and in the main checkout).
 pub const MAX_SESSIONS: usize = 20;
 
+/// A call the session made to the Hub's MCP server: the tool, and the issue
+/// or PR it was about. Never its other arguments (a search, a draft's text).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct HubCall {
+    pub tool: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<u64>,
+    pub at: String,
+}
+
 /// What the hook writes.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -38,6 +48,55 @@ pub struct Record {
     pub transcript: Option<String>,
 }
 
+/// A session's Hub calls kept: the latest. The Hub takes as many.
+pub const MAX_HUB_CALLS: usize = 20;
+/// Past this many lines, the calls file is cut back to the latest.
+const HUB_FILE_LINES: usize = 100;
+
+/// Where a session's Hub calls go: one JSON line each, only ever appended
+/// to (calls run in parallel, in the background, and each hook adds its
+/// own line), apart from the session's state file, which they never touch.
+pub fn hub_file(dir: &Path, id: &str) -> std::path::PathBuf {
+    dir.join(format!("{id}.hub"))
+}
+
+/// Adds one call to the session's file.
+pub fn append_hub_call(dir: &Path, id: &str, call: &HubCall) -> std::io::Result<()> {
+    use std::io::Write;
+    fs::create_dir_all(dir)?;
+    let mut line = serde_json::to_string(call)?;
+    line.push('\n');
+    // One write of one short line, opened to append: lines from hooks running at once don't mix.
+    fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(hub_file(dir, id))?
+        .write_all(line.as_bytes())
+}
+
+/// The session's latest calls, oldest first; a long file is cut back.
+fn hub_calls(dir: &Path, id: &str) -> Vec<HubCall> {
+    let file = hub_file(dir, id);
+    let Ok(text) = fs::read_to_string(&file) else {
+        return Vec::new();
+    };
+    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    let calls: Vec<HubCall> = lines
+        .iter()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect();
+    let keep = calls[calls.len().saturating_sub(MAX_HUB_CALLS)..].to_vec();
+    if lines.len() > HUB_FILE_LINES {
+        let text: String = keep
+            .iter()
+            .filter_map(|c| serde_json::to_string(c).ok())
+            .map(|l| l + "\n")
+            .collect();
+        let _ = crate::config::write_atomic(&file, text.as_bytes());
+    }
+    keep
+}
+
 /// What the report sends.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -49,6 +108,9 @@ pub struct Session {
     pub started_at: Option<String>,
     pub last_at: String,
     pub pr: Option<u64>,
+    /// Its latest calls to the Hub's MCP server.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hub: Vec<HubCall>,
 }
 
 /// A session as read now, with where it runs and since when it waits.
@@ -83,12 +145,26 @@ pub fn read(dir: &Path, now: DateTime<Utc>) -> Vec<Seen> {
             }
             continue;
         };
+        let id = record.id.clone();
         match seen(record, at, now) {
-            Some(Ok(s)) => out.push(s),
+            Some(Ok(mut s)) => {
+                s.session.hub = hub_calls(dir, &id);
+                out.push(s)
+            }
             Some(Err(())) => {
                 let _ = fs::remove_file(&path);
+                let _ = fs::remove_file(hub_file(dir, &id));
             }
             None => {}
+        }
+    }
+    // Calls of a session whose file went (ended, or a week old).
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        let orphan =
+            path.extension().is_some_and(|e| e == "hub") && !path.with_extension("json").exists();
+        if orphan && modified(&path).is_none_or(|m| now - m > Duration::minutes(1)) {
+            let _ = fs::remove_file(&path);
         }
     }
     out
@@ -127,6 +203,7 @@ fn seen(r: Record, at: DateTime<Utc>, now: DateTime<Utc>) -> Option<Result<Seen,
             started_at: r.started_at.as_deref().and_then(parse_time).map(iso),
             last_at: iso(last),
             pr: r.pr,
+            hub: Vec::new(),
         },
     }))
 }

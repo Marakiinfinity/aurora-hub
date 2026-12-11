@@ -5343,6 +5343,95 @@ button.hp-opt:hover {
   }
 }
 
+.hlb-where {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--fs-12);
+  text-align: right;
+}
+.hlb-where + kbd {
+  margin-left: var(--sp-2);
+}
+
+/* Who sees it (web/src/WhoSeesIt.tsx): four lines of names, under the highlight bar. */
+.ws-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.ws-tag {
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.ws {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: var(--sp-3);
+  margin: 0;
+  font-size: var(--fs-13);
+}
+.ws dt {
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--surface-2);
+  color: var(--muted-dim);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.ws dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  margin: 0;
+  padding: var(--sp-1) 0;
+  border-top: 1px solid var(--surface-2);
+}
+.ws dt:first-of-type,
+.ws dt:first-of-type + dd {
+  border-top: 0;
+}
+.ws-who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-height: 24px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  white-space: nowrap;
+}
+.ws-who i {
+  color: var(--muted);
+  font-size: var(--fs-12);
+  font-style: normal;
+}
+.ws-who.top {
+  background: color-mix(in srgb, var(--hl-green) 16%, var(--surface-1));
+}
+.ws-star {
+  color: var(--hl-green);
+}
+.ws-hint {
+  color: var(--muted-dim);
+  font-size: var(--fs-12);
+}
+.ws-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-1);
+  margin: var(--sp-2) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+.ws-note-icon {
+  flex: none;
+  margin-top: var(--sp-half);
+}
+
 .highlighted-list {
   display: flex;
   flex-direction: column;

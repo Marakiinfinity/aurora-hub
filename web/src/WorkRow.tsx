@@ -300,6 +300,9 @@ const REASONS: Record<WorkItem['reason'], { text: string; tone?: Tone; theirs?: 
   'on-hold': { text: 'On hold' },
 };
 
+/** A reason in words, for someone else: how their page says it. */
+export const reasonWords = (reason: WorkItem['reason']) => REASONS[reason].theirs ?? REASONS[reason].text;
+
 /** The words of a reason: for the reader (Today), or for someone else (their page). */
 export function reasonOf(i: WorkItem, theirs = false): NonNullable<RowProps['reason']> {
   const r = REASONS[i.reason];

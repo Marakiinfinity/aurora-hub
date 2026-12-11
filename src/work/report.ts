@@ -58,6 +58,18 @@ const firstOf = <T extends z.ZodType>(item: T, max: number) =>
   z.preprocess((v) => (Array.isArray(v) ? v.slice(0, max) : v), z.array(item));
 
 export const MAX_SESSIONS = 20;
+/** A session's Hub calls kept: the desktop app's MAX_HUB_CALLS. */
+export const MAX_HUB_CALLS = 20;
+
+/** A call to one of the Hub's MCP tools: a tool's name and the issue or PR it named. */
+const hubCall = z.object({
+  tool: z.string().regex(/^[a-z_]{1,30}$/),
+  number: z.number().int().min(1).max(10_000_000).nullish(),
+  at: z
+    .string()
+    .max(40)
+    .refine((s) => !Number.isNaN(Date.parse(s)), 'not a time'),
+});
 
 const session = z.object({
   id: z.string().regex(/^[0-9a-f]{4,16}$/),
@@ -67,6 +79,8 @@ const session = z.object({
   pr: z.number().int().min(1).max(10_000_000).nullish(),
   // An unknown kind (a newer reporter) is no reason to refuse the report: it reads as unknown.
   waitingFor: z.enum(['permission', 'question', 'reply']).nullish().catch(null),
+  // The desktop app's: one call it can't read costs the list, never the report.
+  hub: firstOf(hubCall, MAX_HUB_CALLS).nullish().catch(null),
 });
 /** The agent rule files main changed since a checkout left it (src/widgets/work.ts). */
 export const MAX_RULES = 10;
@@ -122,6 +136,15 @@ function sessionRows(list: z.infer<typeof sessions>, now: Date): AgentSession[] 
     pr: x.pr ?? null,
     // Only a waiting session waits for something.
     waitingFor: x.state === 'waiting' ? (x.waitingFor ?? null) : null,
+    ...(x.hub?.length
+      ? {
+          hub: x.hub.map((c) => ({
+            tool: c.tool,
+            number: c.number ?? null,
+            at: clamp(c.at, now) as string,
+          })),
+        }
+      : {}),
   }));
 }
 

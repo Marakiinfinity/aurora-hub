@@ -11,12 +11,13 @@ import { IconPencil, IconPlus, IconStar, IconStarFilled, IconX } from '@tabler/i
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { MAX_HIGHLIGHT_NOTE } from '../../src/domain/priorities';
-import { useHighlights } from './Highlight';
+import { highlightChanged, useHighlightPeople, useHighlights } from './Highlight';
 import { startingAudience, suggested, UNDO_SECONDS, withoutPerson } from './highlighted';
 import { useProfiles } from './names';
 import { api, put } from './Priorities';
-import type { Access, HighlightPeopleAnswer, HighlightsAnswer } from './types';
+import type { Access, HighlightsAnswer } from './types';
 import { useViewAs } from './viewAs';
+import { queueWords } from './whoSees';
 
 type Highlight = HighlightsAnswer['highlights'][number];
 
@@ -35,13 +36,18 @@ interface Editing {
   focus: 'people' | 'note';
 }
 
+type Me = { login: string; roles: string[]; access: Access | null };
+
+/** The signed-in person when they are a planner, with a planner's access: the bar and Who sees it are theirs alone. */
+export function usePlanner(): Me | null {
+  const { data: me } = useQuery<Me>({ queryKey: ['me'], enabled: false });
+  return me?.access?.from === 'planner' && me.roles.includes('planner') ? me : null;
+}
+
 /** The bar for issue or PR `n`: nothing for anyone but a planner, nor on a closed or merged item. */
 export function HighlightBar({ n, open }: { n: number; open: boolean }) {
-  const { data: me } = useQuery<{ login: string; roles: string[]; access: Access | null }>({
-    queryKey: ['me'],
-    enabled: false,
-  });
-  const planner = me?.access?.from === 'planner' && me.roles.includes('planner');
+  const me = usePlanner();
+  const planner = !!me;
   const highlights = useHighlights(planner);
   const viewing = useViewAs()?.login ?? null;
   const { nameOf } = useProfiles();
@@ -49,7 +55,7 @@ export function HighlightBar({ n, open }: { n: number; open: boolean }) {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [removed, setRemoved] = useState<Highlight | null>(null);
   const h = highlights.get(n);
-  const refresh = () => qc.invalidateQueries({ queryKey: ['highlights'] });
+  const refresh = () => highlightChanged(qc);
   const remove = useMutation({
     mutationFn: (was: Highlight) => api<null>(`/api/highlights/${n}`, { method: 'DELETE' }).then(() => was),
     onSuccess: async (was) => {
@@ -242,14 +248,11 @@ function Editor({
   useEffect(() => {
     (start.focus === 'note' ? noteBox : search).current?.focus();
   }, [start.focus]);
-  const people = useQuery({
-    queryKey: ['highlight-people', n],
-    queryFn: () => api<HighlightPeopleAnswer>(`/api/highlights/${n}/people`),
-  });
+  const people = useHighlightPeople(n, true);
   const save = useMutation({
     mutationFn: () => put(`/api/highlights/${n}`, { note: note.trim() || null, for: picked }),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['highlights'] });
+      await highlightChanged(qc);
       onDone();
     },
   });
@@ -335,6 +338,7 @@ function Editor({
               <span>
                 {nameOf(p.login)} <small>{rolesOf(p.roles)}</small>
               </span>
+              <span className="hlb-where">{queueWords(p.queue)}</span>
               {p === first ? <kbd>↵</kbd> : null}
             </button>
           ))}

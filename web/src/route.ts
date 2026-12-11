@@ -50,6 +50,7 @@ export type Route =
   /** A page of dashboard cards (web/src/nav.ts): People, Builds, Board… */
   | { page: 'cards'; path: string }
   | { page: 'pr'; number: number }
+  | { page: 'issue'; number: number }
   | { page: 'person'; login: string }
   | { page: 'epic'; number: number }
   | { page: 'milestone'; number: number }
@@ -84,6 +85,8 @@ export function parseRoute(path: string): Route {
   // As APP_PAGES has it: PR numbers start at 1.
   const pr = /^\/pr\/([1-9]\d{0,8})$/.exec(path);
   if (pr) return { page: 'pr', number: Number(pr[1]) };
+  const issue = /^\/issue\/([1-9]\d{0,8})$/.exec(path);
+  if (issue) return { page: 'issue', number: Number(issue[1]) };
   const epic = /^\/epic\/([1-9]\d{0,8})$/.exec(path);
   if (epic) return { page: 'epic', number: Number(epic[1]) };
   const milestone = /^\/milestone\/([1-9]\d{0,8})$/.exec(path);
@@ -216,6 +219,7 @@ export function follow(path: string) {
 }
 
 export const prPath = (n: number) => `/pr/${n}`;
+export const issuePath = (n: number) => `/issue/${n}`;
 export const personPath = (login: string) => `/person/${encodeURIComponent(login)}`;
 export const epicPath = (n: number) => `/epic/${n}`;
 export const milestonePath = (n: number) => `/milestone/${n}`;

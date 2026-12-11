@@ -540,6 +540,15 @@ export interface AgentSession {
   pr?: number | null;
   /** While waiting: a tool use to approve, a question, or a reply (its turn ended); null when the reporter can't tell. */
   waitingFor?: WaitingFor | null;
+  /** Its latest calls to the Hub's MCP tools (the desktop app's hook): the tool, and the issue or PR it named. */
+  hub?: HubCall[];
+}
+
+/** A session's call to one of the Hub's MCP tools; never what else it was asked. */
+export interface HubCall {
+  tool: string;
+  number?: number | null;
+  at: string;
 }
 
 export type WaitingFor = 'permission' | 'question' | 'reply';

@@ -3,7 +3,8 @@
 // is on its PR (the open PR from its branch by the same person) and the
 // issues that PR closes or refers to; before any PR, on the issue its branch
 // ends with (`fix/screen-sleep-5698`, a habit of the Viewer's agents, no
-// rule). A review checkout is someone reviewing, which `reviewing` already
+// rule), and on an issue its person holds (assigned or claimed) that one of
+// its sessions read or drafted on through the Hub's MCP tools. A review checkout is someone reviewing, which `reviewing` already
 // says. Pure: the snapshot computes it once, for every reader.
 
 import { linkedIssues } from '../domain/issue-refs.js';
@@ -25,7 +26,28 @@ export interface LiveAgentsSnapshot {
   agents: SnapshotAgentRow[];
   /** The open issues: a branch's trailing number names one only when it is one of them. */
   issueNumbers: ReadonlySet<number>;
+  /** Who holds each open issue (lower-case logins: assignees and the claim), from heldIssues. */
+  held?: ReadonlyMap<number, ReadonlySet<string>>;
 }
+
+/** Who holds each open issue: its assignees and its claimer, lower-case. */
+export function heldIssues(
+  issues: readonly { number: number; assignees?: readonly string[] }[],
+  claims: readonly { number: number; login: string }[] = [],
+): Map<number, Set<string>> {
+  const out = new Map<number, Set<string>>();
+  const add = (n: number, login: string) => {
+    const set = out.get(n) ?? new Set<string>();
+    set.add(login.toLowerCase());
+    out.set(n, set);
+  };
+  for (const i of issues) for (const a of i.assignees ?? []) add(i.number, a);
+  for (const c of claims) add(c.number, c.login);
+  return out;
+}
+
+/** The Hub's tools that say a session works on an issue: reading it, drafting on it. */
+const ON_ISSUE = new Set(['issue', 'draft']);
 
 /**
  * The issue a task's branch ends with: `fix/screen-sleep-5698` is #5698.
@@ -45,7 +67,8 @@ export function taskTargets(
   login: string,
   open: SnapshotPr[],
   issueNumbers: ReadonlySet<number>,
-): { pr: number | null; issues: number[] } {
+  held?: ReadonlyMap<number, ReadonlySet<string>>,
+): { pr: number | null; issues: number[]; hub?: { issue: number; at: string } } {
   const l = login.toLowerCase();
   // Their own PR: by its branch, or by its head commit when checked out under another name.
   const pr = open.find(
@@ -57,7 +80,16 @@ export function taskTargets(
   const issues = new Set(pr ? linkedIssues(pr) : []);
   const n = branchIssue(t.branch);
   if (n != null && issueNumbers.has(n)) issues.add(n);
-  return { pr: pr?.number ?? null, issues: [...issues] };
+  if (pr || issues.size) return { pr: pr?.number ?? null, issues: [...issues] };
+  // Nothing else names its issue: the one they hold its sessions read or drafted on last. An
+  // issue looked up on the way (someone else's, or before the last) names nothing.
+  const last = (t.sessions ?? [])
+    .flatMap((x) => x.hub ?? [])
+    .filter((c) => c.number != null && ON_ISSUE.has(c.tool) && held?.get(c.number)?.has(l))
+    .sort((a, b) => b.at.localeCompare(a.at))[0];
+  return last?.number != null
+    ? { pr: null, issues: [last.number], hub: { issue: last.number, at: last.at } }
+    : { pr: null, issues: [] };
 }
 
 /** Every open PR's and issue's live agents, the most sessions first. */
@@ -85,7 +117,7 @@ export function liveAgents(s: LiveAgentsSnapshot): { prs: Map<number, LiveAgent[
   for (const row of s.agents ?? []) {
     // An offline PC's sessions are their last known state, not live.
     if (!row.task || now - Date.parse(row.reportedAt) >= OFFLINE_MS) continue;
-    const { pr, issues: on } = taskTargets(row.task, row.login, open, s.issueNumbers);
+    const { pr, issues: on } = taskTargets(row.task, row.login, open, s.issueNumbers, s.held);
     // A session that last ran `gh pr` on another PR is reviewing that one (reviewersByPr), not working on this.
     const sessions = (row.task.sessions ?? []).filter((x) => !x.pr || x.pr === pr);
     const working = sessions.filter((x) => x.state === 'working').length;
@@ -118,7 +150,7 @@ export function taskActivityByIssue(s: LiveAgentsSnapshot): Map<number, Map<stri
       .at(-1);
     if (!last) continue;
     const login = row.login.toLowerCase();
-    for (const n of taskTargets(t, row.login, open, s.issueNumbers).issues) {
+    for (const n of taskTargets(t, row.login, open, s.issueNumbers, s.held).issues) {
       const by = out.get(n) ?? new Map<string, string>();
       if ((by.get(login) ?? '') < last) by.set(login, last);
       out.set(n, by);

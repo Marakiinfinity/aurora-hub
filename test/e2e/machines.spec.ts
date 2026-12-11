@@ -13,6 +13,7 @@ test('a PC that reports shows its reporter, its tasks and the session that waits
 
   const now = new Date().toISOString();
   const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
+  const earlier = new Date(Date.now() - 60_000).toISOString();
   const res = await request.put('/api/work/report', {
     headers: { authorization: `Bearer ${token}` },
     data: {
@@ -26,7 +27,19 @@ test('a PC that reports shows its reporter, its tasks and the session that waits
           lastCommit: 'Start it',
           changedFiles: 2,
           ahead: 1,
-          sessions: [{ id: 'aaaa1111', state: 'working', startedAt: now, lastAt: now }],
+          sessions: [
+            {
+              id: 'aaaa1111',
+              state: 'working',
+              startedAt: now,
+              lastAt: now,
+              hub: [
+                { tool: 'issue', number: 904, at: earlier },
+                { tool: 'draft', number: 904, at: now },
+                { tool: 'search', at: now },
+              ],
+            },
+          ],
         },
         {
           name: 'asks-task',
@@ -66,6 +79,8 @@ test('a PC that reports shows its reporter, its tasks and the session that waits
   await expect(pc.locator('.row').first()).toContainText('Answer Claude: a question');
   await expect(pc.locator('.row', { hasText: 'quiet-task' })).toContainText('No PR yet');
   await expect(pc.locator('.row', { hasText: 'quiet-task' })).toContainText('1 commit ahead');
+  // Its session's calls to the Hub's tools, each once, newest first.
+  await expect(pc.locator('.row', { hasText: 'quiet-task' })).toContainText('on the Hub: drafted on #904, read #904');
   // Work only this PC holds, and what the desktop app tells of its setup.
   const risky = pc.locator('.row', { hasText: 'risky-task' });
   await expect(risky).toContainText('Never pushed: 2 commits only on this PC');
