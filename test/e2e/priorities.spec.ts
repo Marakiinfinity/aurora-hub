@@ -11,7 +11,8 @@
 // next with Claim and moves there; the PR only gets its star, under the Urgent issue that pulses; both are listed on
 // the Team page's Highlighted card until removed.
 // And the highlight bar of the PR page and the side panels: set, narrowed, widened only when asked, removed with
-// Undo; nothing for anyone but a planner.
+// Undo; nothing for anyone but a planner. Under it, Who sees it: a PR's author, who could come across an issue
+// through their Areas, and, highlighted for them, where it stands in their queue.
 
 import { createHmac } from 'node:crypto';
 import { expect, type Page, type Request, test } from '@playwright/test';
@@ -597,4 +598,68 @@ test('the highlight bar on the PR page and the side panels: set, edited in place
   await panel.getByRole('button', { name: 'Remove the highlight of #45' }).click();
   await expect(panel.getByRole('status')).toContainText('Highlight removed.');
   expect((await (await page.request.get('/api/highlights')).json()).highlights).toEqual([]);
+});
+
+test('Who sees it under the highlight bar: the author, who could come across it, and where it stands in their queue', async ({
+  page,
+  browser,
+}) => {
+  await page.goto('/auth/login?next=/pr/45');
+  const origin = new URL(page.url()).origin;
+  // A PR's page: its author, and where it stands for them, in a line of their own; it has no Priority. (Who has it
+  // in their queue depends on what the tests above left: the reviewers named.)
+  const pr = page.getByRole('region', { name: 'Who sees #45' });
+  const line = (region: typeof pr, label: string) =>
+    region.locator('dt', { hasText: label }).locator('xpath=following-sibling::dd[1]');
+  await expect(line(pr, 'Author')).toHaveText(/^someone\s*In review$/);
+  await expect(pr.locator('dd', { hasText: 'someone' })).toHaveCount(1);
+  await expect(pr).toContainText('No Priority: it comes after their prioritized work.');
+
+  // #930 carries a label of river's Areas: river could come across it, without it in their queue.
+  expect(
+    (
+      await page.request.put('/api/priorities/areas/river', {
+        data: { labels: ['good first issue'] },
+        headers: { origin },
+      })
+    ).status(),
+  ).toBe(200);
+  await page.goto('/board');
+  const board = page.locator('section.card', { has: page.locator('h2', { hasText: /^Board$/ }) });
+  await board.getByRole('button', { name: /^Todo/ }).click();
+  await board.locator('.row', { hasText: '#930' }).getByRole('link').first().click();
+  const panel = page.getByRole('dialog', { name: 'Issue #930' });
+  const who = panel.getByRole('region', { name: 'Who sees #930' });
+  await expect(line(who, 'Can see it').locator('.ws-who', { hasText: 'river' })).toHaveText(
+    /^river\s*good first issue$/,
+  );
+
+  // The editor's suggestion says the same; highlighted for river, it joins their queue near the top, starred.
+  await panel.getByRole('button', { name: 'Highlight #930' }).click();
+  await expect(panel.getByRole('option', { name: /^river/ })).toContainText('Can see it · not in their queue');
+  await panel.getByLabel('Add a person').fill('river');
+  await panel.getByLabel('Add a person').press('Enter');
+  await panel.getByLabel('Add a person').press('Control+Enter');
+  const river = line(who, 'Near the top').locator('.ws-who', { hasText: 'river' });
+  await expect(river).toHaveText(/^river\s*\d+(st|nd|rd|th)$/);
+  await expect(river.getByRole('img', { name: 'highlighted for them' })).toBeVisible();
+  await expect(line(who, 'Can see it').locator('.ws-who', { hasText: 'river' })).toHaveCount(0);
+  await expect(who).toContainText('No Priority: even highlighted, it stays below their prioritized work.');
+  // The planner reading it is never listed: their own Today says where it stands.
+  await expect(who.locator('[title^="@tester"]')).toHaveCount(0);
+
+  // Nobody but a planner gets it.
+  const dev = await browser.newContext();
+  await dev.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
+  const them = await dev.newPage();
+  await them.goto('/auth/login?next=/pr/45');
+  await expect(them.getByRole('heading', { name: 'PR #45' })).toBeVisible();
+  await expect(them.locator('.who-sees')).toHaveCount(0);
+  await dev.close();
+
+  // Left as it was found.
+  expect((await page.request.delete('/api/highlights/930', { headers: { origin } })).status()).toBe(204);
+  expect(
+    (await page.request.put('/api/priorities/areas/river', { data: { labels: [] }, headers: { origin } })).status(),
+  ).toBe(200);
 });

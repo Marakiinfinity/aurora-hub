@@ -7,6 +7,7 @@
 // the pages, search), so what a rule leaves out never reaches the page.
 // docs/access.md.
 
+import type { AgentSession } from '../db/schema.js';
 import { type Offered, offeredTo } from '../domain/contribute.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import { areaEpicsOf, areasOf, type FocusItem, focusItems, NO_PRIORITIES } from '../domain/priorities.js';
@@ -536,8 +537,27 @@ export function scopeSnapshot(snap: Snapshot, v: Visibility): Snapshot {
       ...(p.refsIssues ? { refsIssues: p.refsIssues.filter(issueShows) } : {}),
     }));
   const seenPrs = new Set(prs.map((p) => p.number));
+  // A session's Hub calls name an issue or a PR only where the reader sees it.
+  const calls = (list: AgentSession[] | undefined) =>
+    list?.map((x) =>
+      x.hub
+        ? {
+            ...x,
+            hub: x.hub.map((c) =>
+              c.number == null || (c.tool === 'pull_request' ? seenPrs.has(c.number) : issueShows(c.number))
+                ? c
+                : { ...c, number: null },
+            ),
+          }
+        : x,
+    );
   return {
     ...snap,
+    agents: snap.agents?.map((r) => ({
+      ...r,
+      sessions: calls(r.sessions),
+      task: r.task ? { ...r.task, sessions: calls(r.task.sessions) } : null,
+    })),
     prs,
     issues,
     board,

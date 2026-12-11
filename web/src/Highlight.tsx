@@ -16,7 +16,7 @@ import {
   IconUsers,
   IconX,
 } from '@tabler/icons-react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -37,6 +37,7 @@ import { Ago } from './time';
 import type { Access, HighlightPeopleAnswer, HighlightsAnswer } from './types';
 import { useViewAs } from './viewAs';
 import { AvatarDot } from './WorkRow';
+import { useWidget } from './widgets';
 
 type Highlight = HighlightsAnswer['highlights'][number];
 
@@ -48,6 +49,28 @@ const ROLE_TITLES: Record<string, string> = {
   contributor: 'Contributor',
   maintainer: 'Maintainer',
 };
+
+/** A highlight changed: the lists, and the people answers Who sees it and the pickers read. */
+export const highlightChanged = (qc: QueryClient) =>
+  Promise.all([
+    qc.invalidateQueries({ queryKey: ['highlights'] }),
+    qc.invalidateQueries({ queryKey: ['highlight-people'] }),
+  ]);
+
+/**
+ * Who can see issue or PR `n`, and where it stands in each person's queue (Who
+ * sees it): asked again with each new snapshot, which a highlight's change only
+ * reaches once the Hub recomputes. The answer for another item never stands in.
+ */
+export function useHighlightPeople(n: number, enabled: boolean) {
+  const { data: today } = useWidget<{ computedAt: string }>('today');
+  return useQuery({
+    queryKey: ['highlight-people', n, today?.computedAt],
+    queryFn: () => api<HighlightPeopleAnswer>(`/api/highlights/${n}/people`),
+    placeholderData: (previous, query) => (query?.queryKey[1] === n ? previous : undefined),
+    enabled,
+  });
+}
 
 /** Every highlight, by number: the planners' alone (the server refuses anyone else), so asked only for them. */
 export function useHighlights(planner: boolean) {
@@ -147,13 +170,9 @@ function HighlightPopup({
   const [query, setQuery] = useState('');
   const [menu, setMenu] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const people = useQuery({
-    queryKey: ['highlight-people', n],
-    queryFn: () => api<HighlightPeopleAnswer>(`/api/highlights/${n}/people`),
-    enabled: some,
-  });
+  const people = useHighlightPeople(n, some);
   const done = () => {
-    void qc.invalidateQueries({ queryKey: ['highlights'] });
+    void highlightChanged(qc);
     onClose();
   };
   const save = useMutation({
@@ -412,7 +431,7 @@ export function HighlightedCard({ me }: { me: string }) {
   });
   const remove = useMutation({
     mutationFn: (n: number) => api<null>(`/api/highlights/${n}`, { method: 'DELETE' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['highlights'] }),
+    onSuccess: () => highlightChanged(qc),
   });
   useEffect(() => {
     const d = ref.current;

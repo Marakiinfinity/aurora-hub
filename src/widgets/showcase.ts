@@ -328,6 +328,8 @@ export interface ShowcaseModel {
   drafting: boolean;
   /** What is planned, not promised: by section, then the first picked first. */
   roadmap: RoadmapItem[];
+  /** The editors' to-do (showcaseTodo); none for the readers. */
+  todo: TodoItem[];
   next: ShowcaseGroup;
   releases: ShowcaseGroup[];
   /** The older stable releases not read. */
@@ -536,14 +538,49 @@ export function buildShowcase({
       },
     ];
   });
+  const draftsOn = canEdit && drafting;
   return {
     canEdit,
-    drafting: canEdit && drafting,
+    drafting: draftsOn,
     roadmap: onRoadmap,
+    todo: canEdit ? showcaseTodo(shown[0], onRoadmap, draftsOn) : [],
     next: shown[0],
     releases: shown.slice(1),
     older: releases.older,
   };
+}
+
+/** A next release this long with no plan in use asks for one. */
+export const PLAN_AFTER = 5;
+
+/**
+ * What waits on the editors, on top of their Showcase (their home, #146):
+ * `draft`: an auto entry of the next release the Hub drafted words for, to
+ * accept or edit; `words`: one with nothing a user reads (no draft, no
+ * "What it is for"); `roadmap`: an item dropped or shared, to take off or
+ * keep; `plan`: the next release, PLAN_AFTER entries or more, with no plan
+ * in use (only while the Hub drafts: planning asks Claude).
+ */
+export type TodoItem =
+  | { kind: 'draft' | 'words'; pr: number; title: string }
+  | { kind: 'roadmap'; issue: number; title: string; status: 'dropped' | 'shared' }
+  | { kind: 'plan'; entries: number };
+
+/** The editors' to-do from what their Showcase shows: the next release and the roadmap. */
+export function showcaseTodo(next: ShowcaseGroup, roadmap: readonly RoadmapItem[], drafting: boolean): TodoItem[] {
+  const out: TodoItem[] = [];
+  for (const e of next.entries) {
+    // A roadmap entry has its item's words; a written one, the editors'.
+    if (!e.auto || e.roadmap !== null || !e.prs[0]) continue;
+    if (e.draft) out.push({ kind: 'draft', pr: e.prs[0].number, title: e.draft.title });
+    else if (!e.blurb.trim()) out.push({ kind: 'words', pr: e.prs[0].number, title: e.title });
+  }
+  for (const r of roadmap)
+    if ((r.status === 'dropped' || r.status === 'shared') && r.issue !== null)
+      out.push({ kind: 'roadmap', issue: r.issue, title: r.title, status: r.status });
+  if (drafting && next.entries.length >= PLAN_AFTER && !next.plan?.accepted)
+    out.push({ kind: 'plan', entries: next.entries.length });
+  return out;
 }
 
 /**

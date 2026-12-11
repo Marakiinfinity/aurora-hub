@@ -102,6 +102,41 @@ describe('a quiet claim', () => {
     expect(claimsToRelease(s, NOW).map((c) => c.number)).toEqual([2]);
   });
 
+  it("moved when the claimer's task drafted on it through the Hub, whatever its branch is named", () => {
+    const s = snap({ updated: [20, 20], claimedDaysAgo: 30 });
+    s.agents = [
+      {
+        login: 'carla',
+        machine: 'desk',
+        reportedAt: ago(2),
+        task: {
+          name: 'fog',
+          branch: 'fix/fog',
+          lastCommitAt: ago(2),
+          lastCommit: 'Work',
+          lastChangeAt: null,
+          agentAt: null,
+          changedFiles: 0,
+          ahead: 1,
+          firstSeenAt: ago(25),
+          sessions: [
+            {
+              id: 'aaaa1111',
+              state: 'idle',
+              startedAt: ago(3),
+              lastAt: ago(2),
+              hub: [{ tool: 'draft', number: 1, at: ago(2) }],
+            },
+          ],
+        },
+      },
+    ] as Snapshot['agents'];
+    expect(claimActivity(s).map((a) => [a.claim.number, a.since])).toEqual([
+      [1, ago(2)],
+      [2, ago(20)],
+    ]);
+  });
+
   it('moved when a PR naming its issue merged (a `Refs #n` PR leaves it open)', () => {
     const s = snap({ updated: [20, 20], claimedDaysAgo: 30 });
     s.assignedMerged = [

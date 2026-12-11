@@ -16,7 +16,8 @@
   (`aurora-hub claude-hook`): it writes one small file per session and
   exits, in about 25 ms (measured on Linux). Its path follows the app when an
   update moves it, and an update that listens to more events adds them when
-  it starts; an AppImage's hook runs the AppImage file itself, which
+  it starts. It also notes each call a session makes to the Hub's MCP tools,
+  the tool and the issue or PR it named ([Hub calls](reporter.md#hub-calls)); an AppImage's hook runs the AppImage file itself, which
   mounts itself each time: about 100 ms an event.
 - **Notifies you on this PC** when one of your Claude sessions has waited
   for you a while (1 minute by default; Settings › Notify me), saying whether
