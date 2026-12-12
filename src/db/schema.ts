@@ -1005,13 +1005,14 @@ export const githubWrites = pgTable(
         'reopen',
         'review-claim',
         'review-release',
+        'qa',
       ],
     }).notNull(),
     /** The issue's number; an `open-issue` has one once GitHub made the issue. */
     number: integer('number'),
     /** Whom it is about: the person assigned or unassigned, the claimer whose work moves the Status or is released, an idea's author. */
     login: text('login').notNull(),
-    /** A `status`'s board Status (In progress, Todo); a `comment`'s text. */
+    /** A `status`'s board Status (In progress, Todo); a `comment`'s text; a `qa`'s QA, to and from (JSON). */
     value: text('value'),
     /** The feature idea an `open-issue` opens the issue of. */
     ideaId: integer('idea_id'),

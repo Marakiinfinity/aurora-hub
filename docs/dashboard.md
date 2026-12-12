@@ -305,7 +305,8 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
   page chosen in Settings.
 - **Issue page** (`/issue/<number>`): the same for an issue, what its side
   panel shows (the highlight bar and Who sees it for a planner, On GitHub
-  with `writes.issues` on), closed issues too. The issue panel's **Page**
+  with `writes.issues` on, the QA picker for a planner with `writes.status`
+  on), closed issues too. The issue panel's **Page**
   button opens it; signed out, the address goes through sign-in and comes
   back to it. As with a PR, the links that open an issue's panel (Today's
   **Open #n**, a PR's Closes and Refs, Your epics' next issues) open this
@@ -755,7 +756,10 @@ run copied included, but not the fix, shown to the QA given it only
 - **Open**: the open issues by QA, those with none named first, then each
   QA's, the furthest along the board first (those off the board last). An
   issue with a QA named but without the label is shown, says so, and is
-  counted nowhere.
+  counted nowhere. For a planner with `writes.status` on, a row with none
+  named has a **Name a QA** picker: the board's QA options, set on GitHub
+  as in the issue panel ([writes](writes.md#a-planners-qa)); the row says
+  "Naming …" until GitHub has it.
 - **Done in the last 30 days**: latest first, with their QA (the latest 300).
 
 "In all" goes as far back as GitHub has labelled issues: the Hub reads every

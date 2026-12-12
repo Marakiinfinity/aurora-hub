@@ -3,8 +3,8 @@
 // milestone, and the PRs that close it with where each stands, from
 // GET /api/issues/:number. With `writes.issues` on, it also comments as the
 // reader (their leave given in Settings), and closes or reopens for a
-// planner or a maintainer (src/http/issue-writes.ts); anything else is
-// GitHub's, a link away.
+// planner or a maintainer (src/http/issue-writes.ts); with `writes.status`
+// on, a planner names its QA. Anything else is GitHub's, a link away.
 
 import { IconBrandGithubFilled, IconExternalLink, IconX } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -24,6 +24,7 @@ import { agentsText } from './agents';
 import { HighlightBar } from './HighlightBar';
 import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
+import { QaPicker } from './QaPicker';
 import { epicPath, follow, issuePath, milestonePath, prPath, signIn, useNavigations } from './route';
 import { openSettingsAt } from './Settings';
 import { Since } from './time';
@@ -203,7 +204,21 @@ function IssueFacts({ d }: { d: IssueDetail }) {
             </dd>
           </>
         ) : null}
-        {d.qa ? (
+        {d.qaPick ? (
+          <>
+            <dt>QA</dt>
+            <dd>
+              {/* A planner names it here: the board's QA field and the qa-assigned label on GitHub. */}
+              <QaPicker
+                key={d.number}
+                number={d.number}
+                current={d.qa}
+                options={d.qaPick.options}
+                pending={d.qaPick.pending}
+              />
+            </dd>
+          </>
+        ) : d.qa ? (
           <>
             <dt>QA</dt>
             <dd>

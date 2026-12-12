@@ -67,6 +67,8 @@ export interface ServerDeps {
   };
   /** Whether someone lets the Hub comment as them (src/auth/user-grants.ts); absent: the Hub keeps no one's. */
   granted?: (userId: number) => Promise<boolean>;
+  /** The board's QA field's options (src/github/board-qa.ts), for a planner naming an issue's QA. */
+  qaOptions?: () => Promise<string[]>;
   /** The Hub's repository, for the reporters and the board; Aurora-Viewer/Aurora-Viewer when not given (tests). */
   repo?: { owner: string; name: string };
   /** Logins left out of the board, like everywhere (hub.config.yaml `bots`). */
@@ -223,6 +225,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       writes: { issues: !!deps.writes?.issues, status: !!deps.writes?.status, queued: deps.writes?.queued },
       granted: deps.granted ?? null,
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
+      qaOptions: deps.qaOptions,
     });
     await panelWrites.register(app);
     const pages = await registerPages(app, {
@@ -233,6 +236,8 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       widgets: deps.widgets,
       teamMembers: members,
       issueActions: panelWrites.actionsFor,
+      qaPick: panelWrites.qaPickFor,
+      qaAssign: panelWrites.qaAssignFor,
       showcaseDrafts: !!deps.drafter,
     });
     await registerQaRuns(app, {

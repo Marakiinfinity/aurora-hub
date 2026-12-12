@@ -12,6 +12,7 @@ import type { Db } from '../db/client.js';
 import { featureIdeas, githubWrites, ideaVotes, issueClaims, issues, pullRequests } from '../db/schema.js';
 import { claimHolds, IN_PROGRESS, OFFER_STATUS } from '../domain/contribute.js';
 import { issueOf, scoreOf } from '../domain/ideas.js';
+import { QA_LABEL } from '../domain/qa.js';
 import { DONE_STATUS, TO_TEST } from '../domain/qa-runs.js';
 import { claimRefusal } from '../domain/review-claims.js';
 import { iso } from '../state/pr-state-store.js';
@@ -118,7 +119,11 @@ export const CANCELLED = {
   epic: 'an epic is closed by its sub-issues',
   openPr: 'an open PR names the issue',
   notNeeded: 'GitHub could assign them without it',
+  qaMoved: 'its QA had changed on the board since',
 } as const;
+
+/** A `qa` write done, the label left off: the repository has none by that name, and the Hub never creates one. */
+export const NO_QA_LABEL = `the repository has no ${QA_LABEL} label: the QA field alone was set`;
 
 /** The board's Statuses a close or a reopen moves between (the Viewer's procedure), and the QA's list. */
 const TRIAGE_STATUS = 'Triage';
@@ -366,6 +371,8 @@ export async function processWrite(
     if (row.kind === 'open-issue') return await openIdeaIssue();
     if (row.kind === 'status')
       return await moveStatus(db, writer, repoId, project, row, now, (s, error) => settle(s, { error }), cancel);
+    if (row.kind === 'qa')
+      return await qaWrite(db, writer, repoId, project, row, (s, error) => settle(s, { error }), cancel);
     if (row.kind === 'review-claim' || row.kind === 'review-release')
       return await reviewClaimWrite(db, writer, repoId, row, now, (s, error) => settle(s, { error }), cancel);
     if (row.kind === 'comment' && row.asLogin) {
@@ -622,6 +629,65 @@ async function reviewClaimWrite(
   return settle('done');
 }
 
+/** What a `qa` write asks: the QA it names (null: none), and the one the Hub showed when it was asked. */
+export interface QaAsk {
+  to: string | null;
+  from: string | null;
+}
+
+/**
+ * A planner's QA (docs/writes.md, "A planner's QA"): the board's QA field set
+ * to their option, or cleared, and the `qa-assigned` label put on or taken
+ * off with it, as the Hub reads a QA's issue (src/widgets/qa.ts). Only from
+ * the QA the planner saw, read from the board just before: someone who set
+ * another since wins. Sent again after a lost answer, it finds the field set
+ * already and does the label alone.
+ */
+async function qaWrite(
+  db: Db,
+  writer: GitHubWriter,
+  repoId: number,
+  project: string,
+  row: Row,
+  settle: (state: WriteState, error?: string) => Promise<WriteOutcome>,
+  cancel: (why: string) => Promise<WriteOutcome>,
+): Promise<WriteOutcome> {
+  const number = row.number ?? 0;
+  const ask = JSON.parse(row.value ?? '{}') as Partial<QaAsk>;
+  const to = ask.to ?? null;
+  const from = ask.from ?? null;
+  const where = and(eq(issues.repoId, repoId), eq(issues.number, number));
+  const [held] = await db.select({ labels: issues.labels }).from(issues).where(where);
+  if (!held) return cancel(CANCELLED.ended);
+  const item = await writer.boardItem(number, project);
+  if (!item) return cancel(CANCELLED.offBoard);
+  if (!item.qa) return settle('failed', 'the board has no QA field');
+  const onBoard = item.qa.value;
+  const is = (a: string | null, b: string | null) => (a === null || b === null ? a === b : same(a, b));
+  if (!is(onBoard, to)) {
+    if (!is(onBoard, from)) return cancel(CANCELLED.qaMoved);
+    await writer.setQa(item, to);
+  }
+  // As the webhook will have it: the Hub shows the QA before it comes back. A new QA's note is theirs to write.
+  const qaNow = to === null ? null : (Object.keys(item.qa.options).find((o) => same(o, to)) ?? to);
+  const changed = !is(onBoard, to);
+  await db
+    .update(issues)
+    .set({ qa: qaNow, ...(changed ? { qaCommentedAt: null } : {}) })
+    .where(where);
+  let labels: string[] | null;
+  let warning: string | undefined;
+  if (to !== null) {
+    if (await writer.labelExists(QA_LABEL)) labels = await writer.addLabel(number, QA_LABEL);
+    else {
+      labels = null;
+      warning = NO_QA_LABEL;
+    }
+  } else labels = await writer.removeLabel(number, QA_LABEL);
+  if (labels) await db.update(issues).set({ labels }).where(where);
+  return settle('done', warning);
+}
+
 /**
  * A QA's report's board move (#101, PR 9a), once their report is posted: a
  * Fail sends an open issue back to Todo, a Pass moves a closed one still
@@ -669,11 +735,12 @@ async function qaBoardMove(
 /**
  * The kinds each switch turns on (docs/writes.md). `claims`: the
  * assignment, its undoing, and the comment on a quiet claim's release;
- * `status`: the board's Status; `ideas`: an approved idea's issue.
+ * `status`: the board's Status, and a planner's QA (the board's QA field
+ * with its label, the owner's choice); `ideas`: an approved idea's issue.
  */
 export const SWITCHED: Record<'claims' | 'status' | 'ideas' | 'issues', WriteKind[]> = {
   claims: ['assign', 'unassign', 'comment', 'review-claim', 'review-release'],
-  status: ['status'],
+  status: ['status', 'qa'],
   ideas: ['open-issue'],
   issues: ['reply', 'close', 'reopen'],
 };
@@ -734,6 +801,10 @@ function whatOf(r: Row): string {
     return `#${r.number} closed ${why} on GitHub`;
   }
   if (r.kind === 'reopen') return `#${r.number} reopened on GitHub`;
+  if (r.kind === 'qa') {
+    const ask = JSON.parse(r.value ?? '{}') as Partial<QaAsk>;
+    return ask.to ? `${ask.to} named QA of #${r.number} on GitHub` : `the QA taken off #${r.number} on GitHub`;
+  }
   // A QA's report: its verdict from the marker the Hub added under it.
   const verdict = r.kind === 'reply' ? /<!-- aurora-hub qa-report (pass|fail) -->\s*$/.exec(r.value ?? '')?.[1] : null;
   if (verdict && r.asLogin)

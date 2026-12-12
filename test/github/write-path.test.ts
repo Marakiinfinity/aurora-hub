@@ -69,6 +69,15 @@ const rest = (n: number, assignees: string[] = [], updated = NOW.toISOString()):
 
 /** GitHub, as a test sets it up: who may be assigned, what each issue's assignees are, what fails. */
 class FakeGitHub implements GitHubWriter {
+  async setQa(): Promise<void> {
+    throw new Error('not in these tests');
+  }
+  async addLabel(): Promise<string[]> {
+    throw new Error('not in these tests');
+  }
+  async removeLabel(): Promise<string[] | null> {
+    throw new Error('not in these tests');
+  }
   assignable = new Set(['carla', 'dana']);
   assignees = new Map<number, string[]>();
   calls: string[] = [];

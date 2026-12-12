@@ -120,8 +120,18 @@ export interface IssueDetail {
   merged: { number: number; title: string; url: string; at: string }[];
   /** What the reader may write on it from the Hub (src/http/issue-writes.ts): null when the Hub writes nothing on issues. */
   github?: IssueActions | null;
+  /** A planner's QA picker (docs/writes.md, "A planner's QA"); null when they may not name one here. */
+  qaPick?: QaPick | null;
   /** The Claude sessions on it now, per PC (./live-agents.ts): open issues only. */
   agents: LiveAgent[];
+}
+
+/** Naming an issue's QA from the Hub: the board's QA field's options, and the pick still on its way to GitHub. */
+export interface QaPick {
+  /** The QA field's options, one per QA named as their login. */
+  options: string[];
+  /** The QA a pick waiting for GitHub names (null: none); undefined when none waits. */
+  pending?: string | null;
 }
 
 /** What someone may write on an issue from the Hub; `needs` says why they can't when the Hub could. */

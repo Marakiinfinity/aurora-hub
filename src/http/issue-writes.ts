@@ -7,6 +7,7 @@
 //   POST /api/issues/:n/reopen  {text}                      planners and maintainers
 //   POST /api/issues/:n/draft   {kind, text, reason?, duplicateOf?}  an agent's draft of one of these
 //   POST /api/issues/:n/draft/discard                        drops it
+//   POST /api/issues/:n/qa      {qa: login | null}             planners: the issue's QA (writes.status)
 //
 // Posting is the page's only (a session, the Hub's exact Origin): an agent
 // drafts, with its person's read token or MCP sign-in, and its human posts
@@ -24,12 +25,14 @@ import { issues, pullRequests } from '../db/schema.js';
 import { withClaims } from '../domain/contribute.js';
 import { draftProblems, MAX_COMMENT } from '../domain/draft-check.js';
 import { type DraftKind, draftFrom } from '../domain/drafts.js';
+import { hasQaLabel } from '../domain/qa.js';
 import { withoutMarkers } from '../domain/qa-runs.js';
 import { CLOSE_REASONS, type CloseReason } from '../github/writes.js';
 import { draftOn, dropDraft, saveDraft } from '../issues/drafts.js';
-import { queueClose, queueReopen, queueReply } from '../issues/store.js';
+import { pendingQa, pendingQas, queueClose, queueQa, queueReopen, queueReply } from '../issues/store.js';
 import { isEpic } from '../widgets/epics.js';
-import type { IssueActions } from '../widgets/pages.js';
+import type { IssueActions, QaPick } from '../widgets/pages.js';
+import type { QaAssign } from '../widgets/qa.js';
 import type { WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
 import { viewerOf } from './viewer.js';
@@ -39,8 +42,13 @@ export interface IssueWritesOptions {
   repo: { owner: string; name: string };
   bots: string[];
   widgets: WidgetService;
-  /** `writes.issues` and `writes.status` (the board's Done and Todo with a close or a reopen), and the worker to wake. */
+  /**
+   * `writes.issues` and `writes.status` (the board's Done and Todo with a close or a reopen, and a
+   * planner's QA), and the worker to wake.
+   */
   writes: { issues: boolean; status: boolean; queued?: () => void };
+  /** The board's QA field's options (src/github/board-qa.ts): none, no QA picker. */
+  qaOptions?: () => Promise<string[]>;
   /** Whether `userId` lets the Hub comment as them (src/auth/user-grants.ts); null: the Hub keeps no one's. */
   granted: ((userId: number) => Promise<boolean>) | null;
   publicUrl: string;
@@ -102,6 +110,22 @@ export function issueWrites(o: IssueWritesOptions) {
     if (!(await o.granted(user.id)))
       return { comment: false, close: false, reopen: false, needs: 'grant', noClose: null, draft };
     return { comment: true, needs: null, ...(await rightsOf(user, issue)), draft };
+  }
+
+  /**
+   * A planner's QA picker on `issue` (the owner's choice: planners only, with `writes.status`); null
+   * when they may not name one, or the issue isn't on the board, whose QA field it sets.
+   */
+  async function qaPickFor(user: Pick<SessionUser, 'roles'>, issue: IssueRow): Promise<QaPick | null> {
+    if (!o.writes.status || !o.qaOptions || !isPlanner(user.roles) || issue.boardStatus === null) return null;
+    const pending = await pendingQa(o.db, issue.number);
+    return { options: await o.qaOptions(), ...(pending ? { pending: pending.to } : {}) };
+  }
+
+  /** The QA page's picker on its rows with no QA named, for a planner; null otherwise. */
+  async function qaAssignFor(user: Pick<SessionUser, 'roles'>): Promise<QaAssign | null> {
+    if (!o.writes.status || !o.qaOptions || !isPlanner(user.roles)) return null;
+    return { options: await o.qaOptions(), pending: Object.fromEntries(await pendingQas(o.db)) };
   }
 
   /** The issue `req`'s reader may see, as GET /api/issues/:n shows it; null otherwise. */
@@ -233,6 +257,39 @@ export function issueWrites(o: IssueWritesOptions) {
       return { issue: number, discarded: true };
     });
 
+    // A planner names the issue's QA, or takes it off (null): the board's QA field and its label.
+    app.post('/api/issues/:number/qa', { preHandler: app.requireSession }, async (req, reply) => {
+      if (req.headers.origin !== origin) return reply.code(403).send({ error: 'cross-origin request refused' });
+      const number = numberOf(req);
+      if (!number) return reply.code(400).send({ error: 'not an issue number' });
+      const user = req.user as SessionUser;
+      if (!isPlanner(user.roles)) return reply.code(403).send({ error: 'planners name an issue’s QA' });
+      if (!o.writes.status || !o.qaOptions)
+        return reply.code(403).send({ error: 'this Hub moves nothing on the board (writes.status)', code: 'off' });
+      const issue = await visible(req, number);
+      if (!issue) return reply.code(404).send({ error: `no issue #${number}` });
+      if (issue.boardStatus === null)
+        return reply.code(409).send({ error: 'not on the board: its QA field is the board’s' });
+      const asked = (req.body as { qa?: unknown } | null)?.qa;
+      if (asked !== null && typeof asked !== 'string')
+        return reply.code(400).send({ error: 'qa is a login from the board’s QA field, or null' });
+      let to: string | null = null;
+      if (asked !== null) {
+        // As the board spells it: its option's name.
+        to = (await o.qaOptions()).find((q) => q.toLowerCase() === asked.toLowerCase()) ?? null;
+        if (!to) return reply.code(400).send({ error: `the board’s QA field has no option for ${asked}` });
+      }
+      const pending = await pendingQa(o.db, number);
+      const from = pending ? pending.to : issue.qa;
+      const sameQa = to === null ? from === null : from !== null && from.toLowerCase() === to.toLowerCase();
+      // Named already, labelled too: nothing to write. Named without the label: the label is what's left.
+      if (sameQa && (pending || hasQaLabel(issue.labels) === (to !== null)))
+        return reply.code(409).send({ error: to ? `${to} is its QA already` : 'it has no QA' });
+      await queueQa(o.db, number, user.login, to, from);
+      o.writes.queued?.();
+      return reply.code(202).send({ queued: true });
+    });
+
     app.post('/api/issues/:number/comments', { preHandler: app.requireSession }, async (req, reply) => {
       const g = await gate(req, reply);
       if (!g) return reply;
@@ -283,5 +340,5 @@ export function issueWrites(o: IssueWritesOptions) {
     });
   }
 
-  return { actionsFor, register };
+  return { actionsFor, qaPickFor, qaAssignFor, register };
 }

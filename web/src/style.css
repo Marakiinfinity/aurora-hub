@@ -2823,6 +2823,22 @@ button.showcase-hl-note {
   font-size: var(--fs-13);
 }
 /* The QA page's table of QAs (web/src/Pages.tsx QaPage) */
+/* A planner's QA picker: the issue panel's QA line, the QA page's rows with none named. */
+.qa-picker {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-13);
+}
+.qa-picker select {
+  padding: var(--sp-half) var(--sp-1);
+  border: 1px solid var(--surface-3);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  color: var(--ink);
+  font: inherit;
+}
 .qa-people {
   width: 100%;
   border-collapse: collapse;

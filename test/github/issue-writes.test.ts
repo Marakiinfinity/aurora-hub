@@ -50,6 +50,15 @@ const rest = (n: number, state: 'open' | 'closed' = 'open'): RestIssue => ({
 
 /** GitHub as a test sets it up: each issue's board Status, who it refuses to comment as. */
 class FakeGitHub implements GitHubWriter {
+  async setQa(): Promise<void> {
+    throw new Error('not in these tests');
+  }
+  async addLabel(): Promise<string[]> {
+    throw new Error('not in these tests');
+  }
+  async removeLabel(): Promise<string[] | null> {
+    throw new Error('not in these tests');
+  }
   calls: string[] = [];
   comments: { n: number; body: string; as: string | null }[] = [];
   board = new Map<number, string | null>();
