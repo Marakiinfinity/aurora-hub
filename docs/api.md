@@ -749,8 +749,8 @@ What is coming and what each release brought, in words a user reads
 | `POST /api/showcase/roadmap/:issue`              | `{"kind","title","blurb"}`: puts an open issue on the roadmap (201); one on it already, 409: editors                                                                                                          | no    |
 | `PUT /api/showcase/roadmap/:issue`               | `{"kind","title","blurb"}`: changes an item's words (204); one not on it, 404: editors                                                                                                                        | no    |
 | `DELETE /api/showcase/roadmap/:issue`            | Takes it off the roadmap: editors                                                                                                                                                                             | no    |
-| `PUT /api/showcase/highlights/:number`           | `{"note"}`: highlights an entry of the next release (by one of its PRs, or its roadmap issue) or a roadmap item for the community managers (204); neither, 404: planners                                      | no    |
-| `DELETE /api/showcase/highlights/:number`        | Removes its highlight, by any of its entry's numbers; none, 404: planners                                                                                                                                     | no    |
+| `PUT /api/showcase/highlights/:number`           | `{"note"}`: highlights an entry of the next release (by one of its PRs, or its roadmap issue) or a roadmap item for the community managers (204); neither, 404: planners, devs, maintainers                   | no    |
+| `DELETE /api/showcase/highlights/:number`        | Removes its highlight, by any of its entry's numbers; none, 404: planners, devs, maintainers                                                                                                                  | no    |
 | `POST /api/showcase/plans/:release?count=`       | A release's plan suggested (by its group's `planKey`), from its entries → `{headline, highlights, order, folds}`: editors, while the Hub drafts, 5 a minute each                                              | no    |
 | `PUT /api/showcase/plans/:release/accepted`      | `{"headline","suggestedAt"}`: the suggestion read used, with this headline: everyone's: editors                                                                                                               | no    |
 | `DELETE /api/showcase/plans/:release/suggestion` | The suggestion dismissed, the plan in use kept: editors                                                                                                                                                       | no    |
@@ -759,8 +759,9 @@ What is coming and what each release brought, in words a user reads
 | `GET /api/showcase/usage`                        | The drafts' calls, tokens and cost, this month and the last, and the backfill (`waiting` and `estimate`, 0 and null while one runs; `last`, `canStart`): owners and editors; `{drafting:false}` without a key | no    |
 | `POST /api/showcase/backfill`                    | Sends the older releases' auto entries with no draft in one Batch API batch → 202 `{prs}`; one under way or none waiting, 409; not sent, 502; no key, 503: owners, from the Hub's page                        | no    |
 
-The editors are the community managers (a planner reads it, and only
-highlights); the writes need their session, from the Hub's own page. The answer has `canEdit`,
+The editors are the planners and the community managers (a dev and a
+maintainer read it, and only highlight); the writes need their session,
+from the Hub's own page. The answer has `canEdit`,
 `todo` (the editors' To do, none for a reader: `{kind: "draft"|"words", pr,
 title}`, `{kind: "roadmap", issue, title, status: "dropped"|"shared"}`,
 `{kind: "plan", entries}`; [To do](showcase.md#to-do)), `roadmap` (each item's `issue`, `kind`, `title`, `blurb`, `updatedBy`,

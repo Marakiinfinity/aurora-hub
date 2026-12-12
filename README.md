@@ -86,16 +86,16 @@ as its writer, and a planner's or maintainer's close or reopen).
   it is for"), with a shorter title and blurb drafted for its editors to
   accept (the older releases in one batch at an owner's click, what it all
   costs in Settings), and each release planned on a click (a headline, its highlights,
-  an order, folds); the community managers alone edit them, fold a
+  an order, folds); the community managers edit them, fold a
   project's PRs into one, leave the internal ones out, hold a security fix
   back until it is released, and copy a release as a Markdown changelog
   with its authors credited; a roadmap of the issues they pick, planned,
   not promised, whose words move to their release once a PR for them
-  merges; a planner highlights an entry or a roadmap item manually, with
-  a note, for them to write about; a To do on top of their page lists
+  merges; a planner, a dev or a maintainer highlights an entry or a
+  roadmap item manually, with a note, for them to write about; a To do on top of their page lists
   what waits on them (those highlights first, drafts to accept, entries
   with no words, roadmap items to settle, a release to plan), counted in
-  their sidebar; everyone else signed in reads it, a planner too, with the
+  their sidebar; everyone signed in reads it, with the
   blurbs or titles only ([Showcase](docs/showcase.md)).
 - **Ideas**: the team proposes feature ideas (their agents too) and votes
   them up or down; one a planner approves, named on it, gets its

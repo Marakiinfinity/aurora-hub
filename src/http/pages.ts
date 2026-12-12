@@ -253,7 +253,8 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
   };
   app.get('/api/releases', guarded, (req) => releasesFor(viewerOf(req), req.query));
   // The Showcase (#146): everyone reads it; the community managers get what waits to be written and
-  // what is left out too, and write it (src/http/showcase.ts); the planners highlight for them.
+  // what is left out too, and write it (src/http/showcase.ts); the planners, the devs and the maintainers
+  // highlight for the community managers.
   const showcaseFor = async (viewer: Viewer, count: string | undefined) => {
     const canEdit = canEditShowcase(viewer.roles);
     const canHighlight = canHighlightShowcase(viewer.roles);
@@ -265,7 +266,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       canEdit && o.showcaseDrafts ? loadDrafts(o.db) : undefined,
       loadPlans(o.db),
       loadRoadmap(o.db),
-      // The planners' highlights are the editors' to read, and the planners': never for anyone else.
+      // The highlights are the editors' to read, and the highlighters': never for anyone else.
       canEdit || canHighlight ? loadCommunityHighlights(o.db) : undefined,
     ]);
     const id = await repo();
