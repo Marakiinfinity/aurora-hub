@@ -196,7 +196,7 @@ pub fn question(order: &Order, work: &Path, worktree: &Worktree, open_in: OpenIn
                     folder.display()
                 ),
                 Worktree::AfterLeftover(branch) => format!(
-                    "deletes the branch {branch} an earlier review left (a remote branch holds its commits), makes the review's worktree {} with scripts/new-task.ps1",
+                    "deletes the branch {branch} an earlier review left (a remote branch holds its commits), then makes the review's worktree {} with scripts/new-task.ps1",
                     folder.display()
                 ),
             },
@@ -492,11 +492,17 @@ fn worktree(order: &Order, repo: &Path) -> Result<Worktree, String> {
     if !branch_exists(repo, &branch) {
         return Ok(Worktree::New);
     }
+    if let Some(at) = checked_out(repo, &branch) {
+        return Err(format!(
+            "the branch {branch} is checked out in {}: end that task first",
+            at.display()
+        ));
+    }
     if order.is_review() && on_a_remote(repo, &branch) {
         return Ok(Worktree::AfterLeftover(branch));
     }
     Err(format!(
-        "the branch {branch} exists already, with no task folder: if nothing on it is needed, git worktree prune then git branch -d {branch} in {}",
+        "the branch {branch} exists already, with no task folder: if nothing on it is needed, git worktree prune then git branch -D {branch} in {}",
         repo.display()
     ))
 }
@@ -504,6 +510,23 @@ fn worktree(order: &Order, repo: &Path) -> Result<Worktree, String> {
 fn branch_exists(repo: &Path, branch: &str) -> bool {
     let full = format!("refs/heads/{branch}");
     crate::git::run(repo, &["rev-parse", "--verify", "--quiet", &full]).is_some()
+}
+
+/// The folder that has the branch checked out, the main checkout included; none for a record
+/// whose folder is gone (`git worktree prune` clears it).
+fn checked_out(repo: &Path, branch: &str) -> Option<PathBuf> {
+    let list = crate::git::run(repo, &["worktree", "list", "--porcelain"])?;
+    let mut at = None;
+    for line in list.lines() {
+        if let Some(path) = line.strip_prefix("worktree ") {
+            at = Some(PathBuf::from(path));
+        } else if line.strip_prefix("branch refs/heads/") == Some(branch)
+            && let Some(path) = at.take().filter(|p| p.exists())
+        {
+            return Some(path);
+        }
+    }
+    None
 }
 
 /// Whether a remote branch holds the local branch's last commit, so deleting it loses nothing.
@@ -536,6 +559,7 @@ fn drop_leftover(repo: &Path, branch: &str) -> Result<(), String> {
         run(cmd, GIT_LIMIT)
     };
     // The folder deleted by hand leaves git's record of it, which keeps the branch checked out.
+    // Every record whose folder is gone goes, as the Viewer's end-task.ps1 does.
     git(&["worktree", "prune"])?;
     let (ok, out) = git(&["branch", "-D", branch])?;
     if !ok {
@@ -981,9 +1005,16 @@ mod tests {
             worktree(&r, &repo),
             Ok(Worktree::AfterLeftover(left.clone()))
         );
-        // Still checked out in a worktree git remembers though its folder is gone: pruned.
-        git(&["worktree", "add", "-q", folder.to_str().unwrap(), &left]);
-        std::fs::remove_dir_all(&folder).unwrap();
+        // Checked out in a live folder elsewhere: never offered, as deleting it would fail.
+        let elsewhere = dir.path().join("elsewhere");
+        git(&["worktree", "add", "-q", elsewhere.to_str().unwrap(), &left]);
+        assert!(worktree(&r, &repo).is_err_and(|e| e.contains("is checked out in")));
+        // Its folder gone, git still remembering it: offered, and pruned before the delete.
+        std::fs::remove_dir_all(&elsewhere).unwrap();
+        assert_eq!(
+            worktree(&r, &repo),
+            Ok(Worktree::AfterLeftover(left.clone()))
+        );
         assert_eq!(drop_leftover(&repo, &left), Ok(()));
         assert!(!branch_exists(&repo, &left));
         assert_eq!(worktree(&r, &repo), Ok(Worktree::New));
@@ -1013,7 +1044,7 @@ mod tests {
             OpenIn::Background,
         );
         assert!(q.contains(
-            "deletes the branch chore/review-950 an earlier review left (a remote branch holds its commits), makes the review's worktree /home/me/work/review-950 with scripts/new-task.ps1"
+            "deletes the branch chore/review-950 an earlier review left (a remote branch holds its commits), then makes the review's worktree /home/me/work/review-950 with scripts/new-task.ps1"
         ));
     }
 
