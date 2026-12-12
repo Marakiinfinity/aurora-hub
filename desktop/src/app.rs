@@ -16,12 +16,12 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt as _};
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
 use crate::config::{self, Config, Paths};
-use crate::{asks, briefing, git, hook, hub, legacy, report, sessions, token};
+use crate::{asks, briefing, git, hook, hub, legacy, report, sessions, starts, token};
 
 const REPORT_EVERY: Duration = Duration::from_secs(60);
 const WATCH_EVERY: Duration = Duration::from_secs(5);
@@ -119,6 +119,7 @@ pub fn run(paths: Paths) {
             spawn_reporter(handle.clone(), shared.clone(), wake_rx);
             spawn_watcher(handle.clone(), shared.clone());
             spawn_asker(shared.clone());
+            spawn_starter(handle.clone(), shared.clone());
             let config = config::load(&shared.paths);
             if !config.is_the_apps() || shared.token.lock().unwrap().is_none() {
                 open_settings(&handle);
@@ -659,6 +660,135 @@ fn spawn_asker(shared: State) {
     });
 }
 
+/// Asks the Hub what its person asked this PC to start, while "Let me start tasks from the Hub"
+/// is ticked, and puts each to them here before doing anything (crate::starts).
+fn spawn_starter(app: AppHandle, shared: State) {
+    std::thread::spawn(move || {
+        // Requests already put to the person: never twice.
+        let mut put: HashSet<String> = HashSet::new();
+        let mut failing = false;
+        loop {
+            std::thread::sleep(starts::ASK_EVERY);
+            let config = config::load(&shared.paths);
+            if !config.start_from_hub() {
+                continue;
+            }
+            let tok = shared.token.lock().unwrap().clone();
+            let (true, Some(tok)) = (config.is_the_apps(), tok) else {
+                continue;
+            };
+            let Ok(client) = hub::Client::new(&config.hub, &tok) else {
+                continue;
+            };
+            let orders = match client.starts(&config.machine) {
+                Ok(o) => {
+                    failing = false;
+                    o
+                }
+                Err(e) => {
+                    if !failing {
+                        log(
+                            &shared.paths,
+                            &format!("asking the Hub what to start failed: {e}"),
+                        );
+                    }
+                    failing = true;
+                    continue;
+                }
+            };
+            for order in orders {
+                if !put.insert(order.id.clone()) {
+                    continue;
+                }
+                let Some(outcome) = start_one(&app, &config, &client, &order) else {
+                    continue;
+                };
+                let told = (0..3).any(|i| {
+                    if i > 0 {
+                        std::thread::sleep(Duration::from_secs(2));
+                    }
+                    client.settle(&order.id, &outcome).is_ok()
+                });
+                if !told {
+                    log(
+                        &shared.paths,
+                        &format!("could not tell the Hub how #{} went", order.number),
+                    );
+                }
+                let (title, body) = match outcome.state.as_str() {
+                    "started" => (
+                        format!("Claude started on #{}", order.number),
+                        format!(
+                            "In the task {}: claude attach {} opens it.",
+                            order.name, order.name
+                        ),
+                    ),
+                    "failed" => (
+                        format!("Couldn't start #{}", order.number),
+                        outcome.error.clone().unwrap_or_default(),
+                    ),
+                    _ => continue,
+                };
+                let _ = app.notification().builder().title(title).body(body).show();
+            }
+            // Settled requests aren't asked again; the set only keeps this from growing.
+            if put.len() > 500 {
+                put.clear();
+            }
+        }
+    });
+}
+
+/// One request: put to the person here, then carried out. None when it went meanwhile (an hour
+/// passed while the dialog waited), so nothing was done.
+fn start_one(
+    app: &AppHandle,
+    config: &Config,
+    client: &hub::Client,
+    order: &starts::Order,
+) -> Option<starts::Outcome> {
+    let out = |state: &str, error: Option<String>, agent: Option<String>| starts::Outcome {
+        machine: config.machine.clone(),
+        state: state.into(),
+        error,
+        agent,
+    };
+    if let Err(why) = starts::check(order, config.slug()) {
+        return Some(out("failed", Some(why), None));
+    }
+    let repo = PathBuf::from(&config.repo);
+    let _ = app
+        .notification()
+        .builder()
+        .title(format!("Start work on #{}?", order.number))
+        .body("Asked from the Hub: answer in the dialog.")
+        .show();
+    let yes = app
+        .dialog()
+        .message(starts::question(order, &starts::work_dir(&repo)))
+        .title("Aurora Hub: start a task")
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            "Start".into(),
+            "Not now".into(),
+        ))
+        .blocking_show();
+    if !yes {
+        return Some(out("refused", None, None));
+    }
+    // Still asked: the person may have answered long after the hour.
+    let still = client
+        .starts(&config.machine)
+        .map(|l| l.iter().any(|o| o.id == order.id))
+        .unwrap_or(true);
+    if !still {
+        return None;
+    }
+    Some(match starts::carry_out(order, &repo) {
+        Ok(agent) => out("started", None, agent),
+        Err(e) => out("failed", Some(e), None),
+    })
+}
+
 fn spawn_watcher(app: AppHandle, shared: State) {
     std::thread::spawn(move || {
         let mut first = true;
@@ -724,6 +854,7 @@ struct SetupInfo {
     notify_after_seconds: u64,
     brief: bool,
     answer_from_hub: bool,
+    start_from_hub: bool,
     hook_installed: bool,
     claude_settings_file: String,
     autostart: bool,
@@ -766,6 +897,7 @@ async fn get_setup(app: AppHandle, state: tauri::State<'_, State>) -> Result<Set
         notify_after_seconds: config.notify_after(),
         brief: config.brief(),
         answer_from_hub: config.answer_from_hub(),
+        start_from_hub: config.start_from_hub(),
         hook_installed: hook::installed_command(&file).is_some(),
         claude_settings_file: file.to_string_lossy().into_owned(),
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
@@ -801,6 +933,9 @@ struct SetupInput {
     /// Absent from an older window: off.
     #[serde(default)]
     answer_from_hub: bool,
+    /// Absent from an older window: off.
+    #[serde(default)]
+    start_from_hub: bool,
 }
 
 fn on() -> bool {
@@ -872,6 +1007,7 @@ async fn save_setup(
         brief: (!input.brief).then_some(false),
         // Only with the hook, which asks.
         answer_from_hub: (input.answer_from_hub && input.hook).then_some(true),
+        start_from_hub: input.start_from_hub.then_some(true),
         app: true,
     };
     let tasks = client
