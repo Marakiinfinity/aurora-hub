@@ -8,6 +8,7 @@
 // write and Claude would read. Pure.
 
 import { NEXT_STEP } from '../widgets/agent-today.js';
+import { peopleWords, sharedOf } from '../widgets/collisions.js';
 import { heldIssues, taskTargets } from '../widgets/live-agents.js';
 import type { Snapshot } from '../widgets/model.js';
 import type { MyWork, WorkItem } from '../widgets/my-work.js';
@@ -41,20 +42,25 @@ const PLAIN_PATH = /^[A-Za-z0-9._+@\-/]{1,200}$/;
 /** The shared files a line names, at most. */
 const LINE_PATHS = 5;
 
-/** "This task: bo is on #904 too, and changes src/hud.rs too: agree …": whom the task runs into. */
+/**
+ * "This task: bo is on #904 too, and changes src/hud.rs too: agree …": whom
+ * the task runs into, everyone in one line ("bo, cy and 29 others change …").
+ */
 function collisionLine(i: WorkItem): string | null {
-  const c = i.collision;
-  if (!c || !LOGIN.test(c.with)) return null;
-  const named = c.paths.filter((p) => PLAIN_PATH.test(p)).slice(0, LINE_PATHS);
-  const more = c.pathCount - named.length;
-  const on = c.issues.length ? `is on ${c.issues.map((n) => `#${n}`).join(', ')} too` : null;
+  const list = (i.collisions ?? []).filter((c) => LOGIN.test(c.with));
+  if (!list.length) return null;
+  const one = list.length === 1;
+  const { issues, paths, pathCount } = sharedOf(list);
+  const named = paths.filter((p) => PLAIN_PATH.test(p)).slice(0, LINE_PATHS);
+  const more = pathCount - named.length;
+  const on = issues.length ? `${one ? 'is' : 'are'} on ${issues.map((n) => `#${n}`).join(', ')} too` : null;
   const files = named.length
-    ? `changes ${named.join(', ')}${more > 0 ? ` and ${more} more` : ''} too`
-    : c.pathCount
-      ? `changes ${c.pathCount} of the same files`
+    ? `${one ? 'changes' : 'change'} ${named.join(', ')}${more > 0 ? ` and ${more} more` : ''} too`
+    : pathCount
+      ? `${one ? 'changes' : 'change'} ${pathCount} of the same files`
       : null;
   if (!on && !files) return null;
-  return `This task: ${c.with} ${[on, files].filter(Boolean).join(', and ')}: agree with your human on who changes what before going on`;
+  return `This task: ${peopleWords(list.map((c) => c.with))} ${[on, files].filter(Boolean).join(', and ')}: agree with your human on who changes what before going on`;
 }
 
 function line(i: WorkItem): string | null {

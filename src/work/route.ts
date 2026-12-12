@@ -29,7 +29,7 @@ import type { SessionUser } from '../auth/sessions.js';
 import type { Db } from '../db/client.js';
 import { collisionsSeen, users } from '../db/schema.js';
 import { reasonsOf } from '../push/reasons.js';
-import { collisionKey } from '../widgets/collisions.js';
+import { collisionKey, sharedOf } from '../widgets/collisions.js';
 import type { Snapshot } from '../widgets/model.js';
 import type { MyWork } from '../widgets/my-work.js';
 import { actAnswer } from './act.js';
@@ -113,23 +113,20 @@ export async function registerWork(app: FastifyInstance, o: WorkRouteOptions) {
       const user = req.user as SessionUser;
       const viewer = { login: user.login, roles: user.roles };
       const work = await o.workOf(viewer);
-      const theirs = work.items.filter((i) => i.reason === 'collision' && i.collision);
-      const c = theirs.find((i) => i.key === body.data.key)?.collision;
-      if (!c) return reply.code(404).send({ error: 'no such collision in your work' });
+      const theirs = work.items.filter((i) => i.reason === 'collision' && i.collisions?.length);
+      const shown = theirs.find((i) => i.key === body.data.key)?.collisions;
+      if (!shown) return reply.code(404).send({ error: 'no such collision in your work' });
       // Every shared file, as the server has them, for someone who is shown files: the first 20 alone
       // would make one dropped call it grown, and a new one past them go unseen.
-      const full = c.pathCount
-        ? (await o.snapshotOf?.(viewer))?.collisions?.find(
-            (x) => x.login.toLowerCase() === user.login.toLowerCase() && collisionKey(x) === body.data.key,
+      const full = shown.some((c) => c.pathCount)
+        ? (await o.snapshotOf?.(viewer))?.collisions?.filter(
+            (x) =>
+              x.login.toLowerCase() === user.login.toLowerCase() &&
+              collisionKey(x) === body.data.key &&
+              shown.some((c) => c.with.toLowerCase() === x.with.toLowerCase()),
           )
         : undefined;
-      const seen = {
-        issues: c.issues,
-        prs: c.prs,
-        paths: full?.allPaths ?? c.paths,
-        pathCount: c.pathCount,
-        seenAt: now().toISOString(),
-      };
+      const seen = { ...sharedOf(full?.length ? full : shown), seenAt: now().toISOString() };
       const login = user.login.toLowerCase();
       await o.db
         .insert(collisionsSeen)

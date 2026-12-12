@@ -304,7 +304,7 @@ describe('a person’s work', () => {
     const { allPaths: _, ...shown } = collision;
     const s = snap({ agents, collisions: [collision, { ...collision, login: 'bo', with: 'alice' }] });
     const m = buildMyWork('alice', s, DEV);
-    expect(item(m, 'collision-desk-hud-904-bo')).toMatchObject({
+    expect(item(m, 'collision-desk-hud-904')).toMatchObject({
       stage: 'act',
       kind: 'task',
       relation: 'author',
@@ -312,10 +312,10 @@ describe('a person’s work', () => {
       why: 'Bo is on #904 too, and changes src/hud.rs too',
       since: null,
       // Never every shared file in what the page gets.
-      collision: shown,
+      collisions: [shown],
     });
-    expect(item(m, 'collision-desk-hud-904-bo')?.collision).not.toHaveProperty('allPaths');
-    expect(item(m, 'collision-desk-hud-904-bo')?.tasks.map((t) => t.name)).toEqual(['hud-904']);
+    expect(item(m, 'collision-desk-hud-904')?.collisions?.[0]).not.toHaveProperty('allPaths');
+    expect(item(m, 'collision-desk-hud-904')?.tasks.map((t) => t.name)).toEqual(['hud-904']);
     // Bo's side is Bo's.
     expect(m.items.filter((i) => i.reason === 'collision')).toHaveLength(1);
     expect(buildMyWork('cy', s, DEV).items.some((i) => i.reason === 'collision')).toBe(false);
@@ -324,7 +324,8 @@ describe('a person’s work', () => {
     // Marked seen: In flight, until it grows.
     const seen = {
       login: 'alice',
-      key: 'collision-desk-hud-904-bo',
+      key: 'collision-desk-hud-904',
+      logins: ['bo'],
       issues: [904],
       prs: [],
       paths: ['src/hud.rs'],
@@ -332,7 +333,7 @@ describe('a person’s work', () => {
       seenAt: '2026-11-27T11:00:00.000Z',
     };
     const quiet = buildMyWork('alice', snap({ agents, collisions: [collision], collisionsSeen: [seen] }), DEV);
-    expect(item(quiet, 'collision-desk-hud-904-bo')).toMatchObject({ stage: 'flight', flags: { seen: true } });
+    expect(item(quiet, 'collision-desk-hud-904')).toMatchObject({ stage: 'flight', flags: { seen: true } });
     const grown = {
       ...collision,
       paths: ['src/hud.rs', 'src/ui.rs'],
@@ -341,20 +342,20 @@ describe('a person’s work', () => {
     };
     const back = buildMyWork('alice', snap({ agents, collisions: [grown], collisionsSeen: [seen] }), DEV);
     // Back in Act now, news again: its time is the mark's, which a notice's key reads.
-    expect(item(back, 'collision-desk-hud-904-bo')).toMatchObject({ stage: 'act', flags: {}, since: seen.seenAt });
+    expect(item(back, 'collision-desk-hud-904')).toMatchObject({ stage: 'act', flags: {}, since: seen.seenAt });
     // Shrunk: still seen.
     const shrunk = { ...collision, paths: [], pathCount: 0, allPaths: [] };
     expect(
       item(
         buildMyWork('alice', snap({ agents, collisions: [shrunk], collisionsSeen: [seen] }), DEV),
-        'collision-desk-hud-904-bo',
+        'collision-desk-hud-904',
       )?.stage,
     ).toBe('flight');
     // Files for the team alone: a contributor sees the issue, never the files; one on files alone goes.
     const asContributor = buildMyWork('alice', s, { roles: ['contributor'] });
-    expect(item(asContributor, 'collision-desk-hud-904-bo')).toMatchObject({
+    expect(item(asContributor, 'collision-desk-hud-904')).toMatchObject({
       why: 'Bo is on #904 too',
-      collision: { paths: [], pathCount: 0, issues: [904] },
+      collisions: [{ paths: [], pathCount: 0, issues: [904] }],
     });
     const filesOnly = snap({ agents, collisions: [{ ...collision, issues: [] }] });
     expect(
@@ -377,20 +378,85 @@ describe('a person’s work', () => {
     expect(
       item(
         buildMyWork('alice', snap({ agents, collisions: [mixed] }), { roles: ['contributor'] }),
-        'collision-desk-hud-904-bo',
-      )?.collision,
-    ).toMatchObject({
-      tasks: [],
-      prs: [48],
-      paths: [],
-    });
+        'collision-desk-hud-904',
+      )?.collisions,
+    ).toMatchObject([{ tasks: [], prs: [48], paths: [] }]);
     // No role at all reads as a dev, here too: the files shown.
-    expect(item(buildMyWork('alice', s, { roles: [] }), 'collision-desk-hud-904-bo')?.collision?.pathCount).toBe(1);
+    expect(item(buildMyWork('alice', s, { roles: [] }), 'collision-desk-hud-904')?.collisions?.[0]?.pathCount).toBe(1);
     // What they share they may not see (the issue hidden, the PR shown): said all the same.
     const prOnly = { ...collision, issues: [], paths: [], pathCount: 0, allPaths: [], prs: [47], issuePrs: [47] };
-    expect(
-      item(buildMyWork('alice', snap({ agents, collisions: [prOnly] }), DEV), 'collision-desk-hud-904-bo')?.why,
-    ).toBe('Bo has PR #47 on the same work');
+    expect(item(buildMyWork('alice', snap({ agents, collisions: [prOnly] }), DEV), 'collision-desk-hud-904')?.why).toBe(
+      'Bo has PR #47 on the same work',
+    );
+  });
+
+  it("makes one item of a task's collisions, everyone it runs into together, back when someone new joins", () => {
+    const agents: SnapshotAgentRow[] = [
+      {
+        login: 'alice',
+        machine: 'desk',
+        reportedAt: NOW,
+        task: {
+          name: 'docs-fix',
+          branch: 'docs/fix',
+          lastCommitAt: NOW,
+          lastCommit: 'x',
+          lastChangeAt: null,
+          agentAt: null,
+          changedFiles: 3,
+          ahead: 1,
+          firstSeenAt: NOW,
+        },
+      },
+    ];
+    const withPerson = (login: string, pr: number, paths: string[]) => ({
+      login: 'alice',
+      machine: 'desk',
+      task: 'docs-fix',
+      with: login,
+      tasks: [],
+      prs: [pr],
+      issuePrs: [],
+      issues: [],
+      paths,
+      pathCount: paths.length,
+      allPaths: paths,
+    });
+    const three = [
+      withPerson('bo', 47, ['locales/en.ftl']),
+      withPerson('cy', 48, ['locales/en.ftl', 'locales/fr.ftl']),
+      withPerson('dee', 49, ['NOTICE.md']),
+    ];
+    const m = buildMyWork('alice', snap({ agents, collisions: three }), DEV);
+    const found = m.items.filter((i) => i.reason === 'collision');
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({
+      key: 'collision-desk-docs-fix',
+      stage: 'act',
+      why: 'bo, cy and 1 other change NOTICE.md, locales/en.ftl +1 too',
+    });
+    expect(found[0]?.collisions?.map((c) => c.with)).toEqual(['bo', 'cy', 'dee']);
+    const seen = {
+      login: 'alice',
+      key: 'collision-desk-docs-fix',
+      logins: ['bo', 'cy', 'dee'],
+      issues: [],
+      prs: [47, 48, 49],
+      paths: ['NOTICE.md', 'locales/en.ftl', 'locales/fr.ftl'],
+      pathCount: 3,
+      seenAt: '2026-11-27T11:00:00.000Z',
+    };
+    const at = (list: typeof three) =>
+      item(
+        buildMyWork('alice', snap({ agents, collisions: list, collisionsSeen: [seen] }), DEV),
+        'collision-desk-docs-fix',
+      );
+    expect(at(three)).toMatchObject({ stage: 'flight', flags: { seen: true } });
+    // One of them gone: still seen.
+    expect(at(three.slice(0, 2))?.stage).toBe('flight');
+    // Someone new on files already seen: news again.
+    const eve = { ...withPerson('eve', 49, ['NOTICE.md']) };
+    expect(at([...three, eve])).toMatchObject({ stage: 'act', since: seen.seenAt });
   });
 
   it('reads the reporter when there is one, and does without', () => {

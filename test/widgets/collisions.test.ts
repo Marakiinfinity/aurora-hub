@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { FileConfig } from '../../src/config/config.js';
 import {
+  type Collision,
   collisionWords,
   findCollisions,
   ignoredFile,
@@ -93,7 +94,7 @@ describe('collisions', () => {
         allPaths: [],
       },
     ]);
-    expect(collisionWords(found[0] as (typeof found)[number])).toBe('bo is on #904 too');
+    expect(collisionWords(found.slice(0, 1))).toBe('bo is on #904 too');
   });
 
   it('tells two people changing the same file: only the files both change', () => {
@@ -108,7 +109,7 @@ describe('collisions', () => {
       ['ann', 'bo', ['src/hud.rs', 'src/net.rs', 'src/ui.rs'], 3, []],
       ['bo', 'ann', ['src/hud.rs', 'src/net.rs', 'src/ui.rs'], 3, []],
     ]);
-    expect(collisionWords(found[0] as (typeof found)[number])).toBe('bo changes src/hud.rs, src/net.rs +1 too');
+    expect(collisionWords(found.slice(0, 1))).toBe('bo changes src/hud.rs, src/net.rs +1 too');
   });
 
   it("tells someone else's open PR on the task's issue, and keeps one collision per person", () => {
@@ -128,7 +129,12 @@ describe('collisions', () => {
       // No task of cy's reported: their PR names the issue.
       ['cy', 0, [46], [904], []],
     ]);
-    expect(collisionWords(ann[0] as (typeof ann)[number])).toBe('bo is on #904 too, and changes src/hud.rs too');
+    expect(collisionWords(ann.slice(0, 1))).toBe('bo is on #904 too, and changes src/hud.rs too');
+    // The task's item says everyone at once.
+    expect(collisionWords(ann)).toBe('bo and cy are on #904 too, and change src/hud.rs too');
+    expect(collisionWords([...ann, { ...ann[1], with: 'dee' } as Collision])).toBe(
+      'bo, cy and 1 other are on #904 too, and change src/hud.rs too',
+    );
   });
 
   it("never one person's own tasks, a review checkout, a merged branch, or a task idle a week", () => {
@@ -235,16 +241,27 @@ describe('collisions', () => {
     const c = {
       ...findCollisions(snap([row('ann', 'desk', 'fix/hud-904'), row('bo', 'pc', 'fix/x-904')]), paths())[0],
     };
-    const seen = { login: 'ann', key: 'k', issues: [904], prs: [], paths: ['src/a.rs'], pathCount: 1, seenAt: NOW };
-    const at = c as Parameters<typeof stillSeen>[0];
-    expect(stillSeen(at, undefined)).toBe(false);
-    expect(stillSeen(at, seen)).toBe(true);
-    expect(stillSeen({ ...at, issues: [904, 905] }, seen)).toBe(false);
-    expect(stillSeen({ ...at, prs: [45] }, seen)).toBe(false);
-    expect(stillSeen({ ...at, paths: ['src/b.rs'], pathCount: 1, allPaths: ['src/b.rs'] }, seen)).toBe(false);
-    expect(stillSeen({ ...at, paths: ['src/a.rs'], pathCount: 2, allPaths: ['src/a.rs', 'src/c.rs'] }, seen)).toBe(
-      false,
-    );
+    const seen = {
+      login: 'ann',
+      key: 'k',
+      logins: ['bo'],
+      issues: [904],
+      prs: [],
+      paths: ['src/a.rs'],
+      pathCount: 1,
+      seenAt: NOW,
+    };
+    const at = c as Collision;
+    const seenOne = (x: Collision) => stillSeen([x], seen);
+    expect(stillSeen([at], undefined)).toBe(false);
+    expect(seenOne(at)).toBe(true);
+    expect(seenOne({ ...at, issues: [904, 905] })).toBe(false);
+    expect(seenOne({ ...at, prs: [45] })).toBe(false);
+    expect(seenOne({ ...at, paths: ['src/b.rs'], pathCount: 1, allPaths: ['src/b.rs'] })).toBe(false);
+    expect(seenOne({ ...at, paths: ['src/a.rs'], pathCount: 2, allPaths: ['src/a.rs', 'src/c.rs'] })).toBe(false);
+    // Someone new: grown, whatever they share; one gone: still seen.
+    expect(stillSeen([at, { ...at, with: 'cy' }], seen)).toBe(false);
+    expect(stillSeen([], seen)).toBe(true);
   });
 
   it('keeps a seen collision on every shared file, past the 20 named', () => {
@@ -257,12 +274,22 @@ describe('collisions', () => {
         paths: all.slice(0, MAX_SHARED),
         pathCount: all.length,
         allPaths: all,
-      }) as unknown as Parameters<typeof stillSeen>[0];
-    const seen = { login: 'ann', key: 'k', issues: [], prs: [], paths: files(1, 22), pathCount: 22, seenAt: NOW };
+        with: 'bo',
+      }) as unknown as Collision;
+    const seen = {
+      login: 'ann',
+      key: 'k',
+      logins: ['bo'],
+      issues: [],
+      prs: [],
+      paths: files(1, 22),
+      pathCount: 22,
+      seenAt: NOW,
+    };
     // One gone from the named: f21 slides in, seen all the same.
-    expect(stillSeen(at([...files(1, 4), ...files(6, 22)]), seen)).toBe(true);
+    expect(stillSeen([at([...files(1, 4), ...files(6, 22)])], seen)).toBe(true);
     // A new one past the named, the count the same: grown.
-    expect(stillSeen(at([...files(1, 21), 'src/z.rs']), seen)).toBe(false);
+    expect(stillSeen([at([...files(1, 21), 'src/z.rs'])], seen)).toBe(false);
   });
 
   it(`names at most ${MAX_SHARED} shared files, and counts them all`, () => {
