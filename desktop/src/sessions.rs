@@ -195,7 +195,7 @@ fn status(dir: &Path, id: &str) -> Option<Status> {
 }
 
 /// What the report sends.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Session {
     pub id: String,

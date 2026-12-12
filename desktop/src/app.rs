@@ -668,6 +668,10 @@ fn spawn_starter(app: AppHandle, shared: State) {
         let mut put: std::collections::HashMap<String, std::time::Instant> = Default::default();
         // Outcomes the Hub didn't take yet (it was out of reach): sent again at each ask, for an hour.
         let mut unsent: Vec<(String, starts::Outcome, std::time::Instant)> = Vec::new();
+        // Claude Desktop sessions opened with their prompt, not sent yet: told to the Hub (which
+        // then claims) once the hook sees a session in the task's folder.
+        let mut unsent_prompts: Vec<(starts::Order, starts::Outcome, chrono::DateTime<Utc>)> =
+            Vec::new();
         let mut failing = false;
         loop {
             std::thread::sleep(starts::ASK_EVERY);
@@ -686,6 +690,29 @@ fn spawn_starter(app: AppHandle, shared: State) {
             unsent.retain(|(id, outcome, at)| {
                 at.elapsed() < Duration::from_secs(3600) && client.settle(id, outcome).is_err()
             });
+            if !unsent_prompts.is_empty() {
+                let now = Utc::now();
+                let seen = sessions::read(&shared.paths.session_dir(), now);
+                unsent_prompts.retain(|(order, outcome, since)| {
+                    let started = starts::desktop_started(&seen, &order.name, *since);
+                    if !started && now - *since <= starts::SEND_WITHIN {
+                        return true;
+                    }
+                    let mut outcome = outcome.clone();
+                    if !started {
+                        outcome.state = "failed".into();
+                        outcome.error = Some(format!(
+                            "Claude Desktop's prompt wasn't sent within {} minutes",
+                            starts::SEND_WITHIN.num_minutes()
+                        ));
+                    }
+                    if client.settle(&order.id, &outcome).is_err() {
+                        unsent.push((order.id.clone(), outcome.clone(), std::time::Instant::now()));
+                    }
+                    tell(&app, order, &outcome, None);
+                    false
+                });
+            }
             let orders = match client.starts(&config.machine) {
                 Ok(o) => {
                     failing = false;
@@ -713,46 +740,60 @@ fn spawn_starter(app: AppHandle, shared: State) {
                 let Some((outcome, note)) = start_one(&app, &config, &client, &order) else {
                     continue;
                 };
+                // Opened, its prompt not sent: the Hub hears of it (and claims) once it is, when
+                // the hook can see it; without the hook, at once.
+                let hook = hook::installed_command(&hook::claude_settings_file()).is_some();
+                if outcome.opened.as_deref() == Some("desktop") && hook {
+                    unsent_prompts.push((order.clone(), outcome, Utc::now()));
+                    let _ = app
+                        .notification()
+                        .builder()
+                        .title(format!("Claude Desktop opened for #{}", order.number))
+                        .body("Send its prompt to start: the Hub claims it once you do.")
+                        .show();
+                    continue;
+                }
                 if client.settle(&order.id, &outcome).is_err() {
                     unsent.push((order.id.clone(), outcome.clone(), std::time::Instant::now()));
                 }
-                let attach = outcome.agent.as_deref().unwrap_or(&order.name);
-                let where_ = match outcome.opened.as_deref() {
-                    Some("desktop") => {
-                        "Open in Claude Desktop: send its prompt to begin.".to_string()
-                    }
-                    Some("terminal") => format!(
-                        "Open in a terminal window (closing it leaves it running: claude attach {attach})."
-                    ),
-                    _ => format!(
-                        "{}claude attach {attach} opens it.",
-                        note.as_deref()
-                            .map(|n| format!("{n}. "))
-                            .unwrap_or_default()
-                    ),
-                };
-                let (title, body) = match outcome.state.as_str() {
-                    "started" if order.is_review() => (
-                        format!("Claude reviews #{}", order.number),
-                        format!(
-                            "In {}. {where_} It waits for your word before posting.",
-                            order.name
-                        ),
-                    ),
-                    "started" => (
-                        format!("Claude started on #{}", order.number),
-                        format!("In the task {}. {where_}", order.name),
-                    ),
-                    "failed" => (
-                        format!("Couldn't start #{}", order.number),
-                        outcome.error.clone().unwrap_or_default(),
-                    ),
-                    _ => continue,
-                };
-                let _ = app.notification().builder().title(title).body(body).show();
+                tell(&app, &order, &outcome, note.as_deref());
             }
         }
     });
+}
+
+/// Tells its person how a request went, and where Claude shows (`note`: why not where they chose).
+fn tell(app: &AppHandle, order: &starts::Order, outcome: &starts::Outcome, note: Option<&str>) {
+    let attach = outcome.agent.as_deref().unwrap_or(&order.name);
+    let where_ = match outcome.opened.as_deref() {
+        Some("desktop") => "In Claude Desktop.".to_string(),
+        Some("terminal") => format!(
+            "Open in a terminal window (closing it leaves it running: claude attach {attach})."
+        ),
+        _ => format!(
+            "{}claude attach {attach} opens it.",
+            note.map(|n| format!("{n}. ")).unwrap_or_default()
+        ),
+    };
+    let (title, body) = match outcome.state.as_str() {
+        "started" if order.is_review() => (
+            format!("Claude reviews #{}", order.number),
+            format!(
+                "In {}. {where_} It waits for your word before posting.",
+                order.name
+            ),
+        ),
+        "started" => (
+            format!("Claude started on #{}", order.number),
+            format!("In the task {}. {where_}", order.name),
+        ),
+        "failed" => (
+            format!("Couldn't start #{}", order.number),
+            outcome.error.clone().unwrap_or_default(),
+        ),
+        _ => return,
+    };
+    let _ = app.notification().builder().title(title).body(body).show();
 }
 
 /// One request: what it takes checked, put to the person here, then carried out, with why it

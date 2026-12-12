@@ -97,6 +97,13 @@ fn linux_candidates() -> Vec<String> {
     list
 }
 
+/// Whether a path can go, in double quotes, on cmd's line as it is: no quote to end it early, and
+/// no `%` cmd would expand (`%NAME%` is expanded even in quotes).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn cmd_safe(path: &str) -> bool {
+    !path.contains('"') && !path.contains('%')
+}
+
 /// A string for a POSIX shell, in single quotes.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn sh_quote(s: &str) -> String {
@@ -208,15 +215,15 @@ fn open_attached(claude: &Path, agent: &str) -> Result<String, String> {
 fn open_attached(claude: &Path, agent: &str) -> Result<String, String> {
     use std::os::windows::process::CommandExt;
     let path = claude.to_string_lossy();
-    if path.contains('"') {
+    if !cmd_safe(&path) {
         return Err(format!("can't start {path} from a window"));
     }
-    // `start` opens the program in a new console window (Windows Terminal where it is the
-    // default); cmd itself shows none.
+    // `start` opens it in a console of its own (Windows Terminal where it is the default), with
+    // that console's input and output, which Claude needs; cmd itself shows none, and ends once
+    // `start` has started it, with a failure when it couldn't.
     let mut cmd = Command::new("cmd");
     cmd.raw_arg(format!("/C start \"Claude\" \"{path}\" attach {agent}"))
         .creation_flags(0x0800_0000);
-    // cmd ends once `start` has started it, with a failure when it couldn't.
     launch(cmd, Duration::from_secs(5))
         .map(|()| "a console window".into())
         .map_err(|e| format!("cmd: {e}"))
@@ -306,6 +313,14 @@ mod tests {
         assert!(attach(claude, "7c5d; rm -rf ~").is_err());
         assert!(attach(claude, "a'b").is_err());
         assert!(attach(claude, "-x").is_err());
+    }
+
+    #[test]
+    fn leaves_off_cmd_a_path_it_would_change() {
+        assert!(cmd_safe(r"C:\Users\me\AppData\Roaming\npm\claude.cmd"));
+        assert!(cmd_safe(r"C:\Program Files\R&D\claude.exe"));
+        assert!(!cmd_safe(r"C:\Users\100%me%\claude.exe"));
+        assert!(!cmd_safe(r#"C:\a"b\claude.exe"#));
     }
 
     #[test]

@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::terminal::{self, OpenIn};
@@ -28,6 +29,9 @@ pub const ASK_EVERY: Duration = Duration::from_secs(5);
 /// How long new-task.ps1 may take (a fetch, the build cache), and `claude --bg` (it returns at once).
 const NEW_TASK_LIMIT: Duration = Duration::from_secs(20 * 60);
 const CLAUDE_LIMIT: Duration = Duration::from_secs(2 * 60);
+/// How long a Claude Desktop session opened with its prompt waits to be sent before the Hub is
+/// told it wasn't (within the Hub's hour for a request).
+pub const SEND_WITHIN: chrono::Duration = chrono::Duration::minutes(30);
 
 /// What the Hub asks this PC to start.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -177,6 +181,13 @@ fn shown(open_in: OpenIn) -> &'static str {
         }
         OpenIn::Background => "starts Claude in the background",
     }
+}
+
+/// Whether a Claude Desktop session opened at `since` for the task `name` has started: the hook
+/// saw a session in its folder since (Claude Desktop starts it when its prompt is sent). A review's
+/// worktree found again may hold older sessions: only one heard of since counts.
+pub fn desktop_started(seen: &[crate::sessions::Seen], name: &str, since: DateTime<Utc>) -> bool {
+    seen.iter().any(|s| s.place == name && s.last >= since)
 }
 
 /// What the dialog asks; `reuse`, a review's worktree found again; `open_in`, where Claude shows.
@@ -576,6 +587,103 @@ mod tests {
             kind: "fix".into(),
             what: None,
         }
+    }
+
+    #[test]
+    fn a_desktop_session_counts_once_heard_of_in_its_folder() {
+        let since = Utc::now();
+        let at = |place: &str, secs: i64| crate::sessions::Seen {
+            place: place.into(),
+            session: Default::default(),
+            at: since,
+            last: since + chrono::Duration::seconds(secs),
+        };
+        let name = "fog-in-busy-regions-901";
+        assert!(!desktop_started(&[], name, since));
+        // An older session in a review's worktree found again, or another task's: not it.
+        assert!(!desktop_started(
+            &[at(name, -60), at("other-902", 5)],
+            name,
+            since
+        ));
+        assert!(desktop_started(&[at(name, 5)], name, since));
+    }
+
+    /// A task's folder found again, and a stand-in for claude that says it backgrounded and
+    /// leaves a mark: carry_out without new-task.ps1, a real Claude or a window.
+    #[cfg(unix)]
+    fn stand_in() -> (tempfile::TempDir, PathBuf, Tools) {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path().join("Aurora-Viewer");
+        std::fs::create_dir_all(work_dir(&repo).join(order().name)).unwrap();
+        let claude = dir.path().join("claude");
+        let mark = dir.path().join("ran");
+        std::fs::write(
+            &claude,
+            format!(
+                "#!/bin/sh\ntouch '{}'\necho 'backgrounded · 7c5dcf5d · x'\n",
+                mark.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let tools = Tools {
+            pwsh: PathBuf::from("/nowhere/pwsh"),
+            claude,
+            script: PathBuf::from("/nowhere/new-task.ps1"),
+            reuse: true,
+        };
+        (dir, repo, tools)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn claude_desktop_opened_starts_nothing_in_the_background() {
+        let (dir, repo, tools) = stand_in();
+        let opened = std::cell::RefCell::new(None);
+        let open = |url: &str| {
+            *opened.borrow_mut() = Some(url.to_string());
+            Ok(())
+        };
+        let s = carry_out(&order(), &repo, &tools, OpenIn::Desktop, &open);
+        if !terminal::desktop_installed() {
+            // A PC without Claude Desktop: the background, said.
+            let s = s.unwrap();
+            assert_eq!(s.opened, OpenIn::Background);
+            assert!(s.note.unwrap().contains("Claude Desktop isn't installed"));
+            return;
+        }
+        assert_eq!(
+            s.unwrap(),
+            Started {
+                agent: None,
+                opened: OpenIn::Desktop,
+                note: None
+            }
+        );
+        assert!(
+            opened
+                .into_inner()
+                .unwrap()
+                .starts_with("claude://code/new?folder=")
+        );
+        assert!(!dir.path().join("ran").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn claude_desktop_not_opened_starts_it_in_the_background_said() {
+        let (dir, repo, tools) = stand_in();
+        let refuse = |_: &str| Err("no handler".to_string());
+        let s = carry_out(&order(), &repo, &tools, OpenIn::Desktop, &refuse).unwrap();
+        assert_eq!(s.opened, OpenIn::Background);
+        assert_eq!(s.agent.as_deref(), Some("7c5dcf5d"));
+        assert!(s.note.unwrap().starts_with("Claude Desktop"));
+        assert!(dir.path().join("ran").exists());
+        // Only in the background: no note.
+        let s = carry_out(&order(), &repo, &tools, OpenIn::Background, &refuse).unwrap();
+        assert_eq!((s.opened, s.note), (OpenIn::Background, None));
     }
 
     fn review() -> Order {
