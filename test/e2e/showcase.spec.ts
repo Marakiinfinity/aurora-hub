@@ -337,3 +337,59 @@ test('a planner highlights an entry manually, first in the community managers’
   await expect(entry).toContainText('Manual highlight removed.');
   await expect(entry).not.toHaveClass(/lit-community/);
 });
+
+// Last in the file: it takes the next release's folded entry apart, and writes its PRs' entries again.
+test('a community manager accepts the drafts ticked, then all the release’s left, in one go each', async ({
+  page,
+  context,
+}) => {
+  await context.addCookies([{ name: 'e2e-as', value: 'sky', url: 'http://localhost:18087' }]);
+  await page.goto('/auth/login');
+  await page.goto('/showcase');
+  const next = page.locator('#showcase-next');
+  const byPr = (n: number) =>
+    next.locator('.showcase-entry', { has: page.getByRole('link', { name: `#${n}`, exact: true }) });
+
+  // The entry the test before folded, deleted: #60 and #61 auto again, then drafted with a hint.
+  page.once('dialog', (d) => void d.accept());
+  await byPr(61).getByRole('button', { name: 'Delete' }).click();
+  await expect(next.locator('.showcase-entry.auto')).toHaveCount(2);
+  for (const n of [60, 61]) {
+    await byPr(n).getByRole('button', { name: 'Redraft with a hint' }).click();
+    const hint = byPr(n).getByRole('form', { name: 'Redraft with a hint' });
+    await hint.getByLabel('Hint').fill(`take ${n}`);
+    await hint.getByRole('button', { name: 'Redraft' }).click();
+    await expect(byPr(n)).toContainText(`Redrafted: take ${n}.`);
+  }
+  const accept = next.locator('.showcase-fold-bar').getByRole('button', { name: /^Accept/ });
+  await expect(accept).toHaveText('Accept all 2 drafts');
+  // An entry's form open: what is typed in it would be lost, so not while it is.
+  await byPr(61).getByRole('button', { name: 'Edit' }).click();
+  await expect(accept).toBeDisabled();
+  await next.getByRole('form', { name: 'Write the entry' }).getByRole('button', { name: 'Cancel' }).click();
+  await expect(accept).toBeEnabled();
+
+  // One ticked: its draft alone accepted, with no question asked.
+  await byPr(60).getByRole('checkbox').check();
+  await expect(accept).toHaveText('Accept 1 draft');
+  await accept.click();
+  await expect(byPr(60)).not.toContainText('Drafted');
+  await expect(byPr(60)).toContainText('Redrafted: take 60.');
+  await expect(byPr(61)).toContainText('Drafted');
+
+  // None ticked: all the release's left, once confirmed; turned down, nothing changes.
+  await expect(accept).toHaveText('Accept all 1 draft');
+  page.once('dialog', (d) => void d.dismiss());
+  await accept.click();
+  await expect(byPr(61)).toContainText('Drafted');
+  page.once('dialog', (d) => {
+    expect(d.message()).toBe('Accept all 1 draft of this release? Readers see their words.');
+    void d.accept();
+  });
+  await accept.click();
+  await expect(byPr(61)).not.toContainText('Drafted');
+  await expect(byPr(61)).toContainText('Redrafted: take 61.');
+  await expect(next.locator('.showcase-entry.auto')).toHaveCount(0);
+  // Nothing left to accept: the button goes.
+  await expect(accept).toHaveCount(0);
+});

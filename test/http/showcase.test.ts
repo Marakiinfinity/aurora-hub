@@ -20,7 +20,7 @@ import { ShowcaseDrafter } from '../../src/showcase/drafter.js';
 import { recordUsage } from '../../src/showcase/usage.js';
 import { upsertRepoInfo } from '../../src/sync/store.js';
 import { WidgetService } from '../../src/widgets/service.js';
-import type { ShowcaseGroup, ShowcaseModel } from '../../src/widgets/showcase.js';
+import { ACCEPT_MAX, type ShowcaseGroup, type ShowcaseModel } from '../../src/widgets/showcase.js';
 import type { ShowcaseUsage } from '../../src/widgets/showcase-usage.js';
 import { testDb } from '../helpers/db.js';
 
@@ -205,6 +205,50 @@ describe('the Showcase routes', () => {
     expect((await read('bob')).next.entries).toEqual([
       expect.objectContaining({ auto: false, title: 'Safe teleports', blurb: 'No more crash.', draft: null }),
     ]);
+  });
+
+  it('accept drafts in a batch, each its own entry: one taken or not merged is refused and said, the others kept', async () => {
+    // Another editor wrote #2 meanwhile; #4 is still open.
+    expect((await send('pm', 'POST', '/api/showcase/entries', ENTRY)).statusCode).toBe(201);
+    const got = await send('sky', 'POST', '/api/showcase/entries/accept', {
+      entries: [
+        { kind: 'new', title: 'A dark theme', blurb: 'Easier at night.', held: false, prs: [1] },
+        { kind: 'fixed', title: 'Safe teleports', blurb: 'No more crash.', prs: [2] },
+        { kind: 'new', title: 'Not yet', blurb: '', prs: [4] },
+      ],
+    });
+    expect(got.statusCode).toBe(200);
+    const { accepted, refused } = got.json() as {
+      accepted: { prs: number[]; id: number }[];
+      refused: { prs: number[]; error: string }[];
+    };
+    expect(accepted).toEqual([{ prs: [1], id: expect.any(Number) }]);
+    expect(refused).toEqual([
+      { prs: [2], error: 'another entry tells of #2' },
+      { prs: [4], error: 'not merged PRs: #4' },
+    ]);
+    const bob = await read('bob');
+    expect(bob.releases[0].entries).toEqual([
+      expect.objectContaining({ auto: false, title: 'A dark theme', blurb: 'Easier at night.', updatedBy: 'sky' }),
+    ]);
+    expect(bob.next.entries).toEqual([expect.objectContaining({ auto: false, title: ENTRY.title })]);
+  });
+
+  it('refuse a batch accept to a reader, from another origin, empty, too long, a bad entry or a PR twice', async () => {
+    const one = { kind: 'new', title: 'A dark theme', blurb: '', prs: [1] };
+    const accept = (who: string, body: object, origin?: string) =>
+      send(who, 'POST', '/api/showcase/entries/accept', body, origin);
+    expect((await accept('bob', { entries: [one] })).statusCode).toBe(403);
+    expect((await accept('sky', { entries: [one] }, 'https://evil.example')).statusCode).toBe(403);
+    expect((await accept('sky', { entries: [] })).statusCode).toBe(400);
+    expect((await accept('sky', {})).statusCode).toBe(400);
+    expect((await accept('sky', { entries: Array.from({ length: ACCEPT_MAX + 1 }, () => one) })).statusCode).toBe(400);
+    const bad = await accept('sky', { entries: [one, { ...one, title: '', prs: [2] }] });
+    expect([bad.statusCode, bad.json().error]).toEqual([400, 'entry 2: an entry has a title']);
+    const twice = await accept('sky', { entries: [one, { ...one, prs: [2, 1] }] });
+    expect([twice.statusCode, twice.json().error]).toEqual([400, '#1 is in two entries']);
+    // Nothing was written by a refused batch.
+    expect((await read('bob')).releases[0].entries).toEqual([expect.objectContaining({ auto: true })]);
   });
 
   it('redraft an auto entry with an editor’s hint, while the Hub drafts', async () => {

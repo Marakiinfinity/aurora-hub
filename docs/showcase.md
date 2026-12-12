@@ -117,6 +117,15 @@ auto entry, with Claude Haiku 5.5 (the owner's choice):
   readers see under them, and **Accept** them, or **Edit** them, the form starting from
   them. Either way the entry is written, and the readers see it then;
   until, they read the auto entry, and Copy as Markdown copies it;
+- **Accept in a batch**: a release of two entries or more, with drafts, has **Accept N drafts** in
+  the bar of Fold together. With entries ticked, it accepts the drafts of
+  those (a ticked entry with no draft is left as it is); with none
+  ticked, **Accept all N drafts** accepts every draft of the release, once
+  the editor confirms. Each draft becomes its own written entry, of the
+  words the page showed, as one Accept makes it: one another editor wrote
+  meanwhile, or no longer merged, is left out and said, the others
+  accepted all the same. Not while a form is open (an entry's or a fold's),
+  as Fold together. Undone one by one, by deleting the entry;
 - **Redraft**, on an auto entry, drafts it again at once with the editor's
   **hint** of 200 characters at most ("shorter", "mention the keybind"),
   sent after the PR's text as the editors' own: a few seconds, then the

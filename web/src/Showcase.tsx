@@ -22,6 +22,7 @@ import {
   IconBrandGithubFilled,
   IconCheck,
   IconChecklist,
+  IconChecks,
   IconChevronDown,
   IconChevronRight,
   IconCopy,
@@ -249,6 +250,12 @@ const draftOf = (e: ShowcaseEntry): Draft => ({
   replaces: [],
 });
 
+/** POST /api/showcase/entries/accept's answer (src/http/showcase.ts). */
+interface AcceptAnswer {
+  accepted: { prs: number[]; id: number }[];
+  refused: { prs: number[]; error: string }[];
+}
+
 const payload = (d: Draft) => ({
   kind: d.kind,
   title: d.title,
@@ -448,6 +455,25 @@ function Group({
     <EntryForm key={d.at ?? 'fold'} draft={d} onCancel={() => setDraft(null)} onSave={save} busy={busy} />
   );
   const pickedEntries = g.entries.filter((e) => picked.includes(keyOf(e)));
+  // The drafts ticked, else all the release's: the editor read them on the page.
+  const toAccept = (picked.length ? pickedEntries : g.entries).filter((e) => e.draft);
+  const acceptDrafts = async () => {
+    const n = plural(toAccept.length, 'draft', 'drafts');
+    if (!picked.length && !window.confirm(`Accept all ${n} of this release? Readers see their words.`)) return;
+    const keys = new Set(toAccept.map(keyOf));
+    // Its own write, as one Accept is: a form open meanwhile stays, with what was typed in it.
+    setPicked((p) => p.filter((k) => !keys.has(k)));
+    await run(async () => {
+      const r = await api<AcceptAnswer>('/api/showcase/entries/accept', {
+        method: 'POST',
+        body: JSON.stringify({ entries: toAccept.map((e) => payload(draftOf(e))) }),
+      });
+      if (r.refused.length)
+        throw new Error(
+          `${plural(r.accepted.length, 'draft', 'drafts')} accepted; not ${r.refused.map((x) => `${x.prs.map((n) => `#${n}`).join(', ')} (${x.error})`).join('; ')}`,
+        );
+    });
+  };
   return (
     <section
       className={`card page-section release${open ? '' : ' folded'}`}
@@ -500,16 +526,35 @@ function Group({
               <span className="muted">
                 {picked.length
                   ? `${plural(picked.length, 'entry', 'entries')} picked`
-                  : 'Tick entries to fold them into one'}
+                  : drafted
+                    ? 'Tick entries to fold them into one, or to accept their drafts'
+                    : 'Tick entries to fold them into one'}
               </span>
-              <button
-                type="button"
-                className="button primary"
-                disabled={pickedEntries.length < 2 || !!draft}
-                onClick={() => setDraft(foldOf(pickedEntries))}
-              >
-                <IconStack2 size={14} aria-hidden /> Fold together
-              </button>
+              <span className="showcase-fold-actions">
+                {drafted ? (
+                  <button
+                    type="button"
+                    className="button"
+                    title="Accept the drafted words of the entries ticked, else of all this release's: readers see them"
+                    // A form open (an entry's or a fold's) would lose what was typed in it, as Fold together's would.
+                    disabled={!toAccept.length || busy || !!draft}
+                    onClick={() => void acceptDrafts()}
+                  >
+                    <IconChecks size={14} aria-hidden />{' '}
+                    {picked.length
+                      ? `Accept ${plural(toAccept.length, 'draft', 'drafts')}`
+                      : `Accept all ${plural(toAccept.length, 'draft', 'drafts')}`}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="button primary"
+                  disabled={pickedEntries.length < 2 || !!draft}
+                  onClick={() => setDraft(foldOf(pickedEntries))}
+                >
+                  <IconStack2 size={14} aria-hidden /> Fold together
+                </button>
+              </span>
             </div>
           ) : null}
           {draft && draft.at === null ? form(draft) : null}
