@@ -410,7 +410,7 @@ The plan of 2026-12-09 to join the reporter's sessions and the agents' API in on
   - To check once a desktop release ships it: on Linux, after its first start, `~/.claude/settings.json` holds one set of the app's entries; Settings shows the hook ticked after a save, and the Hub no longer says it is off.
 - 🟡 Desktop 0.3.3 (No issue, [PR #194](https://github.com/Marakiinfinity/aurora-hub/pull/194), 2026-12-12; task `desktop-0-3-3`): the version in `desktop/Cargo.toml` for the `desktop-v0.3.3` tag; it ships the one desktop change merged since 0.3.2, the Claude Code hook known from an AppImage (#193).
   - To check once released: the draft release has the installers; on Linux, the AppImage replaced, My machines shows 0.3.3, then the check of the line above.
-- 🟡 Desktop 0.4.0 (No issue; task `desktop-0-4-0`): the version in `desktop/Cargo.toml` for the `desktop-v0.4.0` tag; it ships the one desktop change merged since 0.3.3, where a session started from the Hub shows: a terminal window, Claude Desktop or the background (#196).
+- 🟡 Desktop 0.4.0 (No issue, [PR #197](https://github.com/Marakiinfinity/aurora-hub/pull/197), 2026-12-12; task `desktop-0-4-0`): the version in `desktop/Cargo.toml` for the `desktop-v0.4.0` tag; it ships the one desktop change merged since 0.3.3, where a session started from the Hub shows: a terminal window, Claude Desktop or the background (#196).
   - To check once released: the draft release has the installers; on Linux, the AppImage replaced, My machines shows 0.4.0, Settings has **Open a session started from the Hub**, then the check of the line for #196 under "Agent reporter".
 
 ## Tooling
