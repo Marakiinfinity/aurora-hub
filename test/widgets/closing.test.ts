@@ -15,6 +15,7 @@ const pass = (number: number, over: Partial<SnapshotClosing> = {}): SnapshotClos
   qa: 'qa-ann',
   run: number * 10,
   reportWrite: number * 100,
+  reportPosted: true,
   reportedAt: hoursAgo(5),
   reportUrl: null,
   build: 'nightly-20261210',

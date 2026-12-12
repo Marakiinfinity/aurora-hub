@@ -19,6 +19,7 @@ import { reportMarker } from '../../src/domain/qa-runs.js';
 import { CANCELLED, commentMarker, loadWriteLog, processWrite } from '../../src/github/write-queue.js';
 import type { BoardItem, CloseReason, GitHubWriter, RestIssue } from '../../src/github/writes.js';
 import { buildServer } from '../../src/http/server.js';
+import { acceptPass } from '../../src/qa/closing.js';
 import { standingReports } from '../../src/qa/runs.js';
 import { localBus } from '../../src/redis.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
@@ -822,6 +823,68 @@ describe('the closing queue (#183)', () => {
     expect(await issueRow(35)).toMatchObject({ state: 'open', boardStatus: 'Todo', assignees: ['dev'] });
     expect(await issueRow(38)).toMatchObject({ state: 'open', boardStatus: 'Todo', assignees: ['dev'] });
     expect((await queue()).items).toEqual([]);
+  });
+
+  it('leaves out a Pass older than the issue’s return to Waiting Review: it was of an earlier fix', async () => {
+    await passed(35);
+    expect(numbers((await queue()).items)).toEqual([35]);
+    // Back to work and back to Waiting Review since (a new fix): the QA tests it again.
+    await db
+      .update(issues)
+      .set({ boardStatus: 'Waiting Review', statusSince: new Date(Date.now() + 60_000).toISOString() })
+      .where(eq(issues.number, 35));
+    expect((await queue()).items).toEqual([]);
+  });
+
+  it('asks for a note when the QA’s comment stands only as read back from GitHub', async () => {
+    await passed(35);
+    // GitHub posted it, the write gave up: the comment came back by the webhook.
+    const [run] = await db.select().from(qaRuns).where(eq(qaRuns.issueNumber, 35));
+    await db
+      .update(githubWrites)
+      .set({ state: 'failed' })
+      .where(eq(githubWrites.id, run?.reportWrite as number));
+    await db
+      .update(qaRuns)
+      .set({ commentId: 9100 })
+      .where(eq(qaRuns.id, run?.id as number));
+    expect((await queue()).items[0]).toMatchObject({ number: 35, needsNote: true });
+    expect((await accept(35)).json()).toMatchObject({ code: 'note' });
+    expect((await accept(35, { note: 'Tested by the QA above.' })).statusCode).toBe(202);
+    await work();
+    expect(gh.calls).toEqual(['comment #35 as pm', 'close #35 completed', 'status #35 Done']);
+  });
+
+  it('brings a Back to dev back when its comment was refused, nothing having moved', async () => {
+    await passed(35);
+    gh.refuse.add('pm');
+    await sendBack(35, 'back', 'The order is lost.');
+    await work();
+    expect(gh.calls).toEqual([]);
+    expect((await queue()).items[0]).toMatchObject({ number: 35, failed: expect.stringContaining('pm') });
+    gh.refuse.clear();
+    expect((await sendBack(35, 'back', 'The order is lost.')).statusCode).toBe(202);
+    await work();
+    expect(gh.calls).toEqual(['comment #35 as pm', 'status #35 Todo']);
+  });
+
+  it('answers only the issue’s latest report: a newer one from the QA comes first', async () => {
+    await passed(35);
+    const [pass] = await db.select().from(qaRuns).where(eq(qaRuns.issueNumber, 35));
+    await tested(35, ['failed', 'passed']);
+    await report(35, 'fail', 'Broken again.');
+    const ok = await acceptPass(db, {
+      run: pass?.id as number,
+      reportWrite: pass?.reportWrite as number,
+      issue: 35,
+      by: 'pm',
+      note: null,
+      plan: { close: true, done: false, blocked: null, note: null },
+      board: true,
+      seen: { closing: null },
+    });
+    expect(ok).toBe(false);
+    expect((await rows()).map((r) => r[0])).not.toContain('close');
   });
 
   it('needs why, and the planner’s leave to comment as them for a note or a send-back; nothing with writes.issues off', async () => {

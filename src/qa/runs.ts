@@ -394,7 +394,10 @@ export interface StandingReport {
  * stands once posted (its write done, or its comment read back) and not
  * withdrawn since.
  */
-export async function standingReports(db: Db, days = 120, now: Date = new Date()): Promise<StandingReport[]> {
+/** How far back the reports are read: Today's Fails and the closing queue's Passes. */
+export const REPORT_DAYS = 120;
+
+export async function standingReports(db: Db, days = REPORT_DAYS, now: Date = new Date()): Promise<StandingReport[]> {
   const since = new Date(now.getTime() - days * 86_400_000).toISOString();
   const rows = await db
     .select({

@@ -974,6 +974,8 @@ export interface SnapshotClosing {
   /** The Pass's run (qa_runs), and its report's comment write: what an Accept closes after. */
   run: number;
   reportWrite: number;
+  /** Its comment's write done: what the App's close follows. One read back from GitHub alone needs a planner's note first. */
+  reportPosted: boolean;
   reportedAt: string;
   reportUrl: string | null;
   build: string;
@@ -987,7 +989,7 @@ export interface SnapshotClosing {
   closingAt: string | null;
   /** The write the word queued: the close or Done, or the reason's comment. */
   closingWrite: number | null;
-  /** An accepted close or Done that didn't go through (cancelled, skipped or failed), with why: it waits again. */
+  /** An Accept or a Back to dev GitHub didn't take (cancelled, skipped or failed), with why: it waits again. */
   closingFailed: string | null;
 }
 

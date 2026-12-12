@@ -856,21 +856,27 @@ closes.
   its Status still Waiting Review. Each row: the issue, its QA, when the
   report was posted (its comment on GitHub), the build and environment
   tested, the merged fixes, and what would stop a close now. One that moved
-  on since (back to Todo, closed and Done by hand) leaves by itself.
+  on since (back to Todo, closed and Done by hand) leaves by itself, and a
+  Pass older than the issue's latest return to Waiting Review isn't listed:
+  it was of an earlier fix, and the QA tests it again.
 - **Accept** closes the issue as completed, as the Hub, after the QA's
   report (Done on the board); a closed one is set Done. An optional note is
   posted as the planner first. Not offered past an open PR naming the issue
   (its merge closes it) or on an epic; with no merged fix the row says so,
-  and a planner may still close it. An Accept GitHub didn't take comes back
-  with why.
+  and a planner may still close it. When the QA's comment stands only as
+  read back from GitHub (the Hub's write of it gave up), Accept needs a note:
+  the close follows a comment the Hub posted. An Accept or a Back to dev
+  GitHub didn't take comes back with why.
 - **Send back**, why posted as the planner: **Retest** puts it back on its
   QA's To test and Test bench, the wait counted from then; **Back to dev**
   does what a Fail does (back to Todo, a closed one reopened; the
   assignment stays). The QA's next Pass waits here again.
 - **Answered in the last 7 days**: who answered what, newest first.
 
-With `writes.issues` off the page lists the queue alone, to close on
-GitHub; a note or a send-back needs the planner's leave to comment as them
+An answer goes to the issue's latest report only: a newer one from its QA
+(a Fail) comes first. With `writes.issues` off the page lists the queue
+alone, to close on GitHub; a note or a send-back needs the planner's leave
+to comment as them (without the Hub keeping anyone's, Accept alone)
 ([Writes](writes.md#the-closing-queue)). Read fresh on each load, not
 from the snapshot: an answer shows at once (the Control room's card
 follows within a minute).

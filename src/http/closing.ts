@@ -33,8 +33,11 @@ export interface ClosingOptions {
   publicUrl: string;
 }
 
-/** What the page may do: `off` with `writes.issues` off; `grant` until they let the Hub comment as them (a note, a send-back). */
-export type ClosingPosting = 'on' | 'grant' | 'off';
+/**
+ * What the page may do: `off` with `writes.issues` off; `grant` until they let the Hub comment as
+ * them (a note, a send-back); `none` when the Hub keeps no one's leave: Accept alone.
+ */
+export type ClosingPosting = 'on' | 'grant' | 'none' | 'off';
 
 export interface ClosingAnswer extends ClosingModel {
   posting: ClosingPosting;
@@ -58,7 +61,8 @@ export async function registerClosing(app: FastifyInstance, o: ClosingOptions) {
     return id == null ? [] : loadClosing(o.db, id);
   };
   const postingOf = async (userId: number): Promise<ClosingPosting> => {
-    if (!o.writes.issues || !o.granted) return 'off';
+    if (!o.writes.issues) return 'off';
+    if (!o.granted) return 'none';
     return (await o.granted(userId)) ? 'on' : 'grant';
   };
 
@@ -91,7 +95,7 @@ export async function registerClosing(app: FastifyInstance, o: ClosingOptions) {
       reply.code(400).send({ error: 'not an issue number' });
       return null;
     }
-    if (!o.writes.issues || !o.granted) {
+    if (!o.writes.issues) {
       reply.code(403).send({ error: 'this Hub writes nothing on issues (writes.issues)', code: 'off' });
       return null;
     }
@@ -104,8 +108,8 @@ export async function registerClosing(app: FastifyInstance, o: ClosingOptions) {
       return null;
     }
     const seen: Seen =
-      row.closing === 'accepted' && row.closingWrite !== null
-        ? { closing: 'accepted', write: row.closingWrite }
+      (row.closing === 'accepted' || row.closing === 'back') && row.closingWrite !== null
+        ? { closing: row.closing, write: row.closingWrite }
         : { closing: null };
     return { row, item, seen, user: req.user as SessionUser };
   };
@@ -153,7 +157,11 @@ export async function registerClosing(app: FastifyInstance, o: ClosingOptions) {
     if (w.item.accept.blocked) return reply.code(409).send({ error: w.item.accept.blocked, code: 'blocked' });
     const note = words((req.body as { note?: unknown } | null)?.note, reply, false);
     if (note === undefined) return reply;
-    if (note && (await postingOf(w.user.id)) === 'grant')
+    if (!note && w.item.needsNote)
+      return reply
+        .code(409)
+        .send({ error: 'add a note: the close follows a comment the Hub posted, and the QA’s was not', code: 'note' });
+    if (note && (await postingOf(w.user.id)) !== 'on')
       return reply.code(403).send({ error: 'let the Hub comment as you first (Settings)', code: 'grant' });
     const ok = await acceptPass(o.db, {
       run: w.row.run,
@@ -176,7 +184,7 @@ export async function registerClosing(app: FastifyInstance, o: ClosingOptions) {
       return reply.code(400).send({ error: `to is one of ${SEND_BACK.join(', ')}` });
     const text = words(body.text, reply, true);
     if (!text) return reply;
-    if ((await postingOf(w.user.id)) === 'grant')
+    if ((await postingOf(w.user.id)) !== 'on')
       return reply.code(403).send({ error: 'let the Hub comment as you first (Settings)', code: 'grant' });
     const ok = await sendBack(o.db, {
       run: w.row.run,

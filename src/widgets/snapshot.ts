@@ -32,7 +32,7 @@ import type { TasksSummary } from '../domain/tasks.js';
 import { waitingDrafts } from '../issues/drafts.js';
 import { loadTeamPriorities } from '../priorities/store.js';
 import { loadClosing, retestTimes, testSince } from '../qa/closing.js';
-import { standingReports } from '../qa/runs.js';
+import { REPORT_DAYS, standingReports } from '../qa/runs.js';
 import { iso } from '../state/pr-state-store.js';
 import { loadAgentTasks, loadTaskPaths } from '../work/report.js';
 import { findCollisions, pathKey } from './collisions.js';
@@ -193,7 +193,7 @@ export async function loadSnapshot(
   const posted = await loadReviewsPosted(db, repoId, now);
   // A planner's Retest (#183): the issue waits for its test again from then, wherever To test is read.
   const retest = await retestTimes(db);
-  const reports = await standingReports(db, 120, new Date(computedAt));
+  const reports = await standingReports(db, REPORT_DAYS, new Date(computedAt));
   const assigned = withClaims(humanIssues, claims)
     .filter((i) => i.assignees.length)
     .map((i) => i.number);

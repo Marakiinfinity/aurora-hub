@@ -320,11 +320,14 @@ answers go through the kinds above, asked by the planner; none is new:
   QA's report, its summary as the Viewer's "Reply and close" asks (Done on
   the board with `writes.status`, the same checks before it is sent: an open
   PR naming it since cancels it). With a note, the note is posted as the
-  planner first (`reply`) and the close follows it. A closed issue still in
+  planner first (`reply`) and the close follows it; a note is needed when
+  the QA's comment stands only as read back (its write gave up), as a
+  close follows a comment the Hub posted. A closed issue still in
   Waiting Review goes to Done (`status`, following the report or the note;
   it needs `writes.status`). Not offered past an open PR naming the issue
   (its merge closes it), nor on an epic. An Accept GitHub didn't take
-  (cancelled, skipped or failed) waits in the queue again, with why.
+  (cancelled, skipped or failed) waits in the queue again, with why; so
+  does a Back to dev whose comment GitHub refused (nothing moved after it).
 - **Send back**, why posted as the planner (`reply`): **Retest** moves
   nothing on GitHub: the issue is back on its QA's To test, the wait counted
   from then (the QA's earlier comment and report no longer answer it), and
@@ -336,7 +339,9 @@ answers go through the kinds above, asked by the planner; none is new:
   their leave to comment as them, a plain Accept doesn't (the App closes
   after the QA's comment). The answer is kept on the Pass's test run
   (`qa_runs.closing`, migration 0065): one answer per Pass, the second
-  refused. The history lists the writes as any other, asked by the planner.
+  refused, and only while it is still the issue's latest report (the QA's
+  newer one comes first). The history lists the writes as any other, asked
+  by the planner.
 
 ## Agents' drafts
 

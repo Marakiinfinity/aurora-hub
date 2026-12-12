@@ -76,6 +76,11 @@ export function ClosingPage() {
             Allow it in Settings
           </button>
         </p>
+      ) : data.posting === 'none' ? (
+        <p className="hint">
+          Accept closes the issue as the Hub, after the QA's report. This Hub posts nothing as a person: send a Pass
+          back on GitHub.
+        </p>
       ) : null}
       <section className="card">
         <div className="card-head">
@@ -150,6 +155,8 @@ function ClosingRow({
       void qc.invalidateQueries({ queryKey: ['page', CLOSING] });
       void qc.invalidateQueries({ queryKey: ['page', '/api/plan'] });
     },
+    // Answered by someone else, or moved on: the list as it is now, the error kept above it.
+    onError: () => void qc.invalidateQueries({ queryKey: ['page', CLOSING] }),
   });
   const writes = posting !== 'off';
   const asThem = posting === 'on';
@@ -193,18 +200,22 @@ function ClosingRow({
         </span>
       </div>
       {i.failed ? (
-        <p className="hint tone-warn">
-          An earlier Accept didn't go through: {i.failed}. Accept again, or send it back.
-        </p>
+        <p className="hint tone-warn">An earlier answer didn't go through on GitHub: {i.failed}. Answer it again.</p>
       ) : null}
       {i.accept.blocked ? <p className="hint">Not closed from here: {i.accept.blocked}.</p> : null}
       {i.accept.note ? <p className="hint">{i.accept.note}.</p> : null}
+      {i.needsNote && !i.accept.blocked ? (
+        <p className="hint">
+          The QA's comment came back from GitHub, but the Hub didn't record posting it: Accept needs a note of yours,
+          posted first.
+        </p>
+      ) : null}
       {writes ? (
         <div className="closing-actions">
           <button
             type="button"
             className={`button${open === 'accept' ? ' primary' : ''}`}
-            disabled={!!i.accept.blocked}
+            disabled={!!i.accept.blocked || answer.isPending || (i.needsNote && !asThem)}
             aria-expanded={open === 'accept'}
             onClick={() => toggle('accept')}
           >
@@ -213,7 +224,7 @@ function ClosingRow({
           <button
             type="button"
             className={`button${open === 'back' ? ' primary' : ''}`}
-            disabled={!asThem}
+            disabled={!asThem || answer.isPending}
             title={asThem ? undefined : 'Posted as you: let the Hub comment as you first'}
             aria-expanded={open === 'back'}
             onClick={() => toggle('back')}
@@ -231,10 +242,10 @@ function ClosingRow({
           </p>
           {asThem ? (
             <textarea
-              aria-label="A note, posted as you first (optional)"
+              aria-label={i.needsNote ? 'A note, posted as you first' : 'A note, posted as you first (optional)'}
               rows={3}
               value={text}
-              placeholder="A note, posted as you first (optional)"
+              placeholder={i.needsNote ? 'A note, posted as you first' : 'A note, posted as you first (optional)'}
               onChange={(e) => setText(e.target.value)}
             />
           ) : null}
@@ -243,7 +254,7 @@ function ClosingRow({
             <button
               type="button"
               className="button primary"
-              disabled={answer.isPending || problems.length > 0}
+              disabled={answer.isPending || problems.length > 0 || (i.needsNote && !text.trim())}
               onClick={() => answer.mutate({ path: 'accept', body: text.trim() ? { note: text } : {} })}
             >
               {accept}
@@ -268,7 +279,7 @@ function ClosingRow({
           </div>
           <p className="hint">
             {to === 'retest'
-              ? `Back on ${i.qa}'s To test: the issue waits for its test again.`
+              ? `Back to ${i.qa} to test again: on their To test while the issue is in Waiting Review and given to them.`
               : i.back.says.replace('Your report is posted; ', 'Your comment is posted; ')}
           </p>
           <textarea

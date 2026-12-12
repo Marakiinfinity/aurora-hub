@@ -16,13 +16,15 @@ import { isEpic } from '../widgets/epics.js';
 import type { SnapshotClosing } from '../widgets/model.js';
 import { type StandingReport, standingReports } from './runs.js';
 
-/** How far back a Pass is read: as Today reads the reports. */
-const DAYS = 120;
+/** A write GitHub didn't take: nothing happened on the issue. */
+const NOT_MADE = ['cancelled', 'skipped', 'failed'];
 
 /**
  * Each issue's latest standing Pass from the last 120 days, with the issue, its
  * PRs and the planners' word on it: what the closing queue and its card read.
- * An issue the Hub doesn't hold is left out.
+ * An issue the Hub doesn't hold is left out, and so is an unanswered Pass
+ * older than the issue's Status: it went back to work and returned to Waiting
+ * Review since, and the Pass is of an earlier fix (its QA tests it again).
  */
 export async function loadClosing(
   db: Db,
@@ -30,7 +32,7 @@ export async function loadClosing(
   /** The standing reports (standingReports), read once for the snapshot. */
   reports?: readonly StandingReport[],
 ): Promise<SnapshotClosing[]> {
-  const passes = (reports ?? (await standingReports(db, DAYS))).filter((r) => r.verdict === 'pass');
+  const passes = (reports ?? (await standingReports(db))).filter((r) => r.verdict === 'pass');
   if (!passes.length) return [];
   const numbers = passes.map((r) => r.number);
   const runs = await db
@@ -52,7 +54,7 @@ export async function loadClosing(
       ),
     );
   const runOf = new Map(runs.map((r) => [r.id, r]));
-  const writeIds = runs.map((r) => r.closingWrite).filter((id): id is number => id !== null);
+  const writeIds = runs.flatMap((r) => [r.closingWrite, r.reportWrite]).filter((id): id is number => id !== null);
   const writes = writeIds.length
     ? await db
         .select({ id: githubWrites.id, state: githubWrites.state, error: githubWrites.error })
@@ -67,6 +69,7 @@ export async function loadClosing(
       url: issues.url,
       state: issues.state,
       boardStatus: issues.boardStatus,
+      statusSince: issues.statusSince,
       issueType: issues.issueType,
     })
     .from(issues)
@@ -94,11 +97,14 @@ export async function loadClosing(
     const i = issueOf.get(p.number);
     const run = runOf.get(p.run);
     if (!i || !run || run.reportWrite === null) continue;
+    // Unanswered only: an answer moves the Status itself (Done, Todo), and stays listed as answered.
+    if (run.closing === null && i.statusSince && Date.parse(iso(i.statusSince)) > Date.parse(p.at)) continue;
     const naming = prs.filter((pr) => pr.closes.includes(p.number) || pr.refs.includes(p.number));
     const write = run.closingWrite !== null ? writeOf.get(run.closingWrite) : undefined;
-    // An Accept GitHub didn't take waits again; a send-back's comment refused leaves its word standing.
+    // An Accept, or a Back to dev, GitHub didn't take waits again: nothing moved on the issue. A Retest's
+    // comment refused still stands: the Hub put the issue back on To test whatever GitHub said.
     const failed =
-      run.closing === 'accepted' && write && ['cancelled', 'skipped', 'failed'].includes(write.state)
+      (run.closing === 'accepted' || run.closing === 'back') && write && NOT_MADE.includes(write.state)
         ? (write.error ?? write.state)
         : null;
     out.push({
@@ -111,6 +117,7 @@ export async function loadClosing(
       qa: p.login,
       run: p.run,
       reportWrite: run.reportWrite,
+      reportPosted: writeOf.get(run.reportWrite)?.state === 'done',
       reportedAt: p.at,
       reportUrl: p.url,
       build: run.build,
@@ -149,10 +156,13 @@ export function testSince(statusSince: string | null, retest: string | undefined
   return !statusSince || Date.parse(retest) > Date.parse(statusSince) ? retest : statusSince;
 }
 
-/** The run's word, as the planner saw it waiting: none yet, or an Accept GitHub didn't take. */
-export type Seen = { closing: null } | { closing: 'accepted'; write: number };
+/** The run's word, as the planner saw it waiting: none yet, or an answer GitHub didn't take. */
+export type Seen = { closing: null } | { closing: 'accepted' | 'back'; write: number };
 
-/** The run still as `seen`, locked: another planner's word since leaves it alone. */
+/**
+ * The run still as `seen`, and still the issue's latest report, locked: another
+ * planner's word since, or the QA's newer report (a Fail), leaves it alone.
+ */
 async function lockSeen(tx: Parameters<Parameters<Db['transaction']>[0]>[0], run: number, seen: Seen) {
   const [row] = await tx
     .select({ id: qaRuns.id })
@@ -164,7 +174,8 @@ async function lockSeen(tx: Parameters<Parameters<Db['transaction']>[0]>[0], run
         eq(qaRuns.verdict, 'pass'),
         seen.closing === null
           ? isNull(qaRuns.closing)
-          : and(eq(qaRuns.closing, 'accepted'), eq(qaRuns.closingWrite, seen.write)),
+          : and(eq(qaRuns.closing, seen.closing), eq(qaRuns.closingWrite, seen.write)),
+        sql`not exists (select 1 from qa_runs l where l.issue_number = ${qaRuns.issueNumber} and l.state = 'reported' and l.id > ${qaRuns.id})`,
       ),
     )
     .for('update');

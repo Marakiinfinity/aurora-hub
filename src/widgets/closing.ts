@@ -36,8 +36,13 @@ export interface ClosingItem {
   accept: AcceptPlan;
   /** What Back to dev does: what a Fail does (src/domain/qa-runs.ts reportPlan). */
   back: ReportPlan['fail'];
-  /** An earlier Accept GitHub didn't take, with why: it waits again. */
+  /** An earlier Accept or Back to dev GitHub didn't take, with why: it waits again. */
   failed: string | null;
+  /**
+   * The QA's comment is on GitHub, but its write isn't done in the Hub (read back after a failed
+   * try): the App's close follows a comment the Hub posted, so Accept needs a planner's note.
+   */
+  needsNote: boolean;
 }
 
 /** A planner's word in the last 7 days, newest first: what left the queue. */
@@ -58,9 +63,9 @@ export interface ClosingModel {
   recent: ClosingDecided[];
 }
 
-/** Whether the Pass still waits for a planner: no word yet, or an Accept GitHub didn't take; and the issue still waits for it. */
+/** Whether the Pass still waits for a planner: no word yet, or an answer GitHub didn't take; and the issue still waits for it. */
 export const waitsForPlanner = (c: SnapshotClosing) =>
-  (c.closing === null || (c.closing === 'accepted' && c.closingFailed !== null)) && waitsToClose(c);
+  (c.closing === null || c.closingFailed !== null) && waitsToClose(c);
 
 const situation = (c: SnapshotClosing, board: boolean): ReportSituation => ({
   state: c.state,
@@ -95,7 +100,8 @@ export function buildClosing(snap: Pick<Snapshot, 'closing' | 'computedAt'>, boa
         hours: Math.max(0, (now - Date.parse(c.reportedAt)) / HOUR),
         accept: acceptPlan(situation(c, board)),
         back: reportPlan(situation(c, board)).fail,
-        failed: c.closing === 'accepted' ? c.closingFailed : null,
+        failed: c.closingFailed,
+        needsNote: !c.reportPosted,
       }),
     );
   const week = now - 7 * DAY;
