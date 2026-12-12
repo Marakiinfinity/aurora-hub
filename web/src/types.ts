@@ -14,6 +14,7 @@ export type { QueueEntry as ReviewQueueEntry } from '../../src/domain/review-que
 export type { TaskMarker } from '../../src/domain/tasks.js';
 export type { AccessAnswer, AccessLogin, AccessPerson, AccessRole, AccessTeam } from '../../src/http/access.js';
 export type { BoardAnswer, BoardItem, TasksAnswer } from '../../src/http/browse.js';
+export type { ClosingAnswer } from '../../src/http/closing.js';
 export type { IdeasAnswer } from '../../src/http/ideas.js';
 export type { ProfilesAnswer } from '../../src/http/people.js';
 export type { PrCheck, PrDetail } from '../../src/http/pr-detail.js';
@@ -28,6 +29,7 @@ export type { SearchAnswer } from '../../src/http/search.js';
 export type { HubStatus } from '../../src/http/status.js';
 export type { IdeaPr, IdeaView, Similar } from '../../src/ideas/store.js';
 export type { BenchItem, BenchModel } from '../../src/widgets/bench.js';
+export type { ClosingDecided, ClosingItem } from '../../src/widgets/closing.js';
 export type { Collision } from '../../src/widgets/collisions.js';
 export type {
   ClaimedIssue,

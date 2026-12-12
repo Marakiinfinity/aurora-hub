@@ -13,6 +13,7 @@ import { linkedIssues } from '../domain/issue-refs.js';
 import { PR_SLOT_LABEL } from '../domain/pr-slots.js';
 import { entryName, focusEnded, type ReviewDuty } from '../domain/priorities.js';
 import { hasQaLabel } from '../domain/qa.js';
+import { type ClosingCard, closingCard } from './closing.js';
 import { isEpic } from './epics.js';
 import {
   focusNames,
@@ -161,6 +162,8 @@ export interface ControlRoomCards {
     /** QA issues a PR merged for in the last 7 days. */
     arrived: number;
   };
+  /** The QAs' Passes waiting for a planner to close the issue (#183, ./closing.ts), and the last 7 days' answers. */
+  closing: ClosingCard;
   /** Bugs opened and closed in the last `days` (those closed as not planned or duplicate left out of both). */
   bugs: { days: number; opened: number; closed: number };
   /** Crash reports since the latest nightly, against the span between the one before it and it. */
@@ -346,6 +349,7 @@ export function buildControlRoom(
         inLine: snap.prs.filter((p) => !p.isBot && isOutside(p) && hasLabel(p, PR_SLOT_LABEL)).length,
       },
       qaQueue: qaQueueCard(snap, now),
+      closing: closingCard(snap),
       bugs: bugsCard(snap, now),
       crashes: crashesCard(snap, now),
       ship: shipCard(snap),

@@ -27,9 +27,11 @@ import { linkedIssues } from '../domain/issue-refs.js';
 import { type CheckContext, lastAskComment, lastReviewComment, type PrState } from '../domain/pr-state.js';
 import { type PostedReview, weekCounts, weekStart } from '../domain/priorities.js';
 import { hasQaLabel, QA_LABEL } from '../domain/qa.js';
+import { TO_TEST } from '../domain/qa-runs.js';
 import type { TasksSummary } from '../domain/tasks.js';
 import { waitingDrafts } from '../issues/drafts.js';
 import { loadTeamPriorities } from '../priorities/store.js';
+import { loadClosing, retestTimes, testSince } from '../qa/closing.js';
 import { standingReports } from '../qa/runs.js';
 import { iso } from '../state/pr-state-store.js';
 import { loadAgentTasks, loadTaskPaths } from '../work/report.js';
@@ -189,6 +191,9 @@ export async function loadSnapshot(
   // A claim counts as the assignment, for every widget (src/domain/contribute.ts).
   const claims = liveClaims(humanIssues, await loadClaims(db));
   const posted = await loadReviewsPosted(db, repoId, now);
+  // A planner's Retest (#183): the issue waits for its test again from then, wherever To test is read.
+  const retest = await retestTimes(db);
+  const reports = await standingReports(db, 120, new Date(computedAt));
   const assigned = withClaims(humanIssues, claims)
     .filter((i) => i.assignees.length)
     .map((i) => i.number);
@@ -228,7 +233,12 @@ export async function loadSnapshot(
         subTotal: i.subTotal,
         subDone: i.subDone,
         qa: i.qa,
-        statusSince: i.statusSince ? iso(i.statusSince) : null,
+        statusSince:
+          i.boardStatus === TO_TEST
+            ? testSince(i.statusSince ? iso(i.statusSince) : null, retest.get(i.number))
+            : i.statusSince
+              ? iso(i.statusSince)
+              : null,
         qaCommentedAt: i.qaCommentedAt ? iso(i.qaCommentedAt) : null,
         reporterCommentedAt: i.reporterCommentedAt ? iso(i.reporterCommentedAt) : null,
       })),
@@ -241,7 +251,8 @@ export async function loadSnapshot(
     offers: await loadOffers(db),
     claims,
     assignedMerged: await loadAssignedMerged(db, repoId, config, assigned),
-    qaReports: await standingReports(db, 120, new Date(computedAt)),
+    qaReports: reports,
+    closing: await loadClosing(db, repoId, reports),
     drafts: await waitingDrafts(db, repoId, new Date(computedAt)),
     linkedIssues: open.map((i) => ({
       number: i.number,

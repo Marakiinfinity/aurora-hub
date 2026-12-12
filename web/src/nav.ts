@@ -190,6 +190,18 @@ export const NAV: NavPage[] = [
     shows: (r) => r.has('planner') && !r.has('qa'),
   },
   {
+    // The QAs' Passes for a planner to close (#183, web/src/Closing.tsx).
+    id: 'closing',
+    label: 'To close',
+    // web/src/route.ts CLOSING_PATH.
+    path: '/plan/closing',
+    zone: 'team',
+    hint: 'the issues a QA passed, for a planner to close or send back',
+    needs: null,
+    shows: any('planner'),
+    only: any('planner'),
+  },
+  {
     id: 'offers',
     label: 'Offers',
     // The planners' Contribute, under the Control room (web/src/route.ts OFFERS_PATH).

@@ -137,21 +137,27 @@ as its writer, and a planner's or maintainer's close or reopen).
   ask (with a Claude API key; kept in the Hub, said to be its own); the build
   and the environment, saved as the tester goes and picked up on another device,
   then **the report**, Pass or Fail, drafted from the checklist and posted as
-  the tester: Pass closes the issue, Fail sends it back to Todo; issues
+  the tester: Pass puts the issue in the planners' closing queue, Fail
+  sends it back to Todo; issues
   closed at release and still waiting for their test included;
   and the team's tab, the issues given to each QA, those with
   none named or missing the label flagged, and how many each has done
   ([the dashboard](docs/dashboard.md#qa)); a planner names an issue's QA
   there or from its panel, set on the board's QA field and labelled
   `qa-assigned` on GitHub ([writes](docs/writes.md#a-planners-qa)).
-- **The Control room** at `/plan`, the planners' home: six cards (where
+- **The Control room** at `/plan`, the planners' home: seven cards (where
   the time goes, review wait, QA queue, bugs in vs out, crash health, what
-  the next release would ship), the project manager's items with filters
+  the next release would ship, the QAs' Passes to close), the project manager's items with filters
   by what each waits on and the Hub's own moves (offer, withdraw, release),
   the Triage inbox with GitHub's links and offers, the steering pages
   (the Team page, Offers), the team's load by Devs, QA and
   Contributors, and View as: someone's home as they see it, read only
   ([the dashboard](docs/dashboard.md#control-room)).
+- **The closing queue** at `/plan/closing`, the planners': a QA's Pass
+  closes nothing; a planner accepts it (the issue closed, Done on the
+  board) or sends it back, why posted as them, to test again or to the dev
+  ([the dashboard](docs/dashboard.md#the-closing-queue),
+  [writes](docs/writes.md#the-closing-queue)).
 - **Contribute** at `/contribute`: the issues the planners offer a
   contributor to take (their picks, then the Todo issues carrying one of
   their assigned labels), in their queue's order. A claim makes an issue theirs in

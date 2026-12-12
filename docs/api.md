@@ -32,6 +32,7 @@ models leave out the rest.
 | `GET /api/my-prs`                       | The reader's open PRs by whose move it is, and the ones merged in 30 days ([below](#my-prs))                 | read  |
 | `GET /api/contribute`                   | The issues offered to you to take, and yours; a planner: everyone's ([below](#people-epics-and-milestones))  | read  |
 | `GET /api/plan`                         | The planners' Control room ([below](#people-epics-and-milestones)); 403 for anyone else                      | read  |
+| `GET /api/plan/closing`                 | The planners' closing queue: the QAs' Passes waiting ([below](#the-closing-queue)); 403 for anyone else      | read  |
 | `GET /api/plan/as/<login>`              | A planner's View as: who they are, their roles and access; 403 for anyone else, 404 for a stranger           | read  |
 | `GET /api/me/queue`                     | The `me` model: your work's counts by stage and its first items                                              | read  |
 | `GET /api/me/work`                      | Your work: every item, by stage ([below](#your-work))                                                        | read  |
@@ -331,7 +332,9 @@ one of `passed`, `failed`, `blocked`, `skipped` or null, and `progress`
 `{ done, total }`. `report`, for the QA given the issue with a run under
 way (else null): `posting` (`on`, `off` when the Hub posts nothing
 (`writes.issues`), `grant` until they let the Hub comment as them), `plan`
-(`pass` `{ close, done, says }` and `fail` `{ reopen, todo, says }`: what each
+(`pass` `{ queue, says }` (`queue`: the issue waits in the planners'
+[closing queue](#the-closing-queue); a Pass closes nothing) and `fail`
+`{ reopen, todo, says }`: what each
 verdict does after the comment, in words in `says`), `fixes` (the PR numbers
 the report names) and `noPass` (why Pass isn't offered, or null). A closed
 issue still in Waiting Review is given to its QA as an open one is. 403
@@ -399,12 +402,40 @@ offers), `team` (`devs`, `qa` and `contributors`, each row `login`,
 `contributorCount`), `cards` (`time` as `{ days, count, hours, previous,
 stages: { firstReview, review, qa } }` in hours; `reviewWait` as `{ waiting,
 oldestHours, team, contributors, inLine }`; `qaQueue` as `{ toTest,
-oldestHours, tested, arrived }`; `bugs` as `{ days, opened, closed }`;
+oldestHours, tested, arrived }`; `closing` as `{ waiting, oldestHours,
+accepted, sentBack }` (the last two over 7 days); `bugs` as `{ days, opened, closed }`;
 `crashes` as `{ build, previousBuild, reports, previous, newSignatures, top
 }`, each build `{ tag, publishedAt }` or null, `top` `{ signature, reports
 }` or null; `ship` as `{ since, merged, tested, testing, noQa }`, `since`
 the latest stable release `{ tag, name, url, publishedAt }` or null) and
 `steering` (`focus`, `offers`, `claims`).
+
+### The closing queue
+
+`GET /api/plan/closing` ([the closing queue](dashboard.md#the-closing-queue),
+#183), for a planner, read fresh: `items`, the QAs' Passes waiting, the
+oldest first, each `{ number, title, url, state, status, qa, reportedAt,
+reportUrl, build, environment, merged, openPr, hours, accept, back, failed
+}`: `accept` `{ close, done, blocked, note }` (what Accept does, or why it
+can't: `blocked`; `note` worth knowing, as no merged fix), `back` as a
+Fail's plan `{ reopen, todo, says }`, `failed` why an earlier Accept didn't
+go through, or null; `recent`, the last 7 days' answers, newest first, each
+`{ number, title, url, qa, closing, by, at }` (`closing` `accepted`,
+`retest` or `back`); `posting` (`on`, `grant` until they let the Hub
+comment as them, `off` with `writes.issues` off) and `board`
+(`writes.status`).
+
+Its answers, for a planner, from the Hub's page (a session and its exact
+Origin), with `writes.issues` on (403 `off` otherwise):
+
+- `POST /api/plan/closing/:number/accept` `{ note? }`: the close as
+  completed (Done for a closed issue), after the QA's report or the note,
+  posted as them (which needs their leave: 403 `grant`). 202 once queued;
+  409 `blocked` with why (an open PR names it, an epic), 409 `gone` when it
+  no longer waits (another planner answered first, the issue moved on).
+- `POST /api/plan/closing/:number/send-back` `{ to, text }`: `to`
+  `retest` or `back`, `text` why, posted as them (their leave needed); the
+  draft check reads it (422). 202 once queued, 409 `gone` as above.
 
 `GET /api/plan/as/<login>` ([View as](dashboard.md#control-room)), for a
 planner: `login`, `roles` and `access` of someone who signs in now (a sign-in

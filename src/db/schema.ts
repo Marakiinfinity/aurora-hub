@@ -1159,6 +1159,15 @@ export const qaRuns = pgTable(
     endedAt: ts('ended_at'),
     /** One more at each change: the page keeps the latest answer, whatever order they come back in. */
     revision: integer('revision').notNull().default(0),
+    /**
+     * A planner's word on a Pass in the closing queue (#183): `accepted` (closed, or Done on the
+     * board), `retest` (back on the QA's To test) or `back` (back to the dev, as a Fail); null
+     * while it waits. Who, when, and the write it queued (the close or Done, or the reason's comment).
+     */
+    closing: text('closing', { enum: ['accepted', 'retest', 'back'] }),
+    closingBy: text('closing_by'),
+    closingAt: ts('closing_at'),
+    closingWrite: integer('closing_write'),
   },
   (t) => [
     index('qa_runs_issue_idx').on(t.issueNumber),

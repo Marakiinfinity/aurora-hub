@@ -241,6 +241,11 @@ export interface Snapshot extends Phase2Snapshot {
    * PR 9b; src/qa/runs.ts standingReports): a Fail is the dev's to act on.
    */
   qaReports?: SnapshotQaReport[];
+  /**
+   * The QAs' standing Passes and the planners' word on each (#183, src/qa/closing.ts
+   * loadClosing): the closing queue and its Control room card. Planners only, as `qaIssues`.
+   */
+  closing?: SnapshotClosing[];
   /** Agents' drafts waiting for their person (#101, PR 10; src/issues/drafts.ts): what and where, never their text. */
   drafts?: SnapshotDraft[];
   /** The claims counting as the assignment, already in `issues` and `board` as their assignees. */
@@ -953,6 +958,37 @@ export interface SnapshotQaReport {
   url: string | null;
   /** When the Hub moved the board after it (a Fail's Todo): a later move is someone's. */
   movedAt: string | null;
+}
+
+/** An issue's latest standing Pass from the Hub, and what a planner made of it (#183). */
+export interface SnapshotClosing {
+  number: number;
+  title: string;
+  url: string;
+  state: 'open' | 'closed';
+  /** Its board Status; null off the board. */
+  status: string | null;
+  epic: boolean;
+  /** The tester. */
+  qa: string;
+  /** The Pass's run (qa_runs), and its report's comment write: what an Accept closes after. */
+  run: number;
+  reportWrite: number;
+  reportedAt: string;
+  reportUrl: string | null;
+  build: string;
+  environment: string;
+  /** The merged PRs that close or refer to it, and whether an open one still does. */
+  merged: number[];
+  openPr: boolean;
+  /** The planners' word: null while it waits. */
+  closing: 'accepted' | 'retest' | 'back' | null;
+  closingBy: string | null;
+  closingAt: string | null;
+  /** The write the word queued: the close or Done, or the reason's comment. */
+  closingWrite: number | null;
+  /** An accepted close or Done that didn't go through (cancelled, skipped or failed), with why: it waits again. */
+  closingFailed: string | null;
 }
 
 /** An agent's draft waiting, as Today reads it. */

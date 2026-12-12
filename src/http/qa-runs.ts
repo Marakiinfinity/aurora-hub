@@ -9,7 +9,7 @@
 //   POST /api/qa/test/:n/run/steps   move your run to the fix PR's current steps
 //   POST /api/qa/test/:n/run/drop    drop your run: kept as history
 //   POST /api/qa/test/:n/run/report  post your report, Pass or Fail (PR 9a): your comment,
-//                                    then Pass closes the issue, Fail sends it back to Todo
+//                                    then Pass waits for a planner to close it (#183), Fail sends it back to Todo
 //   POST /api/qa/test/:n/run/draft   your agent's report drafted, for you to post (PR 10)
 //   POST /api/qa/test/:n/steps       test steps the Hub drafts, when the fix PR gives none (202:
 //                                    drafted in the background, `draftRun` says how it goes)
@@ -241,7 +241,7 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
     return Number.isSafeInteger(n) && n > 0 && n < 1e9 ? n : null;
   };
 
-  /** The PRs that close or refer to issue `n`, merged and open: what a Pass may close. */
+  /** The PRs that close or refer to issue `n`, merged and open: the fixes the report names. */
   async function prsNaming(id: number | null, n: number) {
     if (id == null) return { merged: [] as number[], open: false };
     const rows = await o.db

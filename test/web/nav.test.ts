@@ -77,10 +77,22 @@ describe('the pages each role is offered', () => {
     });
   });
 
-  it('a planner: the Control room and Today, and QA and Offers under Team', () => {
+  it('a planner: the Control room and Today, and QA, To close and Offers under Team', () => {
     expect(sidebar([], planner)).toEqual({
       Me: ['Control room', 'Today'],
-      Team: ['Pulse', 'Pull requests', 'People', 'Agents', 'QA', 'Offers', 'Builds', 'Releases', 'Showcase', 'Ideas'],
+      Team: [
+        'Pulse',
+        'Pull requests',
+        'People',
+        'Agents',
+        'QA',
+        'To close',
+        'Offers',
+        'Builds',
+        'Releases',
+        'Showcase',
+        'Ideas',
+      ],
       Project: ['Board', 'Epics and milestones', 'Crashes', 'Tasks'],
     });
   });
@@ -212,12 +224,24 @@ describe('the role selector', () => {
   it("a dev planner's Planner view: the planner's pages, no My machines", () => {
     expect(picked(['dev'], planner, 'planner')).toEqual({
       Me: ['Control room', 'Today'],
-      Team: ['Pulse', 'Pull requests', 'People', 'Agents', 'QA', 'Offers', 'Builds', 'Releases', 'Showcase', 'Ideas'],
+      Team: [
+        'Pulse',
+        'Pull requests',
+        'People',
+        'Agents',
+        'QA',
+        'To close',
+        'Offers',
+        'Builds',
+        'Releases',
+        'Showcase',
+        'Ideas',
+      ],
       Project: ['Board', 'Epics and milestones', 'Crashes', 'Tasks'],
     });
   });
 
-  it("a dev planner's Dev view: a dev's pages, no Control room, QA nor Offers", () => {
+  it("a dev planner's Dev view: a dev's pages, no Control room, QA, To close nor Offers", () => {
     expect(picked(['dev'], planner, 'dev')).toEqual({
       Me: ['Today', 'Reviews', 'My PRs', 'My machines'],
       Team: ['Pulse', 'Pull requests', 'People', 'Agents', 'Builds', 'Releases', 'Showcase', 'Ideas'],

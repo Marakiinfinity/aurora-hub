@@ -1,9 +1,11 @@
 // A QA's report (#101, PR 9a), from the test page through the write path to
 // a GitHub the test plays: posted as the tester, its verdict in a hidden
-// marker; Pass closes an issue its merged fix names (Done on the board), Fail
-// sends it back to Todo with the assignment kept. A closed issue still in
-// Waiting Review (the Viewer closes at release) is on the bench too: Pass
-// moves it to Done, Fail reopens it. What is refused, and what the page says.
+// marker; Pass closes nothing, the issue waiting in the planners' closing
+// queue (#183), Fail sends it back to Todo with the assignment kept. A closed
+// issue still in Waiting Review (the Viewer closes at release) is on the bench
+// too: Fail reopens it. A planner's Accept closes the issue after the report
+// (Done for a closed one); Send back retests it or sends it to the dev. What
+// is refused, and what the pages say.
 
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -32,6 +34,7 @@ const REPO = { id: 1000001, owner: 'Aurora-Viewer', name: 'Aurora-Viewer', defau
 const ANN = { id: 201, login: 'qa-ann', name: null, avatarUrl: null };
 const BEN = { id: 202, login: 'qa-ben', name: null, avatarUrl: null };
 const DEV = { id: 203, login: 'dev', name: null, avatarUrl: null };
+const PM = { id: 204, login: 'pm', name: null, avatarUrl: null };
 
 const STEPS = (n: number) => `Closes #${n}
 
@@ -177,14 +180,14 @@ async function build(writes = { issues: true, status: true }) {
   }
   const bus = localBus();
   widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] } });
-  const roles = (login: string) => (login.startsWith('qa-') ? ['qa'] : ['dev']);
+  const roles = (login: string) => (login === 'pm' ? ['planner'] : login.startsWith('qa-') ? ['qa'] : ['dev']);
   app = await buildServer({
     db,
     bus,
     widgets,
     webhookSecret: 'x',
     repo: { owner: REPO.owner, name: REPO.name },
-    teamMembers: async () => ['qa-ann', 'qa-ben', 'dev'].map((login) => ({ login, roles: roles(login) })),
+    teamMembers: async () => ['qa-ann', 'qa-ben', 'dev', 'pm'].map((login) => ({ login, roles: roles(login) })),
     writes: { claims: false, ...writes, queued: () => woken++ },
     granted: async (id) => granted.has(id),
     auth: {
@@ -211,12 +214,13 @@ beforeEach(async () => {
     await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
   gh = new FakeGitHub();
   for (const n of [35, 36, 37, 38]) gh.board.set(n, 'Waiting Review');
-  granted = new Set([ANN.id, BEN.id]);
+  granted = new Set([ANN.id, BEN.id, PM.id]);
   woken = 0;
   await build();
   cookies.ann = await createSession(db, ANN, new Date(), ['qa']);
   cookies.ben = await createSession(db, BEN, new Date(), ['qa']);
   cookies.dev = await createSession(db, DEV, new Date(), ['dev']);
+  cookies.pm = await createSession(db, PM, new Date(), ['planner']);
 });
 afterEach(async () => {
   widgets.stop();
@@ -258,13 +262,16 @@ async function work() {
 const issueRow = async (n: number) => (await db.select().from(issues).where(eq(issues.number, n)))[0];
 
 describe('a Pass', () => {
-  it('is posted as the tester with its verdict, then closes the issue its merged fix names, Done on the board', async () => {
+  it('is posted as the tester with its verdict, and closes nothing: the issue waits for a planner', async () => {
     await tested(35, ['passed', 'skipped']);
     const page = (await read('/api/qa/test/35')).json();
     expect(page.report).toEqual({
       posting: 'on',
       plan: {
-        pass: { close: true, done: false, says: 'Closes the issue as completed, Done on the board.' },
+        pass: {
+          queue: true,
+          says: 'Your report is posted; the issue waits in the closing queue for a planner to close it.',
+        },
         fail: { reopen: false, todo: true, says: 'Moves the issue back to Todo on the board; the assignment stays.' },
       },
       fixes: [52],
@@ -284,16 +291,10 @@ describe('a Pass', () => {
       verdict: 'pass',
       report: { state: 'queued', url: null },
     });
-    expect(await rows()).toEqual([
-      ['reply', 35, 'qa-ann'],
-      ['close', 35, expect.stringContaining('"reason":"completed"')],
-    ]);
+    expect(await rows()).toEqual([['reply', 35, 'qa-ann']]);
 
     const done = await work();
-    expect(done.map((w) => [w.kind, w.state])).toEqual([
-      ['reply', 'done'],
-      ['close', 'done'],
-    ]);
+    expect(done.map((w) => [w.kind, w.state])).toEqual([['reply', 'done']]);
     expect(gh.comments).toEqual([
       {
         n: 35,
@@ -301,8 +302,8 @@ describe('a Pass', () => {
         as: 'qa-ann',
       },
     ]);
-    expect(gh.calls).toEqual(['comment #35 as qa-ann', 'close #35 completed', 'status #35 Done']);
-    expect(await issueRow(35)).toMatchObject({ state: 'closed', boardStatus: 'Done', assignees: ['dev'] });
+    expect(gh.calls).toEqual(['comment #35 as qa-ann']);
+    expect(await issueRow(35)).toMatchObject({ state: 'open', boardStatus: 'Waiting Review', assignees: ['dev'] });
     expect((await read('/api/qa/test/35')).json().history[0].report).toMatchObject({
       state: 'done',
       url: 'https://github.com/x/issues/35#issuecomment-1',
@@ -333,13 +334,12 @@ describe('a Pass', () => {
     expect(row?.value).toBe('Looks fine.');
   });
 
-  it('with no merged PR naming the issue, or an open one still naming it, only posts the report', async () => {
+  it('with no merged PR naming the issue, or an open one still naming it, posts the report alone too', async () => {
     await tested(36, []);
-    expect((await read('/api/qa/test/36')).json().report.plan.pass).toMatchObject({ close: false, done: false });
+    expect((await read('/api/qa/test/36')).json().report.plan.pass).toMatchObject({ queue: true });
     expect((await report(36, 'pass', 'Fine.')).statusCode).toBe(201);
     await fix(db, 55, 35, 'OPEN');
     await tested(35, ['passed', 'passed']);
-    expect((await read('/api/qa/test/35')).json().report.plan.pass.says).toMatch(/An open PR still names the issue/);
     expect((await report(35, 'pass', 'Fine.')).statusCode).toBe(201);
     expect(await rows()).toEqual([
       ['reply', 36, 'qa-ann'],
@@ -410,16 +410,13 @@ describe('a closed issue still waiting for its test', () => {
     expect(await issueRow(37)).toMatchObject({ state: 'open', boardStatus: 'Todo', assignees: ['dev'] });
   });
 
-  it('goes to Done on a Pass', async () => {
+  it('stays in Waiting Review on a Pass, for a planner to set Done', async () => {
     await tested(38, ['passed', 'passed']);
     expect((await report(38, 'pass', 'Fixed.')).statusCode).toBe(201);
-    expect(await rows()).toEqual([
-      ['reply', 38, 'qa-ann'],
-      ['status', 38, 'Done'],
-    ]);
+    expect(await rows()).toEqual([['reply', 38, 'qa-ann']]);
     await work();
-    expect(gh.calls).toEqual(['comment #38 as qa-ann', 'status #38 Done']);
-    expect(await issueRow(38)).toMatchObject({ state: 'closed', boardStatus: 'Done' });
+    expect(gh.calls).toEqual(['comment #38 as qa-ann']);
+    expect(await issueRow(38)).toMatchObject({ state: 'closed', boardStatus: 'Waiting Review' });
   });
 });
 
@@ -669,5 +666,178 @@ describe("an agent's report drafted (PR 10)", () => {
     expect((await agentDraft(35, { kind: 'report', verdict: 'pass', text: 'Fine.' }, BEN)).statusCode).toBe(404);
     expect((await agentDraft(35, { kind: 'report', text: 'Fine.' })).json().error).toMatch(/verdict/);
     expect((await agentDraft(35, { kind: 'comment', text: 'Fine.' })).json().error).toMatch(/kind/);
+  });
+});
+
+describe('the closing queue (#183)', () => {
+  const queue = async () => (await read('/api/plan/closing', 'pm')).json();
+  const numbers = (items: { number: number }[]) => items.map((i) => i.number);
+  /** qa-ann's Pass on `n`, posted on GitHub. */
+  async function passed(n: number) {
+    await tested(n, ['passed', 'passed']);
+    expect((await report(n, 'pass', 'Works.')).statusCode).toBe(201);
+    await work();
+    gh.calls = [];
+  }
+  const accept = (n: number, payload: object = {}, who = 'pm', origin = ORIGIN) =>
+    send('POST', `/api/plan/closing/${n}/accept`, payload, who, origin);
+  const sendBack = (n: number, to: string, text: unknown, who = 'pm') =>
+    send('POST', `/api/plan/closing/${n}/send-back`, { to, text }, who);
+
+  it('lists a Pass once its report is on GitHub, for the planners, and counts it on the Control room card', async () => {
+    await tested(35, ['passed', 'passed']);
+    await report(35, 'pass', 'Works.');
+    // Still queued: nothing on the issue yet.
+    expect((await queue()).items).toEqual([]);
+    await work();
+    expect((await read('/api/plan/closing', 'ann')).statusCode).toBe(403);
+    const q = await queue();
+    expect(q).toMatchObject({ posting: 'on', board: true, recent: [] });
+    expect(q.items).toEqual([
+      expect.objectContaining({
+        number: 35,
+        qa: 'qa-ann',
+        state: 'open',
+        status: 'Waiting Review',
+        merged: [52],
+        openPr: false,
+        reportUrl: 'https://github.com/x/issues/35#issuecomment-1',
+        accept: { close: true, done: false, blocked: null, note: null },
+        back: expect.objectContaining({ reopen: false, todo: true }),
+        failed: null,
+      }),
+    ]);
+    await widgets.refresh();
+    expect((await read('/api/plan', 'pm')).json().cards.closing).toMatchObject({
+      waiting: 1,
+      accepted: 0,
+      sentBack: 0,
+    });
+  });
+
+  it('Accept closes the issue as the App after the QA’s report, Done on the board', async () => {
+    await passed(35);
+    expect((await accept(35)).statusCode).toBe(202);
+    expect(await rows()).toEqual([
+      ['reply', 35, 'qa-ann'],
+      ['close', 35, expect.stringContaining('"reason":"completed"')],
+    ]);
+    await work();
+    expect(gh.calls).toEqual(['close #35 completed', 'status #35 Done']);
+    expect(await issueRow(35)).toMatchObject({ state: 'closed', boardStatus: 'Done', assignees: ['dev'] });
+    const q = await queue();
+    expect(q.items).toEqual([]);
+    expect(q.recent).toEqual([expect.objectContaining({ number: 35, closing: 'accepted', by: 'pm', qa: 'qa-ann' })]);
+    expect((await loadWriteLog(db)).map((l) => [l.by, l.text])).toContainEqual([
+      'pm',
+      'got #35 closed as completed on GitHub',
+    ]);
+    // Answered: a second answer is refused.
+    expect((await accept(35)).json()).toMatchObject({ code: 'gone' });
+  });
+
+  it('posts a planner’s note as them before the close', async () => {
+    await passed(35);
+    expect((await accept(35, { note: 'Ships in the next release.' })).statusCode).toBe(202);
+    await work();
+    expect(gh.calls).toEqual(['comment #35 as pm', 'close #35 completed', 'status #35 Done']);
+    expect(gh.comments.at(-1)?.body).toMatch(/^Ships in the next release\./);
+  });
+
+  it('sets a closed issue still in Waiting Review Done', async () => {
+    await passed(38);
+    expect((await queue()).items[0]).toMatchObject({
+      number: 38,
+      state: 'closed',
+      accept: { close: false, done: true },
+      back: expect.objectContaining({ reopen: true }),
+    });
+    expect((await accept(38)).statusCode).toBe(202);
+    await work();
+    expect(gh.calls).toEqual(['status #38 Done']);
+    expect(await issueRow(38)).toMatchObject({ state: 'closed', boardStatus: 'Done' });
+  });
+
+  it('refuses an Accept past an open PR, from anyone but a planner, or from another page', async () => {
+    await passed(35);
+    await fix(db, 55, 35, 'OPEN');
+    expect((await queue()).items[0].accept.blocked).toMatch(/open PR/);
+    const blocked = await accept(35);
+    expect(blocked.statusCode).toBe(409);
+    expect(blocked.json()).toMatchObject({ code: 'blocked' });
+    expect((await accept(35, {}, 'dev')).statusCode).toBe(403);
+    expect((await accept(35, {}, 'pm', 'https://elsewhere.example.test')).statusCode).toBe(403);
+    expect((await accept(36)).json()).toMatchObject({ code: 'gone' });
+    expect(await rows()).toEqual([['reply', 35, 'qa-ann']]);
+  });
+
+  it('brings an Accept GitHub didn’t take back, saying why', async () => {
+    await passed(35);
+    await accept(35);
+    // A PR opened for it since: the write path cancels the close.
+    await fix(db, 55, 35, 'OPEN');
+    await work();
+    expect(gh.calls).toEqual([]);
+    const [item] = (await queue()).items;
+    expect(item).toMatchObject({ number: 35, failed: CANCELLED.openPr });
+  });
+
+  it('Retest puts it back on the QA’s To test, the wait counted from then', async () => {
+    await passed(35);
+    const toTest = async () => {
+      await widgets.refresh();
+      const bench = (await read('/api/qa')).json().bench;
+      return numbers([...bench.ready, ...bench.notInBuild]);
+    };
+    expect(await toTest()).not.toContain(35);
+    expect((await sendBack(35, 'retest', 'Check it on Windows too.')).statusCode).toBe(202);
+    expect(await rows()).toEqual([
+      ['reply', 35, 'qa-ann'],
+      ['reply', 35, 'pm'],
+    ]);
+    await work();
+    expect(gh.calls).toEqual(['comment #35 as pm']);
+    expect(await toTest()).toContain(35);
+    const q = await queue();
+    expect(q.items).toEqual([]);
+    expect(q.recent[0]).toMatchObject({ number: 35, closing: 'retest', by: 'pm' });
+    // Her new Pass waits for a planner again.
+    await passed(35);
+    expect(numbers((await queue()).items)).toEqual([35]);
+  });
+
+  it('Back to dev does what a Fail does: back to Todo, a closed one reopened; the assignment stays', async () => {
+    await passed(35);
+    await passed(38);
+    expect((await sendBack(35, 'back', 'The order is lost after a restart.')).statusCode).toBe(202);
+    expect((await sendBack(38, 'back', 'Still broken on 1.2.')).statusCode).toBe(202);
+    await work();
+    expect(gh.calls).toEqual([
+      'comment #35 as pm',
+      'status #35 Todo',
+      'comment #38 as pm',
+      'reopen #38',
+      'status #38 Todo',
+    ]);
+    expect(await issueRow(35)).toMatchObject({ state: 'open', boardStatus: 'Todo', assignees: ['dev'] });
+    expect(await issueRow(38)).toMatchObject({ state: 'open', boardStatus: 'Todo', assignees: ['dev'] });
+    expect((await queue()).items).toEqual([]);
+  });
+
+  it('needs why, and the planner’s leave to comment as them for a note or a send-back; nothing with writes.issues off', async () => {
+    await passed(35);
+    expect((await sendBack(35, 'retest', '  ')).statusCode).toBe(400);
+    expect((await sendBack(35, 'later', 'Why.')).statusCode).toBe(400);
+    granted.delete(PM.id);
+    expect((await queue()).posting).toBe('grant');
+    expect((await sendBack(35, 'retest', 'Again.')).json()).toMatchObject({ code: 'grant' });
+    expect((await accept(35, { note: 'Done.' })).json()).toMatchObject({ code: 'grant' });
+    await build({ issues: false, status: false });
+    expect((await queue()).posting).toBe('off');
+    expect((await accept(35)).json()).toMatchObject({ code: 'off' });
+    expect(await rows()).toEqual([['reply', 35, 'qa-ann']]);
+    // The App closes after the QA's report: no leave needed for a plain Accept.
+    await build();
+    expect((await accept(35)).statusCode).toBe(202);
   });
 });

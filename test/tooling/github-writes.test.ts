@@ -127,7 +127,12 @@ describe('the write path', () => {
     }
     // The schema's column aside: who sets it.
     const settingAs = SOURCES.filter(({ text }) => /\basLogin: (?!text\()/.test(text)).map((s) => s.file);
-    expect(settingAs).toEqual(['src/contribute/store.ts', 'src/issues/store.ts', 'src/qa/runs.ts']);
+    expect(settingAs).toEqual([
+      'src/contribute/store.ts',
+      'src/issues/store.ts',
+      'src/qa/closing.ts',
+      'src/qa/runs.ts',
+    ]);
     const noting = SOURCES.filter(({ file, text }) => file !== 'src/contribute/store.ts' && /releaseClaim\(/.test(text))
       .filter(({ text }) => /\bnote: /.test(text))
       .map((s) => s.file);
@@ -136,7 +141,7 @@ describe('the write path', () => {
     expect([...release.matchAll(/\bnote: ([^,\n]+)/g)].map((m) => m[1])).toEqual(['QUIET_RELEASE_NOTE']);
   });
 
-  it("writes a QA's report only as the tester, at their own asking; the board and the close as the App", () => {
+  it("writes a QA's report only as the tester, at their own asking; the board and the reopen as the App", () => {
     // Their report (#101, PR 9a): one reply, written as the tester who posts it, about them.
     const store = SOURCES.find((s) => s.file === 'src/qa/runs.ts')?.text ?? '';
     const replies = [...store.matchAll(/\{\s*kind: 'reply',([^}]*)\}/g)].map((m) => m[1] as string);
@@ -146,9 +151,9 @@ describe('the write path', () => {
       expect(r).toMatch(/\baskedBy: r\.login,/);
       expect(r).toMatch(/\basLogin: r\.login,/);
     }
-    // What follows it is the App's: never as a person.
+    // What follows a Fail is the App's: never as a person. A Pass closes nothing (#183).
     const appWrites = [...store.matchAll(/\.values\(\{\s*\.\.\.by,\s*kind: '(close|reopen|status)',([\s\S]*?)\}\);/g)];
-    expect(appWrites.map((m) => m[1]).sort()).toEqual(['close', 'reopen', 'status', 'status']);
+    expect(appWrites.map((m) => m[1]).sort()).toEqual(['reopen', 'status']);
     for (const m of appWrites) expect(m[2]).not.toMatch(/asLogin/);
     expect(store).toMatch(/const by = \{ number: r\.issue, login: r\.login, askedBy: r\.login \};/);
   });
@@ -157,7 +162,7 @@ describe('the write path', () => {
     // Their own text (#101, PR 6): only `reply` rows carry it, only src/issues/store.ts queues them
     // (and a QA's report, src/qa/runs.ts, above), and every one is written as the person who asked, about them.
     const queuing = SOURCES.filter(({ text }) => /kind: 'reply'/.test(text)).map((s) => s.file);
-    expect(queuing).toEqual(['src/issues/store.ts', 'src/qa/runs.ts']);
+    expect(queuing).toEqual(['src/issues/store.ts', 'src/qa/closing.ts', 'src/qa/runs.ts']);
     const store = SOURCES.find((s) => s.file === 'src/issues/store.ts')?.text ?? '';
     const replies = [...store.matchAll(/\{ kind: 'reply',([^}]*)\}/g)].map((m) => m[1] as string);
     expect(replies.length).toBe(3);
@@ -171,6 +176,19 @@ describe('the write path', () => {
     const appWrites = [...store.matchAll(/\.values\(\{ kind: '(close|reopen)',([\s\S]*?)\}\);/g)];
     expect(appWrites.map((m) => m[1])).toEqual(['close', 'reopen']);
     for (const m of appWrites) expect(m[2]).not.toMatch(/asLogin/);
+  });
+
+  it("writes a planner's words in the closing queue only as them, at their own asking; the close and the board as the App", () => {
+    // The closing queue (#183): a note before an Accept, or why before a send-back, as the planner who answers.
+    const store = SOURCES.find((s) => s.file === 'src/qa/closing.ts')?.text ?? '';
+    expect([...store.matchAll(/const by = \{ number: r\.issue, login: r\.by, askedBy: r\.by \};/g)].length).toBe(2);
+    const writes = [...store.matchAll(/\.values\(\{\s*\.\.\.by,\s*kind: '([a-z-]+)',([\s\S]*?)\}\)/g)];
+    expect(writes.map((m) => m[1]).sort()).toEqual(['close', 'reopen', 'reply', 'reply', 'status', 'status']);
+    for (const [, kind, rest] of writes)
+      if (kind === 'reply') expect(rest).toMatch(/^\s*asLogin: r\.by,/);
+      else expect(rest).not.toMatch(/asLogin/);
+    // No other insert there: every write it queues is one of these.
+    expect([...store.matchAll(/insert\(githubWrites\)/g)].length).toBe(writes.length);
   });
 
   it('writes the kinds docs/writes.md lists, and no other', () => {

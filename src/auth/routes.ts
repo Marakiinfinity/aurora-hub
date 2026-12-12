@@ -697,6 +697,8 @@ export const APP_PAGES = [
   '/plan/priorities',
   '/plan/access',
   '/plan/offers',
+  // The closing queue: the QAs' Passes for a planner to close (#183).
+  '/plan/closing',
   '/today',
   '/qa',
   // A QA's test of an issue (web/src/TestRun.tsx).
