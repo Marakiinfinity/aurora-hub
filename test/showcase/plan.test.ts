@@ -9,6 +9,8 @@ const entry = (n: number, over: Partial<ShowcaseEntry> = {}): ShowcaseEntry => (
   id: null,
   auto: true,
   roadmap: null,
+  works: null,
+  idea: null,
   kind: 'fixed',
   title: `Entry ${n}`,
   blurb: `Blurb ${n}.`,

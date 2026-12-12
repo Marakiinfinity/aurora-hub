@@ -216,6 +216,52 @@ test('a community manager puts an issue on the roadmap in their words, a dev rea
   await expect(roadmap.getByText('Nothing on it yet.')).toBeVisible();
 });
 
+test('a community manager puts an open PR In the works in their words, a dev reads it with its idea, and it comes out', async ({
+  page,
+  context,
+  browser,
+}) => {
+  await context.addCookies([{ name: 'e2e-as', value: 'sky', url: 'http://localhost:18087' }]);
+  await page.goto('/auth/login');
+  await expect(page).toHaveURL(/\/showcase$/);
+  const works = page.locator('#showcase-works');
+  await expect(works).toContainText('being built now');
+
+  // #42 added: its own title without its type to start from, changed to a user's words.
+  await works.getByRole('button', { name: 'Add a PR' }).click();
+  const add = works.getByRole('form', { name: 'Add a PR to In the works' });
+  await add.getByLabel('PR').fill('42');
+  await add.getByLabel('Title').click();
+  await expect(add.getByLabel('Title')).toHaveValue('A PR to review');
+  await add.getByLabel('Title').fill('A tidier inventory');
+  await add.getByRole('button', { name: 'Save' }).click();
+  const item = works.locator('.showcase-entry', { hasText: 'A tidier inventory' });
+  await expect(item.getByRole('link', { name: '#42' })).toBeVisible();
+
+  // A dev reads it, and #45's Feature idea, with nothing to change.
+  const dev = await browser.newContext();
+  await dev.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
+  const devPage = await dev.newPage();
+  await devPage.goto('/auth/login');
+  await devPage.goto('/showcase');
+  const devWorks = devPage.locator('#showcase-works');
+  await expect(devWorks).toContainText('A tidier inventory');
+  await expect(devWorks.getByRole('button', { name: 'Add a PR' })).toHaveCount(0);
+  const idea = devWorks
+    .locator('.showcase-entry', { hasText: 'Voices from where avatars stand' })
+    .locator('.showcase-idea');
+  await expect(idea).toContainText('Feature idea · +3');
+  await idea.click();
+  await expect(devPage).toHaveURL(/\/ideas#idea-\d+$/);
+  await expect(devPage.getByText('Spatial audio for voice chat').first()).toBeVisible();
+  await dev.close();
+
+  // Taken out.
+  page.once('dialog', (d) => void d.accept());
+  await item.getByRole('button', { name: 'Take it off' }).click();
+  await expect(works.locator('.showcase-entry', { hasText: 'A tidier inventory' })).toHaveCount(0);
+});
+
 test('an editor reads what the drafts cost in Settings, a dev nothing', async ({ page, browser }) => {
   await page.context().addCookies([{ name: 'e2e-as', value: 'sky', url: 'http://localhost:18087' }]);
   await page.goto('/auth/login');

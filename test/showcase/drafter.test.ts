@@ -11,6 +11,7 @@ import {
   showcaseDrafts,
   showcaseEntries,
   showcaseEntryPrs,
+  showcaseInTheWorks,
   showcaseRoadmap,
 } from '../../src/db/schema.js';
 import { ATTEMPTS_MAX, type DraftInput, RETRY_AFTER_MS } from '../../src/showcase/draft.js';
@@ -152,6 +153,15 @@ describe('the Showcase drafter', () => {
     await db
       .insert(showcaseRoadmap)
       .values({ issueNumber: 50, kind: 'fixed', title: 'Steadier teleports', addedBy: 'cm', updatedBy: 'cm' });
+    expect(await drafter().round(NOW)).toBe(1);
+    expect(sent.map((p) => p.number)).toEqual([1]);
+    expect(await drafter().redraft(2, 'shorter', 'cm', NOW)).toBe('not auto');
+  });
+
+  it("drafts no PR In the works: the editors' words are its entry's", async () => {
+    await db
+      .insert(showcaseInTheWorks)
+      .values({ prNumber: 2, kind: 'fixed', title: 'Steadier teleports', addedBy: 'cm', updatedBy: 'cm' });
     expect(await drafter().round(NOW)).toBe(1);
     expect(sent.map((p) => p.number)).toEqual([1]);
     expect(await drafter().redraft(2, 'shorter', 'cm', NOW)).toBe('not auto');
@@ -400,6 +410,8 @@ describe('a release’s plan', () => {
           },
         ],
         roadmap: null,
+        works: null,
+        idea: null,
         olderPrs: [],
         updatedBy: null,
         updatedAt: null,

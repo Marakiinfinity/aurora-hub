@@ -27,7 +27,10 @@ import {
   showcaseMarkdown,
   suggestedKind,
   typeOf,
+  type WorksPr,
+  type WorksRow,
   withoutHtml,
+  worksMarkdown,
 } from '../../src/widgets/showcase.js';
 
 const rel = (tag: string, publishedAt: string): ReleaseRow => ({
@@ -98,6 +101,8 @@ describe('the Showcase', () => {
       held: false,
       prs: [MERGED[4]],
       roadmap: null,
+      works: null,
+      idea: null,
       olderPrs: [],
       updatedBy: null,
       updatedAt: null,
@@ -377,6 +382,207 @@ describe('the roadmap', () => {
     });
     expect(roadmapDraftOf({ kind: 'new', title: '' })).toMatch(/title/);
     expect(roadmapDraftOf(null)).toMatch(/kind/);
+  });
+});
+
+describe('In the works', () => {
+  const work = (pr: number, over: Partial<WorksRow> = {}): WorksRow => ({
+    pr,
+    kind: 'new',
+    title: `Work ${pr}`,
+    blurb: '',
+    addedAt: `2026-11-0${pr % 9}T00:00:00.000Z`,
+    updatedBy: 'cm',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    ...over,
+  });
+  const openPr = (url: string | null = 'u'): WorksPr => ({ state: 'open', url });
+  const withWorks = (o: Partial<Parameters<typeof buildShowcase>[0]>, canEdit = false) =>
+    buildShowcase({
+      releases: buildReleases(RELEASES, MERGED, 5),
+      entries: [],
+      marks: new Map(),
+      bodies: new Map(),
+      canEdit,
+      ...o,
+    });
+
+  it('lists the open PRs picked by section, the first picked first, in their words', () => {
+    const m = withWorks({
+      works: [work(52, { kind: 'fixed', blurb: 'No more fog.' }), work(53), work(51)],
+      worksPrs: new Map([
+        [51, openPr()],
+        [52, openPr()],
+        [53, openPr()],
+      ]),
+    });
+    expect(m.inTheWorks.map((w) => [w.pr, w.kind, w.status])).toEqual([
+      [51, 'new', 'open'],
+      [53, 'new', 'open'],
+      [52, 'fixed', 'open'],
+    ]);
+    expect(m.inTheWorks[2]).toEqual({
+      pr: 52,
+      kind: 'fixed',
+      title: 'Work 52',
+      blurb: 'No more fog.',
+      updatedBy: 'cm',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+      status: 'open',
+      url: 'u',
+      idea: null,
+    });
+  });
+
+  it('gives a reader the words alone when their access hides the PR', () => {
+    const m = withWorks({ works: [work(51)], worksPrs: new Map([[51, openPr(null)]]) });
+    expect(m.inTheWorks).toEqual([expect.objectContaining({ pr: null, url: null, title: 'Work 51' })]);
+    expect(withWorks({ works: [work(51)], worksPrs: new Map([[51, openPr(null)]]) }, true).inTheWorks[0]?.pr).toBe(51);
+  });
+
+  it('shows one whose PR closed unmerged, or is gone, to the editors alone, as dropped, in their to-do', () => {
+    const o = {
+      works: [work(51), work(55)],
+      worksPrs: new Map<number, WorksPr>([[51, { state: 'closed', url: 'u' }]]),
+    };
+    expect(withWorks(o).inTheWorks).toEqual([]);
+    const m = withWorks(o, true);
+    expect(m.inTheWorks.map((w) => [w.pr, w.status])).toEqual([
+      [55, 'dropped'],
+      [51, 'dropped'],
+    ]);
+    expect(m.todo.filter((t) => t.kind === 'works')).toEqual([
+      { kind: 'works', pr: 55, title: 'Work 55' },
+      { kind: 'works', pr: 51, title: 'Work 51' },
+    ]);
+  });
+
+  it('becomes its entry once merged, in its words, its type leaving nothing out, never drafted', () => {
+    // #6, a chore, internal by its type: picked, so shown.
+    const m = withWorks(
+      {
+        works: [work(6, { kind: 'other', title: 'Sharper icons', blurb: 'Every icon redrawn.' })],
+        worksPrs: new Map([[6, { state: 'merged', url: 'u' }]]),
+        drafts: new Map([[6, { title: 'A draft', blurb: 'Drafted.', hint: null, by: null }]]),
+      },
+      true,
+    );
+    expect(m.inTheWorks).toEqual([]);
+    const e = m.next.entries.find((x) => x.prs[0]?.number === 6);
+    expect(e).toMatchObject({
+      auto: true,
+      works: 6,
+      kind: 'other',
+      title: 'Sharper icons',
+      blurb: 'Every icon redrawn.',
+      draft: null,
+      updatedBy: 'cm',
+    });
+    expect(m.next.leftOut.map((p) => p.number)).not.toContain(6);
+    // Its words, not a draft's: nothing to accept or write in the to-do.
+    expect(m.todo.some((t) => (t.kind === 'draft' || t.kind === 'words') && t.pr === 6)).toBe(false);
+  });
+
+  it('lets a written entry, a hide and the roadmap win over its words', () => {
+    const o = {
+      works: [work(5, { title: 'Picked' })],
+      worksPrs: new Map([[5, { state: 'merged' as const, url: 'u' }]]),
+    };
+    expect(withWorks({ ...o, entries: [entry(1, [5])] }, true).next.entries.find((e) => e.id === 1)?.works).toBeNull();
+    expect(withWorks({ ...o, marks: new Map([[5, 'hidden']]) }, true).next.leftOut).toContainEqual(
+      expect.objectContaining({ number: 5, why: 'hidden' }),
+    );
+    const roadmap = withWorks(
+      {
+        ...o,
+        roadmap: [
+          {
+            issue: 900,
+            kind: 'fixed',
+            title: 'On the roadmap',
+            blurb: '',
+            addedAt: '2026-11-01T00:00:00.000Z',
+            updatedBy: 'cm',
+            updatedAt: '2026-12-01T00:00:00.000Z',
+          },
+        ],
+        issues: new Map([[900, { state: 'open', boardStatus: null, url: 'u' }]]),
+        shipped: new Set([900]),
+        names: new Map([[5, [900]]]),
+      },
+      true,
+    );
+    expect(roadmap.next.entries.find((e) => e.prs[0]?.number === 5)).toMatchObject({
+      roadmap: 900,
+      works: null,
+      title: 'On the roadmap',
+    });
+  });
+
+  it('copies as Markdown, the open ones alone, never a number', () => {
+    const m = withWorks(
+      {
+        works: [work(51, { title: 'Steadier teleports', blurb: 'Home\nwithout a crash.', kind: 'fixed' }), work(52)],
+        worksPrs: new Map<number, WorksPr>([
+          [51, openPr()],
+          [52, { state: 'closed', url: 'u' }],
+        ]),
+      },
+      true,
+    );
+    expect(worksMarkdown(m.inTheWorks)).toBe(
+      '## In the works\n\n_Being built now: coming once it is done._\n\n### 🐛 Fixes\n\n- **Steadier teleports**: Home without a crash.\n',
+    );
+    expect(worksMarkdown([])).toContain('Nothing in the works yet.');
+  });
+});
+
+describe('a Feature idea', () => {
+  const IDEA = { id: 7, title: 'Darker nights', score: 4 };
+  it('links the entries, the roadmap items and In the works items whose issue came from it', () => {
+    const m = buildShowcase({
+      releases: buildReleases(RELEASES, MERGED, 5),
+      entries: [entry(1, [3])],
+      marks: new Map(),
+      bodies: new Map(),
+      canEdit: false,
+      roadmap: [
+        {
+          issue: 800,
+          kind: 'new',
+          title: 'Night skies',
+          blurb: '',
+          addedAt: '2026-11-01T00:00:00.000Z',
+          updatedBy: 'cm',
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      issues: new Map([[800, { state: 'open', boardStatus: null, url: 'u' }]]),
+      works: [
+        {
+          pr: 60,
+          kind: 'new',
+          title: 'Night skies, the stars',
+          blurb: '',
+          addedAt: '2026-11-01T00:00:00.000Z',
+          updatedBy: 'cm',
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      worksPrs: new Map([[60, { state: 'open', url: 'u' }]]),
+      // #5 (auto) and #3 (written) name the idea's issue; #60 refers to it.
+      names: new Map([
+        [5, [800]],
+        [3, [801, 800]],
+        [60, [800]],
+      ]),
+      ideas: new Map([[800, IDEA]]),
+    });
+    expect(m.roadmap[0]?.idea).toEqual(IDEA);
+    expect(m.inTheWorks[0]?.idea).toEqual(IDEA);
+    expect(m.next.entries.find((e) => e.prs[0]?.number === 5)?.idea).toEqual(IDEA);
+    expect(m.releases.flatMap((r) => r.entries).find((e) => e.id === 1)?.idea).toEqual(IDEA);
+    expect(m.next.entries.find((e) => e.prs[0]?.number === 7)?.idea).toBeNull();
   });
 });
 

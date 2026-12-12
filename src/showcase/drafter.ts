@@ -26,6 +26,7 @@ import {
   showcaseBackfills,
   showcaseDrafts,
   showcaseEntryPrs,
+  showcaseInTheWorks,
   showcaseRoadmap,
   showcaseUsage,
 } from '../db/schema.js';
@@ -888,6 +889,8 @@ export class ShowcaseDrafter {
       (await db.select({ n: showcaseRoadmap.issueNumber }).from(showcaseRoadmap)).map((r) => r.n),
     );
     for (const p of merged) if ([...p.closesIssues, ...p.refsIssues].some((n) => onRoadmap.has(n))) told.add(p.number);
+    // A PR In the works reads in the editors' words too.
+    for (const { n } of await db.select({ n: showcaseInTheWorks.prNumber }).from(showcaseInTheWorks)) told.add(n);
     return { candidates, told, marks: await loadMarks(db), drafts };
   }
 }
