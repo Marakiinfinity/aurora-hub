@@ -1260,7 +1260,7 @@ Settings); with one, **Another PC** offers it again.
 ## Agents
 
 **Agents** (`/agents`, under Team for devs, maintainers and planners; **My
-agents** under Me for a contributor; `web/src/Agents.tsx`) draws a lane per
+agents** under Me for a contributor; `web/src/AgentLanes.tsx`) draws a lane per
 PC that runs a reporter, the people with the latest activity first:
 its Claude sessions over the last 24 hours, 7 days or 14 days (24 hours
 first), the right end now. A lane takes the most urgent state of its PC's

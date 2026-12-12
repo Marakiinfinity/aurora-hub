@@ -6005,7 +6005,7 @@ button.hp-opt:hover {
   border-radius: var(--radius);
 }
 
-/* The Agents page (web/src/Agents.tsx): a lane per PC, its Claude sessions
+/* The Agents page (web/src/AgentLanes.tsx): a lane per PC, its Claude sessions
    over time. The session colours of Work in progress: teal working, amber
    waiting for its human, muted idle; a faint bar on with no session, and
    nothing where it didn't report. */

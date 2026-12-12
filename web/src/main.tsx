@@ -2,7 +2,7 @@ import { IconRefresh } from '@tabler/icons-react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { type ReactNode, StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AgentsPage } from './Agents';
+import { AgentsPage } from './AgentLanes';
 import { Board, Tasks } from './browse';
 import { ControlRoomPage } from './ControlRoom';
 import { Crashes } from './Crashes';
