@@ -20,6 +20,7 @@ import { storePrNode, upsertRepoInfo } from '../../src/sync/store.js';
 import type { ContributeModel } from '../../src/widgets/contribute.js';
 import { WidgetService } from '../../src/widgets/service.js';
 import type { TodayModel } from '../../src/widgets/today.js';
+import { taskKind, taskName } from '../../src/work/starts.js';
 import { pr } from '../fixtures/prs/cases.js';
 import { testDb } from '../helpers/db.js';
 
@@ -583,5 +584,145 @@ describe('the contributor view', () => {
     const m = await get('carla');
     expect(m.people[0]?.offered).toEqual([]);
     expect(m.people[0]?.theirs.map((i) => i.number)).toEqual([10, 13]);
+  });
+});
+
+// Start work from the Hub (C3, src/work/starts.ts): one of your PCs whose desktop app asks for
+// requests starts a task on an issue you may take; once it started, the Hub claims it for you.
+describe('starting work on a PC', () => {
+  const tokenOf = async (user: typeof CARLA) =>
+    (await createApiToken(db, user.id, 'desk', NOW, 'report'))?.token as string;
+  const tray = (token: string, method: 'GET' | 'PUT', url: string, payload?: object) =>
+    app.inject({ method, url, headers: { authorization: `Bearer ${token}` }, ...(payload ? { payload } : {}) });
+  const ask = (who: string, payload: object, origin = ORIGIN) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/work/starts',
+      headers: { origin },
+      cookies: { [SESSION_COOKIE]: cookies[who] as string },
+      payload,
+    });
+  const mine = async (who: string) =>
+    (await app.inject({ url: '/api/work/starts', cookies: { [SESSION_COOKIE]: cookies[who] as string } })).json() as {
+      pcs: string[];
+      starts: { id: string; number: number; state: string; agent?: string; claim?: string; name: string }[];
+    };
+
+  it('names the task as the Viewer does, ending in the issue, and fixes a bug', () => {
+    expect(taskName('Fog in busy regions: the far plane flickers!', 901)).toBe('fog-in-busy-regions-the-far-plane-901');
+    expect(taskName('Écran noir', 7)).toBe('ecran-noir-7');
+    expect(taskName('???', 3)).toBe('issue-3');
+    expect(taskKind('Bug', [])).toBe('fix');
+    expect(taskKind(null, ['bug'])).toBe('fix');
+    expect(taskKind('Feature', ['area:ui'])).toBe('feat');
+  });
+
+  it('asks a PC whose app asks for requests, then claims the issue once it started there', async () => {
+    const carla = await tokenOf(CARLA);
+    // No PC asking: nothing to start on.
+    expect((await ask('carla', { number: 10, machine: 'desk' })).statusCode).toBe(409);
+    expect((await tray(carla, 'GET', '/api/work/starts/next?machine=desk')).json()).toEqual({ starts: [] });
+    expect((await mine('carla')).pcs).toEqual(['desk']);
+    expect((await mine('bob')).pcs).toEqual([]);
+    // Not one they may take yet.
+    expect((await ask('carla', { number: 10, machine: 'desk' })).json()).toEqual({
+      error: '#10 is not offered to you',
+    });
+    await send('pm', 'PUT', '/api/contribute/offers/10/Carla');
+    // From the Hub's page only, signed in.
+    expect((await ask('carla', { number: 10, machine: 'desk' }, 'https://evil.example')).statusCode).toBe(403);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/api/work/starts',
+          headers: { origin: ORIGIN, authorization: `Bearer ${carla}` },
+          payload: { number: 10, machine: 'desk' },
+        })
+      ).statusCode,
+    ).toBeOneOf([401, 403]);
+    const asked = await ask('carla', { number: 10, machine: 'desk' });
+    expect(asked.statusCode).toBe(202);
+    expect(asked.json()).toMatchObject({
+      number: 10,
+      name: 'issue-10-10',
+      kind: 'feat',
+      state: 'asked',
+      machine: 'desk',
+    });
+    // Twice: the same request.
+    expect((await ask('carla', { number: 10, machine: 'desk' })).json().id).toBe(asked.json().id);
+    // The PC gets it, nobody else's.
+    const next = (await tray(carla, 'GET', '/api/work/starts/next?machine=desk')).json().starts;
+    expect(next).toEqual([
+      {
+        id: asked.json().id,
+        number: 10,
+        title: 'Issue 10',
+        url: 'https://github.com/x/issues/10',
+        name: 'issue-10-10',
+        kind: 'feat',
+      },
+    ]);
+    expect((await tray(await tokenOf(BOB), 'GET', '/api/work/starts/next?machine=desk')).json()).toEqual({
+      starts: [],
+    });
+    expect((await tray(carla, 'GET', '/api/work/starts/next?machine=other')).json()).toEqual({ starts: [] });
+    // Its answer, from that PC only, once.
+    const id = asked.json().id as string;
+    expect(
+      (await tray(carla, 'PUT', `/api/work/starts/${id}`, { machine: 'other', state: 'started' })).statusCode,
+    ).toBe(404);
+    expect(
+      (await tray(carla, 'PUT', `/api/work/starts/${id}`, { machine: 'desk', state: 'started', agent: 'a1f0df6b' }))
+        .statusCode,
+    ).toBe(204);
+    expect((await tray(carla, 'PUT', `/api/work/starts/${id}`, { machine: 'desk', state: 'failed' })).statusCode).toBe(
+      404,
+    );
+    expect((await mine('carla')).starts[0]).toMatchObject({ number: 10, state: 'started', agent: 'a1f0df6b' });
+    // Claimed for them, as Claim does.
+    expect(claimed(await get('carla'), 'carla')).toEqual([10]);
+    expect((await tray(carla, 'GET', '/api/work/starts/next?machine=desk')).json()).toEqual({ starts: [] });
+  });
+
+  it('starts on an issue already theirs without claiming it, and claims nothing when refused or taken meanwhile', async () => {
+    const carla = await tokenOf(CARLA);
+    await tray(carla, 'GET', '/api/work/starts/next?machine=desk');
+    // Assigned to them on GitHub: theirs already.
+    const own = await ask('carla', { number: 13, machine: 'desk' });
+    expect(own.statusCode).toBe(202);
+    await tray(carla, 'PUT', `/api/work/starts/${own.json().id}`, { machine: 'desk', state: 'started' });
+    expect(claimed(await get('carla'), 'carla')).toEqual([]);
+    // An epic is no work item.
+    expect((await ask('carla', { number: 14, machine: 'desk' })).statusCode).toBe(404);
+    // Refused on the PC: nothing claimed, the reason kept.
+    await send('pm', 'PUT', '/api/contribute/offers/11/Carla');
+    await send('pm', 'PUT', '/api/contribute/offers/11/Dana');
+    const no = await ask('carla', { number: 11, machine: 'desk' });
+    await tray(carla, 'PUT', `/api/work/starts/${no.json().id}`, { machine: 'desk', state: 'refused' });
+    expect(claimed(await get('carla'), 'carla')).toEqual([]);
+    // Dana claims it while Carla's PC starts: said, not fought.
+    const again = await ask('carla', { number: 11, machine: 'desk' });
+    expect((await send('dana', 'PUT', '/api/contribute/claims/11')).statusCode).toBe(204);
+    await tray(carla, 'PUT', `/api/work/starts/${again.json().id}`, { machine: 'desk', state: 'started' });
+    expect((await mine('carla')).starts[0]).toMatchObject({
+      number: 11,
+      state: 'started',
+      claim: '#11 is claimed already',
+    });
+    expect(claimed(await get('dana'), 'dana')).toEqual([11]);
+    // A failure's words, one line.
+    await send('pm', 'PUT', '/api/contribute/offers/10/Carla');
+    const bad = await ask('carla', { number: 10, machine: 'desk' });
+    await tray(carla, 'PUT', `/api/work/starts/${bad.json().id}`, {
+      machine: 'desk',
+      state: 'failed',
+      error: 'new-task.ps1:\nThe folder exists\u001b[0m',
+    });
+    expect((await mine('carla')).starts[0]).toMatchObject({
+      state: 'failed',
+      error: 'new-task.ps1: The folder exists [0m',
+    });
   });
 });
