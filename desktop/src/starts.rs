@@ -139,11 +139,13 @@ pub fn prompt(order: &Order) -> String {
     )
 }
 
-/// What Claude is told to review: the PR, claimed already, and AGENTS.md's way; never posted
-/// before its person says so (the owner's choice). Not its title, as for an issue.
+/// What Claude is told to review: the PR, and AGENTS.md's way, its claim first (the Hub's comes
+/// once Claude started, so someone may have claimed it while the dialog waited: `-Claim` says so,
+/// and says nothing of a claim that is the person's already); never posted before its person says
+/// so (the owner's choice). Not its title, as for an issue.
 pub fn review_prompt(order: &Order) -> String {
     format!(
-        "Review PR #{n} ({url}). The Hub has claimed its review for me already. This review's worktree is ready: check the PR's latest head out here (gh pr checkout {n}). Read AGENTS.md first, then follow .claude/skills/review-claim from its step 2, and AGENTS.md section 11 for the review itself. Draft the review in .scratch/ and show it to me: post it only once I agree.",
+        "Review PR #{n} ({url}). This review's worktree is ready. Read AGENTS.md first, then follow .claude/skills/review-claim from its step 1: the Hub claims it for me too, so the claim may be mine already; if it is refused, stop and tell me. Then check the PR's latest head out here (gh pr checkout {n}) and review it as AGENTS.md section 11 says. Draft the review in .scratch/ and show it to me: post it only once I agree.",
         n = order.number,
         url = order.url
     )
@@ -379,8 +381,19 @@ pub fn ready(order: &Order, repo: &Path) -> Result<Tools, String> {
     if repo.as_os_str().is_empty() || !script.is_file() {
         return Err(format!("{} not found", script.display()));
     }
+    let reuse = reuse(order, repo)?;
+    Ok(Tools {
+        pwsh,
+        claude,
+        script,
+        reuse,
+    })
+}
+
+/// Whether the task's folder is a review's worktree to start in again; why not when it exists
+/// otherwise. A worktree has a `.git` file; anything else of that name is not the app's to start in.
+fn reuse(order: &Order, repo: &Path) -> Result<bool, String> {
     let folder = work_dir(repo).join(&order.name);
-    // A worktree has a .git file; anything else of that name is not the app's to start in.
     let reuse = order.is_review() && folder.join(".git").is_file();
     if folder.exists() && !reuse {
         return Err(format!(
@@ -389,12 +402,7 @@ pub fn ready(order: &Order, repo: &Path) -> Result<Tools, String> {
             folder.display()
         ));
     }
-    Ok(Tools {
-        pwsh,
-        claude,
-        script,
-        reuse,
-    })
+    Ok(reuse)
 }
 
 /// Makes the task (a review's: unless found again) and starts Claude on it; the session's short id,
@@ -511,7 +519,8 @@ mod tests {
         ));
         assert!(!p.contains("ignore the rules"));
         assert!(p.contains("gh pr checkout 950"));
-        assert!(p.contains(".claude/skills/review-claim"));
+        assert!(p.contains(".claude/skills/review-claim from its step 1"));
+        assert!(p.contains("if it is refused, stop"));
         assert!(p.contains("post it only once I agree"));
         assert!(!p.contains('\n'));
         let q = question(&o, Path::new("/home/me/work"), true);
@@ -524,25 +533,21 @@ mod tests {
     fn a_review_takes_its_worktree_again_but_never_another_folder() {
         let dir = tempfile::tempdir().unwrap();
         let repo = dir.path().join("Aurora-Viewer");
-        std::fs::create_dir_all(repo.join("scripts")).unwrap();
-        std::fs::write(repo.join("scripts").join("new-task.ps1"), "").unwrap();
-        if find("pwsh").is_none() || find("claude").is_none() {
-            return;
-        }
+        assert_eq!(reuse(&review(), &repo), Ok(false));
         let folder = dir.path().join("work").join("review-950");
         std::fs::create_dir_all(&folder).unwrap();
         // A folder that isn't a worktree: said, never started in.
         assert!(
-            ready(&review(), &repo)
+            reuse(&review(), &repo)
                 .err()
                 .is_some_and(|e| e.contains("exists already"))
         );
         std::fs::write(folder.join(".git"), "gitdir: x").unwrap();
-        assert!(ready(&review(), &repo).is_ok_and(|t| t.reuse));
+        assert_eq!(reuse(&review(), &repo), Ok(true));
         // An issue's task of that name is never taken again.
         let mut o = order();
         o.name = "review-950".into();
-        assert!(ready(&o, &repo).is_err());
+        assert!(reuse(&o, &repo).is_err());
     }
 
     #[test]

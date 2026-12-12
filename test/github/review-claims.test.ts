@@ -371,9 +371,6 @@ describe('a review started on a PC', () => {
         what: 'review',
       },
     ]);
-    // An app that takes no reviews is never handed one.
-    await tray(maya, 'GET', '/api/work/starts/next?machine=desk');
-    expect((await tray(maya, 'GET', '/api/work/starts/next?machine=desk')).json().starts).toEqual([]);
 
     expect(
       (await tray(maya, 'PUT', `/api/work/starts/${asked.json().id}`, { machine: 'desk', state: 'started' }))
@@ -412,6 +409,18 @@ describe('a review started on a PC', () => {
     await tray(maya, 'GET', '/api/work/starts/next?machine=desk&can=review');
     expect(await mine('maya')).toMatchObject({ pcs: ['desk'], reviewPcs: [] });
     expect((await start('maya', 50)).json()).toMatchObject({ code: 'off' });
+  });
+
+  it('offers reviews to a dev or a maintainer only, and an app put back fails the reviews waiting', async () => {
+    await tray(await tokenOf('pam'), 'GET', '/api/work/starts/next?machine=desk&can=review');
+    expect(await mine('pam')).toMatchObject({ pcs: ['desk'], reviewPcs: [] });
+    const maya = await tokenOf('maya');
+    await tray(maya, 'GET', '/api/work/starts/next?machine=desk&can=review');
+    expect((await start('maya', 50)).statusCode).toBe(202);
+    // The same PC asks without can=review: the review waiting can't be carried out, and is said so.
+    expect((await tray(maya, 'GET', '/api/work/starts/next?machine=desk')).json()).toEqual({ starts: [] });
+    expect((await mine('maya')).starts[0]).toMatchObject({ what: 'review', state: 'failed' });
+    expect(await mine('maya')).toMatchObject({ reviewPcs: [] });
   });
 
   it('starts a review already theirs without claiming it again', async () => {

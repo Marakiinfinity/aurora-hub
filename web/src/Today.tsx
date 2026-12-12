@@ -391,8 +391,11 @@ export function ClaimButton({ n }: { n: number }) {
 
 /** An issue's relations to the person that make it theirs to start on a PC: theirs, or theirs to claim. */
 const STARTABLE = new Set<WorkItem['relation']>(['assignee', 'claimer', 'area', 'offered', 'highlight']);
-/** A PR's reasons that make it theirs to review on a PC: next for them, theirs in hand, back to them. */
-const REVIEWABLE = new Set<WorkItem['reason']>(['next-review', 'reviewing', 're-review']);
+/**
+ * A PR's reasons that make it theirs to review on a PC: next for them, back to them. Not one they
+ * are reviewing already: a session may be on it in its worktree.
+ */
+const REVIEWABLE = new Set<WorkItem['reason']>(['next-review', 're-review']);
 
 /**
  * A stage: its heading, kept in view while its rows scroll, and what it holds

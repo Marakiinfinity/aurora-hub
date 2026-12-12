@@ -1017,7 +1017,7 @@ by you, or one Claim would give you; the PC one whose tray asked in the last
 name, kind, machine, state: 'asked', at }`, the same one when it already
 waits; 429 past five waiting. `GET /api/work/starts` answers `{ pcs,
 reviewPcs, starts }`, your PCs asking now, those of them that take reviews
-(none without `writes.claims`) and your requests, the latest first, each
+(none without `writes.claims`, nor for anyone but a dev or a maintainer) and your requests, the latest first, each
 with its `state` (`asked`, `started`, `refused`, `failed`), `what`
 (`review` for a PR's review), `error`, `agent` (the session's short id) and
 `claim` (why the Hub couldn't claim it).

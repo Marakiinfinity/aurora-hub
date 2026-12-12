@@ -446,7 +446,7 @@ stage, each item once (`web/src/Today.tsx`):
   An issue of yours, or yours to claim, has **Start on my PC** while one of
   your PCs asks for tasks ([Start work from the
 Hub](reporter.md#start-work-from-the-hub)), not under View as. A PR next
-  for you to review, in your hands or back for your re-review has **Review
+  for you to review or back for your re-review has **Review
   on my PC** while one of your PCs takes reviews
   ([Review on my PC](reporter.md#review-on-my-pc)).
 - **Act now** (the rest of it) and **Up next** in full, each under a heading

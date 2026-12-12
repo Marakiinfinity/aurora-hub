@@ -555,10 +555,11 @@ The app's PCs only (0.3.0 and later).
 ### Review on my PC
 
 A review starts the same way (the owner's choices): on a PR you may review
-(the PR panel's review claim, a row of your queue on **Reviews**, a PR to
-review, in hand or back for your re-review on Today), **Review on my PC**
-shows while one of your PCs takes reviews and the Hub claims them
-(`writes.claims`); the Hub refuses what **Claim the review** refuses
+(the PR panel's review claim, a row of your queue on **Reviews**, a PR next
+for you to review or back for your re-review on Today: not one you are
+reviewing already, a session may be on it), **Review on my PC** shows to a
+dev or a maintainer while one of their PCs takes reviews and the Hub claims
+them (`writes.claims`); the Hub refuses what **Claim the review** refuses
 (your own PR, another's claim, a re-review held for its previous reviewer).
 
 - **On the PC, asked first**: the dialog names the PR and the review's
@@ -566,12 +567,15 @@ shows while one of your PCs takes reviews and the Hub claims them
   first time, used again for a re-review (only a git worktree of that name:
   any other folder there is said, never started in).
 - **Started**: `claude --bg --name review-<n>` in it, told: _Review PR #n
-  (link). The Hub has claimed its review for me already. This review's
-  worktree is ready: check the PR's latest head out here (gh pr checkout n).
-  Read AGENTS.md first, then follow .claude/skills/review-claim from its
-  step 2, and AGENTS.md section 11 for the review itself. Draft the review in
-  .scratch/ and show it to me: post it only once I agree._ Not the PR's
-  title, as for an issue.
+  (link). This review's worktree is ready. Read AGENTS.md first, then follow
+  .claude/skills/review-claim from its step 1: the Hub claims it for me too,
+  so the claim may be mine already; if it is refused, stop and tell me. Then
+  check the PR's latest head out here (gh pr checkout n) and review it as
+  AGENTS.md section 11 says. Draft the review in .scratch/ and show it to me:
+  post it only once I agree._ Claude claims it itself first, as the Hub's
+  claim comes only once started and someone may have claimed it while the
+  dialog waited (`-Claim` refuses then, and says nothing of a claim that is
+  yours already). Not the PR's title, as for an issue.
 - **Then the Hub** shows _Claude reviews it on desk_ and claims the review
   for you, as **Claim the review** does (nothing when it was yours already;
   said when someone claimed it meanwhile). **Not now** or a failure claims
@@ -579,7 +583,8 @@ shows while one of your PCs takes reviews and the Hub claims them
 - **The way**: `POST /api/prs/:n/review/start` from the page
   ([API](api.md#one-pr)); the request is `what: 'review'`, `kind: 'chore'`.
   The tray asks with `can=review`: an app from before reviews isn't offered
-  one, as it would fail it. The app carries out only a PR of the repository
+  one, as it would fail it, and one that asks without it fails the reviews
+  waiting for it (_update it_). The app carries out only a PR of the repository
   it reports, in its own `review-<n>` folder.
 
 The app's PCs only (0.3.1 and later).

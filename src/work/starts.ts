@@ -180,6 +180,15 @@ export class StartStore {
   forPc(userId: number, machine: string, now: number, review = false): StartOrder[] {
     this.polled.set(`${userId}\n${machine}`, { at: now, review });
     this.prune(now);
+    // An app that takes no reviews now (put back to an older one) won't answer those waiting for it.
+    if (!review)
+      for (const s of this.starts)
+        if (s.userId === userId && s.machine === machine && s.state === 'asked' && s.what) {
+          s.state = 'failed';
+          s.settledAt = now;
+          s.at = new Date(now).toISOString();
+          s.error = "this PC's desktop app takes no reviews: update it";
+        }
     return this.starts
       .filter((s) => s.userId === userId && s.machine === machine && s.state === 'asked' && (review || !s.what))
       .map(({ id, number, title, url, name, kind, what }) => ({
