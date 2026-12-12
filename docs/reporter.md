@@ -513,7 +513,8 @@ shows it in its side panel too. One button per PC when you have several.
   each action confirmed on it): a notification, then a dialog naming the
   issue, the task's folder and branch (**Start** or **Not now**). What it
   would fail on is said before (no `pwsh` or `claude`, no
-  `new-task.ps1`, a task of that name already there), without a dialog;
+  `new-task.ps1`, a task of that name already there, or its branch left
+  by a task whose folder was deleted), without a dialog;
   a request that ended on the Hub while the dialog waited isn't carried
   out (a notification says so).
 - **Started**: the Viewer's own `scripts/new-task.ps1` makes the task

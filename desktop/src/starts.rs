@@ -433,7 +433,21 @@ fn reuse(order: &Order, repo: &Path) -> Result<bool, String> {
             folder.display()
         ));
     }
+    // A task whose folder was deleted leaves its branch: new-task.ps1 would only say
+    // "git worktree add" failed, git's reason a line before.
+    let branch = format!("{}/{}", order.kind, order.name);
+    if !reuse && branch_exists(repo, &branch) {
+        return Err(format!(
+            "the branch {branch} exists already, with no task folder: if nothing on it is needed, git worktree prune then git branch -d {branch} in {}",
+            repo.display()
+        ));
+    }
     Ok(reuse)
+}
+
+fn branch_exists(repo: &Path, branch: &str) -> bool {
+    let full = format!("refs/heads/{branch}");
+    crate::git::run(repo, &["rev-parse", "--verify", "--quiet", &full]).is_some()
 }
 
 /// Makes the task (a review's: unless found again) and starts Claude on it; the session's short id,
@@ -681,6 +695,48 @@ mod tests {
                     .is_some_and(|e| e.contains("exists already"))
             );
         }
+    }
+
+    #[test]
+    fn a_branch_left_by_a_deleted_task_is_said_before_asking() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path().join("Aurora-Viewer");
+        std::fs::create_dir_all(&repo).unwrap();
+        let git = |args: &[&str]| {
+            let ok = Command::new("git")
+                .arg("-C")
+                .arg(&repo)
+                .args(["-c", "user.name=t", "-c", "user.email=t@example.org"])
+                .args(args)
+                .output()
+                .unwrap()
+                .status
+                .success();
+            assert!(ok, "git {args:?}");
+        };
+        git(&["init", "-q", "-b", "main"]);
+        git(&["commit", "-q", "--allow-empty", "-m", "start"]);
+        let o = order();
+        assert_eq!(reuse(&o, &repo), Ok(false));
+        // Another kind's branch of that name is no task of this one's.
+        git(&["branch", &format!("feat/{}", o.name)]);
+        assert_eq!(reuse(&o, &repo), Ok(false));
+        git(&["branch", &format!("fix/{}", o.name)]);
+        let why = reuse(&o, &repo).unwrap_err();
+        assert!(
+            why.contains("the branch fix/fog-in-busy-regions-901 exists already"),
+            "{why}"
+        );
+        // A review found again keeps its branch: started in again, not refused.
+        let r = review();
+        let folder = dir.path().join("work").join(&r.name);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(".git"), "gitdir: x").unwrap();
+        git(&["branch", &format!("{}/{}", r.kind, r.name)]);
+        assert_eq!(reuse(&r, &repo), Ok(true));
+        // A review's folder deleted, its branch left: refused like a task's.
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert!(reuse(&r, &repo).is_err_and(|e| e.contains("chore/review-950")));
     }
 
     #[test]
