@@ -13,6 +13,8 @@
 //                                      roadmap issue) or a roadmap item highlighted for the community managers
 //                                      ("Manually Highlighted"): a planner's, until its release is out
 //   DELETE /api/showcase/highlights/:number  its highlight removed: a planner's
+//   PUT    /api/showcase/highlights/:number/written  marked written: out of the editors' To do: an editor's
+//   DELETE /api/showcase/highlights/:number/written  back in the To do: an editor's
 //   POST   /api/showcase/drafts/:number {hint?}: an auto entry drafted again, with an editor's hint
 //                                      → {title, blurb, hint, by}; only while the Hub drafts (a Claude API key)
 //   POST   /api/showcase/plans/:release?count=  a release's plan suggested (by its planKey) → the plan
@@ -45,6 +47,7 @@ import {
   deleteRoadmap,
   type EntryResult,
   editEntry,
+  markHighlightWritten,
   markPr,
   removeCommunityHighlight,
   setCommunityHighlight,
@@ -231,6 +234,18 @@ export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions)
       return reply.code(404).send({ error: `#${number} is not highlighted` });
     return reply.code(204).send();
   });
+
+  // An editor who wrote about a highlight takes it out of the To do; the highlight stays till its release is out.
+  const markWritten = (written: boolean) => async (req: FastifyRequest, reply: FastifyReply) => {
+    const number = idOf(req, 'number');
+    if (!number) return reply.code(400).send({ error: 'not a PR or issue number' });
+    const targets = (await targetsOf(req, number)) ?? [number];
+    if (!(await markHighlightWritten(o.db, targets, written ? user(req).login : null)))
+      return reply.code(404).send({ error: `#${number} is not highlighted` });
+    return reply.code(204).send();
+  };
+  app.put('/api/showcase/highlights/:number/written', writes, markWritten(true));
+  app.delete('/api/showcase/highlights/:number/written', writes, markWritten(false));
 
   // Each person's redrafts of the last minute, counted by login: not by address, which a team shares.
   const redrafts = new Map<string, number[]>();

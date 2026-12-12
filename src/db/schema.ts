@@ -1301,12 +1301,16 @@ export const showcaseRoadmap = pgTable('showcase_roadmap', {
  * number: one of the entry's PRs, or the roadmap issue (issues and PRs share
  * their numbers), so a fold or a rewrite keeps it, and a roadmap item takes
  * it along to the entry it ships as. Shown until its release is out.
+ * `written_by`/`written_at`: a community manager (or a planner) marked it
+ * written, so it leaves their To do; a new note asks again and clears it.
  */
 export const showcaseHighlights = pgTable('showcase_highlights', {
   number: integer('number').primaryKey(),
   note: text('note').notNull().default(''),
   setBy: text('set_by').notNull(),
   setAt: ts('set_at').notNull().defaultNow(),
+  writtenBy: text('written_by'),
+  writtenAt: ts('written_at'),
 });
 
 /**
