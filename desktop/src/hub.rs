@@ -238,6 +238,7 @@ impl Client {
             .agent
             .get(format!("{}/api/work/starts/next", self.base))
             .query("machine", machine)
+            .query("can", crate::starts::CAN)
             .header("Authorization", format!("Bearer {}", self.token))
             .call()
             .map_err(|e| Error::Network(e.to_string()))?;
@@ -423,7 +424,7 @@ mod tests {
         };
         client.settle(&starts[0].id, &outcome).unwrap();
         let seen = server.join().unwrap();
-        assert!(seen[0].starts_with("GET /api/work/starts/next?machine=my%20desk "));
+        assert!(seen[0].starts_with("GET /api/work/starts/next?machine=my%20desk&can=review "));
         assert!(seen[1].starts_with("PUT /api/work/starts/0123456789abcdef0123456789abcdef "));
         let body: serde_json::Value =
             serde_json::from_str(seen[1].split("\n\n").nth(1).unwrap()).unwrap();
