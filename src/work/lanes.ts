@@ -264,7 +264,9 @@ export function buildLanes(
     const key = r.login.toLowerCase();
     const person = byPerson.get(key) ?? { login: r.login, pcs: new Map<string, SpanRow[]>() };
     byPerson.set(key, person);
-    person.pcs.set(r.machine, [...(person.pcs.get(r.machine) ?? []), r]);
+    const spans = person.pcs.get(r.machine);
+    if (spans) spans.push(r);
+    else person.pcs.set(r.machine, [r]);
   }
   const people = [...byPerson.entries()].map(([key, p]) => {
     const lanes = [...p.pcs.entries()]
