@@ -657,7 +657,7 @@ async function qaWrite(
   const to = ask.to ?? null;
   const from = ask.from ?? null;
   const where = and(eq(issues.repoId, repoId), eq(issues.number, number));
-  const [held] = await db.select({ labels: issues.labels }).from(issues).where(where);
+  const [held] = await db.select({ number: issues.number }).from(issues).where(where);
   if (!held) return cancel(CANCELLED.ended);
   const item = await writer.boardItem(number, project);
   if (!item) return cancel(CANCELLED.offBoard);

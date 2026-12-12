@@ -118,14 +118,19 @@ export function issueWrites(o: IssueWritesOptions) {
    */
   async function qaPickFor(user: Pick<SessionUser, 'roles'>, issue: IssueRow): Promise<QaPick | null> {
     if (!o.writes.status || !o.qaOptions || !isPlanner(user.roles) || issue.boardStatus === null) return null;
+    // None read (the board's field missing, or GitHub not answering): no picker with nothing to pick.
+    const options = await o.qaOptions();
+    if (!options.length) return null;
     const pending = await pendingQa(o.db, issue.number);
-    return { options: await o.qaOptions(), ...(pending ? { pending: pending.to } : {}) };
+    return { options, ...(pending ? { pending: pending.to } : {}) };
   }
 
   /** The QA page's picker on its rows with no QA named, for a planner; null otherwise. */
   async function qaAssignFor(user: Pick<SessionUser, 'roles'>): Promise<QaAssign | null> {
     if (!o.writes.status || !o.qaOptions || !isPlanner(user.roles)) return null;
-    return { options: await o.qaOptions(), pending: Object.fromEntries(await pendingQas(o.db)) };
+    const options = await o.qaOptions();
+    if (!options.length) return null;
+    return { options, pending: Object.fromEntries(await pendingQas(o.db)) };
   }
 
   /** The issue `req`'s reader may see, as GET /api/issues/:n shows it; null otherwise. */

@@ -107,7 +107,8 @@ the Hub comment as them), `noClose` (why a planner can't close it here:
 an epic, an open PR naming it) and `draft` (their agent's draft waiting on it,
 `{ kind, text, reason, duplicateOf, verdict, via, at }`, or null).
 `qaPick` is a planner's QA picker, with `writes.status` on and the issue on
-the board (null otherwise, and for a token's read): `options` (the board's
+the board (null otherwise, when no QA option could be read, and for a
+token's read): `options` (the board's
 QA field's options) and, while a pick waits for GitHub, `pending` (the QA
 it names, null for none).
 
