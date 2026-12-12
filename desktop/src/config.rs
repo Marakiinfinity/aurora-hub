@@ -41,6 +41,9 @@ pub struct Config {
     /// Claude's waiting permissions and questions may be answered from the Hub (crate::asks); absent: off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer_from_hub: Option<bool>,
+    /// The Hub may ask this PC to start a task, confirmed here each time (crate::starts); absent: off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_from_hub: Option<bool>,
     /// Saved from the app's settings window: until then the settings are the
     /// script's, and the app does not report (both would send for this PC).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -69,6 +72,11 @@ impl Config {
     /// Turned on by the person on this PC, never by the Hub.
     pub fn answer_from_hub(&self) -> bool {
         self.answer_from_hub == Some(true)
+    }
+
+    /// Turned on by the person on this PC, never by the Hub.
+    pub fn start_from_hub(&self) -> bool {
+        self.start_from_hub == Some(true)
     }
 
     pub fn notify_after(&self) -> u64 {

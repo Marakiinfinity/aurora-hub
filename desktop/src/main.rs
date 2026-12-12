@@ -14,6 +14,7 @@ mod hub;
 mod legacy;
 mod report;
 mod sessions;
+mod starts;
 mod text;
 mod token;
 

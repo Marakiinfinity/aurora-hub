@@ -6342,3 +6342,20 @@ button.hp-opt:hover {
   margin-top: var(--sp-1);
   max-width: 720px;
 }
+
+/* Start on my PC (web/src/starts.tsx): its buttons, or where its request stands. */
+.start-on-pc {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.start-state {
+  font-size: var(--fs-13);
+}
+.start-row:empty {
+  display: none;
+}
+.start-row {
+  margin: var(--sp-2) 0;
+}

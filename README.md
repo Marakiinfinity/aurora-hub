@@ -48,7 +48,9 @@ as its writer, and a planner's or maintainer's close or reopen).
   report; a session connected to Remote Control opens at claude.ai from
   there and Today, and a waiting one from the tray or its notification;
   what a session waits on (a permission, Claude's question) can be
-  answered from there and Today, from a PC where you ticked it
+  answered from there and Today, from a PC where you ticked it; and an
+  issue of yours starts on one of them, confirmed there: the task made,
+  Claude started on it in the background
   ([the dashboard](docs/dashboard.md#my-machines)).
 - **Agents**: a lane per PC running a reporter, its Claude sessions
   working, waiting and idle over a day, a week or two, with the PRs opened

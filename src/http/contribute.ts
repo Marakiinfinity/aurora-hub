@@ -6,6 +6,10 @@
 //   PUT    /api/contribute/claims/:number         claim an issue offered to you, open in a dev's Areas (devOffers),
 //                                                 or free under an epic (a dev, a maintainer or a contributor)
 //   DELETE /api/contribute/claims/:number         let your claim go; a planner: anyone's
+//   GET    /api/work/starts                       your PCs asking for tasks, and your start requests
+//   POST   /api/work/starts {number, machine}     asks one of your PCs to start a task on an issue you may take
+//   GET    /api/work/starts/next?machine=         (report token) what waits for that PC
+//   PUT    /api/work/starts/:id                   (report token) the PC's answer; started: the Hub claims it
 //
 // A claim counts as the assignment in the Hub, and takes the issue from
 // everyone else's offers; with `writes.claims` on it is queued as their
@@ -17,6 +21,7 @@
 
 import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
 import { areaOpenIn, epicOpenIn, GITHUB_LOGIN, isContributor, isPlanner, offeredIn } from '../access/access.js';
 import type {} from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
@@ -29,6 +34,8 @@ import { isEpic } from '../widgets/epics.js';
 import { namedFor, type Snapshot } from '../widgets/model.js';
 import type { Viewer, WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
+import { machineName } from '../work/report.js';
+import { StartStore, settleBody, taskKind, taskName } from '../work/starts.js';
 import { type ViewAs, viewerOf } from './viewer.js';
 
 export interface ContributeOptions {
@@ -45,7 +52,11 @@ export interface ContributeOptions {
    * "I'm taking this one." may go as them, and the worker to wake.
    */
   writes?: { claims: boolean; status?: boolean; asPerson?: boolean; queued?: () => void };
+  /** Start requests to PCs (src/work/starts.ts): this process's own. */
+  starts?: StartStore;
 }
+
+const startBody = z.object({ number: z.number().int().positive(), machine: machineName });
 
 const number = (v: unknown) => {
   const n = Number(v);
@@ -160,18 +171,20 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
     },
   );
 
-  app.put('/api/contribute/claims/:number', write, async (req, reply) => {
-    const { n } = params(req);
-    if (!n) return reply.code(400).send({ error: 'not an issue number' });
-    const me = user(req).login;
+  /**
+   * Whether `me` may take issue `n`: theirs already (`mine`: they claimed it), or theirs to claim
+   * (`free`: offered to them, open in a dev's Areas with the team's switch on, highlighted for
+   * them by name with nobody on it, or free under an epic (its page's Claim), among what their
+   * rule shows); else why not.
+   */
+  const takeCheck = async (
+    n: number,
+    me: string,
+    roles: string[],
+  ): Promise<{ ok: 'mine' | 'free' } | { code: 404 | 409; error: string }> => {
     const snap = await o.widgets.current();
     // Already theirs: offered no more, as anything claimed.
-    if (snap.claims?.some((c) => c.number === n && c.login.toLowerCase() === me.toLowerCase()))
-      return reply.code(204).send();
-    // Offered to them, or open in a dev's Areas with the team's switch on, or
-    // highlighted for them by name with nobody on it, or free under an epic
-    // (its page's Claim), among what their rule shows.
-    const roles = user(req).roles;
+    if (snap.claims?.some((c) => c.number === n && c.login.toLowerCase() === me.toLowerCase())) return { ok: 'mine' };
     const seen = (await o.widgets.view({ login: me, roles })).snap;
     const highlightedFree = (own: Snapshot) => {
       const b = own.board.find((x) => x.number === n);
@@ -182,17 +195,24 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
       areaOpenIn(me, roles, own).has(n) ||
       epicOpenIn(roles, own).has(n) ||
       highlightedFree(own);
-    if (!takes(snap, seen)) {
-      // Someone else's claim took it from their offers: told so, but only if it would be offered to them.
-      const unclaim = (s: Snapshot) => ({
-        ...s,
-        board: s.board.map((x) => (x.number === n ? { ...x, assignees: [] } : x)),
-      });
-      const claimed = snap.claims?.some((c) => c.number === n);
-      if (claimed && takes(unclaim(snap), unclaim(seen)))
-        return reply.code(409).send({ error: `#${n} is claimed already` });
-      return reply.code(404).send({ error: `#${n} is not offered to you` });
-    }
+    if (takes(snap, seen)) return { ok: 'free' };
+    // Someone else's claim took it from their offers: told so, but only if it would be offered to them.
+    const unclaim = (s: Snapshot) => ({
+      ...s,
+      board: s.board.map((x) => (x.number === n ? { ...x, assignees: [] } : x)),
+    });
+    const claimed = snap.claims?.some((c) => c.number === n);
+    if (claimed && takes(unclaim(snap), unclaim(seen))) return { code: 409, error: `#${n} is claimed already` };
+    return { code: 404, error: `#${n} is not offered to you` };
+  };
+
+  app.put('/api/contribute/claims/:number', write, async (req, reply) => {
+    const { n } = params(req);
+    if (!n) return reply.code(400).send({ error: 'not an issue number' });
+    const me = user(req).login;
+    const check = await takeCheck(n, me, user(req).roles);
+    if ('code' in check) return reply.code(check.code).send({ error: check.error });
+    if (check.ok === 'mine') return reply.code(204).send();
     // Two at once: the first wins, at the database.
     const got = await claimIssue(o.db, n, me, switches);
     if (got === 'taken') return reply.code(409).send({ error: `#${n} is claimed already` });
@@ -202,6 +222,85 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
     }
     return reply.code(204).send();
   });
+
+  // Start work from the Hub (C3, src/work/starts.ts): on an issue they may take, one of their PCs
+  // whose desktop app asks for requests is asked to start a task; the PC confirms with them, makes
+  // the worktree and starts Claude, then says how it went. Once started, the Hub claims it for them.
+  const starts = o.starts ?? new StartStore();
+  const now = () => Date.now();
+  app.get('/api/work/starts', { preHandler: [app.requireSession, noStore] }, async (req) => {
+    const id = user(req).id;
+    return { pcs: starts.pcs(id, now()), starts: starts.of(id, now()) };
+  });
+  app.post('/api/work/starts', write, async (req, reply) => {
+    const body = startBody.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'number and machine: an issue and one of your PCs' });
+    const { number: n, machine } = body.data;
+    const me = user(req);
+    if (!starts.pcs(me.id, now()).includes(machine))
+      return reply.code(409).send({
+        error: `${machine} isn't asking for tasks: the desktop app runs there, with Let me start tasks from the Hub ticked`,
+      });
+    const b = (await o.widgets.current()).board.find((x) => x.number === n);
+    if (!b || isEpic(b)) return reply.code(404).send({ error: `#${n} is not an open issue on the board` });
+    // Theirs: claimed, or assigned to them on GitHub; else one they may claim.
+    const assigned = b.assignees.some((a) => a.toLowerCase() === me.login.toLowerCase());
+    if (!assigned) {
+      const check = await takeCheck(n, me.login, me.roles);
+      if ('code' in check) return reply.code(check.code).send({ error: check.error });
+    }
+    const start = starts.ask(
+      me.id,
+      machine,
+      { number: n, title: b.title, url: b.url, name: taskName(b.title, n), kind: taskKind(b.issueType, b.labels) },
+      now(),
+    );
+    if (!start) return reply.code(429).send({ error: 'five requests already wait for your PCs' });
+    return reply.code(202).send(start);
+  });
+  // The PC's tray, with its report token: what waits for it, and its answer to one.
+  app.get(
+    '/api/work/starts/next',
+    { preHandler: [app.requireReporter, noStore], logLevel: 'warn' },
+    async (req, reply) => {
+      const machine = machineName.safeParse((req.query as { machine?: unknown }).machine);
+      if (!machine.success) return reply.code(400).send({ error: 'machine: the PC name the reports use' });
+      return { starts: starts.forPc(user(req).id, machine.data, now()) };
+    },
+  );
+  app.put(
+    '/api/work/starts/:id',
+    { preHandler: [app.requireReporter, noStore], logLevel: 'warn' },
+    async (req, reply) => {
+      const body = settleBody.safeParse(req.body);
+      if (!body.success) return reply.code(400).send({ error: 'state: started, refused or failed' });
+      const me = user(req);
+      const id = (req.params as { id: string }).id;
+      const start = starts.settle(me.id, id, body.data, now());
+      if (!start) return reply.code(404).send({ error: 'no such request waiting for this PC' });
+      if (start.state === 'started') {
+        const b = (await o.widgets.current()).board.find((x) => x.number === start.number);
+        const assigned = b?.assignees.some((a) => a.toLowerCase() === me.login.toLowerCase());
+        if (!assigned) {
+          // As Claim does: the same rule, now; another's claim meanwhile is said, not fought.
+          const check = await takeCheck(start.number, me.login, me.roles);
+          const got =
+            'code' in check
+              ? null
+              : check.ok === 'mine'
+                ? 'mine'
+                : await claimIssue(o.db, start.number, me.login, switches);
+          if (got === 'claimed') {
+            o.writes?.queued?.();
+            await o.widgets.refresh();
+          } else if (got !== 'mine') {
+            starts.noteClaim(me.id, id, 'code' in check ? check.error : `#${start.number} is claimed already`);
+          }
+        }
+      }
+      return reply.code(204).send();
+    },
+  );
 
   app.delete('/api/contribute/claims/:number', write, async (req, reply) => {
     const { n } = params(req);

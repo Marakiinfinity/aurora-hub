@@ -955,18 +955,22 @@ already listed changes its role without asking GitHub. Who sees what:
 
 ## Reporter
 
-| Request                           | Returns                                         | Token   |
-| --------------------------------- | ----------------------------------------------- | ------- |
-| `GET /api/work/repo`              | The repository a reporter may report a clone of | report  |
-| `PUT /api/work/report`            | A reporter's tasks for one PC                   | report  |
-| `GET /api/work/act`               | The Act now count, and ids to notify of         | report  |
-| `GET /api/work/briefing?machine=` | Where each task of that PC stands, in lines     | report  |
-| `PUT /api/work/collisions/seen`   | Marks a collision of yours seen (`{ key }`)     | session |
-| `GET /api/agents/lanes?days=`     | The Agents page's lanes, over 1, 7 or 14 days   | session |
-| `GET /api/work/links`             | Your own sessions' Remote Control links         | session |
-| `PUT /api/work/asks`              | A PC's asks; the answers given to them          | report  |
-| `GET /api/work/asks`              | What your own sessions wait on                  | session |
-| `POST /api/work/asks/:id/answer`  | Answers one of them                             | session |
+| Request                              | Returns                                          | Token   |
+| ------------------------------------ | ------------------------------------------------ | ------- |
+| `GET /api/work/repo`                 | The repository a reporter may report a clone of  | report  |
+| `PUT /api/work/report`               | A reporter's tasks for one PC                    | report  |
+| `GET /api/work/act`                  | The Act now count, and ids to notify of          | report  |
+| `GET /api/work/briefing?machine=`    | Where each task of that PC stands, in lines      | report  |
+| `PUT /api/work/collisions/seen`      | Marks a collision of yours seen (`{ key }`)      | session |
+| `GET /api/agents/lanes?days=`        | The Agents page's lanes, over 1, 7 or 14 days    | session |
+| `GET /api/work/links`                | Your own sessions' Remote Control links          | session |
+| `PUT /api/work/asks`                 | A PC's asks; the answers given to them           | report  |
+| `GET /api/work/asks`                 | What your own sessions wait on                   | session |
+| `POST /api/work/asks/:id/answer`     | Answers one of them                              | session |
+| `GET /api/work/starts`               | Your PCs asking for tasks, and your requests     | session |
+| `POST /api/work/starts`              | Asks one of your PCs to start a task on an issue | session |
+| `GET /api/work/starts/next?machine=` | What waits for that PC                           | report  |
+| `PUT /api/work/starts/:id`           | That PC's answer to one                          | report  |
 
 What a reporter sends: [the agent task reporter](reporter.md).
 
@@ -998,6 +1002,21 @@ for each question, an allow refused for what was cut short;
 204, 404 when it's not waiting (answered on the PC, gone, someone else's),
 409 when already answered. Held in memory only
 ([Answer Claude from the Hub](reporter.md#answer-claude-from-the-hub)).
+
+`POST /api/work/starts` takes `{ number, machine }` from the Hub's page (same
+origin): an open issue on the board, not an epic, assigned to you or claimed
+by you, or one Claim would give you; the PC one whose tray asked in the last
+30 seconds (409 otherwise); 202 with the request `{ id, number, title, url,
+name, kind, machine, state: 'asked', at }`, the same one when it already
+waits; 429 past five waiting. `GET /api/work/starts` answers `{ pcs, starts
+}`, your PCs asking now and your requests, the latest first, each with its
+`state` (`asked`, `started`, `refused`, `failed`), `error`, `agent` (the
+session's short id) and `claim` (why the Hub couldn't claim it).
+`GET /api/work/starts/next?machine=` answers `{ starts: [{ id, number,
+title, url, name, kind }] }` and makes the PC offered;
+`PUT /api/work/starts/:id` takes `{ machine, state, error?, agent? }` once
+(404 otherwise), and with `started` the Hub claims the issue for the token's
+person by Claim's rule ([Start work from the Hub](reporter.md#start-work-from-the-hub)).
 
 `PUT /api/work/collisions/seen` takes a `collision` item's `key` from your
 own work, from the Hub's page (a session, same origin): it keeps what the

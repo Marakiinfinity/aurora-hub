@@ -224,6 +224,43 @@ impl Client {
     }
 }
 
+#[derive(Deserialize)]
+struct StartsIn {
+    #[serde(default)]
+    starts: Vec<crate::starts::Order>,
+}
+
+impl Client {
+    /// What this PC's person asked it to start; asking makes the PC one the Hub offers
+    /// (GET /api/work/starts/next).
+    pub fn starts(&self, machine: &str) -> Result<Vec<crate::starts::Order>, Error> {
+        let mut res = self
+            .agent
+            .get(format!("{}/api/work/starts/next", self.base))
+            .query("machine", machine)
+            .header("Authorization", format!("Bearer {}", self.token))
+            .call()
+            .map_err(|e| Error::Network(e.to_string()))?;
+        check(&mut res)?;
+        let s: StartsIn = res
+            .body_mut()
+            .read_json()
+            .map_err(|e| Error::Network(e.to_string()))?;
+        Ok(s.starts)
+    }
+
+    /// How a request went (PUT /api/work/starts/:id): the Hub claims the issue once started.
+    pub fn settle(&self, id: &str, outcome: &crate::starts::Outcome) -> Result<(), Error> {
+        let mut res = self
+            .agent
+            .put(format!("{}/api/work/starts/{id}", self.base))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .send_json(outcome)
+            .map_err(|e| Error::Network(e.to_string()))?;
+        check(&mut res)
+    }
+}
+
 fn check(res: &mut ureq::http::Response<ureq::Body>) -> Result<(), Error> {
     let code = res.status().as_u16();
     if (200..300).contains(&code) {
@@ -363,6 +400,36 @@ mod tests {
         assert_eq!(
             body["asks"][0]["detail"],
             serde_json::json!({ "kind": "command", "command": "ls" })
+        );
+    }
+
+    #[test]
+    fn asks_what_to_start_and_says_how_it_went() {
+        let (address, server) = stand_in(vec![
+            (
+                200,
+                r#"{"starts":[{"id":"0123456789abcdef0123456789abcdef","number":901,"title":"Fog","url":"https://github.com/Aurora-Viewer/Aurora-Viewer/issues/901","name":"fog-901","kind":"fix"}]}"#,
+            ),
+            (204, ""),
+        ]);
+        let client = Client::new(&address, "test-token").unwrap();
+        let starts = client.starts("my desk").unwrap();
+        assert_eq!(starts[0].name, "fog-901");
+        let outcome = crate::starts::Outcome {
+            machine: "my desk".into(),
+            state: "started".into(),
+            error: None,
+            agent: Some("7c5dcf5d".into()),
+        };
+        client.settle(&starts[0].id, &outcome).unwrap();
+        let seen = server.join().unwrap();
+        assert!(seen[0].starts_with("GET /api/work/starts/next?machine=my%20desk "));
+        assert!(seen[1].starts_with("PUT /api/work/starts/0123456789abcdef0123456789abcdef "));
+        let body: serde_json::Value =
+            serde_json::from_str(seen[1].split("\n\n").nth(1).unwrap()).unwrap();
+        assert_eq!(
+            body,
+            serde_json::json!({ "machine": "my desk", "state": "started", "agent": "7c5dcf5d" })
         );
     }
 

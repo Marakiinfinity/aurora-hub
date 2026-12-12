@@ -25,6 +25,7 @@ import { useOpenPr } from './PrPanel';
 import { todayIn, useRoleView, viewOfRole } from './roleView';
 import { follow, issuePath, prPath, teamPath } from './route';
 import { OpenSession, useSessionLinks } from './sessionLinks';
+import { StartOnPc } from './starts';
 import { Ago } from './time';
 import { setPageTitle } from './title';
 import type {
@@ -147,9 +148,15 @@ export function TodayPage() {
     const seen = i.reason === 'collision' && !i.flags.seen && !viewAs ? <SeenButton itemKey={i.key} /> : null;
     const link = sessionLink(i);
     const open = link && i.session ? <OpenSession url={link} what={sessionPlace(i.session)} /> : null;
-    return claim || star || seen || open ? (
+    // An issue theirs or theirs to take: started on one of their PCs (./starts.tsx), not under View as.
+    const start =
+      i.kind === 'issue' && i.issue && !viewAs && (STARTABLE.has(i.relation) || i.flags.claimable) ? (
+        <StartOnPc n={i.issue.number} />
+      ) : null;
+    return claim || star || seen || open || start ? (
       <>
         {claim}
+        {start}
         {seen}
         {open}
         {star}
@@ -379,6 +386,9 @@ export function ClaimButton({ n }: { n: number }) {
     </>
   );
 }
+
+/** An issue's relations to the person that make it theirs to start on a PC: theirs, or theirs to claim. */
+const STARTABLE = new Set<WorkItem['relation']>(['assignee', 'claimer', 'area', 'offered', 'highlight']);
 
 /**
  * A stage: its heading, kept in view while its rows scroll, and what it holds

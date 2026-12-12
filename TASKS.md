@@ -372,7 +372,12 @@ The plan of 2026-12-09 to join the reporter's sessions and the agents' API in on
   - ⬜ Later: the Hub holds asks in one process's memory: with several Hub processes, a PC's pass and its owner's answer could reach different ones.
   - ⬜ Later: a `claude -p` run in the checkout, on a PC with the box ticked, waits for the Hub up to the hour on a permission instead of being denied at once (the hook can't tell such a run apart).
   - ⬜ Later: no Web Push of its own: the waiting session's notification opens the Hub (or the session at claude.ai) where the ask is.
-- ⬜ C3: Start it from the Hub: the desktop app asks on the PC, makes the worktree and starts `claude --bg` on the issue with a session id it chose.
+- 🟡 C3, Start work from the Hub (No issue, [PR #182](https://github.com/Marakiinfinity/aurora-hub/pull/182), 2026-12-12; task `hub-starts`): a spike first (the owner ran it): `claude --bg` started by a program in a fresh `../work/<name>` worktree runs there, its hooks fire (the Hub's hook records it under its task, a `PermissionRequest` hook's answer is taken), and `claude agents --json` lists it. With **Let the Hub ask this PC to start a task** ticked in the desktop app (off by default, per PC), an issue that is yours or yours to claim (Claim's rule, now shared: `takeCheck` in `src/http/contribute.ts`) shows **Start on my PC** on Today and in its side panel while one of your PCs asks for requests (`GET /api/work/starts/next`, every 5 seconds). The PC asks its person in a dialog first (the owner's rule), then the Viewer's `scripts/new-task.ps1` makes the task (`fix/` for a bug, else `feat/`; the name from the title, ending in the issue's number) and `claude --bg` starts on it, told to work on the issue by AGENTS.md (the owner's choices; not the issue's title, which anyone may write); the Hub shows where it stands and claims the issue once started, as Claim does. Requests in memory only, an hour (`src/work/starts.ts`). Ships with the desktop app 0.3.0. No migration.
+  - To check once deployed, with a desktop build from it, the box ticked and PowerShell 7 and Claude Code on the PC: **Start on my PC** on an issue of yours shows a dialog on the PC; **Start** makes `../work/<name>` and a background session (`claude agents`), the issue is claimed and Today says _Started on <PC>_; **Not now** says so; on a PC without `pwsh` it says why.
+  - ⬜ Later: while the PC's dialog waits, or `new-task.ps1` runs (up to 20 minutes), its tray doesn't ask: after 30 seconds the PC isn't offered for another start until it's done.
+  - ⬜ Later: a task whose folder exists already (in progress) fails instead of starting Claude in it; a background session has no Remote Control link (`claude attach` on the PC).
+  - ⬜ Later: requests are held in one Hub process's memory, as the asks are; two PCs under one name both get a request.
+  - ⬜ Later: the issue panel offers **Start on my PC** on an issue already yours only; one yours to claim has it on Today.
 
 ## Desktop app
 
@@ -381,6 +386,8 @@ The plan of 2026-12-09 to join the reporter's sessions and the agents' API in on
 - ⬜ The updater.
 - 🟡 Desktop 0.2.0 (No issue, 2026-12-09; task `desktop-0-2-0`): the version in `desktop/Cargo.toml` for the `desktop-v0.2.0` tag; it ships what was merged since 0.1.0: the Act now count and notifications in the tray (#87), what a waiting session waits for (#54), and a title of its own for the notice of a fix that failed QA (#138).
   - To check once released: the draft release has the three installers; on Linux, the tray's count against the Hub's badge, and a waiting session's question shown on the Hub.
+- 🟡 Desktop 0.3.0 (No issue, [PR #184](https://github.com/Marakiinfinity/aurora-hub/pull/184), 2026-12-12; task `desktop-0-3-0`): the version in `desktop/Cargo.toml` for the `desktop-v0.3.0` tag; it ships what was merged since 0.2.0, the agent reporter's plan: work at risk and each PC's setup (#154), the briefing (#157), the Hub calls (#167), an agent's status (#169), collisions and changed paths (#172), Open this session (#175), answering Claude from the Hub (#181) and starting work from the Hub (#182).
+  - To check once released: the draft release has the installers; on Linux, an update from 0.2.0 sets the hook again (on, with its PermissionRequest entry) and My machines shows the new version; then the 🟡 checks of the reporter's lines above that wait for it.
 
 ## Tooling
 
