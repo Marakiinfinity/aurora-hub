@@ -58,9 +58,10 @@ test('an issue of yours starts on your PC, which answers once Claude started', a
 test("an issue that isn't yours to take is refused, said in its panel", async ({ page, request }) => {
   const token = await tokenOf(page);
   await next(request, token);
-  await page.goto('/issue/902');
+  // Assigned to someone else: never the tester's to take, whatever other tests highlight.
+  await page.goto('/issue/940');
   const card = page.locator('.panel-content').first();
-  await card.getByRole('button', { name: `Start #902 on ${PC}` }).click();
-  await expect(card).toContainText('#902 is not offered to you');
+  await card.getByRole('button', { name: `Start #940 on ${PC}` }).click();
+  await expect(card).toContainText('#940 is not offered to you');
   expect(await next(request, token)).toEqual([]);
 });
