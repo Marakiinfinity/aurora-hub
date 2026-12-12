@@ -393,6 +393,37 @@ owner's choice), anyone else their own
 A change between two reports is seen at the next one: a wait shorter than a
 minute may not show, and a stretch starts at the report before it.
 
+## Open this session
+
+A Claude session connected to [Remote Control](https://code.claude.com/docs/en/remote-control)
+opens at `https://claude.ai/code/<its id>`, in a browser or the Claude app,
+for the claude.ai account that started it alone. Claude Code (v2.1.199 or
+later) gives the desktop app's hook that id in
+`CLAUDE_CODE_BRIDGE_SESSION_ID` while the session is connected; the hook
+keeps it with the session, and an event without it (disconnected) drops it.
+A session connected mid-way (`/remote-control`) gets it at its next event.
+Turning on **Enable Remote Control for all sessions** in Claude Code's
+`/config` connects every session from its start. Nothing is changed on the
+PC for it.
+
+The report sends it as the session's `remote` (`session_` and up to 100
+letters, digits, `_` or `-`; anything else reads as none, without costing
+the report). The Hub keeps it with the session, out of the snapshot every
+widget, page, push and MCP answer reads (`src/widgets/snapshot.ts`
+`loadAgentRows`): only `GET /api/work/links` gives it back, to the session's
+owner ([API](api.md#reporter)). Their own sessions then show **Open
+session**:
+
+- on **My machines**, on a task's line (its session waiting first, then
+  working, then the latest) and on a main checkout session's;
+- on **Today**, on each of their sessions that waits for them, Next action
+  included (not under View as);
+- in the desktop app's tray menu, where a waiting session's line opens the
+  session itself instead of the Hub.
+
+When none of their sessions on a desktop app's PC that reports has a link,
+My machines says how to connect them. The PowerShell reporter sends none.
+
 ## Reviews
 
 A task shows **Reviewing #n** when its worktree holds someone else's PR: a

@@ -889,8 +889,15 @@ already listed changes its role without asking GitHub. Who sees what:
 | `GET /api/work/briefing?machine=` | Where each task of that PC stands, in lines     | report  |
 | `PUT /api/work/collisions/seen`   | Marks a collision of yours seen (`{ key }`)     | session |
 | `GET /api/agents/lanes?days=`     | The Agents page's lanes, over 1, 7 or 14 days   | session |
+| `GET /api/work/links`             | Your own sessions' Remote Control links         | session |
 
 What a reporter sends: [the agent task reporter](reporter.md).
+
+`GET /api/work/links` answers `{ links: [{ machine, session, url }] }`: the
+signed-in person's own Claude sessions connected to Remote Control, `session`
+their short id as the widgets give it, `url` where they open at claude.ai
+([Open this session](reporter.md#open-this-session)). Nobody else's, ever;
+no-store.
 
 `PUT /api/work/collisions/seen` takes a `collision` item's `key` from your
 own work, from the Hub's page (a session, same origin): it keeps what the

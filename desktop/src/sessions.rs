@@ -46,6 +46,30 @@ pub struct Record {
     /// Kept here only: its time is read, never its content.
     #[serde(default)]
     pub transcript: Option<String>,
+    /// Its Remote Control session id (`session_…`), while connected at its last event.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<String>,
+}
+
+/// The variable Claude Code (v2.1.199+) sets in a hook's process while the
+/// session is connected to Remote Control: its id at claude.ai/code.
+pub const REMOTE_VAR: &str = "CLAUDE_CODE_BRIDGE_SESSION_ID";
+
+/// A Remote Control session id as kept and sent: `session_` and up to 100
+/// letters, digits, `_` or `-`; anything else is none.
+pub fn remote_id(v: &str) -> Option<String> {
+    let rest = v.trim().strip_prefix("session_")?;
+    let ok = !rest.is_empty()
+        && rest.len() <= 100
+        && rest
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    ok.then(|| format!("session_{rest}"))
+}
+
+/// Where its owner opens the session: in a browser, or the Claude app.
+pub fn remote_url(id: &str) -> String {
+    format!("https://claude.ai/code/{id}")
 }
 
 /// A session's Hub calls kept: the latest. The Hub takes as many.
@@ -185,6 +209,9 @@ pub struct Session {
     /// The status its agent set.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<Status>,
+    /// Its Remote Control session id, while connected: the Hub links its owner to it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote: Option<String>,
 }
 
 /// A session as read now, with where it runs and since when it waits.
@@ -283,6 +310,7 @@ fn seen(r: Record, at: DateTime<Utc>, now: DateTime<Utc>) -> Option<Result<Seen,
             pr: r.pr,
             hub: Vec::new(),
             status: None,
+            remote: r.remote.as_deref().and_then(remote_id),
         },
     }))
 }
@@ -385,6 +413,57 @@ mod tests {
         let at = parse_time(&r.at).unwrap();
         let s = seen(r, at, written).unwrap().unwrap();
         assert_eq!(s.session.state, "working");
+    }
+
+    #[test]
+    fn a_remote_control_id_is_kept_only_when_plain() {
+        assert_eq!(
+            remote_id(" session_01AbC-d_9 ").as_deref(),
+            Some("session_01AbC-d_9")
+        );
+        for bad in [
+            "",
+            "session_",
+            "01AbC",
+            "session_a/b",
+            "session_a b",
+            "session_é",
+            &format!("session_{}", "a".repeat(101)),
+        ] {
+            assert_eq!(remote_id(bad), None, "{bad}");
+        }
+        assert_eq!(
+            remote_url("session_01AbC"),
+            "https://claude.ai/code/session_01AbC"
+        );
+    }
+
+    #[test]
+    fn a_session_read_carries_its_remote_control_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Utc::now();
+        for (id, remote) in [("aaaa", Some("session_01x")), ("bbbb", Some("bad id"))] {
+            let mut r = record("working", &iso(now));
+            r.id = id.into();
+            r.remote = remote.map(String::from);
+            fs::write(
+                dir.path().join(format!("{id}.json")),
+                serde_json::to_string(&r).unwrap(),
+            )
+            .unwrap();
+        }
+        let mut got: Vec<_> = read(dir.path(), now)
+            .into_iter()
+            .map(|s| (s.session.id, s.session.remote))
+            .collect();
+        got.sort();
+        assert_eq!(
+            got,
+            vec![
+                ("aaaa".into(), Some("session_01x".into())),
+                ("bbbb".into(), None)
+            ]
+        );
     }
 
     #[test]
