@@ -34,6 +34,7 @@ fn startup_link() -> Option<PathBuf> {
 fn quiet(program: &str, args: &[&str]) -> bool {
     let mut cmd = Command::new(program);
     cmd.args(args);
+    crate::child::plain(&mut cmd);
     no_window(&mut cmd);
     cmd.output().is_ok_and(|o| o.status.success())
 }
