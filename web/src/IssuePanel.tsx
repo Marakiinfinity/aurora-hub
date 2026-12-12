@@ -27,6 +27,7 @@ import { useOpenPr } from './PrPanel';
 import { QaPicker } from './QaPicker';
 import { epicPath, follow, issuePath, milestonePath, prPath, signIn, useNavigations } from './route';
 import { openSettingsAt } from './Settings';
+import { StartOnPc } from './starts';
 import { Since } from './time';
 import type { IssueDetail } from './types';
 import { WhoSeesIt } from './WhoSeesIt';
@@ -183,6 +184,12 @@ function IssueFacts({ d }: { d: IssueDetail }) {
         )}
       </div>
       <HighlightBar n={d.number} open={!closed} />
+      {/* Started on one of the reader's PCs (./starts.tsx): the server says whether it's theirs to take. */}
+      {!closed && d.type !== 'Epic' ? (
+        <div className="start-row">
+          <StartOnPc n={d.number} />
+        </div>
+      ) : null}
       <dl className="facts">
         <dt>Assigned</dt>
         <dd>
