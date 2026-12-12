@@ -11,7 +11,8 @@
 //   POST /api/qa/test/:n/run/report  post your report, Pass or Fail (PR 9a): your comment,
 //                                    then Pass closes the issue, Fail sends it back to Todo
 //   POST /api/qa/test/:n/run/draft   your agent's report drafted, for you to post (PR 10)
-//   POST /api/qa/test/:n/steps       test steps the Hub drafts, when the fix PR gives none
+//   POST /api/qa/test/:n/steps       test steps the Hub drafts, when the fix PR gives none (202:
+//                                    drafted in the background, `draftRun` says how it goes)
 //
 // Anyone whose QA access shows the issue reads it; only the QA the board's
 // QA field gives it to runs a test (the owner's choice), from the Hub's page
@@ -58,7 +59,7 @@ import {
   startRun,
   useSteps,
 } from '../qa/runs.js';
-import type { StepsDrafter } from '../qa/steps-drafter.js';
+import type { DraftRun, StepsDrafter } from '../qa/steps-drafter.js';
 import { iso } from '../state/pr-state-store.js';
 import { type BenchItem, benchItemOf, stepsOf } from '../widgets/bench.js';
 import { isEpic } from '../widgets/epics.js';
@@ -79,7 +80,7 @@ export interface QaRunsOptions {
   /** Whether `userId` lets the Hub comment as them (src/auth/user-grants.ts); null: the Hub keeps no one's. */
   granted?: ((userId: number) => Promise<boolean>) | null;
   /** Drafts test steps for a fix PR that gives none (a Claude API key); none: not offered. */
-  steps?: Pick<StepsDrafter, 'draft'>;
+  steps?: Pick<StepsDrafter, 'start' | 'state'>;
 }
 
 /** Builds offered to pick from: the latest that carry the fix. */
@@ -103,6 +104,8 @@ export interface RunView {
   report: { state: string; url: string | null; error: string | null } | null;
   prNumber: number | null;
   steps: TestStep[];
+  /** Whether its steps are the Hub's draft, the fix PR giving none: the report says so. */
+  drafted: boolean;
   outcomes: StepOutcome[];
   build: string;
   environment: string;
@@ -123,8 +126,14 @@ export interface TestPage {
   fix: BenchItem['fix'];
   /** The steps the Hub drafted, standing in for a How to test the fix lacks: for the QA it is given to only. */
   drafted: BenchItem['drafted'];
-  /** Whether they may ask the Hub to draft steps: the QA it is given to, the fix giving none, and a Hub that drafts. */
+  /**
+   * Whether they may ask the Hub to draft steps: the QA it is given to, on
+   * their bench (no epic), the fix giving none and not saying there is
+   * nothing to test, and a Hub that drafts.
+   */
   drafting: boolean;
+  /** The draft under way for the issue, or the last one that failed: for the QA it is given to only. */
+  draftRun: DraftRun | null;
   /** The builds that carry the fix, newest first; with no merged fix, the latest nightly and stable. */
   builds: TestBuild[];
   /** Their run under way. */
@@ -163,6 +172,7 @@ const viewOf = (r: RunRow, report: RunView['report'] = null): RunView => ({
   report,
   prNumber: r.prNumber,
   steps: r.steps,
+  drafted: r.stepsDrafted,
   outcomes: r.outcomes,
   build: r.build,
   environment: r.environment,
@@ -208,10 +218,10 @@ export function buildsFor(
  * the run's steps, or its PR, are no longer the ones to follow (stepsOf).
  */
 const newFix = (
-  run: { prNumber: number | null; steps: TestStep[] },
-  now: { pr: number | null; steps: TestStep[] } | null,
+  run: { prNumber: number | null; steps: TestStep[]; stepsDrafted: boolean },
+  now: { pr: number | null; steps: TestStep[]; drafted: boolean } | null,
 ): now is { pr: number | null; steps: TestStep[]; drafted: boolean } =>
-  !!now && (run.prNumber !== now.pr || stepsChanged(run.steps, now.steps));
+  !!now && (run.prNumber !== now.pr || run.stepsDrafted !== now.drafted || stepsChanged(run.steps, now.steps));
 
 export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
   const origin = new URL(o.publicUrl).origin;
@@ -352,7 +362,8 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
       mayTest: a.mayTest,
       fix,
       drafted: f.item?.drafted ?? null,
-      drafting: a.mayTest && !!o.steps && !fix?.steps.length,
+      drafting: !!o.steps && !!f.item && !fix?.steps.length && !fix?.notApplicable,
+      draftRun: f.item ? (o.steps?.state(n) ?? null) : null,
       builds: f.builds,
       run: run ? viewOf(run) : null,
       newSteps: run && a.mayTest && newFix(run, now) ? now : null,
@@ -404,6 +415,7 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
       login: viewer.login,
       prNumber: now?.pr ?? null,
       steps: now?.steps ?? [],
+      drafted: !!now?.drafted,
       // The build that brings the fix, as the bench names it; the tester changes it.
       build: f.item?.nightly?.tag ?? f.item?.stable?.tag ?? '',
       environment: await lastEnvironment(o.db, viewer.login),
@@ -439,7 +451,7 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
     const now = item ? stepsOf(item) : null;
     if (!newFix(run, now))
       return reply.code(409).send({ error: 'your test has the steps to follow already', code: 'same' });
-    const moved = await useSteps(o.db, t.n, viewer.login, now.pr, now.steps);
+    const moved = await useSteps(o.db, t.n, viewer.login, now.pr, now.steps, now.drafted);
     if (!moved) return none(reply);
     return { run: viewOf(moved.run), kept: moved.kept, cleared: moved.cleared };
   });
@@ -534,11 +546,16 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
     if (body.hint != null && (typeof body.hint !== 'string' || body.hint.length > HINT_MAX))
       return reply.code(400).send({ error: `hint is text of at most ${HINT_MAX} characters` });
     const f = await fixOf(viewer, t.n, t);
-    const fix = f.item?.fix ?? null;
+    // Not on their bench (an epic): nothing would show the steps.
+    if (!f.item) return reply.code(409).send({ error: 'this issue is not on your Test bench', code: 'bench' });
+    const fix = f.item.fix;
     if (fix?.steps.length) return reply.code(409).send({ error: `PR #${fix.number} gives its own steps`, code: 'own' });
-    const got = await o.steps.draft(t.n, fix?.number ?? null, (body.hint as string | undefined) ?? null, viewer.login);
-    if ('code' in got) return reply.code(got.code === 'busy' ? 409 : 502).send(got);
-    return send(reply.code(201), await page(viewer, userOf(req), t.n, { a: t, f: await fixOf(viewer, t.n, t) }));
+    if (fix?.notApplicable)
+      return reply.code(409).send({ error: `PR #${fix.number} says there is nothing to test`, code: 'own' });
+    // In the background: a draft takes longer than the proxy waits (nginx's 60 s); the page asks how it goes.
+    const got = o.steps.start(t.n, fix?.number ?? null, (body.hint as string | undefined) ?? null, viewer.login);
+    if (got !== 'started') return reply.code(409).send(got);
+    return send(reply.code(202), await page(viewer, userOf(req), t.n, { a: t, f }));
   });
 
   // Their own run, whatever the board says now: an issue closed or given to someone else leaves it to drop.

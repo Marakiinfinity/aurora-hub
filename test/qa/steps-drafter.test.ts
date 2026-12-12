@@ -12,6 +12,7 @@ import {
   type DraftStepsWith,
   draftedStepsOf,
   githubSource,
+  STUCK_MS,
   StepsDrafter,
 } from '../../src/qa/steps-drafter.js';
 import { testDb } from '../helpers/db.js';
@@ -22,6 +23,7 @@ const SOURCE: StepsSource = {
   fix: null,
 };
 const USAGE = { input: 1000, output: 200, cacheRead: 0, cacheWrite: 0 };
+const SPENT = [{ model: 'claude-sonnet-5-5', tokens: USAGE }];
 
 let db: Db;
 let close: () => Promise<void>;
@@ -38,7 +40,7 @@ describe('a draft', () => {
     let words = 'Open three chat tabs.';
     const draftWith: DraftStepsWith = async (_s, hint) => {
       asked.push(hint);
-      return { steps: [{ number: 1, step: words, expect: 'In order.' }], usage: USAGE, model: 'claude-sonnet-5-5' };
+      return { steps: [{ number: 1, step: words, expect: 'In order.' }], spent: SPENT, model: 'claude-sonnet-5-5' };
     };
     const reads: [number, number | null][] = [];
     const d = new StepsDrafter({
@@ -85,7 +87,7 @@ describe('a draft', () => {
       },
     });
     await d.draft(35, null, null, 'qa-ann', NOW);
-    answer = { error: 'the model declined', usage: USAGE };
+    answer = { error: 'the model declined', spent: SPENT };
     expect(await d.draft(35, null, null, 'qa-ann', NOW)).toEqual({
       code: 'failed',
       error: 'No steps drafted: the model declined.',
@@ -98,21 +100,43 @@ describe('a draft', () => {
     expect((await db.select().from(showcaseUsage))[0]?.calls).toBe(1);
   });
 
-  it('is one at a time per issue: a second ask waits for the first, never pays twice', async () => {
-    let finish: () => void = () => {};
+  it('runs in the background, one at a time per issue; its failure is said until the next starts', async () => {
+    let finish: (a: Awaited<ReturnType<DraftStepsWith>>) => void = () => {};
     const d = new StepsDrafter({
       db,
       read: async () => SOURCE,
       draftWith: () =>
         new Promise((resolve) => {
-          finish = () => resolve({ steps: [{ number: 1, step: 'Go.', expect: '' }] });
+          finish = resolve;
         }),
     });
-    const first = d.draft(35, null, null, 'qa-ann', NOW);
+    expect(d.state(35)).toBeNull();
+    expect(d.start(35, null, null, 'qa-ann', NOW)).toBe('started');
+    expect(d.state(35, NOW)).toEqual({ state: 'running', since: NOW.toISOString() });
+    // A second click while it runs pays nothing; another issue's goes ahead.
+    expect(d.start(35, null, null, 'qa-ann', NOW)).toMatchObject({ code: 'busy' });
+    expect(d.state(36)).toBeNull();
     await new Promise((r) => setTimeout(r, 10));
-    expect(await d.draft(35, null, null, 'qa-ann', NOW)).toMatchObject({ code: 'busy' });
-    finish();
-    expect(await first).toMatchObject({ steps: [{ step: 'Go.' }] });
+    finish({ error: 'the model declined' });
+    await d.idle(35);
+    expect(d.state(35)).toMatchObject({ state: 'failed', error: 'No steps drafted: the model declined.' });
+    expect((await draftedStepsOf(db, [35])).has(35)).toBe(false);
+    // The next one clears it, and keeps its steps.
+    expect(d.start(35, null, null, 'qa-ann', NOW)).toBe('started');
+    expect(d.state(35, NOW)).toMatchObject({ state: 'running' });
+    await new Promise((r) => setTimeout(r, 10));
+    finish({ steps: [{ number: 1, step: 'Go.', expect: '' }] });
+    await d.idle();
+    expect(d.state(35)).toBeNull();
+    expect((await draftedStepsOf(db, [35])).get(35)?.steps[0]?.step).toBe('Go.');
+  });
+
+  it('takes a draft stuck past STUCK_MS for gone: another may start', async () => {
+    const d = new StepsDrafter({ db, read: () => new Promise(() => {}), draftWith: async () => ({ steps: [] }) });
+    expect(d.start(35, null, null, 'qa-ann', NOW)).toBe('started');
+    const later = new Date(NOW.getTime() + STUCK_MS + 1);
+    expect(d.state(35, later)).toBeNull();
+    expect(d.start(35, null, null, 'qa-ann', later)).toBe('started');
   });
 });
 
@@ -142,6 +166,8 @@ describe('what it reads from GitHub', () => {
       title: 'fix(chat): order',
       body: null,
       files: [{ path: 'a.cpp', status: 'modified', additions: 1, deletions: 2, patch: '@@' }],
+      // GitHub's count, when its answer has none: the files read.
+      changedFiles: 1,
     });
     // Reads only.
     expect(asked.every(([, p]) => p.owner === 'Aurora-Viewer')).toBe(true);
@@ -182,7 +208,7 @@ describe('the Claude API', () => {
     const { requests, fetch } = api(200, message({}));
     expect(await claudeSteps('test-key', { fetch })(SOURCE, 'the order')).toEqual({
       steps: [{ number: 1, step: 'Open three tabs.', expect: 'in order.' }],
-      usage: { input: 10, output: 10, cacheRead: 0, cacheWrite: 0 },
+      spent: [{ model: 'claude-sonnet-5-5', tokens: { input: 10, output: 10, cacheRead: 0, cacheWrite: 0 } }],
       model: 'claude-sonnet-5-5',
     });
     expect(requests[0]?.body).toMatchObject({
@@ -196,7 +222,7 @@ describe('the Claude API', () => {
   });
 
   it('says why when the model declines, the answer is unusable, or the API fails', async () => {
-    const usage = { input: 10, output: 10, cacheRead: 0, cacheWrite: 0 };
+    const spent = [{ model: 'claude-sonnet-5-5', tokens: { input: 10, output: 10, cacheRead: 0, cacheWrite: 0 } }];
     for (const [over, error] of [
       [{ content: [], stop_reason: 'refusal' }, 'the model declined'],
       [{ content: [{ type: 'text', text: '{"steps": [' }], stop_reason: 'max_tokens' }, 'the answer was cut short'],
@@ -204,12 +230,38 @@ describe('the Claude API', () => {
       [{ content: [{ type: 'text', text: '{"steps": []}' }] }, 'the answer had no steps'],
     ] as const) {
       const got = await claudeSteps('test-key', { fetch: api(200, message(over)).fetch })(SOURCE, null);
-      expect(got).toEqual({ error, usage, model: 'claude-sonnet-5-5' });
+      expect(got).toEqual({ error, spent, model: 'claude-sonnet-5-5' });
     }
     const bad = api(529, { type: 'error', error: { type: 'overloaded_error', message: 'busy' } });
     expect(await claudeSteps('test-key', { fetch: bad.fetch })(SOURCE, null)).toEqual({
       error: 'the API answered 529',
       outage: true,
     });
+  });
+
+  it('counts each attempt’s tokens by its model when a fallback answered', async () => {
+    const it = (type: string, model: string | null, input: number) => ({
+      type,
+      model,
+      input_tokens: input,
+      output_tokens: 5,
+      cache_read_input_tokens: 0,
+      cache_creation_input_tokens: 0,
+    });
+    const { fetch } = api(
+      200,
+      message({
+        model: 'claude-sonnet-5',
+        usage: {
+          input_tokens: 30,
+          output_tokens: 5,
+          iterations: [it('message', 'claude-sonnet-5-5', 20), it('fallback_message', 'claude-sonnet-5', 30)],
+        },
+      }),
+    );
+    expect((await claudeSteps('test-key', { fetch })(SOURCE, null)).spent).toEqual([
+      { model: 'claude-sonnet-5-5', tokens: { input: 20, output: 5, cacheRead: 0, cacheWrite: 0 } },
+      { model: 'claude-sonnet-5', tokens: { input: 30, output: 5, cacheRead: 0, cacheWrite: 0 } },
+    ]);
   });
 });

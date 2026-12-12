@@ -1147,6 +1147,8 @@ export const qaRuns = pgTable(
     /** The fix PR the steps came from; null when the issue had none. */
     prNumber: integer('pr_number'),
     steps: jsonb('steps').$type<TestStep[]>().notNull().default([]),
+    /** Whether the steps are the Hub's draft (qa_drafted_steps), the fix PR giving none: its report says so. */
+    stepsDrafted: boolean('steps_drafted').notNull().default(false),
     /** One per step, in their order. */
     outcomes: jsonb('outcomes').$type<StepOutcome[]>().notNull().default([]),
     build: text('build').notNull().default(''),

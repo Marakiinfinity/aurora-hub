@@ -101,7 +101,7 @@ const app = await buildServer({
     db,
     read: async (n, f) => ({
       issue: { number: n, title: `Issue ${n}`, body: null, comments: [] },
-      fix: f == null ? null : { number: f, title: `PR ${f}`, body: null, files: [] },
+      fix: f == null ? null : { number: f, title: `PR ${f}`, body: null, files: [], changedFiles: 0 },
     }),
     draftWith: async (_s, hint) => ({
       steps: [
@@ -109,7 +109,7 @@ const app = await buildServer({
         { number: 2, step: 'Stand in the sun on a region with clouds.', expect: 'Clouds cast moving shadows.' },
         ...(hint ? [{ number: 3, step: `Check ${hint}.`, expect: 'It works as before.' }] : []),
       ],
-      usage: { input: 9000, output: 700, cacheRead: 0, cacheWrite: 0 },
+      spent: [{ model: 'claude-sonnet-5-5', tokens: { input: 9000, output: 700, cacheRead: 0, cacheWrite: 0 } }],
       model: 'claude-sonnet-5-5',
     }),
   }),

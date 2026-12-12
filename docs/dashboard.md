@@ -793,8 +793,10 @@ asked for one, its author wrote none, or no PR closes the issue), the QA
 the board gives the issue to has the Hub draft the steps (the owner's
 choices): **Draft test steps** on the test page, with what to focus on if
 they like ("the water reflections"), then **Redraft** as often as needed.
-Only with a Claude API key (`secrets/anthropic_api_key`) and a GitHub
-reader; otherwise nothing is offered.
+Not when the PR's author wrote that there is nothing to test
+(`Not applicable.`), nor for an epic (no bench shows it). Only with a
+Claude API key (`secrets/anthropic_api_key`) and a GitHub reader;
+otherwise nothing is offered.
 
 - **Written from** the issue, its latest 20 comments, the fix PR's title
   and description and its diff: every changed file named (150 at most),
@@ -803,17 +805,30 @@ reader; otherwise nothing is offered.
   Hub reads them from GitHub when asked (reads only). The prompt marks them
   as others' words, never instructions (`src/domain/steps-draft.ts`).
 - **By** Claude Sonnet 5.5 at medium effort (the owner's choice: it reads a
-  diff well), with the API's default fallback when it declines; 2 to 12
-  steps, each a thing to do in the running viewer and what to expect, in
-  the PR template's shape. The QA waits on it in the page (up to two and a
-  half minutes); one draft at a time per issue.
+  diff well), with the API's default fallback when it declines (each
+  attempt's tokens counted by its model); 12 steps at most, each a thing to
+  do in the running viewer and what to expect, in the PR template's shape,
+  a step cut to 400 characters. Any web address in a step is replaced by
+  `[link removed]`: anyone can write an issue or a comment, and a step
+  shown under the Hub's name must not send a tester to a site or a grid
+  they don't know (the prompt asks for none, and for no account or
+  password either).
+- **In the background**: a draft can take longer than the proxy in front
+  of the Hub waits for an answer (nginx's 60 seconds), so the page asks
+  again every 3 seconds while it runs, and the QA may leave it. One draft
+  at a time per issue; one under way for 5 minutes is taken for stuck. A
+  failure says why on the page until the next draft (kept in memory: a
+  restart forgets it, and a draft under way).
 - **Kept in the Hub**, one per issue (`qa_drafted_steps`): a redraft
-  replaces it, a failed one keeps the draft before. Nothing reaches GitHub.
-  It stands in for the PR's steps on the bench, the test page and the MCP
-  `test_bench` tool, said to be drafted by the Hub, from which PR, at whose
-  ask and with what hint: never as the PR author's. A draft from another
-  fix PR than the one the issue has now stands in no more; once the PR's
-  author writes a How to test, theirs come first again.
+  replaces it, a failed one keeps the draft before. The Hub writes nothing
+  of it to GitHub. It stands in for the PR's steps on the bench, the test
+  page and the MCP `test_bench` tool, said to be drafted by the Hub, from
+  which PR, at whose ask and with what hint: never as the PR author's. A
+  test following them knows it (`qa_runs.steps_drafted`), and its report
+  says the steps were drafted from the issue and the fix's changes, the fix
+  PR having no How to test. A draft from another fix PR than the one the
+  issue has now stands in no more; once the PR's author writes a How to
+  test, theirs come first again (a test under way is offered them).
 - **Cost**: each draft's tokens are kept with the Showcase's
   (`showcase_usage`, kind `steps`), and Settings shows them as **QA test
   steps** ([Showcase](showcase.md#usage-and-cost)). A draft of a mid-sized

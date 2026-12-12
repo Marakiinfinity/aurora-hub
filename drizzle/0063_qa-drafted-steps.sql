@@ -7,3 +7,5 @@ CREATE TABLE "qa_drafted_steps" (
 	"model" text NOT NULL,
 	"at" timestamp with time zone DEFAULT now() NOT NULL
 );
+--> statement-breakpoint
+ALTER TABLE "qa_runs" ADD COLUMN "steps_drafted" boolean DEFAULT false NOT NULL;

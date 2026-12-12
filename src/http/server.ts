@@ -57,7 +57,7 @@ export interface ServerDeps {
    */
   drafter?: Pick<ShowcaseDrafter, 'redraft' | 'planRelease' | 'backfillOverview' | 'lastBackfill' | 'startBackfill'>;
   /** Drafts test steps for a QA when a fix PR gives none (a Claude API key and a GitHub reader). */
-  stepsDrafter?: Pick<StepsDrafter, 'draft'>;
+  stepsDrafter?: Pick<StepsDrafter, 'start' | 'state'>;
   /** The write path (docs/writes.md): its switches, and the worker to wake when a write is queued. */
   writes?: {
     claims: boolean;

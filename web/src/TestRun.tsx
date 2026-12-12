@@ -19,6 +19,7 @@ import {
   noPass,
   progressOf,
   reportDraft,
+  stepsChanged,
   type Verdict,
   verdictHead,
   withVerdict,
@@ -86,6 +87,8 @@ export function TestRunPage({ number }: { number: number }) {
   const { data, error } = useQuery<TestPage>({
     queryKey: key,
     staleTime: 10_000,
+    // Steps the Hub drafts in the background: asked again until they are there, or failed.
+    refetchInterval: (q) => (q.state.data?.draftRun?.state === 'running' ? 3_000 : false),
     retry: (n, e) => n < 2 && !/^4\d\d$/.test((e as Error).message),
     queryFn: async ({ signal }) => {
       const r = await fetch(`/api/qa/test/${number}`, { signal });
@@ -220,6 +223,8 @@ function DraftSteps({ n, data, queryKey }: { n: number; data: TestPage; queryKey
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const d = data.drafted;
+  const running = data.draftRun?.state === 'running';
+  const failed = data.draftRun?.state === 'failed' ? data.draftRun.error : null;
   const from = data.fix ? `the issue, its comments and PR #${data.fix.number}'s changes` : 'the issue and its comments';
   const draft = async () => {
     setBusy(true);
@@ -234,7 +239,7 @@ function DraftSteps({ n, data, queryKey }: { n: number; data: TestPage; queryKey
       if (!r.ok)
         throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `${r.status}`);
       const got = (await r.json()) as TestPage;
-      // A save answered while it drafted stays: the later run wins.
+      // A save answered meanwhile stays: the later run wins. The page then asks until the draft is done.
       qc.setQueryData<TestPage>(queryKey, (have) => ({ ...got, run: later(have?.run, got.run) }));
       setHint('');
     } catch (e) {
@@ -273,21 +278,24 @@ function DraftSteps({ n, data, queryKey }: { n: number; data: TestPage; queryKey
         <input
           value={hint}
           maxLength={HINT_MAX}
-          disabled={busy}
+          disabled={busy || running}
           placeholder="What to focus on (optional)"
           aria-label="What to focus on"
           onChange={(e) => setHint(e.target.value)}
         />
-        <button type="button" className="button" disabled={busy} onClick={draft}>
-          {busy ? 'Drafting…' : d ? 'Redraft' : 'Draft test steps'}
+        <button type="button" className="button" disabled={busy || running} onClick={draft}>
+          {busy || running ? 'Drafting…' : d ? 'Redraft' : 'Draft test steps'}
         </button>
       </div>
-      {busy ? (
-        <p className="muted test-start-text">Reading the issue and the changes: this takes a minute or two.</p>
+      {running && data.draftRun?.state === 'running' ? (
+        <p className="muted test-start-text" role="status">
+          Reading the issue and the changes, started <Since at={data.draftRun.since} />: this takes a minute or two. You
+          can leave the page; the steps will be here.
+        </p>
       ) : null}
-      {error ? (
+      {error || failed ? (
         <p className="test-error" role="alert">
-          {error}
+          {error ?? failed}
         </p>
       ) : null}
     </section>
@@ -495,11 +503,13 @@ function RunForm({
       {next ? (
         <div className="test-changed" role="status">
           <span>
-            {next.drafted
-              ? `The Hub drafted ${count(next.steps.length)} for this test.`
-              : next.pr !== run.prNumber
-                ? `PR #${next.pr} now fixes it, with ${count(next.steps.length)}.`
-                : `PR #${next.pr}'s How to test changed since you started (${count(next.steps.length)} now).`}
+            {next.drafted && next.pr !== run.prNumber && !stepsChanged(run.steps, next.steps)
+              ? `PR #${next.pr} now fixes it, with no steps of its own: the Hub's drafted steps stay.`
+              : next.drafted
+                ? `The Hub drafted ${count(next.steps.length)} for this test.`
+                : next.pr !== run.prNumber
+                  ? `PR #${next.pr} now fixes it, with ${count(next.steps.length)}.`
+                  : `PR #${next.pr}'s How to test changed since you started (${count(next.steps.length)} now).`}
           </span>
           <button type="button" className="button" onClick={takeNewSteps}>
             Use the new steps
@@ -746,7 +756,8 @@ function Report({
         )}
       </section>
     );
-  const draftOf = (v: Verdict) => reportDraft({ verdict: v, fixes: info.fixes, steps: run.steps, ...state });
+  const draftOf = (v: Verdict) =>
+    reportDraft({ verdict: v, fixes: info.fixes, steps: run.steps, drafted: run.drafted, ...state });
   // Pass needs a clean checklist, as the page shows it now (the server checks the saved one).
   const whyNot = noPass(state.outcomes);
   const drafted = verdict ? draftOf(verdict) : '';

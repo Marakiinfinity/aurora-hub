@@ -311,16 +311,18 @@ their tests under way on issues the bench no longer shows, as
 (whether the reader runs it: the QA the board gives it to), `fix` (as the
 bench's, for that QA only; else null), `drafted` (the steps the Hub drafted
 when the fix PR gives none, as the bench's: for that QA only; else null),
-`drafting` (whether they may ask for a draft: the QA given it, the fix
-giving no steps, a Hub that drafts), `builds` (`{ tag, name, url,
+`drafting` (whether they may ask for a draft: the QA given it, on their
+bench, the fix giving no steps and not saying there is nothing to test, a
+Hub that drafts), `draftRun` (the draft under way, or the last that failed,
+as the POST below gives it; else null), `builds` (`{ tag, name, url,
 publishedAt, kind }`, `kind` `nightly` or `stable`), `run` (the reader's
 under way, or null), `newSteps` (`{ pr, steps, drafted }` when the steps to
 follow, the fix PR's or else the Hub's draft (`drafted` true), are no longer
 those the run started from; else null), `lastEnvironment` and
 `history` (the issue's other runs, everyone's, the latest first, 20 at
-most). A run is `{ id, login, state, prNumber, steps, outcomes, build,
-environment, notes, startedAt, updatedAt, endedAt, progress, revision,
-verdict, report }`:
+most). A run is `{ id, login, state, prNumber, steps, drafted, outcomes,
+build, environment, notes, startedAt, updatedAt, endedAt, progress,
+revision, verdict, report }` (`drafted`: its steps are the Hub's draft):
 `revision` one more at each change, `state`
 `open`, `dropped` or `reported` (`verdict` `pass` or `fail`, and `report`
 `{ state, url, error }`, its comment's write: `queued`, `done` with its
@@ -353,12 +355,15 @@ Its changes, for the QA the board gives the issue to, from the Hub's page
   are the run's already.
 - `POST /api/qa/test/:number/steps` `{ hint? }` has the Hub draft test
   steps for the issue ([Drafted test steps](dashboard.md#drafted-test-steps)),
-  when the fix PR gives none: 201 with the page's answer, the draft in
-  `drafted`. `hint` what to focus on, 300 characters at most (400 past
-  that). 404 with `code` `off` on a Hub that drafts none, 409 with `code`
-  `own` (the fix PR gives its steps) or `busy` (a draft for the issue under
-  way), 502 with `code` `failed` and why (GitHub or the API failed, or the
-  answer was unusable): nothing kept, the draft before stays.
+  when the fix PR gives none, in the background: 202 with the page's
+  answer, `draftRun` `{ state: 'running', since }` until it ends, then the
+  draft in `drafted` (`draftRun` null), or `{ state: 'failed', error, at }`
+  with why (GitHub or the API failed, or the answer was unusable): nothing
+  kept, the draft before stays. `hint` what to focus on, 300 characters at
+  most (400 past that). 404 with `code` `off` on a Hub that drafts none,
+  409 with `code` `own` (the fix PR gives its steps, or says there is
+  nothing to test), `bench` (not on their bench: an epic) or `busy` (a
+  draft for the issue under way).
 - `POST /api/qa/test/:number/run/drop` drops it (204): kept in the history.
   Their own run, whatever the board says now; 409 with none under way.
 - `POST /api/qa/test/:number/run/report` posts their report (201, the page's

@@ -2,8 +2,10 @@
 // an issue given to them whose fix PR has no How to test, at their ask from
 // the test page. Reads the issue, its comments, the fix PR and its diff from
 // GitHub (reads only), asks the Claude API, and keeps the steps in the Hub
-// (qa_drafted_steps): nothing reaches GitHub. Their tokens are kept with the
-// Showcase's (showcase_usage, kind `steps`), for Settings. On only with
+// (qa_drafted_steps): the Hub writes nothing of them to GitHub. It runs in
+// the background, the page asking how it goes: a draft takes longer than
+// the proxy waits for an answer (nginx's 60 s). Their tokens are kept with
+// the Showcase's (showcase_usage, kind `steps`), for Settings. On only with
 // `secrets/anthropic_api_key`.
 
 import Anthropic from '@anthropic-ai/sdk';
@@ -31,7 +33,8 @@ import type { Tokens } from '../widgets/showcase-usage.js';
 
 /** The steps drafted, or why there are none; the tokens either way, as the API bills them. */
 export type StepsDrafted = ({ steps: TestStep[] } | { error: string; outage?: boolean }) & {
-  usage?: Tokens;
+  /** Each model's tokens: a fallback's too when the one asked declined, the declined attempt billed all the same. */
+  spent?: { model: string; tokens: Tokens }[];
   /** The model that answered: a fallback's when the one asked declined. */
   model?: string;
 };
@@ -46,9 +49,39 @@ const Answer = z.object({ steps: z.array(z.object({ step: z.string(), expect: z.
 const answerFormat = zodOutputFormat(Answer);
 
 /**
- * The Claude API, with the deployment's key. The QA waits on it in the
- * page: no retry, and a refusal falls back to the model's default chain.
- * `fetch` for the tests.
+ * Each attempt's tokens, by the model that made it: the API's iterations
+ * when a fallback ran (the top-level usage is the last attempt's only),
+ * else the answer's own.
+ */
+function spentOf(m: Anthropic.Beta.BetaMessage): { model: string; tokens: Tokens }[] {
+  const out = new Map<string, Tokens>();
+  const add = (model: string, t: Tokens | undefined) => {
+    if (!t) return;
+    const was = out.get(model);
+    out.set(
+      model,
+      was
+        ? {
+            input: was.input + t.input,
+            output: was.output + t.output,
+            cacheRead: was.cacheRead + t.cacheRead,
+            cacheWrite: was.cacheWrite + t.cacheWrite,
+          }
+        : t,
+    );
+  };
+  const steps = (m.usage.iterations ?? []).flatMap((i) =>
+    'model' in i && 'input_tokens' in i ? [{ model: i.model ?? STEPS_MODEL, usage: i }] : [],
+  );
+  if (steps.length) for (const i of steps) add(i.model, tokensOf(i.usage));
+  else add(m.model, tokensOf(m.usage));
+  return [...out].map(([model, tokens]) => ({ model, tokens }));
+}
+
+/**
+ * The Claude API, with the deployment's key. No retry: the QA asked and
+ * waits; a refusal falls back to the model's default chain. `fetch` for
+ * the tests.
  */
 export function claudeSteps(
   apiKey: string,
@@ -75,19 +108,19 @@ export function claudeSteps(
       if (err instanceof Anthropic.AnthropicError) return { error: 'the answer could not be read' };
       throw err;
     }
-    const usage = tokensOf(m.usage);
+    const spent = spentOf(m);
     const model = m.model;
-    if (m.stop_reason === 'refusal') return { error: 'the model declined', usage, model };
-    if (m.stop_reason === 'max_tokens') return { error: 'the answer was cut short', usage, model };
+    if (m.stop_reason === 'refusal') return { error: 'the model declined', spent, model };
+    if (m.stop_reason === 'max_tokens') return { error: 'the answer was cut short', spent, model };
     const text = m.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
     let raw: z.infer<typeof Answer>;
     try {
       raw = answerFormat.parse(text);
     } catch {
-      return { error: 'the answer could not be read', usage, model };
+      return { error: 'the answer could not be read', spent, model };
     }
     const steps = cleanSteps(raw);
-    return typeof steps === 'string' ? { error: steps, usage, model } : { steps, usage, model };
+    return typeof steps === 'string' ? { error: steps, spent, model } : { steps, spent, model };
   };
 }
 
@@ -103,6 +136,7 @@ interface GhComment {
 interface GhPull {
   title: string;
   body: string | null;
+  changed_files: number;
 }
 interface GhFile {
   filename: string;
@@ -160,6 +194,7 @@ export function githubSource(gh: GitHubApi, repo: { owner: string; name: string 
           deletions: f.deletions,
           patch: f.patch ?? null,
         })),
+        changedFiles: p.changed_files ?? files.length,
       };
     }
     return {
@@ -199,16 +234,75 @@ export interface StepsDrafterOptions {
 /** Why no steps were drafted: one under way for the issue already, or the source or the API failed. */
 export type StepsRefusal = { code: 'busy' | 'failed'; error: string };
 
+/** A draft under way for an issue, or the last one that failed: what the test page says. */
+export type DraftRun = { state: 'running'; since: string } | { state: 'failed'; error: string; at: string };
+
+/**
+ * A draft under way this long is taken for stuck (a GitHub read that never
+ * answers: Octokit has no timeout of its own): another may start. The API's
+ * own call gives up after 150 s.
+ */
+export const STUCK_MS = 5 * 60_000;
+
 export class StepsDrafter {
   /** The issues being drafted now: a second click waits for the first, never pays twice. */
-  private readonly busy = new Set<number>();
+  private readonly running = new Map<number, { since: Date; done: Promise<unknown> }>();
+  /** The last failure of each issue's draft, until the next one starts: kept in memory only. */
+  private readonly failed = new Map<number, { error: string; at: Date }>();
 
   constructor(private readonly o: StepsDrafterOptions) {}
 
   /**
+   * Starts drafting steps for `issue` in the background (src/http/qa-runs.ts
+   * answers at once, the page asks how it goes): `busy` while one is under
+   * way for it.
+   */
+  start(
+    issue: number,
+    fix: number | null,
+    hint: string | null,
+    by: string,
+    now = new Date(),
+  ): 'started' | StepsRefusal {
+    const on = this.running.get(issue);
+    if (on && now.getTime() - on.since.getTime() < STUCK_MS)
+      return { code: 'busy', error: 'steps are being drafted for this issue already' };
+    this.failed.delete(issue);
+    const run = { since: now, done: Promise.resolve() as Promise<unknown> };
+    run.done = this.draft(issue, fix, hint, by, now)
+      .then((got) => {
+        if ('code' in got) this.failed.set(issue, { error: got.error, at: new Date() });
+      })
+      .catch((err) => {
+        this.o.onError?.(`no test steps for #${issue}`, err);
+        this.failed.set(issue, { error: 'No steps drafted: the Hub failed.', at: new Date() });
+      })
+      .finally(() => {
+        // A stuck one taken over by another leaves that one's place alone.
+        if (this.running.get(issue) === run) this.running.delete(issue);
+      });
+    this.running.set(issue, run);
+    return 'started';
+  }
+
+  /** The draft under way for `issue`, or its last failure; null with neither. */
+  state(issue: number, now = new Date()): DraftRun | null {
+    const on = this.running.get(issue);
+    if (on && now.getTime() - on.since.getTime() < STUCK_MS) return { state: 'running', since: on.since.toISOString() };
+    const f = this.failed.get(issue);
+    return f ? { state: 'failed', error: f.error, at: f.at.toISOString() } : null;
+  }
+
+  /** Once the draft under way for `issue`, if any, has ended: for the tests, and a server stopping. */
+  async idle(issue?: number): Promise<void> {
+    const runs = issue == null ? [...this.running.values()] : [this.running.get(issue)].filter((r) => !!r);
+    await Promise.all(runs.map((r) => r?.done));
+  }
+
+  /**
    * Drafts steps for `issue` from its fix PR `fix` (null: none), at `by`'s
    * ask with their hint, and keeps them as the issue's: the draft before is
-   * replaced only by a good one.
+   * replaced only by a good one. `start` runs it in the background.
    */
   async draft(
     issue: number,
@@ -217,44 +311,38 @@ export class StepsDrafter {
     by: string,
     now = new Date(),
   ): Promise<DraftedSteps | StepsRefusal> {
-    if (this.busy.has(issue)) return { code: 'busy', error: 'steps are being drafted for this issue already' };
-    this.busy.add(issue);
+    let source: StepsSource;
     try {
-      let source: StepsSource;
-      try {
-        source = await this.o.read(issue, fix);
-      } catch (err) {
-        this.o.onError?.(`no test steps for #${issue}: GitHub could not be read`, err);
-        return { code: 'failed', error: 'GitHub could not be read: try again in a while' };
-      }
-      const asked = hint?.trim().slice(0, HINT_MAX) || null;
-      let answer: StepsDrafted;
-      try {
-        answer = await this.o.draftWith(source, asked);
-      } catch (err) {
-        this.o.onError?.(`no test steps for #${issue}`, err);
-        answer = { error: 'drafting failed', outage: true };
-      }
-      if (answer.usage)
-        await recordUsage(this.o.db, 'steps', answer.model ?? STEPS_MODEL, answer.usage, now).catch((err) =>
-          this.o.onError?.('test steps usage not kept', err),
-        );
-      if ('error' in answer) return { code: 'failed', error: `No steps drafted: ${answer.error}.` };
-      const row = {
-        prNumber: fix,
-        steps: answer.steps,
-        by: by.toLowerCase(),
-        hint: asked,
-        model: answer.model ?? STEPS_MODEL,
-        at: now.toISOString(),
-      };
-      await this.o.db
-        .insert(qaDraftedSteps)
-        .values({ issueNumber: issue, ...row })
-        .onConflictDoUpdate({ target: qaDraftedSteps.issueNumber, set: row });
-      return row;
-    } finally {
-      this.busy.delete(issue);
+      source = await this.o.read(issue, fix);
+    } catch (err) {
+      this.o.onError?.(`no test steps for #${issue}: GitHub could not be read`, err);
+      return { code: 'failed', error: 'No steps drafted: GitHub could not be read. Try again in a while.' };
     }
+    const asked = hint?.trim().slice(0, HINT_MAX) || null;
+    let answer: StepsDrafted;
+    try {
+      answer = await this.o.draftWith(source, asked);
+    } catch (err) {
+      this.o.onError?.(`no test steps for #${issue}`, err);
+      answer = { error: 'drafting failed', outage: true };
+    }
+    for (const s of answer.spent ?? [])
+      await recordUsage(this.o.db, 'steps', s.model, s.tokens, now).catch((err) =>
+        this.o.onError?.('test steps usage not kept', err),
+      );
+    if ('error' in answer) return { code: 'failed', error: `No steps drafted: ${answer.error}.` };
+    const row = {
+      prNumber: fix,
+      steps: answer.steps,
+      by: by.toLowerCase(),
+      hint: asked,
+      model: answer.model ?? STEPS_MODEL,
+      at: now.toISOString(),
+    };
+    await this.o.db
+      .insert(qaDraftedSteps)
+      .values({ issueNumber: issue, ...row })
+      .onConflictDoUpdate({ target: qaDraftedSteps.issueNumber, set: row });
+    return row;
   }
 }

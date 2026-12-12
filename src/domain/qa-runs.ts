@@ -209,6 +209,8 @@ export function reportDraft(r: {
   environment: string;
   fixes: readonly number[];
   steps: readonly TestStep[];
+  /** The steps are the Hub's draft, the fix PR giving none: said, so no one takes them for the PR's. */
+  drafted?: boolean;
   outcomes: readonly StepOutcome[];
   notes: string;
 }): string {
@@ -216,6 +218,8 @@ export function reportDraft(r: {
   const lines = [`${verdictHead(r.verdict)}${build ? ` on \`${build}\`` : ''}`];
   if (r.environment.trim()) lines.push(`Environment: ${r.environment.trim().replace(/\s*\n\s*/g, ' ')}`);
   if (r.fixes.length) lines.push(`Fix: ${r.fixes.map((n) => `#${n}`).join(', ')}`);
+  if (r.drafted && r.steps.length)
+    lines.push("Steps: drafted from the issue and the fix's changes, the fix PR having no How to test");
   const out = [lines.join('\n')];
   if (r.steps.length)
     out.push(

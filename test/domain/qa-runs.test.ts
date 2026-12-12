@@ -222,6 +222,21 @@ describe('the report', () => {
     expect(
       reportDraft({ verdict: 'pass', build: '', environment: '', fixes: [], steps: [], outcomes: [], notes: '' }),
     ).toBe('**QA: ✅ Pass**\n\nNo How to test steps in the fix PR.');
+    // The Hub's drafted steps are said to be drafted: no one takes them for the PR's.
+    expect(
+      reportDraft({
+        verdict: 'pass',
+        build: '',
+        environment: '',
+        fixes: [60],
+        steps: [A],
+        drafted: true,
+        outcomes: [o('passed')],
+        notes: '',
+      }),
+    ).toBe(
+      "**QA: ✅ Pass**\nFix: #60\nSteps: drafted from the issue and the fix's changes, the fix PR having no How to test\n\n1. ✅ Passed: Open the map.\n   Expect: the region shows.",
+    );
   });
 
   it('keeps only the marker the Hub adds: any other is taken out of the text', () => {

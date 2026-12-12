@@ -93,7 +93,16 @@ export async function lastEnvironment(db: Db, login: string): Promise<string> {
 /** Starts their run of the issue, or gives the one already open (one at a time: the owner's choice). */
 export async function startRun(
   db: Db,
-  r: { issue: number; login: string; prNumber: number | null; steps: TestStep[]; build: string; environment: string },
+  r: {
+    issue: number;
+    login: string;
+    prNumber: number | null;
+    steps: TestStep[];
+    /** The Hub's drafted steps, the fix PR giving none. */
+    drafted?: boolean;
+    build: string;
+    environment: string;
+  },
 ): Promise<{ run: RunRow; started: boolean }> {
   // Twice at most: a drop between a refused insert and the read leaves room for a new one.
   for (let tries = 0; tries < 2; tries++) {
@@ -105,7 +114,16 @@ export async function startRun(
 
 async function tryStart(
   db: Db,
-  r: { issue: number; login: string; prNumber: number | null; steps: TestStep[]; build: string; environment: string },
+  r: {
+    issue: number;
+    login: string;
+    prNumber: number | null;
+    steps: TestStep[];
+    /** The Hub's drafted steps, the fix PR giving none. */
+    drafted?: boolean;
+    build: string;
+    environment: string;
+  },
 ): Promise<{ run: RunRow; started: boolean } | null> {
   const inserted = await db
     .insert(qaRuns)
@@ -114,6 +132,7 @@ async function tryStart(
       login: lower(r.login),
       prNumber: r.prNumber,
       steps: r.steps,
+      stepsDrafted: !!r.drafted,
       outcomes: emptyOutcomes(r.steps),
       build: r.build,
       environment: r.environment,
@@ -163,13 +182,17 @@ export async function changeRun(
   });
 }
 
-/** Moves their open run to the fix PR's current steps, keeping what still applies; null with no open run. */
+/**
+ * Moves their open run to the steps to follow now (the fix PR's, or the
+ * Hub's draft: `drafted`), keeping what still applies; null with no open run.
+ */
 export async function useSteps(
   db: Db,
   issue: number,
   login: string,
   prNumber: number | null,
   steps: TestStep[],
+  drafted = false,
 ): Promise<{ run: RunRow; kept: number; cleared: number } | null> {
   return db.transaction(async (tx) => {
     const [row] = await tx
@@ -184,6 +207,7 @@ export async function useSteps(
       .set({
         prNumber,
         steps,
+        stepsDrafted: drafted,
         outcomes: moved.outcomes,
         updatedAt: new Date().toISOString(),
         revision: sql`${qaRuns.revision} + 1`,

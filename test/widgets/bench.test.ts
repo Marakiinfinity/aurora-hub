@@ -2,7 +2,8 @@
 // is, the builds that carry it, the latest builds and the crashes since.
 
 import { describe, expect, it } from 'vitest';
-import { type BenchFix, buildBench } from '../../src/widgets/bench.js';
+import type { DraftedSteps } from '../../src/domain/steps-draft.js';
+import { type BenchFix, buildBench, stepsOf } from '../../src/widgets/bench.js';
 import type { Snapshot } from '../../src/widgets/model.js';
 import { EMPTY_PHASE2, type SnapshotBoardIssue, type SnapshotRelease } from '../../src/widgets/phase2.js';
 
@@ -189,5 +190,52 @@ describe('the Test bench', () => {
     const all = [...b.ready, ...b.notInBuild, ...b.coming];
     expect(all.find((i) => i.number === 3)?.run).toEqual({ done: 1, total: 2 });
     expect(all.filter((i) => i.number !== 3).every((i) => i.run === null)).toBe(true);
+  });
+});
+
+describe('the Hub’s drafted steps on the bench', () => {
+  const drafted = (prNumber: number | null): DraftedSteps => ({
+    steps: [{ number: 1, step: 'Open the map.', expect: 'it shows.' }],
+    prNumber,
+    by: 'ann',
+    at: '2026-11-27T00:00:00Z',
+    hint: null,
+    model: 'claude-sonnet-5-5',
+  });
+  const withDrafts = (d: [number, DraftedSteps][], f = fixes) =>
+    buildBench('ann', snap(), f, RELEASES, NOW, new Map(), new Map(), new Map(d), true);
+  const item = (b: ReturnType<typeof withDrafts>, n: number) =>
+    [...b.ready, ...b.notInBuild, ...b.coming].find((i) => i.number === n);
+
+  it('stand in for a fix with no steps when drafted from it, or from the issue alone', () => {
+    const b = withDrafts([
+      [2, drafted(20)],
+      [3, drafted(null)],
+      [5, drafted(null)],
+    ]);
+    expect(b.drafting).toBe(true);
+    expect(item(b, 2)?.drafted?.prNumber).toBe(20);
+    // Drafted from the issue before a PR fixed it: still the steps to follow.
+    expect(item(b, 3)?.drafted?.prNumber).toBeNull();
+    expect(item(b, 5)?.drafted).not.toBeNull();
+    expect(stepsOf(item(b, 3) as never)).toMatchObject({ pr: 30, drafted: true, steps: [{ step: 'Open the map.' }] });
+    expect(stepsOf(item(b, 5) as never)).toMatchObject({ pr: null, drafted: true });
+  });
+
+  it('stand in no more once drafted from another PR, or once the PR gives its own', () => {
+    const steps = [{ number: 1, step: 'Fly.', expect: '' }];
+    const b = withDrafts(
+      [
+        [2, drafted(19)],
+        [3, drafted(30)],
+      ],
+      [fix(20, '2026-11-25T10:00:00Z', [2]), { ...fix(30, '2026-11-28T09:00:00Z', [3]), steps }],
+    );
+    expect(item(b, 2)?.drafted).toBeNull();
+    expect(stepsOf(item(b, 2) as never)).toEqual({ pr: 20, steps: [], drafted: false });
+    expect(item(b, 3)?.drafted).toBeNull();
+    expect(stepsOf(item(b, 3) as never)).toEqual({ pr: 30, steps, drafted: false });
+    // No fix and no draft: nothing to follow.
+    expect(stepsOf(item(withDrafts([]), 5) as never)).toBeNull();
   });
 });

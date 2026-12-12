@@ -1,5 +1,5 @@
 {
-  "id": "8036a348-fcc2-4035-a576-18f2326b1988",
+  "id": "6eb1d96d-d6e5-4222-a768-cc70264deee5",
   "prevId": "3da79469-ab1c-4cf1-86b5-4fdfa83fcb94",
   "version": "7",
   "dialect": "postgresql",
@@ -2680,6 +2680,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
+        },
+        "steps_drafted": {
+          "name": "steps_drafted",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "outcomes": {
           "name": "outcomes",

@@ -35,6 +35,8 @@ export const PRICES: Readonly<Record<string, { input: number; output: number; ca
   'claude-haiku-5-5': { input: 0.1, output: 0.5 },
   // Its cache reads cost a twentieth of an input token, not a tenth.
   'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1 },
+  // Sonnet 5.5's fallback when it declines a draft of test steps.
+  'claude-sonnet-5': { input: 2, output: 10 },
 };
 /** A cache read costs a tenth of an input token (unless the model lists its own), a write a quarter more. */
 const CACHE_READ = 0.1;
