@@ -15,6 +15,7 @@ import type { ShowcaseDrafter } from '../showcase/drafter.js';
 import { webhookRoute } from '../webhooks/route.js';
 import type { WidgetService } from '../widgets/service.js';
 import { registerWork } from '../work/route.js';
+import { StartStore } from '../work/starts.js';
 import { registerAccess } from './access.js';
 import { registerAgentApi } from './agent.js';
 import { registerApi } from './api.js';
@@ -191,12 +192,15 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       bots: deps.bots ?? [],
       widgets: deps.widgets,
     });
+    // Start requests to PCs, an issue's or a PR's review (src/work/starts.ts).
+    const starts = new StartStore();
     const claims = reviewClaims({
       db: deps.db,
       repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
       widgets: deps.widgets,
       writes: { claims: !!deps.writes?.claims, queued: deps.writes?.queued },
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
+      starts,
     });
     await registerApi(app, {
       db: deps.db,
@@ -262,6 +266,8 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       widgets: deps.widgets,
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
       teamMembers: members,
+      starts,
+      reviewStarted: claims.reviewStarted,
     });
     await registerIdeas(app, {
       db: deps.db,

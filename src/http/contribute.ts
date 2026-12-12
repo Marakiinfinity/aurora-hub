@@ -6,10 +6,11 @@
 //   PUT    /api/contribute/claims/:number         claim an issue offered to you, open in a dev's Areas (devOffers),
 //                                                 or free under an epic (a dev, a maintainer or a contributor)
 //   DELETE /api/contribute/claims/:number         let your claim go; a planner: anyone's
-//   GET    /api/work/starts                       your PCs asking for tasks, and your start requests
+//   GET    /api/work/starts                       your PCs asking for tasks (and reviews), and your start requests
 //   POST   /api/work/starts {number, machine}     asks one of your PCs to start a task on an issue you may take
-//   GET    /api/work/starts/next?machine=         (report token) what waits for that PC
+//   GET    /api/work/starts/next?machine=&can=    (report token) what waits for that PC; can=review: reviews too
 //   PUT    /api/work/starts/:id                   (report token) the PC's answer; started: the Hub claims it
+//                                                 (a review: its PR's review, src/http/review-claims.ts)
 //
 // A claim counts as the assignment in the Hub, and takes the issue from
 // everyone else's offers; with `writes.claims` on it is queued as their
@@ -52,8 +53,13 @@ export interface ContributeOptions {
    * "I'm taking this one." may go as them, and the worker to wake.
    */
   writes?: { claims: boolean; status?: boolean; asPerson?: boolean; queued?: () => void };
-  /** Start requests to PCs (src/work/starts.ts): this process's own. */
+  /** Start requests to PCs (src/work/starts.ts): this process's own, shared with the reviews'. */
   starts?: StartStore;
+  /**
+   * A review started on one of their PCs: claims its review as the PR panel does
+   * (src/http/review-claims.ts); why not, or null once claimed or theirs already.
+   */
+  reviewStarted?: (user: Pick<SessionUser, 'login' | 'roles'>, number: number) => Promise<string | null>;
 }
 
 const startBody = z.object({ number: z.number().int().positive(), machine: machineName });
@@ -230,7 +236,7 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
   const now = () => Date.now();
   app.get('/api/work/starts', { preHandler: [app.requireSession, noStore] }, async (req) => {
     const id = user(req).id;
-    return { pcs: starts.pcs(id, now()), starts: starts.of(id, now()) };
+    return { pcs: starts.pcs(id, now()), reviewPcs: starts.pcs(id, now(), 'review'), starts: starts.of(id, now()) };
   });
   app.post('/api/work/starts', write, async (req, reply) => {
     const body = startBody.safeParse(req.body);
@@ -263,9 +269,10 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
     '/api/work/starts/next',
     { preHandler: [app.requireReporter, noStore], logLevel: 'warn' },
     async (req, reply) => {
-      const machine = machineName.safeParse((req.query as { machine?: unknown }).machine);
+      const q = req.query as { machine?: unknown; can?: unknown };
+      const machine = machineName.safeParse(q.machine);
       if (!machine.success) return reply.code(400).send({ error: 'machine: the PC name the reports use' });
-      return { starts: starts.forPc(user(req).id, machine.data, now()) };
+      return { starts: starts.forPc(user(req).id, machine.data, now(), q.can === 'review') };
     },
   );
   app.put(
@@ -278,7 +285,11 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
       const id = (req.params as { id: string }).id;
       const start = starts.settle(me.id, id, body.data, now());
       if (!start) return reply.code(404).send({ error: 'no such request waiting for this PC' });
-      if (start.state === 'started') {
+      if (start.state === 'started' && start.what === 'review') {
+        // Its review claimed as the PR panel's Claim does; another's claim meanwhile is said, not fought.
+        const why = o.reviewStarted ? await o.reviewStarted(me, start.number) : 'this Hub claims no reviews';
+        if (why) starts.noteClaim(me.id, id, why);
+      } else if (start.state === 'started') {
         const b = (await o.widgets.current()).board.find((x) => x.number === start.number);
         const assigned = b?.assignees.some((a) => a.toLowerCase() === me.login.toLowerCase());
         if (!assigned) {

@@ -5,6 +5,12 @@
 // session in the background on it (`claude --bg`), then says how it went.
 // Once started, the Hub claims the issue for them, as Claim does.
 //
+// A review starts the same way, on a PR someone else wrote (the owner's
+// choice): the PC makes or reuses the review's worktree, ../work/review-<n>,
+// and Claude reviews it there; once started, the Hub claims the review as the
+// PR panel's Claim does. Only a PC whose app says it can (`can=review`) is
+// offered a review: an older one would fail it.
+//
 // Held in this process's memory only, as the asks are (./asks.ts): a request
 // waits an hour for its PC, and the outcome stays an hour to be read. A PC is
 // offered while its tray asks for its requests (every few seconds with
@@ -23,7 +29,9 @@ export const START_FRESH_MS = 30_000;
 const WAITING_MAX = 5;
 const KEPT_MAX = 20;
 
-export type StartKind = 'feat' | 'fix';
+export type StartKind = 'feat' | 'fix' | 'chore';
+/** What a request starts: work on an issue, or a review of a PR. */
+export type StartWhat = 'issue' | 'review';
 export type StartState = 'asked' | 'started' | 'refused' | 'failed';
 
 /** What the PC is asked to start. */
@@ -35,6 +43,8 @@ export interface StartOrder {
   /** The task's name for new-task.ps1 (its folder ../work/<name>, its branch <kind>/<name>). */
   name: string;
   kind: StartKind;
+  /** A review is said; an issue is not, as the apps before reviews read every request as one. */
+  what?: 'review';
 }
 
 export interface Start extends StartOrder {
@@ -45,7 +55,7 @@ export interface Start extends StartOrder {
   error?: string;
   /** The background session's short id (`claude attach <id>`). */
   agent?: string;
-  /** Why the Hub couldn't claim it once started (someone else's meanwhile). */
+  /** Why the Hub couldn't claim it (the issue, or the PR's review) once started: someone else's meanwhile. */
   claim?: string;
 }
 
@@ -80,6 +90,9 @@ export function taskName(title: string, n: number): string {
   return name ? `${name}-${n}` : `issue-${n}`;
 }
 
+/** A review's worktree: one per PR, so a re-review finds it again. */
+export const reviewName = (n: number) => `review-${n}`;
+
 /** A bug is fixed; anything else is a feature. */
 export const taskKind = (issueType: string | null | undefined, labels: string[]): StartKind =>
   issueType?.toLowerCase() === 'bug' || labels.some((l) => l.toLowerCase() === 'bug') ? 'fix' : 'feat';
@@ -107,20 +120,20 @@ const oneLine = (s: string, max: number) =>
 
 export class StartStore {
   private starts: Held[] = [];
-  /** When each PC's tray last asked: `${userId}\n${machine}`. */
-  private polled = new Map<string, number>();
+  /** When each PC's tray last asked, and whether it takes reviews: `${userId}\n${machine}`. */
+  private polled = new Map<string, { at: number; review: boolean }>();
 
   private prune(now: number) {
     this.starts = this.starts.filter((s) => now - (s.settledAt ?? s.since) < START_WINDOW_MS);
-    for (const [k, at] of this.polled) if (now - at > START_FRESH_MS) this.polled.delete(k);
+    for (const [k, p] of this.polled) if (now - p.at > START_FRESH_MS) this.polled.delete(k);
   }
 
-  /** A person's PCs whose tray asks for requests now. */
-  pcs(userId: number, now: number): string[] {
+  /** A person's PCs whose tray asks for requests now; for a review, those that take one. */
+  pcs(userId: number, now: number, what: StartWhat = 'issue'): string[] {
     this.prune(now);
-    return [...this.polled.keys()]
-      .filter((k) => k.startsWith(`${userId}\n`))
-      .map((k) => k.slice(String(userId).length + 1))
+    return [...this.polled]
+      .filter(([k, p]) => k.startsWith(`${userId}\n`) && (what === 'issue' || p.review))
+      .map(([k]) => k.slice(String(userId).length + 1))
       .sort();
   }
 
@@ -133,11 +146,13 @@ export class StartStore {
       .map(({ userId: _, since: __, settledAt: ___, ...s }) => s);
   }
 
-  /** Asks the PC; the same issue already waiting on it is that request. Null over the limit. */
+  /** Asks the PC; the same issue or review already waiting on it is that request. Null over the limit. */
   ask(userId: number, machine: string, order: Omit<StartOrder, 'id'>, now: number): Start | null {
     this.prune(now);
     const mine = this.starts.filter((s) => s.userId === userId);
-    const same = mine.find((s) => s.state === 'asked' && s.machine === machine && s.number === order.number);
+    const same = mine.find(
+      (s) => s.state === 'asked' && s.machine === machine && s.number === order.number && s.what === order.what,
+    );
     if (same) return this.of(userId, now).find((s) => s.id === same.id) ?? null;
     if (mine.filter((s) => s.state === 'asked').length >= WAITING_MAX) return null;
     const held: Held = {
@@ -161,13 +176,21 @@ export class StartStore {
     return out;
   }
 
-  /** The PC's tray asking: what waits for it, and it is offered from now on. */
-  forPc(userId: number, machine: string, now: number): StartOrder[] {
-    this.polled.set(`${userId}\n${machine}`, now);
+  /** The PC's tray asking: what waits for it, and it is offered from now on (for reviews, if it takes them). */
+  forPc(userId: number, machine: string, now: number, review = false): StartOrder[] {
+    this.polled.set(`${userId}\n${machine}`, { at: now, review });
     this.prune(now);
     return this.starts
-      .filter((s) => s.userId === userId && s.machine === machine && s.state === 'asked')
-      .map(({ id, number, title, url, name, kind }) => ({ id, number, title, url, name, kind }));
+      .filter((s) => s.userId === userId && s.machine === machine && s.state === 'asked' && (review || !s.what))
+      .map(({ id, number, title, url, name, kind, what }) => ({
+        id,
+        number,
+        title,
+        url,
+        name,
+        kind,
+        ...(what ? { what } : {}),
+      }));
   }
 
   /** The PC's answer to one of its requests, once; the request as it now stands, or null. */
@@ -186,7 +209,7 @@ export class StartStore {
     return out;
   }
 
-  /** Why the Hub couldn't claim a request's issue once it started. */
+  /** Why the Hub couldn't claim a request's issue, or its PR's review, once it started. */
   noteClaim(userId: number, id: string, why: string) {
     const held = this.starts.find((x) => x.id === id && x.userId === userId);
     if (held) held.claim = why;
