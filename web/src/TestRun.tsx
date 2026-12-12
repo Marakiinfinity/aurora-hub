@@ -4,7 +4,9 @@
 // goes, so the run picks up on another device. The QA the board gives the
 // issue to runs it; anyone else whose QA access shows it reads the runs.
 // Its report, Pass or Fail, is posted from here as the tester's comment
-// (#101, PR 9a). From GET /api/qa/test/<n> (src/http/qa-runs.ts).
+// (#101, PR 9a). When the fix PR gives no steps, the QA has the Hub draft
+// them (src/qa/steps-drafter.ts). From GET /api/qa/test/<n>
+// (src/http/qa-runs.ts).
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
@@ -21,6 +23,7 @@ import {
   verdictHead,
   withVerdict,
 } from '../../src/domain/qa-runs';
+import { HINT_MAX } from '../../src/domain/steps-draft';
 import { Shell, Status, useTitle } from './Pages';
 import { PersonLink } from './PersonLink';
 import { follow, signIn } from './route';
@@ -162,6 +165,7 @@ function TestBody({ n, data, queryKey }: { n: number; data: TestPage; queryKey: 
           {message}
         </p>
       ) : null}
+      {data.drafting ? <DraftSteps n={n} data={data} queryKey={queryKey} /> : null}
       {data.mayTest && run ? (
         <RunForm key={run.id} n={n} data={data} run={run} queryKey={queryKey} />
       ) : data.mayTest ? (
@@ -169,9 +173,13 @@ function TestBody({ n, data, queryKey }: { n: number; data: TestPage; queryKey: 
           <p className="test-start-text">
             {fix?.steps.length
               ? `${fix.steps.length} step${fix.steps.length === 1 ? '' : 's'} from PR #${fix.number}, each with what to expect.`
-              : fix?.notApplicable
-                ? `PR #${fix.number} has no steps: “${fix.notApplicable}”. Follow the issue.`
-                : 'No steps from a fix PR: follow the issue, and note what you did.'}
+              : data.drafted
+                ? `The ${data.drafted.steps.length} step${data.drafted.steps.length === 1 ? '' : 's'} the Hub drafted, each with what to expect: check them against the issue as you go.`
+                : fix?.notApplicable
+                  ? `PR #${fix.number} has no steps: “${fix.notApplicable}”. Follow the issue.`
+                  : data.drafting
+                    ? 'No steps yet: have the Hub draft them above, or follow the issue and note what you did.'
+                    : 'No steps from a fix PR: follow the issue, and note what you did.'}
           </p>
           <p className="test-start-text muted">
             Each result is saved as you go: you can carry on from another device.
@@ -197,6 +205,92 @@ function TestBody({ n, data, queryKey }: { n: number; data: TestPage; queryKey: 
       )}
       {data.history.length ? <History runs={data.history} title="Runs" /> : null}
     </div>
+  );
+}
+
+/**
+ * The Hub's steps, when the fix PR gives none: drafted from the issue, its
+ * comments and the PR's changes at the QA's ask, redrafted with a hint of
+ * what to focus on. Said to be the Hub's, never the PR author's. A test
+ * under way is offered them as new steps.
+ */
+function DraftSteps({ n, data, queryKey }: { n: number; data: TestPage; queryKey: (string | number)[] }) {
+  const qc = useQueryClient();
+  const [hint, setHint] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const d = data.drafted;
+  const from = data.fix ? `the issue, its comments and PR #${data.fix.number}'s changes` : 'the issue and its comments';
+  const draft = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await fetch(`/api/qa/test/${n}/steps`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ hint: hint.trim() || null }),
+      });
+      if (r.status === 401) signIn();
+      if (!r.ok)
+        throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `${r.status}`);
+      const got = (await r.json()) as TestPage;
+      // A save answered while it drafted stays: the later run wins.
+      qc.setQueryData<TestPage>(queryKey, (have) => ({ ...got, run: later(have?.run, got.run) }));
+      setHint('');
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="card test-draft" aria-label="Drafted steps">
+      <p className="test-start-text">
+        {d ? (
+          <>
+            {`${d.steps.length} step${d.steps.length === 1 ? '' : 's'} drafted by the Hub from ${d.prNumber ? `PR #${d.prNumber}` : 'the issue'}, asked by `}
+            <PersonLink login={d.by} /> <Since at={d.at} />
+            {d.hint ? ` · focus: “${d.hint}”` : ''}. Not written by the PR's author: check them against the issue.
+          </>
+        ) : (
+          `${data.fix ? `PR #${data.fix.number} gives no test steps.` : 'No PR gives test steps.'} The Hub can draft them from ${from}.`
+        )}
+      </p>
+      {d && !data.run ? (
+        <details className="bench-steps">
+          <summary>The drafted steps</summary>
+          <ol>
+            {d.steps.map((s) => (
+              <li key={s.number}>
+                <span>{s.step}</span>
+                {s.expect ? <span className="bench-expect">Expect: {s.expect}</span> : null}
+              </li>
+            ))}
+          </ol>
+        </details>
+      ) : null}
+      <div className="test-draft-ask">
+        <input
+          value={hint}
+          maxLength={HINT_MAX}
+          disabled={busy}
+          placeholder="What to focus on (optional)"
+          aria-label="What to focus on"
+          onChange={(e) => setHint(e.target.value)}
+        />
+        <button type="button" className="button" disabled={busy} onClick={draft}>
+          {busy ? 'Drafting…' : d ? 'Redraft' : 'Draft test steps'}
+        </button>
+      </div>
+      {busy ? (
+        <p className="muted test-start-text">Reading the issue and the changes: this takes a minute or two.</p>
+      ) : null}
+      {error ? (
+        <p className="test-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </section>
   );
 }
 
@@ -401,9 +495,11 @@ function RunForm({
       {next ? (
         <div className="test-changed" role="status">
           <span>
-            {next.pr !== run.prNumber
-              ? `PR #${next.pr} now fixes it, with ${count(next.steps.length)}.`
-              : `PR #${next.pr}'s How to test changed since you started (${count(next.steps.length)} now).`}
+            {next.drafted
+              ? `The Hub drafted ${count(next.steps.length)} for this test.`
+              : next.pr !== run.prNumber
+                ? `PR #${next.pr} now fixes it, with ${count(next.steps.length)}.`
+                : `PR #${next.pr}'s How to test changed since you started (${count(next.steps.length)} now).`}
           </span>
           <button type="button" className="button" onClick={takeNewSteps}>
             Use the new steps

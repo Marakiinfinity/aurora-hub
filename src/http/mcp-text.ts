@@ -356,14 +356,21 @@ function benchLine(i: BenchItem): string {
       i.epic && `epic: ${inert(i.epic)}`,
       i.run && `your test under way${i.run.total ? `: ${i.run.done} of ${i.run.total} steps` : ''}`,
       i.fix && !i.fix.steps.length && i.fix.notApplicable && `no test steps: “${inert(i.fix.notApplicable)}”`,
-      i.fix && !i.fix.steps.length && !i.fix.notApplicable && askedForSteps(i.fix.createdAt) && 'gives no test steps',
+      i.fix &&
+        !i.fix.steps.length &&
+        !i.fix.notApplicable &&
+        !i.drafted &&
+        askedForSteps(i.fix.createdAt) &&
+        'gives no test steps',
+      i.drafted &&
+        `test steps drafted by the Hub, not by the PR's author, from ${i.drafted.prNumber ? `PR #${i.drafted.prNumber}` : 'the issue'}`,
     ]) + benchSteps(i)
   );
 }
 
-/** The fix PR's How to test, as the bench shows it: one numbered line per step, under its issue. */
+/** The fix PR's How to test, else the Hub's draft, as the bench shows it: one numbered line per step, under its issue. */
 const benchSteps = (i: BenchItem) =>
-  (i.fix?.steps ?? [])
+  (i.fix?.steps.length ? i.fix.steps : (i.drafted?.steps ?? []))
     .map((s) => `\n  ${s.number}. ${inert(s.step)}${s.expect ? ` Expect: ${inert(s.expect)}` : ''}`)
     .join('');
 

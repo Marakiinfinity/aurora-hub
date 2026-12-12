@@ -1,14 +1,14 @@
 // A QA's Test bench (the QA page's Mine tab): the latest builds to download,
 // then the issues given to them by where the fix is, ready to test in a
 // build, not in a build yet, coming their way, each with the fix PR's How to
-// test steps; beside them the crashes since the nightly and their last 30
-// days. From GET /api/qa's `bench`
+// test steps (or the Hub's, drafted when the PR gives none); beside them
+// the crashes since the nightly and their last 30 days. From GET /api/qa's `bench`
 // (src/widgets/bench.ts); a fix's builds are placed by time
 // (src/domain/builds.ts).
 
 import { IconDownload } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
-import { askedForSteps } from '../../src/domain/pr-description';
+import { askedForSteps, type TestStep } from '../../src/domain/pr-description';
 import { follow } from './route';
 import { Since } from './time';
 import type { BenchItem, BenchModel } from './types';
@@ -87,7 +87,7 @@ export function Bench({ bench, done, days }: { bench: BenchModel; done: number; 
             empty="Nothing to test now."
           >
             {ready.map((i) => (
-              <ReadyRow key={i.number} i={i} />
+              <ReadyRow key={i.number} i={i} drafting={bench.drafting} />
             ))}
           </BenchSection>
           <BenchSection
@@ -108,7 +108,7 @@ export function Bench({ bench, done, days }: { bench: BenchModel; done: number; 
                 since={i.fix?.mergedAt ?? null}
                 sinceTitle="Fix merged"
               >
-                <TestSteps i={i} />
+                <TestSteps i={i} drafting={bench.drafting} />
                 {/* A run started while it was ready (a build pulled since): it carries on. */}
                 {i.run ? (
                   <p className="bench-links">
@@ -248,7 +248,7 @@ function fixed(i: BenchItem, then = ''): ReactNode {
 }
 
 /** Ready to test: what fixes it, the builds that carry the fix, and where to report. */
-function ReadyRow({ i }: { i: BenchItem }) {
+function ReadyRow({ i, drafting }: { i: BenchItem; drafting: boolean }) {
   return (
     <WorkRow
       kind="test"
@@ -271,7 +271,7 @@ function ReadyRow({ i }: { i: BenchItem }) {
       since={i.since}
       sinceTitle="In Waiting Review since"
     >
-      <TestSteps i={i} />
+      <TestSteps i={i} drafting={drafting} />
       <p className="bench-links">
         <TestLink i={i} />
         <a href={i.url} target="_blank" rel="noreferrer">
@@ -290,9 +290,23 @@ function ReadyRow({ i }: { i: BenchItem }) {
 /**
  * The fix PR's How to test steps (the Viewer's PR template), each with what
  * to expect, folded until opened; written by the PR's author, shown as text.
+ * When the PR gives none, the steps the Hub drafted at the QA's ask, said to
+ * be the Hub's; with none drafted, the way to draft them (`drafting`).
  */
-function TestSteps({ i }: { i: BenchItem }) {
-  if (!i.fix) return null;
+function TestSteps({ i, drafting }: { i: BenchItem; drafting: boolean }) {
+  const viewed = useViewAs();
+  if (i.drafted)
+    return (
+      <StepList
+        steps={i.drafted.steps}
+        summary={`How to test: ${count(i.drafted.steps.length)}, drafted by the Hub from ${
+          i.drafted.prNumber ? `PR #${i.drafted.prNumber}` : 'the issue'
+        }`}
+      />
+    );
+  // The Hub drafts them on the test page: not under View as, a read-only bench.
+  const draft = drafting && !viewed ? <DraftLink n={i.number} /> : null;
+  if (!i.fix) return draft ? <p className="muted bench-steps-none">No test steps. {draft}</p> : null;
   const { steps, notApplicable } = i.fix;
   if (notApplicable)
     return (
@@ -300,18 +314,22 @@ function TestSteps({ i }: { i: BenchItem }) {
         PR #{i.fix.number}, no steps: “{notApplicable}”
       </p>
     );
-  // A PR opened before the How to test rule was never asked for steps: nothing to say of it.
   if (!steps.length)
-    return askedForSteps(i.fix.createdAt) ? (
+    // A PR opened before the How to test rule was never asked for steps: nothing to say of it, but a draft.
+    return askedForSteps(i.fix.createdAt) || draft ? (
       <p className="muted bench-steps-none">
-        PR #{i.fix.number} gives no test steps: follow the issue, or ask its author for a How to test.
+        PR #{i.fix.number} gives no test steps: {draft ?? 'follow the issue, or ask its author for a How to test.'}
       </p>
     ) : null;
+  return <StepList steps={steps} summary={`How to test: ${count(steps.length)}, from PR #${i.fix.number}`} />;
+}
+
+const count = (n: number) => `${n} step${n === 1 ? '' : 's'}`;
+
+function StepList({ steps, summary }: { steps: TestStep[]; summary: string }) {
   return (
     <details className="bench-steps">
-      <summary>
-        How to test: {steps.length} step{steps.length === 1 ? '' : 's'}, from PR #{i.fix.number}
-      </summary>
+      <summary>{summary}</summary>
       <ol>
         {steps.map((s) => (
           <li key={s.number}>
@@ -321,6 +339,16 @@ function TestSteps({ i }: { i: BenchItem }) {
         ))}
       </ol>
     </details>
+  );
+}
+
+/** To the test page, where the Hub drafts the steps (web/src/TestRun.tsx). */
+function DraftLink({ n }: { n: number }) {
+  const path = `/qa/test/${n}`;
+  return (
+    <a href={path} onClick={follow(path)}>
+      have the Hub draft them
+    </a>
   );
 }
 

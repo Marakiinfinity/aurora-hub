@@ -9,6 +9,7 @@ import { IDEA_AREAS } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import { registerPush } from '../push/routes.js';
 import type { Vapid } from '../push/vapid.js';
+import type { StepsDrafter } from '../qa/steps-drafter.js';
 import type { Bus } from '../redis.js';
 import type { ShowcaseDrafter } from '../showcase/drafter.js';
 import { webhookRoute } from '../webhooks/route.js';
@@ -55,6 +56,8 @@ export interface ServerDeps {
    * shown to the editors only then, and redrafted with their hint.
    */
   drafter?: Pick<ShowcaseDrafter, 'redraft' | 'planRelease' | 'backfillOverview' | 'lastBackfill' | 'startBackfill'>;
+  /** Drafts test steps for a QA when a fix PR gives none (a Claude API key and a GitHub reader). */
+  stepsDrafter?: Pick<StepsDrafter, 'draft'>;
   /** The write path (docs/writes.md): its switches, and the worker to wake when a write is queued. */
   writes?: {
     claims: boolean;
@@ -239,6 +242,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       qaPick: panelWrites.qaPickFor,
       qaAssign: panelWrites.qaAssignFor,
       showcaseDrafts: !!deps.drafter,
+      stepsDrafting: !!deps.stepsDrafter,
     });
     await registerQaRuns(app, {
       db: deps.db,
@@ -248,6 +252,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
       writes: { issues: !!deps.writes?.issues, status: !!deps.writes?.status, queued: deps.writes?.queued },
       granted: deps.granted ?? null,
+      steps: deps.stepsDrafter,
     });
     await registerContribute(app, {
       db: deps.db,

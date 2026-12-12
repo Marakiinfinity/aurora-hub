@@ -11,11 +11,13 @@
 //   POST /api/qa/test/:n/run/report  post your report, Pass or Fail (PR 9a): your comment,
 //                                    then Pass closes the issue, Fail sends it back to Todo
 //   POST /api/qa/test/:n/run/draft   your agent's report drafted, for you to post (PR 10)
+//   POST /api/qa/test/:n/steps       test steps the Hub drafts, when the fix PR gives none
 //
 // Anyone whose QA access shows the issue reads it; only the QA the board's
 // QA field gives it to runs a test (the owner's choice), from the Hub's page
 // (a session, its exact Origin). Only the report writes to GitHub, through
 // the write path with `writes.issues` on, as the tester (docs/writes.md).
+// Drafted steps stay in the Hub (src/qa/steps-drafter.ts).
 
 import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -42,6 +44,7 @@ import {
   verdictHead,
   withoutMarkers,
 } from '../domain/qa-runs.js';
+import { HINT_MAX } from '../domain/steps-draft.js';
 import { draftOn, dropDraft, saveDraft } from '../issues/drafts.js';
 import {
   changeRun,
@@ -55,8 +58,9 @@ import {
   startRun,
   useSteps,
 } from '../qa/runs.js';
+import type { StepsDrafter } from '../qa/steps-drafter.js';
 import { iso } from '../state/pr-state-store.js';
-import { type BenchItem, benchItemOf } from '../widgets/bench.js';
+import { type BenchItem, benchItemOf, stepsOf } from '../widgets/bench.js';
 import { isEpic } from '../widgets/epics.js';
 import type { Snapshot } from '../widgets/model.js';
 import type { Viewer, WidgetService } from '../widgets/service.js';
@@ -74,6 +78,8 @@ export interface QaRunsOptions {
   writes?: { issues: boolean; status: boolean; queued?: () => void };
   /** Whether `userId` lets the Hub comment as them (src/auth/user-grants.ts); null: the Hub keeps no one's. */
   granted?: ((userId: number) => Promise<boolean>) | null;
+  /** Drafts test steps for a fix PR that gives none (a Claude API key); none: not offered. */
+  steps?: Pick<StepsDrafter, 'draft'>;
 }
 
 /** Builds offered to pick from: the latest that carry the fix. */
@@ -115,12 +121,19 @@ export interface TestPage {
   mayTest: boolean;
   /** The fix and its How to test, as their Test bench shows it: for the QA it is given to only. */
   fix: BenchItem['fix'];
+  /** The steps the Hub drafted, standing in for a How to test the fix lacks: for the QA it is given to only. */
+  drafted: BenchItem['drafted'];
+  /** Whether they may ask the Hub to draft steps: the QA it is given to, the fix giving none, and a Hub that drafts. */
+  drafting: boolean;
   /** The builds that carry the fix, newest first; with no merged fix, the latest nightly and stable. */
   builds: TestBuild[];
   /** Their run under way. */
   run: RunView | null;
-  /** The fix PR's steps when they are no longer the ones their run started from. */
-  newSteps: { pr: number; steps: TestStep[] } | null;
+  /**
+   * The steps to follow when they are no longer the ones their run started
+   * from: the fix PR's, or the Hub's draft (`drafted`) when the PR gives none.
+   */
+  newSteps: { pr: number | null; steps: TestStep[]; drafted: boolean } | null;
   /** The environment their last run gave: a new run starts from it. */
   lastEnvironment: string;
   /** The issue's runs, everyone's, their own open one aside, the latest first. */
@@ -190,9 +203,15 @@ export function buildsFor(
   );
 }
 
-/** A new fix PR, or its author's edit: the run's steps, or its PR, are no longer the fix's. */
-const newFix = (run: { prNumber: number | null; steps: TestStep[] }, fix: { number: number; steps: TestStep[] }) =>
-  run.prNumber !== fix.number || stepsChanged(run.steps, fix.steps);
+/**
+ * A new fix PR, its author's edit, or the Hub's steps drafted or redrafted:
+ * the run's steps, or its PR, are no longer the ones to follow (stepsOf).
+ */
+const newFix = (
+  run: { prNumber: number | null; steps: TestStep[] },
+  now: { pr: number | null; steps: TestStep[] } | null,
+): now is { pr: number | null; steps: TestStep[]; drafted: boolean } =>
+  !!now && (run.prNumber !== now.pr || stepsChanged(run.steps, now.steps));
 
 export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
   const origin = new URL(o.publicUrl).origin;
@@ -299,7 +318,7 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
   async function fixOf(viewer: Viewer, n: number, a: Access): Promise<Fix> {
     if (!a.mayTest) return { item: null, builds: [] };
     const inputs = await benchInputs(o, a.id, viewer.login, a.snap, a.full);
-    const item = benchItemOf(viewer.login, n, a.snap, inputs.fixes, inputs.releases);
+    const item = benchItemOf(viewer.login, n, a.snap, inputs.fixes, inputs.releases, inputs.drafted);
     return { item, builds: buildsFor(item, inputs.releases) };
   }
 
@@ -315,6 +334,7 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
     // Their own run, even once the issue is no longer theirs to test: they may still drop it.
     const run = await openRun(o.db, n, viewer.login);
     const fix = f.item?.fix ?? null;
+    const now = f.item ? stepsOf(f.item) : null;
     const history = (await runsOf(o.db, n)).filter((r) => r.id !== run?.id);
     const reports = await reportWrites(
       o.db,
@@ -331,9 +351,11 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
       },
       mayTest: a.mayTest,
       fix,
+      drafted: f.item?.drafted ?? null,
+      drafting: a.mayTest && !!o.steps && !fix?.steps.length,
       builds: f.builds,
       run: run ? viewOf(run) : null,
-      newSteps: run && a.mayTest && fix && newFix(run, fix) ? { pr: fix.number, steps: fix.steps } : null,
+      newSteps: run && a.mayTest && newFix(run, now) ? now : null,
       lastEnvironment: a.mayTest ? await lastEnvironment(o.db, viewer.login) : '',
       history: history.map((r) => viewOf(r, (r.reportWrite && reports.get(r.reportWrite)) || null)),
       report: run && a.mayTest ? await reportOf(userId, a, run) : null,
@@ -375,12 +397,13 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
     if (!t) return reply;
     const viewer = viewerOf(req);
     const f = await fixOf(viewer, t.n, t);
-    const fix = f.item?.fix ?? null;
+    // The fix PR's steps, else the Hub's draft.
+    const now = f.item ? stepsOf(f.item) : null;
     const { started } = await startRun(o.db, {
       issue: t.n,
       login: viewer.login,
-      prNumber: fix?.number ?? null,
-      steps: fix?.steps ?? [],
+      prNumber: now?.pr ?? null,
+      steps: now?.steps ?? [],
       // The build that brings the fix, as the bench names it; the tester changes it.
       build: f.item?.nightly?.tag ?? f.item?.stable?.tag ?? '',
       environment: await lastEnvironment(o.db, viewer.login),
@@ -412,10 +435,11 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
     const viewer = viewerOf(req);
     const run = await openRun(o.db, t.n, viewer.login);
     if (!run) return none(reply);
-    const fix = (await fixOf(viewer, t.n, t)).item?.fix;
-    if (!fix || !newFix(run, fix))
-      return reply.code(409).send({ error: "the fix PR's steps are the ones your test has", code: 'same' });
-    const moved = await useSteps(o.db, t.n, viewer.login, fix.number, fix.steps);
+    const item = (await fixOf(viewer, t.n, t)).item;
+    const now = item ? stepsOf(item) : null;
+    if (!newFix(run, now))
+      return reply.code(409).send({ error: 'your test has the steps to follow already', code: 'same' });
+    const moved = await useSteps(o.db, t.n, viewer.login, now.pr, now.steps);
     if (!moved) return none(reply);
     return { run: viewOf(moved.run), kept: moved.kept, cleared: moved.cleared };
   });
@@ -445,11 +469,8 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
     if (problems.length) return reply.code(422).send({ error: 'take out what the draft check found', problems });
     // The report is of the steps the fix PR gives now: new ones are taken first, results kept.
     const f = await fixOf(viewer, t.n, t);
-    const fix = f.item?.fix;
-    if (fix && newFix(run, fix))
-      return reply
-        .code(409)
-        .send({ error: "the fix PR's steps changed: use the new steps before reporting", code: 'steps' });
+    if (newFix(run, f.item ? stepsOf(f.item) : null))
+      return reply.code(409).send({ error: 'the steps changed: use the new steps before reporting', code: 'steps' });
     const info = await reportOf(userOf(req), t, run);
     const out = await reportRun(o.db, {
       issue: t.n,
@@ -501,6 +522,24 @@ export async function registerQaRuns(app: FastifyInstance, o: QaRunsOptions) {
       return reply.code(201).send({ issue: t.n, draft });
     },
   );
+
+  // Test steps the Hub drafts for them (src/qa/steps-drafter.ts), when the fix PR gives none: kept in the Hub,
+  // for every test of the issue. The QA it is given to, from the Hub's page: an agent doesn't spend on it.
+  app.post('/api/qa/test/:n/steps', changes, async (req, reply) => {
+    if (!o.steps) return reply.code(404).send({ error: 'this Hub drafts no test steps', code: 'off' });
+    const t = await tester(req, reply);
+    if (!t) return reply;
+    const viewer = viewerOf(req);
+    const body = (req.body ?? {}) as { hint?: unknown };
+    if (body.hint != null && (typeof body.hint !== 'string' || body.hint.length > HINT_MAX))
+      return reply.code(400).send({ error: `hint is text of at most ${HINT_MAX} characters` });
+    const f = await fixOf(viewer, t.n, t);
+    const fix = f.item?.fix ?? null;
+    if (fix?.steps.length) return reply.code(409).send({ error: `PR #${fix.number} gives its own steps`, code: 'own' });
+    const got = await o.steps.draft(t.n, fix?.number ?? null, (body.hint as string | undefined) ?? null, viewer.login);
+    if ('code' in got) return reply.code(got.code === 'busy' ? 409 : 502).send(got);
+    return send(reply.code(201), await page(viewer, userOf(req), t.n, { a: t, f: await fixOf(viewer, t.n, t) }));
+  });
 
   // Their own run, whatever the board says now: an issue closed or given to someone else leaves it to drop.
   app.post('/api/qa/test/:n/run/drop', changes, async (req, reply) => {

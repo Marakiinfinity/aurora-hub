@@ -2,9 +2,12 @@
 // the tokens the Claude API counted, and their price in dollars as
 // Anthropic lists it. Pure, for the server and the web app alike.
 
-/** What a call was for: the timer's draft, an editor's redraft, a release plan, the backfill's batch. */
-export type UsageKind = 'draft' | 'redraft' | 'plan' | 'backfill';
-export const USAGE_KINDS: readonly UsageKind[] = ['draft', 'redraft', 'plan', 'backfill'];
+/**
+ * What a call was for: the timer's draft, an editor's redraft, a release
+ * plan, the backfill's batch; a QA's test steps (src/qa/steps-drafter.ts).
+ */
+export type UsageKind = 'draft' | 'redraft' | 'plan' | 'backfill' | 'steps';
+export const USAGE_KINDS: readonly UsageKind[] = ['draft', 'redraft', 'plan', 'backfill', 'steps'];
 
 /** The tokens of one call, or of a sum of them. */
 export interface Tokens {
@@ -28,10 +31,12 @@ export const addTokens = (a: Tokens, b: Tokens): Tokens => ({
  * tokens, as every draft's is). A model not listed is counted in tokens,
  * with no price.
  */
-export const PRICES: Readonly<Record<string, { input: number; output: number }>> = {
+export const PRICES: Readonly<Record<string, { input: number; output: number; cacheRead?: number }>> = {
   'claude-haiku-5-5': { input: 0.1, output: 0.5 },
+  // Its cache reads cost a twentieth of an input token, not a tenth.
+  'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1 },
 };
-/** A cache read costs a tenth of an input token, a write a quarter more. */
+/** A cache read costs a tenth of an input token (unless the model lists its own), a write a quarter more. */
 const CACHE_READ = 0.1;
 const CACHE_WRITE = 1.25;
 /** The Batch API's: half of every token. */
@@ -43,7 +48,7 @@ export function costOf(model: string, t: Tokens, batch = false): number | null {
   if (!p) return null;
   const dollars =
     (t.input * p.input +
-      t.cacheRead * p.input * CACHE_READ +
+      t.cacheRead * (p.cacheRead ?? p.input * CACHE_READ) +
       t.cacheWrite * p.input * CACHE_WRITE +
       t.output * p.output) /
     1_000_000;

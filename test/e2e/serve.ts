@@ -9,6 +9,7 @@ import { seedConfigTeams } from '../../src/auth/sign-in-teams.js';
 import { UserGrants } from '../../src/auth/user-grants.js';
 import { buildServer } from '../../src/http/server.js';
 import { loadVapid } from '../../src/push/vapid.js';
+import { StepsDrafter } from '../../src/qa/steps-drafter.js';
 import { localBus } from '../../src/redis.js';
 import { ShowcaseDrafter } from '../../src/showcase/drafter.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
@@ -94,6 +95,23 @@ const app = await buildServer({
     }),
     // A Batch API that sends nothing: the fixtures have no release older than the drafted ones.
     batches: { submit: async () => 'msgbatch_e2e', state: async () => 'ended', results: async function* () {} },
+  }),
+  // Test steps drafted with stand-ins for GitHub and the Claude API: a hint adds a step (qa-steps.spec).
+  stepsDrafter: new StepsDrafter({
+    db,
+    read: async (n, f) => ({
+      issue: { number: n, title: `Issue ${n}`, body: null, comments: [] },
+      fix: f == null ? null : { number: f, title: `PR ${f}`, body: null, files: [] },
+    }),
+    draftWith: async (_s, hint) => ({
+      steps: [
+        { number: 1, step: 'Turn on Advanced Lighting in Preferences, Graphics.', expect: 'The sky shows clouds.' },
+        { number: 2, step: 'Stand in the sun on a region with clouds.', expect: 'Clouds cast moving shadows.' },
+        ...(hint ? [{ number: 3, step: `Check ${hint}.`, expect: 'It works as before.' }] : []),
+      ],
+      usage: { input: 9000, output: 700, cacheRead: 0, cacheWrite: 0 },
+      model: 'claude-sonnet-5-5',
+    }),
   }),
   bus,
   widgets,

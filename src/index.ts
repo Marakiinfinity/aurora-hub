@@ -25,6 +25,7 @@ import { Notifier } from './notify/notifier.js';
 import { webRoot } from './paths.js';
 import { Pusher } from './push/pusher.js';
 import { loadVapid } from './push/vapid.js';
+import { claudeSteps, githubSource, StepsDrafter } from './qa/steps-drafter.js';
 import { openRedis } from './redis.js';
 import { claudeBatches, claudeComplete, claudePlan, ShowcaseDrafter } from './showcase/drafter.js';
 import { recomputePrStates } from './state/pr-state-store.js';
@@ -288,6 +289,16 @@ const drafter = config.anthropicApiKey
     })
   : null;
 if (!drafter) log.info('no secrets/anthropic_api_key: the Showcase drafts no entries');
+// Test steps for a QA when a fix PR gives none (docs/dashboard.md): the key, and GitHub to read the issue and diff.
+const stepsDrafter =
+  config.anthropicApiKey && gh
+    ? new StepsDrafter({
+        db,
+        read: githubSource(gh, config.repo),
+        draftWith: claudeSteps(config.anthropicApiKey),
+        onError: (msg, err) => (err ? log.error({ err }, msg) : log.warn(msg)),
+      })
+    : undefined;
 
 const app = await buildServer({
   granted: grants ? async (id) => (await (grants as UserGrants).info(id)) !== null : undefined,
@@ -327,6 +338,7 @@ const app = await buildServer({
       : undefined,
   ideaAreas: config.ideas.areas,
   drafter: drafter ?? undefined,
+  stepsDrafter,
   logger: log,
   widgets,
   webRoot,
