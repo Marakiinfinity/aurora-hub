@@ -541,9 +541,12 @@ shows it in its side panel too. One button per PC when you have several.
 - **Needs** PowerShell 7 (`pwsh`) and Claude Code on the PC, found on its
   PATH or where their installers put them (`claude.exe`, or npm's
   `claude.cmd` on Windows), whose folders the programs it starts get on
-  their PATH too (`gh`, `cargo`). The task's output goes to a file, so a
+  their PATH too (`gh`, `cargo`). From the Linux AppImage, they get the
+  session's environment, not the AppImage's (its `LD_LIBRARY_PATH` broke
+  git's HTTPS fetch). The task's output goes to a file, so a
   process it leaves running never holds the app; past 20 minutes,
-  `new-task.ps1` and what it started are stopped.
+  `new-task.ps1` and what it started are stopped; a failure gives its last
+  line, without colours.
 
 The app's PCs only (0.3.0 and later).
 
