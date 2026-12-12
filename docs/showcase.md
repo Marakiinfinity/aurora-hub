@@ -170,7 +170,8 @@ few, else from the prompts' length.
 
 Settings shows the owners and the editors what the drafts used on the
 Claude API this month and the last (UTC): calls and tokens for the
-timer's drafts, the redrafts, the release plans and the batches, and their
+timer's drafts, the redrafts, the release plans and the batches, and the
+QAs' drafted test steps ([Drafted test steps](dashboard.md#drafted-test-steps)), and their
 cost at Anthropic's list prices (a batch's at half). It is an estimate:
 the bill is Anthropic's, and a call that failed before the API answered
 counts nothing. The tokens are kept by day, kind and model

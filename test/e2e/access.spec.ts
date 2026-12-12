@@ -133,7 +133,8 @@ test('a QA sees their QA work and the issues their rule lists, and nothing else'
   await expect(ready.locator('.bench-steps li').first()).toContainText(
     'Expect: they show in the order you opened them.',
   );
-  await expect(stage('Not in a build yet')).toContainText('PR #61 gives no test steps');
+  // No steps from its author; the Hub's, once qa-steps.spec has drafted them.
+  await expect(stage('Not in a build yet')).toContainText(/PR #61 gives no test steps|drafted by the Hub from PR #61/);
   await expect(stage('Not in a build yet')).toContainText('Cloud shadows render');
   await expect(stage('Coming your way')).toContainText('Teleport to a landmark');
   await expect(

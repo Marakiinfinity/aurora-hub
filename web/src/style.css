@@ -5693,6 +5693,33 @@ button.hp-opt:hover {
 .test-start-button {
   align-self: flex-start;
 }
+/* The Hub's drafted steps, when the fix PR gives none (DraftSteps). */
+.test-draft {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-4);
+}
+.test-draft-ask {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.test-draft-ask input {
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface-0);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-14);
+}
+.test-draft-ask input:focus-visible {
+  outline: 2px solid var(--violet-light);
+  outline-offset: 1px;
+}
 .test-changed {
   display: flex;
   flex-wrap: wrap;

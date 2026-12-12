@@ -482,6 +482,14 @@ describe('MCP Markdown', () => {
             nightly: null,
             stable: null,
             epic: null,
+            drafted: {
+              steps: [{ number: 1, step: 'Open the **sky** window.', expect: 'it opens.' }],
+              prNumber: 16,
+              by: 'qa',
+              at: '2026-12-04T00:00:00Z',
+              hint: null,
+              model: 'claude-sonnet-5-5',
+            },
           },
         ],
         coming: [
@@ -516,7 +524,10 @@ describe('MCP Markdown', () => {
     // No steps: the author's words, said when the PR was asked for them, nothing for an older one.
     expect(md).toContain('merged 2026-12-03 · no test steps: “\\_Not applicable: CI only.\\_”\n');
     expect(md).toContain('[#15](https://github.com/o/r/pull/15) merged 2026-12-03 · gives no test steps\n');
-    expect(md).toContain('[#16](https://github.com/o/r/pull/16) merged 2026-12-03\n');
+    // The Hub's steps for an older PR's, said to be the Hub's and made inert like the author's.
+    expect(md).toContain(
+      "[#16](https://github.com/o/r/pull/16) merged 2026-12-03 · test steps drafted by the Hub, not by the PR's author, from PR #16\n  1. Open the \\*\\*sky\\*\\* window. Expect: it opens.\n",
+    );
     expect(md).toContain(
       '## Coming: not ready to test yet\n\n- [#3](https://github.com/o/r/issues/3) Later · In progress · no fix PR · epic: Weather',
     );

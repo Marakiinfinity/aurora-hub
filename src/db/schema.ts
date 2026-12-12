@@ -1147,6 +1147,8 @@ export const qaRuns = pgTable(
     /** The fix PR the steps came from; null when the issue had none. */
     prNumber: integer('pr_number'),
     steps: jsonb('steps').$type<TestStep[]>().notNull().default([]),
+    /** Whether the steps are the Hub's draft (qa_drafted_steps), the fix PR giving none: its report says so. */
+    stepsDrafted: boolean('steps_drafted').notNull().default(false),
     /** One per step, in their order. */
     outcomes: jsonb('outcomes').$type<StepOutcome[]>().notNull().default([]),
     build: text('build').notNull().default(''),
@@ -1164,6 +1166,23 @@ export const qaRuns = pgTable(
     uniqueIndex('qa_runs_open_idx').on(t.issueNumber, t.login).where(sql`${t.state} = 'open'`),
   ],
 );
+
+/**
+ * Test steps the Hub drafted for an issue whose fix PR gives none, at its
+ * QA's ask (src/qa/steps-drafter.ts): one per issue, a redraft replaces it.
+ * Kept in the Hub only; a test run copies them as it copies a PR's steps.
+ */
+export const qaDraftedSteps = pgTable('qa_drafted_steps', {
+  issueNumber: integer('issue_number').primaryKey(),
+  /** The fix PR it was drafted from; null when the issue had none. */
+  prNumber: integer('pr_number'),
+  steps: jsonb('steps').$type<TestStep[]>().notNull(),
+  /** The QA who asked, in lower case, and what they asked to focus on. */
+  by: text('by').notNull(),
+  hint: text('hint'),
+  model: text('model').notNull(),
+  at: ts('at').notNull().defaultNow(),
+});
 
 /**
  * A person's draft on an issue, written by their agent (#101, PR 10): a
@@ -1323,7 +1342,7 @@ export const showcaseUsage = pgTable(
   'showcase_usage',
   {
     day: text('day').notNull(),
-    kind: text('kind', { enum: ['draft', 'redraft', 'plan', 'backfill'] }).notNull(),
+    kind: text('kind', { enum: ['draft', 'redraft', 'plan', 'backfill', 'steps'] }).notNull(),
     model: text('model').notNull(),
     calls: integer('calls').notNull().default(0),
     inputTokens: bigint('input_tokens', { mode: 'number' }).notNull().default(0),

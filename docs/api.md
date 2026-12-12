@@ -298,22 +298,31 @@ nothing to test (else null),
 `{ name, url }`, and `inNightly`) and `crashes` (`signature`, `title`,
 `url`, `reports`, `isNew`). Each bench item also has `run`, the reader's
 test under way as `{ done, total }` (the steps given a result, of all of
-them), or null; `elsewhere` lists their tests under way on issues the bench
-no longer shows, as `{ number, done, total }`.
+them), or null, and `drafted`, the steps the Hub drafted when the fix PR
+gives none, as `{ steps, prNumber, by, at, hint, model }` (`prNumber` the PR
+they were drafted from, null for the issue alone), or null; `elsewhere` lists
+their tests under way on issues the bench no longer shows, as
+`{ number, done, total }`. `drafting` says whether this Hub drafts test steps.
 
 ### QA test runs
 
 `GET /api/qa/test/:number` ([the test page](dashboard.md#the-test-page)):
 `issue` (`number`, `title`, `url`, `state`, `status`, `qa`), `mayTest`
 (whether the reader runs it: the QA the board gives it to), `fix` (as the
-bench's, for that QA only; else null), `builds` (`{ tag, name, url,
+bench's, for that QA only; else null), `drafted` (the steps the Hub drafted
+when the fix PR gives none, as the bench's: for that QA only; else null),
+`drafting` (whether they may ask for a draft: the QA given it, on their
+bench, the fix giving no steps and not saying there is nothing to test, a
+Hub that drafts), `draftRun` (the draft under way, or the last that failed,
+as the POST below gives it; else null), `builds` (`{ tag, name, url,
 publishedAt, kind }`, `kind` `nightly` or `stable`), `run` (the reader's
-under way, or null), `newSteps` (`{ pr, steps }` when the fix PR's steps are
-no longer those the run started from; else null), `lastEnvironment` and
+under way, or null), `newSteps` (`{ pr, steps, drafted }` when the steps to
+follow, the fix PR's or else the Hub's draft (`drafted` true), are no longer
+those the run started from; else null), `lastEnvironment` and
 `history` (the issue's other runs, everyone's, the latest first, 20 at
-most). A run is `{ id, login, state, prNumber, steps, outcomes, build,
-environment, notes, startedAt, updatedAt, endedAt, progress, revision,
-verdict, report }`:
+most). A run is `{ id, login, state, prNumber, steps, drafted, outcomes,
+build, environment, notes, startedAt, updatedAt, endedAt, progress,
+revision, verdict, report }` (`drafted`: its steps are the Hub's draft):
 `revision` one more at each change, `state`
 `open`, `dropped` or `reported` (`verdict` `pass` or `fail`, and `report`
 `{ state, url, error }`, its comment's write: `queued`, `done` with its
@@ -344,6 +353,17 @@ Its changes, for the QA the board gives the issue to, from the Hub's page
   current steps (or a new fix PR's, none included): `{ run, kept, cleared }`,
   the results kept and cleared; 409 (`code` `same`) when they and their PR
   are the run's already.
+- `POST /api/qa/test/:number/steps` `{ hint? }` has the Hub draft test
+  steps for the issue ([Drafted test steps](dashboard.md#drafted-test-steps)),
+  when the fix PR gives none, in the background: 202 with the page's
+  answer, `draftRun` `{ state: 'running', since }` until it ends, then the
+  draft in `drafted` (`draftRun` null), or `{ state: 'failed', error, at }`
+  with why (GitHub or the API failed, or the answer was unusable): nothing
+  kept, the draft before stays. `hint` what to focus on, 300 characters at
+  most (400 past that). 404 with `code` `off` on a Hub that drafts none,
+  409 with `code` `own` (the fix PR gives its steps, or says there is
+  nothing to test), `bench` (not on their bench: an epic) or `busy` (a
+  draft for the issue under way).
 - `POST /api/qa/test/:number/run/drop` drops it (204): kept in the history.
   Their own run, whatever the board says now; 409 with none under way.
 - `POST /api/qa/test/:number/run/report` posts their report (201, the page's

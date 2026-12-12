@@ -226,7 +226,9 @@ test('an editor reads what the drafts cost in Settings, a dev nothing', async ({
   // This month's drafts, redrafts and plans, and last month's backfill at half price.
   const months = drafts.getByRole('table');
   await expect(months).toHaveCount(2);
-  await expect(months.first().getByRole('row')).toHaveCount(4);
+  // By name, not by count: qa-steps.spec's draft adds a QA test steps line to this month when it runs first.
+  for (const kind of ['Drafts', 'Redrafts', 'Release plans'])
+    await expect(months.first().getByRole('cell', { name: kind, exact: true })).toBeVisible();
   await expect(months.nth(1).getByRole('cell', { name: 'Older releases (batch)' })).toBeVisible();
   await expect(drafts.getByText('Every auto entry of the older releases has a draft.')).toBeVisible();
   await expect(drafts.getByText(/drafted 412 of 415; 3 had no usable draft/)).toBeVisible();
