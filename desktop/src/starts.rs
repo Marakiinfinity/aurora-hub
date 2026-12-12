@@ -490,7 +490,9 @@ pub fn carry_out(
         prompt(order)
     };
     let mut note = None;
-    if open_in == OpenIn::Desktop {
+    if open_in == OpenIn::Desktop && !terminal::desktop_installed() {
+        note = Some("Claude Desktop isn't installed".into());
+    } else if open_in == OpenIn::Desktop {
         match open_link(&terminal::desktop_link(&folder, &prompt)) {
             Ok(()) => {
                 return Ok(Started {

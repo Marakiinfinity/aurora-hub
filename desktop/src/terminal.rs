@@ -201,6 +201,23 @@ fn open_attached(_claude: &Path, _agent: &str) -> Result<String, String> {
     Err("no terminal on this system".into())
 }
 
+/// Whether this PC opens Claude Desktop's links: on Linux, opening a link nothing takes still
+/// succeeds, so its handler is asked for first (as `claude --desktop` does); elsewhere the opener
+/// says.
+pub fn desktop_installed() -> bool {
+    if !cfg!(target_os = "linux") {
+        return true;
+    }
+    let mut cmd = Command::new("xdg-mime");
+    cmd.args(["query", "default", "x-scheme-handler/claude"]);
+    crate::child::plain(&mut cmd);
+    cmd.env("PATH", crate::starts::child_path())
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .is_ok_and(|o| o.status.success() && !o.stdout.trim_ascii().is_empty())
+}
+
 /// The Claude Desktop link that opens a new Code session in `folder` with `prompt` filled in
 /// (`claude --desktop` opens `claude://code/new?folder=`; `q` is the prompt).
 pub fn desktop_link(folder: &Path, prompt: &str) -> String {
