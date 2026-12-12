@@ -11,6 +11,9 @@ export const viewAsPath = (login: string) => `/plan/as/${encodeURIComponent(logi
 /** The planners' Offers: Contribute as a planner has it, under the Control room. */
 export const OFFERS_PATH = '/plan/offers';
 
+/** The planners' closing queue: the QAs' Passes waiting for a planner (#183). */
+export const CLOSING_PATH = '/plan/closing';
+
 /** The Team page's tabs: the roster, who sees what, the ways in, the history. */
 export const TEAM_TABS = ['people', 'access', 'sources', 'history'] as const;
 export type TeamTab = (typeof TEAM_TABS)[number];
@@ -38,6 +41,8 @@ export type Route =
   | { page: 'priorities' }
   | { page: 'access' }
   | { page: 'offers' }
+  /** The closing queue (web/src/Closing.tsx). */
+  | { page: 'closing' }
   /** A planner's View as: someone's home, read only (web/src/viewAs.tsx). */
   | { page: 'view-as'; login: string }
   | { page: 'pulls' }
@@ -74,6 +79,7 @@ export function parseRoute(path: string): Route {
   if (path === '/plan/priorities') return { page: 'priorities' };
   if (path === '/plan/access') return { page: 'access' };
   if (path === OFFERS_PATH) return { page: 'offers' };
+  if (path === CLOSING_PATH) return { page: 'closing' };
   const viewAs = /^\/plan\/as\/([A-Za-z0-9-]{1,39})$/.exec(path);
   if (viewAs) return { page: 'view-as', login: viewAs[1] as string };
   if (path === '/ship') return { page: 'ship' };

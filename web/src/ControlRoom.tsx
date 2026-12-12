@@ -10,7 +10,7 @@ import { weekCount } from './duty';
 import { PersonLink } from './PersonLink';
 import { api, put } from './Priorities';
 import { Big, plural, Tile } from './Pulse';
-import { follow, navigate, OFFERS_PATH, signIn, teamPath, viewAsPath } from './route';
+import { CLOSING_PATH, follow, navigate, OFFERS_PATH, signIn, teamPath, viewAsPath } from './route';
 import { WorkList } from './Today';
 import { setPageTitle } from './title';
 import type { ControlRoomModel, FocusDue, LoadRow, TriageIssue, WorkItem } from './types';
@@ -294,12 +294,12 @@ function Parts({ label, parts }: { label: string; parts: { name: string; value: 
 }
 
 /**
- * The six cards: where the time goes, the waits for a review and for QA, the
- * bugs and crashes, and what the next release would ship
- * (src/widgets/control-room.ts ControlRoomCards).
+ * The seven cards: where the time goes, the waits for a review and for QA, the
+ * bugs and crashes, what the next release would ship, and the QAs' Passes to
+ * close (src/widgets/control-room.ts ControlRoomCards).
  */
 function Cards({ cards: c }: { cards: ControlRoomModel['cards'] }) {
-  const { time, reviewWait: rw, qaQueue: qa, bugs, crashes, ship } = c;
+  const { time, reviewWait: rw, qaQueue: qa, closing, bugs, crashes, ship } = c;
   const stages = [
     { name: 'First review wait', h: time.stages.firstReview },
     { name: 'Review', h: time.stages.review },
@@ -415,6 +415,19 @@ function Cards({ cards: c }: { cards: ControlRoomModel['cards'] }) {
           {ship.tested
             ? `a release now would ship ${plural(ship.tested, 'tested fix', 'tested fixes')}`
             : 'nothing tested yet'}
+        </span>
+      </Tile>
+      <Tile name="To close" to={CLOSING_PATH} label="To close">
+        <span className="tile-line">
+          <Big tone={closing.waiting ? undefined : 'success'}>{closing.waiting}</Big>
+        </span>
+        <span className="muted">
+          {closing.waiting
+            ? `${closing.waiting === 1 ? 'Pass' : 'Passes'} from QA waiting for a planner, the oldest ${waited(closing.oldestHours)}`
+            : 'no Pass from QA waiting for a planner'}
+        </span>
+        <span className="muted">
+          last 7 days: {closing.accepted} accepted, {closing.sentBack} sent back
         </span>
       </Tile>
     </section>

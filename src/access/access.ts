@@ -646,6 +646,8 @@ export function scopeSnapshot(snap: Snapshot, v: Visibility): Snapshot {
     // same rule, so it never keeps one person's alone. A planner's View as sees that one waits.
     drafts: snap.drafts?.filter((d) => issueShows(d.number)),
     qaIssues: [],
+    // The closing queue is the planners', on the full snapshot.
+    closing: [],
     recentBugs: [],
     // Merge queue runs are PRs' runs: their branches name the PRs.
     queueRuns: v.access.prs.level === 'all' ? snap.queueRuns : [],

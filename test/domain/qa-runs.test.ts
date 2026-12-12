@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TestStep } from '../../src/domain/pr-description.js';
 import {
+  acceptPlan,
   carryOutcomes,
   emptyOutcomes,
   mayPass,
@@ -14,6 +15,7 @@ import {
   runChangeOf,
   stepsChanged,
   verdictHead,
+  waitsToClose,
   withoutMarkers,
   withStep,
   withVerdict,
@@ -280,30 +282,55 @@ describe('the report', () => {
       ...s,
     });
 
-    it('Pass closes the issue when a merged PR closes or refers to it and no open one names it', () => {
+    it('Pass closes nothing: the issue waits in the closing queue while it waits for its test', () => {
       expect(reportPlan(at()).pass).toEqual({
-        close: true,
-        done: false,
-        says: 'Closes the issue as completed, Done on the board.',
+        queue: true,
+        says: 'Your report is posted; the issue waits in the closing queue for a planner to close it.',
       });
-      expect(reportPlan(at({ board: false })).pass.says).toBe('Closes the issue as completed.');
-      // Not waiting for its test (a Refs part merged while the issue is In progress): it stays open.
+      // Off the board the Hub can't tell: it waits. A merged fix, an open PR or the switch don't matter.
+      for (const s of [{ status: null }, { merged: [] }, { openPr: true }, { board: false }])
+        expect(reportPlan(at(s)).pass.queue).toBe(true);
+      // Moved on since (a Refs part merged while In progress), or an epic: nothing for a planner.
+      expect(reportPlan(at({ status: 'In progress' })).pass).toMatchObject({ queue: false });
       expect(reportPlan(at({ status: 'In progress' })).pass.says).toMatch(/not in Waiting Review/);
-      for (const s of [
-        { merged: [] },
-        { openPr: true },
-        { epic: true },
-        { state: 'closed' as const },
-        { status: null },
-      ])
-        expect(reportPlan(at(s)).pass.close).toBe(false);
-      expect(reportPlan(at({ merged: [] })).pass.says).toMatch(/No merged PR/);
+      expect(reportPlan(at({ epic: true })).pass).toMatchObject({ queue: false });
     });
 
-    it('Pass on a closed issue still waiting for its test moves it to Done, with the board on', () => {
-      expect(reportPlan(at({ state: 'closed' })).pass).toMatchObject({ close: false, done: true });
-      expect(reportPlan(at({ state: 'closed', board: false })).pass).toMatchObject({ close: false, done: false });
-      expect(reportPlan(at({ state: 'closed', status: 'Done' })).pass).toMatchObject({ close: false, done: false });
+    it('Pass on a closed issue still waiting for its test waits for a planner to set it Done', () => {
+      expect(reportPlan(at({ state: 'closed' })).pass).toMatchObject({ queue: true });
+      expect(reportPlan(at({ state: 'closed' })).pass.says).toMatch(/sets the closed issue Done/);
+      expect(reportPlan(at({ state: 'closed', status: 'Done' })).pass).toMatchObject({ queue: false });
+    });
+
+    it('waitsToClose: an open issue in Waiting Review or off the board, not an epic; a closed one in Waiting Review', () => {
+      expect(waitsToClose(at())).toBe(true);
+      expect(waitsToClose(at({ status: null }))).toBe(true);
+      expect(waitsToClose(at({ status: 'Todo' }))).toBe(false);
+      expect(waitsToClose(at({ epic: true }))).toBe(false);
+      expect(waitsToClose(at({ state: 'closed' }))).toBe(true);
+      expect(waitsToClose(at({ state: 'closed', status: null }))).toBe(false);
+    });
+
+    it('Accept closes an open issue, or sets a closed one Done; not past an open PR, an epic, or with the board off', () => {
+      expect(acceptPlan(at())).toEqual({ close: true, done: false, blocked: null, note: null });
+      // A planner may close with no merged fix: said, not stopped.
+      expect(acceptPlan(at({ merged: [] }))).toMatchObject({
+        close: true,
+        note: expect.stringMatching(/No merged PR/),
+      });
+      expect(acceptPlan(at({ openPr: true }))).toMatchObject({
+        close: false,
+        blocked: expect.stringMatching(/open PR/),
+      });
+      expect(acceptPlan(at({ epic: true }))).toMatchObject({ close: false, blocked: expect.stringMatching(/epic/) });
+      expect(acceptPlan(at({ state: 'closed' }))).toEqual({ close: false, done: true, blocked: null, note: null });
+      expect(acceptPlan(at({ state: 'closed', board: false }))).toMatchObject({
+        done: false,
+        blocked: expect.stringMatching(/writes\.status/),
+      });
+      expect(acceptPlan(at({ state: 'closed', status: 'Done' }))).toMatchObject({
+        blocked: expect.stringMatching(/closed already/),
+      });
     });
 
     it('Fail reopens a closed issue, and sends an open one in Waiting Review back to Todo', () => {

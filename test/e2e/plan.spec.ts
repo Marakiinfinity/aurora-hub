@@ -11,12 +11,16 @@ test("a planner's home is the Control room: the project's items, Triage, steerin
   await expect(page).toHaveURL(/\/plan$/);
   await expect(page.getByRole('heading', { name: 'Control room', level: 2 })).toBeVisible();
   const cards = page.getByRole('region', { name: 'Flow' });
-  await expect(cards.locator('.tile')).toHaveCount(6);
+  await expect(cards.locator('.tile')).toHaveCount(7);
   // Waiting to ship, by the Releases page's rule: #60 and #61 merged since v0.9.0, their QA issues still to test.
   const ship = cards.getByRole('link', { name: /Waiting to ship/ });
   await expect(ship).toContainText('PRs merged since v0.9.0');
   await expect(ship).toContainText('still being tested 2');
   await expect(ship).toHaveAttribute('href', '/releases');
+  // The closing queue (#183): no Pass from QA in the fixtures.
+  const closing = cards.getByRole('link', { name: /To close/ });
+  await expect(closing).toContainText('no Pass from QA waiting for a planner');
+  await expect(closing).toHaveAttribute('href', '/plan/closing');
 
   // The project manager's items: Triage to sort, never a PR to decide or merge.
   const act = page.locator('section', { has: page.getByRole('heading', { name: 'Needs you' }) });

@@ -30,7 +30,7 @@ the Test bench, "In progress, no PR". The PR panel alone keeps them apart:
 The sidebar (`web/src/Sidebar.tsx`) has three zones: **Me** (your home:
 the Control room, Today, Reviews and My PRs for a dev, QA or Contribute,
 then My machines; My agents for a contributor), **Team** (Pulse, Pull requests, People, Agents, Builds,
-Releases, the [Showcase](showcase.md), Ideas; QA and Offers for the planners) and **Project** (Board, Epics and
+Releases, the [Showcase](showcase.md), Ideas; QA, To close and Offers for the planners) and **Project** (Board, Epics and
 milestones, Crashes, Tasks). Its footer holds Priorities and Access (planners),
 Settings, the Hub's status with the live dot, and you with Sign out.
 
@@ -43,6 +43,7 @@ Which pages it offers follows your roles, from one table
 | Today                 | yes | only with another role | no          | no        | yes          |
 | Reviews, My PRs       | yes | no                     | no          | no        | no           |
 | QA                    | no  | yes, as home           | no          | no        | under Team   |
+| To close              | no  | no                     | no          | no        | under Team   |
 | Contribute            | no  | no                     | yes, home   | no        | Offers, Team |
 | My machines           | yes | no                     | yes         | no        | no           |
 | Agents                | yes | no                     | My agents   | no        | yes          |
@@ -319,7 +320,7 @@ The planners' home (`/plan`, `web/src/ControlRoom.tsx`, from `GET
 /api/plan`, `src/widgets/control-room.ts`), for the planners only;
 it reads the whole snapshot, which a planner sees anyway.
 
-- **Six cards**, three a row, each opening the page behind it:
+- **Seven cards**, three a row, each opening the page behind it:
   - **Where the time goes** (Pull requests): the PRs merged in the last 30
     days, from opened to done (merged with no QA issue, or merged and every
     QA issue it waits on had its QA's say after the merge: their comment,
@@ -364,6 +365,9 @@ it reads the whole snapshot, which a planner sees anyway.
     says: tested (every QA issue it waits on had its QA's say after the
     merge, as Where the time goes has it), still being tested, and no QA
     issue. With no stable release yet, the PRs merged in the last 60 days.
+  - **To close** ([the closing queue](#the-closing-queue)): the QAs'
+    Passes waiting for a planner, the oldest, and the last 7 days' answers
+    (accepted, sent back).
 - **Needs you**: the project manager's items from their work, never a
   maintainer's (a decision, a merge, runs to approve, even on a stuck PR):
   those stay on Today. The lead counts the people blocked, not their items.
@@ -503,8 +507,9 @@ red, a banner at the top says so: everyone's business.
 
 An issue to test leaves once its QA comments on it after it reached Waiting
 Review (any comment of theirs: their note that all is well is their part
-done), and comes back if it leaves Waiting Review and returns, or is given
-to another QA. The Hub reads when its board Status last changed (when it
+done), and comes back if it leaves Waiting Review and returns, is given
+to another QA, or a planner sends their Pass back to test again
+([the closing queue](#the-closing-queue)): the wait counts from then. The Hub reads when its board Status last changed (when it
 was added to the board, if it came with its Status) and its latest 20
 comments with the QA issues, and again whenever its Status or its QA
 changes or it is commented on: within seconds through the **Projects v2
@@ -752,11 +757,9 @@ run copied included, but not the fix, shown to the QA given it only
   verdict, and the test ends as reported, kept in Runs; a new one starts
   empty. Once posted, the bench counts the issue answered at once. Then
   ([Writes](writes.md#a-qas-report)):
-  - **Pass** closes the issue as completed (Done on the board), when it is
-    in Waiting Review, a merged PR closes it or refers to it and no open one
-    still names it; otherwise
-    the issue stays open. A closed issue still waiting for its test goes to
-    Done on the board.
+  - **Pass** closes nothing: the issue waits in the planners'
+    [closing queue](#the-closing-queue) while it waits for its test (#183),
+    a closed one still in Waiting Review too.
   - **Fail** reopens a closed issue and sends it back to Todo, or sends an
     open one in Waiting Review back to Todo; the assignment stays, so the
     dev who made the fix has it.
@@ -840,6 +843,46 @@ otherwise nothing is offered.
   steps** ([Showcase](showcase.md#usage-and-cost)). A draft of a mid-sized
   PR is some 10,000 to 25,000 tokens in, a couple of thousand out: a few
   cents at list prices.
+
+### The closing queue
+
+`/plan/closing` (**To close** under Team, for the planners;
+`web/src/Closing.tsx`, `GET /api/plan/closing`, `src/http/closing.ts`, the
+rule `src/widgets/closing.ts`; #183): a QA's Pass closes nothing, it waits
+here for a planner. The owner's choice: the QA says it works, a planner
+closes.
+
+- **Waiting for a planner**, the oldest Pass first: an issue whose latest
+  report from the Hub is a Pass that stands (posted on GitHub, not deleted
+  or edited out of its verdict), while it still waits for its test: open in
+  Waiting Review or off the board (not an epic), or closed at release with
+  its Status still Waiting Review. Each row: the issue, its QA, when the
+  report was posted (its comment on GitHub), the build and environment
+  tested, the merged fixes, and what would stop a close now. One that moved
+  on since (back to Todo, closed and Done by hand) leaves by itself, and a
+  Pass older than the issue's latest return to Waiting Review isn't listed:
+  it was of an earlier fix, and the QA tests it again.
+- **Accept** closes the issue as completed, as the Hub, after the QA's
+  report (Done on the board); a closed one is set Done. An optional note is
+  posted as the planner first. Not offered past an open PR naming the issue
+  (its merge closes it) or on an epic; with no merged fix the row says so,
+  and a planner may still close it. When the QA's comment stands only as
+  read back from GitHub (the Hub's write of it gave up), Accept needs a note:
+  the close follows a comment the Hub posted. An Accept or a Back to dev
+  GitHub didn't take comes back with why.
+- **Send back**, why posted as the planner: **Retest** puts it back on its
+  QA's To test and Test bench, the wait counted from then; **Back to dev**
+  does what a Fail does (back to Todo, a closed one reopened; the
+  assignment stays). The QA's next Pass waits here again.
+- **Answered in the last 7 days**: who answered what, newest first.
+
+An answer goes to the issue's latest report only: a newer one from its QA
+(a Fail) comes first. With `writes.issues` off the page lists the queue
+alone, to close on GitHub; a note or a send-back needs the planner's leave
+to comment as them (without the Hub keeping anyone's, Accept alone)
+([Writes](writes.md#the-closing-queue)). Read fresh on each load, not
+from the snapshot: an answer shows at once (the Control room's card
+follows within a minute).
 
 ## Contribute
 

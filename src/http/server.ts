@@ -19,6 +19,7 @@ import { registerAccess } from './access.js';
 import { registerAgentApi } from './agent.js';
 import { registerApi } from './api.js';
 import { registerBrowse } from './browse.js';
+import { registerClosing } from './closing.js';
 import { registerContribute } from './contribute.js';
 import { registerIdeas } from './ideas.js';
 import { issueWrites } from './issue-writes.js';
@@ -279,6 +280,14 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       showcase: pages.showcase,
     });
     await registerPlan(app, { widgets: deps.widgets, teamMembers: members, viewAs });
+    await registerClosing(app, {
+      db: deps.db,
+      repo: deps.repo ?? { owner: 'Aurora-Viewer', name: 'Aurora-Viewer' },
+      widgets: deps.widgets,
+      writes: { issues: !!deps.writes?.issues, status: !!deps.writes?.status, queued: deps.writes?.queued },
+      granted: deps.granted ?? null,
+      publicUrl: deps.auth?.publicUrl ?? 'http://localhost:8080',
+    });
     await registerPriorities(app, {
       db: deps.db,
       widgets: deps.widgets,

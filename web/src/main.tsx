@@ -4,6 +4,7 @@ import { type ReactNode, StrictMode, useCallback, useEffect, useState } from 're
 import { createRoot } from 'react-dom/client';
 import { AgentsPage } from './AgentLanes';
 import { Board, Tasks } from './browse';
+import { ClosingPage } from './Closing';
 import { ControlRoomPage } from './ControlRoom';
 import { Crashes } from './Crashes';
 import { ChangesChip, ChangesProvider } from './changes';
@@ -285,6 +286,8 @@ function App() {
             )
           ) : route.page === 'offers' ? (
             <ContributePage />
+          ) : route.page === 'closing' ? (
+            <ClosingPage />
           ) : route.page === 'team' ? (
             <TeamPage tab={route.tab} />
           ) : route.page === 'priorities' ? (

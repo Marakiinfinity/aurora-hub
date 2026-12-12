@@ -6304,6 +6304,45 @@ button.hp-opt:hover {
   color: var(--muted);
 }
 
+/* The closing queue (web/src/Closing.tsx): a row per Pass, its answers under it. */
+.closing-row,
+.closing-decided {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-3) var(--sp-4);
+}
+.closing-row + .closing-row,
+.closing-decided + .closing-decided {
+  border-top: 1px solid var(--surface-0);
+}
+.closing-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-3);
+}
+.closing-title {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.closing-title:hover {
+  text-decoration: underline;
+}
+.closing-row .hint {
+  margin: 0;
+}
+.closing-actions {
+  display: flex;
+  gap: var(--sp-2);
+  margin-top: var(--sp-1);
+}
+.closing-form {
+  margin-top: var(--sp-1);
+  max-width: 720px;
+}
+
 /* Start on my PC (web/src/starts.tsx): its buttons, or where its request stands. */
 .start-on-pc {
   display: inline-flex;

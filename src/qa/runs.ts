@@ -10,7 +10,6 @@ import { OFFER_STATUS } from '../domain/contribute.js';
 import type { TestStep } from '../domain/pr-description.js';
 import {
   carryOutcomes,
-  DONE_STATUS,
   emptyOutcomes,
   mayPass,
   noPass,
@@ -234,9 +233,9 @@ export type ReportRefusal = 'none' | { notClean: string };
 
 /**
  * Posts their report (#101, PR 9a): their comment, queued as them, then what
- * its verdict does (the plan, src/domain/qa-runs.ts reportPlan): a Pass's
- * close, a Fail's reopen or its move back to Todo, each sent only after the
- * comment. The run ends as reported, its verdict and comment kept; all in one
+ * its verdict does (the plan, src/domain/qa-runs.ts reportPlan): a Fail's
+ * reopen or its move back to Todo, sent only after the comment; a Pass waits
+ * for a planner in the closing queue (#183). The run ends as reported, its verdict and comment kept; all in one
  * transaction, the run locked: a save from another device either comes first
  * and is in the checked run, or finds it reported.
  */
@@ -267,14 +266,7 @@ export async function reportRun(
       })
       .returning({ id: githubWrites.id });
     const id = reply?.id as number;
-    if (r.verdict === 'pass' && r.plan.pass.close)
-      await tx.insert(githubWrites).values({
-        ...by,
-        kind: 'close',
-        value: JSON.stringify({ reason: 'completed', duplicateOf: null, board: r.board, reply: id }),
-      });
-    if (r.verdict === 'pass' && r.plan.pass.done)
-      await tx.insert(githubWrites).values({ ...by, kind: 'status', value: DONE_STATUS, follows: id });
+    // A Pass closes nothing itself: it waits in the planners' closing queue (#183, src/qa/closing.ts).
     if (r.verdict === 'fail' && r.plan.fail.reopen)
       await tx
         .insert(githubWrites)
@@ -384,6 +376,8 @@ export async function readBackReport(
 /** A QA's report on an issue, as Today reads it. */
 export interface StandingReport {
   number: number;
+  /** Its run (qa_runs): the closing queue's decisions are kept on it (#183). */
+  run: number;
   verdict: 'pass' | 'fail';
   login: string;
   at: string;
@@ -400,7 +394,10 @@ export interface StandingReport {
  * stands once posted (its write done, or its comment read back) and not
  * withdrawn since.
  */
-export async function standingReports(db: Db, days = 120, now: Date = new Date()): Promise<StandingReport[]> {
+/** How far back the reports are read: Today's Fails and the closing queue's Passes. */
+export const REPORT_DAYS = 120;
+
+export async function standingReports(db: Db, days = REPORT_DAYS, now: Date = new Date()): Promise<StandingReport[]> {
   const since = new Date(now.getTime() - days * 86_400_000).toISOString();
   const rows = await db
     .select({
@@ -456,6 +453,7 @@ export async function standingReports(db: Db, days = 120, now: Date = new Date()
   }
   return standing.map((r) => ({
     number: r.number,
+    run: r.id,
     verdict: r.verdict as 'pass' | 'fail',
     login: r.login,
     at: iso(r.at as string),

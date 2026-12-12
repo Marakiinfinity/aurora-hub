@@ -456,6 +456,13 @@
       "when": 1797054153705,
       "tag": "0064_qa-drafted-steps",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1797058459098,
+      "tag": "0065_qa-closing-queue",
+      "breakpoints": true
     }
   ]
 }

@@ -139,7 +139,8 @@ export function withStep(outcomes: readonly StepOutcome[], step: NonNullable<Run
 }
 
 // The report (#101, PR 9a): the tester's verdict, posted as their comment on
-// the issue; Pass closes it, Fail sends it back to Todo (docs/writes.md).
+// the issue; Pass puts it in the planners' closing queue (#183), Fail sends it
+// back to Todo (docs/writes.md).
 
 export const VERDICTS = ['pass', 'fail'] as const;
 export type Verdict = (typeof VERDICTS)[number];
@@ -253,47 +254,85 @@ export interface ReportSituation {
 }
 
 export interface ReportPlan {
-  /** `done`: a closed issue still waiting for its test goes to Done on the board. */
-  pass: { close: boolean; done: boolean; says: string };
+  /** `queue`: the issue waits in the planners' closing queue (#183); a planner closes it, not the Pass. */
+  pass: { queue: boolean; says: string };
   fail: { reopen: boolean; todo: boolean; says: string };
 }
 
 /** The board Status of an issue waiting for its test, which a Fail moves back to Todo. */
 export const TO_TEST = 'Waiting Review';
-/** Where a Pass sends a closed one still waiting for its test. */
+/** Where an accepted Pass sends a closed one still waiting for its test. */
 export const DONE_STATUS = 'Done';
 
 /**
- * What a Pass and a Fail do after the comment (#101): Pass closes the issue
- * as completed when it waits for its test (Waiting Review), a merged PR
- * closes it or refers to it and no open one still names it, or moves a closed one still waiting for its test to Done;
- * Fail reopens a closed one, and the board goes back to Todo.
- * The assignment always stays, so the dev who made the fix finds it.
+ * Whether a Pass on the issue waits for a planner (#183): an open issue still
+ * waiting for its test (Waiting Review, or off the board: the Hub can't tell),
+ * not an epic (closed by its sub-issues); or one the Viewer closed at release
+ * with its Status still Waiting Review, for a planner to set Done. One moved
+ * on since (back to Todo, Done) has nothing left for a planner.
+ */
+export const waitsToClose = (s: Pick<ReportSituation, 'state' | 'epic' | 'status'>) =>
+  s.state === 'closed' ? s.status === TO_TEST : !s.epic && (s.status === TO_TEST || s.status === null);
+
+/** What a planner's Accept does (#183): the close, or Done on the board; or why it can't now. */
+export interface AcceptPlan {
+  close: boolean;
+  done: boolean;
+  /** Why it can't be accepted now; null when it can. */
+  blocked: string | null;
+  /** Worth knowing first, not stopping it: no merged fix. */
+  note: string | null;
+}
+
+/**
+ * What accepting a Pass does: an open issue is closed as completed (Done on
+ * the board with `writes.status`), unless an open PR still names it (its
+ * merge closes it, and the write path would cancel the close); a closed one
+ * still in Waiting Review goes to Done, which needs `writes.status`.
+ */
+export function acceptPlan(s: ReportSituation): AcceptPlan {
+  const no = (why: string): AcceptPlan => ({ close: false, done: false, blocked: why, note: null });
+  if (s.state === 'closed')
+    return s.status !== TO_TEST
+      ? no('The issue is closed already')
+      : s.board
+        ? { close: false, done: true, blocked: null, note: null }
+        : no('Done on the board needs the board writes (writes.status)');
+  if (s.epic) return no('An epic is closed by its sub-issues');
+  if (s.openPr) return no('An open PR still names the issue: its merge closes it');
+  return {
+    close: true,
+    done: false,
+    blocked: null,
+    note: s.merged.length ? null : 'No merged PR closes the issue or refers to it',
+  };
+}
+
+/**
+ * What a Pass and a Fail do after the comment: Pass puts the issue in the
+ * planners' closing queue (#183) when it still waits for its test, and
+ * closes nothing itself; Fail reopens a closed one, and the board goes back
+ * to Todo (#101). The assignment always stays, so the dev who made the fix
+ * finds it.
  */
 export function reportPlan(s: ReportSituation): ReportPlan {
-  const stays = (why: string) => ({
-    close: false,
-    done: false,
-    says: `${why}: your report is posted, the issue stays open.`,
-  });
-  const pass =
-    s.state === 'closed'
-      ? s.board && s.status === TO_TEST
-        ? { close: false, done: true, says: 'The issue is closed already: your report is posted, Done on the board.' }
-        : { close: false, done: false, says: 'The issue is closed already: your report is posted on it.' }
-      : s.epic
-        ? stays('An epic is closed by its sub-issues')
-        : s.openPr
-          ? stays('An open PR still names the issue')
-          : !s.merged.length
-            ? stays('No merged PR closes the issue or refers to it')
-            : s.status !== TO_TEST
-              ? stays('The issue is not in Waiting Review')
-              : {
-                  close: true,
-                  done: false,
-                  says: `Closes the issue as completed${s.board ? ', Done on the board' : ''}.`,
-                };
+  const pass = waitsToClose(s)
+    ? {
+        queue: true,
+        says:
+          s.state === 'closed'
+            ? 'Your report is posted; a planner sets the closed issue Done from the closing queue.'
+            : 'Your report is posted; the issue waits in the closing queue for a planner to close it.',
+      }
+    : {
+        queue: false,
+        says:
+          s.state === 'closed'
+            ? 'The issue is closed already: your report is posted on it.'
+            : s.epic
+              ? 'An epic is closed by its sub-issues: your report is posted, the issue stays open.'
+              : 'The issue is not in Waiting Review: your report is posted, the issue stays as it is.',
+      };
   const fail =
     s.state === 'closed'
       ? {

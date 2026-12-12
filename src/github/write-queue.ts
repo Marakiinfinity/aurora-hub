@@ -689,8 +689,9 @@ async function qaWrite(
 }
 
 /**
- * A QA's report's board move (#101, PR 9a), once their report is posted: a
- * Fail sends an open issue back to Todo, a Pass moves a closed one still
+ * A QA's report's board move (#101, PR 9a), once its comment is posted: a
+ * Fail, or a planner sending a Pass back to the dev (#183), sends an open
+ * issue back to Todo; a planner accepting a Pass moves a closed one still
  * waiting for its test to Done. The assignment stays, so no claim or assignee
  * check: the dev who made the fix keeps it. Only from Waiting Review, read
  * from the board just before: a Status someone set since stays.

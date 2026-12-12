@@ -270,8 +270,8 @@ export const TOOLS: Tool[] = [
       'theirs. `kind`: `comment`; `close` (the summary posted first, then the issue closed: `reason` completed, ' +
       'not_planned or duplicate with `duplicate_of`; for planners and maintainers, on an issue no open PR names and not an epic); ' +
       '`reopen` (why, then reopened; planners and maintainers); `report` (a QA report, `verdict` pass or fail, for ' +
-      "the issue's QA with a test under way on it; Pass only with every step passed or skipped; the Hub starts it " +
-      "with its verdict line). Write as the repository's procedure asks: in English, facts " +
+      "the issue's QA with a test under way on it; Pass only with every step passed or skipped, and it closes " +
+      "nothing: the issue waits for a planner in the closing queue; the Hub starts it with its verdict line). Write as the repository's procedure asks: in English, facts " +
       "only; name no AI assistant and don't say it was written by one; mention no one with @. A close says what " +
       'fixed it (the PRs) and the version that has it; a report says what was tested, on which build, and what ' +
       'failed. The answer says where the draft waits.',

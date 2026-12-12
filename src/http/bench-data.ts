@@ -12,6 +12,7 @@ import { prTests } from '../domain/pr-description.js';
 import { QA_LABEL } from '../domain/qa.js';
 import { TO_TEST } from '../domain/qa-runs.js';
 import type { DraftedSteps } from '../domain/steps-draft.js';
+import { retestTimes, testSince } from '../qa/closing.js';
 import { draftedStepsOf } from '../qa/steps-drafter.js';
 import { iso } from '../state/pr-state-store.js';
 import type { BenchFix } from '../widgets/bench.js';
@@ -51,6 +52,8 @@ export async function withClosedToTest(
         sql`exists (select 1 from jsonb_array_elements_text(${issues.labels}) l where lower(l) = ${QA_LABEL})`,
       ),
     );
+  // A planner's Retest (#183) restarts the wait, as the snapshot's board has it.
+  const retest = rows.length ? await retestTimes(o.db) : new Map<number, string>();
   // One the snapshot still has open (closed since it was computed) is its, once.
   const known = new Set(snap.board.map((b) => b.number));
   const closed: SnapshotBoardIssue[] = rows
@@ -69,7 +72,7 @@ export async function withClosedToTest(
       subTotal: i.subTotal,
       subDone: i.subDone,
       qa: i.qa,
-      statusSince: i.statusSince ? iso(i.statusSince) : null,
+      statusSince: testSince(i.statusSince ? iso(i.statusSince) : null, retest.get(i.number)),
       qaCommentedAt: i.qaCommentedAt ? iso(i.qaCommentedAt) : null,
       reporterCommentedAt: i.reporterCommentedAt ? iso(i.reporterCommentedAt) : null,
       closed: true,
