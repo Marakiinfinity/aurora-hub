@@ -590,7 +590,7 @@ them (`writes.claims`); the Hub refuses what **Claim the review** refuses
   waiting for it (_update it_). The app carries out only a PR of the repository
   it reports, in its own `review-<n>` folder.
 
-The app's PCs only (the release after 0.3.1 and later).
+The app's PCs only, from the release after 0.3.1.
 
 ## Reviews
 
