@@ -161,7 +161,11 @@ few, else from the prompts' length.
   is dropped. An editor's redraft, or the timer's draft of the same words,
   is never written over.
 - A refused, unusable, errored or expired draft is counted, not tried
-  again: another batch sends it again. A batch that couldn't be sent, that
+  again. One Anthropic billed (refused, cut short, unusable) is kept as
+  failed: no later batch sends it, nor does the timer try it, until its
+  PR's words change; an editor's **Redraft** drafts it. One it didn't bill
+  (errored, expired, canceled) leaves nothing: the next batch sends it
+  again. A batch that couldn't be sent, that
   Anthropic no longer knows, or whose drafts can't be read three days after
   it started, frees the slot. Sending is never retried on its own: a
   batch is paid for, and a retry could send it twice.
