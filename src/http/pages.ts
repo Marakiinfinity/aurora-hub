@@ -257,9 +257,9 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       : model;
   };
   app.get('/api/releases', guarded, (req) => releasesFor(viewerOf(req), req.query));
-  // The Showcase (#146): everyone reads it; the community managers get what waits to be written and
-  // what is left out too, and write it (src/http/showcase.ts); the planners, the devs and the maintainers
-  // highlight for the community managers.
+  // The Showcase (#146): everyone reads it; the planners and the community managers get what
+  // waits to be written and what is left out too, and write it (src/http/showcase.ts); the
+  // planners, the devs and the maintainers highlight for the community managers.
   const showcaseFor = async (viewer: Viewer, count: string | undefined) => {
     const canEdit = canEditShowcase(viewer.roles);
     const canHighlight = canHighlightShowcase(viewer.roles);

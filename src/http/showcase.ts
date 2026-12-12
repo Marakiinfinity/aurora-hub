@@ -25,8 +25,8 @@
 //
 // The planners and the community managers write, from the Hub's own page
 // (a session, the same origin): no agent's token. The devs and the
-// maintainers only highlight; every other role reads (the owner's choice). Kept in the Hub's
-// database: nothing reaches GitHub; a redraft sends the PR's text and the
+// maintainers only highlight; every other role reads (the owner's choice).
+// Kept in the Hub's database: nothing reaches GitHub; a redraft sends the PR's text and the
 // hint to the Claude API, a backfill the older PRs' (src/showcase/drafter.ts).
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
