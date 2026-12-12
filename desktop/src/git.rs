@@ -13,6 +13,7 @@ pub fn run(dir: &Path, args: &[&str]) -> Option<String> {
     let mut cmd = Command::new("git");
     cmd.arg("-C").arg(dir).args(args);
     cmd.stdin(Stdio::null()).stderr(Stdio::null());
+    crate::child::plain(&mut cmd);
     no_window(&mut cmd);
     let out = cmd.output().ok()?;
     if !out.status.success() {

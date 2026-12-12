@@ -7,6 +7,7 @@
 mod app;
 mod asks;
 mod briefing;
+mod child;
 mod config;
 mod git;
 mod hook;

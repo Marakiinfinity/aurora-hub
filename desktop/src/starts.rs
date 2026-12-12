@@ -191,11 +191,18 @@ fn usual_dirs() -> Vec<PathBuf> {
     }
 }
 
-/// The tray's PATH with the usual folders after it.
+/// The tray's PATH with the usual folders after it, the AppImage's own out of it (crate::child).
 fn child_path() -> std::ffi::OsString {
+    let app = crate::child::app_dir();
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
         .map(|p| std::env::split_paths(&p).collect())
         .unwrap_or_default();
+    dirs.retain(|d| {
+        !d.as_os_str().is_empty()
+            && !app
+                .as_deref()
+                .is_some_and(|a| crate::child::in_app_dir(d, a))
+    });
     for d in usual_dirs() {
         if !dirs.contains(&d) && d.is_dir() {
             dirs.push(d);
@@ -211,6 +218,7 @@ fn run(mut cmd: Command, limit: Duration) -> Result<(bool, String), String> {
     let log = tempfile_for_output()?;
     let out = log.0.try_clone().map_err(|e| e.to_string())?;
     let err = log.0.try_clone().map_err(|e| e.to_string())?;
+    crate::child::plain(&mut cmd);
     cmd.env("PATH", child_path())
         .stdin(Stdio::null())
         .stdout(Stdio::from(out))
@@ -292,14 +300,37 @@ fn stop_tree(child: &mut std::process::Child) {
     let _ = child.wait();
 }
 
-/// The last line a program said, for the Hub: why it failed.
+/// The last line a program said, for the Hub: why it failed. Colour codes out, and a line of
+/// nothing else skipped (a program may colour its output even to a file).
 fn last_words(output: &str) -> String {
-    let line = output
+    output
         .lines()
         .rev()
-        .find(|l| !l.trim().is_empty())
-        .unwrap_or("no output");
-    one_line(line, 300)
+        .map(|l| one_line(&without_colours(l), 300))
+        .find(|l| !l.is_empty())
+        .unwrap_or_else(|| "no output".into())
+}
+
+/// A line without its terminal escape sequences (`ESC [ … m` and the like).
+fn without_colours(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\u{1b}' {
+            out.push(c);
+            continue;
+        }
+        if chars.peek() == Some(&'[') {
+            chars.next();
+            // Parameters and intermediates up to the final byte, @ to ~.
+            for c in chars.by_ref() {
+                if ('@'..='~').contains(&c) {
+                    break;
+                }
+            }
+        }
+    }
+    out
 }
 
 /// What starting a task takes on this PC, found before the person is asked.
@@ -339,7 +370,9 @@ pub fn carry_out(order: &Order, repo: &Path, tools: &Tools) -> Result<Option<Str
         .current_dir(repo)
         .args(["-NoProfile", "-NonInteractive", "-File"])
         .arg(&tools.script)
-        .args(["-Name", &order.name, "-Kind", &order.kind]);
+        .args(["-Name", &order.name, "-Kind", &order.kind])
+        // Its output goes to a file: in colour, an error's last line is only colour codes.
+        .env("NO_COLOR", "1");
     let (ok, out) = run(new_task, NEW_TASK_LIMIT)?;
     if !ok {
         return Err(format!("new-task.ps1: {}", last_words(&out)));
@@ -443,7 +476,11 @@ mod tests {
             Some("7c5dcf5d".into())
         );
         assert_eq!(agent_of("backgrounded · nothex! · x"), None);
-        assert_eq!(last_words("one\ntwo \u{1b}[31mred\n\n"), "two [31mred");
+        assert_eq!(last_words("one\ntwo \u{1b}[31mred\n\n"), "two red");
+        // pwsh's error, coloured into a file: its last line is only colour codes.
+        let pwsh = "\u{1b}[31;1mException: \u{1b}[0m/w/scripts/new-task.ps1:31\n\u{1b}[36;1m\u{1b}[31;1m\u{1b}[31;1m\u{1b}[36;1m     | \u{1b}[31;1mThe folder /w/x already exists.\u{1b}[0m\n\u{1b}[36;1m\u{1b}[31;1m\u{1b}[31;1m\u{1b}[36;1m\u{1b}[31;1m\u{1b}[0m\n";
+        assert_eq!(last_words(pwsh), "| The folder /w/x already exists.");
+        assert_eq!(last_words("\u{1b}[0m\n\n"), "no output");
         assert_eq!(
             work_dir(Path::new("/home/me/Aurora-Viewer")),
             PathBuf::from("/home/me/work")
