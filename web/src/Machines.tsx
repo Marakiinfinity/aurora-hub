@@ -376,7 +376,9 @@ function TaskRow({
     t.branch,
     // The first few by name: a task every translation PR runs into would fill the row.
     ...collisions.slice(0, SHOWN_COLLISIONS).map(collisionText),
-    collisions.length > SHOWN_COLLISIONS ? `and ${collisions.length - SHOWN_COLLISIONS} more people` : null,
+    collisions.length > SHOWN_COLLISIONS
+      ? `and ${collisions.length - SHOWN_COLLISIONS} more ${collisions.length - SHOWN_COLLISIONS === 1 ? 'person' : 'people'}`
+      : null,
     // A risk already counts them: "Never pushed: 3 commits", "4 files uncommitted".
     t.ahead && !t.risks.some((r) => r.kind === 'unpushed')
       ? `${t.ahead} commit${t.ahead === 1 ? '' : 's'} ahead`

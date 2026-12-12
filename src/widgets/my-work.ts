@@ -849,15 +849,17 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
     if (!same(found.login, login)) continue;
     const c = forReader(found, filesShown);
     if (!c) continue;
-    const key = collisionKey(c);
-    const at = byTask.get(key) ?? { full: [], shown: [] };
+    // By PC and task, not by key: a dash in either name could make two tasks' keys the same.
+    const task = `${c.machine}\n${c.task}`;
+    const at = byTask.get(task) ?? { full: [], shown: [] };
     at.full.push(found);
     at.shown.push(c);
-    byTask.set(key, at);
+    byTask.set(task, at);
   }
-  for (const [key, { full, shown }] of byTask) {
+  for (const { full, shown } of byTask.values()) {
     const first = shown[0];
     if (!first) continue;
+    const key = collisionKey(first);
     const row = snap.agents.find(
       (r) => same(r.login, login) && r.machine === first.machine && r.task?.name === first.task,
     );

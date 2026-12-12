@@ -16,7 +16,7 @@
 // the server: the snapshot's rows never carry them, only these collisions.
 //
 // A collision is one task and one other person; Today shows one item per
-// task, every person it runs into together (TaskCollisions): a task changing
+// task, every person it runs into together (./my-work.ts): a task changing
 // files every translation PR changes would be a row per translator.
 // Pure.
 
