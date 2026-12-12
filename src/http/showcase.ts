@@ -3,6 +3,8 @@
 //
 //   POST   /api/showcase/entries       {kind, title, blurb, held, prs, replaces}: an entry of merged PRs,
 //                                      folding together the written entries `replaces` names
+//   POST   /api/showcase/entries/accept {entries: [{kind, title, blurb, held, prs}]}: drafts accepted
+//                                      in a batch, each its own entry → {accepted, refused}
 //   PATCH  /api/showcase/entries/:id   the same, changed
 //   DELETE /api/showcase/entries/:id   its PRs go back to To write
 //   PUT    /api/showcase/prs/:number   {mark: 'hidden' | 'shown' | null}: left out, shown, or as its type says
@@ -54,6 +56,7 @@ import {
 } from '../showcase/store.js';
 import { loadUsage } from '../showcase/usage.js';
 import {
+  acceptedDraftsOf,
   canEditShowcase,
   canHighlightShowcase,
   entryDraftOf,
@@ -84,6 +87,20 @@ export const PLANS_PER_MINUTE = 5;
 /** Redrafts one person asks at most a minute: each is a paid call. */
 export const REDRAFTS_PER_MINUTE = 10;
 
+/** Why an entry's write was refused, and its status; null when it was made. */
+function refusalOf(r: EntryResult): { code: 400 | 404 | 409; error: string } | null {
+  const list = (ns: number[]) => ns.map((n) => `#${n}`).join(', ');
+  if (r === 'missing') return { code: 404, error: 'no such entry' };
+  if ('notMerged' in r) return { code: 400, error: `not merged PRs: ${list(r.notMerged)}` };
+  if ('gone' in r)
+    return {
+      code: 409,
+      error: `entries changed meanwhile: ${r.gone.join(', ')} no longer there; read the Showcase again`,
+    };
+  if ('taken' in r) return { code: 409, error: `another entry tells of ${list(r.taken)}` };
+  return null;
+}
+
 export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions) {
   const origin = new URL(o.publicUrl).origin;
   const user = (req: FastifyRequest) => req.user as SessionUser;
@@ -105,17 +122,11 @@ export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions)
     return Number.isSafeInteger(n) && n > 0 ? n : null;
   };
   const answer = (reply: FastifyReply, r: EntryResult, created = false) => {
-    if (r === 'missing') return reply.code(404).send({ error: 'no such entry' });
-    if ('notMerged' in r)
-      return reply.code(400).send({ error: `not merged PRs: ${r.notMerged.map((n) => `#${n}`).join(', ')}` });
-    if ('gone' in r)
+    const no = refusalOf(r);
+    if (no)
       return reply
-        .code(409)
-        .send({ error: `entries changed meanwhile: ${r.gone.join(', ')} no longer there; read the Showcase again` });
-    if ('taken' in r)
-      return reply
-        .code(409)
-        .send({ error: `another entry tells of ${r.taken.map((n) => `#${n}`).join(', ')}`, taken: r.taken });
+        .code(no.code)
+        .send({ error: no.error, ...(typeof r === 'object' && 'taken' in r ? { taken: r.taken } : {}) });
     return created ? reply.code(201).send(r) : reply.code(204).send();
   };
 
@@ -125,6 +136,24 @@ export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions)
     const id = await repo();
     if (id == null) return reply.code(404).send({ error: 'no repository read yet' });
     return answer(reply, await createEntry(o.db, id, draft, user(req).login), true);
+  });
+
+  // Each draft its own entry, in its own transaction: one another editor wrote meanwhile is
+  // refused and said, the others accepted all the same.
+  app.post('/api/showcase/entries/accept', writes, async (req, reply) => {
+    const drafts = acceptedDraftsOf(req.body);
+    if (typeof drafts === 'string') return reply.code(400).send({ error: drafts });
+    const id = await repo();
+    if (id == null) return reply.code(404).send({ error: 'no repository read yet' });
+    const accepted: { prs: number[]; id: number }[] = [];
+    const refused: { prs: number[]; error: string }[] = [];
+    for (const d of drafts) {
+      const r = await createEntry(o.db, id, d, user(req).login);
+      const no = refusalOf(r);
+      if (no) refused.push({ prs: d.prs, error: no.error });
+      else if (typeof r === 'object' && 'id' in r) accepted.push({ prs: d.prs, id: r.id });
+    }
+    return reply.send({ accepted, refused });
   });
 
   app.patch('/api/showcase/entries/:id', writes, async (req, reply) => {

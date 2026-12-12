@@ -2650,6 +2650,11 @@ button.showcase-hl-note {
   gap: var(--sp-2);
   font-size: var(--fs-13);
 }
+.showcase-fold-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
 .showcase .showcase-fold-bar .button {
   display: inline-flex;
   align-items: center;

@@ -752,6 +752,30 @@ export function entryDraftOf(body: unknown): EntryDraft | string {
   };
 }
 
+/** Drafts one batch accepts at most: more than a release's auto entries. */
+export const ACCEPT_MAX = 200;
+
+/**
+ * The entries of a batch accept from a request's body, checked: each as an
+ * entry, folding nothing, no PR in two of them; a string says what is wrong.
+ */
+export function acceptedDraftsOf(body: unknown): EntryDraft[] | string {
+  const list = (body as { entries?: unknown } | null | undefined)?.entries;
+  if (!Array.isArray(list) || !list.length) return 'entries is a list of drafts to accept';
+  if (list.length > ACCEPT_MAX) return `a batch accepts ${ACCEPT_MAX} drafts at most`;
+  const out: EntryDraft[] = [];
+  const seen = new Set<number>();
+  for (const [i, raw] of list.entries()) {
+    const d = entryDraftOf({ ...((raw ?? {}) as object), replaces: [] });
+    if (typeof d === 'string') return `entry ${i + 1}: ${d}`;
+    const twice = d.prs.find((n) => seen.has(n));
+    if (twice) return `#${twice} is in two entries`;
+    for (const n of d.prs) seen.add(n);
+    out.push(d);
+  }
+  return out;
+}
+
 export type RoadmapDraft = Pick<EntryDraft, 'kind' | 'title' | 'blurb'>;
 
 /** A roadmap item from a request's body, checked: its words, as an entry's; a string says what is wrong. */
