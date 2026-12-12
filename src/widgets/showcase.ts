@@ -209,6 +209,24 @@ export interface ShowcaseEntry {
   draft: AutoDraft | null;
   /** One of its release's highlights, as its accepted plan says (src/showcase/plan.ts). */
   highlight: boolean;
+  /**
+   * The editors': a planner's highlight for the community managers, on an
+   * entry of the next release (null on a published one's, and for the readers).
+   */
+  forCommunity: CommunityHighlight | null;
+}
+
+/**
+ * A planner's highlight on the Showcase (docs/showcase.md, "Manually
+ * Highlighted"): what the community managers are asked to write about.
+ * Set by hand, unlike a plan's highlights, which Claude suggests.
+ */
+export interface CommunityHighlight {
+  /** The number it is kept by: one of its entry's PRs, or its roadmap issue. */
+  number: number;
+  note: string;
+  setBy: string;
+  setAt: string;
 }
 
 export interface AutoDraft {
@@ -319,11 +337,15 @@ export interface RoadmapItem extends Omit<RoadmapRow, 'addedAt' | 'issue'> {
    */
   status: RoadmapStatus;
   url: string | null;
+  /** The editors': a planner's highlight for the community managers; null for the readers. */
+  forCommunity: CommunityHighlight | null;
 }
 
 export interface ShowcaseModel {
   /** Whether the reader writes entries: a planner or a community manager. */
   canEdit: boolean;
+  /** Whether the reader highlights entries for the community managers: a planner. */
+  canHighlight: boolean;
   /** The editors': whether the Hub drafts entries, and so redrafts one with a hint. */
   drafting: boolean;
   /** What is planned, not promised: by section, then the first picked first. */
@@ -357,6 +379,10 @@ interface Input {
   shipped?: ReadonlySet<number>;
   /** The issues each PR read names (`Closes` or `Refs`). */
   names?: ReadonlyMap<number, readonly number[]>;
+  /** The planners' highlights for the community managers, as kept; none by default. */
+  forCommunity?: readonly CommunityHighlight[];
+  /** Whether the reader is a planner, who sets them. */
+  canHighlight?: boolean;
 }
 
 // An entry's PRs come the newest first.
@@ -375,7 +401,16 @@ export function buildShowcase({
   issues = new Map(),
   shipped = new Set(),
   names = new Map(),
+  forCommunity = [],
+  canHighlight = false,
 }: Input): ShowcaseModel {
+  // The planners' highlights, the editors' alone: an entry's, by any of its PRs or its roadmap issue.
+  const lit = new Map(canEdit ? forCommunity.map((h) => [h.number, h] as const) : []);
+  const litOf = (numbers: readonly (number | null)[]) =>
+    numbers
+      .map((n) => (n === null ? undefined : lit.get(n)))
+      .filter((h): h is CommunityHighlight => !!h)
+      .sort((a, b) => b.setAt.localeCompare(a.setAt))[0] ?? null;
   const order = (k: Kind) => KINDS.indexOf(k);
   const picked = [...roadmap].sort((a, b) => order(a.kind) - order(b.kind) || a.addedAt.localeCompare(b.addedAt));
   const groups = [
@@ -409,6 +444,7 @@ export function buildShowcase({
       olderPrs: e.prs.filter((n) => !read.has(n)),
       draft: null,
       highlight: false,
+      forCommunity: null,
     });
   }
   // A roadmap item shipped: the PRs naming its issue, no entry telling of them, read as one entry in its
@@ -448,6 +484,7 @@ export function buildShowcase({
       updatedAt: r.updatedAt,
       draft: null,
       highlight: false,
+      forCommunity: null,
     });
   }
   const shown = groups.map((g, i): ShowcaseGroup => {
@@ -472,6 +509,7 @@ export function buildShowcase({
           updatedAt: null,
           draft: (canEdit && drafts?.get(p.number)) || null,
           highlight: false,
+          forCommunity: null,
         });
     }
     // The next release's plan is kept by the release it follows: published, the release takes it.
@@ -499,7 +537,12 @@ export function buildShowcase({
     };
     const section = (e: ShowcaseEntry) => KINDS.indexOf(e.kind);
     const shownEntries = entriesIn[i]
-      .map((e) => ({ ...e, highlight: !!accepted && named(e, accepted.highlights) >= 0 }))
+      .map((e) => ({
+        ...e,
+        highlight: !!accepted && named(e, accepted.highlights) >= 0,
+        // A planner's highlight lasts until its release is out: the next release's entries alone.
+        forCommunity: g.tag === null ? litOf(highlightNumbers(e)) : null,
+      }))
       .sort((a, b) => section(a) - section(b) || rank(a) - rank(b) || newest(b).localeCompare(newest(a)));
     return {
       tag: g.tag,
@@ -535,12 +578,14 @@ export function buildShowcase({
         issue: hidden ? null : r.issue,
         status: hidden && status === 'in-progress' ? 'planned' : status,
         url: issue?.url ?? null,
+        forCommunity: litOf([r.issue]),
       },
     ];
   });
   const draftsOn = canEdit && drafting;
   return {
     canEdit,
+    canHighlight: canEdit && canHighlight,
     drafting: draftsOn,
     roadmap: onRoadmap,
     todo: canEdit ? showcaseTodo(shown[0], onRoadmap, draftsOn) : [],
@@ -555,13 +600,20 @@ export const PLAN_AFTER = 5;
 
 /**
  * What waits on the editors, on top of their Showcase (their home, #146):
- * `draft`: an auto entry of the next release the Hub drafted words for, to
+ * `highlight`: an entry or a roadmap item a planner highlighted for the
+ * community managers, to write about, until its release is out; `draft`: an auto entry of the next release the Hub drafted words for, to
  * accept or edit; `words`: one with nothing a user reads (no draft, no
  * "What it is for"); `roadmap`: an item dropped or shared, to take off or
  * keep; `plan`: the next release, PLAN_AFTER entries or more, with no plan
  * in use (only while the Hub drafts: planning asks Claude).
  */
 export type TodoItem =
+  /**
+   * An entry of the next release or a roadmap item a planner highlighted for
+   * the community managers, to write about: `anchor` is its place on the page
+   * (`entry-<id>`, `pr-<number>` or `roadmap-<issue>`), `number` its PR or issue.
+   */
+  | { kind: 'highlight'; anchor: string; number: number; title: string; note: string; setBy: string }
   | { kind: 'draft' | 'words'; pr: number; title: string }
   | { kind: 'roadmap'; issue: number; title: string; status: 'dropped' | 'shared' }
   | { kind: 'plan'; entries: number };
@@ -569,6 +621,18 @@ export type TodoItem =
 /** The editors' to-do from what their Showcase shows: the next release and the roadmap. */
 export function showcaseTodo(next: ShowcaseGroup, roadmap: readonly RoadmapItem[], drafting: boolean): TodoItem[] {
   const out: TodoItem[] = [];
+  // The planners' highlights first, the newest first: what they asked to be written about.
+  const lit: { at: string; item: TodoItem }[] = [];
+  const ask = (h: CommunityHighlight, anchor: string, number: number, title: string) =>
+    lit.push({ at: h.setAt, item: { kind: 'highlight', anchor, number, title, note: h.note, setBy: h.setBy } });
+  for (const r of roadmap)
+    if (r.forCommunity && r.issue !== null) ask(r.forCommunity, `roadmap-${r.issue}`, r.issue, r.title);
+  for (const e of next.entries) {
+    const first = e.prs[0]?.number;
+    if (!e.forCommunity || first === undefined) continue;
+    ask(e.forCommunity, e.id !== null ? `entry-${e.id}` : `pr-${first}`, e.roadmap ?? first, e.draft?.title ?? e.title);
+  }
+  out.push(...lit.sort((a, b) => b.at.localeCompare(a.at)).map((l) => l.item));
   for (const e of next.entries) {
     // A roadmap entry has its item's words; a written one, the editors'.
     if (!e.auto || e.roadmap !== null || !e.prs[0]) continue;
@@ -691,3 +755,27 @@ export function roadmapDraftOf(body: unknown): RoadmapDraft | string {
 /** Whether these roles write the Showcase: a planner or a community manager. */
 export const canEditShowcase = (roles: readonly string[] | undefined) =>
   isPlanner(roles) || !!roles?.includes(COMMUNITY_ROLE);
+
+/** Whether a person highlights Showcase entries for the community managers: a planner. */
+export const canHighlightShowcase = (roles: readonly string[] | undefined) => !!roles?.includes('planner');
+
+/** The numbers a planner's highlight of this entry may be kept by: its roadmap issue, then its PRs read. */
+export const highlightNumbers = (e: Pick<ShowcaseEntry, 'roadmap' | 'prs'>): number[] => [
+  ...(e.roadmap !== null ? [e.roadmap] : []),
+  ...e.prs.map((p) => p.number),
+];
+
+/**
+ * What a planner may highlight by `number` (src/http/showcase.ts): an entry
+ * of the next release (by one of its PRs, or its roadmap issue) or an item
+ * on the roadmap, as an editor's Showcase shows them. Every number its
+ * highlight may be kept by, so one replaces another and a removal takes them
+ * all; null when `number` is neither.
+ */
+export function highlightTargets(model: Pick<ShowcaseModel, 'next' | 'roadmap'>, number: number): number[] | null {
+  for (const e of model.next.entries) {
+    const numbers = highlightNumbers(e);
+    if (numbers.includes(number)) return numbers;
+  }
+  return model.roadmap.some((r) => r.issue === number) ? [number] : null;
+}

@@ -2536,6 +2536,97 @@ fieldset.segmented {
 .showcase-entry.auto {
   border-left-style: dashed;
 }
+/* A planner's highlight for the community managers, worked into its card: the issue and PR pages' green. */
+.showcase-entry.lit-community {
+  border-left: 3px solid var(--hl-green);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--hl-green) 9%, transparent), transparent 55%), var(--surface-0);
+}
+.tag.tone-hl {
+  background: color-mix(in srgb, var(--hl-green) 12%, transparent);
+  color: var(--hl-green);
+}
+.tag.tone-hl svg,
+.tag.tone-violet svg {
+  vertical-align: -1px;
+}
+.showcase-hl-star.on {
+  color: var(--hl-green);
+}
+.showcase-hl-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-2);
+  min-width: 0;
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-13);
+}
+.showcase-hl-note {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-style: italic;
+  text-align: left;
+}
+button.showcase-hl-note {
+  cursor: pointer;
+}
+.showcase-hl-note.empty {
+  color: var(--muted-dim);
+  font-style: normal;
+}
+.showcase-hl-pencil {
+  flex: none;
+  align-self: center;
+  color: var(--muted-dim);
+  opacity: 0;
+}
+.showcase-hl-note:hover .showcase-hl-pencil,
+.showcase-hl-note:focus-visible .showcase-hl-pencil {
+  opacity: 1;
+}
+.showcase-hl-meta {
+  color: var(--muted-dim);
+  font-size: var(--fs-12);
+  white-space: nowrap;
+}
+.showcase-hl-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: var(--sp-2) 0 0;
+}
+.showcase-hl-edit input {
+  flex: 1;
+  min-width: 220px;
+  height: 28px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  color: var(--ink);
+  font: inherit;
+}
+.showcase-hl-edit input:focus {
+  border-color: var(--hl-green);
+  outline: 0;
+}
+.showcase-hl-icon {
+  flex: none;
+  color: var(--hl-green);
+}
+.showcase-todo-star {
+  flex: none;
+  align-self: center;
+  color: var(--hl-green);
+}
 .showcase-fold-bar {
   display: flex;
   flex-wrap: wrap;
@@ -2662,12 +2753,13 @@ fieldset.segmented {
   margin: var(--sp-1) 0 0;
   white-space: pre-line;
 }
-.showcase-prs {
-  display: flex;
+/* An entry's PRs (a roadmap item's issue) before its title. */
+.showcase-entry-prs {
+  display: inline-flex;
   flex-wrap: wrap;
-  gap: var(--sp-2);
-  margin-top: var(--sp-1);
-  font-size: var(--fs-12);
+  gap: var(--sp-1);
+  font-size: var(--fs-13);
+  font-variant-numeric: tabular-nums;
 }
 .showcase-pr {
   color: var(--muted);
@@ -5246,6 +5338,8 @@ button.hp-opt:hover {
   color: var(--muted-dim);
 }
 .hlb-note.empty {
+  /* Not the page's empty-state margins (.empty). */
+  margin: 0;
   color: var(--muted-dim);
   font-style: normal;
 }

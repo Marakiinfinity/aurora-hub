@@ -9,8 +9,8 @@ import { ownersOf } from '../../src/auth/roster.js';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
-
-import { issues, pullRequests, releases, showcaseDrafts } from '../../src/db/schema.js';
+import { issues, pullRequests, releases, showcaseDrafts, showcaseHighlights } from '../../src/db/schema.js';
+import { MAX_HIGHLIGHT_NOTE } from '../../src/domain/priorities.js';
 
 import { buildServer } from '../../src/http/server.js';
 import { localBus } from '../../src/redis.js';
@@ -516,6 +516,85 @@ describe('the roadmap routes', () => {
     expect((await read('bob')).todo).toEqual([]);
     expect(await todo('bob')).toEqual({ count: 0 });
     expect((await app.inject({ url: '/api/showcase/todo' })).statusCode).toBe(401);
+  });
+});
+
+describe('the highlight routes, for the community managers', () => {
+  const NOTE = { note: '  Worth a post before the release  ' };
+
+  it('let a planner highlight an entry of the next release, change its note and remove it; a reader sees none', async () => {
+    expect((await send('pm', 'PUT', '/api/showcase/highlights/2', NOTE)).statusCode).toBe(204);
+    const sky = await read('sky');
+    expect(sky.canHighlight).toBe(false);
+    expect(sky.next.entries[0]?.forCommunity).toMatchObject({
+      number: 2,
+      note: 'Worth a post before the release',
+      setBy: 'pm',
+    });
+    expect(sky.todo[0]).toEqual({
+      kind: 'highlight',
+      anchor: 'pr-2',
+      number: 2,
+      title: 'A crash on teleport',
+      note: 'Worth a post before the release',
+      setBy: 'pm',
+    });
+    expect((await read('pm')).canHighlight).toBe(true);
+    const bob = await read('bob');
+    expect(bob.next.entries[0]?.forCommunity).toBeNull();
+    expect(bob.todo).toEqual([]);
+    // A community manager reads it, a dev neither: only a planner sets one.
+    expect((await send('sky', 'PUT', '/api/showcase/highlights/2', NOTE)).statusCode).toBe(403);
+    expect((await send('bob', 'DELETE', '/api/showcase/highlights/2')).statusCode).toBe(403);
+    // Written in a community manager's words: still highlighted.
+    expect((await send('sky', 'POST', '/api/showcase/entries', ENTRY)).statusCode).toBe(201);
+    const written = (await read('sky')).next.entries[0];
+    expect(written?.auto).toBe(false);
+    expect(written?.forCommunity?.number).toBe(2);
+    expect((await send('pm', 'PUT', '/api/showcase/highlights/2', { note: 'Shorter' })).statusCode).toBe(204);
+    expect((await read('sky')).next.entries[0]?.forCommunity?.note).toBe('Shorter');
+    expect((await send('pm', 'DELETE', '/api/showcase/highlights/2')).statusCode).toBe(204);
+    expect((await read('sky')).next.entries[0]?.forCommunity).toBeNull();
+    expect((await send('pm', 'DELETE', '/api/showcase/highlights/2')).statusCode).toBe(404);
+  });
+
+  it("refuse a published release's entry, a PR left out or open, a bad note and another origin", async () => {
+    expect((await send('pm', 'PUT', '/api/showcase/highlights/1', NOTE)).statusCode).toBe(404);
+    expect((await send('pm', 'PUT', '/api/showcase/highlights/3', NOTE)).statusCode).toBe(404);
+    expect((await send('pm', 'PUT', '/api/showcase/highlights/4', NOTE)).statusCode).toBe(404);
+    const long = { note: 'x'.repeat(MAX_HIGHLIGHT_NOTE + 1) };
+    expect((await send('pm', 'PUT', '/api/showcase/highlights/2', long)).statusCode).toBe(400);
+    expect((await send('pm', 'PUT', '/api/showcase/highlights/2', { note: 5 })).statusCode).toBe(400);
+    expect((await send('pm', 'PUT', '/api/showcase/highlights/2', NOTE, 'https://evil.example')).statusCode).toBe(403);
+    expect(await db.select().from(showcaseHighlights)).toEqual([]);
+  });
+
+  it('highlight a roadmap item, the highlight going with it to the entry it ships as, kept once', async () => {
+    await db.insert(issues).values({
+      repoId: REPO.id,
+      number: 902,
+      title: 'Issue 902',
+      url: 'https://github.com/x/issues/902',
+      state: 'open',
+      updatedAt: '2026-11-30T00:00:00.000Z',
+    });
+    const PLAN = { kind: 'new', title: 'A map of regions', blurb: 'Find your way.' };
+    expect((await send('sky', 'POST', '/api/showcase/roadmap/902', PLAN)).statusCode).toBe(201);
+    expect((await send('pm', 'PUT', '/api/showcase/highlights/902', {})).statusCode).toBe(204);
+    expect((await read('sky')).roadmap[0]?.forCommunity).toMatchObject({ number: 902, note: '' });
+    await db.insert(pullRequests).values({
+      ...pr(5, 'feat(ui): the region map', 'merged', '2026-11-27T00:00:00.000Z'),
+      closesIssues: [902],
+    });
+    const shipped = () => read('sky').then((m) => m.next.entries.find((e) => e.roadmap === 902));
+    expect((await shipped())?.forCommunity?.number).toBe(902);
+    // Set again by its PR: one highlight, kept by the PR.
+    expect((await send('pm', 'PUT', '/api/showcase/highlights/5', { note: 'Maps!' })).statusCode).toBe(204);
+    expect((await db.select().from(showcaseHighlights)).map((h) => h.number)).toEqual([5]);
+    expect((await shipped())?.forCommunity).toMatchObject({ number: 5, note: 'Maps!' });
+    // Removed by any of its numbers.
+    expect((await send('pm', 'DELETE', '/api/showcase/highlights/902')).statusCode).toBe(204);
+    expect(await db.select().from(showcaseHighlights)).toEqual([]);
   });
 });
 

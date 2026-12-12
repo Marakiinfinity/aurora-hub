@@ -11,7 +11,10 @@
 // "mention the keybind"); the readers see them once accepted. An editor
 // plans a release in one call (src/showcase/plan.ts): a headline, its
 // highlights and an order everyone sees once accepted, and the entries that
-// are one feature, each folded from here as by hand. Titles
+// are one feature, each folded from here as by hand. A planner highlights
+// an entry of the next release or a roadmap item for the community managers
+// by hand ("Manually Highlighted", in the issue and PR pages' green): first
+// in their To do, until its release is out. Titles
 // only, a reader's choice kept in this browser, leaves the blurbs out, on
 // the page and in the copy, as the Viewer's release notes on GitHub read.
 
@@ -29,6 +32,7 @@ import {
   IconPlus,
   IconRefresh,
   IconStack2,
+  IconStar,
   IconStarFilled,
   IconTag,
   IconTrash,
@@ -37,9 +41,11 @@ import {
 } from '@tabler/icons-react';
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { MAX_HIGHLIGHT_NOTE } from '../../src/domain/priorities';
 import {
   BLURB_MAX,
+  type CommunityHighlight,
   HEADLINE_MAX,
   HINT_MAX,
   KIND_TITLES,
@@ -56,6 +62,8 @@ import {
   TITLE_MAX,
   type TodoItem,
 } from '../../src/widgets/showcase';
+import { UNDO_SECONDS } from './highlighted';
+import { useProfiles } from './names';
 import { api, put } from './Priorities';
 import { useOpenPr } from './PrPanel';
 import { plural } from './Pulse';
@@ -171,10 +179,17 @@ export function ShowcasePage() {
         </p>
       ) : null}
       {data.canEdit ? <Todo items={data.todo} /> : null}
-      <Roadmap items={data.roadmap} canEdit={data.canEdit} run={run} busy={change.isPending} />
+      <Roadmap
+        items={data.roadmap}
+        canEdit={data.canEdit}
+        canHighlight={data.canHighlight}
+        run={run}
+        busy={change.isPending}
+      />
       <Group
         g={data.next}
         canEdit={data.canEdit}
+        canHighlight={data.canHighlight}
         drafting={data.drafting}
         count={count}
         run={run}
@@ -275,6 +290,7 @@ function jumpTo(id: string) {
 }
 
 const TODO_TEXT: Record<TodoItem['kind'], string> = {
+  highlight: 'Manually highlighted',
   draft: 'Drafted, to accept or edit',
   words: 'No words yet: a user reads only its title',
   roadmap: '',
@@ -286,6 +302,7 @@ const TODO_TEXT: Record<TodoItem['kind'], string> = {
  * `showcaseTodo`): each line jumps to what it names, where its buttons are.
  */
 function Todo({ items }: { items: TodoItem[] }) {
+  const { nameOf } = useProfiles();
   if (!items.length)
     return (
       <p className="showcase-todo-done muted">
@@ -295,6 +312,13 @@ function Todo({ items }: { items: TodoItem[] }) {
     );
   const line = (t: TodoItem): { key: string; to: string; title: string; why: string } => {
     switch (t.kind) {
+      case 'highlight':
+        return {
+          key: `highlight-${t.number}`,
+          to: `showcase-${t.anchor}`,
+          title: `${t.title} (#${t.number})`,
+          why: `${TODO_TEXT.highlight} by ${nameOf(t.setBy)}${t.note ? `: “${t.note}”` : ', to write about'}`,
+        };
       case 'draft':
       case 'words':
         return {
@@ -337,6 +361,9 @@ function Todo({ items }: { items: TodoItem[] }) {
             const l = line(t);
             return (
               <li key={l.key} className={`showcase-todo-item showcase-todo-${t.kind}`}>
+                {t.kind === 'highlight' ? (
+                  <IconStarFilled size={14} className="showcase-todo-star" aria-hidden />
+                ) : null}
                 <a
                   href={`#${l.to}`}
                   onClick={(ev) => {
@@ -359,6 +386,7 @@ function Todo({ items }: { items: TodoItem[] }) {
 function Group({
   g,
   canEdit,
+  canHighlight = false,
   drafting,
   count,
   run,
@@ -370,6 +398,8 @@ function Group({
 }: {
   g: ShowcaseGroup;
   canEdit: boolean;
+  /** Whether the reader highlights its entries for the community managers: a planner, on the next release. */
+  canHighlight?: boolean;
   drafting: boolean;
   /** The releases the page read: a plan is asked of the same. */
   count: number;
@@ -474,6 +504,8 @@ function Group({
           <Entries
             entries={g.entries}
             canEdit={canEdit}
+            canHighlight={canHighlight}
+            run={run}
             titlesOnly={titlesOnly}
             picked={picked}
             onPick={(k, on) => setPicked((p) => (on ? [...p, k] : p.filter((x) => x !== k)))}
@@ -558,6 +590,8 @@ function CopyText({ text, title }: { text: () => string; title: string }) {
 function Entries({
   entries,
   canEdit,
+  canHighlight,
+  run,
   titlesOnly,
   picked,
   onPick,
@@ -573,6 +607,8 @@ function Entries({
 }: {
   entries: ShowcaseEntry[];
   canEdit: boolean;
+  canHighlight: boolean;
+  run: Run;
   titlesOnly: boolean;
   picked: string[];
   onPick: (key: string, on: boolean) => void;
@@ -589,6 +625,10 @@ function Entries({
 }) {
   // The auto entry whose hint is being written: one at a time.
   const [hinting, setHinting] = useState<string | null>(null);
+  // The entry a planner is highlighting, or changing the note of: one at a time.
+  const [highlighting, setHighlighting] = useState<string | null>(null);
+  const [removed, setRemoved] = useState<Record<string, CommunityHighlight>>({});
+  const setBy = useSetBy();
   if (!entries.length) return <p className="empty">Nothing merged to tell of yet.</p>;
   return (
     <>
@@ -605,12 +645,24 @@ function Entries({
                 // An editor reads the drafted words; the readers, the PR's own until they are accepted.
                 const title = e.draft?.title ?? e.title;
                 const blurb = e.draft?.blurb ?? e.blurb;
+                const hl = communityParts({
+                  h: e.forCommunity,
+                  n: e.roadmap ?? e.prs[0]?.number ?? 0,
+                  canHighlight,
+                  editing: highlighting === key,
+                  onEditing: (on) => setHighlighting(on ? key : null),
+                  removed: removed[key] ?? null,
+                  onRemoved: (h) => setRemoved(({ [key]: _, ...rest }) => (h ? { ...rest, [key]: h } : rest)),
+                  run,
+                  busy,
+                  setBy,
+                });
                 return (
                   <li
                     key={key}
                     id={`showcase-${key}`}
                     tabIndex={-1}
-                    className={`showcase-entry${e.auto ? ' auto' : ''}${e.draft ? ' drafted' : ''}`}
+                    className={`showcase-entry${e.auto ? ' auto' : ''}${e.draft ? ' drafted' : ''}${hl.lit}`}
                   >
                     <div className="showcase-entry-head">
                       {canEdit ? (
@@ -621,6 +673,11 @@ function Entries({
                           aria-label={`Pick “${title}”`}
                         />
                       ) : null}
+                      <span className="showcase-entry-prs">
+                        {e.prs.map((p) => (
+                          <PrLink key={p.number} p={p} />
+                        ))}
+                      </span>
                       <b className="showcase-entry-title">{title}</b>
                       {e.roadmap !== null ? (
                         <span
@@ -651,8 +708,10 @@ function Entries({
                           <IconLock size={12} aria-hidden /> Held until released
                         </span>
                       ) : null}
+                      {hl.tag}
                       {canEdit ? (
                         <span className="showcase-entry-actions">
+                          {hl.star}
                           {e.draft ? (
                             <button
                               type="button"
@@ -702,7 +761,9 @@ function Entries({
                         </span>
                       ) : null}
                     </div>
+                    {hl.edit}
                     {blurb && !titlesOnly ? <p className="showcase-blurb">{blurb}</p> : null}
+                    {hl.note}
                     {e.draft ? (
                       <p className="showcase-draft-of muted">
                         Readers see “{e.title}” until you accept it.
@@ -719,11 +780,6 @@ function Entries({
                         }}
                       />
                     ) : null}
-                    <div className="showcase-prs">
-                      {e.prs.map((p) => (
-                        <PrLink key={p.number} p={p} />
-                      ))}
-                    </div>
                   </li>
                 );
               })}
@@ -732,6 +788,208 @@ function Entries({
         );
       })}
     </>
+  );
+}
+
+/** What a planner's highlight reads as: picked by hand, unlike a plan's Highlight, which Claude suggests. */
+const MANUAL = 'Manually Highlighted';
+
+/** Who set a highlight, as the page says it: you, or their name. */
+function useSetBy() {
+  const { nameOf } = useProfiles();
+  const { data: me } = useQuery<{ login: string }>({ queryKey: ['me'], enabled: false });
+  return (login: string) => (me && login.toLowerCase() === me.login.toLowerCase() ? 'you' : nameOf(login));
+}
+
+const shortDay = (at: string) => new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+/** An entry's or a roadmap item's highlight state, for the parts below: its card owns it. */
+interface CommunityState {
+  h: CommunityHighlight | null;
+  /** The number a new highlight is kept by: the entry's roadmap issue or newest PR, the item's issue. */
+  n: number;
+  canHighlight: boolean;
+  editing: boolean;
+  onEditing: (on: boolean) => void;
+  /** Just removed: Undo offered for a few seconds. */
+  removed: CommunityHighlight | null;
+  onRemoved: (h: CommunityHighlight | null) => void;
+  run: Run;
+  busy: boolean;
+  setBy: (login: string) => string;
+}
+
+/**
+ * A planner's highlight for the community managers (docs/showcase.md,
+ * "Manually Highlighted"), worked into its card rather than a box of its
+ * own: the card's edge and a wash in the issue and PR pages' green, the star
+ * among the card's buttons (filled: remove it), a green tag beside the title
+ * where a plan's violet Highlight would be, and its note under the
+ * description. The parts, each put in its place by the card.
+ */
+function communityParts(c: CommunityState) {
+  const { h, canHighlight } = c;
+  const set = (number: number, note: string) => c.run(() => put(`/api/showcase/highlights/${number}`, { note }));
+  const remove = async (was: CommunityHighlight) => {
+    if (await c.run(() => api(`/api/showcase/highlights/${was.number}`, { method: 'DELETE' }))) c.onRemoved(was);
+  };
+  const star = canHighlight ? (
+    h ? (
+      <button
+        type="button"
+        className="icon-button showcase-hl-star on"
+        title="Remove the manual highlight"
+        aria-label="Remove the manual highlight"
+        aria-pressed="true"
+        disabled={c.busy}
+        onClick={() => void remove(h)}
+      >
+        <IconStarFilled size={14} aria-hidden />
+      </button>
+    ) : (
+      <button
+        type="button"
+        className="icon-button showcase-hl-star"
+        title="Highlight manually: for the community managers to write about"
+        aria-label="Highlight manually"
+        aria-expanded={c.editing}
+        onClick={() => c.onEditing(!c.editing)}
+      >
+        <IconStar size={14} aria-hidden />
+      </button>
+    )
+  ) : null;
+  const tag = h ? (
+    <span className="tag tone-hl" title="A planner picked it for the community managers to write about">
+      <IconStarFilled size={12} aria-hidden /> {MANUAL}
+    </span>
+  ) : null;
+  const words = h ? (
+    canHighlight ? (
+      <button
+        type="button"
+        className={`showcase-hl-note${h.note ? '' : ' empty'}`}
+        aria-label={h.note ? 'Edit the note' : 'Add a note'}
+        onClick={() => c.onEditing(true)}
+      >
+        {h.note ? `“${h.note}”` : 'Add a note'}
+        <IconPencil size={12} className="showcase-hl-pencil" aria-hidden />
+      </button>
+    ) : (
+      <span className={`showcase-hl-note${h.note ? '' : ' empty'}`}>
+        {h.note ? `“${h.note}”` : 'Worth writing about'}
+      </span>
+    )
+  ) : null;
+  const meta = h ? (
+    <span className="showcase-hl-meta">
+      {c.setBy(h.setBy)} ·{' '}
+      <time dateTime={h.setAt} title={new Date(h.setAt).toLocaleString()}>
+        {shortDay(h.setAt)}
+      </time>
+    </span>
+  ) : null;
+  // Under the title: the note being written, or Undo.
+  const edit =
+    c.editing && canHighlight ? (
+      <CommunityEditor
+        note={h?.note ?? ''}
+        busy={c.busy}
+        onCancel={() => c.onEditing(false)}
+        onSave={async (note) => {
+          if (await set(h?.number ?? c.n, note)) c.onEditing(false);
+        }}
+      />
+    ) : c.removed && !h && canHighlight ? (
+      <CommunityRemoved
+        busy={c.busy}
+        onUndo={() => {
+          const was = c.removed as CommunityHighlight;
+          void set(was.number, was.note).then((ok) => ok && c.onRemoved(null));
+        }}
+        onGone={() => c.onRemoved(null)}
+      />
+    ) : null;
+  // Under the description: its note, who and when.
+  const note =
+    h && !(c.editing && canHighlight) ? (
+      <p className="showcase-hl-line" title={MANUAL}>
+        {words}
+        {meta}
+      </p>
+    ) : null;
+  const lit = h ? ' lit-community' : '';
+  return { star, tag, edit, note, lit };
+}
+
+/** Highlighting, or changing the note: one line under the title, Enter saves, Escape cancels. */
+function CommunityEditor({
+  note,
+  busy,
+  onCancel,
+  onSave,
+}: {
+  note: string;
+  busy: boolean;
+  onCancel: () => void;
+  onSave: (note: string) => void;
+}) {
+  const [text, setText] = useState(note);
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => box.current?.focus(), []);
+  const canSave = !busy && text.length <= MAX_HIGHLIGHT_NOTE;
+  return (
+    <form
+      className="showcase-hl-edit"
+      aria-label="Highlight manually"
+      onSubmit={(ev) => {
+        ev.preventDefault();
+        if (canSave) onSave(text);
+      }}
+    >
+      <IconStarFilled size={14} className="showcase-hl-icon" aria-hidden />
+      <input
+        ref={box}
+        aria-label="Note"
+        placeholder="For the community managers: what to write about (optional)"
+        maxLength={MAX_HIGHLIGHT_NOTE}
+        value={text}
+        onChange={(ev) => setText(ev.target.value)}
+        onKeyDown={(ev) => {
+          if (ev.key === 'Escape') {
+            ev.preventDefault();
+            onCancel();
+          }
+        }}
+      />
+      <button type="button" className="button" onClick={onCancel}>
+        Cancel
+      </button>
+      <button type="submit" className="button primary" disabled={!canSave}>
+        Highlight
+      </button>
+    </form>
+  );
+}
+
+/** Just removed: one line with Undo, for a few seconds. */
+function CommunityRemoved({ busy, onUndo, onGone }: { busy: boolean; onUndo: () => void; onGone: () => void }) {
+  const [left, setLeft] = useState(UNDO_SECONDS);
+  useEffect(() => {
+    const t = setInterval(() => setLeft((x) => x - 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    if (left <= 0) onGone();
+  }, [left, onGone]);
+  return (
+    <p className="showcase-hl-line removed" role="status">
+      <span className="muted">Manual highlight removed.</span>
+      <button type="button" className="link-button" disabled={busy} onClick={onUndo}>
+        Undo
+      </button>
+      <span className="showcase-hl-meta">{Math.max(0, left)} s</span>
+    </p>
   );
 }
 
@@ -1137,8 +1395,23 @@ const STATUS_TAG: Record<RoadmapItem['status'], { label: string; tone: string; t
  * words. An item leaves once a PR naming its issue merges: that PR's entry
  * takes its words (src/widgets/showcase.ts).
  */
-function Roadmap({ items, canEdit, run, busy }: { items: RoadmapItem[]; canEdit: boolean; run: Run; busy: boolean }) {
+function Roadmap({
+  items,
+  canEdit,
+  canHighlight,
+  run,
+  busy,
+}: {
+  items: RoadmapItem[];
+  canEdit: boolean;
+  canHighlight: boolean;
+  run: Run;
+  busy: boolean;
+}) {
   const [draft, setDraft] = useState<RoadmapDraft | null>(null);
+  const [highlighting, setHighlighting] = useState<number | null>(null);
+  const [removed, setRemoved] = useState<Record<number, CommunityHighlight>>({});
+  const setBy = useSetBy();
   if (!items.length && !canEdit) return null;
   const save = async (d: RoadmapDraft) => {
     const words = { kind: d.kind, title: d.title, blurb: d.blurb };
@@ -1195,22 +1468,45 @@ function Roadmap({ items, canEdit, run, busy }: { items: RoadmapItem[]; canEdit:
                       </li>
                     );
                   const tag = STATUS_TAG[r.status];
+                  const issue = r.issue;
+                  const hl = communityParts({
+                    h: r.forCommunity,
+                    n: issue ?? 0,
+                    canHighlight: canHighlight && issue !== null,
+                    editing: issue !== null && highlighting === issue,
+                    onEditing: (on) => setHighlighting(on ? issue : null),
+                    removed: issue !== null ? (removed[issue] ?? null) : null,
+                    onRemoved: (h) =>
+                      issue !== null && setRemoved(({ [issue]: _, ...rest }) => (h ? { ...rest, [issue]: h } : rest)),
+                    run,
+                    busy,
+                    setBy,
+                  });
                   return (
                     <li
                       key={key}
                       id={r.issue !== null ? `showcase-roadmap-${r.issue}` : undefined}
                       tabIndex={-1}
-                      className="showcase-entry"
+                      className={`showcase-entry${hl.lit}`}
                     >
                       <div className="showcase-entry-head">
+                        {r.url ? (
+                          <span className="showcase-entry-prs">
+                            <a className="showcase-pr" href={r.url} target="_blank" rel="noreferrer">
+                              #{r.issue}
+                            </a>
+                          </span>
+                        ) : null}
                         <b className="showcase-entry-title">{r.title}</b>
                         {tag ? (
                           <span className={`tag ${tag.tone}`} title={tag.title}>
                             {tag.label}
                           </span>
                         ) : null}
+                        {hl.tag}
                         {canEdit ? (
                           <span className="showcase-entry-actions">
+                            {hl.star}
                             <button
                               type="button"
                               className="icon-button"
@@ -1241,14 +1537,9 @@ function Roadmap({ items, canEdit, run, busy }: { items: RoadmapItem[]; canEdit:
                           </span>
                         ) : null}
                       </div>
+                      {hl.edit}
                       {r.blurb ? <p className="showcase-blurb">{r.blurb}</p> : null}
-                      {r.url ? (
-                        <div className="showcase-prs">
-                          <a className="showcase-pr" href={r.url} target="_blank" rel="noreferrer">
-                            #{r.issue}
-                          </a>
-                        </div>
-                      ) : null}
+                      {hl.note}
                     </li>
                   );
                 })}

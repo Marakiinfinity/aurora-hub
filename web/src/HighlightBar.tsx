@@ -193,7 +193,7 @@ export function HighlightBar({ n, open }: { n: number; open: boolean }) {
 }
 
 /** Just removed: Undo for a few seconds, then the dashed bar again. */
-function Removed({ busy, onUndo, onGone }: { busy: boolean; onUndo: () => void; onGone: () => void }) {
+export function Removed({ busy, onUndo, onGone }: { busy: boolean; onUndo: () => void; onGone: () => void }) {
   const [left, setLeft] = useState(UNDO_SECONDS);
   useEffect(() => {
     const t = setInterval(() => setLeft((s) => s - 1), 1000);

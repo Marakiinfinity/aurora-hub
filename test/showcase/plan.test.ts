@@ -28,6 +28,7 @@ const entry = (n: number, over: Partial<ShowcaseEntry> = {}): ShowcaseEntry => (
   updatedAt: null,
   draft: null,
   highlight: false,
+  forCommunity: null,
   ...over,
 });
 const group = (entries: ShowcaseEntry[]): ShowcaseGroup => ({

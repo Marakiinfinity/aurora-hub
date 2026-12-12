@@ -432,8 +432,15 @@
     {
       "idx": 61,
       "version": "7",
-      "when": 1797026494405,
-      "tag": "0061_agent-spans",
+      "when": 1797002847932,
+      "tag": "0061_showcase-highlights",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1797042326388,
+      "tag": "0062_agent-spans",
       "breakpoints": true
     }
   ]

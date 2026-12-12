@@ -10,9 +10,12 @@ import {
   autoBlurb,
   autoTitle,
   buildShowcase,
+  type CommunityHighlight,
   canEditShowcase,
+  canHighlightShowcase,
   type EntryRow,
   entryDraftOf,
+  highlightTargets,
   isInternal,
   type Mark,
   PLAN_AFTER,
@@ -100,6 +103,7 @@ describe('the Showcase', () => {
       updatedAt: null,
       draft: null,
       highlight: false,
+      forCommunity: null,
     });
     // No description read: no blurb.
     expect(m.next.entries[1]).toMatchObject({ kind: 'performance', title: 'Faster water', blurb: '' });
@@ -737,11 +741,102 @@ describe('an entry from a request', () => {
   });
 });
 
+describe("a planner's highlight for the community managers", () => {
+  const lit = (number: number, setAt = '2026-12-01T00:00:00.000Z', note = ''): CommunityHighlight => ({
+    number,
+    note,
+    setBy: 'pam',
+    setAt,
+  });
+  const build = (o: Partial<Parameters<typeof buildShowcase>[0]> = {}) =>
+    buildShowcase({
+      releases: buildReleases(RELEASES, MERGED, 5),
+      entries: [],
+      marks: new Map(),
+      bodies: BODIES,
+      canEdit: true,
+      canHighlight: true,
+      ...o,
+    });
+  const of = (g: ShowcaseGroup, n: number) => g.entries.find((e) => e.prs.some((p) => p.number === n));
+
+  it('shows on an entry of the next release to the editors, set by a planner alone', () => {
+    const h = lit(5, '2026-12-01T00:00:00.000Z', 'Worth a post');
+    expect(of(build({ forCommunity: [h] }).next, 5)?.forCommunity).toEqual(h);
+    expect(of(build({ forCommunity: [h] }).next, 7)?.forCommunity).toBeNull();
+    // A reader never gets it, nor a community manager the planner's say.
+    const reader = build({ forCommunity: [h], canEdit: false, canHighlight: true });
+    expect(of(reader.next, 5)?.forCommunity).toBeNull();
+    expect(reader.canHighlight).toBe(false);
+    expect(build({ forCommunity: [h], canHighlight: false }).canHighlight).toBe(false);
+  });
+
+  it('lasts until its release is out: none on a published release, nor in the to-do', () => {
+    const m = build({ forCommunity: [lit(3)] });
+    expect(of(m.releases[0] as ShowcaseGroup, 3)?.forCommunity).toBeNull();
+    expect(m.todo.filter((t) => t.kind === 'highlight')).toEqual([]);
+    expect(highlightTargets(m, 3)).toBeNull();
+  });
+
+  it('stays with an entry folded or written, by any of its PRs, the newest highlight if two', () => {
+    const m = build({
+      entries: [entry(1, [5, 7])],
+      forCommunity: [lit(5, '2026-12-01T00:00:00.000Z', 'older'), lit(7, '2026-12-03T00:00:00.000Z', 'newer')],
+    });
+    expect(of(m.next, 5)?.forCommunity?.note).toBe('newer');
+    expect(highlightTargets(m, 5)).toEqual([7, 5]);
+  });
+
+  it('goes with a roadmap item to the entry it ships as, and lists them first in the to-do, the newest first', () => {
+    const road = (issue: number): RoadmapRow => ({
+      issue,
+      kind: 'new',
+      title: `Plan ${issue}`,
+      blurb: '',
+      addedAt: '2026-11-01T00:00:00.000Z',
+      updatedBy: 'cm',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    });
+    const open: RoadmapIssue = { state: 'open', boardStatus: null, url: 'u' };
+    const m = build({
+      entries: [entry(1, [7], { title: 'Faster water' })],
+      roadmap: [road(900), road(901)],
+      issues: new Map([
+        [900, open],
+        [901, open],
+      ]),
+      shipped: new Set([900]),
+      names: new Map([[5, [900]]]),
+      forCommunity: [
+        lit(900, '2026-12-02T00:00:00.000Z', 'Teleports'),
+        lit(901, '2026-12-03T00:00:00.000Z'),
+        lit(7, '2026-12-01T00:00:00.000Z'),
+      ],
+    });
+    expect(m.next.entries.find((e) => e.roadmap === 900)?.forCommunity?.note).toBe('Teleports');
+    expect(m.roadmap.map((r) => [r.issue, r.forCommunity?.number])).toEqual([[901, 901]]);
+    expect(highlightTargets(m, 900)).toEqual([900, 5]);
+    expect(highlightTargets(m, 901)).toEqual([901]);
+    expect(highlightTargets(m, 42)).toBeNull();
+    expect(m.todo.slice(0, 3)).toEqual([
+      { kind: 'highlight', anchor: 'roadmap-901', number: 901, title: 'Plan 901', note: '', setBy: 'pam' },
+      { kind: 'highlight', anchor: 'pr-5', number: 900, title: 'Plan 900', note: 'Teleports', setBy: 'pam' },
+      { kind: 'highlight', anchor: 'entry-1', number: 7, title: 'Faster water', note: '', setBy: 'pam' },
+    ]);
+  });
+});
+
 describe('who writes it', () => {
   it('is a planner or a community manager', () => {
     expect(canEditShowcase(['planner'])).toBe(true);
     expect(canEditShowcase(['community'])).toBe(true);
     expect(canEditShowcase(['dev', 'maintainer', 'qa', 'contributor'])).toBe(false);
     expect(canEditShowcase(undefined)).toBe(false);
+  });
+
+  it('highlights for the community managers: a planner alone', () => {
+    expect(canHighlightShowcase(['planner'])).toBe(true);
+    expect(canHighlightShowcase(['community', 'dev', 'maintainer'])).toBe(false);
+    expect(canHighlightShowcase(undefined)).toBe(false);
   });
 });
