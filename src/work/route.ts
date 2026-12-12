@@ -9,10 +9,14 @@
 //   GET /api/work/briefing?machine= → {at, tasks: [{name, lines}]}: where each
 //                           task of that PC stands (./briefing.ts), for the
 //                           desktop app's Claude hook.
+// And for the signed-in page:
+//   GET /api/agents/lanes?days=1|7|14 → the Agents page's lanes (./lanes.ts):
+//                           the team's for the team, one's own for anyone else.
 
 import { and, eq, notInArray } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { onTeam } from '../access/access.js';
 import type { SessionUser } from '../auth/sessions.js';
 import type { Db } from '../db/client.js';
 import { collisionsSeen, users } from '../db/schema.js';
@@ -22,6 +26,7 @@ import type { Snapshot } from '../widgets/model.js';
 import type { MyWork } from '../widgets/my-work.js';
 import { actAnswer } from './act.js';
 import { buildBriefing } from './briefing.js';
+import { buildLanes, LANE_DAYS, type LanePrInput, loadSpans } from './lanes.js';
 import { machineName, reportSchema, storeReport } from './report.js';
 
 export interface WorkRouteOptions {
@@ -132,6 +137,48 @@ export async function registerWork(app: FastifyInstance, o: WorkRouteOptions) {
       return reply.code(204).send();
     },
   );
+  // The Agents page (./lanes.ts): everyone's PCs for the team, one's own for anyone else, with the
+  // PRs they see opened and merged on them.
+  const lanesQuery = z.object({
+    days: z.coerce
+      .number()
+      .refine((d) => (LANE_DAYS as readonly number[]).includes(d))
+      .default(1),
+  });
+  app.get('/api/agents/lanes', { preHandler: app.requireSession }, async (req, reply) => {
+    reply.header('cache-control', 'no-store');
+    const q = lanesQuery.safeParse(req.query);
+    if (!q.success) return reply.code(400).send({ error: `days: ${LANE_DAYS.join(', ')}` });
+    const user = req.user as SessionUser;
+    const team = onTeam(user.roles);
+    const at = now();
+    const since = new Date(at.getTime() - q.data.days * 86_400_000);
+    const [rows, snap] = await Promise.all([
+      loadSpans(o.db, since, team ? undefined : user.id),
+      o.snapshotOf?.({ login: user.login, roles: user.roles }),
+    ]);
+    const prs: LanePrInput[] = [
+      ...(snap?.prs ?? [])
+        .filter((p) => !p.isBot)
+        .map((p) => ({
+          number: p.number,
+          title: p.title,
+          author: p.author,
+          headRef: p.headRef,
+          createdAt: p.createdAt ?? null,
+          mergedAt: null,
+        })),
+      ...(snap?.mergedRecent ?? []).map((p) => ({
+        number: p.number,
+        title: p.title,
+        author: p.author,
+        headRef: p.headRef ?? null,
+        createdAt: p.createdAt,
+        mergedAt: p.mergedAt,
+      })),
+    ];
+    return buildLanes(rows, prs, { since, now: at, days: q.data.days, team });
+  });
   app.get('/api/work/briefing', { preHandler: app.requireReporter, logLevel: 'warn' }, async (req, reply) => {
     if (!o.workOf || !o.snapshotOf) return reply.code(404).send({ error: 'no work here' });
     // Cleaned as the report's: a name cut or with a control character matches its tasks.

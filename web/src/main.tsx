@@ -2,6 +2,7 @@ import { IconRefresh } from '@tabler/icons-react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { type ReactNode, StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { AgentsPage } from './AgentLanes';
 import { Board, Tasks } from './browse';
 import { ControlRoomPage } from './ControlRoom';
 import { Crashes } from './Crashes';
@@ -248,6 +249,8 @@ function App() {
             ) : null
           ) : route.page === 'pulse' ? (
             <PulsePage roles={roles} home={home} />
+          ) : route.page === 'agents' ? (
+            <AgentsPage />
           ) : route.page === 'machines' ? (
             <MachinesPage login={me?.login} />
           ) : route.page === 'releases' ? (

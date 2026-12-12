@@ -6,12 +6,15 @@
 
 import type { Db } from '../../src/db/client.js';
 import {
+  agentSpans,
   featureIdeas,
   githubWrites,
   ideaVotes,
   qaRuns,
+  type SpanPlace,
   showcaseBackfills,
   showcaseDrafts,
+  users,
 } from '../../src/db/schema.js';
 import { TEST_STEPS_SINCE } from '../../src/domain/pr-description.js';
 import { parseTaskLines } from '../../src/domain/tasks.js';
@@ -357,6 +360,7 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
     parseTaskLines('## Priority\n- ⬜ Volumetric fog\n- 🔧 Wind debris\n## Rendering\n- ✅ Water\n- ⬜ Fog colour\n'),
   );
   await seedIdeas(db);
+  await seedLanes(db, now);
   // #59's Showcase entry, drafted shorter for its editors (showcase.spec.ts).
   await db.insert(showcaseDrafts).values({
     prNumber: 59,
@@ -437,6 +441,79 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
     updatedAt: failedAt,
     endedAt: failedAt,
   });
+}
+
+/**
+ * A day of the Agents page's lanes (src/work/lanes.ts), which only a report
+ * makes otherwise: the tester's desk busy, waiting now and then, and a
+ * laptop used in the morning; someone's desk working on #932.
+ */
+async function seedLanes(db: Db, now: Date) {
+  await db
+    .insert(users)
+    .values([
+      { githubId: 1, login: 'tester', name: 'Tester', avatarUrl: null },
+      { githubId: 20, login: 'someone', name: null, avatarUrl: null },
+    ])
+    .onConflictDoNothing();
+  const h = (hours: number) => new Date(now.getTime() - hours * 3_600_000).toISOString();
+  const place = (name: string, branch: string | null, state: SpanPlace['state'], sessions = 1): SpanPlace => ({
+    name,
+    branch,
+    state,
+    sessions,
+  });
+  const gaze = (state: SpanPlace['state']) => [place('avatar-gaze', 'feat/avatar-gaze', state)];
+  const hud = (state: SpanPlace['state']) => [place('hud-932', 'fix/hud-932', state)];
+  type Span = [number, number, SpanPlace['state'] | 'none', SpanPlace[]];
+  const spans: [number, string, Span[]][] = [
+    [
+      1,
+      'tester-desk',
+      [
+        [22, 20.5, 'none', []],
+        [9, 7.2, 'working', gaze('working')],
+        [7.2, 6.9, 'waiting', gaze('waiting')],
+        [6.9, 5.1, 'working', gaze('working')],
+        [5.1, 4.2, 'idle', gaze('idle')],
+        [4.2, 2.6, 'working', [place('avatar-gaze', 'feat/avatar-gaze', 'working', 2)]],
+        [2.6, 2.3, 'waiting', gaze('waiting')],
+        [2.3, 0.6, 'working', gaze('working')],
+        [0.6, 0, 'waiting', gaze('waiting')],
+      ],
+    ],
+    [
+      1,
+      'tester-laptop',
+      [
+        [12, 10.5, 'working', [place('', null, 'working')]],
+        [10.5, 9.8, 'idle', [place('', null, 'idle')]],
+      ],
+    ],
+    [
+      20,
+      'someone-desk',
+      [
+        [16, 13, 'working', hud('working')],
+        [13, 12.4, 'waiting', hud('waiting')],
+        [12.4, 8, 'working', hud('working')],
+        [8, 3, 'idle', hud('idle')],
+        [3, 0, 'working', hud('working')],
+      ],
+    ],
+  ];
+  await db.insert(agentSpans).values(
+    spans.flatMap(([userId, machine, list]) =>
+      list.map(([from, until, state, places]) => ({
+        userId,
+        machine,
+        state,
+        places,
+        fromAt: h(from),
+        untilAt: h(until),
+      })),
+    ),
+  );
 }
 
 /**

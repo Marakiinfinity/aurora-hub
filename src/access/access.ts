@@ -407,6 +407,15 @@ export function workRoles(roles: readonly string[] | undefined): Hat[] {
   return out.length ? out : ['dev'];
 }
 
+/**
+ * The team: devs (maintainers wear the Dev hat too) and planners. They see a
+ * collision's shared files (src/widgets/my-work.ts) and everyone's lanes on
+ * the Agents page (src/work/lanes.ts); anyone else, their own.
+ */
+export function onTeam(roles: readonly string[] | undefined): boolean {
+  return workRoles(roles).some((h) => h === 'dev' || h === 'maintainer' || h === 'planner');
+}
+
 /** Every hat, in the role selector's order. */
 export const HATS: readonly Hat[] = ['dev', 'maintainer', 'qa', 'community', 'contributor', 'planner'];
 

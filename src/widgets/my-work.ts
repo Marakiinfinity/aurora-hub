@@ -35,7 +35,7 @@
 // tasks, and nothing else changes. Pure, for the tests: the snapshot is the
 // one their access scopes (src/access/access.ts).
 
-import { areaOpenIn, type Hat, isMaintainer, workRoles } from '../access/access.js';
+import { areaOpenIn, type Hat, isMaintainer, onTeam, workRoles } from '../access/access.js';
 import type { WaitingFor } from '../db/schema.js';
 import { offeredTo } from '../domain/contribute.js';
 import { DRAFT_WORDS, type DraftKind } from '../domain/drafts.js';
@@ -290,9 +290,6 @@ export function pickedUp(
 }
 
 /** Who the work is built for, beyond their login: the roles of their sign-in teams and logins. */
-/** The roles that see the whole board: a collision's shared files are theirs to see. */
-const TEAM_ROLES = new Set(['dev', 'maintainer', 'planner']);
-
 export interface WorkFor {
   roles?: readonly string[];
   /**
@@ -841,7 +838,7 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
   // Someone else's work running into a task of theirs (./collisions.ts): to talk over before a conflict does.
   // The shared files for the team alone: a report token anyone may hold could name made-up files to learn
   // which others change (the owner's choice). Marked seen, In flight until it grows.
-  const filesShown = roles.some((r) => TEAM_ROLES.has(r));
+  const filesShown = onTeam(who.roles);
   for (const found of who.others ? [] : (snap.collisions ?? [])) {
     if (!same(found.login, login)) continue;
     const c = forReader(found, filesShown);

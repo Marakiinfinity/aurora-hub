@@ -404,6 +404,7 @@ async function loadHistory(
         createdAt: pullRequests.createdAt,
         mergedAt: pullRequests.mergedAt,
         mergedBy: pullRequests.mergedBy,
+        headRef: pullRequests.headRef,
       })
       .from(pullRequests)
       .where(
@@ -507,6 +508,7 @@ async function loadHistory(
         mergedAt: iso(p.mergedAt as string),
         firstReviewAt: firstAt.get(p.number) ?? null,
         mergedBy: p.mergedBy,
+        headRef: p.headRef,
       }),
     ),
     qaIssues: [...open, ...closed].filter((i) => hasQaLabel(i.labels)).map(qaIssue),

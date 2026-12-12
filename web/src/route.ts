@@ -22,6 +22,7 @@ export type Route =
   | { page: 'home' }
   | { page: 'pulse' }
   | { page: 'machines' }
+  | { page: 'agents' }
   | { page: 'releases' }
   /** What is coming and what each release brought, in words a user reads (web/src/Showcase.tsx). */
   | { page: 'showcase' }
@@ -60,6 +61,7 @@ export function parseRoute(path: string): Route {
   if (path === '/' || path === '') return { page: 'home' };
   if (path === '/pulse') return { page: 'pulse' };
   if (path === '/machines') return { page: 'machines' };
+  if (path === '/agents') return { page: 'agents' };
   if (path === '/releases') return { page: 'releases' };
   if (path === '/showcase') return { page: 'showcase' };
   if (path === '/reviews') return { page: 'reviews' };

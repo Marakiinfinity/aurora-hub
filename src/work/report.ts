@@ -17,6 +17,7 @@ import { and, eq, getTableColumns, lt, notInArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '../db/client.js';
 import { type AgentSession, agentReporters, agentTasks, users } from '../db/schema.js';
+import { recordSpan, sampleOf } from './lanes.js';
 import { statusText } from './status.js';
 
 export const MAX_TASKS = 100;
@@ -217,6 +218,7 @@ export async function storeReport(db: Db, userId: number, report: Report, now: D
           )
         : mine,
     );
+    const places: Parameters<typeof sampleOf>[1] = [];
     for (const t of tasks) {
       const row = {
         branch: t.branch ?? null,
@@ -239,7 +241,10 @@ export async function storeReport(db: Db, userId: number, report: Report, now: D
         .insert(agentTasks)
         .values({ userId, machine: report.machine, name: t.name, firstSeenAt: at, ...row })
         .onConflictDoUpdate({ target: [agentTasks.userId, agentTasks.machine, agentTasks.name], set: row });
+      places.push({ name: t.name, branch: row.branch, sessions: row.sessions });
     }
+    // The Agents page's lanes (./lanes.ts): the PC's state now, kept 14 days.
+    await recordSpan(tx, userId, report.machine, sampleOf(reporter.sessions, places), now);
   });
   return tasks.length;
 }

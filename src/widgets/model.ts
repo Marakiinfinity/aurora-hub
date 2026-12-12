@@ -184,6 +184,8 @@ export interface MergedPr {
   /** Its first review comment by someone else (`## Review`…), null when the Hub has none. */
   firstReviewAt: string | null;
   mergedBy: string | null;
+  /** Its branch: the Agents page puts it on the PC whose task had it (src/work/lanes.ts). */
+  headRef?: string | null;
 }
 
 /** An issue given to a QA (`qa-assigned`), as the Control room's history reads it. */
