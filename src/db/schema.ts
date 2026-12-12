@@ -1255,6 +1255,21 @@ export const showcaseRoadmap = pgTable('showcase_roadmap', {
 });
 
 /**
+ * A planner's highlight on the Showcase (docs/showcase.md, "Manually
+ * Highlighted"): an entry of the next release, or an item on the
+ * roadmap, the community managers are asked to write about. Kept by one
+ * number: one of the entry's PRs, or the roadmap issue (issues and PRs share
+ * their numbers), so a fold or a rewrite keeps it, and a roadmap item takes
+ * it along to the entry it ships as. Shown until its release is out.
+ */
+export const showcaseHighlights = pgTable('showcase_highlights', {
+  number: integer('number').primaryKey(),
+  note: text('note').notNull().default(''),
+  setBy: text('set_by').notNull(),
+  setAt: ts('set_at').notNull().defaultNow(),
+});
+
+/**
  * The Claude API's tokens the Showcase used (docs/showcase.md, "Usage and
  * cost"), summed by day (UTC), kind and model: what Settings shows the
  * owners and the editors. The kinds: the timer's drafts, an editor's

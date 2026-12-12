@@ -405,6 +405,7 @@ describe('a release’s plan', () => {
         updatedAt: null,
         draft: null,
         highlight: false,
+        forCommunity: null,
       })),
       leftOut: [],
       planKey: 'v1.1',

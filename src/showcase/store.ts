@@ -10,10 +10,11 @@ import {
   pullRequests,
   showcaseEntries,
   showcaseEntryPrs,
+  showcaseHighlights,
   showcasePrMarks,
   showcaseRoadmap,
 } from '../db/schema.js';
-import type { EntryDraft, EntryRow, Mark, RoadmapDraft, RoadmapRow } from '../widgets/showcase.js';
+import type { CommunityHighlight, EntryDraft, EntryRow, Mark, RoadmapDraft, RoadmapRow } from '../widgets/showcase.js';
 
 export type EntryResult =
   | { id: number }
@@ -280,5 +281,46 @@ export async function deleteRoadmap(db: Db, issue: number): Promise<boolean> {
     .delete(showcaseRoadmap)
     .where(eq(showcaseRoadmap.issueNumber, issue))
     .returning({ issue: showcaseRoadmap.issueNumber });
+  return gone.length > 0;
+}
+
+/** The planners' highlights for the community managers, as kept: one past its release stays, unshown. */
+export async function loadCommunityHighlights(db: Db): Promise<CommunityHighlight[]> {
+  const rows = await db.select().from(showcaseHighlights);
+  return rows.map((r) => ({ number: r.number, note: r.note, setBy: r.setBy, setAt: new Date(r.setAt).toISOString() }));
+}
+
+/**
+ * Highlights an entry or a roadmap item for the community managers, kept by
+ * `number`, with this note: the planner and the time are the latest change's.
+ * `others`, the entry's other numbers (highlightTargets), lose theirs, so an
+ * entry is highlighted once.
+ */
+export async function setCommunityHighlight(
+  db: Db,
+  number: number,
+  others: readonly number[],
+  note: string,
+  by: string,
+): Promise<void> {
+  const setBy = by.toLowerCase();
+  const setAt = new Date().toISOString();
+  await db.transaction(async (tx) => {
+    const rest = others.filter((n) => n !== number);
+    if (rest.length) await tx.delete(showcaseHighlights).where(inArray(showcaseHighlights.number, rest));
+    await tx
+      .insert(showcaseHighlights)
+      .values({ number, note, setBy, setAt })
+      .onConflictDoUpdate({ target: showcaseHighlights.number, set: { note, setBy, setAt } });
+  });
+}
+
+/** Removes the highlight kept by any of these numbers: false when there was none. */
+export async function removeCommunityHighlight(db: Db, numbers: readonly number[]): Promise<boolean> {
+  if (!numbers.length) return false;
+  const gone = await db
+    .delete(showcaseHighlights)
+    .where(inArray(showcaseHighlights.number, [...numbers]))
+    .returning({ number: showcaseHighlights.number });
   return gone.length > 0;
 }
