@@ -96,7 +96,8 @@ as its writer, and a planner's or maintainer's close or reopen).
   with its authors credited; a roadmap of the issues they pick, planned,
   not promised, whose words move to their release once a PR for them
   merges; a planner, a dev or a maintainer highlights an entry or a
-  roadmap item manually, with a note, for them to write about; a To do on top of their page lists
+  roadmap item manually, with a note, for them to write about, until one
+  marks it written; a To do on top of their page lists
   what waits on them (those highlights first, drafts to accept, entries
   with no words, roadmap items to settle, a release to plan), counted in
   their sidebar; everyone signed in reads it, with the

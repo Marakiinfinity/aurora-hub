@@ -246,7 +246,7 @@ test('an editor reads what the drafts cost in Settings, a dev nothing', async ({
 });
 
 // Last in the file: it reads the next release as the tests above left it, and takes its highlight off again.
-test('a planner highlights an entry manually, first in the community managers’ to-do; a dev reads it with the star, a QA sees nothing of it', async ({
+test('a planner highlights an entry manually, first in the community managers’ to-do till one marks it written; a dev reads it with the star, a QA sees nothing of it', async ({
   page,
   browser,
 }) => {
@@ -280,9 +280,20 @@ test('a planner highlights an entry manually, first in the community managers’
   await expect(line).toContainText(/Manually highlighted by .+: “Worth a post before the release”/);
   const cmEntry = cmPage.locator('#showcase-next .showcase-entry', { hasText: title });
   await expect(cmEntry.locator('.tag.tone-hl')).toHaveText('Manually Highlighted');
-  await expect(cmEntry.locator('.showcase-hl-line')).toContainText('“Worth a post before the release”');
-  await expect(cmEntry.locator('.showcase-hl-line').getByRole('button')).toHaveCount(0);
+  const cmNote = cmEntry.locator('.showcase-hl-line');
+  await expect(cmNote).toContainText('“Worth a post before the release”');
+  // Nothing to change but whether it is written.
+  await expect(cmNote.getByRole('button')).toHaveText(['Mark written']);
   await expect(cmEntry.getByRole('button', { name: 'Remove the manual highlight' })).toHaveCount(0);
+  // Written about: out of the to-do, said on the card, and taken back.
+  await line.getByRole('button', { name: 'Written' }).click();
+  await expect(todo.locator('.showcase-todo-highlight')).toHaveCount(0);
+  await expect(cmNote).toContainText(/Written by you · /);
+  await cmNote.getByRole('button', { name: 'Not written' }).click();
+  await expect(todo.locator('.showcase-todo-highlight')).toContainText(title);
+  await cmNote.getByRole('button', { name: 'Mark written' }).click();
+  await expect(cmNote).toContainText(/Written by you · /);
+  await expect(todo.locator('.showcase-todo-highlight')).toHaveCount(0);
   await cm.close();
 
   // A dev reads it, read-only but for the star: the highlight theirs to change too.
@@ -294,6 +305,9 @@ test('a planner highlights an entry manually, first in the community managers’
   const devEntry = devPage.locator('#showcase-next .showcase-entry', { hasText: title });
   await expect(devEntry.locator('.tag.tone-hl')).toHaveText('Manually Highlighted');
   await expect(devEntry.getByRole('button', { name: 'Remove the manual highlight' })).toBeVisible();
+  // Written, it reads; only an editor marks it.
+  await expect(devEntry.locator('.showcase-hl-written')).toContainText(/Written by .+ · /);
+  await expect(devEntry.getByRole('button', { name: /written/i })).toHaveCount(0);
   await expect(devPage.getByRole('region', { name: /To do/ })).toHaveCount(0);
   await expect(devPage.locator('.showcase-entry').getByRole('checkbox')).toHaveCount(0);
   await expect(devPage.locator('.showcase-entry').getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
