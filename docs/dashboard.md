@@ -722,7 +722,8 @@ run copied included, but not the fix, shown to the QA given it only
 - **Report** (#101, PR 9a), headed **Done testing? Post your report**, with
   `writes.issues` on and the tester's leave to comment as them (Settings;
   without it, a callout that this is how the test ends, and **Allow it in
-  Settings**; with `writes.issues` off, the issue's link to report on
+  Settings**; with `writes.issues` off, a callout that the server has it
+  off whatever the tester's Settings say, and the issue's link to report on
   GitHub): **Pass** or
   **Fail**, then the report the Hub drafts from the checklist for them to
   edit: the verdict and the build, the environment, the fix PRs (the merged

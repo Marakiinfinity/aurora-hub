@@ -636,13 +636,17 @@ function Report({
             </button>
           </div>
         ) : (
-          <p className="hint">
-            This Hub posts no reports: to finish, write yours, Pass or Fail, on{' '}
-            <a href={data.issue.url} target="_blank" rel="noreferrer">
-              the issue on GitHub
-            </a>
-            .
-          </p>
+          // A switch of the server's (writes.issues), not the tester's: allowing the Hub in Settings doesn't change it.
+          <div className="test-report-grant" role="status">
+            <span>
+              Posting reports from the Hub is turned off on this server, whatever your Settings say: ask whoever runs
+              the Hub to turn it on. Until then, to finish, write your report, Pass or Fail, as a comment on{' '}
+              <a href={data.issue.url} target="_blank" rel="noreferrer">
+                the issue on GitHub
+              </a>
+              .
+            </span>
+          </div>
         )}
       </section>
     );
