@@ -2,7 +2,9 @@
 // task on an issue; the desktop app asks them there (the owner's rule: the
 // Hub may act on a PC, each action confirmed on it), makes the task's
 // worktree with the Viewer's scripts/new-task.ps1 and starts a Claude
-// session in the background on it (`claude --bg`), then says how it went.
+// session on it (`claude --bg`, which its person may see in a terminal
+// window, or a Claude Desktop session instead: their choice on the PC), then
+// says how it went.
 // Once started, the Hub claims the issue for them, as Claim does.
 //
 // A review starts the same way, on a PR someone else wrote (the owner's
@@ -33,6 +35,8 @@ export type StartKind = 'feat' | 'fix' | 'chore';
 /** What a request starts: work on an issue, or a review of a PR. */
 export type StartWhat = 'issue' | 'review';
 export type StartState = 'asked' | 'started' | 'refused' | 'failed';
+/** Where a started session shows on its PC; an app before the choice doesn't say (the background). */
+export type StartOpened = 'terminal' | 'background' | 'desktop';
 
 /** What the PC is asked to start. */
 export interface StartOrder {
@@ -55,6 +59,7 @@ export interface Start extends StartOrder {
   error?: string;
   /** The background session's short id (`claude attach <id>`). */
   agent?: string;
+  opened?: StartOpened;
   /** Why the Hub couldn't claim it (the issue, or the PR's review) once started: someone else's meanwhile. */
   claim?: string;
 }
@@ -107,6 +112,7 @@ export const settleBody = z.object({
     .string()
     .regex(/^[0-9a-f]{8}$/)
     .optional(),
+  opened: z.enum(['terminal', 'background', 'desktop']).optional(),
 });
 export type Settle = z.infer<typeof settleBody>;
 
@@ -214,6 +220,7 @@ export class StartStore {
     held.at = new Date(now).toISOString();
     if (s.error) held.error = oneLine(s.error, 500);
     if (s.agent) held.agent = s.agent;
+    if (s.opened && s.state === 'started') held.opened = s.opened;
     const { userId: _, since: __, settledAt: ___, ...out } = held;
     return out;
   }

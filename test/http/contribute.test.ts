@@ -682,13 +682,24 @@ describe('starting work on a PC', () => {
       (await tray(carla, 'PUT', `/api/work/starts/${id}`, { machine: 'other', state: 'started' })).statusCode,
     ).toBe(404);
     expect(
-      (await tray(carla, 'PUT', `/api/work/starts/${id}`, { machine: 'desk', state: 'started', agent: 'a1f0df6b' }))
-        .statusCode,
+      (
+        await tray(carla, 'PUT', `/api/work/starts/${id}`, {
+          machine: 'desk',
+          state: 'started',
+          agent: 'a1f0df6b',
+          opened: 'terminal',
+        })
+      ).statusCode,
     ).toBe(204);
     expect((await tray(carla, 'PUT', `/api/work/starts/${id}`, { machine: 'desk', state: 'failed' })).statusCode).toBe(
       404,
     );
-    expect((await mine('carla')).starts[0]).toMatchObject({ number: 10, state: 'started', agent: 'a1f0df6b' });
+    expect((await mine('carla')).starts[0]).toMatchObject({
+      number: 10,
+      state: 'started',
+      agent: 'a1f0df6b',
+      opened: 'terminal',
+    });
     // Claimed for them, as Claim does.
     expect(claimed(await get('carla'), 'carla')).toEqual([10]);
     expect((await tray(carla, 'GET', '/api/work/starts/next?machine=desk')).json()).toEqual({ starts: [] });

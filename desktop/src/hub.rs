@@ -421,6 +421,7 @@ mod tests {
             state: "started".into(),
             error: None,
             agent: Some("7c5dcf5d".into()),
+            opened: Some("terminal".into()),
         };
         client.settle(&starts[0].id, &outcome).unwrap();
         let seen = server.join().unwrap();
@@ -430,7 +431,7 @@ mod tests {
             serde_json::from_str(seen[1].split("\n\n").nth(1).unwrap()).unwrap();
         assert_eq!(
             body,
-            serde_json::json!({ "machine": "my desk", "state": "started", "agent": "7c5dcf5d" })
+            serde_json::json!({ "machine": "my desk", "state": "started", "agent": "7c5dcf5d", "opened": "terminal" })
         );
     }
 

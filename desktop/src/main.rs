@@ -16,6 +16,7 @@ mod legacy;
 mod report;
 mod sessions;
 mod starts;
+mod terminal;
 mod text;
 mod token;
 

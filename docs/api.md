@@ -1024,8 +1024,9 @@ with its `state` (`asked`, `started`, `refused`, `failed`), `what`
 `GET /api/work/starts/next?machine=&can=review` answers `{ starts: [{ id,
 number, title, url, name, kind, what? }] }` and makes the PC offered;
 `can=review` offers it reviews too, and only then are reviews in its list.
-`PUT /api/work/starts/:id` takes `{ machine, state, error?, agent? }` once
-(404 otherwise), and with `started` the Hub claims the issue for the token's
+`PUT /api/work/starts/:id` takes `{ machine, state, error?, agent?, opened? }` once
+(404 otherwise; `opened`, where a started session shows: `terminal`,
+`background` or `desktop`, [where it shows](reporter.md#where-a-started-session-shows)), and with `started` the Hub claims the issue for the token's
 person by Claim's rule ([Start work from the Hub](reporter.md#start-work-from-the-hub)),
 or a review's PR by Claim the review's ([Review on my PC](reporter.md#review-on-my-pc)).
 

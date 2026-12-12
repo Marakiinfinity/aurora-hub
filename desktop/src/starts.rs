@@ -5,6 +5,9 @@
 // it). Started, the task's worktree is made by the Viewer's own
 // scripts/new-task.ps1 (PowerShell 7), and a Claude session starts in the
 // background in it (`claude --bg`), told to work on the issue by AGENTS.md.
+// Where it shows is the person's choice (crate::terminal): a terminal window
+// attached to it, the background only, or a new Claude Desktop session in the
+// worktree instead of the background one.
 // The Hub is then told how it went, and claims the issue once started.
 //
 // A review starts the same way, on a PR (`what: "review"`): its worktree is
@@ -17,6 +20,8 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+
+use crate::terminal::{self, OpenIn};
 
 /// How often the tray asks the Hub, while ticked.
 pub const ASK_EVERY: Duration = Duration::from_secs(5);
@@ -59,6 +64,18 @@ pub struct Outcome {
     /// The background session's short id (`claude attach <id>`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
+    /// Where it shows: "terminal", "background" or "desktop" (an older Hub ignores it).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opened: Option<String>,
+}
+
+/// A session started: its short id when in the background, where it shows, and why it doesn't
+/// show where the person chose (then it runs in the background).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Started {
+    pub agent: Option<String>,
+    pub opened: OpenIn,
+    pub note: Option<String>,
 }
 
 /// An order the app would carry out as it is; why not, otherwise. The Hub is trusted to ask, not to
@@ -253,7 +270,7 @@ fn usual_dirs() -> Vec<PathBuf> {
 }
 
 /// The tray's PATH with the usual folders after it, the AppImage's own out of it (crate::child).
-fn child_path() -> std::ffi::OsString {
+pub fn child_path() -> std::ffi::OsString {
     let app = crate::child::app_dir();
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
         .map(|p| std::env::split_paths(&p).collect())
@@ -452,25 +469,60 @@ fn branch_exists(repo: &Path, branch: &str) -> bool {
 
 /// Makes the task (a review's: unless found again) and starts Claude on it; the session's short id,
 /// or why not.
-pub fn carry_out(order: &Order, repo: &Path, tools: &Tools) -> Result<Option<String>, String> {
+/// Carries an order out: the task's worktree, then Claude on it, shown where `open_in` says.
+/// Claude Desktop is opened through `open_link` (the app's opener); when it won't open, or a
+/// terminal won't, the session runs in the background, said in `note`.
+pub fn carry_out(
+    order: &Order,
+    repo: &Path,
+    tools: &Tools,
+    open_in: OpenIn,
+    open_link: &dyn Fn(&str) -> Result<(), String>,
+) -> Result<Started, String> {
     let folder = if tools.reuse {
         work_dir(repo).join(&order.name)
     } else {
         new_task(order, repo, tools)?
     };
+    let prompt = if order.is_review() {
+        review_prompt(order)
+    } else {
+        prompt(order)
+    };
+    let mut note = None;
+    if open_in == OpenIn::Desktop {
+        match open_link(&terminal::desktop_link(&folder, &prompt)) {
+            Ok(()) => {
+                return Ok(Started {
+                    agent: None,
+                    opened: OpenIn::Desktop,
+                    note: None,
+                });
+            }
+            Err(e) => note = Some(format!("Claude Desktop didn't open ({e})")),
+        }
+    }
     let mut bg = Command::new(&tools.claude);
     bg.current_dir(&folder)
         .args(["--bg", "--name", &order.name])
-        .arg(if order.is_review() {
-            review_prompt(order)
-        } else {
-            prompt(order)
-        });
+        .arg(&prompt);
     let (ok, out) = run(bg, CLAUDE_LIMIT)?;
     if !ok {
         return Err(format!("claude --bg: {}", last_words(&out)));
     }
-    Ok(agent_of(&out))
+    let agent = agent_of(&out);
+    let mut opened = OpenIn::Background;
+    if open_in == OpenIn::Terminal {
+        match terminal::attach(&tools.claude, agent.as_deref().unwrap_or(&order.name)) {
+            Ok(_) => opened = OpenIn::Terminal,
+            Err(e) => note = Some(format!("No terminal window: {e}")),
+        }
+    }
+    Ok(Started {
+        agent,
+        opened,
+        note,
+    })
 }
 
 /// The task's worktree, made by new-task.ps1; its folder, or why not.

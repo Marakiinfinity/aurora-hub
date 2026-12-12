@@ -23,6 +23,8 @@ interface Start {
   what?: 'review';
   error?: string;
   agent?: string;
+  /** Where it shows on the PC; absent from an older app (the background). */
+  opened?: 'terminal' | 'background' | 'desktop';
   claim?: string;
 }
 
@@ -49,6 +51,14 @@ export function useStarts(on = true) {
   });
 }
 
+/** Where a started session shows on its PC. */
+function whereText(s: Start): string {
+  const attach = `claude attach ${s.agent ?? s.name}`;
+  if (s.opened === 'desktop') return 'open in Claude Desktop there, waiting for its prompt to be sent';
+  if (s.opened === 'terminal') return `open in a terminal window there (${attach} if it was closed)`;
+  return `${attach} opens it there`;
+}
+
 /** Where a request stands, in a few words. */
 function stateText(s: Start): { text: string; tone: string; title?: string } {
   if (s.state === 'asked') return { text: `Asked ${s.machine}: confirm there`, tone: 'muted' };
@@ -56,13 +66,13 @@ function stateText(s: Start): { text: string; tone: string; title?: string } {
     return {
       text: `Claude reviews it on ${s.machine}`,
       tone: 'success',
-      title: `In the worktree ${s.name}: claude attach ${s.agent ?? s.name} opens it there. It drafts the review and waits for your word before posting${s.claim ? `. Not claimed: ${s.claim}` : ''}`,
+      title: `In the worktree ${s.name}: ${whereText(s)}. It drafts the review and waits for your word before posting${s.claim ? `. Not claimed: ${s.claim}` : ''}`,
     };
   if (s.state === 'started')
     return {
       text: `Started on ${s.machine}`,
       tone: 'success',
-      title: `Claude works on it in the task ${s.name}: claude attach ${s.agent ?? s.name} opens it there${s.claim ? `. Not claimed: ${s.claim}` : ''}`,
+      title: `Claude works on it in the task ${s.name}: ${whereText(s)}${s.claim ? `. Not claimed: ${s.claim}` : ''}`,
     };
   if (s.state === 'refused') return { text: `Not now on ${s.machine}`, tone: 'muted' };
   return { text: `Couldn't start on ${s.machine}`, tone: 'danger', title: s.error };

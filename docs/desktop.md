@@ -36,7 +36,10 @@
   `claude --bg` on the issue in it ([Start work from the
 Hub](reporter.md#start-work-from-the-hub)); or, for a PR's review, in the
   review's own worktree `../work/review-<n>`, made once and used again
-  ([Review on my PC](reporter.md#review-on-my-pc)).
+  ([Review on my PC](reporter.md#review-on-my-pc)). Settings › Open a
+  session started from the Hub says where it shows: in a terminal window
+  attached to it (the default), in Claude Desktop, or only in the
+  background ([where it shows](reporter.md#where-a-started-session-shows)).
 - **Notifies you on this PC** when one of your Claude sessions has waited
   for you a while (1 minute by default; Settings › Notify me), saying whether
   Claude asks a question, an approval or your reply, where and on which PR. It reads the

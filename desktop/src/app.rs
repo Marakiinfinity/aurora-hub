@@ -21,7 +21,7 @@ use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
 use crate::config::{self, Config, Paths};
-use crate::{asks, briefing, git, hook, hub, legacy, report, sessions, starts, token};
+use crate::{asks, briefing, git, hook, hub, legacy, report, sessions, starts, terminal, token};
 
 const REPORT_EVERY: Duration = Duration::from_secs(60);
 const WATCH_EVERY: Duration = Duration::from_secs(5);
@@ -710,28 +710,38 @@ fn spawn_starter(app: AppHandle, shared: State) {
                 .collect();
             for order in fresh {
                 put.insert(order.id.clone(), std::time::Instant::now());
-                let Some(outcome) = start_one(&app, &config, &client, &order) else {
+                let Some((outcome, note)) = start_one(&app, &config, &client, &order) else {
                     continue;
                 };
                 if client.settle(&order.id, &outcome).is_err() {
                     unsent.push((order.id.clone(), outcome.clone(), std::time::Instant::now()));
                 }
+                let attach = outcome.agent.as_deref().unwrap_or(&order.name);
+                let where_ = match outcome.opened.as_deref() {
+                    Some("desktop") => {
+                        "Open in Claude Desktop: send its prompt to begin.".to_string()
+                    }
+                    Some("terminal") => format!(
+                        "Open in a terminal window (closing it leaves it running: claude attach {attach})."
+                    ),
+                    _ => format!(
+                        "{}claude attach {attach} opens it.",
+                        note.as_deref()
+                            .map(|n| format!("{n}. "))
+                            .unwrap_or_default()
+                    ),
+                };
                 let (title, body) = match outcome.state.as_str() {
                     "started" if order.is_review() => (
                         format!("Claude reviews #{}", order.number),
                         format!(
-                            "In {}: claude attach {} opens it. It waits for your word before posting.",
-                            order.name,
-                            outcome.agent.as_deref().unwrap_or(&order.name)
+                            "In {}. {where_} It waits for your word before posting.",
+                            order.name
                         ),
                     ),
                     "started" => (
                         format!("Claude started on #{}", order.number),
-                        format!(
-                            "In the task {}: claude attach {} opens it.",
-                            order.name,
-                            outcome.agent.as_deref().unwrap_or(&order.name)
-                        ),
+                        format!("In the task {}. {where_}", order.name),
                     ),
                     "failed" => (
                         format!("Couldn't start #{}", order.number),
@@ -745,28 +755,30 @@ fn spawn_starter(app: AppHandle, shared: State) {
     });
 }
 
-/// One request: what it takes checked, put to the person here, then carried out. None when it
-/// went meanwhile (an hour passed while the dialog waited, the Hub restarted): nothing was done.
+/// One request: what it takes checked, put to the person here, then carried out, with why it
+/// doesn't show where they chose. None when it went meanwhile (an hour passed while the dialog
+/// waited, the Hub restarted): nothing was done.
 fn start_one(
     app: &AppHandle,
     config: &Config,
     client: &hub::Client,
     order: &starts::Order,
-) -> Option<starts::Outcome> {
+) -> Option<(starts::Outcome, Option<String>)> {
     let out = |state: &str, error: Option<String>, agent: Option<String>| starts::Outcome {
         machine: config.machine.clone(),
         state: state.into(),
         error,
         agent,
+        opened: None,
     };
     if let Err(why) = starts::check(order, config.slug()) {
-        return Some(out("failed", Some(why), None));
+        return Some((out("failed", Some(why), None), None));
     }
     let repo = PathBuf::from(&config.repo);
     // What it would fail on, said before the person is asked.
     let tools = match starts::ready(order, &repo) {
         Ok(t) => t,
-        Err(why) => return Some(out("failed", Some(why), None)),
+        Err(why) => return Some((out("failed", Some(why), None), None)),
     };
     let (asks, heading) = if order.is_review() {
         ("Review", "Aurora Hub: start a review")
@@ -793,7 +805,7 @@ fn start_one(
         ))
         .blocking_show();
     if !yes {
-        return Some(out("refused", None, None));
+        return Some((out("refused", None, None), None));
     }
     // Still asked: the person may have answered long after the hour.
     let still = client
@@ -811,10 +823,27 @@ fn start_one(
             .show();
         return None;
     }
-    Some(match starts::carry_out(order, &repo, &tools) {
-        Ok(agent) => out("started", None, agent),
-        Err(e) => out("failed", Some(e), None),
-    })
+    let open_link = |url: &str| {
+        app.opener()
+            .open_url(url, None::<&str>)
+            .map_err(|e| e.to_string())
+    };
+    Some(
+        match starts::carry_out(order, &repo, &tools, config.open_starts_in(), &open_link) {
+            Ok(s) => {
+                if let Some(n) = &s.note {
+                    log(
+                        &app.state::<State>().paths,
+                        &format!("#{}: {n}", order.number),
+                    );
+                }
+                let mut o = out("started", None, s.agent);
+                o.opened = Some(s.opened.as_str().into());
+                (o, s.note)
+            }
+            Err(e) => (out("failed", Some(e), None), None),
+        },
+    )
 }
 
 fn spawn_watcher(app: AppHandle, shared: State) {
@@ -883,6 +912,7 @@ struct SetupInfo {
     brief: bool,
     answer_from_hub: bool,
     start_from_hub: bool,
+    open_starts_in: String,
     hook_installed: bool,
     claude_settings_file: String,
     autostart: bool,
@@ -926,6 +956,7 @@ async fn get_setup(app: AppHandle, state: tauri::State<'_, State>) -> Result<Set
         brief: config.brief(),
         answer_from_hub: config.answer_from_hub(),
         start_from_hub: config.start_from_hub(),
+        open_starts_in: config.open_starts_in().as_str().into(),
         hook_installed: hook::installed_command(&file).is_some(),
         claude_settings_file: file.to_string_lossy().into_owned(),
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
@@ -964,6 +995,9 @@ struct SetupInput {
     /// Absent from an older window: off.
     #[serde(default)]
     start_from_hub: bool,
+    /// "terminal", "background" or "desktop"; absent from an older window: the saved one.
+    #[serde(default)]
+    open_starts_in: Option<String>,
 }
 
 fn on() -> bool {
@@ -1036,6 +1070,11 @@ async fn save_setup(
         // Only with the hook, which asks.
         answer_from_hub: (input.answer_from_hub && input.hook).then_some(true),
         start_from_hub: input.start_from_hub.then_some(true),
+        open_starts_in: input
+            .open_starts_in
+            .as_deref()
+            .map(|s| terminal::OpenIn::parse(Some(s)).as_str().to_string())
+            .or(old.open_starts_in.clone()),
         app: true,
     };
     let tasks = client
