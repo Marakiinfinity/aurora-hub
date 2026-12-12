@@ -2832,12 +2832,16 @@ button.showcase-hl-note {
   font-size: var(--fs-13);
 }
 .qa-picker select {
-  padding: var(--sp-half) var(--sp-1);
-  border: 1px solid var(--surface-3);
+  padding: var(--sp-half) var(--sp-2);
+  border: 0;
   border-radius: var(--radius);
-  background: var(--surface-1);
+  background: var(--surface-0);
   color: var(--ink);
   font: inherit;
+}
+.qa-picker select:focus-visible {
+  outline: 2px solid var(--violet-light);
+  outline-offset: 1px;
 }
 .qa-people {
   width: 100%;
