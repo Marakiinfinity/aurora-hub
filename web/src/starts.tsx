@@ -3,8 +3,13 @@
 // from the Hub" ticked) is asked to start a task; it asks you there first,
 // makes the worktree and starts Claude in the background, and the Hub claims
 // the issue once it started. Yours alone: never under View as.
+//
+// Review on my PC, the same way for a PR you may review: the PC makes (or
+// finds again) the review's worktree, Claude reviews it and waits for your
+// word before posting, and the Hub claims the review once it started.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { api } from './Priorities';
 import { useViewAs } from './viewAs';
 
@@ -14,6 +19,8 @@ interface Start {
   machine: string;
   name: string;
   state: 'asked' | 'started' | 'refused' | 'failed';
+  /** A PR's review; none: work on an issue. */
+  what?: 'review';
   error?: string;
   agent?: string;
   claim?: string;
@@ -21,6 +28,8 @@ interface Start {
 
 interface Starts {
   pcs: string[];
+  /** Your PCs whose app takes reviews too. */
+  reviewPcs: string[];
   starts: Start[];
 }
 
@@ -43,6 +52,12 @@ export function useStarts(on = true) {
 /** Where a request stands, in a few words. */
 function stateText(s: Start): { text: string; tone: string; title?: string } {
   if (s.state === 'asked') return { text: `Asked ${s.machine}: confirm there`, tone: 'muted' };
+  if (s.state === 'started' && s.what === 'review')
+    return {
+      text: `Claude reviews it on ${s.machine}`,
+      tone: 'success',
+      title: `In the worktree ${s.name}: claude attach ${s.agent ?? s.name} opens it there. It drafts the review and waits for your word before posting${s.claim ? `. Not claimed: ${s.claim}` : ''}`,
+    };
   if (s.state === 'started')
     return {
       text: `Started on ${s.machine}`,
@@ -66,7 +81,7 @@ export function StartOnPc({ n }: { n: number }) {
     onSettled: () => qc.invalidateQueries({ queryKey: ['starts'] }),
   });
   if (!data) return null;
-  const latest = data.starts.find((s) => s.number === n);
+  const latest = data.starts.find((s) => s.number === n && !s.what);
   // Asked or started: where it stands; refused or failed: asked again from here.
   if (latest && (latest.state === 'asked' || latest.state === 'started')) {
     const st = stateText(latest);
@@ -99,6 +114,64 @@ export function StartOnPc({ n }: { n: number }) {
           onClick={() => ask.mutate(pc)}
         >
           {data.pcs.length === 1 ? 'Start on my PC' : `Start on ${pc}`}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * Review on my PC, for PR `n`: one button per PC whose app takes reviews, or where the latest
+ * request for it stands. Nothing while none of your PCs takes reviews; the Hub refuses what Claim
+ * refuses (another's claim, a held re-review, your own PR).
+ */
+export function ReviewOnPc({ n }: { n: number }) {
+  const qc = useQueryClient();
+  const { data } = useStarts();
+  const ask = useMutation({
+    mutationFn: (machine: string) =>
+      api<Start>(`/api/prs/${n}/review/start`, { method: 'POST', body: JSON.stringify({ machine }) }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['starts'] }),
+  });
+  const latest = data?.starts.find((s) => s.number === n && s.what === 'review');
+  // Started: the Hub claimed its review meanwhile, so the PR's panel reads it again.
+  const started = latest?.state === 'started' ? latest.id : null;
+  useEffect(() => {
+    if (started) void qc.invalidateQueries({ queryKey: ['pr', n] });
+  }, [started, n, qc]);
+  if (!data) return null;
+  if (latest && (latest.state === 'asked' || latest.state === 'started')) {
+    const st = stateText(latest);
+    return (
+      <span className={`start-state tone-${st.tone}`} title={st.title}>
+        {st.text}
+        {latest.state === 'started' && latest.claim ? ' (not claimed)' : ''}
+      </span>
+    );
+  }
+  const pcs = data.reviewPcs ?? [];
+  if (!pcs.length) return null;
+  const before = latest ? stateText(latest) : null;
+  return (
+    <span className="start-on-pc">
+      {before ? (
+        <span className={`start-state tone-${before.tone}`} title={before.title}>
+          {before.text}
+        </span>
+      ) : null}
+      {ask.error ? <span className="tone-danger">{ask.error.message}</span> : null}
+      {pcs.map((pc) => (
+        <button
+          key={pc}
+          type="button"
+          className="button"
+          data-writes=""
+          disabled={ask.isPending}
+          title={`Asks ${pc} to start Claude on the review of #${n}; you confirm there. Claims the review once started; Claude waits for your word before posting.`}
+          aria-label={`Review #${n} on ${pc}`}
+          onClick={() => ask.mutate(pc)}
+        >
+          {pcs.length === 1 ? 'Review on my PC' : `Review on ${pc}`}
         </button>
       ))}
     </span>

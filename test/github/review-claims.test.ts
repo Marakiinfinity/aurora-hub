@@ -8,6 +8,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { EVERYTHING } from '../../src/access/access.js';
 import { setAccessRule } from '../../src/access/store.js';
+import { createApiToken } from '../../src/auth/api-tokens.js';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
@@ -307,6 +308,128 @@ describe('a review claim', () => {
     expect((await detail('maya', 50)).claim.posting).toBe('off');
     expect((await post('maya', '/api/prs/50/review/claim')).json()).toMatchObject({ code: 'off' });
     expect(await rows()).toEqual([]);
+  });
+});
+
+// Review on my PC (src/work/starts.ts): one of their PCs whose desktop app takes reviews is asked
+// to start Claude on the review; once it says Claude started, the Hub claims the review as Claim does.
+describe('a review started on a PC', () => {
+  const tokenOf = async (who: Who) =>
+    (await createApiToken(db, PEOPLE[who].id, 'desk', new Date(), 'report'))?.token as string;
+  const tray = (token: string, method: 'GET' | 'PUT', url: string, payload?: object) =>
+    app.inject({ method, url, headers: { authorization: `Bearer ${token}` }, ...(payload ? { payload } : {}) });
+  const start = (who: Who, n: number, machine: unknown = 'desk', origin = ORIGIN) =>
+    app.inject({
+      method: 'POST',
+      url: `/api/prs/${n}/review/start`,
+      cookies: { [SESSION_COOKIE]: cookies[who] as string },
+      headers: { origin },
+      payload: { machine },
+    });
+  const mine = async (who: Who) =>
+    (await app.inject({ url: '/api/work/starts', cookies: { [SESSION_COOKIE]: cookies[who] as string } })).json() as {
+      pcs: string[];
+      reviewPcs: string[];
+      starts: { id: string; number: number; state: string; what?: string; claim?: string; name: string }[];
+    };
+
+  it('asks a PC that takes reviews, and claims the review once Claude started there', async () => {
+    const maya = await tokenOf('maya');
+    // An app from before reviews asks without can=review: offered issues only.
+    await tray(maya, 'GET', '/api/work/starts/next?machine=old');
+    expect(await mine('maya')).toMatchObject({ pcs: ['old'], reviewPcs: [] });
+    expect((await start('maya', 50, 'old')).statusCode).toBe(409);
+    await tray(maya, 'GET', '/api/work/starts/next?machine=desk&can=review');
+    expect(await mine('maya')).toMatchObject({ pcs: ['desk', 'old'], reviewPcs: ['desk'] });
+
+    // From the Hub's page only, on a PC of theirs.
+    expect((await start('maya', 50, 'desk', 'https://elsewhere.test')).statusCode).toBe(403);
+    expect((await start('maya', 50, '')).statusCode).toBe(400);
+    const asked = await start('maya', 50);
+    expect(asked.statusCode).toBe(202);
+    expect(asked.json()).toMatchObject({
+      number: 50,
+      name: 'review-50',
+      kind: 'chore',
+      what: 'review',
+      state: 'asked',
+    });
+    // Asked again: the same request.
+    expect((await start('maya', 50)).json().id).toBe(asked.json().id);
+    // Nothing claimed before the PC says it started.
+    expect(await rows()).toEqual([]);
+
+    const next = (await tray(maya, 'GET', '/api/work/starts/next?machine=desk&can=review')).json().starts;
+    expect(next).toEqual([
+      {
+        id: asked.json().id,
+        number: 50,
+        title: expect.any(String),
+        url: expect.stringMatching(/\/pull\/50$/),
+        name: 'review-50',
+        kind: 'chore',
+        what: 'review',
+      },
+    ]);
+
+    expect(
+      (await tray(maya, 'PUT', `/api/work/starts/${asked.json().id}`, { machine: 'desk', state: 'started' }))
+        .statusCode,
+    ).toBe(204);
+    expect(await rows()).toEqual([['review-claim', 50, 'maya', 'queued']]);
+    expect(woken).toBe(1);
+    expect((await mine('maya')).starts[0]).toMatchObject({ number: 50, what: 'review', state: 'started' });
+    expect((await mine('maya')).starts[0]?.claim).toBeUndefined();
+    expect(await work()).toMatchObject({ kind: 'review-claim', state: 'done' });
+    expect(gh.calls).toEqual(['assign #50 maya']);
+  });
+
+  it("is refused as Claim is, claims nothing when refused on the PC, and says another's claim meanwhile", async () => {
+    const maya = await tokenOf('maya');
+    await tray(maya, 'GET', '/api/work/starts/next?machine=desk&can=review');
+    expect((await start('maya', 51)).json().error).toBe('claimed by tom; ask them before taking it');
+    expect((await start('maya', 52)).json().error).toBe('it is your own PR');
+    expect((await start('maya', 999)).statusCode).toBe(404);
+    expect((await start('pam', 50)).json()).toMatchObject({ code: 'role' });
+
+    // Not now, on the PC: nothing claimed.
+    const no = (await start('maya', 50)).json();
+    await tray(maya, 'PUT', `/api/work/starts/${no.id}`, { machine: 'desk', state: 'refused' });
+    expect(await rows()).toEqual([]);
+
+    // Tom claimed it while the dialog waited: said, not fought.
+    const again = (await start('maya', 50)).json();
+    await store(claimed(50, 'alice', [['tom', 0.1]]));
+    await tray(maya, 'PUT', `/api/work/starts/${again.id}`, { machine: 'desk', state: 'started' });
+    expect(await rows()).toEqual([]);
+    expect((await mine('maya')).starts[0]?.claim).toBe('claimed by tom; ask them before taking it');
+
+    // A Hub that claims no reviews offers none.
+    await build(false);
+    await tray(maya, 'GET', '/api/work/starts/next?machine=desk&can=review');
+    expect(await mine('maya')).toMatchObject({ pcs: ['desk'], reviewPcs: [] });
+    expect((await start('maya', 50)).json()).toMatchObject({ code: 'off' });
+  });
+
+  it('offers reviews to a dev or a maintainer only, and an app put back fails the reviews waiting', async () => {
+    await tray(await tokenOf('pam'), 'GET', '/api/work/starts/next?machine=desk&can=review');
+    expect(await mine('pam')).toMatchObject({ pcs: ['desk'], reviewPcs: [] });
+    const maya = await tokenOf('maya');
+    await tray(maya, 'GET', '/api/work/starts/next?machine=desk&can=review');
+    expect((await start('maya', 50)).statusCode).toBe(202);
+    // The same PC asks without can=review: the review waiting can't be carried out, and is said so.
+    expect((await tray(maya, 'GET', '/api/work/starts/next?machine=desk')).json()).toEqual({ starts: [] });
+    expect((await mine('maya')).starts[0]).toMatchObject({ what: 'review', state: 'failed' });
+    expect(await mine('maya')).toMatchObject({ reviewPcs: [] });
+  });
+
+  it('starts a review already theirs without claiming it again', async () => {
+    const tom = await tokenOf('tom');
+    await tray(tom, 'GET', '/api/work/starts/next?machine=desk&can=review');
+    const asked = (await start('tom', 51)).json();
+    await tray(tom, 'PUT', `/api/work/starts/${asked.id}`, { machine: 'desk', state: 'started' });
+    expect(await rows()).toEqual([]);
+    expect((await mine('tom')).starts[0]?.claim).toBeUndefined();
   });
 });
 

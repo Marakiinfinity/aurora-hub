@@ -420,6 +420,9 @@ reviewer's for 2 days, then anyone's (#101, PR 11a).
   for anyone the Hub offers reviews, a dev or a maintainer (the owner's
   choice), never on their own PR; refused while another reviewer holds it
   or a re-review is held for its previous one, the panel saying why.
+  **Review on my PC** queues the same `review-claim` once the PC says
+  Claude started on the review, by the same rules then
+  ([Review on my PC](reporter.md#review-on-my-pc)).
 - **On GitHub** with `writes.claims` on (the owner's choice: the switch of
   the issue claims): the App assigns them (`review-claim`) or takes them
   off (`review-release`). Checked again just before it is sent: an open PR,

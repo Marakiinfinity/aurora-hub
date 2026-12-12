@@ -50,8 +50,9 @@ as its writer, and a planner's or maintainer's close or reopen).
   what a session waits on (a permission, Claude's question) can be
   answered from there and Today, from a PC where you ticked it; and an
   issue of yours starts on one of them, confirmed there: the task made,
-  Claude started on it in the background
-  ([the dashboard](docs/dashboard.md#my-machines)).
+  Claude started on it in the background; a PR's review too, in its own
+  worktree, claimed for you once started, Claude waiting for your word
+  before posting ([the dashboard](docs/dashboard.md#my-machines)).
 - **Agents**: a lane per PC running a reporter, its Claude sessions
   working, waiting and idle over a day, a week or two, with the PRs opened
   and merged on it: the team's for the team, a contributor's own

@@ -81,6 +81,12 @@ on ([writes](writes.md#review-claims)):
   already); 409 with why when the rules refuse it.
 - `POST /api/prs/:n/review/release`: 202 once queued; 409 with no claim of
   theirs.
+- `POST /api/prs/:n/review/start` takes `{ machine }`: asks one of their PCs
+  to review it ([Review on my PC](reporter.md#review-on-my-pc)); refused as
+  a claim is (409 with why, unless theirs already), and 409 when that PC
+  doesn't take reviews now; 202 with the request (`what: 'review'`, `name:
+  'review-<n>'`, `kind: 'chore'`), the same one when it already waits; 429
+  past five waiting. Once the PC says Claude started, the review is claimed.
 
 403 `{"code":"off"}` or `{"code":"role"}`; 404 for a PR not open, or not
 theirs to see.
@@ -1009,15 +1015,19 @@ origin): an open issue on the board, not an epic, assigned to you or claimed
 by you, or one Claim would give you; the PC one whose tray asked in the last
 30 seconds (409 otherwise); 202 with the request `{ id, number, title, url,
 name, kind, machine, state: 'asked', at }`, the same one when it already
-waits; 429 past five waiting. `GET /api/work/starts` answers `{ pcs, starts
-}`, your PCs asking now and your requests, the latest first, each with its
-`state` (`asked`, `started`, `refused`, `failed`), `error`, `agent` (the
-session's short id) and `claim` (why the Hub couldn't claim it).
-`GET /api/work/starts/next?machine=` answers `{ starts: [{ id, number,
-title, url, name, kind }] }` and makes the PC offered;
+waits; 429 past five waiting. `GET /api/work/starts` answers `{ pcs,
+reviewPcs, starts }`, your PCs asking now, those of them that take reviews
+(none without `writes.claims`, nor for anyone but a dev or a maintainer) and your requests, the latest first, each
+with its `state` (`asked`, `started`, `refused`, `failed`), `what`
+(`review` for a PR's review), `error`, `agent` (the session's short id) and
+`claim` (why the Hub couldn't claim it).
+`GET /api/work/starts/next?machine=&can=review` answers `{ starts: [{ id,
+number, title, url, name, kind, what? }] }` and makes the PC offered;
+`can=review` offers it reviews too, and only then are reviews in its list.
 `PUT /api/work/starts/:id` takes `{ machine, state, error?, agent? }` once
 (404 otherwise), and with `started` the Hub claims the issue for the token's
-person by Claim's rule ([Start work from the Hub](reporter.md#start-work-from-the-hub)).
+person by Claim's rule ([Start work from the Hub](reporter.md#start-work-from-the-hub)),
+or a review's PR by Claim the review's ([Review on my PC](reporter.md#review-on-my-pc)).
 
 `PUT /api/work/collisions/seen` takes a `collision` item's `key` from your
 own work, from the Hub's page (a session, same origin): it keeps what the

@@ -137,8 +137,13 @@ const app = await buildServer({
   onEnqueued: () => worker.wake(),
   // The issue panel's writes, queued and never sent: no writer runs here. E2E_WRITES_STATUS=1
   // turns the board's Status on, for a preview of a planner naming an issue's QA; the browser tests
-  // keep it off (a QA's report then leaves the board as it is).
-  writes: { claims: false, issues: true, status: process.env.E2E_WRITES_STATUS === '1' },
+  // keep it off (a QA's report then leaves the board as it is). E2E_WRITES_CLAIMS=1 turns claims
+  // on, for a preview of the Claim and Review on my PC buttons; off in the browser tests.
+  writes: {
+    claims: process.env.E2E_WRITES_CLAIMS === '1',
+    issues: true,
+    status: process.env.E2E_WRITES_STATUS === '1',
+  },
   qaOptions: async () => [...QAS, 'tester'],
   granted: async (id) => (await grants.info(id)) !== null,
   webRoot: new URL('../../dist/web', import.meta.url).pathname,

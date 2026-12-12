@@ -7,6 +7,9 @@
 //
 //   POST /api/prs/:n/review/claim     claim its review
 //   POST /api/prs/:n/review/release   release your claim
+//   POST /api/prs/:n/review/start {machine}
+//                                     asks one of your PCs to review it (src/work/starts.ts); the
+//                                     review is claimed once the PC says Claude started on it
 //
 // The page only (a session, the Hub's exact Origin). Anyone the Hub offers
 // reviews (a dev or a maintainer: the owner's choice), never on their own
@@ -22,6 +25,8 @@ import { githubWrites, pullRequests } from '../db/schema.js';
 import { type ClaimStatus, claimedBy, claimRefusal, claimStatus, reReviewHold } from '../domain/review-claims.js';
 import type { WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
+import { machineName } from '../work/report.js';
+import { reviewName, type StartStore } from '../work/starts.js';
 import { viewerOf } from './viewer.js';
 
 export interface ReviewClaimsOptions {
@@ -31,6 +36,9 @@ export interface ReviewClaimsOptions {
   /** `writes.claims`, and the worker to wake. */
   writes: { claims: boolean; queued?: () => void };
   publicUrl: string;
+  /** Start requests to PCs, shared with the issues' (src/http/contribute.ts). */
+  starts?: StartStore;
+  now?: () => number;
 }
 
 /** A PR's review claims as a reader sees them on its panel. */
@@ -107,6 +115,7 @@ export function reviewClaims(o: ReviewClaimsOptions) {
       reply.header('cache-control', 'no-store');
     };
     const changes = { preHandler: [sameOrigin, app.requireSession, noStore] };
+    const now = o.now ?? Date.now;
     /** The PR, for a reader who may act on it; null once the refusal is sent. */
     const gate = async (req: FastifyRequest, reply: FastifyReply) => {
       const number = Number((req.params as { n: string }).n);
@@ -116,9 +125,9 @@ export function reviewClaims(o: ReviewClaimsOptions) {
       }
       const user = req.user as SessionUser;
       // A PR the reader's access shows, open: as the panel has it.
-      const visible = (await o.widgets.prs(viewerOf(req))).items.some((p) => p.number === number);
-      const claim = visible ? await claimFor(user, number) : null;
-      if (!claim) {
+      const pr = (await o.widgets.prs(viewerOf(req))).items.find((p) => p.number === number);
+      const claim = pr ? await claimFor(user, number) : null;
+      if (!pr || !claim) {
         reply.code(404).send({ error: `no open PR #${number}` });
         return null;
       }
@@ -130,12 +139,7 @@ export function reviewClaims(o: ReviewClaimsOptions) {
         reply.code(403).send({ error: 'a dev or a maintainer claims a review', code: 'role' });
         return null;
       }
-      return { number, user, claim };
-    };
-    const queue = async (kind: 'review-claim' | 'review-release', number: number, login: string) => {
-      await o.db.insert(githubWrites).values({ kind, number, login: login.toLowerCase(), askedBy: login });
-      o.writes.queued?.();
-      o.widgets.schedule();
+      return { number, user, claim, pr };
     };
 
     app.post('/api/prs/:n/review/claim', changes, async (req, reply) => {
@@ -156,7 +160,59 @@ export function reviewClaims(o: ReviewClaimsOptions) {
       await queue('review-release', g.number, g.user.login);
       return reply.code(202).send({ queued: true });
     });
+
+    // Review it on one of their PCs (the owner's choice, as Start on my PC does for an issue): the
+    // same gate and refusal as Claim, as the review is claimed once the PC says Claude started.
+    const starts = o.starts;
+    if (starts)
+      app.post('/api/prs/:n/review/start', changes, async (req, reply) => {
+        const machine = machineName.safeParse((req.body as { machine?: unknown } | null)?.machine);
+        if (!machine.success) return reply.code(400).send({ error: 'machine: one of your PCs' });
+        const g = await gate(req, reply);
+        if (!g) return reply;
+        if (g.claim.refusal && !g.claim.mine) return reply.code(409).send({ error: g.claim.refusal });
+        if (!starts.pcs(g.user.id, now(), 'review').includes(machine.data))
+          return reply.code(409).send({
+            error: `${machine.data} isn't asking for reviews: the desktop app runs there, up to date, with Let me start tasks from the Hub ticked`,
+          });
+        const start = starts.ask(
+          g.user.id,
+          machine.data,
+          {
+            number: g.number,
+            title: g.pr.title,
+            url: g.pr.url,
+            name: reviewName(g.number),
+            kind: 'chore',
+            what: 'review',
+          },
+          now(),
+        );
+        if (!start) return reply.code(429).send({ error: 'five requests already wait for your PCs' });
+        return reply.code(202).send(start);
+      });
   }
 
-  return { claimFor, register };
+  const queue = async (kind: 'review-claim' | 'review-release', number: number, login: string) => {
+    await o.db.insert(githubWrites).values({ kind, number, login: login.toLowerCase(), askedBy: login });
+    o.writes.queued?.();
+    o.widgets.schedule();
+  };
+
+  /**
+   * A review started on one of their PCs: its claim, as Claim gives it, now. Why not (another's
+   * claim meanwhile, the PR closed), or null once queued or theirs already.
+   */
+  async function reviewStarted(user: Pick<SessionUser, 'login' | 'roles'>, number: number): Promise<string | null> {
+    const claim = await claimFor(user, number);
+    if (!claim) return `#${number} is no longer open`;
+    if (claim.posting === 'off') return 'this Hub claims no reviews on GitHub (writes.claims)';
+    if (claim.posting === 'role') return 'a dev or a maintainer claims a review';
+    if ((claim.mine && claim.pending !== 'release') || claim.pending === 'claim') return null;
+    if (claim.refusal) return claim.refusal;
+    await queue('review-claim', number, user.login);
+    return null;
+  }
+
+  return { claimFor, register, reviewStarted };
 }

@@ -25,7 +25,7 @@ import { useOpenPr } from './PrPanel';
 import { todayIn, useRoleView, viewOfRole } from './roleView';
 import { follow, issuePath, prPath, teamPath } from './route';
 import { OpenSession, useSessionLinks } from './sessionLinks';
-import { StartOnPc } from './starts';
+import { ReviewOnPc, StartOnPc } from './starts';
 import { Ago } from './time';
 import { setPageTitle } from './title';
 import type {
@@ -152,6 +152,8 @@ export function TodayPage() {
     const start =
       i.kind === 'issue' && i.issue && !viewAs && (STARTABLE.has(i.relation) || i.flags.claimable) ? (
         <StartOnPc n={i.issue.number} />
+      ) : i.kind === 'pr' && i.pr && !viewAs && i.relation === 'reviewer' && REVIEWABLE.has(i.reason) ? (
+        <ReviewOnPc n={i.pr.number} />
       ) : null;
     return claim || star || seen || open || start ? (
       <>
@@ -389,6 +391,11 @@ export function ClaimButton({ n }: { n: number }) {
 
 /** An issue's relations to the person that make it theirs to start on a PC: theirs, or theirs to claim. */
 const STARTABLE = new Set<WorkItem['relation']>(['assignee', 'claimer', 'area', 'offered', 'highlight']);
+/**
+ * A PR's reasons that make it theirs to review on a PC: next for them, back to them. Not one they
+ * are reviewing already: a session may be on it in its worktree.
+ */
+const REVIEWABLE = new Set<WorkItem['reason']>(['next-review', 're-review']);
 
 /**
  * A stage: its heading, kept in view while its rows scroll, and what it holds

@@ -717,6 +717,14 @@ fn spawn_starter(app: AppHandle, shared: State) {
                     unsent.push((order.id.clone(), outcome.clone(), std::time::Instant::now()));
                 }
                 let (title, body) = match outcome.state.as_str() {
+                    "started" if order.is_review() => (
+                        format!("Claude reviews #{}", order.number),
+                        format!(
+                            "In {}: claude attach {} opens it. It waits for your word before posting.",
+                            order.name,
+                            outcome.agent.as_deref().unwrap_or(&order.name)
+                        ),
+                    ),
                     "started" => (
                         format!("Claude started on #{}", order.number),
                         format!(
@@ -760,16 +768,25 @@ fn start_one(
         Ok(t) => t,
         Err(why) => return Some(out("failed", Some(why), None)),
     };
+    let (asks, heading) = if order.is_review() {
+        ("Review", "Aurora Hub: start a review")
+    } else {
+        ("Start work on", "Aurora Hub: start a task")
+    };
     let _ = app
         .notification()
         .builder()
-        .title(format!("Start work on #{}?", order.number))
+        .title(format!("{asks} #{}?", order.number))
         .body("Asked from the Hub: answer in the dialog.")
         .show();
     let yes = app
         .dialog()
-        .message(starts::question(order, &starts::work_dir(&repo)))
-        .title("Aurora Hub: start a task")
+        .message(starts::question(
+            order,
+            &starts::work_dir(&repo),
+            tools.reuse,
+        ))
+        .title(heading)
         .buttons(MessageDialogButtons::OkCancelCustom(
             "Start".into(),
             "Not now".into(),
