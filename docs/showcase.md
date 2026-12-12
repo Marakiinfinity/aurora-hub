@@ -18,6 +18,11 @@ its entries `src/showcase/store.ts`, its drafts `src/showcase/drafter.ts`.
 | Everyone signed in                     | read the entries of the next release and of each stable release, copy them as Markdown                                           |
 | A community manager (`community` role) | edit an entry, fold several into one, delete one, hide a PR, show an internal one; put an issue on the roadmap; it is their home |
 | A planner                              | the same, and highlight an entry or a roadmap item manually, for the community managers                                          |
+| A dev or a maintainer                  | read it as everyone does, and highlight an entry or a roadmap item manually, for the community managers                          |
+
+The planners and the community managers write it, the **editors** below;
+every other role reads it (the owner's choice), a dev and a maintainer
+with the highlight's star.
 
 Writes come from the Hub's own page, with the person's session: no agent
 writes the Showcase. Nothing reaches GitHub: entries live in the Hub's
@@ -29,7 +34,7 @@ On top of the page, the editors' **To do** (the owner's choice: on their
 home, not in Today) lists what waits on them before the next release;
 each line jumps to what it names, where its buttons are:
 
-- first, what a planner **highlighted manually**, the newest
+- first, what a planner, a dev or a maintainer **highlighted manually**, the newest
   first, with their note (below);
 - an auto entry of the next release with a **draft** to accept or edit;
 - one with **no words yet**: no draft and no "What it is for", a user
@@ -291,7 +296,8 @@ shadows** by @dana, @erin`.
 
 ## Manually Highlighted
 
-A planner tells the community managers what to write about, by hand:
+A planner, a dev or a maintainer tells the community managers what to
+write about, by hand:
 the star among the buttons of an entry of the next release, or of a
 roadmap item, opens a line under its title for a note (optional, 200
 characters at most). Unlike a plan's **Highlight** marks, which Claude
@@ -304,9 +310,12 @@ wish: manual picks over automated ones), for the community managers' posts.
   the description, with who set it and when. The star turns green.
 - It is for every community manager, so nobody to pick; it comes first in
   their To do, and in their sidebar's count.
-- The editors alone see it: the planners change its note (click it) or
-  remove it with the green star (Undo for a few seconds), the community
-  managers read it. Readers never get it.
+- The editors and the devs and maintainers alone see it: whoever may
+  highlight changes its note (click it) or removes it with the green star
+  (Undo for a few seconds), anyone's; the community managers read it.
+  Other readers never get it. A dev or a maintainer reads the Showcase as
+  everyone does (no To do, no drafts, no PR left out, no held entry),
+  with the star on the next release's entries and the roadmap's items.
 - It lasts until its release is out: once the release of its entry is
   published, it is no longer shown (kept, unshown). A roadmap item's goes
   with it to the entry it ships as.
@@ -314,7 +323,7 @@ wish: manual picks over automated ones), for the community managers' posts.
   so folding the entry, writing it or redrafting it keeps it; set again
   by another of its numbers, it stays one highlight. Kept in
   `showcase_highlights` (`PUT`/`DELETE /api/showcase/highlights/:number`,
-  a planner's).
+  a planner's, a dev's or a maintainer's).
 
 An entry's PRs (a roadmap item's issue) are linked before its title.
 

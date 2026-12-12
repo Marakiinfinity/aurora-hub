@@ -13,7 +13,7 @@
 // held entry (a security fix) shows to the readers only once its release is
 // out.
 
-import { COMMUNITY_ROLE, isPlanner } from '../access/access.js';
+import { COMMUNITY_ROLE, isPlanner, type Role } from '../access/access.js';
 import { findSection, ownLines, prSections } from '../domain/pr-description.js';
 import type { ReleasePr, ReleasesModel } from './releases.js';
 
@@ -210,15 +210,17 @@ export interface ShowcaseEntry {
   /** One of its release's highlights, as its accepted plan says (src/showcase/plan.ts). */
   highlight: boolean;
   /**
-   * The editors': a planner's highlight for the community managers, on an
-   * entry of the next release (null on a published one's, and for the readers).
+   * A highlight for the community managers (a planner's, a dev's or a
+   * maintainer's), on an entry of the next release: theirs and the
+   * highlighters' (null on a published one's, and for the other readers).
    */
   forCommunity: CommunityHighlight | null;
 }
 
 /**
- * A planner's highlight on the Showcase (docs/showcase.md, "Manually
- * Highlighted"): what the community managers are asked to write about.
+ * A highlight on the Showcase, a planner's, a dev's or a maintainer's
+ * (docs/showcase.md, "Manually Highlighted"): what the community managers
+ * are asked to write about.
  * Set by hand, unlike a plan's highlights, which Claude suggests.
  */
 export interface CommunityHighlight {
@@ -337,14 +339,14 @@ export interface RoadmapItem extends Omit<RoadmapRow, 'addedAt' | 'issue'> {
    */
   status: RoadmapStatus;
   url: string | null;
-  /** The editors': a planner's highlight for the community managers; null for the readers. */
+  /** A highlight for the community managers: theirs and the highlighters'; null for the other readers. */
   forCommunity: CommunityHighlight | null;
 }
 
 export interface ShowcaseModel {
   /** Whether the reader writes entries: a planner or a community manager. */
   canEdit: boolean;
-  /** Whether the reader highlights entries for the community managers: a planner. */
+  /** Whether the reader highlights entries for the community managers: a planner, a dev or a maintainer. */
   canHighlight: boolean;
   /** The editors': whether the Hub drafts entries, and so redrafts one with a hint. */
   drafting: boolean;
@@ -379,9 +381,9 @@ interface Input {
   shipped?: ReadonlySet<number>;
   /** The issues each PR read names (`Closes` or `Refs`). */
   names?: ReadonlyMap<number, readonly number[]>;
-  /** The planners' highlights for the community managers, as kept; none by default. */
+  /** The highlights for the community managers, as kept; none by default. */
   forCommunity?: readonly CommunityHighlight[];
-  /** Whether the reader is a planner, who sets them. */
+  /** Whether the reader sets them: a planner, a dev or a maintainer. */
   canHighlight?: boolean;
 }
 
@@ -404,8 +406,8 @@ export function buildShowcase({
   forCommunity = [],
   canHighlight = false,
 }: Input): ShowcaseModel {
-  // The planners' highlights, the editors' alone: an entry's, by any of its PRs or its roadmap issue.
-  const lit = new Map(canEdit ? forCommunity.map((h) => [h.number, h] as const) : []);
+  // The highlights, the editors' and the highlighters' alone: an entry's, by any of its PRs or its roadmap issue.
+  const lit = new Map(canEdit || canHighlight ? forCommunity.map((h) => [h.number, h] as const) : []);
   const litOf = (numbers: readonly (number | null)[]) =>
     numbers
       .map((n) => (n === null ? undefined : lit.get(n)))
@@ -540,7 +542,7 @@ export function buildShowcase({
       .map((e) => ({
         ...e,
         highlight: !!accepted && named(e, accepted.highlights) >= 0,
-        // A planner's highlight lasts until its release is out: the next release's entries alone.
+        // A highlight lasts until its release is out: the next release's entries alone.
         forCommunity: g.tag === null ? litOf(highlightNumbers(e)) : null,
       }))
       .sort((a, b) => section(a) - section(b) || rank(a) - rank(b) || newest(b).localeCompare(newest(a)));
@@ -585,7 +587,7 @@ export function buildShowcase({
   const draftsOn = canEdit && drafting;
   return {
     canEdit,
-    canHighlight: canEdit && canHighlight,
+    canHighlight,
     drafting: draftsOn,
     roadmap: onRoadmap,
     todo: canEdit ? showcaseTodo(shown[0], onRoadmap, draftsOn) : [],
@@ -621,7 +623,7 @@ export type TodoItem =
 /** The editors' to-do from what their Showcase shows: the next release and the roadmap. */
 export function showcaseTodo(next: ShowcaseGroup, roadmap: readonly RoadmapItem[], drafting: boolean): TodoItem[] {
   const out: TodoItem[] = [];
-  // The planners' highlights first, the newest first: what they asked to be written about.
+  // The highlights first, the newest first: what they asked to be written about.
   const lit: { at: string; item: TodoItem }[] = [];
   const ask = (h: CommunityHighlight, anchor: string, number: number, title: string) =>
     lit.push({ at: h.setAt, item: { kind: 'highlight', anchor, number, title, note: h.note, setBy: h.setBy } });
@@ -752,23 +754,31 @@ export function roadmapDraftOf(body: unknown): RoadmapDraft | string {
   return typeof d === 'string' ? d : { kind: d.kind, title: d.title, blurb: d.blurb };
 }
 
-/** Whether these roles write the Showcase: a planner or a community manager. */
+/**
+ * Whether these roles write the Showcase: a planner or a community manager.
+ * Every other role reads it (the owner's choice); a dev and a maintainer
+ * highlight too.
+ */
 export const canEditShowcase = (roles: readonly string[] | undefined) =>
   isPlanner(roles) || !!roles?.includes(COMMUNITY_ROLE);
 
-/** Whether a person highlights Showcase entries for the community managers: a planner. */
-export const canHighlightShowcase = (roles: readonly string[] | undefined) => !!roles?.includes('planner');
+/** The roles that highlight Showcase entries for the community managers (the owner's choice). */
+export const HIGHLIGHT_ROLES: readonly Role[] = ['planner', 'dev', 'maintainer'];
 
-/** The numbers a planner's highlight of this entry may be kept by: its roadmap issue, then its PRs read. */
+/** Whether a person highlights Showcase entries for the community managers: a planner, a dev or a maintainer. */
+export const canHighlightShowcase = (roles: readonly string[] | undefined) =>
+  !!roles?.some((r) => (HIGHLIGHT_ROLES as readonly string[]).includes(r));
+
+/** The numbers a highlight of this entry may be kept by: its roadmap issue, then its PRs read. */
 export const highlightNumbers = (e: Pick<ShowcaseEntry, 'roadmap' | 'prs'>): number[] => [
   ...(e.roadmap !== null ? [e.roadmap] : []),
   ...e.prs.map((p) => p.number),
 ];
 
 /**
- * What a planner may highlight by `number` (src/http/showcase.ts): an entry
+ * What a highlighter may highlight by `number` (src/http/showcase.ts): an entry
  * of the next release (by one of its PRs, or its roadmap issue) or an item
- * on the roadmap, as an editor's Showcase shows them. Every number its
+ * on the roadmap, as the highlighter's Showcase shows them. Every number its
  * highlight may be kept by, so one replaces another and a removal takes them
  * all; null when `number` is neither.
  */

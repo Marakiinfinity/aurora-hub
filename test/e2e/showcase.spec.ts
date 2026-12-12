@@ -246,7 +246,7 @@ test('an editor reads what the drafts cost in Settings, a dev nothing', async ({
 });
 
 // Last in the file: it reads the next release as the tests above left it, and takes its highlight off again.
-test('a planner highlights an entry manually, first in the community managers’ to-do; a dev sees nothing of it', async ({
+test('a planner highlights an entry manually, first in the community managers’ to-do; a dev reads it with the star, a QA sees nothing of it', async ({
   page,
   browser,
 }) => {
@@ -285,15 +285,31 @@ test('a planner highlights an entry manually, first in the community managers’
   await expect(cmEntry.getByRole('button', { name: 'Remove the manual highlight' })).toHaveCount(0);
   await cm.close();
 
-  // A dev reads the Showcase without it.
+  // A dev reads it, read-only but for the star: the highlight theirs to change too.
   const dev = await browser.newContext();
   await dev.addCookies([{ name: 'e2e-as', value: 'someone', url: 'http://localhost:18087' }]);
   const devPage = await dev.newPage();
   await devPage.goto('/auth/login');
   await devPage.goto('/showcase');
-  await expect(devPage.locator('#showcase-next .showcase-entry').first()).toBeVisible();
-  await expect(devPage.getByText('Manually Highlighted')).toHaveCount(0);
+  const devEntry = devPage.locator('#showcase-next .showcase-entry', { hasText: title });
+  await expect(devEntry.locator('.tag.tone-hl')).toHaveText('Manually Highlighted');
+  await expect(devEntry.getByRole('button', { name: 'Remove the manual highlight' })).toBeVisible();
+  await expect(devPage.getByRole('region', { name: /To do/ })).toHaveCount(0);
+  await expect(devPage.locator('.showcase-entry').getByRole('checkbox')).toHaveCount(0);
+  await expect(devPage.locator('.showcase-entry').getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
+  await expect(devPage.getByRole('button', { name: 'Plan this release' })).toHaveCount(0);
   await dev.close();
+
+  // A QA reads the Showcase without it.
+  const qa = await browser.newContext();
+  await qa.addCookies([{ name: 'e2e-as', value: 'qa-ben', url: 'http://localhost:18087' }]);
+  const qaPage = await qa.newPage();
+  await qaPage.goto('/auth/login');
+  await qaPage.goto('/showcase');
+  await expect(qaPage.locator('#showcase-next .showcase-entry').first()).toBeVisible();
+  await expect(qaPage.getByText('Manually Highlighted')).toHaveCount(0);
+  await expect(qaPage.getByRole('button', { name: 'Highlight manually', exact: true })).toHaveCount(0);
+  await qa.close();
 
   // Removed, undone, removed again: the page as it was.
   const remove = entry.getByRole('button', { name: 'Remove the manual highlight' });

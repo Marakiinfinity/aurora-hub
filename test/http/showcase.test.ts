@@ -1,6 +1,7 @@
 // The Showcase's routes (#146): everyone signed in reads it; the planners
 // and the community managers write entries and mark PRs, from the Hub's own
-// page; an entry tells only of merged PRs, each in one entry.
+// page, the devs and the maintainers only highlight; an entry tells only of
+// merged PRs, each in one entry.
 
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -29,6 +30,8 @@ const PEOPLE = {
   pm: { id: 1, login: 'pm', roles: ['planner'] },
   sky: { id: 2, login: 'Sky', roles: ['community'] },
   bob: { id: 3, login: 'bob', roles: ['dev'] },
+  max: { id: 4, login: 'max', roles: ['maintainer'] },
+  quinn: { id: 5, login: 'quinn', roles: ['qa'] },
 };
 
 let db: Db;
@@ -335,12 +338,22 @@ describe('the Showcase routes', () => {
     await off.close();
   });
 
-  it('let a community manager write an entry everyone reads, and a dev only read', async () => {
+  it('let a community manager write an entry everyone reads, and a dev, a maintainer or a QA only read', async () => {
     const made = await send('sky', 'POST', '/api/showcase/entries', ENTRY);
     expect(made.statusCode).toBe(201);
     const { id } = made.json() as { id: number };
-    expect((await send('bob', 'POST', '/api/showcase/entries', { ...ENTRY, prs: [1] })).statusCode).toBe(403);
-    expect((await send('bob', 'DELETE', `/api/showcase/entries/${id}`)).statusCode).toBe(403);
+    for (const who of ['bob', 'max', 'quinn']) {
+      expect((await send(who, 'POST', '/api/showcase/entries', { ...ENTRY, prs: [1] })).statusCode).toBe(403);
+      expect((await send(who, 'PATCH', `/api/showcase/entries/${id}`, ENTRY)).statusCode).toBe(403);
+      expect((await send(who, 'DELETE', `/api/showcase/entries/${id}`)).statusCode).toBe(403);
+      expect((await send(who, 'PUT', '/api/showcase/prs/1', { mark: 'hidden' })).statusCode).toBe(403);
+      expect((await send(who, 'POST', '/api/showcase/plans/v1.0')).statusCode).toBe(403);
+      expect(
+        (await send(who, 'POST', '/api/showcase/roadmap/901', { kind: 'new', title: 'Maps', blurb: '' })).statusCode,
+      ).toBe(403);
+      const m = await read(who);
+      expect([m.canEdit, m.todo, m.next.leftOut]).toEqual([false, [], []]);
+    }
     expect((await read('bob')).next.entries).toEqual([
       expect.objectContaining({
         id,
@@ -522,7 +535,7 @@ describe('the roadmap routes', () => {
 describe('the highlight routes, for the community managers', () => {
   const NOTE = { note: '  Worth a post before the release  ' };
 
-  it('let a planner highlight an entry of the next release, change its note and remove it; a reader sees none', async () => {
+  it('let a planner highlight an entry of the next release, change its note and remove it; a QA sees none', async () => {
     expect((await send('pm', 'PUT', '/api/showcase/highlights/2', NOTE)).statusCode).toBe(204);
     const sky = await read('sky');
     expect(sky.canHighlight).toBe(false);
@@ -540,12 +553,13 @@ describe('the highlight routes, for the community managers', () => {
       setBy: 'pm',
     });
     expect((await read('pm')).canHighlight).toBe(true);
-    const bob = await read('bob');
-    expect(bob.next.entries[0]?.forCommunity).toBeNull();
-    expect(bob.todo).toEqual([]);
-    // A community manager reads it, a dev neither: only a planner sets one.
+    const quinn = await read('quinn');
+    expect(quinn.canHighlight).toBe(false);
+    expect(quinn.next.entries[0]?.forCommunity).toBeNull();
+    expect(quinn.todo).toEqual([]);
+    // A community manager reads it, a QA neither: a planner, a dev or a maintainer sets one.
     expect((await send('sky', 'PUT', '/api/showcase/highlights/2', NOTE)).statusCode).toBe(403);
-    expect((await send('bob', 'DELETE', '/api/showcase/highlights/2')).statusCode).toBe(403);
+    expect((await send('quinn', 'DELETE', '/api/showcase/highlights/2')).statusCode).toBe(403);
     // Written in a community manager's words: still highlighted.
     expect((await send('sky', 'POST', '/api/showcase/entries', ENTRY)).statusCode).toBe(201);
     const written = (await read('sky')).next.entries[0];
@@ -556,6 +570,21 @@ describe('the highlight routes, for the community managers', () => {
     expect((await send('pm', 'DELETE', '/api/showcase/highlights/2')).statusCode).toBe(204);
     expect((await read('sky')).next.entries[0]?.forCommunity).toBeNull();
     expect((await send('pm', 'DELETE', '/api/showcase/highlights/2')).statusCode).toBe(404);
+  });
+
+  it('let a dev and a maintainer highlight too, on the Showcase they read', async () => {
+    for (const who of ['bob', 'max']) {
+      const m = await read(who);
+      expect([m.canEdit, m.canHighlight]).toEqual([false, true]);
+      expect((await send(who, 'PUT', '/api/showcase/highlights/2', NOTE)).statusCode).toBe(204);
+      // They read the highlights, the newest by whoever set it.
+      expect((await read(who)).next.entries[0]?.forCommunity).toMatchObject({ number: 2, setBy: who });
+      expect((await read('sky')).todo[0]).toMatchObject({ kind: 'highlight', number: 2, setBy: who });
+    }
+    // One highlight, whoever set it last; any highlighter removes it.
+    expect((await db.select().from(showcaseHighlights)).map((h) => h.number)).toEqual([2]);
+    expect((await send('bob', 'DELETE', '/api/showcase/highlights/2')).statusCode).toBe(204);
+    expect(await db.select().from(showcaseHighlights)).toEqual([]);
   });
 
   it("refuse a published release's entry, a PR left out or open, a bad note and another origin", async () => {

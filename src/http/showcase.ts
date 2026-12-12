@@ -24,8 +24,9 @@
 //   POST   /api/showcase/backfill       the older releases' auto entries drafted in one batch: an owner's
 //
 // The planners and the community managers write, from the Hub's own page
-// (a session, the same origin): no agent's token. Kept in the Hub's
-// database: nothing reaches GitHub; a redraft sends the PR's text and the
+// (a session, the same origin): no agent's token. The devs and the
+// maintainers only highlight; every other role reads (the owner's choice).
+// Kept in the Hub's database: nothing reaches GitHub; a redraft sends the PR's text and the
 // hint to the Claude API, a backfill the older PRs' (src/showcase/drafter.ts).
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -192,13 +193,15 @@ export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions)
     return reply.code(204).send();
   });
 
-  // The planners' highlights for the community managers: what to write about, set by hand.
-  const planners = async (req: FastifyRequest, reply: FastifyReply) => {
+  // The highlights for the community managers: what to write about, set by hand by a planner, a dev or a maintainer.
+  const highlighters = async (req: FastifyRequest, reply: FastifyReply) => {
     if (!canHighlightShowcase(user(req).roles))
-      return reply.code(403).send({ error: 'only a planner highlights for the community managers' });
+      return reply
+        .code(403)
+        .send({ error: 'only a planner, a dev or a maintainer highlights for the community managers' });
   };
-  const highlights = { preHandler: [sameOrigin, app.requireSession, noStore, planners] };
-  /** Every number the highlight of `number` may be kept by, as the planner's Showcase shows it; null: not there. */
+  const highlights = { preHandler: [sameOrigin, app.requireSession, noStore, highlighters] };
+  /** Every number the highlight of `number` may be kept by, as the highlighter's Showcase shows it; null: not there. */
   const targetsOf = async (req: FastifyRequest, number: number) =>
     o.showcase ? highlightTargets(await o.showcase(req), number) : null;
 
