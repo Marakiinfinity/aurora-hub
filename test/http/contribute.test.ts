@@ -605,7 +605,15 @@ describe('starting work on a PC', () => {
   const mine = async (who: string) =>
     (await app.inject({ url: '/api/work/starts', cookies: { [SESSION_COOKIE]: cookies[who] as string } })).json() as {
       pcs: string[];
-      starts: { id: string; number: number; state: string; agent?: string; claim?: string; name: string }[];
+      starts: {
+        id: string;
+        number: number;
+        machine: string;
+        state: string;
+        agent?: string;
+        claim?: string;
+        name: string;
+      }[];
     };
 
   it('names the task as the Viewer does, ending in the issue, and fixes a bug', () => {
