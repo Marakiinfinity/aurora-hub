@@ -188,7 +188,7 @@ function Machine({
             />
           ))}
           {main.map((s) => (
-            <SessionRow key={s.id} s={s} offline={offline} link={offline ? null : link(s.id)} />
+            <SessionRow key={s.id} s={s} machine={machine} offline={offline} link={offline ? null : link(s.id)} />
           ))}
         </ul>
       ) : (
@@ -380,7 +380,17 @@ function TaskRow({
   );
 }
 
-function SessionRow({ s, offline, link }: { s: WorkSession; offline: boolean; link: string | null }) {
+function SessionRow({
+  s,
+  machine,
+  offline,
+  link,
+}: {
+  s: WorkSession;
+  machine: string;
+  offline: boolean;
+  link: string | null;
+}) {
   const reason = sessionReason(s, offline);
   return (
     <WorkRow
@@ -399,7 +409,7 @@ function SessionRow({ s, offline, link }: { s: WorkSession; offline: boolean; li
       }
       since={s.lastAt}
       sinceTitle="Last event"
-      end={link ? <OpenSession url={link} what="main checkout" /> : null}
+      end={link ? <OpenSession url={link} what={`main checkout · ${machine}`} /> : null}
     />
   );
 }

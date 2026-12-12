@@ -425,16 +425,20 @@ session**:
 - on **Today**, on each of their sessions that waits for them, Next action
   included (not under View as);
 - in the desktop app's tray menu, where a waiting session's line opens the
-  session itself instead of the Hub.
+  session itself instead of the Hub;
+- in a [notification](#notifications) of one waiting session alone, which
+  opens it when clicked.
 
 When none of their sessions on a desktop app's PC that reports has a link,
 My machines says how to connect them (updating the app first when it is
 older than 0.3.0, the first to send them). The PowerShell reporter sends
 none. A PC offline shows no link: its sessions are its last known state.
 
-A session that disconnects keeps its link until its next event. A `claude`
-started from inside a connected session's shell may inherit its id, and
-open the session that started it.
+A `claude` started from inside a connected session's shell inherits its id:
+of a PC's sessions holding one id, the desktop app keeps it on the one
+started first, the session it opens. A session that disconnects keeps its
+link until its next event: Claude Code tells a hook nothing when Remote
+Control disconnects, and a waiting session has no event.
 
 ## Reviews
 
@@ -483,14 +487,16 @@ Red CI again after a fix (a new commit) is announced again; one that stays
 red is not, however long it lasts. What was already there when you pick a
 reason is not announced either: only what enters after. A notification lists
 everything in your Act now for your reasons at that moment, the new item
-among them; clicking it opens Today. **Send a test** shows that list too, or
+among them; clicking it opens Today, or, when it is about one waiting session
+alone that is connected to Remote Control, that session at claude.ai
+([Open this session](#open-this-session)). **Send a test** shows that list too, or
 says that nothing needs you. Leaving the sign-in teams turns off your
 devices' notifications.
 
 The push carries nothing: the Hub signs it with its own VAPID key (made on
 first start, kept in the database, no library), and the service worker then
 asks `/api/push/waiting` with your session what to show: your waiting
-sessions and the Act now items of your reasons, from what you may see. Only the browsers'
+sessions (each with its Remote Control link, yours alone) and the Act now items of your reasons, from what you may see. Only the browsers'
 own push services are accepted as addresses. On an iPhone or iPad it needs
 the Hub added to the Home Screen. **Send a test** checks a device.
 

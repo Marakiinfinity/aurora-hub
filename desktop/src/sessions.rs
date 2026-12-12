@@ -263,6 +263,7 @@ pub fn read(dir: &Path, now: DateTime<Utc>) -> Vec<Seen> {
             None => {}
         }
     }
+    owned_remotes(&mut out);
     // Calls and status of a session whose file went (ended, or a week old).
     for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = entry.path();
@@ -275,6 +276,43 @@ pub fn read(dir: &Path, now: DateTime<Utc>) -> Vec<Seen> {
         }
     }
     out
+}
+
+/// A `claude` started from a connected session's shell inherits its Remote Control id: of the
+/// sessions holding one id, the one started first is the session it opens, the others none.
+fn owned_remotes(seen: &mut [Seen]) {
+    let start = |s: &Seen| {
+        s.session
+            .started_at
+            .as_deref()
+            .and_then(parse_time)
+            .unwrap_or(s.at)
+    };
+    let mut first: BTreeMap<String, (DateTime<Utc>, String)> = BTreeMap::new();
+    for s in seen.iter() {
+        if let Some(r) = &s.session.remote {
+            let mine = (start(s), s.session.id.clone());
+            first
+                .entry(r.clone())
+                .and_modify(|f| {
+                    if mine < *f {
+                        *f = mine.clone();
+                    }
+                })
+                .or_insert(mine);
+        }
+    }
+    for s in seen.iter_mut() {
+        let owner = s
+            .session
+            .remote
+            .as_ref()
+            .and_then(|r| first.get(r))
+            .map(|(_, id)| id.clone());
+        if owner.is_some_and(|id| id != s.session.id) {
+            s.session.remote = None;
+        }
+    }
 }
 
 /// None: hidden (idle too long); Err: the file can go (a week old).
@@ -464,6 +502,41 @@ mod tests {
             vec![
                 ("aaaa".into(), Some("session_01x".into())),
                 ("bbbb".into(), None)
+            ]
+        );
+    }
+
+    #[test]
+    fn an_inherited_remote_control_id_stays_with_the_session_started_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Utc::now();
+        // cccc was started from aaaa's shell: same id, later start; bbbb has its own.
+        for (id, started, remote) in [
+            ("aaaa", 30, "session_01parent"),
+            ("cccc", 5, "session_01parent"),
+            ("bbbb", 10, "session_01other"),
+        ] {
+            let mut r = record("working", &iso(now));
+            r.id = id.into();
+            r.started_at = Some(iso(now - Duration::minutes(started)));
+            r.remote = Some(remote.into());
+            fs::write(
+                dir.path().join(format!("{id}.json")),
+                serde_json::to_string(&r).unwrap(),
+            )
+            .unwrap();
+        }
+        let mut got: Vec<_> = read(dir.path(), now)
+            .into_iter()
+            .map(|s| (s.session.id, s.session.remote))
+            .collect();
+        got.sort();
+        assert_eq!(
+            got,
+            vec![
+                ("aaaa".into(), Some("session_01parent".into())),
+                ("bbbb".into(), Some("session_01other".into())),
+                ("cccc".into(), None),
             ]
         );
     }
