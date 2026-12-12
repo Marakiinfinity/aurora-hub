@@ -363,6 +363,11 @@ test('a community manager accepts the drafts ticked, then all the release’s le
   }
   const accept = next.locator('.showcase-fold-bar').getByRole('button', { name: /^Accept/ });
   await expect(accept).toHaveText('Accept all 2 drafts');
+  // An entry's form open: what is typed in it would be lost, so not while it is.
+  await byPr(61).getByRole('button', { name: 'Edit' }).click();
+  await expect(accept).toBeDisabled();
+  await next.getByRole('form', { name: 'Write the entry' }).getByRole('button', { name: 'Cancel' }).click();
+  await expect(accept).toBeEnabled();
 
   // One ticked: its draft alone accepted, with no question asked.
   await byPr(60).getByRole('checkbox').check();

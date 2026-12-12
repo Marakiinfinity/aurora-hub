@@ -124,7 +124,8 @@ auto entry, with Claude Haiku 5.5 (the owner's choice):
   the editor confirms. Each draft becomes its own written entry, of the
   words the page showed, as one Accept makes it: one another editor wrote
   meanwhile, or no longer merged, is left out and said, the others
-  accepted all the same. Undone one by one, by deleting the entry;
+  accepted all the same. Not while a form is open (an entry's or a fold's),
+  as Fold together. Undone one by one, by deleting the entry;
 - **Redraft**, on an auto entry, drafts it again at once with the editor's
   **hint** of 200 characters at most ("shorter", "mention the keybind"),
   sent after the PR's text as the editors' own: a few seconds, then the

@@ -536,7 +536,8 @@ function Group({
                     type="button"
                     className="button"
                     title="Accept the drafted words of the entries ticked, else of all this release's: readers see them"
-                    disabled={!toAccept.length || busy}
+                    // A form open (an entry's or a fold's) would lose what was typed in it, as Fold together's would.
+                    disabled={!toAccept.length || busy || !!draft}
                     onClick={() => void acceptDrafts()}
                   >
                     <IconChecks size={14} aria-hidden />{' '}
