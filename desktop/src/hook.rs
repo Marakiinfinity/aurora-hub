@@ -441,9 +441,16 @@ pub fn command_for(exe: &Path) -> String {
     format!("'{}' {ARG}", path.replace('\'', "'\\''"))
 }
 
-/// Ours, from this app (any install path).
+/// Ours, from this app (any install path). Its name is spelled `aurora-hub` by the packages, and
+/// `Aurora.Hub_…` or `Aurora Hub_…` by the AppImages: told by its letters, whatever their case.
+/// Missed, the hook read as off once written and every save added another next to it.
 fn is_app_hook(command: &str) -> bool {
-    command.contains("aurora-hub") && command.trim_end().ends_with(ARG)
+    let letters: String = command
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    letters.contains("aurorahub") && command.trim_end().ends_with(ARG)
 }
 
 fn is_script_hook(command: &str) -> bool {
@@ -1012,6 +1019,61 @@ mod tests {
             "notify-send done"
         );
         assert!(installed_command(&file).is_none());
+    }
+
+    #[test]
+    fn knows_its_hook_from_an_appimage_and_clears_the_ones_it_missed() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        fs::write(
+            &file,
+            r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"notify-send done"}]}]}}"#,
+        )
+        .unwrap();
+        // What the releases and a local build are called, and the packages.
+        let apps = [
+            "/home/me/Downloads/Aurora.Hub_0.1.0_amd64.AppImage",
+            "/home/me/release/bundle/appimage/Aurora Hub_0.3.0_amd64.AppImage",
+            "/home/me/Downloads/Aurora.Hub_0.3.2_amd64.AppImage",
+            "/usr/bin/aurora-hub",
+        ];
+        for app in apps {
+            assert!(is_app_hook(&command_for(Path::new(app))), "{app}");
+        }
+        assert!(!is_app_hook("notify-send done"));
+        assert!(!is_app_hook("'/opt/aurora-hub/aurora-hub' other-command"));
+        // Each version's save before this one left its own set: written, never found again.
+        for app in &apps[..3] {
+            let cmd = command_for(Path::new(app));
+            let mut v: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+            for event in EVENTS {
+                let mut list = v["hooks"][event].as_array().cloned().unwrap_or_default();
+                list.push(json!({ "hooks": [{ "type": "command", "command": cmd }] }));
+                v["hooks"][event] = Value::Array(list);
+            }
+            fs::write(&file, v.to_string()).unwrap();
+        }
+        // Found now: the hook is on its events, though only partly (no PostToolUse entries).
+        assert_eq!(state(&file), Some("partial"));
+        let cmd = command_for(Path::new(apps[2]));
+        set(&file, Some(&cmd)).unwrap();
+        assert_eq!(state(&file), Some("on"));
+        let v: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+        // One of ours left per event, the person's own kept.
+        let stop = v["hooks"]["Stop"].as_array().unwrap();
+        assert_eq!(stop.len(), 2);
+        assert_eq!(stop[0]["hooks"][0]["command"], "notify-send done");
+        assert_eq!(stop[1]["hooks"][0]["command"], cmd);
+        for event in EVENTS {
+            let ours = commands_by_event(&file)
+                .into_iter()
+                .filter(|(e, _)| e == event)
+                .flat_map(|(_, list)| list)
+                .filter(|c| is_app_hook(c))
+                .count();
+            assert_eq!(ours, 1, "{event}");
+        }
+        assert_eq!(installed_command(&file).as_deref(), Some(cmd.as_str()));
     }
 
     #[test]
