@@ -5854,6 +5854,17 @@ button.hp-opt:hover {
   margin: 0;
   font-size: var(--fs-14);
 }
+/* How the test ends when the page can't post it yet (no leave, or reports off): a callout, not a footnote. */
+.test-report-callout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 3px solid var(--indigo);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--indigo) 10%, transparent);
+}
 .test-report-plan {
   margin: 0;
 }
