@@ -686,6 +686,46 @@ describe('starting work on a PC', () => {
     expect((await tray(carla, 'GET', '/api/work/starts/next?machine=desk')).json()).toEqual({ starts: [] });
   });
 
+  it("lets nobody else settle a person's request, a token neither ask nor read, and five wait at most", async () => {
+    const carla = await tokenOf(CARLA);
+    const bob = await tokenOf(BOB);
+    await tray(carla, 'GET', '/api/work/starts/next?machine=desk');
+    await tray(bob, 'GET', '/api/work/starts/next?machine=desk');
+    const asked = await ask('carla', { number: 13, machine: 'desk' });
+    // Bob's token, his PC of the same name: not Carla's request.
+    expect(
+      (await tray(bob, 'PUT', `/api/work/starts/${asked.json().id}`, { machine: 'desk', state: 'started' })).statusCode,
+    ).toBe(404);
+    expect((await mine('carla')).starts[0]?.state).toBe('asked');
+    // A report token reads and asks nothing of the page's.
+    expect((await tray(carla, 'GET', '/api/work/starts')).statusCode).toBeOneOf([401, 403]);
+    expect((await mine('bob')).starts).toEqual([]);
+    // Five waiting at most.
+    await send('pm', 'PUT', '/api/contribute/offers/10/Carla');
+    await send('pm', 'PUT', '/api/contribute/offers/11/Carla');
+    await send('pm', 'PUT', '/api/contribute/offers/15/Carla');
+    await tray(carla, 'GET', '/api/work/starts/next?machine=laptop');
+    for (const [n, pc] of [
+      [10, 'desk'],
+      [11, 'desk'],
+      [15, 'desk'],
+      [13, 'laptop'],
+    ] as const)
+      expect((await ask('carla', { number: n, machine: pc })).statusCode).toBe(202);
+    expect((await ask('carla', { number: 10, machine: 'laptop' })).statusCode).toBe(429);
+    // A long reason is cut, not refused.
+    const id = (await mine('carla')).starts.find((s) => s.number === 13 && s.machine === 'laptop')?.id;
+    expect(
+      (
+        await tray(carla, 'PUT', `/api/work/starts/${id}`, {
+          machine: 'laptop',
+          state: 'failed',
+          error: 'x'.repeat(2000),
+        })
+      ).statusCode,
+    ).toBe(204);
+  });
+
   it('starts on an issue already theirs without claiming it, and claims nothing when refused or taken meanwhile', async () => {
     const carla = await tokenOf(CARLA);
     await tray(carla, 'GET', '/api/work/starts/next?machine=desk');
@@ -724,5 +764,24 @@ describe('starting work on a PC', () => {
       state: 'failed',
       error: 'new-task.ps1: The folder exists [0m',
     });
+  });
+});
+
+describe('the start requests store', () => {
+  it("keeps each person's PCs and requests apart, and forgets them after the hour", async () => {
+    const { StartStore, START_FRESH_MS, START_WINDOW_MS } = await import('../../src/work/starts.js');
+    const s = new StartStore();
+    s.forPc(1, 'desk', 0);
+    s.forPc(12, 'desk', 0);
+    s.forPc(12, 'laptop', 0);
+    expect(s.pcs(1, 0)).toEqual(['desk']);
+    expect(s.pcs(12, 0)).toEqual(['desk', 'laptop']);
+    expect(s.pcs(1, START_FRESH_MS + 1)).toEqual([]);
+    const order = { number: 5, title: 'Five', url: 'u', name: 'five-5', kind: 'feat' as const };
+    const a = s.ask(1, 'desk', order, 0);
+    expect(s.forPc(12, 'desk', 0)).toEqual([]);
+    expect(s.forPc(1, 'desk', 0).map((o) => o.id)).toEqual([a?.id]);
+    expect(s.of(1, START_WINDOW_MS - 1)).toHaveLength(1);
+    expect(s.of(1, START_WINDOW_MS + 1)).toEqual([]);
   });
 });

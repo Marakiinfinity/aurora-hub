@@ -1080,8 +1080,9 @@ on Builds.
   [live agents](reporter.md#live-agents), with their agent's
   [status](reporter.md#status)), epic, milestone and the PRs that
   close it; its text and comments are on GitHub; **Page** opens the issue
-  page. An open issue has **Start on my PC** while one of your PCs asks for
-  tasks ([Start work from the Hub](reporter.md#start-work-from-the-hub)). A PR's row carries a
+  page. An open issue of yours has **Start on my PC** while one of your PCs
+  asks for tasks ([Start work from the
+Hub](reporter.md#start-work-from-the-hub)). A PR's row carries a
   **Claude working** (or **Claude waiting**) tag while its author's sessions
   are on it, among its two tags at most. With `writes.issues` on, its **On
   GitHub** part comments as the reader, and closes or reopens it for a

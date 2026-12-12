@@ -501,19 +501,26 @@ With **Let the Hub ask this PC to start a task** ticked in the desktop app's
 settings (off by default, on each PC), an issue that is yours (assigned or
 claimed) or yours to claim (offered to you, open in your Areas, highlighted
 for you, free under an epic: Claim's own rule) shows **Start on my PC** on
-Today and in its side panel, while one of your PCs asks for requests. One
-button per PC when you have several.
+its Today row, while one of your PCs asks for requests; one already yours
+shows it in its side panel too. One button per PC when you have several.
 
 - **On the PC, asked first** (the owner's rule: the Hub may act on a PC,
   each action confirmed on it): a notification, then a dialog naming the
-  issue, the task's folder and branch (**Start** or **Not now**).
+  issue, the task's folder and branch (**Start** or **Not now**). What it
+  would fail on is said before (no `pwsh` or `claude`, no
+  `new-task.ps1`, a task of that name already there), without a dialog;
+  a request that ended on the Hub while the dialog waited isn't carried
+  out (a notification says so).
 - **Started**: the Viewer's own `scripts/new-task.ps1` makes the task
   (`../work/<name>`, branch `fix/<name>` for a bug, else `feat/<name>`; the
   name from the issue's title, ending in its number), then `claude --bg`
-  starts a session in the background in it, told: _Work on issue #n: title
+  starts a session in the background in it, told: _Work on issue #n
   (link). This task's worktree is ready, on its own branch. Read AGENTS.md
-  first and follow it: the issue, a plan, then the work._ In the person's
-  usual permission mode; `claude attach <name>` opens it on the PC. Its
+  first and follow it: the issue, a plan, then the work._ Not the issue's
+  title: anyone may write one, and it would read as the person's own words;
+  Claude reads the issue. In the person's usual permission mode;
+  `claude attach <id>` opens it on the PC (the notification and the Hub
+  give the id). Its
   sessions report as any task's, and [what it waits on](#answer-claude-from-the-hub)
   can be answered from the Hub.
 - **Then the Hub** shows where it stands (_Asked desk: confirm there_,
@@ -526,12 +533,17 @@ button per PC when you have several.
   (`PUT /api/work/starts/:id`); the page asks with
   `POST /api/work/starts` ([API](api.md#reporter)). The app carries out
   only a task name of lowercase words and digits, a kind of `feat` or
-  `fix`, and an issue of the repository it reports; a request is held an
-  hour, in the Hub's memory only, as the asks are.
+  `fix`, and an issue of the repository it reports, three new requests a
+  poll at most; a request is held an hour, in the Hub's memory only, as
+  the asks are. An answer the Hub can't take is sent again for an hour.
+  Two PCs under one name both get a request, as they share their reports:
+  name each PC its own.
 - **Needs** PowerShell 7 (`pwsh`) and Claude Code on the PC, found on its
-  PATH or where their installers put them; without them, the request fails
-  and says why. A task whose folder already exists fails too
-  (`new-task.ps1` refuses it).
+  PATH or where their installers put them (`claude.exe`, or npm's
+  `claude.cmd` on Windows), whose folders the programs it starts get on
+  their PATH too (`gh`, `cargo`). The task's output goes to a file, so a
+  process it leaves running never holds the app; past 20 minutes,
+  `new-task.ps1` and what it started are stopped.
 
 The app's PCs only (0.3.0 and later).
 

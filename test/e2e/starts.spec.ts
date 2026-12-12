@@ -55,13 +55,19 @@ test('an issue of yours starts on your PC, which answers once Claude started', a
   await page.screenshot({ path: test.info().outputPath('panel-started.png'), fullPage: true });
 });
 
-test("an issue that isn't yours to take is refused, said in its panel", async ({ page, request }) => {
+test("an issue that isn't yours to take has no Start, and the Hub refuses one", async ({ page, request }) => {
   const token = await tokenOf(page);
   await next(request, token);
   // Assigned to someone else: never the tester's to take, whatever other tests highlight.
   await page.goto('/issue/940');
   const card = page.locator('.panel-content').first();
-  await card.getByRole('button', { name: `Start #940 on ${PC}` }).click();
-  await expect(card).toContainText('#940 is not offered to you');
+  await expect(card).toContainText('Spatial audio');
+  await expect(card.getByRole('button', { name: /^Start #940/ })).toHaveCount(0);
+  const res = await page.request.post('/api/work/starts', {
+    headers: { origin: 'http://localhost:18087' },
+    data: { number: 940, machine: PC },
+  });
+  expect(res.status()).toBe(404);
+  expect(await res.json()).toEqual({ error: '#940 is not offered to you' });
   expect(await next(request, token)).toEqual([]);
 });

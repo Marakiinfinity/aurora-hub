@@ -55,7 +55,11 @@ interface Held extends Start {
   settledAt?: number;
 }
 
-/** A task's name as the Viewer's Get-TaskSlug makes it, from the issue's title, ending in its number. */
+/**
+ * A task's name from the issue's title: lowercase words and digits joined by dashes, as the Viewer's
+ * Get-TaskSlug keeps them (so new-task.ps1 takes it as it is), accents off, at most 40 characters
+ * of words, ending in the issue's number.
+ */
 export function taskName(title: string, n: number): string {
   const words = title
     .toLowerCase()
@@ -84,7 +88,8 @@ export const taskKind = (issueType: string | null | undefined, labels: string[])
 export const settleBody = z.object({
   machine: machineName,
   state: z.enum(['started', 'refused', 'failed']),
-  error: z.string().max(500).optional(),
+  /** Cut to one line of 500 characters here: a long one is no reason to lose the answer. */
+  error: z.string().max(10_000).optional(),
   agent: z
     .string()
     .regex(/^[0-9a-f]{8}$/)

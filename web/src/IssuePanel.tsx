@@ -163,6 +163,9 @@ export function IssueView({ d }: { d: IssueDetail }) {
 function IssueFacts({ d }: { d: IssueDetail }) {
   const openPr = useOpenPr();
   const closed = d.state === 'closed';
+  const me = useQuery<{ login: string }>({ queryKey: ['me'], enabled: false }).data?.login?.toLowerCase();
+  // Assigned to the reader, a claim included (the detail's assignees carry it).
+  const mine = !!me && d.assignees.some((a) => a.toLowerCase() === me);
   return (
     <div className="panel-content">
       <h3 className="panel-title">{d.title}</h3>
@@ -184,8 +187,9 @@ function IssueFacts({ d }: { d: IssueDetail }) {
         )}
       </div>
       <HighlightBar n={d.number} open={!closed} />
-      {/* Started on one of the reader's PCs (./starts.tsx): the server says whether it's theirs to take. */}
-      {!closed && d.type !== 'Epic' ? (
+      {/* Started on one of the reader's PCs (./starts.tsx): an issue theirs already; one theirs to
+          claim has it on Today, where its row knows so. */}
+      {!closed && d.type !== 'Epic' && mine ? (
         <div className="start-row">
           <StartOnPc n={d.number} />
         </div>

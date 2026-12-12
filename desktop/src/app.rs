@@ -664,11 +664,14 @@ fn spawn_asker(shared: State) {
 /// is ticked, and puts each to them here before doing anything (crate::starts).
 fn spawn_starter(app: AppHandle, shared: State) {
     std::thread::spawn(move || {
-        // Requests already put to the person: never twice.
-        let mut put: HashSet<String> = HashSet::new();
+        // Requests already put to the person, kept two hours (the Hub's hour, and some): never twice.
+        let mut put: std::collections::HashMap<String, std::time::Instant> = Default::default();
+        // Outcomes the Hub didn't take yet (it was out of reach): sent again at each ask, for an hour.
+        let mut unsent: Vec<(String, starts::Outcome, std::time::Instant)> = Vec::new();
         let mut failing = false;
         loop {
             std::thread::sleep(starts::ASK_EVERY);
+            put.retain(|_, at| at.elapsed() < Duration::from_secs(2 * 3600));
             let config = config::load(&shared.paths);
             if !config.start_from_hub() {
                 continue;
@@ -680,6 +683,9 @@ fn spawn_starter(app: AppHandle, shared: State) {
             let Ok(client) = hub::Client::new(&config.hub, &tok) else {
                 continue;
             };
+            unsent.retain(|(id, outcome, at)| {
+                at.elapsed() < Duration::from_secs(3600) && client.settle(id, outcome).is_err()
+            });
             let orders = match client.starts(&config.machine) {
                 Ok(o) => {
                     failing = false;
@@ -696,31 +702,27 @@ fn spawn_starter(app: AppHandle, shared: State) {
                     continue;
                 }
             };
-            for order in orders {
-                if !put.insert(order.id.clone()) {
-                    continue;
-                }
+            // A few at a time: a Hub gone wrong can't bury the person in dialogs.
+            let fresh: Vec<_> = orders
+                .into_iter()
+                .filter(|o| !put.contains_key(&o.id))
+                .take(3)
+                .collect();
+            for order in fresh {
+                put.insert(order.id.clone(), std::time::Instant::now());
                 let Some(outcome) = start_one(&app, &config, &client, &order) else {
                     continue;
                 };
-                let told = (0..3).any(|i| {
-                    if i > 0 {
-                        std::thread::sleep(Duration::from_secs(2));
-                    }
-                    client.settle(&order.id, &outcome).is_ok()
-                });
-                if !told {
-                    log(
-                        &shared.paths,
-                        &format!("could not tell the Hub how #{} went", order.number),
-                    );
+                if client.settle(&order.id, &outcome).is_err() {
+                    unsent.push((order.id.clone(), outcome.clone(), std::time::Instant::now()));
                 }
                 let (title, body) = match outcome.state.as_str() {
                     "started" => (
                         format!("Claude started on #{}", order.number),
                         format!(
                             "In the task {}: claude attach {} opens it.",
-                            order.name, order.name
+                            order.name,
+                            outcome.agent.as_deref().unwrap_or(&order.name)
                         ),
                     ),
                     "failed" => (
@@ -731,16 +733,12 @@ fn spawn_starter(app: AppHandle, shared: State) {
                 };
                 let _ = app.notification().builder().title(title).body(body).show();
             }
-            // Settled requests aren't asked again; the set only keeps this from growing.
-            if put.len() > 500 {
-                put.clear();
-            }
         }
     });
 }
 
-/// One request: put to the person here, then carried out. None when it went meanwhile (an hour
-/// passed while the dialog waited), so nothing was done.
+/// One request: what it takes checked, put to the person here, then carried out. None when it
+/// went meanwhile (an hour passed while the dialog waited, the Hub restarted): nothing was done.
 fn start_one(
     app: &AppHandle,
     config: &Config,
@@ -757,6 +755,11 @@ fn start_one(
         return Some(out("failed", Some(why), None));
     }
     let repo = PathBuf::from(&config.repo);
+    // What it would fail on, said before the person is asked.
+    let tools = match starts::ready(order, &repo) {
+        Ok(t) => t,
+        Err(why) => return Some(out("failed", Some(why), None)),
+    };
     let _ = app
         .notification()
         .builder()
@@ -781,9 +784,17 @@ fn start_one(
         .map(|l| l.iter().any(|o| o.id == order.id))
         .unwrap_or(true);
     if !still {
+        let _ = app
+            .notification()
+            .builder()
+            .title(format!("#{} not started", order.number))
+            .body(
+                "The request ended on the Hub meanwhile (an hour passed). Ask again from the Hub.",
+            )
+            .show();
         return None;
     }
-    Some(match starts::carry_out(order, &repo) {
+    Some(match starts::carry_out(order, &repo, &tools) {
         Ok(agent) => out("started", None, agent),
         Err(e) => out("failed", Some(e), None),
     })

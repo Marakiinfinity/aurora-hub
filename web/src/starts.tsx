@@ -47,7 +47,7 @@ function stateText(s: Start): { text: string; tone: string; title?: string } {
     return {
       text: `Started on ${s.machine}`,
       tone: 'success',
-      title: `Claude works on it in the task ${s.name}: claude attach ${s.name} opens it there${s.claim ? `. Not claimed: ${s.claim}` : ''}`,
+      title: `Claude works on it in the task ${s.name}: claude attach ${s.agent ?? s.name} opens it there${s.claim ? `. Not claimed: ${s.claim}` : ''}`,
     };
   if (s.state === 'refused') return { text: `Not now on ${s.machine}`, tone: 'muted' };
   return { text: `Couldn't start on ${s.machine}`, tone: 'danger', title: s.error };
