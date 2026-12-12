@@ -148,7 +148,7 @@ The timer drafts the releases the page shows first. The older ones, behind
 **Show older**, are drafted when an owner asks, in Settings (the owner's
 choice). **Draft N older entries** sends, in one batch of Anthropic's
 Batch API at half price, every auto entry of those older releases that has
-no draft of its PR's words now, once the owner confirms its cost, said
+no draft of its PR's words now, drafted or failed, once the owner confirms its cost, said
 roughly: from the tokens the timer's own drafts used once it has written a
 few, else from the prompts' length.
 
@@ -171,8 +171,9 @@ few, else from the prompts' length.
   batch is paid for, and a retry could send it twice.
 - Once kept, the timer checks an older draft every hour, not every round,
   so an editor may see a draft of words its PR no longer has for up to an
-  hour. A PR's words changed, its draft is dropped; the timer drafts it
-  again only if it gets to it that round (10 at most, the newest first),
+  hour. A PR's words changed, its draft is dropped (a failed one no
+  longer matches them); the timer drafts it again, at full price, only if
+  it gets to it that round (10 at most, the newest first),
   else it waits for the next batch, as a new model or prompt would make
   them all wait.
 - An answer lost on the way, or a Hub stopped while sending, may still

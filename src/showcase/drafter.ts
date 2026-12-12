@@ -424,8 +424,8 @@ export class ShowcaseDrafter {
     return candidates
       .filter((p) => {
         if (!draftable(p, told, marks)) return false;
-        // Drafted, or a batch's paid answer that was no draft (declined, unreadable): not sent
-        // again, paid again, until its words change.
+        // Any draft of its words now, drafted or failed (a batch's paid answer that was no draft,
+        // or the timer's): not sent again, paid again, until its words change.
         const d = drafts.get(p.number);
         return d?.inputHash !== draftHash(p, model);
       })
