@@ -797,6 +797,7 @@ fn start_one(
             order,
             &starts::work_dir(&repo),
             tools.reuse,
+            config.open_starts_in(),
         ))
         .title(heading)
         .buttons(MessageDialogButtons::OkCancelCustom(
@@ -824,6 +825,10 @@ fn start_one(
         return None;
     }
     let open_link = |url: &str| {
+        // On Linux, xdg-open with the session's environment, not the opener's AppImage one.
+        #[cfg(target_os = "linux")]
+        return terminal::xdg_open(url);
+        #[cfg(not(target_os = "linux"))]
         app.opener()
             .open_url(url, None::<&str>)
             .map_err(|e| e.to_string())

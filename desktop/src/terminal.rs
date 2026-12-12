@@ -7,6 +7,7 @@
 
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -43,25 +44,28 @@ impl OpenIn {
 }
 
 /// Linux terminals, in the order tried after $TERMINAL: the desktop's own
-/// chooser first, then the usual desktops' terminals, xterm last.
+/// chooser first, then the usual desktops' terminals, xterm last. Only those
+/// whose way of running a program with its arguments is known (run_args).
 #[cfg(target_os = "linux")]
-const LINUX_TERMINALS: [&str; 15] = [
+const LINUX_TERMINALS: [&str; 13] = [
     "xdg-terminal-exec",
     "x-terminal-emulator",
     "konsole",
     "gnome-terminal",
     "ptyxis",
-    "kgx",
     "xfce4-terminal",
     "kitty",
     "alacritty",
     "foot",
     "wezterm",
     "ghostty",
-    "tilix",
     "terminator",
     "xterm",
 ];
+
+/// How long a launcher is watched for failing at once (no display, no terminal behind
+/// xdg-terminal-exec, a broken gnome-terminal server): past it, it is taken as opened.
+const FAILS_WITHIN: Duration = Duration::from_millis(600);
 
 /// How a terminal is told to run a program: what goes between its name and the
 /// program. Most take `-e`; a terminal not known here gets `-e`, the usual one.
@@ -79,7 +83,8 @@ pub fn run_args(terminal: &str) -> &'static [&'static str] {
     }
 }
 
-/// The terminals to try, in order: $TERMINAL first when it is set.
+/// The terminals to try, in order: $TERMINAL first when it names a program (with arguments, it
+/// is left out: they can't be told apart from the program's own).
 #[cfg(target_os = "linux")]
 fn linux_candidates() -> Vec<String> {
     let mut list: Vec<String> = std::env::var("TERMINAL")
@@ -104,9 +109,10 @@ pub fn applescript_quote(s: &str) -> String {
     format!("\"{}\"", s.replace('\\', r"\\").replace('"', "\\\""))
 }
 
-/// Starts `cmd` on its own: its window outlives nothing of the app's, and the app never waits
-/// for it (a thread reaps it).
-fn launch(mut cmd: Command) -> std::io::Result<()> {
+/// Starts `cmd` on its own, with the session's environment (crate::child): its window outlives
+/// nothing of the app's. It is watched for `within`: ended with a failure, why; ended well or
+/// still running (a terminal holds its window, a dialog waits), opened, and a thread reaps it.
+pub fn launch(mut cmd: Command, within: Duration) -> Result<(), String> {
     crate::child::plain(&mut cmd);
     cmd.env("PATH", crate::starts::child_path())
         .stdin(Stdio::null())
@@ -117,7 +123,16 @@ fn launch(mut cmd: Command) -> std::io::Result<()> {
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
     }
-    let mut child = cmd.spawn()?;
+    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    let start = Instant::now();
+    while start.elapsed() < within {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => return Ok(()),
+            Ok(Some(status)) => return Err(format!("it ended at once ({status})")),
+            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            Err(e) => return Err(e.to_string()),
+        }
+    }
     std::thread::spawn(move || {
         let _ = child.wait();
     });
@@ -128,8 +143,10 @@ fn launch(mut cmd: Command) -> std::io::Result<()> {
 /// name): the terminal's name, or why none opened.
 pub fn attach(claude: &Path, agent: &str) -> Result<String, String> {
     // The id is the app's own reading of what `claude --bg` printed (starts::agent_of), or the
-    // task's checked name: neither carries a quote, a space or a shell character.
+    // task's checked name: neither carries a quote, a space or a shell character, nor starts
+    // with a dash `claude attach` would read as an option.
     if agent.is_empty()
+        || agent.starts_with('-')
         || !agent
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
@@ -141,6 +158,7 @@ pub fn attach(claude: &Path, agent: &str) -> Result<String, String> {
 
 #[cfg(target_os = "linux")]
 fn open_attached(claude: &Path, agent: &str) -> Result<String, String> {
+    let mut failed = Vec::new();
     for terminal in linux_candidates() {
         let Some(program) = crate::starts::find(&terminal) else {
             continue;
@@ -149,11 +167,16 @@ fn open_attached(claude: &Path, agent: &str) -> Result<String, String> {
         cmd.args(run_args(&terminal))
             .arg(claude)
             .args(["attach", agent]);
-        if launch(cmd).is_ok() {
-            return Ok(terminal);
+        match launch(cmd, FAILS_WITHIN) {
+            Ok(()) => return Ok(terminal),
+            Err(e) => failed.push(format!("{terminal}: {e}")),
         }
     }
-    Err("no terminal found (set $TERMINAL to yours)".into())
+    if failed.is_empty() {
+        Err("no terminal found (set $TERMINAL to yours)".into())
+    } else {
+        Err(format!("no terminal opened ({})", failed.join("; ")))
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -174,7 +197,9 @@ fn open_attached(claude: &Path, agent: &str) -> Result<String, String> {
         "-e",
         "end tell",
     ]);
-    launch(cmd)
+    // osascript ends once Terminal has the script; it fails when this app may not drive
+    // Terminal (macOS's Automation setting). Its first-time question may keep it waiting.
+    launch(cmd, Duration::from_secs(5))
         .map(|()| "Terminal".into())
         .map_err(|e| format!("Terminal: {e}"))
 }
@@ -191,7 +216,8 @@ fn open_attached(claude: &Path, agent: &str) -> Result<String, String> {
     let mut cmd = Command::new("cmd");
     cmd.raw_arg(format!("/C start \"Claude\" \"{path}\" attach {agent}"))
         .creation_flags(0x0800_0000);
-    launch(cmd)
+    // cmd ends once `start` has started it, with a failure when it couldn't.
+    launch(cmd, Duration::from_secs(5))
         .map(|()| "a console window".into())
         .map_err(|e| format!("cmd: {e}"))
 }
@@ -216,6 +242,15 @@ pub fn desktop_installed() -> bool {
         .stderr(Stdio::null())
         .output()
         .is_ok_and(|o| o.status.success() && !o.stdout.trim_ascii().is_empty())
+}
+
+/// Opens a link on Linux with xdg-open, given the session's environment: the app's opener passes
+/// it the AppImage's own (its libraries), which broke programs the app started (crate::child).
+#[cfg(target_os = "linux")]
+pub fn xdg_open(url: &str) -> Result<(), String> {
+    let mut cmd = Command::new("xdg-open");
+    cmd.arg(url);
+    launch(cmd, Duration::from_secs(3)).map_err(|e| format!("xdg-open: {e}"))
 }
 
 /// The Claude Desktop link that opens a new Code session in `folder` with `prompt` filled in
@@ -270,6 +305,7 @@ mod tests {
         assert!(attach(claude, "").is_err());
         assert!(attach(claude, "7c5d; rm -rf ~").is_err());
         assert!(attach(claude, "a'b").is_err());
+        assert!(attach(claude, "-x").is_err());
     }
 
     #[test]
@@ -279,6 +315,26 @@ mod tests {
         assert_eq!(
             applescript_quote(r#"say "hi" \ there"#),
             r#""say \"hi\" \\ there""#
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_launcher_that_fails_at_once_is_said() {
+        let quick = Duration::from_millis(300);
+        assert!(launch(Command::new("true"), quick).is_ok());
+        assert!(launch(Command::new("false"), quick).is_err());
+        assert!(launch(Command::new("/nowhere/terminal"), quick).is_err());
+        let mut waits = Command::new("sleep");
+        waits.arg("2");
+        assert!(launch(waits, quick).is_ok());
+    }
+
+    #[test]
+    fn links_claude_desktop_to_a_folder_of_any_letters() {
+        assert_eq!(
+            desktop_link(Path::new("/home/zoë/work/a b"), "x"),
+            "claude://code/new?folder=%2Fhome%2Fzo%C3%AB%2Fwork%2Fa%20b&q=x"
         );
     }
 

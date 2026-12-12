@@ -1,7 +1,8 @@
 // Start work from the Hub (C3, src/work/starts.ts): on an issue you may take,
 // one of your PCs whose desktop app asks for requests ("Let me start tasks
 // from the Hub" ticked) is asked to start a task; it asks you there first,
-// makes the worktree and starts Claude in the background, and the Hub claims
+// makes the worktree and starts Claude (where that PC shows it: a terminal,
+// Claude Desktop or the background), and the Hub claims
 // the issue once it started. Yours alone: never under View as.
 //
 // Review on my PC, the same way for a PR you may review: the PC makes (or

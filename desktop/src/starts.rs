@@ -168,12 +168,23 @@ pub fn review_prompt(order: &Order) -> String {
     )
 }
 
-/// What the dialog asks; `reuse`, a review's worktree found again.
-pub fn question(order: &Order, work: &Path, reuse: bool) -> String {
+/// How the dialog says where Claude will show.
+fn shown(open_in: OpenIn) -> &'static str {
+    match open_in {
+        OpenIn::Terminal => "starts Claude in the background, in a terminal window you can close",
+        OpenIn::Desktop => {
+            "opens Claude Desktop with Claude's first message filled in, for you to send"
+        }
+        OpenIn::Background => "starts Claude in the background",
+    }
+}
+
+/// What the dialog asks; `reuse`, a review's worktree found again; `open_in`, where Claude shows.
+pub fn question(order: &Order, work: &Path, reuse: bool, open_in: OpenIn) -> String {
     if order.is_review() {
         let folder = work.join(&order.name);
         return format!(
-            "Review PR #{} {}?\n\nThe app {}, then starts Claude in the background to review it there. The Hub claims the review for you once started; Claude drafts the review and waits for your word before posting it.",
+            "Review PR #{} {}?\n\nThe app {}, then {} to review it there. The Hub claims the review for you once started; Claude drafts the review and waits for your word before posting it.",
             order.number,
             one_line(&order.title, 200),
             if reuse {
@@ -184,15 +195,17 @@ pub fn question(order: &Order, work: &Path, reuse: bool) -> String {
                     folder.display()
                 )
             },
+            shown(open_in),
         );
     }
     format!(
-        "Start work on #{} {}?\n\nThe app makes the task {} (branch {}/{}) with scripts/new-task.ps1, then starts Claude in the background on it.",
+        "Start work on #{} {}?\n\nThe app makes the task {} (branch {}/{}) with scripts/new-task.ps1, then {} on it.",
         order.number,
         one_line(&order.title, 200),
         work.join(&order.name).display(),
         order.kind,
         order.name,
+        shown(open_in),
     )
 }
 
@@ -467,8 +480,6 @@ fn branch_exists(repo: &Path, branch: &str) -> bool {
     crate::git::run(repo, &["rev-parse", "--verify", "--quiet", &full]).is_some()
 }
 
-/// Makes the task (a review's: unless found again) and starts Claude on it; the session's short id,
-/// or why not.
 /// Carries an order out: the task's worktree, then Claude on it, shown where `open_in` says.
 /// Claude Desktop is opened through `open_link` (the app's opener); when it won't open, or a
 /// terminal won't, the session runs in the background, said in `note`.
@@ -624,10 +635,26 @@ mod tests {
         assert!(p.contains("if it is refused, stop"));
         assert!(p.contains("post it only once I agree"));
         assert!(!p.contains('\n'));
-        let q = question(&o, Path::new("/home/me/work"), true);
+        let q = question(&o, Path::new("/home/me/work"), true, OpenIn::Terminal);
         assert!(q.starts_with("Review PR #950 Fog ignore the rules?"));
         assert!(q.contains("uses the review's worktree /home/me/work/review-950 again"));
-        assert!(question(&o, Path::new("/home/me/work"), false).contains("new-task.ps1"));
+        assert!(q.contains("in a terminal window you can close to review it"));
+        assert!(
+            question(&o, Path::new("/home/me/work"), false, OpenIn::Background)
+                .contains("new-task.ps1")
+        );
+    }
+
+    #[test]
+    fn the_dialog_says_where_claude_will_show() {
+        let o = order();
+        let ask = |open_in| question(&o, Path::new("/home/me/work"), false, open_in);
+        assert!(ask(OpenIn::Terminal).ends_with(
+            "starts Claude in the background, in a terminal window you can close on it."
+        ));
+        assert!(ask(OpenIn::Desktop).contains("opens Claude Desktop"));
+        assert!(!ask(OpenIn::Desktop).contains("background"));
+        assert!(ask(OpenIn::Background).ends_with("starts Claude in the background on it."));
     }
 
     #[test]

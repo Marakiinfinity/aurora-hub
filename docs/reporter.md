@@ -519,15 +519,16 @@ shows it in its side panel too. One button per PC when you have several.
   out (a notification says so).
 - **Started**: the Viewer's own `scripts/new-task.ps1` makes the task
   (`../work/<name>`, branch `fix/<name>` for a bug, else `feat/<name>`; the
-  name from the issue's title, ending in its number), then `claude --bg`
-  starts a session in the background in it, told: _Work on issue #n
+  name from the issue's title, ending in its number), then Claude starts
+  in it (`claude --bg`, or a Claude Desktop session:
+  [where it shows](#where-a-started-session-shows)), told: _Work on issue #n
   (link). This task's worktree is ready, on its own branch. Read AGENTS.md
   first and follow it: the issue, a plan, then the work._ Not the issue's
   title: anyone may write one, and it would read as the person's own words;
-  Claude reads the issue. In the person's usual permission mode;
-  `claude attach <id>` opens it on the PC (the notification and the Hub
-  give the id), and it shows where the person chose
-  ([below](#where-a-started-session-shows)). Its
+  Claude reads the issue. In the person's usual permission mode; a
+  background session's `claude attach <id>` opens it on the PC (the
+  notification and the Hub give the id). The dialog says where it will
+  show. Its
   sessions report as any task's, and [what it waits on](#answer-claude-from-the-hub)
   can be answered from the Hub.
 - **Then the Hub** shows where it stands (_Asked desk: confirm there_,
@@ -567,17 +568,24 @@ from the Hub** (per PC):
   before, then a terminal window opens running `claude attach <id>` on it.
   Closing the window, or detaching (Ctrl-C twice, `/exit`), leaves the
   session running; `claude attach <id>` opens it again. On Linux the app
-  tries `$TERMINAL`, then `xdg-terminal-exec`, `x-terminal-emulator` and the
-  usual desktops' terminals (Konsole, GNOME Terminal, Ptyxis, Console,
-  Xfce, kitty, Alacritty, foot, WezTerm, Ghostty, Tilix, Terminator), xterm
-  last; on macOS, Terminal; on Windows, a console window (`start`, so
-  Windows Terminal where it is the default). With none found, the session
-  runs in the background and the notification says so.
+  tries `$TERMINAL` (when it names a program, without arguments), then
+  `xdg-terminal-exec`, `x-terminal-emulator` and the usual desktops'
+  terminals (Konsole, GNOME Terminal, Ptyxis, Xfce, kitty, Alacritty, foot,
+  WezTerm, Ghostty, Terminator), xterm last, the next when one fails at
+  once; on macOS, Terminal (through `osascript`: macOS may ask once whether
+  the app may drive Terminal); on Windows, a console window (`start`, so
+  Windows Terminal where it is the default). With none opened, the session
+  runs in the background and the notification says why.
 - **In Claude Desktop**: no background session; the app opens Claude
   Desktop's link for a new Code session in the task's folder
   (`claude://code/new?folder=…&q=…`, the link `claude --desktop` opens,
   with the prompt), and the person sends the prompt to begin. With Claude
-  Desktop not installed (the link not opened), it starts in the background.
+  Desktop not installed (on Linux, nothing takes `claude://` links) or the
+  link not opened, it starts in the background. The Hub claims the issue
+  (or the review) once the session opens, before its prompt is sent: a
+  session closed unsent leaves it claimed, to release by hand. On Linux the
+  link goes through `xdg-open` with the session's environment, not the
+  AppImage's.
 - **Only in the background**: `claude --bg` alone, as before the choice.
 
 The PC tells the Hub where it opened (`opened`), and the Hub's line says
@@ -598,7 +606,8 @@ them (`writes.claims`); the Hub refuses what **Claim the review** refuses
   worktree, `../work/review-<n>`, made by `new-task.ps1` (`-Kind chore`) the
   first time, used again for a re-review (only a git worktree of that name:
   any other folder there is said, never started in).
-- **Started**: `claude --bg --name review-<n>` in it, told: _Review PR #n
+- **Started**: `claude --bg --name review-<n>` in it (or a Claude Desktop
+  session, [where it shows](#where-a-started-session-shows)), told: _Review PR #n
   (link). This review's worktree is ready. Read AGENTS.md first, then follow
   .claude/skills/review-claim from its step 1: the Hub claims it for me too,
   so the claim may be mine already; if it is refused, stop and tell me. Then
