@@ -14,6 +14,7 @@ import {
 } from '@tabler/icons-react';
 import { useMutation } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useState } from 'react';
+import { type Ask, AskList, useAsks } from './asks';
 import { ISSUES_FIRST, ISSUES_MORE, issueFold, weekWords } from './duty';
 import { useStars } from './Highlight';
 import { useOpenIssue } from './IssuePanel';
@@ -93,6 +94,11 @@ export function TodayPage() {
   const links = useSessionLinks(ownSessions, !viewAs && ownSessions !== '');
   const sessionLink = (i: WorkItem) =>
     i.reason === 'session' && i.session ? links.link(i.session.machine, i.session.id) : null;
+  // What they wait on, answered from here (./asks.tsx): yours alone, not under View as.
+  const asks = useAsks(!viewAs && ownSessions !== '');
+  const sessionAsks = (i: WorkItem): Ask[] =>
+    i.reason === 'session' && i.session ? asks.of(i.session.machine, i.session.id) : [];
+  const askRows = (i: WorkItem) => <AskList asks={sessionAsks(i)} />;
   if (error && !data) return <p className="empty page">Today could not be read ({String(error)}).</p>;
   if (!data) return <p className="empty page">Loading…</p>;
   const group = (id: TodayGroup['id']) => data.groups.find((g) => g.id === id);
@@ -171,14 +177,18 @@ export function TodayPage() {
       ) : null}
       <div className="today-grid">
         <div className="today-main">
-          {first ? <NextAction item={first} roles={data.tagRoles} link={sessionLink(first)} /> : null}
+          {first ? (
+            <NextAction item={first} roles={data.tagRoles} link={sessionLink(first)} asks={sessionAsks(first)} />
+          ) : null}
           <Stage
             id="act"
             label="Act now"
             note={first ? (rest.length ? `${rest.length} more` : null) : null}
             empty={first ? 'Nothing else waits on you now.' : 'Nothing waits on you now.'}
           >
-            {rest.length ? <WorkList items={rest} roles={data.tagRoles} end={endOf} moving={moving} /> : null}
+            {rest.length ? (
+              <WorkList items={rest} roles={data.tagRoles} end={endOf} moving={moving} actions={askRows} />
+            ) : null}
           </Stage>
           <Stage
             id="next"
@@ -202,11 +212,15 @@ export function TodayPage() {
                 items={next}
                 week={week}
                 notes={reviewNotes}
-                list={(items) => <WorkList items={items} roles={data.tagRoles} end={endOf} moving={moving} />}
+                list={(items) => (
+                  <WorkList items={items} roles={data.tagRoles} end={endOf} moving={moving} actions={askRows} />
+                )}
               />
             ) : next.length || reviewNotes ? (
               <>
-                {next.length ? <WorkList items={next} roles={data.tagRoles} end={endOf} moving={moving} /> : null}
+                {next.length ? (
+                  <WorkList items={next} roles={data.tagRoles} end={endOf} moving={moving} actions={askRows} />
+                ) : null}
                 {reviewNotes}
               </>
             ) : null}
@@ -434,7 +448,17 @@ function glimpse(items: WorkItem[]): string {
 }
 
 /** Act now's first item, big: what to do, on what, since when, and the way to it. */
-function NextAction({ item: i, roles, link }: { item: WorkItem; roles: boolean; link: string | null }) {
+function NextAction({
+  item: i,
+  roles,
+  link,
+  asks,
+}: {
+  item: WorkItem;
+  roles: boolean;
+  link: string | null;
+  asks: Ask[];
+}) {
   const reason = reasonOf(i);
   const viewAs = !!useViewAs();
   const openPr = useOpenPr();
@@ -481,6 +505,7 @@ function NextAction({ item: i, roles, link }: { item: WorkItem; roles: boolean; 
             </span>
           ) : null}
         </p>
+        <AskList asks={asks} />
       </div>
       {go}
     </section>

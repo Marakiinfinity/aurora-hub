@@ -9,6 +9,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useId, useState } from 'react';
+import { type Ask, AskList, useAsks } from './asks';
 import { reporterKind } from './format';
 import { Reporter } from './Settings';
 import { OpenSession, useSessionLinks } from './sessionLinks';
@@ -67,6 +68,8 @@ export function MachinesPage({ login }: { login?: string }) {
       ]
     : [];
   const links = useSessionLinks(sessionKeys.join(' '), sessionKeys.length > 0);
+  // What they wait on, which you may answer from here (./asks.tsx).
+  const asks = useAsks(sessionKeys.length > 0);
   if (error && !data) return <p className="empty page">Your machines could not be read ({String(error)}).</p>;
   if (!data || !login) return <p className="empty page">Loading…</p>;
   const same = (a: string | null | undefined) => a?.toLowerCase() === login.toLowerCase();
@@ -111,6 +114,7 @@ export function MachinesPage({ login }: { login?: string }) {
             <Machine
               key={m.machine}
               link={(id: string) => links.link(m.machine, id)}
+              asksOf={(id: string) => asks.of(m.machine, id)}
               person={me}
               m={m}
               version={version(m.machine)}
@@ -135,8 +139,10 @@ function Machine({
   offline,
   collisions,
   link,
+  asksOf,
 }: {
   link: (session: string) => string | null;
+  asksOf: (session: string) => Ask[];
   person: WorkPerson;
   m: WorkMachine;
   version: string | null;
@@ -185,10 +191,18 @@ function Machine({
               offline={offline}
               collisions={collisions.filter((c) => c.task === t.name)}
               link={offline ? null : link(rowSession(t.sessions)?.id ?? '')}
+              asks={offline ? [] : t.sessions.flatMap((s) => asksOf(s.id))}
             />
           ))}
           {main.map((s) => (
-            <SessionRow key={s.id} s={s} machine={machine} offline={offline} link={offline ? null : link(s.id)} />
+            <SessionRow
+              key={s.id}
+              s={s}
+              machine={machine}
+              offline={offline}
+              link={offline ? null : link(s.id)}
+              asks={offline ? [] : asksOf(s.id)}
+            />
           ))}
         </ul>
       ) : (
@@ -326,11 +340,13 @@ function TaskRow({
   offline,
   collisions,
   link,
+  asks,
 }: {
   t: WorkTask;
   offline: boolean;
   collisions: Collision[];
   link: string | null;
+  asks: Ask[];
 }) {
   const waiting = offline ? undefined : t.sessions.find((s) => s.state === 'waiting');
   const pr: PrView | null = t.pr ?? null;
@@ -376,7 +392,9 @@ function TaskRow({
       since={t.lastActivityAt}
       sinceTitle="Last activity"
       end={link ? <OpenSession url={link} what={`${t.name} · ${t.machine}`} /> : null}
-    />
+    >
+      <AskList asks={asks} />
+    </WorkRow>
   );
 }
 
@@ -385,11 +403,13 @@ function SessionRow({
   machine,
   offline,
   link,
+  asks,
 }: {
   s: WorkSession;
   machine: string;
   offline: boolean;
   link: string | null;
+  asks: Ask[];
 }) {
   const reason = sessionReason(s, offline);
   return (
@@ -410,6 +430,8 @@ function SessionRow({
       since={s.lastAt}
       sinceTitle="Last event"
       end={link ? <OpenSession url={link} what={`main checkout · ${machine}`} /> : null}
-    />
+    >
+      <AskList asks={asks} />
+    </WorkRow>
   );
 }

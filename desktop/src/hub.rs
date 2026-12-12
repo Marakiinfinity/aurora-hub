@@ -188,6 +188,42 @@ impl Client {
     }
 }
 
+/// What the tray sends of this PC's waiting asks, and the answers it gets back.
+#[derive(serde::Serialize)]
+struct AsksOut<'a> {
+    machine: &'a str,
+    asks: &'a [crate::asks::Ask],
+}
+
+#[derive(Deserialize)]
+struct AsksIn {
+    #[serde(default)]
+    answers: Vec<crate::asks::Answer>,
+}
+
+impl Client {
+    /// This PC's asks, all of them (none clears them), for the Hub to show their owner; the
+    /// answers given there to any of them (PUT /api/work/asks).
+    pub fn asks(
+        &self,
+        machine: &str,
+        asks: &[crate::asks::Ask],
+    ) -> Result<Vec<crate::asks::Answer>, Error> {
+        let mut res = self
+            .agent
+            .put(format!("{}/api/work/asks", self.base))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .send_json(AsksOut { machine, asks })
+            .map_err(|e| Error::Network(e.to_string()))?;
+        check(&mut res)?;
+        let a: AsksIn = res
+            .body_mut()
+            .read_json()
+            .map_err(|e| Error::Network(e.to_string()))?;
+        Ok(a.answers)
+    }
+}
+
 fn check(res: &mut ureq::http::Response<ureq::Body>) -> Result<(), Error> {
     let code = res.status().as_u16();
     if (200..300).contains(&code) {
@@ -294,6 +330,40 @@ mod tests {
             serde_json::from_str(seen[1].split("\n\n").nth(1).unwrap()).unwrap();
         assert_eq!(body["machine"], "desk");
         assert_eq!(body["tasks"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn sends_the_asks_and_reads_their_answers() {
+        let (address, server) = stand_in(vec![(
+            200,
+            r#"{"answers":[{"id":"0123456789abcdef0123456789abcdef","behavior":"deny","message":"no"}]}"#,
+        )]);
+        let client = Client::new(&address, "test-token").unwrap();
+        let ask = crate::asks::Ask {
+            id: "0123456789abcdef0123456789abcdef".into(),
+            session: "abcd1234".into(),
+            place: "".into(),
+            tool: "Bash".into(),
+            detail: crate::asks::Detail::Command {
+                command: "ls".into(),
+                extra: None,
+                description: None,
+                cut: false,
+            },
+            at: "2026-12-12T05:00:00Z".into(),
+        };
+        let answers = client.asks("desk", std::slice::from_ref(&ask)).unwrap();
+        assert_eq!(answers[0].behavior, "deny");
+        assert_eq!(answers[0].message.as_deref(), Some("no"));
+        let seen = server.join().unwrap();
+        assert!(seen[0].starts_with("PUT /api/work/asks "));
+        let body: serde_json::Value =
+            serde_json::from_str(seen[0].split("\n\n").nth(1).unwrap()).unwrap();
+        assert_eq!(body["machine"], "desk");
+        assert_eq!(
+            body["asks"][0]["detail"],
+            serde_json::json!({ "kind": "command", "command": "ls" })
+        );
     }
 
     #[test]

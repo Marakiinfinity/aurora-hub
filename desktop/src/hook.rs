@@ -85,6 +85,21 @@ pub fn run(paths: &Paths) {
         return;
     };
     let config = config::load(paths);
+    // A permission or a question Claude waits on: the Hub may answer it (crate::asks). Nothing is
+    // recorded of it here: the wait is told by the Notification that follows.
+    if data["hook_event_name"].as_str() == Some(crate::asks::EVENT) {
+        let place = data["cwd"]
+            .as_str()
+            .and_then(|cwd| find_place(Path::new(cwd), &config));
+        let sid = data["session_id"].as_str().filter(|s| !s.is_empty());
+        if let (Some(place), Some(sid)) = (place, sid)
+            && let Some(out) = crate::asks::run(paths, &config, &data, &place, &session_id(sid))
+        {
+            use std::io::Write;
+            let _ = std::io::stdout().write_all(out.as_bytes());
+        }
+        return;
+    }
     // Only while the session is connected to Remote Control; gone again once it isn't.
     let remote = std::env::var(crate::sessions::REMOTE_VAR).ok();
     let _ = record_with(paths, &config, &data, chrono::Utc::now(), remote.as_deref());
@@ -501,7 +516,11 @@ pub fn state(file: &Path) -> Option<&'static str> {
         .flatten()
         .any(|h| h["command"].as_str().is_some_and(is_app_hook));
     let by_event = commands_by_event(file);
-    let wanted: Vec<&str> = EVENTS.iter().copied().chain([PR_EVENT]).collect();
+    let wanted: Vec<&str> = EVENTS
+        .iter()
+        .copied()
+        .chain([PR_EVENT, crate::asks::EVENT])
+        .collect();
     let set = wanted
         .iter()
         .filter(|e| {
@@ -558,7 +577,7 @@ pub fn set(file: &Path, command: Option<&str>) -> std::io::Result<()> {
     let hooks = settings["hooks"]
         .as_object_mut()
         .expect("an object, just made so");
-    for event in EVENTS.iter().chain(std::iter::once(&PR_EVENT)) {
+    for event in EVENTS.iter().chain([&PR_EVENT, &crate::asks::EVENT]) {
         let groups = match hooks.get_mut(*event).map(Value::take) {
             Some(Value::Array(g)) => g,
             _ => Vec::new(),
@@ -596,6 +615,12 @@ pub fn set(file: &Path, command: Option<&str>) -> std::io::Result<()> {
                 // The Hub's MCP tools only, in the background: which issues a session read or drafted on.
                 kept.push(json!({ "matcher": HUB_MATCHER, "hooks": [
                     { "type": "command", "command": cmd, "timeout": 10, "async": true }
+                ]}));
+            } else if *event == crate::asks::EVENT {
+                // Waits while the Hub may answer (an hour), beside Claude's own dialog; returns at once
+                // while "Answer from the Hub" is off.
+                kept.push(json!({ "hooks": [
+                    { "type": "command", "command": cmd, "timeout": crate::asks::TIMEOUT_SECONDS }
                 ]}));
             } else {
                 kept.push(
@@ -973,6 +998,11 @@ mod tests {
         assert_eq!(v["hooks"]["Stop"].as_array().unwrap().len(), 2);
         // Our two PostToolUse entries, `gh pr` and the Hub's tools, once each.
         assert_eq!(v["hooks"]["PostToolUse"].as_array().unwrap().len(), 2);
+        // The permission entry waits up to its hour: its limit is above it.
+        let ask = &v["hooks"][crate::asks::EVENT];
+        assert_eq!(ask.as_array().unwrap().len(), 1);
+        assert_eq!(ask[0]["hooks"][0]["timeout"], crate::asks::TIMEOUT_SECONDS);
+        assert!(crate::asks::TIMEOUT_SECONDS > crate::asks::WINDOW.as_secs());
 
         set(&file, None).unwrap();
         let v: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
@@ -1010,6 +1040,15 @@ mod tests {
         assert_eq!(state(&file), Some("partial"));
         fs::write(&file, on.to_string()).unwrap();
         assert_eq!(state(&file), Some("on"));
+        // An older version's hook: no PermissionRequest entry (C2), set again at start.
+        let mut v = on.clone();
+        v["hooks"]
+            .as_object_mut()
+            .unwrap()
+            .remove(crate::asks::EVENT);
+        fs::write(&file, v.to_string()).unwrap();
+        assert_eq!(state(&file), Some("partial"));
+        fs::write(&file, on.to_string()).unwrap();
         // An older version's hook: no PostToolUse entry.
         let mut v: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
         v["hooks"].as_object_mut().unwrap().remove(PR_EVENT);

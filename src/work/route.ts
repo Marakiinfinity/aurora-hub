@@ -14,9 +14,15 @@
 //                           the team's for the team, one's own for anyone else.
 //   GET /api/work/links   → {links: [{machine, session, url}]}: the reader's
 //                           own sessions connected to Remote Control (./links.ts).
+//   GET /api/work/asks    → {asks}: what the reader's own sessions wait on, which
+//                           they may answer from here (./asks.ts);
+//   POST /api/work/asks/:id/answer {behavior, message?, answers?} answers one.
+// And for the desktop app's tray, with a `report` token:
+//   PUT /api/work/asks {machine, asks} → {answers}: the PC's asks, and the
+//                           answers given to them here.
 
 import { and, eq, notInArray } from 'drizzle-orm';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { onTeam } from '../access/access.js';
 import type { SessionUser } from '../auth/sessions.js';
@@ -27,6 +33,7 @@ import { collisionKey } from '../widgets/collisions.js';
 import type { Snapshot } from '../widgets/model.js';
 import type { MyWork } from '../widgets/my-work.js';
 import { actAnswer } from './act.js';
+import { AskStore, answerBody, asksBody, readAsks } from './asks.js';
 import { buildBriefing } from './briefing.js';
 import { buildLanes, LANE_DAYS, type LanePrInput, loadSpans } from './lanes.js';
 import { loadLinks } from './links.js';
@@ -47,6 +54,8 @@ export interface WorkRouteOptions {
   snapshotOf?: (viewer: { login: string; roles: string[] }) => Promise<Snapshot>;
   /** The Hub's address: a write from a page elsewhere is refused. */
   publicUrl?: string;
+  /** What sessions wait on that their owners may answer here (./asks.ts): this process's own. */
+  asks?: AskStore;
 }
 
 export async function registerWork(app: FastifyInstance, o: WorkRouteOptions) {
@@ -153,6 +162,44 @@ export async function registerWork(app: FastifyInstance, o: WorkRouteOptions) {
     reply.header('cache-control', 'no-store');
     const user = req.user as SessionUser;
     return { links: await loadLinks(o.db, user.id) };
+  });
+  // Answering a waiting Claude session from the Hub (./asks.ts): the tray passes its PC's asks with
+  // the report token; the owner alone reads and answers them, from the page (never with a token).
+  const asks = o.asks ?? new AskStore();
+  const fromHere = async (req: FastifyRequest, reply: FastifyReply) => {
+    if (req.headers.origin !== origin) return reply.code(403).send({ error: 'cross-origin request refused' });
+  };
+  app.put(
+    '/api/work/asks',
+    { preHandler: app.requireReporter, bodyLimit: 512 * 1024, logLevel: 'warn' },
+    async (req, reply) => {
+      reply.header('cache-control', 'no-store');
+      const parsed = asksBody.safeParse(req.body);
+      if (!parsed.success) {
+        const first = parsed.error.issues[0];
+        return reply.code(400).send({ error: `${first?.path.join('.') || 'body'}: ${first?.message ?? 'invalid'}` });
+      }
+      const user = req.user as SessionUser;
+      const { asks: list, refused } = readAsks(parsed.data.asks);
+      const answers = asks.pass(user.id, parsed.data.machine, list, now().getTime());
+      if (!answers) return reply.code(429).send({ error: 'asks on too many PCs at once' });
+      return { answers, refused };
+    },
+  );
+  app.get('/api/work/asks', { preHandler: app.requireSession }, async (req, reply) => {
+    reply.header('cache-control', 'no-store');
+    const user = req.user as SessionUser;
+    return { asks: asks.of(user.id, now().getTime()) };
+  });
+  app.post('/api/work/asks/:id/answer', { preHandler: [fromHere, app.requireSession] }, async (req, reply) => {
+    reply.header('cache-control', 'no-store');
+    const id = (req.params as { id: string }).id;
+    const body = answerBody.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'behavior: allow or deny' });
+    const user = req.user as SessionUser;
+    const r = asks.answer(user.id, id, body.data, now().getTime());
+    if (!r.ok) return reply.code(r.code).send({ error: r.error });
+    return reply.code(204).send();
   });
   app.get('/api/agents/lanes', { preHandler: app.requireSession }, async (req, reply) => {
     reply.header('cache-control', 'no-store');

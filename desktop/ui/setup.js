@@ -16,6 +16,7 @@ async function load() {
   $('token').required = !hasToken;
   $('hook').checked = s.hookInstalled || s.scriptHook || !s.hub;
   $('brief').checked = s.brief;
+  $('answer').checked = s.answerFromHub;
   $('claude-file').textContent = s.claudeSettingsFile;
   const notify = $('notify');
   notify.value = String(s.notifyAfterSeconds);
@@ -56,6 +57,7 @@ $('setup').addEventListener('submit', async (e) => {
         autostart: $('autostart').checked,
         notifyAfterSeconds: Number($('notify').value),
         brief: $('brief').checked,
+        answerFromHub: $('answer').checked,
       },
     });
     $('token').value = '';

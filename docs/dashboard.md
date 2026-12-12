@@ -436,6 +436,9 @@ stage, each item once (`web/src/Today.tsx`):
   Remote Control, **Open session**; or the PC a session or a task is on: its
   detail names the PC). Your waiting sessions' rows have **Open session** too
   ([Open this session](reporter.md#open-this-session)), not under View as.
+  What one of them waits on shows under it, to allow, deny or answer from
+  here, from a PC where you ticked it in the desktop app
+  ([Answer Claude from the Hub](reporter.md#answer-claude-from-the-hub)).
 - **Act now** (the rest of it) and **Up next** in full, each under a heading
   that stays in view while its rows scroll, with an info button that shows
   what the stage holds under it. A stage with nothing is one line. Up next's
@@ -1327,7 +1330,10 @@ A session connected to Remote Control has **Open session** on its line (a
 task's: the session the line speaks of, the one waiting, else working, else
 the latest), not on a PC offline; when none of yours on a desktop app's PC
 has one, a line says how to connect them ([Open this
-session](reporter.md#open-this-session)). With no reporter, it says what one
+session](reporter.md#open-this-session)). What a session waits on, from a
+PC where you ticked it in the desktop app, shows under its line, to allow,
+deny or answer from here ([Answer Claude from the
+Hub](reporter.md#answer-claude-from-the-hub)). With no reporter, it says what one
 adds and how to set one up (the same as Settings); with one, **Another PC**
 offers it again.
 
