@@ -316,7 +316,11 @@ export async function setCommunityHighlight(
   await db.transaction(async (tx) => {
     const all = [...new Set([number, ...others])];
     const was = await tx
-      .select({ note: showcaseHighlights.note, writtenBy: showcaseHighlights.writtenBy, writtenAt: showcaseHighlights.writtenAt })
+      .select({
+        note: showcaseHighlights.note,
+        writtenBy: showcaseHighlights.writtenBy,
+        writtenAt: showcaseHighlights.writtenAt,
+      })
       .from(showcaseHighlights)
       .where(inArray(showcaseHighlights.number, all));
     const written = was.find((w) => w.writtenBy && w.note === note);
@@ -339,7 +343,9 @@ export async function markHighlightWritten(db: Db, numbers: readonly number[], b
   if (!numbers.length) return false;
   const done = await db
     .update(showcaseHighlights)
-    .set(by ? { writtenBy: by.toLowerCase(), writtenAt: new Date().toISOString() } : { writtenBy: null, writtenAt: null })
+    .set(
+      by ? { writtenBy: by.toLowerCase(), writtenAt: new Date().toISOString() } : { writtenBy: null, writtenAt: null },
+    )
     .where(inArray(showcaseHighlights.number, [...numbers]))
     .returning({ number: showcaseHighlights.number });
   return done.length > 0;

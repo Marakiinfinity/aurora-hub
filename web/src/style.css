@@ -2596,6 +2596,21 @@ button.showcase-hl-note {
   font-size: var(--fs-12);
   white-space: nowrap;
 }
+.showcase-hl-written {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+  color: var(--hl-green);
+  font-size: var(--fs-12);
+  white-space: nowrap;
+}
+.showcase-hl-written-icon {
+  align-self: center;
+}
+.showcase-hl-written .link-button,
+.showcase-hl-mark {
+  font-size: var(--fs-12);
+}
 .showcase-hl-edit {
   display: flex;
   flex-wrap: wrap;
@@ -6019,6 +6034,10 @@ button.hp-opt:hover {
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--sp-1) var(--sp-2);
+}
+.showcase-todo-written {
+  margin-left: auto;
+  font-size: var(--fs-12);
 }
 .showcase-todo-done {
   display: flex;

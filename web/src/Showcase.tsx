@@ -178,7 +178,7 @@ export function ShowcasePage() {
           {failed}
         </p>
       ) : null}
-      {data.canEdit ? <Todo items={data.todo} /> : null}
+      {data.canEdit ? <Todo items={data.todo} run={run} busy={change.isPending} /> : null}
       <Roadmap
         items={data.roadmap}
         canEdit={data.canEdit}
@@ -299,9 +299,10 @@ const TODO_TEXT: Record<TodoItem['kind'], string> = {
 
 /**
  * The editors' to-do, on top of their home (src/widgets/showcase.ts
- * `showcaseTodo`): each line jumps to what it names, where its buttons are.
+ * `showcaseTodo`): each line jumps to what it names, where its buttons are;
+ * a highlight's line has Written, for the one who wrote about it.
  */
-function Todo({ items }: { items: TodoItem[] }) {
+function Todo({ items, run, busy }: { items: TodoItem[]; run: Run; busy: boolean }) {
   const { nameOf } = useProfiles();
   if (!items.length)
     return (
@@ -374,6 +375,17 @@ function Todo({ items }: { items: TodoItem[] }) {
                   {l.title}
                 </a>
                 <span className="muted">{l.why}</span>
+                {t.kind === 'highlight' ? (
+                  <button
+                    type="button"
+                    className="button showcase-todo-written"
+                    title="Written about: out of the To do, still highlighted until its release is out"
+                    disabled={busy}
+                    onClick={() => void run(() => put(`/api/showcase/highlights/${t.number}/written`, {}))}
+                  >
+                    <IconCheck size={14} aria-hidden /> Written
+                  </button>
+                ) : null}
               </li>
             );
           })}
@@ -649,6 +661,7 @@ function Entries({
                   h: e.forCommunity,
                   n: e.roadmap ?? e.prs[0]?.number ?? 0,
                   canHighlight,
+                  canEdit,
                   editing: highlighting === key,
                   onEditing: (on) => setHighlighting(on ? key : null),
                   removed: removed[key] ?? null,
@@ -810,6 +823,8 @@ interface CommunityState {
   /** The number a new highlight is kept by: the entry's roadmap issue or newest PR, the item's issue. */
   n: number;
   canHighlight: boolean;
+  /** An editor: marks it written, or not. */
+  canEdit: boolean;
   editing: boolean;
   onEditing: (on: boolean) => void;
   /** Just removed: Undo offered for a few seconds. */
@@ -826,7 +841,8 @@ interface CommunityState {
  * own: the card's edge and a wash in the issue and PR pages' green, the star
  * among the card's buttons (filled: remove it), a green tag beside the title
  * where a plan's violet Highlight would be, and its note under the
- * description. The parts, each put in its place by the card.
+ * description, with whether an editor wrote about it. The parts, each put in
+ * its place by the card.
  */
 function communityParts(c: CommunityState) {
   const { h, canHighlight } = c;
@@ -834,6 +850,12 @@ function communityParts(c: CommunityState) {
   const remove = async (was: CommunityHighlight) => {
     if (await c.run(() => api(`/api/showcase/highlights/${was.number}`, { method: 'DELETE' }))) c.onRemoved(was);
   };
+  const markWritten = (number: number, on: boolean) =>
+    c.run(() =>
+      on
+        ? put(`/api/showcase/highlights/${number}/written`, {})
+        : api(`/api/showcase/highlights/${number}/written`, { method: 'DELETE' }),
+    );
   const star = canHighlight ? (
     h ? (
       <button
@@ -890,6 +912,36 @@ function communityParts(c: CommunityState) {
       </time>
     </span>
   ) : null;
+  // Written about: said to everyone who sees the highlight; an editor marks it, or takes it back.
+  const written = !h ? null : h.writtenBy && h.writtenAt ? (
+    <span className="showcase-hl-written">
+      <IconCheck size={12} className="showcase-hl-written-icon" aria-hidden /> Written by {c.setBy(h.writtenBy)} ·{' '}
+      <time dateTime={h.writtenAt} title={new Date(h.writtenAt).toLocaleString()}>
+        {shortDay(h.writtenAt)}
+      </time>
+      {c.canEdit ? (
+        <button
+          type="button"
+          className="link-button"
+          title="Back in the To do"
+          disabled={c.busy}
+          onClick={() => void markWritten(h.number, false)}
+        >
+          Not written
+        </button>
+      ) : null}
+    </span>
+  ) : c.canEdit ? (
+    <button
+      type="button"
+      className="link-button showcase-hl-mark"
+      title="Written about: out of the To do, still highlighted until its release is out"
+      disabled={c.busy}
+      onClick={() => void markWritten(h.number, true)}
+    >
+      Mark written
+    </button>
+  ) : null;
   // Under the title: the note being written, or Undo.
   const edit =
     c.editing && canHighlight ? (
@@ -917,6 +969,7 @@ function communityParts(c: CommunityState) {
       <p className="showcase-hl-line" title={MANUAL}>
         {words}
         {meta}
+        {written}
       </p>
     ) : null;
   const lit = h ? ' lit-community' : '';
@@ -1474,6 +1527,7 @@ function Roadmap({
                     h: r.forCommunity,
                     n: issue ?? 0,
                     canHighlight: canHighlight && issue !== null,
+                    canEdit,
                     editing: issue !== null && highlighting === issue,
                     onEditing: (on) => setHighlighting(on ? issue : null),
                     removed: issue !== null ? (removed[issue] ?? null) : null,

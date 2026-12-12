@@ -781,7 +781,11 @@ describe("a planner's highlight for the community managers", () => {
   });
 
   it('leaves the to-do once an editor marks it written, still shown on its entry', () => {
-    const h = { ...lit(5, '2026-12-01T00:00:00.000Z', 'Worth a post'), writtenBy: 'cm', writtenAt: '2026-12-02T00:00:00.000Z' };
+    const h = {
+      ...lit(5, '2026-12-01T00:00:00.000Z', 'Worth a post'),
+      writtenBy: 'cm',
+      writtenAt: '2026-12-02T00:00:00.000Z',
+    };
     const m = build({ forCommunity: [h, lit(7)] });
     expect(of(m.next, 5)?.forCommunity).toEqual(h);
     expect(m.todo.filter((t) => t.kind === 'highlight').map((t) => t.kind === 'highlight' && t.number)).toEqual([7]);
