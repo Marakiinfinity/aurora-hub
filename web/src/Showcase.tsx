@@ -709,6 +709,7 @@ function Entries({
                         </span>
                       ) : null}
                       {hl.tag}
+                      {!canEdit && hl.star ? <span className="showcase-entry-actions">{hl.star}</span> : null}
                       {canEdit ? (
                         <span className="showcase-entry-actions">
                           {hl.star}
@@ -1504,6 +1505,7 @@ function Roadmap({
                           </span>
                         ) : null}
                         {hl.tag}
+                        {!canEdit && hl.star ? <span className="showcase-entry-actions">{hl.star}</span> : null}
                         {canEdit ? (
                           <span className="showcase-entry-actions">
                             {hl.star}

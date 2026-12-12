@@ -17,7 +17,11 @@ its entries `src/showcase/store.ts`, its drafts `src/showcase/drafter.ts`.
 | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | Everyone signed in                     | read the entries of the next release and of each stable release, copy them as Markdown                                           |
 | A community manager (`community` role) | edit an entry, fold several into one, delete one, hide a PR, show an internal one; put an issue on the roadmap; it is their home |
-| A planner                              | the same, and highlight an entry or a roadmap item manually, for the community managers                                          |
+| A planner                              | read it as everyone does, and highlight an entry or a roadmap item manually, for the community managers                          |
+
+The community managers alone write it, the **editors** below (the
+owner's choice): every other role reads it, a planner too, who only
+highlights.
 
 Writes come from the Hub's own page, with the person's session: no agent
 writes the Showcase. Nothing reaches GitHub: entries live in the Hub's
@@ -304,9 +308,12 @@ wish: manual picks over automated ones), for the community managers' posts.
   the description, with who set it and when. The star turns green.
 - It is for every community manager, so nobody to pick; it comes first in
   their To do, and in their sidebar's count.
-- The editors alone see it: the planners change its note (click it) or
-  remove it with the green star (Undo for a few seconds), the community
-  managers read it. Readers never get it.
+- The editors and the planners alone see it: the planners change its
+  note (click it) or remove it with the green star (Undo for a few
+  seconds), the community managers read it. Other readers never get it.
+  A planner reads the Showcase as everyone does (no To do, no drafts, no
+  PR left out, no held entry), with the star on the next release's
+  entries and the roadmap's items.
 - It lasts until its release is out: once the release of its entry is
   published, it is no longer shown (kept, unshown). A roadmap item's goes
   with it to the entry it ships as.

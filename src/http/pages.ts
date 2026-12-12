@@ -252,10 +252,11 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       : model;
   };
   app.get('/api/releases', guarded, (req) => releasesFor(viewerOf(req), req.query));
-  // The Showcase (#146): everyone reads it; the planners and the community managers get what
-  // waits to be written and what is left out too, and write it (src/http/showcase.ts).
+  // The Showcase (#146): everyone reads it; the community managers get what waits to be written and
+  // what is left out too, and write it (src/http/showcase.ts); the planners highlight for them.
   const showcaseFor = async (viewer: Viewer, count: string | undefined) => {
     const canEdit = canEditShowcase(viewer.roles);
+    const canHighlight = canHighlightShowcase(viewer.roles);
     const [rels, entries, marks, drafts, plans, roadmap, forCommunity] = await Promise.all([
       releasesFor(viewer, { count }),
       loadEntries(o.db),
@@ -264,8 +265,8 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       canEdit && o.showcaseDrafts ? loadDrafts(o.db) : undefined,
       loadPlans(o.db),
       loadRoadmap(o.db),
-      // The planners' highlights are the editors' to read: never for anyone else.
-      canEdit ? loadCommunityHighlights(o.db) : undefined,
+      // The planners' highlights are the editors' to read, and the planners': never for anyone else.
+      canEdit || canHighlight ? loadCommunityHighlights(o.db) : undefined,
     ]);
     const id = await repo();
     // The PRs read: their descriptions (the auto entries' blurbs) and the issues they name (the roadmap's).
@@ -330,7 +331,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       shipped,
       names: new Map(read.map((r) => [r.number, [...r.closes, ...r.refs]] as const)),
       forCommunity,
-      canHighlight: canHighlightShowcase(viewer.roles),
+      canHighlight,
     });
   };
   app.get('/api/showcase', guarded, (req) => showcaseFor(viewerOf(req), (req.query as { count?: string }).count));

@@ -257,6 +257,11 @@ test('a planner highlights an entry manually, first in the community managers’
   const first = next.locator('.showcase-entry').first();
   const title = (await first.locator('.showcase-entry-title').textContent()) as string;
   const entry = next.locator('.showcase-entry', { hasText: title });
+  // Read-only but for the star: the community managers alone write it.
+  await expect(page.getByRole('region', { name: /To do/ })).toHaveCount(0);
+  await expect(page.locator('.showcase-entry').getByRole('checkbox')).toHaveCount(0);
+  await expect(page.locator('.showcase-entry').getByRole('button', { name: 'Edit' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add an issue' })).toHaveCount(0);
   await entry.getByRole('button', { name: 'Highlight manually', exact: true }).click();
   const form = entry.getByRole('form', { name: 'Highlight manually' });
   await form.getByLabel('Note').fill('Worth a post before the release');

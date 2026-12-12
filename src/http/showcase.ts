@@ -23,8 +23,9 @@
 //                                      backfill: the owners' and the editors' (Settings)
 //   POST   /api/showcase/backfill       the older releases' auto entries drafted in one batch: an owner's
 //
-// The planners and the community managers write, from the Hub's own page
-// (a session, the same origin): no agent's token. Kept in the Hub's
+// The community managers write, from the Hub's own page (a session, the
+// same origin): no agent's token. The planners only highlight; every other
+// role reads (the owner's choice). Kept in the Hub's
 // database: nothing reaches GitHub; a redraft sends the PR's text and the
 // hint to the Claude API, a backfill the older PRs' (src/showcase/drafter.ts).
 
@@ -91,7 +92,7 @@ export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions)
   };
   const editors = async (req: FastifyRequest, reply: FastifyReply) => {
     if (!canEditShowcase(user(req).roles))
-      return reply.code(403).send({ error: 'only a planner or a community manager writes the Showcase' });
+      return reply.code(403).send({ error: 'only a community manager writes the Showcase' });
   };
   const writes = { preHandler: [sameOrigin, app.requireSession, noStore, editors] };
   let repoId: number | null = null;
@@ -267,7 +268,7 @@ export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions)
   app.get('/api/showcase/usage', { preHandler: [app.requireSession, noStore] }, async (req, reply) => {
     const owner = await isOwner(req);
     if (!owner && !canEditShowcase(user(req).roles))
-      return reply.code(403).send({ error: 'only an owner, a planner or a community manager reads the drafts’ usage' });
+      return reply.code(403).send({ error: 'only an owner or a community manager reads the drafts’ usage' });
     if (!o.drafter) return { drafting: false } satisfies ShowcaseUsage;
     const [months, last] = await Promise.all([loadUsage(o.db, new Date()), o.drafter.lastBackfill()]);
     // One under way: nothing to start, and the page asks every minute meanwhile.

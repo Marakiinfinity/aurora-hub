@@ -760,15 +760,24 @@ describe("a planner's highlight for the community managers", () => {
     });
   const of = (g: ShowcaseGroup, n: number) => g.entries.find((e) => e.prs.some((p) => p.number === n));
 
-  it('shows on an entry of the next release to the editors, set by a planner alone', () => {
+  it('shows on an entry of the next release to the editors and the planners, set by a planner alone', () => {
     const h = lit(5, '2026-12-01T00:00:00.000Z', 'Worth a post');
-    expect(of(build({ forCommunity: [h] }).next, 5)?.forCommunity).toEqual(h);
-    expect(of(build({ forCommunity: [h] }).next, 7)?.forCommunity).toBeNull();
-    // A reader never gets it, nor a community manager the planner's say.
-    const reader = build({ forCommunity: [h], canEdit: false, canHighlight: true });
+    const editor = build({ forCommunity: [h], canHighlight: false });
+    expect(of(editor.next, 5)?.forCommunity).toEqual(h);
+    expect(of(editor.next, 7)?.forCommunity).toBeNull();
+    // A community manager reads it, without the planner's say.
+    expect(editor.canHighlight).toBe(false);
+    // A planner reads the Showcase as a reader does, with their highlights and the star.
+    const planner = build({ forCommunity: [h], canEdit: false, canHighlight: true });
+    expect(of(planner.next, 5)?.forCommunity).toEqual(h);
+    expect(planner.canHighlight).toBe(true);
+    expect(planner.canEdit).toBe(false);
+    expect(planner.todo).toEqual([]);
+    expect(highlightTargets(planner, 5)).toEqual([5]);
+    // Any other reader never gets it.
+    const reader = build({ forCommunity: [h], canEdit: false, canHighlight: false });
     expect(of(reader.next, 5)?.forCommunity).toBeNull();
     expect(reader.canHighlight).toBe(false);
-    expect(build({ forCommunity: [h], canHighlight: false }).canHighlight).toBe(false);
   });
 
   it('lasts until its release is out: none on a published release, nor in the to-do', () => {
@@ -827,9 +836,10 @@ describe("a planner's highlight for the community managers", () => {
 });
 
 describe('who writes it', () => {
-  it('is a planner or a community manager', () => {
-    expect(canEditShowcase(['planner'])).toBe(true);
+  it('is a community manager alone: a planner reads it', () => {
     expect(canEditShowcase(['community'])).toBe(true);
+    expect(canEditShowcase(['planner', 'community'])).toBe(true);
+    expect(canEditShowcase(['planner'])).toBe(false);
     expect(canEditShowcase(['dev', 'maintainer', 'qa', 'contributor'])).toBe(false);
     expect(canEditShowcase(undefined)).toBe(false);
   });

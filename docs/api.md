@@ -759,8 +759,8 @@ What is coming and what each release brought, in words a user reads
 | `GET /api/showcase/usage`                        | The drafts' calls, tokens and cost, this month and the last, and the backfill (`waiting` and `estimate`, 0 and null while one runs; `last`, `canStart`): owners and editors; `{drafting:false}` without a key | no    |
 | `POST /api/showcase/backfill`                    | Sends the older releases' auto entries with no draft in one Batch API batch → 202 `{prs}`; one under way or none waiting, 409; not sent, 502; no key, 503: owners, from the Hub's page                        | no    |
 
-The editors are the planners and the community managers; the writes need
-their session, from the Hub's own page. The answer has `canEdit`,
+The editors are the community managers (a planner reads it, and only
+highlights); the writes need their session, from the Hub's own page. The answer has `canEdit`,
 `todo` (the editors' To do, none for a reader: `{kind: "draft"|"words", pr,
 title}`, `{kind: "roadmap", issue, title, status: "dropped"|"shared"}`,
 `{kind: "plan", entries}`; [To do](showcase.md#to-do)), `roadmap` (each item's `issue`, `kind`, `title`, `blurb`, `updatedBy`,

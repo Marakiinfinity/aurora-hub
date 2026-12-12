@@ -210,8 +210,9 @@ export interface ShowcaseEntry {
   /** One of its release's highlights, as its accepted plan says (src/showcase/plan.ts). */
   highlight: boolean;
   /**
-   * The editors': a planner's highlight for the community managers, on an
-   * entry of the next release (null on a published one's, and for the readers).
+   * A planner's highlight for the community managers, on an entry of the
+   * next release: theirs and the planners' (null on a published one's, and
+   * for the other readers).
    */
   forCommunity: CommunityHighlight | null;
 }
@@ -337,12 +338,12 @@ export interface RoadmapItem extends Omit<RoadmapRow, 'addedAt' | 'issue'> {
    */
   status: RoadmapStatus;
   url: string | null;
-  /** The editors': a planner's highlight for the community managers; null for the readers. */
+  /** A planner's highlight for the community managers: theirs and the planners'; null for the other readers. */
   forCommunity: CommunityHighlight | null;
 }
 
 export interface ShowcaseModel {
-  /** Whether the reader writes entries: a planner or a community manager. */
+  /** Whether the reader writes entries: a community manager. */
   canEdit: boolean;
   /** Whether the reader highlights entries for the community managers: a planner. */
   canHighlight: boolean;
@@ -404,8 +405,8 @@ export function buildShowcase({
   forCommunity = [],
   canHighlight = false,
 }: Input): ShowcaseModel {
-  // The planners' highlights, the editors' alone: an entry's, by any of its PRs or its roadmap issue.
-  const lit = new Map(canEdit ? forCommunity.map((h) => [h.number, h] as const) : []);
+  // The planners' highlights, the editors' and the planners' alone: an entry's, by any of its PRs or its roadmap issue.
+  const lit = new Map(canEdit || canHighlight ? forCommunity.map((h) => [h.number, h] as const) : []);
   const litOf = (numbers: readonly (number | null)[]) =>
     numbers
       .map((n) => (n === null ? undefined : lit.get(n)))
@@ -585,7 +586,7 @@ export function buildShowcase({
   const draftsOn = canEdit && drafting;
   return {
     canEdit,
-    canHighlight: canEdit && canHighlight,
+    canHighlight,
     drafting: draftsOn,
     roadmap: onRoadmap,
     todo: canEdit ? showcaseTodo(shown[0], onRoadmap, draftsOn) : [],
@@ -752,12 +753,14 @@ export function roadmapDraftOf(body: unknown): RoadmapDraft | string {
   return typeof d === 'string' ? d : { kind: d.kind, title: d.title, blurb: d.blurb };
 }
 
-/** Whether these roles write the Showcase: a planner or a community manager. */
-export const canEditShowcase = (roles: readonly string[] | undefined) =>
-  isPlanner(roles) || !!roles?.includes(COMMUNITY_ROLE);
+/**
+ * Whether these roles write the Showcase: a community manager. Every other
+ * role reads it, a planner too (the owner's choice), who only highlights.
+ */
+export const canEditShowcase = (roles: readonly string[] | undefined) => !!roles?.includes(COMMUNITY_ROLE);
 
 /** Whether a person highlights Showcase entries for the community managers: a planner. */
-export const canHighlightShowcase = (roles: readonly string[] | undefined) => !!roles?.includes('planner');
+export const canHighlightShowcase = isPlanner;
 
 /** The numbers a planner's highlight of this entry may be kept by: its roadmap issue, then its PRs read. */
 export const highlightNumbers = (e: Pick<ShowcaseEntry, 'roadmap' | 'prs'>): number[] => [
@@ -768,7 +771,7 @@ export const highlightNumbers = (e: Pick<ShowcaseEntry, 'roadmap' | 'prs'>): num
 /**
  * What a planner may highlight by `number` (src/http/showcase.ts): an entry
  * of the next release (by one of its PRs, or its roadmap issue) or an item
- * on the roadmap, as an editor's Showcase shows them. Every number its
+ * on the roadmap, as the planner's Showcase shows them. Every number its
  * highlight may be kept by, so one replaces another and a removal takes them
  * all; null when `number` is neither.
  */

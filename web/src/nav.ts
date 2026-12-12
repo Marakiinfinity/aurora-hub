@@ -222,7 +222,7 @@ export const NAV: NavPage[] = [
     shows: everyone,
   },
   {
-    // In words a user reads (#146): everyone reads it; the planners and the community managers write it.
+    // In words a user reads (#146): everyone reads it; the community managers write it.
     id: 'showcase',
     label: 'Showcase',
     path: '/showcase',
