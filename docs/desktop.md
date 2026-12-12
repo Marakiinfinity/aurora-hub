@@ -21,6 +21,11 @@
   and the status an agent sets with `set_status` ([Status](reporter.md#status)), and a session's
   Remote Control id while it is connected ([Open this session](reporter.md#open-this-session)); an AppImage's hook runs the AppImage file itself, which
   mounts itself each time: about 100 ms an event.
+- **Lets you answer Claude from the Hub**, if you tick it (off by default):
+  on `PermissionRequest` the hook waits, beside Claude's own dialog, for an
+  answer you give on the Hub, which the tray passes both ways every 2
+  seconds; it steps aside once the terminal answers, the session ends or an
+  hour passes ([Answer Claude from the Hub](reporter.md#answer-claude-from-the-hub)).
 - **Notifies you on this PC** when one of your Claude sessions has waited
   for you a while (1 minute by default; Settings › Notify me), saying whether
   Claude asks a question, an approval or your reply, where and on which PR. It reads the

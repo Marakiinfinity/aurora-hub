@@ -908,6 +908,9 @@ already listed changes its role without asking GitHub. Who sees what:
 | `PUT /api/work/collisions/seen`   | Marks a collision of yours seen (`{ key }`)     | session |
 | `GET /api/agents/lanes?days=`     | The Agents page's lanes, over 1, 7 or 14 days   | session |
 | `GET /api/work/links`             | Your own sessions' Remote Control links         | session |
+| `PUT /api/work/asks`              | A PC's asks; the answers given to them          | report  |
+| `GET /api/work/asks`              | What your own sessions wait on                  | session |
+| `POST /api/work/asks/:id/answer`  | Answers one of them                             | session |
 
 What a reporter sends: [the agent task reporter](reporter.md).
 
@@ -916,6 +919,25 @@ signed-in person's own Claude sessions connected to Remote Control, `session`
 their short id as the widgets give it, `url` where they open at claude.ai
 ([Open this session](reporter.md#open-this-session)). Nobody else's, ever;
 no-store.
+
+`PUT /api/work/asks` takes `{ machine, asks }`, every ask the PC's sessions
+wait on (none clears them; at most 20), and answers `{ answers: [{ id,
+behavior, message?, answers? }] }`, those given to them on the Hub. An ask
+is `{ id, session, place, tool, detail, at }`: `id` 32 hex digits,
+`session` the short id, `detail` one of `{ kind: 'command', command,
+description?, cut? }`, `{ kind: 'file', path }`, `{ kind: 'url', url }`,
+`{ kind: 'input', text, cut? }` or `{ kind: 'questions', questions: [{
+question, header?, options: [{ label, description? }] }] }`; control
+characters are refused (a command and a question may hold line breaks and
+tabs). A pass can't change an ask the Hub already holds.
+`GET /api/work/asks` answers `{ asks }`, the reader's own with their PC and
+`answered` (`allow`, `deny` or null). `POST /api/work/asks/:id/answer` takes
+`{ behavior: 'allow' | 'deny', message?, answers? }` from the Hub's page
+(same origin): a note only with a denial, a question's `answers` naming one
+of its options for each question, an allow refused for what was cut short;
+204, 404 when it's not waiting (answered on the PC, gone, someone else's),
+409 when already answered. Held in memory only
+([Answer Claude from the Hub](reporter.md#answer-claude-from-the-hub)).
 
 `PUT /api/work/collisions/seen` takes a `collision` item's `key` from your
 own work, from the Hub's page (a session, same origin): it keeps what the
