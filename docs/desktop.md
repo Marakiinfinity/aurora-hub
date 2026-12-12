@@ -18,7 +18,8 @@
   update moves it, and an update that listens to more events adds them when
   it starts. It also notes each call a session makes to the Hub's MCP tools,
   the tool and the issue or PR it named ([Hub calls](reporter.md#hub-calls)),
-  and the status an agent sets with `set_status` ([Status](reporter.md#status)); an AppImage's hook runs the AppImage file itself, which
+  and the status an agent sets with `set_status` ([Status](reporter.md#status)), and a session's
+  Remote Control id while it is connected ([Open this session](reporter.md#open-this-session)); an AppImage's hook runs the AppImage file itself, which
   mounts itself each time: about 100 ms an event.
 - **Notifies you on this PC** when one of your Claude sessions has waited
   for you a while (1 minute by default; Settings › Notify me), saying whether
@@ -57,7 +58,8 @@
   than 10 minutes (the app stopped, the Hub not answering) is not printed
   ([the briefing](reporter.md#briefing)).
 - **Sits in the tray**: the last report, your Act now count, the sessions
-  waiting for you, Open the Hub, Report now, Settings. The pages themselves
+  waiting for you (one connected to Remote Control opens the session itself
+  at claude.ai, any other the Hub), Open the Hub, Report now, Settings. The pages themselves
   stay the web app.
 - **Starts with your session** (a login item), if you leave that ticked.
 

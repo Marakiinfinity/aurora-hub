@@ -12,6 +12,8 @@
 // And for the signed-in page:
 //   GET /api/agents/lanes?days=1|7|14 → the Agents page's lanes (./lanes.ts):
 //                           the team's for the team, one's own for anyone else.
+//   GET /api/work/links   → {links: [{machine, session, url}]}: the reader's
+//                           own sessions connected to Remote Control (./links.ts).
 
 import { and, eq, notInArray } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -27,6 +29,7 @@ import type { MyWork } from '../widgets/my-work.js';
 import { actAnswer } from './act.js';
 import { buildBriefing } from './briefing.js';
 import { buildLanes, LANE_DAYS, type LanePrInput, loadSpans } from './lanes.js';
+import { loadLinks } from './links.js';
 import { machineName, reportSchema, storeReport } from './report.js';
 
 export interface WorkRouteOptions {
@@ -144,6 +147,12 @@ export async function registerWork(app: FastifyInstance, o: WorkRouteOptions) {
       .number()
       .refine((d) => (LANE_DAYS as readonly number[]).includes(d))
       .default(1),
+  });
+  // The reader's own sessions' Remote Control links (./links.ts): theirs alone, never anyone else's.
+  app.get('/api/work/links', { preHandler: app.requireSession }, async (req, reply) => {
+    reply.header('cache-control', 'no-store');
+    const user = req.user as SessionUser;
+    return { links: await loadLinks(o.db, user.id) };
   });
   app.get('/api/agents/lanes', { preHandler: app.requireSession }, async (req, reply) => {
     reply.header('cache-control', 'no-store');

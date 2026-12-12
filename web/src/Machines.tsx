@@ -11,6 +11,7 @@ import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useId, useState } from 'react';
 import { reporterKind } from './format';
 import { Reporter } from './Settings';
+import { OpenSession, useSessionLinks } from './sessionLinks';
 import { Since } from './time';
 import { setPageTitle } from './title';
 import type {
@@ -57,6 +58,15 @@ export function MachinesPage({ login }: { login?: string }) {
     const t = setInterval(() => tick((n) => n + 1), 30_000);
     return () => clearInterval(t);
   }, []);
+  // Your sessions connected to Remote Control open at claude.ai (./sessionLinks.tsx).
+  const mine = data?.people.find((p) => p.login.toLowerCase() === login?.toLowerCase());
+  const sessionKeys = mine
+    ? [
+        ...mine.tasks.flatMap((t) => t.sessions.map((s) => `${t.machine}/${s.id}`)),
+        ...mine.mainSessions.flatMap((m) => m.sessions.map((s) => `${m.machine}/${s.id}`)),
+      ]
+    : [];
+  const links = useSessionLinks(sessionKeys.join(' '), sessionKeys.length > 0);
   if (error && !data) return <p className="empty page">Your machines could not be read ({String(error)}).</p>;
   if (!data || !login) return <p className="empty page">Loading…</p>;
   const same = (a: string | null | undefined) => a?.toLowerCase() === login.toLowerCase();
@@ -64,6 +74,13 @@ export function MachinesPage({ login }: { login?: string }) {
   const machines = me?.machines ?? [];
   const version = (machine: string) =>
     status?.reporters.find((r) => same(r.login) && r.machine === machine)?.version ?? null;
+  // Sessions on a desktop app's PC that reports, none of them with a link (once the links are read):
+  // how to get them, an update first for an app too old to send them.
+  const online = (m: WorkMachine) => Date.now() - Date.parse(m.reportedAt) <= data.offlineMs;
+  const apps = machines.filter((m) => online(m) && version(m.machine)?.startsWith('app-'));
+  const appSessions = apps.flatMap((m) => sessionKeys.filter((k) => k.startsWith(`${m.machine}/`)));
+  const noLink = links.ready && appSessions.length > 0 && !sessionKeys.some((k) => links.link(...splitKey(k)));
+  const tooOld = apps.some((m) => !sendsLinks(version(m.machine)));
   return (
     <main className="page machines">
       <p className="muted">
@@ -82,9 +99,18 @@ export function MachinesPage({ login }: { login?: string }) {
         </section>
       ) : (
         <>
+          {noLink ? (
+            <p className="muted machine-hint">
+              {tooOld ? `Update the desktop app to ${LINKS_FROM} or later, then turn` : 'Turn'} on{' '}
+              <b>Enable Remote Control for all sessions</b> in Claude Code (<code>/config</code>, v2.1.199 or later):
+              your sessions then open at claude.ai with <b>Open session</b>, here and on Today, and a waiting one from
+              the tray.
+            </p>
+          ) : null}
           {machines.map((m) => (
             <Machine
               key={m.machine}
+              link={(id: string) => links.link(m.machine, id)}
               person={me}
               m={m}
               version={version(m.machine)}
@@ -108,7 +134,9 @@ function Machine({
   version,
   offline,
   collisions,
+  link,
 }: {
+  link: (session: string) => string | null;
   person: WorkPerson;
   m: WorkMachine;
   version: string | null;
@@ -151,10 +179,16 @@ function Machine({
       {tasks.length || main.length ? (
         <ul className="rows">
           {ordered.map((t) => (
-            <TaskRow key={t.name} t={t} offline={offline} collisions={collisions.filter((c) => c.task === t.name)} />
+            <TaskRow
+              key={t.name}
+              t={t}
+              offline={offline}
+              collisions={collisions.filter((c) => c.task === t.name)}
+              link={offline ? null : link(rowSession(t.sessions)?.id ?? '')}
+            />
           ))}
           {main.map((s) => (
-            <SessionRow key={s.id} s={s} offline={offline} />
+            <SessionRow key={s.id} s={s} machine={machine} offline={offline} link={offline ? null : link(s.id)} />
           ))}
         </ul>
       ) : (
@@ -262,7 +296,42 @@ function collisionText(c: Collision): string {
   return `${c.with}${where.length ? ` (${[...new Set(where)].join(', ')})` : ''} ${what}`;
 }
 
-function TaskRow({ t, offline, collisions }: { t: WorkTask; offline: boolean; collisions: Collision[] }) {
+/** The desktop app's first version to send a session's Remote Control id. */
+const LINKS_FROM = '0.3.0';
+/** Whether a desktop app's version (`app-0.3.0`) sends them. */
+function sendsLinks(v: string | null): boolean {
+  const [a = 0, b = 0, c = 0] = (v?.replace(/^app-/, '') ?? '').split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const [x = 0, y = 0, z = 0] = LINKS_FROM.split('.').map(Number);
+  return a !== x ? a > x : b !== y ? b > y : c >= z;
+}
+
+const splitKey = (k: string): [string, string] => {
+  const at = k.lastIndexOf('/');
+  return [k.slice(0, at), k.slice(at + 1)];
+};
+
+/**
+ * The session a task's line speaks of, and opens: the one waiting, else working, else the latest. Another
+ * of its sessions, connected or not, is never what its button opens.
+ */
+export function rowSession(sessions: WorkSession[]): WorkSession | undefined {
+  const rank = { waiting: 0, working: 1, idle: 2 } as const;
+  return [...sessions].sort(
+    (a, b) => rank[a.state] - rank[b.state] || (b.lastAt ?? '').localeCompare(a.lastAt ?? ''),
+  )[0];
+}
+
+function TaskRow({
+  t,
+  offline,
+  collisions,
+  link,
+}: {
+  t: WorkTask;
+  offline: boolean;
+  collisions: Collision[];
+  link: string | null;
+}) {
   const waiting = offline ? undefined : t.sessions.find((s) => s.state === 'waiting');
   const pr: PrView | null = t.pr ?? null;
   const risk = t.risks[0];
@@ -306,11 +375,22 @@ function TaskRow({ t, offline, collisions }: { t: WorkTask; offline: boolean; co
       detail={detail.join(' · ') || null}
       since={t.lastActivityAt}
       sinceTitle="Last activity"
+      end={link ? <OpenSession url={link} what={`${t.name} · ${t.machine}`} /> : null}
     />
   );
 }
 
-function SessionRow({ s, offline }: { s: WorkSession; offline: boolean }) {
+function SessionRow({
+  s,
+  machine,
+  offline,
+  link,
+}: {
+  s: WorkSession;
+  machine: string;
+  offline: boolean;
+  link: string | null;
+}) {
   const reason = sessionReason(s, offline);
   return (
     <WorkRow
@@ -329,6 +409,7 @@ function SessionRow({ s, offline }: { s: WorkSession; offline: boolean }) {
       }
       since={s.lastAt}
       sinceTitle="Last event"
+      end={link ? <OpenSession url={link} what={`main checkout · ${machine}`} /> : null}
     />
   );
 }

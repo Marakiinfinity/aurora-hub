@@ -23,6 +23,7 @@ import { put } from './Priorities';
 import { useOpenPr } from './PrPanel';
 import { todayIn, useRoleView, viewOfRole } from './roleView';
 import { follow, issuePath, prPath, teamPath } from './route';
+import { OpenSession, useSessionLinks } from './sessionLinks';
 import { Ago } from './time';
 import { setPageTitle } from './title';
 import type {
@@ -84,6 +85,14 @@ export function TodayPage() {
     const t = setInterval(() => tick((n) => n + 1), 60_000);
     return () => clearInterval(t);
   }, []);
+  // Your sessions that wait for you open at claude.ai while connected to Remote Control: yours alone, not under View as.
+  const ownSessions = (whole?.groups ?? [])
+    .flatMap((g) => g.items)
+    .flatMap((i) => (i.reason === 'session' && i.session?.id ? [`${i.session.machine}/${i.session.id}`] : []))
+    .join(' ');
+  const links = useSessionLinks(ownSessions, !viewAs && ownSessions !== '');
+  const sessionLink = (i: WorkItem) =>
+    i.reason === 'session' && i.session ? links.link(i.session.machine, i.session.id) : null;
   if (error && !data) return <p className="empty page">Today could not be read ({String(error)}).</p>;
   if (!data) return <p className="empty page">Loading…</p>;
   const group = (id: TodayGroup['id']) => data.groups.find((g) => g.id === id);
@@ -130,10 +139,13 @@ export function TodayPage() {
     const star = i.pr || i.issue ? starOf(n, itemTitle(i)) : null;
     const claim = claimOf(i);
     const seen = i.reason === 'collision' && !i.flags.seen && !viewAs ? <SeenButton itemKey={i.key} /> : null;
-    return claim || star || seen ? (
+    const link = sessionLink(i);
+    const open = link && i.session ? <OpenSession url={link} what={sessionPlace(i.session)} /> : null;
+    return claim || star || seen || open ? (
       <>
         {claim}
         {seen}
+        {open}
         {star}
       </>
     ) : null;
@@ -159,7 +171,7 @@ export function TodayPage() {
       ) : null}
       <div className="today-grid">
         <div className="today-main">
-          {first ? <NextAction item={first} roles={data.tagRoles} /> : null}
+          {first ? <NextAction item={first} roles={data.tagRoles} link={sessionLink(first)} /> : null}
           <Stage
             id="act"
             label="Act now"
@@ -422,26 +434,27 @@ function glimpse(items: WorkItem[]): string {
 }
 
 /** Act now's first item, big: what to do, on what, since when, and the way to it. */
-function NextAction({ item: i, roles }: { item: WorkItem; roles: boolean }) {
+function NextAction({ item: i, roles, link }: { item: WorkItem; roles: boolean; link: string | null }) {
   const reason = reasonOf(i);
   const viewAs = !!useViewAs();
   const openPr = useOpenPr();
   const openIssue = useOpenIssue();
   const n = itemNumber(i);
-  // A PR or an issue opens its side panel. A session or a task is on a PC, which its detail names:
-  // nothing to open from here.
-  const go =
-    i.pr && n ? (
-      <a className="button primary" href={prPath(n)} onClick={openPr(n)}>
-        Open #{n}
-      </a>
-    ) : i.issue && n ? (
-      <a className="button primary" href={issuePath(n)} onClick={openIssue(n)}>
-        Open #{n}
-      </a>
-    ) : i.reason === 'collision' && !i.flags.seen && !viewAs ? (
-      <SeenButton itemKey={i.key} />
-    ) : null;
+  // A PR or an issue opens its side panel; a session connected to Remote Control, the session itself.
+  // A task, or a session not connected, is on a PC, which its detail names: nothing to open from here.
+  const go = link ? (
+    <OpenSession url={link} what={i.session ? sessionPlace(i.session) : 'Claude'} primary />
+  ) : i.pr && n ? (
+    <a className="button primary" href={prPath(n)} onClick={openPr(n)}>
+      Open #{n}
+    </a>
+  ) : i.issue && n ? (
+    <a className="button primary" href={issuePath(n)} onClick={openIssue(n)}>
+      Open #{n}
+    </a>
+  ) : i.reason === 'collision' && !i.flags.seen && !viewAs ? (
+    <SeenButton itemKey={i.key} />
+  ) : null;
   const detail = itemDetail(i, reason.text, openPr);
   return (
     <section className={`next-action${reason.tone ? ` rail-${reason.tone}` : ''}`} aria-labelledby="next-action">
@@ -700,10 +713,13 @@ export function WorkList({
   );
 }
 
+/** Where a session runs: its task (or the main checkout) and its PC. */
+const sessionPlace = (s: TodaySession) => `${s.task ?? 'main checkout'} · ${s.machine}`;
+
 /** Where a waiting session runs, and what it waits for. */
 function sessionDetail(s: TodaySession): string {
   const what = { question: 'a question', permission: 'an approval', reply: 'a reply' } as const;
-  const place = `${s.task ?? 'main checkout'} · ${s.machine}`;
+  const place = sessionPlace(s);
   return s.waitingFor ? `${what[s.waitingFor]}, ${place}` : place;
 }
 

@@ -431,8 +431,10 @@ signed-in person) is a focus page on your [work](#your-work-one-engine) by
 stage, each item once (`web/src/Today.tsx`):
 
 - **Next action**, on top: Act now's first item, big: what to do, on what,
-  since when, and the way to it (its side panel, or the PC a session or a
-  task is on: its detail names the PC).
+  since when, and the way to it (its side panel; a session connected to
+  Remote Control, **Open session**; or the PC a session or a task is on: its
+  detail names the PC). Your waiting sessions' rows have **Open session** too
+  ([Open this session](reporter.md#open-this-session)), not under View as.
 - **Act now** (the rest of it) and **Up next** in full, each under a heading
   that stays in view while its rows scroll, with an info button that shows
   what the stage holds under it. A stage with nothing is one line. Up next's
@@ -1254,8 +1256,13 @@ PC's name its Claude hook when off or partial and its main checkout's rules
 behind main, and its latest calls to the Hub's MCP tools, newest first (_on
 the Hub: drafted on #904, read #904_). Today's My machines counts each PC's tasks at risk. It is drawn from Work in progress's model
 (you, as the card has you) and the Hub status' reporters (their versions).
-With no reporter, it says what one adds and how to set one up (the same as
-Settings); with one, **Another PC** offers it again.
+A session connected to Remote Control has **Open session** on its line (a
+task's: the session the line speaks of, the one waiting, else working, else
+the latest), not on a PC offline; when none of yours on a desktop app's PC
+has one, a line says how to connect them ([Open this
+session](reporter.md#open-this-session)). With no reporter, it says what one
+adds and how to set one up (the same as Settings); with one, **Another PC**
+offers it again.
 
 ## Agents
 

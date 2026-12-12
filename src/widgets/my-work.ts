@@ -86,6 +86,8 @@ import { OFFLINE_MS, reviewedPr, type SnapshotAgentRow, waitingSessions } from '
 
 /** A Claude session waiting for its human, as a person's work shows it. */
 export interface TodaySession {
+  /** Its short id (AgentSession.id), on their own sessions: their links match it (GET /api/work/links). */
+  id?: string;
   machine: string;
   /** Its task (worktree name), or null in the main checkout. */
   task: string | null;
@@ -523,6 +525,7 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
         rank: null,
         first: true,
         session: {
+          id: w.id,
           machine: w.machine,
           task: w.task,
           waitingFor: w.waitingFor,

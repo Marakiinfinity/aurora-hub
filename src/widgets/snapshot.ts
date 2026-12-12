@@ -5,6 +5,7 @@ import { type FileConfig, isBot } from '../config/config.js';
 import { loadClaims, loadOffers } from '../contribute/store.js';
 import type { Db } from '../db/client.js';
 import {
+  type AgentSession,
   checkRollups,
   collisionsSeen,
   crashReports,
@@ -46,7 +47,7 @@ import {
 } from './model.js';
 import { EMPTY_PHASE2, type Phase2Snapshot } from './phase2.js';
 import { stableReleases } from './releases.js';
-import { type ReviewPosted, reviewersByPr, type SnapshotAgentRow } from './work.js';
+import { type ReviewPosted, reviewersByPr, type SnapshotAgentRow, type SnapshotSession } from './work.js';
 
 /** The configured repository's id, once the backfill or a webhook has stored it. */
 export async function findRepoId(db: Db, owner: string, name: string): Promise<number | null> {
@@ -575,7 +576,10 @@ async function loadLoggedWeek(db: Db, repoId: number, now: Date): Promise<Posted
   return rows.map((r) => ({ pr: r.pr, author: r.author, at: iso(r.at), ...(r.own ? { own: true } : {}) }));
 }
 
-/** The reporters' tasks, times as ISO. */
+/** A session as the snapshot holds it: its Remote Control id is its owner's alone (GET /api/work/links). */
+const withoutRemote = (list: AgentSession[]): SnapshotSession[] => list.map(({ remote: _, ...s }) => s);
+
+/** The reporters' tasks, times as ISO; no session's Remote Control id. */
 export async function loadAgentRows(db: Db): Promise<SnapshotAgentRow[]> {
   const rows = await loadAgentTasks(db);
   const t = (x: string | null) => (x ? iso(x) : null);
@@ -583,7 +587,7 @@ export async function loadAgentRows(db: Db): Promise<SnapshotAgentRow[]> {
     login: r.login,
     machine: r.machine,
     reportedAt: iso(r.reportedAt),
-    sessions: r.sessions,
+    sessions: withoutRemote(r.sessions),
     hook: r.hook,
     rulesBehind: r.rulesBehind,
     task: r.task
@@ -597,7 +601,7 @@ export async function loadAgentRows(db: Db): Promise<SnapshotAgentRow[]> {
           changedFiles: r.task.changedFiles,
           ahead: r.task.ahead,
           firstSeenAt: iso(r.task.firstSeenAt),
-          sessions: r.task.sessions,
+          sessions: withoutRemote(r.task.sessions),
           head: r.task.head,
           parents: r.task.parents,
           upstream: r.task.upstream,

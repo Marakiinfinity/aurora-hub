@@ -45,7 +45,9 @@ as its writer, and a planner's or maintainer's close or reopen).
   ([the dashboard](docs/dashboard.md#pulse)).
 - **My machines**: your PCs that run a reporter, opt-in: each one's tasks
   and Claude sessions, waiting ones first, its reporter's version and last
-  report ([the dashboard](docs/dashboard.md#my-machines)).
+  report; a session connected to Remote Control opens at claude.ai from
+  there and Today, and a waiting one from the tray or its notification
+  ([the dashboard](docs/dashboard.md#my-machines)).
 - **Agents**: a lane per PC running a reporter, its Claude sessions
   working, waiting and idle over a day, a week or two, with the PRs opened
   and merged on it: the team's for the team, a contributor's own

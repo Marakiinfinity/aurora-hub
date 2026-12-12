@@ -551,6 +551,13 @@ export interface AgentSession {
   hub?: HubCall[];
   /** The status line its agent last set with the Hub's `set_status` tool (the desktop app's hook). */
   status?: AgentStatus | null;
+  /**
+   * Its Remote Control session id (`session_…`) while connected (the desktop
+   * app's hook): opens it at claude.ai/code for its owner alone. Never in the
+   * snapshot (src/widgets/snapshot.ts loadAgentRows); GET /api/work/links
+   * serves it.
+   */
+  remote?: string | null;
 }
 
 /** What an agent says it is doing, in its own words: one line, STATUS_MAX characters at most. */

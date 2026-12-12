@@ -87,6 +87,9 @@ const status = z
   .nullish()
   .catch(null);
 
+/** A Remote Control session id, as Claude Code names it: `session_` and letters, digits, `_` or `-`. */
+export const REMOTE_ID = /^session_[A-Za-z0-9_-]{1,100}$/;
+
 const session = z.object({
   id: z.string().regex(/^[0-9a-f]{4,16}$/),
   state: z.enum(['working', 'waiting', 'idle']),
@@ -98,6 +101,8 @@ const session = z.object({
   // The desktop app's: one call it can't read costs the list, never the report.
   hub: firstOf(hubCall, MAX_HUB_CALLS).nullish().catch(null),
   status,
+  // The desktop app's, while connected to Remote Control; anything else reads as none.
+  remote: z.string().regex(REMOTE_ID).nullish().catch(null),
 });
 /** The agent rule files main changed since a checkout left it (src/widgets/work.ts). */
 export const MAX_RULES = 10;
@@ -180,6 +185,7 @@ function sessionRows(list: z.infer<typeof sessions>, now: Date): AgentSession[] 
         }
       : {}),
     ...(x.status ? { status: { text: x.status.text, at: clamp(x.status.at, now) as string } } : {}),
+    ...(x.remote ? { remote: x.remote } : {}),
   }));
 }
 
@@ -270,7 +276,10 @@ export async function loadTaskPaths(db: Db) {
     .where(sql`jsonb_array_length(coalesce(${agentTasks.paths}, '[]'::jsonb)) > 0`);
 }
 
-/** For the snapshot: each reporter with its owner's login, and its tasks (none: a row with `task` null). */
+/**
+ * For the snapshot: each reporter with its owner's login, and its tasks (none: a row with `task` null).
+ * Raw: its sessions' Remote Control ids are still there, for loadAgentRows to take out.
+ */
 export async function loadAgentTasks(db: Db) {
   return db
     .select({
