@@ -5834,6 +5834,17 @@ button.hp-opt:hover {
   margin: 0;
   font-size: var(--fs-14);
 }
+/* No leave to comment as them yet: the way to finish the test, not a footnote. */
+.test-report-grant {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 3px solid var(--indigo);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--indigo) 10%, transparent);
+}
 .test-report-plan {
   margin: 0;
 }

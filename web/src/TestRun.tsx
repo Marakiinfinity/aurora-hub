@@ -373,8 +373,14 @@ function RunForm({
       setError((e as Error).message);
     }
   };
+  // Testers took "Drop" for "done" (the QA's feedback, 2026-12-11): it says what it costs, and where finishing is.
   const drop = async () => {
-    if (!window.confirm('Drop this test? Its results stay in the history, and a new test starts empty.')) return;
+    if (
+      !window.confirm(
+        "Start over? Nothing is posted: this test is kept in the issue's Runs as dropped, and a new one starts empty.\n\nTo finish the test instead, post your report, Pass or Fail.",
+      )
+    )
+      return;
     setError(null);
     try {
       if (!(await saveAll())) return;
@@ -540,16 +546,24 @@ function RunForm({
           </button>
         ) : null}
         <span className="spacer" />
-        <a className="button" href="/qa" onClick={follow('/qa')}>
-          Back to the bench
+        <a className="button" href="/qa" onClick={follow('/qa')} title="Your results are saved: carry on any time">
+          Back to my tests
         </a>
-        <button type="button" className="button" onClick={drop}>
-          Drop this test
+        <button
+          type="button"
+          className="button"
+          onClick={drop}
+          title="Set this test aside, unposted, and begin an empty one"
+        >
+          Start over
         </button>
       </footer>
     </section>
   );
 }
+
+/** The report's heading: posting it is how a test ends, which the footer's buttons are not. */
+const FINISH = 'Done testing? Post your report';
 
 /**
  * Their report: Pass or Fail, the text the Hub drafts from the checklist for
@@ -610,16 +624,25 @@ function Report({
   if (info.posting !== 'on')
     return (
       <section className="test-report" aria-label="Report">
-        <h3 className="test-report-title">Report</h3>
+        <h3 className="test-report-title">{FINISH}</h3>
         {info.posting === 'grant' ? (
-          <p className="hint">
-            Post your report from here, as you, once you let the Hub comment as you.{' '}
-            <button type="button" className="link-button" onClick={() => openSettingsAt('github')}>
+          <div className="test-report-grant" role="status">
+            <span>
+              To finish, post your report, Pass or Fail, on the issue. You post it from here once you let the Hub
+              comment as you: you allow it once, in Settings.
+            </span>
+            <button type="button" className="button primary" onClick={() => openSettingsAt('github')}>
               Allow it in Settings
             </button>
-          </p>
+          </div>
         ) : (
-          <p className="hint">This Hub posts no reports: write yours on the issue on GitHub.</p>
+          <p className="hint">
+            This Hub posts no reports: to finish, write yours, Pass or Fail, on{' '}
+            <a href={data.issue.url} target="_blank" rel="noreferrer">
+              the issue on GitHub
+            </a>
+            .
+          </p>
         )}
       </section>
     );
@@ -655,7 +678,13 @@ function Report({
   const plan = verdict ? info.plan[verdict].says : null;
   return (
     <section className="test-report" aria-label="Report">
-      <h3 className="test-report-title">Report</h3>
+      <h3 className="test-report-title">{FINISH}</h3>
+      {verdict ? null : (
+        <p className="hint">
+          Pick Pass or Fail: the Hub drafts your report from your checklist, you read it, then post it on the issue as
+          you. That finishes the test.
+        </p>
+      )}
       {draft && draft.at === loaded ? (
         <div className="draft-from-agent" role="status">
           <span>

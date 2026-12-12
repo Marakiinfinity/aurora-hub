@@ -703,9 +703,12 @@ run copied included, but not the fix, shown to the QA given it only
   didn't change keeping its result and note wherever it moved, the others
   empty (`src/domain/qa-runs.ts carryOutcomes`). A new fix PR is offered the
   same way, its steps or none, even the same ones.
-- **One test at a time** per tester and issue (the owner's choice): **Drop
-  this test** keeps it in the issue's **Runs**, with its results; Start test
-  then begins a new one, empty. A test stays on the bench while it is under
+- **One test at a time** per tester and issue (the owner's choice): **Start
+  over** drops it, unposted, and keeps it in the issue's **Runs**, with its
+  results; Start test then begins a new one, empty. Its confirmation says
+  that nothing is posted and that a report is how a test ends (testers took
+  the footer's buttons for the way to finish). **Back to my tests** goes back
+  to the bench; everything is already saved. A test stays on the bench while it is under
   way, under Coming once the tester has commented on the issue. Once the
   issue is no longer given to them (closed, or the board names another QA),
   the bench lists it under **Tests left under way**, and its page shows it
@@ -716,8 +719,11 @@ run copied included, but not the fix, shown to the QA given it only
   started, then its environment, each step's result and note, its notes,
   and for a reported one where its report is: on its way, its link on
   GitHub, or not posted, with why.
-- **Report** (#101, PR 9a), with `writes.issues` on and the tester's leave
-  to comment as them (Settings; without it, the way there): **Pass** or
+- **Report** (#101, PR 9a), headed **Done testing? Post your report**, with
+  `writes.issues` on and the tester's leave to comment as them (Settings;
+  without it, a callout that this is how the test ends, and **Allow it in
+  Settings**; with `writes.issues` off, the issue's link to report on
+  GitHub): **Pass** or
   **Fail**, then the report the Hub drafts from the checklist for them to
   edit: the verdict and the build, the environment, the fix PRs (the merged
   ones that close or refer to the issue), every step with its result, its
