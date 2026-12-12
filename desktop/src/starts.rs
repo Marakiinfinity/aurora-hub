@@ -19,7 +19,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::terminal::{self, OpenIn};
@@ -29,9 +28,6 @@ pub const ASK_EVERY: Duration = Duration::from_secs(5);
 /// How long new-task.ps1 may take (a fetch, the build cache), and `claude --bg` (it returns at once).
 const NEW_TASK_LIMIT: Duration = Duration::from_secs(20 * 60);
 const CLAUDE_LIMIT: Duration = Duration::from_secs(2 * 60);
-/// How long a Claude Desktop session opened with its prompt waits to be sent before the Hub is
-/// told it wasn't (within the Hub's hour for a request).
-pub const SEND_WITHIN: chrono::Duration = chrono::Duration::minutes(30);
 
 /// What the Hub asks this PC to start.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -58,7 +54,7 @@ impl Order {
 pub const CAN: &str = "review";
 
 /// How it went, for the Hub.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Outcome {
     pub machine: String,
     /// "started", "refused" or "failed".
@@ -181,13 +177,6 @@ fn shown(open_in: OpenIn) -> &'static str {
         }
         OpenIn::Background => "starts Claude in the background",
     }
-}
-
-/// Whether a Claude Desktop session opened at `since` for the task `name` has started: the hook
-/// saw a session in its folder since (Claude Desktop starts it when its prompt is sent). A review's
-/// worktree found again may hold older sessions: only one heard of since counts.
-pub fn desktop_started(seen: &[crate::sessions::Seen], name: &str, since: DateTime<Utc>) -> bool {
-    seen.iter().any(|s| s.place == name && s.last >= since)
 }
 
 /// What the dialog asks; `reuse`, a review's worktree found again; `open_in`, where Claude shows.
@@ -587,26 +576,6 @@ mod tests {
             kind: "fix".into(),
             what: None,
         }
-    }
-
-    #[test]
-    fn a_desktop_session_counts_once_heard_of_in_its_folder() {
-        let since = Utc::now();
-        let at = |place: &str, secs: i64| crate::sessions::Seen {
-            place: place.into(),
-            session: Default::default(),
-            at: since,
-            last: since + chrono::Duration::seconds(secs),
-        };
-        let name = "fog-in-busy-regions-901";
-        assert!(!desktop_started(&[], name, since));
-        // An older session in a review's worktree found again, or another task's: not it.
-        assert!(!desktop_started(
-            &[at(name, -60), at("other-902", 5)],
-            name,
-            since
-        ));
-        assert!(desktop_started(&[at(name, 5)], name, since));
     }
 
     /// A task's folder found again, and a stand-in for claude that says it backgrounded and

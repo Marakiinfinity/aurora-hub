@@ -32,14 +32,15 @@
   hour passes ([Answer Claude from the Hub](reporter.md#answer-claude-from-the-hub)).
 - **Starts a task the Hub asks for**, if you tick it (off by default): it
   asks the Hub every 5 seconds, puts each request to you in a dialog, then
-  makes the task with the Viewer's `scripts/new-task.ps1` and starts
-  `claude --bg` on the issue in it ([Start work from the
+  makes the task with the Viewer's `scripts/new-task.ps1` and starts a
+  Claude session on the issue in it ([Start work from the
 Hub](reporter.md#start-work-from-the-hub)); or, for a PR's review, in the
   review's own worktree `../work/review-<n>`, made once and used again
   ([Review on my PC](reporter.md#review-on-my-pc)). Settings › Open a
   session started from the Hub says where it shows: in a terminal window
-  attached to it (the default), in Claude Desktop, or only in the
-  background ([where it shows](reporter.md#where-a-started-session-shows)).
+  attached to it (the default; `claude --bg`, then `claude attach`), in
+  Claude Desktop, or only in the background (`claude --bg`)
+  ([where it shows](reporter.md#where-a-started-session-shows)).
 - **Notifies you on this PC** when one of your Claude sessions has waited
   for you a while (1 minute by default; Settings › Notify me), saying whether
   Claude asks a question, an approval or your reply, where and on which PR. It reads the

@@ -34,7 +34,12 @@ const KEPT_MAX = 20;
 export type StartKind = 'feat' | 'fix' | 'chore';
 /** What a request starts: work on an issue, or a review of a PR. */
 export type StartWhat = 'issue' | 'review';
-export type StartState = 'asked' | 'started' | 'refused' | 'failed';
+/**
+ * `opened`: Claude Desktop opened on the PC with the prompt filled in, not sent yet. Nothing is
+ * claimed until the PC says it started (the prompt sent) or failed (not sent in time); the request
+ * is not offered again, and waits a fresh hour from then.
+ */
+export type StartState = 'asked' | 'opened' | 'started' | 'refused' | 'failed';
 /** Where a started session shows on its PC; an app before the choice doesn't say (the background). */
 export type StartOpened = 'terminal' | 'background' | 'desktop';
 
@@ -103,17 +108,20 @@ export const taskKind = (issueType: string | null | undefined, labels: string[])
   issueType?.toLowerCase() === 'bug' || labels.some((l) => l.toLowerCase() === 'bug') ? 'fix' : 'feat';
 
 /** The PC's answer. */
-export const settleBody = z.object({
-  machine: machineName,
-  state: z.enum(['started', 'refused', 'failed']),
-  /** Cut to one line of 500 characters here: a long one is no reason to lose the answer. */
-  error: z.string().max(10_000).optional(),
-  agent: z
-    .string()
-    .regex(/^[0-9a-f]{8}$/)
-    .optional(),
-  opened: z.enum(['terminal', 'background', 'desktop']).optional(),
-});
+export const settleBody = z
+  .object({
+    machine: machineName,
+    state: z.enum(['opened', 'started', 'refused', 'failed']),
+    /** Cut to one line of 500 characters here: a long one is no reason to lose the answer. */
+    error: z.string().max(10_000).optional(),
+    agent: z
+      .string()
+      .regex(/^[0-9a-f]{8}$/)
+      .optional(),
+    opened: z.enum(['terminal', 'background', 'desktop']).optional(),
+  })
+  // Only Claude Desktop waits for its prompt.
+  .refine((b) => b.state !== 'opened' || b.opened === 'desktop', { message: 'opened: desktop only' });
 export type Settle = z.infer<typeof settleBody>;
 
 const oneLine = (s: string, max: number) =>
@@ -123,6 +131,9 @@ const oneLine = (s: string, max: number) =>
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, max);
+
+/** Still waiting on its PC: asked, or open in Claude Desktop with its prompt unsent. */
+const waiting = (state: StartState) => state === 'asked' || state === 'opened';
 
 export class StartStore {
   private starts: Held[] = [];
@@ -157,10 +168,10 @@ export class StartStore {
     this.prune(now);
     const mine = this.starts.filter((s) => s.userId === userId);
     const same = mine.find(
-      (s) => s.state === 'asked' && s.machine === machine && s.number === order.number && s.what === order.what,
+      (s) => waiting(s.state) && s.machine === machine && s.number === order.number && s.what === order.what,
     );
     if (same) return this.of(userId, now).find((s) => s.id === same.id) ?? null;
-    if (mine.filter((s) => s.state === 'asked').length >= WAITING_MAX) return null;
+    if (mine.filter((s) => waiting(s.state)).length >= WAITING_MAX) return null;
     const held: Held = {
       ...order,
       title: oneLine(order.title, 200),
@@ -175,7 +186,7 @@ export class StartStore {
     // The oldest outcomes go first.
     const kept = this.starts.filter((s) => s.userId === userId);
     if (kept.length > KEPT_MAX) {
-      const drop = new Set(kept.slice(0, kept.length - KEPT_MAX).filter((s) => s.state !== 'asked'));
+      const drop = new Set(kept.slice(0, kept.length - KEPT_MAX).filter((s) => !waiting(s.state)));
       this.starts = this.starts.filter((s) => !drop.has(s));
     }
     const { userId: _, since: __, ...out } = held;
@@ -208,11 +219,18 @@ export class StartStore {
       }));
   }
 
-  /** The PC's answer to one of its requests, once; the request as it now stands, or null. */
+  /**
+   * The PC's answer to one of its requests, once (an `opened` one, once more: started or failed,
+   * or `opened` again, the same answer sent twice); the request as it now stands, or null.
+   */
   settle(userId: number, id: string, s: Settle, now: number): Start | null {
     this.prune(now);
     const held = this.starts.find(
-      (x) => x.id === id && x.userId === userId && x.machine === s.machine && x.state === 'asked',
+      (x) =>
+        x.id === id &&
+        x.userId === userId &&
+        x.machine === s.machine &&
+        (x.state === 'asked' || (x.state === 'opened' && s.state !== 'refused')),
     );
     if (!held) return null;
     held.state = s.state;
@@ -220,7 +238,7 @@ export class StartStore {
     held.at = new Date(now).toISOString();
     if (s.error) held.error = oneLine(s.error, 500);
     if (s.agent) held.agent = s.agent;
-    if (s.opened && s.state === 'started') held.opened = s.opened;
+    if (s.opened && (s.state === 'started' || s.state === 'opened')) held.opened = s.opened;
     const { userId: _, since: __, settledAt: ___, ...out } = held;
     return out;
   }

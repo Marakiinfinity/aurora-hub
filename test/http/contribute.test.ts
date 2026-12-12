@@ -705,6 +705,30 @@ describe('starting work on a PC', () => {
     expect((await tray(carla, 'GET', '/api/work/starts/next?machine=desk')).json()).toEqual({ starts: [] });
   });
 
+  it('claims a Claude Desktop start only once its prompt is sent, and offers it no more meanwhile', async () => {
+    const carla = await tokenOf(CARLA);
+    await tray(carla, 'GET', '/api/work/starts/next?machine=desk');
+    await send('pm', 'PUT', '/api/contribute/offers/10/Carla');
+    const id = (await ask('carla', { number: 10, machine: 'desk' })).json().id as string;
+    const put = (payload: object) => tray(carla, 'PUT', `/api/work/starts/${id}`, { machine: 'desk', ...payload });
+    // Only Claude Desktop waits for its prompt.
+    expect((await put({ state: 'opened', opened: 'terminal' })).statusCode).toBe(400);
+    expect((await put({ state: 'opened', opened: 'desktop' })).statusCode).toBe(204);
+    // The same answer twice is taken; a refusal after it is not.
+    expect((await put({ state: 'opened', opened: 'desktop' })).statusCode).toBe(204);
+    expect((await put({ state: 'refused' })).statusCode).toBe(404);
+    expect((await mine('carla')).starts[0]).toMatchObject({ state: 'opened', opened: 'desktop' });
+    expect(claimed(await get('carla'), 'carla')).toEqual([]);
+    expect((await tray(carla, 'GET', '/api/work/starts/next?machine=desk')).json()).toEqual({ starts: [] });
+    // Asked again meanwhile: that same request, not a second one.
+    expect((await ask('carla', { number: 10, machine: 'desk' })).json().id).toBe(id);
+    // The prompt sent: started, and claimed.
+    expect((await put({ state: 'started', opened: 'desktop' })).statusCode).toBe(204);
+    expect((await mine('carla')).starts[0]).toMatchObject({ state: 'started', opened: 'desktop' });
+    expect(claimed(await get('carla'), 'carla')).toEqual([10]);
+    expect((await put({ state: 'failed' })).statusCode).toBe(404);
+  });
+
   it("lets nobody else settle a person's request, a token neither ask nor read, and five wait at most", async () => {
     const carla = await tokenOf(CARLA);
     const bob = await tokenOf(BOB);

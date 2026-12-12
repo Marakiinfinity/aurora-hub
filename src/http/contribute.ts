@@ -287,7 +287,8 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
     { preHandler: [app.requireReporter, noStore], logLevel: 'warn' },
     async (req, reply) => {
       const body = settleBody.safeParse(req.body);
-      if (!body.success) return reply.code(400).send({ error: 'state: started, refused or failed' });
+      if (!body.success)
+        return reply.code(400).send({ error: 'state: opened (desktop only), started, refused or failed' });
       const me = user(req);
       const id = (req.params as { id: string }).id;
       const start = starts.settle(me.id, id, body.data, now());

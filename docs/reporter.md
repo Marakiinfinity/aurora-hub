@@ -581,13 +581,21 @@ from the Hub** (per PC):
   (`claude://code/new?folder=…&q=…`, the link `claude --desktop` opens,
   with the prompt), and the person sends the prompt to begin. With Claude
   Desktop not installed (on Linux, nothing takes `claude://` links) or the
-  link not opened, it starts in the background. The Hub hears it started,
-  and claims the issue (or the review), only once the prompt is sent: the
-  app waits until the hook sees a session in the task's folder (Claude
-  Desktop starts it then), _Asked <PC>: confirm there_ meanwhile; not sent
-  within 30 minutes, it is _Couldn't start_, nothing claimed. Without the
-  hook, the Hub hears of it as soon as it opens. On Linux the link goes
-  through `xdg-open` with the session's environment, not the AppImage's.
+  link not opened, it starts in the background. The Hub hears at once that
+  it opened (_Open in Claude Desktop on <PC>: send its prompt there_; not
+  offered to the PC again, and waiting a fresh hour), and that it started,
+  claiming the issue (or the review), only once the prompt is sent: the
+  app waits until the hook sees a new session in the task's folder (Claude
+  Desktop starts it then; one already in a review's worktree found again
+  doesn't count). Not sent within 30 minutes, it is _Couldn't start_,
+  nothing claimed. The app keeps those it waits on in `pending-starts.json`
+  beside its settings, and carries on with them when started again, by
+  their own worker, not held up by a dialog waiting for an answer. A request
+  that ended on the Hub meanwhile is said in a notification: nothing was
+  claimed. Without the hook, or with a Hub that doesn't know the opened
+  state, the Hub hears it started as soon as it opens. On Linux the link
+  goes through `xdg-open` with the session's environment, not the
+  AppImage's.
 - **Only in the background**: `claude --bg` alone, as before the choice.
 
 The PC tells the Hub where it opened (`opened`), and the Hub's line says
