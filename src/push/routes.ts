@@ -5,7 +5,8 @@
 //   POST   /api/push/subscribe  {endpoint} → 204; 409 {code: "limit" | "taken"}
 //   DELETE /api/push/subscribe  {endpoint} → 204
 //   GET    /api/push/status     → {devices}: how many of yours are on
-//   GET    /api/push/waiting    → {items, act}: your sessions waiting now, and your
+//   GET    /api/push/waiting    → {items, act}: your sessions waiting now (each with
+//                                  its Remote Control link, `url`, or null), and your
 //                                  Act now items for the reasons you picked
 //   GET    /api/push/reasons    → {reasons, choices}: what your devices tell you of
 //   PUT    /api/push/reasons    {reasons} → 204
@@ -20,6 +21,7 @@ import { pushSubscriptions, users } from '../db/schema.js';
 import type { MyWork } from '../widgets/my-work.js';
 import { loadAgentRows } from '../widgets/snapshot.js';
 import { waitingSessions } from '../widgets/work.js';
+import { loadLinks } from '../work/links.js';
 import { myWaits } from './pusher.js';
 import { announced, PUSH_REASON_NAMES, PUSH_REASONS, type PushReason, reasonsOf } from './reasons.js';
 import { allowedEndpoint, canonicalEndpoint, type Vapid } from './vapid.js';
@@ -144,8 +146,13 @@ export async function registerPush(app: FastifyInstance, o: PushRouteOptions) {
             return null;
           })
         : null;
+    // Their own waits, each with its link while connected to Remote Control (src/work/links.ts): theirs to open.
+    const waits = reasons.includes('session') ? myWaits(waitingSessions(await loadAgentRows(o.db)), u.login, t) : [];
+    const links = waits.length ? await loadLinks(o.db, u.id) : [];
+    const urlOf = (w: (typeof waits)[number]) =>
+      links.find((l) => l.machine === w.machine && l.session === w.id)?.url ?? null;
     return {
-      items: reasons.includes('session') ? myWaits(waitingSessions(await loadAgentRows(o.db)), u.login, t) : [],
+      items: waits.map((w) => ({ ...w, url: urlOf(w) })),
       // What the notification needs, no more: the PR or issue, and why.
       act: announced(work?.items ?? [], reasons).map((i) => ({
         key: i.key,

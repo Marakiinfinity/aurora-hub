@@ -82,6 +82,10 @@ sends, and the Hub reads its tasks as telling none of this (unknown, never
   Main's own changes only: a task's edit to a rule file is not behind. The
   app never fetches: it is main as that PC last fetched it.
 
+For each session, its [Hub calls](#hub-calls), its agent's
+[status](#status) and, while connected to Remote Control, its Remote Control
+id ([Open this session](#open-this-session)).
+
 And for the PC: the same rules behind main for the main checkout, and
 whether Claude Code's hook is **on** (every event the app listens to),
 **partial** (some: an older version's, or edited by hand; the app sets it
@@ -168,10 +172,11 @@ sessions go at once, and idle ones after 12 hours.
 
 Sent per session: a short hash of its id, the state, two times, what a
 waiting session waits for (`permission`, `question` or `reply`), the PR
-below and, from the desktop app, its [Hub calls](#hub-calls) and its
-agent's [status](#status).
-Never a prompt, a question, the transcript or the session id itself (the
-reporter only reads the transcript's time).
+below and, from the desktop app, its [Hub calls](#hub-calls), its
+agent's [status](#status) and, while it is connected to Remote Control, its
+Remote Control id ([Open this session](#open-this-session)), which its owner
+alone gets back. Never a prompt, a question, the transcript or Claude Code's
+own session id (the reporter only reads the transcript's time).
 
 ## Live agents
 
@@ -393,6 +398,48 @@ owner's choice), anyone else their own
 A change between two reports is seen at the next one: a wait shorter than a
 minute may not show, and a stretch starts at the report before it.
 
+## Open this session
+
+A Claude session connected to [Remote Control](https://code.claude.com/docs/en/remote-control)
+opens at `https://claude.ai/code/<its id>`, in a browser or the Claude app,
+for the claude.ai account that started it alone. Claude Code (v2.1.199 or
+later) gives the desktop app's hook that id in
+`CLAUDE_CODE_BRIDGE_SESSION_ID` while the session is connected; the hook
+keeps it with the session, and an event without it (disconnected) drops it.
+A session connected mid-way (`/remote-control`) gets it at its next event.
+Turning on **Enable Remote Control for all sessions** in Claude Code's
+`/config` connects every session from its start. Nothing is changed on the
+PC for it.
+
+The report sends it as the session's `remote` (`session_` and up to 100
+letters, digits, `_` or `-`; anything else reads as none, without costing
+the report). The Hub keeps it with the session, out of the snapshot every
+widget, page, push and MCP answer reads (`src/widgets/snapshot.ts`
+`loadAgentRows`): only `GET /api/work/links` gives it back, to the session's
+owner ([API](api.md#reporter)). Their own sessions then show **Open
+session**:
+
+- on **My machines**, on a task's line for the session it speaks of (the
+  one waiting, else working, else the latest) and on a main checkout
+  session's, while the PC reports;
+- on **Today**, on each of their sessions that waits for them, Next action
+  included (not under View as);
+- in the desktop app's tray menu, where a waiting session's line opens the
+  session itself instead of the Hub;
+- in a [notification](#notifications) of one waiting session alone, which
+  opens it when clicked.
+
+When none of their sessions on a desktop app's PC that reports has a link,
+My machines says how to connect them (updating the app first when it is
+older than 0.3.0, the first to send them). The PowerShell reporter sends
+none. A PC offline shows no link: its sessions are its last known state.
+
+A `claude` started from inside a connected session's shell inherits its id:
+of a PC's sessions holding one id, the desktop app keeps it on the one
+started first, the session it opens. A session that disconnects keeps its
+link until its next event: Claude Code tells a hook nothing when Remote
+Control disconnects, and a waiting session has no event.
+
 ## Reviews
 
 A task shows **Reviewing #n** when its worktree holds someone else's PR: a
@@ -440,14 +487,16 @@ Red CI again after a fix (a new commit) is announced again; one that stays
 red is not, however long it lasts. What was already there when you pick a
 reason is not announced either: only what enters after. A notification lists
 everything in your Act now for your reasons at that moment, the new item
-among them; clicking it opens Today. **Send a test** shows that list too, or
+among them; clicking it opens Today, or, when it is about one waiting session
+alone that is connected to Remote Control, that session at claude.ai
+([Open this session](#open-this-session)). **Send a test** shows that list too, or
 says that nothing needs you. Leaving the sign-in teams turns off your
 devices' notifications.
 
 The push carries nothing: the Hub signs it with its own VAPID key (made on
 first start, kept in the database, no library), and the service worker then
 asks `/api/push/waiting` with your session what to show: your waiting
-sessions and the Act now items of your reasons, from what you may see. Only the browsers'
+sessions (each with its Remote Control link, yours alone) and the Act now items of your reasons, from what you may see. Only the browsers'
 own push services are accepted as addresses. On an iPhone or iPad it needs
 the Hub added to the Home Screen. **Send a test** checks a device.
 

@@ -155,6 +155,10 @@ self.addEventListener('push', (event) => {
         title = n > 1 ? `${n} things need you now` : line(act[0]);
         body = n > 1 ? [...waits.map(where), ...act.map(line)].join('\n') : 'Open Today to act on it.';
       }
+      // One session waiting, connected to Remote Control: the click opens it at claude.ai
+      // (only its owner's account can); anything more, Today, which has each one's link.
+      const one = waits.length === 1 && !act.length ? waits[0].url : null;
+      const url = typeof one === 'string' && SESSION_URL.test(one) ? one : null;
       // The previous one closed and a new one shown, rather than a shared tag:
       // Chrome on Linux updates a tagged notification in place, with no popup.
       for (const old of await self.registration.getNotifications()) old.close();
@@ -162,15 +166,22 @@ self.addEventListener('push', (event) => {
         body,
         icon: '/icons/icon-192.png',
         badge: '/icons/icon-192.png',
+        data: url ? { url } : {},
       });
     })(),
   );
 });
 
+/** A Claude session's address at claude.ai: the same as web/src/sessionLinks.tsx `SAFE`. */
+const SESSION_URL = /^https:\/\/claude\.ai\/code\/session_[A-Za-z0-9_-]{1,100}$/;
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const session = event.notification.data?.url;
   event.waitUntil(
     (async () => {
+      // A waiting session connected to Remote Control: the session itself.
+      if (typeof session === 'string' && SESSION_URL.test(session)) return self.clients.openWindow(session);
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       const hub = windows.find((c) => new URL(c.url).origin === self.location.origin);
       // Today: where what the notification named is.

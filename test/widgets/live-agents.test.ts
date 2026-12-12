@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { AgentSession } from '../../src/db/schema.js';
 import { branchIssue, heldIssues, liveAgents, taskActivityByIssue } from '../../src/widgets/live-agents.js';
 import type { SnapshotPr } from '../../src/widgets/model.js';
-import type { SnapshotAgentRow } from '../../src/widgets/work.js';
+import type { SnapshotAgentRow, SnapshotSession } from '../../src/widgets/work.js';
 
 const NOW = '2026-12-09T12:00:00Z';
 const pr = (n: number, author: string, headRef: string, extra: Partial<SnapshotPr> = {}): SnapshotPr =>
@@ -19,7 +19,7 @@ const pr = (n: number, author: string, headRef: string, extra: Partial<SnapshotP
     refsIssues: [],
     ...extra,
   }) as unknown as SnapshotPr;
-const session = (state: AgentSession['state'], lastAt = NOW): AgentSession => ({
+const session = (state: AgentSession['state'], lastAt = NOW): SnapshotSession => ({
   id: Math.random().toString(16).slice(2, 10),
   state,
   startedAt: '2026-12-09T10:00:00Z',
@@ -31,7 +31,7 @@ const row = (
   login: string,
   machine: string,
   branch: string,
-  sessions: AgentSession[],
+  sessions: SnapshotSession[],
   extra: Partial<NonNullable<SnapshotAgentRow['task']>> = {},
   reportedAt = '2026-12-09T11:59:00Z',
 ): SnapshotAgentRow => ({
@@ -90,7 +90,7 @@ describe('live agents', () => {
   });
 
   it("shows the newest status its live sessions' agents set, never an idle one's", () => {
-    const said = (state: AgentSession['state'], text: string, at: string): AgentSession => ({
+    const said = (state: AgentSession['state'], text: string, at: string): SnapshotSession => ({
       ...session(state),
       status: { text, at },
     });

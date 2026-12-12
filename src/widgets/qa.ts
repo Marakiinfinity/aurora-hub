@@ -57,6 +57,14 @@ export interface QaPerson {
   lastDoneAt: string | null;
 }
 
+/** A planner's QA picker on the page's rows with no QA named (docs/writes.md, "A planner's QA"). */
+export interface QaAssign {
+  /** The board's QA field's options, one per QA named as their login. */
+  options: string[];
+  /** By issue number: the QA a pick still on its way to GitHub names (null: none). */
+  pending: Record<number, string | null>;
+}
+
 export interface QaPageModel {
   days: number;
   /** Every QA the board names on an issue, the busiest lately first. */

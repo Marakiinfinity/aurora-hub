@@ -42,9 +42,10 @@ import {
   buildPerson,
   type IssueActions,
   type PageIssueRow,
+  type QaPick,
   withoutPriorities,
 } from '../widgets/pages.js';
-import { buildQa } from '../widgets/qa.js';
+import { buildQa, type QaAssign } from '../widgets/qa.js';
 import { buildReleases, RELEASES_SHOWN, type ReleasePr, readBackTo } from '../widgets/releases.js';
 import { buildReviews } from '../widgets/reviews.js';
 import type { Viewer, WidgetService } from '../widgets/service.js';
@@ -64,6 +65,10 @@ export interface PagesOptions {
   viewAs?: ViewAs;
   /** What the reader may write on an issue from the Hub (src/http/issue-writes.ts). */
   issueActions?: (user: SessionUser, issue: IssueRow) => Promise<IssueActions | null>;
+  /** A planner's QA picker on an issue (src/http/issue-writes.ts). */
+  qaPick?: (user: SessionUser, issue: IssueRow) => Promise<QaPick | null>;
+  /** A planner's QA picker on the QA page (src/http/issue-writes.ts). */
+  qaAssign?: (user: SessionUser) => Promise<QaAssign | null>;
   /**
    * Whether the Showcase drafts its entries: off (no key), the drafts kept
    * aren't shown, as nothing keeps them up to date with their PRs.
@@ -480,7 +485,8 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       m?.title ?? null,
       new Date(snap.computedAt),
     );
-    return { ...detail, github };
+    const qaPick = req.user && req.authVia === 'session' && o.qaPick ? await o.qaPick(req.user, row as IssueRow) : null;
+    return { ...detail, github, qaPick };
   });
 
   app.get('/api/milestones/:number', guarded, async (req, reply) => {
@@ -521,7 +527,8 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
     );
   });
   // The QA page and the Test bench, as `viewer` sees them: theirs, or someone's a planner views as.
-  const qaFor = async (viewer: Viewer, reply: FastifyReply) => {
+  /** `user`: the signed-in planner on their own page, who may name a QA from it; never a View as. */
+  const qaFor = async (viewer: Viewer, reply: FastifyReply, user?: SessionUser) => {
     const { snap, v, full } = await o.widgets.view(viewer);
     if (v.access.qa === 'none') return reply.code(403).send({ error: 'QA work is not in your access' });
     const id = await repo();
@@ -571,9 +578,12 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
     return {
       ...page,
       bench: buildBench(viewer.login, benchSnap, fixes, rels, new Date(snap.computedAt), runs, reported),
+      assign: user && o.qaAssign ? await o.qaAssign(user) : null,
     };
   };
-  app.get('/api/qa', guarded, (req, reply) => qaFor(viewerOf(req), reply));
+  app.get('/api/qa', guarded, (req, reply) =>
+    qaFor(viewerOf(req), reply, req.authVia === 'session' ? (req.user as SessionUser | undefined) : undefined),
+  );
   // The Reviews page (#101, PR 11b): their review queue, from the PRs their access shows.
   // At the request's time: stale days and holds move on between snapshots.
   app.get('/api/reviews', guarded, async (req) => {

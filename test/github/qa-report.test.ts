@@ -98,6 +98,15 @@ async function fix(db: Db, n: number, closes: number, state: 'MERGED' | 'OPEN' =
 
 /** GitHub as the test plays it: the comments, closes, reopens and board moves it is asked for. */
 class FakeGitHub implements GitHubWriter {
+  async setQa(): Promise<void> {
+    throw new Error('not in these tests');
+  }
+  async addLabel(): Promise<string[]> {
+    throw new Error('not in these tests');
+  }
+  async removeLabel(): Promise<string[] | null> {
+    throw new Error('not in these tests');
+  }
   calls: string[] = [];
   comments: { n: number; body: string; as: string | null }[] = [];
   board = new Map<number, string>();

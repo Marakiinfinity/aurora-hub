@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
-import { pushSubscriptions, users } from '../../src/db/schema.js';
+import { agentReporters, pushSubscriptions, users } from '../../src/db/schema.js';
 import { buildServer } from '../../src/http/server.js';
 import { dueWaits, Pusher } from '../../src/push/pusher.js';
 import { addDevice, MAX_DEVICES } from '../../src/push/routes.js';
@@ -382,6 +382,37 @@ describe('the push routes', () => {
       items: [],
       act: [],
     });
+  });
+
+  it("give a waiting session its Remote Control link, for its owner's notification to open", async () => {
+    const BOB = { id: 202, login: 'bob', name: null, avatarUrl: null };
+    await createSession(db, BOB, NOW, ['dev']);
+    const at = NOW.toISOString();
+    const waiting = (id: string, remote?: string) => ({
+      id,
+      state: 'waiting' as const,
+      waitingFor: 'question' as const,
+      startedAt: at,
+      lastAt: at,
+      ...(remote ? { remote } : {}),
+    });
+    await db.insert(agentReporters).values([
+      {
+        userId: ALICE.id,
+        machine: 'desk',
+        sessions: [waiting('aaaa', 'session_01alice'), waiting('bbbb')],
+        firstSeenAt: at,
+        reportedAt: at,
+      },
+      { userId: BOB.id, machine: 'pc', sessions: [waiting('cccc', 'session_01bob')], firstSeenAt: at, reportedAt: at },
+    ]);
+    const { items } = (await app.inject({ url: '/api/push/waiting', headers: { cookie } })).json() as {
+      items: { id: string; url: string | null }[];
+    };
+    expect(items.map((i) => [i.id, i.url]).sort()).toEqual([
+      ['aaaa', 'https://claude.ai/code/session_01alice'],
+      ['bbbb', null],
+    ]);
   });
 
   it('keep what each person is told of: a waiting session until they choose, from the page only', async () => {

@@ -106,6 +106,11 @@ for a token's read:
 the Hub comment as them), `noClose` (why a planner can't close it here:
 an epic, an open PR naming it) and `draft` (their agent's draft waiting on it,
 `{ kind, text, reason, duplicateOf, verdict, via, at }`, or null).
+`qaPick` is a planner's QA picker, with `writes.status` on and the issue on
+the board (null otherwise, when no QA option could be read, and for a
+token's read): `options` (the board's
+QA field's options) and, while a pick waits for GitHub, `pending` (the QA
+it names, null for none).
 
 With `writes.issues` on, the page (a session, the Hub's exact `Origin`,
 never a token) writes on it, as the reader
@@ -119,6 +124,15 @@ never a token) writes on it, as the reader
   maintainers; 409 for an epic, or while an open PR names it.
 - `POST /api/issues/:n/reopen` `{"text"}`: why, then the reopen; planners
   and maintainers.
+
+With `writes.status` on, a planner names the issue's QA the same way (a
+session, the exact `Origin`; [writes](writes.md#a-planners-qa)):
+
+- `POST /api/issues/:n/qa` `{"qa"}`: `qa` one of the board's QA options
+  (any case; 400 otherwise), or null to take the QA off; 202 once queued.
+  403 for anyone but a planner, `{"code":"off"}` with `writes.status` off;
+  409 for an issue off the board, or when nothing would change (that QA
+  named and labelled already).
 
 A comment the draft check refuses is a 422 with `problems` (`found`,
 `why`): what to take out. 403 `{"code":"grant"}` until they let the Hub
@@ -267,7 +281,10 @@ Bots' issues and PRs are left out.
 `done` (those done in the last `days`, latest first, at most 300) and
 `totals` (`open`, `unnamed`, `doneRecent`, `doneAll`). Its issues give
 `number`, `title`, `url`, `status`, `qa`, `unlabelled` (a QA named, the
-label missing), `assignees`, `updatedAt` and `closedAt`. Bots' issues count:
+label missing), `assignees`, `updatedAt` and `closedAt`. `assign`, for a
+planner on their own page with `writes.status` on (null otherwise), is the
+picker of the rows with no QA named: `options`, and `pending` (by issue
+number, the QA a pick waiting for GitHub names). Bots' issues count:
 the label says they are QA work. `bench` is the reader's [Test
 bench](dashboard.md#qa): `login`, `ready`, `notInBuild` and `coming` (each
 item `number`, `title`, `url`, `status`, `since`, `epic`, `fix` as
@@ -890,8 +907,15 @@ already listed changes its role without asking GitHub. Who sees what:
 | `GET /api/work/briefing?machine=` | Where each task of that PC stands, in lines     | report  |
 | `PUT /api/work/collisions/seen`   | Marks a collision of yours seen (`{ key }`)     | session |
 | `GET /api/agents/lanes?days=`     | The Agents page's lanes, over 1, 7 or 14 days   | session |
+| `GET /api/work/links`             | Your own sessions' Remote Control links         | session |
 
 What a reporter sends: [the agent task reporter](reporter.md).
+
+`GET /api/work/links` answers `{ links: [{ machine, session, url }] }`: the
+signed-in person's own Claude sessions connected to Remote Control, `session`
+their short id as the widgets give it, `url` where they open at claude.ai
+([Open this session](reporter.md#open-this-session)). Nobody else's, ever;
+no-store.
 
 `PUT /api/work/collisions/seen` takes a `collision` item's `key` from your
 own work, from the Hub's page (a session, same origin): it keeps what the

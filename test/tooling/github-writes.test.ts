@@ -37,14 +37,16 @@ const WRITE_ROUTES = [
   'GET /repos/{owner}/{repo}/labels/{name}',
   'GET /repos/{owner}/{repo}/issues/{issue_number}/comments',
   'POST /repos/{owner}/{repo}/issues/{issue_number}/comments',
+  'POST /repos/{owner}/{repo}/issues/{issue_number}/labels',
+  'DELETE /repos/{owner}/{repo}/issues/{issue_number}/labels/{name}',
   'POST /graphql',
 ];
 /**
- * The GraphQL mutations writes.ts may send: the board's Status, its
- * single-select field alone; closing an issue (with its duplicate link,
- * which REST can't say) and reopening one.
+ * The GraphQL mutations writes.ts may send: a board single-select field, the
+ * Status or the QA field, and the QA field emptied; closing an issue (with
+ * its duplicate link, which REST can't say) and reopening one.
  */
-const WRITE_MUTATIONS = ['updateProjectV2ItemFieldValue', 'closeIssue', 'reopenIssue'];
+const WRITE_MUTATIONS = ['updateProjectV2ItemFieldValue', 'clearProjectV2ItemFieldValue', 'closeIssue', 'reopenIssue'];
 /**
  * The non-GETs the Hub may send outside the write path: GraphQL reads (a
  * mutation is caught apart), the App's webhook redelivery, the sign-in's
@@ -90,8 +92,8 @@ describe('the write path', () => {
     // Each mutation's first field: what it changes.
     const mutations = [...text.matchAll(/\bmutation\b[^{]*\{\s*(\w+)/g)].map((m) => m[1]);
     expect(mutations).toEqual(WRITE_MUTATIONS);
-    // The Status is the one field it sets, by name: never another of the board's (QA, Priority…).
-    expect([...text.matchAll(/field\(name: "([^"]+)"\)/g)].map((m) => m[1])).toEqual(['Status']);
+    // The Status and the QA field (a planner's QA) are the fields it sets, by name: never another of the board's (Priority…).
+    expect([...text.matchAll(/field\(name: "([^"]+)"\)/g)].map((m) => m[1])).toEqual(['Status', 'QA']);
   });
 
   it('is reached through the queue alone: only it calls the writer, and only start-up hands it over', () => {

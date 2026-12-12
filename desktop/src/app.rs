@@ -36,8 +36,9 @@ const TRAY_WAITING: &[u8] = include_bytes!("../icons/tray-waiting.png");
 struct Status {
     last_ok: Option<(DateTime<Utc>, u64)>,
     last_error: Option<String>,
-    /// Sessions waiting for the person: what (`wait_text`), and since when, the oldest first.
-    waiting: Vec<(String, DateTime<Utc>)>,
+    /// Sessions waiting for the person: what (`wait_text`), since when, and their Remote
+    /// Control id while connected, the oldest first.
+    waiting: Vec<(String, DateTime<Utc>, Option<String>)>,
     /// The waits already announced (session id and the wait's start), of the sessions still waiting.
     notified: HashSet<String>,
     /// The repository the Hub follows, asked once per address.
@@ -157,12 +158,20 @@ fn on_menu(app: &AppHandle, id: &str) {
         "open" => {
             let _ = open_hub(app.clone());
         }
+
         "report" => {
             let _ = state.wake.lock().unwrap().send(());
         }
         "settings" => open_settings(app),
         "quit" => app.exit(0),
-        _ => {}
+        _ => {
+            // A waiting session connected to Remote Control: the session itself, at claude.ai.
+            if let Some(remote) = id.strip_prefix(SESSION_ITEM).and_then(sessions::remote_id) {
+                let _ = app
+                    .opener()
+                    .open_url(sessions::remote_url(&remote), None::<&str>);
+            }
+        }
     }
 }
 
@@ -327,8 +336,17 @@ fn status_line(s: &Status, config: &Config, has_token: bool) -> String {
     }
 }
 
-/// The menu's lines: the status, then the Act now count, then each wait.
-fn menu_text(shared: &Shared, now: DateTime<Utc>) -> (String, Vec<String>) {
+/// A waiting session's menu line opens it when it has a Remote Control id: `session:<id>`.
+const SESSION_ITEM: &str = "session:";
+
+/// What a waiting session's menu line opens: the session, else the Hub.
+fn wait_item(remote: Option<&str>) -> String {
+    remote.map_or_else(|| "open".into(), |r| format!("{SESSION_ITEM}{r}"))
+}
+
+/// The menu's lines: the status, then the Act now count, then each wait, each with the
+/// menu id of what it opens.
+fn menu_text(shared: &Shared, now: DateTime<Utc>) -> (String, Vec<(String, String)>) {
     let config = config::load(&shared.paths);
     let has_token = shared.token.lock().unwrap().is_some();
     let s = shared.status.lock().unwrap();
@@ -336,15 +354,16 @@ fn menu_text(shared: &Shared, now: DateTime<Utc>) -> (String, Vec<String>) {
     if line.chars().count() > 80 {
         line = line.chars().take(79).collect::<String>() + "…";
     }
-    let mut waits: Vec<String> = Vec::new();
+    let mut waits: Vec<(String, String)> = Vec::new();
     if let Some(n) = s.act.filter(|n| *n > 0) {
-        waits.push(format!("{n} to act on: open the Hub"));
+        waits.push((format!("{n} to act on: open the Hub"), "open".into()));
     }
-    waits.extend(
-        s.waiting
-            .iter()
-            .map(|(what, since)| format!("Waiting for you: {what} ({})", ago(*since, now))),
-    );
+    waits.extend(s.waiting.iter().map(|(what, since, remote)| {
+        (
+            format!("Waiting for you: {what} ({})", ago(*since, now)),
+            wait_item(remote.as_deref()),
+        )
+    }));
     (line, waits)
 }
 
@@ -359,8 +378,8 @@ fn build_menu(app: &AppHandle, shared: &Shared) -> tauri::Result<Menu<tauri::Wry
         false,
         None::<&str>,
     )?)?;
-    for text in waits {
-        menu.append(&MenuItem::with_id(app, "open", text, true, None::<&str>)?)?;
+    for (text, id) in waits {
+        menu.append(&MenuItem::with_id(app, id, text, true, None::<&str>)?)?;
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&MenuItem::with_id(
@@ -399,7 +418,15 @@ fn build_menu(app: &AppHandle, shared: &Shared) -> tauri::Result<Menu<tauri::Wry
 fn refresh_tray(app: &AppHandle) {
     let shared = app.state::<State>().inner().clone();
     let (line, waits) = menu_text(&shared, Utc::now());
-    let text = format!("{line}\n{}", waits.join("\n"));
+    // A session newly linked changes what its line opens: the menu is built again.
+    let text = format!(
+        "{line}\n{}",
+        waits
+            .iter()
+            .map(|(t, id)| format!("{t} {id}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
     {
         let mut s = shared.status.lock().unwrap();
         if s.shown == text {
@@ -609,7 +636,10 @@ fn spawn_watcher(app: AppHandle, shared: State) {
                         announce.push((wait_title(w), wait_text(w)));
                     }
                 }
-                s.waiting = waiting.iter().map(|w| (wait_text(w), w.at)).collect();
+                s.waiting = waiting
+                    .iter()
+                    .map(|w| (wait_text(w), w.at, w.session.remote.clone()))
+                    .collect();
             }
             first = false;
             for (title, what) in announce {
@@ -923,8 +953,31 @@ mod tests {
                 pr,
                 hub: vec![],
                 status: None,
+                remote: None,
             },
         }
+    }
+
+    #[test]
+    fn a_waiting_sessions_line_opens_it_when_linked() {
+        assert_eq!(wait_item(None), "open");
+        // A line whose id isn't one opens nothing.
+        assert_eq!(
+            "session:../x"
+                .strip_prefix(SESSION_ITEM)
+                .and_then(sessions::remote_id),
+            None
+        );
+        let id = wait_item(Some("session_01x"));
+        assert_eq!(id, "session:session_01x");
+        // What the menu opens for it.
+        assert_eq!(
+            id.strip_prefix(SESSION_ITEM)
+                .and_then(sessions::remote_id)
+                .map(|r| sessions::remote_url(&r))
+                .as_deref(),
+            Some("https://claude.ai/code/session_01x")
+        );
     }
 
     #[test]

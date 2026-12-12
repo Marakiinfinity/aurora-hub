@@ -15,6 +15,7 @@ import { issuesFresh, releaseQuietClaims } from './contribute/release.js';
 import { retryHubOnlyClaims } from './contribute/store.js';
 import { openDb } from './db/client.js';
 import { QUIET_RELEASE_DAYS } from './domain/contribute.js';
+import { cachedQaOptions, readQaOptions } from './github/board-qa.js';
 import { type AppClient, createAppClient, createTokenClient, type GitHubApi } from './github/client.js';
 import { abandonQueued, SWITCHED, WriteWorker } from './github/write-queue.js';
 import { missingWritePermissions } from './github/writes.js';
@@ -312,6 +313,18 @@ const app = await buildServer({
     issues: switches.issues && !!grants,
     queued: () => writer?.wake(),
   },
+  // A planner's QA: the board's QA field's options, read with the App, which sets them.
+  qaOptions:
+    switches.status && appClient
+      ? cachedQaOptions(
+          (
+            (app: AppClient) => () =>
+              readQaOptions(app, config.repo.owner, config.project.name)
+          )(appClient),
+          undefined,
+          (err) => log.warn({ err }, "could not read the board's QA field: no QA to name from the Hub"),
+        )
+      : undefined,
   ideaAreas: config.ideas.areas,
   drafter: drafter ?? undefined,
   logger: log,

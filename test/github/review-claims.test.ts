@@ -51,6 +51,15 @@ function claimed(n: number, author: string, assignees: [string, number][] = [], 
 
 /** GitHub as the test plays it: each PR's assignees. */
 class FakeGitHub implements GitHubWriter {
+  async setQa(): Promise<void> {
+    throw new Error('not in these tests');
+  }
+  async addLabel(): Promise<string[]> {
+    throw new Error('not in these tests');
+  }
+  async removeLabel(): Promise<string[] | null> {
+    throw new Error('not in these tests');
+  }
   calls: string[] = [];
   assignees = new Map<number, string[]>();
   /** GitHub leaves the next one off without an error. */

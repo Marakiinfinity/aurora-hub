@@ -20,11 +20,12 @@ runs the Hub.
 | `reopen`         | Reopens a closed issue, after why; back to Todo on the board                                                                                                | the App                                                   | a planner or a maintainer, or a QA's Fail                                                              | `writes.issues`            |
 | `review-claim`   | Assigns a reviewer to someone else's open PR: their review claimed ([below](#review-claims))                                                                | the App                                                   | the reviewer, from the PR's panel                                                                      | `writes.claims`            |
 | `review-release` | Takes them off it: the claim released                                                                                                                       | the App                                                   | the reviewer                                                                                           | `writes.claims`            |
+| `qa`             | Names an issue's QA: the board's QA field set to their option and the `qa-assigned` label put on, or both taken off ([below](#a-planners-qa))               | the App                                                   | a planner, from the issue panel or the QA page                                                         | `writes.status`            |
 
 Planned in #101, each in its own pull request: agents' drafts. Nothing
 else: never a label, a merge, a workflow run, a milestone, a Priority, a
-board field but the Status, or a pull request's content (an idea's issue
-aside, below). An idea's issue follows the repository's issue rules
+board field but the Status and the QA field, or a pull request's content
+(an idea's issue and a planner's QA's `qa-assigned` label aside, below). An idea's issue follows the repository's issue rules
 ([ideas](ideas.md), decided in #112): the Feature type and its area
 labels, only labels the repository has (the Hub never creates one), never
 an assignee, a milestone or a Priority; the board's Triage is where the
@@ -83,7 +84,8 @@ QA sorts it.
 - **Off by default.** A switch turns its kinds on once the organisation
   has accepted the App's permission for them (docs/github-app.md):
   `writes.claims` and `writes.ideas` need Issues: Read and write,
-  `writes.status` the organisation's Projects: Read and write. Switched
+  `writes.status` the organisation's Projects: Read and write, and Issues:
+  Read and write for a planner's QA's label. Switched
   off, what was queued for its kinds is cancelled at the next start, never
   sent later (an approved idea keeps waiting, and its issue is queued at
   the first start with `writes.ideas` on).
@@ -342,6 +344,36 @@ reaches GitHub until they post it, as themselves, through the kinds above.
   as drafted by their agent, in the issue's panel (a comment, a close, a
   reopen) or the test page's report, with Discard. Today shows what and
   where, never the text.
+
+## A planner's QA
+
+A planner names who tests an issue from the Hub, and it shows on GitHub as
+the Hub reads it (the [QA page](dashboard.md#qa)): the board's QA field set
+to that person's option and the `qa-assigned` label (the owner's choices).
+
+- **Where**: the issue panel's **QA** line, a picker for a planner on an
+  issue on the board; and the QA page's rows with no QA named yet. The
+  picker offers the board's QA field's options only, one per QA named as
+  their login, read with the App and kept ten minutes: the Hub never adds
+  an option, a new QA gets theirs on the board by hand first. Picking
+  **None** takes the QA off.
+- **On GitHub** with `writes.status` on (the owner's choice: no switch of
+  its own; it needs the organisation's Projects: Read and write for the
+  field, and Issues: Read and write for the label): the App sets the QA
+  field to their option (`updateProjectV2ItemFieldValue`), or empties it
+  (`clearProjectV2ItemFieldValue`), then puts the `qa-assigned` label on,
+  or takes it off. Only a label the repository has: without one, the field
+  alone is set and the history says so. Nothing else moves: not the Status,
+  not the assignees.
+- **Checked before it is sent**: the QA field is read from the board just
+  before, and changed only from the QA the planner saw (or the pick still
+  waiting before theirs); someone who set another since wins, and the pick
+  is cancelled. One that finds the field set already does the label alone,
+  so a try sent again after a lost answer changes nothing twice. The QA and
+  the labels GitHub answers are kept at once, and a new QA's note is theirs
+  to write (Today's To test).
+- **The history** on the Team page says it: "pm got Quinn named QA of #10
+  on GitHub", "got the QA taken off #10".
 
 ## Review claims
 

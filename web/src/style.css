@@ -2823,6 +2823,26 @@ button.showcase-hl-note {
   font-size: var(--fs-13);
 }
 /* The QA page's table of QAs (web/src/Pages.tsx QaPage) */
+/* A planner's QA picker: the issue panel's QA line, the QA page's rows with none named. */
+.qa-picker {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-13);
+}
+.qa-picker select {
+  padding: var(--sp-half) var(--sp-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface-0);
+  color: var(--ink);
+  font: inherit;
+}
+.qa-picker select:focus-visible {
+  outline: 2px solid var(--violet-light);
+  outline-offset: 1px;
+}
 .qa-people {
   width: 100%;
   border-collapse: collapse;
@@ -5833,6 +5853,17 @@ button.hp-opt:hover {
 .test-report-title {
   margin: 0;
   font-size: var(--fs-14);
+}
+/* How the test ends when the page can't post it yet (no leave, or reports off): a callout, not a footnote. */
+.test-report-callout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 3px solid var(--indigo);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--indigo) 10%, transparent);
 }
 .test-report-plan {
   margin: 0;

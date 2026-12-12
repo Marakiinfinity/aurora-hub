@@ -46,6 +46,32 @@ pub struct Record {
     /// Kept here only: its time is read, never its content.
     #[serde(default)]
     pub transcript: Option<String>,
+    /// Its Remote Control session id (`session_…`), while connected at its last event.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<String>,
+}
+
+/// The variable Claude Code (v2.1.199+) sets in a hook's process while the
+/// session is connected to Remote Control: its id at claude.ai/code.
+pub const REMOTE_VAR: &str = "CLAUDE_CODE_BRIDGE_SESSION_ID";
+
+/// A Remote Control session id as kept and sent: `session_` and up to 100
+/// letters, digits, `_` or `-`; anything else is none. The Hub checks the same
+/// (src/work/report.ts `REMOTE_ID`, web/src/sessionLinks.tsx `SAFE`).
+pub fn remote_id(v: &str) -> Option<String> {
+    let rest = v.trim().strip_prefix("session_")?;
+    let ok = !rest.is_empty()
+        && rest.len() <= 100
+        && rest
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    ok.then(|| format!("session_{rest}"))
+}
+
+/// Where its owner opens the session: in a browser, or the Claude app (the
+/// Hub's is src/work/links.ts `remoteUrl`).
+pub fn remote_url(id: &str) -> String {
+    format!("https://claude.ai/code/{id}")
 }
 
 /// A session's Hub calls kept: the latest. The Hub takes as many.
@@ -185,6 +211,9 @@ pub struct Session {
     /// The status its agent set.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<Status>,
+    /// Its Remote Control session id, while connected: the Hub links its owner to it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote: Option<String>,
 }
 
 /// A session as read now, with where it runs and since when it waits.
@@ -234,6 +263,7 @@ pub fn read(dir: &Path, now: DateTime<Utc>) -> Vec<Seen> {
             None => {}
         }
     }
+    owned_remotes(&mut out);
     // Calls and status of a session whose file went (ended, or a week old).
     for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = entry.path();
@@ -246,6 +276,43 @@ pub fn read(dir: &Path, now: DateTime<Utc>) -> Vec<Seen> {
         }
     }
     out
+}
+
+/// A `claude` started from a connected session's shell inherits its Remote Control id: of the
+/// sessions holding one id, the one started first is the session it opens, the others none.
+fn owned_remotes(seen: &mut [Seen]) {
+    let start = |s: &Seen| {
+        s.session
+            .started_at
+            .as_deref()
+            .and_then(parse_time)
+            .unwrap_or(s.at)
+    };
+    let mut first: BTreeMap<String, (DateTime<Utc>, String)> = BTreeMap::new();
+    for s in seen.iter() {
+        if let Some(r) = &s.session.remote {
+            let mine = (start(s), s.session.id.clone());
+            first
+                .entry(r.clone())
+                .and_modify(|f| {
+                    if mine < *f {
+                        *f = mine.clone();
+                    }
+                })
+                .or_insert(mine);
+        }
+    }
+    for s in seen.iter_mut() {
+        let owner = s
+            .session
+            .remote
+            .as_ref()
+            .and_then(|r| first.get(r))
+            .map(|(_, id)| id.clone());
+        if owner.is_some_and(|id| id != s.session.id) {
+            s.session.remote = None;
+        }
+    }
 }
 
 /// None: hidden (idle too long); Err: the file can go (a week old).
@@ -283,6 +350,7 @@ fn seen(r: Record, at: DateTime<Utc>, now: DateTime<Utc>) -> Option<Result<Seen,
             pr: r.pr,
             hub: Vec::new(),
             status: None,
+            remote: r.remote.as_deref().and_then(remote_id),
         },
     }))
 }
@@ -385,6 +453,92 @@ mod tests {
         let at = parse_time(&r.at).unwrap();
         let s = seen(r, at, written).unwrap().unwrap();
         assert_eq!(s.session.state, "working");
+    }
+
+    #[test]
+    fn a_remote_control_id_is_kept_only_when_plain() {
+        assert_eq!(
+            remote_id(" session_01AbC-d_9 ").as_deref(),
+            Some("session_01AbC-d_9")
+        );
+        for bad in [
+            "",
+            "session_",
+            "01AbC",
+            "session_a/b",
+            "session_a b",
+            "session_é",
+            &format!("session_{}", "a".repeat(101)),
+        ] {
+            assert_eq!(remote_id(bad), None, "{bad}");
+        }
+        assert_eq!(
+            remote_url("session_01AbC"),
+            "https://claude.ai/code/session_01AbC"
+        );
+    }
+
+    #[test]
+    fn a_session_read_carries_its_remote_control_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Utc::now();
+        for (id, remote) in [("aaaa", Some("session_01x")), ("bbbb", Some("bad id"))] {
+            let mut r = record("working", &iso(now));
+            r.id = id.into();
+            r.remote = remote.map(String::from);
+            fs::write(
+                dir.path().join(format!("{id}.json")),
+                serde_json::to_string(&r).unwrap(),
+            )
+            .unwrap();
+        }
+        let mut got: Vec<_> = read(dir.path(), now)
+            .into_iter()
+            .map(|s| (s.session.id, s.session.remote))
+            .collect();
+        got.sort();
+        assert_eq!(
+            got,
+            vec![
+                ("aaaa".into(), Some("session_01x".into())),
+                ("bbbb".into(), None)
+            ]
+        );
+    }
+
+    #[test]
+    fn an_inherited_remote_control_id_stays_with_the_session_started_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Utc::now();
+        // cccc was started from aaaa's shell: same id, later start; bbbb has its own.
+        for (id, started, remote) in [
+            ("aaaa", 30, "session_01parent"),
+            ("cccc", 5, "session_01parent"),
+            ("bbbb", 10, "session_01other"),
+        ] {
+            let mut r = record("working", &iso(now));
+            r.id = id.into();
+            r.started_at = Some(iso(now - Duration::minutes(started)));
+            r.remote = Some(remote.into());
+            fs::write(
+                dir.path().join(format!("{id}.json")),
+                serde_json::to_string(&r).unwrap(),
+            )
+            .unwrap();
+        }
+        let mut got: Vec<_> = read(dir.path(), now)
+            .into_iter()
+            .map(|s| (s.session.id, s.session.remote))
+            .collect();
+        got.sort();
+        assert_eq!(
+            got,
+            vec![
+                ("aaaa".into(), Some("session_01parent".into())),
+                ("bbbb".into(), Some("session_01other".into())),
+                ("cccc".into(), None),
+            ]
+        );
     }
 
     #[test]

@@ -47,6 +47,15 @@ let NOW = new Date();
 
 /** GitHub opening issues: numbered from 200, or failing as a test says. */
 class FakeGitHub implements GitHubWriter {
+  async setQa(): Promise<void> {
+    throw new Error('not in these tests');
+  }
+  async addLabel(): Promise<string[]> {
+    throw new Error('not in these tests');
+  }
+  async removeLabel(): Promise<string[] | null> {
+    throw new Error('not in these tests');
+  }
   opened: { title: string; body: string; labels: string[]; type: string | null }[] = [];
   fail: Error | null = null;
   /** The repository's labels. */

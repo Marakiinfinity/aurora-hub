@@ -7,7 +7,6 @@
 // the pages, search), so what a rule leaves out never reaches the page.
 // docs/access.md.
 
-import type { AgentSession } from '../db/schema.js';
 import { type Offered, offeredTo } from '../domain/contribute.js';
 import { linkedIssues } from '../domain/issue-refs.js';
 import { areaEpicsOf, areasOf, type FocusItem, focusItems, NO_PRIORITIES } from '../domain/priorities.js';
@@ -15,6 +14,7 @@ import { hasQaLabel } from '../domain/qa.js';
 import { isEpic } from '../widgets/epics.js';
 import { heldIssues, taskTargets } from '../widgets/live-agents.js';
 import type { Snapshot } from '../widgets/model.js';
+import type { SnapshotSession } from '../widgets/work.js';
 
 /**
  * The Hub's roles, fixed: a sign-in team or a sign-in login gives one of
@@ -577,10 +577,10 @@ export function scopeSnapshot(snap: Snapshot, v: Visibility): Snapshot {
   const seenPrs = new Set(prs.map((p) => p.number));
   // A session's Hub calls name an issue or a PR only where the reader sees it; its status
   // shows only where its live marker would (on a PR or an issue of the task that they see).
-  const calls = (list: AgentSession[] | undefined, statusShows: boolean) =>
+  const calls = (list: SnapshotSession[] | undefined, statusShows: boolean) =>
     list?.map((x) => {
       const { status, ...rest } = x;
-      const kept: AgentSession = statusShows && status ? { ...rest, status } : rest;
+      const kept: SnapshotSession = statusShows && status ? { ...rest, status } : rest;
       return x.hub
         ? {
             ...kept,

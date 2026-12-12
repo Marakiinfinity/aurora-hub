@@ -305,7 +305,8 @@ COLLABORATOR, as `scripts/tools/pr-slots.ps1` decides.
   page chosen in Settings.
 - **Issue page** (`/issue/<number>`): the same for an issue, what its side
   panel shows (the highlight bar and Who sees it for a planner, On GitHub
-  with `writes.issues` on), closed issues too. The issue panel's **Page**
+  with `writes.issues` on, the QA picker for a planner with `writes.status`
+  on), closed issues too. The issue panel's **Page**
   button opens it; signed out, the address goes through sign-in and comes
   back to it. As with a PR, the links that open an issue's panel (Today's
   **Open #n**, a PR's Closes and Refs, Your epics' next issues) open this
@@ -431,8 +432,10 @@ signed-in person) is a focus page on your [work](#your-work-one-engine) by
 stage, each item once (`web/src/Today.tsx`):
 
 - **Next action**, on top: Act now's first item, big: what to do, on what,
-  since when, and the way to it (its side panel, or the PC a session or a
-  task is on: its detail names the PC).
+  since when, and the way to it (its side panel; a session connected to
+  Remote Control, **Open session**; or the PC a session or a task is on: its
+  detail names the PC). Your waiting sessions' rows have **Open session** too
+  ([Open this session](reporter.md#open-this-session)), not under View as.
 - **Act now** (the rest of it) and **Up next** in full, each under a heading
   that stays in view while its rows scroll, with an info button that shows
   what the stage holds under it. A stage with nothing is one line. Up next's
@@ -701,9 +704,12 @@ run copied included, but not the fix, shown to the QA given it only
   didn't change keeping its result and note wherever it moved, the others
   empty (`src/domain/qa-runs.ts carryOutcomes`). A new fix PR is offered the
   same way, its steps or none, even the same ones.
-- **One test at a time** per tester and issue (the owner's choice): **Drop
-  this test** keeps it in the issue's **Runs**, with its results; Start test
-  then begins a new one, empty. A test stays on the bench while it is under
+- **One test at a time** per tester and issue (the owner's choice): **Start
+  over** drops it, unposted, and keeps it in the issue's **Runs**, with its
+  results; Start test then begins a new one, empty. Its confirmation says
+  that nothing is posted and that a report is how a test ends (testers took
+  the footer's buttons for the way to finish). **Back to my tests** goes back
+  to the bench; everything is already saved. A test stays on the bench while it is under
   way, under Coming once the tester has commented on the issue. Once the
   issue is no longer given to them (closed, or the board names another QA),
   the bench lists it under **Tests left under way**, and its page shows it
@@ -714,8 +720,12 @@ run copied included, but not the fix, shown to the QA given it only
   started, then its environment, each step's result and note, its notes,
   and for a reported one where its report is: on its way, its link on
   GitHub, or not posted, with why.
-- **Report** (#101, PR 9a), with `writes.issues` on and the tester's leave
-  to comment as them (Settings; without it, the way there): **Pass** or
+- **Report** (#101, PR 9a), headed **Done testing? Post your report**, with
+  `writes.issues` on and the tester's leave to comment as them (Settings;
+  without it, a callout that this is how the test ends, and **Allow it in
+  Settings**; with `writes.issues` off, a callout that the server has it
+  off whatever the tester's Settings say, and the issue's link to report on
+  GitHub): **Pass** or
   **Fail**, then the report the Hub drafts from the checklist for them to
   edit: the verdict and the build, the environment, the fix PRs (the merged
   ones that close or refer to the issue), every step with its result, its
@@ -753,7 +763,10 @@ run copied included, but not the fix, shown to the QA given it only
 - **Open**: the open issues by QA, those with none named first, then each
   QA's, the furthest along the board first (those off the board last). An
   issue with a QA named but without the label is shown, says so, and is
-  counted nowhere.
+  counted nowhere. For a planner with `writes.status` on, a row with none
+  named has a **Name a QA** picker: the board's QA options, set on GitHub
+  as in the issue panel ([writes](writes.md#a-planners-qa)); the row says
+  "Naming …" until GitHub has it.
 - **Done in the last 30 days**: latest first, with their QA (the latest 300).
 
 "In all" goes as far back as GitHub has labelled issues: the Hub reads every
@@ -1254,8 +1267,13 @@ PC's name its Claude hook when off or partial and its main checkout's rules
 behind main, and its latest calls to the Hub's MCP tools, newest first (_on
 the Hub: drafted on #904, read #904_). Today's My machines counts each PC's tasks at risk. It is drawn from Work in progress's model
 (you, as the card has you) and the Hub status' reporters (their versions).
-With no reporter, it says what one adds and how to set one up (the same as
-Settings); with one, **Another PC** offers it again.
+A session connected to Remote Control has **Open session** on its line (a
+task's: the session the line speaks of, the one waiting, else working, else
+the latest), not on a PC offline; when none of yours on a desktop app's PC
+has one, a line says how to connect them ([Open this
+session](reporter.md#open-this-session)). With no reporter, it says what one
+adds and how to set one up (the same as Settings); with one, **Another PC**
+offers it again.
 
 ## Agents
 

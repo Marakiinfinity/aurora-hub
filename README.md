@@ -45,7 +45,9 @@ as its writer, and a planner's or maintainer's close or reopen).
   ([the dashboard](docs/dashboard.md#pulse)).
 - **My machines**: your PCs that run a reporter, opt-in: each one's tasks
   and Claude sessions, waiting ones first, its reporter's version and last
-  report ([the dashboard](docs/dashboard.md#my-machines)).
+  report; a session connected to Remote Control opens at claude.ai from
+  there and Today, and a waiting one from the tray or its notification
+  ([the dashboard](docs/dashboard.md#my-machines)).
 - **Agents**: a lane per PC running a reporter, its Claude sessions
   working, waiting and idle over a day, a week or two, with the PRs opened
   and merged on it: the team's for the team, a contributor's own
@@ -134,7 +136,9 @@ as its writer, and a planner's or maintainer's close or reopen).
   closed at release and still waiting for their test included;
   and the team's tab, the issues given to each QA, those with
   none named or missing the label flagged, and how many each has done
-  ([the dashboard](docs/dashboard.md#qa)).
+  ([the dashboard](docs/dashboard.md#qa)); a planner names an issue's QA
+  there or from its panel, set on the board's QA field and labelled
+  `qa-assigned` on GitHub ([writes](docs/writes.md#a-planners-qa)).
 - **The Control room** at `/plan`, the planners' home: six cards (where
   the time goes, review wait, QA queue, bugs in vs out, crash health, what
   the next release would ship), the project manager's items with filters

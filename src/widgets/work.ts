@@ -40,12 +40,18 @@ export type TaskRisk =
   | { kind: 'unpushed'; commits: number; since: string | null }
   | { kind: 'uncommitted'; files: number; since: string | null };
 
+/**
+ * A session as the snapshot holds it: never its Remote Control id, its owner's
+ * alone (src/work/links.ts); `never`, so a path that would carry it fails to compile.
+ */
+export type SnapshotSession = Omit<AgentSession, 'remote'> & { remote?: never };
+
 export interface SnapshotAgentRow {
   login: string;
   machine: string;
   reportedAt: string;
   /** Claude Code sessions in the main checkout. */
-  sessions?: AgentSession[];
+  sessions?: SnapshotSession[];
   /** The desktop app's: Claude Code's hook on that PC; null or absent from the script. */
   hook?: HookState | null;
   /** The desktop app's: the agent rule files main changed since the main checkout left it. */
@@ -60,7 +66,7 @@ export interface SnapshotAgentRow {
     changedFiles: number | null;
     ahead: number | null;
     firstSeenAt: string;
-    sessions?: AgentSession[];
+    sessions?: SnapshotSession[];
     head?: string | null;
     parents?: string[];
     upstream?: Upstream | null;

@@ -47,8 +47,13 @@ test('a QA carries on a test, takes the new steps, saves as they go, and drops i
   await expect(again.getByRole('textbox', { name: 'Notes' })).toHaveValue('Tried twice.');
   await expect(again.getByRole('textbox', { name: 'Environment' })).toHaveValue('Windows 11, Aditi beta grid');
 
-  page.once('dialog', (d) => d.accept());
-  await again.getByRole('button', { name: 'Drop this test' }).click();
+  // Back to my tests leads to the bench; Start over says it posts nothing before it drops the test.
+  await expect(again.getByRole('link', { name: 'Back to my tests' })).toHaveAttribute('href', '/qa');
+  page.once('dialog', (d) => {
+    expect(d.message()).toContain('Nothing is posted');
+    void d.accept();
+  });
+  await again.getByRole('button', { name: 'Start over' }).click();
   await expect(page.getByRole('button', { name: 'Start test' })).toBeVisible();
   const history = page.getByRole('region', { name: 'Runs of this issue' });
   await expect(history).toContainText('qa-cy · dropped · 2 of 2 steps · nightly-2026.11.28');
@@ -73,6 +78,7 @@ test('a QA posts a Fail drafted from their checklist, once they let the Hub comm
   await expect(page).toHaveURL(/\/qa\/test\/936$/);
   try {
     const report = page.getByRole('region', { name: 'Report' });
+    await expect(report.getByRole('heading', { name: 'Done testing? Post your report' })).toBeVisible();
     await expect(report.getByText('once you let the Hub comment as you')).toBeVisible();
     await report.getByRole('button', { name: 'Allow it in Settings' }).click();
     const settings = page.getByRole('dialog', { name: 'Settings' });
@@ -87,6 +93,7 @@ test('a QA posts a Fail drafted from their checklist, once they let the Hub comm
     await steps.nth(1).locator('label', { hasText: 'Failed' }).click();
     await steps.nth(1).getByRole('textbox', { name: "Step 2's note" }).fill('The IM tab went last.');
     await expect(form).toContainText('1 of 2 steps done');
+    await expect(report).toContainText('Pick Pass or Fail: the Hub drafts your report');
     // Step 1 isn't done, step 2 failed: no Pass.
     await expect(report.getByRole('radio', { name: 'Pass' })).toBeDisabled();
     await expect(report).toContainText('Pass needs every step passed or skipped: 1 failed, 1 not done');
