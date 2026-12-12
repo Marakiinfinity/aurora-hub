@@ -5834,8 +5834,8 @@ button.hp-opt:hover {
   margin: 0;
   font-size: var(--fs-14);
 }
-/* No leave to comment as them yet: the way to finish the test, not a footnote. */
-.test-report-grant {
+/* How the test ends when the page can't post it yet (no leave, or reports off): a callout, not a footnote. */
+.test-report-callout {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

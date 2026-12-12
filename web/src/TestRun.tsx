@@ -626,7 +626,7 @@ function Report({
       <section className="test-report" aria-label="Report">
         <h3 className="test-report-title">{FINISH}</h3>
         {info.posting === 'grant' ? (
-          <div className="test-report-grant" role="status">
+          <div className="test-report-callout">
             <span>
               To finish, post your report, Pass or Fail, on the issue. You post it from here once you let the Hub
               comment as you: you allow it once, in Settings.
@@ -637,7 +637,7 @@ function Report({
           </div>
         ) : (
           // A switch of the server's (writes.issues), not the tester's: allowing the Hub in Settings doesn't change it.
-          <div className="test-report-grant" role="status">
+          <div className="test-report-callout">
             <span>
               Posting reports from the Hub is turned off on this server, whatever your Settings say: ask whoever runs
               the Hub to turn it on. Until then, to finish, write your report, Pass or Fail, as a comment on{' '}
