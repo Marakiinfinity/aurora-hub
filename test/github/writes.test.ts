@@ -45,6 +45,7 @@ describe('the writer', () => {
       fieldId: 'F_Aurora Team Planning',
       status: 'Todo',
       options: { Todo: 'O_todo', 'In progress': 'O_prog' },
+      qa: null,
     });
     expect(sent[0]).toMatchObject({
       route: 'POST /graphql',
@@ -70,6 +71,70 @@ describe('the writer', () => {
     expect(sent[0]?.options.variables).toEqual({ project: 'P', item: 'I', field: 'F', option: 'O_prog' });
     expect(sent[0]?.options.query).toMatch(/^mutation .*\n\s+updateProjectV2ItemFieldValue\(/);
     await expect(w.setStatus(board, 'Blocked')).rejects.toMatchObject({ status: 422 });
+  });
+
+  it("reads the board's QA field with the item: its value and an option per QA", async () => {
+    const withQa = {
+      ...item('Aurora Team Planning', 'Waiting Review'),
+      qa: { name: 'Quinn' },
+    };
+    withQa.project = {
+      ...withQa.project,
+      qaField: {
+        id: 'F_qa',
+        options: [
+          { id: 'O_quinn', name: 'Quinn' },
+          { id: 'O_tess', name: 'tess' },
+        ],
+      },
+    } as typeof withQa.project;
+    const w = createWriter(requester(items(withQa)).request, 'o', 'r');
+    expect((await w.boardItem(10, 'Aurora Team Planning'))?.qa).toEqual({
+      fieldId: 'F_qa',
+      value: 'Quinn',
+      options: { Quinn: 'O_quinn', tess: 'O_tess' },
+    });
+  });
+
+  it("sets the QA field to a login's option, whatever its case, or clears it", async () => {
+    const ok = { data: { x: { projectV2Item: { id: 'x' } } } };
+    const { request, sent } = requester(ok, ok);
+    const w = createWriter(request, 'o', 'r');
+    const board = {
+      projectId: 'P',
+      itemId: 'I',
+      fieldId: 'F',
+      status: 'Todo',
+      options: {},
+      qa: { fieldId: 'F_qa', value: null, options: { Quinn: 'O_quinn' } },
+    };
+    await w.setQa(board, 'quinn');
+    expect(sent[0]?.options.variables).toEqual({ project: 'P', item: 'I', field: 'F_qa', option: 'O_quinn' });
+    expect(sent[0]?.options.query).toMatch(/updateProjectV2ItemFieldValue\(/);
+    await w.setQa(board, null);
+    expect(sent[1]?.options.variables).toEqual({ project: 'P', item: 'I', field: 'F_qa' });
+    expect(sent[1]?.options.query).toMatch(/clearProjectV2ItemFieldValue\(/);
+    // No option for them, or no QA field: refused for good, nothing sent.
+    await expect(w.setQa(board, 'nobody')).rejects.toMatchObject({ status: 422 });
+    await expect(w.setQa({ ...board, qa: null }, 'quinn')).rejects.toMatchObject({ status: 422 });
+    expect(sent).toHaveLength(2);
+  });
+
+  it('puts a label on and takes it off, a label not on it being no error', async () => {
+    const notOn = Object.assign(new Error('Label does not exist'), { status: 404 });
+    const { request, sent } = requester([{ name: 'bug' }, { name: 'qa-assigned' }], [{ name: 'bug' }], notOn);
+    const w = createWriter(request, 'o', 'r');
+    expect(await w.addLabel(10, 'qa-assigned')).toEqual(['bug', 'qa-assigned']);
+    expect(sent[0]).toEqual({
+      route: 'POST /repos/{owner}/{repo}/issues/{issue_number}/labels',
+      options: { owner: 'o', repo: 'r', issue_number: 10, labels: ['qa-assigned'] },
+    });
+    expect(await w.removeLabel(10, 'qa-assigned')).toEqual(['bug']);
+    expect(sent[1]).toEqual({
+      route: 'DELETE /repos/{owner}/{repo}/issues/{issue_number}/labels/{name}',
+      options: { owner: 'o', repo: 'r', issue_number: 10, name: 'qa-assigned' },
+    });
+    expect(await w.removeLabel(10, 'qa-assigned')).toBeNull();
   });
 
   it("fails on GitHub's GraphQL errors, a refusal with the status the queue reads as final", async () => {
@@ -210,9 +275,12 @@ describe('the permissions the installation lacks', () => {
     const accepted = { issues: 'read', organization_projects: 'write', metadata: 'read' };
     expect(missingWritePermissions(accepted, { claims: true, status: true })).toEqual([
       { switch: 'writes.claims', permission: 'Issues: Read and write' },
+      // A planner's QA puts its label on with the board's QA field.
+      { switch: 'writes.status', permission: 'Issues: Read and write' },
     ]);
     expect(missingWritePermissions({}, { status: true, ideas: false })).toEqual([
       { switch: 'writes.status', permission: "the organisation's Projects: Read and write" },
+      { switch: 'writes.status', permission: 'Issues: Read and write' },
     ]);
   });
 

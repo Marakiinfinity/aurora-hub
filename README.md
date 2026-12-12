@@ -136,7 +136,9 @@ as its writer, and a planner's or maintainer's close or reopen).
   closed at release and still waiting for their test included;
   and the team's tab, the issues given to each QA, those with
   none named or missing the label flagged, and how many each has done
-  ([the dashboard](docs/dashboard.md#qa)).
+  ([the dashboard](docs/dashboard.md#qa)); a planner names an issue's QA
+  there or from its panel, set on the board's QA field and labelled
+  `qa-assigned` on GitHub ([writes](docs/writes.md#a-planners-qa)).
 - **The Control room** at `/plan`, the planners' home: six cards (where
   the time goes, review wait, QA queue, bugs in vs out, crash health, what
   the next release would ship), the project manager's items with filters

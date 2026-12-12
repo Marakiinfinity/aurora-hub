@@ -82,7 +82,7 @@ export type {
   TasksModel,
 } from '../../src/widgets/phase2.js';
 export type { PullLane, PullRow, PullsModel } from '../../src/widgets/pulls.js';
-export type { QaIssue, QaPageModel, QaPerson } from '../../src/widgets/qa.js';
+export type { QaAssign, QaIssue, QaPageModel, QaPerson } from '../../src/widgets/qa.js';
 export type { ReleaseGroup, ReleasePr, ReleasesModel } from '../../src/widgets/releases.js';
 export type { ReviewsModel } from '../../src/widgets/reviews.js';
 export type { TodayGroup, TodayItem, TodayModel, TodaySession } from '../../src/widgets/today.js';

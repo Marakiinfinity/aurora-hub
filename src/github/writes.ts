@@ -16,6 +16,7 @@ export const WRITE_KINDS = [
   'reopen',
   'review-claim',
   'review-release',
+  'qa',
 ] as const;
 export type WriteKind = (typeof WRITE_KINDS)[number];
 
@@ -25,6 +26,8 @@ const NEEDS: { switch: 'claims' | 'status' | 'ideas' | 'issues'; permission: str
   { switch: 'ideas', permission: 'issues', label: 'Issues' },
   { switch: 'issues', permission: 'issues', label: 'Issues' },
   { switch: 'status', permission: 'organization_projects', label: "the organisation's Projects" },
+  // A planner's QA (the `qa` kind) puts the `qa-assigned` label on with the board's QA field.
+  { switch: 'status', permission: 'issues', label: 'Issues' },
 ];
 
 /**
@@ -59,6 +62,8 @@ export interface BoardItem {
   status: string | null;
   /** The Status field's options: name → id. */
   options: Record<string, string>;
+  /** The board's QA field: who tests it, an option per QA named as their login; null when the board has none. */
+  qa?: { fieldId: string; value: string | null; options: Record<string, string> } | null;
 }
 
 export interface GitHubWriter {
@@ -88,6 +93,12 @@ export interface GitHubWriter {
   boardItem(number: number, project: string): Promise<BoardItem | null>;
   /** Sets the item's Status to `status`, one of its options. */
   setStatus(item: BoardItem, status: string): Promise<void>;
+  /** Sets the item's QA field to `login`'s option (as GitHub spells logins, whatever the case), or clears it (null). */
+  setQa(item: BoardItem, login: string | null): Promise<void>;
+  /** Puts label `name` on the issue (one the repository has); the issue's labels now. */
+  addLabel(number: number, name: string): Promise<string[]>;
+  /** Takes label `name` off the issue; the issue's labels now, null when it wasn't on it. */
+  removeLabel(number: number, name: string): Promise<string[] | null>;
   /** The URL of the issue's comment holding `marker`, posted since `since`; null when there is none. */
   findComment(number: number, marker: string, since: string): Promise<string | null>;
   /** Posts `body` on the issue as the App, or as `as` with their leave; the comment's URL. */
@@ -114,8 +125,14 @@ const BOARD_ITEM = `query ($owner: String!, $repo: String!, $number: Int!) {
             field(name: "Status") {
               ... on ProjectV2SingleSelectField { id options { id name } }
             }
+            qaField: field(name: "QA") {
+              ... on ProjectV2SingleSelectField { id options { id name } }
+            }
           }
           status: fieldValueByName(name: "Status") {
+            ... on ProjectV2ItemFieldSingleSelectValue { name }
+          }
+          qa: fieldValueByName(name: "QA") {
             ... on ProjectV2ItemFieldSingleSelectValue { name }
           }
         }
@@ -124,11 +141,16 @@ const BOARD_ITEM = `query ($owner: String!, $repo: String!, $number: Int!) {
   }
 }`;
 
-/** The one GraphQL write: an item's single-select field, used for the Status alone. */
-const SET_STATUS = `mutation ($project: ID!, $item: ID!, $field: ID!, $option: String!) {
+/** An item's single-select field: the Status, or the QA field (a planner's QA). */
+const SET_OPTION = `mutation ($project: ID!, $item: ID!, $field: ID!, $option: String!) {
   updateProjectV2ItemFieldValue(
     input: { projectId: $project, itemId: $item, fieldId: $field, value: { singleSelectOptionId: $option } }
   ) { projectV2Item { id } }
+}`;
+
+/** Empties an item's field: the QA field alone, a planner taking the QA off. */
+const CLEAR_FIELD = `mutation ($project: ID!, $item: ID!, $field: ID!) {
+  clearProjectV2ItemFieldValue(input: { projectId: $project, itemId: $item, fieldId: $field }) { projectV2Item { id } }
 }`;
 
 /** An issue's id, which the issue mutations take. A read. */
@@ -252,10 +274,12 @@ export function createWriter(
       return res.data as RestIssue;
     },
     async boardItem(number, project) {
+      type Field = { id: string; options: { id: string; name: string }[] } | null;
       type Item = {
         id: string;
-        project: { id: string; title: string; field: { id: string; options: { id: string; name: string }[] } | null };
+        project: { id: string; title: string; field: Field; qaField?: Field };
         status: { name: string } | null;
+        qa?: { name: string } | null;
       };
       type Answer = { repository: { issue: { projectItems: { nodes: (Item | null)[] } } | null } | null };
       const res = await gqlAnswer<Answer>(BOARD_ITEM, { owner, repo, number });
@@ -273,12 +297,55 @@ export function createWriter(
         fieldId: item.project.field.id,
         status: item.status?.name ?? null,
         options: Object.fromEntries(item.project.field.options.map((o) => [o.name, o.id])),
+        // A single-select QA field only: another kind of field by that name is no option to pick.
+        qa: item.project.qaField?.id
+          ? {
+              fieldId: item.project.qaField.id,
+              value: item.qa?.name ?? null,
+              options: Object.fromEntries(item.project.qaField.options.map((o) => [o.name, o.id])),
+            }
+          : null,
       };
     },
     async setStatus(item, status) {
       const option = item.options[status];
       if (!option) throw Object.assign(new Error(`the board has no Status "${status}"`), { status: 422 });
-      await gql(SET_STATUS, { project: item.projectId, item: item.itemId, field: item.fieldId, option });
+      await gql(SET_OPTION, { project: item.projectId, item: item.itemId, field: item.fieldId, option });
+    },
+    async setQa(item, login) {
+      if (!item.qa) throw Object.assign(new Error('the board has no QA field'), { status: 422 });
+      const vars = { project: item.projectId, item: item.itemId, field: item.qa.fieldId };
+      if (login === null) {
+        await gql(CLEAR_FIELD, vars);
+        return;
+      }
+      const option = Object.entries(item.qa.options).find(([name]) => name.toLowerCase() === login.toLowerCase())?.[1];
+      if (!option) throw Object.assign(new Error(`the board's QA field has no option for ${login}`), { status: 422 });
+      await gql(SET_OPTION, { ...vars, option });
+    },
+    async addLabel(number, name) {
+      const res = await request('POST /repos/{owner}/{repo}/issues/{issue_number}/labels', {
+        owner,
+        repo,
+        issue_number: number,
+        labels: [name],
+      });
+      return (res.data as { name: string }[]).map((l) => l.name);
+    },
+    async removeLabel(number, name) {
+      try {
+        const res = await request('DELETE /repos/{owner}/{repo}/issues/{issue_number}/labels/{name}', {
+          owner,
+          repo,
+          issue_number: number,
+          name,
+        });
+        return (res.data as { name: string }[]).map((l) => l.name);
+      } catch (err) {
+        // Not on it (taken off by hand, or by an earlier try): nothing to take off.
+        if ((err as { status?: number }).status === 404) return null;
+        throw err;
+      }
     },
     async findComment(number, marker, since) {
       const res = await request('GET /repos/{owner}/{repo}/issues/{issue_number}/comments', {

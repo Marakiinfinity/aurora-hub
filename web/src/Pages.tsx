@@ -23,6 +23,7 @@ import { PersonLink } from './PersonLink';
 import { api, put } from './Priorities';
 import { useOpenPr } from './PrPanel';
 import { PrList } from './PrRow';
+import { QaPicker } from './QaPicker';
 import { epicPath, follow, navigate, prPath, setLens, signIn, teamPath } from './route';
 import { type GrantAnswer, openSettingsAt } from './Settings';
 import { ClaimButton, WorkList } from './Today';
@@ -41,6 +42,7 @@ import type {
   PageIssue,
   PersonModel,
   PlacedPr,
+  QaAssign,
   QaIssue,
   QaPageModel,
   SessionUser,
@@ -545,8 +547,11 @@ export function MilestonePage({ number }: { number: number }) {
   );
 }
 
-/** An issue given to a QA: its board column, who works on it, and its QA when the list isn't theirs. */
-function QaRow({ i, showQa }: { i: QaIssue; showQa?: boolean }) {
+/**
+ * An issue given to a QA: its board column, who works on it, and its QA when the list isn't theirs;
+ * a planner's picker on one with none named.
+ */
+function QaRow({ i, showQa, assign }: { i: QaIssue; showQa?: boolean; assign?: QaAssign | null }) {
   return (
     <li className="pr">
       <div className="pr-head">
@@ -578,6 +583,15 @@ function QaRow({ i, showQa }: { i: QaIssue; showQa?: boolean }) {
             <People logins={i.assignees} />
           </span>
         ) : null}
+        {assign && !i.qa ? (
+          <QaPicker
+            number={i.number}
+            current={null}
+            options={assign.options}
+            pending={assign.pending[i.number]}
+            label={`QA of #${i.number}`}
+          />
+        ) : null}
         <span className="ago" title={i.closedAt ? 'Closed' : 'Updated'}>
           <Ago at={i.closedAt ?? i.updatedAt} />
         </span>
@@ -594,7 +608,7 @@ const same = (a: string | null, b: string | null) => !!a && !!b && a.toLowerCase
  * on Team.
  */
 export function QaPage() {
-  const { data, error } = usePage<QaPageModel & { bench?: BenchModel }>('/api/qa');
+  const { data, error } = usePage<QaPageModel & { bench?: BenchModel; assign?: QaAssign | null }>('/api/qa');
   const { data: me } = useQuery<SessionUser>({ queryKey: ['me'], enabled: false });
   const [tab, setTab] = useState<'mine' | 'team' | null>(null);
   // Under View as, the person's roles choose the tab, not the planner's.
@@ -716,7 +730,7 @@ export function QaPage() {
                   </h3>
                   <ul className="prs">
                     {g.items.map((i) => (
-                      <QaRow key={i.number} i={i} />
+                      <QaRow key={i.number} i={i} assign={data.assign} />
                     ))}
                   </ul>
                 </div>
