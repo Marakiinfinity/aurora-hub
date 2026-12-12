@@ -921,22 +921,22 @@ already listed changes its role without asking GitHub. Who sees what:
 
 ## Reporter
 
-| Request                           | Returns                                         | Token   |
-| --------------------------------- | ----------------------------------------------- | ------- |
-| `GET /api/work/repo`              | The repository a reporter may report a clone of | report  |
-| `PUT /api/work/report`            | A reporter's tasks for one PC                   | report  |
-| `GET /api/work/act`               | The Act now count, and ids to notify of         | report  |
-| `GET /api/work/briefing?machine=` | Where each task of that PC stands, in lines     | report  |
-| `PUT /api/work/collisions/seen`   | Marks a collision of yours seen (`{ key }`)     | session |
-| `GET /api/agents/lanes?days=`     | The Agents page's lanes, over 1, 7 or 14 days   | session |
-| `GET /api/work/links`             | Your own sessions' Remote Control links         | session |
-| `PUT /api/work/asks`              | A PC's asks; the answers given to them          | report  |
-| `GET /api/work/asks`              | What your own sessions wait on                  | session |
-| `POST /api/work/asks/:id/answer`  | Answers one of them                             | session |
-| `GET /api/work/starts`            | Your PCs asking for tasks, and your requests    | session |
-| `POST /api/work/starts`           | Asks one of your PCs to start a task on an issue | session |
-| `GET /api/work/starts/next?machine=` | What waits for that PC                       | report  |
-| `PUT /api/work/starts/:id`        | That PC's answer to one                         | report  |
+| Request                              | Returns                                          | Token   |
+| ------------------------------------ | ------------------------------------------------ | ------- |
+| `GET /api/work/repo`                 | The repository a reporter may report a clone of  | report  |
+| `PUT /api/work/report`               | A reporter's tasks for one PC                    | report  |
+| `GET /api/work/act`                  | The Act now count, and ids to notify of          | report  |
+| `GET /api/work/briefing?machine=`    | Where each task of that PC stands, in lines      | report  |
+| `PUT /api/work/collisions/seen`      | Marks a collision of yours seen (`{ key }`)      | session |
+| `GET /api/agents/lanes?days=`        | The Agents page's lanes, over 1, 7 or 14 days    | session |
+| `GET /api/work/links`                | Your own sessions' Remote Control links          | session |
+| `PUT /api/work/asks`                 | A PC's asks; the answers given to them           | report  |
+| `GET /api/work/asks`                 | What your own sessions wait on                   | session |
+| `POST /api/work/asks/:id/answer`     | Answers one of them                              | session |
+| `GET /api/work/starts`               | Your PCs asking for tasks, and your requests     | session |
+| `POST /api/work/starts`              | Asks one of your PCs to start a task on an issue | session |
+| `GET /api/work/starts/next?machine=` | What waits for that PC                           | report  |
+| `PUT /api/work/starts/:id`           | That PC's answer to one                          | report  |
 
 What a reporter sends: [the agent task reporter](reporter.md).
 

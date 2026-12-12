@@ -30,7 +30,7 @@
   asks the Hub every 5 seconds, puts each request to you in a dialog, then
   makes the task with the Viewer's `scripts/new-task.ps1` and starts
   `claude --bg` on the issue in it ([Start work from the
-  Hub](reporter.md#start-work-from-the-hub)).
+Hub](reporter.md#start-work-from-the-hub)).
 - **Notifies you on this PC** when one of your Claude sessions has waited
   for you a while (1 minute by default; Settings › Notify me), saying whether
   Claude asks a question, an approval or your reply, where and on which PR. It reads the

@@ -495,7 +495,6 @@ with nothing to say or fails leaves the dialog waiting).
 
 The app's PCs only (0.3.0 and later); the PowerShell reporter has none of it.
 
-
 ## Start work from the Hub
 
 With **Let the Hub ask this PC to start a task** ticked in the desktop app's
@@ -535,6 +534,7 @@ button per PC when you have several.
   (`new-task.ps1` refuses it).
 
 The app's PCs only (0.3.0 and later).
+
 ## Reviews
 
 A task shows **Reviewing #n** when its worktree holds someone else's PR: a
