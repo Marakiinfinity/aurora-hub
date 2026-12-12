@@ -12,6 +12,7 @@ import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
 import { buildServer } from '../../src/http/server.js';
+import { type DraftStepsWith, StepsDrafter } from '../../src/qa/steps-drafter.js';
 import { localBus } from '../../src/redis.js';
 import { recomputePrStates } from '../../src/state/pr-state-store.js';
 import { storeIssueNode, storeReleaseNode } from '../../src/sync/repo-store.js';
@@ -97,6 +98,10 @@ let app: FastifyInstance;
 let widgets: WidgetService;
 const cookies: Record<string, string> = {};
 let token: string;
+/** What the stand-in for the Claude API answers a draft of test steps, and what it was asked. */
+let stepsAnswer: Awaited<ReturnType<DraftStepsWith>>;
+let stepsAsked: { issue: number; fix: number | null; hint: string | null }[];
+let stepsDrafter: StepsDrafter;
 
 beforeEach(async () => {
   ({ db, close } = await testDb());
@@ -125,10 +130,25 @@ beforeEach(async () => {
   const bus = localBus();
   widgets = new WidgetService({ db, bus, config: { repo: REPO, bots: [] } });
   const roles = (login: string) => (login.startsWith('qa-') ? ['qa'] : ['dev']);
+  stepsAnswer = { steps: [{ number: 1, step: 'Open three chat tabs.', expect: 'They keep their order.' }] };
+  stepsAsked = [];
+  stepsDrafter = new StepsDrafter({
+    db,
+    read: async (n, f) => ({
+      issue: { number: n, title: `Issue ${n}`, body: null, comments: [] },
+      fix: f == null ? null : { number: f, title: `PR ${f}`, body: null, files: [], changedFiles: 0 },
+    }),
+    draftWith: async (s, hint) => {
+      stepsAsked.push({ issue: s.issue.number, fix: s.fix?.number ?? null, hint });
+      return stepsAnswer;
+    },
+  });
   app = await buildServer({
     db,
     bus,
     widgets,
+    // Steps drafted with stand-ins for GitHub and the Claude API (src/qa/steps-drafter.ts).
+    stepsDrafter,
     webhookSecret: 'x',
     owners: ['pm'],
     teamMembers: async () => ['qa-ann', 'qa-ben', 'pm', 'dev'].map((login) => ({ login, roles: roles(login) })),
@@ -378,7 +398,7 @@ describe('a test that outlives what it started from', () => {
     // A later PR closes it, saying there is nothing to test.
     await fix(db, 'Closes #35\n\n## How to test\n\nNot applicable.\n', 54, '2026-12-10T09:00:00Z');
     await widgets.refresh();
-    expect((await read('ann')).json().newSteps).toEqual({ pr: 54, steps: [] });
+    expect((await read('ann')).json().newSteps).toEqual({ pr: 54, steps: [], drafted: false });
     const moved = (await send('ann', 'POST', '/api/qa/test/35/run/steps')).json();
     expect(moved).toMatchObject({
       kept: 0,
@@ -469,5 +489,100 @@ describe('who tests', () => {
     expect((await read('dev')).statusCode).toBe(403);
     expect((await change({ notes: 'x' })).statusCode).toBe(409);
     expect((await read('ann', '/api/qa/test/0')).statusCode).toBe(400);
+  });
+});
+
+describe('test steps the Hub drafts', () => {
+  /** Asks for a draft, and waits for it to end in the background. */
+  const draft = async (payload: object = {}, who = 'ann', origin = ORIGIN) => {
+    const res = await send(who, 'POST', '/api/qa/test/35/steps', payload, origin);
+    await stepsDrafter.idle();
+    return res;
+  };
+  /** A later fix PR with no How to test: the one the test follows. */
+  const noSteps = async (body = 'Closes #35\n\nKeeps the order.\n') => {
+    await fix(db, body, 54, '2026-12-10T09:00:00Z');
+    await widgets.refresh();
+  };
+
+  it('are refused while the fix PR gives its own, and drafted in the background for one that gives none', async () => {
+    expect((await read('ann')).json()).toMatchObject({ drafting: false, drafted: null, draftRun: null });
+    expect((await draft()).json()).toMatchObject({ code: 'own', error: 'PR #52 gives its own steps' });
+    await noSteps();
+    expect((await read('ann')).json()).toMatchObject({ fix: { number: 54, steps: [] }, drafting: true, drafted: null });
+    // Answered at once: the proxy in front of the Hub waits a minute at most.
+    const res = await send('ann', 'POST', '/api/qa/test/35/steps', { hint: 'the chat window' });
+    // (The stand-in answers at once: test/qa/steps-drafter.test.ts has the state while it runs.)
+    expect(res.statusCode).toBe(202);
+    await stepsDrafter.idle();
+    expect(stepsAsked).toEqual([{ issue: 35, fix: 54, hint: 'the chat window' }]);
+    expect((await read('ann')).json()).toMatchObject({
+      drafting: true,
+      draftRun: null,
+      drafted: { prNumber: 54, by: 'qa-ann', hint: 'the chat window', steps: [{ step: 'Open three chat tabs.' }] },
+    });
+    // A test follows them, as it follows a PR's, and knows they are drafted.
+    expect((await start()).json().run).toMatchObject({
+      prNumber: 54,
+      drafted: true,
+      steps: [{ number: 1, step: 'Open three chat tabs.', expect: 'They keep their order.' }],
+      progress: { done: 0, total: 1 },
+    });
+    // The bench shows them, said to be the Hub's.
+    const bench = (await read('ann', '/api/qa')).json().bench;
+    expect(bench.drafting).toBe(true);
+    const item = [...bench.ready, ...bench.notInBuild, ...bench.coming].find(
+      (i: { number: number }) => i.number === 35,
+    );
+    expect(item.drafted).toMatchObject({ prNumber: 54, steps: [{ step: 'Open three chat tabs.' }] });
+  });
+
+  it('redrafted during a test, are offered as its new steps', async () => {
+    await noSteps();
+    await draft();
+    await start();
+    stepsAnswer = {
+      steps: [
+        { number: 1, step: 'Open three chat tabs.', expect: 'They keep their order.' },
+        { number: 2, step: 'Restart the viewer.', expect: 'The order is kept.' },
+      ],
+    };
+    await draft();
+    expect((await read('ann')).json().newSteps).toMatchObject({ pr: 54, drafted: true, steps: [{}, {}] });
+    const moved = (await send('ann', 'POST', '/api/qa/test/35/run/steps')).json();
+    expect(moved).toMatchObject({ run: { prNumber: 54, drafted: true, progress: { total: 2 } } });
+    // Once its author writes a How to test, the PR's steps come first again, even the same words.
+    await fix(db, STEPS, 54, '2026-12-10T09:00:00Z');
+    await widgets.refresh();
+    expect((await read('ann')).json()).toMatchObject({ drafted: null, newSteps: { pr: 54, drafted: false } });
+    const own = (await send('ann', 'POST', '/api/qa/test/35/run/steps')).json();
+    expect(own.run).toMatchObject({ drafted: false, progress: { total: 2 } });
+  });
+
+  it('a failed draft says why on the page and keeps nothing; a hint too long is refused', async () => {
+    await noSteps();
+    stepsAnswer = { error: 'the model declined' };
+    expect((await draft()).statusCode).toBe(202);
+    expect((await read('ann')).json()).toMatchObject({
+      drafted: null,
+      draftRun: { state: 'failed', error: 'No steps drafted: the model declined.' },
+    });
+    expect((await draft({ hint: 'x'.repeat(301) })).statusCode).toBe(400);
+  });
+
+  it('not when the fix PR says there is nothing to test', async () => {
+    await noSteps('Closes #35\n\n## How to test\n\nNot applicable.\n');
+    expect((await read('ann')).json()).toMatchObject({ drafting: false });
+    expect((await draft()).json()).toMatchObject({ code: 'own', error: 'PR #54 says there is nothing to test' });
+    expect(stepsAsked).toEqual([]);
+  });
+
+  it('only for the QA it is given to, from the Hub’s page', async () => {
+    await noSteps();
+    expect((await draft({}, 'ben')).statusCode).toBe(404);
+    expect((await draft({}, 'pm')).statusCode).toBe(403);
+    expect((await draft({}, 'ann', 'https://elsewhere.example')).statusCode).toBe(403);
+    expect((await read('pm')).json()).toMatchObject({ drafting: false, drafted: null, draftRun: null });
+    expect(stepsAsked).toEqual([]);
   });
 });

@@ -11,6 +11,8 @@ import { issues, pullRequests, releases } from '../db/schema.js';
 import { prTests } from '../domain/pr-description.js';
 import { QA_LABEL } from '../domain/qa.js';
 import { TO_TEST } from '../domain/qa-runs.js';
+import type { DraftedSteps } from '../domain/steps-draft.js';
+import { draftedStepsOf } from '../qa/steps-drafter.js';
 import { iso } from '../state/pr-state-store.js';
 import type { BenchFix } from '../widgets/bench.js';
 import type { Snapshot } from '../widgets/model.js';
@@ -78,6 +80,8 @@ export async function withClosedToTest(
 export interface BenchInputs {
   fixes: BenchFix[];
   releases: SnapshotRelease[];
+  /** The test steps the Hub drafted for the issues given to them, by issue. */
+  drafted: Map<number, DraftedSteps>;
 }
 
 /**
@@ -195,5 +199,5 @@ export async function benchInputs(
         updatedAt: iso(r.updatedAt),
         assets: r.assets,
       });
-  return { fixes, releases: [...rels.values()] };
+  return { fixes, releases: [...rels.values()], drafted: await draftedStepsOf(o.db, [...given]) };
 }

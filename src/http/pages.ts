@@ -74,6 +74,8 @@ export interface PagesOptions {
    * aren't shown, as nothing keeps them up to date with their PRs.
    */
   showcaseDrafts?: boolean;
+  /** Whether the Hub drafts test steps for a QA (src/qa/steps-drafter.ts): the bench offers them. */
+  stepsDrafting?: boolean;
 }
 
 /** A GitHub login: letters, digits and single hyphens, at most 39. */
@@ -552,7 +554,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
             .orderBy(desc(issues.updatedAt), issues.number);
     // The closed issues still waiting for their test are on their bench too (#101, PR 9a).
     const benchSnap = await withClosedToTest(o, id, snap, (i) => v.qa(i));
-    const { fixes, releases: rels } = await benchInputs(o, id, viewer.login, benchSnap, full);
+    const { fixes, releases: rels, drafted } = await benchInputs(o, id, viewer.login, benchSnap, full);
     // Their runs under way: the bench says how far each is (src/qa/runs.ts).
     const runs = new Map([...(await openRunsOf(o.db, viewer.login))].map(([n, r]) => [n, progressOf(r.outcomes)]));
     const page = buildQa(
@@ -577,7 +579,17 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
     const reported = await reportedBy(o.db, viewer.login);
     return {
       ...page,
-      bench: buildBench(viewer.login, benchSnap, fixes, rels, new Date(snap.computedAt), runs, reported),
+      bench: buildBench(
+        viewer.login,
+        benchSnap,
+        fixes,
+        rels,
+        new Date(snap.computedAt),
+        runs,
+        reported,
+        drafted,
+        !!o.stepsDrafting,
+      ),
       assign: user && o.qaAssign ? await o.qaAssign(user) : null,
     };
   };

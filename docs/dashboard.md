@@ -647,7 +647,11 @@ them, closed as completed in the last 120 days.
   wrote them in the Aurora Viewer's PR template (`prTests`, the port of
   `Get-PrTestSteps`), whatever the reader's PR level ([Access](access.md)).
   A fix whose author wrote `Not applicable.` shows their words; one with
-  none says so, unless it was opened before the template asked for them. Today's
+  none says so, unless it was opened before the template asked for them.
+  With none, the steps the Hub drafted stand in, said to be the Hub's
+  ([below](#drafted-test-steps)); not drafted yet, the row links to the
+  test page to draft them (any fix with no steps, or no PR, when the Hub
+  drafts). Today's
   To test counts more: it also has those whose fix is open or in no build
   yet, which the bench puts below. Each has **Start test**, or **Continue
   test** with how many steps have a result once one is under way
@@ -683,7 +687,8 @@ run copied included, but not the fix, shown to the QA given it only
 - **Start test** copies the fix PR's How to test steps, as the bench shows
   them, into a run: a checklist where each step is **Passed**, **Failed**,
   **Blocked** or **Skipped** (picked again, it is taken back), with a note.
-  With no steps (the PR gives none, or there is no PR), the run has the
+  When the PR gives none, the steps the Hub drafted
+  ([below](#drafted-test-steps)). With no steps at all, the run has the
   build, the environment and the notes alone.
 - **The build** starts as the one the bench names for the fix (its nightly,
   else its stable release) and is picked from the builds published after
@@ -706,7 +711,9 @@ run copied included, but not the fix, shown to the QA given it only
   offered, never forced) moves it to them, a step whose words and Expect
   didn't change keeping its result and note wherever it moved, the others
   empty (`src/domain/qa-runs.ts carryOutcomes`). A new fix PR is offered the
-  same way, its steps or none, even the same ones.
+  same way, its steps or none, even the same ones; so are the Hub's steps,
+  drafted or redrafted during a test, and the PR's own once its author
+  writes them.
 - **One test at a time** per tester and issue (the owner's choice): **Start
   over** drops it, unposted, and keeps it in the issue's **Runs**, with its
   results; Start test then begins a new one, empty. Its confirmation says
@@ -781,6 +788,55 @@ App](github-app.md)); without it, only once the issue itself changes again.
 Bots' issues count like anyone's: the label says they are QA work. The page
 reads the database and refreshes every minute and when the Hub pushes a
 change.
+
+### Drafted test steps
+
+When the fix PR gives no How to test (it was opened before the template
+asked for one, its author wrote none, or no PR closes the issue), the QA
+the board gives the issue to has the Hub draft the steps (the owner's
+choices): **Draft test steps** on the test page, with what to focus on if
+they like ("the water reflections"), then **Redraft** as often as needed.
+Not when the PR's author wrote that there is nothing to test
+(`Not applicable.`), nor for an epic (no bench shows it). Only with a
+Claude API key (`secrets/anthropic_api_key`) and a GitHub reader;
+otherwise nothing is offered.
+
+- **Written from** the issue, its latest 20 comments, the fix PR's title
+  and description and its diff: every changed file named (150 at most),
+  their diffs in GitHub's order up to some 60,000 characters, each cut to
+  6,000; a binary file or a diff GitHub doesn't give is named as such. The
+  Hub reads them from GitHub when asked (reads only). The prompt marks them
+  as others' words, never instructions (`src/domain/steps-draft.ts`).
+- **By** Claude Sonnet 5.5 at medium effort (the owner's choice: it reads a
+  diff well), with the API's default fallback when it declines (each
+  attempt's tokens counted by its model); 12 steps at most, each a thing to
+  do in the running viewer and what to expect, in the PR template's shape,
+  a step cut to 400 characters. Any web address in a step is replaced by
+  `[link removed]`: anyone can write an issue or a comment, and a step
+  shown under the Hub's name must not send a tester to a site or a grid
+  they don't know (the prompt asks for none, and for no account or
+  password either).
+- **In the background**: a draft can take longer than the proxy in front
+  of the Hub waits for an answer (nginx's 60 seconds), so the page asks
+  again every 3 seconds while it runs, and the QA may leave it. One draft
+  at a time per issue; one under way for 5 minutes is taken for stuck. A
+  failure says why on the page until the next draft (kept in memory: a
+  restart forgets it, and a draft under way).
+- **Kept in the Hub**, one per issue (`qa_drafted_steps`): a redraft
+  replaces it, a failed one keeps the draft before. The Hub writes nothing
+  of it to GitHub. It stands in for the PR's steps on the bench, the test
+  page and the MCP `test_bench` tool, said to be drafted by the Hub, from
+  which PR, at whose ask and with what hint: never as the PR author's. A
+  test following them knows it (`qa_runs.steps_drafted`), and its report
+  says the steps were drafted from the issue and the fix's changes, the fix
+  PR having no How to test. A draft from another fix PR than the one the
+  issue has now stands in no more; once the PR's author writes a How to
+  test, theirs come first again (a test under way is offered them).
+- **Cost**: each draft's tokens are kept with the Showcase's
+  (`showcase_usage`, kind `steps`), and Settings shows them as **QA test
+  steps** ([Showcase](showcase.md#usage-and-cost)). A draft of a mid-sized
+  PR is some 10,000 to 25,000 tokens in, a couple of thousand out: a few
+  cents at list prices.
 
 ## Contribute
 

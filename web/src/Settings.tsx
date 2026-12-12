@@ -360,6 +360,7 @@ const KIND_WORDS: Record<UsageKind, string> = {
   redraft: 'Redrafts',
   plan: 'Release plans',
   backfill: 'Older releases (batch)',
+  steps: 'QA test steps',
 };
 
 /** Dollars, to the cent, or under one; a dash with no price listed. */
@@ -414,8 +415,8 @@ function ShowcaseDrafts() {
     <section className="setting" id="showcase-drafts">
       <h3>Showcase drafts</h3>
       <p className="hint">
-        What the Hub's drafts of Showcase entries used on the Claude API, and what that comes to at Anthropic's list
-        prices: an estimate, the bill is Anthropic's.
+        What the Hub's drafts of Showcase entries, and the QAs' test steps, used on the Claude API, and what that comes
+        to at Anthropic's list prices: an estimate, the bill is Anthropic's.
       </p>
       {months.map((m) => (
         <div key={m.month} className="plan-table-wrap usage-month">

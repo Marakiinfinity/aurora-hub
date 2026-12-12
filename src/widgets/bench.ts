@@ -12,6 +12,7 @@
 import { buildsOf, latestBuilds } from '../domain/builds.js';
 import type { TestStep } from '../domain/pr-description.js';
 import { hasQaLabel } from '../domain/qa.js';
+import type { DraftedSteps } from '../domain/steps-draft.js';
 import { buildCrashes } from './crashes.js';
 import { isEpic } from './epics.js';
 import type { Snapshot } from './model.js';
@@ -67,6 +68,11 @@ export interface BenchItem {
   epic: string | null;
   /** Their test run under way (src/qa/runs.ts): the steps given a result, of all of them; null with none. */
   run: { done: number; total: number } | null;
+  /**
+   * Test steps the Hub drafted at their ask (src/qa/steps-drafter.ts), when
+   * the fix PR gives none: from this fix, or from the issue alone. Null otherwise.
+   */
+  drafted: DraftedSteps | null;
 }
 
 export interface BenchModel {
@@ -90,6 +96,8 @@ export interface BenchModel {
   elsewhere: { number: number; done: number; total: number }[];
   /** Crash signatures reported since the latest nightly (the last week with none), the most reported first. */
   crashes: { signature: string; title: string; url: string; reports: number; isNew: boolean }[];
+  /** Whether this Hub drafts test steps (a Claude API key): the steps a fix PR lacks can be asked for. */
+  drafting: boolean;
 }
 
 const same = (a: string | null | undefined, b: string) => a?.toLowerCase() === b.toLowerCase();
@@ -107,6 +115,9 @@ export function buildBench(
   runs: ReadonlyMap<number, { done: number; total: number }> = new Map(),
   /** When they last reported on each issue from the Hub (src/qa/runs.ts reportedBy). */
   reported: ReadonlyMap<number, string> = new Map(),
+  /** The steps the Hub drafted, by issue (src/qa/steps-drafter.ts draftedStepsOf). */
+  drafted: ReadonlyMap<number, DraftedSteps> = new Map(),
+  drafting = false,
 ): BenchModel {
   const latest = latestBuilds(releases);
   const epics = new Map(snap.board.filter(isEpic).map((b) => [b.number, b.title]));
@@ -116,7 +127,7 @@ export function buildBench(
   const placed = new Set<number>();
   for (const b of snap.board) {
     if (!same(b.qa, login) || !hasQaLabel(b.labels) || isEpic(b)) continue;
-    const { item, place } = placeOf(b, fixes, releases, epics, runs, reported);
+    const { item, place } = placeOf(b, fixes, releases, epics, runs, reported, drafted);
     if (place) placed.add(b.number);
     if (place === 'ready') ready.push(item);
     else if (place === 'notInBuild') notInBuild.push(item);
@@ -159,6 +170,7 @@ export function buildBench(
       .map(([number, p]) => ({ number, ...p }))
       .sort((x, y) => x.number - y.number),
     crashes,
+    drafting,
   };
 }
 
@@ -178,6 +190,7 @@ function placeOf(
   epics: ReadonlyMap<number, string>,
   runs: ReadonlyMap<number, { done: number; total: number }>,
   reported: ReadonlyMap<number, string> = new Map(),
+  drafted: ReadonlyMap<number, DraftedSteps> = new Map(),
 ): { item: BenchItem; place: 'ready' | 'notInBuild' | 'coming' | null } {
   // To test, as Today has it: in Waiting Review, not commented on by them since it got there. A
   // report they posted from the Hub counts at once, before GitHub's webhook brings their comment back.
@@ -200,6 +213,9 @@ function placeOf(
   const fix = open && (!merged || (open.createdAt ?? '') > (merged.mergedAt ?? '')) ? open : (merged ?? null);
   const builds = fix?.mergedAt ? buildsOf(fix.mergedAt, releases) : { nightly: null, stable: null };
   const run = runs.get(b.number) ?? null;
+  // The Hub's steps stand in for a How to test the fix lacks: drafted from this fix, or from the issue alone.
+  const draft = drafted.get(b.number);
+  const stands = !!draft && !fix?.steps.length && (draft.prNumber == null || draft.prNumber === fix?.number);
   const item: BenchItem = {
     number: b.number,
     title: b.title,
@@ -222,6 +238,7 @@ function placeOf(
     stable: build(builds.stable),
     epic: b.parentNumber != null ? (epics.get(b.parentNumber) ?? null) : null,
     run,
+    drafted: stands ? (draft ?? null) : null,
   };
   // Answered by them in Waiting Review: their part done, nothing to show, unless their test is under way.
   if (answered) return { item, place: run ? 'coming' : null };
@@ -244,9 +261,22 @@ export function benchItemOf(
   snap: Snapshot,
   fixes: readonly BenchFix[],
   releases: readonly SnapshotRelease[],
+  drafted: ReadonlyMap<number, DraftedSteps> = new Map(),
 ): BenchItem | null {
   const b = snap.board.find((x) => x.number === number);
   if (!b || !same(b.qa, login) || !hasQaLabel(b.labels) || isEpic(b)) return null;
   const epics = new Map(snap.board.filter(isEpic).map((e) => [e.number, e.title]));
-  return placeOf(b, fixes, releases, epics, new Map()).item;
+  return placeOf(b, fixes, releases, epics, new Map(), new Map(), drafted).item;
+}
+
+/**
+ * The steps a test of it follows: the fix PR's How to test, else the
+ * Hub's draft; a fix with neither gives none. Null with no fix and no draft.
+ */
+export function stepsOf(
+  i: Pick<BenchItem, 'fix' | 'drafted'>,
+): { pr: number | null; steps: TestStep[]; drafted: boolean } | null {
+  if (i.fix?.steps.length) return { pr: i.fix.number, steps: i.fix.steps, drafted: false };
+  if (i.drafted) return { pr: i.fix?.number ?? null, steps: i.drafted.steps, drafted: true };
+  return i.fix ? { pr: i.fix.number, steps: [], drafted: false } : null;
 }
