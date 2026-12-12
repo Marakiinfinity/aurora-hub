@@ -510,8 +510,12 @@ describe('the In the works routes', () => {
     expect((await read('pm')).inTheWorks).toEqual([
       expect.objectContaining({ pr: 5, title: 'Teleports that land', status: 'open', updatedBy: 'pm' }),
     ]);
+    // A dev whose rule doesn't show dana's PR reads its words, not its number; a maintainer, all of it.
     expect((await read('bob')).inTheWorks).toEqual([
-      expect.objectContaining({ title: 'Teleports that land', status: 'open' }),
+      expect.objectContaining({ pr: null, url: null, title: 'Teleports that land', status: 'open' }),
+    ]);
+    expect((await read('max')).inTheWorks).toEqual([
+      expect.objectContaining({ pr: 5, url: 'https://github.com/x/pull/5' }),
     ]);
     // Added again, by someone else: it is there, its words unchanged.
     expect((await send('sky', 'POST', '/api/showcase/works/5', { ...WORDS, title: 'Overwritten' })).statusCode).toBe(
@@ -577,6 +581,14 @@ describe('the In the works routes', () => {
       score: 1,
     });
     expect(bob.next.entries.find((e) => e.prs[0]?.number === 3)?.idea ?? null).toBeNull();
+    // In the works: the idea for whoever sees the PR, none for a reader it is hidden from.
+    await db
+      .update(pullRequests)
+      .set({ closesIssues: [950] })
+      .where(eq(pullRequests.number, 5));
+    expect((await send('sky', 'POST', '/api/showcase/works/5', WORDS)).statusCode).toBe(201);
+    expect((await read('max')).inTheWorks[0]?.idea).toEqual(expect.objectContaining({ id: idea.id }));
+    expect((await read('bob')).inTheWorks[0]?.idea).toBeNull();
   });
 });
 

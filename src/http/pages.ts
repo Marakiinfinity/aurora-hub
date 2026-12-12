@@ -123,7 +123,9 @@ async function ideasByIssue(db: Db) {
     .from(featureIdeas)
     .leftJoin(ideaVotes, eq(ideaVotes.ideaId, featureIdeas.id))
     .where(isNotNull(featureIdeas.issueNumber))
-    .groupBy(featureIdeas.id);
+    .groupBy(featureIdeas.id)
+    // Two ideas of one issue: the first proposed.
+    .orderBy(desc(featureIdeas.id));
   return new Map(rows.map((r) => [r.issue as number, { id: r.id, title: r.title, score: r.score }] as const));
 }
 

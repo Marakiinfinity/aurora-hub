@@ -408,4 +408,6 @@ type, and a blurb), changes them, or takes it out.
 An entry, a roadmap item or an In the works item whose issue came from a
 [Feature idea](ideas.md) (a PR's `Closes` or `Refs`, or the roadmap's
 issue) says so: **Feature idea · +3**, its score, which opens the idea on
-the Ideas page. Everyone sees it.
+the Ideas page. Everyone sees it, except on a roadmap or In the works
+item whose issue or PR the reader's access hides: the Ideas page names an
+idea's issue, so the tag would give its number away.

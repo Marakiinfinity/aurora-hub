@@ -668,7 +668,8 @@ export function buildShowcase({
         status: hidden && status === 'in-progress' ? 'planned' : status,
         url: issue?.url ?? null,
         forCommunity: litOf([r.issue]),
-        idea: ideaOf([r.issue]),
+        // The Ideas page names an idea's issue: none for an issue the reader's access hides.
+        idea: hidden ? null : ideaOf([r.issue]),
       },
     ];
   });
@@ -683,7 +684,10 @@ export function buildShowcase({
       const { addedAt: _, ...item } = w;
       // A PR the reader's access hides: its words, not its number.
       const hidden = !canEdit && !pr?.url;
-      return [{ ...item, pr: hidden ? null : w.pr, status, url: pr?.url ?? null, idea: ideaOfPrs([w.pr]) }];
+      // The Ideas page names an idea's issue: none for a PR the reader's access hides.
+      return [
+        { ...item, pr: hidden ? null : w.pr, status, url: pr?.url ?? null, idea: hidden ? null : ideaOfPrs([w.pr]) },
+      ];
     });
   const draftsOn = canEdit && drafting;
   return {

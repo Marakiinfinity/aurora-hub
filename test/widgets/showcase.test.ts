@@ -434,9 +434,14 @@ describe('In the works', () => {
     });
   });
 
-  it('gives a reader the words alone when their access hides the PR', () => {
-    const m = withWorks({ works: [work(51)], worksPrs: new Map([[51, openPr(null)]]) });
-    expect(m.inTheWorks).toEqual([expect.objectContaining({ pr: null, url: null, title: 'Work 51' })]);
+  it('gives a reader the words alone when their access hides the PR, not its Feature idea', () => {
+    const m = withWorks({
+      works: [work(51)],
+      worksPrs: new Map([[51, openPr(null)]]),
+      names: new Map([[51, [800]]]),
+      ideas: new Map([[800, { id: 7, title: 'Darker nights', score: 4 }]]),
+    });
+    expect(m.inTheWorks).toEqual([expect.objectContaining({ pr: null, url: null, title: 'Work 51', idea: null })]);
     expect(withWorks({ works: [work(51)], worksPrs: new Map([[51, openPr(null)]]) }, true).inTheWorks[0]?.pr).toBe(51);
   });
 
