@@ -11,10 +11,10 @@
 // "mention the keybind"); the readers see them once accepted. An editor
 // plans a release in one call (src/showcase/plan.ts): a headline, its
 // highlights and an order everyone sees once accepted, and the entries that
-// are one feature, each folded from here as by hand. A planner highlights
-// an entry of the next release or a roadmap item for the community managers
-// by hand ("Manually Highlighted", in the issue and PR pages' green): first
-// in their To do, until its release is out. Titles
+// are one feature, each folded from here as by hand. A planner, a dev or a
+// maintainer highlights an entry of the next release or a roadmap item for
+// the community managers by hand ("Manually Highlighted", in the issue and
+// PR pages' green): first in their To do, until its release is out. Titles
 // only, a reader's choice kept in this browser, leaves the blurbs out, on
 // the page and in the copy, as the Viewer's release notes on GitHub read.
 
@@ -398,7 +398,7 @@ function Group({
 }: {
   g: ShowcaseGroup;
   canEdit: boolean;
-  /** Whether the reader highlights its entries for the community managers: a planner, on the next release. */
+  /** Whether the reader highlights its entries for the community managers (a planner, a dev or a maintainer): the next release's. */
   canHighlight?: boolean;
   drafting: boolean;
   /** The releases the page read: a plan is asked of the same. */
@@ -625,7 +625,7 @@ function Entries({
 }) {
   // The auto entry whose hint is being written: one at a time.
   const [hinting, setHinting] = useState<string | null>(null);
-  // The entry a planner is highlighting, or changing the note of: one at a time.
+  // The entry being highlighted, or changing the note of: one at a time.
   const [highlighting, setHighlighting] = useState<string | null>(null);
   const [removed, setRemoved] = useState<Record<string, CommunityHighlight>>({});
   const setBy = useSetBy();
@@ -709,6 +709,7 @@ function Entries({
                         </span>
                       ) : null}
                       {hl.tag}
+                      {!canEdit && hl.star ? <span className="showcase-entry-actions">{hl.star}</span> : null}
                       {canEdit ? (
                         <span className="showcase-entry-actions">
                           {hl.star}
@@ -791,7 +792,7 @@ function Entries({
   );
 }
 
-/** What a planner's highlight reads as: picked by hand, unlike a plan's Highlight, which Claude suggests. */
+/** What a manual highlight reads as: picked by hand, unlike a plan's Highlight, which Claude suggests. */
 const MANUAL = 'Manually Highlighted';
 
 /** Who set a highlight, as the page says it: you, or their name. */
@@ -820,8 +821,8 @@ interface CommunityState {
 }
 
 /**
- * A planner's highlight for the community managers (docs/showcase.md,
- * "Manually Highlighted"), worked into its card rather than a box of its
+ * A highlight for the community managers, a planner's, a dev's or a
+ * maintainer's (docs/showcase.md, "Manually Highlighted"), worked into its card rather than a box of its
  * own: the card's edge and a wash in the issue and PR pages' green, the star
  * among the card's buttons (filled: remove it), a green tag beside the title
  * where a plan's violet Highlight would be, and its note under the
@@ -860,7 +861,7 @@ function communityParts(c: CommunityState) {
     )
   ) : null;
   const tag = h ? (
-    <span className="tag tone-hl" title="A planner picked it for the community managers to write about">
+    <span className="tag tone-hl" title="Picked by hand for the community managers to write about">
       <IconStarFilled size={12} aria-hidden /> {MANUAL}
     </span>
   ) : null;
@@ -1504,6 +1505,7 @@ function Roadmap({
                           </span>
                         ) : null}
                         {hl.tag}
+                        {!canEdit && hl.star ? <span className="showcase-entry-actions">{hl.star}</span> : null}
                         {canEdit ? (
                           <span className="showcase-entry-actions">
                             {hl.star}
