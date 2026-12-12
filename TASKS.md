@@ -398,6 +398,8 @@ The plan of 2026-12-09 to join the reporter's sessions and the agents' API in on
   - To check once a desktop release ships it: on Linux, Start on my PC on an issue makes the task and starts Claude, and the Hub claims it.
 - 🟡 Desktop 0.3.1 (No issue, [PR #189](https://github.com/Marakiinfinity/aurora-hub/pull/189), 2026-12-12; task `desktop-0-3-1`): the version in `desktop/Cargo.toml` for the `desktop-v0.3.1` tag; it ships the one desktop change merged since 0.3.0, Start from the Hub on the Linux AppImage (#188).
   - To check once released: the draft release has the installers; on Linux, the AppImage replaced, My machines shows 0.3.1, then the check of the line above.
+- 🟡 Desktop 0.3.2 (No issue, 2026-12-12; task `desktop-0-3-2`): the version in `desktop/Cargo.toml` for the `desktop-v0.3.2` tag; it ships the one desktop change merged since 0.3.1, Review on my PC (#190).
+  - To check once released: the draft release has the installers; on Linux, the AppImage replaced, My machines shows 0.3.2, then the check of Review on my PC's line under "Agent reporter".
 
 ## Tooling
 
