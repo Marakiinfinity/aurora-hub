@@ -276,7 +276,10 @@ export async function loadTaskPaths(db: Db) {
     .where(sql`jsonb_array_length(coalesce(${agentTasks.paths}, '[]'::jsonb)) > 0`);
 }
 
-/** For the snapshot: each reporter with its owner's login, and its tasks (none: a row with `task` null). */
+/**
+ * For the snapshot: each reporter with its owner's login, and its tasks (none: a row with `task` null).
+ * Raw: its sessions' Remote Control ids are still there, for loadAgentRows to take out.
+ */
 export async function loadAgentTasks(db: Db) {
   return db
     .select({

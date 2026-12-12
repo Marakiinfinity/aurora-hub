@@ -66,7 +66,7 @@ export function MachinesPage({ login }: { login?: string }) {
         ...mine.mainSessions.flatMap((m) => m.sessions.map((s) => `${m.machine}/${s.id}`)),
       ]
     : [];
-  const linkOf = useSessionLinks(sessionKeys.join(' '), sessionKeys.length > 0);
+  const links = useSessionLinks(sessionKeys.join(' '), sessionKeys.length > 0);
   if (error && !data) return <p className="empty page">Your machines could not be read ({String(error)}).</p>;
   if (!data || !login) return <p className="empty page">Loading…</p>;
   const same = (a: string | null | undefined) => a?.toLowerCase() === login.toLowerCase();
@@ -74,12 +74,13 @@ export function MachinesPage({ login }: { login?: string }) {
   const machines = me?.machines ?? [];
   const version = (machine: string) =>
     status?.reporters.find((r) => same(r.login) && r.machine === machine)?.version ?? null;
-  // Sessions on a desktop app's PC that reports, none of them with a link: how to get them.
+  // Sessions on a desktop app's PC that reports, none of them with a link (once the links are read):
+  // how to get them, an update first for an app too old to send them.
   const online = (m: WorkMachine) => Date.now() - Date.parse(m.reportedAt) <= data.offlineMs;
-  const appSessions = machines
-    .filter((m) => online(m) && version(m.machine)?.startsWith('app-'))
-    .flatMap((m) => sessionKeys.filter((k) => k.startsWith(`${m.machine}/`)));
-  const noLink = appSessions.length > 0 && !sessionKeys.some((k) => linkOf(...splitKey(k)));
+  const apps = machines.filter((m) => online(m) && version(m.machine)?.startsWith('app-'));
+  const appSessions = apps.flatMap((m) => sessionKeys.filter((k) => k.startsWith(`${m.machine}/`)));
+  const noLink = links.ready && appSessions.length > 0 && !sessionKeys.some((k) => links.link(...splitKey(k)));
+  const tooOld = apps.some((m) => !sendsLinks(version(m.machine)));
   return (
     <main className="page machines">
       <p className="muted">
@@ -100,14 +101,16 @@ export function MachinesPage({ login }: { login?: string }) {
         <>
           {noLink ? (
             <p className="muted machine-hint">
-              Turn on <b>Enable Remote Control for all sessions</b> in Claude Code (<code>/config</code>, v2.1.199 or
-              later): each of your sessions then opens from here, and from the tray, with <b>Open session</b>.
+              {tooOld ? `Update the desktop app to ${LINKS_FROM} or later, then turn` : 'Turn'} on{' '}
+              <b>Enable Remote Control for all sessions</b> in Claude Code (<code>/config</code>, v2.1.199 or later):
+              your sessions then open at claude.ai with <b>Open session</b>, here and on Today, and a waiting one from
+              the tray.
             </p>
           ) : null}
           {machines.map((m) => (
             <Machine
               key={m.machine}
-              linkOf={linkOf}
+              link={(id: string) => links.link(m.machine, id)}
               person={me}
               m={m}
               version={version(m.machine)}
@@ -131,9 +134,9 @@ function Machine({
   version,
   offline,
   collisions,
-  linkOf,
+  link,
 }: {
-  linkOf: LinkOf;
+  link: (session: string) => string | null;
   person: WorkPerson;
   m: WorkMachine;
   version: string | null;
@@ -181,11 +184,11 @@ function Machine({
               t={t}
               offline={offline}
               collisions={collisions.filter((c) => c.task === t.name)}
-              link={firstLink(t.sessions, (id) => linkOf(machine, id))}
+              link={offline ? null : link(rowSession(t.sessions)?.id ?? '')}
             />
           ))}
           {main.map((s) => (
-            <SessionRow key={s.id} s={s} offline={offline} link={linkOf(machine, s.id)} />
+            <SessionRow key={s.id} s={s} offline={offline} link={offline ? null : link(s.id)} />
           ))}
         </ul>
       ) : (
@@ -293,21 +296,29 @@ function collisionText(c: Collision): string {
   return `${c.with}${where.length ? ` (${[...new Set(where)].join(', ')})` : ''} ${what}`;
 }
 
-type LinkOf = ReturnType<typeof useSessionLinks>;
+/** The desktop app's first version to send a session's Remote Control id. */
+const LINKS_FROM = '0.3.0';
+/** Whether a desktop app's version (`app-0.3.0`) sends them. */
+function sendsLinks(v: string | null): boolean {
+  const [a = 0, b = 0, c = 0] = (v?.replace(/^app-/, '') ?? '').split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const [x = 0, y = 0, z = 0] = LINKS_FROM.split('.').map(Number);
+  return a !== x ? a > x : b !== y ? b > y : c >= z;
+}
+
 const splitKey = (k: string): [string, string] => {
   const at = k.lastIndexOf('/');
   return [k.slice(0, at), k.slice(at + 1)];
 };
 
-/** A task's session to open: the one waiting, else working, else the latest, among those with a link. */
-function firstLink(sessions: WorkSession[], link: (id: string) => string | null): string | null {
+/**
+ * The session a task's line speaks of, and opens: the one waiting, else working, else the latest. Another
+ * of its sessions, connected or not, is never what its button opens.
+ */
+export function rowSession(sessions: WorkSession[]): WorkSession | undefined {
   const rank = { waiting: 0, working: 1, idle: 2 } as const;
-  const linked = sessions.flatMap((s) => {
-    const url = link(s.id);
-    return url ? [{ s, url }] : [];
-  });
-  linked.sort((a, b) => rank[a.s.state] - rank[b.s.state] || (b.s.lastAt ?? '').localeCompare(a.s.lastAt ?? ''));
-  return linked[0]?.url ?? null;
+  return [...sessions].sort(
+    (a, b) => rank[a.state] - rank[b.state] || (b.lastAt ?? '').localeCompare(a.lastAt ?? ''),
+  )[0];
 }
 
 function TaskRow({
@@ -364,7 +375,7 @@ function TaskRow({
       detail={detail.join(' · ') || null}
       since={t.lastActivityAt}
       sinceTitle="Last activity"
-      end={link ? <OpenSession url={link} /> : null}
+      end={link ? <OpenSession url={link} what={`${t.name} · ${t.machine}`} /> : null}
     />
   );
 }
@@ -388,7 +399,7 @@ function SessionRow({ s, offline, link }: { s: WorkSession; offline: boolean; li
       }
       since={s.lastAt}
       sinceTitle="Last event"
-      end={link ? <OpenSession url={link} /> : null}
+      end={link ? <OpenSession url={link} what="main checkout" /> : null}
     />
   );
 }

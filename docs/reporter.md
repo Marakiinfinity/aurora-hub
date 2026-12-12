@@ -82,6 +82,10 @@ sends, and the Hub reads its tasks as telling none of this (unknown, never
   Main's own changes only: a task's edit to a rule file is not behind. The
   app never fetches: it is main as that PC last fetched it.
 
+For each session, its [Hub calls](#hub-calls), its agent's
+[status](#status) and, while connected to Remote Control, its Remote Control
+id ([Open this session](#open-this-session)).
+
 And for the PC: the same rules behind main for the main checkout, and
 whether Claude Code's hook is **on** (every event the app listens to),
 **partial** (some: an older version's, or edited by hand; the app sets it
@@ -168,10 +172,11 @@ sessions go at once, and idle ones after 12 hours.
 
 Sent per session: a short hash of its id, the state, two times, what a
 waiting session waits for (`permission`, `question` or `reply`), the PR
-below and, from the desktop app, its [Hub calls](#hub-calls) and its
-agent's [status](#status).
-Never a prompt, a question, the transcript or the session id itself (the
-reporter only reads the transcript's time).
+below and, from the desktop app, its [Hub calls](#hub-calls), its
+agent's [status](#status) and, while it is connected to Remote Control, its
+Remote Control id ([Open this session](#open-this-session)), which its owner
+alone gets back. Never a prompt, a question, the transcript or Claude Code's
+own session id (the reporter only reads the transcript's time).
 
 ## Live agents
 
@@ -414,15 +419,22 @@ widget, page, push and MCP answer reads (`src/widgets/snapshot.ts`
 owner ([API](api.md#reporter)). Their own sessions then show **Open
 session**:
 
-- on **My machines**, on a task's line (its session waiting first, then
-  working, then the latest) and on a main checkout session's;
+- on **My machines**, on a task's line for the session it speaks of (the
+  one waiting, else working, else the latest) and on a main checkout
+  session's, while the PC reports;
 - on **Today**, on each of their sessions that waits for them, Next action
   included (not under View as);
 - in the desktop app's tray menu, where a waiting session's line opens the
   session itself instead of the Hub.
 
 When none of their sessions on a desktop app's PC that reports has a link,
-My machines says how to connect them. The PowerShell reporter sends none.
+My machines says how to connect them (updating the app first when it is
+older than 0.3.0, the first to send them). The PowerShell reporter sends
+none. A PC offline shows no link: its sessions are its last known state.
+
+A session that disconnects keeps its link until its next event. A `claude`
+started from inside a connected session's shell may inherit its id, and
+open the session that started it.
 
 ## Reviews
 

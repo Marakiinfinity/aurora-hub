@@ -49,18 +49,17 @@ test('a session connected to Remote Control opens from My machines and Today; wi
   };
   const pc = page.locator('section.machine', { has: page.getByRole('heading', { name: 'e2e-remote' }) });
 
-  // Not connected: no link, and how to get one (unless another PC's session has one already).
+  // Not connected: no link, and how to get one (no other test connects a session).
   await send();
   await page.goto('/machines');
   await expect(pc.locator('.row', { hasText: 'rc-task' })).toContainText('Answer Claude: an approval');
   await expect(pc.getByRole('link', { name: 'Open session' })).toHaveCount(0);
-  const links = (await (await page.request.get('/api/work/links')).json()).links as unknown[];
-  if (!links.length) await expect(page.locator('.machine-hint')).toContainText('Enable Remote Control for all sessions');
+  await expect(page.locator('.machine-hint')).toContainText('Enable Remote Control for all sessions');
 
   // Connected: the row opens the session at claude.ai, in a new tab.
   await send('session_01e2eRemote');
   await page.reload();
-  const open = pc.locator('.row', { hasText: 'rc-task' }).getByRole('link', { name: 'Open session' });
+  const open = pc.locator('.row', { hasText: 'rc-task' }).getByRole('link', { name: 'Open session: rc-task' });
   await expect(open).toHaveAttribute('href', 'https://claude.ai/code/session_01e2eRemote');
   await expect(open).toHaveAttribute('target', '_blank');
   await expect(page.locator('.machine-hint')).toHaveCount(0);

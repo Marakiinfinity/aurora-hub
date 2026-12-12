@@ -961,6 +961,13 @@ mod tests {
     #[test]
     fn a_waiting_sessions_line_opens_it_when_linked() {
         assert_eq!(wait_item(None), "open");
+        // A line whose id isn't one opens nothing.
+        assert_eq!(
+            "session:../x"
+                .strip_prefix(SESSION_ITEM)
+                .and_then(sessions::remote_id),
+            None
+        );
         let id = wait_item(Some("session_01x"));
         assert_eq!(id, "session:session_01x");
         // What the menu opens for it.

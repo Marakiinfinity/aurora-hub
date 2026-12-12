@@ -12,8 +12,8 @@ import { agentReporters, agentTasks } from '../../src/db/schema.js';
 import { buildServer } from '../../src/http/server.js';
 import { localBus } from '../../src/redis.js';
 import { upsertRepoInfo } from '../../src/sync/store.js';
-import { loadAgentRows } from '../../src/widgets/snapshot.js';
 import { WidgetService } from '../../src/widgets/service.js';
+import { loadAgentRows } from '../../src/widgets/snapshot.js';
 import { testDb } from '../helpers/db.js';
 
 const REPO = { id: 1000001, owner: 'Aurora-Viewer', name: 'Aurora-Viewer', defaultBranch: 'main' };
@@ -79,7 +79,13 @@ describe('GET /api/work/links', () => {
         {
           name: 'gaze',
           branch: 'feat/gaze',
-          sessions: [session('aaaa', 'session_01AbCd'), session('bbbb', 'https://evil.example/x'), session('cccc')],
+          sessions: [
+            session('aaaa', 'session_01AbCd'),
+            session('bbbb', 'https://evil.example/x'),
+            session('cccc'),
+            session('ffff', `session_${'a'.repeat(101)}`),
+            session('abab', ' session_01pad'),
+          ],
         },
       ],
       sessions: [session('dddd', 'session_02main')],
@@ -114,25 +120,26 @@ describe('GET /api/work/links', () => {
       aaaa: 'session_01AbCd',
       bbbb: null,
       cccc: null,
+      ffff: null,
+      abab: null,
       dddd: 'session_02main',
       eeee: 'session_03bo',
     });
     // …and out of what every widget reads.
     const rows = await loadAgentRows(db);
-    expect(rows.flatMap((r) => [...r.sessions, ...(r.task?.sessions ?? [])]).map((s) => s.id).sort()).toEqual([
-      'aaaa',
-      'bbbb',
-      'cccc',
-      'dddd',
-      'eeee',
-    ]);
+    expect(
+      rows
+        .flatMap((r) => [...(r.sessions ?? []), ...(r.task?.sessions ?? [])])
+        .map((s) => s.id)
+        .sort(),
+    ).toEqual(['aaaa', 'abab', 'bbbb', 'cccc', 'dddd', 'eeee', 'ffff']);
     expect(JSON.stringify(rows)).not.toContain('session_');
     await widgets.refresh();
     expect(JSON.stringify(await widgets.current())).not.toContain('session_');
     // Their Today's waiting sessions carry the short id their links match, not the link.
     const work = await widgets.work({ login: 'alice', roles: ['dev'] });
     const items = work.items.filter((i) => i.reason === 'session');
-    expect(items.map((i) => i.session?.id).sort()).toEqual(['aaaa', 'bbbb', 'cccc', 'dddd']);
+    expect(items.map((i) => i.session?.id).sort()).toEqual(['aaaa', 'abab', 'bbbb', 'cccc', 'dddd', 'ffff']);
     expect(JSON.stringify(work)).not.toContain('session_');
   });
 });

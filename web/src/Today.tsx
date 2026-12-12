@@ -90,9 +90,9 @@ export function TodayPage() {
     .flatMap((g) => g.items)
     .flatMap((i) => (i.reason === 'session' && i.session?.id ? [`${i.session.machine}/${i.session.id}`] : []))
     .join(' ');
-  const linkOf = useSessionLinks(ownSessions, !viewAs && ownSessions !== '');
+  const links = useSessionLinks(ownSessions, !viewAs && ownSessions !== '');
   const sessionLink = (i: WorkItem) =>
-    i.reason === 'session' && i.session ? linkOf(i.session.machine, i.session.id) : null;
+    i.reason === 'session' && i.session ? links.link(i.session.machine, i.session.id) : null;
   if (error && !data) return <p className="empty page">Today could not be read ({String(error)}).</p>;
   if (!data) return <p className="empty page">Loading…</p>;
   const group = (id: TodayGroup['id']) => data.groups.find((g) => g.id === id);
@@ -140,7 +140,7 @@ export function TodayPage() {
     const claim = claimOf(i);
     const seen = i.reason === 'collision' && !i.flags.seen && !viewAs ? <SeenButton itemKey={i.key} /> : null;
     const link = sessionLink(i);
-    const open = link ? <OpenSession url={link} /> : null;
+    const open = link && i.session ? <OpenSession url={link} what={sessionPlace(i.session)} /> : null;
     return claim || star || seen || open ? (
       <>
         {claim}
@@ -443,7 +443,7 @@ function NextAction({ item: i, roles, link }: { item: WorkItem; roles: boolean; 
   // A PR or an issue opens its side panel; a session connected to Remote Control, the session itself.
   // A task, or a session not connected, is on a PC, which its detail names: nothing to open from here.
   const go = link ? (
-    <OpenSession url={link} primary />
+    <OpenSession url={link} what={i.session ? sessionPlace(i.session) : 'Claude'} primary />
   ) : i.pr && n ? (
     <a className="button primary" href={prPath(n)} onClick={openPr(n)}>
       Open #{n}
@@ -713,10 +713,13 @@ export function WorkList({
   );
 }
 
+/** Where a session runs: its task (or the main checkout) and its PC. */
+const sessionPlace = (s: TodaySession) => `${s.task ?? 'main checkout'} · ${s.machine}`;
+
 /** Where a waiting session runs, and what it waits for. */
 function sessionDetail(s: TodaySession): string {
   const what = { question: 'a question', permission: 'an approval', reply: 'a reply' } as const;
-  const place = `${s.task ?? 'main checkout'} · ${s.machine}`;
+  const place = sessionPlace(s);
   return s.waitingFor ? `${what[s.waitingFor]}, ${place}` : place;
 }
 

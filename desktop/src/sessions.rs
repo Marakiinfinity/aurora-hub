@@ -56,7 +56,8 @@ pub struct Record {
 pub const REMOTE_VAR: &str = "CLAUDE_CODE_BRIDGE_SESSION_ID";
 
 /// A Remote Control session id as kept and sent: `session_` and up to 100
-/// letters, digits, `_` or `-`; anything else is none.
+/// letters, digits, `_` or `-`; anything else is none. The Hub checks the same
+/// (src/work/report.ts `REMOTE_ID`, web/src/sessionLinks.tsx `SAFE`).
 pub fn remote_id(v: &str) -> Option<String> {
     let rest = v.trim().strip_prefix("session_")?;
     let ok = !rest.is_empty()
@@ -67,7 +68,8 @@ pub fn remote_id(v: &str) -> Option<String> {
     ok.then(|| format!("session_{rest}"))
 }
 
-/// Where its owner opens the session: in a browser, or the Claude app.
+/// Where its owner opens the session: in a browser, or the Claude app (the
+/// Hub's is src/work/links.ts `remoteUrl`).
 pub fn remote_url(id: &str) -> String {
     format!("https://claude.ai/code/{id}")
 }

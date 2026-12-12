@@ -47,7 +47,7 @@ import {
 } from './model.js';
 import { EMPTY_PHASE2, type Phase2Snapshot } from './phase2.js';
 import { stableReleases } from './releases.js';
-import { type ReviewPosted, reviewersByPr, type SnapshotAgentRow } from './work.js';
+import { type ReviewPosted, reviewersByPr, type SnapshotAgentRow, type SnapshotSession } from './work.js';
 
 /** The configured repository's id, once the backfill or a webhook has stored it. */
 export async function findRepoId(db: Db, owner: string, name: string): Promise<number | null> {
@@ -577,7 +577,7 @@ async function loadLoggedWeek(db: Db, repoId: number, now: Date): Promise<Posted
 }
 
 /** A session as the snapshot holds it: its Remote Control id is its owner's alone (GET /api/work/links). */
-const withoutRemote = (list: AgentSession[]): AgentSession[] => list.map(({ remote: _, ...s }) => s);
+const withoutRemote = (list: AgentSession[]): SnapshotSession[] => list.map(({ remote: _, ...s }) => s);
 
 /** The reporters' tasks, times as ISO; no session's Remote Control id. */
 export async function loadAgentRows(db: Db): Promise<SnapshotAgentRow[]> {

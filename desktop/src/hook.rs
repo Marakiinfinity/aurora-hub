@@ -185,18 +185,30 @@ pub fn record_with(
     let old: Option<Record> = fs::read_to_string(&file)
         .ok()
         .and_then(|s| serde_json::from_str(s.trim_start_matches('\u{feff}')).ok());
+    let remote = remote.and_then(crate::sessions::remote_id);
+    // An event that leaves the session as it is still tells whether it is connected now:
+    // one connected while it waits (`/remote-control`, then away from the PC) gets its link.
+    let left_as_is = |old: Option<Record>| -> std::io::Result<()> {
+        match old {
+            Some(mut o) if o.remote != remote => {
+                o.remote = remote.clone();
+                config::write_atomic(&file, serde_json::to_string(&o)?.as_bytes())
+            }
+            _ => Ok(()),
+        }
+    };
     let (state, waiting_for) = match event {
         "PostToolUse" | "UserPromptSubmit" => ("working".to_string(), None),
         "Notification" => match wait_of(data) {
             // The turn ended a while ago: waiting for a reply, unless a wait is
             // already going on (it keeps its kind and its start).
             Wait::For(Some("reply")) if old.as_ref().is_some_and(|o| o.state == "waiting") => {
-                return Ok(());
+                return left_as_is(old);
             }
             Wait::For(what) => ("waiting".to_string(), what.map(String::from)),
             Wait::Answered => ("working".to_string(), None),
             // Left as it is: a wait going on keeps its start.
-            Wait::Not => return Ok(()),
+            Wait::Not => return left_as_is(old),
         },
         "Stop" | "SessionStart" => ("idle".to_string(), None),
         _ => old
@@ -228,7 +240,7 @@ pub fn record_with(
         at: iso(now),
         pr,
         transcript: data["transcript_path"].as_str().map(String::from),
-        remote: remote.and_then(crate::sessions::remote_id),
+        remote,
     };
     fs::create_dir_all(paths.session_dir())?;
     // Whole or not at all: the tray reads these files every few seconds.
@@ -797,6 +809,21 @@ mod tests {
         record_with(&paths, &config, &ev("Stop"), now, Some(id)).unwrap();
         // Disconnected: the next event drops it.
         record_with(&paths, &config, &ev("Notification"), now, None).unwrap();
+        assert_eq!(remote(), None);
+
+        // Connected while it waits: a reminder that changes nothing else brings the link,
+        // the wait keeping its kind.
+        let mut idle = ev("Notification");
+        idle["notification_type"] = json!("idle_prompt");
+        record_with(&paths, &config, &idle, now, Some(id)).unwrap();
+        let rec = serde_json::from_str::<Record>(&fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(
+            (rec.state.as_str(), rec.waiting_for, rec.remote.as_deref()),
+            ("waiting", None, Some(id))
+        );
+        let mut signed = ev("Notification");
+        signed["notification_type"] = json!("auth_success");
+        record_with(&paths, &config, &signed, now, None).unwrap();
         assert_eq!(remote(), None);
     }
 

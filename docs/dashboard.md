@@ -1257,10 +1257,12 @@ behind main, and its latest calls to the Hub's MCP tools, newest first (_on
 the Hub: drafted on #904, read #904_). Today's My machines counts each PC's tasks at risk. It is drawn from Work in progress's model
 (you, as the card has you) and the Hub status' reporters (their versions).
 A session connected to Remote Control has **Open session** on its line (a
-task's: its session waiting first); when none of yours on a desktop app's PC
+task's: the session the line speaks of, the one waiting, else working, else
+the latest), not on a PC offline; when none of yours on a desktop app's PC
 has one, a line says how to connect them ([Open this
-session](reporter.md#open-this-session)). With no reporter, it says what one adds and how to set one up (the same as
-Settings); with one, **Another PC** offers it again.
+session](reporter.md#open-this-session)). With no reporter, it says what one
+adds and how to set one up (the same as Settings); with one, **Another PC**
+offers it again.
 
 ## Agents
 
