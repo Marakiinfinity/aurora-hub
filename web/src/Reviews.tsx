@@ -3,13 +3,15 @@
 // re-reviews, then PRs tied to a crash, then fixes, then the rest, the ones
 // they claimed first; what already waits on them; the claims gone stale,
 // anyone's; and, folded, what is out of their queue and why. Each PR opens
-// its side panel, where its review is claimed. Read again whenever their
+// its side panel, where its review is claimed; a PR of their queue may be
+// reviewed on one of their PCs (./starts.tsx). Read again whenever their
 // Today is pushed: a PR changed.
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
 import { prPath, signIn } from './route';
+import { ReviewOnPc } from './starts';
 import { Ago, Since } from './time';
 import { setPageTitle } from './title';
 import type { ReviewQueueEntry, ReviewsModel, TodayModel } from './types';
@@ -52,7 +54,7 @@ export function ReviewsPage() {
         {data.queue.length ? (
           <ul className="reviews-list">
             {data.queue.map((e) => (
-              <Row key={e.number} e={e} tag={e.kind} notes={e.notes} />
+              <Row key={e.number} e={e} tag={e.kind} notes={e.notes} onPc />
             ))}
           </ul>
         ) : (
@@ -118,8 +120,21 @@ export function ReviewsPage() {
   );
 }
 
-/** A PR in a list: its number and title (its panel), its author, how long it waits, a tag and notes. */
-function Row({ e, tag, notes = e.notes }: { e: ReviewQueueEntry; tag?: string; notes?: string[] }) {
+/**
+ * A PR in a list: its number and title (its panel), its author, how long it waits, a tag and notes;
+ * `onPc`, a PR of their queue: reviewed on one of their PCs.
+ */
+function Row({
+  e,
+  tag,
+  notes = e.notes,
+  onPc = false,
+}: {
+  e: ReviewQueueEntry;
+  tag?: string;
+  notes?: string[];
+  onPc?: boolean;
+}) {
   const openPr = useOpenPr();
   return (
     <li className="reviews-row">
@@ -143,6 +158,7 @@ function Row({ e, tag, notes = e.notes }: { e: ReviewQueueEntry; tag?: string; n
         )}
         {notes.length ? ` · ${notes.join(' · ')}` : ''}
       </span>
+      {onPc ? <ReviewOnPc n={e.number} /> : null}
     </li>
   );
 }

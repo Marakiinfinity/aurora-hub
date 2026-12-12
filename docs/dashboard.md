@@ -445,7 +445,10 @@ stage, each item once (`web/src/Today.tsx`):
   ([Answer Claude from the Hub](reporter.md#answer-claude-from-the-hub)).
   An issue of yours, or yours to claim, has **Start on my PC** while one of
   your PCs asks for tasks ([Start work from the
-Hub](reporter.md#start-work-from-the-hub)), not under View as.
+Hub](reporter.md#start-work-from-the-hub)), not under View as. A PR next
+  for you to review, in your hands or back for your re-review has **Review
+  on my PC** while one of your PCs takes reviews
+  ([Review on my PC](reporter.md#review-on-my-pc)).
 - **Act now** (the rest of it) and **Up next** in full, each under a heading
   that stays in view while its rows scroll, with an info button that shows
   what the stage holds under it. A stage with nothing is one line. Up next's
@@ -1147,6 +1150,9 @@ Hub](reporter.md#start-work-from-the-hub)). A PR's row carries a
   (their own PR, another's claim, a held re-review), and **Release your
   claim** once their review hands it on; made on GitHub as their
   assignment with `writes.claims` on ([writes](writes.md#review-claims)).
+  **Review on my PC** beside it, while one of their PCs takes reviews,
+  starts Claude on the review there, claimed once started
+  ([Review on my PC](reporter.md#review-on-my-pc)); not under View as.
   On Today, a PR claimed by someone else or held for its previous reviewer
   leaves your next reviews, and the ones you claimed come first ("you
   claimed its review"), the planners' order kept for the rest.
@@ -1272,7 +1278,8 @@ owner's choice: its tiers here, the planners' order on Today):
   The ones you claimed come before all ([review claims](writes.md#review-claims)).
   Each says its tier, its author, how long it waits, and notes: claimed by
   you, last reviewed by someone else, CI waiting for Approve and run or
-  running or none yet, a conflict, the crash issues.
+  running or none yet, a conflict, the crash issues; and **Review on my PC**
+  while one of your PCs takes reviews ([Review on my PC](reporter.md#review-on-my-pc)).
 - **Waiting on you**: your ✅ not merged yet (no commit since, not in the
   merge queue; one you no longer claim said so) and your ⚠️ waiting on a
   decision, nobody having answered since.

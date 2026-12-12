@@ -29,6 +29,7 @@ import { useOpenIssue } from './IssuePanel';
 import { PersonLink } from './PersonLink';
 import { PrTags } from './PrRow';
 import { follow, issuePath, prPath, signIn, useNavigations } from './route';
+import { ReviewOnPc } from './starts';
 import { Ago, Since } from './time';
 import type { PrCheck, PrDetail } from './types';
 import { WhoSeesIt } from './WhoSeesIt';
@@ -448,6 +449,8 @@ function ReviewClaim({ number, claim }: { number: number; claim: NonNullable<PrD
               Claim the review
             </button>
           )}
+          {/* Or on one of their PCs: claimed once Claude started there (./starts.tsx). */}
+          {mine || !claim.refusal ? <ReviewOnPc n={number} /> : null}
           <span className="hint">
             {mine
               ? 'Release it once your review hands it on (❌, ⚠️, changes asked), or if you stop; a ✅ keeps it.'

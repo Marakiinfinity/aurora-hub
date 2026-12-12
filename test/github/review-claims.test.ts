@@ -406,6 +406,12 @@ describe('a review started on a PC', () => {
     await tray(maya, 'PUT', `/api/work/starts/${again.id}`, { machine: 'desk', state: 'started' });
     expect(await rows()).toEqual([]);
     expect((await mine('maya')).starts[0]?.claim).toBe('claimed by tom; ask them before taking it');
+
+    // A Hub that claims no reviews offers none.
+    await build(false);
+    await tray(maya, 'GET', '/api/work/starts/next?machine=desk&can=review');
+    expect(await mine('maya')).toMatchObject({ pcs: ['desk'], reviewPcs: [] });
+    expect((await start('maya', 50)).json()).toMatchObject({ code: 'off' });
   });
 
   it('starts a review already theirs without claiming it again', async () => {

@@ -236,7 +236,13 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
   const now = () => Date.now();
   app.get('/api/work/starts', { preHandler: [app.requireSession, noStore] }, async (req) => {
     const id = user(req).id;
-    return { pcs: starts.pcs(id, now()), reviewPcs: starts.pcs(id, now(), 'review'), starts: starts.of(id, now()) };
+    // Reviews only where the Hub claims them (writes.claims): it claims one once started.
+    const reviews = !!o.reviewStarted && !!o.writes?.claims;
+    return {
+      pcs: starts.pcs(id, now()),
+      reviewPcs: reviews ? starts.pcs(id, now(), 'review') : [],
+      starts: starts.of(id, now()),
+    };
   });
   app.post('/api/work/starts', write, async (req, reply) => {
     const body = startBody.safeParse(req.body);
