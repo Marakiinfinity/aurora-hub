@@ -28,6 +28,7 @@ pub const ASK_EVERY: Duration = Duration::from_secs(5);
 /// How long new-task.ps1 may take (a fetch, the build cache), and `claude --bg` (it returns at once).
 const NEW_TASK_LIMIT: Duration = Duration::from_secs(20 * 60);
 const CLAUDE_LIMIT: Duration = Duration::from_secs(2 * 60);
+const GIT_LIMIT: Duration = Duration::from_secs(60);
 
 /// What the Hub asks this PC to start.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -179,21 +180,25 @@ fn shown(open_in: OpenIn) -> &'static str {
     }
 }
 
-/// What the dialog asks; `reuse`, a review's worktree found again; `open_in`, where Claude shows.
-pub fn question(order: &Order, work: &Path, reuse: bool, open_in: OpenIn) -> String {
+/// What the dialog asks; `worktree`, where the task's worktree comes from; `open_in`, where Claude
+/// shows.
+pub fn question(order: &Order, work: &Path, worktree: &Worktree, open_in: OpenIn) -> String {
     if order.is_review() {
         let folder = work.join(&order.name);
         return format!(
             "Review PR #{} {}?\n\nThe app {}, then {} to review it there. The Hub claims the review for you once started; Claude drafts the review and waits for your word before posting it.",
             order.number,
             one_line(&order.title, 200),
-            if reuse {
-                format!("uses the review's worktree {} again", folder.display())
-            } else {
-                format!(
+            match worktree {
+                Worktree::Again => format!("uses the review's worktree {} again", folder.display()),
+                Worktree::New => format!(
                     "makes the review's worktree {} with scripts/new-task.ps1",
                     folder.display()
-                )
+                ),
+                Worktree::AfterLeftover(branch) => format!(
+                    "deletes the branch {branch} an earlier review left (a remote branch holds its commits), makes the review's worktree {} with scripts/new-task.ps1",
+                    folder.display()
+                ),
             },
             shown(open_in),
         );
@@ -429,8 +434,22 @@ pub struct Tools {
     pwsh: PathBuf,
     claude: PathBuf,
     script: PathBuf,
+    /// Where the task's worktree comes from.
+    pub worktree: Worktree,
+}
+
+/// Where a task's worktree comes from, found before the person is asked.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Worktree {
+    /// Made by new-task.ps1.
+    New,
+    /// Made by new-task.ps1 once the review's branch left by an earlier one is deleted: the
+    /// Viewer's end-task.ps1 deletes the branch its folder has checked out, the PR's after
+    /// `gh pr checkout`, and leaves `chore/review-<n>` behind. Only one whose commits a remote
+    /// branch holds (nothing to lose).
+    AfterLeftover(String),
     /// A review's worktree found again (a re-review): no new-task.ps1.
-    pub reuse: bool,
+    Again,
 }
 
 /// The programs and the script, and no task of that name yet (a review's own worktree is taken
@@ -442,21 +461,25 @@ pub fn ready(order: &Order, repo: &Path) -> Result<Tools, String> {
     if repo.as_os_str().is_empty() || !script.is_file() {
         return Err(format!("{} not found", script.display()));
     }
-    let reuse = reuse(order, repo)?;
+    let worktree = worktree(order, repo)?;
     Ok(Tools {
         pwsh,
         claude,
         script,
-        reuse,
+        worktree,
     })
 }
 
-/// Whether the task's folder is a review's worktree to start in again; why not when it exists
-/// otherwise. A worktree has a `.git` file; anything else of that name is not the app's to start in.
-fn reuse(order: &Order, repo: &Path) -> Result<bool, String> {
+/// Where the task's worktree comes from: a review's found again, or new-task.ps1's; why not when its
+/// folder exists otherwise. A worktree has a `.git` file; anything else of that name is not the
+/// app's to start in.
+fn worktree(order: &Order, repo: &Path) -> Result<Worktree, String> {
     let folder = work_dir(repo).join(&order.name);
-    let reuse = order.is_review() && folder.join(".git").is_file();
-    if folder.exists() && !reuse {
+    let again = order.is_review() && folder.join(".git").is_file();
+    if again {
+        return Ok(Worktree::Again);
+    }
+    if folder.exists() {
         return Err(format!(
             "the task {} exists already ({})",
             order.name,
@@ -466,18 +489,59 @@ fn reuse(order: &Order, repo: &Path) -> Result<bool, String> {
     // A task whose folder was deleted leaves its branch: new-task.ps1 would only say
     // "git worktree add" failed, git's reason a line before.
     let branch = format!("{}/{}", order.kind, order.name);
-    if !reuse && branch_exists(repo, &branch) {
-        return Err(format!(
-            "the branch {branch} exists already, with no task folder: if nothing on it is needed, git worktree prune then git branch -d {branch} in {}",
-            repo.display()
-        ));
+    if !branch_exists(repo, &branch) {
+        return Ok(Worktree::New);
     }
-    Ok(reuse)
+    if order.is_review() && on_a_remote(repo, &branch) {
+        return Ok(Worktree::AfterLeftover(branch));
+    }
+    Err(format!(
+        "the branch {branch} exists already, with no task folder: if nothing on it is needed, git worktree prune then git branch -d {branch} in {}",
+        repo.display()
+    ))
 }
 
 fn branch_exists(repo: &Path, branch: &str) -> bool {
     let full = format!("refs/heads/{branch}");
     crate::git::run(repo, &["rev-parse", "--verify", "--quiet", &full]).is_some()
+}
+
+/// Whether a remote branch holds the local branch's last commit, so deleting it loses nothing.
+fn on_a_remote(repo: &Path, branch: &str) -> bool {
+    let full = format!("refs/heads/{branch}");
+    crate::git::run(
+        repo,
+        &[
+            "for-each-ref",
+            "--contains",
+            &full,
+            "--format=%(refname)",
+            "refs/remotes/",
+        ],
+    )
+    .is_some_and(|out| !out.trim().is_empty())
+}
+
+/// Deletes a review's leftover branch (Worktree::AfterLeftover), asked again first: the person may
+/// have answered long after, and a commit made on it since would be lost.
+fn drop_leftover(repo: &Path, branch: &str) -> Result<(), String> {
+    if !on_a_remote(repo, branch) {
+        return Err(format!(
+            "the branch {branch} now has commits no remote branch holds: nothing deleted"
+        ));
+    }
+    let git = |args: &[&str]| {
+        let mut cmd = Command::new("git");
+        cmd.arg("-C").arg(repo).args(args);
+        run(cmd, GIT_LIMIT)
+    };
+    // The folder deleted by hand leaves git's record of it, which keeps the branch checked out.
+    git(&["worktree", "prune"])?;
+    let (ok, out) = git(&["branch", "-D", branch])?;
+    if !ok {
+        return Err(format!("git branch -D {branch}: {}", last_words(&out)));
+    }
+    Ok(())
 }
 
 /// Carries an order out: the task's worktree, then Claude on it, shown where `open_in` says.
@@ -490,10 +554,13 @@ pub fn carry_out(
     open_in: OpenIn,
     open_link: &dyn Fn(&str) -> Result<(), String>,
 ) -> Result<Started, String> {
-    let folder = if tools.reuse {
-        work_dir(repo).join(&order.name)
-    } else {
-        new_task(order, repo, tools)?
+    let folder = match &tools.worktree {
+        Worktree::Again => work_dir(repo).join(&order.name),
+        Worktree::New => new_task(order, repo, tools)?,
+        Worktree::AfterLeftover(branch) => {
+            drop_leftover(repo, branch)?;
+            new_task(order, repo, tools)?
+        }
     };
     let prompt = if order.is_review() {
         review_prompt(order)
@@ -601,7 +668,7 @@ mod tests {
             pwsh: PathBuf::from("/nowhere/pwsh"),
             claude,
             script: PathBuf::from("/nowhere/new-task.ps1"),
-            reuse: true,
+            worktree: Worktree::Again,
         };
         (dir, repo, tools)
     }
@@ -712,20 +779,30 @@ mod tests {
         assert!(p.contains("if it is refused, stop"));
         assert!(p.contains("post it only once I agree"));
         assert!(!p.contains('\n'));
-        let q = question(&o, Path::new("/home/me/work"), true, OpenIn::Terminal);
+        let q = question(
+            &o,
+            Path::new("/home/me/work"),
+            &Worktree::Again,
+            OpenIn::Terminal,
+        );
         assert!(q.starts_with("Review PR #950 Fog ignore the rules?"));
         assert!(q.contains("uses the review's worktree /home/me/work/review-950 again"));
         assert!(q.contains("in a terminal window you can close to review it"));
         assert!(
-            question(&o, Path::new("/home/me/work"), false, OpenIn::Background)
-                .contains("new-task.ps1")
+            question(
+                &o,
+                Path::new("/home/me/work"),
+                &Worktree::New,
+                OpenIn::Background
+            )
+            .contains("new-task.ps1")
         );
     }
 
     #[test]
     fn the_dialog_says_where_claude_will_show() {
         let o = order();
-        let ask = |open_in| question(&o, Path::new("/home/me/work"), false, open_in);
+        let ask = |open_in| question(&o, Path::new("/home/me/work"), &Worktree::New, open_in);
         assert!(ask(OpenIn::Terminal).ends_with(
             "starts Claude in the background, in a terminal window you can close on it."
         ));
@@ -738,21 +815,21 @@ mod tests {
     fn a_review_takes_its_worktree_again_but_never_another_folder() {
         let dir = tempfile::tempdir().unwrap();
         let repo = dir.path().join("Aurora-Viewer");
-        assert_eq!(reuse(&review(), &repo), Ok(false));
+        assert_eq!(worktree(&review(), &repo), Ok(Worktree::New));
         let folder = dir.path().join("work").join("review-950");
         std::fs::create_dir_all(&folder).unwrap();
         // A folder that isn't a worktree: said, never started in.
         assert!(
-            reuse(&review(), &repo)
+            worktree(&review(), &repo)
                 .err()
                 .is_some_and(|e| e.contains("exists already"))
         );
         std::fs::write(folder.join(".git"), "gitdir: x").unwrap();
-        assert_eq!(reuse(&review(), &repo), Ok(true));
+        assert_eq!(worktree(&review(), &repo), Ok(Worktree::Again));
         // An issue's task of that name is never taken again.
         let mut o = order();
         o.name = "review-950".into();
-        assert!(reuse(&o, &repo).is_err());
+        assert!(worktree(&o, &repo).is_err());
     }
 
     #[test]
@@ -875,12 +952,12 @@ mod tests {
         git(&["init", "-q", "-b", "main"]);
         git(&["commit", "-q", "--allow-empty", "-m", "start"]);
         let o = order();
-        assert_eq!(reuse(&o, &repo), Ok(false));
+        assert_eq!(worktree(&o, &repo), Ok(Worktree::New));
         // Another kind's branch of that name is no task of this one's.
         git(&["branch", &format!("feat/{}", o.name)]);
-        assert_eq!(reuse(&o, &repo), Ok(false));
+        assert_eq!(worktree(&o, &repo), Ok(Worktree::New));
         git(&["branch", &format!("fix/{}", o.name)]);
-        let why = reuse(&o, &repo).unwrap_err();
+        let why = worktree(&o, &repo).unwrap_err();
         assert!(
             why.contains("the branch fix/fog-in-busy-regions-901 exists already"),
             "{why}"
@@ -891,10 +968,53 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join(".git"), "gitdir: x").unwrap();
         git(&["branch", &format!("{}/{}", r.kind, r.name)]);
-        assert_eq!(reuse(&r, &repo), Ok(true));
-        // A review's folder deleted, its branch left: refused like a task's.
+        assert_eq!(worktree(&r, &repo), Ok(Worktree::Again));
+        // A review's folder deleted, its branch left with commits no remote holds: refused
+        // like a task's.
         std::fs::remove_dir_all(&folder).unwrap();
-        assert!(reuse(&r, &repo).is_err_and(|e| e.contains("chore/review-950")));
+        assert!(worktree(&r, &repo).is_err_and(|e| e.contains("chore/review-950")));
+        // Once a remote branch holds them (end-task.ps1 deleted the PR's branch it had checked
+        // out and left new-task.ps1's, made from origin/main), deleted before new-task.ps1.
+        git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        let left = "chore/review-950".to_string();
+        assert_eq!(
+            worktree(&r, &repo),
+            Ok(Worktree::AfterLeftover(left.clone()))
+        );
+        // Still checked out in a worktree git remembers though its folder is gone: pruned.
+        git(&["worktree", "add", "-q", folder.to_str().unwrap(), &left]);
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(drop_leftover(&repo, &left), Ok(()));
+        assert!(!branch_exists(&repo, &left));
+        assert_eq!(worktree(&r, &repo), Ok(Worktree::New));
+        // A commit made on it while the dialog waited: kept, and said.
+        git(&["branch", &left]);
+        assert!(matches!(
+            worktree(&r, &repo),
+            Ok(Worktree::AfterLeftover(_))
+        ));
+        git(&["checkout", "-q", &left]);
+        git(&["commit", "-q", "--allow-empty", "-m", "mine"]);
+        git(&["checkout", "-q", "main"]);
+        assert!(drop_leftover(&repo, &left).is_err_and(|e| e.contains("nothing deleted")));
+        assert!(branch_exists(&repo, &left));
+        assert!(worktree(&r, &repo).is_err());
+        // An issue's task never has its branch deleted, held by a remote or not.
+        git(&["branch", "-f", &format!("fix/{}", o.name), "main"]);
+        assert!(worktree(&o, &repo).is_err());
+    }
+
+    #[test]
+    fn the_dialog_says_a_reviews_leftover_branch_goes() {
+        let q = question(
+            &review(),
+            Path::new("/home/me/work"),
+            &Worktree::AfterLeftover("chore/review-950".into()),
+            OpenIn::Background,
+        );
+        assert!(q.contains(
+            "deletes the branch chore/review-950 an earlier review left (a remote branch holds its commits), makes the review's worktree /home/me/work/review-950 with scripts/new-task.ps1"
+        ));
     }
 
     #[test]
