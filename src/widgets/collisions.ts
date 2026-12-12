@@ -14,6 +14,10 @@
 // the files only for the team (./my-work.ts: a report token anyone may hold
 // could name made-up files to learn which others change). The paths stay on
 // the server: the snapshot's rows never carry them, only these collisions.
+//
+// A collision is one task and one other person; Today shows one item per
+// task, every person it runs into together (TaskCollisions): a task changing
+// files every translation PR changes would be a row per translator.
 // Pure.
 
 import { COLLISION_IGNORE } from '../domain/collision-ignore.js';
@@ -51,10 +55,12 @@ export interface Collision {
   allPaths?: string[];
 }
 
-/** A collision someone marked seen: what it held then, every shared file (`key`: its Today item's). */
+/** A task's collisions someone marked seen: what they held then, every shared file (`key`: its Today item's). */
 export interface CollisionSeen {
   login: string;
   key: string;
+  /** The people it ran into, in lower case. */
+  logins: string[];
   issues: number[];
   prs: number[];
   paths: string[];
@@ -62,20 +68,36 @@ export interface CollisionSeen {
   seenAt: string;
 }
 
-/** A collision's Today item key: its task, and the other person. */
-export const collisionKey = (c: Pick<Collision, 'machine' | 'task' | 'with'>) =>
-  `collision-${c.machine}-${c.task}-${c.with.toLowerCase()}`;
+/** A task's collisions' Today item key: one item per task, whoever it runs into. */
+export const collisionKey = (c: Pick<Collision, 'machine' | 'task'>) => `collision-${c.machine}-${c.task}`;
+
+/** What a task's collisions hold together: whom, which issues, PRs and files (every shared file the server has). */
+export function sharedOf(list: readonly Collision[]): Omit<CollisionSeen, 'login' | 'key' | 'seenAt'> {
+  const union = <T>(pick: (c: Collision) => readonly T[]) => [...new Set(list.flatMap(pick))];
+  const paths = union((c) => c.allPaths ?? c.paths).sort();
+  return {
+    logins: union((c) => [c.with.toLowerCase()]).sort(),
+    issues: union((c) => c.issues).sort((x, y) => x - y),
+    prs: union((c) => c.prs).sort((x, y) => x - y),
+    paths,
+    // Named past the first MAX_SHARED only on the server: the reader's count, the most any of them shares.
+    pathCount: Math.max(paths.length, ...list.map((c) => c.pathCount), 0),
+  };
+}
 
 /**
- * Whether a collision holds nothing more than when it was seen: a new shared
- * issue, PR or file brings it back; one that shrinks stays seen.
+ * Whether a task's collisions hold nothing more than when they were seen: a
+ * new person, shared issue, PR or file brings them back; ones that shrink
+ * stay seen.
  */
-export function stillSeen(c: Collision, seen: CollisionSeen | undefined): boolean {
+export function stillSeen(list: readonly Collision[], seen: CollisionSeen | undefined): boolean {
   if (!seen) return false;
+  const now = sharedOf(list);
   return (
-    c.issues.every((n) => seen.issues.includes(n)) &&
-    c.prs.every((n) => seen.prs.includes(n)) &&
-    (c.allPaths ?? c.paths).every((p) => seen.paths.includes(p))
+    now.logins.every((l) => seen.logins.includes(l)) &&
+    now.issues.every((n) => seen.issues.includes(n)) &&
+    now.prs.every((n) => seen.prs.includes(n)) &&
+    now.paths.every((p) => seen.paths.includes(p))
   );
 }
 
@@ -261,16 +283,29 @@ export function findCollisions(
     );
 }
 
+/** "bo", "bo and cy", "bo, cy and 3 others": the people a task runs into, the first two named. */
+export function peopleWords(logins: readonly string[]): string {
+  if (logins.length <= 2) return logins.join(' and ');
+  const rest = logins.length - 2;
+  return `${logins.slice(0, 2).join(', ')} and ${rest} other${rest === 1 ? '' : 's'}`;
+}
+
 /**
- * "bo is on #904 too, and changes src/hud.rs, src/ui.rs +1 too": a collision
- * in a few words; "bo has PR #47 on the same work" when what they share is
- * one the reader may not see.
+ * "bo is on #904 too, and changes src/hud.rs, src/ui.rs +1 too": a task's
+ * collisions in a few words, everyone it runs into in one line ("bo, cy and
+ * 29 others change …"); "bo has PR #47 on the same work" when what they
+ * share is one the reader may not see. Shared files counted across them all.
  */
-export function collisionWords(c: Collision): string {
-  const on = c.issues.length ? `is on ${c.issues.map((n) => `#${n}`).join(', ')} too` : null;
-  const shown = c.paths.slice(0, 2);
-  const more = c.pathCount - shown.length;
-  const files = c.pathCount ? `changes ${shown.join(', ')}${more > 0 ? ` +${more}` : ''} too` : null;
-  if (!on && !files) return `${c.with} has ${c.prs.map((n) => `PR #${n}`).join(', ')} on the same work`;
-  return `${c.with} ${[on, files].filter(Boolean).join(', and ')}`;
+export function collisionWords(list: readonly Collision[]): string {
+  const one = list.length === 1;
+  const who = peopleWords(list.map((c) => c.with));
+  const { issues, prs, paths, pathCount } = sharedOf(list);
+  const on = issues.length ? `${one ? 'is' : 'are'} on ${issues.map((n) => `#${n}`).join(', ')} too` : null;
+  const shown = paths.slice(0, 2);
+  const more = pathCount - shown.length;
+  const files = pathCount
+    ? `${one ? 'changes' : 'change'} ${shown.join(', ')}${more > 0 ? ` +${more}` : ''} too`
+    : null;
+  if (!on && !files) return `${who} ${one ? 'has' : 'have'} ${prs.map((n) => `PR #${n}`).join(', ')} on the same work`;
+  return `${who} ${[on, files].filter(Boolean).join(', and ')}`;
 }

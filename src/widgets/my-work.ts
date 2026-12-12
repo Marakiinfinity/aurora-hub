@@ -235,8 +235,8 @@ export interface WorkItem {
   report?: { by: string; at: string; url: string | null };
   /** An `agent-draft` item's draft: what it is, and when it was written (#101, PR 10). */
   draft?: { kind: DraftKind; at: string };
-  /** A `collision` item's: whose work runs into their task, on which issues and files (./collisions.ts). */
-  collision?: Collision;
+  /** A `collision` item's: each person whose work runs into their task, on which issues and files (./collisions.ts). */
+  collisions?: Collision[];
 }
 
 export interface MyWork {
@@ -842,29 +842,42 @@ export function buildMyWork(login: string, snap: Snapshot, who: WorkFor = {}): M
   // The shared files for the team alone: a report token anyone may hold could name made-up files to learn
   // which others change (the owner's choice). Marked seen, In flight until it grows.
   const filesShown = onTeam(who.roles);
+  // One item per task, everyone it runs into together: a task changing files every translation PR changes
+  // would be a row per translator.
+  const byTask = new Map<string, { full: Collision[]; shown: Collision[] }>();
   for (const found of who.others ? [] : (snap.collisions ?? [])) {
     if (!same(found.login, login)) continue;
     const c = forReader(found, filesShown);
     if (!c) continue;
-    const row = snap.agents.find((r) => same(r.login, login) && r.machine === c.machine && r.task?.name === c.task);
-    if (!row?.task) continue;
     const key = collisionKey(c);
+    const at = byTask.get(key) ?? { full: [], shown: [] };
+    at.full.push(found);
+    at.shown.push(c);
+    byTask.set(key, at);
+  }
+  for (const [key, { full, shown }] of byTask) {
+    const first = shown[0];
+    if (!first) continue;
+    const row = snap.agents.find(
+      (r) => same(r.login, login) && r.machine === first.machine && r.task?.name === first.task,
+    );
+    if (!row?.task) continue;
     const mark = snap.collisionsSeen?.find((x) => same(x.login, login) && x.key === key);
     // Seen with what the reader may see of it: every shared file, for the team.
-    const seen = stillSeen(filesShown ? found : c, mark);
+    const seen = stillSeen(filesShown ? full : shown, mark);
     (seen ? flight : act).push(
       base({
         key,
         kind: 'task',
         relation: 'author',
         reason: 'collision',
-        why: collisionWords(c),
+        why: collisionWords(filesShown ? full : shown),
         order: rank({ priority: null, priorityRank: null, labels: [], since: NO_TIME }, []),
         rank: null,
         // Grown since it was seen: news again (a notice's key reads it).
         since: mark && !seen ? mark.seenAt : null,
         tasks: [refOf(row, row.task)],
-        collision: c,
+        collisions: shown,
         ...(seen ? { flags: { seen: true as const } } : {}),
       }),
     );

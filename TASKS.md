@@ -378,6 +378,8 @@ The plan of 2026-12-09 to join the reporter's sessions and the agents' API in on
   - ⬜ Later: a task whose folder exists already (in progress) fails instead of starting Claude in it; a background session has no Remote Control link (`claude attach` on the PC).
   - ⬜ Later: requests are held in one Hub process's memory, as the asks are; two PCs under one name both get a request.
   - ⬜ Later: the issue panel offers **Start on my PC** on an issue already yours only; one yours to claim has it on Today.
+- 🟡 Collisions, one item per task (No issue, 2026-12-12; task `collision-per-task`): Today's **Talk it over** was one item per task and other person, so a task changing every locale file and `NOTICE.md` made a row per translator with an open PR. Now one item per task (key `collision-<machine>-<task>`) with everyone it runs into (_bo, cy and 29 others change NOTICE.md, locales/en.ftl +3 too_; the item's `collisions`, one per person), one **Seen it** for them all, back in Act now when a new person, issue, PR or file joins (`collisions_seen.logins`); My machines says **Running into bo, cy and 29 others** and names the first three; the briefing gives the task one line. Migration 0066 (clears the old per-person marks: every collision shows once more).
+  - To check once deployed (migration 0066): a task running into several people's work shows one **Talk it over** row naming them; **Seen it** moves it to In flight, and it comes back when someone new runs into it.
 
 ## Desktop app
 

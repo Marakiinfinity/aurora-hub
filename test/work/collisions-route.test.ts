@@ -92,7 +92,7 @@ async function reportAs(user: typeof ALICE, machine: string, name: string, paths
 }
 
 describe('collisions', () => {
-  it('tells a task the files it shares with a teammate and a PR, and marks one seen from the page', async () => {
+  it('tells a task the files it shares with a teammate and a PR in one item, and marks it seen from the page', async () => {
     const [stored] = await db.select({ files: pullRequests.files }).from(pullRequests);
     expect(stored?.files).toEqual(['src/net.rs']);
 
@@ -103,10 +103,11 @@ describe('collisions', () => {
     const today = async () =>
       (await app.inject({ url: '/api/widgets/today', cookies: { [SESSION_COOKIE]: cookie } })).json() as TodayModel;
     const items = (await today()).groups.flatMap((g) => g.items).filter((i) => i.reason === 'collision');
+    // One item for the task, everyone it runs into together.
     expect(items.map((i) => [i.key, i.stage, i.why])).toEqual([
-      ['collision-desk-gaze-bo', 'act', 'bo changes src/hud.rs too'],
-      ['collision-desk-gaze-cy', 'act', 'cy changes src/net.rs too'],
+      ['collision-desk-gaze', 'act', 'bo and cy change src/hud.rs, src/net.rs too'],
     ]);
+    expect(items[0]?.collisions?.map((c) => c.with)).toEqual(['bo', 'cy']);
 
     const seen = (key: string, headers: Record<string, string> = { origin: PUBLIC }) =>
       app.inject({
@@ -116,22 +117,28 @@ describe('collisions', () => {
         cookies: { [SESSION_COOKIE]: cookie },
         payload: { key },
       });
-    expect((await seen('collision-desk-gaze-bo', {})).statusCode).toBe(403);
-    expect((await seen('collision-desk-gaze-nobody')).statusCode).toBe(404);
-    expect((await seen('collision-desk-gaze-bo')).statusCode).toBe(204);
+    expect((await seen('collision-desk-gaze', {})).statusCode).toBe(403);
+    expect((await seen('collision-desk-nothing')).statusCode).toBe(404);
+    expect((await seen('collision-desk-gaze')).statusCode).toBe(204);
     await widgets.refresh();
     const after = (await today()).groups.flatMap((g) => g.items).filter((i) => i.reason === 'collision');
     expect(after.map((i) => [i.key, i.stage, i.flags.seen ?? false])).toEqual([
-      ['collision-desk-gaze-cy', 'act', false],
-      ['collision-desk-gaze-bo', 'flight', true],
+      ['collision-desk-gaze', 'flight', true],
     ]);
 
-    // Bo starts on another file alice changes: back in Act now.
+    // Bo starts on a file cy already shares with alice: nothing new for the task, still seen.
     await reportAs(BO, 'pc', 'fog', ['src/hud.rs', 'src/net.rs']);
     await widgets.refresh();
-    const grown = (await today()).groups.flatMap((g) => g.items).find((i) => i.key === 'collision-desk-gaze-bo');
+    const item = async () =>
+      (await today()).groups.flatMap((g) => g.items).find((i) => i.key === 'collision-desk-gaze');
+    expect((await item())?.stage).toBe('flight');
+    // A file nobody shared yet: back in Act now.
+    await reportAs(ALICE, 'desk', 'gaze', ['src/hud.rs', 'src/net.rs', 'src/ui.rs']);
+    await reportAs(BO, 'pc', 'fog', ['src/hud.rs', 'src/net.rs', 'src/ui.rs']);
+    await widgets.refresh();
+    const grown = await item();
     expect(grown?.stage).toBe('act');
-    expect(grown?.why).toBe('bo changes src/hud.rs, src/net.rs too');
+    expect(grown?.why).toBe('bo and cy change src/hud.rs, src/net.rs +1 too');
     // Nothing of it in the rows of the snapshot everyone's Work in progress reads.
     const work = await app.inject({ url: '/api/widgets/work', cookies: { [SESSION_COOKIE]: cookie } });
     expect(work.body).not.toContain('src/hud.rs');

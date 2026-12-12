@@ -359,20 +359,25 @@ not see is left out; a collision left with nothing goes. Nobody else sees
 it: their person page, a planner's View as and the Priorities page leave it
 out. Where:
 
-- **Today**: an Act now item, **Talk it over**: _bo is on #904 too, and
-  changes src/hud.rs too_, until one of the tasks ends, moves off it, or
-  goes quiet. **Seen it** (`PUT /api/work/collisions/seen`) moves it to In
-  flight (_Seen: still running into them_) until it grows: a new shared
-  issue, PR or file (every shared file counts, not only the 20 named)
-  brings it back to Act now (the owner's choice); one that shrinks stays
-  seen. Marks of collisions gone are dropped at the next **Seen it**.
-  Settings › Notifications can announce one, and one that grows back is
-  announced again.
-- **My machines**: on the task's line, **Running into bo**, with the other's
-  branch and PRs.
+- **Today**: one Act now item per task, **Talk it over**, with everyone the
+  task runs into: _bo is on #904 too, and changes src/hud.rs too_, or for
+  several people _bo, cy and 29 others change NOTICE.md, locales/en.ftl +3
+  too_ (a task changing files every translation PR changes would otherwise
+  be a row per translator), until each of the tasks it runs into ends,
+  moves off it, or goes quiet. **Seen it**
+  (`PUT /api/work/collisions/seen`) moves it to In flight (_Seen: still
+  running into them_) until it grows: a new person, shared issue, PR or
+  file (every shared file counts, not only the 20 named) brings it back
+  to Act now (the owner's choice); one that shrinks stays seen. Marks of
+  collisions gone are dropped at the next **Seen it**. Settings ›
+  Notifications can announce one, and one that grows back is announced
+  again.
+- **My machines**: on the task's line, **Running into bo** (**Running into
+  bo, cy and 29 others**), with the first three people's branches and PRs.
 - The task's [briefing](#briefing): _This task: bo is on #904 too, and
   changes src/hud.rs too: agree with your human on who changes what before
-  going on_. Only a login, numbers and plain paths (no space), five at most.
+  going on_, one line for everyone it runs into. Only logins, numbers and
+  plain paths (no space), five at most.
 
 ## Lanes
 
