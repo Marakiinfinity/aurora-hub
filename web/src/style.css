@@ -6188,3 +6188,72 @@ button.hp-opt:hover {
     display: none;
   }
 }
+
+/* An ask of Claude's to answer from the Hub (web/src/asks.tsx), under its session's row. */
+.ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: var(--sp-2) 0 var(--sp-1);
+  padding: var(--sp-3);
+  border-left: 3px solid var(--amber);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.ask-title {
+  margin: 0;
+  font-weight: 600;
+}
+.ask-error {
+  margin: 0;
+  color: var(--danger);
+}
+.ask-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-13);
+}
+.ask-code {
+  margin: 0;
+  max-height: 16em;
+  overflow: auto;
+  padding: var(--sp-2);
+  border-radius: var(--radius);
+  background: var(--surface-0);
+  font-family: ui-monospace, monospace;
+  font-size: var(--fs-13);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ask-question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ask-legend {
+  margin-bottom: var(--sp-1);
+  padding: 0;
+}
+.ask-option {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  cursor: pointer;
+}
+.ask-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+.ask-deny-note {
+  display: flex;
+  flex: 1 1 16em;
+  flex-direction: column;
+  gap: var(--sp-1);
+  font-size: var(--fs-13);
+  color: var(--muted);
+}
