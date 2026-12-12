@@ -621,8 +621,10 @@ fn spawn_asker(shared: State) {
             std::thread::sleep(ASKS_EVERY);
             let config = config::load(&shared.paths);
             let dir = shared.paths.asks_dir();
+            // Read either way: it takes away what hooks killed with their session left.
+            let held = asks::pending(&dir, std::time::SystemTime::now());
             let asks = if config.answer_from_hub() {
-                asks::pending(&dir, std::time::SystemTime::now())
+                held
             } else {
                 Vec::new()
             };

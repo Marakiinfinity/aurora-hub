@@ -33,7 +33,7 @@ import { collisionKey } from '../widgets/collisions.js';
 import type { Snapshot } from '../widgets/model.js';
 import type { MyWork } from '../widgets/my-work.js';
 import { actAnswer } from './act.js';
-import { AskStore, answerBody, asksBody } from './asks.js';
+import { AskStore, answerBody, asksBody, readAsks } from './asks.js';
 import { buildBriefing } from './briefing.js';
 import { buildLanes, LANE_DAYS, type LanePrInput, loadSpans } from './lanes.js';
 import { loadLinks } from './links.js';
@@ -180,7 +180,10 @@ export async function registerWork(app: FastifyInstance, o: WorkRouteOptions) {
         return reply.code(400).send({ error: `${first?.path.join('.') || 'body'}: ${first?.message ?? 'invalid'}` });
       }
       const user = req.user as SessionUser;
-      return { answers: asks.pass(user.id, parsed.data.machine, parsed.data.asks, now().getTime()) };
+      const { asks: list, refused } = readAsks(parsed.data.asks);
+      const answers = asks.pass(user.id, parsed.data.machine, list, now().getTime());
+      if (!answers) return reply.code(429).send({ error: 'asks on too many PCs at once' });
+      return { answers, refused };
     },
   );
   app.get('/api/work/asks', { preHandler: app.requireSession }, async (req, reply) => {

@@ -12,7 +12,7 @@ import { buildServer } from '../../src/http/server.js';
 import { localBus } from '../../src/redis.js';
 import { upsertRepoInfo } from '../../src/sync/store.js';
 import { WidgetService } from '../../src/widgets/service.js';
-import { ASK_FRESH_MS, ASK_WINDOW_MS, type Ask, AskStore, misfit } from '../../src/work/asks.js';
+import { ASK_FRESH_MS, ASK_WINDOW_MS, type Ask, AskStore, answerBody, misfit } from '../../src/work/asks.js';
 import { testDb } from '../helpers/db.js';
 
 const id = (c: string) => c.repeat(32);
@@ -67,9 +67,20 @@ describe('AskStore', () => {
     s.pass(1, 'desk', [command('a')], 0);
     expect(s.of(1, ASK_FRESH_MS + 1)).toEqual([]);
     expect(s.answer(1, id('a'), { behavior: 'allow' }, ASK_FRESH_MS + 1)).toMatchObject({ code: 404 });
-    s.pass(1, 'desk', [command('a')], 0);
+    // Passed all along: gone after the hour all the same.
+    for (let t = 0; t < ASK_WINDOW_MS; t += 20_000) s.pass(1, 'desk', [command('a')], t);
+    expect(s.of(1, ASK_WINDOW_MS - 20_000)).toHaveLength(1);
     s.pass(1, 'desk', [command('a')], ASK_WINDOW_MS);
     expect(s.of(1, ASK_WINDOW_MS)).toEqual([]);
+  });
+
+  it('takes asks from ten PCs of a person at most', () => {
+    const s = new AskStore();
+    for (let i = 0; i < 10; i++) expect(s.pass(1, `pc-${i}`, [command('a')], 0)).toEqual([]);
+    expect(s.pass(1, 'pc-10', [command('a')], 0)).toBeNull();
+    // Someone else's PCs don't count; nor PCs that stopped passing.
+    expect(s.pass(2, 'pc-10', [command('a')], 0)).toEqual([]);
+    expect(s.pass(1, 'pc-10', [command('a')], ASK_FRESH_MS + 1)).toEqual([]);
   });
 
   it('allows only what was shown whole, and answers a question with one of its options', () => {
@@ -77,6 +88,10 @@ describe('AskStore', () => {
     const long = command('a', { detail: { kind: 'command', command: 'x', cut: true } });
     expect(misfit(long, { behavior: 'allow' })).toMatch(/on the PC/);
     expect(misfit(long, { behavior: 'deny' })).toBeNull();
+    const url = command('a', { tool: 'WebFetch', detail: { kind: 'url', url: 'https://a', cut: true } });
+    expect(misfit(url, { behavior: 'allow' })).toMatch(/on the PC/);
+    const file = command('a', { tool: 'Write', detail: { kind: 'file', path: '/a', change: 'x', cut: true } });
+    expect(misfit(file, { behavior: 'allow' })).toMatch(/on the PC/);
     expect(misfit(command('a'), { behavior: 'allow', message: 'x' })).toMatch(/note/);
     expect(misfit(command('a'), { behavior: 'allow', answers: { a: 'b' } })).toMatch(/questions/);
     expect(misfit(colour, { behavior: 'allow', answers: { 'Red or blue?': 'Blue' } })).toBeNull();
@@ -136,7 +151,10 @@ describe('the asks endpoints', () => {
 
   it('passes asks to their owner alone and their answer back', async () => {
     const alice = await tokenOf(ALICE);
-    expect((await pass(alice, { machine: 'desk', asks: [command('a'), colour] })).json()).toEqual({ answers: [] });
+    expect((await pass(alice, { machine: 'desk', asks: [command('a'), colour] })).json()).toEqual({
+      answers: [],
+      refused: 0,
+    });
     const read = async (who: typeof ALICE) =>
       app.inject({ url: '/api/work/asks', cookies: { [SESSION_COOKIE]: await cookieOf(who) } });
     const mine = await read(ALICE);
@@ -164,6 +182,8 @@ describe('the asks endpoints', () => {
     expect((await answer(ALICE, id('a'), { behavior: 'allow' }, null)).statusCode).toBe(403);
     expect((await answer(BO, id('a'), { behavior: 'allow' })).statusCode).toBe(404);
     expect((await answer(ALICE, id('a'), { behavior: 'maybe' })).statusCode).toBe(400);
+    // A note's escapes reach Claude as spaces.
+    expect(answerBody.parse({ behavior: 'deny', message: ' no\u001b[31m\u202ehere ' }).message).toBe('no [31m here');
     expect((await answer(ALICE, id('b'), { behavior: 'allow', answers: { 'Red or blue?': 'Green' } })).statusCode).toBe(
       400,
     );
@@ -177,6 +197,7 @@ describe('the asks endpoints', () => {
         { id: id('a'), behavior: 'allow' },
         { id: id('b'), behavior: 'allow', answers: { 'Red or blue?': 'Blue' } },
       ],
+      refused: 0,
     });
     // The PC took them: gone.
     await pass(alice, { machine: 'desk', asks: [] });
@@ -186,9 +207,12 @@ describe('the asks endpoints', () => {
     expect(JSON.stringify(await widgets.current())).not.toContain('mkdir');
   });
 
-  it('refuses an ask it could not show as it is', async () => {
+  it('leaves out an ask it could not show as it is, and keeps the others', async () => {
     const alice = await tokenOf(ALICE);
     const bad = [
+      // A right-to-left override would show a command other than the one run.
+      command('a', { detail: { kind: 'command', command: 'echo \u202etxt.exe' } }),
+      command('a', { detail: { kind: 'command', command: 'a\u200bb' } }),
       command('a', { id: 'A'.repeat(32) }),
       command('a', { session: 'session_x' }),
       command('a', { detail: { kind: 'command', command: 'echo \u001b[31m' } }),
@@ -196,7 +220,11 @@ describe('the asks endpoints', () => {
       { ...colour, detail: { kind: 'questions', questions: [] } },
       command('a', { detail: { kind: 'command', command: 'x'.repeat(8001) } }),
     ];
-    for (const ask of bad) expect((await pass(alice, { machine: 'desk', asks: [ask] })).statusCode).toBe(400);
+    const res = await pass(alice, { machine: 'desk', asks: [...bad, command('c')] });
+    expect(res.json()).toEqual({ answers: [], refused: bad.length });
+    const cookie = await cookieOf(ALICE);
+    const mine = await app.inject({ url: '/api/work/asks', cookies: { [SESSION_COOKIE]: cookie } });
+    expect(mine.json().asks.map((a: { id: string }) => a.id)).toEqual([id('c')]);
     // A command over lines is shown as it is.
     expect(
       (

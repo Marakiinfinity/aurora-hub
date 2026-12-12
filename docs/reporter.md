@@ -453,17 +453,25 @@ first wins, the terminal or the Hub (tried on Claude Code 2.1.331: the
 dialog shows at once, a terminal answer runs at once, a hook that ends
 with nothing to say or fails leaves the dialog waiting).
 
-- **What the Hub gets**, for the session's owner only: the tool, and for a
-  command its text and description, for a file its path (never what would
-  be written in it), for an address the address, for any other tool its
-  input as JSON, cut at 2,000 characters (a command at 8,000), or Claude's
-  questions with their options. A question allowing several answers, or a
-  plan to approve, stays on the PC.
+- **What the Hub gets**, for the session's owner only: all an Allow would
+  run. For a command its text, its description and any other field of the
+  call (`dangerouslyDisableSandbox`, `run_in_background`); for Claude's file
+  tools (Read, Write, Edit, MultiEdit, NotebookEdit) the path and what the
+  file would get; for WebFetch the address; for any other tool its whole
+  input as JSON; or Claude's questions with their options. A command and
+  what a file gets are cut at 8,000 characters, the rest at 2,000: what was
+  cut can only be denied from the Hub. A question allowing several answers,
+  a plan to approve, and a text with an invisible character (a bidi
+  override, a zero-width one: what is shown could differ from what runs)
+  stay on the PC; another tool's input shows those escaped.
 - **The way**: the hook writes it in a file of its own (`asks/`, beside the
   sessions'), the tray passes the PC's whole list every 2 seconds while one
   waits (`PUT /api/work/asks`), the owner reads them (`GET /api/work/asks`)
   and answers one (`POST /api/work/asks/:id/answer`), and the tray's next
-  pass takes the answer back to the hook ([API](api.md#reporter)). The Hub
+  pass takes the answer back to the hook ([API](api.md#reporter)). An ask
+  the Hub can't show is left out alone, at most 20 a PC and 10 PCs a person
+  at once. Two PCs under one name share their asks, as they share their
+  reports: name each PC its own. The Hub
   holds them in memory alone, never in the database nor the snapshot: gone
   once the PC no longer holds them, after an hour, or when the PC stops
   passing for 30 seconds. A Hub restart forgets them; the tray passes them
@@ -472,7 +480,9 @@ with nothing to say or fails leaves the dialog waiting).
   **Today** and on Next action, not under View as. **Allow…** asks again
   (_Allow it once on desk, as shown above?_), **Deny…** takes a note for
   Claude, a question takes one of its options (**Send answer**) or a
-  **Decline…**. A command or input cut short can only be denied there.
+  **Decline…**. What was cut short can only be denied there. An answer
+  the PC can't give (the Hub and the app disagree on it) takes the ask back
+  to the terminal.
 - **Never a standing rule**: an answer allows that call once, as **Yes**
   in the terminal does, and nothing the Hub sends changes the PC's
   permissions.

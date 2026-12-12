@@ -33,11 +33,14 @@ const POLL: Duration = Duration::from_millis(500);
 const BEAT: Duration = Duration::from_secs(5);
 /// An ask whose hook has not told it still waits for this long is gone (a hook killed with its session).
 const STALE: Duration = Duration::from_secs(20);
-/// What is kept of a command, a question's text, any other input: longer is cut, and a cut
-/// command can only be denied from the Hub (the person would allow what they can't see).
+/// What is kept of a command or of what a file would get, of any other text: longer is cut, and
+/// what is cut can only be denied from the Hub (the person would allow what they can't see).
+/// Counted in UTF-16 units, as the Hub counts them (src/work/asks.ts).
 const COMMAND_MAX: usize = 8000;
 const TEXT_MAX: usize = 2000;
 const NOTE_MAX: usize = 500;
+/// The most asks the tray sends at once, as the Hub takes them.
+const PASS_MAX: usize = 20;
 
 /// What Claude waits for an answer on, as the Hub shows it to the session's owner.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -55,26 +58,39 @@ pub struct Ask {
     pub at: String,
 }
 
+/// Everything the call would do, shown whole or marked `cut`: an Allow runs all of it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Detail {
-    /// A shell command; `cut` when longer than what is kept.
+    /// A shell command, its description, and any other field of its call (as JSON:
+    /// `dangerouslyDisableSandbox`, `run_in_background`).
     #[serde(rename_all = "camelCase")]
     Command {
         command: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         description: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        extra: Option<String>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         cut: bool,
     },
-    /// A file to read, write or edit: its path only, never its contents.
+    /// A file Claude's own tools read, write or edit, and what it would get.
+    #[serde(rename_all = "camelCase")]
     File {
         path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        change: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        cut: bool,
     },
+    /// An address WebFetch would read.
+    #[serde(rename_all = "camelCase")]
     Url {
         url: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        cut: bool,
     },
-    /// Any other tool's input, as JSON, cut.
+    /// Any other tool's whole input, as JSON.
     #[serde(rename_all = "camelCase")]
     Input {
         text: String,
@@ -82,9 +98,7 @@ pub enum Detail {
         cut: bool,
     },
     /// Claude's own questions, each answered by one of its options.
-    Questions {
-        questions: Vec<Question>,
-    },
+    Questions { questions: Vec<Question> },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -118,86 +132,197 @@ pub struct Answer {
     pub answers: Option<Map<String, Value>>,
 }
 
+/// Unicode's format characters (Cf): invisible, they could make what is shown differ from
+/// what runs (bidi overrides, zero-width ones). The Hub refuses them too (`\p{Cf}`).
+fn invisible(c: char) -> bool {
+    matches!(c,
+        '\u{00AD}' | '\u{0600}'..='\u{0605}' | '\u{061C}' | '\u{06DD}' | '\u{070F}'
+        | '\u{0890}'..='\u{0891}' | '\u{08E2}' | '\u{180E}' | '\u{200B}'..='\u{200F}'
+        | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{206F}'
+        | '\u{FEFF}' | '\u{FFF9}'..='\u{FFFB}' | '\u{110BD}' | '\u{110CD}'
+        | '\u{13430}'..='\u{1343F}' | '\u{1BCA0}'..='\u{1BCA3}' | '\u{1D173}'..='\u{1D17A}'
+        | '\u{E0001}' | '\u{E0020}'..='\u{E007F}')
+}
+
+/// Shown as it is: no invisible character, no control character but, with `lines`, line
+/// breaks and tabs.
+fn shown_as_is(s: &str, lines: bool) -> bool {
+    s.chars().all(|c| {
+        !invisible(c) && c != '\u{7f}' && (c >= ' ' || (lines && matches!(c, '\t' | '\n' | '\r')))
+    })
+}
+
+/// At most `max` UTF-16 units; `true` when cut.
 fn cut(s: &str, max: usize) -> (String, bool) {
-    match s.char_indices().nth(max) {
-        Some((i, _)) => (s[..i].to_string(), true),
-        None => (s.to_string(), false),
+    let mut units = 0;
+    for (i, c) in s.char_indices() {
+        units += c.len_utf16();
+        if units > max {
+            return (s[..i].to_string(), true);
+        }
+    }
+    (s.to_string(), false)
+}
+
+/// A text field as Claude gave it (not trimmed: a question's text is its answer's key),
+/// none when empty; refused (Err) when it can't be shown as it is.
+fn field(v: &Value, lines: bool) -> Result<Option<&str>, ()> {
+    match v.as_str() {
+        Some(s) if !s.trim().is_empty() => shown_as_is(s, lines).then_some(Some(s)).ok_or(()),
+        _ => Ok(None),
     }
 }
 
-fn text_of(v: &Value) -> Option<String> {
-    v.as_str()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(String::from)
+/// A field shown cut if long: refused when not shown as it is.
+fn shown(v: &Value, lines: bool, max: usize) -> Result<Option<(String, bool)>, ()> {
+    Ok(field(v, lines)?.map(|s| cut(s, max)))
 }
 
-/// What the Hub is shown of a request; None for one it can't answer, left to the terminal:
-/// a question with several answers to pick (its answer's form is not known), a plan to approve.
+/// JSON with every control and invisible character escaped: the same value, all of it visible.
+fn visible_json(v: &Value) -> Option<String> {
+    let raw = serde_json::to_string(v).ok()?;
+    let mut out = String::with_capacity(raw.len());
+    for c in raw.chars() {
+        if invisible(c) || c == '\u{7f}' {
+            for u in c.encode_utf16(&mut [0; 2]) {
+                out.push_str(&format!("\\u{u:04x}"));
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    Some(out)
+}
+
+const FILE_TOOLS: [&str; 5] = ["Read", "Write", "Edit", "MultiEdit", "NotebookEdit"];
+
+/// What would be written in the file: the whole of it, or each edit's text and its replacement.
+fn change_of(tool: &str, input: &Value) -> Result<Option<String>, ()> {
+    let edit = |e: &Value| -> Result<String, ()> {
+        let old = field(&e["old_string"], true)?.unwrap_or("");
+        let new = e["new_string"].as_str().unwrap_or("");
+        if !shown_as_is(new, true) {
+            return Err(());
+        }
+        let every = if e["replace_all"].as_bool() == Some(true) {
+            " (every one)"
+        } else {
+            ""
+        };
+        Ok(format!("Replace{every}:\n{old}\nWith:\n{new}"))
+    };
+    let whole = |v: &Value| -> Result<Option<String>, ()> {
+        match v.as_str() {
+            Some(s) if shown_as_is(s, true) => Ok(Some(s.to_string())),
+            Some(_) => Err(()),
+            None => Ok(None),
+        }
+    };
+    match tool {
+        "Write" => whole(&input["content"]),
+        "Edit" => edit(input).map(Some),
+        "MultiEdit" => Ok(Some(
+            input["edits"]
+                .as_array()
+                .ok_or(())?
+                .iter()
+                .map(edit)
+                .collect::<Result<Vec<_>, _>>()?
+                .join("\n\n"),
+        )),
+        "NotebookEdit" => whole(&input["new_source"]),
+        _ => Ok(None),
+    }
+}
+
+/// What the Hub is shown of a request; None for one it can't show, left to the terminal: a
+/// question with several answers to pick (its answer's form is not known), a plan to approve,
+/// a text with an invisible character.
 pub fn detail_of(tool: &str, input: &Value) -> Option<Detail> {
     match tool {
         "AskUserQuestion" => {
             let list = input["questions"].as_array()?;
-            let mut questions = Vec::new();
+            if list.is_empty() || list.len() > 10 {
+                return None;
+            }
+            let mut questions: Vec<Question> = Vec::new();
             for q in list {
                 if q["multiSelect"].as_bool() == Some(true) {
                     return None;
                 }
-                let options: Vec<Choice> = q["options"]
-                    .as_array()?
-                    .iter()
-                    .map(|o| {
-                        Some(Choice {
-                            label: cut(&text_of(&o["label"])?, 200).0,
-                            description: text_of(&o["description"]).map(|d| cut(&d, 500).0),
-                        })
-                    })
-                    .collect::<Option<_>>()?;
-                // A label cut short could not be given back as Claude's own.
-                let question = text_of(&q["question"])?;
-                if options.is_empty() || question.chars().count() > TEXT_MAX {
+                let raw = q["options"].as_array()?;
+                if raw.is_empty() || raw.len() > 10 {
                     return None;
                 }
-                if options
-                    .iter()
-                    .zip(q["options"].as_array()?)
-                    .any(|(c, o)| o["label"].as_str().map(str::trim) != Some(c.label.as_str()))
-                {
+                let mut options: Vec<Choice> = Vec::new();
+                for o in raw {
+                    // A label is given back as it is: never cut.
+                    let label = field(&o["label"], false).ok()??;
+                    if cut(label, 200).1 || options.iter().any(|c| c.label == label) {
+                        return None;
+                    }
+                    options.push(Choice {
+                        label: label.to_string(),
+                        description: shown(&o["description"], true, 500).ok()?.map(|d| d.0),
+                    });
+                }
+                let question = field(&q["question"], true).ok()??;
+                if cut(question, TEXT_MAX).1 || questions.iter().any(|x| x.question == question) {
                     return None;
                 }
                 questions.push(Question {
-                    question,
-                    header: text_of(&q["header"]).map(|h| cut(&h, 100).0),
+                    question: question.to_string(),
+                    header: shown(&q["header"], false, 100).ok()?.map(|h| h.0),
                     options,
                 });
             }
-            (!questions.is_empty() && questions.len() <= 10)
-                .then_some(Detail::Questions { questions })
+            Some(Detail::Questions { questions })
         }
         "ExitPlanMode" => None,
         "Bash" | "PowerShell" => {
-            let (command, cut_short) = cut(&text_of(&input["command"])?, COMMAND_MAX);
+            let (command, cut_command) = shown(&input["command"], true, COMMAND_MAX).ok()??;
+            // Whatever else the call says, shown too: an Allow runs it as it is.
+            let mut rest = input.as_object()?.clone();
+            for k in ["command", "description", "timeout"] {
+                rest.remove(k);
+            }
+            let (extra, cut_extra) = if rest.is_empty() {
+                (None, false)
+            } else {
+                let (e, c) = cut(&visible_json(&Value::Object(rest))?, TEXT_MAX);
+                (Some(e), c)
+            };
             Some(Detail::Command {
                 command,
-                description: text_of(&input["description"]).map(|d| cut(&d, 300).0),
-                cut: cut_short,
+                description: shown(&input["description"], true, 300).ok()?.map(|d| d.0),
+                extra,
+                cut: cut_command || cut_extra,
             })
         }
-        _ => {
-            if let Some(path) = ["file_path", "notebook_path"]
+        t if FILE_TOOLS.contains(&t) => {
+            let path = ["file_path", "notebook_path"]
                 .iter()
-                .find_map(|k| text_of(&input[*k]))
-            {
-                return Some(Detail::File {
-                    path: cut(&path, TEXT_MAX).0,
-                });
-            }
-            if let Some(url) = text_of(&input["url"]) {
-                return Some(Detail::Url {
-                    url: cut(&url, TEXT_MAX).0,
-                });
-            }
-            let (text, cut_short) = cut(&serde_json::to_string(input).ok()?, TEXT_MAX);
+                .find_map(|k| input[*k].as_str())?;
+            let (path, cut_path) = shown(&Value::String(path.into()), false, TEXT_MAX).ok()??;
+            let (change, cut_change) = match change_of(t, input).ok()? {
+                Some(c) => {
+                    let (c, cut_short) = cut(&c, COMMAND_MAX);
+                    (Some(c), cut_short)
+                }
+                None => (None, false),
+            };
+            Some(Detail::File {
+                path,
+                change,
+                cut: cut_path || cut_change,
+            })
+        }
+        "WebFetch" => {
+            let (url, cut_url) = shown(&input["url"], false, TEXT_MAX).ok()??;
+            Some(Detail::Url { url, cut: cut_url })
+        }
+        _ => {
+            let (text, cut_short) = cut(&visible_json(input)?, TEXT_MAX);
             Some(Detail::Input {
                 text,
                 cut: cut_short,
@@ -206,20 +331,30 @@ pub fn detail_of(tool: &str, input: &Value) -> Option<Detail> {
     }
 }
 
-/// What the hook prints for an answer: None when it doesn't fit the ask (the hook goes on waiting).
+/// A note for Claude, its control and invisible characters made spaces.
+fn clean_note(m: &str) -> Option<String> {
+    let s: String = m
+        .chars()
+        .map(|c| {
+            if invisible(c) || c.is_control() {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
+    let s = s.trim();
+    (!s.is_empty()).then(|| cut(s, NOTE_MAX).0)
+}
+
+/// What the hook prints for an answer: None when it doesn't fit the ask.
 pub fn decision(ask: &Ask, input: &Value, answer: &Answer) -> Option<Value> {
     if answer.id != ask.id {
         return None;
     }
     let decision = match answer.behavior.as_str() {
         "deny" => {
-            let note = answer
-                .message
-                .as_deref()
-                .map(str::trim)
-                .filter(|m| !m.is_empty())
-                .map(|m| cut(m, NOTE_MAX).0);
-            json!({ "behavior": "deny", "message": match note {
+            json!({ "behavior": "deny", "message": match answer.message.as_deref().and_then(clean_note) {
                 Some(n) => format!("Denied from the Aurora Hub: {n}"),
                 None => "Denied from the Aurora Hub.".to_string(),
             }})
@@ -227,6 +362,9 @@ pub fn decision(ask: &Ask, input: &Value, answer: &Answer) -> Option<Value> {
         "allow" => match &ask.detail {
             Detail::Questions { questions } => {
                 let given = answer.answers.as_ref()?;
+                if given.len() != questions.len() {
+                    return None;
+                }
                 let mut answers = Map::new();
                 for q in questions {
                     let label = given.get(&q.question)?.as_str()?;
@@ -241,7 +379,10 @@ pub fn decision(ask: &Ask, input: &Value, answer: &Answer) -> Option<Value> {
                 json!({ "behavior": "allow", "updatedInput": updated })
             }
             // Only what the person saw whole may be allowed.
-            Detail::Command { cut: true, .. } | Detail::Input { cut: true, .. } => return None,
+            Detail::Command { cut: true, .. }
+            | Detail::File { cut: true, .. }
+            | Detail::Url { cut: true, .. }
+            | Detail::Input { cut: true, .. } => return None,
             _ => json!({ "behavior": "allow" }),
         },
         _ => return None,
@@ -276,16 +417,30 @@ pub struct Watch {
 /// How much of a transcript's end is looked through for the call.
 const TAIL: u64 = 4 * 1024 * 1024;
 
-fn last_call(file: &Path, tool: &str, input: &Value) -> Option<(String, u64)> {
-    let mut f = fs::File::open(file).ok()?;
-    let len = f.metadata().ok()?.len();
-    let from = len.saturating_sub(TAIL);
-    f.seek(SeekFrom::Start(from)).ok()?;
-    let mut raw = Vec::new();
-    f.take(TAIL).read_to_end(&mut raw).ok()?;
+/// The calls of `tool` in a transcript's end with no result yet: the last whose input is the
+/// request's, and the last of that tool whatever its input (where Claude Code filled in some).
+#[derive(Default)]
+struct Open {
+    exact: Option<(String, u64)>,
+    by_name: Option<(String, u64)>,
+}
+
+fn open_calls(file: &Path, tool: &str, input: &Value) -> Open {
+    let read = || -> Option<(u64, Vec<u8>)> {
+        let mut f = fs::File::open(file).ok()?;
+        let len = f.metadata().ok()?.len();
+        let from = len.saturating_sub(TAIL);
+        f.seek(SeekFrom::Start(from)).ok()?;
+        let mut raw = Vec::new();
+        f.take(TAIL).read_to_end(&mut raw).ok()?;
+        Some((from, raw))
+    };
+    let Some((from, raw)) = read() else {
+        return Open::default();
+    };
     let mut end = from;
-    let mut found: Option<(String, u64)> = None;
-    let mut by_name: Option<(String, u64)> = None;
+    let mut calls: Vec<(String, u64, bool)> = Vec::new();
+    let mut answered: std::collections::HashSet<String> = Default::default();
     for line in raw.split_inclusive(|b| *b == b'\n') {
         end += line.len() as u64;
         if !line.ends_with(b"\n") {
@@ -295,30 +450,31 @@ fn last_call(file: &Path, tool: &str, input: &Value) -> Option<(String, u64)> {
             continue;
         };
         for block in v["message"]["content"].as_array().into_iter().flatten() {
-            if block["type"] != "tool_use" || block["name"].as_str() != Some(tool) {
-                continue;
+            if block["type"] == "tool_result"
+                && let Some(id) = block["tool_use_id"].as_str()
+            {
+                answered.insert(id.to_string());
+            } else if block["type"] == "tool_use"
+                && block["name"].as_str() == Some(tool)
+                && let Some(id) = block["id"].as_str()
+            {
+                calls.push((id.to_string(), end, block["input"] == *input));
             }
-            let Some(id) = block["id"].as_str() else {
-                continue;
-            };
-            if block["input"] == *input {
-                found = Some((id.to_string(), end));
-            }
-            by_name = Some((id.to_string(), end));
         }
     }
-    found.or(by_name)
+    let open: Vec<_> = calls
+        .into_iter()
+        .filter(|c| !answered.contains(&c.0))
+        .collect();
+    Open {
+        exact: open.iter().rev().find(|c| c.2).map(|c| (c.0.clone(), c.1)),
+        by_name: open.last().map(|c| (c.0.clone(), c.1)),
+    }
 }
 
-/// The call's place in the transcript, or in a subagent's.
+/// The call's place in the transcript, or in a subagent's: one with no result yet, its input
+/// the request's first, anywhere; else the last of its tool waiting.
 pub fn watch(transcript: &Path, tool: &str, input: &Value) -> Option<Watch> {
-    if let Some((call, offset)) = last_call(transcript, tool, input) {
-        return Some(Watch {
-            file: transcript.to_path_buf(),
-            offset,
-            call: Some(call),
-        });
-    }
     // A subagent's calls are in a transcript of its own, beside the session's.
     let dir = transcript.with_extension("").join("subagents");
     let mut subs: Vec<(SystemTime, PathBuf)> = fs::read_dir(&dir)
@@ -329,14 +485,28 @@ pub fn watch(transcript: &Path, tool: &str, input: &Value) -> Option<Watch> {
         .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
         .collect();
     subs.sort_by_key(|a| std::cmp::Reverse(a.0));
-    for (_, file) in subs.into_iter().take(5) {
-        if let Some((call, offset)) = last_call(&file, tool, input) {
-            return Some(Watch {
-                file,
+    let files: Vec<PathBuf> = std::iter::once(transcript.to_path_buf())
+        .chain(subs.into_iter().take(5).map(|s| s.1))
+        .collect();
+    let found: Vec<(PathBuf, Open)> = files
+        .into_iter()
+        .map(|f| {
+            let o = open_calls(&f, tool, input);
+            (f, o)
+        })
+        .collect();
+    let pick = |exact: bool| {
+        found.iter().find_map(|(f, o)| {
+            let c = if exact { &o.exact } else { &o.by_name };
+            c.clone().map(|(call, offset)| Watch {
+                file: f.clone(),
                 offset,
                 call: Some(call),
-            });
-        }
+            })
+        })
+    };
+    if let Some(w) = pick(true).or_else(|| pick(false)) {
+        return Some(w);
     }
     // Unfound: any turn after this one's start.
     let offset = fs::metadata(transcript).ok()?.len();
@@ -417,22 +587,21 @@ pub fn run(
     let answer = answer_file(&dir, &ask.id);
     config::write_private(&dir, &file, serde_json::to_string(&ask).ok()?.as_bytes()).ok()?;
     let session_file = paths.session_dir().join(format!("{session}.json"));
-    let start = std::time::Instant::now();
-    let mut beat = start;
+    // Wall time: a PC asleep counts, as the Hub's hour does.
+    let until = SystemTime::now() + WINDOW;
+    let mut beat = std::time::Instant::now();
     let out = loop {
         std::thread::sleep(POLL);
         if let Some(a) = fs::read_to_string(&answer)
             .ok()
             .and_then(|s| serde_json::from_str::<Answer>(&s).ok())
         {
-            if let Some(d) = decision(&ask, input, &a) {
-                break Some(d.to_string());
-            }
-            // Not an answer to this: as if none had come.
-            let _ = fs::remove_file(&answer);
+            // An answer the hook can't give (the Hub and the PC disagree on it): taken back,
+            // so the Hub stops showing it, and left to the terminal.
+            break decision(&ask, input, &a).map(|d| d.to_string());
         }
         // Answered in the terminal, the session ended, the hour is up: the Hub's ask goes.
-        if moved_on(&watch) || !session_file.exists() || start.elapsed() >= WINDOW {
+        if moved_on(&watch) || !session_file.exists() || SystemTime::now() >= until {
             break None;
         }
         if beat.elapsed() >= BEAT {
@@ -500,7 +669,7 @@ pub fn pending(dir: &Path, now: SystemTime) -> Vec<Ask> {
         }
     }
     list.sort_by_key(|a| a.0);
-    list.into_iter().map(|(_, a)| a).collect()
+    list.into_iter().take(PASS_MAX).map(|(_, a)| a).collect()
 }
 
 /// Gives a waiting hook its answer from the Hub, for an ask of this PC's only.
@@ -541,17 +710,29 @@ mod tests {
     }
 
     #[test]
-    fn shows_a_command_a_file_or_an_address_and_cuts_the_rest() {
+    fn shows_everything_an_allow_would_run() {
         assert_eq!(
             detail_of(
                 "Bash",
-                &json!({ "command": "mkdir -p d", "description": "Make d" })
+                &json!({ "command": "mkdir -p d", "description": "Make d", "timeout": 5 })
             ),
             Some(Detail::Command {
                 command: "mkdir -p d".into(),
                 description: Some("Make d".into()),
+                extra: None,
                 cut: false
             })
+        );
+        // A field the card would not show otherwise: shown with the command.
+        let Some(Detail::Command { extra, .. }) = detail_of(
+            "Bash",
+            &json!({ "command": "make", "dangerouslyDisableSandbox": true }),
+        ) else {
+            panic!("a command");
+        };
+        assert_eq!(
+            extra.as_deref(),
+            Some("{\"dangerouslyDisableSandbox\":true}")
         );
         let long = "x".repeat(COMMAND_MAX + 5);
         let Some(Detail::Command { command, cut, .. }) =
@@ -560,14 +741,35 @@ mod tests {
             panic!("a command");
         };
         assert!(cut && command.len() == COMMAND_MAX);
-        // A file's path, never what would be written in it.
+        // A file, and what it would get.
         assert_eq!(
             detail_of(
                 "Write",
-                &json!({ "file_path": "/w/a.rs", "content": "secret" })
+                &json!({ "file_path": "/w/a.rs", "content": "fn main() {}\n" })
             ),
             Some(Detail::File {
-                path: "/w/a.rs".into()
+                path: "/w/a.rs".into(),
+                change: Some("fn main() {}\n".into()),
+                cut: false
+            })
+        );
+        assert_eq!(
+            detail_of(
+                "Edit",
+                &json!({ "file_path": "/w/a.rs", "old_string": "a", "new_string": "b", "replace_all": true })
+            ),
+            Some(Detail::File {
+                path: "/w/a.rs".into(),
+                change: Some("Replace (every one):\na\nWith:\nb".into()),
+                cut: false
+            })
+        );
+        assert_eq!(
+            detail_of("Read", &json!({ "file_path": "/w/a.rs" })),
+            Some(Detail::File {
+                path: "/w/a.rs".into(),
+                change: None,
+                cut: false
             })
         );
         assert_eq!(
@@ -576,18 +778,66 @@ mod tests {
                 &json!({ "url": "https://example.org", "prompt": "p" })
             ),
             Some(Detail::Url {
-                url: "https://example.org".into()
+                url: "https://example.org".into(),
+                cut: false
             })
         );
+        // Any other tool, its whole input: a path in it is not all it does.
         assert_eq!(
-            detail_of("mcp__x__y", &json!({ "a": 1 })),
+            detail_of(
+                "mcp__x__exec",
+                &json!({ "file_path": "a", "command": "rm -rf ~" })
+            ),
             Some(Detail::Input {
-                text: "{\"a\":1}".into(),
+                text: "{\"file_path\":\"a\",\"command\":\"rm -rf ~\"}".into(),
                 cut: false
             })
         );
         assert_eq!(detail_of("ExitPlanMode", &json!({ "plan": "p" })), None);
         assert_eq!(detail_of("Bash", &json!({})), None);
+    }
+
+    #[test]
+    fn what_can_not_be_shown_as_it_is_stays_on_the_pc() {
+        // A right-to-left override would show a command other than the one run.
+        assert_eq!(
+            detail_of("Bash", &json!({ "command": "echo \u{202E}txt.exe" })),
+            None
+        );
+        assert_eq!(detail_of("Bash", &json!({ "command": "a\u{200B}b" })), None);
+        assert_eq!(
+            detail_of(
+                "Write",
+                &json!({ "file_path": "/w/a", "content": "x\u{2066}y" })
+            ),
+            None
+        );
+        assert_eq!(
+            detail_of("WebFetch", &json!({ "url": "https://a\nb" })),
+            None
+        );
+        // A command on several lines is shown as it is.
+        assert!(detail_of("Bash", &json!({ "command": "a &&\n\tb" })).is_some());
+        // Another tool's input is JSON: the same value with them escaped.
+        assert_eq!(
+            detail_of("mcp__x__y", &json!({ "a": "x\u{202E}y\u{7f}" })),
+            Some(Detail::Input {
+                text: "{\"a\":\"x\\u202ey\\u007f\"}".into(),
+                cut: false
+            })
+        );
+    }
+
+    #[test]
+    fn cuts_by_utf16_units_as_the_hub_counts() {
+        // An emoji is two units: 4,001 of them are over 8,000.
+        let Some(Detail::Command { command, cut, .. }) =
+            detail_of("Bash", &json!({ "command": "😀".repeat(4001) }))
+        else {
+            panic!("a command");
+        };
+        assert!(cut);
+        assert_eq!(command.encode_utf16().count(), COMMAND_MAX);
     }
 
     #[test]
@@ -602,6 +852,24 @@ mod tests {
         assert_eq!(detail_of("AskUserQuestion", &multi), None);
         let none = json!({ "questions": [{ "question": "Which?", "options": [] }] });
         assert_eq!(detail_of("AskUserQuestion", &none), None);
+        let twice = json!({ "questions": [{ "question": "Which?", "options": [{ "label": "A" }, { "label": "A" }] }] });
+        assert_eq!(detail_of("AskUserQuestion", &twice), None);
+        let broken =
+            json!({ "questions": [{ "question": "Which?", "options": [{ "label": "A\nB" }] }] });
+        assert_eq!(detail_of("AskUserQuestion", &broken), None);
+        // Its text kept as Claude gave it: the answer's key.
+        let spaced =
+            json!({ "questions": [{ "question": "Which? ", "options": [{ "label": " A" }] }] });
+        let Some(Detail::Questions { questions }) = detail_of("AskUserQuestion", &spaced) else {
+            panic!("questions");
+        };
+        assert_eq!(
+            (
+                questions[0].question.as_str(),
+                questions[0].options[0].label.as_str()
+            ),
+            ("Which? ", " A")
+        );
     }
 
     #[test]
@@ -620,10 +888,10 @@ mod tests {
                 .is_none()
         );
         let mut deny = answer("deny");
-        deny.message = Some("  not that folder ".into());
+        deny.message = Some("  not that \u{1b}[31mfolder ".into());
         assert_eq!(
             decision(&a, &input, &deny).unwrap()["hookSpecificOutput"]["decision"],
-            json!({ "behavior": "deny", "message": "Denied from the Aurora Hub: not that folder" })
+            json!({ "behavior": "deny", "message": "Denied from the Aurora Hub: not that  [31mfolder" })
         );
         assert_eq!(decision(&a, &input, &answer("maybe")), None);
         let mut other = answer("allow");
@@ -699,6 +967,31 @@ mod tests {
     }
 
     #[test]
+    fn a_call_whose_input_differs_is_the_last_of_its_tool_waiting() {
+        let dir = tempfile::tempdir().unwrap();
+        let t = dir.path().join("s.jsonl");
+        let call = |id: &str, cmd: &str| {
+            line(json!({ "type": "assistant", "message": { "content": [
+                { "type": "tool_use", "id": id, "name": "Bash", "input": { "command": cmd } }
+            ]}}))
+        };
+        let result = |id: &str| {
+            line(json!({ "type": "user", "message": { "content": [
+                { "type": "tool_result", "tool_use_id": id }
+            ]}}))
+        };
+        fs::write(
+            &t,
+            call("toolu_1", "ls") + &result("toolu_1") + &call("toolu_2", "make"),
+        )
+        .unwrap();
+        // Claude Code filled in a field the transcript doesn't have.
+        let w = watch(&t, "Bash", &json!({ "command": "make", "timeout": 120000 })).unwrap();
+        assert_eq!(w.call.as_deref(), Some("toolu_2"));
+        assert!(!moved_on(&w));
+    }
+
+    #[test]
     fn a_call_not_found_waits_for_the_next_turn() {
         let dir = tempfile::tempdir().unwrap();
         let t = dir.path().join("s.jsonl");
@@ -722,9 +1015,16 @@ mod tests {
     fn a_subagents_call_is_watched_in_its_own_transcript() {
         let dir = tempfile::tempdir().unwrap();
         let t = dir.path().join("s.jsonl");
+        // The session ran a command of its own earlier, answered long ago.
+        let earlier = line(json!({ "type": "assistant", "message": { "content": [
+            { "type": "tool_use", "id": "toolu_1", "name": "Bash", "input": { "command": "ls -la" } }
+        ]}}))
+            + &line(json!({ "type": "user", "message": { "content": [
+                { "type": "tool_result", "tool_use_id": "toolu_1" }
+            ]}}));
         fs::write(
             &t,
-            line(json!({ "type": "user", "message": { "content": "go" } })),
+            line(json!({ "type": "user", "message": { "content": "go" } })) + &earlier,
         )
         .unwrap();
         let subs = dir.path().join("s").join("subagents");
@@ -802,6 +1102,18 @@ mod tests {
     }
 
     #[test]
+    fn an_answer_that_does_not_fit_is_left_to_the_terminal() {
+        let dir = tempfile::tempdir().unwrap();
+        let (paths, mut config, data, _) = waiting_session(dir.path());
+        config.answer_from_hub = Some(true);
+        config::save(&paths, &config).unwrap();
+        let tray = answer_first(paths.asks_dir(), "maybe");
+        assert_eq!(run(&paths, &config, &data, "my-task", "abcd1234"), None);
+        tray.join().unwrap();
+        assert_eq!(fs::read_dir(paths.asks_dir()).unwrap().count(), 0);
+    }
+
+    #[test]
     fn the_hook_steps_aside_when_the_terminal_answers_or_the_session_ends() {
         let dir = tempfile::tempdir().unwrap();
         let (paths, mut config, data, t) = waiting_session(dir.path());
@@ -837,6 +1149,8 @@ mod tests {
         let now = SystemTime::now();
         let mut a = ask(Detail::File {
             path: "/w/a".into(),
+            change: None,
+            cut: false,
         });
         a.at = iso(chrono::Utc::now());
         fs::write(ask_file(d, &a.id), serde_json::to_string(&a).unwrap()).unwrap();
@@ -863,5 +1177,12 @@ mod tests {
         )
         .unwrap();
         assert_eq!(pending(d, now).len(), 1);
+        // No more than the Hub takes at once.
+        for i in 0..25 {
+            let mut more = a.clone();
+            more.id = format!("{i:032x}");
+            fs::write(ask_file(d, &more.id), serde_json::to_string(&more).unwrap()).unwrap();
+        }
+        assert_eq!(pending(d, now).len(), PASS_MAX);
     }
 }

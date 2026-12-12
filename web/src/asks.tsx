@@ -18,9 +18,9 @@ interface Question {
   options: Choice[];
 }
 type Detail =
-  | { kind: 'command'; command: string; description?: string; cut?: boolean }
-  | { kind: 'file'; path: string }
-  | { kind: 'url'; url: string }
+  | { kind: 'command'; command: string; description?: string; extra?: string; cut?: boolean }
+  | { kind: 'file'; path: string; change?: string; cut?: boolean }
+  | { kind: 'url'; url: string; cut?: boolean }
   | { kind: 'input'; text: string; cut?: boolean }
   | { kind: 'questions'; questions: Question[] };
 
@@ -77,25 +77,32 @@ function askTitle(a: Ask): string {
   return `Claude asks to use ${a.tool}`;
 }
 
+const CUT = <p className="ask-note">Cut short: too long to show whole here, so it can only be denied here.</p>;
+
+/** All an Allow would run: the command and any other field of its call, a file and what it would get. */
 function AskDetail({ d }: { d: Detail }) {
-  if (d.kind === 'command')
-    return (
-      <>
-        {d.description ? <p className="ask-note">{d.description}</p> : null}
-        <pre className="ask-code">{d.command}</pre>
-        {d.cut ? <p className="ask-note">Cut short: too long to show whole here.</p> : null}
-      </>
-    );
-  if (d.kind === 'file') return <pre className="ask-code">{d.path}</pre>;
-  if (d.kind === 'url') return <pre className="ask-code">{d.url}</pre>;
-  if (d.kind === 'input')
-    return (
-      <>
-        <pre className="ask-code">{d.text}</pre>
-        {d.cut ? <p className="ask-note">Cut short: too long to show whole here.</p> : null}
-      </>
-    );
-  return null;
+  if (d.kind === 'questions') return null;
+  return (
+    <>
+      {d.kind === 'command' && d.description ? <p className="ask-note">{d.description}</p> : null}
+      <pre className="ask-code">
+        {d.kind === 'command' ? d.command : d.kind === 'file' ? d.path : d.kind === 'url' ? d.url : d.text}
+      </pre>
+      {d.kind === 'command' && d.extra ? (
+        <>
+          <p className="ask-note">With:</p>
+          <pre className="ask-code">{d.extra}</pre>
+        </>
+      ) : null}
+      {d.kind === 'file' && d.change !== undefined ? (
+        <>
+          <p className="ask-note">{d.change === '' ? 'Left empty.' : 'Gets:'}</p>
+          {d.change ? <pre className="ask-code">{d.change}</pre> : null}
+        </>
+      ) : null}
+      {d.cut ? CUT : null}
+    </>
+  );
 }
 
 type Step = 'idle' | 'confirm' | 'deny';
@@ -116,7 +123,7 @@ export function AskPanel({ ask: a }: { ask: Ask }) {
   });
   const d = a.detail;
   const questions = d.kind === 'questions' ? d.questions : null;
-  const whole = !((d.kind === 'command' || d.kind === 'input') && d.cut);
+  const whole = d.kind === 'questions' || !d.cut;
   const where = a.place ? `${a.place} · ${a.machine}` : `main checkout · ${a.machine}`;
   const busy = send.isPending || send.isSuccess;
   if (a.answered)
@@ -124,8 +131,8 @@ export function AskPanel({ ask: a }: { ask: Ask }) {
       <section className="ask" aria-label={`${askTitle(a)}: ${where}`}>
         <p className="ask-title">{askTitle(a)}</p>
         <p className="ask-note">
-          {a.answered === 'allow' ? (questions ? 'Answer sent' : 'Allowed once') : 'Denied'}: the PC takes it within
-          seconds.
+          {a.answered === 'allow' ? (questions ? 'Answer sent' : 'Allowed once') : 'Denied'}: on its way to the PC,
+          unless the session was answered there first.
         </p>
       </section>
     );

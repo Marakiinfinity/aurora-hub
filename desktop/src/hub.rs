@@ -346,6 +346,7 @@ mod tests {
             tool: "Bash".into(),
             detail: crate::asks::Detail::Command {
                 command: "ls".into(),
+                extra: None,
                 description: None,
                 cut: false,
             },

@@ -20,15 +20,25 @@ export const ASK_WINDOW_MS = 60 * 60_000;
 /** A PC whose tray hasn't passed its asks for this long has none here (asleep, quit, the Hub unreachable). */
 export const ASK_FRESH_MS = 30_000;
 
+/** Unicode's format characters: invisible, they could make what is shown differ from what runs. */
+const INVISIBLE = /\p{Cf}/u;
 /**
  * Refused, not cleaned: a label given back must be Claude's own, a command shown must be the one
- * run. `lines`: a command or a question may hold line breaks and tabs.
+ * run. `lines`: a command or a question may hold line breaks and tabs. The desktop app leaves
+ * such a request to the terminal before it comes here (desktop/src/asks.rs `shown_as_is`).
  */
 const hasControl = (s: string, lines: boolean) =>
+  INVISIBLE.test(s) ||
   [...s].some((ch) => {
     const c = ch.charCodeAt(0);
     return c === 0x7f || (c < 0x20 && !(lines && (c === 0x09 || c === 0x0a || c === 0x0d)));
   });
+/** A note for Claude: its control and invisible characters made spaces. */
+const cleanNote = (s: string) =>
+  [...s]
+    .map((ch) => (INVISIBLE.test(ch) || ch.charCodeAt(0) < 0x20 || ch.charCodeAt(0) === 0x7f ? ' ' : ch))
+    .join('')
+    .trim();
 const line = (max: number) =>
   z
     .string()
@@ -57,10 +67,22 @@ const detail = z.discriminatedUnion('kind', [
     kind: z.literal('command'),
     command: lines(8000),
     description: lines(300).optional(),
+    /** Any other field of the call, as JSON (`dangerouslyDisableSandbox`…): an Allow runs it too. */
+    extra: lines(2000).optional(),
     cut: z.boolean().optional(),
   }),
-  z.object({ kind: z.literal('file'), path: line(2000) }),
-  z.object({ kind: z.literal('url'), url: line(2000) }),
+  z.object({
+    kind: z.literal('file'),
+    path: line(2000),
+    /** What the file would get (a Write's content, an Edit's text and its replacement). */
+    change: z
+      .string()
+      .max(8000)
+      .refine((s) => !hasControl(s, true), 'control characters')
+      .optional(),
+    cut: z.boolean().optional(),
+  }),
+  z.object({ kind: z.literal('url'), url: line(2000), cut: z.boolean().optional() }),
   z.object({ kind: z.literal('input'), text: lines(2000), cut: z.boolean().optional() }),
   z.object({
     kind: z.literal('questions'),
@@ -86,7 +108,19 @@ const askSchema = z.object({
   at: z.string().datetime(),
 });
 
-export const asksBody = z.object({ machine: machineName, asks: z.array(askSchema).max(20) });
+/** The most asks a PC passes at once, and PCs a person may have asks on. */
+const PASS_MAX = 20;
+const PCS_MAX = 10;
+
+/** Each ask is read on its own: one the Hub can't show leaves the others (`refused` counts it). */
+export const asksBody = z.object({ machine: machineName, asks: z.array(z.unknown()).max(50) });
+export const readAsks = (list: unknown[]) => {
+  const asks = list.flatMap((a) => {
+    const r = askSchema.safeParse(a);
+    return r.success ? [r.data] : [];
+  });
+  return { asks: asks.slice(0, PASS_MAX), refused: list.length - Math.min(asks.length, PASS_MAX) };
+};
 
 export type Ask = z.infer<typeof askSchema>;
 export type AskDetail = Ask['detail'];
@@ -94,7 +128,7 @@ export type AskDetail = Ask['detail'];
 export const answerBody = z.object({
   behavior: z.enum(['allow', 'deny']),
   /** Why it was denied, for Claude. */
-  message: z.string().max(500).optional(),
+  message: z.string().max(500).transform(cleanNote).optional(),
   /** Each question's text and the label picked. */
   answers: z.record(z.string(), z.string()).optional(),
 });
@@ -143,7 +177,7 @@ export function misfit(ask: Ask, a: AskAnswer): string | null {
   }
   if (a.answers) return 'answers are for questions';
   // The person would allow what they can't see whole.
-  if ((d.kind === 'command' || d.kind === 'input') && d.cut) return 'too long to show whole: answer it on the PC';
+  if (d.cut) return 'too long to show whole: answer it on the PC';
   return null;
 }
 
@@ -158,8 +192,11 @@ export class AskStore {
    * A PC's tray passes every ask it holds: those it no longer holds are gone (answered in the
    * terminal, taken back). Answers given to any of them go back.
    */
-  pass(userId: number, machine: string, asks: Ask[], now: number): AnswerOut[] {
+  pass(userId: number, machine: string, asks: Ask[], now: number): AnswerOut[] | null {
     const key = this.key(userId, machine);
+    const pcs = this.live(now).filter((pc) => pc.userId === userId && pc.machine !== machine).length;
+    // A token's holder can't fill the Hub's memory with made-up PCs.
+    if (asks.length && pcs >= PCS_MAX) return null;
     const old = this.pcs.get(key)?.asks ?? new Map<string, Held>();
     const held = new Map<string, Held>();
     for (const ask of asks) {

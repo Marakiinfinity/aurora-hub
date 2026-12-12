@@ -10,7 +10,12 @@ const COMMAND = {
   session: 'eeee5555',
   place: 'ask-task',
   tool: 'Bash',
-  detail: { kind: 'command', command: 'mkdir -p build && cp -r assets build/', description: 'Copy the assets' },
+  detail: {
+    kind: 'command',
+    command: 'mkdir -p build && cp -r assets build/',
+    description: 'Copy the assets',
+    extra: '{"run_in_background":true}',
+  },
   at: now(),
 };
 const QUESTION = {
@@ -103,6 +108,8 @@ test('a waiting permission and a question are answered from My machines and Toda
   const ask = pc.getByRole('region', { name: 'Claude asks to run a command: ask-task · e2e-asks' });
   await expect(ask).toContainText('mkdir -p build && cp -r assets build/');
   await expect(ask).toContainText('Copy the assets');
+  // All an Allow would run: a field of the call besides the command too.
+  await expect(ask).toContainText('{"run_in_background":true}');
   await expect(pc.getByRole('region', { name: 'Claude asks you: ask-other · e2e-asks' })).toContainText(
     'Which shadow filter should the patch use?',
   );
@@ -113,7 +120,7 @@ test('a waiting permission and a question are answered from My machines and Toda
   await page.screenshot({ path: test.info().outputPath('machines-confirm.png'), fullPage: true });
   expect(await pass(request, token, [COMMAND, QUESTION])).toEqual([]);
   await ask.getByRole('button', { name: 'Allow once' }).click();
-  await expect(ask).toContainText('Allowed once: the PC takes it within seconds.');
+  await expect(ask).toContainText('Allowed once: on its way to the PC');
   expect(await pass(request, token, [COMMAND, QUESTION])).toEqual([{ id: COMMAND.id, behavior: 'allow' }]);
   // The hook took it: gone from the Hub at the next pass.
   await pass(request, token, [QUESTION]);
@@ -147,7 +154,7 @@ test('a denial carries its note; a command cut short can only be denied', async 
   await ask.getByRole('button', { name: 'Deny…' }).click();
   await ask.getByLabel('Why, for Claude (optional)').fill('Use the build script instead');
   await ask.getByRole('button', { name: 'Deny', exact: true }).click();
-  await expect(ask).toContainText('Denied: the PC takes it within seconds.');
+  await expect(ask).toContainText('Denied: on its way to the PC');
   expect(await pass(request, token, [long])).toEqual([
     { id: long.id, behavior: 'deny', message: 'Use the build script instead' },
   ]);
