@@ -398,7 +398,7 @@ The plan of 2026-12-09 to join the reporter's sessions and the agents' API in on
   - To check once a desktop release ships it: on Linux, Start on my PC on an issue makes the task and starts Claude, and the Hub claims it.
 - 🟡 Desktop 0.3.1 (No issue, [PR #189](https://github.com/Marakiinfinity/aurora-hub/pull/189), 2026-12-12; task `desktop-0-3-1`): the version in `desktop/Cargo.toml` for the `desktop-v0.3.1` tag; it ships the one desktop change merged since 0.3.0, Start from the Hub on the Linux AppImage (#188).
   - To check once released: the draft release has the installers; on Linux, the AppImage replaced, My machines shows 0.3.1, then the check of the line above.
-- ✅ A task's branch left behind is said before the dialog (No issue, 2026-12-12; task `desktop-task-branch-check`): a task whose folder was deleted keeps its branch, and Start on my PC then failed with only `new-task.ps1: | Failed: git worktree add (code 255).`, git's reason a line before. The app now checks for the `<kind>/<name>` branch before asking and names it, with how to remove it (a review's worktree found again keeps its own). Ships with the next desktop release.
+- ✅ A task's branch left behind is said before the dialog (No issue, [PR #192](https://github.com/Marakiinfinity/aurora-hub/pull/192), 2026-12-12; task `desktop-task-branch-check`): a task whose folder was deleted keeps its branch, and Start on my PC then failed with only `new-task.ps1: | Failed: git worktree add (code 255).`, git's reason a line before. The app now checks for the `<kind>/<name>` branch before asking and names it, with how to remove it (a review's worktree found again keeps its own). Ships with the next desktop release.
 
 ## Tooling
 
