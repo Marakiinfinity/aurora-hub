@@ -495,6 +495,46 @@ with nothing to say or fails leaves the dialog waiting).
 
 The app's PCs only (0.3.0 and later); the PowerShell reporter has none of it.
 
+
+## Start work from the Hub
+
+With **Let the Hub ask this PC to start a task** ticked in the desktop app's
+settings (off by default, on each PC), an issue that is yours (assigned or
+claimed) or yours to claim (offered to you, open in your Areas, highlighted
+for you, free under an epic: Claim's own rule) shows **Start on my PC** on
+Today and in its side panel, while one of your PCs asks for requests. One
+button per PC when you have several.
+
+- **On the PC, asked first** (the owner's rule: the Hub may act on a PC,
+  each action confirmed on it): a notification, then a dialog naming the
+  issue, the task's folder and branch (**Start** or **Not now**).
+- **Started**: the Viewer's own `scripts/new-task.ps1` makes the task
+  (`../work/<name>`, branch `fix/<name>` for a bug, else `feat/<name>`; the
+  name from the issue's title, ending in its number), then `claude --bg`
+  starts a session in the background in it, told: _Work on issue #n: title
+  (link). This task's worktree is ready, on its own branch. Read AGENTS.md
+  first and follow it: the issue, a plan, then the work._ In the person's
+  usual permission mode; `claude attach <name>` opens it on the PC. Its
+  sessions report as any task's, and [what it waits on](#answer-claude-from-the-hub)
+  can be answered from the Hub.
+- **Then the Hub** shows where it stands (_Asked desk: confirm there_,
+  _Started on desk_, _Not now on desk_, _Couldn't start on desk_ with the
+  PC's reason), and claims the issue for the person once started, as
+  **Claim** does (nothing when it was already theirs; said when someone
+  claimed it meanwhile).
+- **The way**: the tray asks every 5 seconds (`GET /api/work/starts/next`,
+  which is also what makes the PC offered) and answers each request once
+  (`PUT /api/work/starts/:id`); the page asks with
+  `POST /api/work/starts` ([API](api.md#reporter)). The app carries out
+  only a task name of lowercase words and digits, a kind of `feat` or
+  `fix`, and an issue of the repository it reports; a request is held an
+  hour, in the Hub's memory only, as the asks are.
+- **Needs** PowerShell 7 (`pwsh`) and Claude Code on the PC, found on its
+  PATH or where their installers put them; without them, the request fails
+  and says why. A task whose folder already exists fails too
+  (`new-task.ps1` refuses it).
+
+The app's PCs only (0.3.0 and later).
 ## Reviews
 
 A task shows **Reviewing #n** when its worktree holds someone else's PR: a
