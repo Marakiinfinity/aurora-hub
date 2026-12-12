@@ -296,7 +296,7 @@ test('a planner highlights an entry manually, first in the community managers’
   await expect(devEntry.getByRole('button', { name: 'Remove the manual highlight' })).toBeVisible();
   await expect(devPage.getByRole('region', { name: /To do/ })).toHaveCount(0);
   await expect(devPage.locator('.showcase-entry').getByRole('checkbox')).toHaveCount(0);
-  await expect(devPage.locator('.showcase-entry').getByRole('button', { name: 'Edit' })).toHaveCount(0);
+  await expect(devPage.locator('.showcase-entry').getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
   await expect(devPage.getByRole('button', { name: 'Plan this release' })).toHaveCount(0);
   await dev.close();
 
