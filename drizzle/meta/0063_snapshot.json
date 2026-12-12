@@ -1,5 +1,5 @@
 {
-  "id": "6eb1d96d-d6e5-4222-a768-cc70264deee5",
+  "id": "7f76cb37-3a46-4b6b-b557-d0cbdbf48753",
   "prevId": "3da79469-ab1c-4cf1-86b5-4fdfa83fcb94",
   "version": "7",
   "dialect": "postgresql",
@@ -2547,62 +2547,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.qa_drafted_steps": {
-      "name": "qa_drafted_steps",
-      "schema": "",
-      "columns": {
-        "issue_number": {
-          "name": "issue_number",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "pr_number": {
-          "name": "pr_number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "steps": {
-          "name": "steps",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "by": {
-          "name": "by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "hint": {
-          "name": "hint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "model": {
-          "name": "model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "at": {
-          "name": "at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.qa_runs": {
       "name": "qa_runs",
       "schema": "",
@@ -2680,13 +2624,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
-        },
-        "steps_drafted": {
-          "name": "steps_drafted",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "outcomes": {
           "name": "outcomes",
@@ -3817,6 +3754,18 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "written_by": {
+          "name": "written_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "written_at": {
+          "name": "written_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},

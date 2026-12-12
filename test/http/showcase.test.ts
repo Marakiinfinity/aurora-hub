@@ -587,6 +587,40 @@ describe('the highlight routes, for the community managers', () => {
     expect(await db.select().from(showcaseHighlights)).toEqual([]);
   });
 
+  it('let an editor mark one written: out of the To do and its count, back with a new note', async () => {
+    const todo = async () =>
+      (
+        await app.inject({ url: '/api/showcase/todo', cookies: { [SESSION_COOKIE]: cookies.sky as string } })
+      ).json() as { count: number };
+    expect((await send('pm', 'PUT', '/api/showcase/highlights/2', NOTE)).statusCode).toBe(204);
+    const before = (await todo()).count;
+    expect((await send('sky', 'PUT', '/api/showcase/highlights/2/written')).statusCode).toBe(204);
+    const sky = await read('sky');
+    expect(sky.next.entries[0]?.forCommunity).toMatchObject({ number: 2, writtenBy: 'sky' });
+    expect(sky.next.entries[0]?.forCommunity?.writtenAt).toEqual(expect.any(String));
+    expect(sky.todo.some((t) => t.kind === 'highlight')).toBe(false);
+    expect(await todo()).toEqual({ count: before - 1 });
+    // The highlighter reads it written; only an editor marks it.
+    expect((await read('bob')).next.entries[0]?.forCommunity?.writtenBy).toBe('sky');
+    expect((await send('bob', 'PUT', '/api/showcase/highlights/2/written')).statusCode).toBe(403);
+    expect((await send('quinn', 'DELETE', '/api/showcase/highlights/2/written')).statusCode).toBe(403);
+    // Set again with the same note, written it stays; a new note asks again.
+    expect((await send('bob', 'PUT', '/api/showcase/highlights/2', NOTE)).statusCode).toBe(204);
+    expect((await read('sky')).next.entries[0]?.forCommunity?.writtenBy).toBe('sky');
+    expect((await send('bob', 'PUT', '/api/showcase/highlights/2', { note: 'Also the screenshots' })).statusCode).toBe(
+      204,
+    );
+    expect((await read('sky')).next.entries[0]?.forCommunity?.writtenBy).toBeNull();
+    expect(await todo()).toEqual({ count: before });
+    // Marked, then not written: back in the To do.
+    expect((await send('pm', 'PUT', '/api/showcase/highlights/2/written')).statusCode).toBe(204);
+    expect((await send('sky', 'DELETE', '/api/showcase/highlights/2/written')).statusCode).toBe(204);
+    expect((await read('sky')).next.entries[0]?.forCommunity).toMatchObject({ writtenBy: null, writtenAt: null });
+    expect(await todo()).toEqual({ count: before });
+    // None to mark.
+    expect((await send('sky', 'PUT', '/api/showcase/highlights/7/written')).statusCode).toBe(404);
+  });
+
   it("refuse a published release's entry, a PR left out or open, a bad note and another origin", async () => {
     expect((await send('pm', 'PUT', '/api/showcase/highlights/1', NOTE)).statusCode).toBe(404);
     expect((await send('pm', 'PUT', '/api/showcase/highlights/3', NOTE)).statusCode).toBe(404);

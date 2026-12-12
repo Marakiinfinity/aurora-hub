@@ -35,7 +35,7 @@ home, not in Today) lists what waits on them before the next release;
 each line jumps to what it names, where its buttons are:
 
 - first, what a planner, a dev or a maintainer **highlighted manually**, the newest
-  first, with their note (below);
+  first, with their note (below), until an editor marks it **Written**;
 - an auto entry of the next release with a **draft** to accept or edit;
 - one with **no words yet**: no draft and no "What it is for", a user
   reads only its title (an entry from the roadmap has its item's words);
@@ -311,6 +311,13 @@ wish: manual picks over automated ones), for the community managers' posts.
   the description, with who set it and when. The star turns green.
 - It is for every community manager, so nobody to pick; it comes first in
   their To do, and in their sidebar's count.
+- An editor who wrote about it marks it **Written**, on its To do line or
+  with **Mark written** by its note: it leaves the To do and the count of
+  every community manager, and stays highlighted, its card saying
+  "✓ Written by … · date" to whoever sees the highlight (the owner's
+  choice: the community manager brings the count down). **Not written**
+  puts it back. A new note is a new ask: changed, the highlight is back in
+  the To do; set again with the same note, it stays written.
 - The editors and the devs and maintainers alone see it: whoever may
   highlight changes its note (click it) or removes it with the green star
   (Undo for a few seconds), anyone's; the community managers read it.
@@ -324,7 +331,8 @@ wish: manual picks over automated ones), for the community managers' posts.
   so folding the entry, writing it or redrafting it keeps it; set again
   by another of its numbers, it stays one highlight. Kept in
   `showcase_highlights` (`PUT`/`DELETE /api/showcase/highlights/:number`,
-  a planner's, a dev's or a maintainer's).
+  a planner's, a dev's or a maintainer's; `PUT`/`DELETE
+  /api/showcase/highlights/:number/written`, an editor's).
 
 An entry's PRs (a roadmap item's issue) are linked before its title.
 
