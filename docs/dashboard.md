@@ -439,6 +439,9 @@ stage, each item once (`web/src/Today.tsx`):
   What one of them waits on shows under it, to allow, deny or answer from
   here, from a PC where you ticked it in the desktop app
   ([Answer Claude from the Hub](reporter.md#answer-claude-from-the-hub)).
+  An issue of yours, or yours to claim, has **Start on my PC** while one of
+  your PCs asks for tasks ([Start work from the
+Hub](reporter.md#start-work-from-the-hub)), not under View as.
 - **Act now** (the rest of it) and **Up next** in full, each under a heading
   that stays in view while its rows scroll, with an info button that shows
   what the stage holds under it. A stage with nothing is one line. Up next's
@@ -1077,7 +1080,9 @@ on Builds.
   [live agents](reporter.md#live-agents), with their agent's
   [status](reporter.md#status)), epic, milestone and the PRs that
   close it; its text and comments are on GitHub; **Page** opens the issue
-  page. A PR's row carries a
+  page. An open issue of yours has **Start on my PC** while one of your PCs
+  asks for tasks ([Start work from the
+Hub](reporter.md#start-work-from-the-hub)). A PR's row carries a
   **Claude working** (or **Claude waiting**) tag while its author's sessions
   are on it, among its two tags at most. With `writes.issues` on, its **On
   GitHub** part comments as the reader, and closes or reopens it for a

@@ -72,6 +72,13 @@
             terminal's dialog stays too; whichever answers first wins. Needs the hook above.
           </span>
         </label>
+        <label class="check">
+          <input id="start" type="checkbox" />
+          <span>
+            Let the Hub ask this PC to start a task on an issue: each time, the app asks me here first, then makes the
+            task with the Viewer's scripts/new-task.ps1 (PowerShell 7) and starts Claude in the background on it.
+          </span>
+        </label>
         <label for="notify">Notify me when a session waits for me</label>
         <select id="notify">
           <option value="0">Never</option>
