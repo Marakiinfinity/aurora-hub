@@ -20,7 +20,11 @@
   the tool and the issue or PR it named ([Hub calls](reporter.md#hub-calls)),
   and the status an agent sets with `set_status` ([Status](reporter.md#status)), and a session's
   Remote Control id while it is connected ([Open this session](reporter.md#open-this-session)); an AppImage's hook runs the AppImage file itself, which
-  mounts itself each time: about 100 ms an event.
+  mounts itself each time: about 100 ms an event. The app knows its hook
+  by its name however the file spells it (`aurora-hub`, `Aurora.Hub_…`,
+  `Aurora Hub_…`), so a new AppImage replaces the old one's hook. Before 0.3.3
+  it missed an AppImage's: the hook read as off once saved, and each save
+  and update added a set beside the last; 0.3.3's first start clears them.
 - **Lets you answer Claude from the Hub**, if you tick it (off by default):
   on `PermissionRequest` the hook waits, beside Claude's own dialog, for an
   answer you give on the Hub, which the tray passes both ways every 2
