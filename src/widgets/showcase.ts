@@ -229,6 +229,9 @@ export interface CommunityHighlight {
   note: string;
   setBy: string;
   setAt: string;
+  /** Who marked it written (an editor), and when: out of the To do, still shown; null while it waits. */
+  writtenBy: string | null;
+  writtenAt: string | null;
 }
 
 export interface AutoDraft {
@@ -603,7 +606,8 @@ export const PLAN_AFTER = 5;
 /**
  * What waits on the editors, on top of their Showcase (their home, #146):
  * `highlight`: an entry or a roadmap item a planner highlighted for the
- * community managers, to write about, until its release is out; `draft`: an auto entry of the next release the Hub drafted words for, to
+ * community managers, to write about, until one marks it written or its
+ * release is out; `draft`: an auto entry of the next release the Hub drafted words for, to
  * accept or edit; `words`: one with nothing a user reads (no draft, no
  * "What it is for"); `roadmap`: an item dropped or shared, to take off or
  * keep; `plan`: the next release, PLAN_AFTER entries or more, with no plan
@@ -625,7 +629,9 @@ export function showcaseTodo(next: ShowcaseGroup, roadmap: readonly RoadmapItem[
   const out: TodoItem[] = [];
   // The highlights first, the newest first: what they asked to be written about.
   const lit: { at: string; item: TodoItem }[] = [];
+  // One marked written waits on no one.
   const ask = (h: CommunityHighlight, anchor: string, number: number, title: string) =>
+    h.writtenBy === null &&
     lit.push({ at: h.setAt, item: { kind: 'highlight', anchor, number, title, note: h.note, setBy: h.setBy } });
   for (const r of roadmap)
     if (r.forCommunity && r.issue !== null) ask(r.forCommunity, `roadmap-${r.issue}`, r.issue, r.title);
