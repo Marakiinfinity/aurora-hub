@@ -791,15 +791,18 @@ export const highlights = pgTable('highlights', {
 });
 
 /**
- * A collision someone marked seen (src/widgets/collisions.ts), by their login
- * in lower case and the item's key: what it held then, so that it comes back
- * to Act now once it grows (a new shared issue, PR or file). Hub only.
+ * A task's collisions someone marked seen (src/widgets/collisions.ts), by
+ * their login in lower case and the item's key (one per task): what they held
+ * then, so that it comes back to Act now once it grows (a new person, shared
+ * issue, PR or file). Hub only.
  */
 export const collisionsSeen = pgTable(
   'collisions_seen',
   {
     login: text('login').notNull(),
     key: text('key').notNull(),
+    /** The people the task ran into, in lower case: one more brings it back. */
+    logins: jsonb('logins').$type<string[]>().notNull().default([]),
     issues: jsonb('issues').$type<number[]>().notNull().default([]),
     prs: jsonb('prs').$type<number[]>().notNull().default([]),
     paths: jsonb('paths').$type<string[]>().notNull().default([]),

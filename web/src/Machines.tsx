@@ -39,7 +39,7 @@ export function MachinesPage({ login }: { login?: string }) {
   const { data: today } = useWidget<TodayModel>('today');
   const collisions = (today?.groups ?? [])
     .flatMap((g) => g.items)
-    .flatMap((i) => (i.reason === 'collision' && i.collision ? [i.collision] : []));
+    .flatMap((i) => (i.reason === 'collision' ? (i.collisions ?? []) : []));
   // The same query as the status button: the reporters' versions.
   const { data: status } = useQuery<StatusReporters>({
     queryKey: ['status'],
@@ -296,6 +296,16 @@ function sessionReason(s: WorkSession, offline: boolean): RowProps['reason'] {
   return s.state === 'working' ? { text: 'Claude is working' } : null;
 }
 
+/** The people a task's row names its collisions with, at most. */
+const SHOWN_COLLISIONS = 3;
+
+/** "bo", "bo and cy", "bo, cy and 3 others", as src/widgets/collisions.ts peopleWords (not bundled here). */
+function peopleWords(logins: string[]): string {
+  if (logins.length <= 2) return logins.join(' and ');
+  const rest = logins.length - 2;
+  return `${logins.slice(0, 2).join(', ')} and ${rest} other${rest === 1 ? '' : 's'}`;
+}
+
 /**
  * "bo (fix/hud-904, PR #45) is on #904 too, and changes src/hud.rs +1 too":
  * someone else's work this task runs into.
@@ -355,8 +365,8 @@ function TaskRow({
     ? sessionReason(waiting, offline)
     : risk
       ? { text: riskText(risk, t), tone: 'amber' }
-      : collisions[0]
-        ? { text: `Running into ${collisions[0].with}`, tone: 'amber' }
+      : collisions.length
+        ? { text: `Running into ${peopleWords(collisions.map((c) => c.with))}`, tone: 'amber' }
         : pr
           ? (prReason(pr) ?? { text: `PR #${pr.number}` })
           : t.review
@@ -364,7 +374,11 @@ function TaskRow({
             : { text: 'No PR yet', tone: 'amber' };
   const detail: ReactNode[] = [
     t.branch,
-    ...collisions.map(collisionText),
+    // The first few by name: a task every translation PR runs into would fill the row.
+    ...collisions.slice(0, SHOWN_COLLISIONS).map(collisionText),
+    collisions.length > SHOWN_COLLISIONS
+      ? `and ${collisions.length - SHOWN_COLLISIONS} more ${collisions.length - SHOWN_COLLISIONS === 1 ? 'person' : 'people'}`
+      : null,
     // A risk already counts them: "Never pushed: 3 commits", "4 files uncommitted".
     t.ahead && !t.risks.some((r) => r.kind === 'unpushed')
       ? `${t.ahead} commit${t.ahead === 1 ? '' : 's'} ahead`

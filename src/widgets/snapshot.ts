@@ -298,6 +298,7 @@ export async function loadSnapshot(
   snapshot.collisionsSeen = (await db.select().from(collisionsSeen)).map((r) => ({
     login: r.login,
     key: r.key,
+    logins: r.logins,
     issues: r.issues,
     prs: r.prs,
     paths: r.paths,

@@ -237,8 +237,9 @@ parked it), `flags` (`record`: a PR to review whose reviewer of record you are; 
 author has a reviewer of record: `{reviewer, until}`), `person` (whom a planner's item is about), and the
 `pr`, `issue`, `session` or `tasks` it is about, and for a `qa-failed` item
 `report` (`{ by, at, url }`: the QA's report it is about), for a `collision`
-item `collision` (`login`, `machine`, `task`, `with`, `tasks`, `prs`,
-`issues`, `paths`, `pathCount`: [collisions](reporter.md#collisions)). It is for the
+item `collisions`, one per person the task runs into (`login`, `machine`,
+`task`, `with`, `tasks`, `prs`, `issues`, `paths`, `pathCount`:
+[collisions](reporter.md#collisions)). It is for the
 Hub's own pages and general scripts; the reason codes may grow.
 
 The `today` widget (`GET /api/widgets/today`) is the same work by stage,
@@ -1020,7 +1021,7 @@ person by Claim's rule ([Start work from the Hub](reporter.md#start-work-from-th
 
 `PUT /api/work/collisions/seen` takes a `collision` item's `key` from your
 own work, from the Hub's page (a session, same origin): it keeps what the
-collision holds then, and the item stays In flight until it grows
+task's collisions hold then (whom, the issues, PRs and files), and the item stays In flight until it grows
 ([collisions](reporter.md#collisions)); 404 for a key that isn't one of
 yours now.
 
