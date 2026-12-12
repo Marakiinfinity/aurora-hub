@@ -16,7 +16,7 @@ const COMMAND = {
 const QUESTION = {
   id: 'b'.repeat(32),
   session: 'ffff6666',
-  place: '',
+  place: 'ask-other',
   tool: 'AskUserQuestion',
   detail: {
     kind: 'questions',
@@ -66,8 +66,17 @@ async function report(request: APIRequestContext, token: string) {
           changedFiles: 1,
           sessions: [session('eeee5555', 'permission')],
         },
+        // Not a main checkout session: Work in progress's test reads the only one there.
+        {
+          name: 'ask-other',
+          branch: 'feat/asks-other',
+          lastCommitAt: now(),
+          lastCommit: 'Ask',
+          changedFiles: 1,
+          sessions: [session('ffff6666', 'question')],
+        },
       ],
-      sessions: [session('ffff6666', 'question')],
+      sessions: [],
       hook: 'on',
     },
   });
@@ -94,7 +103,7 @@ test('a waiting permission and a question are answered from My machines and Toda
   const ask = pc.getByRole('region', { name: 'Claude asks to run a command: ask-task · e2e-asks' });
   await expect(ask).toContainText('mkdir -p build && cp -r assets build/');
   await expect(ask).toContainText('Copy the assets');
-  await expect(pc.getByRole('region', { name: 'Claude asks you: main checkout · e2e-asks' })).toContainText(
+  await expect(pc.getByRole('region', { name: 'Claude asks you: ask-other · e2e-asks' })).toContainText(
     'Which shadow filter should the patch use?',
   );
   await page.screenshot({ path: test.info().outputPath('machines-ask.png'), fullPage: true });
@@ -111,7 +120,7 @@ test('a waiting permission and a question are answered from My machines and Toda
 
   // Today: the question, answered with one of its options.
   await page.goto('/today');
-  const question = page.getByRole('region', { name: 'Claude asks you: main checkout · e2e-asks' });
+  const question = page.getByRole('region', { name: 'Claude asks you: ask-other · e2e-asks' });
   await expect(question).toContainText('Which shadow filter should the patch use?');
   await expect(page.getByRole('region', { name: /Claude asks to run a command/ })).toHaveCount(0);
   const send = question.getByRole('button', { name: 'Send answer' });
