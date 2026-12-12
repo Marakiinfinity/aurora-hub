@@ -21,7 +21,7 @@ use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
 use crate::config::{self, Config, Paths};
-use crate::{briefing, git, hook, hub, legacy, report, sessions, token};
+use crate::{asks, briefing, git, hook, hub, legacy, report, sessions, token};
 
 const REPORT_EVERY: Duration = Duration::from_secs(60);
 const WATCH_EVERY: Duration = Duration::from_secs(5);
@@ -118,6 +118,7 @@ pub fn run(paths: Paths) {
             repoint_hook();
             spawn_reporter(handle.clone(), shared.clone(), wake_rx);
             spawn_watcher(handle.clone(), shared.clone());
+            spawn_asker(shared.clone());
             let config = config::load(&shared.paths);
             if !config.is_the_apps() || shared.token.lock().unwrap().is_none() {
                 open_settings(&handle);
@@ -606,6 +607,56 @@ fn spawn_reporter(app: AppHandle, shared: State, wake: Receiver<()>) {
     });
 }
 
+/// How often the tray passes this PC's asks to the Hub and its answers back (crate::asks).
+const ASKS_EVERY: Duration = Duration::from_secs(2);
+
+/// Passes the asks Claude's sessions wait on to the Hub while "Answer from the Hub" is on, and
+/// the answers given there to their hooks. Only while some wait, and once more when none does,
+/// which clears them on the Hub.
+fn spawn_asker(shared: State) {
+    std::thread::spawn(move || {
+        let mut sent_some = false;
+        let mut failing = false;
+        loop {
+            std::thread::sleep(ASKS_EVERY);
+            let config = config::load(&shared.paths);
+            let dir = shared.paths.asks_dir();
+            let asks = if config.answer_from_hub() {
+                asks::pending(&dir, std::time::SystemTime::now())
+            } else {
+                Vec::new()
+            };
+            if asks.is_empty() && !sent_some {
+                continue;
+            }
+            let tok = shared.token.lock().unwrap().clone();
+            let (true, Some(tok)) = (config.is_the_apps(), tok) else {
+                continue;
+            };
+            let result =
+                hub::Client::new(&config.hub, &tok).and_then(|c| c.asks(&config.machine, &asks));
+            match result {
+                Ok(answers) => {
+                    sent_some = !asks.is_empty();
+                    failing = false;
+                    for a in answers.iter().filter(|a| asks.iter().any(|k| k.id == a.id)) {
+                        let _ = asks::store_answer(&dir, a);
+                    }
+                }
+                Err(e) => {
+                    if !failing {
+                        log(
+                            &shared.paths,
+                            &format!("passing asks to the Hub failed: {e}"),
+                        );
+                    }
+                    failing = true;
+                }
+            }
+        }
+    });
+}
+
 fn spawn_watcher(app: AppHandle, shared: State) {
     std::thread::spawn(move || {
         let mut first = true;
@@ -670,6 +721,7 @@ struct SetupInfo {
     token_hint: Option<String>,
     notify_after_seconds: u64,
     brief: bool,
+    answer_from_hub: bool,
     hook_installed: bool,
     claude_settings_file: String,
     autostart: bool,
@@ -711,6 +763,7 @@ async fn get_setup(app: AppHandle, state: tauri::State<'_, State>) -> Result<Set
         token_hint: tok.as_deref().map(token::masked),
         notify_after_seconds: config.notify_after(),
         brief: config.brief(),
+        answer_from_hub: config.answer_from_hub(),
         hook_installed: hook::installed_command(&file).is_some(),
         claude_settings_file: file.to_string_lossy().into_owned(),
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
@@ -743,6 +796,9 @@ struct SetupInput {
     /// Absent from an older window: on.
     #[serde(default = "on")]
     brief: bool,
+    /// Absent from an older window: off.
+    #[serde(default)]
+    answer_from_hub: bool,
 }
 
 fn on() -> bool {
@@ -812,6 +868,8 @@ async fn save_setup(
         token: None,
         notify_after_seconds: Some(input.notify_after_seconds),
         brief: (!input.brief).then_some(false),
+        // Only with the hook, which asks.
+        answer_from_hub: (input.answer_from_hub && input.hook).then_some(true),
         app: true,
     };
     let tasks = client
