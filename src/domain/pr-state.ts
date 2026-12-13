@@ -7,6 +7,8 @@
 // Pure: no I/O, no clock. Inputs come from webhooks, the backfill or the
 // GraphQL reconcile, through adapters (see fromGraphQl in ./pr-input.ts).
 
+import { isTeam } from './review-claims.js';
+
 export type CheckContext =
   | {
       kind: 'CheckRun';
@@ -78,10 +80,8 @@ function isIn(value: string | null | undefined, set: string[]): boolean {
   return set.some((s) => s.toLowerCase() === v);
 }
 
-/** The team's associations: OWNER, MEMBER and COLLABORATOR (pr-slots.ps1 Test-PrSlotTeam). */
-const TEAM_ASSOCIATIONS = ['OWNER', 'MEMBER', 'COLLABORATOR'];
 /** The PR description workflow's account: GraphQL names it `github-actions`, REST and webhooks `github-actions[bot]`. */
-const WORKFLOW_LOGINS = ['github-actions', 'github-actions[bot]'];
+export const WORKFLOW_LOGINS = ['github-actions', 'github-actions[bot]'];
 
 /**
  * Test-PrTeamComment: a comment whose heading the rules read, the team's or
@@ -92,7 +92,8 @@ const WORKFLOW_LOGINS = ['github-actions', 'github-actions[bot]'];
  * every reader of a comment's body sees the team's only.
  */
 export function isTeamComment(c: { authorAssociation?: string | null; author?: string | null }): boolean {
-  return isIn(c.authorAssociation, TEAM_ASSOCIATIONS) || isIn(c.author, WORKFLOW_LOGINS);
+  // isTeam: OWNER, MEMBER or COLLABORATOR (pr-slots.ps1 Test-PrSlotTeam), as the review claims read it.
+  return isTeam(c.authorAssociation) || isIn(c.author, WORKFLOW_LOGINS);
 }
 
 function matches(body: string | null, re: RegExp): boolean {

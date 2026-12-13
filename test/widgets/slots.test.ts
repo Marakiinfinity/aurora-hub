@@ -56,11 +56,19 @@ describe("an outside contributor's PR a maintainer started reviewing", () => {
       // A heading in another case, after spaces, as -match reads it.
       outsidePr(52, [['maintainer', '  ## relecture\n\nOK.']]),
       outsidePr(53, []),
+      // Another outsider's review doesn't give it its slot (the workflow asks for a team member's).
+      outsidePr(54, [['passer-by', '## Review\n\n**Verdict: ✅**']]),
     ];
     for (const n of nodes) await db.transaction((tx) => storePrNode(tx, REPO.id, n, '2026-11-19T00:00:00Z'));
     await recomputePrStates(db, REPO.id, []);
     const s = await loadSnapshot(db, REPO.id, { bots: [] });
     const reviewed = (n: number) => s.prs.find((p) => p.number === n)?.slotReviewed;
-    expect([reviewed(50), reviewed(51), reviewed(52), reviewed(53)]).toEqual([true, false, true, false]);
+    expect([reviewed(50), reviewed(51), reviewed(52), reviewed(53), reviewed(54)]).toEqual([
+      true,
+      false,
+      true,
+      false,
+      false,
+    ]);
   });
 });
