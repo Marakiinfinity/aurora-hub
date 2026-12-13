@@ -14,14 +14,16 @@ merging.
 | [2. Approve its CI run](#2-approve-its-ci-run)                      | **maintainer**                      | after reading the STOP files                          |
 | [3. A complete description](#3-a-complete-description)              | the author                          | the PR conventions check                              |
 | [4. Check CI](#4-check-ci)                                          | maintainer or agent                 | `gh pr checks <n> --watch`                            |
+| [CodeRabbit's threads](#coderabbit)                                 | the author (or the reviewer)        | `scripts/review-threads.sh <n>`                       |
 | [5. Read the diff, check the code](#5-read-the-diff-check-the-code) | maintainer or agent                 | the report, the diff, [the checklist](#the-checklist) |
 | [6. Run it](#6-run-it), when CI isn't enough                        | maintainer or agent                 | `scripts/review-pr.sh <n> --checks`                   |
 | [7. Post the review](#7-post-the-review)                            | agent drafts, **maintainer agrees** | a `## Review` or `## Changes requested` comment       |
-| [8. Approve and merge](#8-approve-and-merge)                        | **maintainer**                      | on a ✅                                               |
+| [8. Approve and merge](#8-approve-and-merge)                        | **maintainer**                      | on a ✅, `scripts/merge-pr.sh <n>`                    |
 
 CI and the PR conventions check run on every pull request, and CodeQL too
-once the repository is public (`.github/workflows/`); `main`'s ruleset asks
-for a code owner's approval ([Maintaining](maintaining.md)). The review
+once the repository is public (`.github/workflows/`); CodeRabbit reviews
+every one that is not a draft; `main`'s ruleset asks for a code owner's
+approval and every review thread resolved ([Maintaining](maintaining.md)). The review
 covers what they can't: whether the change is safe, follows the Hub's rules
 and is the right change.
 
@@ -185,6 +187,46 @@ own (the same job fails there: `gh run list --branch main`), which a
 maintainer fixes on `main` first. Don't hand back "while CI runs": wait for
 it.
 
+### CodeRabbit
+
+CodeRabbit (`.coderabbit.yaml`) reviews every pull request that is not a
+draft: a summary comment, and one review thread per finding. It is a first
+reader, not a maintainer: its findings are information to weigh, it never
+approves or commits, and it replaces neither the review below nor the
+maintainer's. Its settings give it the rules of `AGENTS.md`, CONTRIBUTING.md
+and this guide that the tests can't see.
+
+Its review shows as the `CodeRabbit` check, pending until its review of
+the last push is posted. Every one of its threads is resolved before the
+merge, and CodeRabbit resolves its own once the conversation settles it:
+
+```bash
+scripts/review-threads.sh 42                                  # its open threads: id, place, finding, replies
+scripts/review-threads.sh 42 --show 4900227363                # one thread, whole
+scripts/review-threads.sh 42 --reply 4900227363 .scratch/reply.md   # answers in it
+```
+
+- The author answers each finding in its thread: the fix and its commit,
+  or why it does not apply, with the facts. CodeRabbit answers within
+  minutes; the conversation goes on until it resolves the thread. A reply
+  teaches it for the next pull requests, so it states the project's rules
+  and facts, never a one-off preference.
+- Nobody closes its threads in its place (`@coderabbitai resolve`, Resolve
+  on GitHub): when it holds to a finding the author is sure is wrong, the
+  maintainer decides.
+- An outside contributor can't drive it: on their pull request, the
+  reviewer holds the conversation, and a real finding goes into the
+  `## Changes requested` comment.
+- Each push starts a new review, which can open new threads.
+- Its free plan limits its reviews: a check that ends `Review rate
+  limited` or `Review skipped` is no review. `@coderabbitai review` in a
+  comment runs it again once its limit resets, `@coderabbitai resume`
+  after a pause.
+
+`review-threads.sh` only writes a reply, and only in an open thread that
+CodeRabbit started on that pull request. Other commands, in a comment:
+`@coderabbitai review` (review again), `@coderabbitai pause` and `resume`.
+
 ## 5. Read the diff, check the code
 
 ```bash
@@ -319,9 +361,22 @@ request:
 
 ```bash
 gh pr review 42 --approve
-gh pr merge 42 --squash
+scripts/merge-pr.sh 42              # --admin for the maintainer's own pull request
 scripts/review-pr.sh 42 --clean
 ```
+
+`main`'s ruleset holds a merge while a review thread is open, but not while
+CodeRabbit is still reviewing a new push, and `--admin` skips the ruleset
+altogether. So `scripts/merge-pr.sh` checks first, and refuses to merge
+until: CodeRabbit's check of the head has passed (its review is posted) and
+none of its threads is open; the checks the ruleset requires passed on the
+head; the branch has all of `main` and no conflict. Then it squash-merges
+at that head (`--match-head-commit`): a push in between makes GitHub refuse
+it. `--dry-run` only says whether it would merge. When CodeRabbit couldn't
+review the head (rate-limited, skipped), only the maintainer can say to
+merge without its review, for that pull request:
+`scripts/merge-pr.sh 42 --without-review`. An open thread always holds the
+merge.
 
 On a ⚠️, the maintainer decides; on a ❌ or a `## Changes requested`, the
 author's next commit of their own puts it back in step 0's queue.
@@ -329,7 +384,8 @@ author's next commit of their own puts it back in step 0's queue.
 ## Your own pull request
 
 The team's pull requests, an agent's included, go the same way after CI:
-once `gh pr checks <n> --watch` is green, review the whole diff (`git diff
+once `gh pr checks <n> --watch` is green and CodeRabbit has resolved its
+threads ([CodeRabbit](#coderabbit)), review the whole diff (`git diff
 origin/main...HEAD`) with the checklist below as a demanding reviewer would,
 fix what you can, and write the `## Review` comment; an agent shows it to
 its maintainer before posting it. A ⚠️ or a ❌ you can't fix goes to the
@@ -444,7 +500,9 @@ puts in scope. A code owner reviews them.
 - [ ] Scripts don't send anything anywhere, and don't read `secrets/`. The
       exceptions are the maintainers' scripts that say what they write and
       write only that: `pr-screenshots.sh` (its branch), `setup-labels.sh`
-      (missing labels), `issue-board.sh` (an issue's Status).
+      (missing labels), `issue-board.sh` (an issue's Status),
+      `review-threads.sh` (a reply in a CodeRabbit thread), `merge-pr.sh`
+      (the merge).
 - [ ] A change to `.claude/` (the agents' hook and its settings) is
       read as code that runs on every agent's machine: what it refuses,
       what it lets through, and its test table changed with it.

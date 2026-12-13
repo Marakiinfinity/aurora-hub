@@ -14,8 +14,11 @@
 # - reading or touching ./secrets/, and scripts/init-secrets.sh; printing
 #   gh's token;
 # - npm, npx, node, yarn or pnpm run on the machine itself: they go through
-#   scripts/npm.sh, in a container.
-# It doesn't refuse merging a pull request: that is the human's to ask for.
+#   scripts/npm.sh, in a container;
+# - a merge but through scripts/merge-pr.sh, which first checks CodeRabbit's
+#   review and threads (--admin would skip them), and closing CodeRabbit's
+#   threads or asking it to approve: it resolves them itself once convinced.
+# Whether to merge stays the human's to say: the hook can't know it.
 #
 # The hook's JSON arrives on stdin. Exit 3 refuses the call, with one line on
 # stderr for Claude; exit 0 says nothing and leaves the call to the usual
@@ -42,7 +45,7 @@ while IFS= read -r -N 65536 block 2> /dev/null; do input+=$block; done
 input+=$block
 [[ -n $input ]] || IFS= read -r -d '' input
 case $input in
-    *push* | *pr-screenshots* | *secrets* | *npm* | *npx* | *node* | *yarn* | *pnpm* | *corepack* | *auth*) ;;
+    *push* | *pr-screenshots* | *secrets* | *npm* | *npx* | *node* | *yarn* | *pnpm* | *corepack* | *auth* | *merge* | *resolve* | *coderabbit*) ;;
     *) exit 0 ;;
 esac
 
@@ -191,6 +194,9 @@ re_force='(^|[[:space:]])(--force|--force-with-lease(=[^[:space:]]*)?|--force-if
 re_main='(^|[[:space:]:])(refs/heads/)?main([[:space:]]|$)|(^|[[:space:]])--(all|mirror)([[:space:]]|$)'
 re_screenshots='(^|[[:space:]/:])pr-screenshots([[:space:]]|$)'
 re_token='(^|[[:space:]])auth[[:space:]]+token([[:space:]]|$)|--show-token'
+# gh's own options before pr merge: -R <repo>, --repo <repo>, --repo=<repo>.
+re_gh_merge='^[[:space:]]*((-R|--repo)[[:space:]]+[^[:space:]]+[[:space:]]+|--repo=[^[:space:]]+[[:space:]]+)*pr[[:space:]]+merge([[:space:]]|$)'
+re_resolve='resolveReviewThread|@coderabbitai[[:space:]]+(resolve|approve)'
 
 IFS=$nl';&|({`'
 for part in $text; do
@@ -220,6 +226,12 @@ for part in $text; do
         gh)
             if [[ $args =~ $re_token ]]; then
                 refuse 'that prints gh'"'"'s token: an agent never reads one (AGENTS.md, rule 1). gh auth status tells whether gh is signed in.'
+            fi
+            if [[ $args =~ $re_gh_merge ]]; then
+                refuse 'merge through scripts/merge-pr.sh <n> (--admin for the owner'"'"'s own PR), only when your human says so: it checks CodeRabbit'"'"'s review and threads first (AGENTS.md, "Reviews").'
+            fi
+            if [[ $args =~ $re_resolve ]]; then
+                refuse 'CodeRabbit resolves its own threads once convinced, and never approves: answer the finding in its thread (scripts/review-threads.sh <n> --reply <id> <file>), or ask your human (AGENTS.md, "Reviews").'
             fi
             ;;
         git)

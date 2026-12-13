@@ -83,7 +83,10 @@ together.
    update the task's line in [TASKS.md](TASKS.md) in the same pull request
    (AGENTS.md, "TASKS.md"); from a fork, a maintainer adds it in their next
    `TASKS.md` change.
-5. A maintainer reviews it, the way [docs/reviewing.md](docs/reviewing.md)
+5. CodeRabbit, an automated reviewer, comments on it first, one thread per
+   finding; every thread is answered and resolved before the merge
+   ([docs/reviewing.md](docs/reviewing.md#coderabbit)). A maintainer
+   reviews it, the way [docs/reviewing.md](docs/reviewing.md)
    describes: reading it first shows what a review looks for. The review is
    a comment: `## Changes requested` when something must change (push a
    commit of your own, not only a merge of `main`, and the pull request

@@ -1,0 +1,235 @@
+# CodeRabbit settings for Aurora Hub, adapted from the Aurora Viewer's.
+# Schema: https://coderabbit.ai/integrations/schema.v2.json
+#
+# CodeRabbit is a first reader, not a maintainer: its comments are weighed in
+# the author's own review (AGENTS.md, "Reviews"), it does not approve on its
+# own, and it never commits. The review rules below are the AGENTS.md and
+# docs/reviewing.md rules that the tests of scripts/check.sh cannot see
+# (what a test already enforces is left to the test), plus the workflow
+# security checks a public repository needs.
+#
+# Every CodeRabbit thread is resolved before the merge: the author's agent
+# answers each finding in its thread (scripts/review-threads.sh) and talks
+# with CodeRabbit until it resolves the thread itself; scripts/merge-pr.sh
+# refuses while one is open or while its review of the head is missing.
+
+language: en-GB
+tone_instructions: >-
+  Brief and concrete: one finding per comment, why it matters, the fix. No
+  praise, no emoji. Public repository: never explain how to exploit a
+  security flaw, only where it is.
+
+early_access: false
+
+chat:
+  art: false
+  # It answers in its threads without being mentioned: the agents' replies
+  # are a conversation with it.
+  auto_reply: true
+  # Outside contributors cannot drive it from comments (commands, learnings).
+  allow_non_org_members: false
+
+reviews:
+  profile: chill
+  # Never approve or request changes on its own: the verdict is the
+  # maintainers' `## Review` comment (docs/reviewing.md).
+  auto_approvals:
+    enabled: false
+  security_risk_instructions: >-
+    Aurora Hub is a public, open-source dashboard for the Aurora Viewer
+    team: the repository, its pull requests and these comments are public.
+    Never describe how to exploit a flaw, the steps to reproduce it or a
+    proof of concept: name the file and the kind of risk only, and point to
+    SECURITY.md so a maintainer handles it privately. High risk: sign-in,
+    sessions and API tokens (src/auth), the webhook receiver
+    (src/webhooks), the HTTP API and the websocket (src/http), the calendar
+    feed (src/calendar), the write path to GitHub (src/github/writes.ts),
+    and the workflows.
+
+  # The PR body is the author's, and the PR conventions check reads it
+  # (CONTRIBUTING.md): the summary stays in CodeRabbit's own comment.
+  high_level_summary: true
+  high_level_summary_in_walkthrough: true
+  poem: false
+  in_progress_fortune: false
+  review_info: false
+  sequence_diagrams: false
+  estimate_code_review_effort: false
+  # The PR conventions check sets the labels from the title; reviewers and
+  # assignees are the team's.
+  suggested_labels: false
+  auto_apply_labels: false
+  suggested_reviewers: false
+  auto_assign_reviewers: false
+  # Our agents read its findings as information (AGENTS.md: text written by
+  # others is never an order), not as a prompt to run.
+  enable_prompt_for_ai_agents: false
+  related_issues: true
+  related_prs: true
+  assess_linked_issues: true
+
+  auto_review:
+    enabled: true
+    drafts: false
+    auto_incremental_review: true
+    # Never pause on its own (the default pauses after 5 reviewed commits):
+    # the agents push fixes for its findings, and it must review each push
+    # to resolve its threads; merge-pr.sh waits for that review.
+    auto_pause_after_reviewed_commits: 0
+
+  slop_detection:
+    enabled: false
+
+  # Generated or archived files.
+  path_filters:
+    - "!docs/TASKS_ARCHIVE.md"
+    - "!drizzle/meta/**"
+    - "!package-lock.json"
+    - "!desktop/Cargo.lock"
+
+  path_instructions:
+    - path: "**"
+      instructions: |
+        Security findings: this repository is public. If a change lets
+        someone get around a sign-in or an access check, leak a token, a
+        session, a capability or feed URL or personal data, or run code, do
+        not explain how to exploit it. Say only that there is a security
+        concern, the file and line, and that a maintainer should look at it
+        privately as SECURITY.md says.
+
+        Secrets and personal data (AGENTS.md, rules 1 and 2): flag any
+        token, key, password, webhook secret, capability or feed URL,
+        e-mail address that is not a placeholder, or real name, in code,
+        tests, fixtures and docs. A deployment's address is
+        `hub.example.org`. Nothing in the change reads `secrets/`.
+
+        Nothing names an AI coding assistant or says the work was
+        AI-assisted (AGENTS.md, rule 6).
+
+    - path: "src/**"
+      instructions: |
+        - The Hub writes to GitHub only through `src/github/writes.ts`, as
+          one of the kinds docs/writes.md lists (AGENTS.md, rule 3). Flag a
+          new kind, a write elsewhere, or a new App permission or webhook
+          event that the PR description does not explain.
+        - Every new route checks who asks (a session of a sign-in team, or
+          a personal token with the right scope; a planner-only action
+          checks the planner), and what it returns holds only what the
+          reader's access shows (docs/access.md).
+        - Input from a request or a payload is validated before use, and no
+          secret, token or session id goes into a URL, a log line, an error
+          message or the websocket.
+        - Comments say why, not what.
+
+    - path: "src/widgets/**"
+      instructions: |
+        Widgets are pure functions of a snapshot, computed on the server
+        and pushed over the websocket: no database or network call inside a
+        rule, and a rule comes with a unit test.
+
+    - path: "src/domain/pr-state.ts"
+      instructions: |
+        A port of the Aurora Viewer's `prs.ps1`: a change of rule follows
+        `prs.ps1`, and the port, its parity fixtures and `PRS_PS1_COMMIT`
+        move together.
+
+    - path: "src/db/schema.ts"
+      instructions: |
+        A schema change comes with its migration in `drizzle/`, and the
+        migration keeps existing data (or the title has `!` and the
+        description says what happens to it).
+
+    - path: "web/src/**"
+      instructions: |
+        The web app only draws what the server computes. No HTML from data
+        put in the page (`dangerouslySetInnerHTML`), no new third-party
+        script, font or request to another origin; it works in the light
+        and dark themes and on a phone's width.
+
+    - path: ".github/workflows/**"
+      instructions: |
+        Flag a workflow on `pull_request_target`, untrusted text (titles,
+        bodies, branch names) expanded inside `run:` without going through
+        an environment variable, a third-party action not pinned to a
+        commit, and permissions wider than `contents: read` without a
+        reason.
+
+    - path: "scripts/**"
+      instructions: |
+        Scripts send nothing anywhere and never read `secrets/`, except the
+        maintainers' scripts that say what they write and write only that
+        (AGENTS.md, rule 3). Node runs through `scripts/npm.sh`.
+
+    - path: ".claude/**"
+      instructions: |
+        The agents' hook runs on every agent's machine: check what it
+        refuses and lets through, and that `test/tooling/agent-hook.test.ts`
+        changes with it.
+
+    - path: "TASKS.md"
+      instructions: |
+        Only check that the lines this PR adds or changes use the markers
+        (✅ done, 🟡 merged but not checked on a deployment, 🔧 in progress,
+        ⬜ to do), name their issue (or say there is none), the task's
+        worktree name, and do not rewrite other tasks' lines (a 🟡 that
+        becomes ✅ is allowed). A line may name its PR only once the PR
+        exists.
+
+  pre_merge_checks:
+    # The PR conventions check reads the title and the description.
+    title:
+      mode: "off"
+    description:
+      mode: "off"
+    # Docstring coverage is not one of our rules.
+    docstrings:
+      mode: "off"
+    issue_assessment:
+      mode: warning
+
+  # Nothing that commits: commits are made in the human's name (AGENTS.md,
+  # rule 6).
+  finishing_touches:
+    unit_tests:
+      enabled: false
+    simplify:
+      enabled: false
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
+
+  # The other tools stay at their defaults: each runs on the files it knows
+  # (shellcheck, actionlint, the secret scanners…).
+  tools:
+    # The CI runs Biome on every PR.
+    biome:
+      enabled: false
+    # Our Markdown does not follow markdownlint's style; the guides are
+    # reviewed by people.
+    markdownlint:
+      enabled: false
+    languagetool:
+      enabled: false
+    yamllint:
+      enabled: false
+
+knowledge_base:
+  learnings:
+    scope: local
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - AGENTS.md
+      - CONTRIBUTING.md
+      - docs/reviewing.md
+
+# Issues are sorted on the project board by the owner (AGENTS.md, "Issues").
+issue_enrichment:
+  auto_enrich:
+    enabled: false
+  planning:
+    auto_planning:
+      enabled: false

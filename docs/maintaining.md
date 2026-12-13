@@ -36,6 +36,9 @@ New branch ruleset, target the default branch, enforcement Active:
 - Bypass list: **Repository admin**, "For pull requests only". Until a
   second maintainer can approve, this lets the owner merge their own pull
   request once CI is green; the merge still goes through a pull request.
+  The bypass skips every rule above, open review threads and CI included:
+  `scripts/merge-pr.sh <n> --admin` checks them first
+  ([Reviewing](reviewing.md#8-approve-and-merge)).
 
 The required checks are named by their job, from any workflow: every job's
 name stays unique across `.github/workflows/` (the desktop workflow's is
@@ -48,6 +51,17 @@ that what merges is what CI tested. Should the repository move to an
 organization and use one, `ci.yml` and `codeql.yml` need a `merge_group:`
 trigger, and the queue must not wait for `title-and-description`, which only
 runs on a pull request.
+
+## CodeRabbit
+
+The [CodeRabbit](https://coderabbit.ai) GitHub App is installed on the
+repository (its free plan for open-source repositories) and reviews every
+pull request that is not a draft. Its settings are `.coderabbit.yaml`, a
+code owner's to change (`.github/CODEOWNERS`); on a pull request from a
+fork, it reads them from `main`, so a pull request can't loosen its own
+review. "Require conversation resolution" above makes its threads hold the
+merge; `scripts/merge-pr.sh` also waits for its review of the head
+([Reviewing](reviewing.md#coderabbit)).
 
 ## Settings › Rules › Rulesets: release tags
 

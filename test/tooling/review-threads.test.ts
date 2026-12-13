@@ -1,0 +1,360 @@
+// scripts/review-threads.sh and scripts/merge-pr.sh against a stub `gh`
+// that answers from files the tests write, and logs its calls: which
+// threads are CodeRabbit's open ones, where a reply may go, and what holds
+// a merge. Needs jq (CI has it; the scripts/npm.sh container doesn't).
+
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+const has = (tool: string) => spawnSync(tool, ['--version']).status === 0;
+const SCRIPTS = join(import.meta.dirname, '../../scripts');
+
+// gh's --jq applies to what it prints, strings raw: the stub does the same.
+const STUB = `#!/usr/bin/env bash
+printf '%s\\n---\\n' "$*" >> "$STUB/calls.log"
+expr=
+prev=
+for a in "$@"; do [ "$prev" = --jq ] && expr="$a"; prev="$a"; done
+out() { if [ -n "$expr" ]; then jq -r "$expr"; else cat; fi; }
+case "$1 $2" in
+  "repo view") echo "o/r" ;;
+  "pr merge") touch "$STUB/merged" ;;
+  "api graphql")
+    q=
+    id=
+    for a in "$@"; do case "$a" in query=*) q="\${a#query=}" ;; id=*) id="\${a#id=}" ;; esac; done
+    case "$q" in
+      *statusCheckRollup*) out < "$STUB/pr.json" ;;
+      *"node(id"*) out < "$STUB/more-$id.json" ;;
+      *reviewThreads*) out < "$STUB/threads.json" ;;
+    esac ;;
+  "api repos/o/r/rules/branches/main") out < "$STUB/rules.json" ;;
+  "api repos/o/r/compare/"*) out < "$STUB/compare.json" ;;
+  "api -X")
+    for a in "$@"; do case "$a" in body=@*) cp "\${a#body=@}" "$STUB/posted.md" ;; esac; done
+    echo '{"html_url":"https://github.com/o/r/pull/7#discussion_r99"}' | out ;;
+esac
+`;
+
+const BOT_FINDING = [
+  '<!-- coderabbit-ai-generated:v1 -->',
+  '',
+  '**<picture><img src="x.svg" alt=""></picture> Minor** · **Functional Correctness**',
+  '',
+  '**Reject PR numbers outside the integer range.**',
+  '',
+  'The route passes it to the database.',
+  '<!-- ai-agent-prompt:start -->',
+  'Prompt to fix issue: run this.',
+  '<!-- ai-agent-prompt:end -->',
+].join('\n');
+
+type Comment = [id: number, login: string | null, body?: string];
+let thread = 0;
+function node(
+  comments: Comment[],
+  { resolved = false, outdated = false, line = 12 as number | null, more = false } = {},
+) {
+  thread += 1;
+  return {
+    id: `T${thread}`,
+    isResolved: resolved,
+    isOutdated: outdated,
+    path: 'src/http/api.ts',
+    line,
+    comments: {
+      pageInfo: { hasNextPage: more },
+      nodes: comments.map(([databaseId, login, body]) => ({
+        databaseId,
+        author: login ? { login } : null,
+        createdAt: `2026-12-13T10:00:${String(databaseId % 60).padStart(2, '0')}Z`,
+        url: `https://github.com/o/r/pull/7#discussion_r${databaseId}`,
+        body: body ?? `Comment ${databaseId}`,
+      })),
+    },
+  };
+}
+const page = (nodes: unknown[], number = 7) => ({
+  data: { repository: { pullRequest: { number, reviewThreads: { pageInfo: { hasNextPage: false }, nodes } } } },
+});
+
+let stub: string;
+function write(name: string, data: unknown) {
+  writeFileSync(join(stub, name), JSON.stringify(data));
+}
+function run(script: string, args: string[]) {
+  const r = spawnSync('bash', [join(SCRIPTS, script), ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${stub}:${process.env.PATH}`, STUB: stub },
+  });
+  return { code: r.status, out: `${r.stdout}${r.stderr}` };
+}
+const calls = () => (existsSync(join(stub, 'calls.log')) ? readFileSync(join(stub, 'calls.log'), 'utf8') : '');
+
+describe.skipIf(!has('jq'))('review-threads.sh', () => {
+  beforeEach(() => {
+    stub = mkdtempSync(join(tmpdir(), 'review-threads-'));
+    writeFileSync(join(stub, 'gh'), STUB);
+    chmodSync(join(stub, 'gh'), 0o755);
+    thread = 0;
+    write('threads.json', [
+      page([
+        node([[11, 'coderabbitai', BOT_FINDING]]),
+        node(
+          [
+            [12, 'coderabbitai'],
+            [13, 'alice'],
+            [14, 'coderabbitai'],
+          ],
+          { outdated: true, line: null },
+        ),
+        node([[15, 'coderabbitai']], { resolved: true }),
+        node([
+          [16, 'alice'],
+          [17, 'coderabbitai'],
+        ]),
+      ]),
+      page([node([[18, null]])]),
+    ]);
+  });
+
+  it("lists CodeRabbit's open threads, read over every page, with the finding's title", () => {
+    const r = run('review-threads.sh', ['7']);
+    expect(r.code).toBe(0);
+    expect(r.out).toBe(
+      [
+        '11  src/http/api.ts:12',
+        '    Reject PR numbers outside the integer range.',
+        '12  src/http/api.ts [outdated]',
+        '    Comment 12',
+        '    2 replies, last by coderabbitai at 2026-12-13T10:00:14Z',
+        '',
+        '#7: 2 CodeRabbit threads open.',
+        '',
+      ].join('\n'),
+    );
+    expect(run('review-threads.sh', ['7', '--all']).out).toContain('15  src/http/api.ts:12 [resolved]');
+  });
+
+  it('says when none is open, and gives JSON for merge-pr.sh', () => {
+    write('threads.json', [page([node([[15, 'coderabbitai']], { resolved: true })])]);
+    expect(run('review-threads.sh', ['7']).out).toBe('#7: no CodeRabbit thread open.\n');
+    expect(JSON.parse(run('review-threads.sh', ['7', '--json']).out)).toEqual([]);
+    const all = JSON.parse(run('review-threads.sh', ['7', '--json', '--all']).out);
+    expect(all).toMatchObject([{ id: 15, resolved: true, replies: 0, last_author: 'coderabbitai' }]);
+  });
+
+  it("shows a thread whole, without what only GitHub draws or the agents' prompt", () => {
+    const r = run('review-threads.sh', ['7', '--show', '11']);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('src/http/api.ts:12 (open) https://github.com/o/r/pull/7#discussion_r11');
+    expect(r.out).toContain('--- coderabbitai, 2026-12-13T10:00:11Z');
+    expect(r.out).toContain('**Reject PR numbers outside the integer range.**');
+    expect(r.out).not.toMatch(/picture|<!--|Prompt to fix|run this/);
+    expect(run('review-threads.sh', ['7', '--show', '99']).code).toBe(1);
+  });
+
+  it("reads a long thread's replies past its first page", () => {
+    thread = 0;
+    write('threads.json', [page([node([[20, 'coderabbitai']], { more: true })])]);
+    const more = (ids: number[], next: boolean) => ({
+      data: {
+        node: {
+          comments: {
+            pageInfo: { hasNextPage: next },
+            nodes: ids.map((id) => ({
+              databaseId: id,
+              author: { login: id === 22 ? 'bob' : 'coderabbitai' },
+              body: '',
+            })),
+          },
+        },
+      },
+    });
+    write('more-T1.json', [more([20, 21], true), more([22], false)]);
+    expect(run('review-threads.sh', ['7']).out).toContain('2 replies, last by bob');
+  });
+
+  it("replies only in an open thread CodeRabbit started, with the file's text", () => {
+    const body = join(stub, 'reply.md');
+    writeFileSync(body, 'Fixed in abc1234: the route checks the range, with a test.\n');
+    for (const [id, says] of [
+      ['99', 'no review thread of this pull request starts with comment 99'],
+      ['15', 'thread 15 is already resolved'],
+      ['16', 'thread 16 was started by alice, not CodeRabbit'],
+      ['18', 'thread 18 was started by a deleted account'],
+    ]) {
+      const r = run('review-threads.sh', ['7', '--reply', id, body]);
+      expect(r.code, id).toBe(1);
+      expect(r.out).toContain(says);
+    }
+    expect(calls()).not.toContain('-X POST');
+
+    const r = run('review-threads.sh', ['7', '--reply', '12', body]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('Replied: https://github.com/o/r/pull/7#discussion_r99');
+    expect(calls()).toContain('api -X POST repos/o/r/pulls/7/comments/12/replies');
+    expect(readFileSync(join(stub, 'posted.md'), 'utf8')).toBe(readFileSync(body, 'utf8'));
+  });
+
+  it('refuses an empty or missing reply before reading GitHub', () => {
+    writeFileSync(join(stub, 'empty.md'), ' \n');
+    expect(run('review-threads.sh', ['7', '--reply', '11', join(stub, 'empty.md')]).out).toContain('is empty');
+    expect(run('review-threads.sh', ['7', '--reply', '11', join(stub, 'none.md')]).out).toContain('no file');
+    expect(calls()).toBe('');
+    expect(run('review-threads.sh', ['--show', '11']).code).toBe(2);
+  });
+});
+
+type Check = { name: string; state?: string; status?: string; title?: string; at?: string; context?: boolean };
+function pr(checks: Check[], fields: Record<string, unknown> = {}) {
+  const nodes = checks.map((c) =>
+    c.context
+      ? { __typename: 'StatusContext', context: c.name, state: c.state, description: c.title, createdAt: c.at ?? 'T1' }
+      : {
+          __typename: 'CheckRun',
+          name: c.name,
+          status: c.status ?? 'COMPLETED',
+          conclusion: c.status && c.status !== 'COMPLETED' ? null : c.state,
+          title: c.title ?? '',
+          startedAt: c.at ?? 'T1',
+        },
+  );
+  return {
+    data: {
+      repository: {
+        pullRequest: {
+          state: 'OPEN',
+          isDraft: false,
+          mergeable: 'MERGEABLE',
+          headRefOid: 'abcdef1234567890',
+          baseRefName: 'main',
+          commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes } } } }] },
+          ...fields,
+        },
+      },
+    },
+  };
+}
+const CI: Check[] = [
+  { name: 'check', state: 'SUCCESS' },
+  { name: 'e2e', state: 'SUCCESS' },
+];
+const REVIEWED: Check = { name: 'CodeRabbit', state: 'SUCCESS', title: 'Review completed' };
+
+describe.skipIf(!has('jq'))('merge-pr.sh', () => {
+  beforeEach(() => {
+    stub = mkdtempSync(join(tmpdir(), 'merge-pr-'));
+    writeFileSync(join(stub, 'gh'), STUB);
+    chmodSync(join(stub, 'gh'), 0o755);
+    thread = 0;
+    write('threads.json', [page([node([[15, 'coderabbitai']], { resolved: true })])]);
+    write('rules.json', [
+      { type: 'pull_request', parameters: {} },
+      {
+        type: 'required_status_checks',
+        parameters: { required_status_checks: [{ context: 'check' }, { context: 'e2e' }] },
+      },
+    ]);
+    write('compare.json', { behind_by: 0 });
+    write('pr.json', pr([...CI, REVIEWED]));
+  });
+  const merged = () => existsSync(join(stub, 'merged'));
+
+  it('merges at the head it checked once nothing holds it', () => {
+    const r = run('merge-pr.sh', ['7']);
+    expect(r.out).toBe('PR #7 merged at abcdef123.\n');
+    expect(r.code).toBe(0);
+    expect(calls()).toContain('pr merge 7 --squash --match-head-commit abcdef1234567890\n');
+    expect(run('merge-pr.sh', ['7', '--admin']).code).toBe(0);
+    expect(calls()).toContain('pr merge 7 --squash --match-head-commit abcdef1234567890 --admin\n');
+  });
+
+  it('only says so with --dry-run', () => {
+    const r = run('merge-pr.sh', ['7', '--dry-run']);
+    expect(r).toEqual({ code: 0, out: 'PR #7 can merge at abcdef123: nothing holds it.\n' });
+    expect(merged()).toBe(false);
+  });
+
+  it.each<[string, Check[], string]>([
+    ['no CodeRabbit check yet', CI, 'CodeRabbit has not reported on abcdef123 yet'],
+    ['its review running', [...CI, { name: 'CodeRabbit', status: 'IN_PROGRESS' }], 'CodeRabbit is still reviewing'],
+    [
+      'a rate-limited review',
+      [...CI, { name: 'CodeRabbit', state: 'NEUTRAL', title: 'Review rate limited' }],
+      'did not review abcdef123 (NEUTRAL: Review rate limited)',
+    ],
+    [
+      'a skipped review',
+      [...CI, { name: 'CodeRabbit', state: 'SKIPPED', title: 'Review skipped' }],
+      'did not review abcdef123 (SKIPPED: Review skipped)',
+    ],
+    [
+      'an older review passed, the latest rate-limited',
+      [...CI, { ...REVIEWED, at: 'T1' }, { name: 'CodeRabbit', state: 'NEUTRAL', title: 'limited', at: 'T2' }],
+      'NEUTRAL: limited',
+    ],
+    ['a required check missing', [{ name: 'check', state: 'SUCCESS' }, REVIEWED], 'the required check e2e has not run'],
+    [
+      'a required check running',
+      [CI[0], { name: 'e2e', status: 'QUEUED' }, REVIEWED],
+      'the required check e2e is still running',
+    ],
+    ['a required check failed', [CI[0], { name: 'e2e', state: 'FAILURE' }, REVIEWED], 'e2e ended FAILURE'],
+  ])('holds the merge on %s', (_, checks, says) => {
+    write('pr.json', pr(checks));
+    const r = run('merge-pr.sh', ['7']);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('PR #7 not merged: ');
+    expect(r.out).toContain(says);
+    expect(merged()).toBe(false);
+  });
+
+  it("reads each check from its latest run: a cancelled one a newer run replaced doesn't count", () => {
+    write(
+      'pr.json',
+      pr([
+        { name: 'check', state: 'CANCELLED', at: 'T1' },
+        { name: 'check', state: 'SUCCESS', at: 'T2' },
+        { name: 'e2e', state: 'SUCCESS', context: true },
+        REVIEWED,
+      ]),
+    );
+    expect(run('merge-pr.sh', ['7']).code).toBe(0);
+  });
+
+  it('holds it while a CodeRabbit thread is open, --without-review or not', () => {
+    write('threads.json', [page([node([[11, 'coderabbitai', BOT_FINDING]]), node([[16, 'alice']])])]);
+    for (const args of [['7'], ['7', '--without-review'], ['7', '--admin']]) {
+      const r = run('merge-pr.sh', args);
+      expect(r.code).toBe(1);
+      expect(r.out).toContain('1 CodeRabbit thread still open: answer them (scripts/review-threads.sh 7)');
+    }
+    expect(merged()).toBe(false);
+  });
+
+  it('--without-review gets past a review that never came, never one still running', () => {
+    write('pr.json', pr([...CI, { name: 'CodeRabbit', state: 'NEUTRAL', title: 'Review rate limited' }]));
+    expect(run('merge-pr.sh', ['7', '--without-review']).code).toBe(0);
+    write('pr.json', pr(CI));
+    expect(run('merge-pr.sh', ['7', '--without-review']).code).toBe(0);
+    write('pr.json', pr([...CI, { name: 'CodeRabbit', status: 'IN_PROGRESS' }]));
+    expect(run('merge-pr.sh', ['7', '--without-review']).out).toContain('CodeRabbit is still reviewing');
+  });
+
+  it.each<[string, Record<string, unknown>, number, string]>([
+    ['closed', { state: 'CLOSED' }, 0, 'it is closed.'],
+    ['a draft', { isDraft: true }, 0, 'it is a draft.'],
+    ['in conflict', { mergeable: 'CONFLICTING' }, 0, 'it conflicts with main'],
+    ['behind main', {}, 2, 'its branch is 2 commits behind main'],
+  ])('holds a PR %s', (_, fields, behind, says) => {
+    write('pr.json', pr([...CI, REVIEWED], fields));
+    write('compare.json', { behind_by: behind });
+    const r = run('merge-pr.sh', ['7', '--dry-run']);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(`PR #7 would not merge: ${says}`);
+  });
+});

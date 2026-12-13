@@ -90,6 +90,17 @@ const REFUSED: [string, string][] = [
   ['docker compose exec hub cat < secrets/x', 'secrets'],
   ['gh auth token', "gh's token"],
   ['gh auth status --show-token', "gh's token"],
+  ['gh pr merge 12 --squash', 'scripts/merge-pr.sh'],
+  ['gh pr merge 12 --squash --admin', 'scripts/merge-pr.sh'],
+  ['gh -R o/r pr merge 12', 'scripts/merge-pr.sh'],
+  ['gh --repo=o/r pr merge 12 --auto', 'scripts/merge-pr.sh'],
+  ['cd ../task && gh pr merge', 'scripts/merge-pr.sh'],
+  ['gh pr comment 4 --body "@coderabbitai resolve"', 'resolves its own threads'],
+  ['gh pr comment 4 --body "@coderabbitai approve"', 'resolves its own threads'],
+  [
+    'gh api graphql -f query=\'mutation { resolveReviewThread(input: {threadId: "x"}) { thread { id } } }\'',
+    'resolves its own threads',
+  ],
 ];
 
 const ALLOWED = [
@@ -107,7 +118,12 @@ const ALLOWED = [
   'NODE_IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble scripts/npm.sh run test:e2e',
   'ls node_modules/.bin',
   'docker run --rm node:26-bookworm-slim node --version',
-  'gh pr merge 12 --squash',
+  'scripts/merge-pr.sh 12 --admin',
+  'scripts/review-threads.sh 12 --reply 345 .scratch/reply.md',
+  'git merge origin/main',
+  'gh pr view 12 --json mergeable,mergeStateStatus',
+  'gh pr comment 4 --body "@coderabbitai review"',
+  'git commit -m "docs: merge through scripts/merge-pr.sh; gh pr merge is refused"',
   'git commit -m "Run npm in a container"',
   'cat docs/deploy.md',
   "cat > docs/x.md <<'EOF'\nPut the token in ./secrets/github_token.\nnpm test\nEOF\necho done",
