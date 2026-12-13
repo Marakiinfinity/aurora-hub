@@ -20,6 +20,7 @@
       "id": 3656190,
       "type": "User"
     },
+    "author_association": "MEMBER",
     "created_at": "2026-11-20T10:30:00Z",
     "updated_at": "2026-11-20T10:30:00Z",
     "body": "## Review\n\n**Verdict: ⚠️ needs a decision**\n\n### Findings\n- For the human to decide: keep the old default? (A / B)\n"

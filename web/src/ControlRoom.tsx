@@ -40,8 +40,9 @@ const ON_GITHUB: Partial<Record<WorkItem['reason'], string>> = {
   'claim-quiet': 'Open on GitHub',
 };
 /** Hours waited, as a tile says it: hours under two days, then days. */
+// Non-breaking spaces: "< 1 h" never wraps between its parts.
 const waited = (h: number | null) =>
-  h == null ? 'none' : h < 1 ? '< 1 h' : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} d`;
+  h == null ? '—' : h < 1 ? '<\u00a01\u00a0h' : h < 48 ? `${Math.round(h)}\u00a0h` : `${Math.round(h / 24)}\u00a0d`;
 
 export function ControlRoomPage() {
   const qc = useQueryClient();
@@ -88,7 +89,7 @@ export function ControlRoomPage() {
 
   if (!data)
     return (
-      <main className="page plan">
+      <main className="page plan control-room">
         <p className="empty">
           {error?.message === '403'
             ? 'The Control room is for the planners.'
@@ -126,11 +127,10 @@ export function ControlRoomPage() {
     />
   );
   return (
-    <main className="page plan">
+    <main className="page plan control-room">
       <header className="plan-head">
         <div>
-          <h2>Control room</h2>
-          <p className="muted plan-lead">
+          <p className="page-lead plan-lead">
             {data.act.length} {data.act.length === 1 ? 'item needs' : 'items need'} you · {data.triage.length} in Triage
             {blocked ? ` · ${plural(blocked, 'person', 'people')} blocked` : ''}
           </p>
@@ -150,7 +150,7 @@ export function ControlRoomPage() {
         <div className="plan-main">
           <section className="plan-section" aria-labelledby="plan-act">
             <header className="plan-section-head">
-              <h3 id="plan-act">Needs you</h3>
+              <h2 id="plan-act">Needs you</h2>
               <span className="muted">
                 {items.length === data.act.length ? data.act.length : `${items.length} of ${data.act.length}`}
               </span>
@@ -186,7 +186,7 @@ export function ControlRoomPage() {
 
           <section className="plan-section" aria-labelledby="plan-triage">
             <header className="plan-section-head">
-              <h3 id="plan-triage">Triage inbox</h3>
+              <h2 id="plan-triage">Triage inbox</h2>
               <span className="muted">{data.triage.length}, oldest first</span>
             </header>
             {data.triage.length ? (
@@ -208,7 +208,7 @@ export function ControlRoomPage() {
           </section>
 
           <section className="plan-section" aria-labelledby="plan-steer">
-            <h3 id="plan-steer">Steering</h3>
+            <h2 id="plan-steer">Steering</h2>
             <div className="plan-steer">
               <a className="plan-steer-item" href={teamPath()} onClick={follow(teamPath())}>
                 <b>Team</b>
@@ -256,7 +256,7 @@ function Delta({
   if (before == null || now === before) return null;
   const up = now > before;
   return (
-    <span className={up === upIsGood ? 'tone-success' : 'tone-warn'}>
+    <span className={up === upIsGood ? 'muted' : 'tone-warn'}>
       <span aria-hidden>{up ? '▲' : '▼'}</span>
       <span className="visually-hidden">{up ? 'up' : 'down'}</span> {format(Math.abs(now - before))}
     </span>
@@ -540,7 +540,7 @@ function TeamLoadPanel({ team }: { team: ControlRoomModel['team'] }) {
   return (
     <section className="plan-section plan-load" aria-labelledby="plan-load">
       <header className="plan-section-head">
-        <h3 id="plan-load">Team load</h3>
+        <h2 id="plan-load">Team load</h2>
         <span className="muted">what each person has on now, the most first</span>
       </header>
       <LoadGroup
@@ -628,9 +628,9 @@ function LoadGroup({
   const total = columns.length > 1;
   return (
     <div className="plan-load-group">
-      <h4 className="plan-load-head" id={id}>
+      <h3 className="plan-load-head" id={id}>
         {title} <span className="muted plan-load-summary">{summary}</span>
-      </h4>
+      </h3>
       {rows.length ? (
         <table className="plan-table plan-load-table" aria-labelledby={id}>
           <thead>

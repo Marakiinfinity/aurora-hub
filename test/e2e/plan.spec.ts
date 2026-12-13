@@ -9,7 +9,7 @@ test("a planner's home is the Control room: the project's items, Triage, steerin
 }) => {
   await page.goto('/auth/login');
   await expect(page).toHaveURL(/\/plan$/);
-  await expect(page.getByRole('heading', { name: 'Control room', level: 2 })).toBeVisible();
+  await expect(page.locator('.plan-lead')).toContainText('need you');
   const cards = page.getByRole('region', { name: 'Flow' });
   await expect(cards.locator('.tile')).toHaveCount(7);
   // Waiting to ship, by the Releases page's rule: #60 and #61 merged since v0.9.0, their QA issues still to test.

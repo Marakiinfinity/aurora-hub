@@ -661,7 +661,10 @@ only `gh pr` commands start (`"if": "Bash(gh pr *)"`) and that runs in the
 background (`"async": true`). Only the number is sent, never the command.
 
 When that person's `## Review` (or `## Maintainer review`,
-`## Changes requested`) comment arrives, it reads **review posted**. The PR
+`## Changes requested`) comment arrives, it reads **review posted**: a
+team member's (OWNER, MEMBER or COLLABORATOR) only, as the Hub keeps no
+other comment's text (`isTeamComment`), so an outside contributor's own
+review doesn't. The PR
 cards show **being reviewed by** while a review is going on: a session on it
 within 2 hours, or a review checkout changed within a day, with no review
 posted since.

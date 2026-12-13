@@ -118,6 +118,12 @@ the board (null otherwise, when no QA option could be read, and for a
 token's read): `options` (the board's
 QA field's options) and, while a pick waits for GitHub, `pending` (the QA
 it names, null for none).
+`claimable` is true when nobody holds the open issue and the reader may
+claim it, as `PUT /api/contribute/claims/:n` would take it (offered to them,
+open in a dev's areas with Suggest Open Issues on, highlighted for them, or
+free under an epic in Todo or In progress; `src/http/take.ts`): the panel's
+**Claim** and **Start on my PC**. False for one theirs already, an epic, and
+a token's read.
 
 With `writes.issues` on, the page (a session, the Hub's exact `Origin`,
 never a token) writes on it, as the reader
@@ -732,7 +738,8 @@ browser.
   Settings. An events
   stream (`/api/v1/today/events`) on an app's token ends when it renews.
 - Registration and the Allow page are limited to 20 a minute per client
-  address, token requests to 60.
+  address, token requests to 60 (the client address: below, under
+  [Tokens](#tokens)).
 
 ## Tokens
 
@@ -782,8 +789,12 @@ given before stays shown, for them to stop
 ([as the person](writes.md#as-the-person)). `POST /auth/grant` needs a
 session, the Hub's exact `Origin` and no token, and answers the address
 of GitHub's authorize page, which the page goes to itself. It and
-`/auth/login` start at most 20 times a minute per client address (the
-proxy's `X-Forwarded-For`): a 429 with `Retry-After` past it.
+`/auth/login` start at most 20 times a minute per client address: a 429
+with `Retry-After` past it. The client address is the connection's, or,
+when that is a proxy `TRUST_PROXY` names (the private ranges when unset),
+the first address in `X-Forwarded-For`, from the right, that isn't one of
+them: what a client writes in the header itself doesn't count
+([deploy](deploy.md#4-nginx-proxy-manager)).
 
 ## Ideas
 

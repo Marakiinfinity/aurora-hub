@@ -165,7 +165,7 @@ export function ShowcasePage() {
   const latest = data.releases[0];
   return (
     <main className="page releases showcase">
-      <p className="muted">
+      <p className="page-lead">
         What is coming in the next release and what each one brought, in words a user reads.
         {data.canEdit
           ? ' Each merged PR starts as an auto entry, from its title and its “What it is for”: edit it, or tick several and fold them into one. Internal ones (CI, tests, docs, tooling…) are left out until you show them.'

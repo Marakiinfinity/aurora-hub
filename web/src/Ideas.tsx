@@ -83,8 +83,7 @@ export function IdeasPage() {
     <main className="page plan ideas">
       <header className="plan-head">
         <div>
-          <h2>Ideas</h2>
-          <p className="muted plan-lead">
+          <p className="page-lead plan-lead">
             Feature ideas the team votes on. The votes help the planners decide: an idea a planner approves{' '}
             {data.opensIssues
               ? 'gets its feature request issue opened on GitHub, and is followed here to its merge.'
@@ -108,9 +107,9 @@ export function IdeasPage() {
       )}
 
       <section className="plan-section" aria-labelledby="ideas-voting">
-        <h3 id="ideas-voting">
+        <h2 id="ideas-voting">
           Voting <span className="muted">{voting.length}</span>
-        </h3>
+        </h2>
         {voting.length ? (
           <ul className="idea-list">
             {voting.map((i) => (
@@ -124,9 +123,9 @@ export function IdeasPage() {
 
       {onTheirWay.length ? (
         <section className="plan-section" aria-labelledby="ideas-approved">
-          <h3 id="ideas-approved">
+          <h2 id="ideas-approved">
             Approved <span className="muted">{onTheirWay.length}</span>
-          </h3>
+          </h2>
           <ul className="idea-list">
             {onTheirWay.map((i) => (
               <Idea key={i.id} idea={i} data={data} run={run} />
@@ -137,10 +136,10 @@ export function IdeasPage() {
 
       {declined.length ? (
         <details className="plan-section idea-declined">
-          <summary>
-            <h3>
+          <summary className="fold">
+            <h2>
               Declined <span className="muted">{declined.length}</span>
-            </h3>
+            </h2>
           </summary>
           <ul className="idea-list">
             {declined.map((i) => (

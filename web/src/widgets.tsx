@@ -1,4 +1,4 @@
-import { IconUsers } from '@tabler/icons-react';
+import { IconCircleCheck, IconUsers } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { LensLeftOut } from './lens';
@@ -74,6 +74,27 @@ export function Card({
 
 export const loading = <p className="empty">Loading…</p>;
 
+/** A list with nothing in it: a quiet check and its words, the way every page says it is clear. */
+export function Empty({ children }: { children: ReactNode }) {
+  return (
+    <p className="empty-state">
+      <IconCircleCheck size={16} aria-hidden />
+      {children}
+    </p>
+  );
+}
+
+/** A card's body until its first read: Loading…, or why it can't show, never Loading… for ever. */
+export function Pending({ error }: { error: unknown }) {
+  if (!error) return loading;
+  // A refusal (View as someone, a card outside the reader's access, someone who no longer signs in)
+  // doesn't mend with a reload: any 4xx, as useWidget stops asking again on one.
+  const refused = /^4\d\d$/.test(error instanceof Error ? error.message : '');
+  return (
+    <p className="empty tone-danger">{refused ? 'Not shown to you here.' : 'Could not be read: reload the page'}</p>
+  );
+}
+
 /** Review text with its `code` spans and **bold** shown, nothing else interpreted. */
 export function InlineCode({ text }: { text: string }) {
   return (
@@ -114,11 +135,11 @@ function SlotsOwed({ pending }: { pending: { wait: number[]; back: number[]; unl
 }
 
 export function Outside() {
-  const { data } = useWidget<OutsideModel>('outside');
+  const { data, error } = useWidget<OutsideModel>('outside');
   return (
     <Card title="Outside contributors" icon={<IconUsers size={18} />} tone="teal" count={data?.inReview}>
       {!data ? (
-        loading
+        <Pending error={error} />
       ) : (
         <>
           <h3>Runs awaiting approval</h3>

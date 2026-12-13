@@ -11,6 +11,7 @@
 import { placeOf } from '../domain/pipeline.js';
 import { askedForSteps, DESCRIPTION_LABEL, descriptionProblems } from '../domain/pr-description.js';
 import { byCreated, PR_SLOT_LIMIT } from '../domain/pr-slots.js';
+import { WORKFLOW_LOGINS } from '../domain/pr-state.js';
 import { isOutside, type PrView, prView, type Snapshot, type SnapshotPr, slotItem } from './model.js';
 import { authorPlace, type ReasonCode, type TodaySession } from './my-work.js';
 import { OFFLINE_MS, waitingSessions } from './work.js';
@@ -103,7 +104,14 @@ export function buildYourWork(login: string, snap: Snapshot): YourWork {
   const lastReview = new Map<number, { author: string; at: string; askedChanges: boolean }>();
   const authorOf = new Map(mine.map((p) => [p.number, p.author]));
   for (const r of snap.reviewsPosted ?? []) {
-    if (!authorOf.has(r.pr) || same(authorOf.get(r.pr), r.author) || r.author.toLowerCase().endsWith('[bot]')) continue;
+    if (
+      !authorOf.has(r.pr) ||
+      same(authorOf.get(r.pr), r.author) ||
+      r.author.toLowerCase().endsWith('[bot]') ||
+      // The PR description workflow's changes requested: its review comments count, it is no reviewer.
+      WORKFLOW_LOGINS.includes(r.author.toLowerCase())
+    )
+      continue;
     const seen = lastReview.get(r.pr);
     if (!seen || after(r.at, seen.at))
       lastReview.set(r.pr, { author: r.author, at: r.at, askedChanges: !!r.askedChanges });

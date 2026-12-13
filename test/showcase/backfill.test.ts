@@ -231,6 +231,58 @@ describe('the Showcase backfill', () => {
     expect(await backfills()).toEqual([expect.objectContaining({ state: 'ended', drafted: 0, failed: 1 })]);
   });
 
+  it('sends again a draft the API didn’t bill, never one it billed with no draft until its words change', async () => {
+    await drafter().startBackfill('pm', NOW);
+    results = (requests) =>
+      requests.map((r) =>
+        r.input.number === 2
+          ? { id: r.id, answer: { error: 'the model declined', usage: USAGE } }
+          : { id: r.id, answer: { error: 'the API answered an error' } },
+      );
+    state = 'ended';
+    await drafter().round(NOW);
+    expect(await backfills()).toEqual([expect.objectContaining({ state: 'ended', drafted: 0, failed: 2 })]);
+    const [row] = await db.select().from(showcaseDrafts).where(eq(showcaseDrafts.prNumber, 2));
+    expect(row).toEqual(expect.objectContaining({ state: 'failed', error: 'the model declined', attempts: 3 }));
+    expect((await loadDrafts(db)).has(2)).toBe(false);
+    // Paid for: offered no more, nor sent; the errored one is.
+    expect((await drafter().backfillOverview())?.waiting).toBe(1);
+    const later = new Date(NOW.getTime() + 3_600_000);
+    expect(await drafter().startBackfill('pm', later)).toEqual({ prs: 1 });
+    expect(sent[1]?.map((r) => r.input.number)).toEqual([1]);
+    // Nor drafted again by the timer, whose first round checks the drafts kept.
+    const asked: number[] = [];
+    await drafter({
+      complete: async (p) => {
+        asked.push(p.number);
+        // Not an outage: the round goes on to the next.
+        return { error: 'not in these tests' };
+      },
+    }).round(new Date(later.getTime() + 2 * 3_600_000));
+    expect(asked).toEqual([8]);
+    // Its words changed: offered again, with #1 still waiting.
+    await db.update(pullRequests).set({ body: '## What it is for\n\nNew words.' }).where(eq(pullRequests.number, 2));
+    expect((await drafter().backfillOverview())?.waiting).toBe(2);
+    // The kept round drops its failed row, as it drops a draft of old words; the API down, it gets no
+    // further than #8 that round. Then #2 waits for the next batch: no full-price retry every hour.
+    const down = async (p: DraftInput): Promise<Drafted> => {
+      asked.push(p.number);
+      return { error: 'down', outage: true };
+    };
+    asked.length = 0;
+    await drafter({ complete: down }).round(new Date(later.getTime() + 4 * 3_600_000));
+    expect(asked).toEqual([8]);
+    expect(await db.select().from(showcaseDrafts).where(eq(showcaseDrafts.prNumber, 2))).toEqual([]);
+    asked.length = 0;
+    await drafter({
+      complete: async (p) => {
+        asked.push(p.number);
+        return { error: 'not in these tests' };
+      },
+    }).round(new Date(later.getTime() + 6 * 3_600_000));
+    expect(asked).not.toContain(2);
+  });
+
   it('frees the slot when the batch isn’t sent, is gone, or was never sent', async () => {
     submitFails = true;
     expect(await drafter().startBackfill('pm', NOW)).toEqual({ error: 'the batch could not be sent' });

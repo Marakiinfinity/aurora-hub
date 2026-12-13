@@ -65,6 +65,11 @@ export interface PagesOptions {
   viewAs?: ViewAs;
   /** What the reader may write on an issue from the Hub (src/http/issue-writes.ts). */
   issueActions?: (user: SessionUser, issue: IssueRow) => Promise<IssueActions | null>;
+  /**
+   * Whether the reader may claim an issue nobody holds, and so start it on one of their PCs
+   * (src/http/take.ts): the panel's Claim, as the claim itself decides.
+   */
+  mayTake?: (user: SessionUser, n: number) => Promise<boolean>;
   /** A planner's QA picker on an issue (src/http/issue-writes.ts). */
   qaPick?: (user: SessionUser, issue: IssueRow) => Promise<QaPick | null>;
   /** A planner's QA picker on the QA page (src/http/issue-writes.ts). */
@@ -537,7 +542,17 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       new Date(snap.computedAt),
     );
     const qaPick = req.user && req.authVia === 'session' && o.qaPick ? await o.qaPick(req.user, row as IssueRow) : null;
-    return { ...detail, github, qaPick };
+    // Theirs to claim, for the page only (a token's read claims nothing): an open issue, never an epic.
+    const claimable =
+      !!req.user &&
+      req.authVia === 'session' &&
+      !!o.mayTake &&
+      i.state === 'open' &&
+      !isEpic(i) &&
+      // Someone holds it (a claim counts): nobody may take it, so the check isn't run.
+      !i.assignees.length &&
+      (await o.mayTake(req.user, n));
+    return { ...detail, github, qaPick, claimable };
   });
 
   app.get('/api/milestones/:number', guarded, async (req, reply) => {
