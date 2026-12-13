@@ -2466,6 +2466,35 @@ fieldset.segmented {
 .release .card-head .release-when {
   font-size: var(--fs-12);
 }
+/* A phone's release head (Releases, the Showcase): its title and buttons on the
+   first line, when and how many under them, not squeezed into columns beside it. */
+@media (max-width: 600px) {
+  .release .card-head {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .release .card-head > * {
+    order: 1;
+  }
+  .release .card-head > h2 {
+    order: 0;
+    margin-right: auto;
+    white-space: nowrap;
+  }
+  .release .card-head::after {
+    content: "";
+    flex-basis: 100%;
+    order: 2;
+  }
+  .release .card-head > .release-when,
+  .release .card-head > .count {
+    order: 3;
+    margin-top: var(--sp-1);
+  }
+  .release .card-head > .count {
+    white-space: nowrap;
+  }
+}
 /* A release's heading is its fold button: chevron, tag and title, one target. */
 .release-toggle {
   display: inline-flex;
@@ -2505,13 +2534,18 @@ fieldset.segmented {
   gap: var(--sp-3);
   padding: var(--sp-3) var(--sp-4) var(--sp-4);
 }
+/* The body's gap and padding space its parts: an empty line, a plan or a headline adds none of its own. */
+.showcase-body > .empty {
+  margin: 0;
+}
 .showcase .card-head .showcase-copy {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-1);
   font-size: var(--fs-12);
 }
-.showcase-kind-title {
+/* Over .card-body h3's margins, which set the kind 16 px in from its entries. */
+.showcase-body .showcase-kind-title {
   margin: 0 0 var(--sp-1);
   font-size: var(--fs-12);
   text-transform: uppercase;
@@ -2707,7 +2741,7 @@ button.showcase-hl-note {
   font-size: var(--fs-12);
 }
 .showcase-headline {
-  margin: 0 0 var(--sp-3);
+  margin: 0;
   font-size: var(--fs-16);
   font-weight: 600;
 }
@@ -2716,7 +2750,6 @@ button.showcase-hl-note {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--sp-2);
-  margin-bottom: var(--sp-3);
 }
 .showcase-plan-suggestion {
   display: flex;

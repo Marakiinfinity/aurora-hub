@@ -217,8 +217,12 @@ export function ShowcasePage() {
           busy={change.isPending}
           titlesOnly={titlesOnly}
           when={
-            <time className="muted release-when" dateTime={g.publishedAt ?? undefined}>
-              released {new Date(g.publishedAt as string).toLocaleDateString()}
+            <time
+              className="muted release-when"
+              dateTime={g.publishedAt ?? undefined}
+              title={new Date(g.publishedAt as string).toLocaleString()}
+            >
+              released {releasedOn(g.publishedAt as string)}
             </time>
           }
         />
@@ -861,6 +865,16 @@ function useSetBy() {
 }
 
 const shortDay = (at: string) => new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+/** A release's day as the Releases page writes it ("13 Nov", the year when not this one), without its hour. */
+function releasedOn(at: string) {
+  const d = new Date(at);
+  return d.toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}),
+  });
+}
 
 /** An entry's or a roadmap item's highlight state, for the parts below: its card owns it. */
 interface CommunityState {
