@@ -3,6 +3,7 @@
 // secret or a file on the host), never from the YAML or the repo.
 
 import { readFileSync } from 'node:fs';
+import { isIP } from 'node:net';
 import { parse } from 'yaml';
 import { z } from 'zod';
 import { COLLISION_IGNORE } from '../domain/collision-ignore.js';
@@ -149,6 +150,8 @@ export type FileConfig = z.infer<typeof FileConfig>;
 export interface Config extends FileConfig {
   port: number;
   publicUrl: string;
+  /** Which proxies' X-Forwarded-For the Hub believes, for the client's address (parseTrustProxy). */
+  trustProxy: TrustProxy;
   databaseUrl: string;
   redisUrl: string;
   github: {
@@ -171,6 +174,49 @@ export interface Config extends FileConfig {
 }
 
 type Env = Record<string, string | undefined>;
+
+/**
+ * Fastify's `trustProxy`: the proxies whose X-Forwarded-For gives the
+ * client's address. Never `true`, which takes the left-most entry: the one
+ * the client writes itself, as the proxy appends to what it was sent. Nor a
+ * hop count, which Fastify 5.12.8 reads as no proxy at all (everyone would
+ * share the proxy's address, and its sign-in limit).
+ */
+export type TrustProxy = string[];
+
+/** proxy-addr's named ranges, besides addresses and CIDR ranges. */
+const PROXY_RANGES = ['loopback', 'linklocal', 'uniquelocal'];
+
+/**
+ * The private ranges: the proxy (NPM, docs/deploy.md) on the private network,
+ * or Docker's bridge in between, whichever the Hub sees. A client on the
+ * internet is the first address from the right that isn't private.
+ */
+export const DEFAULT_TRUST_PROXY: TrustProxy = ['loopback', 'uniquelocal'];
+
+/**
+ * TRUST_PROXY: the proxies' addresses and CIDR ranges, or proxy-addr's named
+ * ones (loopback, linklocal, uniquelocal), comma-separated; the private
+ * ranges when not set. Anything else stops the start.
+ */
+export function parseTrustProxy(value: string | undefined): TrustProxy {
+  const v = (value ?? '').trim();
+  if (!v) return DEFAULT_TRUST_PROXY;
+  const entries = v.split(',').map((e) => e.trim());
+  for (const e of entries) {
+    if (PROXY_RANGES.includes(e)) continue;
+    const [address, prefix, ...rest] = e.split('/');
+    const family = isIP(address ?? '');
+    const bits = family === 4 ? 32 : 128;
+    const prefixOk = prefix === undefined || (/^\d+$/.test(prefix) && Number(prefix) <= bits);
+    if (!family || !prefixOk || rest.length > 0) {
+      throw new Error(
+        `TRUST_PROXY: "${e}" is not an address, a range (10.0.0.0/24) or one of ${PROXY_RANGES.join(', ')}`,
+      );
+    }
+  }
+  return entries;
+}
 
 /** VAR, or the contents of the file named by VAR_FILE. */
 export function secret(env: Env, name: string): string | null {
@@ -199,6 +245,7 @@ export function loadConfig(env: Env = process.env): Config {
     ...file,
     port: Number(env.PORT ?? 8080),
     publicUrl: (env.PUBLIC_URL ?? 'http://localhost:8080').replace(/\/$/, ''),
+    trustProxy: parseTrustProxy(env.TRUST_PROXY),
     databaseUrl: required(env, 'DATABASE_URL'),
     redisUrl: env.REDIS_URL ?? 'redis://redis:6379',
     github: {

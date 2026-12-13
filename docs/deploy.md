@@ -10,6 +10,9 @@ One VM runs three containers: `hub` (API, background jobs, web app),
 - Docker Engine and its Compose plugin, from Docker's own apt repository
   (docs.docker.com/engine/install/ubuntu).
 - A static address NPM can reach. Only port 8080 needs to be open to NPM.
+  Set `HUB_BIND` in `.env` to that address, so the port listens there and
+  not on every interface the VM has. Docker's published ports go around
+  `ufw`: the bind, or the Proxmox firewall, is what keeps them closed.
 
 ## 2. The files
 
@@ -90,7 +93,7 @@ a ticket or the shell history.
 ```bash
 docker compose up -d --build
 docker compose ps                 # three services, healthy
-curl -s localhost:8080/healthz    # {"ok":true,"checks":{"db":"ok","redis":"ok"}}
+curl -s <vm address>:8080/healthz # {"ok":true,"checks":{"db":"ok","redis":"ok"}}
 docker compose logs -f hub        # "backfill done" on the first start
 ```
 
@@ -109,6 +112,20 @@ Proxy host `hub.example.org` → `http://<vm address>:8080`:
   seconds stays under nginx's 60-second read timeout.
 - Block Common Exploits: on.
 - SSL tab: a Let's Encrypt certificate, Force SSL, HTTP/2.
+
+**The visitor's address.** NPM adds the address it saw at the end of the
+`X-Forwarded-For` the visitor sent. The Hub believes that header only from
+the proxies `TRUST_PROXY` names, and takes the first address from the right
+that isn't one of them: the sign-in and OAuth limits count per that
+address ([API](api.md#tokens)), and the log shows it. Unset, it is the
+private ranges (`loopback,uniquelocal`): NPM on the private network, or
+Docker's bridge if Docker's proxy stands in between. A visitor on the
+internet can't change their address that way; one on the private network
+still can. To believe NPM alone, set `TRUST_PROXY` to the address the Hub
+sees it connect from: after a request through NPM, the `remoteAddress` of
+`incoming request` in `docker compose logs hub`, then `docker compose up -d`.
+Check that `remoteAddress` is then the visitor's public address, never
+NPM's: if every visitor shows NPM's, they all share one limit.
 
 **Webhook endpoint, GitHub only.** Custom location `/api/github/webhook`,
 same forward host and port, and in its gear (advanced) box the `hooks`

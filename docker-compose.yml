@@ -33,7 +33,8 @@ services:
     volumes:
       - ./hub.config.yaml:/config/hub.config.yaml:ro
     ports:
-      - "${HUB_PORT:-8080}:8080"
+      # HUB_BIND: the VM's private address, so the port isn't open on every interface.
+      - "${HUB_BIND:-0.0.0.0}:${HUB_PORT:-8080}:8080"
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
