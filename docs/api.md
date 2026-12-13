@@ -755,7 +755,12 @@ A token is one of two kinds. A **read** token reads as its owner and nothing
 else. A **report** token sends its owner's agent tasks and reads, of their work,
 only their Act now count, the reasons of what to notify them of
 (`GET /api/work/act`, below) and their tasks' briefing
-(`GET /api/work/briefing`). Either way it can't open the page, the websocket or manage tokens,
+(`GET /api/work/briefing`). It also passes a PC's asks and gets their answers
+(`PUT /api/work/asks`), and takes the starts asked of a PC and settles them
+(`GET /api/work/starts/next`, `PUT /api/work/starts/:id`): a start settled as
+started claims its issue or review, as Claim does ([Reporter](#reporter)).
+The PC it reports for is the name the request gives: a report token is its
+owner's, not one PC's. Either way it can't open the page, the websocket or manage tokens,
 so a leaked one mints no others. Only its SHA-256 is stored.
 
 A token lasts `lifetime` days, 30, 90 or 365, or `null` for never: 90 days
