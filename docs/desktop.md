@@ -93,8 +93,9 @@ The _Privacy_ part of the [code signing policy](#code-signing-policy) lists
 all of it. What it reads back is the repository to report, your Act now count
 and the reasons of its notices, your tasks' briefing (below), and, with those
 boxes ticked, the answers to its asks and the starts asked of it. A report
-token reaches all of these whatever the boxes say, and a start it settles as
-started claims its issue or review ([Reporter](api.md#reporter)); it is
+token reaches all of these whatever the boxes say, a waiting start shows it
+its issue's number, title and link, and a start it settles as started has the
+Hub try to claim its issue or review ([Reporter](api.md#reporter)); it is
 yours, not one PC's.
 
 ## Installing
@@ -239,11 +240,14 @@ until then they are not signed. Once they are: free code signing provided by
     whether Claude's hook is on. With the hook on, for each session: a short
     id, its state and what it waits for, its times, the PR a `gh pr` command
     of it named, the Hub tools it called with the issue or PR each named, the
-    status its agent set, and its Remote Control id once it has connected
-    (kept until an event comes without it).
+    status its agent set (80 characters in its own words, which can hold a
+    path, code or a secret), and its Remote Control id once it has connected
+    (kept until an event comes without it, a call to the Hub's tools aside).
   - **With Let me answer Claude from the Hub ticked**, each permission or
-    question a session waits on: its tool, its session and task, and what an
-    Allow would run: a command (up to 8,000 characters) with its description
+    question a session waits on that the Hub can show (not a question with
+    several answers to pick, more than 10 questions or options, a plan to
+    approve or a text with an invisible character: those are answered in the
+    terminal): its tool, its session and task, and what an Allow would run: a command (up to 8,000 characters) with its description
     (300) and its other fields (2,000); a file's path (2,000) and the change,
     a write's whole content or an edit's old and new text (up to 8,000); an
     address (2,000); any other tool's whole input, MCP tools included
