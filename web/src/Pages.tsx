@@ -26,7 +26,8 @@ import { PrList } from './PrRow';
 import { QaPicker } from './QaPicker';
 import { epicPath, follow, navigate, prPath, setLens, signIn, teamPath } from './route';
 import { type GrantAnswer, openSettingsAt } from './Settings';
-import { ClaimButton, WorkList } from './Today';
+import { ClaimButton } from './ClaimButton';
+import { WorkList } from './Today';
 import { Ago, Since } from './time';
 import { setPageTitle } from './title';
 import type {

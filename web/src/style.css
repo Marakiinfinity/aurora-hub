@@ -6395,5 +6395,9 @@ button.hp-opt:hover {
   display: none;
 }
 .start-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
   margin: var(--sp-2) 0;
 }

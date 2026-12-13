@@ -1128,7 +1128,10 @@ on Builds.
   close it; its text and comments are on GitHub; **Page** opens the issue
   page. An open issue of yours has **Start on my PC** while one of your PCs
   asks for tasks ([Start work from the
-Hub](reporter.md#start-work-from-the-hub)). A PR's row carries a
+Hub](reporter.md#start-work-from-the-hub)); one free for you to take (the
+  issues Claim takes on Today, Contribute or an epic's page, Your epics'
+  Next to take among them) has **Claim** beside it, and Start on my PC
+  claims it once Claude started. A PR's row carries a
   **Claude working** (or **Claude waiting**) tag while its author's sessions
   are on it, among its two tags at most. With `writes.issues` on, its **On
   GitHub** part comments as the reader, and closes or reopens it for a

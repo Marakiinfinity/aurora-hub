@@ -20,6 +20,7 @@ import { useStars } from './Highlight';
 import { useOpenIssue } from './IssuePanel';
 import { MyEpics } from './MyEpics';
 import { isUrgent, movingOf } from './moving';
+import { ClaimButton } from './ClaimButton';
 import { put } from './Priorities';
 import { useOpenPr } from './PrPanel';
 import { todayIn, useRoleView, viewOfRole } from './roleView';
@@ -361,29 +362,6 @@ function SeenButton({ itemKey }: { itemKey: string }) {
         onClick={() => seen.mutate()}
       >
         Seen it
-      </button>
-    </>
-  );
-}
-
-/**
- * Claims an issue open in a dev's areas, offered to them, or free under an epic (its page), as Contribute
- * does: theirs at the next push.
- */
-export function ClaimButton({ n }: { n: number }) {
-  const claim = useMutation({ mutationFn: () => put(`/api/contribute/claims/${n}`, {}) });
-  return (
-    <>
-      {claim.error ? <span className="tone-danger">{claim.error.message}</span> : null}
-      <button
-        type="button"
-        className="button"
-        aria-label={`Claim #${n}`}
-        data-writes=""
-        disabled={claim.isPending || claim.isSuccess}
-        onClick={() => claim.mutate()}
-      >
-        Claim
       </button>
     </>
   );

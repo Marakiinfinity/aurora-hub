@@ -118,6 +118,12 @@ the board (null otherwise, when no QA option could be read, and for a
 token's read): `options` (the board's
 QA field's options) and, while a pick waits for GitHub, `pending` (the QA
 it names, null for none).
+`claimable` is true when nobody holds the open issue and the reader may
+claim it, as `PUT /api/contribute/claims/:n` would take it (offered to them,
+open in a dev's areas with Suggest Open Issues on, highlighted for them, or
+free under an epic in Todo or In progress; `src/http/take.ts`): the panel's
+**Claim** and **Start on my PC**. False for one theirs already, an epic, and
+a token's read.
 
 With `writes.issues` on, the page (a session, the Hub's exact `Origin`,
 never a token) writes on it, as the reader
