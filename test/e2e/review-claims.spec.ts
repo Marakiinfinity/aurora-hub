@@ -10,7 +10,8 @@ test("a PR's panel says who claimed its review, and when the claim went quiet", 
   await expect(page.getByRole('heading', { name: 'feat(ui): a PR to review' })).toBeVisible();
   const claim = page.locator('.review-claim');
   await expect(claim).toContainText('Claimed by');
-  await expect(claim).toContainText('river');
+  // river, by login or by the nickname nicknames.spec.ts gives them for a while, in another worker.
+  await expect(claim).toContainText(/river/i);
   await expect(claim.getByText('no word for 4 days')).toBeVisible();
   // Nothing to press: this Hub claims nothing on GitHub.
   await expect(page.getByRole('button', { name: 'Claim the review' })).toHaveCount(0);

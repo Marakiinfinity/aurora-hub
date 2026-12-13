@@ -34,6 +34,7 @@ import { reviewClaims } from './review-claims.js';
 import { registerSearch } from './search.js';
 import { registerShowcase } from './showcase.js';
 import { registerStatus } from './status.js';
+import { takeChecker } from './take.js';
 import { viewAsOf } from './viewer.js';
 import { registerWeb } from './web.js';
 
@@ -236,6 +237,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       qaOptions: deps.qaOptions,
     });
     await panelWrites.register(app);
+    const take = takeChecker(deps.widgets);
     const pages = await registerPages(app, {
       db: deps.db,
       viewAs,
@@ -244,6 +246,11 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       widgets: deps.widgets,
       teamMembers: members,
       issueActions: panelWrites.actionsFor,
+      // Free for them: one they claimed already is theirs, the panel's Start on my PC alone.
+      mayTake: async (u, n) => {
+        const t = await take(n, u.login, u.roles);
+        return 'ok' in t && t.ok === 'free';
+      },
       qaPick: panelWrites.qaPickFor,
       qaAssign: panelWrites.qaAssignFor,
       showcaseDrafts: !!deps.drafter,

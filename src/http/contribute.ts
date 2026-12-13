@@ -23,7 +23,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { areaOpenIn, epicOpenIn, GITHUB_LOGIN, isContributor, isPlanner, offeredIn } from '../access/access.js';
+import { GITHUB_LOGIN, isContributor, isPlanner } from '../access/access.js';
 import type {} from '../auth/routes.js';
 import type { SessionUser } from '../auth/sessions.js';
 import type { TeamMember } from '../auth/team.js';
@@ -32,12 +32,12 @@ import type { Db } from '../db/client.js';
 import { pullRequests } from '../db/schema.js';
 import { buildContribute, type ContributeModel } from '../widgets/contribute.js';
 import { isEpic } from '../widgets/epics.js';
-import { namedFor, type Snapshot } from '../widgets/model.js';
 import type { Viewer, WidgetService } from '../widgets/service.js';
 import { findRepoId } from '../widgets/snapshot.js';
 import { machineName } from '../work/report.js';
 import { StartStore, settleBody, taskKind, taskName } from '../work/starts.js';
 import { mayReview } from './review-claims.js';
+import { takeChecker } from './take.js';
 import { type ViewAs, viewerOf } from './viewer.js';
 
 export interface ContributeOptions {
@@ -178,40 +178,8 @@ export async function registerContribute(app: FastifyInstance, o: ContributeOpti
     },
   );
 
-  /**
-   * Whether `me` may take issue `n`: theirs already (`mine`: they claimed it), or theirs to claim
-   * (`free`: offered to them, open in a dev's Areas with the team's switch on, highlighted for
-   * them by name with nobody on it, or free under an epic (its page's Claim), among what their
-   * rule shows); else why not.
-   */
-  const takeCheck = async (
-    n: number,
-    me: string,
-    roles: string[],
-  ): Promise<{ ok: 'mine' | 'free' } | { code: 404 | 409; error: string }> => {
-    const snap = await o.widgets.current();
-    // Already theirs: offered no more, as anything claimed.
-    if (snap.claims?.some((c) => c.number === n && c.login.toLowerCase() === me.toLowerCase())) return { ok: 'mine' };
-    const seen = (await o.widgets.view({ login: me, roles })).snap;
-    const highlightedFree = (own: Snapshot) => {
-      const b = own.board.find((x) => x.number === n);
-      return !!b && !isEpic(b) && !b.assignees.length && namedFor(me, own).has(n);
-    };
-    const takes = (s: Snapshot, own: Snapshot) =>
-      offeredIn(me, roles, s).has(n) ||
-      areaOpenIn(me, roles, own).has(n) ||
-      epicOpenIn(roles, own).has(n) ||
-      highlightedFree(own);
-    if (takes(snap, seen)) return { ok: 'free' };
-    // Someone else's claim took it from their offers: told so, but only if it would be offered to them.
-    const unclaim = (s: Snapshot) => ({
-      ...s,
-      board: s.board.map((x) => (x.number === n ? { ...x, assignees: [] } : x)),
-    });
-    const claimed = snap.claims?.some((c) => c.number === n);
-    if (claimed && takes(unclaim(snap), unclaim(seen))) return { code: 409, error: `#${n} is claimed already` };
-    return { code: 404, error: `#${n} is not offered to you` };
-  };
+  // Whether they may take an issue, as its panel says (./take.ts).
+  const takeCheck = takeChecker(o.widgets);
 
   app.put('/api/contribute/claims/:number', write, async (req, reply) => {
     const { n } = params(req);

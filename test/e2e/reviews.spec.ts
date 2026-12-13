@@ -9,27 +9,25 @@ test('the Reviews page lists the queue, the stale claims and what is left out', 
   await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Reviews' })).toBeVisible();
   const queue = page.locator('section', { has: page.getByRole('heading', { name: 'Your queue' }) });
   await expect(queue).toContainText('a PR nobody reviews yet');
-  await expect(queue.locator('.reviews-row', { hasText: 'a PR nobody reviews yet' })).toContainText('new');
+  await expect(queue.locator('.row', { hasText: 'a PR nobody reviews yet' })).toContainText('new');
   // CI red, a slot, a description: out of it.
   await expect(queue).not.toContainText('a PR with red CI');
 
   // The tester's ⚠️ on #44, nobody having answered: theirs to decide.
   const waiting = page.locator('section', { has: page.getByRole('heading', { name: 'Waiting on you' }) });
-  await expect(waiting.locator('.reviews-row', { hasText: 'a PR needing a decision' })).toContainText('CI green');
+  await expect(waiting.locator('.row', { hasText: 'a PR needing a decision' })).toContainText('CI green');
   await expect(queue).not.toContainText('a PR needing a decision');
 
   const stale = page.locator('section', { has: page.getByRole('heading', { name: 'Stale claims' }) });
-  await expect(stale.locator('.reviews-row', { hasText: 'a PR to review' })).toContainText('claimed by river');
+  await expect(stale.locator('.row', { hasText: 'a PR to review' })).toContainText(/claimed by river/i); // or by their nickname: nicknames.spec.ts, another worker
   await expect(stale).toContainText('no word for 4 days');
 
   const left = page.locator('details', { hasText: 'Left out of your queue' });
   await left.getByText(/^Left out of your queue/).click();
-  await expect(left.locator('.reviews-row', { hasText: 'a PR with red CI' })).toContainText(
-    'CI red: waiting on its author',
-  );
-  await expect(left.locator('.reviews-row', { hasText: 'half a description' })).toContainText('needs-description');
+  await expect(left.locator('.row', { hasText: 'a PR with red CI' })).toContainText('CI red: waiting on its author');
+  await expect(left.locator('.row', { hasText: 'half a description' })).toContainText('needs-description');
 
   // A row opens its PR's panel.
-  await queue.locator('.reviews-row', { hasText: 'a PR nobody reviews yet' }).locator('.pr-number').click();
+  await queue.locator('.row', { hasText: 'a PR nobody reviews yet' }).locator('.row-title').click();
   await expect(page.getByRole('dialog', { name: /#45/ })).toBeVisible();
 });

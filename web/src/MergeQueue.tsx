@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { LensLeftOut } from './lens';
 import { PrRow } from './PrRow';
 import type { MergeQueueModel, PrView } from './types';
-import { Card, loading, useWidget } from './widgets';
+import { Card, Pending, useWidget } from './widgets';
 
 /** "4:07", "1h12": Format-Duration of scripts/tools/prs.ps1. */
 export function formatDuration(ms: number) {
@@ -43,7 +43,7 @@ const STAGE = {
 } as const;
 
 export function MergeQueue() {
-  const { data } = useWidget<MergeQueueModel<PrView>>('mergequeue');
+  const { data, error } = useWidget<MergeQueueModel<PrView>>('mergequeue');
   return (
     <Card
       title="Merge queue"
@@ -52,7 +52,7 @@ export function MergeQueue() {
       count={data?.items.filter((i) => i.place).length}
     >
       {!data ? (
-        loading
+        <Pending error={error} />
       ) : !data.items.length ? (
         <p className="empty">The merge queue is empty.</p>
       ) : (
