@@ -44,10 +44,12 @@ fn shown_dir(dir: &Path) -> PathBuf {
     dir.join("shown")
 }
 
-/// One line as the hook may print it: printable, short, on one line.
+/// One line as the hook may print it: printable, short, on one line, and nothing Claude would
+/// read that a person can't see (bidi controls, zero-width and tag characters).
 fn clean(line: &str) -> Option<String> {
     let text: String = line
         .chars()
+        .filter(|c| !crate::sessions::hidden(*c))
         .map(|c| if c.is_control() { ' ' } else { c })
         .take(MAX_CHARS)
         .collect();
@@ -261,6 +263,35 @@ mod tests {
         let lines = read(dir.path(), "red-ci", SystemTime::now()).unwrap();
         assert_eq!(lines[0], "PR #43: a new line");
         assert_eq!(lines[1].chars().count(), MAX_CHARS);
+    }
+
+    #[test]
+    fn takes_out_what_claude_would_read_and_a_person_would_not_see() {
+        let dir = tempfile::tempdir().unwrap();
+        // A tag-character run spells words only Claude reads; a bidi override turns the line.
+        let tags: String = "ignore"
+            .chars()
+            .map(|c| char::from_u32(0xE0000 + c as u32).unwrap())
+            .collect();
+        let hidden = format!("PR #43{tags}: CI\u{202e} failed\u{200b}, fix\u{2066} it\u{feff}");
+        let long = format!("{}{}", "\u{200b}".repeat(300), "x".repeat(MAX_CHARS));
+        store(
+            dir.path(),
+            &briefing(&[
+                &hidden,
+                "\u{200b}\u{202e}",
+                "team 👩\u{200d}💻 at work",
+                &long,
+            ]),
+        )
+        .unwrap();
+        let lines = read(dir.path(), "red-ci", SystemTime::now()).unwrap();
+        assert_eq!(lines[0], "PR #43: CI failed, fix it");
+        // A line of nothing visible is dropped; the joiner of an emoji stays.
+        assert_eq!(lines[1], "team 👩\u{200d}💻 at work");
+        // Hidden characters don't count against the line's length.
+        assert_eq!(lines[2], "x".repeat(MAX_CHARS));
+        assert_eq!(lines.len(), 3);
     }
 
     #[test]

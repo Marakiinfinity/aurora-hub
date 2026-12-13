@@ -237,7 +237,9 @@ app), which Claude Code adds to the session's context. Nothing in the main check
 Only the Hub's words: the next steps of the agents' Today (`NEXT_STEP`) and
 a QA's login, never a PR's or an issue's title, a comment or anything else
 someone wrote on GitHub, as Claude reads it as context. The app cleans each
-line again (one line, 200 characters at most). A briefing older than 10
+line again (one line, 200 characters at most, without the characters a
+status loses: bidirectional controls, zero-width and tag characters, which
+Claude would read and a person would not see). A briefing older than 10
 minutes is not printed: the app stopped or the Hub stopped answering, and
 it may no longer be true. Turned off, the app deletes the files and the
 hook prints nothing.

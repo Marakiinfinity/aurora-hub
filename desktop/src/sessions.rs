@@ -133,16 +133,17 @@ pub struct Status {
 /// As the Hub cuts it (STATUS_MAX in src/work/report.ts).
 pub const STATUS_MAX: usize = 80;
 
+/// What shows nothing or turns the line around (src/work/status.ts HIDDEN): bidirectional
+/// marks and controls, zero-width spaces, the soft hyphen, tag characters. The joiners stay.
+pub fn hidden(c: char) -> bool {
+    matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}' | '\u{200e}' | '\u{200f}'
+        | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}'
+        | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
+}
+
 /// A status as the Hub shows it: printable, on one line, spaces collapsed,
 /// cut to STATUS_MAX; None when nothing is left.
 pub fn status_text(text: &str) -> Option<String> {
-    // What shows nothing or turns the line around (src/work/status.ts HIDDEN): bidirectional
-    // marks and controls, zero-width spaces, the soft hyphen, tag characters. The joiners stay.
-    let hidden = |c: char| {
-        matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}' | '\u{200e}' | '\u{200f}'
-            | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}'
-            | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
-    };
     let plain: String = text
         .chars()
         .filter(|c| !hidden(*c))
