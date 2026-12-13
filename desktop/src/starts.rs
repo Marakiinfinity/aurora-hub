@@ -531,13 +531,25 @@ fn checked_out(repo: &Path, branch: &str) -> Option<PathBuf> {
 
 /// Whether a remote branch holds the local branch's last commit, so deleting it loses nothing.
 fn on_a_remote(repo: &Path, branch: &str) -> bool {
+    tip(repo, branch).is_some_and(|sha| held_by_a_remote(repo, &sha))
+}
+
+/// The branch's last commit, in full.
+fn tip(repo: &Path, branch: &str) -> Option<String> {
     let full = format!("refs/heads/{branch}");
+    crate::git::run(repo, &["rev-parse", "--verify", "--quiet", &full])
+        .map(|out| out.trim().to_string())
+        .filter(|sha| !sha.is_empty())
+}
+
+/// Whether a remote branch holds this commit.
+fn held_by_a_remote(repo: &Path, sha: &str) -> bool {
     crate::git::run(
         repo,
         &[
             "for-each-ref",
             "--contains",
-            &full,
+            sha,
             "--format=%(refname)",
             "refs/remotes/",
         ],
@@ -548,10 +560,12 @@ fn on_a_remote(repo: &Path, branch: &str) -> bool {
 /// Deletes a review's leftover branch (Worktree::AfterLeftover), asked again first: the person may
 /// have answered long after, and a commit made on it since would be lost.
 fn drop_leftover(repo: &Path, branch: &str) -> Result<(), String> {
-    if !on_a_remote(repo, branch) {
-        return Err(format!(
-            "the branch {branch} now has commits no remote branch holds: nothing deleted"
-        ));
+    let changed =
+        || format!("the branch {branch} now has commits no remote branch holds: nothing deleted");
+    // The commit checked is the one deleted: a branch moved meanwhile is kept (delete_at).
+    let sha = tip(repo, branch).ok_or_else(|| format!("the branch {branch} is gone"))?;
+    if !held_by_a_remote(repo, &sha) {
+        return Err(changed());
     }
     let git = |args: &[&str]| {
         let mut cmd = Command::new("git");
@@ -561,11 +575,31 @@ fn drop_leftover(repo: &Path, branch: &str) -> Result<(), String> {
     // The folder deleted by hand leaves git's record of it, which keeps the branch checked out.
     // Every record whose folder is gone goes, as the Viewer's end-task.ps1 does.
     git(&["worktree", "prune"])?;
-    let (ok, out) = git(&["branch", "-D", branch])?;
-    if !ok {
-        return Err(format!("git branch -D {branch}: {}", last_words(&out)));
+    // update-ref deletes a branch a folder has checked out, which `branch -D` refuses: asked here.
+    if let Some(at) = checked_out(repo, branch) {
+        return Err(format!(
+            "the branch {branch} is checked out in {}: nothing deleted",
+            at.display()
+        ));
     }
-    Ok(())
+    delete_at(repo, branch, &sha).map_err(|e| if e.is_empty() { changed() } else { e })
+}
+
+/// Deletes the branch only while it is still at `sha`; Err("") when it has moved.
+fn delete_at(repo: &Path, branch: &str, sha: &str) -> Result<(), String> {
+    let full = format!("refs/heads/{branch}");
+    let mut cmd = Command::new("git");
+    cmd.arg("-C")
+        .arg(repo)
+        .args(["update-ref", "-d", &full, sha]);
+    let (ok, out) = run(cmd, GIT_LIMIT)?;
+    if ok {
+        return Ok(());
+    }
+    if tip(repo, branch).is_some_and(|now| now != sha) {
+        return Err(String::new());
+    }
+    Err(format!("git update-ref -d {full}: {}", last_words(&out)))
 }
 
 /// Carries an order out: the task's worktree, then Claude on it, shown where `open_in` says.
@@ -1029,6 +1063,15 @@ mod tests {
         git(&["checkout", "-q", "main"]);
         assert!(drop_leftover(&repo, &left).is_err_and(|e| e.contains("nothing deleted")));
         assert!(branch_exists(&repo, &left));
+        // Moved between the check and the delete: only the commit checked is deleted, never another.
+        let mine = tip(&repo, &left).unwrap();
+        let checked = tip(&repo, "main").unwrap();
+        assert_eq!(delete_at(&repo, &left, &checked), Err(String::new()));
+        assert!(branch_exists(&repo, &left));
+        git(&["branch", "-f", &left, "main"]);
+        assert_eq!(delete_at(&repo, &left, &checked), Ok(()));
+        assert!(!branch_exists(&repo, &left));
+        git(&["branch", &left, &mine]);
         assert!(worktree(&r, &repo).is_err());
         // An issue's task never has its branch deleted, held by a remote or not.
         git(&["branch", "-f", &format!("fix/{}", o.name), "main"]);
