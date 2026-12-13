@@ -574,6 +574,10 @@ describe('the In the works routes', () => {
       { ideaId: idea.id, login: 'max', value: 1 },
       { ideaId: idea.id, login: 'quinn', value: -1 },
     ]);
+    // Two ideas became the same issue: the first proposed names it.
+    await db
+      .insert(featureIdeas)
+      .values({ title: 'Teleports, again', author: 'max', state: 'issued', issueNumber: 950 });
     const bob = await read('bob');
     expect(bob.next.entries.find((e) => e.prs[0]?.number === 2)?.idea).toEqual({
       id: idea.id,

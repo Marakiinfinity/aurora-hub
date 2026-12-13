@@ -804,8 +804,14 @@ export function showcaseMarkdown(g: ShowcaseGroup, { titlesOnly = false }: { tit
   return `${parts.join('\n\n')}\n`;
 }
 
-/** The roadmap as Markdown, ready to post: by section, planned, not promised; a dropped item left out. */
-export function roadmapMarkdown(items: readonly RoadmapItem[]): string {
+/**
+ * The roadmap as Markdown, ready to post: by section, planned, not promised; a dropped item left out.
+ * `titlesOnly`: its titles alone, as the releases' copy.
+ */
+export function roadmapMarkdown(
+  items: readonly RoadmapItem[],
+  { titlesOnly = false }: { titlesOnly?: boolean } = {},
+): string {
   const live = items.filter((r) => r.status !== 'dropped');
   const parts = ['## On the roadmap', '_Planned, not promised._'];
   for (const kind of KINDS) {
@@ -815,7 +821,7 @@ export function roadmapMarkdown(items: readonly RoadmapItem[]): string {
       `### ${KIND_TITLES[kind]}`,
       of
         .map((r) => {
-          const blurb = r.blurb.trim().replace(/\s*\n\s*/g, ' ');
+          const blurb = titlesOnly ? '' : r.blurb.trim().replace(/\s*\n\s*/g, ' ');
           return `- **${r.title.trim()}**${blurb ? `: ${blurb}` : ''}${r.status === 'in-progress' ? ' (in progress)' : ''}`;
         })
         .join('\n'),
@@ -825,8 +831,14 @@ export function roadmapMarkdown(items: readonly RoadmapItem[]): string {
   return `${parts.join('\n\n')}\n`;
 }
 
-/** In the works, ready to post: its open PRs' items by section, in their words, never a number. */
-export function worksMarkdown(items: readonly WorksItem[]): string {
+/**
+ * In the works, ready to post: its open PRs' items by section, in their words, never a number.
+ * `titlesOnly`: its titles alone, as the releases' copy.
+ */
+export function worksMarkdown(
+  items: readonly WorksItem[],
+  { titlesOnly = false }: { titlesOnly?: boolean } = {},
+): string {
   const live = items.filter((w) => w.status === 'open');
   const parts = ['## In the works', '_Being built now: coming once it is done._'];
   for (const kind of KINDS) {
@@ -836,7 +848,7 @@ export function worksMarkdown(items: readonly WorksItem[]): string {
       `### ${KIND_TITLES[kind]}`,
       of
         .map((w) => {
-          const blurb = w.blurb.trim().replace(/\s*\n\s*/g, ' ');
+          const blurb = titlesOnly ? '' : w.blurb.trim().replace(/\s*\n\s*/g, ' ');
           return `- **${w.title.trim()}**${blurb ? `: ${blurb}` : ''}`;
         })
         .join('\n'),

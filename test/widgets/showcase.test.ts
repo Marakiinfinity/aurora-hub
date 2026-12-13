@@ -313,10 +313,19 @@ describe('the roadmap', () => {
     expect(words(m.next)).toEqual([[5]]);
   });
 
-  it("gives a reader the issue's words alone when their access hides it", () => {
-    const o = { roadmap: [road(900)], issues: new Map([[900, { ...open('In progress'), url: null }]]) };
-    expect(withRoadmap(o).roadmap).toEqual([expect.objectContaining({ issue: null, status: 'planned', url: null })]);
-    expect(withRoadmap(o, true).roadmap).toEqual([expect.objectContaining({ issue: 900, status: 'in-progress' })]);
+  it("gives a reader the issue's words alone when their access hides it, not its Feature idea", () => {
+    const idea = { id: 7, title: 'Darker nights', score: 4 };
+    const o = {
+      roadmap: [road(900)],
+      issues: new Map([[900, { ...open('In progress'), url: null }]]),
+      ideas: new Map([[900, idea]]),
+    };
+    expect(withRoadmap(o).roadmap).toEqual([
+      expect.objectContaining({ issue: null, status: 'planned', url: null, idea: null }),
+    ]);
+    expect(withRoadmap(o, true).roadmap).toEqual([
+      expect.objectContaining({ issue: 900, status: 'in-progress', idea }),
+    ]);
   });
 
   it('lets a written entry, and a hide, win over the roadmap', () => {
@@ -372,6 +381,8 @@ describe('the roadmap', () => {
       ].join('\n'),
     );
     expect(roadmapMarkdown([])).toBe('## On the roadmap\n\n_Planned, not promised._\n\nNothing on it yet.\n');
+    // Titles only, as the releases' copy: no blurb.
+    expect(roadmapMarkdown(m.roadmap, { titlesOnly: true })).toContain('- **A map of regions** (in progress)\n');
   });
 
   it("takes an item's words as an entry's", () => {
@@ -539,6 +550,7 @@ describe('In the works', () => {
       '## In the works\n\n_Being built now: coming once it is done._\n\n### 🐛 Fixes\n\n- **Steadier teleports**: Home without a crash.\n',
     );
     expect(worksMarkdown([])).toContain('Nothing in the works yet.');
+    expect(worksMarkdown(m.inTheWorks, { titlesOnly: true })).toContain('- **Steadier teleports**\n');
   });
 });
 

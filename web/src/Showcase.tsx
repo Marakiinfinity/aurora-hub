@@ -1544,7 +1544,7 @@ const PICKED = {
     anchor: 'roadmap',
     takeOff: 'Take it off the roadmap',
     copy: 'Copy the roadmap as Markdown, ready to post',
-    markdown: (items: Item[]) => roadmapMarkdown(items as RoadmapItem[]),
+    markdown: (items: Item[], titlesOnly: boolean) => roadmapMarkdown(items as RoadmapItem[], { titlesOnly }),
     form: { number: 'Issue', add: 'Add an issue to the roadmap', edit: 'Edit the roadmap item' },
     lookUp: (n: number) => `/api/issues/${n}`,
   },
@@ -1559,7 +1559,7 @@ const PICKED = {
     anchor: 'works',
     takeOff: 'Take it out of In the works',
     copy: 'Copy In the works as Markdown, ready to post',
-    markdown: (items: Item[]) => worksMarkdown(items as WorksItem[]),
+    markdown: (items: Item[], titlesOnly: boolean) => worksMarkdown(items as WorksItem[], { titlesOnly }),
     form: { number: 'PR', add: 'Add a PR to In the works', edit: 'Edit the In the works item' },
     lookUp: (n: number) => `/api/prs/${n}`,
   },
@@ -1632,6 +1632,12 @@ function Picked({
   const [highlighting, setHighlighting] = useState<number | null>(null);
   const [removed, setRemoved] = useState<Record<number, CommunityHighlight>>({});
   const setBy = useSetBy();
+  // An item being edited left the list (its PR merged, someone took it off): its form goes, Add is back.
+  const editing = draft && !draft.isNew ? Number(draft.issue) : null;
+  const gone = editing !== null && !items.some((x) => viewOf(what, x).n === editing);
+  useEffect(() => {
+    if (gone) setDraft(null);
+  }, [gone]);
   if (!items.length && !canEdit) return null;
   const say = PICKED[what];
   const Icon = say.icon;
@@ -1659,7 +1665,7 @@ function Picked({
         </h2>
         <span className="muted release-when">{say.when}</span>
         <span className="count">{plural(views.filter((i) => i.status !== 'dropped').length, 'item')}</span>
-        {items.length ? <CopyText text={() => say.markdown(items)} title={say.copy} /> : null}
+        {items.length ? <CopyText text={() => say.markdown(items, titlesOnly)} title={say.copy} /> : null}
       </header>
       <div className="card-body showcase-body">
         {canEdit && !draft ? (
@@ -1789,6 +1795,9 @@ function RoadmapForm({
   busy: boolean;
 }) {
   const [d, setD] = useState(draft);
+  // The number typed now, for a title read after another was typed.
+  const typed = useRef(d.issue);
+  typed.current = d.issue;
   const say = PICKED[what];
   // The issue's or the PR's own title, as a start, once its number is typed.
   const [filled, setFilled] = useState<string | null>(null);
@@ -1801,7 +1810,8 @@ function RoadmapForm({
     const raw = got?.summary?.title ?? got?.title;
     // A PR's title without its type, as its auto entry reads.
     const title = raw && what === 'works' ? autoTitle(raw) : raw;
-    if (!title) return;
+    // Another number typed while it was read: that one's title, not this one's.
+    if (!title || Number(typed.current) !== n) return;
     setD((x) => (x.title.trim() && x.title !== filled ? x : { ...x, title }));
     setFilled(title);
   };
