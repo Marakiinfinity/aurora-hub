@@ -38,6 +38,7 @@ test('a member signs in, sees the widgets, and a review comment arrives live', a
     comment: {
       id: 4200001,
       user: { login: 'reviewer' },
+      author_association: 'MEMBER',
       created_at: new Date().toISOString(),
       body: '## Review\n\n**Verdict: ✅ ready to merge**',
     },
