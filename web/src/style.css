@@ -17,6 +17,45 @@
    Each text colour reads at 4.5:1 or more on the page and cards in both
    themes, and ink, muted and violet-light on every level
    (test/web/contrast.test.ts). */
+/* The Aurora face (docs/BRANDING.md of Aurora Viewer): Inter, one variable file per subset,
+   bundled with the app (OFL, web/src/fonts); a mono for code-like text only: branches,
+   commits, keys, paths. */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("./fonts/inter-latin-ext.woff2") format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("./fonts/inter-latin.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/jetbrains-mono-400-latin-ext.woff2") format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/jetbrains-mono-400-latin.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 :root {
   --fs-12: 12px;
   --fs-13: 13px;
@@ -64,12 +103,13 @@
   --primary-hover: color-mix(in srgb, var(--violet) 88%, var(--on-accent));
   /* Hover and state changes fade, quick and easing out, never a snap. */
   --ease: 120ms cubic-bezier(0.2, 0, 0, 1);
+  --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", var(--font-mono);
   color-scheme: dark;
-  font:
-    var(--fs-14) / 1.45 system-ui,
-    -apple-system,
-    "Segoe UI",
-    sans-serif;
+  font: var(--fs-14) / 1.45 var(--font-ui);
+  /* Inter's l with a tail and its open digits: logins and numbers read at a glance. */
+  font-feature-settings: "cv05", "cv08";
+  -webkit-font-smoothing: antialiased;
   color: var(--ink);
   background: var(--surface-0);
 }
@@ -147,13 +187,18 @@ a:hover {
   align-items: center;
   /* A dozen items share one line: the small step between them. */
   gap: var(--sp-2);
-  padding: var(--sp-3) var(--sp-4);
-  background: var(--surface-1);
+  min-height: 52px;
+  padding: var(--sp-2) var(--sp-4);
+  /* The page scrolls under it: the card's level, see-through, the rows blurred behind. */
+  background: color-mix(in srgb, var(--surface-1) 82%, transparent);
+  backdrop-filter: blur(12px) saturate(1.4);
+  border-bottom: 1px solid var(--surface-2);
 }
 .bar h1 {
   margin: 0;
   font-size: var(--fs-16);
   font-weight: 600;
+  letter-spacing: -0.011em;
   white-space: nowrap;
 }
 .spacer {
@@ -233,6 +278,19 @@ a:hover {
   text-transform: uppercase;
   color: var(--muted);
 }
+/* A list that is clear (web/src/widgets.tsx Empty): its check and words, quiet, never a blank. */
+.empty-state {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-2) 0;
+  color: var(--muted);
+}
+.empty-state svg {
+  flex: none;
+  color: var(--muted-dim);
+}
 .empty,
 .footnote {
   margin: var(--sp-3) var(--sp-4);
@@ -271,6 +329,32 @@ a:hover {
   gap: var(--sp-3);
   padding: var(--sp-2) var(--sp-4) var(--sp-2) var(--sp-3);
   border-left: 3px solid transparent;
+}
+/* A row pushed into a list on screen (web/src/WorkRow.tsx useArrival): it slides down into
+   place under a violet glow that fades; with reduced motion, the glow alone. */
+.row-arrive {
+  animation: row-arrive 900ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes row-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+    background-color: color-mix(in srgb, var(--violet) 22%, transparent);
+  }
+  35% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .row-arrive {
+    animation-name: row-glow;
+  }
+  @keyframes row-glow {
+    from {
+      background-color: color-mix(in srgb, var(--violet) 22%, transparent);
+    }
+  }
 }
 .row + .row {
   margin-top: var(--sp-half);
@@ -535,9 +619,7 @@ a:hover {
   color: var(--muted);
 }
 .decisions code {
-  font:
-    var(--fs-12) ui-monospace,
-    monospace;
+  font: var(--fs-12) var(--font-mono);
   color: var(--violet-light);
 }
 .issues li .issue-title {
@@ -649,9 +731,7 @@ a:hover {
   font-size: var(--fs-13);
 }
 .setting code {
-  font:
-    var(--fs-12) ui-monospace,
-    monospace;
+  font: var(--fs-12) var(--font-mono);
 }
 .hint code {
   color: var(--violet-light);
@@ -941,9 +1021,7 @@ a:hover {
   align-items: center;
   gap: var(--sp-half);
   color: var(--muted);
-  font:
-    var(--fs-12) ui-monospace,
-    monospace;
+  font: var(--fs-12) var(--font-mono);
 }
 .last-commit {
   min-width: 0;
@@ -978,9 +1056,7 @@ fieldset.segmented {
   border-radius: var(--radius);
   background: var(--surface-0);
   color: var(--ink);
-  font:
-    var(--fs-12) / 1.6 ui-monospace,
-    monospace;
+  font: var(--fs-12) / 1.6 var(--font-mono);
   user-select: all;
 }
 /* One command to copy whole: it wraps rather than hide its end. */
@@ -1227,10 +1303,40 @@ fieldset.segmented {
 .pr-panel::backdrop {
   background: var(--backdrop);
 }
+/* The panel comes in from the right edge it lives on, the page dimming behind it. */
+.pr-panel[open] {
+  animation: panel-in 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.pr-panel[open]::backdrop {
+  animation: backdrop-in 240ms ease-out;
+}
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+}
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pr-panel[open] {
+    animation-name: backdrop-in;
+  }
+}
 .pr-panel .dialog-head {
   position: sticky;
   top: 0;
+  z-index: 1;
   gap: var(--sp-2);
+  min-height: 52px;
+  padding: var(--sp-2) var(--sp-4);
+  /* As the page's bar: the panel's text scrolls under it, blurred. */
+  background: color-mix(in srgb, var(--surface-1) 82%, transparent);
+  backdrop-filter: blur(12px) saturate(1.4);
+  border-bottom: 1px solid var(--surface-2);
 }
 .pr-panel .dialog-head a.button {
   text-decoration: none;
@@ -1239,25 +1345,36 @@ fieldset.segmented {
   padding: var(--sp-1) var(--sp-4) var(--sp-5);
 }
 .panel-content h3 {
-  margin: var(--sp-4) 0 var(--sp-2);
+  /* Each part of the panel: a hairline above, its name small and spaced. */
+  margin: var(--sp-5) 0 var(--sp-2);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--surface-2);
   font-size: var(--fs-12);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted);
 }
 .panel-content h3.panel-title {
-  margin: var(--sp-3) 0 var(--sp-2);
-  font-size: var(--fs-16);
-  letter-spacing: 0;
+  margin: var(--sp-4) 0 var(--sp-2);
+  padding-top: 0;
+  border-top: 0;
+  font-size: var(--fs-20);
+  line-height: 1.25;
+  letter-spacing: -0.015em;
   text-transform: none;
+  text-wrap: balance;
   color: var(--ink);
+}
+/* Inside the panel an empty line sits on the text's edge, not a card's inset. */
+.panel-content .empty {
+  margin: 0;
 }
 .facts {
   display: grid;
-  grid-template-columns: 88px 1fr;
-  gap: var(--sp-1) var(--sp-3);
-  margin: var(--sp-3) 0 0;
+  grid-template-columns: 96px 1fr;
+  gap: var(--sp-2) var(--sp-3);
+  margin: var(--sp-4) 0 0;
   font-size: var(--fs-13);
 }
 .facts dt {
@@ -1273,9 +1390,7 @@ fieldset.segmented {
 }
 .facts code,
 .panel-review code {
-  font:
-    var(--fs-12) ui-monospace,
-    monospace;
+  font: var(--fs-12) var(--font-mono);
 }
 .checks {
   list-style: none;
@@ -1656,9 +1771,7 @@ summary.fold:hover::before {
   border-radius: var(--radius);
   background: var(--surface-2);
   color: var(--muted);
-  font:
-    var(--fs-12) ui-monospace,
-    monospace;
+  font: var(--fs-12) var(--font-mono);
 }
 .search-button kbd {
   margin-left: auto;
@@ -1890,12 +2003,12 @@ summary.fold:hover::before {
 .side-nav {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-4);
+  gap: var(--sp-5);
 }
 .nav-zone ul {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-half);
+  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1910,12 +2023,16 @@ summary.fold:hover::before {
   color: var(--muted-dim);
   font-size: var(--fs-12);
   font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 .nav-item {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  padding: var(--sp-2);
+  /* Twenty entries: rows of 32 px, the icon on the text's centre line. */
+  min-height: 32px;
+  padding: var(--sp-1) var(--sp-2);
   border: 0;
   border-radius: var(--radius);
   background: none;
@@ -1926,6 +2043,11 @@ summary.fold:hover::before {
 }
 .nav-icon {
   flex: none;
+  color: var(--muted-dim);
+  transition: color var(--ease);
+}
+.nav-item:hover .nav-icon {
+  color: var(--ink);
 }
 .nav-label {
   flex: 1;
@@ -1938,12 +2060,15 @@ summary.fold:hover::before {
   background: var(--surface-2);
   color: var(--ink);
 }
-/* The page you are on: violet means the current choice (docs/design.md). */
+/* The page you are on: violet means the current choice (docs/design.md): the highlight's
+   level, its icon in violet. */
 .nav-item[aria-current="page"] {
   background: var(--surface-3);
   color: var(--ink);
   font-weight: 600;
-  box-shadow: inset 3px 0 0 var(--violet);
+}
+.nav-item[aria-current="page"] .nav-icon {
+  color: var(--violet-light);
 }
 .side-foot {
   display: flex;
@@ -2205,7 +2330,8 @@ summary.fold:hover::before {
   font-size: var(--fs-13);
 }
 .tile:hover {
-  border-color: var(--violet-light);
+  border-color: color-mix(in srgb, var(--violet-light) 55%, var(--surface-2));
+  background: color-mix(in srgb, var(--surface-1) 70%, var(--surface-2));
   color: var(--ink);
 }
 .tile:focus-visible {
@@ -2220,16 +2346,55 @@ summary.fold:hover::before {
 .tile-head {
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
   gap: var(--sp-2);
   color: var(--muted);
+  font-size: var(--fs-12);
 }
+.tile-name {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+/* Where the tile leads: quiet until the pointer is on it; always there on a touch screen. */
+.tile-go {
+  opacity: 0;
+  transition:
+    opacity var(--ease),
+    transform var(--ease);
+}
+.tile:hover .tile-go,
+.tile:focus-visible .tile-go {
+  opacity: 1;
+  color: var(--violet-light);
+  transform: translateX(2px);
+}
+@media (hover: none) {
+  .tile-go {
+    opacity: 1;
+  }
+}
+/* The value: the page's largest figure, tabular, its unit a step down. */
 .tile-big {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--sp-2);
-  font-size: var(--fs-20);
+  margin: var(--sp-1) 0 var(--sp-half);
+  font-size: var(--fs-28);
   font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.022em;
   font-variant-numeric: tabular-nums;
+}
+.tile-big .dot {
+  align-self: center;
+}
+.tile-unit {
+  margin-left: calc(-1 * var(--sp-half));
+  color: var(--muted);
+  font-size: var(--fs-16);
+  font-weight: 500;
+  letter-spacing: 0;
 }
 .tile-line {
   display: flex;
@@ -3048,35 +3213,64 @@ a.person-link:hover {
   min-width: 0;
 }
 .next-action {
+  /* The state's colour (a rail-* class below), violet when it has none. */
+  --tone: var(--violet);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-3);
-  padding: var(--sp-4);
-  /* An outline that shows against the page in both themes, the state's rail on the left. */
-  border: 1px solid var(--muted-dim);
-  border-left: 3px solid var(--violet);
+  gap: var(--sp-4);
+  padding: var(--sp-5);
+  /* The one thing to do: a wash of its state's colour from the corner, a full outline of it. */
+  border: 1px solid color-mix(in srgb, var(--tone) 45%, var(--surface-2));
   border-radius: var(--radius);
-  background: var(--surface-3);
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--tone) 16%, transparent), transparent 60%),
+    var(--surface-1);
+  animation: next-arrive 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .next-action.rail-danger {
-  border-left-color: var(--danger);
+  --tone: var(--danger);
 }
 .next-action.rail-amber {
-  border-left-color: var(--amber);
+  --tone: var(--amber);
 }
 .next-action.rail-warn {
-  border-left-color: var(--warn);
+  --tone: var(--warn);
 }
 .next-action.rail-teal {
-  border-left-color: var(--teal);
+  --tone: var(--teal);
+}
+/* A new next action rises into place; the page's other content never moves (web/src/Today.tsx keys it). */
+@keyframes next-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+    filter: blur(2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .next-action {
+    animation-name: next-fade;
+  }
+  @keyframes next-fade {
+    from {
+      opacity: 0;
+    }
+  }
 }
 .next-icon {
   flex: none;
-  color: var(--violet-light);
+  box-sizing: content-box;
+  padding: var(--sp-3);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tone) 18%, transparent);
+  color: var(--tone);
 }
 .next-body {
   flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
   min-width: 220px;
 }
 .next-body p {
@@ -3090,20 +3284,29 @@ a.person-link:hover {
   color: var(--muted);
   font-size: var(--fs-12);
   font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 .next-what {
-  font-size: var(--fs-20);
+  font-size: var(--fs-28);
   font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.022em;
+  text-wrap: balance;
+}
+.next-on {
+  font-size: var(--fs-16);
 }
 .next-detail {
   display: flex;
   flex-wrap: wrap;
   column-gap: var(--sp-3);
+  font-size: var(--fs-13);
 }
 .stage-head {
   position: sticky;
   /* Under the page's bar, which stays on top. */
-  top: calc(var(--sp-6) + var(--sp-5));
+  top: 53px;
   z-index: 1;
   display: flex;
   flex-wrap: wrap;
@@ -3201,6 +3404,8 @@ a.person-link:hover {
   color: var(--muted);
   font-size: var(--fs-12);
   font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 .side-panel p {
   margin: 0;
@@ -5299,9 +5504,7 @@ button.hp-opt:hover {
   border-radius: var(--radius);
   background: var(--surface-0);
   color: var(--muted);
-  font:
-    var(--fs-12) ui-monospace,
-    monospace;
+  font: var(--fs-12) var(--font-mono);
 }
 
 /* The highlight bar of the issue and PR pages and side panels (web/src/HighlightBar.tsx):
@@ -5530,9 +5733,7 @@ button.hp-opt:hover {
   border-radius: var(--radius);
   background: var(--surface-0);
   color: var(--muted);
-  font:
-    var(--fs-12) ui-monospace,
-    monospace;
+  font: var(--fs-12) var(--font-mono);
 }
 .hlb-menu-h {
   padding: var(--sp-1) var(--sp-2);
@@ -5994,7 +6195,7 @@ button.hp-opt:hover {
 }
 .test-report-text {
   width: 100%;
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: var(--fs-13);
 }
 .test-report-actions {
@@ -6337,7 +6538,7 @@ button.hp-opt:hover {
   padding: var(--sp-2);
   border-radius: var(--radius);
   background: var(--surface-0);
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: var(--fs-13);
   white-space: pre-wrap;
   overflow-wrap: anywhere;

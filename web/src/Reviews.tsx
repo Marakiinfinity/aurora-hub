@@ -13,7 +13,7 @@ import { ReviewOnPc } from './starts';
 import { setPageTitle } from './title';
 import type { ReviewQueueEntry, ReviewsModel, TodayModel } from './types';
 import { Tag, type Tone, WorkRow } from './WorkRow';
-import { Pending, useWidget } from './widgets';
+import { Empty, Pending, useWidget } from './widgets';
 
 const KIND_TONE: Record<string, Tone | 'muted'> = { 're-review': 'violet', crash: 'danger', fix: 'warn', new: 'muted' };
 
@@ -56,7 +56,7 @@ export function ReviewsPage() {
             ))}
           </ul>
         ) : (
-          <p className="muted">Nothing to review.</p>
+          <Empty>Nothing to review.</Empty>
         )}
       </section>
 
@@ -75,7 +75,7 @@ export function ReviewsPage() {
             ))}
           </ul>
         ) : (
-          <p className="muted">Nothing.</p>
+          <Empty>Nothing.</Empty>
         )}
         <h3 className="reviews-sub">Left by your review on a decision</h3>
         {data.pending.decision.length ? (
@@ -85,7 +85,7 @@ export function ReviewsPage() {
             ))}
           </ul>
         ) : (
-          <p className="muted">Nothing.</p>
+          <Empty>Nothing.</Empty>
         )}
       </section>
 
@@ -102,7 +102,7 @@ export function ReviewsPage() {
             ))}
           </ul>
         ) : (
-          <p className="muted">None.</p>
+          <Empty>None.</Empty>
         )}
       </section>
 
@@ -116,7 +116,7 @@ export function ReviewsPage() {
             ))}
           </ul>
         ) : (
-          <p className="muted">Nothing.</p>
+          <Empty>Nothing.</Empty>
         )}
       </details>
     </div>

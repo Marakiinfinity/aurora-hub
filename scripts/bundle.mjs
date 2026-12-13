@@ -92,6 +92,17 @@ for (const dir of dirs) {
   const license = typeof pkg.license === 'string' ? pkg.license : JSON.stringify(pkg.license ?? 'unknown');
   entries.push({ name: pkg.name, version: pkg.version, license, texts: licenceTexts(dir, pkg, license) });
 }
+// The fonts the web app ships (web/src/fonts), with their licence beside them.
+for (const [name, file] of [
+  ['Inter', 'OFL-Inter.txt'],
+  ['JetBrains Mono', 'OFL-JetBrainsMono.txt'],
+])
+  entries.push({
+    name,
+    version: 'font',
+    license: 'OFL-1.1',
+    texts: [readFileSync(join('web', 'src', 'fonts', file), 'utf8')],
+  });
 entries.sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
 
 // Two versions of a package with the same texts are listed once.
@@ -106,7 +117,8 @@ writeFileSync(
 );
 
 rmSync('dist/sbom', { recursive: true, force: true });
-for (const e of entries) {
+// The SBOM lists npm packages for the image's scanner: the fonts are in the licences only.
+for (const e of entries.filter((x) => x.version !== 'font')) {
   const dir = join('dist', 'sbom', `${e.name.replace('/', '__')}@${e.version}`);
   mkdirSync(dir, { recursive: true });
   writeFileSync(

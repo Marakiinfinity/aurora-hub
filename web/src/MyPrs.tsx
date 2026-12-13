@@ -15,7 +15,7 @@ import { Since } from './time';
 import { setPageTitle } from './title';
 import type { MyMergedPr, MyPr, MyPrsModel, TodayModel } from './types';
 import { Tag, type Tone } from './WorkRow';
-import { useWidget } from './widgets';
+import { Empty, useWidget } from './widgets';
 import { GROUPS, YourPr } from './YourPrs';
 
 const CI_TONE: Record<string, Tone | 'muted'> = { Fail: 'danger', Run: 'violet', Ok: 'teal' };
@@ -69,7 +69,7 @@ export function MyPrsPage() {
             </div>
           ))
         ) : (
-          <p className="muted">No open pull request.</p>
+          <Empty>No open pull request.</Empty>
         )}
       </section>
 
@@ -85,7 +85,7 @@ export function MyPrsPage() {
             ))}
           </ul>
         ) : (
-          <p className="muted">None.</p>
+          <Empty>None.</Empty>
         )}
       </details>
     </div>

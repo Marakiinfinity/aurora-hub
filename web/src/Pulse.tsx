@@ -95,10 +95,24 @@ export function Tile({
     <a className={`tile${wide ? ' wide' : ''}`} href={to} onClick={follow(to)} title={`Open ${label}`}>
       <span className="tile-head">
         <span className="tile-name">{name}</span>
-        <span aria-hidden>{label} →</span>
+        <span className="tile-go" aria-hidden>
+          {label} →
+        </span>
       </span>
       {children}
     </a>
+  );
+}
+
+/** "4 PRs", "12 h": the number at full size, its unit beside it a step down. */
+function Measure({ children }: { children: ReactNode }) {
+  const m = typeof children === 'string' ? /^([+−-]?[<>]?\s?[\d.,]+)\s(.+)$/.exec(children) : null;
+  if (!m) return <>{children}</>;
+  return (
+    <>
+      {m[1]}
+      <span className="tile-unit">{m[2]}</span>
+    </>
   );
 }
 
@@ -107,10 +121,12 @@ export const Big = ({ children, tone }: { children: ReactNode; tone?: string }) 
   tone === 'success' ? (
     <span className="tile-big">
       <span className="dot tone-success" aria-hidden />
-      {children}
+      <Measure>{children}</Measure>
     </span>
   ) : (
-    <span className={`tile-big${tone ? ` tone-${tone}` : ''}`}>{children}</span>
+    <span className={`tile-big${tone ? ` tone-${tone}` : ''}`}>
+      <Measure>{children}</Measure>
+    </span>
   );
 /** The board's columns, a colour each (style.css .stack-0 to .stack-6): seven, the board's own count. */
 const STACK_COLOURS = 7;

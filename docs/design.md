@@ -7,6 +7,13 @@ gap written in pixels, and on a text colour that reads below 4.5:1.
 
 ## Type
 
+Inter, the Aurora face (the Viewer's `docs/BRANDING.md`), bundled with the
+app (`web/src/fonts`, OFL), its l with a tail and its open digits on; JetBrains
+Mono for code-like text only (branches, commits, keys, paths). A part's name
+(a tile's, a panel section's, a sidebar zone's, a side card's) is 12 px
+semi-bold capitals spaced 0.04 em; a figure (a tile's value, the next
+action) is drawn tight (−0.022 em), its unit a step down beside it.
+
 Six sizes, 14 px the body: `--fs-12` (labels, keys, tags), `--fs-13` (a
 row's details: reasons, ages), `--fs-14` (body, row titles), `--fs-16`
 (section headings), `--fs-20` and `--fs-28` (page titles, the next action).
@@ -50,6 +57,17 @@ sinks towards the page when pressed (`--press`); the primary one lightens
 (`--primary-hover`). Disabled is half opacity, never a hover. Hovers and
 state changes fade over `--ease` (120 ms, easing out), never a snap and
 never a move.
+
+**Motion** says that something arrived, and nothing else moves on its own
+but the Urgent pulse ([The row](#the-row)): the next action rises into place
+when it changes (Today), a row pushed into a list on screen slides in under
+a violet glow that fades (`useArrival` in `web/src/WorkRow.tsx`), and the PR
+panel comes in from its edge. With
+`prefers-reduced-motion`, a fade or the glow alone. A theme change is
+instant (`public/theme.js` holds the fades for that frame).
+
+**The bar** and the panel's head are the card's level, see-through, the page
+blurred under them as it scrolls.
 
 **Focus.** One ring for everything the keyboard reaches: 2 px of
 `--violet-light`, 1 px off the edge (inside the edge for a field that fills

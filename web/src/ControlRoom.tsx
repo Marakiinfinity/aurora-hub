@@ -40,8 +40,9 @@ const ON_GITHUB: Partial<Record<WorkItem['reason'], string>> = {
   'claim-quiet': 'Open on GitHub',
 };
 /** Hours waited, as a tile says it: hours under two days, then days. */
+// Non-breaking spaces: "< 1 h" never wraps between its parts.
 const waited = (h: number | null) =>
-  h == null ? '—' : h < 1 ? '< 1 h' : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} d`;
+  h == null ? '—' : h < 1 ? '<\u00a01\u00a0h' : h < 48 ? `${Math.round(h)}\u00a0h` : `${Math.round(h / 24)}\u00a0d`;
 
 export function ControlRoomPage() {
   const qc = useQueryClient();

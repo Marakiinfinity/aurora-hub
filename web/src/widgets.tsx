@@ -1,4 +1,4 @@
-import { IconUsers } from '@tabler/icons-react';
+import { IconCircleCheck, IconUsers } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { LensLeftOut } from './lens';
@@ -73,6 +73,16 @@ export function Card({
 }
 
 export const loading = <p className="empty">Loading…</p>;
+
+/** A list with nothing in it: a quiet check and its words, the way every page says it is clear. */
+export function Empty({ children }: { children: ReactNode }) {
+  return (
+    <p className="empty-state">
+      <IconCircleCheck size={16} aria-hidden />
+      {children}
+    </p>
+  );
+}
 
 /** A card's body until its first read: Loading…, or why it can't show, never Loading… for ever. */
 export function Pending({ error }: { error: unknown }) {

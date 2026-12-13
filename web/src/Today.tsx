@@ -187,7 +187,13 @@ export function TodayPage() {
       <div className="today-grid">
         <div className="today-main">
           {first ? (
-            <NextAction item={first} roles={data.tagRoles} link={sessionLink(first)} asks={sessionAsks(first)} />
+            <NextAction
+              key={first.key}
+              item={first}
+              roles={data.tagRoles}
+              link={sessionLink(first)}
+              asks={sessionAsks(first)}
+            />
           ) : null}
           <Stage
             id="act"
