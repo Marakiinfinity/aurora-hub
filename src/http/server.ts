@@ -5,7 +5,7 @@ import { type AuthOptions, registerAuth } from '../auth/routes.js';
 import { type GitHubAccount, hasHubPeople, withHubPeople } from '../auth/sign-in-people.js';
 import type { OrgTeam, TeamMember } from '../auth/team.js';
 import { type CalendarRouteOptions, registerCalendar } from '../calendar/route.js';
-import { IDEA_AREAS } from '../config/config.js';
+import { DEFAULT_TRUST_PROXY, IDEA_AREAS, type TrustProxy } from '../config/config.js';
 import type { Db } from '../db/client.js';
 import { registerPush } from '../push/routes.js';
 import type { Vapid } from '../push/vapid.js';
@@ -41,6 +41,8 @@ import { registerWeb } from './web.js';
 export interface ServerDeps {
   db: Db;
   webhookSecret: string;
+  /** Which proxies' X-Forwarded-For gives the client's address (TRUST_PROXY); the private ranges when not given. */
+  trustProxy?: TrustProxy;
   /** Redis; health reports it when given, and the websocket listens to it. */
   bus?: Bus;
   /** The widgets; without them (some tests) there is no read API or websocket. */
@@ -100,9 +102,12 @@ export interface ServerDeps {
 }
 
 export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
+  // The client's address (the sign-in and OAuth limits key on it, the log shows it) is the one
+  // the trusted proxy saw, not the left-most X-Forwarded-For entry a client can write itself.
+  const trustProxy = deps.trustProxy ?? DEFAULT_TRUST_PROXY;
   const app = deps.logger
-    ? Fastify({ loggerInstance: deps.logger, trustProxy: true })
-    : Fastify({ logger: false, trustProxy: true });
+    ? Fastify({ loggerInstance: deps.logger, trustProxy })
+    : Fastify({ logger: false, trustProxy });
 
   // Docker polls it every 30 s: keep it out of the info log. Anyone can ask,
   // so it says what is down, and the log says why (an error names hosts and ports).
