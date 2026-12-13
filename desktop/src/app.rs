@@ -990,7 +990,7 @@ fn start_one(
         .message(starts::question(
             order,
             &starts::work_dir(&repo),
-            tools.reuse,
+            &tools.worktree,
             config.open_starts_in(),
         ))
         .title(heading)
