@@ -11,7 +11,7 @@ import { classify, orderPrs } from '../../src/domain/pr-state.js';
 import { cases, orderingNodes } from '../fixtures/prs/cases.js';
 
 // The prs.ps1 the port follows. Bump with the port when the rules change.
-export const PRS_PS1_COMMIT = '84df8fc7c7fa80dd36b293fc372a2b0d215aae59';
+export const PRS_PS1_COMMIT = '2a7a676aaccb260e0980db8e9df5c975e1088dff';
 const here = dirname(fileURLToPath(import.meta.url));
 
 function hasPwsh(): boolean {

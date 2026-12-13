@@ -86,7 +86,7 @@ export function MachinesPage({ login }: { login?: string }) {
   const tooOld = apps.some((m) => !sendsLinks(version(m.machine)));
   return (
     <main className="page machines">
-      <p className="muted">
+      <p className="page-lead">
         Optional. Your PCs report their tasks and Claude sessions: names, times and counts, the files they change that
         main has (to tell you when someone else changes them too), the agent rule files main changed, the issues your
         agents read on the Hub and the status they set, never code.
@@ -123,7 +123,7 @@ export function MachinesPage({ login }: { login?: string }) {
             />
           ))}
           <details className="machine-add">
-            <summary>Another PC</summary>
+            <summary className="fold">Another PC</summary>
             <Reporter />
           </details>
         </>

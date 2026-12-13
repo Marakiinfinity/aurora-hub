@@ -18,6 +18,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { Bench } from './Bench';
+import { ClaimButton } from './ClaimButton';
 import { useProfiles } from './names';
 import { PersonLink } from './PersonLink';
 import { api, put } from './Priorities';
@@ -26,7 +27,7 @@ import { PrList } from './PrRow';
 import { QaPicker } from './QaPicker';
 import { epicPath, follow, navigate, prPath, setLens, signIn, teamPath } from './route';
 import { type GrantAnswer, openSettingsAt } from './Settings';
-import { ClaimButton, WorkList } from './Today';
+import { WorkList } from './Today';
 import { Ago, Since } from './time';
 import { setPageTitle } from './title';
 import type {

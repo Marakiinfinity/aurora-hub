@@ -16,7 +16,8 @@ interface Opts {
   auto?: boolean;
   head?: string;
   commits?: [string, number][];
-  comments?: [string, string][];
+  /** [createdAt, body], a team member's (MEMBER), or [createdAt, body, login, association]. */
+  comments?: ([string, string] | [string, string, string, string])[];
   reviewDecision?: string | null;
   updatedAt?: string;
 }
@@ -56,7 +57,13 @@ export function pr(number: number, o: Opts = {}): GqlPullRequest {
       })),
     },
     comments: {
-      nodes: (o.comments ?? []).map(([createdAt, body], i) => ({ databaseId: number * 100 + i, createdAt, body })),
+      nodes: (o.comments ?? []).map(([createdAt, body, login = 'maya', authorAssociation = 'MEMBER'], i) => ({
+        databaseId: number * 100 + i,
+        createdAt,
+        body,
+        authorAssociation,
+        author: { login },
+      })),
     },
   };
 }
@@ -226,6 +233,59 @@ export const cases: Case[] = [
     { review: { state: 'Ok' } },
   ),
   c('review: heading case ignored', { comments: [[T0, '## review\n**verdict: ❌**']] }, { review: { state: 'Fail' } }),
+
+  // Whose comments count: the team's and the PR description workflow's (Test-PrTeamComment)
+  c('team: an owner', { comments: [[T0, REVIEW_OK, 'olga', 'OWNER']] }, { review: { state: 'Ok' } }),
+  c('team: a collaborator', { comments: [[T0, REVIEW_OK, 'cole', 'COLLABORATOR']] }, { review: { state: 'Ok' } }),
+  c(
+    'team: an outsider’s review is a plain comment',
+    { rollup: 'SUCCESS', comments: [[T0, REVIEW_OK, 'mallory', 'NONE']] },
+    { review: { state: 'Pending' }, status: 'neutral' },
+  ),
+  c(
+    'team: a past contributor’s review is a plain comment',
+    { comments: [[T0, REVIEW_OK, 'someone', 'CONTRIBUTOR']] },
+    { review: { state: 'Pending' } },
+  ),
+  c(
+    'team: a first-time contributor’s review is a plain comment',
+    { comments: [[T0, REVIEW_FAIL, 'newcomer', 'FIRST_TIME_CONTRIBUTOR']] },
+    { review: { state: 'Pending' } },
+  ),
+  c(
+    'team: an outsider’s later ✅ leaves the team’s verdict',
+    {
+      comments: [
+        ['2026-11-20T09:00:00Z', REVIEW_WARN],
+        [T0, REVIEW_OK, 'mallory', 'NONE'],
+      ],
+    },
+    { review: { state: 'Warn' } },
+  ),
+  c(
+    'team: an outsider’s changes requested don’t make it wait',
+    { commits: [['2026-11-20T09:00:00Z', 1]], comments: [[T0, '## Changes requested\n\nNo.', 'mallory', 'NONE']] },
+    { changesAsked: false, waiting: '' },
+  ),
+  c(
+    'team: an outsider’s ✅ doesn’t answer the team’s changes requested',
+    {
+      commits: [['2026-11-20T08:00:00Z', 1]],
+      comments: [
+        ['2026-11-20T09:00:00Z', '## Changes requested'],
+        [T0, '## Maintainer review\n\n**Verdict: ✅**', 'mallory', 'NONE'],
+      ],
+    },
+    { changesAsked: true, waiting: 'CHANGES ASKED' },
+  ),
+  c(
+    'team: the PR description workflow asks for changes',
+    {
+      commits: [['2026-11-20T09:00:00Z', 1]],
+      comments: [[T0, '## Changes requested\n\nThe description misses…', 'github-actions', 'NONE']],
+    },
+    { changesAsked: true, waiting: 'CHANGES ASKED' },
+  ),
 
   // Last authored commit
   c(

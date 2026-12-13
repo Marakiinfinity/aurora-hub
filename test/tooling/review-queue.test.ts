@@ -64,6 +64,8 @@ const comment = (login: string, body: string, createdAt = '2026-11-21T10:00:00Z'
   body,
   createdAt,
   author: { login },
+  // The PR's author is an outside contributor; everyone else here is the team.
+  authorAssociation: login === 'contributor' ? 'FIRST_TIME_CONTRIBUTOR' : 'MEMBER',
 });
 const next = (p: GqlPullRequest) => nextStep(p, REVIEWERS).next;
 

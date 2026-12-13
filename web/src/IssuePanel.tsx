@@ -4,7 +4,8 @@
 // GET /api/issues/:number. With `writes.issues` on, it also comments as the
 // reader (their leave given in Settings), and closes or reopens for a
 // planner or a maintainer (src/http/issue-writes.ts); with `writes.status`
-// on, a planner names its QA. Anything else is GitHub's, a link away.
+// on, a planner names its QA. One the reader may take has Claim and Start on
+// my PC (src/http/take.ts). Anything else is GitHub's, a link away.
 
 import { IconBrandGithubFilled, IconExternalLink, IconX } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -21,6 +22,7 @@ import {
 import { draftProblems } from '../../src/domain/draft-check';
 import { DRAFT_WORDS } from '../../src/domain/drafts';
 import { agentsText } from './agents';
+import { ClaimButton } from './ClaimButton';
 import { HighlightBar } from './HighlightBar';
 import { PersonLink } from './PersonLink';
 import { useOpenPr } from './PrPanel';
@@ -187,10 +189,12 @@ function IssueFacts({ d }: { d: IssueDetail }) {
         )}
       </div>
       <HighlightBar n={d.number} open={!closed} />
-      {/* Started on one of the reader's PCs (./starts.tsx): an issue theirs already; one theirs to
-          claim has it on Today, where its row knows so. */}
-      {!closed && d.type !== 'Epic' && mine ? (
+      {/* Theirs already: started on one of their PCs (./starts.tsx). Theirs to claim (src/http/take.ts):
+          claimed here, or started, which claims it once started. The signed-in reader's own, as
+          the panel's comment is, View as or not. */}
+      {!closed && d.type !== 'Epic' && (mine || d.claimable) ? (
         <div className="start-row">
+          {d.claimable && !mine ? <ClaimButton n={d.number} /> : null}
           <StartOnPc n={d.number} />
         </div>
       ) : null}

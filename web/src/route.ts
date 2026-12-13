@@ -123,7 +123,8 @@ let lens = new URLSearchParams(location.search).get('f') ?? '';
 function withLens(path: string): string {
   const u = new URL(path, location.origin);
   if (lens && LENS_VIEWS.includes(u.pathname) && !u.searchParams.has('f')) u.searchParams.set('f', lens);
-  return u.pathname + u.search;
+  // A place on the page (`/ideas#idea-7`) goes with it: the page brings it into view.
+  return u.pathname + u.search + u.hash;
 }
 
 /** The filter's text. */

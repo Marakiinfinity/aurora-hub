@@ -17,6 +17,7 @@ import {
   syncMeta,
 } from '../db/schema.js';
 import { refsIssues } from '../domain/issue-refs.js';
+import { isTeamComment } from '../domain/pr-state.js';
 import { hasQaLabel } from '../domain/qa.js';
 import { FOR_REPORTER } from '../domain/reporter.js';
 import { rollupState, upsertContext } from '../domain/rollup.js';
@@ -172,7 +173,13 @@ const issueComment: Handler = async (tx, p) => {
     repoId,
     prNumber: number,
     authorLogin: c.user?.login ?? null,
-    body: typeof c.body === 'string' && REVIEW_RELEVANT.test(c.body) ? c.body : null,
+    // The team's words only (isTeamComment): anyone else's comment keeps its time.
+    body:
+      typeof c.body === 'string' &&
+      REVIEW_RELEVANT.test(c.body) &&
+      isTeamComment({ authorAssociation: c.author_association, author: c.user?.login })
+        ? c.body
+        : null,
     createdAt: c.created_at,
     updatedAt: c.updated_at ?? null,
   };

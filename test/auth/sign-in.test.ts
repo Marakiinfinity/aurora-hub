@@ -455,6 +455,32 @@ describe('sign-in', () => {
       expect((await app.inject({ method: 'GET', url, cookies: { [SESSION_COOKIE]: token } })).statusCode).toBe(404);
   });
 
+  it('answers an unknown address with a page for a browser, and JSON for the rest', async () => {
+    const html = await app.inject({ method: 'GET', url: '/team', headers: { accept: 'text/html,*/*' } });
+    expect(html.statusCode).toBe(404);
+    expect(html.headers['content-type']).toContain('text/html');
+    expect(html.body).toContain('Page not found');
+    expect(html.body).toContain('<code>/team</code>');
+    expect(html.body).toContain('href="/"');
+    // The address is escaped, never markup.
+    const odd = await app.inject({ method: 'GET', url: '/a%3Cb%3E', headers: { accept: 'text/html' } });
+    expect(odd.body).not.toContain('<b>');
+    // An API or a script keeps Fastify's JSON.
+    for (const [url, accept] of [
+      ['/api/nothing', 'text/html'],
+      ['/team', 'application/json'],
+    ] as const) {
+      const res = await app.inject({ method: 'GET', url, headers: { accept } });
+      expect(res.statusCode).toBe(404);
+      expect(res.json()).toMatchObject({ statusCode: 404 });
+    }
+    expect((await app.inject({ method: 'POST', url: '/team', headers: { accept: 'text/html' } })).json()).toMatchObject(
+      {
+        statusCode: 404,
+      },
+    );
+  });
+
   it('refuses everything while sign-in is not configured', async () => {
     await app.close();
     await build(false);

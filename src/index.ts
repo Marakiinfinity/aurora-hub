@@ -301,6 +301,7 @@ const stepsDrafter =
     : undefined;
 
 const app = await buildServer({
+  trustProxy: config.trustProxy,
   granted: grants ? async (id) => (await (grants as UserGrants).info(id)) !== null : undefined,
   db,
   bus,

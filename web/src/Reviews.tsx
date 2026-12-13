@@ -9,15 +9,14 @@
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { PersonLink } from './PersonLink';
-import { useOpenPr } from './PrPanel';
-import { prPath, signIn } from './route';
+import { signIn } from './route';
 import { ReviewOnPc } from './starts';
-import { Ago, Since } from './time';
 import { setPageTitle } from './title';
 import type { ReviewQueueEntry, ReviewsModel, TodayModel } from './types';
-import { useWidget } from './widgets';
+import { Tag, type Tone, WorkRow } from './WorkRow';
+import { Empty, Pending, useWidget } from './widgets';
 
-const KIND_TONE: Record<string, string> = { 're-review': 'violet', crash: 'danger', fix: 'warn', new: 'muted' };
+const KIND_TONE: Record<string, Tone | 'muted'> = { 're-review': 'violet', crash: 'danger', fix: 'warn', new: 'muted' };
 
 export function ReviewsPage() {
   setPageTitle('Reviews');
@@ -37,13 +36,13 @@ export function ReviewsPage() {
   if (!data)
     return (
       <div className="page reviews-page">
-        <p className="muted">{error ? `The queue could not be read (${(error as Error).message}).` : 'Loading…'}</p>
+        <Pending error={error} />
       </div>
     );
   const waiting = data.pending.merge.length + data.pending.decision.length;
   return (
     <div className="page reviews-page">
-      <p className="muted reviews-lead">
+      <p className="page-lead reviews-lead">
         {data.queue.length} to review · {waiting} waiting on you · {data.stale.length} stale claim
         {data.stale.length === 1 ? '' : 's'}. Re-reviews first, then PRs tied to a crash, then fixes, then the rest, the
         longest waiting first; the ones you claimed before all. Claim a PR from its panel before you read it.
@@ -52,13 +51,13 @@ export function ReviewsPage() {
       <section className="card reviews-section" aria-labelledby="reviews-queue">
         <h2 id="reviews-queue">Your queue</h2>
         {data.queue.length ? (
-          <ul className="reviews-list">
+          <ul className="rows">
             {data.queue.map((e) => (
-              <Row key={e.number} e={e} tag={e.kind} notes={e.notes} onPc />
+              <Row key={e.number} e={e} reason={{ text: 'Review it' }} tag={e.kind} notes={e.notes} onPc />
             ))}
           </ul>
         ) : (
-          <p className="muted">Nothing to review.</p>
+          <Empty>Nothing to review.</Empty>
         )}
       </section>
 
@@ -66,23 +65,28 @@ export function ReviewsPage() {
         <h2 id="reviews-waiting">Waiting on you</h2>
         <h3 className="reviews-sub">Approved by you, to merge</h3>
         {data.pending.merge.length ? (
-          <ul className="reviews-list">
+          <ul className="rows">
             {data.pending.merge.map((e) => (
-              <Row key={e.number} e={e} notes={[...stateOf(e), ...(e.mine ? [] : ['not claimed: claim it first'])]} />
+              <Row
+                key={e.number}
+                e={e}
+                reason={{ text: 'Merge it', tone: 'violet' }}
+                notes={[...stateOf(e), ...(e.mine ? [] : ['not claimed: claim it first'])]}
+              />
             ))}
           </ul>
         ) : (
-          <p className="muted">Nothing.</p>
+          <Empty>Nothing.</Empty>
         )}
         <h3 className="reviews-sub">Left by your review on a decision</h3>
         {data.pending.decision.length ? (
-          <ul className="reviews-list">
+          <ul className="rows">
             {data.pending.decision.map((e) => (
-              <Row key={e.number} e={e} notes={stateOf(e)} />
+              <Row key={e.number} e={e} reason={{ text: 'Decide', tone: 'warn' }} notes={stateOf(e)} />
             ))}
           </ul>
         ) : (
-          <p className="muted">Nothing.</p>
+          <Empty>Nothing.</Empty>
         )}
       </section>
 
@@ -93,27 +97,27 @@ export function ReviewsPage() {
           before taking one; a word on the PR, or releasing it, makes yours fresh again.
         </p>
         {data.stale.length ? (
-          <ul className="reviews-list">
+          <ul className="rows">
             {data.stale.map((c) => (
               <StaleRow key={`${c.number}-${c.login}`} c={c} me={data.login} />
             ))}
           </ul>
         ) : (
-          <p className="muted">None.</p>
+          <Empty>None.</Empty>
         )}
       </section>
 
       <details className="card reviews-section">
         {/* A summary is a button to screen readers: its words, not a heading inside it. */}
-        <summary className="reviews-summary">Left out of your queue ({data.leftOut.length})</summary>
+        <summary className="fold reviews-summary">Left out of your queue ({data.leftOut.length})</summary>
         {data.leftOut.length ? (
-          <ul className="reviews-list">
+          <ul className="rows">
             {data.leftOut.map((e) => (
               <Row key={e.number} e={e} notes={e.skip ? [e.skip] : []} />
             ))}
           </ul>
         ) : (
-          <p className="muted">Nothing.</p>
+          <Empty>Nothing.</Empty>
         )}
       </details>
     </div>
@@ -121,45 +125,47 @@ export function ReviewsPage() {
 }
 
 /**
- * A PR in a list: its number and title (its panel), its author, how long it waits, a tag and notes;
- * `onPc`, a PR of their queue: reviewed on one of their PCs.
+ * A PR in a list, in the shared row (docs/design.md, "The row"): what to do, its notes, a tag for its
+ * kind, its author and how long it has waited; `onPc`, a PR of their queue: reviewed on one of their PCs.
  */
 function Row({
   e,
+  reason,
   tag,
   notes = e.notes,
   onPc = false,
 }: {
   e: ReviewQueueEntry;
+  reason?: { text: string; tone?: Tone | null };
   tag?: string;
   notes?: string[];
   onPc?: boolean;
 }) {
-  const openPr = useOpenPr();
+  // Since its last review when it was reviewed and nobody answered; waiting otherwise.
+  const reviewed = !!e.reviewer && e.state !== 'ReReview';
   return (
-    <li className="reviews-row">
-      <a className="pr-number" href={prPath(e.number)} onClick={openPr(e.number)}>
-        #{e.number}
-      </a>{' '}
-      <span className="reviews-title">{e.title}</span>
-      {tag ? <span className={`tag reviews-kind tone-${KIND_TONE[tag] ?? 'muted'}`}>{tag}</span> : null}
-      <span className="muted reviews-meta">
-        {' '}
-        <PersonLink login={e.author} /> ·{' '}
-        {/* Since its last review when it was reviewed and nobody answered; waiting otherwise. */}
-        {e.reviewer && e.state !== 'ReReview' ? (
-          <>
-            reviewed <Since at={e.since} />
-          </>
-        ) : (
-          <>
-            waiting <Ago at={e.since} />
-          </>
-        )}
-        {notes.length ? ` · ${notes.join(' · ')}` : ''}
-      </span>
-      {onPc ? <ReviewOnPc n={e.number} /> : null}
-    </li>
+    <WorkRow
+      kind="pr"
+      title={e.title}
+      number={e.number}
+      url={e.url}
+      reason={reason ?? null}
+      // The age counts from its last review when nobody answered it: said in words, not by a tooltip alone.
+      detail={[...(reviewed ? ['reviewed, no answer since'] : []), ...notes].join(' · ') || undefined}
+      tags={
+        tag
+          ? [
+              <Tag key="kind" tone={KIND_TONE[tag] ?? 'muted'}>
+                {tag}
+              </Tag>,
+            ]
+          : []
+      }
+      person={e.author}
+      since={e.since}
+      sinceTitle={reviewed ? 'Since its last review' : 'Waiting since'}
+      end={onPc ? <ReviewOnPc n={e.number} /> : undefined}
+    />
   );
 }
 
@@ -174,25 +180,29 @@ export const CI_TEXT: Record<string, string> = {
 const stateOf = (e: ReviewQueueEntry) => [CI_TEXT[e.ci] ?? e.ci, ...(e.conflict ? ['conflict with main'] : [])];
 
 function StaleRow({ c, me }: { c: ReviewsModel['stale'][number]; me: string }) {
-  const openPr = useOpenPr();
+  const mine = c.login.toLowerCase() === me.toLowerCase();
   return (
-    <li className="reviews-row">
-      <a className="pr-number" href={prPath(c.number)} onClick={openPr(c.number)}>
-        #{c.number}
-      </a>{' '}
-      <span className="reviews-title">{c.title}</span>
-      <span className="muted reviews-meta">
-        {' '}
-        {c.login.toLowerCase() === me.toLowerCase() ? 'your claim' : 'claimed by '}
-        {c.login.toLowerCase() === me.toLowerCase() ? null : <PersonLink login={c.login} />}
-        {c.since ? (
-          <>
-            {' '}
-            <Since at={c.since} />
-          </>
-        ) : null}{' '}
-        · no word for {c.days} days
-      </span>
-    </li>
+    <WorkRow
+      kind="pr"
+      title={c.title}
+      number={c.number}
+      rail="amber"
+      reason={{ text: mine ? 'Say a word or release it' : 'Ask before taking it', tone: 'amber' }}
+      detail={
+        <>
+          {mine ? (
+            'your claim'
+          ) : (
+            <>
+              claimed by <PersonLink login={c.login} />
+            </>
+          )}{' '}
+          · no word for {c.days} days
+        </>
+      }
+      person={c.login}
+      since={c.since ?? null}
+      sinceTitle="Claimed since"
+    />
   );
 }

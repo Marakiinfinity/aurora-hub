@@ -15,6 +15,7 @@ import {
 import { useMutation } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useState } from 'react';
 import { type Ask, AskList, useAsks } from './asks';
+import { ClaimButton } from './ClaimButton';
 import { ISSUES_FIRST, ISSUES_MORE, issueFold, weekWords } from './duty';
 import { useStars } from './Highlight';
 import { useOpenIssue } from './IssuePanel';
@@ -169,7 +170,7 @@ export function TodayPage() {
   const moving = movingOf([...act, ...next]);
   return (
     <main className="page today">
-      <p className="today-lead">
+      <p className="page-lead today-lead">
         <span className="muted">
           {new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
         </span>{' '}
@@ -187,7 +188,13 @@ export function TodayPage() {
       <div className="today-grid">
         <div className="today-main">
           {first ? (
-            <NextAction item={first} roles={data.tagRoles} link={sessionLink(first)} asks={sessionAsks(first)} />
+            <NextAction
+              key={first.key}
+              item={first}
+              roles={data.tagRoles}
+              link={sessionLink(first)}
+              asks={sessionAsks(first)}
+            />
           ) : null}
           <Stage
             id="act"
@@ -357,33 +364,12 @@ function SeenButton({ itemKey }: { itemKey: string }) {
         className="button"
         title="Leaves Act now for In flight; back if they run into more of your work"
         data-writes=""
-        disabled={seen.isPending || seen.isSuccess}
+        // Not after a success: a collision that grew again stays in Act now with this same button, which
+        // must work again (a second mark only rewrites the first).
+        disabled={seen.isPending}
         onClick={() => seen.mutate()}
       >
         Seen it
-      </button>
-    </>
-  );
-}
-
-/**
- * Claims an issue open in a dev's areas, offered to them, or free under an epic (its page), as Contribute
- * does: theirs at the next push.
- */
-export function ClaimButton({ n }: { n: number }) {
-  const claim = useMutation({ mutationFn: () => put(`/api/contribute/claims/${n}`, {}) });
-  return (
-    <>
-      {claim.error ? <span className="tone-danger">{claim.error.message}</span> : null}
-      <button
-        type="button"
-        className="button"
-        aria-label={`Claim #${n}`}
-        data-writes=""
-        disabled={claim.isPending || claim.isSuccess}
-        onClick={() => claim.mutate()}
-      >
-        Claim
       </button>
     </>
   );
@@ -704,7 +690,9 @@ function MainPanel() {
         </a>
       </h3>
       <p>
-        <span className={`tone-${ci?.state === 'Fail' ? 'danger' : ci?.state === 'Ok' ? 'success' : 'muted'}`}>
+        {/* Green only for a status dot: a healthy main in ink, red when broken. */}
+        <span className={ci?.state === 'Fail' ? 'tone-danger' : ci?.state === 'Ok' ? 'main-ok' : 'muted'}>
+          {ci?.state === 'Ok' ? <span className="dot tone-success" aria-hidden /> : null}
           {ci ? (ci.state === 'Fail' ? 'CI red' : ci.state === 'Ok' ? 'CI green' : ci.label) : 'No CI read'}
         </span>
         <span className="muted">
@@ -900,7 +888,7 @@ function ItemRow({
     );
   if (roles)
     tags.push(
-      <Tag key="role" title="Which of your hats">
+      <Tag key="role" className="tag-hat" title="Which of your hats">
         {ROLE_NAME[i.role]}
       </Tag>,
     );

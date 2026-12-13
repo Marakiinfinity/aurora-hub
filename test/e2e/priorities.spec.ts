@@ -363,6 +363,7 @@ test('a planner gives a reviewer a weekly review duty, and Today, the roster and
       comment: {
         id: 4990001,
         user: { login: 'tester' },
+        author_association: 'MEMBER',
         created_at: new Date().toISOString(),
         body: '## Review\n\n**Verdict: ✅ ready to merge**',
       },

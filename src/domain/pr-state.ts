@@ -7,6 +7,8 @@
 // Pure: no I/O, no clock. Inputs come from webhooks, the backfill or the
 // GraphQL reconcile, through adapters (see fromGraphQl in ./pr-input.ts).
 
+import { isTeam } from './review-claims.js';
+
 export type CheckContext =
   | {
       kind: 'CheckRun';
@@ -76,6 +78,22 @@ function isIn(value: string | null | undefined, set: string[]): boolean {
   if (value == null) return false;
   const v = value.toLowerCase();
   return set.some((s) => s.toLowerCase() === v);
+}
+
+/** The PR description workflow's account: GraphQL names it `github-actions`, REST and webhooks `github-actions[bot]`. */
+export const WORKFLOW_LOGINS = ['github-actions', 'github-actions[bot]'];
+
+/**
+ * Test-PrTeamComment: a comment whose heading the rules read, the team's or
+ * the PR description workflow's. Anyone can comment on a public repository:
+ * an outsider's `## Review` ✅ must not mark a PR reviewed, nor their
+ * `## Changes requested` send it back to its author. Applied where comments
+ * come in (`fromGraphQl`, the sync and the webhooks keep no other's body), so
+ * every reader of a comment's body sees the team's only.
+ */
+export function isTeamComment(c: { authorAssociation?: string | null; author?: string | null }): boolean {
+  // isTeam: OWNER, MEMBER or COLLABORATOR (pr-slots.ps1 Test-PrSlotTeam), as the review claims read it.
+  return isTeam(c.authorAssociation) || isIn(c.author, WORKFLOW_LOGINS);
 }
 
 function matches(body: string | null, re: RegExp): boolean {

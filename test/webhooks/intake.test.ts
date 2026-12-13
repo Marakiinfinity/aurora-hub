@@ -227,6 +227,28 @@ describe('storage of PR events', () => {
     expect((await db.select().from(reviewLog)).map((r) => r.commentId)).toEqual([rows[0].id]);
   });
 
+  it("keeps only the team's and the PR description workflow's review bodies: anyone can comment", async () => {
+    const review = JSON.parse(fixture('issue_comment.created.review'));
+    const by = (id: number, login: string, type: string, association: string, body: string) =>
+      JSON.stringify({
+        ...review,
+        comment: { ...review.comment, id, user: { login, id, type }, author_association: association, body },
+      });
+    await deliver('issue_comment', by(1, 'mallory', 'User', 'NONE', '## Review\n\n**Verdict: ✅**'), 'o-1');
+    await deliver('issue_comment', by(2, 'someone', 'User', 'CONTRIBUTOR', '## Changes requested\n\nNo.'), 'o-2');
+    await deliver('issue_comment', by(3, 'github-actions[bot]', 'Bot', 'NONE', '## Changes requested\n\nDesc.'), 'o-3');
+    await deliver('issue_comment', by(4, 'cole', 'User', 'COLLABORATOR', '## Review\n\n**Verdict: ✅**'), 'o-4');
+    await drain();
+    const rows = await db.select().from(prComments).orderBy(prComments.id);
+    expect(rows.map((r) => [r.id, r.body !== null])).toEqual([
+      [1, false],
+      [2, false],
+      [3, true],
+      [4, true],
+    ]);
+    expect((await db.select().from(reviewLog)).map((r) => r.commentId).sort()).toEqual([3, 4]);
+  });
+
   it('takes a review out of the log once it is edited into something else, or deleted', async () => {
     const review = JSON.parse(fixture('issue_comment.created.review'));
     const as = (action: string, body: string) =>

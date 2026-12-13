@@ -263,7 +263,7 @@ function DraftSteps({ n, data, queryKey }: { n: number; data: TestPage; queryKey
       </p>
       {d && !data.run ? (
         <details className="bench-steps">
-          <summary>The drafted steps</summary>
+          <summary className="fold">The drafted steps</summary>
           <ol>
             {d.steps.map((s) => (
               <li key={s.number}>
@@ -900,7 +900,7 @@ function History({ runs, title }: { runs: RunView[]; title?: string }) {
         {runs.map((r) => (
           <li key={r.id}>
             <details>
-              <summary className="test-history-run">
+              <summary className="fold test-history-run">
                 <PersonLink login={r.login} />
                 {` · ${r.state === 'open' ? 'under way' : r.state === 'dropped' ? 'dropped' : r.verdict === 'pass' ? 'Pass' : 'Fail'}`}
                 {r.progress.total ? ` · ${r.progress.done} of ${r.progress.total} steps` : ''}

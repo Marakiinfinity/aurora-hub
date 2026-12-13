@@ -118,6 +118,12 @@ the board (null otherwise, when no QA option could be read, and for a
 token's read): `options` (the board's
 QA field's options) and, while a pick waits for GitHub, `pending` (the QA
 it names, null for none).
+`claimable` is true when nobody holds the open issue and the reader may
+claim it, as `PUT /api/contribute/claims/:n` would take it (offered to them,
+open in a dev's areas with Suggest Open Issues on, highlighted for them, or
+free under an epic in Todo or In progress; `src/http/take.ts`): the panel's
+**Claim** and **Start on my PC**. False for one theirs already, an epic, and
+a token's read.
 
 With `writes.issues` on, the page (a session, the Hub's exact `Origin`,
 never a token) writes on it, as the reader
@@ -732,7 +738,8 @@ browser.
   Settings. An events
   stream (`/api/v1/today/events`) on an app's token ends when it renews.
 - Registration and the Allow page are limited to 20 a minute per client
-  address, token requests to 60.
+  address, token requests to 60 (the client address: below, under
+  [Tokens](#tokens)).
 
 ## Tokens
 
@@ -782,8 +789,12 @@ given before stays shown, for them to stop
 ([as the person](writes.md#as-the-person)). `POST /auth/grant` needs a
 session, the Hub's exact `Origin` and no token, and answers the address
 of GitHub's authorize page, which the page goes to itself. It and
-`/auth/login` start at most 20 times a minute per client address (the
-proxy's `X-Forwarded-For`): a 429 with `Retry-After` past it.
+`/auth/login` start at most 20 times a minute per client address: a 429
+with `Retry-After` past it. The client address is the connection's, or,
+when that is a proxy `TRUST_PROXY` names (the private ranges when unset),
+the first address in `X-Forwarded-For`, from the right, that isn't one of
+them: what a client writes in the header itself doesn't count
+([deploy](deploy.md#4-nginx-proxy-manager)).
 
 ## Ideas
 
@@ -828,6 +839,9 @@ What is coming and what each release brought, in words a user reads
 | `POST /api/showcase/roadmap/:issue`               | `{"kind","title","blurb"}`: puts an open issue on the roadmap (201); one on it already, 409: editors                                                                                                          | no    |
 | `PUT /api/showcase/roadmap/:issue`                | `{"kind","title","blurb"}`: changes an item's words (204); one not on it, 404: editors                                                                                                                        | no    |
 | `DELETE /api/showcase/roadmap/:issue`             | Takes it off the roadmap: editors                                                                                                                                                                             | no    |
+| `POST /api/showcase/works/:number`                | `{"kind","title","blurb"}`: puts an open PR In the works (201); one there already, a merged or closed one, 409: editors                                                                                       | no    |
+| `PUT /api/showcase/works/:number`                 | `{"kind","title","blurb"}`: changes an item's words (204); one not there, 404: editors                                                                                                                        | no    |
+| `DELETE /api/showcase/works/:number`              | Takes it out of In the works: editors                                                                                                                                                                         | no    |
 | `PUT /api/showcase/highlights/:number`            | `{"note"}`: highlights an entry of the next release (by one of its PRs, or its roadmap issue) or a roadmap item for the community managers (204); neither, 404: planners, devs, maintainers                   | no    |
 | `DELETE /api/showcase/highlights/:number`         | Removes its highlight, by any of its entry's numbers; none, 404: planners, devs, maintainers                                                                                                                  | no    |
 | `PUT /api/showcase/highlights/:number/written`    | Marks its highlight written, by any of its entry's numbers: out of the To do, still shown (204); none, 404: editors                                                                                           | no    |
@@ -845,17 +859,24 @@ maintainer read it, and only highlight); the writes need their session,
 from the Hub's own page. The answer has `canEdit`,
 `todo` (the editors' To do, none for a reader: `{kind: "draft"|"words", pr,
 title}`, `{kind: "roadmap", issue, title, status: "dropped"|"shared"}`,
-`{kind: "plan", entries}`; [To do](showcase.md#to-do)), `roadmap` (each item's `issue`, `kind`, `title`, `blurb`, `updatedBy`,
+`{kind: "works", pr, title}`, `{kind: "plan", entries}`; [To do](showcase.md#to-do)), `roadmap` (each item's `issue`, `kind`, `title`, `blurb`, `updatedBy`,
 `updatedAt`, `status`: `planned`, `in-progress`, or for an editor
 `dropped` or `shared`, and `url`; for a reader whose access hides the
-issue, `issue` and `url` are `null` and `status` is `planned`), `next`
+issue, `issue` and `url` are `null` and `status` is `planned`; and
+`idea`), `inTheWorks` (each item's `pr`, `kind`, `title`, `blurb`,
+`updatedBy`, `updatedAt`, `status`: `open`, or for an editor `dropped`,
+`url` and `idea`; for a reader whose access hides the PR, `pr` and `url`
+are `null`; [In the works](showcase.md#in-the-works)), `next`
 (the next release), `releases` and `older`; each group has its `tag`
 (`null` for the next), `name`, `url`, `publishedAt`, its `entries` and,
 for an editor, `leftOut` (each PR with `why`: `hidden` or `internal`).
 Each entry has `id` (`null` for an auto one), `auto`, `kind`
 (`breaking`, `new`, `fixed`, `performance` or `other`), `title`, `blurb`,
 `held`, `updatedBy` and `updatedAt` (`null` for an auto one), `roadmap`
-(the issue whose roadmap words it takes, else `null`), `olderPrs`, its
+(the issue whose roadmap words it takes, else `null`), `works` (its PR,
+whose In the works words it takes, else `null`), `idea` (the Feature idea
+one of its PRs' issues came from, `{id, title, score}`, else `null`; on a
+roadmap or In the works item too), `olderPrs`, its
 `prs`, as `/api/releases` gives them, and `draft`: for an editor, an auto
 entry's drafted `{title, blurb, hint, by}` (`hint` and `by` of a redraft,
 else `null`; [Drafted entries](showcase.md#drafted-entries)), else `null`;
@@ -883,7 +904,8 @@ answer 400; a PR not merged, 400 naming it; a PR another entry tells of,
 409 with `taken`; an entry `replaces` names that is gone, 409 and nothing
 changed; a mark on a PR a written entry tells of, 409. A closed issue
 answers 409 to joining the roadmap, one already on it 409 (its words
-unchanged: `PUT` changes them), one the Hub doesn't know 404.
+unchanged: `PUT` changes them), one the Hub doesn't know 404; In the
+works, likewise, by PR: a merged or a closed PR 409.
 
 ## Priorities
 

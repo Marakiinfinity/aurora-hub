@@ -6,7 +6,7 @@ import { and, eq, lt, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { mergeQueueEntries, prComments, prCommits, pullRequests, repos, reviewLog } from '../db/schema.js';
 import { refsIssues } from '../domain/issue-refs.js';
-import type { GqlPullRequest } from '../domain/pr-input.js';
+import { type GqlPullRequest, teamBody } from '../domain/pr-input.js';
 import { type ClaimItem, claimItemOf } from '../domain/review-claims.js';
 import { queueEventsOf } from '../domain/review-queue.js';
 import { REVIEW_RELEVANT } from '../webhooks/handlers.js';
@@ -108,19 +108,22 @@ export async function storePrNode(tx: Tx, repoId: number, p: GqlPullRequest, fet
   }));
   if (commits.length) await tx.insert(prCommits).values(commits).onConflictDoNothing();
 
-  // Last 10 comments: times for all, bodies for review-relevant ones.
+  // Last 10 comments: times for all, bodies for the team's review-relevant ones (teamBody).
   await tx.delete(prComments).where(and(eq(prComments.repoId, repoId), eq(prComments.prNumber, p.number)));
   const comments = (p.comments?.nodes ?? [])
     .filter((c) => c.databaseId != null)
-    .map((c) => ({
-      id: c.databaseId as number,
-      repoId,
-      prNumber: p.number,
-      authorLogin: c.author?.login ?? null,
-      body: c.body && REVIEW_RELEVANT.test(c.body) ? c.body : null,
-      createdAt: c.createdAt,
-      updatedAt: c.updatedAt ?? null,
-    }));
+    .map((c) => {
+      const body = teamBody(c);
+      return {
+        id: c.databaseId as number,
+        repoId,
+        prNumber: p.number,
+        authorLogin: c.author?.login ?? null,
+        body: body && REVIEW_RELEVANT.test(body) ? body : null,
+        createdAt: c.createdAt,
+        updatedAt: c.updatedAt ?? null,
+      };
+    });
   if (comments.length) await tx.insert(prComments).values(comments).onConflictDoNothing();
   // The reviews among them stay logged once they roll past the last 10.
   await logReviews(tx, comments);
