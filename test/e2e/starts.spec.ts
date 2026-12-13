@@ -73,7 +73,7 @@ test("an issue that isn't yours to take has no Start, and the Hub refuses one", 
   expect(await next(request, token)).toEqual([]);
 });
 
-test("an issue free to take has Claim and Start on its panel; claimed, Start alone", async ({ page, request }) => {
+test('an issue free to take has Claim and Start on its panel; claimed, Start alone', async ({ page, request }) => {
   const token = await tokenOf(page);
   await next(request, token);
   // The Hub's answers played here (src/http/take.ts is tested in test/http/pages.test.ts): #904 is
@@ -84,7 +84,12 @@ test("an issue free to take has Claim and Start on its panel; claimed, Start alo
     const issue = await res.json();
     await route.fulfill({
       response: res,
-      json: { ...issue, claimable: !claimed, assignees: claimed ? ['tester'] : [], claimedBy: claimed ? 'tester' : null },
+      json: {
+        ...issue,
+        claimable: !claimed,
+        assignees: claimed ? ['tester'] : [],
+        claimedBy: claimed ? 'tester' : null,
+      },
     });
   });
   await page.route('**/api/contribute/claims/904', async (route) => {

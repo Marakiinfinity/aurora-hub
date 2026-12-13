@@ -278,7 +278,8 @@ describe('the page routes', () => {
     // A token's read claims nothing.
     expect((await get('/api/issues/25')).json().claimable).toBe(false);
     // Someone on it, in Triage, closed, an epic, or offered to nobody: nothing to claim.
-    for (const n of [21, 27, 28, 20, 24]) expect((await read(`/api/issues/${n}`)).json().claimable, `#${n}`).toBe(false);
+    for (const n of [21, 27, 28, 20, 24])
+      expect((await read(`/api/issues/${n}`)).json().claimable, `#${n}`).toBe(false);
     // Hers once claimed: the panel's Start on my PC, no Claim.
     await claimIssue(db, 25, 'alice');
     await widgets.refresh();

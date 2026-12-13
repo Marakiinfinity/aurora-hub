@@ -15,12 +15,12 @@ import {
 import { useMutation } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useState } from 'react';
 import { type Ask, AskList, useAsks } from './asks';
+import { ClaimButton } from './ClaimButton';
 import { ISSUES_FIRST, ISSUES_MORE, issueFold, weekWords } from './duty';
 import { useStars } from './Highlight';
 import { useOpenIssue } from './IssuePanel';
 import { MyEpics } from './MyEpics';
 import { isUrgent, movingOf } from './moving';
-import { ClaimButton } from './ClaimButton';
 import { put } from './Priorities';
 import { useOpenPr } from './PrPanel';
 import { todayIn, useRoleView, viewOfRole } from './roleView';
