@@ -221,6 +221,8 @@ describe("a contributor's own work, explained", () => {
         { pr: 46, author: 'tester', at: ASKED, askedChanges: true },
         { pr: 46, author: 'visitor', at: '2026-11-21T11:00:00Z' },
         { pr: 46, author: 'helper[bot]', at: '2026-11-21T12:00:00Z' },
+        // The PR description workflow's changes requested count for the state, but it is no reviewer.
+        { pr: 46, author: 'github-actions', at: '2026-11-21T13:00:00Z', askedChanges: true },
       ],
     });
     expect(sentence(46, s)).toBe('tester asked for changes <at>: push a fix, and it goes back to them');
