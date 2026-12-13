@@ -492,7 +492,11 @@ fn worktree(order: &Order, repo: &Path) -> Result<Worktree, String> {
     if !branch_exists(repo, &branch) {
         return Ok(Worktree::New);
     }
-    if let Some(at) = checked_out(repo, &branch) {
+    // A record whose folder is gone, unlocked, is pruned before the delete; any other keeps it.
+    if let Some((at, _)) = registered(repo, &branch)
+        .into_iter()
+        .find(|(_, stays)| *stays)
+    {
         return Err(format!(
             "the branch {branch} is checked out in {}: end that task first",
             at.display()
@@ -512,21 +516,35 @@ fn branch_exists(repo: &Path, branch: &str) -> bool {
     crate::git::run(repo, &["rev-parse", "--verify", "--quiet", &full]).is_some()
 }
 
-/// The folder that has the branch checked out, the main checkout included; none for a record
-/// whose folder is gone (`git worktree prune` clears it).
-fn checked_out(repo: &Path, branch: &str) -> Option<PathBuf> {
-    let list = crate::git::run(repo, &["worktree", "list", "--porcelain"])?;
-    let mut at = None;
-    for line in list.lines() {
-        if let Some(path) = line.strip_prefix("worktree ") {
-            at = Some(PathBuf::from(path));
-        } else if line.strip_prefix("branch refs/heads/") == Some(branch)
-            && let Some(path) = at.take().filter(|p| p.exists())
+/// The folders git records with the branch checked out, the main checkout included, each with
+/// whether it stays: its folder is there, or it is locked (a drive not mounted just then), which
+/// `git worktree prune` keeps. Read with `-z`: a path may hold a newline.
+fn registered(repo: &Path, branch: &str) -> Vec<(PathBuf, bool)> {
+    let list =
+        crate::git::run(repo, &["worktree", "list", "--porcelain", "-z"]).unwrap_or_default();
+    parse_registered(&list, branch)
+}
+
+fn parse_registered(list: &str, branch: &str) -> Vec<(PathBuf, bool)> {
+    let mut out = Vec::new();
+    let (mut path, mut on_it, mut locked) = (None::<PathBuf>, false, false);
+    // Fields end with NUL, records with an empty field.
+    for field in list.split('\0') {
+        if let Some(p) = field.strip_prefix("worktree ") {
+            (path, on_it, locked) = (Some(PathBuf::from(p)), false, false);
+        } else if field.strip_prefix("branch refs/heads/") == Some(branch) {
+            on_it = true;
+        } else if field == "locked" || field.starts_with("locked ") {
+            locked = true;
+        } else if field.is_empty()
+            && let Some(p) = path.take()
+            && on_it
         {
-            return Some(path);
+            let stays = locked || p.exists();
+            out.push((p, stays));
         }
     }
-    None
+    out
 }
 
 /// Whether a remote branch holds the local branch's last commit, so deleting it loses nothing.
@@ -575,8 +593,9 @@ fn drop_leftover(repo: &Path, branch: &str) -> Result<(), String> {
     // The folder deleted by hand leaves git's record of it, which keeps the branch checked out.
     // Every record whose folder is gone goes, as the Viewer's end-task.ps1 does.
     git(&["worktree", "prune"])?;
-    // update-ref deletes a branch a folder has checked out, which `branch -D` refuses: asked here.
-    if let Some(at) = checked_out(repo, branch) {
+    // update-ref deletes a branch a folder has checked out, which `branch -D` refuses: asked here,
+    // of every record prune kept (a locked one whose folder isn't there just now too).
+    if let Some((at, _)) = registered(repo, branch).into_iter().next() {
         return Err(format!(
             "the branch {branch} is checked out in {}: nothing deleted",
             at.display()
@@ -1043,6 +1062,15 @@ mod tests {
         let elsewhere = dir.path().join("elsewhere");
         git(&["worktree", "add", "-q", elsewhere.to_str().unwrap(), &left]);
         assert!(worktree(&r, &repo).is_err_and(|e| e.contains("is checked out in")));
+        // Locked, its folder not there just now (a drive not mounted): kept, as prune keeps it.
+        git(&["worktree", "lock", elsewhere.to_str().unwrap()]);
+        let away = dir.path().join("away");
+        std::fs::rename(&elsewhere, &away).unwrap();
+        assert!(worktree(&r, &repo).is_err_and(|e| e.contains("is checked out in")));
+        assert!(drop_leftover(&repo, &left).is_err_and(|e| e.contains("nothing deleted")));
+        assert!(branch_exists(&repo, &left));
+        std::fs::rename(&away, &elsewhere).unwrap();
+        git(&["worktree", "unlock", elsewhere.to_str().unwrap()]);
         // Its folder gone, git still remembering it: offered, and pruned before the delete.
         std::fs::remove_dir_all(&elsewhere).unwrap();
         assert_eq!(
@@ -1076,6 +1104,16 @@ mod tests {
         // An issue's task never has its branch deleted, held by a remote or not.
         git(&["branch", "-f", &format!("fix/{}", o.name), "main"]);
         assert!(worktree(&o, &repo).is_err());
+    }
+
+    #[test]
+    fn reads_the_folders_that_hold_a_branch_whole() {
+        let list = "worktree /repo\0HEAD 1\0branch refs/heads/main\0\0worktree /work/a\nb\0HEAD 2\0branch refs/heads/chore/review-950\0locked\0\0worktree /work/c\0HEAD 3\0branch refs/heads/chore/review-9500\0\0";
+        assert_eq!(
+            parse_registered(list, "chore/review-950"),
+            vec![(PathBuf::from("/work/a\nb"), true)]
+        );
+        assert_eq!(parse_registered(list, "fix/x"), vec![]);
     }
 
     #[test]

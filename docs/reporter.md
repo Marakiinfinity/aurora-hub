@@ -620,8 +620,9 @@ them (`writes.claims`); the Hub refuses what **Claim the review** refuses
   Viewer's `end-task.ps1` deletes the branch its folder has checked out, the
   PR's after `gh pr checkout`, and leaves that one behind, which made the
   next review of the PR fail in `new-task.ps1`. Only when a remote branch
-  holds its last commit (asked again once the person says Start), so nothing
-  on it is lost; otherwise the start fails and says how to delete it.
+  holds its last commit and no worktree has it checked out, a locked one
+  included (asked again once the person says Start), so nothing on it is
+  lost; otherwise the start fails and says how to delete it.
 - **Started**: `claude --bg --name review-<n>` in it (or a Claude Desktop
   session, [where it shows](#where-a-started-session-shows)), told: _Review PR #n
   (link). This review's worktree is ready. Read AGENTS.md first, then follow
