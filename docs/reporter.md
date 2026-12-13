@@ -615,7 +615,14 @@ them (`writes.claims`); the Hub refuses what **Claim the review** refuses
 - **On the PC, asked first**: the dialog names the PR and the review's
   worktree, `../work/review-<n>`, made by `new-task.ps1` (`-Kind chore`) the
   first time, used again for a re-review (only a git worktree of that name:
-  any other folder there is said, never started in).
+  any other folder there is said, never started in). A `chore/review-<n>`
+  branch left with no folder is deleted first, and the dialog says so: the
+  Viewer's `end-task.ps1` deletes the branch its folder has checked out, the
+  PR's after `gh pr checkout`, and leaves that one behind, which made the
+  next review of the PR fail in `new-task.ps1`. Only when a remote branch
+  holds its last commit and no worktree has it checked out, a locked one
+  included (asked again once the person says Start), so nothing on it is
+  lost; otherwise the start fails and says how to delete it.
 - **Started**: `claude --bg --name review-<n>` in it (or a Claude Desktop
   session, [where it shows](#where-a-started-session-shows)), told: _Review PR #n
   (link). This review's worktree is ready. Read AGENTS.md first, then follow
