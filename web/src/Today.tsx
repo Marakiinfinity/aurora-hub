@@ -364,7 +364,9 @@ function SeenButton({ itemKey }: { itemKey: string }) {
         className="button"
         title="Leaves Act now for In flight; back if they run into more of your work"
         data-writes=""
-        disabled={seen.isPending || seen.isSuccess}
+        // Not after a success: a collision that grew again stays in Act now with this same button, which
+        // must work again (a second mark only rewrites the first).
+        disabled={seen.isPending}
         onClick={() => seen.mutate()}
       >
         Seen it
