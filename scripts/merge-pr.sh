@@ -122,6 +122,13 @@ if [ -n "$dry" ]; then
   echo "PR #$pr can merge at ${head:0:9}: nothing holds it."
   exit 0
 fi
+# Once more, right before the merge: main may have moved while the rest was
+# read, and --admin skips the ruleset's own up-to-date rule. GitHub's merge
+# takes no base commit to match, so a push to main in the second between
+# this and the merge still gets through (docs/maintaining.md).
+behind="$(gh api "repos/$owner/$name/compare/$base...$head" --jq .behind_by)" ||
+  die "gh could not compare #$pr with $base."
+[ "$behind" = 0 ] || hold "$base moved while it was checked: its branch is now $behind commit$([ "$behind" = 1 ] || echo s) behind. Merge origin/$base into it, push, and wait for CI and CodeRabbit again."
 merge=(gh pr merge "$pr" --squash --match-head-commit "$head")
 [ -z "$admin" ] || merge+=(--admin)
 "${merge[@]}" || die "gh refused the merge (a push since the check? the ruleset?): read the PR, then run this again."

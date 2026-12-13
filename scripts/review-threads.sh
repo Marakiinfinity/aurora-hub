@@ -14,8 +14,9 @@
 #        scripts/review-threads.sh <n> --json [--all]       the threads as JSON
 #        scripts/review-threads.sh <n> --anyone [--json]    every open thread, whoever started it (scripts/merge-pr.sh)
 #
-# The reply's file sits in a .scratch/ folder, where an agent drafts it: a
-# reply is public, and nothing else (a secret, .env) may go out this way.
+# The reply's file sits in a .scratch/ folder, where an agent drafts it, and
+# is no link to another file: a reply is public, and nothing else (a secret,
+# .env) may go out this way.
 # Needs gh (signed in) and jq.
 set -euo pipefail
 
@@ -47,10 +48,15 @@ done
 if [ -n "$id" ] && ! [[ "$id" =~ ^[0-9]+$ ]]; then die "a thread's id is a number: the list gives them."; fi
 if [ "$mode" = reply ]; then
   [ -f "$file" ] || die "no file $file."
-  case "$(cd "$(dirname "$file")" && pwd -P)/" in
+  # The file itself, not a link to one elsewhere (.scratch/reply.md -> ../.env):
+  # a symbolic link is refused, and so is a file with other names (a hard link).
+  [ ! -L "$file" ] || die "$file is a link: write the reply itself in .scratch/."
+  file="$(cd "$(dirname "$file")" && pwd -P)/$(basename "$file")"
+  case "$file" in
     */.scratch/*) ;;
     *) die "the reply's file must sit in a .scratch/ folder (draft it there): $file is not." ;;
   esac
+  [ -z "$(find "$file" -prune -links +1)" ] || die "$file has other names (a hard link): write the reply itself in .scratch/."
   grep -q '[^[:space:]]' "$file" || die "$file is empty."
   # CodeRabbit resolves its threads once convinced, and never approves.
   if grep -qiE '@coderabbitai[[:space:]]+(resolve|approve)' "$file"; then

@@ -104,6 +104,9 @@ const REFUSED: [string, string][] = [
   ['gh pr -R o/r merge 12', 'scripts/merge-pr.sh'],
   ['gh api -X PUT repos/o/r/pulls/12/merge', 'scripts/merge-pr.sh'],
   ['gh api --method PUT "repos/{owner}/{repo}/pulls/12/merge"', 'scripts/merge-pr.sh'],
+  ['gh api -XPUT repos/o/r/pulls/12/merge', 'scripts/merge-pr.sh'],
+  ['gh api --method=put repos/o/r/pulls/12/merge', 'scripts/merge-pr.sh'],
+  ['gh api repos/o/r/pulls/12/merge -f merge_method=squash', 'scripts/merge-pr.sh'],
   ['gh pr comment 4 --body "@CodeRabbitAI Resolve"', 'resolves its own threads'],
 ];
 
@@ -129,6 +132,9 @@ const ALLOWED = [
   'gh pr comment 4 --body "@coderabbitai review"',
   'gh pr merge 12 --disable-auto',
   'gh api repos/o/r/pulls/12/merges',
+  'gh api repos/o/r/pulls/12/merge',
+  'gh api --method GET repos/o/r/pulls/12/merge',
+  'gh api -X get repos/o/r/pulls/12/merge -f x=1',
   'gh api repos/o/r/pulls/12 --jq .mergeable',
   'gh pr comment 4 --body "unresolveReviewThread reopens a thread"',
   'git commit -m "docs: merge through scripts/merge-pr.sh; gh pr merge is refused"',

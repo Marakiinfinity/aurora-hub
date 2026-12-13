@@ -195,10 +195,16 @@ re_main='(^|[[:space:]:])(refs/heads/)?main([[:space:]]|$)|(^|[[:space:]])--(all
 re_screenshots='(^|[[:space:]/:])pr-screenshots([[:space:]]|$)'
 re_token='(^|[[:space:]])auth[[:space:]]+token([[:space:]]|$)|--show-token'
 # gh's own options around pr merge: -R <repo>, --repo <repo>, --repo=<repo>.
-# Then the REST form of a merge. Turning an auto-merge off is no merge.
+# Turning an auto-merge off is no merge.
 re_gh_repo='((-R|--repo)[[:space:]]+[^[:space:]]+[[:space:]]+|--repo=[^[:space:]]+[[:space:]]+)*'
-re_gh_merge='^[[:space:]]*'$re_gh_repo'pr[[:space:]]+'$re_gh_repo'merge([[:space:]]|$)|(^|[[:space:]])api[[:space:]].*pulls/[^[:space:]]+/merge([[:space:]"'"'"']|$)'
+re_gh_merge='^[[:space:]]*'$re_gh_repo'pr[[:space:]]+'$re_gh_repo'merge([[:space:]]|$)'
 re_merge_off='(^|[[:space:]])--disable-auto([[:space:]]|$)'
+# The REST merge is a PUT on pulls/<n>/merge; a GET there only asks whether
+# it merged. gh api sends GET unless -X/--method names another method, or a
+# field or --input makes it a POST.
+re_api_merge='(^|[[:space:]])api[[:space:]].*pulls/[^[:space:]]+/merge([[:space:]"'"'"']|$)'
+re_api_method='(^|[[:space:]])(-X|--method)([[:space:]]+|=)?["'"'"']?([A-Za-z]+)'
+re_api_body='(^|[[:space:]])(-[fF]|--field|--raw-field|--input)'
 # Read without regard to case: @CodeRabbitAI is the same app.
 re_resolve='(^|[^a-z])resolvereviewthread|@coderabbitai[[:space:]]+(resolve|approve)'
 
@@ -231,7 +237,17 @@ for part in $text; do
             if [[ $args =~ $re_token ]]; then
                 refuse 'that prints gh'"'"'s token: an agent never reads one (AGENTS.md, rule 1). gh auth status tells whether gh is signed in.'
             fi
-            if [[ $args =~ $re_gh_merge && ! $args =~ $re_merge_off ]]; then
+            merge=
+            if [[ $args =~ $re_gh_merge && ! $args =~ $re_merge_off ]]; then merge=yes; fi
+            if [[ $args =~ $re_api_merge ]]; then
+                method=GET
+                if [[ $args =~ $re_api_method ]]; then method=${BASH_REMATCH[4]}
+                elif [[ $args =~ $re_api_body ]]; then method=POST; fi
+                shopt -s nocasematch
+                [[ $method == get ]] || merge=yes
+                shopt -u nocasematch
+            fi
+            if [[ -n $merge ]]; then
                 refuse 'merge through scripts/merge-pr.sh <n> (--admin for the owner'"'"'s own PR), only when your human says so: it checks CodeRabbit'"'"'s review and threads first (AGENTS.md, "Reviews").'
             fi
             shopt -s nocasematch

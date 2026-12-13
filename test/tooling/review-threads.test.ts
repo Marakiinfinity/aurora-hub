@@ -4,7 +4,16 @@
 // a merge. Needs jq (CI has it; the scripts/npm.sh container doesn't).
 
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -32,7 +41,10 @@ case "$1 $2" in
       *reviewThreads*) out < "$STUB/threads.json" ;;
     esac ;;
   "api repos/o/r/rules/branches/main") out < "$STUB/rules.json" ;;
-  "api repos/o/r/compare/"*) out < "$STUB/compare.json" ;;
+  "api repos/o/r/compare/"*)
+    n=$(( $(cat "$STUB/compare.n" 2>/dev/null || echo 0) + 1 ))
+    echo "$n" > "$STUB/compare.n"
+    if [ -f "$STUB/compare-$n.json" ]; then out < "$STUB/compare-$n.json"; else out < "$STUB/compare.json"; fi ;;
   "api -X")
     for a in "$@"; do case "$a" in body=@*) cp "\${a#body=@}" "$STUB/posted.md" ;; esac; done
     echo '{"html_url":"https://github.com/o/r/pull/7#discussion_r99"}' | out ;;
@@ -211,6 +223,10 @@ describe.skipIf(!has('jq'))('review-threads.sh', () => {
     expect(reply(file('.scratch/empty.md', ' \n'))).toContain('is empty');
     expect(reply(join(stub, '.scratch/none.md'))).toContain('no file');
     expect(reply(file('.env', 'TOKEN=x\n'))).toContain('must sit in a .scratch/ folder');
+    symlinkSync('../.env', join(stub, '.scratch/soft.md'));
+    expect(reply(join(stub, '.scratch/soft.md'))).toContain('is a link');
+    linkSync(join(stub, '.env'), join(stub, '.scratch/hard.md'));
+    expect(reply(join(stub, '.scratch/hard.md'))).toContain('has other names');
     expect(reply(file('.scratch/ask.md', 'Done.\n@CodeRabbitAI  Resolve\n'))).toContain('asks CodeRabbit to resolve');
     expect(calls()).not.toContain('-X POST');
     expect(calls()).not.toContain('.env');
@@ -332,6 +348,16 @@ describe.skipIf(!has('jq'))('merge-pr.sh', () => {
     expect(calls()).toContain('pr merge 7 --squash --match-head-commit abcdef1234567890\n');
     expect(run('merge-pr.sh', ['7', '--admin']).code).toBe(0);
     expect(calls()).toContain('pr merge 7 --squash --match-head-commit abcdef1234567890 --admin\n');
+  });
+
+  it('compares with main again right before the merge', () => {
+    write('compare-2.json', { behind_by: 1 });
+    const r = run('merge-pr.sh', ['7', '--admin']);
+    expect(r.out).toBe(
+      'PR #7 not merged: main moved while it was checked: its branch is now 1 commit behind. Merge origin/main into it, push, and wait for CI and CodeRabbit again.\n',
+    );
+    expect(r.code).toBe(1);
+    expect(merged()).toBe(false);
   });
 
   it('only says so with --dry-run', () => {

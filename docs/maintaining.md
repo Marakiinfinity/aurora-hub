@@ -38,7 +38,11 @@ New branch ruleset, target the default branch, enforcement Active:
   request once CI is green; the merge still goes through a pull request.
   The bypass skips every rule above, open review threads and CI included:
   `scripts/merge-pr.sh <n> --admin` checks them first
-  ([Reviewing](reviewing.md#8-approve-and-merge)).
+  ([Reviewing](reviewing.md#8-approve-and-merge)). It compares the branch
+  with `main` again right before the merge, but GitHub's merge takes no
+  base commit to match: a push to `main` in the second between the two
+  gets through, and the pull request lands on a `main` its CI never ran
+  with (`main`'s own CI then catches what breaks).
 
 The required checks are named by their job, from any workflow: every job's
 name stays unique across `.github/workflows/` (the desktop workflow's is
