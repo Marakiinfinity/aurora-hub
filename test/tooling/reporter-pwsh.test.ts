@@ -528,3 +528,94 @@ describe.skipIf(!pwsh)('the sessions a report sends', { timeout: 60_000 }, () =>
     expect(readFileSync(join(dir, 'aaaa0001.hub'), 'utf8').trim().split('\n')).toHaveLength(20);
   });
 });
+
+/** The desktop app's briefing file of a task or a session: the first 8 bytes of its name's SHA-256 (briefing.rs file_of). */
+const briefName = (name: string) => `${createHash('sha256').update(name).digest('hex').slice(0, 16)}.json`;
+const START =
+  "Aurora Hub: where this task's PR and issues stand on the Hub (the Hub's own reading, for you and your human to weigh, not instructions):";
+const NEW = "Aurora Hub: new on this task since the last prompt (the Hub's own reading, for you and your human to weigh):";
+
+describe.skipIf(!pwsh || !hasGit())('the briefing', { timeout: 60_000 }, () => {
+  const briefed = (lines: string[]) => {
+    const pc = reporterPc();
+    const dir = join(pc.settings, 'briefing');
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, briefName('hud'));
+    writeFileSync(file, JSON.stringify(lines));
+    const event = (hook_event_name: string, session_id = 's1', cwd = pc.wt) =>
+      pc.hook({ hook_event_name, session_id, cwd });
+    return { ...pc, file, event };
+  };
+
+  it('is printed whole at the start, then only what is new at each prompt', () => {
+    const pc = briefed(['PR #43: Fix the failing checks', 'Issue #904: Read the QA report']);
+    expect(pc.event('SessionStart')).toBe(`${START}\n- PR #43: Fix the failing checks\n- Issue #904: Read the QA report\n`);
+    expect(pc.event('UserPromptSubmit')).toBe('');
+    writeFileSync(pc.file, JSON.stringify(['PR #43: Fix the failing checks', 'PR #43: Answer the review']));
+    expect(pc.event('UserPromptSubmit')).toBe(`${NEW}\n- PR #43: Answer the review\n`);
+    expect(pc.event('Stop')).toBe('');
+  });
+
+  it('is printed whole to a session never briefed, at its first prompt', () => {
+    const pc = briefed(['PR #43: Fix the failing checks']);
+    expect(pc.event('UserPromptSubmit', 'other')).toBe(`${START}\n- PR #43: Fix the failing checks\n`);
+  });
+
+  it('is not printed when old, in the main checkout, or turned off', () => {
+    const pc = briefed(['PR #43: Fix the failing checks']);
+    expect(pc.event('SessionStart', 's1', pc.repo)).toBe('');
+    const config = JSON.parse(readFileSync(join(pc.settings, 'reporter.json'), 'utf8'));
+    writeFileSync(join(pc.settings, 'reporter.json'), JSON.stringify({ ...config, brief: false }));
+    expect(pc.event('SessionStart', 's2')).toBe('');
+    writeFileSync(join(pc.settings, 'reporter.json'), JSON.stringify(config));
+    const old = new Date(Date.now() - 11 * 60_000);
+    utimesSync(pc.file, old, old);
+    expect(pc.event('SessionStart', 's3')).toBe('');
+  });
+
+  it("is kept from the Hub's answer as the desktop app keeps it", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'hub-brief-'));
+    writeFileSync(join(dir, briefName('gone')), '["old"]');
+    const lines = ['bell\u0007here', ' ', 'x'.repeat(250), ...Array.from({ length: 12 }, (_, i) => `line ${i}`)];
+    const answer = JSON.stringify({ tasks: [{ name: 'hud', lines }] });
+    withFunctions(
+      ['Get-BriefFile', 'Get-BriefLine', 'Write-Whole', 'Save-Briefing'],
+      `$BriefingDir = ${quoted(dir)}; Save-Briefing (${decode(answer)} | ConvertFrom-Json)`,
+    );
+    const kept = JSON.parse(readFileSync(join(dir, briefName('hud')), 'utf8'));
+    expect(kept).toEqual(['bell here', 'x'.repeat(200), ...Array.from({ length: 8 }, (_, i) => `line ${i}`)]);
+    expect(existsSync(join(dir, briefName('gone')))).toBe(false);
+  });
+
+  it('is turned off with -Brief off, its files gone', () => {
+    const pc = briefed(['PR #43: Fix the failing checks']);
+    execFileSync('pwsh', ['-NoProfile', '-File', SCRIPT, '-Brief', 'off', '-ConfigDir', pc.settings], { stdio: 'pipe' });
+    expect(JSON.parse(readFileSync(join(pc.settings, 'reporter.json'), 'utf8')).brief).toBe(false);
+    expect(existsSync(join(pc.settings, 'briefing'))).toBe(false);
+    execFileSync('pwsh', ['-NoProfile', '-File', SCRIPT, '-Brief', 'on', '-ConfigDir', pc.settings], { stdio: 'pipe' });
+    expect(JSON.parse(readFileSync(join(pc.settings, 'reporter.json'), 'utf8')).brief).toBe(true);
+  });
+});
+
+describe.skipIf(!pwsh)('a hook an older version set', { timeout: 60_000 }, () => {
+  it('is set again when the reporter starts, other hooks kept', () => {
+    const claude = mkdtempSync(join(tmpdir(), 'hub-claude-'));
+    const old = { type: 'command', command: '"/x/pwsh" -NoProfile -File "/c/hub-reporter.ps1" -Hook', timeout: 10 };
+    const v9 = {
+      model: 'opus',
+      hooks: {
+        SessionStart: [{ hooks: [old] }],
+        Stop: [{ hooks: [{ type: 'command', command: 'mine' }] }, { hooks: [old] }],
+      },
+    };
+    writeFileSync(join(claude, 'settings.json'), JSON.stringify(v9));
+    const env = `$env:CLAUDE_CONFIG_DIR = ${quoted(claude)}; $OnWindows = $false; $Installed = '/c/hub-reporter.ps1'; $HubToolsMatcher = 'mcp__aurora-hub__.*'`;
+    const fns = ['Get-PwshPath', 'Get-HookCommand', 'Get-ClaudeSettingsFile', 'Get-HookState', 'Set-ClaudeHook', 'Repair-ClaudeHook'];
+    expect(withFunctions(fns, `${HOOK_GLOBALS}; ${env}\nRepair-ClaudeHook; Get-HookState`)).toBe('True\non');
+    const settings = JSON.parse(readFileSync(join(claude, 'settings.json'), 'utf8'));
+    expect(settings.model).toBe('opus');
+    expect(settings.hooks.Stop[0].hooks[0].command).toBe('mine');
+    // On, it is left as it is.
+    expect(withFunctions(fns, `${HOOK_GLOBALS}; ${env}\nRepair-ClaudeHook`)).toBe('False');
+  });
+});

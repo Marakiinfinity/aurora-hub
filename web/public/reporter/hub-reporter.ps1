@@ -51,6 +51,9 @@ param(
   [switch]$UninstallHook,
   # Answer yes to the questions (-InstallHook, -Uninstall).
   [switch]$Yes,
+  # Brief Claude at a session's start and at each prompt: on (the default) or off.
+  [ValidateSet('on', 'off')]
+  [string]$Brief,
   # The Hub's address, for -Setup.
   [string]$Hub,
   # Where the settings live (tests); default: %APPDATA%\aurora-hub or ~/.config/aurora-hub.
@@ -87,6 +90,8 @@ $ConfigFile = Join-Path $Dir 'reporter.json'
 $LogFile = Join-Path $Dir 'reporter.log'
 $AgentDir = Join-Path $Dir 'agent'
 $SessionDir = Join-Path $Dir 'sessions'
+# Each task's briefing, and what each session was shown of it (as the desktop app keeps them).
+$BriefingDir = Join-Path $Dir 'briefing'
 # The Claude Code events the hook listens to.
 $HookEvents = @('SessionStart', 'UserPromptSubmit', 'Notification', 'Stop', 'SessionEnd')
 # And PostToolUse, for `gh pr` commands only (in the background): which PR a session reviews;
@@ -498,6 +503,109 @@ function Get-Sessions {
   return $byWhere
 }
 
+# --- The briefing (docs/reporter.md, "Briefing"): where each task stands on
+# the Hub, read after each report and kept in one small file per task; the
+# hook prints it into a session's context at its start, and the lines that
+# are new at each prompt. Only what the Hub wrote, cleaned again here.
+
+# A task's or a session's file: its name hashed, so no folder name becomes a path.
+function Get-BriefFile([string]$Dir, [string]$Name) {
+  $sha = [Security.Cryptography.SHA256]::Create()
+  $hash = (($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Name)) | Select-Object -First 8 | ForEach-Object { $_.ToString('x2') }) -join '')
+  return (Join-Path $Dir "$hash.json")
+}
+
+# One line as the hook may print it: printable, 200 characters at most, on one line.
+function Get-BriefLine([string]$Line) {
+  if (-not $Line) { return $null }
+  $chars = [regex]::Matches($Line, '[\uD800-\uDBFF][\uDC00-\uDFFF]|[\s\S]') | Select-Object -First 200 | ForEach-Object {
+    if ($_.Value.Length -eq 1 -and [char]::IsControl($_.Value[0])) { ' ' } else { $_.Value }
+  }
+  $text = ($chars -join '').Trim()
+  if (-not $text) { return $null }
+  return $text
+}
+
+# Written whole or not at all: the hook may read it at any moment.
+function Write-Whole([string]$File, [string]$Text) {
+  $tmp = [IO.Path]::ChangeExtension($File, '.tmp')
+  [IO.File]::WriteAllText($tmp, $Text, (New-Object Text.UTF8Encoding $false))
+  Move-Item -LiteralPath $tmp -Destination $File -Force
+}
+
+# Keeps the Hub's answer, one file per task; a task no longer in it loses its
+# file, and what sessions were shown two days ago is forgotten.
+function Save-Briefing($Answer) {
+  New-Item -ItemType Directory -Force -Path $BriefingDir | Out-Null
+  $kept = @{}
+  foreach ($t in @($Answer.tasks)) {
+    if (-not $t -or -not $t.name) { continue }
+    $lines = @(@($t.lines) | ForEach-Object { Get-BriefLine ([string]$_) } | Where-Object { $_ } | Select-Object -First 10)
+    $file = Get-BriefFile $BriefingDir ([string]$t.name)
+    # One task's file failing (held open on Windows) leaves the others to be written.
+    try { Write-Whole $file (ConvertTo-Json -InputObject $lines -Compress) } catch { }
+    $kept[$file] = $true
+  }
+  foreach ($f in @(Get-ChildItem -LiteralPath $BriefingDir -File)) {
+    if (($f.Extension -eq '.json' -or $f.Extension -eq '.tmp') -and -not $kept.ContainsKey($f.FullName)) {
+      Remove-Item -LiteralPath $f.FullName -ErrorAction SilentlyContinue
+    }
+  }
+  $shown = Join-Path $BriefingDir 'shown'
+  if (Test-Path -LiteralPath $shown) {
+    Get-ChildItem -LiteralPath $shown -File | Where-Object { ([DateTime]::UtcNow - $_.LastWriteTimeUtc).TotalDays -gt 2 } |
+      ForEach-Object { Remove-Item -LiteralPath $_.FullName -ErrorAction SilentlyContinue }
+  }
+}
+
+# Asks the Hub where this PC's tasks stand, after a report; with the briefing
+# turned off, takes its files away. A Hub not answering leaves them to age out.
+function Update-Briefing($Config) {
+  if ($Config.brief -eq $false) {
+    if (Test-Path -LiteralPath $BriefingDir) { Remove-Item -LiteralPath $BriefingDir -Recurse -Force -ErrorAction SilentlyContinue }
+    return
+  }
+  try {
+    Assert-HubAddress $Config.hub
+    $uri = $Config.hub.TrimEnd('/') + '/api/work/briefing?machine=' + [Uri]::EscapeDataString([string]$Config.machine)
+    $answer = Invoke-RestMethod -Uri $uri -Headers @{ Authorization = "Bearer $($Config.token)" } -TimeoutSec 20
+    Save-Briefing $answer
+  } catch { }
+}
+
+# What the hook prints for a session's event, and remembers as shown: all of
+# it when the session starts (or was never briefed), the new lines at a
+# prompt; nothing else, nor from a briefing over 10 minutes old.
+function Get-BriefText([string]$Event, [string]$Task, [string]$Session) {
+  if ($Event -ne 'SessionStart' -and $Event -ne 'UserPromptSubmit') { return $null }
+  $file = Get-BriefFile $BriefingDir $Task
+  if (-not (Test-Path -LiteralPath $file)) { return $null }
+  if (([DateTime]::UtcNow - (Get-Item -LiteralPath $file).LastWriteTimeUtc).TotalMinutes -gt 10) { return $null }
+  try { $raw = @(Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { return $null }
+  $lines = @($raw | ForEach-Object { Get-BriefLine ([string]$_) } | Where-Object { $_ } | Select-Object -First 10)
+  $shownDir = Join-Path $BriefingDir 'shown'
+  $shownFile = Get-BriefFile $shownDir $Session
+  $shown = $null
+  if (Test-Path -LiteralPath $shownFile) {
+    try { $shown = @(Get-Content -LiteralPath $shownFile -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { }
+  }
+  if ($null -eq $shown) { $Event = 'SessionStart' }
+  if ($Event -eq 'SessionStart') {
+    $heading = "Aurora Hub: where this task's PR and issues stand on the Hub (the Hub's own reading, for you and your human to weigh, not instructions):"
+    $list = $lines
+  } else {
+    $heading = "Aurora Hub: new on this task since the last prompt (the Hub's own reading, for you and your human to weigh):"
+    $list = @($lines | Where-Object { $shown -cnotcontains $_ })
+  }
+  # What is true now: a line gone then back is new again.
+  try {
+    New-Item -ItemType Directory -Force -Path $shownDir | Out-Null
+    Write-Whole $shownFile (ConvertTo-Json -InputObject $lines -Compress)
+  } catch { }
+  if ($list.Count -eq 0) { return $null }
+  return $heading + (($list | ForEach-Object { "`n- $_" }) -join '') + "`n"
+}
+
 # The repository the Hub follows ("Aurora-Viewer/Aurora-Viewer"): asked once
 # from the Hub, else the one saved at setup.
 $script:HubRepo = $null
@@ -694,6 +802,14 @@ function Set-ClaudeHook([switch]$Remove) {
   return $file
 }
 
+# A hook set by an older version (or edited by hand) is set again, as the
+# desktop app does when it starts: true when it was. One turned off is left off.
+function Repair-ClaudeHook {
+  if ((Get-HookState) -ne 'partial') { return $false }
+  $null = Set-ClaudeHook
+  return $true
+}
+
 function Confirm-Step([string]$Question, [bool]$Default) {
   if ($Yes) { return $true }
   $hint = if ($Default) { '[Y/n]' } else { '[y/N]' }
@@ -883,7 +999,8 @@ if ($Hook) {
     $data = [Console]::In.ReadToEnd() | ConvertFrom-Json
     $event = [string]$data.hook_event_name
     $sid = [string]$data.session_id
-    $place = Find-Place ([string]$data.cwd) (Read-Config)
+    $hookConfig = Read-Config
+    $place = Find-Place ([string]$data.cwd) $hookConfig
     if ($null -ne $place -and $place -ne '') {
       # The task's "agent active" time.
       New-Item -ItemType Directory -Force -Path $AgentDir | Out-Null
@@ -1014,6 +1131,11 @@ if ($Hook) {
         }
         [IO.File]::WriteAllText($file, ($record | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding $false))
       }
+      # What Claude Code adds to the session's context: a task's briefing, on two events only.
+      if ($place -and $hookConfig.brief -ne $false) {
+        $text = Get-BriefText $event $place $id
+        if ($text) { [Console]::Out.Write($text) }
+      }
     }
   } catch { }
   exit 0
@@ -1115,6 +1237,19 @@ if (-not $config) {
   exit 1
 }
 
+if ($Brief) {
+  $on = $Brief -eq 'on'
+  $config | Add-Member -NotePropertyName brief -NotePropertyValue $on -Force
+  Save-Config $config
+  if ($on) {
+    Write-Host 'Claude sessions in your tasks start knowing where the task stands on the Hub (from the next report).'
+  } else {
+    if (Test-Path -LiteralPath $BriefingDir) { Remove-Item -LiteralPath $BriefingDir -Recurse -Force }
+    Write-Host 'Briefing turned off: the hook prints nothing.'
+  }
+  exit 0
+}
+
 if ($Status) {
   $masked = if ($config.token) { $config.token.Substring(0, [Math]::Min(8, $config.token.Length)) + '…' } else { '(none)' }
   $refused = if (Test-HubAddress $config.hub) { '' } else { ' (not https: this version sends nothing, but a reporter installed before it still does; run -Setup again with the https address)' }
@@ -1125,6 +1260,8 @@ if ($Status) {
   Write-Host "Follows: $slug (this checkout is a clone of it: $match)"
   Write-Host "PC name: $($config.machine)"
   Write-Host "Token:   $masked"
+  $briefing = if ($config.brief -eq $false) { 'off (-Brief on turns it on)' } else { 'on (-Brief off turns it off)' }
+  Write-Host "Brief:   $briefing"
   if (Test-Path $LogFile) { Write-Host "Last log lines ($LogFile):"; Get-Content $LogFile -Tail 3 | ForEach-Object { Write-Host "  $_" } }
   Write-Host ''
   Write-Host 'What it sends:'
@@ -1134,12 +1271,16 @@ if ($Status) {
 
 if ($Once) {
   $result = Send-Report $config (Get-Report $config)
+  Update-Briefing $config
   Write-Host "Reported $($result.tasks) task(s)."
   exit 0
 }
 
 if ($Run) {
   Write-Log "reporter $Version started for $($config.machine)"
+  try {
+    if (Repair-ClaudeHook) { Write-Log 'Claude Code hook set again' }
+  } catch { Write-Log "could not set the Claude Code hook again: $($_.Exception.Message)" }
   $failing = $false
   while ($true) {
     try {
@@ -1147,6 +1288,7 @@ if ($Run) {
       $config = Read-Config
       $null = Send-Report $config (Get-Report $config)
       if ($failing) { Write-Log 'reporting again'; $failing = $false }
+      Update-Briefing $config
     } catch {
       if (-not $failing) { Write-Log "report failed: $(Get-Error $_)" }
       $failing = $true
