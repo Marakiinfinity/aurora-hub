@@ -101,6 +101,10 @@ const REFUSED: [string, string][] = [
     'gh api graphql -f query=\'mutation { resolveReviewThread(input: {threadId: "x"}) { thread { id } } }\'',
     'resolves its own threads',
   ],
+  ['gh pr -R o/r merge 12', 'scripts/merge-pr.sh'],
+  ['gh api -X PUT repos/o/r/pulls/12/merge', 'scripts/merge-pr.sh'],
+  ['gh api --method PUT "repos/{owner}/{repo}/pulls/12/merge"', 'scripts/merge-pr.sh'],
+  ['gh pr comment 4 --body "@CodeRabbitAI Resolve"', 'resolves its own threads'],
 ];
 
 const ALLOWED = [
@@ -123,6 +127,10 @@ const ALLOWED = [
   'git merge origin/main',
   'gh pr view 12 --json mergeable,mergeStateStatus',
   'gh pr comment 4 --body "@coderabbitai review"',
+  'gh pr merge 12 --disable-auto',
+  'gh api repos/o/r/pulls/12/merges',
+  'gh api repos/o/r/pulls/12 --jq .mergeable',
+  'gh pr comment 4 --body "unresolveReviewThread reopens a thread"',
   'git commit -m "docs: merge through scripts/merge-pr.sh; gh pr merge is refused"',
   'git commit -m "Run npm in a container"',
   'cat docs/deploy.md',

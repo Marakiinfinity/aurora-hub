@@ -214,8 +214,8 @@ scripts/review-threads.sh 42 --reply 4900227363 .scratch/reply.md   # answers in
 - Nobody closes its threads in its place (`@coderabbitai resolve`, Resolve
   on GitHub): when it holds to a finding the author is sure is wrong, the
   maintainer decides.
-- An outside contributor can't drive it: on their pull request, the
-  reviewer holds the conversation, and a real finding goes into the
+- An outside contributor answers it too; when they leave its threads,
+  the reviewer holds the conversation, and a real finding goes into the
   `## Changes requested` comment.
 - Each push starts a new review, which can open new threads.
 - Its free plan limits its reviews: a check that ends `Review rate
@@ -224,7 +224,9 @@ scripts/review-threads.sh 42 --reply 4900227363 .scratch/reply.md   # answers in
   after a pause.
 
 `review-threads.sh` only writes a reply, and only in an open thread that
-CodeRabbit started on that pull request. Other commands, in a comment:
+CodeRabbit started on that pull request, from a file in a `.scratch/`
+folder (a reply is public: nothing else, a secret or `.env`, goes out
+this way). `--anyone` lists every open thread, a person's too. Other commands, in a comment:
 `@coderabbitai review` (review again), `@coderabbitai pause` and `resume`.
 
 ## 5. Read the diff, check the code
@@ -368,15 +370,16 @@ scripts/review-pr.sh 42 --clean
 `main`'s ruleset holds a merge while a review thread is open, but not while
 CodeRabbit is still reviewing a new push, and `--admin` skips the ruleset
 altogether. So `scripts/merge-pr.sh` checks first, and refuses to merge
-until: CodeRabbit's check of the head has passed (its review is posted) and
-none of its threads is open; the checks the ruleset requires passed on the
-head; the branch has all of `main` and no conflict. Then it squash-merges
+until: CodeRabbit's check of the head, from the CodeRabbit app, has passed
+(its review is posted); no review thread is open, CodeRabbit's or a
+person's; the checks the ruleset requires passed on the head, each from
+the app the ruleset names; the branch has all of `main` and no conflict. Then it squash-merges
 at that head (`--match-head-commit`): a push in between makes GitHub refuse
 it. `--dry-run` only says whether it would merge. When CodeRabbit couldn't
-review the head (rate-limited, skipped), only the maintainer can say to
-merge without its review, for that pull request:
-`scripts/merge-pr.sh 42 --without-review`. An open thread always holds the
-merge.
+review the head (its check ended rate-limited or skipped), only the
+maintainer can say to merge without its review, for that pull request:
+`scripts/merge-pr.sh 42 --without-review`. It never gets past a review
+still running or not started yet, nor an open thread.
 
 On a ⚠️, the maintainer decides; on a ❌ or a `## Changes requested`, the
 author's next commit of their own puts it back in step 0's queue.

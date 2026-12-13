@@ -10,13 +10,16 @@
 # Usage: scripts/review-threads.sh <n>                      the open CodeRabbit threads: id, place, finding, replies
 #        scripts/review-threads.sh <n> --all                resolved ones too
 #        scripts/review-threads.sh <n> --show <id>          one thread, its whole conversation
-#        scripts/review-threads.sh <n> --reply <id> <file>  posts the file's text as a reply in that thread
-#        scripts/review-threads.sh <n> --json [--all]       the threads as JSON (scripts/merge-pr.sh reads it)
+#        scripts/review-threads.sh <n> --reply <id> <file>  posts the file's text (in .scratch/) as a reply in that thread
+#        scripts/review-threads.sh <n> --json [--all]       the threads as JSON
+#        scripts/review-threads.sh <n> --anyone [--json]    every open thread, whoever started it (scripts/merge-pr.sh)
 #
+# The reply's file sits in a .scratch/ folder, where an agent drafts it: a
+# reply is public, and nothing else (a secret, .env) may go out this way.
 # Needs gh (signed in) and jq.
 set -euo pipefail
 
-usage() { sed -n '10,14p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '10,15p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 die() { echo "review-threads: $*" >&2; exit 1; }
 
 command -v jq >/dev/null || die "needs jq."
@@ -24,12 +27,14 @@ command -v jq >/dev/null || die "needs jq."
 pr=
 mode=list
 all=
+anyone=
 json=
 id=
 file=
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --all) all=yes ;;
+    --anyone) anyone=yes ;;
     --json) json=yes ;;
     --show) [ "$#" -ge 2 ] && [ "$mode" = list ] || usage; mode=show id="$2"; shift ;;
     --reply) [ "$#" -ge 3 ] && [ "$mode" = list ] || usage; mode=reply id="$2" file="$3"; shift 2 ;;
@@ -42,7 +47,15 @@ done
 if [ -n "$id" ] && ! [[ "$id" =~ ^[0-9]+$ ]]; then die "a thread's id is a number: the list gives them."; fi
 if [ "$mode" = reply ]; then
   [ -f "$file" ] || die "no file $file."
+  case "$(cd "$(dirname "$file")" && pwd -P)/" in
+    */.scratch/*) ;;
+    *) die "the reply's file must sit in a .scratch/ folder (draft it there): $file is not." ;;
+  esac
   grep -q '[^[:space:]]' "$file" || die "$file is empty."
+  # CodeRabbit resolves its threads once convinced, and never approves.
+  if grep -qiE '@coderabbitai[[:space:]]+(resolve|approve)' "$file"; then
+    die "the reply asks CodeRabbit to resolve or approve: answer the finding instead (AGENTS.md, \"Reviews\")."
+  fi
 fi
 
 # GitHub's login of the CodeRabbit app, as GraphQL gives it (without [bot]).
@@ -62,7 +75,7 @@ query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
       reviewThreads(first: 100, after: $endCursor) {
         pageInfo { hasNextPage endCursor }
         nodes {
-          id isResolved isOutdated path line
+          id isResolved isOutdated path line originalLine
           comments(first: 100) {
             pageInfo { hasNextPage }
             nodes { databaseId author { login } createdAt url body }
@@ -86,20 +99,28 @@ query($id: ID!, $endCursor: String) {
     }
   }
 }')" || die "gh could not read the replies of a thread of #$pr."
-  nodes="$(jq -c --arg id "$long" --argjson more "$more" \
-    'map(if .id == $id then .comments.nodes = [$more[].data.node.comments.nodes[]] else . end)' <<<"$nodes")"
+  # Through a file: a long thread's text is past what one argument holds.
+  extra="$(mktemp)"
+  printf '%s' "$more" >"$extra"
+  nodes="$(jq -c --arg id "$long" --slurpfile more "$extra" \
+    'map(if .id == $id then .comments.nodes = [$more[0][].data.node.comments.nodes[]] else . end)' <<<"$nodes")"
+  rm -f "$extra"
 done
 
 # The rules, pure functions of the threads (tested by
 # test/tooling/review-threads.test.ts):
 # - a thread is named by its first comment's number, the one the replies
 #   endpoint takes, and belongs to whoever wrote that comment;
+# - every text from GitHub loses its control characters: anyone can write
+#   in a thread of a public repository, and an escape sequence must not
+#   reach the terminal;
 # - a comment's text drops what only GitHub draws (HTML comments, pictures)
 #   and the block of instructions CodeRabbit writes for coding agents;
 # - a finding's title is its first bold line that is not the severity line
 #   ("Minor · Functional Correctness"), else its first line of text.
 RULES='
 def strip: sub("^\\s+"; "") | sub("\\s+$"; "");
+def inert: tostring | [explode[] | select((. < 32 and . != 9 and . != 10) or (. >= 127 and . < 160) | not)] | implode;
 def clean:
   gsub("<!-- ai-agent-prompt:start -->[\\s\\S]*?<!-- ai-agent-prompt:end -->"; "")
   | gsub("<!--[\\s\\S]*?-->"; "") | gsub("<picture>[\\s\\S]*?</picture>"; "")
@@ -111,10 +132,14 @@ def title:
     // ($lines[0] // "" | gsub("[*_`]"; "") | if length > 100 then .[0:100] + "…" else . end);
 def place: if .line == null then .path else "\(.path):\(.line)" end;
 def thread:
-  [.comments.nodes[] | {id: .databaseId, author: (.author.login // ""), at: .createdAt, url, body: (.body // "")}] as $c
-  | {id: ($c[0].id // 0), resolved: .isResolved, outdated: .isOutdated, path, line,
-     starter: ($c[0].author // ""), comments: $c};
+  [.comments.nodes[] | {id: .databaseId, author: (.author.login // "" | inert), at: (.createdAt // "" | inert),
+     url: (.url // "" | inert), body: (.body // "" | inert)}] as $c
+  | {id: ($c[0].id // 0), resolved: .isResolved, outdated: .isOutdated, path: (.path // "" | inert),
+     line: (.line // .originalLine), starter: ($c[0].author // ""), comments: $c};
 def bot_threads($bot; $all): map(select(.starter == $bot and ($all or (.resolved | not))));
+# The threads shown: those CodeRabbit started, or all of them with --anyone (the ruleset
+# holds a merge on any open thread, and --admin skips the ruleset).
+def pick($bot; $all; $anyone): map(select(($anyone or .starter == $bot) and ($all or (.resolved | not))));
 '
 threads="$(jq -c "$RULES map(thread)" <<<"$nodes")"
 
@@ -145,25 +170,28 @@ case "$mode" in
     fi
     ;;
   list)
+    flags=(--arg bot "$BOT" --arg pr "$pr" --argjson all "$([ -n "$all" ] && echo true || echo false)"
+      --argjson anyone "$([ -n "$anyone" ] && echo true || echo false)")
     if [ -n "$json" ]; then
-      jq --arg bot "$BOT" --argjson all "$([ -n "$all" ] && echo true || echo false)" "$RULES"'
-        bot_threads($bot; $all)
-        | map({id, resolved, outdated, path, line, title: (.comments[0].body | title),
+      jq "${flags[@]}" "$RULES"'
+        pick($bot; $all; $anyone)
+        | map({id, resolved, outdated, path, line, starter, title: (.comments[0].body | title),
                replies: (.comments | length - 1), last_author: .comments[-1].author, url: .comments[0].url})' <<<"$threads"
     else
-      jq -r --arg bot "$BOT" --argjson all "$([ -n "$all" ] && echo true || echo false)" --arg pr "$pr" "$RULES"'
-        (bot_threads($bot; false) | length) as $open
-        | bot_threads($bot; $all) as $shown
-        | if ($shown | length) == 0 then "#\($pr): no CodeRabbit thread open."
+      jq -r "${flags[@]}" "$RULES"'
+        (if $anyone then "thread" else "CodeRabbit thread" end) as $what
+        | (pick($bot; false; $anyone) | length) as $open
+        | pick($bot; $all; $anyone) as $shown
+        | if ($shown | length) == 0 then "#\($pr): no \($what) open."
           else
             ($shown[]
               | ([if .resolved then "resolved" else empty end, if .outdated then "outdated" else empty end]) as $flags
               | (.comments | length - 1) as $replies
-              | "\(.id)  \(place)\(if ($flags | length) > 0 then " [\($flags | join(", "))]" else "" end)",
+              | "\(.id)  \(place)\(if ($flags | length) > 0 then " [\($flags | join(", "))]" else "" end)\(if $anyone then "  by \(if .starter == "" then "a deleted account" else .starter end)" else "" end)",
                 "    \(.comments[0].body | title)",
                 (if $replies > 0 then "    \($replies) repl\(if $replies == 1 then "y" else "ies" end), last by \(.comments[-1].author) at \(.comments[-1].at)" else empty end)),
             "",
-            "#\($pr): \($open) CodeRabbit thread\(if $open == 1 then "" else "s" end) open."
+            "#\($pr): \($open) \($what)\(if $open == 1 then "" else "s" end) open."
           end' <<<"$threads"
     fi
     ;;

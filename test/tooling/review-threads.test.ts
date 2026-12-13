@@ -4,7 +4,7 @@
 // a merge. Needs jq (CI has it; the scripts/npm.sh container doesn't).
 
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -179,7 +179,8 @@ describe.skipIf(!has('jq'))('review-threads.sh', () => {
   });
 
   it("replies only in an open thread CodeRabbit started, with the file's text", () => {
-    const body = join(stub, 'reply.md');
+    mkdirSync(join(stub, '.scratch'));
+    const body = join(stub, '.scratch', 'reply.md');
     writeFileSync(body, 'Fixed in abc1234: the route checks the range, with a test.\n');
     for (const [id, says] of [
       ['99', 'no review thread of this pull request starts with comment 99'],
@@ -200,16 +201,73 @@ describe.skipIf(!has('jq'))('review-threads.sh', () => {
     expect(readFileSync(join(stub, 'posted.md'), 'utf8')).toBe(readFileSync(body, 'utf8'));
   });
 
-  it('refuses an empty or missing reply before reading GitHub', () => {
-    writeFileSync(join(stub, 'empty.md'), ' \n');
-    expect(run('review-threads.sh', ['7', '--reply', '11', join(stub, 'empty.md')]).out).toContain('is empty');
-    expect(run('review-threads.sh', ['7', '--reply', '11', join(stub, 'none.md')]).out).toContain('no file');
-    expect(calls()).toBe('');
+  it('refuses a reply that is empty, missing, outside .scratch/ or asks to resolve, before reading GitHub', () => {
+    mkdirSync(join(stub, '.scratch'));
+    const file = (name: string, text: string) => {
+      writeFileSync(join(stub, name), text);
+      return join(stub, name);
+    };
+    const reply = (path: string) => run('review-threads.sh', ['7', '--reply', '11', path]).out;
+    expect(reply(file('.scratch/empty.md', ' \n'))).toContain('is empty');
+    expect(reply(join(stub, '.scratch/none.md'))).toContain('no file');
+    expect(reply(file('.env', 'TOKEN=x\n'))).toContain('must sit in a .scratch/ folder');
+    expect(reply(file('.scratch/ask.md', 'Done.\n@CodeRabbitAI  Resolve\n'))).toContain('asks CodeRabbit to resolve');
+    expect(calls()).not.toContain('-X POST');
+    expect(calls()).not.toContain('.env');
+    expect(reply(file('.scratch/ok.md', '@coderabbitai review\n'))).not.toContain('asks CodeRabbit');
     expect(run('review-threads.sh', ['--show', '11']).code).toBe(2);
+  });
+
+  it('keeps control characters from GitHub out of the terminal', () => {
+    thread = 0;
+    write('threads.json', [
+      page([
+        node([
+          [30, 'coderabbitai', '**Title\u001b]52;c;eA==\u0007**'],
+          [31, 'eve\u001b[2J', 'Hi\u009b31m\tthere'],
+        ]),
+      ]),
+    ]);
+    for (const args of [['7'], ['7', '--show', '30'], ['7', '--json']]) {
+      const out = run('review-threads.sh', args).out;
+      const control = [...out].filter((c) => {
+        const n = c.codePointAt(0) ?? 0;
+        return (n < 32 && n !== 9 && n !== 10) || (n >= 127 && n < 160);
+      });
+      expect(control, args.join(' ')).toEqual([]);
+      expect(out).not.toContain('\\u00');
+    }
+    expect(run('review-threads.sh', ['7', '--show', '30']).out).toContain('Hi31m\tthere');
+  });
+
+  it("lists a person's open threads too with --anyone, and an outdated one at its original line", () => {
+    thread = 0;
+    const outdated = node([[40, 'coderabbitai']], { outdated: true, line: null });
+    write('threads.json', [
+      page([{ ...outdated, originalLine: 33 }, node([[41, 'alice']]), node([[42, 'bob']], { resolved: true })]),
+    ]);
+    const r = run('review-threads.sh', ['7', '--anyone']);
+    expect(r.out).toContain('40  src/http/api.ts:33 [outdated]  by coderabbitai');
+    expect(r.out).toContain('41  src/http/api.ts:12  by alice');
+    expect(r.out).not.toContain('42  ');
+    expect(r.out).toContain('#7: 2 threads open.');
+    expect(
+      JSON.parse(run('review-threads.sh', ['7', '--anyone', '--json']).out).map((t: { starter: string }) => t.starter),
+    ).toEqual(['coderabbitai', 'alice']);
   });
 });
 
-type Check = { name: string; state?: string; status?: string; title?: string; at?: string; context?: boolean };
+type Check = {
+  name: string;
+  state?: string;
+  status?: string;
+  title?: string;
+  at?: string | null;
+  context?: boolean;
+  app?: [slug: string, id: number];
+};
+const ACTIONS: [string, number] = ['github-actions', 15368];
+const RABBIT: [string, number] = ['coderabbitai', 347564];
 function pr(checks: Check[], fields: Record<string, unknown> = {}) {
   const nodes = checks.map((c) =>
     c.context
@@ -220,7 +278,10 @@ function pr(checks: Check[], fields: Record<string, unknown> = {}) {
           status: c.status ?? 'COMPLETED',
           conclusion: c.status && c.status !== 'COMPLETED' ? null : c.state,
           title: c.title ?? '',
-          startedAt: c.at ?? 'T1',
+          startedAt: c.at === undefined ? 'T1' : c.at,
+          checkSuite: (([slug, databaseId]) => ({ app: { slug, databaseId } }))(
+            c.app ?? (c.name === 'CodeRabbit' ? RABBIT : ACTIONS),
+          ),
         },
   );
   return {
@@ -256,7 +317,7 @@ describe.skipIf(!has('jq'))('merge-pr.sh', () => {
       { type: 'pull_request', parameters: {} },
       {
         type: 'required_status_checks',
-        parameters: { required_status_checks: [{ context: 'check' }, { context: 'e2e' }] },
+        parameters: { required_status_checks: [{ context: 'check', integration_id: 15368 }, { context: 'e2e' }] },
       },
     ]);
     write('compare.json', { behind_by: 0 });
@@ -304,6 +365,21 @@ describe.skipIf(!has('jq'))('merge-pr.sh', () => {
       'the required check e2e is still running',
     ],
     ['a required check failed', [CI[0], { name: 'e2e', state: 'FAILURE' }, REVIEWED], 'e2e ended FAILURE'],
+    [
+      'a workflow job named CodeRabbit, not the app',
+      [...CI, { name: 'CodeRabbit', state: 'SUCCESS', app: ACTIONS }],
+      'CodeRabbit has not reported on abcdef123 yet',
+    ],
+    [
+      'a required check passed only from another app',
+      [{ name: 'check', state: 'SUCCESS', app: ['other', 1] }, CI[1], REVIEWED],
+      'the required check check has not run',
+    ],
+    [
+      'a re-run not started yet after an older pass',
+      [{ name: 'check', state: 'SUCCESS', at: 'T1' }, { name: 'check', status: 'QUEUED', at: null }, CI[1], REVIEWED],
+      'the required check check is still running',
+    ],
   ])('holds the merge on %s', (_, checks, says) => {
     write('pr.json', pr(checks));
     const r = run('merge-pr.sh', ['7']);
@@ -326,21 +402,26 @@ describe.skipIf(!has('jq'))('merge-pr.sh', () => {
     expect(run('merge-pr.sh', ['7']).code).toBe(0);
   });
 
-  it('holds it while a CodeRabbit thread is open, --without-review or not', () => {
+  it("holds it while a review thread is open, CodeRabbit's or a person's, --without-review or not", () => {
     write('threads.json', [page([node([[11, 'coderabbitai', BOT_FINDING]]), node([[16, 'alice']])])]);
     for (const args of [['7'], ['7', '--without-review'], ['7', '--admin']]) {
       const r = run('merge-pr.sh', args);
       expect(r.code).toBe(1);
       expect(r.out).toContain('1 CodeRabbit thread still open: answer them (scripts/review-threads.sh 7)');
     }
+    thread = 0;
+    write('threads.json', [page([node([[16, 'alice']]), node([[17, null]])])]);
+    expect(run('merge-pr.sh', ['7', '--admin']).out).toContain('2 review threads of a person still open');
     expect(merged()).toBe(false);
   });
 
-  it('--without-review gets past a review that never came, never one still running', () => {
+  it('--without-review gets past a review CodeRabbit ended without giving, never one running or not started', () => {
     write('pr.json', pr([...CI, { name: 'CodeRabbit', state: 'NEUTRAL', title: 'Review rate limited' }]));
     expect(run('merge-pr.sh', ['7', '--without-review']).code).toBe(0);
-    write('pr.json', pr(CI));
+    write('pr.json', pr([...CI, { name: 'CodeRabbit', state: 'SKIPPED', title: 'Review skipped' }]));
     expect(run('merge-pr.sh', ['7', '--without-review']).code).toBe(0);
+    write('pr.json', pr(CI));
+    expect(run('merge-pr.sh', ['7', '--without-review']).out).toContain('CodeRabbit has not reported');
     write('pr.json', pr([...CI, { name: 'CodeRabbit', status: 'IN_PROGRESS' }]));
     expect(run('merge-pr.sh', ['7', '--without-review']).out).toContain('CodeRabbit is still reviewing');
   });

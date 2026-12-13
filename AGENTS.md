@@ -29,8 +29,8 @@ side. These rules keep anyone from breaking someone else's work.
    dispatches, a pull request's content), an App permission or a webhook
    event without your human's agreement. (The rule is about the Hub's code. The agreed exceptions are this
    repository's own PR conventions workflow labelling its pull requests,
-   and the maintainers' scripts a person runs on their machine with their
-   own `gh`: `pr-screenshots.sh` pushes its branch, `setup-labels.sh`
+   and the maintainers' scripts run on a person's machine with their own
+   `gh`, by them or their agent: `pr-screenshots.sh` pushes its branch, `setup-labels.sh`
    creates labels, `issue-board.sh` moves an issue's Status,
    `review-threads.sh` replies in CodeRabbit's review threads,
    `merge-pr.sh` merges a pull request.)
@@ -236,8 +236,10 @@ in its threads until it has resolved them all
 - Answer each finding in its thread
   (`scripts/review-threads.sh <n> --reply <id> .scratch/reply.md`): the
   fix and its commit, or why it does not apply, with the facts (the rule
-  of this file, the code, a test). These replies need no go-ahead from
-  your human, unlike other comments. It answers within minutes: read its
+  of this file, the code, a test). The file sits in a `.scratch/` folder
+  (the script refuses any other: a reply is public). Replies in
+  CodeRabbit's threads need no go-ahead from your human, on any pull
+  request, unlike other comments. It answers within minutes: read its
   answer and reply again until it resolves the thread. A fix you pushed
   lets it check the fix itself.
 - A reply teaches it for the next pull requests: state the project's rules
@@ -275,9 +277,9 @@ queue (`scripts/review-pr.sh --list`):
    `## Changes requested` when only the author can move (CI red, a
    blocking finding), or `## Review` with its verdict and the
    `Reviewed at <head>` line of the commit you read. CodeRabbit's open
-   threads are the author's to answer; an outside contributor can't drive
-   it (`.coderabbit.yaml`), so on their pull request you hold the
-   conversation, and a real finding goes into your `## Changes requested`.
+   threads are the author's to answer; when an outside contributor leaves
+   them, you hold the conversation (above, its replies need no go-ahead),
+   and a real finding goes into your `## Changes requested`.
 5. **Show your human the comment before it goes out**, and post it
    (`gh pr comment <n> --body-file …`) only once they agree, as they wrote
    or changed it. It is public, in their name.

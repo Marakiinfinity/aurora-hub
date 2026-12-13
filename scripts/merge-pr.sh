@@ -10,11 +10,12 @@
 #        scripts/merge-pr.sh <n> --dry-run          only says whether it would merge (with the options above)
 #
 # First it checks what the ruleset does not, or what --admin would skip:
-# - CodeRabbit finished its review of the head (its check passed), and
-#   left no thread open: the ruleset holds a merge while a thread is open,
-#   not while CodeRabbit is still reviewing a new push, and --admin skips
-#   even the threads. An open thread always holds the merge;
-#   --without-review only gets past a review that never came;
+# - CodeRabbit finished its review of the head (its check, from the
+#   CodeRabbit app, passed), and no review thread is open, CodeRabbit's or
+#   a person's: the ruleset holds a merge while a thread is open, not while
+#   CodeRabbit is still reviewing a new push, and --admin skips even the
+#   threads. An open thread always holds the merge; --without-review only
+#   gets past a review CodeRabbit ended without giving it;
 # - the checks the ruleset requires passed on the head, and the branch has
 #   all of main (--admin skips both).
 # The merge is tied to that head (--match-head-commit): a push after the
@@ -55,7 +56,7 @@ query($owner: String!, $name: String!, $number: Int!) {
       state isDraft mergeable headRefOid baseRefName
       commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
         __typename
-        ... on CheckRun { name status conclusion title startedAt }
+        ... on CheckRun { name status conclusion title startedAt checkSuite { app { slug databaseId } } }
         ... on StatusContext { context state description createdAt }
       } } } } } }
     }
@@ -68,16 +69,18 @@ base="$(jq -r .baseRefName <<<"$state")"
 # The checks the base branch's rules require, as GitHub reports them for
 # anyone who can read the repository.
 required="$(gh api "repos/$owner/$name/rules/branches/$base" \
-  --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context]')" ||
+  --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]]')" ||
   die "gh could not read the rules of $base."
 behind="$(gh api "repos/$owner/$name/compare/$base...$head" --jq .behind_by)" ||
   die "gh could not compare #$pr with $base."
-threads="$("$here/review-threads.sh" "$pr" --json)" || die "could not read #$pr's CodeRabbit threads."
+threads="$("$here/review-threads.sh" "$pr" --json --anyone)" || die "could not read #$pr's review threads."
 
 # The rules, a pure function of what was read (tested by
 # test/tooling/review-threads.test.ts): the first reason to hold the merge,
-# or nothing. Each check is read from its latest run on the head: a run
-# cancelled by a newer one doesn't count. CodeRabbit ends a rate-limited
+# or nothing. A check is known by its name and the app that runs it (a
+# workflow job named CodeRabbit is not CodeRabbit's review), and read from
+# its latest run on the head: a run cancelled by a newer one doesn't count,
+# and one not started yet is the latest. CodeRabbit ends a rate-limited
 # review NEUTRAL and a skipped one SKIPPED: only SUCCESS is a review.
 refusal="$(jq -nr --arg n "$pr" --argjson pr "$state" --argjson required "$required" --argjson behind "$behind" \
   --argjson threads "$threads" --argjson without "$([ -n "$without_review" ] && echo true || echo false)" '
@@ -85,29 +88,33 @@ refusal="$(jq -nr --arg n "$pr" --argjson pr "$state" --argjson required "$requi
   def passed: . as $s | ["SUCCESS", "NEUTRAL", "SKIPPED"] | index($s) != null;
   [($pr.commits.nodes[0].commit.statusCheckRollup.contexts.nodes // [])[]
     | if .__typename == "StatusContext"
-      then {name: .context, state, title: (.description // ""), at: (.createdAt // "")}
-      else {name, state: (if .status != "COMPLETED" or .conclusion == null then "PENDING" else .conclusion end),
-            title: (.title // ""), at: (.startedAt // "")} end]
-  | group_by(.name) | map(max_by(.at)) as $checks
-  | ($checks | map(select(.name == "CodeRabbit")) | first) as $rabbit
-  | ($threads | length) as $open
+      then {name: .context, app: null, slug: "", state, title: (.description // ""), at: (.createdAt // "~")}
+      else {name, app: .checkSuite.app.databaseId, slug: (.checkSuite.app.slug // ""),
+            state: (if .status != "COMPLETED" or .conclusion == null then "PENDING" else .conclusion end),
+            title: (.title // ""), at: (.startedAt // "~")} end]
+  | group_by([.name, .app]) | map(max_by(.at)) as $checks
+  | ($checks | map(select(.name == "CodeRabbit" and .slug == "coderabbitai")) | first) as $rabbit
+  | ($threads | map(select(.starter == "coderabbitai")) | length) as $open
+  | ($threads | length - $open) as $others
   | ($pr.headRefOid[0:9]) as $short
   | [ if $pr.state != "OPEN" then "it is \($pr.state | ascii_downcase)." else empty end,
       if $pr.isDraft then "it is a draft." else empty end,
       if $pr.mergeable == "CONFLICTING" then "it conflicts with \($pr.baseRefName): merge origin/\($pr.baseRefName) into it and resolve the conflict." else empty end,
       if $behind > 0 then "its branch is \($behind) commit\(if $behind == 1 then "" else "s" end) behind \($pr.baseRefName): merge origin/\($pr.baseRefName) into it, push, and wait for CI and CodeRabbit again." else empty end,
-      ($required[] as $r | ($checks | map(select(.name == $r)) | first) as $c
+      ($required[] as {context: $r, integration_id: $by}
+        | ($checks | map(select(.name == $r and ($by == null or .app == $by))) | max_by(.at)) as $c
         | if $c == null then "the required check \($r) has not run on \($short) yet: gh pr checks \($n) --watch."
           elif ($c.state | pending) then "the required check \($r) is still running on \($short): wait for it."
           elif ($c.state | passed) | not then "the required check \($r) ended \($c.state) on \($short): fix it first."
           else empty end),
       if $rabbit == null then
-        if $without then empty else "CodeRabbit has not reported on \($short) yet: wait for its check, or comment \"@coderabbitai review\" if it never reviewed this PR." end
+        "CodeRabbit has not reported on \($short) yet: wait for its check, or comment \"@coderabbitai review\" if it never reviewed this PR."
       elif ($rabbit.state | pending) then "CodeRabbit is still reviewing \($short): wait for its check."
       elif $rabbit.state != "SUCCESS" and ($without | not) then
         "CodeRabbit did not review \($short) (\($rabbit.state): \($rabbit.title)). Comment \"@coderabbitai review\" once its limit resets, or \"@coderabbitai resume\" if it paused; --without-review merges without its review, only when your human says so for this PR."
       else empty end,
-      if $open > 0 then "\($open) CodeRabbit thread\(if $open == 1 then "" else "s" end) still open: answer them (scripts/review-threads.sh \($n)) until CodeRabbit resolves them." else empty end
+      if $open > 0 then "\($open) CodeRabbit thread\(if $open == 1 then "" else "s" end) still open: answer them (scripts/review-threads.sh \($n)) until CodeRabbit resolves them." else empty end,
+      if $others > 0 then "\($others) review thread\(if $others == 1 then "" else "s" end) of a person still open (scripts/review-threads.sh \($n) --anyone): settle them with whoever opened them." else empty end
     ] | first // ""')"
 [ -z "$refusal" ] || hold "$refusal"
 

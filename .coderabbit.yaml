@@ -26,7 +26,9 @@ chat:
   # It answers in its threads without being mentioned: the agents' replies
   # are a conversation with it.
   auto_reply: true
-  # Outside contributors cannot drive it from comments (commands, learnings).
+  # Only on an organisation's repositories: outside contributors couldn't
+  # drive it from comments (commands, learnings). This repository is a
+  # person's, where it has no effect yet; it holds once it moves to one.
   allow_non_org_members: false
 
 reviews:
@@ -47,9 +49,14 @@ reviews:
     and the workflows.
 
   # The PR body is the author's, and the PR conventions check reads it
-  # (CONTRIBUTING.md): the summary stays in CodeRabbit's own comment.
+  # (CONTRIBUTING.md): the summary stays in CodeRabbit's own comment. The
+  # placeholders that would let it write the body or the title anyway
+  # (`@coderabbitai summary`, `@coderabbitai` by default) are words nobody
+  # writes.
   high_level_summary: true
   high_level_summary_in_walkthrough: true
+  high_level_summary_placeholder: "@coderabbitai-never-writes-the-body"
+  auto_title_placeholder: "@coderabbitai-never-writes-the-title"
   poem: false
   in_progress_fortune: false
   review_info: false

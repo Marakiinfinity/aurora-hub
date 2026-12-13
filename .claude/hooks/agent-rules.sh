@@ -45,7 +45,7 @@ while IFS= read -r -N 65536 block 2> /dev/null; do input+=$block; done
 input+=$block
 [[ -n $input ]] || IFS= read -r -d '' input
 case $input in
-    *push* | *pr-screenshots* | *secrets* | *npm* | *npx* | *node* | *yarn* | *pnpm* | *corepack* | *auth* | *merge* | *resolve* | *coderabbit*) ;;
+    *push* | *pr-screenshots* | *secrets* | *npm* | *npx* | *node* | *yarn* | *pnpm* | *corepack* | *auth* | *merge* | *[Rr][Ee][Ss][Oo][Ll][Vv][Ee]* | *[Cc][Oo][Dd][Ee][Rr][Aa][Bb][Bb][Ii][Tt]*) ;;
     *) exit 0 ;;
 esac
 
@@ -194,9 +194,13 @@ re_force='(^|[[:space:]])(--force|--force-with-lease(=[^[:space:]]*)?|--force-if
 re_main='(^|[[:space:]:])(refs/heads/)?main([[:space:]]|$)|(^|[[:space:]])--(all|mirror)([[:space:]]|$)'
 re_screenshots='(^|[[:space:]/:])pr-screenshots([[:space:]]|$)'
 re_token='(^|[[:space:]])auth[[:space:]]+token([[:space:]]|$)|--show-token'
-# gh's own options before pr merge: -R <repo>, --repo <repo>, --repo=<repo>.
-re_gh_merge='^[[:space:]]*((-R|--repo)[[:space:]]+[^[:space:]]+[[:space:]]+|--repo=[^[:space:]]+[[:space:]]+)*pr[[:space:]]+merge([[:space:]]|$)'
-re_resolve='resolveReviewThread|@coderabbitai[[:space:]]+(resolve|approve)'
+# gh's own options around pr merge: -R <repo>, --repo <repo>, --repo=<repo>.
+# Then the REST form of a merge. Turning an auto-merge off is no merge.
+re_gh_repo='((-R|--repo)[[:space:]]+[^[:space:]]+[[:space:]]+|--repo=[^[:space:]]+[[:space:]]+)*'
+re_gh_merge='^[[:space:]]*'$re_gh_repo'pr[[:space:]]+'$re_gh_repo'merge([[:space:]]|$)|(^|[[:space:]])api[[:space:]].*pulls/[^[:space:]]+/merge([[:space:]"'"'"']|$)'
+re_merge_off='(^|[[:space:]])--disable-auto([[:space:]]|$)'
+# Read without regard to case: @CodeRabbitAI is the same app.
+re_resolve='(^|[^a-z])resolvereviewthread|@coderabbitai[[:space:]]+(resolve|approve)'
 
 IFS=$nl';&|({`'
 for part in $text; do
@@ -227,12 +231,14 @@ for part in $text; do
             if [[ $args =~ $re_token ]]; then
                 refuse 'that prints gh'"'"'s token: an agent never reads one (AGENTS.md, rule 1). gh auth status tells whether gh is signed in.'
             fi
-            if [[ $args =~ $re_gh_merge ]]; then
+            if [[ $args =~ $re_gh_merge && ! $args =~ $re_merge_off ]]; then
                 refuse 'merge through scripts/merge-pr.sh <n> (--admin for the owner'"'"'s own PR), only when your human says so: it checks CodeRabbit'"'"'s review and threads first (AGENTS.md, "Reviews").'
             fi
+            shopt -s nocasematch
             if [[ $args =~ $re_resolve ]]; then
-                refuse 'CodeRabbit resolves its own threads once convinced, and never approves: answer the finding in its thread (scripts/review-threads.sh <n> --reply <id> <file>), or ask your human (AGENTS.md, "Reviews").'
+                refuse 'CodeRabbit resolves its own threads once convinced, and never approves: answer the finding in its thread (scripts/review-threads.sh <n> --reply <id> .scratch/reply.md), or ask your human (AGENTS.md, "Reviews").'
             fi
+            shopt -u nocasematch
             ;;
         git)
             [[ $args =~ $re_git ]] || continue
