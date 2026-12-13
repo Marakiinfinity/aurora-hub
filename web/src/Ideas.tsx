@@ -46,6 +46,12 @@ export function IdeasPage() {
     // Others vote meanwhile: a minute old at most.
     refetchInterval: 60_000,
   });
+  // An idea linked from elsewhere (the Showcase's Feature idea tag): brought into view once read.
+  const loaded = !!data;
+  useEffect(() => {
+    const id = location.hash.slice(1);
+    if (loaded && id.startsWith('idea-')) document.getElementById(id)?.scrollIntoView({ block: 'center' });
+  }, [loaded]);
   const [failed, setFailed] = useState<string | null>(null);
   const change = useMutation({
     mutationFn: (call: () => Promise<unknown>) => call(),

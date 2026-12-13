@@ -193,6 +193,10 @@ export interface ShowcaseEntry {
   prs: ReleasePr[];
   /** The roadmap issue it shipped, whose words it takes until an editor writes it; else null. */
   roadmap: number | null;
+  /** Its PR, In the works while open, whose words it takes until an editor writes it; else null. */
+  works: number | null;
+  /** The Feature idea one of its PRs' issues came from; else null. */
+  idea: IdeaLink | null;
   /**
    * Its PRs merged before what the page read (an older release's): kept
    * when it is edited or folded, as the page can't show them.
@@ -344,6 +348,43 @@ export interface RoadmapItem extends Omit<RoadmapRow, 'addedAt' | 'issue'> {
   url: string | null;
   /** A highlight for the community managers: theirs and the highlighters'; null for the other readers. */
   forCommunity: CommunityHighlight | null;
+  /** The Feature idea its issue came from; else null. */
+  idea: IdeaLink | null;
+}
+
+/** A Feature idea an issue came from (src/ideas): its page's anchor, its title and its score. */
+export interface IdeaLink {
+  id: number;
+  title: string;
+  /** Its votes, up less down. */
+  score: number;
+}
+
+/** An In the works item as kept (src/showcase/store.ts). */
+export interface WorksRow {
+  pr: number;
+  kind: Kind;
+  title: string;
+  blurb: string;
+  addedAt: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+/** What In the works needs of a PR. */
+export interface WorksPr {
+  state: 'open' | 'closed' | 'merged';
+  /** Its address, when the reader's access shows the PR; else null (its words still show). */
+  url: string | null;
+}
+
+export interface WorksItem extends Omit<WorksRow, 'addedAt' | 'pr'> {
+  /** Its PR; null for a reader whose access doesn't show the PR: its words, not its number. */
+  pr: number | null;
+  /** `dropped`: its PR closed (or is gone) unmerged, the editors' alone, to take off or keep. */
+  status: 'open' | 'dropped';
+  url: string | null;
+  idea: IdeaLink | null;
 }
 
 export interface ShowcaseModel {
@@ -355,6 +396,8 @@ export interface ShowcaseModel {
   drafting: boolean;
   /** What is planned, not promised: by section, then the first picked first. */
   roadmap: RoadmapItem[];
+  /** Open PRs an editor picked, coming once they merge: by section, then the first picked first. */
+  inTheWorks: WorksItem[];
   /** The editors' to-do (showcaseTodo); none for the readers. */
   todo: TodoItem[];
   next: ShowcaseGroup;
@@ -388,6 +431,12 @@ interface Input {
   forCommunity?: readonly CommunityHighlight[];
   /** Whether the reader sets them: a planner, a dev or a maintainer. */
   canHighlight?: boolean;
+  /** In the works as kept; none by default. */
+  works?: readonly WorksRow[];
+  /** Its PRs, by number; one missing is gone. */
+  worksPrs?: ReadonlyMap<number, WorksPr>;
+  /** The Feature ideas the issues came from, by issue. */
+  ideas?: ReadonlyMap<number, IdeaLink>;
 }
 
 // An entry's PRs come the newest first.
@@ -408,7 +457,14 @@ export function buildShowcase({
   names = new Map(),
   forCommunity = [],
   canHighlight = false,
+  works = [],
+  worksPrs = new Map(),
+  ideas = new Map(),
 }: Input): ShowcaseModel {
+  // The Feature idea any of these issues came from, the first named first.
+  const ideaOf = (issueNumbers: readonly number[]) =>
+    issueNumbers.map((n) => ideas.get(n)).find((i): i is IdeaLink => !!i) ?? null;
+  const ideaOfPrs = (prs: readonly number[]) => ideaOf(prs.flatMap((n) => names.get(n) ?? []));
   // The highlights, the editors' and the highlighters' alone: an entry's, by any of its PRs or its roadmap issue.
   const lit = new Map(canEdit || canHighlight ? forCommunity.map((h) => [h.number, h] as const) : []);
   const litOf = (numbers: readonly (number | null)[]) =>
@@ -418,6 +474,7 @@ export function buildShowcase({
       .sort((a, b) => b.setAt.localeCompare(a.setAt))[0] ?? null;
   const order = (k: Kind) => KINDS.indexOf(k);
   const picked = [...roadmap].sort((a, b) => order(a.kind) - order(b.kind) || a.addedAt.localeCompare(b.addedAt));
+  const working = new Map(works.map((w) => [w.pr, w] as const));
   const groups = [
     { tag: null, name: null, url: null, publishedAt: null, prs: releases.unreleased.prs },
     ...releases.releases.map((r) => ({ tag: r.tag, name: r.name, url: r.url, publishedAt: r.publishedAt, prs: r.prs })),
@@ -446,6 +503,8 @@ export function buildShowcase({
       auto: false,
       prs,
       roadmap: null,
+      works: null,
+      idea: ideaOfPrs(e.prs),
       olderPrs: e.prs.filter((n) => !read.has(n)),
       draft: null,
       highlight: false,
@@ -484,6 +543,8 @@ export function buildShowcase({
       held: false,
       prs,
       roadmap: r.issue,
+      works: null,
+      idea: ideaOf([r.issue]) ?? ideaOfPrs(prs.map((p) => p.number)),
       olderPrs: [],
       updatedBy: r.updatedBy,
       updatedAt: r.updatedAt,
@@ -497,7 +558,28 @@ export function buildShowcase({
     for (const p of g.prs) {
       if (told.has(p.number)) continue;
       const mark = marks.get(p.number);
+      // In the works until it merged: its words, whatever its type (it was picked); a hide still wins.
+      const w = working.get(p.number);
       if (mark === 'hidden') leftOut.push({ ...p, why: 'hidden' });
+      else if (w)
+        entriesIn[i].push({
+          id: null,
+          auto: true,
+          kind: w.kind,
+          title: w.title,
+          blurb: w.blurb,
+          held: false,
+          prs: [p],
+          roadmap: null,
+          works: p.number,
+          idea: ideaOfPrs([p.number]),
+          olderPrs: [],
+          updatedBy: w.updatedBy,
+          updatedAt: w.updatedAt,
+          draft: null,
+          highlight: false,
+          forCommunity: null,
+        });
       else if (mark !== 'shown' && isInternal(p.title)) leftOut.push({ ...p, why: 'internal' });
       else
         entriesIn[i].push({
@@ -509,6 +591,8 @@ export function buildShowcase({
           held: false,
           prs: [p],
           roadmap: null,
+          works: null,
+          idea: ideaOfPrs([p.number]),
           olderPrs: [],
           updatedBy: null,
           updatedAt: null,
@@ -584,16 +668,35 @@ export function buildShowcase({
         status: hidden && status === 'in-progress' ? 'planned' : status,
         url: issue?.url ?? null,
         forCommunity: litOf([r.issue]),
+        // The Ideas page names an idea's issue: none for an issue the reader's access hides.
+        idea: hidden ? null : ideaOf([r.issue]),
       },
     ];
   });
+  const inTheWorks = [...works]
+    .sort((a, b) => order(a.kind) - order(b.kind) || a.addedAt.localeCompare(b.addedAt))
+    .flatMap((w): WorksItem[] => {
+      const pr = worksPrs.get(w.pr);
+      // Merged: off the list, its entry in its release has these words.
+      if (pr?.state === 'merged') return [];
+      const status = pr?.state === 'open' ? 'open' : 'dropped';
+      if (status === 'dropped' && !canEdit) return [];
+      const { addedAt: _, ...item } = w;
+      // A PR the reader's access hides: its words, not its number.
+      const hidden = !canEdit && !pr?.url;
+      // The Ideas page names an idea's issue: none for a PR the reader's access hides.
+      return [
+        { ...item, pr: hidden ? null : w.pr, status, url: pr?.url ?? null, idea: hidden ? null : ideaOfPrs([w.pr]) },
+      ];
+    });
   const draftsOn = canEdit && drafting;
   return {
     canEdit,
     canHighlight,
     drafting: draftsOn,
     roadmap: onRoadmap,
-    todo: canEdit ? showcaseTodo(shown[0], onRoadmap, draftsOn) : [],
+    inTheWorks,
+    todo: canEdit ? showcaseTodo(shown[0], onRoadmap, draftsOn, inTheWorks) : [],
     next: shown[0],
     releases: shown.slice(1),
     older: releases.older,
@@ -610,7 +713,7 @@ export const PLAN_AFTER = 5;
  * release is out; `draft`: an auto entry of the next release the Hub drafted words for, to
  * accept or edit; `words`: one with nothing a user reads (no draft, no
  * "What it is for"); `roadmap`: an item dropped or shared, to take off or
- * keep; `plan`: the next release, PLAN_AFTER entries or more, with no plan
+ * keep; `works`: an In the works item whose PR closed unmerged; `plan`: the next release, PLAN_AFTER entries or more, with no plan
  * in use (only while the Hub drafts: planning asks Claude).
  */
 export type TodoItem =
@@ -622,10 +725,16 @@ export type TodoItem =
   | { kind: 'highlight'; anchor: string; number: number; title: string; note: string; setBy: string }
   | { kind: 'draft' | 'words'; pr: number; title: string }
   | { kind: 'roadmap'; issue: number; title: string; status: 'dropped' | 'shared' }
+  | { kind: 'works'; pr: number; title: string }
   | { kind: 'plan'; entries: number };
 
 /** The editors' to-do from what their Showcase shows: the next release and the roadmap. */
-export function showcaseTodo(next: ShowcaseGroup, roadmap: readonly RoadmapItem[], drafting: boolean): TodoItem[] {
+export function showcaseTodo(
+  next: ShowcaseGroup,
+  roadmap: readonly RoadmapItem[],
+  drafting: boolean,
+  inTheWorks: readonly WorksItem[] = [],
+): TodoItem[] {
   const out: TodoItem[] = [];
   // The highlights first, the newest first: what they asked to be written about.
   const lit: { at: string; item: TodoItem }[] = [];
@@ -642,14 +751,16 @@ export function showcaseTodo(next: ShowcaseGroup, roadmap: readonly RoadmapItem[
   }
   out.push(...lit.sort((a, b) => b.at.localeCompare(a.at)).map((l) => l.item));
   for (const e of next.entries) {
-    // A roadmap entry has its item's words; a written one, the editors'.
-    if (!e.auto || e.roadmap !== null || !e.prs[0]) continue;
+    // A roadmap or In the works entry has its item's words; a written one, the editors'.
+    if (!e.auto || e.roadmap !== null || e.works !== null || !e.prs[0]) continue;
     if (e.draft) out.push({ kind: 'draft', pr: e.prs[0].number, title: e.draft.title });
     else if (!e.blurb.trim()) out.push({ kind: 'words', pr: e.prs[0].number, title: e.title });
   }
   for (const r of roadmap)
     if ((r.status === 'dropped' || r.status === 'shared') && r.issue !== null)
       out.push({ kind: 'roadmap', issue: r.issue, title: r.title, status: r.status });
+  for (const w of inTheWorks)
+    if (w.status === 'dropped' && w.pr !== null) out.push({ kind: 'works', pr: w.pr, title: w.title });
   if (drafting && next.entries.length >= PLAN_AFTER && !next.plan?.accepted)
     out.push({ kind: 'plan', entries: next.entries.length });
   return out;
@@ -693,8 +804,14 @@ export function showcaseMarkdown(g: ShowcaseGroup, { titlesOnly = false }: { tit
   return `${parts.join('\n\n')}\n`;
 }
 
-/** The roadmap as Markdown, ready to post: by section, planned, not promised; a dropped item left out. */
-export function roadmapMarkdown(items: readonly RoadmapItem[]): string {
+/**
+ * The roadmap as Markdown, ready to post: by section, planned, not promised; a dropped item left out.
+ * `titlesOnly`: its titles alone, as the releases' copy.
+ */
+export function roadmapMarkdown(
+  items: readonly RoadmapItem[],
+  { titlesOnly = false }: { titlesOnly?: boolean } = {},
+): string {
   const live = items.filter((r) => r.status !== 'dropped');
   const parts = ['## On the roadmap', '_Planned, not promised._'];
   for (const kind of KINDS) {
@@ -704,13 +821,40 @@ export function roadmapMarkdown(items: readonly RoadmapItem[]): string {
       `### ${KIND_TITLES[kind]}`,
       of
         .map((r) => {
-          const blurb = r.blurb.trim().replace(/\s*\n\s*/g, ' ');
+          const blurb = titlesOnly ? '' : r.blurb.trim().replace(/\s*\n\s*/g, ' ');
           return `- **${r.title.trim()}**${blurb ? `: ${blurb}` : ''}${r.status === 'in-progress' ? ' (in progress)' : ''}`;
         })
         .join('\n'),
     );
   }
   if (!live.length) parts.push('Nothing on it yet.');
+  return `${parts.join('\n\n')}\n`;
+}
+
+/**
+ * In the works, ready to post: its open PRs' items by section, in their words, never a number.
+ * `titlesOnly`: its titles alone, as the releases' copy.
+ */
+export function worksMarkdown(
+  items: readonly WorksItem[],
+  { titlesOnly = false }: { titlesOnly?: boolean } = {},
+): string {
+  const live = items.filter((w) => w.status === 'open');
+  const parts = ['## In the works', '_Being built now: coming once it is done._'];
+  for (const kind of KINDS) {
+    const of = live.filter((w) => w.kind === kind);
+    if (!of.length) continue;
+    parts.push(
+      `### ${KIND_TITLES[kind]}`,
+      of
+        .map((w) => {
+          const blurb = titlesOnly ? '' : w.blurb.trim().replace(/\s*\n\s*/g, ' ');
+          return `- **${w.title.trim()}**${blurb ? `: ${blurb}` : ''}`;
+        })
+        .join('\n'),
+    );
+  }
+  if (!live.length) parts.push('Nothing in the works yet.');
   return `${parts.join('\n\n')}\n`;
 }
 

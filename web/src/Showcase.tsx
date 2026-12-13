@@ -20,6 +20,7 @@
 
 import {
   IconBrandGithubFilled,
+  IconBulb,
   IconCheck,
   IconChecklist,
   IconChecks,
@@ -27,6 +28,7 @@ import {
   IconChevronRight,
   IconCopy,
   IconEyeOff,
+  IconHammer,
   IconLock,
   IconMapRoute,
   IconPencil,
@@ -45,6 +47,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useEffect, useId, useRef, useState } from 'react';
 import { MAX_HIGHLIGHT_NOTE } from '../../src/domain/priorities';
 import {
+  autoTitle,
   BLURB_MAX,
   type CommunityHighlight,
   HEADLINE_MAX,
@@ -62,13 +65,15 @@ import {
   suggestedKind,
   TITLE_MAX,
   type TodoItem,
+  type WorksItem,
+  worksMarkdown,
 } from '../../src/widgets/showcase';
 import { UNDO_SECONDS } from './highlighted';
 import { useProfiles } from './names';
 import { api, put } from './Priorities';
 import { useOpenPr } from './PrPanel';
 import { plural } from './Pulse';
-import { prPath } from './route';
+import { follow, prPath } from './route';
 import { Since } from './time';
 import { setPageTitle } from './title';
 import type { BuildsModel, ReleasePr } from './types';
@@ -180,10 +185,21 @@ export function ShowcasePage() {
         </p>
       ) : null}
       {data.canEdit ? <Todo items={data.todo} run={run} busy={change.isPending} /> : null}
-      <Roadmap
+      <Picked
+        what="roadmap"
         items={data.roadmap}
         canEdit={data.canEdit}
         canHighlight={data.canHighlight}
+        titlesOnly={titlesOnly}
+        run={run}
+        busy={change.isPending}
+      />
+      <Picked
+        what="works"
+        items={data.inTheWorks}
+        canEdit={data.canEdit}
+        canHighlight={false}
+        titlesOnly={titlesOnly}
         run={run}
         busy={change.isPending}
       />
@@ -305,6 +321,7 @@ const TODO_TEXT: Record<TodoItem['kind'], string> = {
   draft: 'Drafted, to accept or edit',
   words: 'No words yet: a user reads only its title',
   roadmap: '',
+  works: 'In the works, its PR closed unmerged: take it out, or keep it',
   plan: '',
 };
 
@@ -348,6 +365,13 @@ function Todo({ items, run, busy }: { items: TodoItem[]; run: Run; busy: boolean
             t.status === 'dropped'
               ? 'On the roadmap, its issue closed with no merge: take it off, or keep it'
               : 'On the roadmap, shipped under another item’s entry: take it off, or keep it',
+        };
+      case 'works':
+        return {
+          key: `works-${t.pr}`,
+          to: `showcase-works-${t.pr}`,
+          title: `${t.title} (#${t.pr})`,
+          why: TODO_TEXT.works,
         };
       case 'plan':
         return {
@@ -748,6 +772,10 @@ function Entries({
                         >
                           <IconMapRoute size={12} aria-hidden /> From the roadmap
                         </span>
+                      ) : e.works !== null ? (
+                        <span className="tag tone-teal" title="In the works until it merged: its words">
+                          <IconHammer size={12} aria-hidden /> From In the works
+                        </span>
                       ) : e.draft ? (
                         <span
                           className="tag tone-teal"
@@ -765,6 +793,7 @@ function Entries({
                           <IconStarFilled size={12} aria-hidden /> Highlight
                         </span>
                       ) : null}
+                      <IdeaTag idea={e.idea} />
                       {e.held ? (
                         <span className="tag tone-warn" title="Readers see it once its release is out">
                           <IconLock size={12} aria-hidden /> Held until released
@@ -786,7 +815,7 @@ function Entries({
                               <IconCheck size={14} aria-hidden /> Accept
                             </button>
                           ) : null}
-                          {drafting && e.auto && e.roadmap === null ? (
+                          {drafting && e.auto && e.roadmap === null && e.works === null ? (
                             <button
                               type="button"
                               className="icon-button"
@@ -1477,16 +1506,11 @@ function EntryForm({
   );
 }
 
-/** A roadmap item being written: a new one (its issue typed) or one changed. */
-interface RoadmapDraft {
-  issue: string;
-  isNew: boolean;
-  kind: Kind;
-  title: string;
-  blurb: string;
-}
+type Tag = { label: string; tone: string; title: string } | null;
 
-const STATUS_TAG: Record<RoadmapItem['status'], { label: string; tone: string; title: string } | null> = {
+const DROPPED_TITLE = 'readers no longer see it. Take it off, or keep it while you decide.';
+
+const STATUS_TAG: Record<RoadmapItem['status'], Tag> = {
   planned: null,
   'in-progress': { label: 'In progress', tone: 'tone-success', title: 'Its issue is in progress on the board' },
   shared: {
@@ -1498,26 +1522,109 @@ const STATUS_TAG: Record<RoadmapItem['status'], { label: string; tone: string; t
   dropped: {
     label: 'Closed without a merge',
     tone: 'tone-warn',
-    title:
-      'Its issue closed with no PR merged for it: readers no longer see it. Take it off, or keep it while you decide.',
+    title: `Its issue closed with no PR merged for it: ${DROPPED_TITLE}`,
   },
 };
 
+const WORKS_TAG: Record<WorksItem['status'], Tag> = {
+  open: null,
+  dropped: { label: 'Closed without a merge', tone: 'tone-warn', title: `Its PR closed unmerged: ${DROPPED_TITLE}` },
+};
+
+/** What each list of picked items says and where it writes: the roadmap's issues, In the works' PRs. */
+const PICKED = {
+  roadmap: {
+    heading: 'On the roadmap',
+    icon: IconMapRoute,
+    when: 'planned, not promised',
+    hint: 'Open issues you pick, in your words: each moves to its release once a PR for it merges.',
+    add: 'Add an issue',
+    empty: 'Nothing on it yet.',
+    api: '/api/showcase/roadmap',
+    anchor: 'roadmap',
+    takeOff: 'Take it off the roadmap',
+    copy: 'Copy the roadmap as Markdown, ready to post',
+    markdown: (items: Item[], titlesOnly: boolean) => roadmapMarkdown(items as RoadmapItem[], { titlesOnly }),
+    form: { number: 'Issue', add: 'Add an issue to the roadmap', edit: 'Edit the roadmap item' },
+    lookUp: (n: number) => `/api/issues/${n}`,
+  },
+  works: {
+    heading: 'In the works',
+    icon: IconHammer,
+    when: 'being built now',
+    hint: 'Open PRs you pick, in your words: each becomes its entry in the next release once it merges.',
+    add: 'Add a PR',
+    empty: 'Nothing in the works yet.',
+    api: '/api/showcase/works',
+    anchor: 'works',
+    takeOff: 'Take it out of In the works',
+    copy: 'Copy In the works as Markdown, ready to post',
+    markdown: (items: Item[], titlesOnly: boolean) => worksMarkdown(items as WorksItem[], { titlesOnly }),
+    form: { number: 'PR', add: 'Add a PR to In the works', edit: 'Edit the In the works item' },
+    lookUp: (n: number) => `/api/prs/${n}`,
+  },
+} as const;
+
+type What = keyof typeof PICKED;
+type Item = RoadmapItem | WorksItem;
+
+/** A picked item, as both lists show it: its number (null when the reader's access hides it). */
+const viewOf = (what: What, x: Item) =>
+  what === 'roadmap'
+    ? { ...(x as RoadmapItem), n: (x as RoadmapItem).issue, tag: STATUS_TAG[(x as RoadmapItem).status] }
+    : {
+        ...(x as WorksItem),
+        n: (x as WorksItem).pr,
+        tag: WORKS_TAG[(x as WorksItem).status],
+        forCommunity: null,
+      };
+
+/** The Feature idea an entry's or an item's issue came from: its idea on the Ideas page, and its score. */
+function IdeaTag({ idea }: { idea: ShowcaseEntry['idea'] }) {
+  if (!idea) return null;
+  const to = `/ideas#idea-${idea.id}`;
+  return (
+    <a
+      className="tag tone-violet showcase-idea"
+      href={to}
+      onClick={follow(to)}
+      title={`From the Feature idea “${idea.title}”, voted ${idea.score > 0 ? '+' : ''}${idea.score}`}
+    >
+      <IconBulb size={12} aria-hidden /> Feature idea · {idea.score > 0 ? '+' : ''}
+      {idea.score}
+    </a>
+  );
+}
+
+/** A roadmap item or an In the works item being written: a new one (its number typed) or one changed. */
+interface RoadmapDraft {
+  issue: string;
+  isNew: boolean;
+  kind: Kind;
+  title: string;
+  blurb: string;
+}
+
 /**
- * What is planned, not promised: open issues an editor picked, in their
- * words. An item leaves once a PR naming its issue merges: that PR's entry
- * takes its words (src/widgets/showcase.ts).
+ * What the editors picked, in their words: on the roadmap, open issues
+ * (planned, not promised), each leaving once a PR naming its issue merges,
+ * that PR's entry taking its words; In the works, open PRs, each becoming
+ * its own entry once it merges (src/widgets/showcase.ts).
  */
-function Roadmap({
+function Picked({
+  what,
   items,
   canEdit,
   canHighlight,
+  titlesOnly,
   run,
   busy,
 }: {
-  items: RoadmapItem[];
+  what: What;
+  items: Item[];
   canEdit: boolean;
   canHighlight: boolean;
+  titlesOnly: boolean;
   run: Run;
   busy: boolean;
 }) {
@@ -1525,73 +1632,79 @@ function Roadmap({
   const [highlighting, setHighlighting] = useState<number | null>(null);
   const [removed, setRemoved] = useState<Record<number, CommunityHighlight>>({});
   const setBy = useSetBy();
+  // An item being edited left the list (its PR merged, someone took it off): its form goes, Add is back.
+  const editing = draft && !draft.isNew ? Number(draft.issue) : null;
+  const gone = editing !== null && !items.some((x) => viewOf(what, x).n === editing);
+  useEffect(() => {
+    if (gone) setDraft(null);
+  }, [gone]);
   if (!items.length && !canEdit) return null;
+  const say = PICKED[what];
+  const Icon = say.icon;
   const save = async (d: RoadmapDraft) => {
     const words = { kind: d.kind, title: d.title, blurb: d.blurb };
-    const path = `/api/showcase/roadmap/${Number(d.issue)}`;
-    // A new item is added (refused when it is there already); one on it has its words changed.
+    const path = `${say.api}/${Number(d.issue)}`;
+    // A new item is added (refused when it is there already); one there has its words changed.
     const ok = await run(() =>
       d.isNew ? api(path, { method: 'POST', body: JSON.stringify(words) }) : put(path, words),
     );
     if (ok) setDraft(null);
   };
+  const form = (d: RoadmapDraft) => (
+    <RoadmapForm what={what} draft={d} onSave={save} onCancel={() => setDraft(null)} busy={busy} />
+  );
+  const views = items.map((x) => viewOf(what, x));
   return (
-    <section className="card page-section release showcase-roadmap" id="showcase-roadmap">
+    <section
+      className={`card page-section release showcase-roadmap showcase-${say.anchor}`}
+      id={`showcase-${say.anchor}`}
+    >
       <header className="card-head">
         <h2 className="showcase-roadmap-title">
-          <IconMapRoute size={16} className="tone-teal" aria-hidden /> On the roadmap
+          <Icon size={16} className="tone-teal" aria-hidden /> {say.heading}
         </h2>
-        <span className="muted release-when">planned, not promised</span>
-        <span className="count">{plural(items.filter((i) => i.status !== 'dropped').length, 'item')}</span>
-        {items.length ? (
-          <CopyText text={() => roadmapMarkdown(items)} title="Copy the roadmap as Markdown, ready to post" />
-        ) : null}
+        <span className="muted release-when">{say.when}</span>
+        <span className="count">{plural(views.filter((i) => i.status !== 'dropped').length, 'item')}</span>
+        {items.length ? <CopyText text={() => say.markdown(items, titlesOnly)} title={say.copy} /> : null}
       </header>
       <div className="card-body showcase-body">
         {canEdit && !draft ? (
           <div className="showcase-fold-bar">
-            <span className="muted">
-              Open issues you pick, in your words: each moves to its release once a PR for it merges.
-            </span>
+            <span className="muted">{say.hint}</span>
             <button
               type="button"
               className="button primary"
               onClick={() => setDraft({ issue: '', isNew: true, kind: 'new', title: '', blurb: '' })}
             >
-              <IconPlus size={14} aria-hidden /> Add an issue
+              <IconPlus size={14} aria-hidden /> {say.add}
             </button>
           </div>
         ) : null}
-        {draft?.isNew ? <RoadmapForm draft={draft} onSave={save} onCancel={() => setDraft(null)} busy={busy} /> : null}
-        {!items.length ? <p className="empty">Nothing on it yet.</p> : null}
+        {draft?.isNew ? form(draft) : null}
+        {!items.length ? <p className="empty">{say.empty}</p> : null}
         {KINDS.map((kind) => {
-          const of = items.filter((r) => r.kind === kind);
+          const of = views.filter((r) => r.kind === kind);
           if (!of.length) return null;
           return (
             <section key={kind} className="showcase-kind" aria-label={KIND_TITLES[kind]}>
               <h3 className={`showcase-kind-title kind-${kind}`}>{KIND_TITLES[kind]}</h3>
               <ul className="showcase-entries">
                 {of.map((r, i) => {
-                  // A reader the issue is hidden from has its words, not its number.
-                  const key = r.issue ?? `hidden-${i}`;
-                  if (draft && !draft.isNew && Number(draft.issue) === r.issue)
-                    return (
-                      <li key={key}>
-                        <RoadmapForm draft={draft} onSave={save} onCancel={() => setDraft(null)} busy={busy} />
-                      </li>
-                    );
-                  const tag = STATUS_TAG[r.status];
-                  const issue = r.issue;
+                  // A reader the issue or PR is hidden from has its words, not its number.
+                  const n = r.n;
+                  const key = n ?? `hidden-${i}`;
+                  if (draft && !draft.isNew && Number(draft.issue) === n) return <li key={key}>{form(draft)}</li>;
+                  const tag = r.tag;
                   const hl = communityParts({
                     h: r.forCommunity,
-                    n: issue ?? 0,
-                    canHighlight: canHighlight && issue !== null,
+                    n: n ?? 0,
+                    canHighlight: canHighlight && n !== null,
                     canEdit,
-                    editing: issue !== null && highlighting === issue,
-                    onEditing: (on) => setHighlighting(on ? issue : null),
-                    removed: issue !== null ? (removed[issue] ?? null) : null,
+                    editing: n !== null && highlighting === n,
+                    onEditing: (on) => setHighlighting(on ? n : null),
+                    removed: n !== null ? (removed[n] ?? null) : null,
                     onRemoved: (h) =>
-                      issue !== null && setRemoved(({ [issue]: _, ...rest }) => (h ? { ...rest, [issue]: h } : rest)),
+                      n !== null && setRemoved(({ [n]: _, ...rest }) => (h ? { ...rest, [n]: h } : rest)),
                     run,
                     busy,
                     setBy,
@@ -1599,7 +1712,7 @@ function Roadmap({
                   return (
                     <li
                       key={key}
-                      id={r.issue !== null ? `showcase-roadmap-${r.issue}` : undefined}
+                      id={n !== null ? `showcase-${say.anchor}-${n}` : undefined}
                       tabIndex={-1}
                       className={`showcase-entry${hl.lit}`}
                     >
@@ -1607,7 +1720,7 @@ function Roadmap({
                         {r.url ? (
                           <span className="showcase-entry-prs">
                             <a className="showcase-pr" href={r.url} target="_blank" rel="noreferrer">
-                              #{r.issue}
+                              #{n}
                             </a>
                           </span>
                         ) : null}
@@ -1617,6 +1730,7 @@ function Roadmap({
                             {tag.label}
                           </span>
                         ) : null}
+                        <IdeaTag idea={r.idea} />
                         {hl.tag}
                         {!canEdit && hl.star ? <span className="showcase-entry-actions">{hl.star}</span> : null}
                         {canEdit ? (
@@ -1628,7 +1742,7 @@ function Roadmap({
                               title="Edit"
                               onClick={() =>
                                 setDraft({
-                                  issue: String(r.issue),
+                                  issue: String(n),
                                   isNew: false,
                                   kind: r.kind,
                                   title: r.title,
@@ -1641,10 +1755,10 @@ function Roadmap({
                             <button
                               type="button"
                               className="icon-button"
-                              title="Take it off the roadmap"
+                              title={say.takeOff}
                               onClick={() => {
-                                if (window.confirm(`Take “${r.title}” off the roadmap?`))
-                                  void run(() => api(`/api/showcase/roadmap/${r.issue}`, { method: 'DELETE' }));
+                                if (window.confirm(`${say.takeOff}: “${r.title}”?`))
+                                  void run(() => api(`${say.api}/${n}`, { method: 'DELETE' }));
                               }}
                             >
                               <IconTrash size={14} aria-label="Take it off" />
@@ -1653,7 +1767,7 @@ function Roadmap({
                         ) : null}
                       </div>
                       {hl.edit}
-                      {r.blurb ? <p className="showcase-blurb">{r.blurb}</p> : null}
+                      {r.blurb && !titlesOnly ? <p className="showcase-blurb">{r.blurb}</p> : null}
                       {hl.note}
                     </li>
                   );
@@ -1668,26 +1782,36 @@ function Roadmap({
 }
 
 function RoadmapForm({
+  what,
   draft,
   onSave,
   onCancel,
   busy,
 }: {
+  what: What;
   draft: RoadmapDraft;
   onSave: (d: RoadmapDraft) => void;
   onCancel: () => void;
   busy: boolean;
 }) {
   const [d, setD] = useState(draft);
-  // The issue's own title, as a start, once its number is typed.
+  // The number typed now, for a title read after another was typed.
+  const typed = useRef(d.issue);
+  typed.current = d.issue;
+  const say = PICKED[what];
+  // The issue's or the PR's own title, as a start, once its number is typed.
   const [filled, setFilled] = useState<string | null>(null);
   const prefill = async () => {
     const n = Number(d.issue);
     // The title is the editor's once they wrote one; one prefilled follows the number typed.
     if (!Number.isSafeInteger(n) || n <= 0 || (d.title.trim() && d.title !== filled)) return;
-    const got = await api<{ title?: string }>(`/api/issues/${n}`).catch(() => null);
-    const title = got?.title;
-    if (!title) return;
+    // An issue answers its title; a PR, in its summary.
+    const got = await api<{ title?: string; summary?: { title?: string } }>(say.lookUp(n)).catch(() => null);
+    const raw = got?.summary?.title ?? got?.title;
+    // A PR's title without its type, as its auto entry reads.
+    const title = raw && what === 'works' ? autoTitle(raw) : raw;
+    // Another number typed while it was read: that one's title, not this one's.
+    if (!title || Number(typed.current) !== n) return;
     setD((x) => (x.title.trim() && x.title !== filled ? x : { ...x, title }));
     setFilled(title);
   };
@@ -1695,7 +1819,7 @@ function RoadmapForm({
   return (
     <form
       className="card idea-form showcase-form"
-      aria-label={d.isNew ? 'Add an issue to the roadmap' : 'Edit the roadmap item'}
+      aria-label={d.isNew ? say.form.add : say.form.edit}
       onSubmit={(e) => {
         e.preventDefault();
         if (valid) onSave(d);
@@ -1703,7 +1827,7 @@ function RoadmapForm({
     >
       <div className="showcase-form-row">
         <label className="idea-field showcase-form-issue">
-          <span>Issue</span>
+          <span>{say.form.number}</span>
           <input
             className="field"
             inputMode="numeric"

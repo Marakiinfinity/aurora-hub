@@ -10,7 +10,15 @@ import { ownersOf } from '../../src/auth/roster.js';
 import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import type { Db } from '../../src/db/client.js';
-import { issues, pullRequests, releases, showcaseDrafts, showcaseHighlights } from '../../src/db/schema.js';
+import {
+  featureIdeas,
+  ideaVotes,
+  issues,
+  pullRequests,
+  releases,
+  showcaseDrafts,
+  showcaseHighlights,
+} from '../../src/db/schema.js';
 import { MAX_HIGHLIGHT_NOTE } from '../../src/domain/priorities.js';
 
 import { buildServer } from '../../src/http/server.js';
@@ -479,6 +487,112 @@ describe('the Showcase routes', () => {
     // Told of by a written entry: no mark until it is taken out.
     expect((await send('sky', 'POST', '/api/showcase/entries', { ...ENTRY, prs: [1] })).statusCode).toBe(201);
     expect((await send('sky', 'PUT', '/api/showcase/prs/1', { mark: 'hidden' })).statusCode).toBe(409);
+  });
+});
+
+describe('the In the works routes', () => {
+  const WORDS = { kind: 'fixed', title: 'Steadier teleports', blurb: 'Home without a crash.' };
+
+  beforeEach(async () => {
+    await db
+      .insert(pullRequests)
+      .values([
+        pr(5, 'fix(net): steadier teleports', 'open', null),
+        { ...pr(6, 'feat(ui): closed unmerged', 'open', null), state: 'closed' as const },
+      ]);
+  });
+
+  it('let an editor put an open PR in it, change its words and take it out; a dev reads it', async () => {
+    expect((await send('sky', 'POST', '/api/showcase/works/5', WORDS)).statusCode).toBe(201);
+    expect(
+      (await send('pm', 'PUT', '/api/showcase/works/5', { ...WORDS, title: 'Teleports that land' })).statusCode,
+    ).toBe(204);
+    expect((await read('pm')).inTheWorks).toEqual([
+      expect.objectContaining({ pr: 5, title: 'Teleports that land', status: 'open', updatedBy: 'pm' }),
+    ]);
+    // A dev whose rule doesn't show dana's PR reads its words, not its number; a maintainer, all of it.
+    expect((await read('bob')).inTheWorks).toEqual([
+      expect.objectContaining({ pr: null, url: null, title: 'Teleports that land', status: 'open' }),
+    ]);
+    expect((await read('max')).inTheWorks).toEqual([
+      expect.objectContaining({ pr: 5, url: 'https://github.com/x/pull/5' }),
+    ]);
+    // Added again, by someone else: it is there, its words unchanged.
+    expect((await send('sky', 'POST', '/api/showcase/works/5', { ...WORDS, title: 'Overwritten' })).statusCode).toBe(
+      409,
+    );
+    expect((await read('pm')).inTheWorks[0]?.title).toBe('Teleports that land');
+    expect((await send('bob', 'POST', '/api/showcase/works/4', WORDS)).statusCode).toBe(403);
+    expect((await send('bob', 'DELETE', '/api/showcase/works/5')).statusCode).toBe(403);
+    expect((await send('sky', 'DELETE', '/api/showcase/works/5')).statusCode).toBe(204);
+    expect((await read('bob')).inTheWorks).toEqual([]);
+    expect((await send('sky', 'DELETE', '/api/showcase/works/5')).statusCode).toBe(404);
+  });
+
+  it('refuse a merged PR, a closed one, one that does not exist, bad words and another origin', async () => {
+    expect((await send('sky', 'POST', '/api/showcase/works/1', WORDS)).statusCode).toBe(409);
+    expect((await send('sky', 'POST', '/api/showcase/works/6', WORDS)).statusCode).toBe(409);
+    expect((await send('sky', 'POST', '/api/showcase/works/999', WORDS)).statusCode).toBe(404);
+    expect((await send('sky', 'PUT', '/api/showcase/works/4', WORDS)).statusCode).toBe(404);
+    expect((await send('sky', 'POST', '/api/showcase/works/4', { ...WORDS, title: ' ' })).statusCode).toBe(400);
+    expect((await send('sky', 'POST', '/api/showcase/works/4', WORDS, 'https://evil.example')).statusCode).toBe(403);
+  });
+
+  it('make it its entry in the next release, in its words, once it merges; closed, the editors see it dropped', async () => {
+    expect((await send('sky', 'POST', '/api/showcase/works/5', WORDS)).statusCode).toBe(201);
+    expect((await send('sky', 'POST', '/api/showcase/works/4', { ...WORDS, title: 'Darker menus' })).statusCode).toBe(
+      201,
+    );
+    await db
+      .update(pullRequests)
+      .set({ state: 'merged', mergedAt: '2026-11-28T00:00:00.000Z' })
+      .where(eq(pullRequests.number, 5));
+    await db.update(pullRequests).set({ state: 'closed' }).where(eq(pullRequests.number, 4));
+    const bob = await read('bob');
+    expect(bob.inTheWorks).toEqual([]);
+    expect(bob.next.entries.find((e) => e.works === 5)).toMatchObject({
+      kind: 'fixed',
+      title: 'Steadier teleports',
+      blurb: 'Home without a crash.',
+    });
+    const sky = await read('sky');
+    expect(sky.inTheWorks.map((w) => [w.pr, w.status])).toEqual([[4, 'dropped']]);
+    expect(sky.todo).toContainEqual({ kind: 'works', pr: 4, title: 'Darker menus' });
+  });
+
+  it('link an entry whose PR names the issue a Feature idea became, with its score', async () => {
+    await db
+      .update(pullRequests)
+      .set({ closesIssues: [950] })
+      .where(eq(pullRequests.number, 2));
+    const [idea] = await db
+      .insert(featureIdeas)
+      .values({ title: 'Safer teleports', author: 'bob', state: 'issued', issueNumber: 950 })
+      .returning();
+    await db.insert(ideaVotes).values([
+      { ideaId: idea.id, login: 'bob', value: 1 },
+      { ideaId: idea.id, login: 'max', value: 1 },
+      { ideaId: idea.id, login: 'quinn', value: -1 },
+    ]);
+    // Two ideas became the same issue: the first proposed names it.
+    await db
+      .insert(featureIdeas)
+      .values({ title: 'Teleports, again', author: 'max', state: 'issued', issueNumber: 950 });
+    const bob = await read('bob');
+    expect(bob.next.entries.find((e) => e.prs[0]?.number === 2)?.idea).toEqual({
+      id: idea.id,
+      title: 'Safer teleports',
+      score: 1,
+    });
+    expect(bob.next.entries.find((e) => e.prs[0]?.number === 3)?.idea ?? null).toBeNull();
+    // In the works: the idea for whoever sees the PR, none for a reader it is hidden from.
+    await db
+      .update(pullRequests)
+      .set({ closesIssues: [950] })
+      .where(eq(pullRequests.number, 5));
+    expect((await send('sky', 'POST', '/api/showcase/works/5', WORDS)).statusCode).toBe(201);
+    expect((await read('max')).inTheWorks[0]?.idea).toEqual(expect.objectContaining({ id: idea.id }));
+    expect((await read('bob')).inTheWorks[0]?.idea).toBeNull();
   });
 });
 

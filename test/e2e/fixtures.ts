@@ -14,6 +14,7 @@ import {
   type SpanPlace,
   showcaseBackfills,
   showcaseDrafts,
+  showcaseInTheWorks,
   users,
 } from '../../src/db/schema.js';
 import { TEST_STEPS_SINCE } from '../../src/domain/pr-description.js';
@@ -360,6 +361,15 @@ export async function seedFixtures(db: Db, now = new Date()): Promise<void> {
     parseTaskLines('## Priority\n- ⬜ Volumetric fog\n- 🔧 Wind debris\n## Rendering\n- ✅ Water\n- ⬜ Fog colour\n'),
   );
   await seedIdeas(db);
+  // #45, open, closes #940, the spatial audio idea's issue: In the works, the idea linked (showcase.spec.ts).
+  await db.insert(showcaseInTheWorks).values({
+    prNumber: 45,
+    kind: 'new',
+    title: 'Voices from where avatars stand',
+    blurb: 'Voice chat sounds from each speaker’s place around you.',
+    addedBy: 'sky',
+    updatedBy: 'sky',
+  });
   await seedLanes(db, now);
   // #59's Showcase entry, drafted shorter for its editors (showcase.spec.ts).
   await db.insert(showcaseDrafts).values({

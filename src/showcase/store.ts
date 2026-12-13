@@ -11,10 +11,19 @@ import {
   showcaseEntries,
   showcaseEntryPrs,
   showcaseHighlights,
+  showcaseInTheWorks,
   showcasePrMarks,
   showcaseRoadmap,
 } from '../db/schema.js';
-import type { CommunityHighlight, EntryDraft, EntryRow, Mark, RoadmapDraft, RoadmapRow } from '../widgets/showcase.js';
+import type {
+  CommunityHighlight,
+  EntryDraft,
+  EntryRow,
+  Mark,
+  RoadmapDraft,
+  RoadmapRow,
+  WorksRow,
+} from '../widgets/showcase.js';
 
 export type EntryResult =
   | { id: number }
@@ -358,5 +367,72 @@ export async function removeCommunityHighlight(db: Db, numbers: readonly number[
     .delete(showcaseHighlights)
     .where(inArray(showcaseHighlights.number, [...numbers]))
     .returning({ number: showcaseHighlights.number });
+  return gone.length > 0;
+}
+
+/** In the works as kept. */
+export async function loadWorks(db: Db): Promise<WorksRow[]> {
+  const rows = await db.select().from(showcaseInTheWorks).orderBy(asc(showcaseInTheWorks.addedAt));
+  return rows.map((r) => ({
+    pr: r.prNumber,
+    kind: r.kind,
+    title: r.title,
+    blurb: r.blurb,
+    addedAt: new Date(r.addedAt).toISOString(),
+    updatedBy: r.updatedBy,
+    updatedAt: new Date(r.updatedAt).toISOString(),
+  }));
+}
+
+/**
+ * Puts an open PR of the repository In the works, in these words. One
+ * there already is `exists`: its words change by changeWorks.
+ */
+export async function addWorks(
+  db: Db,
+  repoId: number,
+  pr: number,
+  d: RoadmapDraft,
+  by: string,
+): Promise<'added' | 'exists' | 'missing' | 'closed' | 'merged'> {
+  const who = by.toLowerCase();
+  const [row] = await db
+    .select({ state: pullRequests.state })
+    .from(pullRequests)
+    .where(and(eq(pullRequests.repoId, repoId), eq(pullRequests.number, pr)));
+  if (!row) return 'missing';
+  if (row.state === 'merged') return 'merged';
+  if (row.state !== 'open') return 'closed';
+  // Two editors adding it at once: the second is told it is there, its words not saved.
+  const added = await db
+    .insert(showcaseInTheWorks)
+    .values({ prNumber: pr, kind: d.kind, title: d.title, blurb: d.blurb, addedBy: who, updatedBy: who })
+    .onConflictDoNothing()
+    .returning({ pr: showcaseInTheWorks.prNumber });
+  return added.length ? 'added' : 'exists';
+}
+
+/** Changes the words of an item In the works, whatever its PR's state: a merged one's entry takes them. */
+export async function changeWorks(db: Db, pr: number, d: RoadmapDraft, by: string): Promise<boolean> {
+  const changed = await db
+    .update(showcaseInTheWorks)
+    .set({
+      kind: d.kind,
+      title: d.title,
+      blurb: d.blurb,
+      updatedBy: by.toLowerCase(),
+      updatedAt: new Date().toISOString(),
+    })
+    .where(eq(showcaseInTheWorks.prNumber, pr))
+    .returning({ pr: showcaseInTheWorks.prNumber });
+  return changed.length > 0;
+}
+
+/** Takes a PR out of In the works. A merged one's entry goes back to its PR's auto words. */
+export async function deleteWorks(db: Db, pr: number): Promise<boolean> {
+  const gone = await db
+    .delete(showcaseInTheWorks)
+    .where(eq(showcaseInTheWorks.prNumber, pr))
+    .returning({ pr: showcaseInTheWorks.prNumber });
   return gone.length > 0;
 }
