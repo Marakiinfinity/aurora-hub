@@ -97,6 +97,8 @@ $SessionHideHours = 12
 $MaxTasks = 100
 # And this many Claude sessions per task (and in the main checkout).
 $MaxSessions = 20
+# The changed paths a report sends at most, all its tasks together (collisions).
+$MaxReportPaths = 3000
 $Installed = Join-Path $Dir 'hub-reporter.ps1'
 
 function Write-Log([string]$Message) {
@@ -167,6 +169,19 @@ function Invoke-Git([string]$Path, [string[]]$GitArgs) {
   return $out
 }
 
+# git's NUL-separated output (-z) as a list, $null when git fails: a name
+# may hold a line break, on which PowerShell splits native output.
+function Invoke-GitZ([string]$Path, [string[]]$GitArgs) {
+  $ErrorActionPreference = 'Continue'
+  $out = & git -C $Path @GitArgs 2>$null
+  if ($LASTEXITCODE -ne 0) { return $null }
+  $list = New-Object System.Collections.ArrayList
+  if ($null -ne $out) {
+    foreach ($p in ([string]::Join("`n", @($out))).Split([char]0)) { if ($p) { [void]$list.Add($p) } }
+  }
+  return , $list
+}
+
 function ConvertTo-Iso($Date) {
   if ($null -eq $Date) { return $null }
   return ([DateTime]$Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
@@ -207,6 +222,47 @@ function Limit-Text([string]$Text) {
   return $Text.Substring(0, 199) + [char]0x2026
 }
 
+# The agent rule files main (`$Base`) changed since the checkout at `$Path`
+# left it (their merge base): what its agent doesn't follow yet, 10 at most.
+# $null when $Base is unknown. Main's changes only: the task's own are not behind.
+function Get-RulesBehind([string]$Path, [string]$Base) {
+  $out = Invoke-GitZ $Path @('diff', '--name-only', '-z', "HEAD...$Base", '--', 'AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md', '.claude')
+  if ($null -eq $out) { return $null }
+  return , @($out | Select-Object -First 10 | ForEach-Object { Limit-Text $_ })
+}
+
+# The files a task changes that main had when it left main (their merge
+# base): changed, deleted or renamed away (the old name), committed or not;
+# never a new file. One diff against the merge base, which reads the working
+# tree too. 300 at most; $null when $Base is unknown. For collisions.
+function Get-ChangedPaths([string]$Path, [string]$Base) {
+  $fork = Invoke-Git $Path @('merge-base', $Base, 'HEAD')
+  if (-not $fork) { return $null }
+  $out = Invoke-GitZ $Path @('diff', '--name-only', '-z', '--no-renames', '--no-ext-diff', '--diff-filter=MDT', ([string]@($fork)[0]).Trim())
+  if ($null -eq $out) { return $null }
+  return , @($out | Select-Object -First 300)
+}
+
+# Its remote branch: `set`, `gone` (deleted there and pruned, as after a
+# merge) or `none` (never pushed with -u); and, unless gone, its commits on
+# no remote-tracking branch at all. A branch made from origin/main follows it
+# until its first `git push -u`: following main is no remote branch of its own.
+function Get-Upstream([string]$Path, [string]$Branch, [string]$Base) {
+  $merge = Invoke-Git $Path @('config', '--get', "branch.$Branch.merge")
+  $baseBranch = $Base.Split('/')[-1]
+  if ($null -eq $merge -or ([string]@($merge)[0]).Trim() -ceq "refs/heads/$baseBranch") {
+    $state = 'none'
+  } elseif ($null -ne (Invoke-Git $Path @('rev-parse', '--verify', '--quiet', '@{upstream}'))) {
+    $state = 'set'
+  } else {
+    return [ordered]@{ state = 'gone'; unpushed = $null }
+  }
+  $count = Invoke-Git $Path @('rev-list', '--count', 'HEAD', '--not', '--remotes')
+  $unpushed = $null
+  if ($count) { $unpushed = [int]([string]@($count)[0]) }
+  return [ordered]@{ state = $state; unpushed = $unpushed }
+}
+
 function Get-TaskInfo($Worktree, [string]$Base) {
   $path = $Worktree.Path
   $name = Split-Path $path -Leaf
@@ -224,6 +280,13 @@ function Get-TaskInfo($Worktree, [string]$Base) {
 
   $ahead = Invoke-Git $path @('rev-list', '--count', "$Base..HEAD")
   if ($ahead) { $task.ahead = [int]([string]@($ahead)[0]) }
+  if ($Worktree.Branch) {
+    $up = Get-Upstream $path $Worktree.Branch $Base
+    $task.upstream = $up.state
+    if ($null -ne $up.unpushed) { $task.unpushed = $up.unpushed }
+  }
+  $rules = Get-RulesBehind $path $Base
+  if ($null -ne $rules) { $task.rulesBehind = $rules }
 
   # Changed files (with -z: no quoting, renames give "R  new\0old").
   $raw = Invoke-Git $path @('status', '--porcelain=v1', '-z', '--untracked-files=all')
@@ -238,6 +301,8 @@ function Get-TaskInfo($Worktree, [string]$Base) {
     }
   }
   $task.changedFiles = $files.Count
+  $paths = Get-ChangedPaths $path $Base
+  if ($null -ne $paths) { $task.paths = $paths }
   $newest = $null
   foreach ($f in ($files | Select-Object -First 500)) {
     $full = Join-Path $path $f
@@ -363,9 +428,21 @@ function Get-Report($Config) {
       if ($_.Contains('sessions')) { foreach ($x in $_.sessions) { if ([string]$x.lastAt -gt $last) { $last = [string]$x.lastAt } } }
       $last
     } | Select-Object -First $MaxTasks)
+  # The changed paths of the most recently active first, $MaxReportPaths in all:
+  # a report stays well within the Hub's body limit.
+  $left = $MaxReportPaths
+  foreach ($t in $sorted) {
+    if ($t.Contains('paths')) {
+      $t.paths = @($t.paths | Select-Object -First $left)
+      $left -= $t.paths.Count
+    }
+  }
   $main = @()
   if ($sessions.ContainsKey('')) { $main = @($sessions['']) }
-  return [ordered]@{ machine = $Config.machine; version = $Version; tasks = $sorted; sessions = $main }
+  $report = [ordered]@{ machine = $Config.machine; version = $Version; tasks = $sorted; sessions = $main }
+  $rules = Get-RulesBehind $Config.repo $base
+  if ($null -ne $rules) { $report.rulesBehind = $rules }
+  return $report
 }
 
 function Send-Report($Config, $Report) {
