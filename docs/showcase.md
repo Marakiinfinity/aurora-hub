@@ -38,9 +38,11 @@ each line jumps to what it names, where its buttons are:
   first, with their note (below), until an editor marks it **Written**;
 - an auto entry of the next release with a **draft** to accept or edit;
 - one with **no words yet**: no draft and no "What it is for", a user
-  reads only its title (an entry from the roadmap has its item's words);
+  reads only its title (an entry from the roadmap or In the works has its
+  item's words);
 - a roadmap item **dropped** (its issue closed with no merge) or
   **shared** (shipped under another item's entry), to take off or keep;
+- an In the works item whose PR **closed unmerged**, to take out or keep;
 - the next release, **5 entries or more**, with **no plan in use**, while
   the Hub drafts (planning asks Claude).
 
@@ -374,6 +376,38 @@ starts as the issue's own, and a blurb), changes them, or takes it off.
 - **Copy as Markdown** gives it under "On the roadmap", "_Planned, not
   promised._", by section, an item in progress said so.
 
-## Later
+## In the works
 
-The open PRs, and the Feature ideas linked (TASKS.md).
+Under the roadmap, **In the works**: open PRs an editor picked, being
+built now (the owner's choice: picked by hand, nothing listed on its own;
+everyone reads it). An editor adds an open PR by its number, in their
+words (its section, a title, which starts as the PR's own without its
+type, and a blurb), changes them, or takes it out.
+
+- In a section, the first picked comes first.
+- **Merged**: the item leaves the list, and the PR's entry, under its
+  release, takes its words, marked **From In the works**, whatever its type
+  (an internal one shows too: it was picked). Its words win over a draft,
+  and the Hub drafts none for it; a written entry telling of the PR, a
+  hide, or a roadmap item whose issue the PR names win over them. Editing
+  it makes it a written entry, as any other.
+- **Closed without a merge**: a PR closed (or gone) unmerged leaves the
+  list for the readers; the editors see it so marked, in their To do, to
+  take out, or keep while they decide.
+- A reader whose access doesn't show the PR reads its words, without its
+  number.
+- Adding a PR already there is refused, and so is a merged PR (its entry
+  is written in its release) or a closed one.
+- **Copy as Markdown** gives it under "In the works", "_Being built now:
+  coming once it is done._", by section, never a number.
+- **Titles only** leaves out its blurbs, and the roadmap's, as the
+  releases'.
+
+## Feature ideas
+
+An entry, a roadmap item or an In the works item whose issue came from a
+[Feature idea](ideas.md) (a PR's `Closes` or `Refs`, or the roadmap's
+issue) says so: **Feature idea · +3**, its score, which opens the idea on
+the Ideas page. Everyone sees it, except on a roadmap or In the works
+item whose issue or PR the reader's access hides: the Ideas page names an
+idea's issue, so the tag would give its number away.

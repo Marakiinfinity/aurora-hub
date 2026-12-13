@@ -1326,6 +1326,24 @@ export const showcaseRoadmap = pgTable('showcase_roadmap', {
 });
 
 /**
+ * In the works on the Showcase (docs/showcase.md, "In the works"): an open
+ * PR an editor picked, in words a user reads. Once it merges, its entry in
+ * the next release takes these words; closed unmerged, the editors see it
+ * dropped. One row per PR.
+ */
+export const showcaseInTheWorks = pgTable('showcase_in_the_works', {
+  prNumber: integer('pr_number').primaryKey(),
+  /** The release notes' section it will be in (src/widgets/showcase.ts KINDS). */
+  kind: text('kind', { enum: ['breaking', 'new', 'fixed', 'performance', 'other'] }).notNull(),
+  title: text('title').notNull(),
+  blurb: text('blurb').notNull().default(''),
+  addedBy: text('added_by').notNull(),
+  addedAt: ts('added_at').notNull().defaultNow(),
+  updatedBy: text('updated_by').notNull(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+/**
  * A planner's highlight on the Showcase (docs/showcase.md, "Manually
  * Highlighted"): an entry of the next release, or an item on the
  * roadmap, the community managers are asked to write about. Kept by one

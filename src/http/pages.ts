@@ -23,14 +23,14 @@ import type { SessionUser } from '../auth/sessions.js';
 import type { TeamMember } from '../auth/team.js';
 import { isBot } from '../config/config.js';
 import type { Db } from '../db/client.js';
-import { issues, milestones, pullRequests, releases, users } from '../db/schema.js';
+import { featureIdeas, ideaVotes, issues, milestones, pullRequests, releases, users } from '../db/schema.js';
 import { withClaims } from '../domain/contribute.js';
 import { QA_LABEL } from '../domain/qa.js';
 import { progressOf } from '../domain/qa-runs.js';
 import { openRunsOf, reportedBy } from '../qa/runs.js';
 import { loadDrafts } from '../showcase/drafter.js';
 import { loadPlans } from '../showcase/plans.js';
-import { loadCommunityHighlights, loadEntries, loadMarks, loadRoadmap } from '../showcase/store.js';
+import { loadCommunityHighlights, loadEntries, loadMarks, loadRoadmap, loadWorks } from '../showcase/store.js';
 import { iso } from '../state/pr-state-store.js';
 import { buildBench } from '../widgets/bench.js';
 import { isEpic } from '../widgets/epics.js';
@@ -110,6 +110,24 @@ const pageRow = (i: IssueRow): PageIssueRow => ({
 
 /** The releases the Showcase page reads first (web/src/Showcase.tsx `FIRST`). */
 const SHOWCASE_FIRST = 10;
+
+/** The Feature ideas that became an issue, by issue: their title and score (votes up less down). */
+async function ideasByIssue(db: Db) {
+  const rows = await db
+    .select({
+      id: featureIdeas.id,
+      title: featureIdeas.title,
+      issue: featureIdeas.issueNumber,
+      score: sql<number>`coalesce(sum(${ideaVotes.value}), 0)::int`,
+    })
+    .from(featureIdeas)
+    .leftJoin(ideaVotes, eq(ideaVotes.ideaId, featureIdeas.id))
+    .where(isNotNull(featureIdeas.issueNumber))
+    .groupBy(featureIdeas.id)
+    // Two ideas of one issue: the first proposed.
+    .orderBy(desc(featureIdeas.id));
+  return new Map(rows.map((r) => [r.issue as number, { id: r.id, title: r.title, score: r.score }] as const));
+}
 
 export async function registerPages(app: FastifyInstance, o: PagesOptions) {
   const noStore = async (_req: FastifyRequest, reply: FastifyReply) => {
@@ -265,7 +283,7 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
   const showcaseFor = async (viewer: Viewer, count: string | undefined) => {
     const canEdit = canEditShowcase(viewer.roles);
     const canHighlight = canHighlightShowcase(viewer.roles);
-    const [rels, entries, marks, drafts, plans, roadmap, forCommunity] = await Promise.all([
+    const [rels, entries, marks, drafts, plans, roadmap, forCommunity, works, ideas] = await Promise.all([
       releasesFor(viewer, { count }),
       loadEntries(o.db),
       loadMarks(o.db),
@@ -275,12 +293,17 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       loadRoadmap(o.db),
       // The highlights are the editors' to read, and the highlighters': never for anyone else.
       canEdit || canHighlight ? loadCommunityHighlights(o.db) : undefined,
+      loadWorks(o.db),
+      ideasByIssue(o.db),
     ]);
     const id = await repo();
-    // The PRs read: their descriptions (the auto entries' blurbs) and the issues they name (the roadmap's).
-    const numbers = [...rels.unreleased.prs, ...rels.releases.flatMap((r) => r.prs)].map((p) => p.number);
+    // The PRs read: their descriptions (the auto entries' blurbs) and the issues they name (the roadmap's,
+    // the Feature ideas'), In the works' too.
+    const numbers = [...new Set([...rels.unreleased.prs, ...rels.releases.flatMap((r) => r.prs)].map((p) => p.number))];
+    const working = works.map((w) => w.pr);
+    const all = [...new Set([...numbers, ...working])];
     const read =
-      id == null || !numbers.length
+      id == null || !all.length
         ? []
         : await o.db
             .select({
@@ -288,9 +311,13 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
               body: pullRequests.body,
               closes: pullRequests.closesIssues,
               refs: pullRequests.refsIssues,
+              state: pullRequests.state,
+              url: pullRequests.url,
+              author: pullRequests.authorLogin,
+              labels: pullRequests.labels,
             })
             .from(pullRequests)
-            .where(and(eq(pullRequests.repoId, id), inArray(pullRequests.number, numbers)));
+            .where(and(eq(pullRequests.repoId, id), inArray(pullRequests.number, all)));
     const onIt = roadmap.map((r) => r.issue);
     // The roadmap's issues, and those a merged PR names, whenever it merged: shipped.
     const [issueRows, naming] =
@@ -340,6 +367,28 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       names: new Map(read.map((r) => [r.number, [...r.closes, ...r.refs]] as const)),
       forCommunity,
       canHighlight,
+      works,
+      // A PR the reader's access hides keeps its words In the works, not its address.
+      worksPrs: new Map(
+        read
+          .filter((r) => working.includes(r.number))
+          .map((r) => [
+            r.number,
+            {
+              state: r.state,
+              url: v.pr({
+                number: r.number,
+                author: r.author,
+                labels: r.labels,
+                closesIssues: r.closes,
+                refsIssues: r.refs,
+              })
+                ? r.url
+                : null,
+            },
+          ]),
+      ),
+      ideas,
     });
   };
   app.get('/api/showcase', guarded, (req) => showcaseFor(viewerOf(req), (req.query as { count?: string }).count));

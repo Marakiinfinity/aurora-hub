@@ -11,6 +11,9 @@
 //   POST   /api/showcase/roadmap/:issue {kind, title, blurb}: an open issue on the roadmap (409 if it is)
 //   PUT    /api/showcase/roadmap/:issue {kind, title, blurb}: its words changed
 //   DELETE /api/showcase/roadmap/:issue  off the roadmap
+//   POST   /api/showcase/works/:number {kind, title, blurb}: an open PR In the works (409 if it is)
+//   PUT    /api/showcase/works/:number {kind, title, blurb}: its words changed
+//   DELETE /api/showcase/works/:number  out of In the works
 //   PUT    /api/showcase/highlights/:number {note?}: an entry of the next release (by one of its PRs, or its
 //                                      roadmap issue) or a roadmap item highlighted for the community managers
 //                                      ("Manually Highlighted"): a planner's, until its release is out
@@ -43,10 +46,13 @@ import type { ShowcaseDrafter } from '../showcase/drafter.js';
 import { acceptPlan, dismissSuggestion, dropPlan } from '../showcase/plans.js';
 import {
   addRoadmap,
+  addWorks,
   changeRoadmap,
+  changeWorks,
   createEntry,
   deleteEntry,
   deleteRoadmap,
+  deleteWorks,
   type EntryResult,
   editEntry,
   markHighlightWritten,
@@ -275,6 +281,46 @@ export async function registerShowcase(app: FastifyInstance, o: ShowcaseOptions)
   };
   app.put('/api/showcase/highlights/:number/written', writes, markWritten(true));
   app.delete('/api/showcase/highlights/:number/written', writes, markWritten(false));
+
+  /** The PR and the words of an In the works request, or the answer that refused it. */
+  const worksAsk = (req: FastifyRequest, reply: FastifyReply) => {
+    const pr = idOf(req, 'number');
+    if (!pr) return reply.code(400).send({ error: 'not a PR number' });
+    const draft = roadmapDraftOf(req.body);
+    if (typeof draft === 'string') return reply.code(400).send({ error: draft });
+    return { pr, draft };
+  };
+
+  app.post('/api/showcase/works/:number', writes, async (req, reply) => {
+    const ask = worksAsk(req, reply);
+    if (!('pr' in ask)) return ask;
+    const id = await repo();
+    if (id == null) return reply.code(404).send({ error: 'no repository read yet' });
+    const got = await addWorks(o.db, id, ask.pr, ask.draft, user(req).login);
+    if (got === 'missing') return reply.code(404).send({ error: `no PR #${ask.pr}` });
+    if (got === 'merged')
+      return reply.code(409).send({ error: `#${ask.pr} is merged: its entry is in its release, write it there` });
+    if (got === 'closed')
+      return reply.code(409).send({ error: `#${ask.pr} is closed: only an open PR is in the works` });
+    if (got === 'exists')
+      return reply.code(409).send({ error: `#${ask.pr} is in the works already: edit its words there` });
+    return reply.code(201).send();
+  });
+
+  app.put('/api/showcase/works/:number', writes, async (req, reply) => {
+    const ask = worksAsk(req, reply);
+    if (!('pr' in ask)) return ask;
+    if (!(await changeWorks(o.db, ask.pr, ask.draft, user(req).login)))
+      return reply.code(404).send({ error: `#${ask.pr} is not in the works` });
+    return reply.code(204).send();
+  });
+
+  app.delete('/api/showcase/works/:number', writes, async (req, reply) => {
+    const pr = idOf(req, 'number');
+    if (!pr) return reply.code(400).send({ error: 'not a PR number' });
+    if (!(await deleteWorks(o.db, pr))) return reply.code(404).send({ error: `#${pr} is not in the works` });
+    return reply.code(204).send();
+  });
 
   // Each person's redrafts of the last minute, counted by login: not by address, which a team shares.
   const redrafts = new Map<string, number[]>();
