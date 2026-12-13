@@ -121,11 +121,13 @@ address ([API](api.md#tokens)), and the log shows it. Unset, it is the
 private ranges (`loopback,uniquelocal`): NPM on the private network, or
 Docker's bridge if Docker's proxy stands in between. A visitor on the
 internet can't change their address that way; one on the private network
-still can. To believe NPM alone, set `TRUST_PROXY` to the address the Hub
-sees it connect from: after a request through NPM, the `remoteAddress` of
-`incoming request` in `docker compose logs hub`, then `docker compose up -d`.
-Check that `remoteAddress` is then the visitor's public address, never
-NPM's: if every visitor shows NPM's, they all share one limit.
+still can. To believe NPM alone, set `TRUST_PROXY` to NPM's address, then
+`docker compose up -d`. Either way, check the `remoteAddress` of `incoming
+request` in `docker compose logs hub` after a visit through NPM: it is the
+visitor's public address. If every visitor shows NPM's address, or Docker's
+bridge (`172.x`, when Docker's proxy stands in between: add it to
+`TRUST_PROXY` too), the Hub doesn't believe the proxy and they all share
+one limit.
 
 **Webhook endpoint, GitHub only.** Custom location `/api/github/webhook`,
 same forward host and port, and in its gear (advanced) box the `hooks`
