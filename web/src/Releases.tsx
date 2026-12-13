@@ -79,7 +79,7 @@ export function ReleasesPage() {
   const latest = data.releases[0];
   return (
     <main className="page releases">
-      <p className="muted">
+      <p className="page-lead">
         What each stable release brought: the PRs merged since the release before it. Nightlies and file packs are left
         out.
       </p>

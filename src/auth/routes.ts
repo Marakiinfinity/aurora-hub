@@ -671,6 +671,33 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     );
   };
   for (const path of APP_PAGES) app.get(path, appPage);
+
+  // An address that is no page: a browser gets a page that says so and leads home; an API call,
+  // a script or a form post keeps Fastify's JSON. The address alone is shown, escaped, to anyone:
+  // it says nothing of the Hub.
+  app.setNotFoundHandler((req, reply) => {
+    const path = req.url.split('?')[0] ?? '/';
+    const browser =
+      (req.method === 'GET' || req.method === 'HEAD') &&
+      !path.startsWith('/api/') &&
+      !path.startsWith('/auth/') &&
+      (req.headers.accept ?? '').includes('text/html');
+    if (!browser)
+      return reply
+        .code(404)
+        .send({ message: `Route ${req.method}:${req.url} not found`, error: 'Not Found', statusCode: 404 });
+    let shown = path;
+    try {
+      shown = decodeURIComponent(path);
+    } catch {}
+    return page(
+      reply,
+      404,
+      'Page not found',
+      `<p>Nothing lives at <code>${escapeHtml(shown)}</code>: an old link, or a typo.</p>
+       <p><a class="button" href="/">Go to your start page</a></p>`,
+    );
+  });
 }
 
 /** The web app's pages, served like `/`; anything else stays a 404. */

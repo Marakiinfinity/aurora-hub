@@ -289,7 +289,7 @@ function HighlightPopup({
           <span className="hp-label" id={`hp-who-${n}`}>
             Who gets it
           </span>
-          <span className="hp-seg">
+          <span className="segmented hp-seg">
             <button type="button" aria-pressed={!some} className={some ? '' : 'on'} onClick={() => setSome(false)}>
               <IconUsers size={15} aria-hidden />
               Everyone

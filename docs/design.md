@@ -7,6 +7,13 @@ gap written in pixels, and on a text colour that reads below 4.5:1.
 
 ## Type
 
+Inter, the Aurora face (the Viewer's `docs/BRANDING.md`), bundled with the
+app (`web/src/fonts`, OFL); JetBrains
+Mono for code-like text only (branches, commits, keys, paths). A part's name
+(a tile's, a panel section's, a sidebar zone's, a side card's) is 12 px
+semi-bold capitals spaced 0.04 em; a figure (a tile's value, the next
+action) is drawn tight (−0.022 em), its unit a step down beside it.
+
 Six sizes, 14 px the body: `--fs-12` (labels, keys, tags), `--fs-13` (a
 row's details: reasons, ages), `--fs-14` (body, row titles), `--fs-16`
 (section headings), `--fs-20` and `--fs-28` (page titles, the next action).
@@ -38,12 +45,61 @@ Four levels, from the page up, flat (no glow):
 | `--surface-2` | `#1c2141` | `#e2e5ee` | what is raised on them: a row that needs you, a key, a hover                     |
 | `--surface-3` | `#1a1640` | `#ede9fe` | a highlight: the current view, the selection                                     |
 
+## Shape and motion
+
+`--radius` (3 px) for every box; `--radius-sm` (2 px) for a bar, a track or
+a swatch; `--radius-pill` for a count badge. Shadows only on what floats
+(`--shadow`: dialogs, menus); the dialogs', the PR panel's and the phone
+drawer's backdrop is `--backdrop`.
+
+**Controls.** A button lifts towards ink under the pointer (`--hover`) and
+sinks towards the page when pressed (`--press`); the primary one lightens
+(`--primary-hover`). Disabled is half opacity, never a hover. Hovers and
+state changes fade over `--ease` (120 ms, easing out), never a snap; the
+only thing a hover moves is a tile's arrow, 2 px towards where it leads.
+
+**Motion** says that something arrived; besides it, only an Urgent issue's
+pulse and a highlight's moving edge move on their own ([The row](#the-row),
+[Highlights](priorities.md#highlights)): the next action rises into place
+when it changes (Today), a row pushed into a list on screen slides in under
+a violet glow that fades (`useArrival` in `web/src/WorkRow.tsx`; not when
+the reader clicked or typed in the 3 seconds before: a filter, a page they
+asked for), and the PR
+panel comes in from its edge. With
+`prefers-reduced-motion`, a fade or the glow alone. A theme change is
+instant (`public/theme.js` holds the fades for that frame).
+
+**The bar** and the panel's head are the card's level, see-through, the page
+blurred under them as it scrolls.
+
+**Focus.** One ring for everything the keyboard reaches: 2 px of
+`--violet-light`, 1 px off the edge (inside the edge for a field that fills
+its dialog). A field shows it round its whole box, never as a border colour.
+
+## Pages
+
+The bar names the page: a page never repeats it as a title. It opens on one
+muted lead line (`.page-lead`: counts, or what the page is for), with its
+tools on the right of it (View as, a search). Every page is centred beside
+the sidebar: 920 px wide to read, 1180 px for the pages of columns and tiles
+(Today, Pulse, Pull requests, the Control room, My machines).
+
+Until its first read, a card says `Loading…`; when the read fails, why, in
+red (`Pending` in `web/src/widgets.tsx`), never `Loading…` for ever. An
+empty list says so in muted words. What folds shows one chevron before its
+summary (`summary.fold`), turned down when open.
+
+An address that is no page answers a browser with a page in the sign-in
+pages' look that says so and leads to the start page; an API call keeps
+its JSON 404.
+
 ## Colour means state
 
 Violet for focus, selection and the one primary button; red for broken (red
 CI, a conflict, stuck, Urgent); orange for a decision a human must take;
 amber for slow, or waiting on you; teal for QA and builds; green only for a
-status dot: a healthy row shows no colour.
+status dot: a healthy row shows no colour, and a healthy tile's value is in
+ink after a green dot (`Big` in `web/src/Pulse.tsx`).
 
 Each text colour (`--ink`, `--muted`, `--muted-dim`, `--violet-light` and the
 state colours) reads at 4.5:1 or more on the page and the cards, in both
@@ -56,7 +112,8 @@ dark one's roles moved in lightness.
 ## The row
 
 Every list draws its items with one row (`web/src/WorkRow.tsx`): Today, a
-person's page, Pull requests, My machines and the Board.
+person's page, Pull requests, Reviews, My machines and the Board (My PRs and
+Contribute keep Contribute's rows).
 
 - **Line 1**: the state's icon, the title (one line, cut with an ellipsis),
   then the number, muted, and a violet dot when the PR moved since your
@@ -70,7 +127,8 @@ person's page, Pull requests, My machines and the Board.
 - **At the end**: at most two tags (the hat, when someone wears several; the
   Priority, or the entry that placed it), the avatar of whose it is (their
   initial in a colour of their own, to their page), and the age, amber when
-  slow and red when stuck, never coloured otherwise.
+  slow and red when stuck, never coloured otherwise. On a phone, one tag and
+  never the hat: the role picker already says which.
 - **The rail** on the left is the state's colour; a healthy row has none.
 - **An Urgent issue** (Today, the Board, Contribute) has a red rail and a
   red tint fading to the right, and on Today and the Board a filled alert

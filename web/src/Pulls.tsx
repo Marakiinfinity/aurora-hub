@@ -80,7 +80,7 @@ export function PullsPage() {
   );
   return (
     <main className="page pulls">
-      <p className="pulls-summary muted">
+      <p className="page-lead pulls-summary">
         {filtered.length - held} open in the pipeline
         {count('stuck') ? (
           <>

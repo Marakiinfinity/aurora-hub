@@ -17,6 +17,45 @@
    Each text colour reads at 4.5:1 or more on the page and cards in both
    themes, and ink, muted and violet-light on every level
    (test/web/contrast.test.ts). */
+/* The Aurora face (docs/BRANDING.md of Aurora Viewer): Inter, one variable file per subset,
+   bundled with the app (OFL, web/src/fonts); a mono for code-like text only: branches,
+   commits, keys, paths. */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("./fonts/inter-latin-ext.woff2") format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("./fonts/inter-latin.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/jetbrains-mono-400-latin-ext.woff2") format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/jetbrains-mono-400-latin.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 :root {
   --fs-12: 12px;
   --fs-13: 13px;
@@ -51,13 +90,24 @@
   --danger: #f87171;
   --amber: #fcd34d;
   --radius: 3px;
+  /* A bar, a swatch or a progress track: thinner than a box. */
+  --radius-sm: 2px;
+  /* A count badge or a pill. */
+  --radius-pill: 999px;
   --shadow: 0 12px 40px rgb(0 0 0 / 0.5);
+  /* Behind a dialog, the PR panel and the phone's drawer: see-through navy, not a surface. */
+  --backdrop: rgb(7 11 31 / 0.55);
+  /* What a control does under the pointer: lifted towards ink, or pressed towards the page. */
+  --hover: color-mix(in srgb, var(--surface-2) 86%, var(--ink));
+  --press: color-mix(in srgb, var(--surface-2) 80%, var(--surface-0));
+  --primary-hover: color-mix(in srgb, var(--violet) 88%, var(--on-accent));
+  /* Hover and state changes fade, quick and easing out, never a snap. */
+  --ease: 120ms cubic-bezier(0.2, 0, 0, 1);
+  --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
   color-scheme: dark;
-  font:
-    var(--fs-14) / 1.45 system-ui,
-    -apple-system,
-    "Segoe UI",
-    sans-serif;
+  font: var(--fs-14) / 1.45 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
   color: var(--ink);
   background: var(--surface-0);
 }
@@ -107,6 +157,25 @@ a {
 a:hover {
   color: var(--violet-light);
 }
+/* One focus ring for everything the keyboard reaches; a rule below may move its offset. */
+:where(a, button, summary, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--violet-light);
+  outline-offset: 1px;
+}
+:where(button, .button, .icon-button, .chip, .nav-item, .row, .segmented label, .link-button, a) {
+  transition:
+    background-color var(--ease),
+    color var(--ease),
+    border-color var(--ease),
+    box-shadow var(--ease);
+}
+/* A theme change is instant everywhere (public/theme.js marks the frame it happens in). */
+:root[data-theme-switch] * {
+  transition: none !important;
+}
+::selection {
+  background: color-mix(in srgb, var(--violet) 45%, transparent);
+}
 
 .bar {
   position: sticky;
@@ -116,13 +185,18 @@ a:hover {
   align-items: center;
   /* A dozen items share one line: the small step between them. */
   gap: var(--sp-2);
-  padding: var(--sp-3) var(--sp-4);
-  background: var(--surface-1);
+  min-height: 52px;
+  padding: var(--sp-2) var(--sp-4);
+  /* The page scrolls under it: the card's level, see-through, the rows blurred behind. */
+  background: color-mix(in srgb, var(--surface-1) 82%, transparent);
+  backdrop-filter: blur(12px) saturate(1.4);
+  border-bottom: 1px solid var(--surface-2);
 }
 .bar h1 {
   margin: 0;
   font-size: var(--fs-16);
   font-weight: 600;
+  letter-spacing: -0.011em;
   white-space: nowrap;
 }
 .spacer {
@@ -158,9 +232,11 @@ a:hover {
   color: var(--ink);
   cursor: pointer;
 }
-.icon-button:hover {
-  background: var(--violet);
-  color: var(--on-accent);
+.icon-button:hover:not(:disabled, .active) {
+  background: var(--hover);
+}
+.icon-button:active:not(:disabled, .active) {
+  background: var(--press);
 }
 
 .card {
@@ -200,6 +276,19 @@ a:hover {
   text-transform: uppercase;
   color: var(--muted);
 }
+/* A list that is clear (web/src/widgets.tsx Empty): its check and words, quiet, never a blank. */
+.empty-state {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-2) 0;
+  color: var(--muted);
+}
+.empty-state svg {
+  flex: none;
+  color: var(--muted-dim);
+}
 .empty,
 .footnote {
   margin: var(--sp-3) var(--sp-4);
@@ -238,6 +327,32 @@ a:hover {
   gap: var(--sp-3);
   padding: var(--sp-2) var(--sp-4) var(--sp-2) var(--sp-3);
   border-left: 3px solid transparent;
+}
+/* A row pushed into a list on screen (web/src/WorkRow.tsx useArrival): it slides down into
+   place under a violet glow that fades; with reduced motion, the glow alone. */
+.row-arrive {
+  animation: row-arrive 900ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes row-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+    background-color: color-mix(in srgb, var(--violet) 22%, transparent);
+  }
+  35% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .row-arrive {
+    animation-name: row-glow;
+  }
+  @keyframes row-glow {
+    from {
+      background-color: color-mix(in srgb, var(--violet) 22%, transparent);
+    }
+  }
 }
 .row + .row {
   margin-top: var(--sp-half);
@@ -351,12 +466,14 @@ a:hover {
 }
 .row-title:focus-visible,
 .avatar:focus-visible {
-  outline: 2px solid var(--violet);
+  outline: 2px solid var(--violet-light);
   outline-offset: 2px;
 }
 @media (max-width: 720px) {
-  /* A phone: the title keeps its room; one tag (the Priority, first), and the avatar without the login. */
+  /* A phone: the title keeps its room; one tag (the Priority, first), never the hat (the role
+     picker says which), and the avatar without the login. */
   .row-end .tag + .tag,
+  .row-end .tag-hat,
   .row-end .avatar-login {
     display: none;
   }
@@ -500,9 +617,7 @@ a:hover {
   color: var(--muted);
 }
 .decisions code {
-  font:
-    var(--fs-12) ui-monospace,
-    monospace;
+  font: var(--fs-12) var(--font-mono);
   color: var(--violet-light);
 }
 .issues li .issue-title {
@@ -579,7 +694,7 @@ a:hover {
   box-shadow: var(--shadow);
 }
 .dialog::backdrop {
-  background: rgb(7 11 31 / 0.55);
+  background: var(--backdrop);
   backdrop-filter: blur(4px);
 }
 .dialog-body {
@@ -614,9 +729,7 @@ a:hover {
   font-size: var(--fs-13);
 }
 .setting code {
-  font:
-    var(--fs-12) ui-monospace,
-    monospace;
+  font: var(--fs-12) var(--font-mono);
 }
 .hint code {
   color: var(--violet-light);
@@ -762,9 +875,21 @@ a:hover {
   font: inherit;
   cursor: pointer;
 }
+.button:hover:not(:disabled) {
+  background: var(--hover);
+}
+.button:active:not(:disabled) {
+  background: var(--press);
+}
 .button.primary {
   background: var(--violet);
   color: var(--on-accent);
+}
+.button.primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+.button.primary:active:not(:disabled) {
+  background: var(--violet);
 }
 .button:disabled,
 .icon-button:disabled {
@@ -894,9 +1019,7 @@ a:hover {
   align-items: center;
   gap: var(--sp-half);
   color: var(--muted);
-  font:
-    var(--fs-12) ui-monospace,
-    monospace;
+  font: var(--fs-12) var(--font-mono);
 }
 .last-commit {
   min-width: 0;
@@ -931,9 +1054,7 @@ fieldset.segmented {
   border-radius: var(--radius);
   background: var(--surface-0);
   color: var(--ink);
-  font:
-    var(--fs-12) / 1.6 ui-monospace,
-    monospace;
+  font: var(--fs-12) / 1.6 var(--font-mono);
   user-select: all;
 }
 /* One command to copy whole: it wraps rather than hide its end. */
@@ -1178,12 +1299,42 @@ fieldset.segmented {
   box-shadow: var(--shadow);
 }
 .pr-panel::backdrop {
-  background: rgb(7 11 31 / 0.45);
+  background: var(--backdrop);
+}
+/* The panel comes in from the right edge it lives on, the page dimming behind it. */
+.pr-panel[open] {
+  animation: panel-in 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.pr-panel[open]::backdrop {
+  animation: backdrop-in 240ms ease-out;
+}
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+}
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pr-panel[open] {
+    animation-name: backdrop-in;
+  }
 }
 .pr-panel .dialog-head {
   position: sticky;
   top: 0;
+  z-index: 1;
   gap: var(--sp-2);
+  min-height: 52px;
+  padding: var(--sp-2) var(--sp-4);
+  /* As the page's bar: the panel's text scrolls under it, blurred. */
+  background: color-mix(in srgb, var(--surface-1) 82%, transparent);
+  backdrop-filter: blur(12px) saturate(1.4);
+  border-bottom: 1px solid var(--surface-2);
 }
 .pr-panel .dialog-head a.button {
   text-decoration: none;
@@ -1192,25 +1343,36 @@ fieldset.segmented {
   padding: var(--sp-1) var(--sp-4) var(--sp-5);
 }
 .panel-content h3 {
-  margin: var(--sp-4) 0 var(--sp-2);
+  /* Each part of the panel: a hairline above, its name small and spaced. */
+  margin: var(--sp-5) 0 var(--sp-2);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--surface-2);
   font-size: var(--fs-12);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted);
 }
 .panel-content h3.panel-title {
-  margin: var(--sp-3) 0 var(--sp-2);
-  font-size: var(--fs-16);
-  letter-spacing: 0;
+  margin: var(--sp-4) 0 var(--sp-2);
+  padding-top: 0;
+  border-top: 0;
+  font-size: var(--fs-20);
+  line-height: 1.25;
+  letter-spacing: -0.015em;
   text-transform: none;
+  text-wrap: balance;
   color: var(--ink);
+}
+/* Inside the panel an empty line sits on the text's edge, not a card's inset. */
+.panel-content .empty {
+  margin: 0;
 }
 .facts {
   display: grid;
-  grid-template-columns: 88px 1fr;
-  gap: var(--sp-1) var(--sp-3);
-  margin: var(--sp-3) 0 0;
+  grid-template-columns: 96px 1fr;
+  gap: var(--sp-2) var(--sp-3);
+  margin: var(--sp-4) 0 0;
   font-size: var(--fs-13);
 }
 .facts dt {
@@ -1226,9 +1388,7 @@ fieldset.segmented {
 }
 .facts code,
 .panel-review code {
-  font:
-    var(--fs-12) ui-monospace,
-    monospace;
+  font: var(--fs-12) var(--font-mono);
 }
 .checks {
   list-style: none;
@@ -1524,17 +1684,62 @@ fieldset.segmented {
   vertical-align: -1px;
 }
 
-/* Pages with their own address (web/src/route.ts) */
+/* Pages with their own address (web/src/route.ts). One frame for all: centred in the
+   room beside the sidebar, a reading width or, for the pages of columns and tiles, a
+   wide one; the bar names the page, so a page opens on its one muted lead line, never
+   a second title. */
 .page {
   max-width: 920px;
   margin: 0 auto;
   padding: var(--sp-4);
+}
+.page.today,
+.page.pulse,
+.page.pulls,
+.page.control-room,
+.page.machines {
+  max-width: 1180px;
+}
+.page-lead {
+  margin: 0 0 var(--sp-4);
+  color: var(--muted);
+  text-wrap: pretty;
 }
 .page-card .card-head .button {
   margin-left: auto;
 }
 .page-body {
   padding: var(--sp-2) 0 var(--sp-4);
+}
+
+/* What folds: a chevron before the summary's words, turned down when open, the one fold
+   mark everywhere (Today's later stages draw the same with an icon). */
+summary.fold {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  list-style: none;
+  cursor: pointer;
+}
+summary.fold::-webkit-details-marker {
+  display: none;
+}
+summary.fold::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 var(--sp-half);
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform var(--ease);
+}
+details[open] > summary.fold::before {
+  transform: rotate(45deg);
+}
+summary.fold:hover::before {
+  border-color: var(--ink);
 }
 
 /* Search (web/src/Search.tsx) */
@@ -1564,9 +1769,7 @@ fieldset.segmented {
   border-radius: var(--radius);
   background: var(--surface-2);
   color: var(--muted);
-  font:
-    var(--fs-12) ui-monospace,
-    monospace;
+  font: var(--fs-12) var(--font-mono);
 }
 .search-button kbd {
   margin-left: auto;
@@ -1605,6 +1808,11 @@ fieldset.segmented {
   font: inherit;
   font-size: var(--fs-16);
   outline: none;
+}
+.search-field:focus-within {
+  /* The dialog's own field: the ring inside its edge, as the field fills the width. */
+  outline: 2px solid var(--violet-light);
+  outline-offset: -2px;
 }
 .search-chips {
   display: flex;
@@ -1777,9 +1985,9 @@ fieldset.segmented {
   right: -4px;
   min-width: 16px;
   padding: 0 var(--sp-half);
-  border-radius: 8px;
+  border-radius: var(--radius-pill);
   background: var(--indigo);
-  color: #fff;
+  color: var(--on-accent);
   font-size: var(--fs-12);
   font-weight: 600;
   line-height: 16px;
@@ -1793,12 +2001,12 @@ fieldset.segmented {
 .side-nav {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-4);
+  gap: var(--sp-5);
 }
 .nav-zone ul {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-half);
+  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1813,12 +2021,16 @@ fieldset.segmented {
   color: var(--muted-dim);
   font-size: var(--fs-12);
   font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 .nav-item {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  padding: var(--sp-2);
+  /* Twenty entries: rows of 32 px, the icon on the text's centre line. */
+  min-height: 32px;
+  padding: var(--sp-1) var(--sp-2);
   border: 0;
   border-radius: var(--radius);
   background: none;
@@ -1829,6 +2041,11 @@ fieldset.segmented {
 }
 .nav-icon {
   flex: none;
+  color: var(--muted-dim);
+  transition: color var(--ease);
+}
+.nav-item:hover .nav-icon {
+  color: var(--ink);
 }
 .nav-label {
   flex: 1;
@@ -1841,12 +2058,15 @@ fieldset.segmented {
   background: var(--surface-2);
   color: var(--ink);
 }
-/* The page you are on: violet means the current choice (docs/design.md). */
+/* The page you are on: violet means the current choice (docs/design.md): the highlight's
+   level, its icon in violet. */
 .nav-item[aria-current="page"] {
   background: var(--surface-3);
   color: var(--ink);
   font-weight: 600;
-  box-shadow: inset 3px 0 0 var(--violet);
+}
+.nav-item[aria-current="page"] .nav-icon {
+  color: var(--violet-light);
 }
 .side-foot {
   display: flex;
@@ -1875,9 +2095,9 @@ fieldset.segmented {
   display: inline-block;
   min-width: 18px;
   padding: 0 var(--sp-1);
-  border-radius: 9px;
+  border-radius: var(--radius-pill);
   background: var(--indigo);
-  color: #fff;
+  color: var(--on-accent);
   font-size: var(--fs-12);
   font-weight: 600;
   line-height: 18px;
@@ -1907,7 +2127,7 @@ fieldset.segmented {
   color: var(--ink);
 }
 .side-drawer::backdrop {
-  background: rgb(7 11 31 / 0.55);
+  background: var(--backdrop);
 }
 .side-drawer .side-inner {
   padding-bottom: max(var(--sp-4), env(safe-area-inset-bottom));
@@ -2036,13 +2256,7 @@ fieldset.segmented {
 }
 
 /* Pull requests (web/src/Pulls.tsx): views, the sort, then the rows by lane. */
-.pulls {
-  max-width: 1100px;
-  margin: 0;
-}
-.pulls-summary {
-  margin: 0 0 var(--sp-3);
-}
+
 /* The view you are on: violet means the current choice. */
 .chip[aria-pressed="true"] {
   background: var(--violet);
@@ -2095,13 +2309,7 @@ fieldset.segmented {
 }
 
 /* Pulse (web/src/Pulse.tsx): tiles only, each a link to the page behind it. */
-.pulse {
-  max-width: 1180px;
-  margin: 0;
-}
-.pulse-lead {
-  margin: 0 0 var(--sp-4);
-}
+
 .tiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
@@ -2120,7 +2328,8 @@ fieldset.segmented {
   font-size: var(--fs-13);
 }
 .tile:hover {
-  border-color: var(--violet-light);
+  border-color: color-mix(in srgb, var(--violet-light) 55%, var(--surface-2));
+  background: color-mix(in srgb, var(--surface-1) 70%, var(--surface-2));
   color: var(--ink);
 }
 .tile:focus-visible {
@@ -2135,12 +2344,55 @@ fieldset.segmented {
 .tile-head {
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
   gap: var(--sp-2);
   color: var(--muted);
+  font-size: var(--fs-12);
 }
-.tile-big {
-  font-size: var(--fs-20);
+.tile-name {
   font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+/* Where the tile leads: quiet until the pointer is on it; always there on a touch screen. */
+.tile-go {
+  opacity: 0;
+  transition:
+    opacity var(--ease),
+    transform var(--ease);
+}
+.tile:hover .tile-go,
+.tile:focus-visible .tile-go {
+  opacity: 1;
+  color: var(--violet-light);
+  transform: translateX(2px);
+}
+@media (hover: none) {
+  .tile-go {
+    opacity: 1;
+  }
+}
+/* The value: the page's largest figure, tabular, its unit a step down. */
+.tile-big {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin: var(--sp-1) 0 var(--sp-half);
+  font-size: var(--fs-28);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.022em;
+  font-variant-numeric: tabular-nums;
+}
+.tile-big .dot {
+  align-self: center;
+}
+.tile-unit {
+  margin-left: calc(-1 * var(--sp-half));
+  color: var(--muted);
+  font-size: var(--fs-16);
+  font-weight: 500;
+  letter-spacing: 0;
 }
 .tile-line {
   display: flex;
@@ -2197,7 +2449,7 @@ fieldset.segmented {
 .tile-bar {
   display: block;
   height: var(--sp-2);
-  border-radius: var(--sp-1);
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   overflow: hidden;
 }
@@ -2231,7 +2483,7 @@ fieldset.segmented {
   display: flex;
   gap: var(--sp-half);
   height: var(--sp-2);
-  border-radius: var(--sp-1);
+  border-radius: var(--radius-sm);
   overflow: hidden;
 }
 .stack-0 {
@@ -2260,7 +2512,7 @@ fieldset.segmented {
   width: var(--sp-2);
   height: var(--sp-2);
   margin-right: var(--sp-1);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
 }
 .latest {
   display: flex;
@@ -2291,10 +2543,7 @@ fieldset.segmented {
 }
 
 /* My machines (web/src/Machines.tsx) */
-.machines {
-  max-width: 1000px;
-  margin: 0;
-}
+
 .machine {
   margin-bottom: var(--sp-4);
   padding: var(--sp-3) var(--sp-4);
@@ -2460,9 +2709,6 @@ fieldset.segmented {
   flex: 1;
 }
 /* Releases (web/src/Releases.tsx) */
-.releases > p.muted {
-  margin: 0 0 var(--sp-3);
-}
 .release .card-head .release-when {
   font-size: var(--fs-12);
 }
@@ -2955,12 +3201,13 @@ a.person-link:hover {
 }
 
 /* Today (web/src/Today.tsx): the next action, the stages, and a side column. */
-.page.today {
-  max-width: 1180px;
-  margin: 0;
-}
 .today-lead {
-  margin: 0 0 var(--sp-3);
+  color: var(--ink);
+}
+.main-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
 }
 .today-alert {
   display: flex;
@@ -2994,35 +3241,64 @@ a.person-link:hover {
   min-width: 0;
 }
 .next-action {
+  /* The state's colour (a rail-* class below), violet when it has none. */
+  --tone: var(--violet);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-3);
-  padding: var(--sp-4);
-  /* An outline that shows against the page in both themes, the state's rail on the left. */
-  border: 1px solid var(--muted-dim);
-  border-left: 3px solid var(--violet);
+  gap: var(--sp-4);
+  padding: var(--sp-5);
+  /* The one thing to do: a wash of its state's colour from the corner, a full outline of it. */
+  border: 1px solid color-mix(in srgb, var(--tone) 45%, var(--surface-2));
   border-radius: var(--radius);
-  background: var(--surface-3);
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--tone) 16%, transparent), transparent 60%),
+    var(--surface-1);
+  animation: next-arrive 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .next-action.rail-danger {
-  border-left-color: var(--danger);
+  --tone: var(--danger);
 }
 .next-action.rail-amber {
-  border-left-color: var(--amber);
+  --tone: var(--amber);
 }
 .next-action.rail-warn {
-  border-left-color: var(--warn);
+  --tone: var(--warn);
 }
 .next-action.rail-teal {
-  border-left-color: var(--teal);
+  --tone: var(--teal);
+}
+/* A new next action rises into place; the page's other content never moves (web/src/Today.tsx keys it). */
+@keyframes next-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+    filter: blur(2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .next-action {
+    animation-name: next-fade;
+  }
+  @keyframes next-fade {
+    from {
+      opacity: 0;
+    }
+  }
 }
 .next-icon {
   flex: none;
-  color: var(--violet-light);
+  box-sizing: content-box;
+  padding: var(--sp-3);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tone) 18%, transparent);
+  color: var(--tone);
 }
 .next-body {
   flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
   min-width: 220px;
 }
 .next-body p {
@@ -3036,20 +3312,29 @@ a.person-link:hover {
   color: var(--muted);
   font-size: var(--fs-12);
   font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 .next-what {
-  font-size: var(--fs-20);
+  font-size: var(--fs-28);
   font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.022em;
+  text-wrap: balance;
+}
+.next-on {
+  font-size: var(--fs-16);
 }
 .next-detail {
   display: flex;
   flex-wrap: wrap;
   column-gap: var(--sp-3);
+  font-size: var(--fs-13);
 }
 .stage-head {
   position: sticky;
   /* Under the page's bar, which stays on top. */
-  top: calc(var(--sp-6) + var(--sp-5));
+  top: 52px;
   z-index: 1;
   display: flex;
   flex-wrap: wrap;
@@ -3147,6 +3432,8 @@ a.person-link:hover {
   color: var(--muted);
   font-size: var(--fs-12);
   font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 .side-panel p {
   margin: 0;
@@ -3407,7 +3694,7 @@ a.person-link:hover {
 .step {
   flex: 1;
   height: var(--sp-1);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   /* Visible against the panel (3:1 for a graphic): the text under it says the step too. */
   background: var(--muted-dim);
   opacity: 0.5;
@@ -3635,26 +3922,33 @@ a.person-link:hover {
   flex-direction: column;
   gap: var(--sp-4);
 }
-.plan-head h2 {
+.plan-head .page-lead {
   margin: 0;
-  font-size: var(--fs-28);
-  font-weight: 600;
 }
-.plan-lead {
-  margin: var(--sp-1) 0 0;
-}
-/* The six cards: three a row, two on a narrower screen, one on a phone. */
+/* The seven cards: four a row, two on a narrower screen (the odd one out as wide as the
+   row), one on a phone, where they come after what needs you. */
 .plan-cards {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
-@media (max-width: 1100px) {
+@media (max-width: 1280px) {
   .plan-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .plan-cards > .tile:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
 }
 @media (max-width: 600px) {
-  .plan-cards {
-    grid-template-columns: minmax(0, 1fr);
+  /* A phone: two a row, each its name, its value and one line (the tile opens the rest), so
+     Needs you comes a screen sooner; the order stays the page's, for the keyboard and readers. */
+  .plan-cards .tile {
+    padding: var(--sp-3);
+  }
+  .plan-cards .tile > :nth-child(n + 4) {
+    display: none;
+  }
+  .plan-cards .tile-go {
+    display: none;
   }
 }
 /* Needs you and the rest, with Team load in a narrow column beside it. */
@@ -3679,7 +3973,7 @@ a.person-link:hover {
 .plan-main {
   gap: var(--sp-5);
 }
-.plan-section h3 {
+.plan-section h2 {
   margin: 0;
   font-size: var(--fs-16);
   font-weight: 600;
@@ -3780,7 +4074,9 @@ a.person-link:hover {
   table-layout: fixed;
 }
 .plan-load-cell {
-  width: 56px;
+  width: 64px;
+  /* "To test" and its like on one line, a heading never wrapped over its number. */
+  white-space: nowrap;
   padding: var(--sp-half) var(--sp-2);
   line-height: 20px;
 }
@@ -3836,7 +4132,7 @@ a.person-link:hover {
 .plan-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--sp-3);
 }
@@ -4113,21 +4409,16 @@ li.my-pr:focus-visible {
   gap: var(--sp-3);
   margin-bottom: var(--sp-4);
 }
-.team-hero h1 {
+.team-hero .page-lead {
   margin: 0;
-  font-size: var(--fs-28);
-  font-weight: 700;
-  letter-spacing: -0.01em;
 }
-.team-count {
-  margin: var(--sp-half) 0 0;
-}
+/* The filter bar's search field (.search), on the page rather than in a card: the card's level. */
 .team-search {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
   width: min(280px, 100%);
-  padding: var(--sp-2) var(--sp-3);
+  padding: 0 var(--sp-2);
   border-radius: var(--radius);
   background: var(--surface-1);
   color: var(--muted);
@@ -4135,6 +4426,7 @@ li.my-pr:focus-visible {
 .team-search input {
   flex: 1;
   min-width: 0;
+  padding: var(--sp-2) 0;
   border: 0;
   background: none;
   color: var(--ink);
@@ -4306,7 +4598,7 @@ label.group-row {
   left: 3px;
   width: 14px;
   height: 14px;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: var(--muted);
   content: "";
   transition:
@@ -4321,7 +4613,7 @@ label.group-row {
   background: var(--on-accent);
 }
 .switch:disabled {
-  opacity: 0.6;
+  opacity: 0.5;
   cursor: default;
 }
 .switch:focus-visible {
@@ -4364,6 +4656,12 @@ label.group-row {
 }
 .segmented button:hover {
   color: var(--ink);
+}
+.segmented button:disabled,
+.segmented label:has(input:disabled),
+.link-button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 .segmented-count {
   color: var(--muted);
@@ -4760,7 +5058,7 @@ label.group-row {
 .idea-declined summary {
   cursor: pointer;
 }
-.idea-declined summary h3 {
+.idea-declined summary h2 {
   display: inline;
 }
 .idea-areas {
@@ -5067,8 +5365,10 @@ label.group-row {
   background: var(--surface-0);
   color: var(--muted);
 }
-.hp-note:focus-within {
-  box-shadow: inset 0 0 0 1px var(--violet-light);
+.hp-note:focus-within,
+.hp-search:focus-within {
+  outline: 2px solid var(--violet-light);
+  outline-offset: 1px;
 }
 .hp-note textarea {
   flex: 1;
@@ -5095,25 +5395,9 @@ label.group-row {
 .hp-who .hp-label {
   margin: 0;
 }
-.hp-seg {
-  display: inline-flex;
-  gap: var(--sp-half);
-  padding: var(--sp-half);
-  border-radius: var(--radius);
-  background: var(--surface-0);
-}
+/* The highlight's Who gets it: a segmented control (above), a size down, its choice outlined. */
 .hp-seg button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  padding: var(--sp-1) var(--sp-3);
-  border: 0;
-  border-radius: var(--radius);
-  background: none;
-  color: var(--muted);
-  font: inherit;
   font-size: var(--fs-13);
-  cursor: pointer;
 }
 .hp-seg button.on {
   background: var(--surface-3);
@@ -5255,9 +5539,7 @@ button.hp-opt:hover {
   border-radius: var(--radius);
   background: var(--surface-0);
   color: var(--muted);
-  font:
-    var(--fs-12) ui-monospace,
-    monospace;
+  font: var(--fs-12) var(--font-mono);
 }
 
 /* The highlight bar of the issue and PR pages and side panels (web/src/HighlightBar.tsx):
@@ -5447,10 +5729,10 @@ button.hp-opt:hover {
   flex: 1;
   min-width: 200px;
 }
-.hlb-search:focus,
-.hlb-note-field:focus {
-  border-color: var(--violet);
-  outline: 0;
+.hlb-search:focus-visible,
+.hlb-note-field:focus-visible {
+  outline: 2px solid var(--violet-light);
+  outline-offset: 1px;
 }
 .hlb-menu {
   max-height: 240px;
@@ -5486,9 +5768,7 @@ button.hp-opt:hover {
   border-radius: var(--radius);
   background: var(--surface-0);
   color: var(--muted);
-  font:
-    var(--fs-12) ui-monospace,
-    monospace;
+  font: var(--fs-12) var(--font-mono);
 }
 .hlb-menu-h {
   padding: var(--sp-1) var(--sp-2);
@@ -5950,7 +6230,7 @@ button.hp-opt:hover {
 }
 .test-report-text {
   width: 100%;
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: var(--fs-13);
 }
 .test-report-actions {
@@ -6018,8 +6298,10 @@ button.hp-opt:hover {
   flex-direction: column;
   gap: var(--sp-3);
 }
-.reviews-lead {
-  margin: 0;
+.reviews-page > .page-lead,
+.my-prs-page > .page-lead {
+  /* The column's gap makes up the rest of the lead's space. */
+  margin-bottom: var(--sp-1);
 }
 .reviews-section {
   padding: var(--sp-3);
@@ -6027,6 +6309,10 @@ button.hp-opt:hover {
 .reviews-section h2 {
   margin: 0 0 var(--sp-2);
   font-size: var(--fs-14);
+}
+/* The shared rows run to the card's edges, their rail at its border, as in every other card. */
+.reviews-section .rows {
+  margin: 0 calc(-1 * var(--sp-3));
 }
 .reviews-sub {
   margin: var(--sp-2) 0 var(--sp-1);
@@ -6037,29 +6323,12 @@ button.hp-opt:hover {
   font-weight: 600;
   cursor: pointer;
 }
-.reviews-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.reviews-row {
-  overflow-wrap: anywhere;
-}
-.reviews-kind {
-  margin-left: var(--sp-2);
-}
 
 /* My PRs (web/src/MyPrs.tsx): Contribute's rows, in the Reviews page's cards. */
 .my-prs-page {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
-}
-.my-prs-lead {
-  margin: 0;
 }
 .my-prs-section {
   padding: var(--sp-3);
@@ -6153,7 +6422,7 @@ button.hp-opt:hover {
   display: inline-block;
   width: 14px;
   height: 10px;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
 }
 .lane-swatch.lane-off {
   border: 1px dashed var(--muted-dim);
@@ -6195,7 +6464,7 @@ button.hp-opt:hover {
   position: relative;
   height: 18px;
   background: repeating-linear-gradient(90deg, transparent 0 6px, var(--surface-2) 6px 7px);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
 }
 .lane-seg {
   position: absolute;
@@ -6228,7 +6497,7 @@ button.hp-opt:hover {
   bottom: -3px;
   width: 3px;
   transform: translateX(-1px);
-  border-radius: 1px;
+  border-radius: var(--radius-sm);
 }
 /* A 3px mark, clicked over 11px. */
 .lane-pr::before {
@@ -6243,7 +6512,7 @@ button.hp-opt:hover {
   background: var(--ink);
 }
 .lane-pr:focus-visible {
-  outline: 2px solid var(--violet);
+  outline: 2px solid var(--violet-light);
   outline-offset: 2px;
 }
 .lane-axis {
@@ -6304,7 +6573,7 @@ button.hp-opt:hover {
   padding: var(--sp-2);
   border-radius: var(--radius);
   background: var(--surface-0);
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-size: var(--fs-13);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
