@@ -66,8 +66,17 @@ test("two people's tasks on the same issue and file are each told, with whom and
     // Seen, but grown again before Today says so (the server answers, the item stays): the button
     // works again, never dead until a reload. The server is left out: it would move the item.
     const seenIt = item.getByRole('button', { name: 'Seen it' });
-    await page.route('**/api/work/collisions/seen', (route) => route.fulfill({ status: 204 }));
-    await Promise.all([page.waitForResponse('**/api/work/collisions/seen'), seenIt.click()]);
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route('**/api/work/collisions/seen', async (route) => {
+      await answered;
+      await route.fulfill({ status: 204 });
+    });
+    await seenIt.click();
+    await expect(seenIt).toBeDisabled();
+    answer();
     await expect(seenIt).toBeEnabled();
     await page.unroute('**/api/work/collisions/seen');
     await seenIt.click();
