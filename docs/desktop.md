@@ -83,18 +83,19 @@ Hub](reporter.md#start-work-from-the-hub)); or, for a PR's review, in the
   stay the web app.
 - **Starts with your session** (a login item), if you leave that ticked.
 
-It sends names, times and counts, each task's commit ids, the names of the
-agent rule files behind main, and the files each task changes that main has
-(for [collisions](reporter.md#collisions)); for each session, the Hub tools
-it called with the issue or PR each named, the status its agent set, and its
-Remote Control id while it is connected. No other path, no new file's name,
-no code. **What it sends** in its settings shows the report. With **Let me
-answer Claude from the Hub** ticked, it also sends what each permission or
-question would run ([Answer Claude from the Hub](reporter.md#answer-claude-from-the-hub)),
-which can be code. What it reads back is your Act now count, the reasons of
-its notices, the briefing of this PC's tasks (below), and, with their boxes
-ticked, the answers to its asks and the starts asked of this PC: a report
-token reaches no other part of the API ([Reporter](api.md#reporter)).
+Its report holds names, times and counts, commit ids and subjects, the names
+of the agent rule files behind main, the files each task changes that main
+has (for [collisions](reporter.md#collisions)), and each session's state, Hub
+calls, status and Remote Control id. **What it sends** in its settings shows
+it. With **Let me answer Claude from the Hub** or **Let the Hub ask this PC to
+start a task** ticked, it sends more, which can hold code, paths and secrets.
+The _Privacy_ part of the [code signing policy](#code-signing-policy) lists
+all of it. What it reads back is the repository to report, your Act now count
+and the reasons of its notices, your tasks' briefing (below), and, with those
+boxes ticked, the answers to its asks and the starts asked of it. A report
+token reaches all of these whatever the boxes say, and a start it settles as
+started claims its issue or review ([Reporter](api.md#reporter)); it is
+yours, not one PC's.
 
 ## Installing
 
@@ -113,9 +114,10 @@ Then, in the window that opens:
 2. **Your Aurora Viewer folder**: the main checkout (any folder of it, or of
    one of its worktrees, works).
 3. **Report token**: in the Hub, Settings › Agent task reporter › **Create a
-   report token**, and paste it. It sends your tasks, reads your Act now
-   count and your tasks' briefing, and passes asks and starts once you tick
-   them; nothing else.
+   report token**, and paste it. It sends your tasks, reads the repository
+   to report, your Act now count with its notices' reasons and your tasks'
+   briefing, and passes asks and starts: the boxes below decide what this
+   app does, not what the token may do. It works from any PC; nothing else.
 4. **Check and save**. The app sends one report and keeps the settings only
    if the Hub took it, as `-Setup` does.
 
@@ -226,17 +228,32 @@ until then they are not signed. Once they are: free code signing provided by
 - **Approvers:** the repository's owner approves each signing request.
 - **Builds:** only from this repository's Desktop workflow on GitHub-hosted
   runners, from a `desktop-v…` tag on `main`.
-- **Privacy:** the app sends data only to the Hub address you give it: this
-  PC's name; your tasks' names, branches, commit ids and subjects, times and
-  counts, the names of the agent rule files main changed since a task, the
-  files a task changes that main has, and whether Claude's hook is on; your
-  Claude sessions' states and times, the Hub tools they called with the
-  issue or PR each named, the status their agent set, and their Remote
-  Control id while connected. With **Let me answer Claude from the Hub**
-  ticked, it sends what each permission or question would run: a command, or
-  what a file would get (up to 8,000 characters), and a path, an address or
-  any other tool's whole input, MCP tools included (up to 2,000), which can
-  hold code or secrets. With **Let the Hub ask this PC to start a task**
-  ticked, a start that fails sends the last line its program said (300
-  characters). It sends no other path or file name, no other code, no
-  prompts or transcripts, and nothing to anyone else.
+- **Privacy:** the app sends data only to the Hub address you give it, and
+  nothing to anyone else:
+  - **Always**, in the report every minute: this PC's name and the app's
+    version; for each task, its folder name, branch, commit ids (its head and
+    up to four parents), last commit subject, times and counts, whether its
+    branch was pushed, the names of the agent rule files main changed since
+    it, and the files it changes that main has (300 a task, 3,000 a report);
+    whether Claude's hook is on. With the hook on, for each session: a short
+    id, its state and what it waits for, its times, the PR a `gh pr` command
+    of it named, the Hub tools it called with the issue or PR each named, the
+    status its agent set, and its Remote Control id once it has connected
+    (kept until an event comes without it).
+  - **With Let me answer Claude from the Hub ticked**, each permission or
+    question a session waits on: its tool, its session and task, and what an
+    Allow would run: a command (up to 8,000 characters) with its description
+    (300) and its other fields (2,000); a file's path (2,000) and the change,
+    a write's whole content or an edit's old and new text (up to 8,000); an
+    address (2,000); any other tool's whole input, MCP tools included
+    (2,000); or Claude's questions with their options (up to 10 of each).
+    That can hold code, paths and secrets.
+  - **With Let the Hub ask this PC to start a task ticked**: this PC's name
+    and whether it takes reviews, every 5 seconds; for each request, how it
+    ended (started, refused or failed), where it opened, the
+    background session's id, and why it failed, which can name folders on
+    this PC (the Viewer checkout, the task's worktree) or quote the last line
+    its program said (300 characters).
+
+  Beyond these, it sends no path or file name, no code, no prompts or
+  transcripts.
