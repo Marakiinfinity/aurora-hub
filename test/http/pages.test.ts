@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { EVERYTHING } from '../../src/access/access.js';
 import { setAccessRule } from '../../src/access/store.js';
 import { createApiToken } from '../../src/auth/api-tokens.js';
+import { SESSION_COOKIE } from '../../src/auth/routes.js';
 import { createSession } from '../../src/auth/sessions.js';
 import { claimIssue } from '../../src/contribute/store.js';
 import type { Db } from '../../src/db/client.js';
@@ -73,6 +74,7 @@ let close: () => Promise<void>;
 let app: FastifyInstance;
 let widgets: WidgetService;
 let token: string;
+let cookie: string;
 
 beforeEach(async () => {
   ({ db, close } = await testDb());
@@ -132,7 +134,7 @@ beforeEach(async () => {
       isMember: async () => ({ state: 'active', roles: ['dev'] }),
     },
   });
-  await createSession(db, ALICE, new Date(), ['dev']);
+  cookie = await createSession(db, ALICE, new Date(), ['dev']);
   token = (await createApiToken(db, ALICE.id, 'read', new Date()))?.token as string;
 });
 afterEach(async () => {
@@ -141,6 +143,8 @@ afterEach(async () => {
 });
 
 const get = (url: string) => app.inject({ url, headers: { authorization: `Bearer ${token}` } });
+/** As the page reads it, with her session: what she may do on it comes with it. */
+const read = (url: string) => app.inject({ url, cookies: { [SESSION_COOKIE]: cookie } });
 
 describe('the page routes', () => {
   it('give a person: their PRs with lanes, their issues, their merges, in any case', async () => {
@@ -259,6 +263,32 @@ describe('the page routes', () => {
     await claimIssue(db, 25, 'alice');
     await widgets.refresh();
     expect((await get('/api/epics/20')).json().claimable).toEqual([26]);
+  });
+
+  it("say on an issue's panel whether the reader may claim it, and so start it on a PC", async () => {
+    for (const i of [
+      issue(25, { parent: 20, status: 'Todo' }),
+      issue(26, { parent: 20, status: 'Todo' }),
+      issue(27, { parent: 20, status: 'Triage' }),
+      issue(28, { parent: 20, status: 'Todo', closed: true }),
+    ])
+      await storeIssueNode(db, REPO.id, i, 'Aurora Team Planning');
+    await widgets.refresh();
+    // Free under an epic, as its page's Claim.
+    expect((await read('/api/issues/25')).json().claimable).toBe(true);
+    // A token's read claims nothing.
+    expect((await get('/api/issues/25')).json().claimable).toBe(false);
+    // Hers on GitHub, in Triage, closed, an epic, or offered to nobody: nothing to claim.
+    for (const n of [21, 27, 28, 20, 24])
+      expect((await read(`/api/issues/${n}`)).json().claimable, `#${n}`).toBe(false);
+    // Bob's claim: his, not hers to take.
+    await claimIssue(db, 26, 'bob');
+    await widgets.refresh();
+    expect((await read('/api/issues/26')).json().claimable).toBe(false);
+    // Hers once claimed: the panel's Start on my PC, no Claim.
+    await claimIssue(db, 25, 'alice');
+    await widgets.refresh();
+    expect((await read('/api/issues/25')).json().claimable).toBe(false);
   });
 
   it('give a milestone: its issues by column, its epics apart', async () => {

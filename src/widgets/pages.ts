@@ -122,6 +122,11 @@ export interface IssueDetail {
   github?: IssueActions | null;
   /** A planner's QA picker (docs/writes.md, "A planner's QA"); null when they may not name one here. */
   qaPick?: QaPick | null;
+  /**
+   * Nobody holds it and the reader may claim it (src/http/take.ts): the panel's Claim and Start
+   * on my PC. False for a token's read, and for one theirs already.
+   */
+  claimable?: boolean;
   /** The Claude sessions on it now, per PC (./live-agents.ts): open issues only. */
   agents: LiveAgent[];
 }

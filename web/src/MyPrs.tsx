@@ -15,7 +15,7 @@ import { Since } from './time';
 import { setPageTitle } from './title';
 import type { MyMergedPr, MyPr, MyPrsModel, TodayModel } from './types';
 import { Tag, type Tone } from './WorkRow';
-import { useWidget } from './widgets';
+import { Empty, useWidget } from './widgets';
 import { GROUPS, YourPr } from './YourPrs';
 
 const CI_TONE: Record<string, Tone | 'muted'> = { Fail: 'danger', Run: 'violet', Ok: 'teal' };
@@ -45,7 +45,7 @@ export function MyPrsPage() {
   const s = data.slots;
   return (
     <div className="page my-prs-page">
-      <p className="muted my-prs-lead">
+      <p className="page-lead my-prs-lead">
         {data.prs.length} open
         {GROUPS.filter((g) => g.id !== 'parked' && count(g.id)).map(
           (g) => ` · ${count(g.id)} ${g.label.toLowerCase()}`,
@@ -69,13 +69,13 @@ export function MyPrsPage() {
             </div>
           ))
         ) : (
-          <p className="muted">No open pull request.</p>
+          <Empty>No open pull request.</Empty>
         )}
       </section>
 
       <details className="card my-prs-section">
         {/* A summary is a button to screen readers: its words, not a heading inside it. */}
-        <summary className="my-prs-summary">
+        <summary className="fold my-prs-summary">
           Merged in the last {data.mergedDays} days ({data.merged.length})
         </summary>
         {data.merged.length ? (
@@ -85,7 +85,7 @@ export function MyPrsPage() {
             ))}
           </ul>
         ) : (
-          <p className="muted">None.</p>
+          <Empty>None.</Empty>
         )}
       </details>
     </div>

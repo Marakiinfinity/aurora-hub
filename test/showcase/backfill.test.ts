@@ -263,6 +263,24 @@ describe('the Showcase backfill', () => {
     // Its words changed: offered again, with #1 still waiting.
     await db.update(pullRequests).set({ body: '## What it is for\n\nNew words.' }).where(eq(pullRequests.number, 2));
     expect((await drafter().backfillOverview())?.waiting).toBe(2);
+    // The kept round drops its failed row, as it drops a draft of old words; the API down, it gets no
+    // further than #8 that round. Then #2 waits for the next batch: no full-price retry every hour.
+    const down = async (p: DraftInput): Promise<Drafted> => {
+      asked.push(p.number);
+      return { error: 'down', outage: true };
+    };
+    asked.length = 0;
+    await drafter({ complete: down }).round(new Date(later.getTime() + 4 * 3_600_000));
+    expect(asked).toEqual([8]);
+    expect(await db.select().from(showcaseDrafts).where(eq(showcaseDrafts.prNumber, 2))).toEqual([]);
+    asked.length = 0;
+    await drafter({
+      complete: async (p) => {
+        asked.push(p.number);
+        return { error: 'not in these tests' };
+      },
+    }).round(new Date(later.getTime() + 6 * 3_600_000));
+    expect(asked).not.toContain(2);
   });
 
   it('frees the slot when the batch isn’t sent, is gone, or was never sent', async () => {

@@ -2,7 +2,7 @@
 // updatedAt and __typename) to the domain's PrInput. The reconcile job and
 // the parity fixtures both use this shape.
 
-import type { CheckContext, PrInput } from './pr-state.js';
+import { type CheckContext, isTeamComment, type PrInput } from './pr-state.js';
 import type { ClaimNode } from './review-claims.js';
 
 export interface GqlContext {
@@ -82,6 +82,8 @@ export interface GqlPullRequest {
       body: string | null;
       createdAt: string;
       updatedAt?: string;
+      /** OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, NONE…: whose words the rules read (isTeamComment). */
+      authorAssociation?: string | null;
       author?: { login: string } | null;
     }[];
   } | null;
@@ -98,6 +100,13 @@ function toContext(c: GqlContext): CheckContext {
         conclusion: c.conclusion ?? null,
         startedAt: c.startedAt ?? null,
       };
+}
+
+type GqlComment = NonNullable<GqlPullRequest['comments']>['nodes'][number];
+
+/** A comment's body when its author's words count (isTeamComment), null otherwise. */
+export function teamBody(c: GqlComment): string | null {
+  return isTeamComment({ authorAssociation: c.authorAssociation, author: c.author?.login }) ? c.body : null;
 }
 
 export function fromGraphQl(p: GqlPullRequest): PrInput {
@@ -118,7 +127,8 @@ export function fromGraphQl(p: GqlPullRequest): PrInput {
       committedAt: n.commit.committedDate,
       parentCount: n.commit.parents.totalCount,
     })),
-    comments: (p.comments?.nodes ?? []).map((c) => ({ body: c.body, createdAt: c.createdAt })),
+    // Anyone else's comment is read as one with no heading, as prs.ps1 skips it.
+    comments: (p.comments?.nodes ?? []).map((c) => ({ body: teamBody(c), createdAt: c.createdAt })),
     reviewDecision: p.reviewDecision ?? null,
     updatedAt: p.updatedAt,
   };

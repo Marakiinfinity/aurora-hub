@@ -205,9 +205,9 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
   const norListed = async () => ((await o.peopleListed?.()) ? ', nor listed by the planners' : '');
 
   await app.register(cookie, o.sessionSecret ? { secret: o.sessionSecret } : {});
-  // Only the routes that name a limit (SIGN_IN_LIMIT), by client address (trustProxy: the proxy's
-  // X-Forwarded-For), kept in this process: each start of a sign-in or a grant sets a cookie and
-  // sends someone to GitHub, and nobody needs dozens a minute.
+  // Only the routes that name a limit (SIGN_IN_LIMIT), by client address (the one a trusted
+  // proxy saw: TRUST_PROXY, src/http/server.ts), kept in this process: each start of a sign-in
+  // or a grant sets a cookie and sends someone to GitHub, and nobody needs dozens a minute.
   await app.register(rateLimit, { global: false });
   const signInLimit = o.signInLimit ?? SIGN_IN_LIMIT;
   const owners = o.owners ?? NO_OWNERS;
@@ -671,6 +671,33 @@ export async function registerAuth(app: FastifyInstance, o: AuthOptions) {
     );
   };
   for (const path of APP_PAGES) app.get(path, appPage);
+
+  // An address that is no page: a browser gets a page that says so and leads home; an API call,
+  // a script or a form post keeps Fastify's JSON. The address alone is shown, escaped, to anyone:
+  // it says nothing of the Hub.
+  app.setNotFoundHandler((req, reply) => {
+    const path = req.url.split('?')[0] ?? '/';
+    const browser =
+      (req.method === 'GET' || req.method === 'HEAD') &&
+      !path.startsWith('/api/') &&
+      !path.startsWith('/auth/') &&
+      (req.headers.accept ?? '').includes('text/html');
+    if (!browser)
+      return reply
+        .code(404)
+        .send({ message: `Route ${req.method}:${req.url} not found`, error: 'Not Found', statusCode: 404 });
+    let shown = path;
+    try {
+      shown = decodeURIComponent(path);
+    } catch {}
+    return page(
+      reply,
+      404,
+      'Page not found',
+      `<p>Nothing lives at <code>${escapeHtml(shown)}</code>: an old link, or a typo.</p>
+       <p><a class="button" href="/">Go to your start page</a></p>`,
+    );
+  });
 }
 
 /** The web app's pages, served like `/`; anything else stays a 404. */

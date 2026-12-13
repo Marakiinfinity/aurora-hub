@@ -26,6 +26,7 @@ import {
   showcaseBackfills,
   showcaseDrafts,
   showcaseEntryPrs,
+  showcaseInTheWorks,
   showcaseRoadmap,
   showcaseUsage,
 } from '../db/schema.js';
@@ -804,10 +805,12 @@ export class ShowcaseDrafter {
   private async waiting(now: Date, model: string, kept: boolean): Promise<DraftCandidate[]> {
     const { db } = this.o;
     const { candidates, told, marks, drafts } = await this.load({ kept });
-    // A draft of words the PR no longer has is never offered: gone until drafted again.
+    // A draft of words the PR no longer has is never offered: gone until drafted again. A failed one
+    // goes too, so an older release's PR leaves the kept round and waits for the next batch, as a
+    // dropped draft does, rather than being retried at full price every hour.
     const stale = candidates.flatMap((p) => {
       const d = drafts.get(p.number);
-      return d?.state === 'drafted' && d.inputHash !== draftHash(p, model) ? [{ n: p.number, hash: d.inputHash }] : [];
+      return d && d.inputHash !== draftHash(p, model) ? [{ n: p.number, hash: d.inputHash }] : [];
     });
     // Only the row as read: a redraft saved meanwhile is of the PR's words now.
     if (stale.length)
@@ -910,6 +913,8 @@ export class ShowcaseDrafter {
       (await db.select({ n: showcaseRoadmap.issueNumber }).from(showcaseRoadmap)).map((r) => r.n),
     );
     for (const p of merged) if ([...p.closesIssues, ...p.refsIssues].some((n) => onRoadmap.has(n))) told.add(p.number);
+    // A PR In the works reads in the editors' words too.
+    for (const { n } of await db.select({ n: showcaseInTheWorks.prNumber }).from(showcaseInTheWorks)) told.add(n);
     return { candidates, told, marks: await loadMarks(db), drafts };
   }
 }
