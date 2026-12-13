@@ -593,13 +593,14 @@ function Get-BriefText([string]$Event, [string]$Task, [string]$Session) {
   $file = Get-BriefFile $BriefingDir $Task
   if (-not (Test-Path -LiteralPath $file)) { return $null }
   if (([DateTime]::UtcNow - (Get-Item -LiteralPath $file).LastWriteTimeUtc).TotalMinutes -gt 10) { return $null }
-  try { $raw = @(Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { return $null }
+  # ForEach-Object: Windows PowerShell 5.1's ConvertFrom-Json writes a JSON array as one object.
+  try { $raw = @(Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ }) } catch { return $null }
   $lines = @($raw | ForEach-Object { Get-BriefLine ([string]$_) } | Where-Object { $_ } | Select-Object -First 10)
   $shownDir = Join-Path $BriefingDir 'shown'
   $shownFile = Get-BriefFile $shownDir $Session
   $shown = $null
   if (Test-Path -LiteralPath $shownFile) {
-    try { $shown = @(Get-Content -LiteralPath $shownFile -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { }
+    try { $shown = @(Get-Content -LiteralPath $shownFile -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ }) } catch { }
   }
   if ($null -eq $shown) { $Event = 'SessionStart' }
   if ($Event -eq 'SessionStart') {
@@ -692,10 +693,17 @@ function Get-Report($Config) {
   return $report
 }
 
+# The report as JSON, deep enough for a task's sessions' Hub calls (report >
+# tasks > task > sessions > session > hub > call): ConvertTo-Json writes what
+# lies deeper than -Depth as its type's name.
+function ConvertTo-ReportJson($Report) {
+  return ($Report | ConvertTo-Json -Depth 10 -Compress)
+}
+
 function Send-Report($Config, $Report) {
   # Also here: a config an older reporter saved may hold an http address.
   Assert-HubAddress $Config.hub
-  $json = $Report | ConvertTo-Json -Depth 5 -Compress
+  $json = ConvertTo-ReportJson $Report
   $headers = @{ Authorization = "Bearer $($Config.token)" }
   $uri = $Config.hub.TrimEnd('/') + '/api/work/report'
   $body = [Text.Encoding]::UTF8.GetBytes($json)
@@ -1007,10 +1015,32 @@ function Find-CommandPr([string]$Command, [string]$Slug) {
   return $null
 }
 
+# The event Claude Code sends, read as the UTF-8 it is: the console's input
+# encoding is the OEM code page on Windows, which garbles accents and emoji.
+function Read-HookInput([IO.Stream]$Stream = [Console]::OpenStandardInput()) {
+  $reader = New-Object IO.StreamReader($Stream, (New-Object Text.UTF8Encoding $false))
+  try { return $reader.ReadToEnd() } finally { $reader.Dispose() }
+}
+
+# One line added to a file that hooks running at once also add to: the file
+# held alone while it is written (others wait a moment), so no line is lost.
+function Add-Line([string]$File, [string]$Line) {
+  $bytes = (New-Object Text.UTF8Encoding $false).GetBytes($Line + "`n")
+  for ($try = 0; $try -lt 20; $try++) {
+    try {
+      $stream = New-Object IO.FileStream($File, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::None)
+      try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
+      return
+    } catch [IO.IOException] {
+      Start-Sleep -Milliseconds (Get-Random -Minimum 10 -Maximum 50)
+    }
+  }
+}
+
 # --- Claude Code hook: records the session's state. Fast, no network, never fails.
 if ($Hook) {
   try {
-    $data = [Console]::In.ReadToEnd() | ConvertFrom-Json
+    $data = Read-HookInput | ConvertFrom-Json
     $event = [string]$data.hook_event_name
     $sid = [string]$data.session_id
     $hookConfig = Read-Config
@@ -1052,8 +1082,7 @@ if ($Hook) {
           exit 0
         }
         $call = Get-HubCall $data ([DateTime]::UtcNow)
-        # One short line appended: lines from hooks running at once don't mix.
-        if ($call) { [IO.File]::AppendAllText((Join-Path $SessionDir "$id.hub"), (($call | ConvertTo-Json -Compress) + "`n"), $utf8) }
+        if ($call) { Add-Line (Join-Path $SessionDir "$id.hub") ($call | ConvertTo-Json -Compress) }
         exit 0
       }
       $file = Join-Path $SessionDir "$id.json"
@@ -1211,8 +1240,9 @@ if ($Setup) {
   Save-Config $config
   if ($PSCommandPath -ne $Installed) { Copy-Item -LiteralPath $PSCommandPath -Destination $Installed -Force }
   Write-Host "Reported $($result.tasks) task(s) from $machine."
-  Install-Service
+  # The hook first: the service, once started, sets a partly set hook again, which would override a No.
   Add-ClaudeHook
+  Install-Service
   exit 0
 }
 
@@ -1279,7 +1309,7 @@ if ($Status) {
   if (Test-Path $LogFile) { Write-Host "Last log lines ($LogFile):"; Get-Content $LogFile -Tail 3 | ForEach-Object { Write-Host "  $_" } }
   Write-Host ''
   Write-Host 'What it sends:'
-  Get-Report $config | ConvertTo-Json -Depth 5
+  Get-Report $config | ConvertTo-Json -Depth 10
   exit 0
 }
 

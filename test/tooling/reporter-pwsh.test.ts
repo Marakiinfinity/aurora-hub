@@ -673,3 +673,93 @@ describe.skipIf(!pwsh)('a hook an older version set', { timeout: 60_000 }, () =>
     expect(withFunctions(fns, `${HOOK_GLOBALS}; ${env}\nRepair-ClaudeHook`)).toBe('False');
   });
 });
+
+// The final review's findings, each pinned.
+describe.skipIf(!pwsh || !hasGit())('what the review found', { timeout: 120_000 }, () => {
+  it("sends a task's sessions' Hub calls whole, not cut by JSON's depth", () => {
+    const root = mkdtempSync(join(tmpdir(), 'hub-depth-'));
+    const sessions = join(root, 'sessions');
+    mkdirSync(sessions);
+    const now = new Date().toISOString();
+    writeFileSync(
+      join(sessions, 'cccc0001.json'),
+      JSON.stringify({ id: 'cccc0001', where: 'hud', state: 'working', startedAt: now, at: now }),
+    );
+    writeFileSync(join(sessions, 'cccc0001.hub'), `${JSON.stringify({ tool: 'issue', number: 904, at: now })}\n`);
+    const report = { machine: 'desk', version: '10', tasks: [{ name: 'hud' }], sessions: [] };
+    const out = JSON.parse(
+      withFunctions(
+        ['ConvertTo-Iso', 'ConvertTo-Utc', 'Get-StatusText', 'Get-RemoteId', 'Get-Sessions', 'ConvertTo-ReportJson'],
+        `$SessionDir = ${quoted(sessions)}; $SessionHideHours = 12; $MaxSessions = 20
+         $r = [ordered]@{ machine = 'desk'; version = '10'; tasks = @([ordered]@{ name = 'hud'; sessions = @((Get-Sessions)['hud']) }); sessions = @() }
+         ConvertTo-ReportJson $r`,
+      ),
+    );
+    expect(report.machine).toBe(out.machine);
+    expect(out.tasks[0].sessions[0].hub).toEqual([{ tool: 'issue', number: 904, at: expect.any(String) }]);
+  });
+
+  // Windows PowerShell 5.1's ConvertFrom-Json writes a JSON array as one object; PowerShell 7 with
+  // -NoEnumerate does the same, which this stands in for.
+  const PS51_JSON = `function ConvertFrom-Json { param([Parameter(ValueFromPipeline = $true)][string]$InputObject)
+     process { Write-Output -NoEnumerate (Microsoft.PowerShell.Utility\\ConvertFrom-Json -InputObject $InputObject -NoEnumerate) } }`;
+
+  it("prints the briefing's lines one by one, and nothing new at an unchanged prompt, as 5.1 reads JSON", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'hub-brief51-'));
+    const answer = JSON.stringify({
+      tasks: [{ name: 'hud', lines: ['PR #43: Fix the failing checks', 'Issue #904: Test it'] }],
+    });
+    const out = withFunctions(
+      ['Get-BriefFile', 'Get-BriefLine', 'Write-Whole', 'Save-Briefing', 'Get-BriefText'],
+      `${PS51_JSON}
+       $BriefingDir = ${quoted(dir)}; Save-Briefing (${decode(answer)} | Microsoft.PowerShell.Utility\\ConvertFrom-Json)
+       $start = Get-BriefText 'SessionStart' 'hud' 'aaaa0001'
+       $prompt = Get-BriefText 'UserPromptSubmit' 'hud' 'aaaa0001'
+       ${encode('(ConvertTo-Json -InputObject @($start, $prompt) -Compress)')}`,
+    );
+    const [start, prompt] = JSON.parse(fromB64(out));
+    expect(start).toBe(`${START}\n- PR #43: Fix the failing checks\n- Issue #904: Test it\n`);
+    expect(prompt).toBeNull();
+  });
+
+  it('reads the event Claude sends as UTF-8, whatever the console expects', () => {
+    const event = JSON.stringify({ tool_input: { text: 'Réécriture — 😀' } });
+    const out = withFunctions(
+      ['Read-HookInput'],
+      `$bytes = [Text.Encoding]::UTF8.GetBytes(${decode(event)})
+       $data = Read-HookInput (New-Object IO.MemoryStream (, $bytes)) | ConvertFrom-Json
+       ${encode('$data.tool_input.text')}`,
+    );
+    expect(fromB64(out)).toBe('Réécriture — 😀');
+  });
+
+  it('keeps every Hub call of calls made at once', async () => {
+    const pc = reporterPc();
+    const { execFile } = await import('node:child_process');
+    const run = (n: number) =>
+      new Promise<void>((resolve, reject) => {
+        const child = execFile('pwsh', ['-NoProfile', '-File', SCRIPT, '-Hook', '-ConfigDir', pc.settings], (err) =>
+          err ? reject(err) : resolve(),
+        );
+        child.stdin?.end(
+          JSON.stringify({
+            hook_event_name: 'PostToolUse',
+            session_id: 's9',
+            cwd: pc.wt,
+            tool_name: 'mcp__aurora-hub__issue',
+            tool_input: { number: n },
+          }),
+        );
+      });
+    await Promise.all(Array.from({ length: 8 }, (_, i) => run(i + 1)));
+    const lines = (pc.read(`${shortId('s9')}.hub`) ?? '').trim().split('\n');
+    expect(lines.map((l) => JSON.parse(l).number).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+
+  it('asks about the hook at -Setup before the service starts, so its repair never overrides a No', () => {
+    const text = readFileSync(SCRIPT, 'utf8');
+    const setup = text.slice(text.indexOf('if ($Setup) {'), text.indexOf('if ($InstallHook -or $UninstallHook)'));
+    expect(setup.indexOf('Add-ClaudeHook')).toBeGreaterThan(-1);
+    expect(setup.indexOf('Add-ClaudeHook')).toBeLessThan(setup.indexOf('Install-Service'));
+  });
+});
