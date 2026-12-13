@@ -56,7 +56,9 @@ export function PulsePage({ roles, home }: { roles: ReadonlySet<NavRole>; home: 
   const shows = (needs: Needs, pullsOnly = false) => (!needs || sees[needs]) && (!pullsOnly || seesPulls);
   return (
     <main className="page pulse">
-      <p className="muted pulse-lead">How the project is doing, at a glance. Every tile opens the page behind it.</p>
+      <p className="page-lead pulse-lead">
+        How the project is doing, at a glance. Every tile opens the page behind it.
+      </p>
       <YouTile login={viewed?.login ?? me?.login} home={home} />
       <div className="tiles">
         <BuildsTile />
@@ -100,9 +102,16 @@ export function Tile({
   );
 }
 
-export const Big = ({ children, tone }: { children: ReactNode; tone?: string }) => (
-  <span className={`tile-big${tone ? ` tone-${tone}` : ''}`}>{children}</span>
-);
+/** A tile's value, in its state's colour; a healthy one in ink with a green dot (green only for a status dot). */
+export const Big = ({ children, tone }: { children: ReactNode; tone?: string }) =>
+  tone === 'success' ? (
+    <span className="tile-big">
+      <span className="dot tone-success" aria-hidden />
+      {children}
+    </span>
+  ) : (
+    <span className={`tile-big${tone ? ` tone-${tone}` : ''}`}>{children}</span>
+  );
 /** The board's columns, a colour each (style.css .stack-0 to .stack-6): seven, the board's own count. */
 const STACK_COLOURS = 7;
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

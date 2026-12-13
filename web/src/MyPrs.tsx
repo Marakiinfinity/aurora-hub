@@ -45,7 +45,7 @@ export function MyPrsPage() {
   const s = data.slots;
   return (
     <div className="page my-prs-page">
-      <p className="muted my-prs-lead">
+      <p className="page-lead my-prs-lead">
         {data.prs.length} open
         {GROUPS.filter((g) => g.id !== 'parked' && count(g.id)).map(
           (g) => ` · ${count(g.id)} ${g.label.toLowerCase()}`,
@@ -75,7 +75,7 @@ export function MyPrsPage() {
 
       <details className="card my-prs-section">
         {/* A summary is a button to screen readers: its words, not a heading inside it. */}
-        <summary className="my-prs-summary">
+        <summary className="fold my-prs-summary">
           Merged in the last {data.mergedDays} days ({data.merged.length})
         </summary>
         {data.merged.length ? (

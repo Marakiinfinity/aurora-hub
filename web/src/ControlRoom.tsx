@@ -41,7 +41,7 @@ const ON_GITHUB: Partial<Record<WorkItem['reason'], string>> = {
 };
 /** Hours waited, as a tile says it: hours under two days, then days. */
 const waited = (h: number | null) =>
-  h == null ? 'none' : h < 1 ? '< 1 h' : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} d`;
+  h == null ? '—' : h < 1 ? '< 1 h' : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} d`;
 
 export function ControlRoomPage() {
   const qc = useQueryClient();
@@ -129,8 +129,7 @@ export function ControlRoomPage() {
     <main className="page plan">
       <header className="plan-head">
         <div>
-          <h2>Control room</h2>
-          <p className="muted plan-lead">
+          <p className="page-lead plan-lead">
             {data.act.length} {data.act.length === 1 ? 'item needs' : 'items need'} you · {data.triage.length} in Triage
             {blocked ? ` · ${plural(blocked, 'person', 'people')} blocked` : ''}
           </p>
@@ -256,7 +255,7 @@ function Delta({
   if (before == null || now === before) return null;
   const up = now > before;
   return (
-    <span className={up === upIsGood ? 'tone-success' : 'tone-warn'}>
+    <span className={up === upIsGood ? 'muted' : 'tone-warn'}>
       <span aria-hidden>{up ? '▲' : '▼'}</span>
       <span className="visually-hidden">{up ? 'up' : 'down'}</span> {format(Math.abs(now - before))}
     </span>

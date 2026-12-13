@@ -21,7 +21,7 @@ import type {
   WorkSession,
   WorkTask,
 } from './types';
-import { Card, loading, useWidget } from './widgets';
+import { Card, Pending, useWidget } from './widgets';
 
 /** The clock, ticking every 30 s: "active now" and "offline" follow it without a push. */
 function useNow() {
@@ -44,7 +44,7 @@ function lastReport(machines: { reportedAt: string }[]): string | undefined {
 }
 
 export function Work() {
-  const { data } = useWidget<WorkModel>('work');
+  const { data, error } = useWidget<WorkModel>('work');
   const now = useNow();
   // The signed-in person's own work first; everyone else in the Hub's order.
   const { data: me } = useQuery<SessionUser>({
@@ -66,7 +66,7 @@ export function Work() {
       wide
     >
       {!data ? (
-        loading
+        <Pending error={error} />
       ) : (
         <>
           <NeedsYou model={data} now={now} mine={mine} />
@@ -170,7 +170,7 @@ function TaskList({ person, model, now }: { person: WorkPerson; model: WorkModel
       {recent.length ? <ul className="work-tasks">{recent.map(row)}</ul> : null}
       {rest.length ? (
         <details className="older-tasks">
-          <summary>
+          <summary className="fold">
             {older.length === rest.length
               ? `${rest.length} older worktree${rest.length > 1 ? 's' : ''}, unchanged for ${model.staleDays}+ days`
               : `${rest.length} more worktree${rest.length > 1 ? 's' : ''}`}
@@ -195,7 +195,7 @@ function GithubList({ person }: { person: WorkPerson }) {
       <GithubRows items={shown} />
       {rest.length ? (
         <details className="older-tasks">
-          <summary>
+          <summary className="fold">
             {rest.length} more PR{rest.length > 1 ? 's' : ''} or issue{rest.length > 1 ? 's' : ''}
           </summary>
           <GithubRows items={rest} />

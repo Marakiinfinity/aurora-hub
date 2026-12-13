@@ -24,7 +24,7 @@ import type {
   ReleaseView,
   RunnersModel,
 } from './types';
-import { Card, loading, useWidget } from './widgets';
+import { Card, Pending, useWidget } from './widgets';
 
 const ciTone = { None: 'muted', Ok: 'success', Fail: 'danger', Run: 'amber' } as const;
 const runTone = (status: string | null, conclusion: string | null) =>
@@ -118,14 +118,14 @@ function Runners({ data }: { data: RunnersModel | null }) {
 }
 
 export function Builds() {
-  const { data } = useWidget<BuildsModel>('builds');
+  const { data, error } = useWidget<BuildsModel>('builds');
   const openPr = useOpenPr();
   const { data: me } = useQuery<{ access: Access | null }>({ queryKey: ['me'], enabled: false });
   const seesPrs = seesOf(me?.access).prs;
   return (
     <Card title="Build health" icon={<IconHammer size={18} />} tone="teal">
       {!data ? (
-        loading
+        <Pending error={error} />
       ) : (
         <>
           {data.main ? (
@@ -215,11 +215,11 @@ export function Builds() {
 }
 
 export function Milestones() {
-  const { data } = useWidget<MilestonesModel>('milestones');
+  const { data, error } = useWidget<MilestonesModel>('milestones');
   return (
     <Card title="Milestones" icon={<IconFlagFilled size={18} />} tone="teal" count={data?.items.length}>
       {!data ? (
-        loading
+        <Pending error={error} />
       ) : !data.items.length ? (
         <p className="empty">No open milestone.</p>
       ) : (
@@ -255,11 +255,11 @@ export function Milestones() {
 
 /** Epics: landmarks, not work. Each open one with how far its sub-issues are. */
 export function Epics() {
-  const { data } = useWidget<EpicsModel>('epics');
+  const { data, error } = useWidget<EpicsModel>('epics');
   return (
     <Card title="Epics" icon={<IconMapPinFilled size={18} />} tone="violet" count={data?.items.length}>
       {!data ? (
-        loading
+        <Pending error={error} />
       ) : !data.items.length ? (
         <p className="empty">No open epic.</p>
       ) : (
@@ -299,11 +299,11 @@ export function Epics() {
 const _markerTone = { '⬜': 'muted', '🔧': 'amber', '🟡': 'warn', '✅': 'success' } as const;
 
 export function Activity() {
-  const { data } = useWidget<ActivityModel>('activity');
+  const { data, error } = useWidget<ActivityModel>('activity');
   return (
     <Card title="Activity" icon={<IconActivity size={18} />} tone="teal">
       {!data ? (
-        loading
+        <Pending error={error} />
       ) : !data.items.length ? (
         <p className="empty">Nothing yet.</p>
       ) : (

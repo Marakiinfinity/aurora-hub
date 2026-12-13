@@ -4,7 +4,7 @@
 import { IconBugFilled } from '@tabler/icons-react';
 import { Ago } from './time';
 import type { CrashesModel, CrashIssueView } from './types';
-import { Card, loading, useWidget } from './widgets';
+import { Card, Pending, useWidget } from './widgets';
 
 function IssueLine({ i }: { i: CrashIssueView }) {
   return (
@@ -24,11 +24,11 @@ function IssueLine({ i }: { i: CrashIssueView }) {
 }
 
 export function Crashes() {
-  const { data } = useWidget<CrashesModel>('crashes');
+  const { data, error } = useWidget<CrashesModel>('crashes');
   return (
     <Card title="Crashes" icon={<IconBugFilled size={18} />} tone="warn" count={data?.groups.length}>
       {!data ? (
-        loading
+        <Pending error={error} />
       ) : (
         <>
           {data.groups.length ? (

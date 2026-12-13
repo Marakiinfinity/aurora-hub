@@ -169,7 +169,7 @@ export function TodayPage() {
   const moving = movingOf([...act, ...next]);
   return (
     <main className="page today">
-      <p className="today-lead">
+      <p className="page-lead today-lead">
         <span className="muted">
           {new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
         </span>{' '}
@@ -704,7 +704,9 @@ function MainPanel() {
         </a>
       </h3>
       <p>
-        <span className={`tone-${ci?.state === 'Fail' ? 'danger' : ci?.state === 'Ok' ? 'success' : 'muted'}`}>
+        {/* Green only for a status dot: a healthy main in ink, red when broken. */}
+        <span className={ci?.state === 'Fail' ? 'tone-danger' : ci?.state === 'Ok' ? 'main-ok' : 'muted'}>
+          {ci?.state === 'Ok' ? <span className="dot tone-success" aria-hidden /> : null}
           {ci ? (ci.state === 'Fail' ? 'CI red' : ci.state === 'Ok' ? 'CI green' : ci.label) : 'No CI read'}
         </span>
         <span className="muted">
@@ -900,7 +902,7 @@ function ItemRow({
     );
   if (roles)
     tags.push(
-      <Tag key="role" title="Which of your hats">
+      <Tag key="role" className="tag-hat" title="Which of your hats">
         {ROLE_NAME[i.role]}
       </Tag>,
     );

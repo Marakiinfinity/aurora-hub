@@ -329,7 +329,7 @@ const count = (n: number) => `${n} step${n === 1 ? '' : 's'}`;
 function StepList({ steps, summary }: { steps: TestStep[]; summary: string }) {
   return (
     <details className="bench-steps">
-      <summary>{summary}</summary>
+      <summary className="fold">{summary}</summary>
       <ol>
         {steps.map((s) => (
           <li key={s.number}>

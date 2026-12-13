@@ -160,9 +160,19 @@ export function HighlightMark({ note }: { note: string | null }) {
 }
 
 /** A soft tag; at most two on a row. */
-export function Tag({ tone, title, children }: { tone?: Tone | 'muted'; title?: string; children: ReactNode }) {
+export function Tag({
+  tone,
+  title,
+  className,
+  children,
+}: {
+  tone?: Tone | 'muted';
+  title?: string;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <span className={`tag tone-${tone ?? 'muted'}`} title={title}>
+    <span className={`tag tone-${tone ?? 'muted'}${className ? ` ${className}` : ''}`} title={title}>
       {children}
     </span>
   );

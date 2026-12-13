@@ -74,6 +74,11 @@ export function Card({
 
 export const loading = <p className="empty">Loading…</p>;
 
+/** A card's body until its first read: Loading…, or why it can't show, never Loading… for ever. */
+export function Pending({ error }: { error: unknown }) {
+  return error ? <p className="empty tone-danger">Could not be read: reload the page</p> : loading;
+}
+
 /** Review text with its `code` spans and **bold** shown, nothing else interpreted. */
 export function InlineCode({ text }: { text: string }) {
   return (
@@ -114,11 +119,11 @@ function SlotsOwed({ pending }: { pending: { wait: number[]; back: number[]; unl
 }
 
 export function Outside() {
-  const { data } = useWidget<OutsideModel>('outside');
+  const { data, error } = useWidget<OutsideModel>('outside');
   return (
     <Card title="Outside contributors" icon={<IconUsers size={18} />} tone="teal" count={data?.inReview}>
       {!data ? (
-        loading
+        <Pending error={error} />
       ) : (
         <>
           <h3>Runs awaiting approval</h3>

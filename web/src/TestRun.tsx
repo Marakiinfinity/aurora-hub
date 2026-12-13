@@ -263,7 +263,7 @@ function DraftSteps({ n, data, queryKey }: { n: number; data: TestPage; queryKey
       </p>
       {d && !data.run ? (
         <details className="bench-steps">
-          <summary>The drafted steps</summary>
+          <summary className="fold">The drafted steps</summary>
           <ol>
             {d.steps.map((s) => (
               <li key={s.number}>
@@ -730,7 +730,7 @@ function Report({
   if (info.posting !== 'on')
     return (
       <section className="test-report" aria-label="Report">
-        <h3 className="test-report-title">{FINISH}</h3>
+        <h2 className="test-report-title">{FINISH}</h2>
         {info.posting === 'grant' ? (
           <div className="test-report-callout">
             <span>
@@ -789,7 +789,7 @@ function Report({
   const plan = verdict ? info.plan[verdict].says : null;
   return (
     <section className="test-report" aria-label="Report">
-      <h3 className="test-report-title">{FINISH}</h3>
+      <h2 className="test-report-title">{FINISH}</h2>
       {verdict ? null : (
         <p className="hint">
           Pick Pass or Fail: the Hub drafts your report from your checklist, you read it, then post it on the issue as
@@ -895,12 +895,12 @@ function History({ runs, title }: { runs: RunView[]; title?: string }) {
       className={title ? 'card test-history' : 'test-history'}
       aria-label={title ? 'Runs of this issue' : undefined}
     >
-      {title ? <h3 className="test-history-title">{title}</h3> : null}
+      {title ? <h2 className="test-history-title">{title}</h2> : null}
       <ul className="test-history-list">
         {runs.map((r) => (
           <li key={r.id}>
             <details>
-              <summary className="test-history-run">
+              <summary className="fold test-history-run">
                 <PersonLink login={r.login} />
                 {` · ${r.state === 'open' ? 'under way' : r.state === 'dropped' ? 'dropped' : r.verdict === 'pass' ? 'Pass' : 'Fail'}`}
                 {r.progress.total ? ` · ${r.progress.done} of ${r.progress.total} steps` : ''}

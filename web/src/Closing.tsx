@@ -57,8 +57,7 @@ export function ClosingPage() {
     <main className="page plan closing">
       <header className="plan-head">
         <div>
-          <h2>To close</h2>
-          <p className="muted plan-lead">
+          <p className="page-lead plan-lead">
             {data.items.length
               ? `${plural(data.items.length, 'Pass', 'Passes')} from QA waiting for you, the oldest first`
               : 'No Pass from QA waiting for you'}

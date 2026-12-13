@@ -77,8 +77,7 @@ export function IdeasPage() {
     <main className="page plan ideas">
       <header className="plan-head">
         <div>
-          <h2>Ideas</h2>
-          <p className="muted plan-lead">
+          <p className="page-lead plan-lead">
             Feature ideas the team votes on. The votes help the planners decide: an idea a planner approves{' '}
             {data.opensIssues
               ? 'gets its feature request issue opened on GitHub, and is followed here to its merge.'
@@ -131,7 +130,7 @@ export function IdeasPage() {
 
       {declined.length ? (
         <details className="plan-section idea-declined">
-          <summary>
+          <summary className="fold">
             <h3>
               Declined <span className="muted">{declined.length}</span>
             </h3>

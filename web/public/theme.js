@@ -5,6 +5,8 @@
 (() => {
   const media = matchMedia('(prefers-color-scheme: light)');
   const root = document.documentElement;
+  // The theme last shown: a change of it is instant, its hover fades (style.css --ease) held back for a frame.
+  let shown = null;
   const apply = () => {
     let choice = null;
     let density = null;
@@ -24,6 +26,11 @@
           : media.matches
             ? 'light'
             : 'dark';
+    if (shown && shown !== theme) {
+      root.dataset.themeSwitch = '';
+      requestAnimationFrame(() => requestAnimationFrame(() => delete root.dataset.themeSwitch));
+    }
+    shown = theme;
     root.dataset.theme = theme;
     if (stored) {
       if (density === 'compact') root.dataset.density = 'compact';

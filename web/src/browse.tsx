@@ -134,7 +134,9 @@ export function Board() {
       </FilterBar>
       {error ? <p className="empty tone-danger">Could not load the board.</p> : null}
       {!data ? (
-        loading
+        error ? null : (
+          loading
+        )
       ) : (
         <>
           {data.items.length ? (
@@ -267,7 +269,9 @@ export function Tasks() {
       </FilterBar>
       {error ? <p className="empty tone-danger">Could not load the tasks.</p> : null}
       {!data ? (
-        loading
+        error ? null : (
+          loading
+        )
       ) : data.sections.length === 0 ? (
         <p className="empty">TASKS.md isn't read yet.</p>
       ) : (
