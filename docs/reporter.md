@@ -238,10 +238,11 @@ Only the Hub's words: the next steps of the agents' Today (`NEXT_STEP`) and
 a QA's login, never a PR's or an issue's title, a comment or anything else
 someone wrote on GitHub, as Claude reads it as context. The app cleans each
 line again: one line of 200 characters at most, spaces and line separators
-collapsed to one space, and without what Claude would read and a person
-would not see (every format character, the bidirectional controls, the
-zero-width ones and the joiners and tag characters among them, and the
-variation selectors). A briefing older than 10
+collapsed to one space, and without the characters Claude would read and a
+person would not see: Unicode's default ignorable ones (bidirectional
+controls, zero-width characters and joiners, tag characters, variation
+selectors, fillers) and the blank braille pattern. A letter that looks like
+another stays. A briefing older than 10
 minutes is not printed: the app stopped or the Hub stopped answering, and
 it may no longer be true. Turned off, the app deletes the files and the
 hook prints nothing.
