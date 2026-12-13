@@ -31,6 +31,8 @@ function outsidePr(n: number, comments: [string | null, string][]): GqlPullReque
         createdAt: `2026-11-2${i}T09:00:00Z`,
         body,
         author: login ? { login } : null,
+        // As GitHub gives it: the maintainer's the team's, the author's and the bots' not.
+        authorAssociation: login === 'maintainer' ? 'MEMBER' : login === 'visitor' ? 'CONTRIBUTOR' : 'NONE',
       })),
     },
   };

@@ -78,6 +78,23 @@ function isIn(value: string | null | undefined, set: string[]): boolean {
   return set.some((s) => s.toLowerCase() === v);
 }
 
+/** The team's associations: OWNER, MEMBER and COLLABORATOR (pr-slots.ps1 Test-PrSlotTeam). */
+const TEAM_ASSOCIATIONS = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+/** The PR description workflow's account: GraphQL names it `github-actions`, REST and webhooks `github-actions[bot]`. */
+const WORKFLOW_LOGINS = ['github-actions', 'github-actions[bot]'];
+
+/**
+ * Test-PrTeamComment: a comment whose heading the rules read, the team's or
+ * the PR description workflow's. Anyone can comment on a public repository:
+ * an outsider's `## Review` ✅ must not mark a PR reviewed, nor their
+ * `## Changes requested` send it back to its author. Applied where comments
+ * come in (`fromGraphQl`, the sync and the webhooks keep no other's body), so
+ * every reader of a comment's body sees the team's only.
+ */
+export function isTeamComment(c: { authorAssociation?: string | null; author?: string | null }): boolean {
+  return isIn(c.authorAssociation, TEAM_ASSOCIATIONS) || isIn(c.author, WORKFLOW_LOGINS);
+}
+
 function matches(body: string | null, re: RegExp): boolean {
   return body != null && re.test(body);
 }

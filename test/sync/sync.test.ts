@@ -413,6 +413,7 @@ describe('the history', () => {
         nodes: comments.map(([databaseId, login, body]) => ({
           databaseId,
           author: { login },
+          authorAssociation: 'MEMBER',
           body,
           createdAt: '2026-11-20T10:00:00Z',
         })),

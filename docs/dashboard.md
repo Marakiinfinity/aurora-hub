@@ -175,9 +175,9 @@ under a decision's row there, and `outside` the Contributors' view.
   than a December one. Two differences with the workflow, which only matter
   for which PR would wait past the limit: a PR counts as reviewed when one
   of its last 10 comments opens with `## Review`, `## Relecture`,
-  `## Maintainer review` or `## Changes requested` and is by anyone but its
-  author and the bots (the workflow asks for a team member, in the last
-  50); and the Hub doesn't know which PR a maintainer has just given a slot.
+  `## Maintainer review` or `## Changes requested` and is by a team member
+  (OWNER, MEMBER or COLLABORATOR) other than its author (the workflow reads
+  the last 50); and the Hub doesn't know which PR a maintainer has just given a slot.
   The footnote counts the labelled PRs when no contributor line is drawn.
 - **`me`** (My queue): a summary of the signed-in user's
   [work](#your-work-one-engine), the same items as Today: how many are in
@@ -329,7 +329,7 @@ it reads the whole snapshot, which a planner sees anyway.
     10 minutes of the merge is the merge's own, its `Closes #n`, and no
     test), median, against the 30 days before; and
     the median of each stage over the PRs that went through it: from opened
-    to the first review comment by someone other than the author
+    to the first review comment by a team member other than the author
     (`## Review`, `## Relecture`, `## Maintainer review`,
     `## Changes requested`, in any case), from it
     to the merge, from the merge to the QA's say. A PR still to test is in
@@ -959,7 +959,7 @@ whose asking.
     the changes asked: back in tester's queue", "Waiting for a review slot:
     1 ahead of you"), the reviewer named from their latest review comment
     of the last 14 days (`## Review`, `## Maintainer review` or `## Changes
-    requested`; not the author's own, nor a bot's; logins are public on
+    requested`; a team member's, not the author's own, nor a bot's; logins are public on
     GitHub), and a track of five steps (Opened,
     Checks, Review, Ready, Merged): the steps done in green, the next one
     amber when it is theirs, violet when the team's, grey when in line.
@@ -1067,7 +1067,13 @@ the field clears it.
 **Pull requests** (`/pulls`, under Team; widget `pulls`,
 `src/widgets/pulls.ts`) lists every open PR once, in the lane of the
 pipeline where its next move is (`src/domain/pipeline.ts`). A verdict with
-red CI or changes asked waits on the author first. It replaces Ship, whose
+red CI or changes asked waits on the author first. Verdicts and changes
+asked are read from the team's comments only (OWNER, MEMBER or
+COLLABORATOR on the repository) and the PR description workflow's
+(`github-actions`), as `prs.ps1` reads them: anyone can comment on a public
+repository, and an outsider's `## Review` ✅ or `## Changes requested` is a
+plain comment. The Hub keeps no other comment's text, so every card and
+page reads the same. It replaces Ship, whose
 address leads here, and the dashboard's five PR cards.
 
 | Lane                  | A PR is here when                       | Slow, stuck after |
