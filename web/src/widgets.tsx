@@ -86,7 +86,12 @@ export function Empty({ children }: { children: ReactNode }) {
 
 /** A card's body until its first read: Loading…, or why it can't show, never Loading… for ever. */
 export function Pending({ error }: { error: unknown }) {
-  return error ? <p className="empty tone-danger">Could not be read: reload the page</p> : loading;
+  if (!error) return loading;
+  // A refusal (View as someone, a card outside the reader's access) doesn't mend with a reload.
+  const refused = /^40[13]$/.test(error instanceof Error ? error.message : '');
+  return (
+    <p className="empty tone-danger">{refused ? 'Not shown to you here.' : 'Could not be read: reload the page'}</p>
+  );
 }
 
 /** Review text with its `code` spans and **bold** shown, nothing else interpreted. */

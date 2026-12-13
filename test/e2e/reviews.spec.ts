@@ -19,7 +19,7 @@ test('the Reviews page lists the queue, the stale claims and what is left out', 
   await expect(queue).not.toContainText('a PR needing a decision');
 
   const stale = page.locator('section', { has: page.getByRole('heading', { name: 'Stale claims' }) });
-  await expect(stale.locator('.row', { hasText: 'a PR to review' })).toContainText('claimed by river');
+  await expect(stale.locator('.row', { hasText: 'a PR to review' })).toContainText(/claimed by river/i); // or by their nickname: nicknames.spec.ts, another worker
   await expect(stale).toContainText('no word for 4 days');
 
   const left = page.locator('details', { hasText: 'Left out of your queue' });

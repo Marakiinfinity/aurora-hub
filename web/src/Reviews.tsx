@@ -8,6 +8,7 @@
 // Today is pushed: a PR changed.
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { PersonLink } from './PersonLink';
 import { signIn } from './route';
 import { ReviewOnPc } from './starts';
 import { setPageTitle } from './title';
@@ -149,7 +150,8 @@ function Row({
       number={e.number}
       url={e.url}
       reason={reason ?? null}
-      detail={notes.length ? notes.join(' · ') : undefined}
+      // The age counts from its last review when nobody answered it: said in words, not by a tooltip alone.
+      detail={[...(reviewed ? ['reviewed, no answer since'] : []), ...notes].join(' · ') || undefined}
       tags={
         tag
           ? [
@@ -186,7 +188,18 @@ function StaleRow({ c, me }: { c: ReviewsModel['stale'][number]; me: string }) {
       number={c.number}
       rail="amber"
       reason={{ text: mine ? 'Say a word or release it' : 'Ask before taking it', tone: 'amber' }}
-      detail={`${mine ? 'your claim' : `claimed by ${c.login}`} · no word for ${c.days} days`}
+      detail={
+        <>
+          {mine ? (
+            'your claim'
+          ) : (
+            <>
+              claimed by <PersonLink login={c.login} />
+            </>
+          )}{' '}
+          · no word for {c.days} days
+        </>
+      }
       person={c.login}
       since={c.since ?? null}
       sinceTitle="Claimed since"

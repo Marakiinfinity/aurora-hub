@@ -79,10 +79,26 @@ const PR_ICONS = { open: IconGitPullRequest, draft: IconGitPullRequestDraft, que
 
 /** How long a list takes to draw its first rows: one added after that arrived live. */
 const SETTLED_MS = 800;
+/**
+ * A row that shows up within this of a click or a key came from the reader (a filter, a fold, a
+ * page the click asked for), not from a push.
+ */
+const INPUT_MS = 3000;
+let lastInput = 0;
+if (typeof window !== 'undefined')
+  for (const type of ['pointerdown', 'keydown'])
+    window.addEventListener(
+      type,
+      () => {
+        lastInput = performance.now();
+      },
+      { capture: true, passive: true },
+    );
 
 /**
  * Marks a row that arrives in a list already on screen (pushed over the websocket): it slides in
- * with a brief glow (style.css .row-arrive). The list remembers when its first row was drawn.
+ * with a brief glow (style.css .row-arrive). The list remembers when its first row was drawn; a
+ * row the reader's own click or key brought (a filter, a fold) doesn't count.
  */
 function useArrival() {
   const ref = useRef<HTMLLIElement>(null);
@@ -93,13 +109,15 @@ function useArrival() {
     const now = performance.now();
     const since = Number(list.dataset.since);
     if (!since) list.dataset.since = String(now);
-    else if (now - since > SETTLED_MS) setArrived(true);
+    else if (now - since > SETTLED_MS && now - lastInput > INPUT_MS) setArrived(true);
   }, []);
-  return [ref, arrived] as const;
+  // Once played, the class goes: a row moved by a re-sort never plays it again.
+  const done = () => setArrived(false);
+  return [ref, arrived, done] as const;
 }
 
 export function WorkRow(p: RowProps) {
-  const [arrival, arrived] = useArrival();
+  const [arrival, arrived, arrivedDone] = useArrival();
   const openPr = useOpenPr();
   const openIssue = useOpenIssue();
   // Under View as, the planner's own visits would mark someone else's rows: none.
@@ -139,6 +157,7 @@ export function WorkRow(p: RowProps) {
   return (
     <li
       ref={arrival}
+      onAnimationEnd={arrived ? arrivedDone : undefined}
       className={`row${rail ? ` rail-${rail}` : ''}${p.urgent ? ' urgent' : ''}${p.dim ? ' dim' : ''}${motion}${arrived ? ' row-arrive' : ''}`}
     >
       <div className="row-main">

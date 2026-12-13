@@ -55,13 +55,16 @@ drawer's backdrop is `--backdrop`.
 **Controls.** A button lifts towards ink under the pointer (`--hover`) and
 sinks towards the page when pressed (`--press`); the primary one lightens
 (`--primary-hover`). Disabled is half opacity, never a hover. Hovers and
-state changes fade over `--ease` (120 ms, easing out), never a snap and
-never a move.
+state changes fade over `--ease` (120 ms, easing out), never a snap; the
+only thing a hover moves is a tile's arrow, 2 px towards where it leads.
 
-**Motion** says that something arrived, and nothing else moves on its own
-but the Urgent pulse ([The row](#the-row)): the next action rises into place
+**Motion** says that something arrived; besides it, only an Urgent issue's
+pulse and a highlight's moving edge move on their own ([The row](#the-row),
+[Highlights](priorities.md#highlights)): the next action rises into place
 when it changes (Today), a row pushed into a list on screen slides in under
-a violet glow that fades (`useArrival` in `web/src/WorkRow.tsx`), and the PR
+a violet glow that fades (`useArrival` in `web/src/WorkRow.tsx`; not when
+the reader clicked or typed in the 3 seconds before: a filter, a page they
+asked for), and the PR
 panel comes in from its edge. With
 `prefers-reduced-motion`, a fade or the glow alone. A theme change is
 instant (`public/theme.js` holds the fades for that frame).

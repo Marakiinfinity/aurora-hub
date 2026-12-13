@@ -101,9 +101,9 @@ export function IdeasPage() {
       )}
 
       <section className="plan-section" aria-labelledby="ideas-voting">
-        <h3 id="ideas-voting">
+        <h2 id="ideas-voting">
           Voting <span className="muted">{voting.length}</span>
-        </h3>
+        </h2>
         {voting.length ? (
           <ul className="idea-list">
             {voting.map((i) => (
@@ -117,9 +117,9 @@ export function IdeasPage() {
 
       {onTheirWay.length ? (
         <section className="plan-section" aria-labelledby="ideas-approved">
-          <h3 id="ideas-approved">
+          <h2 id="ideas-approved">
             Approved <span className="muted">{onTheirWay.length}</span>
-          </h3>
+          </h2>
           <ul className="idea-list">
             {onTheirWay.map((i) => (
               <Idea key={i.id} idea={i} data={data} run={run} />
@@ -131,9 +131,9 @@ export function IdeasPage() {
       {declined.length ? (
         <details className="plan-section idea-declined">
           <summary className="fold">
-            <h3>
+            <h2>
               Declined <span className="muted">{declined.length}</span>
-            </h3>
+            </h2>
           </summary>
           <ul className="idea-list">
             {declined.map((i) => (
