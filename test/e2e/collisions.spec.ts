@@ -63,7 +63,14 @@ test("two people's tasks on the same issue and file are each told, with whom and
     await page.goto('/today');
     const item = page.locator('.row', { hasText: 'Talk it over' }).filter({ hasText: 'fix/hud-932' });
     await expect(item).toContainText('Talk it over');
-    await item.getByRole('button', { name: 'Seen it' }).click();
+    // Seen, but grown again before Today says so (the server answers, the item stays): the button
+    // works again, never dead until a reload. The server is left out: it would move the item.
+    const seenIt = item.getByRole('button', { name: 'Seen it' });
+    await page.route('**/api/work/collisions/seen', (route) => route.fulfill({ status: 204 }));
+    await Promise.all([page.waitForResponse('**/api/work/collisions/seen'), seenIt.click()]);
+    await expect(seenIt).toBeEnabled();
+    await page.unroute('**/api/work/collisions/seen');
+    await seenIt.click();
     // Gone from Act now; In flight (folded) holds it, marked seen.
     await expect(item).toHaveCount(0, { timeout: 10_000 });
     const today = (await (await page.request.get('/api/widgets/today')).json()) as {
