@@ -19,7 +19,7 @@
   it starts. It also notes each call a session makes to the Hub's MCP tools,
   the tool and the issue or PR it named ([Hub calls](reporter.md#hub-calls)),
   and the status an agent sets with `set_status` ([Status](reporter.md#status)), and a session's
-  Remote Control id while it is connected ([Open this session](reporter.md#open-this-session)); an AppImage's hook runs the AppImage file itself, which
+  Remote Control id once it has connected ([Open this session](reporter.md#open-this-session)); an AppImage's hook runs the AppImage file itself, which
   mounts itself each time: about 100 ms an event. The app knows its hook
   by its name however the file spells it (`aurora-hub`, `Aurora.Hub_…`,
   `Aurora Hub_…`), so a new AppImage replaces the old one's hook. Before 0.3.3
@@ -116,8 +116,9 @@ Then, in the window that opens:
 3. **Report token**: in the Hub, Settings › Agent task reporter › **Create a
    report token**, and paste it. It sends your tasks, reads the repository
    to report, your Act now count with its notices' reasons and your tasks'
-   briefing, and passes asks and starts: the boxes below decide what this
-   app does, not what the token may do. It works from any PC; nothing else.
+   briefing, and passes asks and starts; nothing else. It works from any
+   PC, and the boxes below decide what this app does, not what the token
+   may do.
 4. **Check and save**. The app sends one report and keeps the settings only
    if the Hub took it, as `-Setup` does.
 
