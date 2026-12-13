@@ -107,8 +107,6 @@
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
   color-scheme: dark;
   font: var(--fs-14) / 1.45 var(--font-ui);
-  /* Inter's l with a tail and its open digits: logins and numbers read at a glance. */
-  font-feature-settings: "cv05", "cv08";
   -webkit-font-smoothing: antialiased;
   color: var(--ink);
   background: var(--surface-0);

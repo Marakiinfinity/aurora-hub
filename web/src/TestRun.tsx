@@ -730,7 +730,7 @@ function Report({
   if (info.posting !== 'on')
     return (
       <section className="test-report" aria-label="Report">
-        <h2 className="test-report-title">{FINISH}</h2>
+        <h3 className="test-report-title">{FINISH}</h3>
         {info.posting === 'grant' ? (
           <div className="test-report-callout">
             <span>
@@ -789,7 +789,7 @@ function Report({
   const plan = verdict ? info.plan[verdict].says : null;
   return (
     <section className="test-report" aria-label="Report">
-      <h2 className="test-report-title">{FINISH}</h2>
+      <h3 className="test-report-title">{FINISH}</h3>
       {verdict ? null : (
         <p className="hint">
           Pick Pass or Fail: the Hub drafts your report from your checklist, you read it, then post it on the issue as
@@ -895,7 +895,7 @@ function History({ runs, title }: { runs: RunView[]; title?: string }) {
       className={title ? 'card test-history' : 'test-history'}
       aria-label={title ? 'Runs of this issue' : undefined}
     >
-      {title ? <h2 className="test-history-title">{title}</h2> : null}
+      {title ? <h3 className="test-history-title">{title}</h3> : null}
       <ul className="test-history-list">
         {runs.map((r) => (
           <li key={r.id}>

@@ -8,7 +8,7 @@ gap written in pixels, and on a text colour that reads below 4.5:1.
 ## Type
 
 Inter, the Aurora face (the Viewer's `docs/BRANDING.md`), bundled with the
-app (`web/src/fonts`, OFL), its l with a tail and its open digits on; JetBrains
+app (`web/src/fonts`, OFL); JetBrains
 Mono for code-like text only (branches, commits, keys, paths). A part's name
 (a tile's, a panel section's, a sidebar zone's, a side card's) is 12 px
 semi-bold capitals spaced 0.04 em; a figure (a tile's value, the next

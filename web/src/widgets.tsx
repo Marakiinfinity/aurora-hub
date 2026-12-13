@@ -87,8 +87,9 @@ export function Empty({ children }: { children: ReactNode }) {
 /** A card's body until its first read: Loading…, or why it can't show, never Loading… for ever. */
 export function Pending({ error }: { error: unknown }) {
   if (!error) return loading;
-  // A refusal (View as someone, a card outside the reader's access) doesn't mend with a reload.
-  const refused = /^40[13]$/.test(error instanceof Error ? error.message : '');
+  // A refusal (View as someone, a card outside the reader's access, someone who no longer signs in)
+  // doesn't mend with a reload: any 4xx, as useWidget stops asking again on one.
+  const refused = /^4\d\d$/.test(error instanceof Error ? error.message : '');
   return (
     <p className="empty tone-danger">{refused ? 'Not shown to you here.' : 'Could not be read: reload the page'}</p>
   );
