@@ -170,6 +170,7 @@ role homes (8 to 11) need the engine and the shell; PR 13 can follow PR 3.
   - 🟡 Accept drafts in a batch ([PR #195](https://github.com/Marakiinfinity/aurora-hub/pull/195), 2026-12-12; task `showcase-batch-accept`, the owner's ask): Accept N drafts in the bar of Fold together accepts the ticked entries' drafts, or with none ticked Accept all N drafts the release's, once confirmed; each its own written entry of the words the page showed, in its own transaction, one another editor wrote meanwhile or not merged refused and said, the others kept (`POST /api/showcase/entries/accept`, editors). No migration.
     - To check once deployed (with the key): as a community manager, a release with two drafts or more shows Accept all N drafts; tick one, Accept 1 draft writes it alone; Accept all, confirmed, writes the rest, and the To do's draft lines go; as a dev, no button and the accepted words.
   - ⬜ Later: the open PRs ("in the works"), a `## Release note` section in the PR template, the Feature ideas linked.
+  - ✅ The Showcase polished ([PR #201](https://github.com/Marakiinfinity/aurora-hub/pull/201), 2026-12-12; task `showcase-polish`, the owner's ask): on a phone, a release card's head (the Showcase's and the Releases page's) puts its title and buttons on one line and its date and count under them; a kind's title lines up with its entries; the plan, a headline and an empty line add no margin to the body's gap; a release's date reads as on Releases ("Nov 13"). No migration.
 
 ## Team page
 
