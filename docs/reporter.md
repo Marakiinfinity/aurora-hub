@@ -29,9 +29,11 @@ issues instead.
 
 ## What the reporter sends
 
-The [desktop app](desktop.md) sends the same report as the script, from
-the same settings folder, without PowerShell, and notifies its person on
-that PC when a session waits for them. What follows holds for both.
+The [desktop app](desktop.md) sends the same report as the script (version
+10 and later), from the same settings folder, without PowerShell, and
+notifies its person on that PC when a session waits for them. What follows
+holds for both, but where it names the app alone ([what only the desktop app
+does](#what-only-the-desktop-app-does)).
 
 `web/public/reporter/hub-reporter.ps1`, served at
 `/reporter/hub-reporter.ps1`, runs on a team member's PC. Every minute it
@@ -43,8 +45,8 @@ makes) and sends, for each one:
 - how many files are changed, and when one last changed;
 - how many commits it is ahead of `origin/main`.
 
-It sends no paths, no file names and no code (but the agent rule files the
-desktop app names, and the files a task changes that main has, for
+It sends no paths, no file names and no code (but the agent rule files it
+names, and the files a task changes that main has, for
 [collisions](#collisions), below). Worktrees on no branch (a
 release build) are skipped, and at most the 100 most recently active are
 sent; the card folds those unchanged for `staleDays`, and those past the
@@ -65,10 +67,12 @@ only in that checkout and its worktrees.
 The reporter lives here, not in the Aurora repository: outside contributors
 use those scripts, and nothing about the Hub reaches them.
 
-### What only the desktop app sends
+### What the desktop app and the script from version 10 send
 
-New fields come with the desktop app only; the script keeps sending what it
-sends, and the Hub reads its tasks as telling none of this (unknown, never
+These came with the desktop app, and `hub-reporter.ps1` sends them too from
+version 10 (the owner's decision of 2026-12-13, which reverses the app-only
+rule of 2026-12-09 for what a script can do). An older script sends none of
+them, and the Hub reads its tasks as telling none of this (unknown, never
 "all is well"). For each task:
 
 - **its remote branch**: `set`, `gone` (deleted on GitHub and pruned by a
@@ -79,17 +83,25 @@ sends, and the Hub reads its tasks as telling none of this (unknown, never
 - **the agent rules behind main**: which of `AGENTS.md`, `CLAUDE.md`,
   `CONTRIBUTING.md` and the files under `.claude/` main changed since the
   worktree left it (`git diff --name-only HEAD...origin/main`), 10 at most.
-  Main's own changes only: a task's edit to a rule file is not behind. The
-  app never fetches: it is main as that PC last fetched it.
+  Main's own changes only: a task's edit to a rule file is not behind.
+  Neither reporter fetches: it is main as that PC last fetched it.
 
 For each session, its [Hub calls](#hub-calls), its agent's
 [status](#status) and, while connected to Remote Control, its Remote Control
 id ([Open this session](#open-this-session)).
 
 And for the PC: the same rules behind main for the main checkout, and
-whether Claude Code's hook is **on** (every event the app listens to),
-**partial** (some: an older version's, or edited by hand; the app sets it
-again when it starts) or **off**.
+whether Claude Code's hook is **on** (every event the reporter listens to),
+**partial** (some: an older version's, or edited by hand; the reporter sets
+it again when it starts) or **off**. Each reporter tells of its own hook.
+
+### What only the desktop app does
+
+Answering Claude from the Hub, starting a task or a review from the Hub,
+notifications on the PC, and the tray's Act now count: each needs a dialog
+on the PC, a tray or a pass every few seconds, which a script running in
+the background once a minute doesn't have. The script leaves them to the
+app.
 
 ### Work at risk
 
@@ -101,7 +113,8 @@ A task holds **work at risk** when only that PC has it:
 - **uncommitted files untouched** for a day (`UNCOMMITTED_RISK_MS`, from the
   newest change: a deletion alone has no time and is not told).
 
-Only the desktop app's tasks: a script's report calls nothing at risk. My
+Not a script's tasks before version 10, which tell no remote branch: their
+report calls nothing at risk. My
 machines says what to do on the task's line (_Push it: 2 commits only on
 this PC_, _Never pushed_, _Commit it: 4 files uncommitted, untouched for 2
 days_), and
@@ -134,7 +147,8 @@ With Homebrew's PowerShell (macOS), a reporter installed before version 9
 may not start, and its Claude Code hook fail with _You must install or
 update .NET_: download the script and run `-Setup` again, which replaces both.
 
-`-Status` shows what it sends; `-Uninstall` stops it. Settings live in
+`-Status` shows what it sends; `-Brief off` turns the [briefing](#briefing)
+off (`-Brief on` back on); `-Uninstall` stops it. Settings live in
 `%APPDATA%\aurora-hub` or `~/.config/aurora-hub` (on Linux and macOS, a
 folder only you can open, and a file only you can read), and the token never
 goes in a repository.
@@ -149,7 +163,10 @@ they are.
 
 On `SessionStart`, `UserPromptSubmit`, `Notification`, `Stop` and
 `SessionEnd` the hook writes the session's state to a small local file, with
-no network. The next report sends each session under its task:
+no network; two `PostToolUse` entries, in the background, note the PR of a
+`gh pr` command ([reviews](#reviews)) and the session's calls to the Hub's
+tools ([Hub calls](#hub-calls)). The next report sends each session under
+its task:
 
 - **working:** a prompt was sent and the turn is running;
 - **waiting for <person>:** Claude asks for a permission, asks a question
@@ -172,7 +189,7 @@ sessions go at once, and idle ones after 12 hours.
 
 Sent per session: a short hash of its id, the state, two times, what a
 waiting session waits for (`permission`, `question` or `reply`), the PR
-below and, from the desktop app, its [Hub calls](#hub-calls), its
+below and, from the desktop app or the script from version 10, its [Hub calls](#hub-calls), its
 agent's [status](#status) and, while it is connected to Remote Control, its
 Remote Control id ([Open this session](#open-this-session)), which its owner
 alone gets back. Never a prompt, a question, the transcript or Claude Code's
@@ -212,9 +229,10 @@ not.
 
 ## Briefing
 
-With the [desktop app](desktop.md) (Settings › Brief Claude, on by
-default), a Claude session in one of your tasks starts knowing where that
-task's PR and issues stand on the Hub. After each report the app reads
+With the [desktop app](desktop.md) (Settings › Brief Claude) or the
+script from version 10 (`-Brief on|off`), on by default, a Claude session
+in one of your tasks starts knowing where that task's PR and issues stand
+on the Hub. After each report the reporter reads
 `GET /api/work/briefing?machine=<this PC>`: for each task, up to 10 lines,
 each a number and what to do, from your own work on the task's PR, that
 PR's issues, or the issue its branch names ([live agents](#live-agents)),
@@ -232,19 +250,21 @@ The hook prints it on `SessionStart` (a new session, a resume, after
 `/clear` or a compaction: all of it) and on `UserPromptSubmit` (only the
 lines that are new since that session's last prompt, under _new on this
 task since the last prompt_; all of it to a session started before the
-app), which Claude Code adds to the session's context. Nothing in the main checkout or outside the Aurora checkout.
+reporter), which Claude Code adds to the session's context. Nothing in the main checkout or outside the Aurora checkout.
 
 Only the Hub's words: the next steps of the agents' Today (`NEXT_STEP`) and
 a QA's login, never a PR's or an issue's title, a comment or anything else
-someone wrote on GitHub, as Claude reads it as context. The app cleans each
-line again (one line, 200 characters at most). A briefing older than 10
-minutes is not printed: the app stopped or the Hub stopped answering, and
-it may no longer be true. Turned off, the app deletes the files and the
-hook prints nothing.
+someone wrote on GitHub, as Claude reads it as context. The reporter cleans
+each line again (one line, 200 characters at most). A briefing older than 10
+minutes is not printed: the reporter stopped or the Hub stopped answering,
+and it may no longer be true. Turned off, the reporter deletes the files and
+the hook prints nothing. The app and the script keep the same files, so
+either prints what the other read.
 
 ## Hub calls
 
-The desktop app's hook has an entry of its own for the Hub's MCP tools,
+The reporter's hook (the desktop app's, or the script's from version 10)
+has an entry of its own for the Hub's MCP tools,
 `mcp__aurora-hub__*` (the name Settings › Your agents gives the server, in the
 background like the `gh pr` one). Each call a session makes to one of the
 Hub's tools is kept with the session: the tool's name, the issue or PR
@@ -270,7 +290,7 @@ A session idle for 12 hours is no longer reported, with its calls: an old
 read ties nothing for long.
 
 A server added under another name isn't seen. A hook an older version set
-lacks the entry: it reads as partly set, and the app sets it again when it
+lacks the entry: it reads as partly set, and the reporter sets it again when it
 starts (an entry taken out by hand comes back too; turn the hook off in the
 app to keep it out).
 
@@ -280,15 +300,15 @@ An agent says what its session is doing with the Hub's MCP tool
 `set_status`: one line, 80 characters at most (_writing the HUD scaling
 tests_, _waiting for CI on PR #43_); an empty text clears it. The Hub can't
 tell which of a person's sessions called it, so the tool only cleans the
-text and answers; the desktop app's hook, on the `mcp__aurora-hub__*` entry
+text and answers; the reporter's hook, on the `mcp__aurora-hub__*` entry
 of [Hub calls](#hub-calls), keeps it as that session's status in a file of
 its own (`sessions/<id>.status`, written whole, its time to the
 millisecond: a call that lands after a newer one changes nothing), apart
 from its state and its calls, and the report sends it. Without the desktop
-app, nothing shows. Claude Code asks before a tool's first call: allowing
+app or the script from version 10, nothing shows. Claude Code asks before a tool's first call: allowing
 `mcp__aurora-hub__set_status` for good keeps it from stopping the work.
 
-The text is cleaned the same way three times (the tool, the app, the Hub):
+The text is cleaned the same way three times (the tool, the reporter, the Hub):
 control characters as spaces; bidirectional marks and controls, zero-width
 spaces, the soft hyphen and tag characters out (the joiners emoji need
 stay); spaces collapsed; cut at 80. It goes with its session.
@@ -316,7 +336,8 @@ the web app.
 ## Collisions
 
 Two people's work running into each other, told before a merge conflict
-does. The desktop app sends, per task, the files it changes that main had
+does. The reporter (the desktop app, or the script from version 10) sends,
+per task, the files it changes that main had
 when the task left it (their merge base): changed, deleted or renamed away
 (as the old name), committed or not, read with one `git diff` from the
 merge base; a new file, or one outside the repository, is never named. 300
@@ -410,7 +431,7 @@ minute may not show, and a stretch starts at the report before it.
 A Claude session connected to [Remote Control](https://code.claude.com/docs/en/remote-control)
 opens at `https://claude.ai/code/<its id>`, in a browser or the Claude app,
 for the claude.ai account that started it alone. Claude Code (v2.1.199 or
-later) gives the desktop app's hook that id in
+later) gives the reporter's hook that id in
 `CLAUDE_CODE_BRIDGE_SESSION_ID` while the session is connected; the hook
 keeps it with the session, and an event without it (disconnected) drops it.
 A session connected mid-way (`/remote-control`) gets it at its next event.
@@ -436,13 +457,13 @@ session**:
 - in a [notification](#notifications) of one waiting session alone, which
   opens it when clicked.
 
-When none of their sessions on a desktop app's PC that reports has a link,
-My machines says how to connect them (updating the app first when it is
-older than 0.3.0, the first to send them). The PowerShell reporter sends
-none. A PC offline shows no link: its sessions are its last known state.
+When none of their sessions on a PC that reports has a link, My machines
+says how to connect them (updating the reporter first when it is older than
+the first to send them: the desktop app 0.3.0, the script's version 10). An
+older script sends none. A PC offline shows no link: its sessions are its last known state.
 
 A `claude` started from inside a connected session's shell inherits its id:
-of a PC's sessions holding one id, the desktop app keeps it on the one
+of a PC's sessions holding one id, the reporter keeps it on the one
 started first, the session it opens. A session that disconnects keeps its
 link until its next event: Claude Code tells a hook nothing when Remote
 Control disconnects, and a waiting session has no event.
@@ -498,7 +519,8 @@ with nothing to say or fails leaves the dialog waiting).
   nothing to say: the terminal's dialog goes on waiting. With the app not
   running, nobody passes the ask, and the terminal alone answers.
 
-The app's PCs only (0.3.0 and later); the PowerShell reporter has none of it.
+The app's PCs only (0.3.0 and later); the PowerShell reporter has none of it
+(it has no tray to pass the asks every 2 seconds).
 
 ## Start work from the Hub
 
@@ -556,7 +578,8 @@ shows it in its side panel too. One button per PC when you have several.
   `new-task.ps1` and what it started are stopped; a failure gives its last
   line, without colours.
 
-The app's PCs only (0.3.0 and later).
+The app's PCs only (0.3.0 and later): each start is confirmed in a dialog on
+the PC, which the PowerShell reporter, running in the background, can't show.
 
 ### Where a started session shows
 

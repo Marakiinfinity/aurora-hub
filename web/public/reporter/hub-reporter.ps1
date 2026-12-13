@@ -7,14 +7,21 @@
   Every minute it lists the worktrees of your Aurora Viewer checkout (the
   ones new-task.ps1 makes in ../work/) and sends, for each: the folder name,
   the branch, the last commit's time and subject, how many files are changed,
-  when one last changed, and how many commits are ahead of origin/main.
-  No paths, no file names, no code. It only reads git: it never changes your
-  repository. A finished task disappears when end-task.ps1 removes its
-  worktree.
+  when one last changed, how many commits are ahead of origin/main and on no
+  remote, the agent rule files main changed since it, and the files it
+  changes that main has (to tell you when someone else changes them too).
+  No other path, no code. It only reads git: it never changes your
+  repository, and never fetches. A finished task disappears when
+  end-task.ps1 removes its worktree. Then it reads where each task stands on
+  the Hub, for its hook to brief your Claude sessions.
 
   It needs a "report" token from the Hub (Settings), which can only send these
-  reports and reads nothing. The token is kept in your own settings folder,
-  never in a repository.
+  reports and read your own tasks' standing. The token is kept in your own
+  settings folder, never in a repository.
+
+  It does what the desktop app's report and hook do (docs/reporter.md on the
+  Hub); answering Claude and starting work from the Hub, which need a dialog
+  on this PC, stay the app's.
 
   Works with Windows PowerShell 5.1 and PowerShell 7 (Windows, Linux, macOS).
 
@@ -28,8 +35,13 @@
   ./hub-reporter.ps1 -InstallHook
   Adds the reporter's hook to your own Claude Code settings (a backup is kept),
   so your Claude sessions show under their task: working, waiting for you, or
-  idle. -UninstallHook removes it. Only the session's state and times are
-  sent: never a prompt or a transcript.
+  idle, with the Hub tools they called and the status their agent set, and
+  start knowing where their task stands. -UninstallHook removes it. Never a
+  prompt or a transcript is sent.
+
+.EXAMPLE
+  ./hub-reporter.ps1 -Brief off
+  Stops briefing Claude sessions on where their task stands (-Brief on: back on).
 
 .EXAMPLE
   ./hub-reporter.ps1 -Status
@@ -822,9 +834,11 @@ function Add-ClaudeHook {
   $file = Get-ClaudeSettingsFile
   Write-Host ''
   Write-Host 'Your Claude Code sessions can show under their task on the Hub: working,'
-  Write-Host 'waiting for you, or idle. Only the state and times are sent: never a prompt'
-  Write-Host "or a transcript. This adds a hook to your own Claude Code settings ($file);"
-  Write-Host 'a copy of the file is kept next to it.'
+  Write-Host 'waiting for you, or idle, with the Hub tools they called (the tool and the'
+  Write-Host 'issue or PR number) and the status their agent set; and they start knowing'
+  Write-Host 'where their task stands on the Hub (-Brief off turns that off). Never a'
+  Write-Host "prompt or a transcript. This adds a hook to your own Claude Code settings"
+  Write-Host "($file); a copy of the file is kept next to it."
   if (-not (Confirm-Step 'Add it?' $true)) {
     Write-Host 'Skipped. Run this script with -InstallHook to add it later.'
     return

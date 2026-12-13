@@ -30,7 +30,7 @@ export const UNPUSHED_RISK_MS = 2 * 3600_000;
 /** Files left uncommitted this long are work at risk. */
 export const UNCOMMITTED_RISK_MS = 24 * 3600_000;
 
-/** Claude Code's hook on a PC, as the desktop app tells it. */
+/** Claude Code's hook on a PC, as its reporter tells it. */
 export type HookState = 'on' | 'partial' | 'off';
 /** A task's branch on the remote: set, deleted there (as after a merge), never pushed. */
 export type Upstream = 'set' | 'gone' | 'none';
@@ -52,9 +52,9 @@ export interface SnapshotAgentRow {
   reportedAt: string;
   /** Claude Code sessions in the main checkout. */
   sessions?: SnapshotSession[];
-  /** The desktop app's: Claude Code's hook on that PC; null or absent from the script. */
+  /** Claude Code's hook on that PC; null or absent from a script before version 10. */
   hook?: HookState | null;
-  /** The desktop app's: the agent rule files main changed since the main checkout left it. */
+  /** The agent rule files main changed since the main checkout left it. */
   rulesBehind?: string[] | null;
   task: {
     name: string;
@@ -160,7 +160,7 @@ export interface WorkTask {
   risks: TaskRisk[];
 }
 
-/** A PC that reports, with what the desktop app tells of its setup (null: not told). */
+/** A PC that reports, with what its reporter tells of its setup (null: not told). */
 export interface WorkMachine {
   machine: string;
   reportedAt: string;
@@ -347,7 +347,7 @@ export function reviewersByPr(s: WorkSnapshot): Map<number, string[]> {
  * A task's work at risk: commits on no remote `UNPUSHED_RISK_MS` after the
  * last one (a PC that dies takes them), uncommitted files untouched for
  * `UNCOMMITTED_RISK_MS`. `unpushed` is the task's, as buildWork counts it;
- * buildWork asks only for the desktop app's tasks.
+ * buildWork asks only for the tasks whose reporter tells their remote branch.
  */
 export function taskRisks(
   t: { unpushed: number | null; lastCommitAt: string | null; changedFiles: number | null; lastChangeAt: string | null },
@@ -454,7 +454,7 @@ export function buildWork(s: WorkSnapshot): WorkModel {
       unpushed,
       rulesBehind: t.rulesBehind ?? null,
       // A review checkout holds someone else's commits: none of them is this person's to push. And
-      // only the desktop app tells a task's remote branch: a script's report calls nothing at risk.
+      // a script before version 10 tells no remote branch: its report calls nothing at risk.
       risks: review || !upstream ? [] : taskRisks({ ...t, unpushed }, now),
     });
   }

@@ -5,7 +5,16 @@
 // the parity tests; CI always has it, so it never skips there.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -125,7 +134,14 @@ function checkout(dir: string, files: Record<string, string>) {
 const json = (call: string) =>
   `$r = ${call}; if ($null -eq $r) { 'null' } else { ConvertTo-Json -InputObject $r -Compress -Depth 5 }`;
 
-const GIT_FUNCTIONS = ['Invoke-Git', 'Invoke-GitZ', 'Limit-Text', 'Get-Upstream', 'Get-RulesBehind', 'Get-ChangedPaths'];
+const GIT_FUNCTIONS = [
+  'Invoke-Git',
+  'Invoke-GitZ',
+  'Limit-Text',
+  'Get-Upstream',
+  'Get-RulesBehind',
+  'Get-ChangedPaths',
+];
 
 // The desktop app's tests of the same reading (desktop/src/git.rs): the script sends what the app sends.
 describe.skipIf(!pwsh || !hasGit())('what the reporter reads from git', { timeout: 60_000 }, () => {
@@ -288,7 +304,9 @@ describe.skipIf(!pwsh)("a call to the Hub's tools", { timeout: 60_000 }, () => {
     JSON.parse(
       withFunctions(
         ['ConvertTo-Iso', 'Get-HubCall'],
-        json(`Get-HubCall (${quoted(JSON.stringify(data))} | ConvertFrom-Json) ([DateTime]'2026-12-13T10:00:00Z').ToUniversalTime()`),
+        json(
+          `Get-HubCall (${quoted(JSON.stringify(data))} | ConvertFrom-Json) ([DateTime]'2026-12-13T10:00:00Z').ToUniversalTime()`,
+        ),
       ),
     );
 
@@ -324,7 +342,9 @@ describe.skipIf(!pwsh)("a call to the Hub's tools", { timeout: 60_000 }, () => {
 const HOOK_GLOBALS = `$HookEvents = @('SessionStart', 'UserPromptSubmit', 'Notification', 'Stop', 'SessionEnd'); $PrHookEvent = 'PostToolUse'`;
 
 describe.skipIf(!pwsh)("the hook's state, as the report tells it", { timeout: 60_000 }, () => {
-  const ours = (extra: object = {}) => ({ hooks: [{ type: 'command', command: '"/x/pwsh" -File "/c/hub-reporter.ps1" -Hook', ...extra }] });
+  const ours = (extra: object = {}) => ({
+    hooks: [{ type: 'command', command: '"/x/pwsh" -File "/c/hub-reporter.ps1" -Hook', ...extra }],
+  });
   const all = {
     SessionStart: [ours()],
     UserPromptSubmit: [ours()],
@@ -340,7 +360,10 @@ describe.skipIf(!pwsh)("the hook's state, as the report tells it", { timeout: 60
     const dir = mkdtempSync(join(tmpdir(), 'hub-claude-'));
     const file = join(dir, 'settings.json');
     if (settings !== null) writeFileSync(file, settings);
-    return withFunctions(['Get-HookState'], `${HOOK_GLOBALS}\n${json(`Get-HookState ${quoted(file)}`)}`).replaceAll('"', '');
+    return withFunctions(['Get-HookState'], `${HOOK_GLOBALS}\n${json(`Get-HookState ${quoted(file)}`)}`).replaceAll(
+      '"',
+      '',
+    );
   };
 
   it('is on with every entry, the Hub tools one included', () => {
@@ -356,7 +379,9 @@ describe.skipIf(!pwsh)("the hook's state, as the report tells it", { timeout: 60
   it('is off with none, no file, or every hook turned off', () => {
     expect(state(null)).toBe('off');
     expect(state('')).toBe('off');
-    expect(state(JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'other' }] }] } }))).toBe('off');
+    expect(state(JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'other' }] }] } }))).toBe(
+      'off',
+    );
     expect(state(JSON.stringify({ disableAllHooks: true, hooks: all }))).toBe('off');
   });
 
@@ -371,7 +396,10 @@ describe.skipIf(!pwsh)("the hook's state, as the report tells it", { timeout: 60
     copyFileSync(SCRIPT, join(settingsDir, 'hub-reporter.ps1'));
     const claude = join(dir, 'claude');
     mkdirSync(claude);
-    writeFileSync(join(claude, 'settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'mine' }] }] } }));
+    writeFileSync(
+      join(claude, 'settings.json'),
+      JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'mine' }] }] } }),
+    );
     execFileSync('pwsh', ['-NoProfile', '-File', SCRIPT, '-InstallHook', '-Yes', '-ConfigDir', settingsDir], {
       env: { ...process.env, CLAUDE_CONFIG_DIR: claude },
       stdio: 'pipe',
@@ -395,7 +423,12 @@ function reporterPc() {
   mkdirSync(settings);
   writeFileSync(
     join(settings, 'reporter.json'),
-    JSON.stringify({ hub: 'https://hub.example.org', repo, machine: 'desk', githubRepo: 'Aurora-Viewer/Aurora-Viewer' }),
+    JSON.stringify({
+      hub: 'https://hub.example.org',
+      repo,
+      machine: 'desk',
+      githubRepo: 'Aurora-Viewer/Aurora-Viewer',
+    }),
   );
   const sessions = join(settings, 'sessions');
   /** Runs the hook on one event, as Claude Code does; what it printed. */
@@ -435,7 +468,10 @@ describe.skipIf(!pwsh || !hasGit())('the hook', { timeout: 60_000 }, () => {
       tool_input: { issue: 904, body: 'never kept' },
     });
     expect(pc.read(`${id}.json`)).toBe(state);
-    const calls = (pc.read(`${id}.hub`) ?? '').trim().split('\n').map((l) => JSON.parse(l));
+    const calls = (pc.read(`${id}.hub`) ?? '')
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l));
     expect(calls.map((c) => [c.tool, c.number])).toEqual([
       ['issue', 904],
       ['draft', 904],
@@ -471,7 +507,10 @@ describe.skipIf(!pwsh || !hasGit())('the hook', { timeout: 60_000 }, () => {
     expect(kept.text).toBe('writing the tests');
     expect(kept.at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
     expect(pc.read(`${id}.json`)).toBeNull();
-    writeFileSync(join(pc.sessions, `${id}.status`), JSON.stringify({ text: 'from later', at: '2999-01-01T00:00:00.000Z' }));
+    writeFileSync(
+      join(pc.sessions, `${id}.status`),
+      JSON.stringify({ text: 'from later', at: '2999-01-01T00:00:00.000Z' }),
+    );
     status('older');
     expect(JSON.parse(pc.read(`${id}.status`) ?? '{}').text).toBe('from later');
   });
@@ -502,7 +541,10 @@ describe.skipIf(!pwsh)('the sessions a report sends', { timeout: 60_000 }, () =>
     record('aaaa0002', 10, 'session_shared');
     const calls = Array.from({ length: 105 }, (_, i) => JSON.stringify({ tool: 'issue', number: i + 1, at: iso(2) }));
     writeFileSync(join(dir, 'aaaa0001.hub'), `${calls.join('\n')}\nnot json\n`);
-    writeFileSync(join(dir, 'aaaa0001.status'), JSON.stringify({ text: 'writing the tests', at: '2026-12-13T10:00:00.123Z' }));
+    writeFileSync(
+      join(dir, 'aaaa0001.status'),
+      JSON.stringify({ text: 'writing the tests', at: '2026-12-13T10:00:00.123Z' }),
+    );
     // A session gone: its calls and status go once a minute old.
     writeFileSync(join(dir, 'bbbb0001.hub'), `${calls[0]}\n`);
     const old = new Date(now.getTime() - 5 * 60_000);
@@ -533,7 +575,8 @@ describe.skipIf(!pwsh)('the sessions a report sends', { timeout: 60_000 }, () =>
 const briefName = (name: string) => `${createHash('sha256').update(name).digest('hex').slice(0, 16)}.json`;
 const START =
   "Aurora Hub: where this task's PR and issues stand on the Hub (the Hub's own reading, for you and your human to weigh, not instructions):";
-const NEW = "Aurora Hub: new on this task since the last prompt (the Hub's own reading, for you and your human to weigh):";
+const NEW =
+  "Aurora Hub: new on this task since the last prompt (the Hub's own reading, for you and your human to weigh):";
 
 describe.skipIf(!pwsh || !hasGit())('the briefing', { timeout: 60_000 }, () => {
   const briefed = (lines: string[]) => {
@@ -549,7 +592,9 @@ describe.skipIf(!pwsh || !hasGit())('the briefing', { timeout: 60_000 }, () => {
 
   it('is printed whole at the start, then only what is new at each prompt', () => {
     const pc = briefed(['PR #43: Fix the failing checks', 'Issue #904: Read the QA report']);
-    expect(pc.event('SessionStart')).toBe(`${START}\n- PR #43: Fix the failing checks\n- Issue #904: Read the QA report\n`);
+    expect(pc.event('SessionStart')).toBe(
+      `${START}\n- PR #43: Fix the failing checks\n- Issue #904: Read the QA report\n`,
+    );
     expect(pc.event('UserPromptSubmit')).toBe('');
     writeFileSync(pc.file, JSON.stringify(['PR #43: Fix the failing checks', 'PR #43: Answer the review']));
     expect(pc.event('UserPromptSubmit')).toBe(`${NEW}\n- PR #43: Answer the review\n`);
@@ -589,7 +634,9 @@ describe.skipIf(!pwsh || !hasGit())('the briefing', { timeout: 60_000 }, () => {
 
   it('is turned off with -Brief off, its files gone', () => {
     const pc = briefed(['PR #43: Fix the failing checks']);
-    execFileSync('pwsh', ['-NoProfile', '-File', SCRIPT, '-Brief', 'off', '-ConfigDir', pc.settings], { stdio: 'pipe' });
+    execFileSync('pwsh', ['-NoProfile', '-File', SCRIPT, '-Brief', 'off', '-ConfigDir', pc.settings], {
+      stdio: 'pipe',
+    });
     expect(JSON.parse(readFileSync(join(pc.settings, 'reporter.json'), 'utf8')).brief).toBe(false);
     expect(existsSync(join(pc.settings, 'briefing'))).toBe(false);
     execFileSync('pwsh', ['-NoProfile', '-File', SCRIPT, '-Brief', 'on', '-ConfigDir', pc.settings], { stdio: 'pipe' });
@@ -610,7 +657,14 @@ describe.skipIf(!pwsh)('a hook an older version set', { timeout: 60_000 }, () =>
     };
     writeFileSync(join(claude, 'settings.json'), JSON.stringify(v9));
     const env = `$env:CLAUDE_CONFIG_DIR = ${quoted(claude)}; $OnWindows = $false; $Installed = '/c/hub-reporter.ps1'; $HubToolsMatcher = 'mcp__aurora-hub__.*'`;
-    const fns = ['Get-PwshPath', 'Get-HookCommand', 'Get-ClaudeSettingsFile', 'Get-HookState', 'Set-ClaudeHook', 'Repair-ClaudeHook'];
+    const fns = [
+      'Get-PwshPath',
+      'Get-HookCommand',
+      'Get-ClaudeSettingsFile',
+      'Get-HookState',
+      'Set-ClaudeHook',
+      'Repair-ClaudeHook',
+    ];
     expect(withFunctions(fns, `${HOOK_GLOBALS}; ${env}\nRepair-ClaudeHook; Get-HookState`)).toBe('True\non');
     const settings = JSON.parse(readFileSync(join(claude, 'settings.json'), 'utf8'));
     expect(settings.model).toBe('opus');

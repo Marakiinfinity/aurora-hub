@@ -1,6 +1,7 @@
 // "Open this session" (C1): a Claude session connected to Remote Control
 // opens at claude.ai/code/<its id>, for its owner's claude.ai account alone.
-// The desktop app's hook keeps the id while the session is connected, the
+// The reporter's hook (the desktop app's, or hub-reporter.ps1's from version
+// 10) keeps the id while the session is connected, the
 // report sends it, and only GET /api/work/links gives it back: to the
 // session's owner, never in the snapshot (src/widgets/snapshot.ts).
 
