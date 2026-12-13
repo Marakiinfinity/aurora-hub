@@ -500,6 +500,8 @@ export async function registerPages(app: FastifyInstance, o: PagesOptions) {
       !!o.mayTake &&
       i.state === 'open' &&
       !isEpic(i) &&
+      // Someone holds it (a claim counts): nobody may take it, so the check isn't run.
+      !i.assignees.length &&
       (await o.mayTake(req.user, n));
     return { ...detail, github, qaPick, claimable };
   });

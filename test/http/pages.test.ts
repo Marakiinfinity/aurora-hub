@@ -268,6 +268,7 @@ describe('the page routes', () => {
   it("say on an issue's panel whether the reader may claim it, and so start it on a PC", async () => {
     for (const i of [
       issue(25, { parent: 20, status: 'Todo' }),
+      issue(26, { parent: 20, status: 'Todo' }),
       issue(27, { parent: 20, status: 'Triage' }),
       issue(28, { parent: 20, status: 'Todo', closed: true }),
     ])
@@ -277,9 +278,13 @@ describe('the page routes', () => {
     expect((await read('/api/issues/25')).json().claimable).toBe(true);
     // A token's read claims nothing.
     expect((await get('/api/issues/25')).json().claimable).toBe(false);
-    // Someone on it, in Triage, closed, an epic, or offered to nobody: nothing to claim.
+    // Hers on GitHub, in Triage, closed, an epic, or offered to nobody: nothing to claim.
     for (const n of [21, 27, 28, 20, 24])
       expect((await read(`/api/issues/${n}`)).json().claimable, `#${n}`).toBe(false);
+    // Bob's claim: his, not hers to take.
+    await claimIssue(db, 26, 'bob');
+    await widgets.refresh();
+    expect((await read('/api/issues/26')).json().claimable).toBe(false);
     // Hers once claimed: the panel's Start on my PC, no Claim.
     await claimIssue(db, 25, 'alice');
     await widgets.refresh();

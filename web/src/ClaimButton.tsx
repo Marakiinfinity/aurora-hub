@@ -3,13 +3,14 @@ import { put } from './Priorities';
 
 /**
  * Claims an issue open in a dev's areas, offered to them, highlighted for them, or free under an epic,
- * as Contribute does (src/http/take.ts): theirs at the next push, and its panel read again.
+ * as Contribute does (src/http/take.ts): theirs at the next push, and its panel read again either way.
  */
 export function ClaimButton({ n }: { n: number }) {
   const qc = useQueryClient();
   const claim = useMutation({
     mutationFn: () => put(`/api/contribute/claims/${n}`, {}),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['issue', n] }),
+    // Claimed, or refused (someone took it first): its panel says who holds it now.
+    onSettled: () => qc.invalidateQueries({ queryKey: ['issue', n] }),
   });
   return (
     <>
