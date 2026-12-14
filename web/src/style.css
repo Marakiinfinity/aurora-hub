@@ -2359,6 +2359,10 @@ summary.fold:hover::before {
     top: -2px;
     right: -6px;
   }
+  /* In the rail's role menu, the count after its role's name, as in the buttons it stands for. */
+  .side .rail-role-menu .nav-count {
+    position: static;
+  }
 }
 
 /* A phone, the tab bar and the menu: under 600 px, or a touch screen under 720. A desktop
