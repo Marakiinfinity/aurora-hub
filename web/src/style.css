@@ -2221,10 +2221,12 @@ summary.fold:hover::before {
   /* A target of 24 px at least (WCAG 2.5.8): the dot alone is 20. */
   min-height: 24px;
 }
-/* An entry's name beside the rail (web/src/Sidebar.tsx RailTip): it floats, so it has the shadow. */
+/* An entry's name beside the rail (web/src/Sidebar.tsx RailTip), on the top layer: it floats,
+   so it has the shadow. */
 .rail-tip {
   position: fixed;
-  z-index: 3;
+  inset: auto;
+  margin: 0;
   transform: translateY(-50%);
   padding: var(--sp-1) var(--sp-2);
   border: 1px solid var(--surface-2);
@@ -2236,9 +2238,7 @@ summary.fold:hover::before {
   white-space: nowrap;
   pointer-events: none;
 }
-.rail-tip[hidden] {
-  display: none;
-}
+
 .content {
   min-width: 0;
 }

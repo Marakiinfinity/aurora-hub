@@ -49,7 +49,10 @@ test('under 1200 px the sidebar is a rail of icons, each still named', async ({ 
   await expect(board.locator('.nav-label')).toHaveCSS('position', 'absolute');
   // Its name beside it under the pointer and on keyboard focus, not only in a slow tooltip.
   await board.hover();
-  await expect(page.locator('.rail-tip')).toHaveText('Board');
+  const tip = page.locator('.rail-tip');
+  await expect(tip).toHaveText('Board');
+  // On the top layer, over the page: the sticky sidebar's own z-index would leave it under the page.
+  expect(await tip.evaluate((el) => el.matches(':popover-open'))).toBe(true);
 });
 
 test('a short window keeps Settings in sight, and a skip link leads past the sidebar', async ({ page }) => {

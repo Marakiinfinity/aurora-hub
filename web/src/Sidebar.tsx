@@ -201,7 +201,15 @@ function RailRoles(p: ShellProps['roleView']) {
 function RailTip() {
   const [tip, setTip] = useState<{ text: string; top: number; left: number } | null>(null);
   const shown = useRef<HTMLElement | null>(null);
-  const ref = useRef<HTMLSpanElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  // On the top layer: the sidebar is sticky, so its own z-index can't lift the name over the page.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const open = el.matches(':popover-open');
+    if (tip && !open) el.showPopover();
+    if (!tip && open) el.hidePopover();
+  }, [tip]);
   useEffect(() => {
     const side = ref.current?.closest<HTMLElement>('.side');
     if (!side) return;
@@ -242,15 +250,15 @@ function RailTip() {
     };
   }, []);
   return (
-    <span
+    <div
       ref={ref}
+      popover="manual"
       className="rail-tip"
       aria-hidden
-      hidden={!tip}
       style={tip ? { top: tip.top, left: tip.left } : undefined}
     >
       {tip?.text}
-    </span>
+    </div>
   );
 }
 
