@@ -62,3 +62,14 @@ test('the signed-in person comes first in Work in progress', async ({ page }) =>
   await expect(work.locator('.person').first()).toContainText('tester');
   await expect(work.locator('.person.me .person-head .tag')).toHaveText('you');
 });
+
+test("on a phone the board's lists are a menu, not a wall of chips", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/board');
+  const board = card(page, 'Board');
+  const menu = board.getByRole('combobox', { name: 'Board list' });
+  await expect(menu).toBeVisible();
+  await expect(board.getByRole('button', { name: /^Todo/ })).toBeHidden();
+  await menu.selectOption('Todo');
+  await expect(page).toHaveURL(/list=Todo/);
+});

@@ -481,7 +481,8 @@ code {
   .filter-row .chips:not(.saved-views) {
     display: none;
   }
-  .chips-menu {
+  /* Above the base rule's display: none, which comes later in the file. */
+  .filter-bar .chips-menu {
     display: block;
     padding: var(--sp-2);
     border: 0;
