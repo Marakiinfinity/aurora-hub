@@ -507,15 +507,6 @@ code {
     white-space: normal;
   }
 }
-@media (pointer: coarse) {
-  .chip,
-  .filter-row .segmented label,
-  .page-head > .icon-button,
-  .row-end .button,
-  .chips-menu {
-    min-height: 44px;
-  }
-}
 /* A touch screen: the row's small buttons (a star, a stage's hint, an avatar) take a thumb, their
    look unchanged. */
 @media (pointer: coarse) {
@@ -942,6 +933,10 @@ code {
 }
 .button:hover:not(:disabled) {
   background: var(--hover);
+}
+/* A button whose part is open (Accept, Send back): the selection's level, not a second primary. */
+.button.active {
+  background: var(--surface-3);
 }
 .button:active:not(:disabled) {
   background: var(--press);
@@ -4339,6 +4334,8 @@ a.person-link:hover {
   background: var(--surface-1);
 }
 .plan-table-wrap {
+  /* Its cells' hidden labels are placed inside it, not past a phone's edge (the page panned sideways). */
+  position: relative;
   overflow-x: auto;
 }
 .plan-table {
@@ -4824,13 +4821,18 @@ li.my-pr:focus-visible {
   align-items: center;
   justify-content: space-between;
   align-self: stretch;
+  /* A part's name, as a Pulse tile's (docs/design.md, "Type"). */
   color: var(--muted);
-  font-size: var(--fs-13);
+  font-size: var(--fs-12);
   font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 .team-tile-number {
+  /* A figure, drawn tight as Pulse's. */
   font-size: var(--fs-28);
-  font-weight: 700;
+  font-weight: 600;
+  letter-spacing: -0.022em;
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
@@ -4841,7 +4843,12 @@ li.my-pr:focus-visible {
 .team-section {
   margin-bottom: var(--sp-5);
 }
-.team-section h2,
+.team-section h2 {
+  /* A section's title, as on every page (16/600). */
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-16);
+  font-weight: 600;
+}
 .team-group h3,
 .sheet-section h3 {
   margin: 0 0 var(--sp-2);
@@ -4873,6 +4880,10 @@ li.my-pr:focus-visible {
 /* In a person's sheet, on the panel's own surface: a step lighter. */
 .team-panel .group-row {
   background: var(--surface-2);
+}
+/* On it a quiet word is muted, not muted-dim, which reads at 4.3:1 in the light theme. */
+.team-panel .group-row .muted {
+  color: var(--muted);
 }
 .team-panel .group-row + .group-row {
   border-top-color: var(--surface-1);
@@ -4941,6 +4952,9 @@ label.group-row {
   margin: 0;
   border-radius: var(--radius);
   background: var(--surface-2);
+  /* Its track shows on any row, off too: an edge at 3:1. */
+  outline: 1px solid var(--muted-dim);
+  outline-offset: -1px;
   appearance: none;
   cursor: pointer;
   transition: background 0.15s;
@@ -4960,6 +4974,7 @@ label.group-row {
 }
 .switch:checked {
   background: var(--violet);
+  outline-color: var(--violet);
 }
 .switch:checked::after {
   left: 19px;
@@ -6802,6 +6817,10 @@ button.hp-opt:hover {
 .lane-swatch.lane-off {
   border: 1px dashed var(--muted-dim);
 }
+/* No session: the legend's swatch outlined, as the lane's own background can't show on the card. */
+.lane-swatch.lane-none {
+  border: 1px solid var(--muted-dim);
+}
 .lane-swatch.lane-pr-opened,
 .lane-swatch.lane-pr-merged {
   width: 3px;
@@ -6856,8 +6875,12 @@ button.hp-opt:hover {
   bottom: 0;
 }
 .lane-idle {
+  /* 3:1 against the lane, and thinner than working: told apart by its height too, not its colour alone. */
   background: var(--muted-dim);
-  opacity: 0.55;
+}
+.lane-seg.lane-idle {
+  top: 5px;
+  bottom: 5px;
 }
 .lane-none {
   background: var(--surface-2);
@@ -7044,4 +7067,28 @@ button.hp-opt:hover {
   align-items: center;
   gap: var(--sp-2);
   margin: var(--sp-2) 0;
+}
+
+/* A touch screen: the controls take a thumb (44 px), last so it wins over each control's own size. */
+@media (pointer: coarse) {
+  :root
+    :is(
+      .chip,
+      .segmented label,
+      .segmented button,
+      .page-head > .icon-button,
+      .row-end .button,
+      .chips-menu,
+      .team-chip,
+      .tab-link,
+      .button,
+      .icon-button,
+      select.field
+    ) {
+    min-height: 44px;
+  }
+  :root .icon-button {
+    min-width: 44px;
+    justify-content: center;
+  }
 }

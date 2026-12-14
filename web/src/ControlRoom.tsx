@@ -361,13 +361,13 @@ function Cards({ cards: c }: { cards: ControlRoomModel['cards'] }) {
         <span className="muted">
           last 7 days: {qa.tested} tested, {qa.arrived} arrived
         </span>
-        <span className={behind > 0 ? 'tone-warn' : 'muted'}>
+        <span className={behind > 0 ? 'tone-amber' : 'muted'}>
           {behind > 0 ? `QA is falling behind by ${behind} this week` : 'QA is keeping up'}
         </span>
       </Tile>
       <Tile name="Bugs in vs out" to="/board" label="Board">
         <span className="tile-line">
-          <Big tone={net > 0 ? 'warn' : net < 0 ? 'success' : undefined}>{net > 0 ? `+${net}` : net}</Big>
+          <Big tone={net > 0 ? 'amber' : net < 0 ? 'success' : undefined}>{net > 0 ? `+${net}` : net}</Big>
         </span>
         <span className="muted">open bugs, last {bugs.days} d</span>
         <span className="muted">
@@ -385,7 +385,7 @@ function Cards({ cards: c }: { cards: ControlRoomModel['cards'] }) {
             ? `reports since the ${day(crashes.build.publishedAt)} nightly (${crashes.previous} ${crashes.previousBuild ? `from ${day(crashes.previousBuild.publishedAt)}'s` : 'the week before'})`
             : `reports in 7 days (${crashes.previous} the week before)`}
         </span>
-        <span className={crashes.newSignatures ? 'tone-warn' : 'muted'}>
+        <span className={crashes.newSignatures ? 'tone-amber' : 'muted'}>
           {plural(crashes.newSignatures, 'new signature')}
         </span>
         {crashes.top ? (
@@ -466,13 +466,8 @@ function PlanActions({
       {i.reason === 'offer-next' && who ? (
         <>
           {readOnly ? null : (
-            <button
-              type="button"
-              className="button primary"
-              data-writes=""
-              disabled={busy}
-              onClick={() => onOffer(n, who)}
-            >
+            // One of many rows: a plain button, the page keeps no primary of its own.
+            <button type="button" className="button" data-writes="" disabled={busy} onClick={() => onOffer(n, who)}>
               Offer #{n} to {who}
             </button>
           )}

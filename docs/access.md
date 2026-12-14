@@ -255,7 +255,7 @@ shown to planners only (the old `/plan/access` and `/plan/priorities` lead
 to it). A large title with how many people and how many have signed in,
 and a search through the roster; the cards (**Highlighted**, which opens
 its list); the **Priorities** (the [Team Focus](priorities.md#the-team-focus),
-**Reviews First** and **Suggest Open Issues**); then four tabs, each with
+**Reviews first** and **Suggest open issues**); then four tabs, each with
 its own address:
 
 - **People** (`/plan/team`): the [roster](#the-roster) (the teams' members
@@ -264,15 +264,15 @@ its own address:
   or assigned labels and epics, grouped by their highest role (Planners,
   Maintainers, Devs, QA, Contributors), with chips to show one group. A
   row shows their name (with the Aurora wolf for devs and above), roles
-  (and Reviewer), how they get in, Full Access or Custom Access when not
+  (and Reviewer), how they get in, Full access or Custom access when not
   their roles', their reviewer of record, their
   [assigned labels and epics](priorities.md#assigned-labels-and-epics) (one
   someone else has too in amber), their weekly reviews and last sign-in. A
   row opens their **sheet**: their roles and ways in, links to their page
-  and to View As; their **Access** (Role Default, or Customized with their
+  and to View as; their **Access** (Role default, or Customized with their
   exceptions as tags: **Customize** sets them, each level "As their roles"
   or another, and labels they also see; the bin removes them), their role
-  when they are let in by their login (**Change Role**); their assigned
+  when they are let in by their login (**Change role**); their assigned
   labels and epics (edited with a preview of the order); and their
   **Reviews**. Their [nickname](#nicknames-and-custom-roles) opens the
   sheet and their custom role closes it.
@@ -282,7 +282,7 @@ its own address:
   it changes; the pencil sets the labels a role sees whatever its levels. A
   role without a rule shows Their own everywhere; the Planner row is
   locked to everything.
-- **Sign-In** (`/plan/team/sources`): the sign-in teams (who added it,
+- **Sign-in** (`/plan/team/sources`): the sign-in teams (who added it,
   hub.config.yaml for the config's, and when), each with its role: **Add a
   team** picks one of the organisation's teams (read from GitHub) and gives
   it one of the roles (Planner makes its members planners), the pencil

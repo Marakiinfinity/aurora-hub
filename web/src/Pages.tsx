@@ -1148,7 +1148,7 @@ function ClaimOnGithub({ state }: { state: NonNullable<ClaimedIssue['github']> }
   const allow = state === 'hub-only' && !!me?.grant && !me.grant.given;
   const [tone, text, title] = {
     queued: ['tone-muted', 'assigning on GitHub…', 'The Hub is assigning you on GitHub'],
-    assigned: ['tone-success', 'assigned on GitHub', 'You are its assignee on GitHub'],
+    assigned: ['tone-muted', 'assigned on GitHub', 'You are its assignee on GitHub'],
     'hub-only': [
       'tone-warn',
       'not assigned on GitHub',

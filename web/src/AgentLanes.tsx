@@ -13,6 +13,7 @@ import { useOpenPr } from './PrPanel';
 import { prPath, signIn } from './route';
 import { setPageTitle } from './title';
 import type { Lane, LaneSegment, LaneState, LanesModel, SpanPlace } from './types';
+import { Pending } from './widgets';
 
 const SPANS = [
   { days: 1, label: '24 hours' },
@@ -159,9 +160,9 @@ export function AgentsPage() {
   );
   if (!data)
     return (
-      <div className="page agents-page">
-        <p className="muted">{error ? `The lanes could not be read (${(error as Error).message}).` : 'Loading…'}</p>
-      </div>
+      <main className="page agents-page">
+        <Pending error={error} />
+      </main>
     );
   const since = Date.parse(data.since);
   const now = Date.parse(data.now);
@@ -169,7 +170,7 @@ export function AgentsPage() {
   const count = (s: LaneState) => lanes.filter((l) => l.current === s).length;
   const spanText = SPANS.find((s) => s.days === data.days)?.label ?? `${data.days} days`;
   return (
-    <div className="page agents-page">
+    <main className="page agents-page">
       <div className="agents-head">
         <p className="muted agents-lead">
           {data.team ? "The team's PCs" : 'Your PCs'} that run a reporter, their Claude sessions over the last{' '}
@@ -225,6 +226,6 @@ export function AgentsPage() {
           reporter: <a href="/machines">My machines</a> tells how to set one up.
         </p>
       )}
-    </div>
+    </main>
   );
 }

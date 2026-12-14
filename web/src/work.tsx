@@ -299,7 +299,7 @@ function Task({ task, model, now, login }: { task: WorkTask; model: WorkModel; n
           </a>
           {task.review.author ? <span className="author">by {task.review.author}</span> : null}
           {task.review.postedAt ? (
-            <span className="tag tone-success" title="Their review comment is on GitHub">
+            <span className="tag tone-muted" title="Their review comment is on GitHub">
               review posted <Ago at={task.review.postedAt} />
             </span>
           ) : (

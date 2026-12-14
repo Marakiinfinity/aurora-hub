@@ -1,12 +1,12 @@
 // Access, on the Team page: a planner gives the QA role its rule in the
 // access table, and a QA signing in sees only what it shows; a person's
-// exceptions in their sheet; the ways in (Sign-In: teams and logins),
+// exceptions in their sheet; the ways in (Sign-in: teams and logins),
 // each with one of the fixed roles.
 
 import { expect, type Page, test } from '@playwright/test';
 
 /** The Team page, from the sidebar's foot, at a tab. */
-async function team(page: Page, tab?: 'Access' | 'Sign-In' | 'History' | 'People') {
+async function team(page: Page, tab?: 'Access' | 'Sign-in' | 'History' | 'People') {
   await page.getByRole('link', { name: 'Team: who signs in, the Team Focus, who sees what' }).click();
   const pane = page.getByRole('region', { name: 'Team' });
   if (tab) await pane.getByRole('link', { name: tab, exact: true }).click();
@@ -73,12 +73,12 @@ test("a planner gives someone an exception to their roles' rule in their side pa
   await page.goto('/auth/login');
   await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
   const pane = await team(page);
-  const row = pane.getByRole('button', { name: 'Open someone' });
-  await expect(row).not.toContainText('Custom Access');
+  const row = pane.locator('.team-row[title="@someone"]');
+  await expect(row).not.toContainText('Custom access');
   await row.click();
   const panel = page.getByRole('dialog', { name: 'someone' });
-  await expect(panel).toContainText('Role Default');
-  await panel.getByRole('button', { name: 'Give someone an exception' }).click();
+  await expect(panel).toContainText('Role default');
+  await panel.getByRole('button', { name: "Customize someone's access" }).click();
   // Their roles' level first: the dev's.
   await expect(panel.getByLabel('PRs level').locator('option').first()).toHaveText(
     'As their roles (their own, labels and Team Focus)',
@@ -89,11 +89,11 @@ test("a planner gives someone an exception to their roles' rule in their side pa
   await expect(panel.locator('.access .tag')).toHaveText(['PRs none', 'QA all']);
   await expect(panel).toContainText('Customized');
   // The roster's row says so too.
-  await expect(row).toContainText('Custom Access');
+  await expect(row).toContainText('Custom access');
 
   page.once('dialog', (d) => d.accept());
   await panel.getByRole('button', { name: "Remove someone's exceptions" }).click();
-  await expect(panel).toContainText('Role Default');
+  await expect(panel).toContainText('Role default');
   await panel.getByRole('button', { name: 'Close' }).click();
   const log = await history(page);
   await expect(log).toContainText("tester set someone's exceptions: PRs none, QA all");
@@ -156,7 +156,7 @@ test('a QA sees their QA work and the issues their rule lists, and nothing else'
 test('a planner adds a sign-in team, changes its role and removes it', async ({ page }) => {
   await page.goto('/auth/login');
   await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
-  const pane = await team(page, 'Sign-In');
+  const pane = await team(page, 'Sign-in');
   const teams = pane.locator('.rules').first();
   await expect(teams.locator('li')).toHaveCount(2);
   // The config's teams, added at start, are changed here like any other.
@@ -188,7 +188,7 @@ test('a planner adds a sign-in team, changes its role and removes it', async ({ 
   const roles = pane.locator('.access-table tbody tr');
   await pane.getByRole('link', { name: 'Access', exact: true }).click();
   await expect(roles.filter({ has: page.locator('b', { hasText: /^QA$/ }) })).toContainText('team QA, team QA Mac');
-  await pane.getByRole('link', { name: 'Sign-In', exact: true }).click();
+  await pane.getByRole('link', { name: 'Sign-in', exact: true }).click();
 
   await pane.getByRole('button', { name: "Change the QA Mac team's role" }).click();
   await pane.getByLabel('Role', { exact: true }).selectOption({ label: 'Contributor' });
@@ -209,7 +209,7 @@ test('a planner lets someone outside the teams sign in by their login, offers th
 }) => {
   await page.goto('/auth/login');
   await expect(page.locator('.live')).toHaveAttribute('data-socket', 'live');
-  const pane = await team(page, 'Sign-In');
+  const pane = await team(page, 'Sign-in');
   await expect(pane.getByText('Nobody yet.')).toBeVisible();
   await pane.getByRole('button', { name: 'Add a login' }).click();
   await expect(pane.getByLabel('Role', { exact: true })).toHaveValue('contributor');
@@ -281,7 +281,7 @@ test('a planner lets someone outside the teams sign in by their login, offers th
 
   // Their assigned labels, set in their sheet, offer them the Todo issues carrying one.
   const roster = await team(page, 'People');
-  await roster.getByRole('button', { name: 'Open Cleo' }).click();
+  await roster.locator('.team-row[title="@Cleo"]').click();
   const panel = page.getByRole('dialog', { name: 'Cleo' });
   await panel.getByRole('button', { name: 'Assign labels and epics to Cleo' }).click();
   await panel.getByRole('combobox', { name: 'Add a label' }).fill('good first issue');
@@ -296,7 +296,7 @@ test('a planner lets someone outside the teams sign in by their login, offers th
       timeout: 1000,
     });
   }).toPass({ timeout: 10_000 });
-  await pane.getByRole('link', { name: 'Sign-In', exact: true }).click();
+  await pane.getByRole('link', { name: 'Sign-in', exact: true }).click();
 
   page.once('dialog', (d) => d.accept());
   await pane.getByRole('button', { name: 'Take Cleo off the list' }).click();
@@ -308,4 +308,12 @@ test('a planner lets someone outside the teams sign in by their login, offers th
   // Signed out at once.
   expect((await them.request.get('/api/me')).status()).toBe(401);
   await theirs.close();
+});
+
+test("the Access tab fits a phone: its table scrolls in its box, the page doesn't pan", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/auth/login?next=/plan/team/access');
+  await expect(page.locator('.plan-table')).toBeVisible();
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(wide).toBe(0);
 });

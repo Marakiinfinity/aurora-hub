@@ -159,7 +159,7 @@ export function AccessSources({ a, data }: { a: AccessState; data: AccessAnswer 
                   · added by {t.addedBy}, <Since at={t.addedAt} />
                 </span>
               </span>
-              <span className="tag tone-violet">{ROLE_TITLES[t.role as Role] ?? t.role}</span>
+              <span className="tag tone-muted">{ROLE_TITLES[t.role as Role] ?? t.role}</span>
               <button
                 type="button"
                 className="icon-button"
@@ -235,7 +235,7 @@ export function AccessSources({ a, data }: { a: AccessState; data: AccessAnswer 
                     · added by {l.addedBy}, <Since at={l.addedAt} />
                   </span>
                 </span>
-                <span className="tag tone-violet">{ROLE_TITLES[l.role as Role] ?? l.role}</span>
+                <span className="tag tone-muted">{ROLE_TITLES[l.role as Role] ?? l.role}</span>
                 <button
                   type="button"
                   className="icon-button"
@@ -387,7 +387,7 @@ export function PersonAccess({ a, data, login }: { a: AccessState; data: AccessA
           <div className="group-row">
             <IconShieldCheckFilled size={20} className="group-icon" aria-hidden />
             <span className="group-text">
-              <span className="group-title">Full Access</span>
+              <span className="group-title">Full access</span>
               <span className="group-line">Planners see everything.</span>
             </span>
           </div>
@@ -396,7 +396,7 @@ export function PersonAccess({ a, data, login }: { a: AccessState; data: AccessA
             <div className="group-row">
               <IconShieldCheckFilled size={20} className="group-icon" aria-hidden />
               <span className="group-text">
-                <span className="group-title">{p.exceptions ? 'Customized' : 'Role Default'}</span>
+                <span className="group-title">{p.exceptions ? 'Customized' : 'Role default'}</span>
                 <span className="group-line">
                   {p.exceptions ? (
                     <ExceptionTags ex={p.exceptions} />
@@ -409,7 +409,7 @@ export function PersonAccess({ a, data, login }: { a: AccessState; data: AccessA
                 <button
                   type="button"
                   className="button"
-                  aria-label={p.exceptions ? `Edit ${p.login}'s exceptions` : `Give ${p.login} an exception`}
+                  aria-label={`Customize ${p.login}'s access`}
                   onClick={() => setEditing('exceptions')}
                 >
                   Customize
@@ -448,19 +448,20 @@ export function PersonAccess({ a, data, login }: { a: AccessState; data: AccessA
             <div className="group-row">
               <IconLogin2 size={20} className="group-icon" aria-hidden />
               <span className="group-text">
-                <span className="group-title">Signed In by Login</span>
+                <span className="group-title">Signed in by login</span>
                 <span className="group-line">
                   Added by {listed.addedBy}, <Since at={listed.addedAt} />
                 </span>
               </span>
-              <span className="tag tone-violet">{ROLE_TITLES[listed.role as Role] ?? listed.role}</span>
+              <span className="tag tone-muted">{ROLE_TITLES[listed.role as Role] ?? listed.role}</span>
               <button
                 type="button"
                 className="button"
-                aria-label={`Change ${listed.login}'s role`}
+                // Its name starts with what it says (WCAG 2.5.3).
+                aria-label={`Change role of ${listed.login}`}
                 onClick={() => setEditing('role')}
               >
-                Change Role
+                Change role
               </button>
             </div>
             {editing === 'role' ? (

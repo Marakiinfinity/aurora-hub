@@ -382,7 +382,7 @@ const REASONS: Record<WorkItem['reason'], { text: string; tone?: Tone; theirs?: 
   'no-answer': { text: 'Nudge the reporter, or close it', tone: 'amber', theirs: 'No answer' },
   'todo-untouched': { text: 'Check on it', tone: 'amber', theirs: 'Untouched' },
   'offer-quiet': { text: 'Offer it to someone else', tone: 'amber', theirs: 'Offer not taken' },
-  'offer-next': { text: 'Offer them the next issue', tone: 'teal', theirs: 'Free for the next issue' },
+  'offer-next': { text: 'Offer them the next issue', tone: 'amber', theirs: 'Free for the next issue' },
   'blocked-session': { text: 'Unblock them', tone: 'danger', theirs: 'Someone blocked' },
   'stuck-pr': { text: 'Unstick it', tone: 'danger', theirs: 'Stuck' },
   'stuck-issue': { text: 'Check on it', tone: 'danger', theirs: 'Untouched' },

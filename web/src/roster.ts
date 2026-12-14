@@ -10,7 +10,7 @@ export const ROSTER_GROUPS = [
   { key: 'qa', name: 'QA' },
   { key: 'community', name: 'Community' },
   { key: 'contributor', name: 'Contributors' },
-  { key: 'none', name: 'No Role' },
+  { key: 'none', name: 'No role' },
 ] as const;
 
 export type RosterGroup = (typeof ROSTER_GROUPS)[number]['key'];

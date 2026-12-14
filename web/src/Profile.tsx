@@ -114,7 +114,7 @@ export function CustomRoleField({ login }: { login: string }) {
   const id = `custom-role-${login.toLowerCase()}`;
   return (
     <section className="sheet-section" aria-labelledby={id}>
-      <h3 id={id}>Custom Role</h3>
+      <h3 id={id}>Custom role</h3>
       <div className="group-list">
         <form
           className="group-row token-form"
@@ -126,7 +126,7 @@ export function CustomRoleField({ login }: { login: string }) {
           <button
             type="button"
             className="button icon-pick"
-            aria-label="Role Icon"
+            aria-label="Role icon"
             aria-expanded={picking}
             title={chosen}
             onClick={() => setPicking(!picking)}
@@ -161,8 +161,8 @@ export function CustomRoleField({ login }: { login: string }) {
               <IconSearch size={16} aria-hidden />
               <input
                 type="search"
-                placeholder="Search Icons"
-                aria-label="Search Icons"
+                placeholder="Search icons"
+                aria-label="Search icons"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -173,7 +173,7 @@ export function CustomRoleField({ login }: { login: string }) {
                 : `${shown.length} of ${BADGE_ICONS.length}`}
             </span>
             {shown.length ? (
-              <div className="icon-grid" role="listbox" aria-label="Role Icon">
+              <div className="icon-grid" role="listbox" aria-label="Role icon">
                 {shown.map((i) => {
                   const I = icons?.[i.id];
                   return (
@@ -197,7 +197,7 @@ export function CustomRoleField({ login }: { login: string }) {
                 })}
               </div>
             ) : (
-              <p className="empty">No Results</p>
+              <p className="empty">No results</p>
             )}
           </div>
         ) : null}

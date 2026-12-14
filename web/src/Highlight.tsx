@@ -33,7 +33,7 @@ import { MAX_HIGHLIGHT_NOTE } from '../../src/domain/priorities';
 import { byDay, forWhom, HIGHLIGHT_TABS, type HighlightTab, inTab, startingAudience, viewedFirst } from './highlighted';
 import { useProfiles } from './names';
 import { api, put } from './Priorities';
-import { Ago } from './time';
+import { Since } from './time';
 import type { Access, HighlightPeopleAnswer, HighlightsAnswer } from './types';
 import { useViewAs } from './viewAs';
 import { AvatarDot } from './WorkRow';
@@ -492,20 +492,21 @@ export function HighlightedCard({ me }: { me: string }) {
                 Done
               </button>
             </header>
-            <div className="segmented quiet team-dialog-tabs" role="tablist" aria-label="Whom it is for">
+            {/* Filters of one list, pressed as the Hub's other chips: not tabs without panels. */}
+            <fieldset className="segmented quiet team-dialog-tabs">
+              <legend className="visually-hidden">Whom it is for</legend>
               {HIGHLIGHT_TABS.map((t) => (
                 <button
                   key={t.tab}
                   type="button"
-                  role="tab"
-                  aria-selected={tab === t.tab}
+                  aria-pressed={tab === t.tab}
                   className={tab === t.tab ? 'active' : ''}
                   onClick={() => setTab(t.tab)}
                 >
                   {t.name} <span className="segmented-count">{count(t.tab)}</span>
                 </button>
               ))}
-            </div>
+            </fieldset>
             <div className="team-dialog-list">
               {groups.map((g) => (
                 <section key={g.name} aria-label={g.name}>
@@ -524,14 +525,14 @@ export function HighlightedCard({ me }: { me: string }) {
                             <span className="muted">
                               {h.item?.kind === 'pr' ? 'PR ' : ''}#{h.number}
                             </span>
-                            {forWhom(h, me) === 'you' ? <span className="tag tone-teal">For You</span> : null}
+                            {forWhom(h, me) === 'you' ? <span className="tag tone-muted">For you</span> : null}
                           </span>
                           {h.note ? <span className="highlighted-note">{h.note}</span> : null}
                         </span>
                         <span className="highlighted-meta muted">
                           {h.for.length ? `For ${h.for.map(nameOf).join(', ')}` : 'For everyone'}
                           <br />
-                          by {nameOf(h.setBy)} · <Ago at={h.setAt} /> ago
+                          by {nameOf(h.setBy)} · <Since at={h.setAt} />
                         </span>
                         <button
                           type="button"

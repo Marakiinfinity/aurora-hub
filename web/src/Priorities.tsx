@@ -236,7 +236,7 @@ export function PrioritiesList({ p, data }: { p: PrioritiesState; data: Prioriti
       <label className="group-row" htmlFor="reviews-first">
         <IconGitPullRequest size={20} className="group-icon" aria-hidden />
         <span className="group-text">
-          <span className="group-title">Reviews First</span>
+          <span className="group-title">Reviews first</span>
           <span className="group-line">
             PRs to review come before new issues of the same Priority
             {data.focus?.only ? ', and Team Focus only leaves them in' : ''}.
@@ -252,7 +252,7 @@ export function PrioritiesList({ p, data }: { p: PrioritiesState; data: Prioriti
       <label className="group-row" htmlFor="dev-offers">
         <IconEyeCheck size={20} className="group-icon" aria-hidden />
         <span className="group-text">
-          <span className="group-title">Suggest Open Issues</span>
+          <span className="group-title">Suggest open issues</span>
           <span className="group-line">
             Devs also see issues nobody has taken from their assigned labels and epics.
           </span>
@@ -452,7 +452,7 @@ function ReviewDutyField({
   return (
     <>
       <form className="group-row group-stack review-duty" onSubmit={commit}>
-        <span className="group-title">Weekly Reviews</span>
+        <span className="group-title">Weekly reviews</span>
         <fieldset
           className="segmented quiet"
           aria-label={`${login}'s weekly review duty`}
@@ -529,7 +529,7 @@ function ReviewDutyField({
       </form>
       <div className="group-row group-stack">
         <span className="week-head">
-          <span className="group-title">This Week</span>
+          <span className="group-title">This week</span>
           <span className="muted">Resets Monday, 00:00 UTC</span>
         </span>
         <span className="week-count">
@@ -562,7 +562,7 @@ export function PersonAreas({ p, data, login }: { p: PrioritiesState; data: Prio
   const id = `areas-${login.toLowerCase()}`;
   return (
     <section className="sheet-section priorities" aria-labelledby={id}>
-      <h3 id={id}>Assigned Labels and Epics</h3>
+      <h3 id={id}>Assigned labels and epics</h3>
       {editing ? (
         <div className="group-list">
           <div className="group-row group-editor">

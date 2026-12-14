@@ -32,7 +32,7 @@ export const TEAM_PATH = teamPath();
 const TAB_NAMES: Record<TeamTab, string> = {
   people: 'People',
   access: 'Access',
-  sources: 'Sign-In',
+  sources: 'Sign-in',
   history: 'History',
 };
 
@@ -248,12 +248,13 @@ function RoleTags({ login, roles, reviewer = false }: { login: string; roles: st
     <span className="rule-tags">
       {custom ? <CustomRoleTag role={custom} /> : null}
       {byRank(roles).map((r) => (
-        <span key={r} className={`tag ${r === 'planner' ? 'tone-teal' : 'tone-violet'}`}>
+        // A role is a fact, not a state: no colour (teal is QA and builds', violet choices').
+        <span key={r} className="tag tone-muted">
           {ROLE_TITLES[r as Role] ?? r}
         </span>
       ))}
       {reviewer ? (
-        <span className="tag tone-teal team-reviewer" title="Reviews PRs">
+        <span className="tag tone-muted team-reviewer" title="Reviews PRs">
           Reviewer
         </span>
       ) : null}
@@ -266,7 +267,7 @@ function RoleTags({ login, roles, reviewer = false }: { login: string; roles: st
  * how they get in, then only what differs from their roles.
  */
 function statusLine(m: Member, teams: AccessAnswer['teams'], nicknamed: boolean, nameOf: (l: string) => string) {
-  const access = m.access?.planner ? 'Full Access' : m.access?.exceptions ? 'Custom Access' : null;
+  const access = m.access?.planner ? 'Full access' : m.access?.exceptions ? 'Custom access' : null;
   const record = m.recordBy.length ? `Reviewer: ${m.recordBy.map(nameOf).join(', ')}` : null;
   return [nicknamed ? `@${m.login}` : null, waysIn(m, teams).join(', ') || 'No way in', access, record]
     .filter(Boolean)
@@ -337,14 +338,9 @@ function Roster({
           </h3>
           <ul className="card team-roster" aria-label={g.name}>
             {g.people.map((m) => (
-              <li key={m.login}>
-                <button
-                  type="button"
-                  className="team-row"
-                  aria-label={`Open ${m.login}`}
-                  title={`@${m.login}`}
-                  onClick={() => onOpen(m.login)}
-                >
+              <li key={m.login} className="team-roster-item">
+                {/* Named by what it shows (name, roles, how they get in, last seen): a screen reader hears the row. */}
+                <button type="button" className="team-row" title={`@${m.login}`} onClick={() => onOpen(m.login)}>
                   <AvatarDot login={m.login} />
                   <span className="team-row-who">
                     <span className="team-row-name">
@@ -482,7 +478,7 @@ function PersonSheet({
               </a>
               <a className="button" href={viewAsPath(member.login)} onClick={follow(viewAsPath(member.login))}>
                 <IconEye size={16} />
-                View As
+                View as
               </a>
             </div>
           </header>

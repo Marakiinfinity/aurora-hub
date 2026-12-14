@@ -27,7 +27,7 @@ issue by its labels, its milestone and its epic; a PR by its own labels and
 those of the issues it closes or refers to, their milestones, and their
 epics (or an epic it closes itself).
 
-With **Reviews First**, a team switch, the PRs ready for your
+With **Reviews first**, a team switch, the PRs ready for your
 review (not yours, nobody reviewing them, no conflict, no review of yours
 since their last update) come before the rest, after the board Priority:
 a PR that closes no prioritised issue still comes after your prioritised
@@ -52,7 +52,7 @@ closes, and needs no end.
 It is **Team Focus first** (the default: it orders, everything still shows) or
 **Team Focus only**: only the items matching it show in what you would pick up
 next; the others are parked and counted (for PRs, those that would have had
-one of the ten places). With **Reviews First**, Team Focus only keeps the
+one of the ten places). With **Reviews first**, Team Focus only keeps the
 PRs ready for your review too; without it, they show only when they match
 the Team Focus.
 
@@ -109,7 +109,7 @@ widen what they see when their rule is at
 with). The Team
 Focus offers nothing: it holds for everyone.
 
-With **Suggest Open Issues**, a team switch (off until a planner turns it
+With **Suggest open issues**, a team switch (off until a planner turns it
 on), a dev's assigned labels and epics offer them the same issues, in Up next
 on [Today](dashboard.md#control-room): after their own issues and what a
 planner offered them, the first ten open issues of their assigned labels and epics nobody is
@@ -150,7 +150,7 @@ from its page; this only decides whom Up next suggests it to.
 
 A planner can give a reviewer a **weekly review duty**, under **Weekly
 Reviews** in their sheet: **Off** (the default: the team's order, as
-before), **Always First**, a **Goal** of a number, or a **Limit** of a
+before), **Always first**, a **Goal** of a number, or a **Limit** of a
 number of PRs a week (1 to 100). A week runs Monday to Sunday, from Monday 00:00 UTC
 (the Hub has no team time zone). Each PR counts once a week, re-reviews
 included: a team `## Review`, `## Maintainer review` or `## Changes
@@ -161,7 +161,7 @@ logged (`review_log`, src/sync/review-log.ts, kept two weeks): a review
 pushed out by later comments still counts. The week turns at the first
 recompute after Monday 00:00 UTC.
 
-- **Always First**: their PRs to review always come before their
+- **Always first**: their PRs to review always come before their
   issues.
 - **A Goal of N**: before their issues until N are reviewed that week, then
   the team's order. Suggestions never stop.
@@ -276,7 +276,7 @@ the foot of the sidebar, Today's order line or the Control room):
     order (or follow the oldest open milestone), its end (a date, or when a
     milestone ships), Team Focus first or only, with a preview of the order
     it gives. The bin clears it.
-  - **Reviews First** and **Suggest Open Issues**, two switches, each saved
+  - **Reviews first** and **Suggest open issues**, two switches, each saved
     as it is turned.
 - **Assigned labels and epics**: on the People tab, each person's row shows
   them (a label or an epic someone else has too in amber); their sheet
@@ -288,8 +288,8 @@ the foot of the sidebar, Today's order line or the Control room):
   leaver's.
 - **Highlighted**, a card above the Priorities: how many, how many for you
   and for everyone. It opens the list, newest first and grouped by day
-  (Today, Yesterday, Earlier This Week, Older), with tabs **All**, **For
-  You**, **For Everyone** and **For Others**; each with its note, whom it
+  (Today, Yesterday, Earlier this week, Older), with tabs **All**, **For
+  You**, **For everyone** and **For others**; each with its note, whom it
   is for, who set it and when, and a bin to remove it.
 - **Reviewers**: a person's row says **Reviewer**, with their duty and this
   week's count on a meter ("Goal 12 of 20"); their sheet turns

@@ -281,7 +281,7 @@ The full rules are in [docs/design.md#type](docs/design.md#type).
 
 ### Named Rules
 
-**The Sentence Case Rule.** Every label, heading, button and tab is written in sentence case ("Suggest open issues", not "Suggest Open Issues"). Capitals come only from CSS on part names; proper names and GitHub's own Status names keep their spelling.
+**The Sentence Case Rule.** Every label, heading, button and tab is written in sentence case ("Suggest open issues", not "Suggest open issues"). Capitals come only from CSS on part names; proper names and GitHub's own Status names keep their spelling.
 
 ## Layout
 

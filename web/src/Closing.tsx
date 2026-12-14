@@ -213,7 +213,8 @@ function ClosingRow({
         <div className="closing-actions">
           <button
             type="button"
-            className={`button${open === 'accept' ? ' primary' : ''}`}
+            // A toggle: its form's own button is the primary one.
+            className={`button${open === 'accept' ? ' active' : ''}`}
             disabled={!!i.accept.blocked || answer.isPending || (i.needsNote && !asThem)}
             aria-expanded={open === 'accept'}
             onClick={() => toggle('accept')}
@@ -222,7 +223,7 @@ function ClosingRow({
           </button>
           <button
             type="button"
-            className={`button${open === 'back' ? ' primary' : ''}`}
+            className={`button${open === 'back' ? ' active' : ''}`}
             disabled={!asThem || answer.isPending}
             title={asThem ? undefined : 'Posted as you: let the Hub comment as you first'}
             aria-expanded={open === 'back'}
