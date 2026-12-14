@@ -27,13 +27,13 @@ import { agentsText } from './agents';
 import { HighlightBar } from './HighlightBar';
 import { useOpenIssue } from './IssuePanel';
 import { PersonLink } from './PersonLink';
-import { PrTags } from './PrRow';
 import { follow, issuePath, prPath, signIn, useNavigations } from './route';
 import { ReviewOnPc } from './starts';
 import { Ago, Since } from './time';
-import type { PrCheck, PrDetail } from './types';
+import type { PrCheck, PrDetail, PrView, PullsModel } from './types';
 import { WhoSeesIt } from './WhoSeesIt';
-import { InlineCode, Pending } from './widgets';
+import { Avatar, prReason } from './WorkRow';
+import { InlineCode, Pending, useWidget } from './widgets';
 
 const OpenPr = createContext<(n: number) => void>(() => {});
 
@@ -170,23 +170,114 @@ export function Detail({ number, d, asPage = false }: { number: number; d: PrDet
   const p = d.pr;
   const s = d.summary;
   const failed = d.checks.filter((c) => c.state === 'failure').length;
+  // Its row's own line (Pull requests): what it waits on, in the state's colour, its lane and how long in it.
+  const { data: pulls } = useWidget<PullsModel<PrView>>('pulls');
+  const row = pulls?.rows.find((r) => r.pr.number === number);
+  const lane = row ? pulls?.lanes.find((l) => l.id === row.lane)?.label : null;
+  const reason = p ? prReason(p) : null;
+  // What blocks it first: a review that needs a decision or found blockers, before checks that pass.
+  const reviewFirst = !!p && (p.review.state === 'Warn' || p.review.state === 'Fail') && !failed;
+  const checks = (
+    <>
+      <h3>Checks{d.checks.length ? ` (${d.checks.length}${failed ? `, ${failed} failed` : ''})` : ''}</h3>
+      {d.checks.length ? (
+        <ul className="checks">
+          {d.checks.map((c) => (
+            <li key={`${c.name}-${c.startedAt}`} className="check">
+              {checkIcon[c.state]}
+              {c.url ? (
+                <a href={c.url} target="_blank" rel="noreferrer">
+                  {c.name}
+                </a>
+              ) : (
+                <span>{c.name}</span>
+              )}
+              <span className="ago">{c.startedAt ? <Ago at={c.startedAt} /> : null}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="empty">No checks reported.</p>
+      )}
+    </>
+  );
+  const done = d.state !== 'open';
+  const lastReview = (
+    <>
+      <h3>Last review</h3>
+      {d.review ? (
+        <div className="panel-review">
+          <p>
+            {p ? (
+              <span className={`tag tone-${reviewTone(p.review.state)}`}>{REVIEW_WORDS[p.review.state]}</span>
+            ) : null}{' '}
+            <span className="muted">
+              by {d.review.author ?? 'someone'}, <Since at={d.review.at} /> ·{' '}
+              <a href={d.review.url} target="_blank" rel="noreferrer">
+                read it
+              </a>
+            </span>
+          </p>
+          {d.review.note ? (
+            <p>
+              <InlineCode text={d.review.note} />
+            </p>
+          ) : null}
+          {d.review.decisions.length ? (
+            <ul className="decisions">
+              {d.review.decisions.map((x) => (
+                <li key={x}>
+                  <InlineCode text={x} />
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : (
+        <p className="empty">{done ? 'Not reviewed.' : 'Not reviewed yet.'}</p>
+      )}
+    </>
+  );
   return (
     <div className="panel-content">
       {asPage ? null : <h3 className="panel-title">{s.title}</h3>}
+      {d.state === 'merged' && d.mergedAt ? (
+        // A merge is marked kindly (PRODUCT.md, the voice).
+        <p className="panel-lead">
+          Merged <Since at={d.mergedAt} />
+          {s.author ? ` · thanks, ${s.author}!` : ''}
+        </p>
+      ) : p && (reason || lane) ? (
+        <p className="panel-lead">
+          {reason ? <span className={`row-reason tone-${reason.tone ?? 'muted'}`}>{reason.text}</span> : null}
+          {lane && lane !== reason?.text ? (
+            <span className="muted">
+              {reason ? ' · ' : ''}
+              {lane}
+            </span>
+          ) : null}
+          {row?.since ? (
+            <span className={row.age && row.age !== 'fresh' ? `age-${row.age}` : 'muted'}>
+              {' · '}
+              <Ago at={row.since} /> in it
+            </span>
+          ) : null}
+        </p>
+      ) : null}
       <div className="pr-meta">
         <span className="author">
-          {s.author ? <PersonLink login={s.author} /> : 'ghost'}
-          {p?.outside ? ' · outside' : ''}
+          {s.author ? <Avatar login={s.author} /> : 'a deleted account'}
+          {p?.outside ? ' · contributor' : ''}
           {p?.draft ? ' · draft' : ''}
         </span>
-        {p ? (
-          <PrTags pr={p} />
-        ) : (
+        {p ? null : (
           <span className="tag tone-muted">
             {d.state === 'merged' ? 'Merged' : d.state === 'closed' ? 'Closed' : 'Open'}
           </span>
         )}
-        {p?.conflicting ? <span className="tag tone-danger">needs rebase</span> : null}
+        {p?.conflicting && reason?.text !== 'Conflicts with main' ? (
+          <span className="tag tone-danger">needs rebase</span>
+        ) : null}
         {s.additions != null ? (
           <span className="diff">
             <span className="add">+{s.additions}</span> <span className="del">−{s.deletions ?? 0}</span>
@@ -195,23 +286,44 @@ export function Detail({ number, d, asPage = false }: { number: number; d: PrDet
       </div>
       <HighlightBar n={number} open={d.state === 'open'} />
       <dl className="facts">
-        <dt>Branch</dt>
-        <dd>
-          <code>
-            {d.headRepo && !d.headRepo.startsWith('Aurora-Viewer/') ? `${d.headRepo}:` : ''}
-            {d.headRef}
-          </code>{' '}
-          → <code>{d.baseRef}</code>
-        </dd>
-        <dt>Opened</dt>
-        <dd>
-          {d.createdAt ? <Since at={d.createdAt} /> : 'unknown'}
-          {p ? (
-            <>
-              , updated <Since at={p.updatedAt} />
-            </>
-          ) : null}
-        </dd>
+        {/* What isn't known isn't drawn: no lone arrow, no "unknown". */}
+        {d.headRef ? (
+          <>
+            <dt>Branch</dt>
+            <dd>
+              <code>
+                {d.headRepo && !d.headRepo.startsWith('Aurora-Viewer/') ? `${d.headRepo}:` : ''}
+                {d.headRef}
+              </code>
+              {d.baseRef ? (
+                <>
+                  {' '}
+                  → <code>{d.baseRef}</code>
+                </>
+              ) : null}
+            </dd>
+          </>
+        ) : null}
+        {d.createdAt ? (
+          <>
+            <dt>Opened</dt>
+            <dd>
+              <Since at={d.createdAt} />
+              {p ? (
+                <>
+                  , updated <Since at={p.updatedAt} />
+                </>
+              ) : null}
+            </dd>
+          </>
+        ) : p ? (
+          <>
+            <dt>Updated</dt>
+            <dd>
+              <Since at={p.updatedAt} />
+            </dd>
+          </>
+        ) : null}
         {d.mergedAt || d.closedAt ? (
           <>
             <dt>{d.mergedAt ? 'Merged' : 'Closed'}</dt>
@@ -277,26 +389,7 @@ export function Detail({ number, d, asPage = false }: { number: number; d: PrDet
       {d.claim && p ? <ReviewClaim number={p.number} claim={d.claim} /> : null}
       <WhoSeesIt n={number} open={d.state === 'open'} />
 
-      <h3>Checks{d.checks.length ? ` (${d.checks.length}${failed ? `, ${failed} failed` : ''})` : ''}</h3>
-      {d.checks.length ? (
-        <ul className="checks">
-          {d.checks.map((c) => (
-            <li key={`${c.name}-${c.startedAt}`} className="check">
-              {checkIcon[c.state]}
-              {c.url ? (
-                <a href={c.url} target="_blank" rel="noreferrer">
-                  {c.name}
-                </a>
-              ) : (
-                <span>{c.name}</span>
-              )}
-              <span className="ago">{c.startedAt ? <Ago at={c.startedAt} /> : null}</span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="empty">No checks reported.</p>
-      )}
+      {reviewFirst ? lastReview : checks}
 
       {d.description?.problems.length ? (
         <>
@@ -311,36 +404,7 @@ export function Detail({ number, d, asPage = false }: { number: number; d: PrDet
         </>
       ) : null}
 
-      <h3>Last review</h3>
-      {d.review ? (
-        <div className="panel-review">
-          <p>
-            {p ? <span className={`tag tone-${reviewTone(p.review.state)}`}>{p.review.label}</span> : null}{' '}
-            <span className="muted">
-              by {d.review.author ?? 'someone'}, <Since at={d.review.at} /> ·{' '}
-              <a href={d.review.url} target="_blank" rel="noreferrer">
-                read it
-              </a>
-            </span>
-          </p>
-          {d.review.note ? (
-            <p>
-              <InlineCode text={d.review.note} />
-            </p>
-          ) : null}
-          {d.review.decisions.length ? (
-            <ul className="decisions">
-              {d.review.decisions.map((x) => (
-                <li key={x}>
-                  <InlineCode text={x} />
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      ) : (
-        <p className="empty">Not reviewed yet.</p>
-      )}
+      {reviewFirst ? checks : lastReview}
     </div>
   );
 }
@@ -378,6 +442,14 @@ function CheckText({ text, link }: { text: string; link: string }) {
 
 // Approved is quiet (green is a status dot's), a decision orange, blockers red; violet is for choices.
 const reviewTone = (s: string) => ({ Warn: 'warn', Fail: 'danger' })[s] ?? 'muted';
+/** A review's verdict in words, as the rows say it (no REVIEW WARN). */
+const REVIEW_WORDS: Record<string, string> = {
+  Ok: 'Approved',
+  Warn: 'Needs a decision',
+  Fail: 'Found blockers',
+  Done: 'Reviewed',
+  Pending: 'Waiting for a review',
+};
 
 /**
  * Its review claims (#101, PR 11a): who claimed it and whether it went stale,

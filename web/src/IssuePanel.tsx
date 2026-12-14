@@ -33,6 +33,7 @@ import { StartOnPc } from './starts';
 import { Since } from './time';
 import type { IssueDetail } from './types';
 import { WhoSeesIt } from './WhoSeesIt';
+import { Avatar } from './WorkRow';
 import { Pending } from './widgets';
 
 const OpenIssue = createContext<(n: number) => void>(() => {});
@@ -217,7 +218,7 @@ function IssueFacts({ d, asPage }: { d: IssueDetail; asPage: boolean }) {
       ) : null}
       {!closed && d.type !== 'Epic' && (mine || d.claimable) ? (
         <div className="start-row">
-          {d.claimable && !mine ? <ClaimButton n={d.number} /> : null}
+          {d.claimable && !mine ? <ClaimButton n={d.number} explain /> : null}
           <StartOnPc n={d.number} />
         </div>
       ) : null}
@@ -227,8 +228,8 @@ function IssueFacts({ d, asPage }: { d: IssueDetail; asPage: boolean }) {
           {d.assignees.length
             ? d.assignees.map((a, k) => (
                 <span key={a}>
-                  {k ? ', ' : ''}
-                  <PersonLink login={a} />
+                  {k ? ' ' : ''}
+                  <Avatar login={a} />
                 </span>
               ))
             : 'nobody'}
@@ -260,7 +261,7 @@ function IssueFacts({ d, asPage }: { d: IssueDetail; asPage: boolean }) {
           <>
             <dt>QA</dt>
             <dd>
-              <PersonLink login={d.qa} />
+              <Avatar login={d.qa} />
             </dd>
           </>
         ) : null}
@@ -349,7 +350,9 @@ function IssueFacts({ d, asPage }: { d: IssueDetail; asPage: boolean }) {
           ))}
         </ul>
       ) : (
-        <p className="empty">No PR closes it or refers to it yet.</p>
+        <p className="empty">
+          {d.state === 'closed' ? 'No PR closed it or referred to it.' : 'No PR closes it or refers to it yet.'}
+        </p>
       )}
     </div>
   );
@@ -582,7 +585,7 @@ function IssueWrites({ d }: { d: IssueDetail }) {
         value={text}
         placeholder={
           mode === 'comment'
-            ? 'In English, facts only'
+            ? "In English: what changed, what's left"
             : mode === 'close'
               ? 'What fixed it (the PRs), the tests, the version that has it'
               : 'What shows the resolution no longer holds'

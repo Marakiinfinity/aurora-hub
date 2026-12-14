@@ -611,7 +611,7 @@ test('Who sees it under the highlight bar: the author, who could come across it,
   const pr = page.getByRole('region', { name: 'Who sees #45' });
   const line = (region: typeof pr, label: string) =>
     region.locator('dt', { hasText: label }).locator('xpath=following-sibling::dd[1]');
-  await expect(line(pr, 'Author')).toHaveText(/^someone\s*Waiting for a review$/);
+  await expect(line(pr, 'Author')).toHaveText(/someone\s*Waiting for a review$/);
   await expect(pr.locator('dd', { hasText: 'someone' })).toHaveCount(1);
   await expect(pr).toContainText('No Priority: it comes after their prioritized work.');
 
@@ -631,7 +631,7 @@ test('Who sees it under the highlight bar: the author, who could come across it,
   const panel = page.getByRole('dialog', { name: 'Issue #930' });
   const who = panel.getByRole('region', { name: 'Who sees #930' });
   await expect(line(who, 'Can see it').locator('.ws-who', { hasText: 'river' })).toHaveText(
-    /^river\s*good first issue$/,
+    /river\s*good first issue$/,
   );
 
   // The editor's suggestion says the same; highlighted for river, it joins their queue near the top, starred.
@@ -641,7 +641,7 @@ test('Who sees it under the highlight bar: the author, who could come across it,
   await panel.getByLabel('Add a person').press('Enter');
   await panel.getByLabel('Add a person').press('Control+Enter');
   const river = line(who, 'Near the top').locator('.ws-who', { hasText: 'river' });
-  await expect(river).toHaveText(/^river\s*\d+(st|nd|rd|th)$/);
+  await expect(river).toHaveText(/river\s*\d+(st|nd|rd|th)$/);
   await expect(river.getByRole('img', { name: 'highlighted for them' })).toBeVisible();
   await expect(line(who, 'Can see it').locator('.ws-who', { hasText: 'river' })).toHaveCount(0);
   await expect(who).toContainText('No Priority: even highlighted, it stays below their prioritized work.');

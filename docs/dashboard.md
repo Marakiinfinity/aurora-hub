@@ -1072,7 +1072,13 @@ others, and wrong values give way to the defaults). A link to the page you
 are on (the sidebar, `g` keys) leaves its view as it is. **Save this view**
 keeps the address under a name (the same name replaces it), for this page,
 in this browser: a chip gives it back, marked while it is the one shown,
-and its ✕ removes it.
+and its ✕ removes it. The field's **?** says its syntax; a filter that leaves
+nothing says so with **Clear the filter**, and the result count is told to
+screen readers as it changes. On a phone the views are a menu. A card alone
+on its page (the Board, Tasks, Crashes, Activity) is the page: its filter
+bar in a box and its rows on the page, as Pull requests has them, under a
+lead line that counts them (the Board's open issues and those to triage,
+Tasks' open lines, Crashes' crashes and this week's reports).
 
 ### The shared filter
 
@@ -1157,11 +1163,16 @@ on Builds.
 ## PRs: side panel, PRs to review, conflicts
 
 - **Side panel** (`GET /api/prs/:number`): any PR row opens it; Ctrl, Cmd or
-  a middle click still goes to GitHub. Its tag says where the PR stands as
-  its row does, in words and the state's colour ("Red CI", "Needs a
-  decision", "#2 in the merge queue"), and nothing when all is well; a
-  merged or closed one says so in words. The rows of the epic and milestone
-  pages, Crashes and Activity open the panels too. An issue's row opens an issue panel
+  a middle click still goes to GitHub. Under its title, its row's own line:
+  what it waits on in the state's colour ("Red CI", "Needs a decision", "#2
+  in the merge queue"), its lane and how long in it; nothing coloured when
+  all is well; a merged one says "Merged 2 h ago · thanks, dana!". The last
+  review comes before the checks when a review is what blocks it, and its
+  verdict is in words. What isn't known (a branch's base, its opening date)
+  isn't drawn. The epic and milestone pages, Crashes, Epics, Milestones and
+  Activity draw the one row and open the panels too; an epic's or a
+  milestone's title opens its page. Back on a page goes back where you came
+  from in the Hub. An issue's row opens an issue panel
   the same way (`GET /api/issues/:number`): its column, Priority, type,
   people (a claim, the QA), the Claude sessions on it now (**Claude now**,
   [live agents](reporter.md#live-agents), with their agent's
@@ -1240,7 +1251,9 @@ Both cards pick a list and search it on the Hub, in their
   **All open**, each with its count. Triage is sorted oldest first, and the
   others by Priority (the organisation's issue field), then the latest
   update. Search matches words in the title, `#number`, labels, people,
-  type, Priority and Status. **Mine** keeps the issues assigned to you.
+  type, Priority and Status. **Mine** keeps the issues assigned to you. In
+  Triage a row says **Triage it** to a planner, **Waiting for the triage** to
+  anyone else; an epic's progress reads "20 of 27 closed".
 - **Tasks** (`GET /api/tasks?marker=&section=&q=`): TASKS.md's task lines,
   by state (Open, To do ⬜, In progress 🔧, To verify 🟡, Done ✅, All; the chips say the names) and `## ` section, searched as
   text. Each line links to its place in the file. The file is megabytes,

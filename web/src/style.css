@@ -478,6 +478,44 @@ code {
     white-space: nowrap;
   }
 }
+@media (max-width: 600px), (max-width: 720px) and (pointer: coarse) {
+  .filter-row .chips:not(.saved-views) {
+    display: none;
+  }
+  .chips-menu {
+    display: block;
+    padding: var(--sp-2);
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--surface-0);
+    color: var(--ink);
+    font: inherit;
+  }
+  .save-view-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* A title on two lines rather than cut to its "feat(ui):". */
+  .row-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+}
+@media (pointer: coarse) {
+  .chip,
+  .filter-row .segmented label,
+  .page-head > .icon-button,
+  .row-end .button,
+  .chips-menu {
+    min-height: 44px;
+  }
+}
 /* A touch screen: the row's small buttons (a star, a stage's hint, an avatar) take a thumb, their
    look unchanged. */
 @media (pointer: coarse) {
@@ -612,6 +650,10 @@ code {
   margin-top: var(--sp-1);
   font-size: var(--fs-12);
   color: var(--violet-light);
+}
+/* A row with a block under its lines (a decision's bullets): its end on its first line. */
+.row:has(.decisions, .review-link) .row-end {
+  align-self: flex-start;
 }
 .issues li {
   display: flex;
@@ -1188,7 +1230,13 @@ fieldset.segmented {
   color: var(--muted);
   font: inherit;
   font-size: var(--fs-12);
+  /* DESIGN.md: a chip's label semibold, its count in ink. */
+  font-weight: 600;
   cursor: pointer;
+}
+/* A view with nothing in it: quieter, still reachable. */
+.chip.chip-empty {
+  color: var(--muted-dim);
 }
 .chip b {
   color: var(--ink);
@@ -1400,6 +1448,14 @@ fieldset.segmented {
 }
 .facts dt {
   color: var(--muted);
+}
+/* A panel's first line under its title: the row's own reason, lane and age, or a merge thanked. */
+.panel-lead {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-13);
+}
+.claim-hint {
+  font-size: var(--fs-13);
 }
 .facts dd {
   margin: 0;
@@ -2498,18 +2554,24 @@ summary.fold:hover::before {
 }
 .chip-count {
   margin-left: var(--sp-1);
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
+}
+.chip[aria-pressed="true"] .chip-count,
+.chip.chip-empty .chip-count {
+  color: inherit;
 }
 .pulls-sort {
   color: var(--muted);
   font-size: var(--fs-13);
 }
 .pulls-sort select {
+  /* A list's menu, as Tasks' section menu: set into the bar. */
   margin-left: var(--sp-1);
-  padding: var(--sp-half) var(--sp-1);
-  border: 1px solid var(--surface-3);
+  padding: var(--sp-2);
+  border: 0;
   border-radius: var(--radius);
-  background: var(--surface-1);
+  background: var(--surface-0);
   color: var(--ink);
   font: inherit;
 }
@@ -4458,6 +4520,42 @@ li.my-pr:focus-visible {
   border-radius: 0;
   background: none;
 }
+/* A card alone on its page (the Board, Tasks, Crashes…) is the page: no surface of its own, its
+   filter bar in a box and its rows on the page, as Pull requests has them. */
+.card.alone {
+  background: none;
+}
+.card.alone > .card-body {
+  padding: 0;
+}
+.card.alone .filter-bar {
+  margin: 0 0 var(--sp-3);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+}
+.page.pulls .row:hover,
+.card.alone .row:hover {
+  background: var(--surface-1);
+}
+.page.pulls .tag,
+.card.alone .tag {
+  background: var(--surface-1);
+}
+.filter-row .search {
+  /* The field takes the room; its syntax is behind its ?. */
+  flex: 1 1 320px;
+}
+.filter-help {
+  margin: 0;
+}
+/* The views as a menu: on a phone only (below). */
+.chips-menu {
+  display: none;
+}
+.end-slot {
+  flex: none;
+  width: 20px;
+}
 .filter-row {
   display: flex;
   flex-wrap: wrap;
@@ -6123,11 +6221,8 @@ button.hp-opt:hover {
 .ws dt {
   padding: var(--sp-2) 0;
   border-top: 1px solid var(--surface-2);
-  color: var(--muted-dim);
-  font-size: var(--fs-12);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  /* A term as the panel's facts have theirs: one label style in a panel. */
+  color: var(--muted);
   white-space: nowrap;
 }
 .ws dd {

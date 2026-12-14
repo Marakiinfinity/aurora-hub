@@ -18,7 +18,7 @@ test('an epic shows its progress on the Epics card, and its sub-issue carries it
 }) => {
   await page.goto('/epics');
   const epics = card(page, 'Epics');
-  await expect(epics.locator('li')).toHaveText([/#903.*1\.0 HUDs.*74%.*20\/27 closed · 7 open · 1 in progress/]);
+  await expect(epics.locator('li')).toHaveText([/1\.0 HUDs.*#903.*20 of 27 closed · 1 in progress/]);
 
   await page.goto('/people');
   const work = card(page, 'Work in progress');

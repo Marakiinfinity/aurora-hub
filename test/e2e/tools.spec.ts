@@ -33,7 +33,7 @@ test('a PR row opens the side panel, with its checks and review', async ({ page 
 });
 
 test('an outside PR says what its description misses, on its row and in its panel', async ({ page }) => {
-  await pulls(page, "Contributors'");
+  await pulls(page, 'From contributors');
   const outside = card(page, 'Outside contributors');
   const row = outside.locator('.row', { hasText: '#47' });
   await expect(row).toContainText('missing');
@@ -51,7 +51,7 @@ test('an outside PR says what its description misses, on its row and in its pane
 });
 
 test('the review slots say who waits, and what the slot workflow owes', async ({ page }) => {
-  await pulls(page, "Contributors'");
+  await pulls(page, 'From contributors');
   const slots = card(page, 'Outside contributors').locator('ul.slots li', { hasText: 'visitor' });
   await expect(slots).toContainText('1/10 in review');
   await expect(slots).toContainText('1 waiting');

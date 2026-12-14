@@ -8,13 +8,17 @@
 
 import {
   IconAlertCircleFilled,
+  IconBug,
   IconCircleDot,
+  IconFlag,
   IconGitBranch,
   IconGitMerge,
   IconGitPullRequest,
   IconGitPullRequestDraft,
+  IconMapPin,
   IconMessageCircleQuestion,
   IconStarFilled,
+  IconTag,
   IconTestPipe,
 } from '@tabler/icons-react';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -36,9 +40,11 @@ export type Tone = 'danger' | 'warn' | 'amber' | 'teal' | 'violet';
 export type Age = 'fresh' | 'slow' | 'stuck';
 
 export interface RowProps {
-  kind: 'pr' | 'issue' | 'session' | 'task' | 'test';
-  /** A PR's icon: open, draft or queued. */
-  prState?: 'open' | 'draft' | 'queue';
+  kind: 'pr' | 'issue' | 'session' | 'task' | 'test' | 'epic' | 'milestone' | 'crash' | 'release';
+  /** A PR's icon: open, draft, queued or merged. */
+  prState?: 'open' | 'draft' | 'queue' | 'merged';
+  /** The Hub's own page of it (an epic's, a milestone's): its title leads there, GitHub on a modified click. */
+  page?: string;
   title: string;
   number?: number | null;
   /** GitHub's address: a modified click goes there. */
@@ -76,8 +82,17 @@ const ICONS = {
   session: IconMessageCircleQuestion,
   task: IconGitBranch,
   test: IconTestPipe,
+  epic: IconMapPin,
+  milestone: IconFlag,
+  crash: IconBug,
+  release: IconTag,
 };
-const PR_ICONS = { open: IconGitPullRequest, draft: IconGitPullRequestDraft, queue: IconGitMerge };
+const PR_ICONS = {
+  open: IconGitPullRequest,
+  draft: IconGitPullRequestDraft,
+  queue: IconGitMerge,
+  merged: IconGitMerge,
+};
 
 /** How long a list takes to draw its first rows: one added after that arrived live. */
 const SETTLED_MS = 800;
@@ -150,13 +165,31 @@ export function WorkRow(p: RowProps) {
       ? undefined
       : p.kind === 'pr'
         ? openPr(n)
-        : p.kind === 'issue' || p.kind === 'test'
+        : p.kind === 'issue' || p.kind === 'test' || p.kind === 'crash'
           ? openIssue(n)
           : undefined;
   // GitHub's page, for a modified click and for rows with no panel; the Hub's own page of a PR when that is all there is.
   const href = p.url ?? (n != null && p.kind === 'pr' ? prPath(n) : undefined);
   const external = !!href && /^https?:/.test(href);
-  const title = href ? (
+  const title = p.page ? (
+    <a
+      className="row-title"
+      href={p.page}
+      onClick={(e) => {
+        // GitHub on a modified click, as every row's title.
+        if ((e.ctrlKey || e.metaKey) && p.url) {
+          e.preventDefault();
+          window.open(p.url, '_blank', 'noopener,noreferrer');
+          return;
+        }
+        follow(p.page as string)(e);
+      }}
+      onPointerEnter={titleIfCut(p.title)}
+      onFocus={titleIfCut(p.title)}
+    >
+      {p.title}
+    </a>
+  ) : href ? (
     <a
       className="row-title"
       href={href}

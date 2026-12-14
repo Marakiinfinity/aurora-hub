@@ -66,7 +66,7 @@ export function Card({
   const alone = useContext(CardAlone);
   return (
     // Alone, a region named by its title: found by it, with no heading repeating the bar's h1.
-    <section className={`card${wide ? ' wide' : ''}`} aria-label={alone ? title : undefined}>
+    <section className={`card${wide ? ' wide' : ''}${alone ? ' alone' : ''}`} aria-label={alone ? title : undefined}>
       {/* Alone on its page the bar names it: no head, nor a hidden heading repeating the bar's h1. */}
       {alone ? null : (
         <header className={`card-head tone-${tone}`}>

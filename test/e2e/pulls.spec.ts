@@ -46,7 +46,7 @@ test('views narrow it, and the sort reorders it', async ({ page }) => {
   await expect(view('Needs a decision')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.pulls .row .row-number')).toHaveText(['#44']);
 
-  await view("Contributors'").click();
+  await view('From contributors').click();
   await expect(page.locator('.pulls-lane .row .row-number')).toHaveText(['#47', '#48']);
   // Their runs, descriptions and review slots, under the list.
   await expect(page.locator('.pulls section.card h2', { hasText: 'Outside contributors' })).toBeVisible();

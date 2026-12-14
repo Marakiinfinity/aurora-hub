@@ -32,7 +32,7 @@ test('the board switches lists, searches, narrows to mine, and shows epics', asy
 
   await board.getByText('Everyone', { exact: true }).click();
   await board.getByRole('button', { name: /^Epics/ }).click();
-  await expect(board.locator('.board-items .row')).toHaveText([/1.0 HUDs.*20\/27/]);
+  await expect(board.locator('.board-items .row')).toHaveText([/1.0 HUDs.*20 of 27 closed/]);
 
   // The choice is in the address, and kept.
   await expect(page).toHaveURL(/\/board\?list=epics$/);

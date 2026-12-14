@@ -26,14 +26,14 @@ test("an epic's and a milestone's pages: their issues by board column", async ({
   await expect(page).toHaveURL(/\/epic\/903$/);
   await expect(section(page, 'Open')).toContainText('In progress');
   await expect(section(page, 'Open')).toContainText('#904');
-  await expect(page.locator('.page-meter')).toContainText('20 closed of 27');
+  await expect(page.locator('.page-meter')).toContainText('20 of 27 closed');
 
   await page.goto('/milestone/1');
   await expect(page).toHaveTitle(/^(\(\d+\) )?1\.0 Release · Aurora Hub$/);
   await expect(section(page, 'Epics')).toContainText('#903');
   await expect(section(page, 'Open')).toContainText('#901');
   await expect(section(page, 'Open').getByRole('link', { name: 'tester' })).toBeVisible();
-  await expect(page.locator('.page-summary')).toContainText('5 closed of 8');
+  await expect(page.locator('.page-summary')).toContainText('5 of 8 closed');
 });
 
 test("an epic's free issue is claimed from its page, then let go", async ({ page }) => {

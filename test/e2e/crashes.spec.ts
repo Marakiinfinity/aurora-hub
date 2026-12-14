@@ -19,11 +19,11 @@ test('a crash shows under its first report with its duplicates counted, and what
   const c = card(page);
   const group = c.locator('li', { hasText: '#905' });
   await expect(group).toContainText('Crash: native exception 0xC0000005 in aurora_render::draw');
-  await expect(group).toContainText('×3');
+  await expect(group).toContainText('3 reports');
   await expect(group).toContainText('3 this week');
   await expect(group).toContainText('0.8.0, 0.9.0');
   await expect(group).toContainText('Windows, Linux');
   await expect(group).toContainText('0123456789abcdef');
-  await expect(c.getByRole('heading', { name: 'Waiting for the triage' })).toBeVisible();
+  await expect(c.getByRole('heading', { name: 'Waiting for the crash triage' })).toBeVisible();
   await expect(c).toContainText('#913');
 });

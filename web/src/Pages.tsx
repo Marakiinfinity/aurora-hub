@@ -19,14 +19,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { Bench } from './Bench';
 import { ClaimButton } from './ClaimButton';
-import { useOpenIssue } from './IssuePanel';
 import { useProfiles } from './names';
 import { PersonLink } from './PersonLink';
 import { api, put } from './Priorities';
 import { useOpenPr } from './PrPanel';
 import { PrList } from './PrRow';
+import { closedOf, dueDate } from './progress';
 import { QaPicker } from './QaPicker';
-import { epicPath, follow, navigate, prPath, setLens, signIn, teamPath } from './route';
+import { epicPath, follow, navigate, prPath, setLens, signIn, teamPath, useNavigations } from './route';
 import { type GrantAnswer, openSettingsAt } from './Settings';
 import { WorkList } from './Today';
 import { Ago, Since } from './time';
@@ -51,6 +51,7 @@ import type {
   TheirIssue,
 } from './types';
 import { useViewAs, viewedPath } from './viewAs';
+import { Tag, WorkRow } from './WorkRow';
 import { YourPrs, YourSide } from './YourPrs';
 
 /** A page's data; refreshed every minute and when the Hub pushes a change (live.ts); someone's under View as. */
@@ -108,10 +109,25 @@ export function Shell({
   children: ReactNode;
   actions?: ReactNode;
 }) {
+  // A navigation inside the Hub since it loaded: Back has somewhere of its own to go.
+  const cameFromHub = useNavigations() > 0;
   return (
     <main className="page">
       <header className="page-head">
-        <a className="icon-button" href="/" title="Back to your start page" onClick={follow('/')}>
+        {/* Back where the reader came from in the Hub (the Board, Pull requests…); the start page when they
+            came straight here. */}
+        <a
+          className="icon-button"
+          href="/"
+          aria-label="Back"
+          title="Back"
+          onClick={(e) => {
+            if (cameFromHub) {
+              e.preventDefault();
+              history.back();
+            } else follow('/')(e);
+          }}
+        >
           <IconArrowLeft size={16} />
         </a>
         <p className="page-head-lead">{lead}</p>
@@ -219,60 +235,50 @@ function Meter({ done, total }: { done: number; total: number }) {
       <div className="meter">
         <span style={{ width: `${pct}%` }} />
       </div>
-      <span className="muted">
-        {pct}% · {done} closed of {total}
-      </span>
+      <span className="muted">{closedOf(done, total)}</span>
     </div>
   );
 }
 
 /** `end`: what the row ends with, as an epic's Claim. */
+/** An issue of an epic's or a milestone's page, in the one row (docs/design.md, "The row"). */
 function IssueRow({ i, end }: { i: PageIssue; end?: ReactNode }) {
   const epic = i.type === 'Epic';
-  const openIssue = useOpenIssue();
+  const closed = i.state === 'closed';
+  const detail = [
+    i.sub ? closedOf(i.sub.done, i.sub.total) : null,
+    i.assignees.length > 1 ? i.assignees.slice(1).join(', ') : i.assignees.length ? null : 'nobody',
+  ].filter(Boolean);
   return (
-    <li className="pr">
-      <div className="pr-head">
-        <a className="pr-number" href={i.url} target="_blank" rel="noreferrer">
-          #{i.number}
-        </a>
-        {epic ? (
-          <a className="pr-title" href={epicPath(i.number)} onClick={follow(epicPath(i.number))} title={i.title}>
-            {i.title}
-          </a>
-        ) : (
-          // Its side panel, as every row's title opens it (docs/design.md, "The row"); GitHub on a modified click.
-          <a className="pr-title" href={i.url} onClick={openIssue(i.number)} title={i.title}>
-            {i.title}
-          </a>
-        )}
-      </div>
-      <div className="pr-meta">
-        {i.type ? <span className="tag tone-muted">{i.type}</span> : null}
-        {i.sub ? (
-          <span className="muted">
-            {i.sub.done}/{i.sub.total} done
-          </span>
-        ) : null}
-        {i.assignees.length ? (
-          <span className="author">
-            <People logins={i.assignees} />
-          </span>
-        ) : (
-          <span className="muted">nobody</span>
-        )}
-        {i.pr ? <IssuePr p={i.pr} /> : null}
-        <span className="ago">{i.state === 'closed' ? <Ago at={i.closedAt} /> : <Ago at={i.updatedAt} />}</span>
-        {end}
-      </div>
-    </li>
+    <WorkRow
+      kind={epic ? 'epic' : 'issue'}
+      page={epic ? epicPath(i.number) : undefined}
+      title={i.title}
+      number={i.number}
+      url={i.url}
+      detail={
+        detail.length || i.pr ? (
+          <>
+            {detail.join(' · ')}
+            {detail.length && i.pr ? ' · ' : null}
+            {i.pr ? <IssuePr p={i.pr} /> : null}
+          </>
+        ) : null
+      }
+      tags={i.type && !epic ? [<Tag key="t">{i.type}</Tag>] : []}
+      person={i.assignees[0] ?? null}
+      since={closed ? i.closedAt : i.updatedAt}
+      sinceTitle={closed ? 'Closed' : 'Last updated'}
+      dim={closed}
+      end={end}
+    />
   );
 }
 
 function IssuePr({ p }: { p: PlacedPr }) {
   const open = useOpenPr()(p.pr.number);
   return (
-    <a className="tag tone-muted" href={prPath(p.pr.number)} onClick={open} title={`${p.pr.title}: ${p.laneLabel}`}>
+    <a href={prPath(p.pr.number)} onClick={open} title={`${p.pr.title}: ${p.laneLabel}`}>
       PR #{p.pr.number} · {p.laneLabel}
     </a>
   );
@@ -310,8 +316,6 @@ function Issues({ items, empty }: { items: PageIssue[]; empty: string }) {
 }
 
 /** A due date, in the future as much as the past: "Since" only counts back. */
-const dueDate = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
 const countOf = (groups: IssueGroup[]) => groups.reduce((n, g) => n + g.items.length, 0);
 
@@ -492,7 +496,7 @@ export function EpicPage({ number }: { number: number }) {
             />
           </Section>
           <Section title="Closed lately" count={data.closed.length}>
-            <Issues items={data.closed} empty="None closed yet." />
+            <Issues items={data.closed} empty="None closed lately." />
           </Section>
         </>
       )}
@@ -546,7 +550,7 @@ export function MilestonePage({ number }: { number: number }) {
             <Groups groups={data.open} empty="No open issue." />
           </Section>
           <Section title="Closed lately" count={data.closed.length}>
-            <Issues items={data.closed} empty="None closed yet." />
+            <Issues items={data.closed} empty="None closed lately." />
           </Section>
         </>
       )}

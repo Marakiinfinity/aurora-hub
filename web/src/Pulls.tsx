@@ -10,7 +10,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect } from 'react';
 import { agentsTag, agentsText } from './agents';
-import { FilterBar } from './FilterBar';
+import { FilterBar, FilterEmpty } from './FilterBar';
 import { useStars } from './Highlight';
 import { lensNote, useLens, useLensDraft } from './lens';
 import { setParams, useParam } from './route';
@@ -25,7 +25,7 @@ type Sort = 'lane' | 'since' | 'priority' | 'updated';
 const VIEWS: { id: View; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'stuck', label: 'Stuck' },
-  { id: 'outside', label: "Contributors'" },
+  { id: 'outside', label: 'From contributors' },
   { id: 'decision', label: 'Needs a decision' },
   { id: 'mine', label: 'Mine' },
 ];
@@ -85,6 +85,16 @@ export function PullsPage() {
   return (
     <main className="page pulls">
       <p className="page-lead pulls-summary">
+        {/* With a filter on, how many it leaves of all, not a count that reads as if nothing were open. */}
+        {lens.active ? (
+          <>
+            {filtered.length} of {data.rows.length} open PRs match the filter ·{' '}
+            <button type="button" className="link-button" onClick={() => setDraft('')}>
+              Clear
+            </button>
+            {' · '}
+          </>
+        ) : null}
         {filtered.length - held} open in the pipeline
         {count('stuck') ? (
           <>
@@ -93,13 +103,20 @@ export function PullsPage() {
           </>
         ) : null}
         {count('decision') ? ` · ${count('decision')} need${count('decision') === 1 ? 's' : ''} a decision` : ''}
-        {held ? ` · ${held} held (on hold or waiting for a slot)` : ''}
+        {held ? ` · ${held} on hold` : ''}
       </p>
       <FilterBar
         label="Filter the PRs"
         text={draft}
         onText={setDraft}
-        placeholder="Filter: author:me label:render lane:review -is:draft, or words"
+        placeholder="Filter by words or author:me…"
+        help={
+          <>
+            Words match titles, branches and labels. <code>author:me</code> <code>label:render</code>{' '}
+            <code>lane:review</code> <code>is:draft</code>; a <code>-</code> before one leaves it out.
+          </>
+        }
+        results={`${rows.length} PR${rows.length === 1 ? '' : 's'}`}
         views={views.map((v) => ({ id: v.id, label: v.label, count: v.id === 'all' ? undefined : count(v.id) }))}
         view={view}
         onView={(id) => setView(id as View)}
@@ -118,13 +135,11 @@ export function PullsPage() {
         note={lensNote(lens, true)}
       />
       {!rows.length ? (
-        <p className="empty">
-          {lens.active
-            ? 'The filter leaves no PR in this view.'
-            : view === 'all'
-              ? 'No open PR.'
-              : 'No PR in this view.'}
-        </p>
+        lens.active ? (
+          <FilterEmpty text={draft} onClear={() => setDraft('')} />
+        ) : (
+          <p className="empty">{view === 'all' ? 'No open PR.' : 'No PR in this view.'}</p>
+        )
       ) : sort === 'lane' ? (
         // By lane: a heading each, with how many are slow and stuck.
         data.lanes
@@ -198,7 +213,13 @@ function PullItem({
       ? { text: r.why }
       : r.why === 'runs to approve'
         ? { text: 'Runs to approve', tone: 'amber' as const }
-        : (prReason(pr) ?? (grouped ? null : { text: lane }));
+        : (prReason(pr) ??
+          // A contributor's PR the description check holds: theirs to fill in, said where it's listed.
+          (pr.labels.includes('needs-description')
+            ? { text: 'Fill in the description', tone: 'amber' as const }
+            : grouped
+              ? null
+              : { text: lane }));
   const tags: ReactNode[] = [];
   if (r.priority)
     tags.push(
@@ -250,7 +271,7 @@ function PullItem({
       dim={r.lane === 'held'}
       end={starOf(pr.number, pr.title)}
     >
-      {note && (note.note || note.decisions.length || note.reviewUrl) ? (
+      {note && (note.note || note.decisions.length) ? (
         <ul className="decisions">
           {note.note ? (
             <li className="note">
@@ -262,14 +283,13 @@ function PullItem({
               <InlineCode text={d} />
             </li>
           ))}
-          {note.reviewUrl ? (
-            <li>
-              <a className="review-link" href={note.reviewUrl} target="_blank" rel="noreferrer">
-                Read the review
-              </a>
-            </li>
-          ) : null}
         </ul>
+      ) : null}
+      {/* The way to the review, after its bullets: a link, not one of them. */}
+      {note?.reviewUrl ? (
+        <a className="review-link" href={note.reviewUrl} target="_blank" rel="noreferrer">
+          Read the review
+        </a>
       ) : null}
     </WorkRow>
   );

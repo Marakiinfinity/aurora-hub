@@ -230,8 +230,10 @@ included). Each queue is the person's own Today, every role counted: a PR
 ready to merge names the maintainers who have it in Act now, an issue
 nobody is on the planners who have it as theirs to staff (the reason shows
 on hover). Seeing an item is never enough: wide access alone puts nothing
-in a queue and matches no Area. The planner reading the card isn't listed,
-but as the author: their own Today says where it stands. An item with no
+in a queue and matches no Area. The planner reading the card isn't listed
+among the others, but as the author; their own place is said apart
+("Yours: 8th in your Up next", or "Nobody else has it…; it's 8th in your Up
+next"). Its rule is behind the (i) by its title. An item with no
 Priority says so: even highlighted, it comes after their prioritized work.
 The editor's suggestions say the same of each person ("In their queue · Up
 next, 14th of 16", or "Can see it · not in their queue"). Both read
