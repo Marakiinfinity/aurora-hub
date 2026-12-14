@@ -120,6 +120,10 @@ const REFUSED: [string, string][] = [
     'scripts/merge-pr.sh',
   ],
   ['gh -R o/r issue comment 4 --body "@coderabbitai approve"', 'resolves its own threads'],
+  [
+    'gh -R o/r api graphql -f query=\'mutation { mergePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }\'',
+    'scripts/merge-pr.sh',
+  ],
   ['gh pr comment 4 --body "@CodeRabbitAI Resolve"', 'resolves its own threads'],
 ];
 
@@ -150,6 +154,8 @@ const ALLOWED = [
   'gh api -X get repos/o/r/pulls/12/merge -f x=1',
   'gh api -X GET repos/o/r/pulls/12/merge -X get',
   'gh search code resolveReviewThread --repo o/r',
+  'gh search code mergePullRequest --repo o/r',
+  'gh pr comment 4 --body "mergePullRequest is the GraphQL merge"',
   'gh search prs "@coderabbitai resolve"',
   'gh api graphql -f query=\'mutation { disablePullRequestAutoMerge(input: {pullRequestId: "x"}) { clientMutationId } }\'',
   'gh api repos/o/r/pulls/12 --jq .mergeable',

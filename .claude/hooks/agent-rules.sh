@@ -208,6 +208,8 @@ re_api_merge='(^|[[:space:]])api[[:space:]].*pulls/[^[:space:]]+/merge([?#/[:spa
 re_api_method='(^|[[:space:]])(-i*X|--method)(=|[[:space:]]+)?["'"'"']?([^[:space:]"'"'"']*)'
 re_api_body='(^|[[:space:]])(-[fF]|--field|--raw-field|--input)'
 re_gql_merge='(^|[^a-z])(mergepullrequest|enablepullrequestautomerge)([^a-z]|$)'
+# Only gh api sends a GraphQL mutation: a search that names one reads.
+re_gh_api='^[[:space:]]*'$re_gh_repo'api([[:space:]]|$)'
 # The gh commands that write a comment or a mutation: a search or a read that
 # names resolveReviewThread resolves nothing.
 re_gh_writer='^[[:space:]]*'$re_gh_repo'(api|(pr|issue)[[:space:]]+'$re_gh_repo'(comment|review|create|edit))([[:space:]]|$)'
@@ -256,7 +258,7 @@ for part in $text; do
                 done
                 if [[ -z $methods && $args =~ $re_api_body ]]; then merge=yes; fi
             fi
-            if [[ $args =~ $re_gql_merge ]]; then merge=yes; fi
+            if [[ $args =~ $re_gh_api && $args =~ $re_gql_merge ]]; then merge=yes; fi
             shopt -u nocasematch
             if [[ -n $merge ]]; then
                 refuse 'merge through scripts/merge-pr.sh <n> (--admin for the owner'"'"'s own PR), only when your human says so: it checks CodeRabbit'"'"'s review and threads first (AGENTS.md, "Reviews").'
