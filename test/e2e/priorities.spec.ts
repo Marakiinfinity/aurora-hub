@@ -444,10 +444,8 @@ test('a planner highlights an issue for someone and a PR for themselves, and Tod
   await expect(popup.getByRole('button', { name: /^Save/ })).toBeInViewport({ ratio: 1 });
   await popup.getByRole('button', { name: /^Save/ }).click();
   await expect(popup).toHaveCount(0);
-  await expect(board.getByRole('button', { name: 'Edit the highlight of #930' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  // Its name says it is highlighted, and it is drawn filled.
+  await expect(board.getByRole('button', { name: 'Edit the highlight of #930' })).toHaveClass(/\bon\b/);
 
   // Someone's Up next: the issue joins it, unassigned with Claim, starred and moving (their only highlight).
   const dev = await browser.newContext();

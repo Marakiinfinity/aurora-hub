@@ -123,7 +123,8 @@ export function HighlightButton({
         className={`icon-button bare hl-star${h ? ' on' : ''}`}
         aria-label={h ? `Edit the highlight of #${n}` : `Highlight #${n}`}
         title={h ? 'Edit the highlight' : 'Highlight'}
-        aria-pressed={!!h}
+        // Its label says whether it is highlighted; the button opens the highlight's popup.
+        aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >

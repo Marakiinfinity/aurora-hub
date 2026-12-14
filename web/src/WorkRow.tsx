@@ -183,7 +183,8 @@ export function WorkRow(p: RowProps) {
       <div className="row-end">
         {(p.tags ?? []).slice(0, 2)}
         {p.person ? <Avatar login={p.person} /> : null}
-        {p.since !== undefined ? (
+        {/* No time known (a PR whose opening wasn't read): no empty age. */}
+        {p.since ? (
           <span className={`row-age${p.age && p.age !== 'fresh' ? ` age-${p.age}` : ''}`} title={p.sinceTitle}>
             <Ago at={p.since} />
           </span>
@@ -315,7 +316,7 @@ const REASONS: Record<WorkItem['reason'], { text: string; tone?: Tone; theirs?: 
   'to-test': { text: 'Test it', tone: 'teal', theirs: 'Waiting for their test' },
   'qa-failed': { text: 'Fix what failed', tone: 'danger', theirs: 'Failed QA' },
   collision: { text: 'Talk it over', tone: 'amber', theirs: 'Running into someone' },
-  'agent-draft': { text: 'Read the draft', tone: 'violet', theirs: 'A draft waits for them' },
+  'agent-draft': { text: 'Read the draft', tone: 'amber', theirs: 'A draft waits for them' },
   'runs-to-approve': { text: 'Approve its runs', tone: 'amber', theirs: 'Runs for them to approve' },
   decision: { text: 'Decide', tone: 'warn', theirs: 'For them to decide' },
   'to-merge': { text: 'Merge it', tone: 'amber', theirs: 'For them to merge' },

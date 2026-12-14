@@ -7,7 +7,9 @@
 // reviewed on one of their PCs (./starts.tsx). Read again whenever their
 // Today is pushed: a PR changed.
 
+import { IconInfoCircle } from '@tabler/icons-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { PersonLink } from './PersonLink';
 import { signIn } from './route';
 import { ReviewOnPc } from './starts';
@@ -16,10 +18,12 @@ import type { ReviewQueueEntry, ReviewsModel, TodayModel } from './types';
 import { Tag, type Tone, WorkRow } from './WorkRow';
 import { Empty, Pending, useWidget } from './widgets';
 
-const KIND_TONE: Record<string, Tone | 'muted'> = { 're-review': 'violet', crash: 'danger', fix: 'warn', new: 'muted' };
+/** A kind is a fact, not a state: only a crash is coloured, red as on every page. */
+const KIND_TONE: Record<string, Tone | 'muted'> = { crash: 'danger' };
 
 export function ReviewsPage() {
   setPageTitle('Reviews');
+  const [hint, setHint] = useState(false);
   const { data: today } = useWidget<TodayModel>('today');
   const path = '/api/reviews';
   const { data, error } = useQuery<ReviewsModel>({
@@ -35,21 +39,39 @@ export function ReviewsPage() {
   });
   if (!data)
     return (
-      <div className="page reviews-page">
+      <main className="page reviews-page">
         <Pending error={error} />
-      </div>
+      </main>
     );
   const waiting = data.pending.merge.length + data.pending.decision.length;
   return (
-    <div className="page reviews-page">
+    <main className="page reviews-page">
       <p className="page-lead reviews-lead">
         {data.queue.length} to review · {waiting} waiting on you · {data.stale.length} stale claim
-        {data.stale.length === 1 ? '' : 's'}. Re-reviews first, then PRs tied to a crash, then fixes, then the rest, the
-        longest waiting first; the ones you claimed before all. Claim a PR from its panel before you read it.
+        {data.stale.length === 1 ? '' : 's'}
       </p>
 
       <section className="card reviews-section" aria-labelledby="reviews-queue">
-        <h2 id="reviews-queue">Your queue</h2>
+        <header className="reviews-head">
+          <h2 id="reviews-queue">Your queue</h2>
+          <button
+            type="button"
+            className="icon-button bare"
+            aria-label="How your queue is ordered"
+            aria-expanded={hint}
+            aria-controls="reviews-queue-hint"
+            onClick={() => setHint(!hint)}
+          >
+            <IconInfoCircle size={15} />
+          </button>
+        </header>
+        {/* The order, on demand, as Today's stages say what they hold: the lead keeps to the counts. */}
+        {hint ? (
+          <p className="hint stage-hint" id="reviews-queue-hint">
+            Re-reviews first, then PRs tied to a crash, then fixes, then the rest, the longest waiting first; the ones
+            you claimed before all. Claim a PR from its panel before you read it.
+          </p>
+        ) : null}
         {data.queue.length ? (
           <ul className="rows">
             {data.queue.map((e) => (
@@ -70,7 +92,7 @@ export function ReviewsPage() {
               <Row
                 key={e.number}
                 e={e}
-                reason={{ text: 'Merge it', tone: 'violet' }}
+                reason={{ text: 'Merge it', tone: 'amber' }}
                 notes={[...stateOf(e), ...(e.mine ? [] : ['not claimed: claim it first'])]}
               />
             ))}
@@ -120,7 +142,7 @@ export function ReviewsPage() {
           <Empty>Nothing.</Empty>
         )}
       </details>
-    </div>
+    </main>
   );
 }
 
@@ -177,7 +199,11 @@ export const CI_TEXT: Record<string, string> = {
   Ok: 'CI green',
   None: 'no CI yet',
 };
-const stateOf = (e: ReviewQueueEntry) => [CI_TEXT[e.ci] ?? e.ci, ...(e.conflict ? ['conflict with main'] : [])];
+// A green CI isn't written (docs/design.md, "Colour means state"): only what holds the merge back.
+const stateOf = (e: ReviewQueueEntry) => [
+  ...(e.ci === 'Ok' ? [] : [CI_TEXT[e.ci] ?? e.ci]),
+  ...(e.conflict ? ['conflict with main'] : []),
+];
 
 function StaleRow({ c, me }: { c: ReviewsModel['stale'][number]; me: string }) {
   const mine = c.login.toLowerCase() === me.toLowerCase();

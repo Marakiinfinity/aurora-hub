@@ -15,7 +15,9 @@ test('the Reviews page lists the queue, the stale claims and what is left out', 
 
   // The tester's ⚠️ on #44, nobody having answered: theirs to decide.
   const waiting = page.locator('section', { has: page.getByRole('heading', { name: 'Waiting on you' }) });
-  await expect(waiting.locator('.row', { hasText: 'a PR needing a decision' })).toContainText('CI green');
+  // Its CI is green, which isn't written: only what holds the merge back is.
+  await expect(waiting.locator('.row', { hasText: 'a PR needing a decision' })).toContainText('Decide');
+  await expect(waiting.locator('.row', { hasText: 'a PR needing a decision' })).not.toContainText('CI green');
   await expect(queue).not.toContainText('a PR needing a decision');
 
   const stale = page.locator('section', { has: page.getByRole('heading', { name: 'Stale claims' }) });

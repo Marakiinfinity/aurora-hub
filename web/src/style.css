@@ -180,7 +180,8 @@ a:hover {
 .bar {
   position: sticky;
   top: 0;
-  z-index: 1;
+  /* Over the page's own sticky heads (Today's stages), which slide under it. */
+  z-index: 3;
   display: flex;
   align-items: center;
   /* A dozen items share one line: the small step between them. */
@@ -340,6 +341,10 @@ a:hover {
 .row:hover {
   background: var(--surface-0);
 }
+/* A row straight on the page (Today's stages) is already on its level: it lifts to a card's. */
+.stage .row:hover {
+  background: var(--surface-1);
+}
 .row.rail-danger {
   border-left-color: var(--danger);
 }
@@ -398,7 +403,9 @@ a:hover {
 }
 .row-detail {
   min-width: 0;
-  overflow: hidden;
+  /* Cut with an ellipsis, a link's focus ring in it still whole. */
+  overflow: clip;
+  overflow-clip-margin: var(--sp-1);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -443,18 +450,38 @@ a:hover {
   font-size: var(--fs-12);
   font-weight: 600;
 }
-.row-title:focus-visible,
-.avatar:focus-visible {
-  outline: 2px solid var(--violet-light);
-  outline-offset: 2px;
-}
 @media (max-width: 720px) {
   /* A phone: the title keeps its room; one tag (the Priority, first), never the hat (the role
-     picker says which), and the avatar without the login. */
+     picker says which), and the avatar without the login, which screen readers still hear. */
   .row-end .tag + .tag,
-  .row-end .tag-hat,
-  .row-end .avatar-login {
+  .row-end .tag-hat {
     display: none;
+  }
+  .row-end .avatar-login {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+/* A touch screen: the row's small buttons (a star, a stage's hint, an avatar) take a thumb, their
+   look unchanged. */
+@media (pointer: coarse) {
+  .row-end .avatar,
+  .hl-star,
+  .stage-head .icon-button.bare,
+  .reviews-head .icon-button.bare {
+    position: relative;
+  }
+  .row-end .avatar::after,
+  .hl-star::after,
+  .stage-head .icon-button.bare::after,
+  .reviews-head .icon-button.bare::after {
+    content: "";
+    position: absolute;
+    inset: -12px;
   }
 }
 .status-muted {
@@ -3391,8 +3418,9 @@ a.person-link:hover {
 }
 
 /* Today (web/src/Today.tsx): the next action, the stages, and a side column. */
-.today-lead {
-  color: var(--ink);
+/* The lead's parts wrap whole on a phone: never "0 / in flight". */
+.lead-part {
+  white-space: nowrap;
 }
 .main-ok {
   display: inline-flex;
@@ -3431,8 +3459,8 @@ a.person-link:hover {
   min-width: 0;
 }
 .next-action {
-  /* The state's colour (a rail-* class below), violet when it has none. */
-  --tone: var(--violet);
+  /* The state's colour (a rail-* class below); none, a quiet grey: violet is for choices, not states. */
+  --tone: var(--muted-dim);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -3444,6 +3472,9 @@ a.person-link:hover {
   background:
     radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--tone) 16%, transparent), transparent 60%),
     var(--surface-1);
+}
+/* It rises into place when it replaces another, not on every visit (web/src/Today.tsx). */
+.next-action.arrive {
   animation: next-arrive 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .next-action.rail-danger {
@@ -3533,9 +3564,11 @@ a.person-link:hover {
   padding: var(--sp-2) 0;
   background: var(--surface-0);
 }
-.stage-head h2 {
+.stage-head h2,
+.stage-empty h2 {
   margin: 0;
   font-size: var(--fs-16);
+  font-weight: 600;
 }
 .stage-empty {
   display: flex;
@@ -3563,7 +3596,7 @@ a.person-link:hover {
 }
 .stage-hint {
   margin: 0 0 var(--sp-2);
-  font-size: var(--fs-12);
+  font-size: var(--fs-13);
 }
 .today-later {
   display: flex;
@@ -3595,16 +3628,12 @@ a.person-link:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.later-chevron {
+.later-name {
   flex: none;
-  transition: transform 0.15s;
-}
-.later-stage[open] .later-chevron {
-  transform: rotate(90deg);
 }
 .later-stage .hint {
   margin: 0 var(--sp-3) var(--sp-2);
-  font-size: var(--fs-12);
+  font-size: var(--fs-13);
 }
 .today-side {
   display: flex;
@@ -3883,17 +3912,19 @@ a.person-link:hover {
 }
 .step {
   flex: 1;
-  height: var(--sp-1);
+  box-sizing: border-box;
+  height: 4px;
   border-radius: var(--radius-sm);
-  /* Visible against the panel (3:1 for a graphic): the text under it says the step too. */
-  background: var(--muted-dim);
-  opacity: 0.5;
+  /* An outline, 3:1 against the panel for a graphic; the text under it says the step too. */
+  border: 1px solid var(--muted-dim);
 }
+/* Where it stands: filled in ink, a colour only when it is red (web/src/Today.tsx). */
 .step.on {
-  background: var(--violet);
-  opacity: 1;
+  border-color: var(--ink);
+  background: var(--ink);
 }
 .step.on.back {
+  border-color: var(--danger);
   background: var(--danger);
 }
 .my-pr-why {
@@ -4054,21 +4085,33 @@ a.person-link:hover {
   gap: var(--sp-1);
 }
 .track-step {
+  box-sizing: border-box;
   height: 5px;
-  border-radius: var(--radius);
-  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  /* A step to come: an outline, 3:1 against the card for a graphic. */
+  border: 1px solid var(--muted-dim);
 }
+/* Done: filled, quiet (green is a status dot's alone). */
 .track-step.done {
-  background: var(--success);
+  border-color: var(--muted);
+  background: var(--muted);
+}
+/* The next step: in ink when it is the team's, amber when it is theirs, red when it is broken. */
+.track-step.now-team {
+  border-color: var(--ink);
+  background: var(--ink);
 }
 .track-step.now-you {
+  border-color: var(--amber);
   background: var(--amber);
 }
-.track-step.now-team {
-  background: var(--violet-light);
+.track-step.now-you.broken {
+  border-color: var(--danger);
+  background: var(--danger);
 }
 .track-step.now-line {
-  background: var(--muted-dim);
+  border-style: dashed;
+  border-color: var(--muted);
 }
 .track-labels {
   margin-top: var(--sp-1);
@@ -5436,6 +5479,11 @@ label.group-row {
   border-left-color: var(--danger);
   background: linear-gradient(90deg, color-mix(in srgb, var(--danger) 14%, transparent), transparent 75%);
 }
+/* In the light theme the red tint takes the red words under 4.5:1: on it they go a shade darker. */
+:root[data-theme="light"] .row.urgent .tone-danger,
+:root[data-theme="light"] .pr.urgent .tone-danger {
+  color: color-mix(in srgb, var(--danger) 80%, #000);
+}
 .row.urgent::after,
 .pr.urgent::after {
   content: "";
@@ -6498,7 +6546,14 @@ button.hp-opt:hover {
 }
 .reviews-section h2 {
   margin: 0 0 var(--sp-2);
-  font-size: var(--fs-14);
+  font-size: var(--fs-16);
+  font-weight: 600;
+}
+/* Your queue's title and its hint button on one line, the title's own margin under them. */
+.reviews-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
 }
 /* The shared rows run to the card's edges, their rail at its border, as in every other card. */
 .reviews-section .rows {
@@ -6509,7 +6564,7 @@ button.hp-opt:hover {
   font-size: var(--fs-13);
 }
 .reviews-summary {
-  font-size: var(--fs-14);
+  font-size: var(--fs-16);
   font-weight: 600;
   cursor: pointer;
 }
@@ -6525,10 +6580,11 @@ button.hp-opt:hover {
 }
 .my-prs-section h2 {
   margin: 0;
-  font-size: var(--fs-14);
+  font-size: var(--fs-16);
+  font-weight: 600;
 }
 .my-prs-summary {
-  font-size: var(--fs-14);
+  font-size: var(--fs-16);
   font-weight: 600;
   cursor: pointer;
 }

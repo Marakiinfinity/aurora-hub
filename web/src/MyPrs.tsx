@@ -18,7 +18,8 @@ import { Tag, type Tone } from './WorkRow';
 import { Empty, useWidget } from './widgets';
 import { GROUPS, YourPr } from './YourPrs';
 
-const CI_TONE: Record<string, Tone | 'muted'> = { Fail: 'danger', Run: 'violet', Ok: 'teal' };
+/** A red CI is red; running is just said; a green one isn't written (docs/design.md, "Colour means state"). */
+const CI_TONE: Record<string, Tone | 'muted'> = { Fail: 'danger', Run: 'muted' };
 
 export function MyPrsPage() {
   setPageTitle('My PRs');
@@ -37,14 +38,14 @@ export function MyPrsPage() {
   });
   if (!data)
     return (
-      <div className="page my-prs-page">
+      <main className="page my-prs-page">
         <p className="muted">{error ? `Your PRs could not be read (${(error as Error).message}).` : 'Loading…'}</p>
-      </div>
+      </main>
     );
   const count = (g: string) => data.prs.filter((p) => p.group === g).length;
   const s = data.slots;
   return (
-    <div className="page my-prs-page">
+    <main className="page my-prs-page">
       <p className="page-lead my-prs-lead">
         {data.prs.length} open
         {GROUPS.filter((g) => g.id !== 'parked' && count(g.id)).map(
@@ -88,7 +89,7 @@ export function MyPrsPage() {
           <Empty>None.</Empty>
         )}
       </details>
-    </div>
+    </main>
   );
 }
 
@@ -97,12 +98,13 @@ function Chips({ p }: { p: MyPr }) {
   const ci = p.pr.ci.state;
   return (
     <>
-      <Tag tone={CI_TONE[ci] ?? 'muted'}>{CI_TEXT[ci] ?? p.pr.ci.label}</Tag>
+      {ci === 'Ok' ? null : <Tag tone={CI_TONE[ci] ?? 'muted'}>{CI_TEXT[ci] ?? p.pr.ci.label}</Tag>}
       {p.pr.conflicting ? <Tag tone="danger">Conflict with main</Tag> : null}
       {p.claims.map((c) => (
         <Tag
           key={c.login}
-          tone={c.stale ? 'warn' : 'violet'}
+          // Stale is slow: amber; a fresh claim is a fact, not a state to colour.
+          tone={c.stale ? 'amber' : 'muted'}
           title={c.stale ? 'No word from them on it for a while: the claim went stale' : undefined}
         >
           Review claimed by {c.login}
@@ -116,7 +118,7 @@ function Chips({ p }: { p: MyPr }) {
         </Tag>
       ))}
       {p.hold && !p.claims.length ? (
-        <Tag tone="violet" title={`Held for them until ${new Date(p.hold.until).toLocaleString()}`}>
+        <Tag title={`Held for them until ${new Date(p.hold.until).toLocaleString()}`}>
           Re-review held for {p.hold.reviewer}
         </Tag>
       ) : null}

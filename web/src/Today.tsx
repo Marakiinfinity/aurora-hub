@@ -5,15 +5,9 @@
 // your PRs through the pipeline, your machines and main. The rows are shared
 // with a person's page: the same items, drawn the same way.
 
-import {
-  IconAlertTriangleFilled,
-  IconChevronRight,
-  IconInfoCircle,
-  IconListNumbers,
-  IconPlayerPlayFilled,
-} from '@tabler/icons-react';
+import { IconAlertTriangleFilled, IconInfoCircle, IconListNumbers, IconPlayerPlayFilled } from '@tabler/icons-react';
 import { useMutation } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type Ask, AskList, useAsks } from './asks';
 import { ClaimButton } from './ClaimButton';
 import { ISSUES_FIRST, ISSUES_MORE, issueFold, weekWords } from './duty';
@@ -69,6 +63,7 @@ const ROLE_NAME: Record<WorkItem['role'], string> = {
 };
 
 export function TodayPage() {
+  const seenFirst = useRef<string | null | undefined>(undefined);
   const { data: whole, error } = useWidget<TodayModel>('today');
   // One role picked under the logo: its items alone (web/src/roleView.ts).
   const { view, hats } = useRoleView();
@@ -171,10 +166,12 @@ export function TodayPage() {
   return (
     <main className="page today">
       <p className="page-lead today-lead">
-        <span className="muted">
+        <span className="lead-part">
           {new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
         </span>{' '}
-        · {count('act')} to act on · {count('next')} up next · {count('flight')} in flight
+        · <span className="lead-part">{count('act')} to act on</span> ·{' '}
+        <span className="lead-part">{count('next')} up next</span> ·{' '}
+        <span className="lead-part">{count('flight')} in flight</span>
       </p>
       {data.mainRed ? (
         <p className="today-alert" role="status">
@@ -190,6 +187,7 @@ export function TodayPage() {
           {first ? (
             <NextAction
               key={first.key}
+              seen={seenFirst}
               item={first}
               roles={data.tagRoles}
               link={sessionLink(first)}
@@ -245,9 +243,8 @@ export function TodayPage() {
             <section className="today-later" aria-label="Later">
               {later.map((g) => (
                 <details key={g.id} className="later-stage">
-                  <summary>
-                    <IconChevronRight size={14} className="later-chevron" aria-hidden />
-                    <b>{g.label}</b>
+                  <summary className="fold">
+                    <b className="later-name">{g.label}</b>
                     <span className="muted">
                       {g.items.length} · {glimpse(g.items)}
                     </span>
@@ -405,11 +402,12 @@ function Stage({
   const [hint, setHint] = useState(false);
   if (!children)
     return (
-      <p className="stage-empty">
-        <b>{label}</b> <span className="muted">{empty}</span>
+      // Still a heading when empty: the page's outline doesn't change with the data.
+      <section className="stage-empty" aria-labelledby={`today-${id}`}>
+        <h2 id={`today-${id}`}>{label}</h2> <span className="muted">{empty}</span>
         <span className="spacer" />
         {tools}
-      </p>
+      </section>
     );
   return (
     <section className="stage" aria-labelledby={`today-${id}`}>
@@ -453,16 +451,25 @@ function glimpse(items: WorkItem[]): string {
 /** Act now's first item, big: what to do, on what, since when, and the way to it. */
 function NextAction({
   item: i,
+  seen,
   roles,
   link,
   asks,
 }: {
   item: WorkItem;
+  /** The next action last drawn on this visit, if any: a new one rises into place, the first one doesn't. */
+  seen: { current: string | null | undefined };
   roles: boolean;
   link: string | null;
   asks: Ask[];
 }) {
   const reason = reasonOf(i);
+  // Decided when it is first drawn (it is keyed by its item, so a new one mounts anew): it rises only
+  // when it replaces another on this visit, not on every visit (docs/design.md).
+  const [rise] = useState(() => seen.current !== undefined && seen.current !== i.key);
+  useEffect(() => {
+    seen.current = i.key;
+  }, [seen, i.key]);
   const viewAs = !!useViewAs();
   const openPr = useOpenPr();
   const openIssue = useOpenIssue();
@@ -484,12 +491,20 @@ function NextAction({
   ) : null;
   const detail = itemDetail(i, reason.text, openPr);
   return (
-    <section className={`next-action${reason.tone ? ` rail-${reason.tone}` : ''}`} aria-labelledby="next-action">
+    <section
+      className={`next-action${reason.tone ? ` rail-${reason.tone}` : ''}${rise ? ' arrive' : ''}`}
+      aria-labelledby="next-action"
+    >
       <IconPlayerPlayFilled size={20} className="next-icon" aria-hidden />
       <div className="next-body">
         <h2 id="next-action" className="next-label">
           Next action
-          {roles ? <Tag title="Which of your hats">{ROLE_NAME[i.role]}</Tag> : null}
+          {roles ? (
+            <>
+              <span className="visually-hidden">, as </span>
+              <Tag title="Which of your hats">{ROLE_NAME[i.role]}</Tag>
+            </>
+          ) : null}
         </h2>
         <p className="next-what">
           {reason.text}
@@ -503,7 +518,8 @@ function NextAction({
         <p className="muted next-detail">
           {detail ? <span>{detail}</span> : null}
           {i.since ? (
-            <span>
+            // Coloured as its row's age is: amber when slow, red when stuck.
+            <span className={i.age && i.age !== 'fresh' ? `age-${i.age}` : undefined}>
               waiting <Ago at={i.since} />
             </span>
           ) : null}
